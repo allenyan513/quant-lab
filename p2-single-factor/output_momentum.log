@@ -1,0 +1,168 @@
+
+==============================================================================
+STEP 1 - BUILD 4 FACTORS AND CHECK THEM
+==============================================================================
+The factors and their directions, fixed BEFORE looking at results:
+
+  Momentum             Momentum       higher is better - stocks that rose over the past year tend to keep rising
+                                      source: Jegadeesh & Titman (1993)
+  Industry momentum    Momentum       higher is better - sectors that rose over the past year tend to keep rising
+                                      source: Moskowitz & Grinblatt (1999)
+  Industry-adjusted momentum Momentum       higher is better - the stock's past-year return relative to its own sector
+                                      source: Moskowitz & Grinblatt (1999): stock momentum is largely industry momentum
+  Long-term reversal   Momentum       lower  is better - big winners from longer ago tend to give some of it back
+                                      source: De Bondt & Thaler (1985), who used 3-5 years; we can only reach 2
+
+Coverage - share of companies with a value, by report year:
+
+year                        2014  2015  2016  2017  2018
+Momentum                      0%   95%   95%   99%  100%
+Industry momentum             0%  100%  100%  100%  100%
+Industry-adjusted momentum    0%   95%   95%   99%  100%
+Long-term reversal            0%    0%   90%   94%   99%
+
+  -> A factor is missing for a company when an input is blank, or when
+     it divides by a value that is zero or negative (see ratio() in
+     factors.py) - for example a negative book value or enterprise value.
+
+How momentum is built - Apple as an example:
+
+Ticker  year  next_year_return  Momentum
+  AAPL  2014             -2.1%       NaN
+  AAPL  2015            +12.4%     -2.1%
+  AAPL  2016            +48.0%    +12.4%
+  AAPL  2017             -7.1%    +48.0%
+  AAPL  2018            +88.7%     -7.1%
+
+  -> Read it diagonally: each row's next_year_return reappears one row
+     down as Momentum. The 2017 row's momentum, +48.0%, is Apple's price
+     change during 2017, taken from the 2016 row. The 2017 row's own
+     next_year_return, -7.1%, is what we are trying to predict.
+  -> Momentum is missing in 2014: there is no 2013 file to take it from.
+
+Factor table: 19754 rows x 4 factor scores
+(score = direction x value, so for every factor HIGHER SCORE = BETTER)
+
+==============================================================================
+STEP 2 - RANK IC, YEAR BY YEAR  (Momentum)
+==============================================================================
+Rank IC of each factor score with the next-year return:
+
+                            2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Industry-adjusted momentum             -        -0.045        +0.019        +0.101        +0.102
+Momentum                               -        -0.056        +0.018        +0.120        +0.129
+Industry momentum                      -        -0.041        -0.009        +0.077        +0.125
+Long-term reversal                     -             -        -0.099        -0.097        -0.156
+
+Summary, best ICIR first:
+
+                              family mean IC   std years years > 0  ICIR t-stat IC if profitable
+Industry-adjusted momentum  Momentum  +0.044 0.071     4         3 +0.62   +1.2           -0.029
+Momentum                    Momentum  +0.053 0.088     4         3 +0.60   +1.2           -0.015
+Industry momentum           Momentum  +0.038 0.076     4         2 +0.50   +1.0           +0.035
+Long-term reversal          Momentum  -0.118 0.034     3         0 -3.50   -6.1           -0.063
+
+How to read it:
+  mean IC   - how strong the ranking is on average (0 = no relation)
+  ICIR      - mean / std: how DEPENDABLE it is from year to year
+  years > 0 - in how many years the theory's direction was right
+  t-stat    - ICIR x sqrt(years). Above ~2 usually means 'not luck' -
+              but with 5 years, treat it as a rough guide only.
+  IC if profitable - mean IC among profitable companies only. Near 0
+              = the factor mostly just separates profit from loss.
+
+  Theory right in EVERY year : (none)
+  Theory wrong in EVERY year : Long-term reversal
+  (A reversed factor is NOT flipped here: choosing a direction from the
+   test results would be look-ahead. P4 sets directions from past years.)
+
+What to notice - Momentum:
+  -> Momentum is WEAK here (+0.053) and fails in 2015 -> 2016 (-0.056).
+     That year is a textbook MOMENTUM CRASH: the biggest losers of 2015
+     (a quarter of them energy and materials) gained a median +19.1% in
+     2016, the biggest winners only +10.9%. When a beaten-down market
+     rebounds, last year's losers bounce hardest (Daniel & Moskowitz).
+  -> Stock vs industry: industry momentum (+0.038) and industry-adjusted
+     momentum (+0.044) are about equal, so here stock momentum is NOT
+     mainly an industry effect.
+  -> Is it a NEW story? Mostly not. The biggest past losers are 69%
+     loss-makers (34% overall); among profitable companies momentum's
+     IC is -0.015. Prices had already been falling for many of the
+     companies that the profit factors flag.
+  -> 'Long-term reversal' is reversed in all 3 years: stocks that FELL two
+     years ago kept falling. The biggest losers from two years back are
+     70% loss-makers - failing companies that keep failing, not good
+     companies that fell too far. (De Bondt & Thaler looked 3-5 years
+     back; we can only reach 2.)
+  -> Caveat: this is NOT the standard momentum. The academic version
+     skips the most recent month and is rebuilt every month; with yearly
+     files we can do neither. Proper momentum waits for monthly prices
+     (Phase 2, P7).
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/rank_ic_momentum.png
+
+==============================================================================
+STEP 3 - QUINTILE RETURNS  (Momentum)
+==============================================================================
+Median next-year return of each fifth, MINUS that year's median stock,
+in percentage points, averaged over the years (Q1 = lowest score):
+
+                              Q1   Q2   Q3   Q4    Q5 Q5-Q1 bottom gap top gap years > 0 years steps up Q5-Q1 if profitable
+Industry momentum           -3.0 -0.9 -0.8 -4.4  +6.2  +9.2       +2.2    +7.0         3     4      2.5                +5.3
+Momentum                   -11.7 +1.3 +4.5 +2.7  -3.3  +8.4      +16.2    -7.8         3     4      2.0                -1.9
+Industry-adjusted momentum -10.6 +2.6 +4.7 +1.9  -3.8  +6.8      +15.3    -8.5         3     4      2.0                -3.7
+Long-term reversal          +2.8 +3.7 +4.1 +0.6 -15.8 -18.6       +1.3   -19.9         0     3      1.0                -7.5
+
+How to read it:
+  Q1..Q5     - each fifth's median return minus the market's median (pp)
+  Q5-Q1      - the LONG-SHORT spread: buy the best fifth, sell the worst
+  bottom gap - Q3 - Q1: how much WORSE the worst fifth is than the middle
+  top gap    - Q5 - Q3: how much BETTER the best fifth is than the middle
+  steps up   - of the 4 steps Q1->Q2->Q3->Q4->Q5, how many go up (4 = a
+               perfectly rising staircase), averaged over the years
+
+  -> 0 of the 0 factors with a spread above 10 points get
+     MORE of it from the bottom (a terrible worst fifth) than from the top.
+     These factors are better at spotting LOSERS than WINNERS.
+  -> For an investor who can only BUY (no short selling), that matters:
+     simply avoiding the worst fifth captures most of the benefit;
+     buying the 'best' fifth adds little on top of buying the middle.
+
+What to notice - Momentum:
+  -> Momentum is an upside-down U: Q1 (biggest past losers) -11.7, but Q5
+     (biggest past winners) -3.3, below the middle (+4.5). Last year's
+     biggest winners did NOT keep winning; last year's biggest losers
+     kept losing.
+  -> Long-term reversal: its Q5 (biggest losers two years ago) is -15.8 -
+     the worst single fifth in this whole table.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/quintiles_momentum.png
+
+==============================================================================
+STEP 4 - WHICH FACTORS TELL THE SAME STORY?  (Momentum)
+==============================================================================
+Clusters of factors whose average |rank correlation| is >= 0.4 (cluster 1 = the biggest):
+
+                           cluster  ICIR IC if profitable corr w/ profitable max TVD years
+Industry-adjusted momentum       1 +0.62           -0.029                  -    0.14     4
+Momentum                         1 +0.60           -0.015                  -    0.22     4
+Industry momentum                2 +0.50           +0.035                  -    0.79     4
+Long-term reversal               3 -3.50           -0.063                  -    0.23     3
+
+P4 CANDIDATES
+  rule 1 - one representative per cluster (|ICIR| >= 1.0):
+    cluster  3: Long-term reversal     ICIR -3.50, 3 years - REVERSED - its direction must be learned from past years
+  rule 2 - works INSIDE the profitable group (IC if profitable >= +0.05):
+
+Sector tilt of each factor's worst (Q1) and best (Q5) fifth:
+
+                           TVD Q1    Q1 most overweight TVD Q5 Q5 most overweight max TVD
+Industry momentum            0.77       Healthcare x3.5   0.79    Technology x2.5    0.79
+Long-term reversal           0.17  Basic Materials x1.3   0.23    Healthcare x1.8    0.23
+Momentum                     0.22       Healthcare x1.8   0.17    Technology x1.3    0.22
+Industry-adjusted momentum   0.14       Healthcare x1.4   0.14    Healthcare x1.5    0.14
+
+  TVD: 0 = same sector mix as the market; a random fifth scores ~0.04.
+  'x3.0' = that sector has three times its market weight in the fifth.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/correlation_momentum.png

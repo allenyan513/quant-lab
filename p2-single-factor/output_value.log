@@ -1,0 +1,188 @@
+
+==============================================================================
+STEP 1 - BUILD 8 FACTORS AND CHECK THEM
+==============================================================================
+The factors and their directions, fixed BEFORE looking at results:
+
+  Earnings yield       Value          higher is better - more earnings per dollar of share price = cheaper
+                                      source: Basu (1977)
+  Book-to-market       Value          higher is better - more book value per dollar of share price = cheaper
+                                      source: Fama & French (1992, 1993), HML
+  Sales-to-price       Value          higher is better - more sales per dollar of share price; works for loss-makers too
+                                      source: Barbee, Mukherji & Raines (1996)
+  Cash-flow-to-price   Value          higher is better - more operating cash flow per dollar of share price
+                                      source: Lakonishok, Shleifer & Vishny (1994)
+  FCF yield            Value          higher is better - more free cash flow (after investment) per dollar of share price
+                                      source: practitioner standard
+  EBITDA-to-EV         Value          higher is better - operating profit per dollar of the WHOLE firm, debt included
+                                      source: practitioner standard; Loughran & Wellman (2011)
+  Dividend yield       Value          higher is better - cash dividends per dollar of share price
+                                      source: classic; weak on its own in most studies
+  Net payout yield     Value          higher is better - (dividends + buybacks - new shares issued) per dollar of share price
+                                      source: Boudoukh, Michaely, Richardson & Roberts (2007)
+
+Coverage - share of companies with a value, by report year:
+
+year                2014  2015  2016  2017  2018
+Earnings yield      100%  100%  100%  100%  100%
+Book-to-market       81%   81%   79%   81%   82%
+Sales-to-price       96%   96%   96%   96%   96%
+Cash-flow-to-price   96%   96%   96%   96%   96%
+FCF yield            96%   96%   95%   95%   96%
+EBITDA-to-EV         86%   85%   84%   84%   83%
+Dividend yield       96%   96%   96%   95%   96%
+Net payout yield     96%   96%   96%   95%   96%
+
+  -> A factor is missing for a company when an input is blank, or when
+     it divides by a value that is zero or negative (see ratio() in
+     factors.py) - for example a negative book value or enterprise value.
+
+Factor table: 19754 rows x 8 factor scores
+(score = direction x value, so for every factor HIGHER SCORE = BETTER)
+
+==============================================================================
+STEP 2 - RANK IC, YEAR BY YEAR  (Value)
+==============================================================================
+Rank IC of each factor score with the next-year return:
+
+                    2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Earnings yield            +0.134        +0.213        +0.125        +0.144        +0.161
+Net payout yield          +0.107        +0.237        +0.055        +0.165        +0.133
+FCF yield                 +0.155        +0.245        +0.035        +0.139        +0.092
+Dividend yield            +0.079        +0.227        +0.016        +0.142        +0.113
+EBITDA-to-EV              -0.005        +0.211        +0.053        +0.065        +0.083
+Cash-flow-to-price        +0.017        +0.282        +0.009        +0.082        +0.037
+Sales-to-price            -0.067        +0.178        +0.008        -0.051        -0.061
+Book-to-market            -0.015        +0.240        -0.069        -0.063        -0.136
+
+Summary, best ICIR first:
+
+                   family mean IC   std years years > 0  ICIR t-stat IC if profitable
+Earnings yield      Value  +0.156 0.035     5         5 +4.44   +9.9           +0.007
+Net payout yield    Value  +0.139 0.068     5         5 +2.05   +4.6           +0.042
+FCF yield           Value  +0.133 0.078     5         5 +1.70   +3.8           +0.033
+Dividend yield      Value  +0.115 0.078     5         5 +1.48   +3.3           +0.024
+EBITDA-to-EV        Value  +0.082 0.080     5         4 +1.02   +2.3           -0.117
+Cash-flow-to-price  Value  +0.085 0.114     5         5 +0.75   +1.7           -0.050
+Sales-to-price      Value  +0.001 0.103     5         2 +0.01   +0.0           -0.093
+Book-to-market      Value  -0.008 0.145     5         1 -0.06   -0.1           -0.020
+
+How to read it:
+  mean IC   - how strong the ranking is on average (0 = no relation)
+  ICIR      - mean / std: how DEPENDABLE it is from year to year
+  years > 0 - in how many years the theory's direction was right
+  t-stat    - ICIR x sqrt(years). Above ~2 usually means 'not luck' -
+              but with 5 years, treat it as a rough guide only.
+  IC if profitable - mean IC among profitable companies only. Near 0
+              = the factor mostly just separates profit from loss.
+
+  Theory right in EVERY year : Earnings yield, Net payout yield, FCF yield, Dividend yield, Cash-flow-to-price
+  Theory wrong in EVERY year : (none)
+  (A reversed factor is NOT flipped here: choosing a direction from the
+   test results would be look-ahead. P4 sets directions from past years.)
+
+What to notice - Value:
+  -> A clear split. Value measured against PROFIT or CASH PAID OUT works
+     (earnings yield, net payout yield, FCF yield, dividend yield: right
+     in all 5 years). Value measured against SALES or BOOK VALUE does not
+     (sales-to-price and book-to-market average ~0).
+  -> Why? A company with sales or assets but no profit can look 'cheap'
+     on sales or book - and such companies did badly here. Earnings yield
+     is negative for a loss-maker, so it pushes them to the bottom. In
+     this data, 'cheap' only pays when the company is also profitable:
+     value and quality are partly the same story.
+     Checked: among the 'cheapest' 20% by book-to-market or sales-to-
+     price, 37% are loss-makers (29% across all companies); among the
+     cheapest 20% by earnings yield, 1%.
+  -> Look down the 2015 -> 2016 column: EVERY value factor is strongly
+     positive (+0.18 to +0.28). That was a big rebound year for cheap
+     stocks (energy, banks). Value factors rise and fall TOGETHER, so
+     eight of them are not eight independent bets.
+  -> About half the companies pay no dividend, so dividend yield mostly
+     separates payers from non-payers; ties share the same rank.
+  -> Now read 'IC if profitable': among profitable companies, no value
+     factor helps, and several turn NEGATIVE (EBITDA-to-EV -0.117,
+     sales-to-price -0.093). Once losses are out of the picture, the
+     CHEAPER companies did worse - the late 2010s were growth's years.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/rank_ic_value.png
+
+==============================================================================
+STEP 3 - QUINTILE RETURNS  (Value)
+==============================================================================
+Median next-year return of each fifth, MINUS that year's median stock,
+in percentage points, averaged over the years (Q1 = lowest score):
+
+                      Q1   Q2   Q3   Q4   Q5 Q5-Q1 bottom gap top gap years > 0 years steps up Q5-Q1 if profitable
+Earnings yield     -20.9 -3.4 +3.7 +4.5 +2.7 +23.6      +24.5    -1.0         5     5      2.4                +0.3
+EBITDA-to-EV       -20.3 +4.8 +4.2 +3.3 -1.2 +19.1      +24.6    -5.4         5     5      1.8               -10.7
+Net payout yield   -13.4 -4.8 +2.3 +5.0 +3.2 +16.5      +15.7    +0.9         5     5      2.4                +2.4
+FCF yield          -13.7 -4.0 +4.7 +4.2 +2.4 +16.1      +18.4    -2.3         5     5      2.6                +3.9
+Cash-flow-to-price -17.3 +2.7 +4.0 +4.0 -1.7 +15.6      +21.3    -5.7         5     5      2.2                -3.7
+Sales-to-price      -7.3 +4.9 +3.9 -0.2 -5.7  +1.6      +11.2    -9.6         2     5      1.6                -6.8
+Book-to-market      +1.7 +0.7 +0.3 +2.5 +0.1  -1.7       -1.4    -0.3         2     5      1.2                -1.5
+Dividend yield       NaN -7.4 +4.9 +5.5 +2.9   NaN        NaN    -2.1         0     0      1.6                +2.5
+
+How to read it:
+  Q1..Q5     - each fifth's median return minus the market's median (pp)
+  Q5-Q1      - the LONG-SHORT spread: buy the best fifth, sell the worst
+  bottom gap - Q3 - Q1: how much WORSE the worst fifth is than the middle
+  top gap    - Q5 - Q3: how much BETTER the best fifth is than the middle
+  steps up   - of the 4 steps Q1->Q2->Q3->Q4->Q5, how many go up (4 = a
+               perfectly rising staircase), averaged over the years
+
+  -> 5 of the 5 factors with a spread above 10 points get
+     MORE of it from the bottom (a terrible worst fifth) than from the top.
+     These factors are better at spotting LOSERS than WINNERS.
+  -> For an investor who can only BUY (no short selling), that matters:
+     simply avoiding the worst fifth captures most of the benefit;
+     buying the 'best' fifth adds little on top of buying the middle.
+
+What to notice - Value:
+  -> EBITDA-to-EV and cash-flow-to-price are an upside-down U: a terrible
+     Q1 (-20.3, -17.3), a fine middle, then Q5 BELOW the middle (-1.2,
+     -1.7). The very cheapest fifth is not the best - and inside the
+     profitable group their spread turns negative (-10.7, -3.7).
+  -> Book-to-market is flat: +1.7, +0.7, +0.3, +2.5, +0.1. No signal at all.
+  -> Dividend yield has no Q1: the 52% who pay nothing tie at zero and
+     form Q2 (-7.4). Its real comparison is payers (Q3-Q5, +2.9 to +5.5)
+     vs non-payers - fifths are the wrong tool for such a factor.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/quintiles_value.png
+
+==============================================================================
+STEP 4 - WHICH FACTORS TELL THE SAME STORY?  (Value)
+==============================================================================
+Clusters of factors whose average |rank correlation| is >= 0.4 (cluster 1 = the biggest):
+
+                   cluster  ICIR IC if profitable corr w/ profitable max TVD years
+Earnings yield           1 +4.44           +0.007                  -    0.32     5
+Net payout yield         1 +2.05           +0.042                  -    0.28     5
+FCF yield                1 +1.70           +0.033                  -    0.26     5
+Dividend yield           1 +1.48           +0.024                  -    0.31     5
+EBITDA-to-EV             1 +1.02           -0.117                  -    0.41     5
+Cash-flow-to-price       1 +0.75           -0.050                  -    0.33     5
+Book-to-market           2 -0.06           -0.020                  -    0.24     5
+Sales-to-price           3 +0.01           -0.093                  -    0.40     5
+
+P4 CANDIDATES
+  rule 1 - one representative per cluster (|ICIR| >= 1.0):
+    cluster  1: Earnings yield         ICIR +4.44, 5 years - theory right
+  rule 2 - works INSIDE the profitable group (IC if profitable >= +0.05):
+
+Sector tilt of each factor's worst (Q1) and best (Q5) fifth:
+
+                   TVD Q1 Q1 most overweight TVD Q5           Q5 most overweight max TVD
+EBITDA-to-EV         0.41    Healthcare x3.1   0.23  Communication Services x1.8    0.41
+Sales-to-price       0.40    Healthcare x3.0   0.28       Consumer Cyclical x1.8    0.40
+Cash-flow-to-price   0.33    Healthcare x3.0   0.24  Communication Services x2.4    0.33
+Earnings yield       0.32    Healthcare x2.7   0.24      Financial Services x2.0    0.32
+Dividend yield          -                  -   0.31             Real Estate x3.5    0.31
+Net payout yield     0.28    Healthcare x2.5   0.19             Real Estate x1.5    0.28
+FCF yield            0.26    Healthcare x2.3   0.22      Financial Services x2.1    0.26
+Book-to-market       0.24    Healthcare x1.8   0.22      Financial Services x1.8    0.24
+
+  TVD: 0 = same sector mix as the market; a random fifth scores ~0.04.
+  'x3.0' = that sector has three times its market weight in the fifth.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/correlation_value.png

@@ -1,0 +1,225 @@
+
+==============================================================================
+STEP 1 - BUILD 12 FACTORS AND CHECK THEM
+==============================================================================
+The factors and their directions, fixed BEFORE looking at results:
+
+  Profitable (yes/no)  Quality        higher is better - benchmark: 1 if net income > 0, else 0 - nothing more
+                                      source: added by us as a baseline
+  ROA                  Quality        higher is better - profit per dollar of ALL assets - not flattered by borrowing
+                                      source: classic; part of Piotroski (2000) and Fama-French profitability work
+  Return on capital    Quality        higher is better - operating profit per dollar of long-term capital (ROCE)
+                                      source: practitioner standard (Greenblatt's 'Magic Formula' uses a version)
+  Operating profitability Quality        higher is better - (operating income - interest) per dollar of book equity
+                                      source: Fama & French (2015), the RMW factor's exact definition
+  Accruals             Quality        lower  is better - profit NOT backed by cash (net income - operating cash flow) / assets
+                                      source: Sloan (1996); cash-flow version: Hribar & Collins (2002)
+  Income quality       Quality        higher is better - operating cash flow / net income; only defined when profit > 0
+                                      source: practitioner ratio
+  Piotroski F-score    Quality        higher is better - nine yes/no health checks, one point each (0-9)
+                                      source: Piotroski (2000)
+  Net margin           Quality        higher is better - more profit per dollar of sales = a stronger business
+                                      source: quality investing
+  FCF margin           Quality        higher is better - cash profit is harder to dress up than accounting profit
+                                      source: quality investing
+  Payout ratio         Quality        higher is better - paying out cash signals confidence and discipline
+                                      source: Asness, Frazzini & Pedersen (2019), Quality Minus Junk
+  ROE                  Quality        higher is better - more profit per dollar of shareholders' money
+                                      source: Fama & French (2015), RMW; Hou, Xue & Zhang (2015)
+  Gross profitability  Quality        higher is better - gross profit / total assets - the cleanest profit measure
+                                      source: Novy-Marx (2013)
+
+Coverage - share of companies with a value, by report year:
+
+year                     2014  2015  2016  2017  2018
+Profitable (yes/no)      100%  100%  100%  100%  100%
+ROA                      100%  100%  100%  100%  100%
+Return on capital         77%   98%   99%   99%   99%
+Operating profitability   94%   94%   93%   94%   95%
+Accruals                 100%  100%  100%  100%  100%
+Income quality            70%   65%   64%   66%   66%
+Piotroski F-score          0%   68%   87%   91%   93%
+Net margin                96%   96%   95%   95%   95%
+FCF margin               100%  100%  100%  100%  100%
+Payout ratio              99%   99%   99%  100%  100%
+ROE                       94%   94%   93%   94%   95%
+Gross profitability      100%  100%  100%  100%  100%
+
+  -> A factor is missing for a company when an input is blank, or when
+     it divides by a value that is zero or negative (see ratio() in
+     factors.py) - for example a negative book value or enterprise value.
+
+Factor table: 19754 rows x 12 factor scores
+(score = direction x value, so for every factor HIGHER SCORE = BETTER)
+
+==============================================================================
+STEP 2 - RANK IC, YEAR BY YEAR  (Quality)
+==============================================================================
+Rank IC of each factor score with the next-year return:
+
+                         2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Piotroski F-score                   -        +0.109        +0.094        +0.120        +0.110
+Return on capital              +0.156        +0.170        +0.127        +0.169        +0.179
+ROE                            +0.129        +0.142        +0.149        +0.159        +0.195
+Operating profitability        +0.127        +0.155        +0.144        +0.171        +0.199
+Profitable (yes/no)            +0.159        +0.197        +0.115        +0.185        +0.188
+Net margin                     +0.166        +0.182        +0.104        +0.180        +0.175
+ROA                            +0.104        +0.135        +0.151        +0.184        +0.178
+FCF margin                     +0.204        +0.213        +0.081        +0.191        +0.141
+Payout ratio                   +0.107        +0.137        +0.032        +0.188        +0.136
+Gross profitability            +0.030        -0.010        +0.103        +0.156        +0.025
+Income quality                 -0.069        +0.011        -0.001        +0.044        -0.025
+Accruals                       -0.117        -0.080        -0.023        -0.057        -0.111
+
+Summary, best ICIR first:
+
+                          family mean IC   std years years > 0   ICIR t-stat IC if profitable
+Piotroski F-score        Quality  +0.108 0.011     4         4 +10.05  +20.1           +0.015
+Return on capital        Quality  +0.160 0.020     5         5  +7.86  +17.6           +0.040
+ROE                      Quality  +0.155 0.025     5         5  +6.15  +13.8           +0.009
+Operating profitability  Quality  +0.159 0.027     5         5  +5.80  +13.0           +0.028
+Profitable (yes/no)      Quality  +0.169 0.033     5         5  +5.09  +11.4                -
+Net margin               Quality  +0.161 0.033     5         5  +4.92  +11.0           +0.051
+ROA                      Quality  +0.150 0.033     5         5  +4.58  +10.2           -0.017
+FCF margin               Quality  +0.166 0.055     5         5  +3.01   +6.7           +0.089
+Payout ratio             Quality  +0.120 0.057     5         5  +2.09   +4.7           +0.038
+Gross profitability      Quality  +0.061 0.067     5         4  +0.91   +2.0           -0.025
+Income quality           Quality  -0.008 0.042     5         2  -0.18   -0.4           -0.008
+Accruals                 Quality  -0.078 0.039     5         0  -1.98   -4.4           -0.009
+
+How to read it:
+  mean IC   - how strong the ranking is on average (0 = no relation)
+  ICIR      - mean / std: how DEPENDABLE it is from year to year
+  years > 0 - in how many years the theory's direction was right
+  t-stat    - ICIR x sqrt(years). Above ~2 usually means 'not luck' -
+              but with 5 years, treat it as a rough guide only.
+  IC if profitable - mean IC among profitable companies only. Near 0
+              = the factor mostly just separates profit from loss.
+
+  Theory right in EVERY year : Piotroski F-score, Return on capital, ROE, Operating profitability, Profitable (yes/no), Net margin, ROA, FCF margin, Payout ratio
+  Theory wrong in EVERY year : Accruals
+  (A reversed factor is NOT flipped here: choosing a direction from the
+   test results would be look-ahead. P4 sets directions from past years.)
+
+What to notice - Quality:
+  -> CORRECTED after the Size & safety round. Look at the benchmark
+     'Profitable (yes/no)': just knowing whether a company made a profit
+     gives mean IC +0.169, right in all 5 years - as strong as ANY
+     profitability measure. Profitable companies' median next-year return
+     was +7.4%; loss-makers' -8.4%.
+  -> Then read 'IC if profitable': among profitable companies, ROA, ROE,
+     earnings yield and the F-score are all close to 0. Most of the
+     profit signal is 'avoid loss-makers' (and, among loss-makers,
+     'smaller losses beat bigger ones') - not 'more profit is better'.
+  -> What still works INSIDE the profitable group: FCF margin (+0.089,
+     right in 5 of 5 years) and net margin (+0.051) - cash-based and
+     margin-based measures.
+  -> The F-score has the highest ICIR (~+10), but on only 4 years and
+     with a std of 0.011 that is partly luck; its IC (+0.11) is below
+     the yes/no benchmark. (Piotroski designed it for cheap stocks.)
+  -> HOW REAL the profit is (accruals, income quality) does NOT work.
+     Accruals is even reversed every year - checked why: the 20% with the
+     'best' (lowest) accruals are 76% loss-makers (34% overall). A big
+     non-cash loss, such as a write-down, puts profit far below cash
+     flow. Among PROFITABLE companies only, its IC is -0.009: zero.
+     Sloan's accrual effect, famous in the 1990s, has faded since 2000.
+  -> Gross profitability (Novy-Marx) is weak here. A possible reason, to
+     test in P3: banks, REITs and utilities have very low gross profit
+     per dollar of assets (heavy balance sheets) - and those sectors did
+     well in these years.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/rank_ic_quality.png
+
+==============================================================================
+STEP 3 - QUINTILE RETURNS  (Quality)
+==============================================================================
+Median next-year return of each fifth, MINUS that year's median stock,
+in percentage points, averaged over the years (Q1 = lowest score):
+
+                           Q1   Q2   Q3   Q4    Q5 Q5-Q1 bottom gap top gap years > 0 years steps up Q5-Q1 if profitable
+ROA                     -21.6 +0.2 +3.3 +3.0  +3.1 +24.7      +24.9    -0.2         5     5      2.6                -2.0
+Return on capital       -21.0 -3.1 +2.2 +2.6  +3.5 +24.5      +23.2    +1.3         5     5      3.2                +3.6
+Operating profitability -20.9 -2.2 +3.6 +5.0  +3.1 +24.0      +24.6    -0.6         5     5      3.0                +3.5
+ROE                     -21.0 -2.0 +4.6 +4.1  +2.8 +23.7      +25.5    -1.8         5     5      3.0                +1.2
+Net margin              -17.6 -3.0 +2.3 +4.5  +5.1 +22.7      +19.9    +2.8         5     5      3.4                +5.1
+FCF margin              -10.9 -7.6 +0.4 +4.8  +5.5 +16.4      +11.3    +5.0         5     5      3.2                +6.5
+Piotroski F-score       -11.2 -1.0 +1.3 +2.3  +2.4 +13.6      +12.5    +1.1         4     4      3.5                +1.2
+Payout ratio             -3.2 -7.7 -2.8 +5.8  +3.9  +7.1       +0.4    +6.7         4     5      2.2                +2.4
+Gross profitability      -2.1 +1.7 -1.4 +2.2  +0.2  +2.3       +0.7    +1.6         2     5      2.0                -4.2
+Income quality           +1.0 +5.2 +5.2 +3.3  +1.1  +0.1       +4.1    -4.1         3     5      1.8                +0.1
+Accruals                 +0.0 +4.0 +1.8 -1.1 -10.9 -11.0       +1.8   -12.7         0     5      1.2                +0.4
+
+How to read it:
+  Q1..Q5     - each fifth's median return minus the market's median (pp)
+  Q5-Q1      - the LONG-SHORT spread: buy the best fifth, sell the worst
+  bottom gap - Q3 - Q1: how much WORSE the worst fifth is than the middle
+  top gap    - Q5 - Q3: how much BETTER the best fifth is than the middle
+  steps up   - of the 4 steps Q1->Q2->Q3->Q4->Q5, how many go up (4 = a
+               perfectly rising staircase), averaged over the years
+
+  -> 7 of the 7 factors with a spread above 10 points get
+     MORE of it from the bottom (a terrible worst fifth) than from the top.
+     These factors are better at spotting LOSERS than WINNERS.
+  -> For an investor who can only BUY (no short selling), that matters:
+     simply avoiding the worst fifth captures most of the benefit;
+     buying the 'best' fifth adds little on top of buying the middle.
+
+What to notice - Quality:
+  -> Read the 'top gap' column. Most profit factors stop rising after Q3
+     (ROA -0.2, ROE -1.8): beyond the middle, more profit adds nothing.
+     FCF margin is the exception: top gap +5.0 and the largest spread
+     inside the profitable group (+6.5) - the closest thing to a real
+     staircase among the profit factors.
+  -> Payout ratio: 52% of companies pay nothing and tie at zero, so they
+     all land in one fifth (Q2, -7.7) - the worst one. Q1 holds the few
+     with a NEGATIVE ratio (a dividend paid despite a loss). Payers (Q4,
+     Q5: +5.8, +3.9) beat non-payers by over 10 points.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/quintiles_quality.png
+
+==============================================================================
+STEP 4 - WHICH FACTORS TELL THE SAME STORY?  (Quality)
+==============================================================================
+Clusters of factors whose average |rank correlation| is >= 0.4 (cluster 1 = the biggest):
+
+                        cluster   ICIR IC if profitable corr w/ profitable max TVD years
+Piotroski F-score             1 +10.05           +0.015              +0.56    0.21     4
+Return on capital             1  +7.86           +0.040              +0.75    0.41     5
+ROE                           1  +6.15           +0.009              +0.80    0.38     5
+Operating profitability       1  +5.80           +0.028              +0.74    0.38     5
+Profitable (yes/no)           1  +5.09                -              +1.00       -     5
+Net margin                    1  +4.92           +0.051              +0.80    0.40     5
+ROA                           1  +4.58           -0.017              +0.82    0.41     5
+FCF margin                    1  +3.01           +0.089              +0.49    0.38     5
+Payout ratio                  1  +2.09           +0.038              +0.60    0.30     5
+Accruals                      2  -1.98           -0.009              -0.42    0.26     5
+Income quality                2  -0.18           -0.008                  -    0.14     5
+Gross profitability           3  +0.91           -0.025              +0.19    0.42     5
+
+P4 CANDIDATES
+  rule 1 - one representative per cluster (|ICIR| >= 1.0):
+    cluster  1: Return on capital      ICIR +7.86, 5 years - theory right
+    cluster  2: Accruals               ICIR -1.98, 5 years - REVERSED - its direction must be learned from past years
+  rule 2 - works INSIDE the profitable group (IC if profitable >= +0.05):
+    cluster  1: Net margin             IC if profitable +0.051
+    cluster  1: FCF margin             IC if profitable +0.089
+
+Sector tilt of each factor's worst (Q1) and best (Q5) fifth:
+
+                        TVD Q1       Q1 most overweight TVD Q5           Q5 most overweight max TVD
+Gross profitability       0.42  Financial Services x2.6   0.27      Consumer Defensive x2.3    0.42
+Return on capital         0.41          Healthcare x3.2   0.20      Consumer Defensive x1.9    0.41
+ROA                       0.41          Healthcare x3.2   0.22      Consumer Defensive x1.9    0.41
+Net margin                0.35          Healthcare x2.9   0.40      Financial Services x2.8    0.40
+ROE                       0.38          Healthcare x3.1   0.20      Consumer Defensive x1.8    0.38
+FCF margin                0.26          Healthcare x2.1   0.38      Financial Services x3.1    0.38
+Operating profitability   0.38          Healthcare x3.1   0.21       Consumer Cyclical x1.9    0.38
+Payout ratio              0.30              Energy x3.3   0.25             Real Estate x3.2    0.30
+Accruals                  0.19  Financial Services x2.1   0.26                  Energy x1.9    0.26
+Piotroski F-score         0.21          Healthcare x2.2   0.14       Consumer Cyclical x1.3    0.21
+Income quality            0.10  Financial Services x1.3   0.14  Communication Services x2.4    0.14
+
+  TVD: 0 = same sector mix as the market; a random fifth scores ~0.04.
+  'x3.0' = that sector has three times its market weight in the fifth.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p2-single-factor/plots/correlation_quality.png
