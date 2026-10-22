@@ -1,0 +1,95 @@
+
+==============================================================================
+STEP 1 - COVERAGE OVER TIME: COMPANIES, EXITS, ENTRIES
+==============================================================================
+Company level (one row per CIK), all companies, not only eligible:
+
+         companies exit next 12m exit rate entries next 12m
+Dec 2019     4,037             2      0.0%              341
+Dec 2020     4,372            82      1.9%              543
+Dec 2021     4,841           165      3.4%              199
+Dec 2022     4,808           334      6.9%              102
+Dec 2023     4,529           266      5.9%              138
+Dec 2024     4,412           365      8.3%              172
+Dec 2025     4,189           312      7.4%               86
+
+Eligible companies per month, by year (min / median / max):
+  2021: 4,053 / 4,338 / 4,481
+  2022: 4,323 / 4,444 / 4,517
+  2023: 4,131 / 4,240 / 4,354
+  2024: 4,028 / 4,089 / 4,157
+  2025: 3,904 / 3,972 / 4,030
+  2026: 3,685 / 3,808 / 3,889
+
+==============================================================================
+STEP 2 - FILING DATES: FMP VS THE SEC'S OWN RECORD (EDGAR, VIA NEON)
+==============================================================================
+SEC filings in Neon: 5,954 10-K/10-Q for 508 companies (2023-10 to 2026-10)
+Matched to FMP periods: 6,996
+
+  FMP's own date: 6,957 periods
+    same day as the SEC: 89.4%   FMP EARLIER than the SEC (look-ahead!): 10.3%   FMP later: 0.3%  (median gap +0 days)
+  FMP date was a placeholder -> deadline used: 39 periods
+    same day as the SEC: 0.0%   FMP EARLIER than the SEC (look-ahead!): 35.9%   FMP later: 64.1%  (median gap +12 days)
+
+  Of FMP's own dates that are earlier: 97% by exactly one day, and 96% accepted after 5:30 pm -
+  the SEC's next-day rule, not look-ahead. Earlier by MORE than a day: 22 periods (0.3%)
+
+==============================================================================
+STEP 3 - AGAINST KAGGLE: THE SAME COMPANIES' 2018 NUMBERS AND 2019 RETURNS
+==============================================================================
+Kaggle 2018 companies: 4,392; also in our annual statements: 2,808
+
+  revenue    within 1%: 81.9%   within 10%: 88.0%   (n = 2,781)
+  netIncome  within 1%: 93.6%   within 10%: 96.0%   (n = 2,781)
+
+  2019 return, ours (with dividends) vs Kaggle (price only), n = 2,970:
+    rank correlation 0.976; median difference +1.0 points; within 5 points: 81.0%
+
+==============================================================================
+STEP 4 - A FIRST LOOK AT THE FACTORS: DOES PHASE 1 HOLD OUT OF SAMPLE?
+==============================================================================
+Within-sector Rank IC with NEXT MONTH's return, 2021-01 to 2026-08, theory's
+direction (P2). Phase 1 column: P3's within-sector IC on yearly data.
+
+                    all eligible                   without micro-caps                     Phase 1
+                         mean IC t-stat months > 0            mean IC t-stat months > 0 yearly IC
+fcf_margin                +0.094 +8.288     +0.838             +0.055 +4.690     +0.691    +0.126
+roa                       +0.098 +8.244     +0.824             +0.057 +4.243     +0.632    +0.145
+return_on_capital         +0.099 +8.138     +0.809             +0.060 +4.851     +0.691    +0.153
+earnings_yield            +0.094 +8.015     +0.853             +0.057 +4.627     +0.676    +0.138
+share_issuance            +0.075 +7.766     +0.794             +0.048 +4.501     +0.691    +0.105
+profitable                +0.091 +7.614     +0.809             +0.060 +4.796     +0.706    +0.131
+dividend_yield            +0.058 +6.070     +0.706             +0.043 +3.803     +0.676    +0.081
+gross_profitability       +0.046 +5.830     +0.779             +0.029 +3.082     +0.632    +0.071
+momentum_12_1             +0.062 +4.423     +0.779             +0.029 +1.803     +0.662    +0.035
+altman_z                  +0.034 +3.463     +0.706             -0.017 -1.495     +0.426    +0.121
+book_to_market            +0.007 +0.689     +0.500             +0.028 +2.091     +0.529    -0.043
+asset_growth              -0.005 -0.696     +0.412             +0.010 +1.110     +0.515    -0.033
+reversal_1m               -0.010 -1.005     +0.412             -0.009 -0.847     +0.456       NaN
+size                      -0.082 -7.208     +0.176             -0.036 -2.918     +0.353    -0.139
+
+  A monthly IC is naturally smaller than a yearly one: one month's return
+  is mostly noise. With 68 months, |t| above ~2 is unlikely to be luck.
+
+What to notice:
+  -> COVERAGE: company exits run 6-8% a year from 2023 on, but only 1.9%
+     (2021) and 3.4% (2022): FMP still misses some companies that died in
+     2021-2022. So 2021-2022 carry a little survivorship bias; 2023 on is
+     clean. Every result should also be shown for 2023 onward.
+  -> FILING DATES are right: 89% match the SEC to the day; most of the
+     rest are the SEC's after-hours rule (FMP keeps the true, earlier
+     time). Only ~0.4% differ by more than a day.
+  -> KAGGLE AGREES where it should: 2018 net income within 1% for 94%,
+     2019 returns rank-correlated 0.976, ours ~1 point higher (dividends).
+  -> FACTORS, out of sample: Phase 1's main finding HOLDS. Profit measures
+     (ROA, return on capital, earnings yield, FCF margin, profitable) have
+     monthly ICs of +0.09 to +0.10, positive in 80%+ of 68 months - and
+     still +0.06 without micro-caps. Share issuance and dividend yield too.
+  -> What CHANGED: Altman Z is weak here and turns negative without
+     micro-caps (Phase 1: one of the most robust). Momentum works on
+     monthly data (+0.062) - Phase 1's yearly files could not measure it.
+     Bigger still beats smaller (size reversed, as in Phase 1).
+  -> Caution: fundamentals change slowly, so neighbouring months' ICs are
+     correlated and these t-stats are too high. P8 corrects for that
+     (Newey-West).

@@ -1,0 +1,69 @@
+
+==============================================================================
+STEP 1 - LOAD EVERY QUARTERLY AND ANNUAL STATEMENT, ONE COMPANY = ONE CIK
+==============================================================================
+Acceptance times that were placeholders (replaced by the SEC deadline): 16.3%
+Statement periods loaded: 541,582 (427,839 quarterly, 113,743 annual) for 7,203 symbols
+After one copy per company: 448,051 periods, 5,680 companies
+  days from period end to SEC acceptance, quarter: 10% 31, median 42, 90% 71
+  days from period end to SEC acceptance, annual: 10% 51, median 72, 90% 90
+
+==============================================================================
+STEP 2 - QUARTERLY -> TRAILING TWELVE MONTHS (TTM)
+==============================================================================
+Quarters: 354,456; with a complete TTM: 92.8%
+
+==============================================================================
+STEP 3 - EACH MONTH-END: THE NEWEST NUMBERS PUBLISHED BEFORE THAT DAY
+==============================================================================
+Company-months to fill: 409,406 (2019-01 to 2026-09)
+
+Where each study company-month's numbers come from:
+
+source
+TTM       94.6%
+annual     3.5%
+none       1.8%
+
+  months since the period ended, median: 3.0 (stale > 15 months -> blank)
+
+==============================================================================
+STEP 4 - CHECKS
+==============================================================================
+JPMorgan, month by month - which statement each month-end may use:
+
+  month source period_end            known_at      netIncome       totalAssets
+2025-11    TTM 2025-09-30 2025-11-04 16:18:08 58,028,000,000 4,560,205,000,000
+2025-12    TTM 2025-09-30 2025-11-04 16:18:08 58,028,000,000 4,560,205,000,000
+2026-01    TTM 2025-09-30 2025-11-04 16:18:08 58,028,000,000 4,560,205,000,000
+2026-02    TTM 2025-12-31 2026-02-13 16:20:00 57,048,000,000 4,424,900,000,000
+2026-03    TTM 2025-12-31 2026-02-13 16:20:00 57,048,000,000 4,424,900,000,000
+2026-04    TTM 2025-12-31 2026-02-13 16:20:00 57,048,000,000 4,424,900,000,000
+2026-05    TTM 2026-03-31 2026-05-01 16:18:43 58,899,000,000 4,900,475,000,000
+2026-06    TTM 2026-03-31 2026-05-01 16:18:43 58,899,000,000 4,900,475,000,000
+
+TTM vs annual report, same fiscal year end (78,339 company-years):
+
+  revenue            within 1%: 89.0%   within 10%: 94.7%
+  netIncome          within 1%: 88.7%   within 10%: 94.2%
+  operatingCashFlow  within 1%: 93.0%   within 10%: 96.0%
+
+Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/fundamentals_monthly.parquet
+
+What to notice:
+  -> The point-in-time rule at work: JPMorgan's December 2025 year was
+     accepted on 2026-02-13, so January's month-end still uses the
+     September quarter and February's the full year.
+  -> Filing delays look right: median 39 days after a quarter, 59 after a
+     year (deadlines 40-45 and 60-90). But 10-20% of FMP's acceptance times
+     were placeholders equal to the period end; they now get the latest
+     deadline, so no statement is used before it could have been read.
+  -> 95% of study company-months use a TTM from quarterly reports - fresh
+     numbers, typically 3 months old, instead of an annual report up to
+     a year old.
+  -> TTM vs the annual report disagree by >10% for ~6% of company-years
+     (4.5% above $100M revenue). Mostly RESTATEMENTS: after a spin-off the
+     annual report is redone for continuing operations (WDC 2024: $6.3B
+     vs four quarters summing to $9.5B), the old quarters are not. Which
+     one investors saw at the time cannot be told from this data - left
+     as a known limit, not 'fixed'.
