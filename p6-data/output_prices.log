@@ -3,29 +3,30 @@ STEP 1 read from monthly_step1.parquet (delete it to rebuild)
 ==============================================================================
 STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH
 ==============================================================================
-Quarterly market caps: 429,805 rows for 7,289 companies
-Company-months with a market cap: 982,584 of 1,062,335 (92.5%)
-  missing because no quarter is recent enough (or none at all): 79,751
+Quarterly market caps: 429,835 rows for 7,289 companies
+Market caps rejected as implausible (over $8T, or over $10B with < 0.2% traded): 10,801 company-months, 334 symbols
+Company-months with a market cap: 971,795 of 1,062,335 (91.5%)
+  missing because no quarter is recent enough (or none at all): 90,540
 
 ==============================================================================
 STEP 3 - ONE SERIES PER COMPANY (CIK), NOT PER TICKER
 ==============================================================================
-Listings with prices: 7,651; without a CIK (dropped): 37
-Companies (CIKs): 5,952 - of which 974 trade under more than one symbol at some point
+Listings with prices: 7,651; without a real CIK (kept under their own symbol): 329
+Companies (CIKs): 6,280 - of which 980 trade under more than one symbol at some point
   e.g. COR (CIK 0001140859): kept COR from 2003-01
   e.g. ORKA (CIK 0000907654): kept ORKA from 2003-01
   e.g. GOOGL (CIK 0001652044): kept GOOGL from 2004-08
-Company-months after keeping one listing each: 932,810
+Company-months after keeping one listing each: 962,210
 
 ==============================================================================
 STEP 4 - DELISTING: THE LAST MONTH OF A COMPANY THAT STOPPED TRADING
 ==============================================================================
-Companies whose prices stop before 2026-09: 2,015 (of 5,952 companies)
+Companies whose prices stop before 2026-09: 2,317 (of 6,280 companies)
 
 Classified (forced = 6-month return <= -50% OR price under $1):
 
-acquisition    1520
-forced          495
+acquisition    1778
+forced          539
 
 By year of the last trade:
 
@@ -36,17 +37,17 @@ month
 2008             2       0
 2010             2       1
 2013             1       0
-2016            84       7
+2016            86       7
 2017            97       4
-2018            96       6
-2019            21       3
-2020             2       1
-2021            82       3
-2022           160      38
-2023           207     129
-2024           164     112
-2025           358      99
-2026           242      92
+2018           125       6
+2019            24       3
+2020             3       2
+2021            82       4
+2022           168      39
+2023           236     136
+2024           200     127
+2025           453     108
+2026           297     102
 
 ==============================================================================
 STEP 5 - CHECKS AND CLEANING
@@ -60,12 +61,12 @@ Companies we know the ending of:
   BBBY  company's last month 2026-08 (as BBBY), $4.28, classified 'acquisition'; worst month 2024-04 -43.9% | truth: ticker now belongs to Beyond Inc. (ex-Overstock): the real Bed Bath & Beyond is lost
   AAPL  company's last month 2026-09 (as AAPL), $326.88, classified '-'; worst month 2008-09 -32.9% | truth: still trading
 
-Data errors set to blank: 3,929 company-months (3,462 with an absurd price, 237 jumps undone next month)
+Data errors set to blank: 4,101 company-months (3,462 with an absurd price, 323 jumps undone next month)
 
-In the study period (2021-01 to 2026-09): 311,922 company-months, 5,623 companies
-  monthly return percentiles: 0.1% -96.0%, 1.0% -54.6%, 50.0% -0.3%, 99.0% +86.8%, 99.9% +597.6%
-  months above +1,000% after cleaning (capped): 220
-  with a market cap: 97.0%, with a price: 97.0%
+In the study period (2021-01 to 2026-09): 323,796 company-months, 5,915 companies
+  monthly return percentiles: 0.1% -97.3%, 1.0% -56.3%, 50.0% -0.1%, 99.0% +92.4%, 99.9% +900.0%
+  months above +1,000% after cleaning (capped): 281
+  with a market cap: 94.4%, with a price: 94.4%
 
 Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/monthly_prices.parquet
 
@@ -78,10 +79,16 @@ What to notice:
   -> The symbol that runs latest carries the truth: SIVBQ (SVB after the
      failure, over the counter) holds the March 2023 crash, -99.7%; the
      NASDAQ line SIVB stops at the halt price, -63%.
+  -> A placeholder CIK ('0000000000') once merged ~300 listings into one
+     'company' - found in P7's hand check. Listings without a real CIK now
+     keep their own id; bankrupt Q-tickers (EBIXQ) map to their original.
   -> Ticker reuse still loses companies: the real Bed Bath & Beyond is
      gone (BBBY now means Beyond Inc.), like Monsanto in 6.1.
   -> Delistings in the study period (2021-01 to 2026-09): 1,686 among
      ~4,500 companies a month, ~6.5% a year - a normal rate, unlike the ~0%
      before 2020 that ruled those years out. 28% are classified forced.
+  -> Market caps that are too big to be true (a penny stock 'worth' $210
+     trillion) are rejected by size + trading activity - found only in
+     P7, when value weights exposed them.
   -> 97% of study company-months have a market cap; returns include
      dividends; ~3,900 company-months were blanked as data errors.

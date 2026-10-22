@@ -1,0 +1,97 @@
+
+==============================================================================
+STEP 1 - THE MARKET: VALUE-WEIGHTED RETURN OF ALL OUR STOCKS VS FRENCH'S
+==============================================================================
+Stocks per month: 3,920 to 4,785; total market cap 43.3 trillion (start) -> 77.2 trillion (end)
+
+                         months  corr mean ours mean French gap std worst gap corr 2023+
+Mkt-RF (value-weighted)      68 0.998     +0.82       +0.92    0.29      1.31      0.998
+Mkt-RF, equal-weighted       68 0.797     +1.06       +0.92    3.42     12.76      0.833
+RF: our T-bill vs French     68 0.991     +0.27       +0.26    0.02      0.06      0.916
+
+  corr       - month-by-month correlation (1.000 = identical ups and downs)
+  mean       - average monthly return, % (ours vs French)
+  gap std    - how far apart a typical month is, percentage points
+  worst gap  - the largest single-month difference
+
+What to notice:
+  -> The first run matched French at only 0.167: one penny stock, CLIS,
+     carried a $210 TRILLION market cap and was 78% of our value-weighted
+     'market' in Oct 2021. P6 now rejects market caps that are too big to
+     be true (over $10B with < 0.2% of it traded in a month). Rank ICs had
+     barely noticed (they moved by <= 0.003); value weights blew it up.
+  -> After the fix: 0.998, a typical month within 0.3 points of French.
+     Our market earns ~0.1 point a month less - different universes and
+     delisting returns (CRSP records the real ones; we assume -30%/0%).
+  -> Equal weights match far worse (0.80): 4,000 small stocks move
+     differently from a market dominated by a few giants.
+  -> Our T-bill rate is French's to within 0.02 points a month.
+
+==============================================================================
+STEP 2 - SIZE: SMALL MINUS BIG (SMB), NYSE BREAKPOINTS, VS FRENCH'S
+==============================================================================
+NYSE median market cap (our breakpoint), $ billions, median month of each year:
+  2021 3.7, 2022 3.2, 2023 3.1, 2024 3.5, 2025 3.8, 2026 4.2
+  -> on average 73% of all our stocks fall below it (NASDAQ is mostly small)
+
+                          months  corr mean ours mean French gap std worst gap corr 2023+
+SMB simple (small - big)      68 0.967     -0.34       -0.25    0.93      2.85      0.972
+SMB 2x3 (French's recipe)     68 0.897     -0.44       -0.25    1.33      3.56      0.906
+
+  corr       - month-by-month correlation (1.000 = identical ups and downs)
+  mean       - average monthly return, % (ours vs French)
+  gap std    - how far apart a typical month is, percentage points
+  worst gap  - the largest single-month difference
+
+What to notice:
+  -> SMB matches well: 0.967 for small-minus-big, 0.90 with French's 2x3
+     recipe - inside the 0.85-0.95 predicted, despite our NYSE flag being
+     TODAY's exchange. Our NYSE median, $3-4 billion, is the right size.
+  -> Why is the 2x3 version LOWER although it copies French? His SMB (5-
+     factor version) averages three 2x3 sorts - on book-to-market,
+     profitability AND investment - and is rebuilt once a year in June;
+     ours sorts on book-to-market only, every month. 7.3 adds the other
+     two sorts.
+  -> Small stocks LOST to big ones over these years (SMB -0.25%/month at
+     French, -0.33 to -0.43 ours) - the same 'bigger did better' as the
+     size factor's IC in 6.4.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p7-price-factors/plots/ff_market_size.png
+
+==============================================================================
+STEP 3 - VALUE, PROFITABILITY, INVESTMENT (HML, RMW, CMA) - AND SMB AGAIN
+==============================================================================
+                       months  corr mean ours mean French gap std worst gap corr 2023+
+HML (annual)               68 0.974     +0.86       +0.72    0.94      2.94      0.966
+HML (monthly)              68 0.892     +0.73       +0.72    1.91      6.70      0.871
+RMW (annual)               68 0.931     +0.45       +0.30    1.35      3.51      0.950
+RMW (monthly)              68 0.835     +0.88       +0.30    2.02      6.33      0.842
+CMA (annual)               68 0.971     +0.16       +0.17    0.73      1.58      0.959
+CMA (monthly)              68 0.694     +0.26       +0.17    2.26      7.41      0.591
+SMB, 3 sorts (annual)      68 0.981     -0.28       -0.25    0.61      2.18      0.987
+SMB, 3 sorts (monthly)     68 0.974     -0.21       -0.25    0.70      2.48      0.975
+
+  corr       - month-by-month correlation (1.000 = identical ups and downs)
+  mean       - average monthly return, % (ours vs French)
+  gap std    - how far apart a typical month is, percentage points
+  worst gap  - the largest single-month difference
+
+What to notice:
+  -> Built French's way - June sorts on the previous fiscal year's annual
+     report - all four match at 0.93-0.98: HML 0.974, RMW 0.931, CMA 0.971,
+     SMB 0.981. So P6's statements AND their timing agree with Compustat.
+  -> Two definitions mattered more than any data error:
+     1. R&D. Compustat's SG&A includes it, FMP lists it apart. Without it,
+        RMW matched at only 0.74 (0.61 from 2023): R&D-heavy tech and
+        biotech looked profitable. 40% of companies report R&D.
+     2. Timing. With the latest quarter instead of last fiscal year, CMA
+        matched at 0.82; with the fiscal-year numbers, 0.97.
+  -> The MONTHLY versions (latest TTM, re-sorted every month) match less
+     (0.69-0.89) - by design, not by error: fresher numbers make a
+     different, faster signal. Which one predicts better is P8's question.
+  -> SMB as the mean of three sorts matches at 0.98 (one sort: 0.90) -
+     the guess from STEP 2 was right.
+  -> Our HML and RMW earn a bit more than French's (+0.86 vs +0.72, +0.45
+     vs +0.30 a month) - a smaller universe and assumed delisting returns.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p7-price-factors/plots/ff_hml_rmw_cma.png
