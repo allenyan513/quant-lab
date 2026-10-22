@@ -1,0 +1,124 @@
+
+==============================================================================
+STEP 1 - MONTHLY OR QUARTERLY? REBALANCING VS TRADING COSTS
+==============================================================================
+Long-short, sector-neutral fifths, equal-weighted: Q5 minus Q1. Returns
+2023-02 to 2026-09 (44 months). gross, cost, net in % a month;
+cost includes the 2% yearly borrow fee. Turnover: one-way, per year, per
+leg. Quarterly: trade only in January, April, July and October.
+
+                         gross cost   net net / year vol / year Sharpe (net) max drawdown turnover / year
+all stocks, monthly      +1.61 0.77 +0.83      +8.0%      21.9%        +0.46       -33.8%            229%
+all stocks, quarterly    +2.17 0.46 +1.71     +19.8%      21.9%        +0.93       -28.0%            109%
+no micro-caps, monthly   +0.33 0.42 -0.09      -3.0%      20.0%        -0.05       -41.1%            247%
+no micro-caps, quarterly +0.19 0.28 -0.09      -3.1%      20.4%        -0.05       -42.4%            113%
+
+The same, starting in each of the three possible months (net, % a month):
+
+                          from 2023-01  from 2023-02  from 2023-03
+all stocks, monthly              +0.83         +0.76         +0.65
+all stocks, quarterly            +1.71         +1.51         +1.31
+no micro-caps, monthly           -0.09         -0.14         -0.25
+no micro-caps, quarterly         -0.09         -0.27         -0.14
+
+What to notice:
+  -> Quarterly beats monthly: costs fall from 0.77 to 0.46% a month
+     (borrow fee included) and net roughly doubles (+0.83 -> +1.71%).
+     The signals are slow (P8: ~90% of the IC left after 6 months), so
+     trading them monthly mostly buys costs.
+  -> Quarterly's GROSS is higher too, from every start month - not just
+     luck, though I cannot fully explain it. Part may be that monthly
+     re-equal-weighting keeps trading against each leg's own winners.
+  -> Timing luck is real: the same quarterly strategy nets +1.31 to
+     +1.71% a month depending only on WHICH month it starts in.
+  -> Monthly turnover is 229% a year per leg - more than 9.1's count
+     of new names (~170%): restoring equal weights is trading too.
+  -> WITHOUT MICRO-CAPS there is nothing: gross +0.02 to +0.33%, net
+     negative in every version. All of the long-short profit is in
+     companies under $300M - Phase 1's P5 finding, now out of sample.
+
+==============================================================================
+STEP 2 - CLOSER TO REALITY: NO MICRO-CAPS, LONG-ONLY, SIZE-WEIGHTED
+==============================================================================
+Long-only: buy Q5 of the companies worth $300M or more, and compare with
+ALL of them held the same way (equal- or size-weighted, rebalanced
+monthly for free, like an index fund). gross / net = Q5 minus that
+benchmark, % a month; the ratio is the information ratio (active
+return / its volatility). Size-weighted is how a fund would hold it.
+
+                             gross cost   net net / year vol / year info ratio max drawdown turnover / year
+Q5 equal-weighted, monthly   -0.05 0.06 -0.11      -1.6%       8.3%      -0.16       -19.9%            228%
+Q5 size-weighted, monthly    -0.05 0.01 -0.06      -0.8%       4.0%      -0.18        -8.1%            109%
+Q5 equal-weighted, quarterly -0.06 0.03 -0.08      -1.3%       8.0%      -0.13       -19.7%             95%
+Q5 size-weighted, quarterly  -0.05 0.00 -0.05      -0.7%       4.2%      -0.15        -9.0%             47%
+
+  equal-weighted, quarterly: Q5 earned +0.81% a month after costs; the benchmark +0.89%.
+
+  size-weighted, quarterly: Q5 earned +1.48% a month after costs; the benchmark +1.54%.
+
+  The score's within-sector IC among these companies: +0.055 (t 2.6); among all stocks: +0.116.
+
+What to notice:
+  -> Long-only among $300M+ companies, Q5 trails its own benchmark in
+     every version (-0.05 to -0.11% a month). Size-weighted Q5 earned
+     +1.48% a month; simply holding all of them, +1.54%.
+  -> The size-weighted quarterly version is cheap to run (47% turnover a
+     year, costs ~0) - it just has no edge to protect.
+  -> The ranking still works there (IC +0.055, half the all-stock
+     +0.116), but in 2023-2026 it did not turn into returns: the
+     money was in avoiding small, volatile loss-makers - stocks a fund
+     holding $300M+ companies never owned in the first place.
+
+==============================================================================
+STEP 3 - IS IT JUST KNOWN FACTORS? REGRESSION ON FAMA-FRENCH 5 + MOMENTUM
+==============================================================================
+Monthly net returns (%; long-only: minus the risk-free rate) regressed on
+French's factors (P7): coefficient (Newey-West t). alpha = what is left,
+% a month, after the exposures to the six known factors.
+
+       long-short, all, quarterly long-short, no micro, quarterly Q5 size-weighted, quarterly
+alpha                +2.06 (+1.8)                    +0.28 (+0.4)                -0.12 (-1.1)
+Mkt-RF               -0.27 (-1.3)                    -0.49 (-2.9)               +0.99 (+43.2)
+SMB                  -0.53 (-1.6)                    -0.80 (-3.5)                -0.20 (-6.0)
+HML                  +0.65 (+1.5)                    +0.52 (+1.8)                +0.09 (+1.6)
+RMW                  +0.63 (+3.9)                    +0.85 (+6.7)                +0.18 (+5.3)
+CMA                  +0.35 (+0.6)                    +0.10 (+0.2)                +0.03 (+0.4)
+Mom                  -0.07 (-0.4)                    +0.10 (+0.9)                -0.03 (-1.3)
+R2                           0.44                            0.73                        0.97
+months                         43                              43                          43
+
+What to notice:
+  -> All stocks: alpha +2.06% a month, but t 1.8 - not significant over
+     43 months. The clearest known exposure is profitability (RMW
+     +0.63, t 3.9). R2 0.44: more than half is NOT explained - French's
+     factors are built mostly from bigger stocks, and this strategy's
+     profit is micro-caps.
+  -> No micro-caps: R2 0.73 and alpha +0.28 (t 0.4). It IS known
+     factors: long profitability (RMW +0.85), long big companies (SMB
+     -0.80), short market risk (beta -0.49: calm stocks long, jumpy
+     ones short). A repackaged quality / low-risk portfolio.
+  -> Long-only: market beta 0.99, R2 0.97 - the market with a small
+     tilt to big profitable companies; alpha -0.12% (t -1.1).
+
+==============================================================================
+STEP 4 - RISK, AND HOW SURE WE CAN BE
+==============================================================================
+Net monthly returns (long-only: Q5 minus its size-weighted benchmark).
+95% range of the yearly Sharpe ratio: +-2 standard errors, Lo (2002).
+
+                                     Sharpe / IR (yearly)       95% range months > 0       worst month        best month
+long-short, all stocks, quarterly                   +0.93  -0.13 .. +2.00        55%   -9.3% (2024-12)  +17.3% (2026-07)
+long-short, no micro-caps, quarterly                -0.05  -1.10 .. +0.99        48%  -10.3% (2026-04)  +12.8% (2026-07)
+long-only, size-weighted, quarterly                 -0.15  -1.20 .. +0.89        43%   -2.0% (2024-11)   +3.4% (2026-07)
+
+What to notice:
+  -> The best version's Sharpe, 0.93, has a 95% range of -0.13 to
+     +2.00: 44 months cannot even rule out zero. It made money in only
+     55% of months.
+  -> Its swings are large: -9.3% in December 2024, +17.3% in July 2026
+     (a month when French's profitability factor rose 11%), a drawdown
+     of 28% along the way.
+  -> Honest summary: a real, out-of-sample ranking signal (IC ~0.12,
+     t ~7), worth ~1.3-1.7% a month long-short ONLY if micro-caps can
+     be shorted at P5's costs - which is doubtful. Where a real fund
+     could trade, it is known factors and no alpha.
