@@ -19,7 +19,7 @@ chose to collapse into IC weighting. Trees learn far more again
 (non-linearity, interactions), from 1-4 training years of a few thousand
 rows each, on inputs already turned into ranks - so the expected result is
 "no better, likely worse". Trees need more data: monthly data in Phase 2
-(P8, LightGBM with walk-forward + purge/embargo) is where they get a fair
+(P9, LightGBM with walk-forward + purge/embargo) is where they get a fair
 test. (On macOS, keep any tree library that bundles its own OpenMP out of
 this process - see v3.)
 

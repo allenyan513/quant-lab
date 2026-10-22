@@ -72,7 +72,7 @@ CORR_NOTES = (
     "  -> Momentum is the most SEPARATE story: average |correlation| 0.21 with\n"
     "     the fundamental factors (they are 0.34 among themselves). It leans\n"
     "     toward profitable companies (+0.26) and AWAY from cheap ones (-0.30):\n"
-    "     past winners are rarely value stocks. That is breadth for P8.\n"
+    "     past winners are rarely value stocks. That is breadth for P9.\n"
     "  -> Low volatility is NOT separate: 0.41 on average - calm stocks are big\n"
     "     (-0.50 with the small-cap score) and profitable (+0.50). Part of it is\n"
     "     the quality story again; the split check in STEP 2 shows what is left.\n"
