@@ -1,0 +1,85 @@
+
+==============================================================================
+STEP 1 - THE INPUT: ONE ROW PER STOCK PER MONTH
+==============================================================================
+  SYNTHETIC panel: a known momentum effect is planted, so we can see
+  whether the code finds it. Nothing here says anything about real stocks.
+
+  399,800 stock-months, 2,000 stocks, 2002-01 .. 2026-08
+  Stocks per month: min 1,307, median 1,354, max 1,379
+  On the NYSE: 36% of stock-months, 72% of market cap
+
+What to notice:
+  -> About 1,350 stocks alive in any month, with listings born and dying
+     along the way - so the data rules in STEP 2 have work to do.
+  -> NYSE: about a third of the stocks but most of the value, as in the
+     real market (big companies list there).
+
+==============================================================================
+STEP 2 - THE SIGNAL: RETURN FROM t-12 TO t-2, SKIPPING t-1
+==============================================================================
+  Formation months with a signal: 285 of 296 (the first 11 cannot have one)
+  Stocks alive vs with a signal, median month: 1,354 vs 1,335 - the rest are under a year old
+
+  Hand check, S0002 formed 2014-10: price 2014-09 / price 2013-10 - 1 = -0.0139; code says -0.0139
+  Look-ahead test: scramble all returns from 2014-10 on; signals formed 2014-10 change by at most 0.0e+00 (must be 0)
+  Demo only - rank correlation of the signal with the TRUE expected return: mean 0.14 (1 would be a perfect signal)
+
+What to notice:
+  -> The two tests that matter both pass: the code agrees with price
+     ratios done by hand (t-2 over t-13), and scrambling every return
+     from the formation month on changes NOTHING - no look-ahead.
+  -> Past return is a weak, noisy guide to the true expected return
+     (rank correlation 0.14): a year of 10%-a-month noise hides a drift
+     of 0.5%. Real momentum is weak in the same way.
+
+==============================================================================
+STEP 3 - THE SORT: NYSE BREAKPOINTS, 2 SIZE x 3 MOMENTUM GROUPS
+==============================================================================
+  Median per month:         SL      SM      SH      BL      BM      BH
+    stocks                 315     384     265      88     147     135
+    share of market cap     2%      3%      2%     17%     35%     37%
+
+  Stocks counted as Big: 28% with the NYSE median, 50% with the all-stock median
+
+What to notice:
+  -> Small stocks are most of the COUNT but almost none of the VALUE:
+     the three Small portfolios together hold about 7% of market cap.
+  -> The NYSE median makes only ~28% of all stocks 'Big'; an all-stock
+     median would make it 50% and push many small NASDAQ names into
+     the Big half. That is why French uses NYSE breakpoints.
+  -> Fewer stocks in BL than BH: the losers have shrunk, so fewer of
+     them are still above the NYSE median.
+
+==============================================================================
+STEP 4 - SIX VALUE-WEIGHTED PORTFOLIOS, HELD FOR ONE MONTH
+==============================================================================
+  Holding months 2004-01 .. 2026-08 (272)
+
+                      SL      SM      SH      BL      BM      BH
+  mean % / mo       1.12    1.26    1.37    1.15    1.12    1.36
+  std % / mo        4.92    4.89    4.93    5.24    5.20    5.37
+
+What to notice:
+  -> High beats Low in both size groups (1.37 vs 1.12 small, 1.36 vs
+     1.15 big): the planted effect shows up. The gap is small next to a
+     ~5% monthly std - one portfolio's month says almost nothing.
+
+==============================================================================
+STEP 5 - MOM = WINNERS MINUS LOSERS
+==============================================================================
+  ours (12-1)                mean  +0.23%  std  1.55%  t +2.42  worst  -3.83% (2015-12)
+  same, no skip (t-12..t-1)  mean  -0.45%  std  1.50%  t -5.00  worst  -4.12% (2014-11)
+  sorted on the TRUE drift   mean  +1.15%  std  1.59%  t +11.98  worst  -3.50% (2023-07)
+
+  Correlation, ours vs truth-sorted: 0.10
+
+What to notice:
+  -> Mom +0.23% a month, t = 2.4: the code finds the planted effect.
+     Sorting on the TRUE drift would earn +1.15%: a noisy signal keeps
+     only a fifth of what perfect knowledge would give.
+  -> NOT skipping t-1 turns it negative (-0.45%, t = -5.0): last month's
+     surprise partly reverses (planted at 10%), and that one month
+     swamps the eleven-month drift. This is the reason for the '-1' in
+     12-1. In real data the 12-0 version is weaker, not usually negative.
+  -> Next: the same code on P6's real panel, compared with French's Mom.
