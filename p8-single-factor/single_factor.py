@@ -386,7 +386,7 @@ def even_factors(q: pd.DataFrame) -> list[str]:
     factor that is mostly ties cannot be cut into five: 57% of companies pay
     no dividend, and 'profitable' is only 0 or 1 - their 'fifths' hold from
     5% to 35% of the stocks. Their portfolios would compare odd groups (the
-    tie trap of P2, P3 and P7, a third time). Their IC (8.1) is still fine."""
+    tie trap of P2, P3 and P7, a fourth time). Their IC (8.1) is still fine."""
     share = q.apply(lambda c: c.value_counts(normalize=True)).fillna(0)
     return [f for f in q.columns if share[f].min() >= 0.15]
 
