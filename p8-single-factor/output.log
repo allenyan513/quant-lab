@@ -1,0 +1,414 @@
+
+==============================================================================
+STEP 1 - THE 18 FACTORS: WHAT EACH ONE IS, AND HOW MANY STOCKS HAVE IT
+==============================================================================
+Eligible company-months: 284,308 over 68 months (2021-01 to 2026-08), 4,181 companies a month on average.
+
+                      family  better has it                                  measures
+return_on_capital    Quality  higher    98%       operating profit / capital invested
+roa                  Quality  higher    99%                 net income / total assets
+gross_profitability  Quality  higher    99%               gross profit / total assets
+fcf_margin           Quality  higher    92%                  free cash flow / revenue
+profitable           Quality  higher   100%                   net income > 0 (yes/no)
+earnings_yield         Value  higher   100%                     earnings / market cap
+book_to_market         Value  higher    92%                  book equity / market cap
+sales_to_price         Value  higher    99%                      revenue / market cap
+dividend_yield         Value  higher   100%                    dividends / market cap
+share_issuance        Invest   lower    95%              change in shares outstanding
+asset_growth          Invest   lower    95%                    growth of total assets
+altman_z              Safety  higher    99%                     bankruptcy-risk score
+leverage              Safety   lower    92%                     total assets / equity
+size                  Safety   lower   100%                            log market cap
+momentum_12_1          Price  higher    95%  return over 12 months, skipping the last
+reversal_1m            Price   lower   100%                       last month's return
+volatility_12m         Price   lower    98%           std of daily returns, 12 months
+max_day_1m             Price   lower   100%           biggest one-day gain last month
+
+What to notice:
+  -> Every factor covers 92% or more of the eligible company-months, so
+     the ICs below are measured on nearly the same stocks.
+
+==============================================================================
+STEP 2 - RAW VS SECTOR-NEUTRAL IC, NEXT TO PHASE 1'S
+==============================================================================
+Mean monthly Rank IC with NEXT month's return, theory's direction.
+Phase 1 (P1) columns: the same factor on YEARLY data, 2014-2018.
+
+                    raw IC neutral IC kept months > 0 P1 raw P1 neutral
+volatility_12m      +0.140     +0.117  83%        76%    NaN        NaN
+max_day_1m          +0.118     +0.098  83%        81%    NaN        NaN
+return_on_capital   +0.125     +0.097  78%        81% +0.160     +0.153
+roa                 +0.124     +0.097  78%        84% +0.150     +0.145
+earnings_yield      +0.124     +0.094  76%        85% +0.156     +0.138
+fcf_margin          +0.114     +0.092  80%        84% +0.166     +0.126
+profitable          +0.120     +0.090  75%        82% +0.169     +0.131
+share_issuance      +0.096     +0.074  77%        78% +0.128     +0.105
+momentum_12_1       +0.074     +0.061  83%        78% +0.053     +0.035
+dividend_yield      +0.092     +0.057  62%        72% +0.115     +0.081
+gross_profitability +0.041     +0.045 109%        76% +0.061     +0.071
+sales_to_price      +0.066     +0.044  67%        65% +0.001     -0.002
+altman_z            +0.027     +0.036 135%        71% +0.116     +0.121
+book_to_market      +0.030     +0.006  19%        47% -0.008     -0.043
+asset_growth        -0.009     -0.006  NaN        43% -0.026     -0.033
+reversal_1m         -0.024     -0.009  39%        43%    NaN        NaN
+leverage            -0.062     -0.025  40%        28% -0.087     -0.032
+size                -0.092     -0.084  91%        18% -0.145     -0.139
+
+  A monthly IC is smaller than a yearly one by nature: one month's
+  return is mostly noise. Compare the ORDER of the factors, not the size.
+
+What to notice:
+  -> Phase 1's ORDER holds: the profit measures (return on capital, ROA,
+     earnings yield, FCF margin, profitable) are still one tight group at
+     the top, at about 2/3 of their yearly size; share issuance and
+     dividend yield follow; book-to-market and asset growth are still ~0;
+     size and leverage still point the 'wrong' way (big and leveraged
+     did better). Out of sample, new data source, new frequency.
+  -> NEW at the top: low volatility and low max day, the two daily-price
+     signals Phase 1 could not build (P7).
+  -> CHANGED: Altman Z fell from one of the best (+0.121) to +0.036.
+     Sales-to-price rose from 0 to +0.044 (mostly 2021, STEP 4).
+  -> 'kept' is lower than in Phase 1 (~78% vs ~95% for the profit
+     measures): month to month, whole sectors win and lose, so more of
+     the raw IC is sector bets. The neutral IC is the cleaner number.
+
+==============================================================================
+STEP 3 - HONEST T-STATS: NEWEY-WEST
+==============================================================================
+68 monthly ICs per factor. 'IC autocorr': correlation of this month's IC
+with last month's. Lag 12 is a stricter check: a year of memory.
+
+                    neutral IC IC autocorr plain t NW t (lag 3) NW t (lag 12)
+roa                     +0.097       -0.04    +8.3        +10.8         +12.1
+return_on_capital       +0.097       -0.06    +8.2        +10.7         +13.0
+earnings_yield          +0.094       -0.05    +8.2        +10.3         +13.5
+profitable              +0.090       +0.00    +7.7         +9.5         +10.5
+fcf_margin              +0.092       +0.02    +8.3         +9.1          +9.3
+share_issuance          +0.074       +0.03    +7.8         +8.6          +8.2
+volatility_12m          +0.117       -0.01    +6.6         +7.7          +9.1
+max_day_1m              +0.098       -0.05    +6.6         +7.4          +7.8
+dividend_yield          +0.057       +0.15    +6.0         +6.2          +7.1
+gross_profitability     +0.045       +0.08    +5.8         +6.2          +6.1
+momentum_12_1           +0.061       -0.08    +4.4         +4.9          +4.6
+sales_to_price          +0.044       +0.08    +4.3         +4.1          +4.1
+altman_z                +0.036       +0.23    +3.7         +3.2          +2.5
+book_to_market          +0.006       +0.00    +0.6         +0.6          +0.6
+asset_growth            -0.006       +0.31    -0.8         -0.6          -0.4
+reversal_1m             -0.009       -0.05    -0.9         -1.1          -1.2
+leverage                -0.025       +0.16    -3.5         -3.1          -2.7
+size                    -0.084       -0.20    -7.2        -10.1         -11.7
+
+  |t| above 2: unlikely to be luck (about 5% chance if the true IC were 0).
+
+What to notice:
+  -> My prediction was WRONG: the t-stats were not too high. The factor
+     VALUES change slowly, but the IC is about next month's RETURNS, and
+     those are new every month - so this month's IC says almost nothing
+     about next month's (autocorrelation about 0). Newey-West only bites
+     where the IC itself is sticky: Altman Z (+0.23), asset growth
+     (+0.31), leverage (+0.16) - and there it does lower |t|.
+  -> Where the autocorrelation is negative (size -0.20: a good month
+     tends to follow a bad one), Newey-West RAISES t.
+  -> Either way the verdict is the same: 13 factors are far from luck,
+     and book-to-market, asset growth and short-term reversal are noise.
+  -> It will matter in 8.3: predicting 3, 6 or 12 months ahead, the
+     return windows OVERLAP, and neighbouring ICs share most of their
+     months - that is the case Newey-West was made for.
+
+==============================================================================
+STEP 4 - IS IT STABLE? YEAR BY YEAR, 2023 ON, WITHOUT MICRO-CAPS
+==============================================================================
+Mean within-sector IC by calendar year (2026: January to August).
+'2023+': the period with complete exits (P6). 'no micro': companies
+worth $300M or more only.
+
+                      2021   2022   2023   2024   2025   2026 years > 0  2023+ no micro
+volatility_12m      +0.139 +0.114 +0.122 +0.116 +0.086 +0.126       6/6 +0.111   +0.068
+max_day_1m          +0.126 +0.107 +0.094 +0.107 +0.057 +0.096       6/6 +0.088   +0.056
+return_on_capital   +0.117 +0.087 +0.107 +0.099 +0.075 +0.100       6/6 +0.095   +0.059
+roa                 +0.113 +0.086 +0.112 +0.104 +0.071 +0.094       6/6 +0.096   +0.055
+earnings_yield      +0.106 +0.085 +0.096 +0.087 +0.085 +0.114       6/6 +0.094   +0.056
+fcf_margin          +0.124 +0.084 +0.101 +0.092 +0.055 +0.095       6/6 +0.085   +0.053
+profitable          +0.117 +0.088 +0.090 +0.089 +0.069 +0.088       6/6 +0.084   +0.059
+share_issuance      +0.113 +0.068 +0.066 +0.055 +0.053 +0.094       6/6 +0.065   +0.047
+momentum_12_1       -0.011 +0.075 +0.091 +0.093 +0.041 +0.090       5/6 +0.078   +0.028
+dividend_yield      +0.084 +0.057 +0.059 +0.043 +0.038 +0.065       6/6 +0.050   +0.041
+gross_profitability +0.058 +0.031 +0.064 +0.062 +0.010 +0.046       6/6 +0.046   +0.029
+sales_to_price      +0.107 +0.045 +0.026 +0.024 +0.026 +0.030       6/6 +0.026   +0.052
+altman_z            -0.040 +0.020 +0.076 +0.060 +0.048 +0.060       5/6 +0.061   -0.013
+book_to_market      +0.053 +0.014 -0.009 -0.028 +0.008 -0.008       3/6 -0.010   +0.025
+asset_growth        +0.057 +0.020 -0.040 -0.057 -0.021 +0.009       3/6 -0.031   +0.009
+reversal_1m         -0.007 +0.022 -0.008 -0.006 -0.043 -0.016       1/6 -0.018   -0.009
+leverage            -0.075 -0.028 -0.007 -0.015 -0.008 -0.008       0/6 -0.010   -0.027
+size                -0.072 -0.057 -0.101 -0.104 -0.081 -0.091       0/6 -0.094   -0.039
+
+What to notice:
+  -> The profit measures, low volatility, max day, share issuance and
+     dividend yield are positive in EVERY year, 2021 to 2026, and their
+     2023+ values are about the same as the full period: the slightly
+     biased 2021-2022 (P6) do not drive them.
+  -> Altman Z depends on the period AND the size: -0.040 in 2021, about
+     +0.06 since 2023, and -0.013 without micro-caps. It only says which
+     tiny companies are in trouble.
+  -> Momentum had one bad year (2021) and +0.078 since 2023, but only
+     +0.028 without micro-caps - which is why French's value-weighted
+     momentum (big companies) made almost nothing (P7).
+  -> Without micro-caps every IC roughly halves; low volatility stays on
+     top (+0.068), sales-to-price holds up best (+0.052, its only factor
+     that does not shrink).
+  -> Size: bigger beat smaller in all 6 years. The 2021-2026 market was
+     led by large companies; the small-cap premium did not show up.
+
+==============================================================================
+STEP 5 - FIFTHS: DOES RETURN RISE FROM Q1 TO Q5?
+==============================================================================
+Left out, mostly ties so no real fifths: profitable, dividend_yield.
+
+Each fifth's average monthly return MINUS the equal-weighted average of all
+the stocks ranked (% a month). Q5 = best by theory. 'steps up': how many
+of the 4 steps Q1->Q2->...->Q5 go up (4/4 = a perfect staircase).
+'median Q5-Q1': the same with each fifth's MEDIAN stock - what a typical
+stock did, without the few huge winners (P5).
+
+                        Q1     Q2     Q3     Q4     Q5  Q5-Q1  NW t median Q5-Q1 steps up months > 0
+roa                  -1.47  +0.30  +0.35  +0.40  +0.41  +1.88  +3.7        +3.98      4/4        65%
+return_on_capital    -1.25  +0.08  +0.29  +0.35  +0.53  +1.78  +3.2        +3.90      4/4        63%
+share_issuance       -1.48  +0.32  +0.46  +0.44  +0.25  +1.73  +3.7        +2.82      2/4        68%
+fcf_margin           -1.36  +0.13  +0.37  +0.48  +0.37  +1.72  +3.1        +3.21      3/4        65%
+sales_to_price       -0.98  -0.14  +0.10  +0.34  +0.72  +1.70  +3.9        +1.48      4/4        71%
+volatility_12m       -1.35  +0.18  +0.45  +0.38  +0.33  +1.69  +2.3        +5.04      2/4        53%
+max_day_1m           -1.16  +0.17  +0.19  +0.32  +0.47  +1.63  +2.7        +3.65      4/4        59%
+momentum_12_1        -1.09  +0.09  +0.31  +0.46  +0.22  +1.32  +2.8        +2.32      3/4        65%
+earnings_yield       -0.60  -0.23  +0.02  +0.14  +0.66  +1.25  +2.3        +3.57      4/4        60%
+book_to_market       -0.62  -0.11  +0.04  +0.15  +0.54  +1.15  +3.7        +0.18      4/4        62%
+gross_profitability  -0.61  -0.07  +0.17  +0.29  +0.22  +0.83  +2.3        +1.46      3/4        62%
+asset_growth         -0.85  +0.17  +0.22  +0.48  -0.02  +0.82  +2.3        -0.10      3/4        60%
+altman_z             -0.83  +0.53  +0.47  +0.24  -0.42  +0.41  +0.9        +1.36      1/4        62%
+reversal_1m          -0.43  +0.19  +0.28  +0.11  -0.15  +0.29  +0.7        -0.34      2/4        51%
+leverage             +0.10  +0.05  +0.07  -0.03  -0.19  -0.29  -0.8        -0.86      1/4        44%
+size                 +0.21  +0.13  +0.07  -0.05  -0.35  -0.56  -1.1        -2.85      0/4        40%
+
+What to notice:
+  -> Not a staircase but a CLIFF: Q1 is 1.0-1.5% a month below average,
+     while Q2 to Q5 sit within about half a point of each other. The
+     factors mostly say which stocks to AVOID - as in Phase 1 (P5).
+  -> Mean vs median tells two kinds of factor apart:
+     - profit measures and low volatility: the median spread is LARGER
+       (+3.2 to +5.0%) - the typical stock in Q1 does badly, and a few
+       lottery winners there only soften the mean. Robust.
+     - book-to-market and asset growth: a mean spread (+1.15, t 3.7)
+       but a median one of ~0 - a handful of huge winners among cheap
+       stocks. That is why their IC (8.1, ranks) is ~0.
+  -> Size: the median small stock lost 2.85% a month to the median big
+     one; lottery winners make the mean gap only -0.56%.
+
+==============================================================================
+STEP 6 - WHERE THE SPREAD COMES FROM: LONG VS SHORT LEG, SIZE, PERIOD
+==============================================================================
+% a month. long leg = Q5 minus all; short leg = all minus Q1 (what
+shorting Q1 earns); they add up to Q5-Q1. 'no micro': fifths re-cut
+among companies worth $300M+. 'size-weighted': the same fifths, each
+stock weighted by market cap, as French does (P7).
+
+                     long leg  short leg  Q5-Q1  2023+  no micro  size-weighted
+roa                     +0.41      +1.47  +1.88  +1.73     +0.91          +2.42
+return_on_capital       +0.53      +1.25  +1.78  +1.57     +1.15          +2.20
+share_issuance          +0.25      +1.48  +1.73  +1.41     +0.75          +1.19
+fcf_margin              +0.37      +1.36  +1.72  +1.50     +1.06          +1.72
+sales_to_price          +0.72      +0.98  +1.70  +0.95     +1.47          +0.58
+volatility_12m          +0.33      +1.35  +1.69  +1.64     +0.96          +2.70
+max_day_1m              +0.47      +1.16  +1.63  +1.31     +0.90          +1.14
+momentum_12_1           +0.22      +1.09  +1.32  +1.83     +0.92          +0.95
+earnings_yield          +0.66      +0.60  +1.25  +1.12     +0.81          +0.78
+book_to_market          +0.54      +0.62  +1.15  +0.65     +0.96          +0.21
+gross_profitability     +0.22      +0.61  +0.83  +0.67     +0.51          +0.91
+asset_growth            -0.02      +0.85  +0.82  +0.09     +0.50          +0.01
+altman_z                -0.42      +0.83  +0.41  +1.36     -0.57          +0.31
+reversal_1m             -0.15      +0.43  +0.29  -0.09     -0.26          -0.53
+leverage                -0.19      -0.10  -0.29  +0.26     -0.44          -0.08
+size                    -0.35      -0.21  -0.56  -1.16     -0.18          -0.92
+
+What to notice:
+  -> The SHORT leg is most of the money: for the profit measures, share
+     issuance and low volatility, 3/4 of Q5-Q1 comes from Q1 being bad,
+     and Q1 is full of micro-caps - the hardest stocks to short.
+  -> Without micro-caps the spreads about halve (as the IC did in 8.1).
+  -> Size-weighted, profit and low volatility get STRONGER (+2.2 to
+     +2.7%): among big companies too, calm and profitable beat jumpy and
+     unprofitable. Value (book-to-market +0.21, sales-to-price +0.58)
+     nearly vanishes: value is a small-company story here.
+  -> Momentum is strongest since 2023 (+1.83%); Altman Z only works in
+     micro-caps (-0.57% without them).
+
+==============================================================================
+STEP 7 - TURNOVER AND TRADING COSTS: WHAT IS LEFT AFTER PAYING
+==============================================================================
+Monthly rebalancing from February 2021 (January sets up the portfolios).
+turnover = share of the fifth replaced each month.
+trading = cost of both legs (P5's costs: 0.05% for companies over $10B ...
+1.5% under $300M, each way). net = Q5-Q1 - trading - 2% a year to borrow
+the shorts. 'Q5 net vs all': a long-only investor holding Q5, after costs,
+against the equal-weighted average. Returns and costs in % a month.
+
+                    Q5 turnover Q1 turnover Q5-Q1 trading   net net NW t net Sharpe Q5 net vs all
+roa                          6%          8% +2.03    0.22 +1.65     +3.2      +1.13         +0.41
+volatility_12m               6%          8% +1.93    0.23 +1.53     +2.1      +0.79         +0.38
+return_on_capital            5%          8% +1.91    0.22 +1.53     +2.7      +0.98         +0.53
+fcf_margin                   7%          7% +1.86    0.21 +1.48     +2.6      +1.02         +0.36
+share_issuance              10%         10% +1.80    0.31 +1.32     +2.8      +1.16         +0.13
+sales_to_price               7%          6% +1.68    0.22 +1.29     +3.0      +1.20         +0.56
+earnings_yield               9%         10% +1.38    0.32 +0.90     +1.6      +0.60         +0.59
+gross_profitability          5%          6% +0.92    0.18 +0.57     +1.6      +0.60         +0.17
+momentum_12_1               24%         22% +1.40    0.67 +0.55     +1.2      +0.38         -0.05
+book_to_market              12%         10% +1.07    0.38 +0.53     +1.8      +0.55         +0.26
+asset_growth                13%         13% +0.74    0.40 +0.17     +0.5      +0.23         -0.31
+altman_z                     8%          9% +0.57    0.27 +0.13     +0.3      +0.13         -0.46
+max_day_1m                  52%         55% +1.76    1.49 +0.11     +0.2      +0.07         +0.00
+leverage                     6%          7% -0.28    0.21 -0.65     -1.8      -0.88         -0.26
+size                         7%          3% -0.75    0.21 -1.12     -2.3      -0.87         -0.66
+reversal_1m                 73%         79% +0.29    2.25 -2.12     -5.3      -1.97         -1.34
+
+What to notice:
+  -> Fundamental factors trade slowly: 5-10% of a fifth changes a month
+     (a stock stays 1-2 years), costing ~0.2% a month. The profit
+     measures, low volatility, share issuance and sales-to-price keep
+     +1.3 to +1.65% a month net, Sharpe about 1.
+  -> Price signals trade fast: momentum 24% a month (net +0.55, t 1.2),
+     max day 52% (net ~0: costs eat it all), short-term reversal 75%+
+     (net -2.1%). A good IC is not enough - it has to survive trading.
+  -> Long-only, Q5 after costs beats the average by ~0.4-0.6% a month
+     for the profit and value measures (5-7% a year).
+  -> Still optimistic: the shorts are mostly micro-caps, where 2% a
+     year to borrow is cheap and some cannot be borrowed at all.
+  -> Q5-Q1 here is higher than in STEP 5 because it starts in February
+     2021: January 2021 (the meme-stock rally) cost the ROA spread 8.2%.
+
+==============================================================================
+STEP 8 - DECAY: AN OLD SIGNAL AGAINST NEXT MONTH'S RETURN
+==============================================================================
+Within-sector IC with NEXT month's return, using each factor's value from
+0, 1, 3, 6 or 12 months EARLIER. 'kept' = the old signal's IC as a share
+of the fresh one: high = a slow signal - rebalancing less often costs
+little.
+
+                    0m old 1m old 3m old 6m old 12m old 6m kept 12m kept
+volatility_12m      +0.117 +0.113 +0.108 +0.101  +0.092     87%      79%
+max_day_1m          +0.098 +0.092 +0.083 +0.074  +0.066     76%      68%
+return_on_capital   +0.097 +0.096 +0.095 +0.092  +0.087     94%      90%
+roa                 +0.097 +0.096 +0.095 +0.091  +0.089     94%      92%
+earnings_yield      +0.094 +0.092 +0.089 +0.086  +0.083     91%      88%
+fcf_margin          +0.092 +0.090 +0.088 +0.083  +0.077     91%      84%
+profitable          +0.090 +0.089 +0.087 +0.085  +0.082     94%      91%
+share_issuance      +0.074 +0.073 +0.070 +0.070  +0.064     95%      87%
+momentum_12_1       +0.061 +0.062 +0.054 +0.049  +0.039     79%      63%
+dividend_yield      +0.057 +0.056 +0.055 +0.053  +0.053     94%      93%
+gross_profitability +0.045 +0.044 +0.042 +0.040  +0.037     88%      82%
+sales_to_price      +0.044 +0.042 +0.041 +0.043  +0.046     99%     105%
+altman_z            +0.036 +0.035 +0.035 +0.031  +0.021     86%      58%
+book_to_market      +0.006 +0.003 +0.003 +0.008  +0.014     NaN      NaN
+asset_growth        -0.006 -0.005 -0.006 -0.007  -0.010     NaN      NaN
+reversal_1m         -0.009 -0.019 -0.031 -0.033  -0.016     NaN      NaN
+leverage            -0.025 -0.025 -0.024 -0.024  -0.025     99%     103%
+size                -0.084 -0.085 -0.083 -0.080  -0.076     95%      90%
+
+What to notice:
+  -> Fundamental signals are SLOW: a 6-month-old value keeps ~90% of the
+     fresh IC, a year-old one 85-90%. Rebalancing them monthly buys
+     almost nothing; quarterly or even yearly loses little.
+  -> Low volatility is slow too (87% at 6 months).
+  -> Max day fades faster, but a 3-month-old value still keeps 85%
+     (+0.083). Its monthly turnover of 54% killed it in STEP 7 - traded
+     quarterly it could survive. A question for P9.
+  -> Momentum keeps 79% at 6 months, 63% at 12.
+  -> Altman Z fades at 12 months (58%).
+
+==============================================================================
+STEP 9 - LONGER HORIZONS: 1 TO 12 MONTHS AHEAD - WHERE NEWEY-WEST MATTERS
+==============================================================================
+Within-sector IC with the return over the next h months. For h > 1 the
+windows of neighbouring months OVERLAP (they share h-1 months), so their
+ICs move together. NW t uses max(3, h) lags.
+Months measured: 1m: 68, 3m: 66, 6m: 63, 12m: 57
+
+                     1m IC 1m plain t 1m NW t  3m IC 3m plain t 3m NW t  6m IC 6m plain t 6m NW t 12m IC 12m plain t 12m NW t
+volatility_12m      +0.117       +6.6    +7.7 +0.167      +11.2    +8.4 +0.202      +17.4    +9.3 +0.231       +21.1     +8.2
+max_day_1m          +0.098       +6.6    +7.4 +0.137      +10.5    +7.5 +0.159      +14.9    +7.8 +0.175       +17.2     +6.8
+return_on_capital   +0.097       +8.2   +10.7 +0.145      +14.6   +11.7 +0.181      +25.2   +14.5 +0.212       +31.8    +12.1
+roa                 +0.097       +8.3   +10.8 +0.142      +14.8   +12.1 +0.177      +26.0   +14.1 +0.211       +29.6    +10.3
+earnings_yield      +0.094       +8.2   +10.3 +0.139      +14.3   +11.1 +0.171      +25.2   +15.6 +0.202       +38.2    +17.1
+fcf_margin          +0.092       +8.3    +9.1 +0.134      +13.4    +9.4 +0.164      +19.7    +9.8 +0.189       +20.7     +7.2
+profitable          +0.090       +7.7    +9.5 +0.132      +13.1   +10.2 +0.164      +21.5   +11.1 +0.194       +25.0     +8.8
+share_issuance      +0.074       +7.8    +8.6 +0.109      +12.4    +8.7 +0.135      +16.9    +7.9 +0.162       +17.6     +5.8
+momentum_12_1       +0.061       +4.4    +4.9 +0.088       +7.7    +5.8 +0.113      +11.8    +5.9 +0.115        +8.8     +3.4
+dividend_yield      +0.057       +6.0    +6.2 +0.081       +8.4    +6.1 +0.099      +12.2    +6.1 +0.121       +14.9     +5.3
+gross_profitability +0.045       +5.8    +6.2 +0.067       +9.1    +6.2 +0.082      +12.4    +5.7 +0.099       +12.4     +4.3
+sales_to_price      +0.044       +4.3    +4.1 +0.070       +7.1    +4.9 +0.090      +10.5    +5.3 +0.122       +13.1     +4.5
+altman_z            +0.036       +3.7    +3.2 +0.049       +5.0    +3.2 +0.060       +6.0    +2.7 +0.064        +5.3     +1.9
+book_to_market      +0.006       +0.6    +0.6 +0.012       +1.4    +1.0 +0.018       +2.3    +1.2 +0.039        +4.0     +1.5
+asset_growth        -0.006       -0.8    -0.6 -0.004       -0.4    -0.2 -0.005       -0.5    -0.2 -0.005        -0.3     -0.1
+reversal_1m         -0.009       -0.9    -1.1 -0.020       -2.3    -2.3 -0.045       -5.5    -5.0 -0.063        -6.6     -8.5
+leverage            -0.025       -3.5    -3.1 -0.039       -5.5    -3.5 -0.048       -7.0    -3.3 -0.056        -8.4     -3.0
+size                -0.084       -7.2   -10.1 -0.119      -13.6   -10.8 -0.147      -20.3   -11.8 -0.175       -25.8     -9.6
+
+IC autocorrelation, averaged over the factors: 1m +0.03, 3m +0.58, 6m +0.74, 12m +0.84
+
+What to notice:
+  -> THIS is where Newey-West matters. At 1 month the ICs are not
+     autocorrelated (+0.03, STEP 3); at 3, 6, 12 months they are +0.58,
+     +0.74, +0.84, because neighbouring windows share most of their
+     months. Plain t-stats explode (earnings yield 12m: t 38) and
+     Newey-West brings them back (17). Book-to-market at 12 months:
+     plain t 4.0 looks real, Newey-West 1.5 says it is not.
+  -> Even NW is optimistic at 12 months: 57 overlapping windows hold
+     fewer than 5 independent years.
+  -> The IC grows with the horizon (ROA 0.097 -> 0.211): signals that
+     barely decay keep adding up. At 12 months it is comparable with
+     Phase 1's YEARLY IC - and higher (return on capital 0.212 vs
+     0.153). The 'monthly IC is only 2/3 of Phase 1' in STEP 2 was the
+     horizon, not a weaker signal.
+
+==============================================================================
+STEP 10 - PHASE 1 VS PHASE 2: THE REPORT CARD
+==============================================================================
+P1 IC: Phase 1 within-sector IC (yearly Kaggle data, 2014-2018). P2 IC:
+this study (monthly, 2021-2026). LS = Q5-Q1 and turnover in % a month;
+blank = not measurable (no Phase 1 data, or ties: no real fifths).
+
+                     P1 IC  P2 IC  NW t  2023+ no micro median LS net LS turnover 6m kept
+volatility_12m         NaN +0.117  +7.7 +0.111   +0.068     +5.04  +1.53       7%     87%
+max_day_1m             NaN +0.098  +7.4 +0.088   +0.056     +3.65  +0.11      54%     76%
+return_on_capital   +0.153 +0.097 +10.7 +0.095   +0.059     +3.90  +1.53       7%     94%
+roa                 +0.145 +0.097 +10.8 +0.096   +0.055     +3.98  +1.65       7%     94%
+earnings_yield      +0.138 +0.094 +10.3 +0.094   +0.056     +3.57  +0.90       9%     91%
+fcf_margin          +0.126 +0.092  +9.1 +0.085   +0.053     +3.21  +1.48       7%     91%
+profitable          +0.131 +0.090  +9.5 +0.084   +0.059       NaN    NaN      NaN     94%
+share_issuance      +0.105 +0.074  +8.6 +0.065   +0.047     +2.82  +1.32      10%     95%
+momentum_12_1       +0.035 +0.061  +4.9 +0.078   +0.028     +2.32  +0.55      23%     79%
+dividend_yield      +0.081 +0.057  +6.2 +0.050   +0.041       NaN    NaN      NaN     94%
+gross_profitability +0.071 +0.045  +6.2 +0.046   +0.029     +1.46  +0.57       6%     88%
+sales_to_price      -0.002 +0.044  +4.1 +0.026   +0.052     +1.48  +1.29       7%     99%
+altman_z            +0.121 +0.036  +3.2 +0.061   -0.013     +1.36  +0.13       8%     86%
+book_to_market      -0.043 +0.006  +0.6 -0.010   +0.025     +0.18  +0.53      11%     NaN
+asset_growth        -0.033 -0.006  -0.6 -0.031   +0.009     -0.10  +0.17      13%     NaN
+reversal_1m            NaN -0.009  -1.1 -0.018   -0.009     -0.34  -2.12      76%     NaN
+leverage            -0.032 -0.025  -3.1 -0.010   -0.027     -0.86  -0.65       6%     99%
+size                -0.139 -0.084 -10.1 -0.094   -0.039     -2.85  -1.12       5%     95%/Users/allen/01_NSCC/.venv/lib/python3.11/site-packages/pandas/io/parquet.py:191: UserWarning: The DataFrame has column names of mixed type. They will be converted to strings and not roundtrip correctly.
+  table = self.api.Table.from_pandas(df, **from_pandas_kwargs)
+
+
+What to notice:
+  -> CONFIRMED, strong and cheap to trade: the five profit measures,
+     share issuance - and low volatility, new. Large NW t, positive in
+     every year, about half left without micro-caps, net +1.3 to
+     +1.65% a month, slow (~90% kept after 6 months).
+  -> WORKS, WITH A CATCH: max day (needs slower trading), momentum
+     (mostly small companies, 23% turnover), dividend yield (really a
+     payer / non-payer split), gross profitability (weak), sales-to-
+     price (0 in Phase 1; here, mostly 2021).
+  -> CHANGED: Altman Z, from one of Phase 1's best to micro-cap only.
+  -> NOTHING, in both phases: book-to-market, asset growth; short-term
+     reversal costs a fortune to trade.
+  -> 'WRONG' WAY, in both phases: size and leverage - big and
+     leveraged companies did better, against the textbook.
+  -> For P9: about 10 factors are worth combining; most are slow, so
+     the rebalancing frequency is a real choice, not just monthly.
