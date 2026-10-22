@@ -1,0 +1,75 @@
+
+==============================================================================
+STEP 1 - FEATURES X AND LABEL y: WHAT THE MODELS SEE AND PREDICT
+==============================================================================
+Rows (company-months): 284,308; months: 68; features: 18; rows with a label: 100.0%
+Test months: 2023-01 to 2026-08 (44), 178,840 rows to score.
+
+One row - Apple, June 2024 (sector: Technology):
+
+   return_on_capital   roa  gross_profitability  fcf_margin  profitable  earnings_yield  book_to_market  sales_to_price  dividend_yield  share_issuance  asset_growth  altman_z  leverage  size  momentum_12_1  reversal_1m  volatility_12m  max_day_1m
+x              +0.49 +0.49                +0.33       +0.40       +0.29           +0.29           -0.46           -0.27           +0.35           +0.37         -0.03     +0.35     -0.36 -0.50          +0.04        -0.31           +0.45       -0.16
+
+  y = +0.09: Apple's July 2024 return ranked 59% of the way up its sector.
+
+What to notice:
+  -> Apple in one row: top of its sector on profit (+0.49), calm (+0.45),
+     but expensive (book-to-market -0.46) and the biggest (size -0.50:
+     'small is better' scores it last). A model has to weigh these.
+  -> Every feature lives on the same scale, -0.5 to +0.5, inside the
+     sector: no feature can dominate a model by its units, and sector
+     bets are out (P3). The label is a rank too, so one +900% month
+     cannot dominate the training.
+
+==============================================================================
+STEP 2 - WALK-FORWARD: EACH MONTH, TRAIN ONLY ON WHAT WAS KNOWN THEN
+==============================================================================
+decide at end of predict returns of    train on months train rows score stocks
+         2023-01            2023-02 2021-01 .. 2022-12    105,468        4,385
+         2023-02            2023-03 2021-01 .. 2023-01    109,853        4,360
+         2023-03            2023-04 2021-01 .. 2023-02    114,213        4,351
+         2026-08            2026-09 2021-01 .. 2026-07    280,621        3,687
+
+  Month t itself is never in training: its label (month t+1's return)
+  is exactly what is being predicted.
+
+What to notice:
+  -> The first model learns from 24 months (105k rows), the last from
+     67 (281k): the window expands, later models know more.
+  -> With a ONE-month label, purging means dropping just month t. With a
+     3-month label (9.6, quarterly) the last 3 months would have to go.
+
+==============================================================================
+STEP 3 - BASELINES WITHOUT MACHINE LEARNING: THE SCORES TO BEAT
+==============================================================================
+Test months 2023-01 to 2026-08. IC: within-sector Rank IC with next
+month's return. Q5-Q1, net, 'Q5 net vs all' in % a month, as in P8 (net =
+after P5's trading costs and a 2% yearly borrow fee).
+[hindsight] = chosen by looking at P8, which used these very test months.
+
+                                           IC IC NW t IC > 0 Q5-Q1 turnover   net net Sharpe Q5 net vs all
+equal weight, Phase 1's 6             +0.1027    +7.6    86% +1.32       8% +0.88      +0.57         +0.23
+equal weight, all 18                  +0.1043    +6.7    73% +1.81      23% +0.98      +0.59         +0.00
+IC-weighted, all 18 (learned)         +0.1161    +7.3    80% +1.54      14% +0.98      +0.53         +0.07
+[hindsight] low volatility alone      +0.1100    +5.8    75% +1.51       7% +1.12      +0.60         +0.05
+[hindsight] equal weight, P8's 7 best +0.1093    +7.4    84% +1.57       7% +1.15      +0.68         +0.14
+
+What to notice:
+  -> The bar for machine learning: IC-weighting, learned honestly, has
+     the best IC (+0.116, t 7.3); every baseline nets ~0.9-1.0% a month
+     long-short, Sharpe ~0.55-0.6.
+  -> Combining barely beats ONE factor: low volatility alone has IC
+     +0.110 and the best net (+1.12%). The factors overlap (the profit
+     cluster, P7), and they all point at the same Q1: volatile, loss-
+     making micro-caps. Several votes against the same stocks add little.
+  -> Hindsight does not even help: P8's 7 best (picked with these test
+     months in view) are no better than IC weights learned month by
+     month from the past. Picking factors after seeing the results
+     looks like skill, and is not.
+  -> All 18 equal-weighted has the largest gross spread (+1.81%) but
+     includes the fast signals: 23% turnover, net falls to +0.98%.
+  -> Q5 net vs all is ~0: long-only, the combinations add almost
+     nothing - the money is in avoiding (shorting) Q1, as in P8.
+  -> 44 test months cannot separate Sharpe ratios 0.1 apart (standard
+     error ~0.5, P5). Models will be compared on their monthly IC, the
+     more precise measure.
