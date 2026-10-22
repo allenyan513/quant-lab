@@ -44,7 +44,13 @@ DELIST_FORCED = -0.30
 FORCED_PRICE = 1.0          # under $1: the exchanges' minimum price rule
 FORCED_DROP = -0.50          # 6-month return at or below this
 STALE_QUARTERS = 3           # market cap older than 3 quarters -> unknown
-MAX_MARKET_CAP = 5e12        # above this a market cap is a data error
+MAX_MARKET_CAP = 8e12        # above this a market cap is a data error (NVDA peaked ~$5.4T)
+# A real large company trades a lot: Apple ~5% of its value a month, even
+# Berkshire ~0.5%. P7 found penny stocks "worth" trillions that hardly trade
+# (CLIS at $210 TRILLION, 78% of the value-weighted market in Oct 2021) -
+# errors that equal weights had hidden. Above $10B, a market cap with less
+# than 0.2% of it traded in the month is treated as unknown.
+BIG_CAP, MIN_TURNOVER = 10e9, 0.002
 
 
 # What to notice, written AFTER running (printed at the end).
@@ -57,11 +63,17 @@ NOTES = (
     "  -> The symbol that runs latest carries the truth: SIVBQ (SVB after the\n"
     "     failure, over the counter) holds the March 2023 crash, -99.7%; the\n"
     "     NASDAQ line SIVB stops at the halt price, -63%.\n"
+    "  -> A placeholder CIK ('0000000000') once merged ~300 listings into one\n"
+    "     'company' - found in P7's hand check. Listings without a real CIK now\n"
+    "     keep their own id; bankrupt Q-tickers (EBIXQ) map to their original.\n"
     "  -> Ticker reuse still loses companies: the real Bed Bath & Beyond is\n"
     "     gone (BBBY now means Beyond Inc.), like Monsanto in 6.1.\n"
     "  -> Delistings in the study period (2021-01 to 2026-09): 1,686 among\n"
     "     ~4,500 companies a month, ~6.5% a year - a normal rate, unlike the ~0%\n"
     "     before 2020 that ruled those years out. 28% are classified forced.\n"
+    "  -> Market caps that are too big to be true (a penny stock 'worth' $210\n"
+    "     trillion) are rejected by size + trading activity - found only in\n"
+    "     P7, when value weights exposed them.\n"
     "  -> 97% of study company-months have a market cap; returns include\n"
     "     dividends; ~3,900 company-months were blanked as data errors."
 )
@@ -182,6 +194,14 @@ def market_cap(m: pd.DataFrame) -> pd.DataFrame:
     growth = m["adj_close"] / m["q_adj"]
     m["mcap"] = (m["q_mcap"] * growth).where(fresh)
     m["price"] = (m["q_price"] * growth).where(fresh)
+    # Sanity: the carried-forward value can blow up with a bad price, and
+    # FMP's own quarterly value can be wrong. See BIG_CAP above.
+    turnover = m["dollar_volume"] / m["mcap"]
+    bad = (m["mcap"] > MAX_MARKET_CAP) | ((m["mcap"] > BIG_CAP) & (turnover < MIN_TURNOVER))
+    print(f"Market caps rejected as implausible (over ${MAX_MARKET_CAP / 1e12:.0f}T, or over "
+          f"${BIG_CAP / 1e9:.0f}B with < {MIN_TURNOVER:.1%} traded): {bad.sum():,} company-months, "
+          f"{m.loc[bad, 'symbol'].nunique():,} symbols")
+    m.loc[bad, ["mcap", "price"]] = np.nan
     known = m["mcap"].notna()
     print(f"Company-months with a market cap: {known.sum():,} of {len(m):,} ({known.mean():.1%})")
     print("  missing because no quarter is recent enough (or none at all): "
@@ -204,6 +224,20 @@ def company_ids(symbols: list[str]) -> pd.Series:
             rows = fmp.get("income-statement", **params) or []
             found = next((r["cik"] for r in rows if r.get("cik")), None)
             cik[symbol] = found
+    # An all-zero CIK is a placeholder, not an id: two such companies would
+    # be MERGED into one (P7 spotted "0000000000" in a hand check). A company
+    # without a real CIK keeps its own id, "SYM-<symbol>" - not merged, and
+    # not dropped either.
+    fake = cik.isna() | cik.astype(str).str.fullmatch(r"0*")
+    # After a bankruptcy the ticker gains a Q (EBIX -> EBIXQ), often without
+    # a CIK in FMP - it is the SAME company, like SIVB -> SIVBQ.
+    real = prof.where(~prof.astype(str).str.fullmatch(r"0*"))
+    for symbol in cik.index[fake]:
+        base = symbol[:-1] if symbol.endswith("Q") else None
+        if base and pd.notna(real.get(base)):
+            cik[symbol] = real[base]
+    fake = cik.isna() | cik.astype(str).str.fullmatch(r"0*")
+    cik[fake] = "SYM-" + cik.index[fake]
     return cik
 
 
@@ -230,9 +264,9 @@ def one_per_company(m: pd.DataFrame) -> pd.DataFrame:
     banner("STEP 3 - ONE SERIES PER COMPANY (CIK), NOT PER TICKER")
     cik = company_ids(m["symbol"].unique().tolist())
     m = m.assign(cik=m["symbol"].map(cik))
-    print(f"Listings with prices: {m['symbol'].nunique():,}; without a CIK (dropped): "
-          f"{m.loc[m['cik'].isna(), 'symbol'].nunique():,}")
-    m = m[m["cik"].notna()]
+    no_cik = m["cik"].str.startswith("SYM-")
+    print(f"Listings with prices: {m['symbol'].nunique():,}; without a real CIK (kept under "
+          f"their own symbol): {m.loc[no_cik, 'symbol'].nunique():,}")
     multi = m.groupby("cik")["symbol"].nunique()
     print(f"Companies (CIKs): {len(multi):,} - of which {(multi > 1).sum():,} trade under more "
           f"than one symbol at some point")

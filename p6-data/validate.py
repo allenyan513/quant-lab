@@ -147,8 +147,13 @@ PHASE1 = {"profitable": 0.131, "earnings_yield": 0.138, "return_on_capital": 0.1
 
 
 def sector_rank(values: pd.DataFrame, keys: list[pd.Series]) -> pd.DataFrame:
+    """Percentile rank within (month, sector). A group too small, or where
+    every value is the same, has no ranking: its tied rank, 0.5 + 1/(2n),
+    would depend on the group's size and fake a signal (the P3 lesson;
+    P7.4 met it again with 'profitable' among profitable companies)."""
     g = values.groupby(keys)
-    return g.rank(pct=True).where(g.transform("count") >= MIN_GROUP)
+    usable = (g.transform("count") >= MIN_GROUP) & (g.transform("nunique") > 1)
+    return g.rank(pct=True).where(usable)
 
 
 def monthly_ic(p: pd.DataFrame) -> pd.DataFrame:

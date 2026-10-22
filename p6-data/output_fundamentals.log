@@ -4,26 +4,26 @@ STEP 1 - LOAD EVERY QUARTERLY AND ANNUAL STATEMENT, ONE COMPANY = ONE CIK
 ==============================================================================
 Acceptance times that were placeholders (replaced by the SEC deadline): 16.3%
 Statement periods loaded: 541,582 (427,839 quarterly, 113,743 annual) for 7,203 symbols
-After one copy per company: 448,051 periods, 5,680 companies
-  days from period end to SEC acceptance, quarter: 10% 31, median 42, 90% 71
-  days from period end to SEC acceptance, annual: 10% 51, median 72, 90% 90
+After one copy per company: 460,627 periods, 5,972 companies
+  days from period end to SEC acceptance, quarter: 10% 31, median 43, 90% 71
+  days from period end to SEC acceptance, annual: 10% 51, median 73, 90% 90
 
 ==============================================================================
 STEP 2 - QUARTERLY -> TRAILING TWELVE MONTHS (TTM)
 ==============================================================================
-Quarters: 354,456; with a complete TTM: 92.8%
+Quarters: 364,118; with a complete TTM: 92.7%
 
 ==============================================================================
 STEP 3 - EACH MONTH-END: THE NEWEST NUMBERS PUBLISHED BEFORE THAT DAY
 ==============================================================================
-Company-months to fill: 409,406 (2019-01 to 2026-09)
+Company-months to fill: 426,829 (2019-01 to 2026-09)
 
 Where each study company-month's numbers come from:
 
 source
-TTM       94.6%
-annual     3.5%
-none       1.8%
+TTM       92.3%
+annual     4.1%
+none       3.6%
 
   months since the period ended, median: 3.0 (stale > 15 months -> blank)
 
@@ -42,11 +42,11 @@ JPMorgan, month by month - which statement each month-end may use:
 2026-05    TTM 2026-03-31 2026-05-01 16:18:43 58,899,000,000 4,900,475,000,000
 2026-06    TTM 2026-03-31 2026-05-01 16:18:43 58,899,000,000 4,900,475,000,000
 
-TTM vs annual report, same fiscal year end (78,339 company-years):
+TTM vs annual report, same fiscal year end (80,114 company-years):
 
-  revenue            within 1%: 89.0%   within 10%: 94.7%
-  netIncome          within 1%: 88.7%   within 10%: 94.2%
-  operatingCashFlow  within 1%: 93.0%   within 10%: 96.0%
+  revenue            within 1%: 88.7%   within 10%: 94.6%
+  netIncome          within 1%: 88.5%   within 10%: 94.0%
+  operatingCashFlow  within 1%: 92.8%   within 10%: 95.7%
 
 Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/fundamentals_monthly.parquet
 

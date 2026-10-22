@@ -2,9 +2,9 @@
 ==============================================================================
 STEP 1 - JOIN PRICES AND FUNDAMENTALS; SECTOR; NEXT MONTH'S RETURN
 ==============================================================================
-Company-months: 409,406 (2019-01 to 2026-09); with fundamentals: 98.0%
+Company-months: 426,829 (2019-01 to 2026-09); with fundamentals: 96.0%
   with a sector: 99.9%
-  with next month's return: 98.3%
+  with next month's return: 98.1%
 
 ==============================================================================
 STEP 2 - FACTORS, BUILT LIKE P2'S, FROM NUMBERS KNOWN AT EACH MONTH-END
@@ -12,44 +12,44 @@ STEP 2 - FACTORS, BUILT LIKE P2'S, FROM NUMBERS KNOWN AT EACH MONTH-END
 Share of study company-months with each factor, and its median:
 
                     filled  median
-return_on_capital    94.2%  +0.027
-earnings_yield       96.5%  +0.010
-fcf_margin           89.6%  +0.038
-altman_z             95.8%  +1.709
-share_issuance       92.5%  +0.009
-dividend_yield       96.3%  +0.000
-profitable           98.0%  +1.000
-roa                  97.7%  +0.006
-gross_profitability  97.7%  +0.146
-book_to_market       87.1%  +0.492
-sales_to_price       96.2%  +0.386
-asset_growth         92.5%  +0.033
-leverage             88.1%  +2.281
-size                 97.0% +20.533
-momentum_12_1        94.4%  +0.005
-reversal_1m          99.2%  -0.003
+return_on_capital    92.2%  +0.026
+earnings_yield       93.9%  +0.010
+fcf_margin           87.9%  +0.038
+altman_z             93.3%  +1.676
+share_issuance       90.7%  +0.009
+dividend_yield       93.8%  +0.000
+profitable           96.2%  +1.000
+roa                  95.8%  +0.006
+gross_profitability  95.8%  +0.143
+book_to_market       84.7%  +0.499
+sales_to_price       93.7%  +0.389
+asset_growth         90.7%  +0.033
+leverage             86.2%  +2.293
+size                 94.4% +20.479
+momentum_12_1        94.1%  +0.003
+reversal_1m          99.1%  -0.001
 
 ==============================================================================
 STEP 3 - FLAGS: STUDY PERIOD, PRICE FLOORS, SIZE GROUPS, ELIGIBLE
 ==============================================================================
-Study company-months: 311,922
-  ... and price >= $1                288,086  (92.4%)
-  ... and has market cap             288,086  (92.4%)
-  ... and has a sector               287,739  (92.2%)
-  ... and has next month's return    282,689  (90.6%)
-  ... and not a data error           282,653  (90.6%)
+Study company-months: 323,796
+  ... and price >= $1                289,713  (89.5%)
+  ... and has market cap             289,713  (89.5%)
+  ... and has a sector               289,434  (89.4%)
+  ... and has next month's return    284,338  (87.8%)
+  ... and not a data error           284,308  (87.8%)
 
-Eligible companies per month: 3,685 to 4,517 (median 4,143)
+Eligible companies per month: 3,687 to 4,548 (median 4,175)
 
 Eligible company-months by size group:
 
 size_group
-micro (< $300M)     31.7%
-small ($300M-2B)    30.0%
-mid ($2-10B)        22.7%
-large (> $10B)      15.5%
+micro (< $300M)     32.4%
+small ($300M-2B)    29.9%
+mid ($2-10B)        22.6%
+large (> $10B)      15.0%
 
-  price >= $5 as well: 85.7% of eligible
+  price >= $5 as well: 85.6% of eligible
 
 ==============================================================================
 STEP 4 - CHECKS: A FEW KNOWN COMPANIES
@@ -63,7 +63,7 @@ ticker   month  price            mcap      netIncome earnings_yield return_on_ca
 ticker   month  price           mcap     netIncome earnings_yield return_on_capital momentum_12_1 ret_next  eligible
  SIVBQ 2023-02 288.11 17,030,904,391 1,672,000,000         +0.098            +0.051         -0.50   -0.997      True 
 
-Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/monthly_panel.parquet  (409,406 rows, 84 columns)
+Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/monthly_panel.parquet  (426,829 rows, 84 columns)
 
 What to notice:
   -> The clean Kaggle: ~4,100 eligible companies EVERY MONTH (Kaggle had
