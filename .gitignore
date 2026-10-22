@@ -1,3 +1,4 @@
-data/raw/
+data/
 */plots/
 */models/
+.env
