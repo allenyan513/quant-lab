@@ -1,0 +1,588 @@
+
+==============================================================================
+STEP 1 - HOW BIG ARE SECTOR EFFECTS?
+==============================================================================
+Companies per sector and report year:
+
+year                    2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Sector                                                                                      
+Basic Materials                  231           249           268           269           271
+Communication Services            69            71            78            78            78
+Consumer Cyclical                437           451           478           486           487
+Consumer Defensive               150           164           182           184           183
+Energy                           202           214           224           231           234
+Financial Services               608           633           665           670           672
+Healthcare                       567           609           668           684           688
+Industrials                      489           520           535           550           559
+Real Estate                      212           219           234           238           238
+Technology                       560           590           628           633           628
+Utilities                         91            98            99           100           100
+
+  -> Every group is above MIN_SECTOR = 30, so every sector can be
+     ranked on its own in every year.
+
+Each sector's median next-year return MINUS the year's median stock
+(percentage points):
+
+year                    2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Sector                                                                                      
+Utilities                       +2.8          +5.8          +4.6         +19.9          +9.6
+Financial Services             +10.9         +12.6          -0.6          +3.4          +2.3
+Technology                      +0.7          -3.3         +10.6          +4.0          +6.5
+Real Estate                     +3.2          +0.5          -3.4          +7.4          +8.9
+Industrials                     -8.3          +5.1          +4.5          -2.8          +2.2
+Consumer Defensive              +7.6          -7.1          -6.0          +3.4          -5.1
+Basic Materials                -17.0         +24.8          -0.3         -11.3          -3.9
+Consumer Cyclical               -0.6          -7.7          +2.3          -2.3          -2.6
+Communication Services          -0.6          -4.4          +3.0          -0.1         -16.3
+Healthcare                      +1.4         -35.1          -4.9         -10.0         -14.2
+Energy                         -28.1         +12.7         -19.6          -9.6         -20.1
+
+How much does SECTOR ALONE decide the ranking?
+
+             share explained perfect sector IC
+2014 -> 2015            8.1%            +0.258
+2015 -> 2016           14.2%            +0.356
+2016 -> 2017            2.9%            +0.139
+2017 -> 2018            4.0%            +0.180
+2018 -> 2019            3.7%            +0.179
+
+  share explained   - part of the spread in return ranks that is just
+                      'which sector'
+  perfect sector IC - Rank IC if you had known each sector's result in
+                      advance (impossible - a ceiling, not a strategy)
+
+What to notice:
+  -> Sector moves are big. Healthcare was 35 points below the median stock
+     in 2015 -> 2016; Energy was 10-28 points below in 4 of the 5 years;
+     Utilities was above in all 5 (+20 in 2017 -> 2018).
+  -> Sector alone explains 3-14% of each year's spread in return ranks.
+     That sounds small, but perfect sector timing would give a Rank IC of
+     +0.14 to +0.36 - above the best real factor in P2 (+0.169) in 4 of the
+     5 years. A factor that merely LEANS toward the right sectors can look
+     good without picking a single good stock.
+  -> The two worst sectors, Energy and Healthcare, are also the two with
+     the most loss-makers (45% and 73%; 34% overall). That overlap is
+     exactly what P3 has to pull apart.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p3-sector-neutral/plots/sector_excess_return.png
+
+==============================================================================
+STEP 2 - HOW NEUTRALIZATION WORKS  (Leverage, 2018)
+==============================================================================
+Leverage = total assets / equity. Score = -leverage (less debt = better),
+so a rank near 1.00 = among the LEAST leveraged.
+
+Ticker             sector leverage market rank sector rank return % sector median % return sector rank
+   BAC Financial Services      8.9        0.10        0.38    +44.3           +20.0               0.88
+   WFC Financial Services      9.7        0.08        0.28    +19.2           +20.0               0.47
+   JPM Financial Services     10.2        0.07        0.22    +44.8           +20.0               0.88
+   MRK         Healthcare      3.1        0.35        0.17    +23.6            +3.6               0.61
+  AMGN         Healthcare      5.3        0.20        0.07    +29.4            +3.6               0.65
+ GOOGL         Technology      1.3        0.87        0.83    +27.0           +24.3               0.53
+  MSFT         Technology      3.1        0.35        0.18    +58.3           +24.3               0.75
+  AAPL         Technology      3.4        0.31        0.15    +88.7           +24.3               0.89
+   NEE          Utilities      3.0        0.36        0.68    +46.0           +27.4               0.85
+   DUK          Utilities      3.3        0.32        0.51    +12.4           +27.4               0.27
+
+Each sector's ranks on this factor - market-wide vs within the sector:
+
+                       market rank           sector rank          
+                              mean  min  max        mean  min  max
+sector                                                            
+Basic Materials               0.58 0.01 1.00        0.50 0.00 1.00
+Communication Services        0.45 0.00 0.95        0.51 0.01 1.00
+Consumer Cyclical             0.48 0.00 0.96        0.50 0.00 1.00
+Consumer Defensive            0.55 0.01 0.98        0.50 0.01 1.00
+Energy                        0.52 0.01 1.00        0.50 0.00 1.00
+Financial Services            0.23 0.00 1.00        0.50 0.00 1.00
+Healthcare                    0.67 0.00 1.00        0.50 0.00 1.00
+Industrials                   0.50 0.00 1.00        0.50 0.00 1.00
+Real Estate                   0.47 0.02 1.00        0.50 0.00 1.00
+Technology                    0.61 0.00 1.00        0.50 0.00 1.00
+Utilities                     0.35 0.06 0.99        0.51 0.01 1.00
+
+  -> After neutralization every sector covers the same range (near 0 to
+     1) with a mean of about 0.5: no sector is 'good' or 'bad' as a whole.
+  -> The RETURN is ranked the same way (last column): each stock is judged
+     against its own sector's result, so a sector that rose or fell as a
+     whole no longer counts.
+
+What to notice:
+  -> Banks: leverage 9-10 puts JPM, BAC and WFC at market ranks 0.07-0.10,
+     the 'worst' end. The whole sector sits there (mean market rank 0.23):
+     borrowing is the banking business. Within Financial Services, BAC's
+     0.38 is an ordinary bank. After neutralization the sector mean is 0.50.
+  -> Apple has the SAME kind of number but the opposite move: leverage 3.4
+     is average for the market (0.31) but high for a tech company (0.15).
+     One number, two verdicts - it depends on who the peers are.
+  -> Returns: Duke Energy rose +12.4% in 2019, but utilities' median rose
+     +27.4%, so within its sector it ranks 0.27 - a laggard, although its
+     price went up. JPM's +44.8% vs the banks' +20.0% ranks 0.88.
+
+==============================================================================
+STEP 3 - RANK IC BEFORE VS AFTER NEUTRALIZATION  (40 factors)
+==============================================================================
+Mean Rank IC over the years, three ways:
+
+                                   family raw IC sector-only neutral IC kept years > 0 t-stat raw if profitable neutral if profitable
+Return on capital                 Quality +0.160      +0.066     +0.153  95%       5/5   +9.7            +0.040                +0.056
+Operating profitability           Quality +0.159      +0.052     +0.149  93%       5/5  +10.5            +0.028                +0.050
+ROE                               Quality +0.155      +0.047     +0.146  94%       5/5   +9.1            +0.009                +0.036
+ROA                               Quality +0.150      +0.001     +0.145  97%       5/5   +7.3            -0.017                +0.028
+Earnings yield                      Value +0.156      +0.079     +0.138  89%       5/5  +15.3            +0.007                +0.016
+Net margin                        Quality +0.161      +0.085     +0.133  82%       5/5   +8.7            +0.051                +0.022
+Profitable (yes/no)               Quality +0.169      +0.103     +0.131  78%       5/5  +10.4                 -                     -
+FCF margin                        Quality +0.166      +0.124     +0.126  76%       5/5   +7.2            +0.089                +0.057
+Altman Z-score              Size & safety +0.116      +0.082     +0.121 104%       5/5   +5.2            +0.080                +0.074
+Net payout yield                    Value +0.139      +0.103     +0.108  78%       5/5   +6.3            +0.042                +0.041
+Share issuance                 Investment +0.128      +0.061     +0.105  82%       5/5   +6.3            +0.030                +0.035
+Piotroski F-score                 Quality +0.108      +0.017     +0.101  93%       4/4   +7.2            +0.015                +0.031
+Interest coverage           Size & safety +0.106      +0.081     +0.101  95%       5/5   +5.5            +0.051                +0.048
+FCF yield                           Value +0.133      +0.102     +0.100  75%       5/5   +4.4            +0.033                +0.014
+Payout ratio                      Quality +0.120      +0.094     +0.089  75%       5/5   +3.5            +0.038                +0.037
+Dividend yield                      Value +0.115      +0.080     +0.081  70%       5/5   +5.3            +0.024                +0.027
+Cash-flow-to-price                  Value +0.085      +0.049     +0.074  86%       5/5   +2.6            -0.050                -0.026
+Gross profitability               Quality +0.061      -0.038     +0.071 116%       5/5   +2.4            -0.025                +0.018
+EBITDA-to-EV                        Value +0.082      +0.010     +0.065  79%       5/5   +3.3            -0.117                -0.084
+Industry-adjusted momentum       Momentum +0.044      -0.020     +0.035  80%       3/4   +1.1            -0.029                -0.033
+Momentum                         Momentum +0.053      +0.050     +0.035  67%       3/4   +1.1            -0.015                -0.033
+Earnings change                Investment +0.031      -0.002     +0.035 111%       4/4   +3.4            -0.036                -0.015
+Inventory change               Investment +0.031      +0.082     +0.009  28%       3/4   +0.5            +0.045                +0.028
+Income quality                    Quality -0.008      -0.032     +0.008    -       2/5   +0.8            -0.008                +0.010
+Sales-to-price                      Value +0.001      +0.002     -0.002    -       1/5   -0.1            -0.093                -0.048
+Current ratio               Size & safety -0.040      -0.046     -0.008  20%       3/5   -0.6            -0.004                -0.006
+Debt-to-equity              Size & safety -0.046      -0.069     -0.018  39%       2/5   -0.7            -0.005                -0.005
+Capex growth                   Investment -0.014      +0.067     -0.019    -       2/4   -1.1            +0.000                -0.001
+Debt change                    Investment -0.036      -0.067     -0.030  84%       1/4   -1.8            -0.028                -0.025
+Leverage                    Size & safety -0.087      -0.101     -0.032  37%       1/5   -1.6            -0.055                -0.023
+Asset growth                   Investment -0.026      -0.005     -0.033    -       1/5   -1.3            -0.005                -0.002
+Sales growth 1y                Investment -0.034      -0.022     -0.038 112%       1/5   -1.8            -0.010                -0.018
+Book-to-market                      Value -0.008      +0.070     -0.043    -       1/5   -1.0            -0.020                -0.032
+Accruals                          Quality -0.078      -0.093     -0.044  56%       0/5   -3.8            -0.009                +0.025
+R&D intensity                  Investment -0.081      -0.102     -0.051  63%       0/5   -4.3            +0.019                +0.006
+Sales growth 3y                Investment -0.105      -0.074     -0.088  84%       1/5   -3.7            -0.033                -0.028
+Long-term reversal               Momentum -0.118      -0.063     -0.104  88%       0/3   -5.0            -0.063                -0.063
+Revenue                     Size & safety -0.131      +0.007     -0.123  95%       0/5   -4.2            +0.001                -0.026
+Market cap                  Size & safety -0.145      +0.008     -0.139  96%       0/5   -3.1            -0.044                -0.053
+Industry momentum                Momentum +0.038      +0.038          -    -       0/0      -            +0.035                     -
+
+How to read it:
+  raw IC       - P2's IC: every stock against the whole market
+  sector-only  - IC from the factor's SECTOR PREFERENCE alone (each stock
+                 gets its sector's average rank on the factor)
+  neutral IC   - factor and return both ranked WITHIN each sector: pure
+                 stock selection
+  kept         - neutral IC / raw IC (shown when |raw IC| >= 0.03)
+  years > 0, t-stat - for the NEUTRAL IC
+  raw / neutral if profitable - the same two ICs, profitable companies only
+  Raw IC is NOT exactly sector-only + neutral (ranks do not add up), but
+  the two columns show where the raw number came from.
+
+What to notice:
+  -> Overall: 30 of the 40 factors shrink, and the average |IC| falls from
+     0.091 to 0.078. Most of the zoo's signal is stock selection, not
+     sector - but not all of it.
+  -> QUESTION 1 - is 'avoid loss-makers' just 'avoid biotech'? Mostly NO.
+     Profitable (yes/no) keeps 78% (+0.169 -> +0.131), FCF margin 76%, ROA
+     97% - all right in 5 of 5 years. Inside every sector, the loss-makers
+     still lag their own peers. About a quarter was a sector bet: the
+     sectors full of loss-makers (Healthcare, Energy) were also the worst
+     sectors in these years - a bet that happened to pay, with no promise
+     it pays again. ROA's sector-only IC is +0.001: its +0.150 was almost
+     pure stock selection.
+  -> But the signals INSIDE THE PROFITABLE GROUP weaken: FCF margin +0.089
+     -> +0.057, net margin +0.051 -> +0.022. Part of P2's 'cash-flow quality'
+     story was sector too. Still >= +0.05 after neutralization, among
+     profitable companies: Altman Z +0.074 (and it keeps 104% overall - the
+     most sector-free strong signal), FCF margin +0.057, return on capital
+     +0.056, operating profitability +0.050 (these last two went UP).
+  -> QUESTION 2 - gross profitability: +0.061 -> +0.071. Its sector
+     preference HURT it (sector-only -0.038: it favours consumer and tech
+     companies and ranks banks, REITs and utilities last - sectors that did
+     well). Within sectors it is right in 5 of 5 years, but t-stat only
+     +2.4, much of it from one year (+0.18 in 2017 -> 2018), and +0.018
+     among profitable companies. Better - not the strong factor of Novy-Marx.
+  -> QUESTION 3 - leverage: -0.087 -> -0.032, only 37% kept, and its
+     sector-only IC is -0.101. Most of the 'reversed' result was the bank
+     effect: Financial Services (high leverage) beat the market in 4 of 5
+     years. What is left is small and still reversed in 4 of 5 years.
+  -> Factors that were almost ALL sector: inventory change (sector-only
+     +0.082, neutral +0.009) and capex growth (+0.067 -> -0.019).
+  -> Book-to-market goes the other way: sector-only +0.070 (the 'cheap'
+     sectors - financials, energy, REITs - beat the 'expensive' healthcare),
+     but within sectors -0.043, right in 1 of 5 years. Inside each sector,
+     the cheaper stocks did WORSE: value's 'lost decade' is a within-sector
+     story here, hidden in P2 by a lucky sector tilt.
+  -> Size is NOT a sector effect: market cap -0.145 -> -0.139 (sector-only
+     +0.008). The small-cap losers are in every sector.
+  -> Industry momentum is blank by construction (one value per sector).
+     Accruals and R&D intensity lose about 40% of their reversal - the
+     biotech part - and accruals among profitable companies turns slightly
+     the theory's way (+0.025).
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p3-sector-neutral/plots/ic_raw_vs_neutral.png
+
+==============================================================================
+STEP 4 - INSIDE EACH SECTOR: THE THREE QUESTIONS
+==============================================================================
+Rank IC computed inside each sector, mean over the years, then
+'years right / years':
+
+                        companies/yr Profitable (yes/no) FCF margin Altman Z-score Return on capital Gross profitability   Leverage noise (1 s.e.)
+Healthcare                       643           +0.22 5/5  +0.21 5/5      +0.13 5/5         +0.27 5/5           +0.22 5/5  -0.03 1/5          0.018
+Communication Services            75           +0.20 5/5  +0.08 5/5      +0.22 5/5         +0.15 4/5           +0.01 4/5  +0.11 4/5          0.052
+Utilities                         98           +0.16 5/5  +0.07 4/5      +0.14 5/5         +0.09 3/5           +0.06 3/5  +0.02 3/5          0.045
+Financial Services               650           +0.16 5/5  +0.04 4/5      +0.01 2/5         +0.09 5/5           -0.02 3/5  -0.06 1/5          0.018
+Consumer Cyclical                468           +0.15 5/5  +0.14 5/5      +0.07 3/5         +0.12 5/5           -0.01 1/5  -0.03 2/5          0.021
+Industrials                      531           +0.14 5/5  +0.15 5/5      +0.16 5/5         +0.20 5/5           +0.13 5/5  -0.04 1/5          0.019
+Technology                       608           +0.13 5/5  +0.19 5/5      +0.10 5/5         +0.15 5/5           +0.08 4/5  -0.05 1/5          0.018
+Real Estate                      228           +0.10 5/5  -0.02 1/5      +0.05 4/5         +0.07 5/5           +0.02 3/5  +0.03 3/5          0.030
+Consumer Defensive               173           +0.09 5/5  +0.10 4/5      +0.09 4/5         +0.09 4/5           +0.01 2/5  +0.06 3/5          0.034
+Basic Materials                  258           +0.08 4/5  +0.15 5/5      +0.13 4/5         +0.11 4/5           +0.10 4/5  -0.06 2/5          0.028
+Energy                           221           +0.08 4/5  +0.08 2/5      +0.18 4/5         +0.13 4/5           +0.02 3/5  -0.06 2/5          0.030
+
+  noise - roughly how far a 5-year mean IC can drift from 0 by luck
+          alone (1 standard error). Small sectors are noisy: treat any
+          single sector's number with care.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p3-sector-neutral/plots/sector_ic.png
+
+------------------------------------------------------------------------------
+QUESTION 1 - does 'avoid loss-makers' work inside every sector?
+------------------------------------------------------------------------------
+Median next-year return of PROFITABLE minus LOSS-MAKING companies,
+inside each sector (a year counts only with >= 15 on each side):
+
+                       loss-makers gap (pp) years ahead
+Healthcare                     73%    +28.0         5/5
+Financial Services              9%    +15.2         5/5
+Consumer Cyclical              21%    +14.9         5/5
+Communication Services         33%    +14.9         4/5
+Industrials                    26%    +14.0         4/5
+Technology                     43%    +11.8         5/5
+Consumer Defensive             22%     +8.0         4/5
+Utilities                      17%     +7.0         3/3
+Real Estate                    18%     +5.5         5/5
+Basic Materials                37%     +5.2         4/5
+Energy                         45%     +4.3         4/5
+
+Profitable (yes/no) on different groups of companies:
+
+                           companies/yr  raw IC neutral IC neutral years > 0
+all sectors                        3951  +0.169     +0.131               5/5
+without Healthcare                 3308  +0.130     +0.106               5/5
+without Healthcare, Energy         3087  +0.128     +0.108               5/5
+
+FCF margin on different groups of companies:
+
+                           companies/yr  raw IC neutral IC neutral years > 0
+all sectors                        3951  +0.166     +0.126               5/5
+without Healthcare                 3308  +0.134     +0.111               5/5
+without Healthcare, Energy         3087  +0.126     +0.114               5/5
+
+What to notice:
+  -> YES, in every sector. 'Profitable (yes/no)' is positive in all 11
+     sectors, right in 4 or 5 years in each, and every sector's number is at
+     least 2.5 times its noise. Profitable companies beat their own
+     sector's loss-makers by +4 to +28 points.
+  -> Healthcare is the STRONGEST (+0.22, gap +28 points): loss-making
+     biotechs lag even the other healthcare companies, not just the market.
+     Drop Healthcare completely and the neutral IC is still +0.106, right
+     in 5 of 5 years - so 'avoid loss-makers' is not just 'avoid biotech'.
+  -> Weakest: Energy and Basic Materials (+0.08). In commodity businesses a
+     loss often comes from the commodity price, not the company, and it
+     reverses with the price: in 2015 -> 2016 their loss-makers beat the
+     profitable ones by 12 and 29 points - P2's momentum crash again.
+  -> FCF margin is less general: strong in Healthcare (+0.21) and Tech
+     (+0.19), near zero in Financial Services (+0.04) and Real Estate
+     (-0.02). Free cash flow means little for a bank, and a REIT's
+     'capex' is buying buildings. A factor can be right for one kind of
+     business and meaningless for another. Altman Z, built for
+     manufacturers, is also ~0 for banks (+0.01, 2 of 5 years).
+  -> Return on capital is positive in all 11 sectors, mostly 5 of 5 years:
+     the most universal profit measure here.
+
+------------------------------------------------------------------------------
+QUESTION 2 - gross profitability, done the Novy-Marx way
+------------------------------------------------------------------------------
+
+Gross profitability on different groups of companies:
+
+                                           companies/yr  raw IC neutral IC neutral years > 0
+all sectors                                        3951  +0.061     +0.071               5/5
+without Financials (Novy-Marx)                     3301  +0.114     +0.089               5/5
+without Financials, Real Estate, Utilities         2975  +0.143     +0.096               5/5
+profitable, without Financials                     2025  +0.034     +0.029               4/5
+
+What to notice:
+  -> The Novy-Marx way works much better: leave out Financials and the raw
+     IC nearly doubles, +0.061 -> +0.114 (+0.143 without all three heavy-
+     balance-sheet sectors). P2's 'weak' result was mostly the banks:
+     gross profit per dollar of assets is not a meaningful number for a
+     business whose assets are loans.
+  -> But look at WHERE it works: Healthcare +0.22, Industrials +0.13,
+     Materials +0.10 - and about 0 in the consumer sectors. A biotech with
+     no product has no gross profit, so in Healthcare gross profitability
+     mostly separates revenue-less loss-makers again.
+  -> And among PROFITABLE non-financials it drops to +0.029. Here, unlike
+     in Novy-Marx's 1963-2010 sample, gross profitability adds little
+     beyond 'profit or loss'.
+
+------------------------------------------------------------------------------
+QUESTION 3 - where does leverage's leftover reversal come from?
+------------------------------------------------------------------------------
+
+Leverage on different groups of companies:
+
+                   companies/yr  raw IC neutral IC neutral years > 0
+all sectors                3951  -0.087     -0.032               1/5
+without Financials         3301  -0.048     -0.027               1/5
+profitable only            2615  -0.055     -0.023               1/5
+loss-makers only           1336  -0.044     -0.014               2/5
+
+Fifths of leverage WITHIN each sector (all years pooled):
+
+                   loss-makers median vs sector (pp)
+Q1 most leveraged          34%                  +0.7
+Q2                         27%                  +2.2
+Q3                         27%                  +1.2
+Q4                         32%                  -0.7
+Q5 least leveraged         39%                  -3.3
+
+What to notice:
+  -> Leverage's leftover reversal is small and NOT reliable: -0.027 without
+     Financials, t-stat -1.6 in STEP 3, about the same among profitable
+     (-0.023) and loss-making (-0.014) companies.
+  -> The fifths show where it comes from: not the MOST leveraged (Q1, +0.7
+     points vs their sector - no distress penalty), but the LEAST leveraged
+     (Q5, -3.3 points, 39% loss-makers vs 27-34% in the middle). A company
+     with almost no debt is often one that CANNOT borrow: a loss-maker
+     living on cash raised from shareholders. In Healthcare 85% of the
+     least leveraged fifth lose money; in Basic Materials (junior miners)
+     54%, Energy 51%.
+  -> So 'low debt = safe' fails at the bottom end for the same reason as
+     size and sales growth in P2: the group the theory likes is full of
+     loss-makers. Leverage is not a stand-alone signal - drop it from P4.
+
+==============================================================================
+STEP 5 - QUINTILE RETURNS WITHIN SECTORS
+==============================================================================
+Fifths cut WITHIN each sector; each fifth's median return MINUS its
+sector's median, in percentage points, averaged over the years.
+'raw Q5-Q1' is P2's market-wide spread, for comparison.
+
+                           raw Q5-Q1    Q1   Q2   Q3   Q4   Q5 Q5-Q1 bottom gap top gap years > 0 steps up
+Return on capital              +24.5 -12.2 -2.1 +0.3 +3.2 +5.9 +18.1      +12.5    +5.6       5/5      3.8
+ROA                            +24.7 -12.7 -0.7 -0.0 +2.7 +5.1 +17.8      +12.7    +5.1       5/5      3.2
+Earnings yield                 +23.6 -13.3 -0.9 +1.4 +3.4 +3.6 +16.9      +14.7    +2.1       5/5      2.8
+ROE                            +23.7 -11.5 -1.8 +0.5 +3.8 +5.1 +16.6      +12.0    +4.6       5/5      3.8
+Operating profitability        +24.0 -11.5 -2.0 +0.5 +3.9 +5.1 +16.6      +12.0    +4.6       5/5      3.6
+Net margin                     +22.7 -12.0 -0.7 +1.4 +3.8 +3.6 +15.6      +13.4    +2.2       5/5      3.6
+Altman Z-score                 +18.6 -14.1 -2.2 +3.6 +3.9 +1.1 +15.2      +17.7    -2.5       5/5      2.8
+FCF margin                     +16.4  -9.1 -3.2 -0.0 +3.4 +5.4 +14.5       +9.1    +5.4       5/5      3.8
+FCF yield                      +16.1 -10.2 -1.1 +1.8 +3.6 +2.1 +12.3      +12.0    +0.3       5/5      3.2
+Piotroski F-score              +13.6  -7.4 -0.7 +0.4 +2.7 +4.9 +12.2       +7.8    +4.4       4/4      4.0
+Share issuance                 +15.3  -7.1 -1.1 +0.5 +2.2 +4.1 +11.2       +7.6    +3.6       5/5      3.4
+Net payout yield               +16.5  -6.8 -3.7 +1.0 +2.8 +4.2 +11.0       +7.8    +3.2       5/5      3.6
+Interest coverage              +15.3 -11.0 -2.8 +3.3 +4.6 -0.2 +10.8      +14.3    -3.5       5/5      2.8
+Cash-flow-to-price             +15.6 -10.5 +1.5 +2.2 +3.9 -0.8  +9.7      +12.7    -3.0       5/5      2.4
+EBITDA-to-EV                   +19.1  -9.0 +1.7 +2.2 +3.8 -0.1  +8.9      +11.2    -2.3       5/5      2.8
+Payout ratio                    +7.1  -3.0 -4.3 -0.9 +2.9 +3.8  +6.9       +2.1    +4.7       5/5      2.8
+Gross profitability             +2.3  -5.7 -0.1 +1.9 +2.6 +0.8  +6.5       +7.6    -1.1       5/5      3.2
+Dividend yield                     -  -3.1 -3.6 -0.1 +3.7 +3.1  +6.2       +2.9    +3.3       4/5      3.0
+Momentum                        +8.4  -7.2 +1.6 +2.6 +2.2 -2.5  +4.6       +9.8    -5.2       3/4      2.5
+Industry-adjusted momentum      +6.8  -7.2 +1.6 +2.6 +2.2 -2.5  +4.6       +9.8    -5.2       3/4      2.5
+Earnings change                 +4.2  -6.2 -0.0 +3.6 +3.1 -3.2  +3.0       +9.8    -6.8       3/4      2.2
+Inventory change                +3.5  -0.9 +2.8 -0.9 +1.4 +2.0  +2.9       +0.0    +2.9       3/4      2.0
+Income quality                  +0.1  +0.0 +2.9 +3.9 +3.5 +0.6  +0.6       +3.9    -3.3       3/5      1.8
+Sales-to-price                  +1.6  -1.6 +1.1 +1.2 +1.4 -2.2  -0.6       +2.8    -3.4       1/5      2.0
+Current ratio                   -6.1  -0.4 +2.0 +0.5 -0.4 -2.7  -2.3       +0.9    -3.3       2/5      0.8
+Capex growth                    -2.3  -1.4 +1.7 +3.3 +1.6 -4.0  -2.6       +4.7    -7.2       1/4      2.0
+Debt change                     -3.6  +1.2 +1.2 -0.8 +0.3 -1.5  -2.8       -2.0    -0.7       1/4      1.8
+Sales growth 1y                 -1.9  -1.8 +3.2 +3.7 -1.3 -4.9  -3.2       +5.5    -8.7       1/5      1.6
+Asset growth                    -2.7  -2.2 +1.2 +2.6 +1.3 -5.5  -3.3       +4.8    -8.1       1/5      2.0
+Debt-to-equity                  -6.3  +1.0 +2.4 -0.1 +0.4 -2.8  -3.8       -1.0    -2.7       1/5      1.8
+Leverage                       -12.4  +1.0 +2.2 +0.9 -1.0 -3.1  -4.1       -0.0    -4.1       1/5      1.2
+Accruals                       -11.0  -1.5 +2.7 +2.5 +0.7 -6.4  -4.9       +4.0    -8.9       0/5      1.8
+Book-to-market                  -1.7  +2.9 +0.8 +2.6 +0.8 -3.4  -6.2       -0.3    -5.9       1/5      0.8
+Sales growth 3y                -11.1  +0.8 +5.4 +1.9 -0.8 -6.6  -7.3       +1.1    -8.5       1/5      1.0
+R&D intensity                      -  +5.9 +2.0 +0.2 -1.6 -5.7 -11.6       -5.7    -5.9       1/5      1.0
+Long-term reversal             -18.6  +2.9 +3.1 +2.9 -1.0 -8.9 -11.7       +0.1   -11.8       0/3      0.7
+Revenue                        -17.3  +4.7 +2.7 +0.8 -2.4 -8.7 -13.4       -4.0    -9.4       0/5      0.4
+Market cap                     -16.5  +5.8 +2.3 -0.5 -2.6 -8.8 -14.6       -6.2    -8.3       0/5      0.6
+
+  -> 13 of the 13 factors with a within-sector spread above
+     10 points get MORE of it from the bottom fifth than from the top.
+
+What to notice:
+  -> The spreads shrink but stay large: ROA +24.7 -> +17.8 points, return on
+     capital +24.5 -> +18.1 (now the biggest). The sector-heavy ones shrink
+     most: leverage -12.4 -> -4.1, long-term reversal -18.6 -> -11.7.
+  -> Still lopsided: all 13 factors with a spread above 10 points get more
+     of it from the worst fifth. 'Avoid the worst fifth of your OWN sector'
+     is the main lesson again.
+  -> NEW: within sectors the TOP fifth of the profit measures also pays.
+     ROA's top gap was -0.2 in P2 and is +5.1 here; return on capital +5.6,
+     FCF margin +5.4 (both 3.8 of 4 steps up - almost a clean staircase).
+     Market-wide, 'more profit beyond the middle' looked useless; compared
+     with its own peers, the most profitable fifth does beat the middle.
+  -> Altman Z and interest coverage keep their shape: the most fragile fifth
+     is a disaster (-14.1, -11.0), the safest fifth is BELOW the middle.
+  -> Inside sectors, the cheapest fifth by book-to-market is -3.4 and the
+     most expensive +2.9: growth beat value within sectors (1 of 5 years).
+     The heaviest R&D spenders (-5.7) and the smallest companies (-8.8)
+     still lag their own sector.
+  -> Momentum and industry-adjusted momentum are identical here: subtracting
+     the sector median does not change the order WITHIN a sector -
+     industry-adjusted momentum simply IS within-sector momentum.
+  -> 'raw Q5-Q1' is blank for dividend yield and R&D intensity: half the
+     companies tie at zero, which leaves a market-wide fifth empty (P2's tie
+     rule). Within sectors the tied group falls differently, so all five
+     fifths exist.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p3-sector-neutral/plots/quintiles_neutral.png
+
+==============================================================================
+STEP 6 - THE STORY MAP AGAIN, AND THE P4 CANDIDATES
+==============================================================================
+Clusters of NEUTRAL factor scores (average |rank corr| >= 0.4; cluster 1 = the biggest):
+
+                           cluster neutral IC  ICIR years neutral if profitable kept
+Earnings yield                   1     +0.138 +6.85     5                +0.016  89%
+Operating profitability          1     +0.149 +4.72     5                +0.050  93%
+Profitable (yes/no)              1     +0.131 +4.65     5                     -  78%
+Return on capital                1     +0.153 +4.32     5                +0.056  95%
+ROE                              1     +0.146 +4.08     5                +0.036  94%
+Net margin                       1     +0.133 +3.90     5                +0.022  82%
+Piotroski F-score                1     +0.101 +3.61     4                +0.031  93%
+ROA                              1     +0.145 +3.25     5                +0.028  97%
+Interest coverage                1     +0.101 +2.45     5                +0.048  95%
+Altman Z-score                   1     +0.121 +2.31     5                +0.074 104%
+EBITDA-to-EV                     1     +0.065 +1.49     5                -0.084  79%
+FCF margin                       2     +0.126 +3.24     5                +0.057  76%
+FCF yield                        2     +0.100 +1.97     5                +0.014  75%
+Cash-flow-to-price               2     +0.074 +1.15     5                -0.026  86%
+Leverage                         3     -0.032 -0.74     5                -0.023  37%
+Debt-to-equity                   3     -0.018 -0.31     5                -0.005  39%
+Current ratio                    3     -0.008 -0.26     5                -0.006  20%
+Share issuance                   4     +0.105 +2.83     5                +0.035  82%
+Net payout yield                 4     +0.108 +2.82     5                +0.041  78%
+Dividend yield                   5     +0.081 +2.37     5                +0.027  70%
+Payout ratio                     5     +0.089 +1.55     5                +0.037  75%
+Industry-adjusted momentum       6     +0.035 +0.57     4                -0.033  80%
+Momentum                         6     +0.035 +0.57     4                -0.033  67%
+Accruals                         7     -0.044 -1.69     5                +0.025  56%
+Income quality                   7     +0.008 +0.35     5                +0.010    -
+Sales growth 1y                  8     -0.038 -0.80     5                -0.018 112%
+Asset growth                     8     -0.033 -0.58     5                -0.002    -
+Revenue                          9     -0.123 -1.86     5                -0.026  95%
+Market cap                       9     -0.139 -1.39     5                -0.053  96%
+Gross profitability             10     +0.071 +1.09     5                +0.018 116%
+Earnings change                 11     +0.035 +1.71     4                -0.015 111%
+Inventory change                12     +0.009 +0.26     4                +0.028  28%
+Sales-to-price                  13     -0.002 -0.03     5                -0.048    -
+Capex growth                    14     -0.019 -0.55     4                -0.001    -
+Debt change                     15     -0.030 -0.90     4                -0.025  84%
+Book-to-market                  16     -0.043 -0.46     5                -0.032    -
+R&D intensity                   17     -0.051 -1.94     5                +0.006  63%
+Sales growth 3y                 18     -0.088 -1.66     5                -0.028  84%
+Long-term reversal              19     -0.104 -2.90     3                -0.063  88%
+
+P4 CANDIDATES (neutral numbers)
+  rule 1 - one representative per cluster (|ICIR| >= 1.0):
+    cluster  1: Earnings yield         neutral ICIR +6.85, 5 years - theory right
+    cluster  2: FCF margin             neutral ICIR +3.24, 5 years - theory right
+    cluster  4: Share issuance         neutral ICIR +2.83, 5 years - theory right
+    cluster  5: Dividend yield         neutral ICIR +2.37, 5 years - theory right
+    cluster  7: Accruals               neutral ICIR -1.69, 5 years - REVERSED
+    cluster  9: Revenue                neutral ICIR -1.86, 5 years - REVERSED
+    cluster 10: Gross profitability    neutral ICIR +1.09, 5 years - theory right
+    cluster 11: Earnings change        neutral ICIR +1.71, 4 years - theory right
+    cluster 17: R&D intensity          neutral ICIR -1.94, 5 years - REVERSED
+    cluster 18: Sales growth 3y        neutral ICIR -1.66, 5 years - REVERSED
+    cluster 19: Long-term reversal     neutral ICIR -2.90, 3 years - REVERSED
+  rule 2 - works inside the profitable group (neutral if profitable >= +0.05):
+    cluster  1: Operating profitability neutral if profitable +0.050
+    cluster  1: Return on capital      neutral if profitable +0.056
+    cluster  1: Altman Z-score         neutral if profitable +0.074
+
+What to notice:
+  -> Cluster 1 is still the profit story (11 factors) - and now includes
+     Altman Z and interest coverage. Within sectors Altman Z's correlation
+     with ROA rises from +0.44 to +0.51, enough to cross the 0.4 cut. The
+     cash-flow measures (FCF margin, FCF yield, cash-flow-to-price) form
+     their own cluster 2. Market cap and revenue split off from cluster 1,
+     although their correlation with ROA barely moved (-0.45 -> -0.43).
+     Borders near the cut are FRAGILE: read a cluster as 'roughly which
+     story', not as an exact grouping.
+  -> Rule 1 now picks earnings yield for the profit story (neutral ICIR
+     +6.85, the steadiest factor in the zoo). Five picks are REVERSED
+     (accruals, revenue, R&D intensity, sales growth 3y, long-term
+     reversal) - usable only if P4 learns their direction from past years,
+     and P2 showed each one is mostly the loss-maker story again.
+  -> Rule 2 passes only three: Altman Z (+0.074), return on capital (+0.056)
+     and operating profitability (+0.050). Net margin and interest coverage,
+     P2 candidates, drop out; so does leverage (Question 3).
+  -> Theory-direction factors that survive neutralization, one per story:
+     profit (earnings yield / return on capital), cash flow (FCF margin),
+     safety (Altman Z), financing (share issuance), payout (dividend yield).
+     That is the core set to carry into P4.
+
+==============================================================================
+STEP 7 - WINSORIZING AND STANDARDIZING: WHY RANK IC DID NOT NEED THEM
+==============================================================================
+(a) Raw values of the two factors (FCF margin as a fraction: 0.05 = 5%):
+
+                   1% median   99%        min       max largest |z| |z| > 3
+FCF margin     -53.56   0.05  1.16 -23,256.00    689.83          64   0.25%
+Altman Z-score -34.01   2.82 72.47    -629.44 12,497.45          55   0.09%
+
+(b) Mean Rank IC of FCF margin after each kind of preprocessing:
+
+    none                   +0.1660
+    z-score                +0.1660
+    winsorize + z-score    +0.1660
+    rank                   +0.1660
+
+(c) Equal-weight combination of FCF margin + Altman Z-score, 2935 companies/yr:
+
+                    combo IC years > 0 corr w/ FCF margin corr w/ Altman Z-score
+z-score               +0.143       5/5              +0.36                  +0.73
+winsorize + z-score   +0.142       5/5              +0.40                  +0.91
+rank                  +0.183       5/5              +0.79                  +0.78
+within-sector rank    +0.174       5/5              +0.74                  +0.74
+
+    Each factor ALONE, on the same companies:
+      market-wide IC  FCF margin +0.182, Altman Z-score +0.117   (compare with the first three rows)
+      within-sector   FCF margin +0.158, Altman Z-score +0.122   (compare with the last row, whose
+                      IC ranks returns within sectors too)
+    corr w/ - rank correlation of the combination with each part: a
+              balanced mix is close to both; ~1.0 with one part means
+              that part has taken over
+
+What to notice:
+  -> (a) Fat tails: FCF margin's minimum is -23,256 (a company that lost
+     2.3 million % of its tiny revenue) against a median of 0.05. One such
+     company sits 64 standard deviations from the mean.
+  -> (b) Rank IC is IDENTICAL to four decimals after every transform: any
+     transform that keeps the order of the stocks gives the same ranks.
+     That is why P2 and P3 never needed winsorizing or standardizing.
+  -> (c) Combining is different, because adding uses the SIZES. With plain
+     z-scores the combination's IC (+0.143) is BELOW FCF margin alone
+     (+0.182), and it correlates only +0.36 with FCF margin: Altman Z has
+     taken over. The extreme tail inflates FCF margin's std, so for the
+     middle 98% of companies its z-score hardly moves; Altman Z's middle 98%
+     spans about twice as many z units, so it decides the order.
+  -> Clipping at 1% / 99% is NOT enough for tails this fat (FCF margin's 1%
+     point is still -53 vs a median of 0.05): Altman Z takes over even more
+     (+0.91). Ranks fix it - the rank combination is balanced (+0.79 /
+     +0.78).
+  -> Even balanced, combining is not automatically better: market-wide the
+     rank combination (+0.183) only ties FCF margin alone (+0.182), because
+     Altman Z failed in 2015 -> 2016 (+0.004). Within sectors the
+     combination (+0.174) does beat both parts (+0.158, +0.122). How and
+     when combining helps is P4's question.
+  -> Note the sample: Altman Z is missing for 91% of banks and 87% of REITs,
+     so these companies are mostly non-financial.
+  -> Lesson for P4: combine RANKS (within sectors), not raw z-scores.

@@ -1,0 +1,353 @@
+
+==============================================================================
+STEP 1 - CLEAN THE RETURNS: A PORTFOLIO RETURN IS A MEAN
+==============================================================================
+Until now we used MEDIANS and RANKS, which a few wild values cannot
+move. A portfolio's return is the MEAN of its stocks' returns.
+
+Next-year returns above each threshold (universe, all 5 years):
+
+    above    300%: 103 rows
+    above  1,000%:  37 rows
+    above 10,000%:  16 rows
+    below   -100%:   1 row(s) - impossible for a price
+
+The 37 rows above 1,000% (fifth 5 = best score):
+
+Ticker  year             Sector next_year_return fifth
+   GNL  2014        Real Estate       2,418,601%     1
+    BW  2014         Technology         695,567%     2
+   ALT  2016         Healthcare         238,700%     2
+   ARA  2015         Healthcare         212,700%     5
+    NK  2014         Healthcare         173,200%     1
+   PUB  2014 Financial Services         144,359%     5
+    LN  2015         Technology         113,267%     2
+   RUN  2014         Technology          78,367%     1
+   BKI  2014         Technology          66,020%     2
+   AQB  2016         Healthcare          50,186%     1
+   SUM  2014    Basic Materials          40,233%     3
+   HMI  2017         Technology          39,220%     4
+   JAX  2014  Consumer Cyclical          24,167%     3
+  OPNT  2014         Healthcare          19,600%     1
+   HCC  2016    Basic Materials          19,564%     3
+  INVH  2016        Real Estate          10,721%     2
+   PEN  2014         Healthcare           9,865%     3
+   PJT  2014 Financial Services           6,800%     1
+   LBC  2016 Financial Services           6,589%     4
+   FSB  2014 Financial Services           5,843%     3
+  AXSM  2018         Healthcare           3,757%     2
+  YRIV  2014        Real Estate           2,933%     1
+   NTB  2015 Financial Services           2,655%     5
+   JAG  2016             Energy           2,487%     2
+  LBCC  2014 Consumer Defensive           2,293%     1
+    CC  2014    Basic Materials           2,249%     3
+  RMBL  2016  Consumer Cyclical           2,020%     1
+   GBT  2014         Healthcare           1,994%     3
+  AKCA  2016         Healthcare           1,553%     3
+  TNDM  2017         Healthcare           1,395%     1
+  WINS  2015 Financial Services           1,363%     5
+  ANFI  2018 Consumer Defensive           1,286%     1
+   LOV  2016         Technology           1,275%     4
+  FTNW  2016         Technology           1,232%     1
+    LX  2016 Financial Services           1,199%     1
+  SSNT  2014         Technology           1,042%     4
+   BSM  2014             Energy           1,001%     4
+
+Equal-weighted MEAN return of the whole universe, by year (%):
+
+              cap at 1,000% (main)  cap at 500%  drop rows > 1,000%  no cleaning  median (P2-P4)
+year                                                                                            
+2014 -> 2015                  +0.0         -2.6                -5.0     +1,017.2            -5.5
+2015 -> 2016                 +21.6        +20.9               +20.5       +107.0           +18.0
+2016 -> 2017                 +21.1        +19.5               +18.4       +101.0           +11.5
+2017 -> 2018                 -14.2        -14.6               -14.7         -4.8           -16.3
+2018 -> 2019                 +20.4        +19.8               +19.9        +21.1           +17.8
+
+What to notice:
+  -> One row decides a whole year if left alone: GNL's +2,418,601% lifts the
+     2014 -> 2015 universe mean from +0.0% to +1,017%. Medians never noticed.
+  -> Not every big number is an error. TNDM (+1,395%, 2018) and AXSM
+     (+3,757%, 2019) really rose that much; INVH, PEN, AKCA went public that
+     year, so there was no start-of-year price and the 'return' is fake.
+     No threshold separates the two, so DROPPING big returns would also
+     delete real winners. CAPPING keeps a real winner as a big winner
+     (+1,000%) and stops an error from swamping the mean.
+  -> The wild rows are not spread evenly: 13 of the 37 sit in fifth 1 (the
+     worst score), only 4 in fifth 5. So the treatment is not neutral -
+     see the sensitivity table in STEP 2.
+
+==============================================================================
+STEP 2 - FIVE PORTFOLIOS BY SCORE, EVERY YEAR, AGAINST THE MARKET
+==============================================================================
+Equal-weighted MEAN return of each fifth, held for the year after the
+report (%; returns capped at 1,000%). Q5 = highest score.
+
+                Q1    Q2    Q3    Q4    Q5  universe  S&P 500  Q5 - universe  Q5 - S&P 500  Q5 - Q1
+year                                                                                               
+2014 -> 2015  -2.5  -2.6  +3.5  +0.3  +1.3      +0.0     -0.7           +1.3          +2.0     +3.8
+2015 -> 2016 +12.6 +24.0 +20.2 +22.1 +28.9     +21.6     +9.5           +7.3         +19.4    +16.2
+2016 -> 2017 +21.5 +20.2 +22.1 +21.0 +20.4     +21.1    +19.4           -0.7          +1.0     -1.1
+2017 -> 2018 -23.3 -15.0 -15.3  -9.1  -8.3     -14.2     -6.2           +5.9          -2.1    +15.0
+2018 -> 2019  +9.1 +21.7 +21.1 +26.1 +23.7     +20.4    +28.9           +3.4          -5.2    +14.6
+average       +3.5  +9.7 +10.3 +12.1 +13.2      +9.8    +10.2           +3.4          +3.0     +9.7
+
+  years > 0: Q1 3/5, Q2 3/5, Q3 4/5, Q4 4/5, Q5 4/5, universe 4/5, S&P 500 3/5, Q5 - universe 4/5, Q5 - S&P 500 3/5, Q5 - Q1 4/5
+
+  stocks per fifth per year: 719 to 832
+
+Growth of $1 over the 5 years (2015-2019):
+
+    Q1 $1.12   Q2 $1.50   Q3 $1.56   Q4 $1.70   Q5 $1.78   universe $1.52   S&P 500 $1.57
+
+Mean vs median stock in each fifth (average over years, %):
+
+                   Q1   Q2    Q3    Q4    Q5
+mean (portfolio) +3.5 +9.7 +10.3 +12.1 +13.2
+median stock     -8.2 +3.8  +5.0  +7.9 +10.8
+
+Sensitivity - average yearly spreads (pp) under each cleaning choice:
+
+                      Q5 - universe  Q5 - Q1  Q1 - universe
+cap at 1,000% (main)           +3.4     +9.7           -6.3
+cap at 500%                    +4.1    +11.4           -7.3
+drop rows > 1,000%             +4.3    +12.1           -7.8
+no cleaning                  -140.0   -657.5         +517.5
+
+What to notice:
+  -> The best fifth beats the equal-weighted market by +3.4 points a year
+     on average, in 4 of 5 years: $1 grows to $1.78 vs $1.52. The average
+     fifths form a clean staircase: +3.5, +9.7, +10.3, +12.1, +13.2.
+  -> Against the S&P 500 it is closer: +3.0 a year, but only 3 of 5 years.
+     2018 -> 2019 was a big-company year (S&P +28.9 vs the equal-weighted
+     universe +20.4): our portfolios hold ~800 mostly small stocks with
+     equal weights, so the S&P is not their natural benchmark.
+  -> Q1's MEAN (+3.5) is far above its MEDIAN stock (-8.2). The worst fifth
+     is full of lottery tickets: 6.1% of its stocks more than doubled (Q5:
+     1.9%). Most of them lose, a few win enormously.
+  -> That is why 2016 -> 2017 failed in MEAN terms (Q5 - Q1 -1.1) although
+     the ranking worked (P4's IC that year +0.122; median stock Q1 +3.2 vs
+     Q5 +17.8): a handful of Q1 jackpots pulled its average up. A Rank IC
+     and a portfolio return can disagree when returns are this skewed.
+  -> The mean spread (+9.7) is about half of P4's median spread (+20.3)
+     for the same reason - and it is a warning for SHORTING Q1 (piece 2):
+     the short side holds the jackpots.
+  -> Sensitivity: the cap at 1,000% is the MOST conservative choice (+3.4).
+     Capping at 500% or dropping big rows gives +4.1 to +4.3, because it
+     removes more of Q1's jackpots. With no cleaning, the numbers are
+     meaningless (Q5 - universe -140 points).
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p5-backtest/plots/growth_by_fifth.png
+
+==============================================================================
+STEP 3 - LONG-SHORT: BUY THE BEST FIFTH, SHORT THE WORST
+==============================================================================
+Long-short = $1 in the best fifth (Q5) + $1 SHORT in the worst (Q1).
+Shorting = borrowing shares and selling them; you gain when they fall.
+The market's move cancels out, roughly: what is left is selection.
+It splits into two legs, each measured against the universe:
+    Q5 - Q1 = (Q5 - universe)  +  (universe - Q1)
+              long leg            short leg
+
+              universe  long leg (Q5 - univ.)  short leg (univ. - Q1)  long-short (Q5 - Q1)
+year                                                                                       
+2014 -> 2015      +0.0                   +1.3                    +2.5                  +3.8
+2015 -> 2016     +21.6                   +7.3                    +9.0                 +16.2
+2016 -> 2017     +21.1                   -0.7                    -0.5                  -1.1
+2017 -> 2018     -14.2                   +5.9                    +9.1                 +15.0
+2018 -> 2019     +20.4                   +3.4                   +11.3                 +14.6
+average           +9.8                   +3.4                    +6.3                  +9.7
+
+Risk and return over the 5 years (yearly returns, %):
+
+                        mean  std mean / std worst year years > 0
+long leg (Q5 - univ.)   +3.4  3.3      +1.05       -0.7       4/5
+short leg (univ. - Q1)  +6.3  5.0      +1.26       -0.5       4/5
+long-short (Q5 - Q1)    +9.7  7.9      +1.23       -1.1       4/5
+long only, Q5          +13.2 15.9      +0.83       -8.3       4/5
+universe                +9.8 16.2      +0.60      -14.2       4/5
+
+  mean / std of YEARLY returns is a rough Sharpe-like ratio (no risk-free
+  rate). From 5 numbers it is very imprecise - see piece 4.
+
+Lottery tickets - how much do the 10 best stocks of a fifth (about
+1% of its ~800 stocks) add to the fifth's mean return? (%)
+
+                 stocks  mean mean without top 10 top 10 add best stock
+2014 -> 2015  Q1    719  -2.5               -14.4      +11.9     +1,000
+2014 -> 2015  Q5    728  +1.3                -1.7       +3.0     +1,000
+2015 -> 2016  Q1    757 +12.6                +6.9       +5.7       +962
+2015 -> 2016  Q5    767 +28.9               +23.3       +5.5     +1,000
+2016 -> 2017  Q1    806 +21.5               +12.7       +8.8     +1,000
+2016 -> 2017  Q5    815 +20.4               +18.4       +2.0       +241
+2017 -> 2018  Q1    819 -23.3               -28.7       +5.4     +1,000
+2017 -> 2018  Q5    828  -8.3                -9.5       +1.3       +118
+2018 -> 2019  Q1    822  +9.1                +3.2       +6.0     +1,000
+2018 -> 2019  Q5    832 +23.7               +22.1       +1.6       +222
+
+  average: the top 10 add +7.6 points to Q1, +2.7 to Q5.
+
+What to notice:
+  -> The SHORT leg earns more than the long leg: +6.3 vs +3.4 points a year
+     (65% of the +9.7). As P2-P3 found with medians, the signal is best at
+     spotting LOSERS.
+  -> Long-short is much calmer than owning stocks: std 7.9 vs the
+     universe's 16.2, and its best year relative to the market was the
+     crash: 2017 -> 2018, universe -14.2, long-short +15.0. When the market
+     falls, weak companies fall hardest. Its only losing year is small
+     (-1.1, 2016 -> 2017, the lottery year of STEP 2).
+  -> But the short leg rests on a few names. The 10 best stocks of Q1 -
+     about 1% of it - add +7.6 points to Q1's mean on average (+11.9 in
+     2014 -> 2015): MORE than the whole short leg earns (+6.3). A short
+     seller wins on hundreds of small losers and gives much of it back on
+     ten jackpots. And returns are capped at 1,000% here: real jackpots
+     (TNDM +1,395%) hurt even more. In Q5 the top 10 add only +2.7.
+  -> Not counted yet: shorting costs. Borrowing shares of small,
+     heavily shorted companies can cost several % a year or far more, and
+     some cannot be borrowed at all - exactly the Q1 kind of stock.
+  -> A practical middle way: keep the long leg and hedge the market with
+     a cheap index short instead of 800 single-stock shorts. That is the
+     'long leg' row: +3.4 a year, std only 3.3, no lottery tickets. (Our
+     'universe' is an equal-weighted, small-cap-heavy index; a real hedge
+     such as Russell 2000 futures would track it only roughly.)
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p5-backtest/plots/long_short_legs.png
+
+==============================================================================
+STEP 4 - CLOSER TO REALITY: TURNOVER, COSTS, SMALL STOCKS, SIZE WEIGHTS
+==============================================================================
+(a) One-way turnover - share of the portfolio replaced each year:
+
+              Q1  Q5
+2015 -> 2016 57% 39%
+2016 -> 2017 52% 40%
+2017 -> 2018 48% 37%
+2018 -> 2019 53% 38%
+
+Average yearly return after trading costs (%; first year pays the full
+purchase). 'by company size' charges 5 bp, 15 bp, 40 bp, 150 bp per trade for
+companies above $10B, $2B, $300M and below:
+
+                         Q5 long only  long leg  long-short
+no costs                        +13.2      +3.4        +9.7
+10 bp per trade                 +13.1      +3.4        +9.5
+30 bp per trade                 +12.9      +3.2        +9.1
+50 bp per trade                 +12.8      +3.0        +8.8
+by company size                 +12.8      +3.1        +8.3
+by size + 2% borrow fee             -         -        +6.3
+by size + 5% borrow fee             -         -        +3.3
+
+(b) Leaving out small companies (fifths re-cut within what is left;
+average yearly %, equal weights, no costs):
+
+                    stocks/yr    Q5 universe long leg short leg long-short LS years > 0
+all companies            3949 +13.2     +9.8     +3.4      +6.3       +9.7          4/5
+market cap >= $0.3B      2610 +12.3    +10.9     +1.4      +1.7       +3.1          4/5
+market cap >= $1B        1837 +11.8    +11.6     +0.2      -1.3       -1.1          2/5
+market cap >= $2B        1365 +10.5    +11.2     -0.7      +0.2       -0.5          2/5
+
+(c) Weighted by market cap (sector-neutral), all companies with a valid
+market cap (values above $1.2 trillion are errors and left out),
+no costs (%):
+
+                Q1    Q5  universe  S&P 500  Q5 - universe  Q5 - S&P 500  Q5 - Q1
+2014 -> 2015  -5.7  -0.9      +0.1     -0.7           -1.1          -0.2     +4.8
+2015 -> 2016 +12.5 +14.5     +14.9     +9.5           -0.3          +5.0     +2.0
+2016 -> 2017 +20.1 +23.1     +23.1    +19.4           -0.1          +3.7     +3.0
+2017 -> 2018 -19.1  -5.7      -7.8     -6.2           +2.1          +0.5    +13.4
+2018 -> 2019 +34.6 +31.6     +31.0    +28.9           +0.6          +2.7     -3.0
+average       +8.5 +12.5     +12.3    +10.2           +0.2          +2.3     +4.0
+
+  years > 0: Q5 - universe 2/5, Q5 - S&P 500 4/5, Q5 - Q1 4/5
+
+What to notice:
+  -> (a) Trading costs barely matter: rebalancing once a year replaces about
+     40% of Q5 (about 50% of Q1). Even the size-based costs cost Q5 only
+     0.4 points a year (+13.2 -> +12.8) and long-short 1.4 (+9.7 -> +8.3).
+  -> SHORTING costs matter much more: a 2% yearly borrow fee takes
+     long-short to +6.3, 5% to +3.3 - and Q1's small, speculative stocks
+     are exactly the ones that are expensive (or impossible) to borrow.
+  -> (b) The big surprise: most of the profit lives in MICRO-CAPS. Without
+     companies under $300M, long-short falls from +9.7 to +3.1; above $1B
+     it is GONE (-1.1, right in 2 of 5 years). 61% of Q1 are micro-caps.
+     Checked with ranks: the score's neutral IC is +0.198 among micro-caps,
+     +0.090 at $0.3-1B and +0.076 above $1B. The ranking still works among
+     large companies (median stock: Q1 +4.4 ... Q5 +10.7), but too weakly
+     to survive in MEAN returns.
+  -> Why this matters: micro-caps are where costs, borrow fees and
+     capacity limits bite hardest - a fund cannot put much money into an
+     $80M company. A strategy that only works there is largely a PAPER
+     profit for anyone but a very small investor.
+  -> (c) Weighted by size, the long side earns nothing: Q5 - universe +0.2
+     (2 of 5 years). Long-short keeps +4.0, mostly from the 2017 -> 2018
+     crash (+13.4). Q5 beating the S&P 500 (+2.3) is not skill: the size-
+     weighted universe beats it too (+2.1), because it is a different set
+     of stocks (it includes foreign ADRs, for one).
+  -> Data lesson, again: size weights exposed a $96 TRILLION market cap
+     (IGLD) that equal weights had hidden. Every new way of using a column
+     can expose new errors in it.
+
+==============================================================================
+STEP 5 - WHAT FIVE YEARLY RETURNS CANNOT TELL US
+==============================================================================
+(a) Precision. A ratio from 5 yearly returns, with its standard error
+    and 95% range (Lo 2002), and a t-test of the mean (df = 4):
+
+                      mean / std   SE 95% low 95% high t-stat of mean p-value
+long-short (Q5 - Q1)       +1.23 0.59   +0.07    +2.40          +2.76   0.051
+long leg (Q5 - univ.)      +1.05 0.56   -0.04    +2.14          +2.35   0.078
+long only, Q5              +0.83 0.52   -0.19    +1.85          +1.86   0.137
+universe                   +0.60 0.49   -0.35    +1.56          +1.35   0.249
+
+    Years of history needed before a TRUE yearly Sharpe ratio is
+    distinguishable from 0 (95% range excludes 0):
+
+                 yearly data  monthly data
+true Sharpe 0.5   17.3 years    15.5 years
+true Sharpe 1.0    5.8 years     4.0 years
+
+(b) Timing. Each report year's return runs January 1 - December 31 of
+    the NEXT year. But a December year-end report (10-K) is due 60-90
+    days later - so for the first 2-3 months (17-25% of the holding
+    year) the portfolio uses information nobody had yet. Earnings are
+    usually announced in January-February, and the price reacts then -
+    inside our holding period. Yearly files cannot measure how much of
+    the spread that is; P6 fixes it with each filing's real date.
+
+(c) Survivorship. Clues from the data itself:
+
+    rows with NO next-year return: 0 of 19,754
+    share of companies missing from the NEXT year's file, by fifth: Q1 0.6%, Q2 0.6%, Q3 0.6%, Q4 0.4%, Q5 0.4%
+    stocks that lost 90% or more, by fifth: Q1 87, Q2 22, Q3 10, Q4 3, Q5 3
+    companies per report year (cleaned): 2014 3,616, 2015 3,818, 2016 4,059, 2017 4,123, 2018 4,138
+
+What to notice:
+  -> (a) Five numbers prove little. The long-short's ratio of +1.23 could
+     be anything from +0.07 to +2.40; its mean passes a t-test only at the
+     edge (p = 0.051). The long leg and long-only results cannot be told
+     apart from 0 at the usual 95% level.
+  -> A CORRECTION to what I said before piece 1: more FREQUENT data does
+     not fix this. Judging a Sharpe ratio needs YEARS: a true Sharpe of
+     0.5 needs ~17 years of yearly data and still ~15 years of monthly
+     data. What monthly data does give: 12 test periods a year for the
+     ranking (IC), correct timing, and price factors. What judges a
+     strategy is a LONG history - FMP's 30+ years matter more than its
+     monthly frequency.
+  -> (b) The timing problem is real and one-sided: the first 2-3 months of
+     every holding year are earned with reports not yet public, and that
+     includes the earnings-announcement price moves, which most likely go
+     in the signal's favour (the same profit news our factors are built on).
+     So every return in P5 is somewhat INFLATED, by an amount we cannot
+     measure here.
+  -> (c) Survivorship: no row lacks a next-year return, and only 0.4-0.6%
+     of companies are missing from the next year's file - far below the
+     several percent of US-listed companies that delist in a normal year
+     (mergers, bankruptcies, failing listing rules). And the cleaned
+     universe GROWS each year (3,616 -> 4,138). Both fit a dataset built
+     AFTER the fact from companies that still existed. The missing
+     companies are most likely the failures - loss-makers, our Q1. If
+     so, Q1's true return was WORSE than measured (the short leg is
+     understated), while the universe and Q5 look better than they were.
+  -> Bottom line for Phase 1: the ranking is real (P2-P4), the paper
+     profit is mostly in micro-caps and the short side (P5), and the exact
+     size of any number here is uncertain. Phase 2 (P6) rebuilds the data
+     with filing dates, delisted companies and a much longer history.

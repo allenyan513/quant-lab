@@ -1,0 +1,298 @@
+
+==============================================================================
+STEP 1 - THE 6 CORE FACTORS: HOW GOOD ALONE, HOW ALIKE
+==============================================================================
+Universe: companies with at least 3 of the 6 factors known - 3949 a year.
+
+Share of companies where each factor is known (otherwise it counts as 0.5):
+
+                   all companies  Financial Services  other sectors
+Return on capital            95%                 80%            97%
+Earnings yield              100%                100%           100%
+FCF margin                  100%                100%           100%
+Altman Z-score               74%                  9%            87%
+Share issuance               97%                 97%            97%
+Dividend yield               96%                 98%            95%
+
+Neutral Rank IC of each factor alone, every year:
+
+                  2014 -> 2015 2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 mean IC  ICIR years > 0
+Return on capital       +0.161       +0.119       +0.108       +0.171       +0.170  +0.146 +4.84       5/5
+Earnings yield          +0.119       +0.138       +0.127       +0.135       +0.172  +0.138 +6.85       5/5
+FCF margin              +0.153       +0.129       +0.065       +0.166       +0.119  +0.126 +3.23       5/5
+Altman Z-score          +0.106       +0.035       +0.086       +0.157       +0.127  +0.102 +2.24       5/5
+Share issuance          +0.072       +0.107       +0.075       +0.165       +0.100  +0.104 +2.78       5/5
+Dividend yield          +0.057       +0.116       +0.034       +0.099       +0.091  +0.079 +2.39       5/5
+
+Rank correlation between the factors (within sectors, mean over years):
+
+                   Return on capital  Earnings yield  FCF margin  Altman Z-score  Share issuance  Dividend yield
+Return on capital              +1.00           +0.61       +0.48           +0.47           +0.33           +0.27
+Earnings yield                 +0.61           +1.00       +0.32           +0.35           +0.29           +0.28
+FCF margin                     +0.48           +0.32       +1.00           +0.25           +0.27           +0.24
+Altman Z-score                 +0.47           +0.35       +0.25           +1.00           +0.21           +0.13
+Share issuance                 +0.33           +0.29       +0.27           +0.21           +1.00           +0.19
+Dividend yield                 +0.27           +0.28       +0.24           +0.13           +0.19           +1.00
+
+  average correlation between two different factors: +0.31
+
+What to notice:
+  -> All six are right in 5 of 5 years within sectors, with mean ICs from
+     +0.079 (dividend yield) to +0.146 (return on capital).
+  -> They are only LOOSELY alike: average correlation +0.31. The one close
+     pair is return on capital and earnings yield (+0.61) - both measure
+     profit, one per dollar of capital, one per dollar of share price.
+     Dividend yield and Altman Z are the most different (+0.13).
+  -> Altman Z is missing for 91% of banks (it needs working capital and
+     sales, which banks do not report the usual way), so inside Financial
+     Services it mostly counts as 0.5 and the other five decide.
+  -> HONEST CAVEAT: these six were chosen in P2/P3 after seeing all five
+     years, test years included - a mild look-ahead in the CHOICE of
+     factors. It is softened because every one comes from research
+     published before 2014 (Basu 1977, Altman 1968, Pontiff & Woodgate
+     2008, ...), so an investor in 2014 could have picked the same set. But
+     we also LEFT OUT factors the literature liked that failed here
+     (book-to-market, size), and that choice did use the test years.
+
+==============================================================================
+STEP 2 - THE WALK-FORWARD FRAME, AND EQUAL WEIGHTS
+==============================================================================
+Every method below is judged on the same four test years, using only
+the years before each one to learn anything:
+
+  test 2015 -> 2016   learn from report years 2014-2014 (1 year)
+  test 2016 -> 2017   learn from report years 2014-2015 (2 years)
+  test 2017 -> 2018   learn from report years 2014-2016 (3 years)
+  test 2018 -> 2019   learn from report years 2014-2017 (4 years)
+
+Neutral Rank IC in the test years:
+
+                   2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 mean IC  ICIR years > 0
+Equal weight (6)         +0.163       +0.122       +0.229       +0.186  +0.175 +3.93       4/4
+Best factor so far       +0.119       +0.065       +0.171       +0.170  +0.132 +2.60       4/4
+Return on capital        +0.119       +0.108       +0.171       +0.170  +0.142 +4.26       4/4
+Earnings yield           +0.138       +0.127       +0.135       +0.172  +0.143 +7.25       4/4
+FCF margin               +0.129       +0.065       +0.166       +0.119  +0.120 +2.86       4/4
+Altman Z-score           +0.035       +0.086       +0.157       +0.127  +0.101 +1.93       4/4
+Share issuance           +0.107       +0.075       +0.165       +0.100  +0.112 +2.95       4/4
+Dividend yield           +0.116       +0.034       +0.099       +0.091  +0.085 +2.39       4/4
+
+  'Best factor so far' each year: 2015 -> 2016 Return on capital, 2016 -> 2017 FCF margin, 2017 -> 2018 Return on capital, 2018 -> 2019 Return on capital
+  Equal weight beats the best-so-far single factor in 4 of 4 test years.
+
+How much SHOULD combining help? With k = 6 factors, average single IC
++0.117 and average correlation +0.31:
+    predicted IC = +0.117 x sqrt(6 / (1 + 5 x 0.31)) = +0.117 x 1.53 = +0.179
+    actual IC    = +0.175
+  (With 6 UNcorrelated factors it would be x2.45. The formula
+   assumes equal ICs and correlations, so treat it as a rough guide.)
+
+Leave one out - the equal-weight IC without each factor:
+
+    without Return on capital  +0.172   (-0.003)
+    without Earnings yield     +0.168   (-0.007)
+    without FCF margin         +0.170   (-0.005)
+    without Altman Z-score     +0.172   (-0.003)
+    without Share issuance     +0.171   (-0.005)
+    without Dividend yield     +0.174   (-0.002)
+
+Fifths within sectors, test years: each fifth's median return minus its
+sector's median (percentage points):
+
+                      Q1   Q2   Q3   Q4   Q5  Q5-Q1  top gap
+Equal weight (6)   -13.5 -2.3 -0.5 +2.9 +6.8  +20.3     +7.3
+Best factor so far -10.7 -1.5 +0.4 +3.1 +5.0  +15.7     +4.6
+
+What to notice:
+  -> The simplest combination already wins: equal weight +0.175 vs the
+     best-so-far single factor +0.132, better in 4 of 4 test years. The
+     long-short spread rises from +15.7 to +20.3 points.
+  -> The formula predicts it almost exactly (+0.179 vs +0.175). Combining
+     helps because the factors are only loosely correlated: with an
+     average correlation of 0.31, six factors are worth about 1.5 times
+     one - not 6 times, and not the 2.45 times six independent ones would
+     give. This is 'breadth' from IR = IC x sqrt(breadth) again.
+  -> 'Best factor so far' shows the trap of chasing the past winner: in
+     2016 -> 2017 it picked FCF margin (best in 2014-2015), which then had
+     its worst year (+0.065). Equal weight never depends on one factor.
+  -> Its worst year is still better than the average single factor
+     (+0.122 in 2016 -> 2017), and it is the best method in 3 of 4 years.
+  -> Leave one out: dropping ANY factor makes it slightly worse (-0.002 to
+     -0.007), so each one adds something. Return on capital has the best
+     IC alone but removing it costs only -0.003: earnings yield covers
+     much of the same ground (correlation +0.61).
+  -> The top fifth improves the most: +6.8 vs +5.0 points above the
+     sector median (top gap +7.3). Combining helps find WINNERS, which
+     single factors were bad at (P2).
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p4-multi-factor/plots/equal_weight_by_year.png
+
+==============================================================================
+STEP 3 - LEARNED WEIGHTS: WEIGHT EACH FACTOR BY ITS PAST RANK IC
+==============================================================================
+Neutral Rank IC in the test years:
+
+                                   2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 mean IC  ICIR years > 0 corr w/ equal
+Equal weight (core 6)                    +0.163       +0.122       +0.229       +0.186  +0.175 +3.93       4/4         +1.00
+IC-weighted (core 6)                     +0.157       +0.124       +0.222       +0.189  +0.173 +4.10       4/4         +0.99
+ICIR-weighted (core 6)                   +0.157       +0.128       +0.190       +0.189  +0.166 +5.58       4/4         +0.94
+Equal weight (all 39, theory sign)       +0.154       +0.051       +0.194       +0.085  +0.121 +1.87       4/4         +0.82
+IC-weighted (all 39, learned sign)       +0.123       +0.126       +0.203       +0.214  +0.166 +3.41       4/4         +0.93
+Top 6 by past |IC| (learned sign)        +0.119       +0.119       +0.177       +0.199  +0.154 +3.77       4/4         +0.88
+Best factor so far                       +0.119       +0.065       +0.171       +0.170  +0.132 +2.60       4/4             -
+
+  corr w/ equal - rank correlation of the combined score with the
+                  equal-weight score (1.00 = same ranking)
+
+The learned IC weights of the core six, by test year (equal = 0.17):
+
+                   2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Return on capital          0.24          0.21          0.21          0.21
+Earnings yield             0.18          0.20          0.21          0.19
+FCF margin                 0.23          0.21          0.19          0.19
+Altman Z-score             0.16          0.11          0.13          0.14
+Share issuance             0.11          0.14          0.14          0.16
+Dividend yield             0.08          0.13          0.11          0.11
+
+The zoo factors the data picked (top 6 by past |IC|), by test year:
+
+  2015 -> 2016: Return on capital, FCF margin, Profitable (yes/no), ROA, Operating profitability, Interest coverage
+  2016 -> 2017: FCF margin, Return on capital, FCF yield, Earnings yield, Profitable (yes/no), Operating profitability
+  2017 -> 2018: Return on capital, Earnings yield, Operating profitability, ROE, ROA, Profitable (yes/no)
+  2018 -> 2019: Return on capital, ROA, Operating profitability, Earnings yield, ROE, FCF margin
+  (-) = used reversed, because its past IC was negative
+
+In the last test year, the all-39 IC weights put 25% of the weight on the core six;
+13 factors are used against the theory's direction: Book-to-market, Accruals, Asset growth, Capex growth, Debt change, Sales growth 1y, Sales growth 3y, R&D intensity, Market cap, Revenue, Leverage, Current ratio, Long-term reversal.
+
+What to notice:
+  -> Nothing beats plain equal weights (+0.175). As predicted - the '1/N
+     puzzle' (DeMiguel, Garlappi & Uppal 2009): with little data, the error
+     in ESTIMATED weights costs more than better weights could gain.
+  -> IC weights barely move away from equal (0.08 to 0.24 vs 0.17; the
+     scores correlate +0.99), because the six past ICs are similar.
+     Learning weights only pays when factors differ a lot in quality.
+  -> ICIR weights are the STEADIEST (ICIR +5.58) but lower on average
+     (+0.166): a std from 2-4 past ICs is itself very noisy.
+  -> Throwing in the whole zoo in the theory's direction HURTS (+0.121, and
+     +0.051 in 2016 -> 2017): 13 factors push the wrong way (size, sales
+     growth, ...) and many more are noise. More factors is not more breadth.
+  -> Letting the data set every weight AND direction from past ICs alone
+     gives +0.166 - close to the hand-picked six, with no hand-picking.
+     This is the honest number: no test-year information went into it. The
+     gap to equal weights (+0.009) is a rough price tag on the look-ahead
+     in choosing the core six - small. It wins in 2018 -> 2019 (+0.214),
+     when market cap's reversal was strongest (-0.275) and it was used
+     reversed; it loses in 2015 -> 2016, learning from one year only.
+  -> Top 6 by past |IC| is WORSE (+0.154) than the hand-picked six, although
+     each of its picks had a higher IC: it picks five or six PROFIT
+     measures every year - one story, six times. Choosing factors one by
+     one by their own IC ignores how alike they are. Breadth needs
+     DIFFERENT stories (STEP 2's formula).
+  -> Same reason in the all-39 weights: the eight largest are all profit
+     measures, and the core six get only 25% of the weight.
+
+Saved chart -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/p4-multi-factor/plots/methods.png
+
+==============================================================================
+STEP 4 - LINEAR REGRESSION: WEIGHTS FITTED TO PAST RETURNS
+==============================================================================
+Neutral Rank IC in the test years (the last two rows are from STEPs 2-3):
+
+                                   2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 mean IC  ICIR years > 0 out-of-sample R2
+OLS (core 6)                             +0.140       +0.118       +0.216       +0.186  +0.165 +3.72       4/4           +2.90%
+Ridge (core 6)                           +0.155       +0.125       +0.221       +0.189  +0.172 +4.14       4/4           +0.45%
+OLS (all 39)                             +0.109       +0.110       +0.181       +0.203  +0.151 +3.12       4/4           +1.53%
+Ridge (all 39)                           +0.115       +0.126       +0.202       +0.213  +0.164 +3.25       4/4           +0.36%
+Equal weight (core 6)                    +0.163       +0.122       +0.229       +0.186  +0.175 +3.93       4/4                -
+IC-weighted (all 39, learned sign)       +0.123       +0.126       +0.203       +0.214  +0.166 +3.41       4/4                -
+
+  out-of-sample R2 - share of the spread in test-year return RANKS that
+                     the prediction explains (0% = no better than 0.5)
+
+Ridge's alpha, chosen by leaving one TRAINING year out:
+
+                   2015 -> 2016         2016 -> 2017         2017 -> 2018         2018 -> 2019
+Ridge (core 6)  1,000 (default)  10,000,000 (chosen)  10,000,000 (chosen)  10,000,000 (chosen)
+Ridge (all 39)  1,000 (default)  10,000,000 (chosen)  10,000,000 (chosen)  10,000,000 (chosen)
+
+Last test year, all 39 factors - leave-one-training-year-out IC for
+each alpha, and how close Ridge's coefficients are to X'y:
+
+    alpha            1   held-out IC +0.1497   corr(coef, X'y) +0.320
+    alpha           10   held-out IC +0.1498   corr(coef, X'y) +0.331
+    alpha          100   held-out IC +0.1496   corr(coef, X'y) +0.410
+    alpha        1,000   held-out IC +0.1482   corr(coef, X'y) +0.708
+    alpha       10,000   held-out IC +0.1506   corr(coef, X'y) +0.981
+    alpha      100,000   held-out IC +0.1520   corr(coef, X'y) +1.000
+    alpha    1,000,000   held-out IC +0.1522   corr(coef, X'y) +1.000
+    alpha   10,000,000   held-out IC +0.1522   corr(coef, X'y) +1.000
+
+Weights of the core six, last test year - share of total |weight|
+(OLS vs IC weights from STEP 3; equal = 0.17):
+
+                    OLS  Ridge  IC weights
+Return on capital +0.15  +0.21       +0.21
+Earnings yield    +0.18  +0.20       +0.19
+FCF margin        +0.23  +0.20       +0.19
+Altman Z-score    +0.18  +0.13       +0.14
+Share issuance    +0.18  +0.16       +0.16
+Dividend yield    +0.09  +0.10       +0.11
+
+The all 39 models, last test year - the 10 largest coefficients
+(share of total |weight|; '-' = used against the theory's direction):
+
+  OLS (all 39):
+      EBITDA-to-EV               -0.078
+      Leverage                   -0.073
+      FCF margin                 +0.071
+      Earnings yield             +0.071
+      Debt-to-equity             +0.063
+      Book-to-market             +0.052
+      Market cap                 -0.052
+      FCF yield                  -0.043
+      Inventory change           +0.042
+      Gross profitability        +0.042
+      ... 17 of 39 coefficients negative
+  Ridge (all 39):
+      ROA                        +0.055
+      Return on capital          +0.055
+      Earnings yield             +0.052
+      Operating profitability    +0.052
+      FCF margin                 +0.051
+      ROE                        +0.051
+      Net margin                 +0.048
+      Share issuance             +0.042
+      Market cap                 -0.041
+      Net payout yield           +0.040
+      ... 13 of 39 coefficients negative
+
+What to notice:
+  -> Regression does not beat equal weights either. Best: Ridge on the core
+     six, +0.172 (equal weights +0.175). Plain OLS is worse (+0.165 core,
+     +0.151 all 39), and the gap is largest with ONE training year
+     (2015 -> 2016: +0.140 / +0.109 vs +0.163).
+  -> Ridge always picks the LARGEST alpha. Past ~100,000 its coefficients
+     are exactly proportional to X'y (corr +1.000) - each factor's own
+     covariance with the target, i.e. its pooled IC. Ridge with a huge
+     alpha IS IC weighting, and its ICs match STEP 3 (+0.172 vs +0.173 for
+     the core six, +0.164 vs +0.166 for all 39). The data's verdict:
+     accounting for correlations between factors does more harm than good
+     here. (The held-out ICs differ by only 0.004 across all alphas.)
+  -> WHY OLS hurts: it fits the small DIFFERENCES between near-copies, and
+     those differences are mostly noise. Look at OLS on all 39: leverage
+     -0.073 but debt-to-equity +0.063 (rank correlation +0.76 - they nearly
+     cancel); FCF margin +0.071 but FCF yield -0.043 (+0.75); EBITDA-to-EV
+     -0.078, the largest weight, AGAINST the theory. 17 of 39 coefficients
+     are negative. Ridge pulls these back: its top ten are the profit
+     measures and share issuance, as in STEP 3.
+  -> On the core six, OLS gives return on capital LESS weight (0.15) than
+     IC weighting (0.21), because earnings yield already carries much of
+     its information - that is the 'joint' fit at work. It just does not
+     help out of sample.
+  -> R2 and IC disagree. OLS has the higher out-of-sample R2 (2.90% vs
+     0.45%), Ridge the higher IC. A huge alpha shrinks every prediction
+     toward 0, which costs R2 (it scores the SIZE of the prediction) but
+     not IC (only the ORDER counts). For stock selection the order is what
+     we trade on. And note how small R2 is: explaining 3% of the return
+     ranks is already an IC of +0.17 - a strong stock-selection signal.
