@@ -3,10 +3,11 @@ STEP 1 read from monthly_step1.parquet (delete it to rebuild)
 ==============================================================================
 STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH
 ==============================================================================
-Quarterly market caps: 429,835 rows for 7,289 companies
-Market caps rejected as implausible (over $8T, or over $10B with < 0.2% traded): 10,801 company-months, 334 symbols
-Company-months with a market cap: 971,795 of 1,062,335 (91.5%)
-  missing because no quarter is recent enough (or none at all): 90,540
+Quarters whose share count was in an older split basis (market cap re-based): 20,678 of 429,958, 727 symbols
+Quarterly market caps: 429,958 rows for 7,289 companies
+Market caps rejected as implausible (over $8T, or over $10B with < 0.2% traded): 7,963 company-months, 249 symbols
+Company-months with a market cap: 974,714 of 1,062,335 (91.8%)
+  missing because no quarter is recent enough (or none at all): 87,621
 
 ==============================================================================
 STEP 3 - ONE SERIES PER COMPANY (CIK), NOT PER TICKER
@@ -25,8 +26,8 @@ Companies whose prices stop before 2026-09: 2,317 (of 6,280 companies)
 
 Classified (forced = 6-month return <= -50% OR price under $1):
 
-acquisition    1778
-forced          539
+acquisition    1777
+forced          540
 
 By year of the last trade:
 
@@ -44,7 +45,7 @@ month
 2020             3       2
 2021            82       4
 2022           168      39
-2023           236     136
+2023           235     137
 2024           200     127
 2025           453     108
 2026           297     102
@@ -66,9 +67,9 @@ Data errors set to blank: 4,101 company-months (3,462 with an absurd price, 323 
 In the study period (2021-01 to 2026-09): 323,796 company-months, 5,915 companies
   monthly return percentiles: 0.1% -97.3%, 1.0% -56.3%, 50.0% -0.1%, 99.0% +92.4%, 99.9% +900.0%
   months above +1,000% after cleaning (capped): 281
-  with a market cap: 94.4%, with a price: 94.4%
+  with a market cap: 94.6%, with a price: 94.6%
 
-Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/monthly_prices.parquet
+Saved -> /Users/allen/01_NSCC/.claude/worktrees/funny-galileo-7b260c/machine-learning/classes/2026-10-21-stock/data/p6/monthly_prices.parquet
 
 What to notice:
   -> One company, many symbols: 974 of 5,952 companies appear under more
@@ -92,3 +93,8 @@ What to notice:
      P7, when value weights exposed them.
   -> 97% of study company-months have a market cap; returns include
      dividends; ~3,900 company-months were blanked as data errors.
+  -> Found in P11: FMP's quarterly 'actual' price is split-ADJUSTED and its
+     share count often is not - Hyzon, before a 1:50, was 'worth' $61B.
+     With the split history, 20,678 quarters (727 symbols) were re-based;
+     the $1 filter now uses the real price, which drops ~12,300 penny
+     company-months that were eligible before.

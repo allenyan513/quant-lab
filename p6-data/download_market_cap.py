@@ -7,6 +7,11 @@ gives, per fiscal quarter, the actual share price, share count and market
 cap - about 4 KB per company compressed.
 
     caffeinate -i python -u download_market_cap.py > output_market_cap.log 2>&1
+
+    STAGE 1  Quarterly market cap (enterprise-values)
+    STAGE 2  Split history - added after P11 found inflated market caps:
+             enterprise-values' "actual" price is in fact split-adjusted,
+             its share count often is not (see prices.market_cap)
 """
 
 from __future__ import annotations
@@ -23,6 +28,8 @@ def main() -> None:
     jobs = [("enterprise-values", {"symbol": s, "period": "quarter", "limit": QUARTERS})
             for s in symbols]
     download.run("Quarterly market cap (enterprise-values)", jobs)
+    jobs = [("splits", {"symbol": s}) for s in symbols]
+    download.run("Split history (splits)", jobs)
     print(f"\nDONE. {download.fmp.progress()}")
 
 
