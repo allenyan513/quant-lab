@@ -1,0 +1,120 @@
+
+==============================================================================
+STEP 1 - DO THEY PREDICT? IC BY SIZE OF COMPANY, NEXT TO SUE AND THE BEST OLD FACTOR
+==============================================================================
+Mean monthly within-sector IC with next month's return, 2021-01 .. 2026-08
+(Newey-West t). The net counts are 0 for most stocks; tied stocks share a
+rank. Last two rows for scale: SUE (P10) and return on capital (P8).
+
+                     all eligible no micro ($300M+)           $1B+          $10B+
+net_30              +0.004 (+2.8)     +0.005 (+2.2)  +0.005 (+1.9)  +0.009 (+1.5)
+net_90              +0.004 (+1.6)     +0.004 (+1.2)  +0.003 (+0.8)  +0.004 (+0.6)
+net_away_90         +0.003 (+1.2)     +0.003 (+1.0)  +0.002 (+0.7)  +0.002 (+0.4)
+SUE                 +0.029 (+5.9)     +0.023 (+4.2)  +0.024 (+4.5)  +0.024 (+3.3)
+return_on_capital  +0.097 (+10.7)     +0.059 (+5.3)  +0.050 (+4.3)  +0.029 (+2.8)
+
+Only the stocks with at least one up/downgrade in the window (ranked
+within the month):
+
+                             IC NW t stocks / month
+all eligible net_30      +0.026 +3.4            364
+             net_90      +0.017 +2.3            832
+             net_away_90 +0.010 +1.3            714
+$1B+         net_30      +0.014 +1.6            302
+             net_90      +0.006 +0.8            668
+             net_away_90 +0.003 +0.4            592
+$10B+        net_30      +0.005 +0.4            142
+             net_90      +0.002 +0.2            293
+             net_away_90 -0.001 -0.1            269
+
+By year (all eligible), and 2023 on:
+
+                     2021    2022    2023    2024    2025    2026 years > 0   2023+ $1B+, 2023+
+net_30             +0.012  +0.005  +0.001  +0.003  +0.002  +0.005       6/6  +0.002      +0.002
+net_90             +0.019  +0.001  +0.002  -0.001  -0.001  +0.006       4/6  +0.001      -0.002
+net_away_90        +0.014  +0.001  -0.000  -0.001  -0.000  +0.002       3/6  +0.000      -0.002
+SUE                +0.057  +0.023  +0.038  +0.024  +0.010  +0.018       6/6  +0.023      +0.019
+return_on_capital  +0.117  +0.087  +0.107  +0.099  +0.075  +0.100       6/6  +0.095      +0.034
+
+What to notice:
+  * Tiny: net_30 +0.004 among all stocks (t 2.8), +0.009 among $10B+ (t
+    1.5) - a sixth of SUE's IC or less. The ~90% of stocks with no change
+    share one rank and dilute it.
+  * Among the stocks that HAD a change, net_30 is real: +0.026 (t 3.4). But
+    it fades with size like P8's old factors - +0.014 at $1B+, +0.005 at
+    $10B+ - the opposite of SUE.
+  * It lived in 2021: +0.012 (net_90 +0.019), then ~0 - 2023 on, +0.002
+    among all and among $1B+.
+  * net_away_90 (changes not right after earnings) is the weakest: the part
+    that is not SUE in disguise carries the least.
+
+==============================================================================
+STEP 2 - HOW FAST DOES IT FADE? IC BY THE AGE OF THE CHANGE; EVENTS BY SIZE
+==============================================================================
+Net up/downgrades counted only over one slice of the past: 0-30, 31-60 or
+61-90 days before the month's end. Within-sector IC with next month's
+return:
+
+                              IC NW t with a change
+universe     changes made                          
+all eligible 0-30 days    +0.004 +2.8            9%
+             31-60 days   +0.002 +1.3            9%
+             61-90 days   +0.002 +1.1            9%
+$1B+         0-30 days    +0.005 +1.9           15%
+             31-60 days   +0.003 +1.3           15%
+             61-90 days   +0.001 +0.3           14%
+$10B+        0-30 days    +0.009 +1.5           23%
+             31-60 days   +0.005 +1.1           22%
+             61-90 days   +0.001 +0.2           22%
+
+The event study again (P11.2 STEP 3), 2021 on, by the company's size at
+the end of the month before: cumulative abnormal return of upgrades minus
+downgrades over each span, out to day +60.
+
+            day 0 day +1 +2..+5 +6..+20 +21..+60 events
+under $1B +15.20% +2.19% +0.44%  +1.57%   +0.70%  5,619
+$1-10B     +6.88% +0.50% -0.13%  -0.07%   -0.05% 14,477
+$10B+      +4.17% +0.10% -0.08%  +0.18%   -0.03% 13,241
+
+What to notice:
+  * What there is sits in fresh changes: 0-30 days +0.004 to +0.009, 61-90
+    days ~0.
+  * The event study by size explains it. Small companies (under $1B) do
+    drift: +0.4 (+2..+5), +1.6 (+6..+20), +0.7 points (+21..+60) - the
+    classic finding (Womack 1996). From $1B up there is none: -0.1 to +0.2,
+    noise. Where many analysts watch, the day-0 jump (+4.2% at $10B+ vs
+    +15% for small) is the whole reaction.
+  * So the drift survives only where trading is costly and the long-only
+    $1B+ plan does not go.
+
+==============================================================================
+STEP 3 - WHAT WOULD THEY HAVE EARNED? UPGRADED VS DOWNGRADED; LONG-ONLY
+==============================================================================
+Stocks with net upgrades in the window vs net downgrades, equal-weighted,
+rebalanced monthly, 2021-02 .. 2026-09, % a month. 'up net vs all': the
+upgraded group after P5's costs minus the universe's average (long-only).
+
+                         up stocks down stocks up - down NW t up vs all down vs all up turnover up net vs all net t
+universe     signal                                                                                                
+all eligible net_30            173         191     +0.37 +1.4     +0.51       +0.09         85%         +0.16  +0.9
+             net_90            393         439     +0.24 +1.2     +0.49       +0.22         31%         +0.35  +2.3
+             net_away_90       345         369     +0.03 +0.2     +0.43       +0.36         31%         +0.30  +1.9
+$1B+         net_30            152         150     +0.21 +1.0     +0.34       +0.07         84%         +0.10  +0.7
+             net_90            336         332     +0.07 +0.4     +0.25       +0.14         31%         +0.14  +1.2
+             net_away_90       301         292     +0.04 +0.2     +0.27       +0.20         31%         +0.16  +1.4
+$10B+        net_30             76          66     +0.06 +0.2     +0.30       +0.18         81%         +0.19  +1.3
+             net_90            158         135     +0.03 +0.1     +0.15       +0.07         31%         +0.09  +0.9
+             net_away_90       145         124     -0.01 -0.0     +0.17       +0.14         31%         +0.12  +1.1
+
+What to notice:
+  * Upgraded minus downgraded: +0.37% a month at best (net_30, all stocks,
+    t 1.4); +0.21 at $1B+, ~0 at $10B+. Nothing significant.
+  * Both groups beat the universe average (net_90, all stocks: up +0.49,
+    down +0.22). Having any rating change marks a bigger, watched company -
+    so 'up net vs all' (+0.35, t 2.3) is mostly that, not the direction:
+    the downgraded beat the average too.
+  * net_30 changes 85% of its upgraded group every month - any edge would
+    go to costs.
+  * Verdict: as a month-end signal, analyst up/downgrades do not work in
+    2021-2026 among $1B+ companies. 11.4 still asks whether they add
+    anything to SUE before P11 closes.

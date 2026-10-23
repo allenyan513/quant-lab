@@ -1,0 +1,139 @@
+
+==============================================================================
+STEP 1 - ONE SCALE: EVERY BROKER'S WORDS -> 1 (STRONG SELL) .. 5 (STRONG BUY)
+==============================================================================
+Rating records: 465,520 for 4,541 symbols, 2011-12 .. 2026-10; distinct words: 42
+Records whose new rating maps onto the scale: 100.0%
+
+The 12 most common unmapped words (left as missing):
+
+newGrade
+cautious     6
+tender       1
+not rated    1
+
+FMP's 'upgrade' / 'downgrade' vs the direction on our scale (94,764 records):
+  same direction 100.0%; scale says no change 0.0%; opposite 0.0%
+
+What to notice:
+  * 42 distinct words from ~500 brokers, and all but 8 records map onto
+    the 5-point scale (the rest - "cautious", "not rated", "tender" - stay
+    missing).
+  * The 100% agreement with FMP's own label only shows our mapping is
+    consistent: FMP derives 'upgrade' / 'downgrade' from the same two
+    words. It cannot catch a wrong date - STEP 4 and 11.2's event study do.
+
+==============================================================================
+STEP 2 - WHAT KIND OF EVENTS? MAINTAIN / UPGRADE / DOWNGRADE, BY YEAR
+==============================================================================
+Records by year and FMP's action label:
+
+action upgrade downgrade maintain other  total
+date                                          
+2019     2,984     3,976   13,519     0 20,479
+2020     4,314     4,191   29,477     0 37,982
+2021     3,299     3,093   23,130     0 29,522
+2022     2,476     4,551   34,737     0 41,764
+2023     2,753     4,049   45,642     0 52,444
+2024     2,546     3,381   48,584     0 54,511
+2025     2,675     2,792   49,218     1 54,686
+2026     2,054     2,332   43,172     0 47,558
+
+What to notice:
+  * 'maintain' (a broker repeats its rating, usually with a new price target)
+    is 66-90% of the records, and it grows 13k -> 49k a year from 2019 to 2025.
+    That growth is FMP collecting more, not analysts changing behaviour - a
+    signal that counts records would drift with it.
+  * Actual up/downgrades are steady at ~5,000-7,000 a year: the events to use.
+  * 2022 (the bear market) has almost two downgrades per upgrade. A
+    market-wide tilt like that is why signals are ranked within each month.
+
+==============================================================================
+STEP 3 - COVERAGE: WHICH STUDY COMPANIES GET RATING CHANGES?
+==============================================================================
+Eligible company-months (2021-01 .. 2026-08) with a rating record / an actual
+upgrade or downgrade in the 90 days before the month's end:
+
+                  any record in 90 days  an up/downgrade in 90 days
+size_group                                                         
+micro (< $300M)                     25%                          5%
+small ($300M-2B)                    56%                         16%
+mid ($2-10B)                        80%                         33%
+large (> $10B)                      95%                         52%
+all eligible                        57%                         22%
+
+What to notice:
+  * Coverage follows size: half the large companies have an up/downgrade in
+    any 90 days, only 5% of the micro-caps do.
+  * So for ~78% of company-months the change signal is simply 'nothing
+    happened' - the ties problem again (P8): those months must count as
+    neutral (0), not be ranked, and fifths need care.
+  * Unlike P8's factors, which were strongest in micro-caps, this signal
+    lives where the money is - the same as SUE in P10.
+
+==============================================================================
+STEP 4 - HOW MANY FOLLOW AN EARNINGS ANNOUNCEMENT? (THE OVERLAP WITH P10)
+==============================================================================
+Up/downgrades since 2020-07: 39,690. Days since that company's latest
+earnings announcement (P10):
+
+same day       1.7%
+1 day after   12.7%
+2-3 days       4.5%
+4-10 days      8.4%
+11-30 days    15.8%
+31-60 days    24.6%
+61+ days      32.3%
+
+  no announcement before it (in the data): 0.2%
+
+What to notice:
+  * 14% of up/downgrades come on the day of or the day after earnings, 27%
+    within 10 days: analysts react to the same news as SUE. 11.4 must show
+    the rating signal adds something beyond SUE.
+  * But 57% come more than a month after the latest announcement - these
+    are not earnings-driven and are where any new information would be.
+
+==============================================================================
+STEP 5 - THE MONTHLY COUNTS: HOW MANY ANALYSTS, AND WHEN IS EACH ROW KNOWN?
+==============================================================================
+Rows: 326,850 for 5,274 symbols, 2016-01 .. 2026-10 (every row is dated the 1st of its month)
+Analysts per row since 2021: median 5, mean score 3.75 (3 = hold, 4 = buy)
+
+Rows whose counts changed from the month before - each year, how many
+months are nearly frozen (under 5% of companies moved):
+
+       months  under 5% moved median share moved
+month                                           
+2020       12               5                52%
+2021       12               7                 2%
+2022       12               5                48%
+2023       12               9                 2%
+2024       12               5                20%
+2025       12               0                41%
+2026       10               0                37%
+
+Correlation of the change in mean score (row m minus row m-1) with the net
+upgrades (upgrades minus downgrades) in the rating-change records of:
+
+  month m-2                           0.022
+  month m-1 (before the row's date)   0.062
+  month m   (after the row's date)    0.057
+  month m+1                           0.007
+
+What to notice:
+  * A second source: about 5 analysts per company-month, mostly buys. It
+    counts more analysts than the change records (AAPL: 45 vs ~29 brokers
+    with a recent record), so the two agree only loosely (corr ~0.06).
+  * NOT a real monthly series before 2025. In 2021-2024 most months are
+    frozen (under 5% of companies change - a stale copy of the month
+    before), then a burst refreshes 50-95% at once (2021-03, mid-2022,
+    mid-2024). Only from 2025 do ~40% of rows move every month.
+  * So a row dated m is FMP's last refresh, not what analysts thought in
+    month m; the timing test below averages over that mess. The change in
+    the consensus is 0 for most stocks in frozen months and then jumps -
+    the 11.3 report card showed it: groups of 2-6 stocks in frozen months
+    made the $10B+ 'consensus fell' group look like -1.5% a month.
+  * Decision: the monthly counts are NOT used as signals in P11. The
+    rating-change records (dated events, checked by 11.2's event study)
+    are.

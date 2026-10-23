@@ -1,0 +1,137 @@
+
+==============================================================================
+STEP 1 - DAILY RETURNS, AND 'THE MARKET' TO COMPARE THEM WITH
+==============================================================================
+Symbols with daily prices: 7,278; trading days 2019-12-02 .. 2026-10-21 (1,731); daily returns: 8,947,128
+Market (equal-weighted) daily return: mean +0.131%, std 1.37%; stocks per day ~5,116
+
+What to notice:
+  -> ~5,100 stocks a day. The equal-weighted market averages +0.13% a day:
+     a typical stock's return is skewed (a few huge winners), so the
+     EW average sits above the median stock. Abnormal returns are
+     measured against it, so a typical stock's EAR is slightly negative.
+
+==============================================================================
+STEP 2 - ONE ROW PER UP/DOWNGRADE: DIRECTION, SIZE, NEAR EARNINGS OR NOT
+==============================================================================
+Up/downgrades 2020-01 .. with prices around them: 44,079 (45% upgrades)
+
+By how many steps of the 1-5 scale the rating moved:
+
+action  downgrade  upgrade    All
+steps                            
+0               3        6      9
+1           22624    18565  41189
+2            1420     1256   2676
+3             122       80    202
+?               2        1      3
+All         24171    19908  44079
+
+Within 3 days after an earnings announcement: 18%
+Days with more than one change for the same company: 6.2% of company-days; of those, brokers disagree (up AND down): 11%
+
+What to notice:
+  * 44,000 up/downgrades since 2020, slightly more down than up. 93% move one
+    step (buy -> hold, hold -> sell): the size of a move carries little, so
+    each change counts +1 or -1.
+  * 18% come within 3 days after earnings - a reaction to the same news.
+  * 6% of company-days have more than one change (brokers moving together
+    after news); only 11% of those disagree.
+
+==============================================================================
+STEP 3 - ARE THE DATES RIGHT? AN EVENT STUDY AROUND EACH UP/DOWNGRADE
+==============================================================================
+Cumulative abnormal return (stock minus the equal-weighted market) over
+each window, upgrades vs downgrades. If FMP's dates are right, the jump
+sits on day 0 (notes come out before the open). Anything after day +1
+is drift - what a month-end signal could still catch.
+
+                                     -5..-1   day 0  day +1  +2..+5  +6..+20
+away from earnings       upgrades    +0.45%  +2.50%  +0.14%  -0.31%   -1.35%
+                         downgrades  -0.39%  -2.72%  -0.46%  -0.28%   -1.26%
+                         difference  +0.84%  +5.23%  +0.60%  -0.03%   -0.10%
+near earnings (0-3 days) upgrades    +0.84%  +5.63%  +0.48%  -0.42%   -0.81%
+                         downgrades  -2.63%  -8.10%  -0.73%  -0.27%   -1.29%
+                         difference  +3.46% +13.74%  +1.21%  -0.15%   +0.49%
+
+Day by day, all up/downgrades (days -3 .. +5):
+
+               -3     -2     -1      0      1      2      3      4      5
+upgrades   -0.02% +0.11% +0.54% +3.00% +0.19% -0.06% -0.05% -0.14% -0.07%
+downgrades -0.07% +0.01% -0.62% -3.83% -0.52% -0.07% -0.10% -0.10% -0.01%
+
+What to notice:
+  * The dates are right. The jump sits on day 0: +3.0% for upgrades, -3.8%
+    for downgrades. Day -1 leans the same way (+-0.6%): some notes come out
+    the evening before their date, or follow a price move - a LATE date is
+    harmless. Day +1 still has +0.2% / -0.5%: notes published after day 0's
+    close. The signal waits for day +1's close, so neither is used early.
+  * Away from earnings the day-0 gap is 5.2 points: a rating change is news
+    on its own. Near earnings it is 13.7 - mostly the earnings reaction.
+  * But NO drift: after day +1 the gap between upgrades and downgrades is
+    -0.03% (days +2..+5) and -0.10% (+6..+20). Both then trail the EW market
+    alike (~-1.3%, the skew effect from P10). In 2020-2026 the market prices
+    a rating change in within two days; Womack (1996) found weeks of drift.
+  * A warning for 11.3: a month-end signal arrives 0-30 days after the jump.
+    If there is nothing after day +1, net_30 / net_90 will predict little.
+
+==============================================================================
+STEP 4 - ONTO THE MONTHLY PANEL: THE SIGNALS KNOWN AT MONTH-END
+==============================================================================
+Eligible company-months 2021-01 .. 2026-08: the share where each signal
+says something (net: at least one up/downgrade in the window; consensus:
+an analyst count row exists):
+
+                  net_30  net_90  net_away_90  consensus  consensus_chg
+size_group                                                             
+micro (< $300M)       2%      5%           4%        47%            41%
+small ($300M-2B)      6%     15%          12%        73%            66%
+mid ($2-10B)         13%     30%          26%        85%            79%
+large (> $10B)       23%     47%          43%        94%            90%
+all eligible          9%     20%          17%        70%            64%
+
+How often the 90-day net count is ...
+
+net_90
+ <= -3    1.2%
+-2.0      2.1%
+-1.0      7.2%
+ 0.0     80.1%
+ 1.0      7.0%
+ 2.0      1.7%
+ >= 3     0.7%
+
+Rank correlation between the signals (eligible company-months):
+
+               net_30  net_90  net_away_90  consensus  consensus_chg
+net_30          +1.00   +0.58        +0.53      -0.00          +0.09
+net_90          +0.58   +1.00        +0.90      +0.02          +0.20
+net_away_90     +0.53   +0.90        +1.00      +0.02          +0.18
+consensus       -0.00   +0.02        +0.02      +1.00          +0.19
+consensus_chg   +0.09   +0.20        +0.18      +0.19          +1.00
+
+Intel, month by month:
+
+  month   last_day analysts  net_30  net_90  net_away_90 consensus consensus_chg
+2026-01 2026-01-30       50     5.0     6.0          6.0      2.96         +0.16
+2026-02 2026-02-27       48     0.0     6.0          6.0      3.00         +0.15
+2026-03 2026-03-31       48     0.0     5.0          5.0      3.00         +0.09
+2026-04 2026-04-30       54     2.0     2.0          1.0      3.07         +0.11
+2026-05 2026-05-29       50     1.0     2.0          1.0      3.12         +0.12
+2026-06 2026-06-30       50     2.0     4.0          3.0      3.14         +0.14
+2026-07 2026-07-31       51     0.0     2.0          2.0      3.22         +0.14
+2026-08 2026-08-31       50     0.0     2.0          2.0      3.26         +0.14
+
+What to notice:
+  * net_90 is 0 for 80% of eligible company-months - the ties problem
+    again; for large companies 47% have a change. net_30: only 9%.
+  * The consensus covers 70% (large: 94%) - but the two sources agree only
+    loosely (net_90 vs consensus_chg: +0.20), and the consensus level is
+    unrelated to the changes (~0). (Later: the counts are mostly frozen
+    before 2025 - check_grades STEP 5 - so the consensus is not used.)
+  * net_away_90 keeps most of net_90 (corr 0.90): removing the changes made
+    right after earnings removes only a fifth of the events.
+  * Intel shows the counting: 5 upgrades in January 2026 give net_30 = 5,
+    which leaves net_30 in February but stays in net_90 through March. Nvidia (62
+    analysts, consensus 4.1) had no up/downgrade in 2026 at all: a stock
+    everyone already likes is rarely changed.
