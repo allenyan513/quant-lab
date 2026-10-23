@@ -1,0 +1,12 @@
+
+--- Split history (splits): 7,529 requests (cached ones are free) ---
+      1,000 / 7,529  ~  43 min left | requests 999, cache 1, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      2,000 / 7,529  ~  37 min left | requests 1,998, cache 2, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      3,000 / 7,529  ~  30 min left | requests 2,997, cache 3, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      4,000 / 7,529  ~  24 min left | requests 3,997, cache 3, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      5,000 / 7,529  ~  17 min left | requests 4,996, cache 4, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      6,000 / 7,529  ~  10 min left | requests 5,996, cache 4, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      7,000 / 7,529  ~   4 min left | requests 6,996, cache 4, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+      7,529 / 7,529  ~   0 min left | requests 7,524, cache 5, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)
+
+DONE. requests 7,524, cache 5, errors 0 | project total: 0.69 GB compressed, 6.20 GB uncompressed (budget 10 GB raw)

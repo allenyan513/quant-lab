@@ -51,32 +51,32 @@ FUNDAMENTAL = {"earnings_yield": +1, "return_on_capital": +1, "fcf_margin": +1, 
 
 # What to notice, written AFTER running.
 DAILY_NOTES = (
-    "  -> Small stocks are far more volatile: a typical micro-cap swings 77% a\n"
-    "     year and has a +7.7% best day each month; a large company 30% and\n"
+    "  -> Small stocks are far more volatile: a typical micro-cap swings 72% a\n"
+    "     year and has a +7.3% best day each month; a large company 30% and\n"
     "     +3.4%. So low volatility will lean toward big companies."
 )
 IC_NOTES = (
     "  -> LOW VOLATILITY is the strongest single signal in the whole study:\n"
-    "     IC +0.117 (t 6.5), +0.068 without micro-caps - above every profit\n"
+    "     IC +0.101 (t 5.6), +0.057 without micro-caps - above every profit\n"
     "     measure in both columns. Calm stocks beat jumpy ones, as Ang et al.\n"
     "     (2006) found: the 'risk' of volatility is not rewarded.\n"
-    "  -> The lottery effect is there too: a low 'max day' +0.098. The two are\n"
-    "     close cousins (correlation +0.65, STEP 3).\n"
+    "  -> The lottery effect is there too: a low 'max day' +0.086. The two are\n"
+    "     close cousins (correlation +0.64, STEP 3).\n"
     "  -> And it survives the split check: among PROFITABLE companies it has the\n"
-    "     largest IC here (+0.037 vs ~+0.02 for the profit measures) - not just\n"
-    "     'avoid loss-makers' in disguise. But noisier: t 2.0, against 3-4 for\n"
+    "     largest IC here (+0.035 vs ~+0.02 for the profit measures) - not just\n"
+    "     'avoid loss-makers' in disguise. But noisier: t 1.9, against 3-4 for\n"
     "     share issuance and FCF margin inside the same group.\n"
-    "  -> Momentum +0.061 (+0.028 without micro-caps); short-term reversal ~0."
+    "  -> Momentum +0.047 (+0.021 without micro-caps); short-term reversal ~0."
 )
 CORR_NOTES = (
-    "  -> Momentum is the most SEPARATE story: average |correlation| 0.21 with\n"
+    "  -> Momentum is the most SEPARATE story: average |correlation| 0.19 with\n"
     "     the fundamental factors (they are 0.34 among themselves). It leans\n"
-    "     toward profitable companies (+0.26) and AWAY from cheap ones (-0.30):\n"
+    "     toward profitable companies (+0.20) and AWAY from cheap ones (-0.31):\n"
     "     past winners are rarely value stocks. That is breadth for P9.\n"
-    "  -> Low volatility is NOT separate: 0.41 on average - calm stocks are big\n"
-    "     (-0.50 with the small-cap score) and profitable (+0.50). Part of it is\n"
+    "  -> Low volatility is NOT separate: 0.40 on average - calm stocks are big\n"
+    "     (-0.49 with the small-cap score) and profitable (+0.48). Part of it is\n"
     "     the quality story again; the split check in STEP 2 shows what is left.\n"
-    "  -> Short-term reversal is independent (0.09) but has no signal here, so\n"
+    "  -> Short-term reversal is independent (0.07) but has no signal here, so\n"
     "     it brings nothing."
 )
 

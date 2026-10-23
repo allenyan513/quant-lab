@@ -188,8 +188,8 @@ def factor_look(p: pd.DataFrame) -> None:
 
 
 NOTES = (
-    "  -> COVERAGE: company exits run 6-8% a year from 2023 on, but only 1.9%\n"
-    "     (2021) and 3.4% (2022): FMP still misses some companies that died in\n"
+    "  -> COVERAGE: company exits run 6-10% a year from 2023 on, but only 1.8%\n"
+    "     (2021) and 3.3% (2022): FMP still misses some companies that died in\n"
     "     2021-2022. So 2021-2022 carry a little survivorship bias; 2023 on is\n"
     "     clean. Every result should also be shown for 2023 onward.\n"
     "  -> FILING DATES are right: 89% match the SEC to the day; most of the\n"
@@ -199,11 +199,11 @@ NOTES = (
     "     2019 returns rank-correlated 0.976, ours ~1 point higher (dividends).\n"
     "  -> FACTORS, out of sample: Phase 1's main finding HOLDS. Profit measures\n"
     "     (ROA, return on capital, earnings yield, FCF margin, profitable) have\n"
-    "     monthly ICs of +0.09 to +0.10, positive in 80%+ of 68 months - and\n"
-    "     still +0.06 without micro-caps. Share issuance and dividend yield too.\n"
+    "     monthly ICs of +0.08 to +0.09, positive in 76%+ of 68 months - and\n"
+    "     still +0.05 without micro-caps. Share issuance and dividend yield too.\n"
     "  -> What CHANGED: Altman Z is weak here and turns negative without\n"
     "     micro-caps (Phase 1: one of the most robust). Momentum works on\n"
-    "     monthly data (+0.062) - Phase 1's yearly files could not measure it.\n"
+    "     monthly data (+0.047) - Phase 1's yearly files could not measure it.\n"
     "     Bigger still beats smaller (size reversed, as in Phase 1).\n"
     "  -> Caution: fundamentals change slowly, so neighbouring months' ICs are\n"
     "     correlated and these t-stats are too high. P8 corrects for that\n"

@@ -141,23 +141,22 @@ NOTES = {
             "     value; with an all-stock median half the stocks would be 'Big'."
         ),
         "portfolios": (
-            "  -> Small past LOSERS (SL) earned least, +0.35% a month vs ~1% for the\n"
+            "  -> Small past LOSERS (SL) earned least, +0.66% a month vs ~1.1% for the\n"
             "     rest - the momentum effect lives mostly in small losers."
         ),
         "factor": (
-            "  -> Our Mom tracks French's at 0.986 (0.991 from 2023), slope 0.97: the\n"
+            "  -> Our Mom tracks French's at 0.985 (0.990 from 2023), slope 0.99: the\n"
             "     prices, delisting returns and the 2 x 3 recipe all work. (Predicted\n"
-            "     0.85-0.95.) Ours earns ~0.1 point a month more - a smaller universe\n"
-            "     and assumed delisting returns for the losers.\n"
+            "     0.85-0.95.) Ours earns about the same (+0.27% vs +0.25% a month).\n"
             "  -> But momentum did not PAY in these years: +0.25%/month at French, t\n"
-            "     0.5. Its worst month, Jan 2023 (-16%), is a classic momentum crash:\n"
+            "     0.5. Its worst month, Jan 2023 (-16%; ours -18%), is a classic crash:\n"
             "     2022's losers rebounded hard when the market turned.\n"
-            "  -> Not skipping t-1 does slightly BETTER here (+0.55%) - because the\n"
+            "  -> Not skipping t-1 does slightly BETTER here (+0.39%) - because the\n"
             "     one-month reversal was itself negative in this period (STEP 6)."
         ),
         "reversal": (
-            "  -> ST_Rev matches at 0.977 (0.986 from 2023).\n"
-            "  -> It LOST money: -0.45%/month at French, -0.50% ours. Last month's\n"
+            "  -> ST_Rev matches at 0.982 (0.987 from 2023).\n"
+            "  -> It LOST money: -0.45%/month at French, -0.41% ours. Last month's\n"
             "     losers kept losing instead of bouncing back. The classic reversal\n"
             "     effect (Jegadeesh 1990) has been weak for years, especially among\n"
             "     big, liquid stocks - value weights make this a big-stock factor."

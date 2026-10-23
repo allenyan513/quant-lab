@@ -9,14 +9,14 @@ Median by size group (volatility a year; max day in a month):
 
                  volatility_12m max_day_1m
 size_group                                
-micro (< $300M)             77%      +7.7%
-small ($300M-2B)            50%      +5.4%
-mid ($2-10B)                39%      +4.4%
+micro (< $300M)             72%      +7.3%
+small ($300M-2B)            50%      +5.3%
+mid ($2-10B)                39%      +4.3%
 large (> $10B)              30%      +3.4%
 
 What to notice:
-  -> Small stocks are far more volatile: a typical micro-cap swings 77% a
-     year and has a +7.7% best day each month; a large company 30% and
+  -> Small stocks are far more volatile: a typical micro-cap swings 72% a
+     year and has a +7.3% best day each month; a large company 30% and
      +3.4%. So low volatility will lean toward big companies.
 
 ==============================================================================
@@ -27,31 +27,31 @@ better, so a positive IC means calm stocks did better):
 
                   all eligible               without micro-caps               profitable only              
                        mean IC t-stat  2023+            mean IC t-stat  2023+         mean IC t-stat  2023+
-momentum_12_1           +0.061 +4.396 +0.078             +0.028 +1.738 +0.039          +0.021 +1.300 +0.036
-reversal_1m             -0.009 -0.919 -0.018             -0.009 -0.834 -0.017          +0.006 +0.510 -0.009
-volatility_12m          +0.117 +6.525 +0.111             +0.068 +3.022 +0.047          +0.037 +1.997 +0.028
-max_day_1m              +0.098 +6.534 +0.088             +0.056 +2.996 +0.034          +0.035 +2.173 +0.020
-earnings_yield          +0.094 +8.094 +0.094             +0.056 +4.592 +0.044          +0.021 +2.148 +0.017
-return_on_capital       +0.097 +8.111 +0.095             +0.059 +4.745 +0.046          +0.019 +3.017 +0.021
-fcf_margin              +0.092 +8.247 +0.085             +0.053 +4.521 +0.037          +0.020 +3.417 +0.018
-profitable              +0.090 +7.604 +0.084             +0.059 +4.689 +0.041             NaN    NaN    NaN
-share_issuance          +0.074 +7.699 +0.065             +0.047 +4.360 +0.030          +0.026 +4.084 +0.016
-dividend_yield          +0.057 +5.974 +0.050             +0.041 +3.708 +0.028          +0.025 +2.871 +0.018
-book_to_market          +0.006 +0.573 -0.010             +0.025 +1.937 +0.007          +0.007 +0.606 -0.001
-size                    -0.084 -7.192 -0.094             -0.039 -3.156 -0.041          -0.030 -2.378 -0.030
+momentum_12_1           +0.047 +3.471 +0.059             +0.021 +1.293 +0.031          +0.020 +1.227 +0.035
+reversal_1m             -0.003 -0.328 -0.011             -0.006 -0.525 -0.013          +0.006 +0.544 -0.009
+volatility_12m          +0.101 +5.553 +0.092             +0.057 +2.511 +0.035          +0.035 +1.877 +0.026
+max_day_1m              +0.086 +5.620 +0.073             +0.048 +2.525 +0.025          +0.033 +2.043 +0.018
+earnings_yield          +0.086 +7.608 +0.082             +0.051 +4.153 +0.037          +0.020 +2.014 +0.016
+return_on_capital       +0.085 +7.306 +0.078             +0.050 +4.075 +0.036          +0.018 +2.841 +0.020
+fcf_margin              +0.080 +7.419 +0.070             +0.045 +3.823 +0.028          +0.018 +3.058 +0.016
+profitable              +0.079 +6.829 +0.069             +0.050 +4.010 +0.031             NaN    NaN    NaN
+share_issuance          +0.064 +6.639 +0.053             +0.042 +3.890 +0.024          +0.025 +3.829 +0.015
+dividend_yield          +0.051 +5.325 +0.041             +0.037 +3.277 +0.022          +0.023 +2.727 +0.017
+book_to_market          -0.004 -0.402 -0.020             +0.017 +1.229 -0.001          +0.006 +0.484 -0.003
+size                    -0.077 -6.766 -0.084             -0.037 -2.903 -0.037          -0.029 -2.300 -0.029
 
 What to notice:
   -> LOW VOLATILITY is the strongest single signal in the whole study:
-     IC +0.117 (t 6.5), +0.068 without micro-caps - above every profit
+     IC +0.101 (t 5.6), +0.057 without micro-caps - above every profit
      measure in both columns. Calm stocks beat jumpy ones, as Ang et al.
      (2006) found: the 'risk' of volatility is not rewarded.
-  -> The lottery effect is there too: a low 'max day' +0.098. The two are
-     close cousins (correlation +0.65, STEP 3).
+  -> The lottery effect is there too: a low 'max day' +0.086. The two are
+     close cousins (correlation +0.64, STEP 3).
   -> And it survives the split check: among PROFITABLE companies it has the
-     largest IC here (+0.037 vs ~+0.02 for the profit measures) - not just
-     'avoid loss-makers' in disguise. But noisier: t 2.0, against 3-4 for
+     largest IC here (+0.035 vs ~+0.02 for the profit measures) - not just
+     'avoid loss-makers' in disguise. But noisier: t 1.9, against 3-4 for
      share issuance and FCF margin inside the same group.
-  -> Momentum +0.061 (+0.028 without micro-caps); short-term reversal ~0.
+  -> Momentum +0.047 (+0.021 without micro-caps); short-term reversal ~0.
 
 ==============================================================================
 STEP 3 - DIFFERENT STORIES? CORRELATION WITH THE FUNDAMENTAL FACTORS
@@ -60,32 +60,32 @@ Rank correlation of the SCORES (theory's direction), within sectors,
 mean over months - rows: price factors, columns: fundamental ones:
 
                 earnings_yield  return_on_capital  fcf_margin  profitable  share_issuance  dividend_yield  book_to_market  size
-momentum_12_1            +0.26              +0.26       +0.22       +0.23           +0.10           +0.04           -0.30 -0.28
-reversal_1m              -0.09              -0.09       -0.09       -0.08           -0.06           -0.04           +0.11 +0.12
-volatility_12m           +0.46              +0.49       +0.45       +0.50           +0.38           +0.37           -0.13 -0.50
-max_day_1m               +0.33              +0.35       +0.33       +0.36           +0.27           +0.27           -0.05 -0.33
+momentum_12_1            +0.22              +0.23       +0.19       +0.20           +0.07           +0.02           -0.31 -0.26
+reversal_1m              -0.06              -0.07       -0.07       -0.07           -0.05           -0.02           +0.11 +0.10
+volatility_12m           +0.44              +0.47       +0.43       +0.48           +0.37           +0.36           -0.15 -0.49
+max_day_1m               +0.32              +0.33       +0.31       +0.35           +0.26           +0.26           -0.07 -0.32
 
   average |correlation| among the fundamental factors themselves: 0.34
-  momentum_12_1   average |correlation| with the fundamental ones: 0.21
-  reversal_1m     average |correlation| with the fundamental ones: 0.09
-  volatility_12m  average |correlation| with the fundamental ones: 0.41
-  max_day_1m      average |correlation| with the fundamental ones: 0.29
+  momentum_12_1   average |correlation| with the fundamental ones: 0.19
+  reversal_1m     average |correlation| with the fundamental ones: 0.07
+  volatility_12m  average |correlation| with the fundamental ones: 0.40
+  max_day_1m      average |correlation| with the fundamental ones: 0.28
 
 Among the price factors:
 
                 momentum_12_1  reversal_1m  volatility_12m  max_day_1m
-momentum_12_1           +1.00        -0.04           +0.20       +0.20
-reversal_1m             -0.04        +1.00           -0.10       +0.18
-volatility_12m          +0.20        -0.10           +1.00       +0.65
-max_day_1m              +0.20        +0.18           +0.65       +1.00
+momentum_12_1           +1.00        -0.02           +0.16       +0.17
+reversal_1m             -0.02        +1.00           -0.07       +0.20
+volatility_12m          +0.16        -0.07           +1.00       +0.64
+max_day_1m              +0.17        +0.20           +0.64       +1.00
 
 What to notice:
-  -> Momentum is the most SEPARATE story: average |correlation| 0.21 with
+  -> Momentum is the most SEPARATE story: average |correlation| 0.19 with
      the fundamental factors (they are 0.34 among themselves). It leans
-     toward profitable companies (+0.26) and AWAY from cheap ones (-0.30):
-     past winners are rarely value stocks. That is breadth for P8.
-  -> Low volatility is NOT separate: 0.41 on average - calm stocks are big
-     (-0.50 with the small-cap score) and profitable (+0.50). Part of it is
+     toward profitable companies (+0.20) and AWAY from cheap ones (-0.31):
+     past winners are rarely value stocks. That is breadth for P9.
+  -> Low volatility is NOT separate: 0.40 on average - calm stocks are big
+     (-0.49 with the small-cap score) and profitable (+0.48). Part of it is
      the quality story again; the split check in STEP 2 shows what is left.
-  -> Short-term reversal is independent (0.09) but has no signal here, so
+  -> Short-term reversal is independent (0.07) but has no signal here, so
      it brings nothing.

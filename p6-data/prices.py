@@ -32,6 +32,7 @@ import universe
 OUT = universe.OUT
 PRICE_DIR = fmp.CACHE / "historical-price-eod__dividend-adjusted"
 EV_DIR = fmp.CACHE / "enterprise-values"
+SPLIT_DIR = fmp.CACHE / "splits"
 DATA_END = pd.Timestamp("2026-10-21")   # the day the prices were downloaded
 FIRST_MONTH, LAST_MONTH = pd.Period("2003-01", "M"), pd.Period("2026-09", "M")
 
@@ -45,6 +46,10 @@ FORCED_PRICE = 1.0          # under $1: the exchanges' minimum price rule
 FORCED_DROP = -0.50          # 6-month return at or below this
 STALE_QUARTERS = 3           # market cap older than 3 quarters -> unknown
 MAX_MARKET_CAP = 8e12        # above this a market cap is a data error (NVDA peaked ~$5.4T)
+# Share counts across splits (see todays_shares): going against the prior at
+# a split costs as much as a 2x jump in the share count; changing how a split
+# is treated from one quarter to the next, as much as a 4x jump.
+PRIOR_COST, SWITCH_COST = np.log(2), np.log(4)
 # A real large company trades a lot: Apple ~5% of its value a month, even
 # Berkshire ~0.5%. P7 found penny stocks "worth" trillions that hardly trade
 # (CLIS at $210 TRILLION, 78% of the value-weighted market in Oct 2021) -
@@ -75,7 +80,12 @@ NOTES = (
     "     trillion) are rejected by size + trading activity - found only in\n"
     "     P7, when value weights exposed them.\n"
     "  -> 97% of study company-months have a market cap; returns include\n"
-    "     dividends; ~3,900 company-months were blanked as data errors."
+    "     dividends; ~3,900 company-months were blanked as data errors.\n"
+    "  -> Found in P11: FMP's quarterly 'actual' price is split-ADJUSTED and its\n"
+    "     share count often is not - Hyzon, before a 1:50, was 'worth' $61B.\n"
+    "     With the split history, 20,678 quarters (727 symbols) were re-based;\n"
+    "     the $1 filter now uses the real price, which drops ~12,300 penny\n"
+    "     company-months that were eligible before."
 )
 
 
@@ -149,19 +159,121 @@ def daily_to_monthly() -> pd.DataFrame:
 # ===========================================================================
 # STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH
 # ===========================================================================
-def quarterly_caps() -> pd.DataFrame:
-    """enterprise-values answers: one row per company per fiscal quarter end."""
+def split_history() -> pd.DataFrame:
+    """splits answers: symbol, date, ratio = new shares per old (4:1 -> 4, 1:50 -> 0.02)."""
+    rows = []
+    for path in SPLIT_DIR.glob("*.json"):
+        for r in json.loads(path.read_text())["data"] or []:
+            rows.append((r["symbol"], r["date"], r.get("numerator"), r.get("denominator")))
+    s = pd.DataFrame(rows, columns=["symbol", "date", "num", "den"])
+    s["date"] = pd.to_datetime(s["date"])
+    s["ratio"] = pd.to_numeric(s["num"], errors="coerce") / pd.to_numeric(s["den"], errors="coerce")
+    s = s[np.isfinite(s["ratio"]) & (s["ratio"] > 0) & (s["ratio"] != 1)]
+    return s.drop_duplicates(["symbol", "date"]).sort_values(["symbol", "date"])[["symbol", "date", "ratio"]]
+
+
+def later_splits(keys: pd.DataFrame, splits: pd.DataFrame, on: str) -> pd.Series:
+    """For each (symbol, date `on`): the product of the ratios of that symbol's
+    splits AFTER the date - what turns an actual price then into today's
+    split-adjusted one (adjusted = actual / product)."""
+    s = splits.copy()
+    s["after"] = s.iloc[::-1].groupby("symbol")["ratio"].cumprod()   # this split and all later ones
+    k = keys[["symbol", on]].reset_index().sort_values(on)
+    k = pd.merge_asof(k, s[["symbol", "date", "after"]].sort_values("date"), left_on=on,
+                      right_on="date", by="symbol", direction="forward", allow_exact_matches=False)
+    return k.set_index("index")["after"].reindex(keys.index).fillna(1.0)
+
+
+def todays_shares(q: pd.DataFrame, splits: pd.DataFrame) -> pd.Series:
+    """Each quarter's share count in TODAY's split basis (to go with the
+    adjusted price).
+
+    FMP's count (the 10-Q's weighted average) is in no single basis. It is
+    restated for forward splits (NVDA 2023: 24.7B, after its 2024 10:1) and
+    for many reverse splits (Lucid 2021: 164M, after its 2025 1:10), but
+    not for others (Hyzon: 247M for years, before its 1:50), and sometimes
+    for some of them only (Canoo GOEV 2023-09: for its 1:23, not its 1:20).
+
+    For each quarter, the options: restated for none of the later splits,
+    for the first one, the first two, ..., or as the PRIOR guesses - forward
+    splits yes, reverse splits no. Over the company's whole history pick
+    the options that keep the count SMOOTH from quarter to quarter - a
+    split moves it much more than a quarter's issuance does (dynamic
+    programming, like a shortest path). The evidence for a split is at the
+    split: the last count before it vs the first one after. So the prior
+    is charged there only, once per split (PRIOR_COST) - it decides when
+    that evidence is missing or weak, e.g. a company that died before
+    reporting after its split. The quarters further back follow smoothly -
+    and changing basis costs SWITCH_COST, or a real jump (Lucid's SPAC
+    merger in 2021: 30x the shares) could hide a change of basis.
+
+    A count EXACTLY equal to the quarter before is a copy, in that quarter's
+    basis: Hyzon's 246,788,000 after its 1:50 was its pre-split count.
+    """
+    out = q["q_shares"].astype(float)
+    by_symbol = dict(tuple(splits.groupby("symbol")))
+    for symbol, g in q[q["symbol"].isin(by_symbol)].groupby("symbol"):
+        dates, ratios = by_symbol[symbol]["date"].to_numpy(), by_symbol[symbol]["ratio"].to_numpy()
+        logs, costs, back = [], [], []        # per quarter, per option
+        last = None                           # the previous quarter's options
+        before = None
+        q_dates = g["q_date"].to_numpy()
+        next_dates = np.r_[q_dates[1:], np.datetime64("2100-01-01")]
+        for q_date, next_date, shares in zip(q_dates, next_dates, g["q_shares"].to_numpy()):
+            if shares == before:                      # a copy: same options as the quarter before
+                at_split = (last_dates > q_date) & (last_dates <= next_date)
+                back.append(np.arange(len(logs[-1])))
+                logs.append(logs[-1])
+                costs.append(costs[-1] + PRIOR_COST * ((last != (last_ratios > 1)) & at_split).sum(axis=1))
+                continue
+            before = shares
+            r = ratios[dates > q_date]
+            prior = r > 1
+            # one row per option: is each later split already in the count?
+            options = np.vstack([np.arange(len(r)) < k for k in range(len(r) + 1)] + [prior])
+            x = np.log(shares) + (~options * np.log(r)).sum(axis=1)   # log count, today's basis
+            at_split = dates[dates > q_date] <= next_date     # the splits before the next quarter
+            cost = PRIOR_COST * ((options != prior) & at_split).sum(axis=1)
+            if logs:
+                common = last[:, last.shape[1] - len(r):]      # its view of the same splits
+                switch = (options[:, None, :] != common[None, :, :]).sum(axis=2)
+                path = costs[-1][None, :] + np.abs(x[:, None] - logs[-1][None, :]) + SWITCH_COST * switch
+                back.append(path.argmin(axis=1))
+                cost = cost + path.min(axis=1)
+            logs.append(x)
+            costs.append(cost)
+            last, last_dates, last_ratios = options, dates[dates > q_date], r
+        best = int(np.argmin(costs[-1]))
+        for t in range(len(logs) - 1, -1, -1):     # walk the cheapest path back
+            out[g.index[t]] = np.exp(logs[t][best])
+            if t:
+                best = back[t - 1][best]
+    return out
+
+
+def quarterly_caps(splits: pd.DataFrame) -> pd.DataFrame:
+    """enterprise-values answers: one row per company per fiscal quarter end.
+    FMP's market cap = adjusted price x its share count; put the count in
+    today's basis too (todays_shares). FMP's own market cap is kept
+    otherwise: it counts every share class (Blue Owl, IBKR), the 10-Q's
+    weighted average only class A."""
     rows = []
     for path in EV_DIR.glob("*.json"):
         for r in json.loads(path.read_text())["data"] or []:
-            rows.append((r["symbol"], r["date"], r.get("stockPrice"), r.get("marketCapitalization")))
-    q = pd.DataFrame(rows, columns=["symbol", "q_date", "q_price", "q_mcap"])
+            rows.append((r["symbol"], r["date"], r.get("stockPrice"), r.get("numberOfShares"),
+                         r.get("marketCapitalization")))
+    q = pd.DataFrame(rows, columns=["symbol", "q_date", "q_price", "q_shares", "fmp_mcap"])
     q["q_date"] = pd.to_datetime(q["q_date"])
-    for c in ("q_price", "q_mcap"):
+    for c in ("q_price", "q_shares", "fmp_mcap"):
         q[c] = pd.to_numeric(q[c], errors="coerce").astype(float)
-    bad = ~((q["q_price"] > 0) & (q["q_mcap"] > 0) & (q["q_mcap"] < MAX_MARKET_CAP))
-    q.loc[bad, ["q_price", "q_mcap"]] = np.nan
-    return q.dropna().drop_duplicates(["symbol", "q_date"])
+    q = q[(q["q_price"] > 0) & (q["q_shares"] > 0) & (q["fmp_mcap"] > 0)].drop_duplicates(["symbol", "q_date"])
+    q = q.sort_values(["symbol", "q_date"]).reset_index(drop=True)
+    q["q_mcap"] = q["fmp_mcap"] * todays_shares(q, splits) / q["q_shares"]
+    q = q[q["q_mcap"] < MAX_MARKET_CAP]
+    changed = (q["q_mcap"] / q["fmp_mcap"] - 1).abs() > 0.01
+    print(f"Quarters whose share count was in an older split basis (market cap re-based): "
+          f"{changed.sum():,} of {len(q):,}, {q.loc[changed, 'symbol'].nunique():,} symbols")
+    return q.drop(columns=["q_shares", "fmp_mcap"])
 
 
 def market_cap(m: pd.DataFrame) -> pd.DataFrame:
@@ -172,12 +284,18 @@ def market_cap(m: pd.DataFrame) -> pd.DataFrame:
     A split changes the share count and the price in opposite directions and
     leaves market cap alone, and adjusted prices are already split-adjusted -
     so the ratio is right across splits. (It drifts slightly by dividends,
-    and misses new shares issued since the quarter.) The actual share price
-    is carried the same way; that one IS thrown off by a split in between,
-    which matters only for the $1 / $5 filters.
+    and misses new shares issued since the quarter.)
+
+    Found in P11: enterprise-values' "stockPrice" is NOT the actual price
+    but split-adjusted to today, and its share count often is not -
+    Hyzon (HYZN), before its 1:50 reverse split, came out at $61B in Oct
+    2021 with a "price" of $260.50 (really $5.21, $1.2B). quarterly_caps() now
+    puts the share count in today's basis too, and the actual price is the
+    adjusted one times the splits still to come (later_splits).
     """
     banner("STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH")
-    q = quarterly_caps()
+    splits = split_history()
+    q = quarterly_caps(splits)
     print(f"Quarterly market caps: {len(q):,} rows for {q['symbol'].nunique():,} companies")
     q["month"] = q["q_date"].dt.to_period("M")
     q = q.merge(m[["symbol", "month", "adj_close"]].rename(columns={"adj_close": "q_adj"}),
@@ -193,7 +311,7 @@ def market_cap(m: pd.DataFrame) -> pd.DataFrame:
     fresh = age <= STALE_QUARTERS * 92
     growth = m["adj_close"] / m["q_adj"]
     m["mcap"] = (m["q_mcap"] * growth).where(fresh)
-    m["price"] = (m["q_price"] * growth).where(fresh)
+    m["price"] = (m["q_price"] * growth * later_splits(m, splits, "month_end")).where(fresh)
     # Sanity: the carried-forward value can blow up with a bad price, and
     # FMP's own quarterly value can be wrong. See BIG_CAP above.
     turnover = m["dollar_volume"] / m["mcap"]

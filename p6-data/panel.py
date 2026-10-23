@@ -34,7 +34,7 @@ SIZE_GROUPS = [(0, "micro (< $300M)"), (300e6, "small ($300M-2B)"),
 
 
 NOTES = (
-    "  -> The clean Kaggle: ~4,100 eligible companies EVERY MONTH (Kaggle had\n"
+    "  -> The clean Kaggle: ~4,000 eligible companies EVERY MONTH (Kaggle had\n"
     "     ~4,000 a YEAR), 69 months, dead companies included, fundamentals as\n"
     "     known at each month-end, returns with dividends and delistings.\n"
     "  -> Spot checks match the real market: Apple Dec 2024 at $255.59, market\n"
@@ -42,8 +42,8 @@ NOTES = (
     "     next month -5.8%; JPMorgan $239.71, +12.1% in Jan 2025; SVB's last\n"
     "     normal month (Feb 2023) is eligible and its next month is -99.7%.\n"
     "  -> 'Eligible' (price >= $1, market cap, sector, next return, no data\n"
-    "     error) keeps 90.6% of study company-months. Micro-caps under $300M\n"
-    "     are 32% of them - P5 showed they can carry a whole result, so every\n"
+    "     error) keeps 84.1% of study company-months. Micro-caps under $300M\n"
+    "     are 31% of them - P5 showed they can carry a whole result, so every\n"
     "     study should also report results without them.\n"
     "  -> Sector and NYSE membership are TODAY's (FMP has no history) - an\n"
     "     approximation for the few companies that moved."

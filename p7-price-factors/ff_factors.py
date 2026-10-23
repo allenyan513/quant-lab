@@ -46,15 +46,15 @@ MARKET_NOTES = (
     "     'market' in Oct 2021. P6 now rejects market caps that are too big to\n"
     "     be true (over $10B with < 0.2% of it traded in a month). Rank ICs had\n"
     "     barely noticed (they moved by <= 0.003); value weights blew it up.\n"
-    "  -> After the fix: 0.998, a typical month within 0.3 points of French.\n"
-    "     Our market earns ~0.1 point a month less - different universes and\n"
+    "  -> After the fix: 0.999, a typical month within 0.2 points of French.\n"
+    "     Our market earns ~0.05 point a month less - different universes and\n"
     "     delisting returns (CRSP records the real ones; we assume -30%/0%).\n"
     "  -> Equal weights match far worse (0.80): 4,000 small stocks move\n"
     "     differently from a market dominated by a few giants.\n"
     "  -> Our T-bill rate is French's to within 0.02 points a month."
 )
 SIZE_NOTES = (
-    "  -> SMB matches well: 0.967 for small-minus-big, 0.90 with French's 2x3\n"
+    "  -> SMB matches well: 0.964 for small-minus-big, 0.90 with French's 2x3\n"
     "     recipe - inside the 0.85-0.95 predicted, despite our NYSE flag being\n"
     "     TODAY's exchange. Our NYSE median, $3-4 billion, is the right size.\n"
     "  -> Why is the 2x3 version LOWER although it copies French? His SMB (5-\n"
@@ -63,7 +63,7 @@ SIZE_NOTES = (
     "     ours sorts on book-to-market only, every month. 7.3 adds the other\n"
     "     two sorts.\n"
     "  -> Small stocks LOST to big ones over these years (SMB -0.25%/month at\n"
-    "     French, -0.33 to -0.43 ours) - the same 'bigger did better' as the\n"
+    "     French, -0.24 to -0.29 ours) - the same 'bigger did better' as the\n"
     "     size factor's IC in 6.4."
 )
 
@@ -321,8 +321,8 @@ def five_factors(p: pd.DataFrame, french: pd.DataFrame) -> dict[str, pd.DataFram
 
 FIVE_NOTES = (
     "  -> Built French's way - June sorts on the previous fiscal year's annual\n"
-    "     report - all four match at 0.93-0.98: HML 0.974, RMW 0.931, CMA 0.971,\n"
-    "     SMB 0.981. So P6's statements AND their timing agree with Compustat.\n"
+    "     report - all four match at 0.93-0.99: HML 0.975, RMW 0.937, CMA 0.966,\n"
+    "     SMB 0.985. So P6's statements AND their timing agree with Compustat.\n"
     "  -> Two definitions mattered more than any data error:\n"
     "     1. R&D. Compustat's SG&A includes it, FMP lists it apart. Without it,\n"
     "        RMW matched at only 0.74 (0.61 from 2023): R&D-heavy tech and\n"
@@ -330,12 +330,13 @@ FIVE_NOTES = (
     "     2. Timing. With the latest quarter instead of last fiscal year, CMA\n"
     "        matched at 0.82; with the fiscal-year numbers, 0.97.\n"
     "  -> The MONTHLY versions (latest TTM, re-sorted every month) match less\n"
-    "     (0.69-0.89) - by design, not by error: fresher numbers make a\n"
+    "     (0.70-0.90) - by design, not by error: fresher numbers make a\n"
     "     different, faster signal. Which one predicts better is P8's question.\n"
-    "  -> SMB as the mean of three sorts matches at 0.98 (one sort: 0.90) -\n"
+    "  -> SMB as the mean of three sorts matches at 0.99 (one sort: 0.90) -\n"
     "     the guess from STEP 2 was right.\n"
-    "  -> Our HML and RMW earn a bit more than French's (+0.86 vs +0.72, +0.45\n"
-    "     vs +0.30 a month) - a smaller universe and assumed delisting returns."
+    "  -> Our HML and RMW earn about what French's do (+0.73 vs +0.72, +0.32\n"
+    "     vs +0.30 a month). Before P6's market-cap fix they earned ~0.13 more:\n"
+    "     inflated 'big' penny stocks had sat in the value-weighted portfolios."
 )
 
 

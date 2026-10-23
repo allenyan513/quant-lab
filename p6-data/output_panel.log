@@ -13,19 +13,19 @@ Share of study company-months with each factor, and its median:
 
                     filled  median
 return_on_capital    92.2%  +0.026
-earnings_yield       93.9%  +0.010
+earnings_yield       94.1%  +0.010
 fcf_margin           87.9%  +0.038
-altman_z             93.3%  +1.676
+altman_z             93.4%  +1.608
 share_issuance       90.7%  +0.009
-dividend_yield       93.8%  +0.000
+dividend_yield       93.9%  +0.000
 profitable           96.2%  +1.000
 roa                  95.8%  +0.006
 gross_profitability  95.8%  +0.143
-book_to_market       84.7%  +0.499
-sales_to_price       93.7%  +0.389
+book_to_market       84.8%  +0.518
+sales_to_price       93.9%  +0.402
 asset_growth         90.7%  +0.033
 leverage             86.2%  +2.293
-size                 94.4% +20.479
+size                 94.6% +20.424
 momentum_12_1        94.1%  +0.003
 reversal_1m          99.1%  -0.001
 
@@ -33,23 +33,23 @@ reversal_1m          99.1%  -0.001
 STEP 3 - FLAGS: STUDY PERIOD, PRICE FLOORS, SIZE GROUPS, ELIGIBLE
 ==============================================================================
 Study company-months: 323,796
-  ... and price >= $1                289,713  (89.5%)
-  ... and has market cap             289,713  (89.5%)
-  ... and has a sector               289,434  (89.4%)
-  ... and has next month's return    284,338  (87.8%)
-  ... and not a data error           284,308  (87.8%)
+  ... and price >= $1                277,714  (85.8%)
+  ... and has market cap             277,714  (85.8%)
+  ... and has a sector               277,435  (85.7%)
+  ... and has next month's return    272,390  (84.1%)
+  ... and not a data error           272,368  (84.1%)
 
-Eligible companies per month: 3,687 to 4,548 (median 4,175)
+Eligible companies per month: 3,640 to 4,387 (median 3,974)
 
 Eligible company-months by size group:
 
 size_group
-micro (< $300M)     32.4%
-small ($300M-2B)    29.9%
-mid ($2-10B)        22.6%
-large (> $10B)      15.0%
+micro (< $300M)     30.7%
+small ($300M-2B)    30.6%
+mid ($2-10B)        23.2%
+large (> $10B)      15.5%
 
-  price >= $5 as well: 85.6% of eligible
+  price >= $5 as well: 81.0% of eligible
 
 ==============================================================================
 STEP 4 - CHECKS: A FEW KNOWN COMPANIES
@@ -63,10 +63,10 @@ ticker   month  price            mcap      netIncome earnings_yield return_on_ca
 ticker   month  price           mcap     netIncome earnings_yield return_on_capital momentum_12_1 ret_next  eligible
  SIVBQ 2023-02 288.11 17,030,904,391 1,672,000,000         +0.098            +0.051         -0.50   -0.997      True 
 
-Saved -> /Users/allen/01_NSCC/machine-learning/classes/2026-10-21-stock/data/p6/monthly_panel.parquet  (426,829 rows, 84 columns)
+Saved -> /Users/allen/01_NSCC/.claude/worktrees/funny-galileo-7b260c/machine-learning/classes/2026-10-21-stock/data/p6/monthly_panel.parquet  (426,829 rows, 84 columns)
 
 What to notice:
-  -> The clean Kaggle: ~4,100 eligible companies EVERY MONTH (Kaggle had
+  -> The clean Kaggle: ~4,000 eligible companies EVERY MONTH (Kaggle had
      ~4,000 a YEAR), 69 months, dead companies included, fundamentals as
      known at each month-end, returns with dividends and delistings.
   -> Spot checks match the real market: Apple Dec 2024 at $255.59, market
@@ -74,8 +74,8 @@ What to notice:
      next month -5.8%; JPMorgan $239.71, +12.1% in Jan 2025; SVB's last
      normal month (Feb 2023) is eligible and its next month is -99.7%.
   -> 'Eligible' (price >= $1, market cap, sector, next return, no data
-     error) keeps 90.6% of study company-months. Micro-caps under $300M
-     are 32% of them - P5 showed they can carry a whole result, so every
+     error) keeps 84.1% of study company-months. Micro-caps under $300M
+     are 31% of them - P5 showed they can carry a whole result, so every
      study should also report results without them.
   -> Sector and NYSE membership are TODAY's (FMP has no history) - an
      approximation for the few companies that moved.

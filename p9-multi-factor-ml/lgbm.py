@@ -43,35 +43,36 @@ DEPTHS = [1, 2, 4]     # STEP 3: max depth, fixed (no grid)
 
 # What to notice, written AFTER running.
 FIT_NOTES = (
-    "  -> LightGBM does NOT beat the linear models: IC +0.1135 vs +0.116 to\n"
-    "     +0.117 (STEP 4: the gap is noise either way).\n"
-    "  -> Early stopping keeps only 20-300 small trees (lr 0.05): past that,\n"
+    "  -> LightGBM does NOT beat the linear models: IC +0.095 vs +0.095 to\n"
+    "     +0.097 (STEP 4: the gap is noise either way).\n"
+    "  -> Early stopping keeps only 20-100 small trees (lr 0.05): past that,\n"
     "     the validation months stop improving. There is little to learn\n"
     "     beyond what a straight line already captures.\n"
     "  -> The 'best' setting flips between 7 and 31 leaves from refit to\n"
     "     refit - the same flat landscape as Ridge's alpha (9.2).\n"
-    "  -> Validation IC sank to 0.07-0.10 in late 2025: a harder period for\n"
+    "  -> Validation IC sank to 0.06-0.08 in late 2025: a harder period for\n"
     "     every factor (P8: 2025 was the weakest year), not a model failure.\n"
-    "  -> Long-only it is the worst so far (Q5 net vs all -0.20%): its edge,\n"
+    "  -> Long-only it is the worst so far (Q5 net vs all -0.34%): its edge,\n"
     "     like everyone's, is in Q1."
 )
 LEAK_NOTES = (
-    "  -> Random rows promise IC +0.132 and 89% good months; the honest\n"
-    "     walk-forward delivers +0.114 and 77%. The 16% 'extra' is a leak.\n"
+    "  -> Random rows promise IC +0.114; the honest walk-forward delivers\n"
+    "     +0.095 and 73% good months. The 20% 'extra' is a leak.\n"
     "  -> It comes from the SAME MONTH, not from the future: with whole\n"
     "     months held out, the future may train the past and the IC is\n"
-    "     still +0.115. Random rows put 80% of a month's stocks in training;\n"
-    "     every month has its own shared shock (January 2021: junk rallied),\n"
-    "     and trees can recognise a month by how its features combine - so\n"
-    "     they learn that month's winners and 'predict' the other 20%.\n"
+    "     +0.093 - no better than walk-forward. Random rows put 80% of a\n"
+    "     month's stocks in training; every month has its own shared shock\n"
+    "     (January 2021: junk rallied), and trees can recognise a month by\n"
+    "     how its features combine - so they learn that month's winners and\n"
+    "     'predict' the other 20%.\n"
     "  -> Why the future helps so little here: the factors worked about the\n"
     "     same way in every year (P8), so knowing 2025 says little new about\n"
     "     2023. In a period where a factor flipped, it would say a lot.\n"
     "  -> P1 taught the rule on yearly data; here is its price: an honest\n"
-    "     score looks 16% worse than a careless one."
+    "     score looks 20% worse than a careless one."
 )
 DEPTH_NOTES = (
-    "  -> Depth 1, 2 and 4 all land at IC +0.115 to +0.117 - the linear\n"
+    "  -> Depth 1, 2 and 4 all land at IC +0.095 to +0.096 - the linear\n"
     "     models' level. Neither the non-linear shape (depth 1 can draw P8's\n"
     "     cliff) nor interactions (depth 2, 4) add anything measurable.\n"
     "  -> The cliff is real (P8) but does not change the ORDER of stocks\n"
@@ -79,7 +80,7 @@ DEPTH_NOTES = (
     "     only sees the order."
 )
 PAIR_NOTES = (
-    "  -> Every tree model vs every linear one: -0.004 to +0.001, |t| <= 1.0,\n"
+    "  -> Every tree model vs every linear one: -0.002 to -0.001, |t| <= 0.8,\n"
     "     better in about half of the months. A coin toss.\n"
     "  -> Gu, Kelly & Xiu (2020) found trees and networks beat linear models\n"
     "     with 94 characteristics, 30,000 stocks and 60 years. With 18\n"
