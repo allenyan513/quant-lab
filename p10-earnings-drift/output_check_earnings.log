@@ -1,0 +1,153 @@
+
+==============================================================================
+STEP 1 - COVERAGE: WHICH STUDY COMPANIES HAVE ANNOUNCEMENTS AND ESTIMATES?
+==============================================================================
+Announcements with a reported number: 331,989 for 5,631 symbols, 1985-09 .. 2026-10
+Since 2020-07: 111,495; with an EPS estimate: 82%, with a revenue estimate: 76%
+
+Eligible company-months (2021-01 .. 2026-08) with an announcement in the 4 months
+before the month's end, and with an analysts' EPS estimate for it:
+
+                  recent  with estimate
+size_group                             
+micro (< $300M)      92%            64%
+small ($300M-2B)     97%            88%
+mid ($2-10B)         98%            95%
+large (> $10B)      100%            99%
+all eligible         96%            84%
+
+What to notice:
+  -> 96% of eligible company-months had an announcement in the 4 months
+     before, and 84% an analysts' estimate for it - 99% of companies over
+     $10B, 64% of micro-caps (fewer analysts follow tiny firms).
+  -> Good news for the question that matters (9.7): the big companies,
+     where our 18 factors failed, are almost fully covered.
+
+==============================================================================
+STEP 2 - DATES: ANNOUNCEMENT VS THE SEC FILING OF THE SAME QUARTER
+==============================================================================
+Announcements since 2020-07 matched to a quarter with a real SEC acceptance time:
+94,997 of 111,495.
+
+SEC filing date minus announcement date:
+
+filed 2+ days BEFORE    1.3%
+filed 1 day before      1.9%
+same day               53.6%
+filed 1 day after      12.3%
+2-7 days after         11.3%
+8-30 days after        14.3%
+31-60 days after        4.0%
+61+ days after          1.3%
+
+  Median: announcement 37 days after the quarter ends; filing 0 days after the announcement.
+
+What to notice:
+  -> The announcement comes first: 54% are filed with the SEC the same
+     day, 12% the next day (released after the close, 10-Q filed the
+     next morning - Apple, below), 31% 2-60 days later (a press release,
+     the 10-Q weeks after). So these dates bring the news EARLIER than
+     P6's statements did.
+  -> 3% are filed BEFORE FMP's announcement date: there FMP's date is
+     probably late. A late date only makes the signal late, not a leak.
+     (An EARLY wrong date would leak - this check cannot see those.)
+
+==============================================================================
+STEP 3 - NUMBERS: ANALYSTS' EPS VS EPS FROM THE STATEMENTS
+==============================================================================
+101,333 announcements since 2020-07 with a matching quarter's net income and shares.
+
+  rank correlation, analysts' EPS vs net income / shares: 0.884
+  within 5% (or 1 cent): 53%
+  same sign (both profit or both loss): 92%
+  analysts' EPS higher than GAAP EPS: 56% (lower: 44%)
+
+Apple's last four:
+
+      date period_end            known_at  epsActual  epsEstimated  eps_gaap
+2025-10-30 2025-09-27 2025-10-31 06:01:26       1.85          1.73      1.84
+2026-01-29 2025-12-27 2026-01-30 06:01:32       2.85          2.67      2.85
+2026-04-30 2026-03-28 2026-05-01 10:01:00       2.01          1.95      2.01
+2026-07-30 2026-06-27 2026-07-31 06:01:02       2.02          1.89      2.03
+
+What to notice:
+  -> Analysts' 'actual' EPS tracks GAAP EPS (rank correlation 0.88, same
+     sign 92%) but is a different number: only half are within 5%, and
+     it is higher 56% of the time - it leaves out one-off items. It is
+     the number the estimate forecasts, so a surprise must compare
+     FMP's actual with FMP's estimate - never GAAP EPS with an estimate.
+  -> Apple: announced after the close, SEC filing at 6 am the next day;
+     both EPS figures agree to the cent.
+
+==============================================================================
+STEP 4 - SURPRISES: HOW OFTEN DO COMPANIES BEAT THE ESTIMATE?
+==============================================================================
+EPS actual vs the consensus estimate, by year of the announcement:
+
+result beat exactly met miss announcements
+date                                      
+2020    69%          3%  28%         6,382
+2021    64%          5%  32%        14,021
+2022    58%          5%  37%        15,267
+2023    57%          5%  38%        15,274
+2024    57%          5%  38%        14,953
+2025    59%          5%  36%        14,489
+2026    62%          4%  35%        10,986
+
+Revenue: beat 59%, miss 39%; median surprise +1.1%, middle 90%: -48.4% .. +48.5%
+
+What to notice:
+  -> 57-64% of companies 'beat' every year; only 32-38% miss. Companies
+     steer analysts toward beatable numbers (Matsumoto 2002): a beat is
+     the NORM. So the signal must be relative - how big a surprise,
+     ranked against other companies that month - not beat yes/no.
+
+==============================================================================
+STEP 5 - WHERE THE ESTIMATES GO WRONG: EPS VS REVENUE, BY YEAR AND SECTOR
+==============================================================================
+Companies worth $2B+ (median over the study): the share of announcements
+with an implausibly large surprise, by year:
+
+      revenue |surprise| > 30%  EPS |surprise| > 5% of price
+date                                                        
+2020                     36.2%                          1.1%
+2021                     11.0%                          1.3%
+2022                      6.1%                          1.5%
+2023                      6.1%                          1.3%
+2024                      5.2%                          1.2%
+2025                      5.0%                          1.2%
+2026                      2.8%                          1.4%
+
+Revenue |surprise| > 30%, by sector:
+
+sector
+Technology                4.7%
+Consumer Defensive        5.2%
+Basic Materials           5.4%
+Industrials               6.0%
+Communication Services    6.3%
+Consumer Cyclical         6.9%
+Healthcare               10.2%
+Real Estate              11.1%
+Utilities                12.1%
+Energy                   13.8%
+Financial Services       14.1%
+
+Examples (actual / estimate, $ billion):
+
+  ABMD  2020-08-06  actual   0.16  estimate   0.05
+  ACM   2022-02-07  actual   3.27  estimate   1.56
+  ACM   2022-08-08  actual   3.24  estimate   1.56
+  ACM   2022-11-14  actual   3.43  estimate   1.59
+
+EPS surprise / price, percentiles 1 / 5 / 50 / 95 / 99: -4.04% / -0.76% / +0.08% / +1.06% / +3.20%
+
+What to notice:
+  -> EPS surprises behave: 1% exceed 5% of the share price, every year.
+  -> Revenue estimates often measure something else: AECOM's estimate is
+     half the actual for years (net service revenue vs total revenue);
+     banks, energy, utilities and REITs - where 'revenue' has several
+     definitions - are worst; 2020 worst of all (36%).
+  -> Decision for 10.2: revenue surprises beyond +-50% are set to
+     missing (MAX_REVENUE_SURPRISE); ranks limit the damage of the rest.
+     EPS surprise is the main signal, revenue surprise a second one.

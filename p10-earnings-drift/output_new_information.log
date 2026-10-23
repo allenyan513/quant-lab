@@ -1,0 +1,83 @@
+
+==============================================================================
+STEP 1 - CORRELATION WITH THE 18 FACTORS: A NEW STORY, OR MOMENTUM AGAIN?
+==============================================================================
+Within-sector rank correlations, averaged over months (only company-months
+that have the signal). For scale: the 18 factors correlate 0.24 on average
+with each other; P7 found momentum, the most separate, at 0.21.
+
+             avg |corr| with the 18                                                       largest with P9's score
+SUE                            0.06          earnings_yield +0.14, roa +0.12, momentum_12_1 +0.11           +0.09
+rev_surprise                   0.06      momentum_12_1 +0.14, size -0.10, return_on_capital +0.10           +0.09
+EAR                            0.06  reversal_1m -0.20, momentum_12_1 +0.15, book_to_market -0.07           +0.08
+
+Among the three new signals:
+
+               SUE  rev_surprise   EAR
+SUE          +1.00         +0.19 +0.24
+rev_surprise +0.19         +1.00 +0.17
+EAR          +0.24         +0.17 +1.00
+
+What to notice:
+  -> A NEW story, clearly: SUE's average |correlation| with the 18 is
+     0.06 - a quarter of what the 18 share among themselves (0.24), and
+     far below momentum's 0.21. Its closest ties are mild: earnings
+     yield +0.14, ROA +0.12, momentum +0.11. With P9's score: +0.09.
+  -> EAR's strongest tie is short-term reversal (-0.20): a stock that
+     jumped on its announcement had a big last-month return.
+
+==============================================================================
+STEP 2 - WHAT IS LEFT AFTER THE 18 FACTORS? IC OF THE RESIDUAL
+==============================================================================
+Test months 2023-01 .. 2026-08 (wf.ic_series), within-sector IC. 'R2 by the
+18': how much of the signal's cross-section the 18 factors explain.
+
+                           IC raw IC residual residual NW t kept R2 by the 18
+signal       universe                                                        
+SUE          all eligible +0.0229     +0.0118          +3.0  51%           6%
+             $1B+         +0.0194     +0.0108          +2.2  55%           7%
+rev_surprise all eligible +0.0217     +0.0069          +2.0  32%           5%
+             $1B+         +0.0078     -0.0008          -0.2 -10%           4%
+EAR          all eligible +0.0265     +0.0095          +3.4  36%          10%
+             $1B+         +0.0099     -0.0005          -0.1  -5%          11%
+
+What to notice:
+  -> The 18 factors explain only 6-7% of SUE's cross-section, yet
+     removing that small part halves its IC (kept 51-55%): the bit of
+     SUE that overlaps profitability and momentum is the bit that
+     predicts best. What is truly new: IC +0.012 (t 3.0) among all
+     stocks, +0.011 (t 2.2) among $1B+.
+  -> Revenue surprise and EAR add nothing new among $1B+ companies
+     (residual ~0); among all stocks a little.
+
+==============================================================================
+STEP 3 - DOES IT IMPROVE P9'S MODEL? 18 VS 19 VS 21 FEATURES, PAIRED TESTS
+==============================================================================
+Walk-forward IC weighting as in P9 (test 2023-01 .. 2026-08). For $1B+ the
+weights are learned and the IC is measured among $1B+ companies only.
+'vs 18': monthly IC minus the 18-feature model's, same stocks (paired).
+
+                              IC IC NW t    vs 18 vs 18, NW t months better SUE weight rank
+universe     features                                                                      
+all eligible 18 (P9)     +0.1163    +7.3  +0.0000         NaN           NaN             NaN
+             18 + SUE    +0.1167    +7.3  +0.0005        +3.1           68%             NaN
+             18 + all 3  +0.1170    +7.4  +0.0008        +2.9           66%        14 of 21
+$1B+         18 (P9)     +0.0369    +1.9  +0.0000         NaN           NaN             NaN
+             18 + SUE    +0.0378    +2.0  +0.0009        +2.7           70%             NaN
+             18 + all 3  +0.0380    +2.0  +0.0011        +2.5           55%        13 of 21
+
+What to notice:
+  -> Adding SUE helps, reliably but barely: +0.0005 of IC (t 3.1,
+     better in 68% of months) among all stocks, +0.0009 (t 2.7, 70%)
+     among $1B+. Real - and tiny.
+  -> The formula predicted it. Two independent signals combine as
+     sqrt(IC1^2 + IC2^2): sqrt(0.116^2 + 0.012^2) = 0.1166, i.e. +0.0006.
+     An independent signal with IC 0.012 cannot move a 0.116 composite.
+  -> And IC weighting gives SUE little say anyway (14th of 21): weights
+     follow each feature's IC, and 18 correlated factors with ICs near
+     0.1 swamp one at 0.02. The formula's best case among $1B+ (+0.0016)
+     needs a larger SUE weight than IC weighting gives it.
+  -> So in IC terms SUE is a footnote. But 10.3 found it does what the
+     composite cannot: a long-only Q5 among $10B+ that beat the
+     universe. The IC averages ALL ranks; a long-only fund only owns the
+     top fifth. 10.5 tests the portfolios, walk-forward, on 2023 on.
