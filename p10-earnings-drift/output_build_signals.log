@@ -1,0 +1,132 @@
+
+==============================================================================
+STEP 1 - DAILY RETURNS, AND 'THE MARKET' TO COMPARE THEM WITH
+==============================================================================
+Symbols with daily prices: 7,278; trading days 2019-12-02 .. 2026-10-21 (1,731); daily returns: 8,947,128
+Market (equal-weighted) daily return: mean +0.131%, std 1.37%; stocks per day ~5,116
+
+What to notice:
+  -> ~5,100 stocks a day. The equal-weighted market averages +0.13% a day:
+     a typical stock's return is skewed (a few huge winners), so the
+     EW average sits above the median stock. Abnormal returns are
+     measured against it, so a typical stock's EAR is slightly negative.
+
+==============================================================================
+STEP 2 - ONE ROW PER ANNOUNCEMENT: THE THREE SIGNALS
+==============================================================================
+Announcements 2020-01 .. with daily prices around them: 119,975
+
+Share with each signal: SUE 80%, revenue 66%, EAR 94%
+
+Percentiles (SUE: surprise per $1 of share price; revenue and EAR: returns):
+
+           0.05   0.25   0.50   0.75    0.95
+SUE      -7.86% -0.23% +0.07% +0.44%  +4.47%
+revenue -24.02% -2.39% +1.16% +5.96% +26.60%
+EAR     -17.40% -5.40% -0.53% +4.26% +17.60%
+
+Rank correlation between the three:
+
+          SUE  revenue   EAR
+SUE     +1.00    +0.22 +0.22
+revenue +0.22    +1.00 +0.17
+EAR     +0.22    +0.17 +1.00
+
+Examples:
+
+symbol       date epsActual epsEstimated price_before     SUE revenue   EAR known_after
+  AAPL 2026-01-29      2.85         2.67       257.57 +0.070%   +3.9% +2.9%  2026-01-30
+  NVDA 2026-02-25      1.62         1.54       191.10 +0.042%   +3.0% -6.6%  2026-02-26
+  AAPL 2026-04-30      2.01         1.95       270.23 +0.022%   +1.6% +1.8%  2026-05-01
+  NVDA 2026-05-20      1.87         1.76       221.81 +0.050%   +4.1% -3.6%  2026-05-21
+  AAPL 2026-07-30      2.02         1.89       339.79 +0.038%   +0.3% -8.5%  2026-07-31
+  NVDA 2026-08-26      2.22         2.09       208.25 +0.062%   +4.3% +8.7%  2026-08-27
+
+What to notice:
+  -> The three signals agree only loosely (rank correlations ~0.2): a
+     beat does not guarantee a rise. Apple, July 2026: EPS beat (+0.04%
+     of the price), revenue in line, and the stock fell 8.5% against the
+     market - the market read something else (guidance, margins) that
+     the EPS number does not hold. EAR captures that; SUE cannot.
+  -> SUE is tiny for big companies (Apple +0.02 to +0.07% of its price)
+     and huge at the tails (5%: -7.9%, small loss-makers missing badly).
+     Only its RANK within a month will be used, so the scale does not
+     matter.
+  -> Coverage: EAR 94% (it only needs prices), SUE 80% (needs an
+     estimate), revenue 66% (estimates missing or definitions clash).
+
+==============================================================================
+STEP 3 - ARE THE DATES RIGHT? AN EVENT STUDY AROUND EACH ANNOUNCEMENT
+==============================================================================
+Average abnormal return (stock minus market) on each day around the
+announcement, for the fifth of announcements that beat the estimate most
+and the fifth that missed most. If FMP's dates are right, the reaction
+sits on day 0 (released before or during trading) and day +1 (released
+after the close). If many dates were EARLY, it would show up on +2, +3...
+
+    top fifth (beat most) bottom fifth (missed most) difference corr(SUE, abnormal return)
+day                                                                                       
+-5                 -0.04%                     -0.18%     +0.14%                     +0.019
+-4                 -0.09%                     -0.15%     +0.06%                     +0.012
+-3                 -0.02%                     -0.17%     +0.16%                     +0.020
+-2                 +0.02%                     -0.12%     +0.14%                     +0.016
+-1                 +0.10%                     -0.00%     +0.11%                     +0.024
+0                  +1.31%                     -1.00%     +2.31%                     +0.132
+1                  +1.66%                     -2.17%     +3.83%                     +0.160
+2                  +0.06%                     -0.17%     +0.24%                     +0.020
+3                  +0.15%                     -0.02%     +0.17%                     +0.021
+4                  +0.03%                     -0.06%     +0.09%                     +0.013
+5                  +0.06%                     -0.04%     +0.10%                     +0.010
+
+What to notice:
+  -> The dates are right. Almost the whole reaction sits on day 0
+     (+2.3 points between the fifths) and day +1 (+3.8): day +1 is the
+     larger because most companies release after the close. From day +2
+     the gap is 0.1-0.2 points a day; a batch of early-by-one-day dates
+     would have put a reaction there.
+  -> That is the check 10.1 could not do: a wrong EARLY date - the
+     dangerous kind - would move the reaction later. It did not.
+  -> Days +2 to +5 still lean the same way (+0.1 to +0.24 a day): the
+     first sign of DRIFT - the market keeps moving in the surprise's
+     direction after the news is out. 10.3 measures it at monthly scale.
+  -> Days -5 to -1 lean slightly too (+0.06 to +0.16): some news leaks
+     or is anticipated before the release.
+
+==============================================================================
+STEP 4 - ONTO THE MONTHLY PANEL: THE LATEST ANNOUNCEMENT KNOWN AT MONTH-END
+==============================================================================
+Eligible company-months 2021-01 .. 2026-08 with each signal (announcement
+at most 120 days old at month-end):
+
+                  SUE  revenue  EAR
+size_group                         
+micro (< $300M)   64%      44%  91%
+small ($300M-2B)  88%      74%  96%
+mid ($2-10B)      95%      87%  98%
+large (> $10B)    99%      96% 100%
+all eligible      83%      70%  95%
+
+Age of the signal at month-end: median 51 days; 0-30 days 33%, 31-60 31%, 61-90 28%, 91+ 8%
+
+Apple, month by month (an announcement is used until the next one):
+
+  month   last_day  announced  age     SUE   EAR
+2026-01 2026-01-30 2025-10-30 92.0 +0.045% +2.1%
+2026-02 2026-02-27 2026-01-29 29.0 +0.070% +2.9%
+2026-03 2026-03-31 2026-01-29 61.0 +0.070% +2.9%
+2026-04 2026-04-30 2026-01-29 91.0 +0.070% +2.9%
+2026-05 2026-05-29 2026-04-30 29.0 +0.022% +1.8%
+2026-06 2026-06-30 2026-04-30 61.0 +0.022% +1.8%
+2026-07 2026-07-31 2026-04-30 92.0 +0.022% +1.8%
+2026-08 2026-08-31 2026-07-30 32.0 +0.038% -8.5%
+2026-09 2026-09-30 2026-07-30 62.0 +0.038% -8.5%
+
+What to notice:
+  -> 83% of eligible company-months have a SUE, 95% an EAR; for $10B+
+     companies 99-100%.
+  -> The signal ages: at month-end the last announcement is a median 51
+     days old; a third are under a month old. 10.3 checks whether fresh
+     surprises predict better than old ones.
+  -> Apple shows the strict timing: the January 29 release (EAR window
+     closing on the 30th, the month's last trading day) is NOT used for
+     January - January still uses October's release; February uses it.
