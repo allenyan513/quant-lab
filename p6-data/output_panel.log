@@ -66,7 +66,7 @@ ticker   month  price           mcap     netIncome earnings_yield return_on_capi
 Saved -> /Users/allen/01_NSCC/.claude/worktrees/funny-galileo-7b260c/machine-learning/classes/2026-10-21-stock/data/p6/monthly_panel.parquet  (426,829 rows, 84 columns)
 
 What to notice:
-  -> The clean Kaggle: ~4,100 eligible companies EVERY MONTH (Kaggle had
+  -> The clean Kaggle: ~4,000 eligible companies EVERY MONTH (Kaggle had
      ~4,000 a YEAR), 69 months, dead companies included, fundamentals as
      known at each month-end, returns with dividends and delistings.
   -> Spot checks match the real market: Apple Dec 2024 at $255.59, market
@@ -74,8 +74,8 @@ What to notice:
      next month -5.8%; JPMorgan $239.71, +12.1% in Jan 2025; SVB's last
      normal month (Feb 2023) is eligible and its next month is -99.7%.
   -> 'Eligible' (price >= $1, market cap, sector, next return, no data
-     error) keeps 90.6% of study company-months. Micro-caps under $300M
-     are 32% of them - P5 showed they can carry a whole result, so every
+     error) keeps 84.1% of study company-months. Micro-caps under $300M
+     are 31% of them - P5 showed they can carry a whole result, so every
      study should also report results without them.
   -> Sector and NYSE membership are TODAY's (FMP has no history) - an
      approximation for the few companies that moved.

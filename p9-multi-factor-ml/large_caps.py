@@ -40,29 +40,29 @@ NOW = pd.Period("2026-09", "M")
 SCORE_NOTES = (
     "  (Notes cover both runs, $1B+ and $10B+.)\n"
     "  -> Among big companies every factor is weaker. Learned on $1B+ stocks\n"
-    "     the IC weights are 0.02-0.05 (all stocks: up to 0.115); low\n"
-    "     volatility falls from 0.115 to 0.048 ($1B+) and 0.020 ($10B+).\n"
-    "  -> The score's IC: +0.04 among $1B+ (t 1.9), ~+0.01 among $10B+\n"
-    "     (t 0.4-0.8) - next to nothing.\n"
+    "     the IC weights are 0.02-0.04 (all stocks: up to 0.100); low\n"
+    "     volatility falls from 0.100 to 0.039 ($1B+) and 0.015 ($10B+).\n"
+    "  -> The score's IC: +0.03 among $1B+ (t 1.5), ~+0.005 among $10B+\n"
+    "     (t 0.2-0.5) - next to nothing.\n"
     "  -> Learning the weights from big companies only does not help (paired\n"
-    "     t -0.8 at $1B, +0.7 at $10B): there is little to learn there."
+    "     t -0.8 at $1B, +0.5 at $10B): there is little to learn there."
 )
 LONG_NOTES = (
     "  -> All 8 versions trail their benchmark, at $1B and at $10B. Size-\n"
-    "     weighted Q5 earned ~12-17% a year; holding all of them, 19-20%;\n"
+    "     weighted Q5 earned ~13-17% a year; holding all of them, 19.5-20.4%;\n"
     "     the whole market, 20.7%.\n"
     "  -> The benchmark itself says why: size-weighted (+19-20%) beat equal-\n"
-    "     weighted (+10-11%) - the BIGGEST companies led 2023-2026. The\n"
-    "     score leans to calm, cheap, profitable companies, away from them.\n"
-    "  -> Equal-weighted versions lag least (-0.02 to -0.12% a month); size-\n"
-    "     weighted ones up to -0.6%.\n"
+    "     weighted (+12%) - the BIGGEST companies led 2023-2026. The score\n"
+    "     leans to calm, cheap, profitable companies, away from them.\n"
+    "  -> Equal-weighted versions lag least (-0.02 to -0.22% a month); size-\n"
+    "     weighted ones up to -0.5%.\n"
     "  -> A Q5 Sharpe of ~1 looks good, but the benchmark's was higher: in a\n"
     "     strong market, almost any long portfolio of big stocks did well."
 )
 FACTOR_NOTES = (
-    "  -> R2 0.74-0.94: market (beta 0.8-0.95) plus value (HML +0.1 to\n"
+    "  -> R2 0.73-0.94: market (beta 0.8-0.95) plus value (HML +0.1 to\n"
     "     +0.46) and profitability (RMW ~+0.2) tilts, some against momentum.\n"
-    "  -> alpha -0.14 to -0.28% a month, never significant: no skill and no\n"
+    "  -> alpha -0.09 to -0.25% a month, never significant: no skill and no\n"
     "     anti-skill - just known tilts that lagged in these years."
 )
 NOW_NOTES = (

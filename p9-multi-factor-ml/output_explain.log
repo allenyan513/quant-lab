@@ -2,9 +2,9 @@
 ==============================================================================
 STEP 1 - IMPORTANCE: WHICH FEATURES DOES EACH MODEL RELY ON?
 ==============================================================================
-  Ridge: holdout IC +0.1217
-  LightGBM: holdout IC +0.1330
-  NN3: holdout IC +0.1288
+  Ridge: holdout IC +0.1003
+  LightGBM: holdout IC +0.1125
+  NN3: holdout IC +0.1102
 
 IC lost when one feature is shuffled within each month (holdout
 2025-08 .. 2026-08). Bigger = the model leans on it more; ~0 = ignored;
@@ -12,40 +12,41 @@ negative = the model does better without it. Last column: LightGBM's SHAP
 share (sums to 1), from the trees themselves.
 
                       Ridge LightGBM     NN3 LightGBM |SHAP|
-volatility_12m      +0.0065  +0.0295 +0.0129             32%
-max_day_1m          +0.0039  +0.0015 +0.0027              9%
-momentum_12_1       +0.0029  +0.0035 +0.0031              6%
-earnings_yield      +0.0019  +0.0016 +0.0050              2%
-share_issuance      +0.0018  +0.0008 +0.0009              3%
-return_on_capital   +0.0015  +0.0005 -0.0008              3%
-size                +0.0012  -0.0012 +0.0052              5%
-dividend_yield      +0.0011  +0.0001 -0.0001              1%
-fcf_margin          +0.0010  +0.0024 +0.0017              7%
-sales_to_price      +0.0008  +0.0021 +0.0016              7%
-book_to_market      +0.0002  +0.0002 -0.0001              2%
-reversal_1m         +0.0001  +0.0002 -0.0002              3%
-altman_z            -0.0001  +0.0001 +0.0017              1%
-leverage            -0.0001  -0.0004 -0.0012              1%
-asset_growth        -0.0002  +0.0001 -0.0009              1%
-profitable          -0.0005  +0.0011 +0.0001              5%
-gross_profitability -0.0019  -0.0004 -0.0017              1%
-roa                 -0.0030  +0.0037 +0.0039             11%
+volatility_12m      +0.0054  +0.0211 +0.0097             30%
+max_day_1m          +0.0037  +0.0022 +0.0038             11%
+earnings_yield      +0.0024  +0.0039 +0.0052              5%
+momentum_12_1       +0.0024  +0.0030 +0.0036              4%
+share_issuance      +0.0016  +0.0005 +0.0023              3%
+size                +0.0008  -0.0001 +0.0057              6%
+dividend_yield      +0.0008  +0.0003 +0.0008              1%
+sales_to_price      +0.0006  +0.0024 +0.0039              8%
+fcf_margin          +0.0001  +0.0011 +0.0019              8%
+leverage            +0.0001  -0.0002 -0.0017              1%
+reversal_1m         -0.0000  +0.0003 +0.0004              3%
+asset_growth        -0.0001  +0.0006 +0.0014              2%
+return_on_capital   -0.0003  -0.0000 -0.0012              3%
+book_to_market      -0.0003  +0.0007 +0.0022              1%
+altman_z            -0.0004  -0.0015 +0.0013              1%
+profitable          -0.0005  +0.0014 +0.0028              4%
+gross_profitability -0.0023  -0.0002 +0.0001              0%
+roa                 -0.0030  +0.0027 +0.0016              9%
 
-Rank correlation of the importances: Ridge vs LightGBM +0.37, Ridge vs NN3 +0.54, LightGBM vs NN3 +0.61
+Rank correlation of the importances: Ridge vs LightGBM +0.43, Ridge vs NN3 +0.63, LightGBM vs NN3 +0.70
 
 What to notice:
-  -> On THIS holdout LightGBM (+0.133) and NN3 (+0.129) beat Ridge
-     (+0.122). Over the 44 walk-forward months they did not (9.3, 9.4):
+  -> On THIS holdout LightGBM (+0.113) and NN3 (+0.110) beat Ridge
+     (+0.100). Over the 44 walk-forward months they did not (9.3, 9.4):
      one 13-month window is too short to judge - which is why P9 uses
      the long walk-forward and paired tests.
   -> Low volatility is everyone's most important feature, and the
-     flexible models lean on it far harder: LightGBM loses 0.030 of IC
-     without it (a third of its SHAP), Ridge 0.0065.
+     flexible models lean on it far harder: LightGBM loses 0.021 of IC
+     without it (30% of its SHAP), Ridge 0.0054.
   -> Beyond that the models disagree about WHICH features matter (rank
-     correlation of importances only 0.37-0.61): Ridge uses dividend
-     yield and return on capital, the network size and earnings yield,
-     LightGBM ROA and FCF margin. Redundant features can stand in for
-     each other (9.2). Ridge even does better without ROA (-0.003).
+     correlation of importances only 0.43-0.70): Ridge uses max day,
+     earnings yield and momentum, the network size and earnings yield,
+     LightGBM earnings yield, momentum and ROA. Redundant features can
+     stand in for each other (9.2). Ridge even does better without ROA
+     (-0.003).
 
 ==============================================================================
 STEP 2 - SHAPES: DOES A MODEL DRAW P8'S CLIFF, OR A STRAIGHT LINE?
@@ -58,40 +59,40 @@ a cliff reads 0, .8, .9, 1, 1. 'Q1->Q5': the total move, in standard
 deviations of the model's score (data: of the label). 'data' = the
 actual average label per fifth, NOT holding the other features fixed.
 
-                            -0.4 -0.2 +0.0  +0.2 +0.4 Q1->Q5 (in std)
-feature           model                                              
-volatility_12m    Ridge     0.00 0.25 0.50  0.75 1.00           +0.49
-                  LightGBM  0.00 0.50 0.46  0.96 1.00           +0.98
-                  NN3       0.00 0.36 0.63  0.84 1.00           +0.72
-                  data      0.00 0.83 0.97  1.09 1.00           +0.37
-return_on_capital Ridge     0.00 0.25 0.50  0.75 1.00           +0.41
-                  LightGBM  0.00 0.12 0.25  0.89 1.00           +0.11
-                  NN3       0.00 0.22 0.45  0.71 1.00           +0.13
-                  data      0.00 0.76 0.88  1.13 1.00           +0.29
-momentum_12_1     Ridge     0.00 0.25 0.50  0.75 1.00           +0.24
-                  LightGBM  0.00 0.81 0.88  1.00 1.00           +0.16
-                  NN3       0.00 0.39 0.67  0.86 1.00           +0.26
-                  data      0.00 1.01 1.15  1.20 1.00           +0.21
-book_to_market    Ridge     0.00 0.25 0.50  0.75 1.00           +0.02
-                  LightGBM  0.00 0.29 0.31  0.51 1.00           +0.07
-                  NN3       0.00 0.27 0.52  0.76 1.00           +0.32
-                  data      0.00 7.93 5.09 11.92 1.00           +0.01
-size              Ridge    -0.00 0.25 0.50  0.75 1.00           -0.35
-                  LightGBM -0.00 0.27 0.75  0.87 1.00           -0.19
-                  NN3      -0.00 0.23 0.47  0.74 1.00           -0.53
-                  data     -0.00 0.04 0.01  0.30 1.00           -0.27
-max_day_1m        Ridge     0.00 0.25 0.50  0.75 1.00           +0.43
-                  LightGBM  0.00 0.51 0.79  0.85 1.00           +0.33
-                  NN3       0.00 0.31 0.57  0.80 1.00           +0.57
-                  data      0.00 0.68 0.83  0.94 1.00           +0.27
+                            -0.4  -0.2  +0.0  +0.2 +0.4 Q1->Q5 (in std)
+feature           model                                                
+volatility_12m    Ridge     0.00  0.25  0.50  0.75 1.00           +0.49
+                  LightGBM  0.00  0.61  0.56  0.94 1.00           +0.99
+                  NN3       0.00  0.36  0.63  0.85 1.00           +0.67
+                  data      0.00  0.85  0.92  1.22 1.00           +0.25
+return_on_capital Ridge     0.00  0.25  0.50  0.75 1.00           +0.41
+                  LightGBM  0.00  0.29  0.59  0.75 1.00           +0.15
+                  NN3       0.00  0.19  0.39  0.67 1.00           +0.15
+                  data      0.00  1.02  0.95  1.20 1.00           +0.19
+momentum_12_1     Ridge     0.00  0.25  0.50  0.75 1.00           +0.21
+                  LightGBM  0.00  0.82  0.90  1.02 1.00           +0.11
+                  NN3       0.00  0.45  0.74  0.91 1.00           +0.19
+                  data      0.00  0.78  0.98  1.00 1.00           +0.19
+book_to_market    Ridge    -0.00  0.25  0.50  0.75 1.00           -0.03
+                  LightGBM  0.00  0.19  0.24  0.38 1.00           +0.06
+                  NN3       0.00  0.27  0.52  0.77 1.00           +0.26
+                  data      0.00 10.62  5.09 16.41 1.00           +0.01
+size              Ridge    -0.00  0.25  0.50  0.75 1.00           -0.37
+                  LightGBM -0.00  0.41  0.75  0.86 1.00           -0.27
+                  NN3      -0.00  0.23  0.48  0.74 1.00           -0.57
+                  data     -0.00  0.09 -0.06  0.12 1.00           -0.23
+max_day_1m        Ridge     0.00  0.25  0.50  0.75 1.00           +0.44
+                  LightGBM  0.00  0.54  0.78  0.92 1.00           +0.35
+                  NN3       0.00  0.31  0.57  0.80 1.00           +0.60
+                  data      0.00  0.60  0.87  0.83 1.00           +0.19
 
 What to notice:
   -> The DATA has P8's cliff: for volatility, return on capital,
-     momentum and max day, 70-100% of the whole Q1->Q5 move happens
+     momentum and max day, 60-100% of the whole Q1->Q5 move happens
      between Q1 and Q2. For size the cliff is at the other end: the
      smallest fifth (score +0.4) is the bad one. (Book-to-market's data
      row is noise: it hardly moves at all, +0.01, so scaling blows up.)
-  -> LightGBM learns SOME of it: momentum 0, .81, .88, 1, 1 is a cliff.
+  -> LightGBM learns SOME of it: momentum 0, .82, .90, 1, 1 is a cliff.
      The network draws gentle bends; Ridge, by construction, lines.
   -> Models are partial (other features held fixed), the data row is
      not: loss-makers are also volatile, so part of the data's cliff in
@@ -107,23 +108,23 @@ score), and the data's IC of A in that half. An interaction = the two
 halves differ. Ridge, a straight line, gives both halves the same effect.
 
                                         Ridge: B low  Ridge: B high  LightGBM: B low  LightGBM: B high  NN3: B low  NN3: B high  data IC: B low  data IC: B high
-momentum_12_1 | B = size                      +0.238         +0.238           +0.139            +0.178      +0.164       +0.353          +0.037           +0.111
-book_to_market | B = return_on_capital        +0.019         +0.019           +0.118            +0.027      +0.521       +0.100          +0.010           +0.033
-volatility_12m | B = profitable               +0.487         +0.487           +1.169            +0.840      +0.889       +0.590          +0.172           +0.027
-momentum_12_1 | B = volatility_12m            +0.238         +0.238           +0.178            +0.142      +0.371       +0.146          +0.102           +0.052
+momentum_12_1 | B = size                      +0.208         +0.208           +0.107            +0.118      +0.122       +0.257          +0.035           +0.085
+book_to_market | B = return_on_capital        -0.026         -0.026           +0.061            +0.050      +0.444       +0.064          -0.000           +0.031
+volatility_12m | B = profitable               +0.488         +0.488           +1.102            +0.911      +0.866       +0.521          +0.147           +0.023
+momentum_12_1 | B = volatility_12m            +0.208         +0.208           +0.136            +0.090      +0.265       +0.114          +0.074           +0.054
 
 What to notice:
   -> The data HAS interactions, and big ones:
-     - momentum works in small companies (IC +0.111) far more than in
-       big ones (+0.037) - P8's 'mostly small companies';
-     - low volatility matters among LOSS-MAKERS (+0.172) and hardly
-       among profitable firms (+0.027) - P7's split check;
-     - momentum is stronger among volatile stocks (+0.102 vs +0.052).
+     - momentum works in small companies (IC +0.085) far more than in
+       big ones (+0.035) - P8's 'mostly small companies';
+     - low volatility matters among LOSS-MAKERS (+0.147) and hardly
+       among profitable firms (+0.023) - P7's split check;
+     - momentum is stronger among volatile stocks (+0.074 vs +0.054).
   -> The network and LightGBM found all three, in the right direction
      (the network: momentum's effect twice as big in small companies).
      Ridge cannot: it gives both halves the same effect.
   -> One they got wrong: both say value matters more among LOW-quality
-     firms; the holdout data says slightly the opposite.
+     firms; the holdout data says the opposite.
   -> So the flexible models did learn something real - STEP 4 shows
      why it hardly changes the result.
 
@@ -134,14 +135,14 @@ Walk-forward scores of the test months (9.1-9.4): rank correlation between
 two models' scores of the same stocks, averaged over the 44 months.
 
              IC-weighted  Ridge  LightGBM  NN3  Phase 1's 6
-IC-weighted         1.00   0.97      0.90 0.87         0.93
-Ridge               0.97   1.00      0.92 0.90         0.87
-LightGBM            0.90   0.92      1.00 0.91         0.77
-NN3                 0.87   0.90      0.91 1.00         0.75
-Phase 1's 6         0.93   0.87      0.77 0.75         1.00
+IC-weighted         1.00   0.98      0.90 0.85         0.92
+Ridge               0.98   1.00      0.92 0.88         0.88
+LightGBM            0.90   0.92      1.00 0.90         0.77
+NN3                 0.85   0.88      0.90 1.00         0.73
+Phase 1's 6         0.92   0.88      0.77 0.73         1.00
 
 What to notice:
-  -> The learned models rank stocks almost the same way: 0.90 to 0.97.
+  -> The learned models rank stocks almost the same way: 0.85 to 0.98.
      The non-linear shapes and interactions re-order only the last ~10%
      of the ranking - and in one month's noisy returns, that re-ordering
      helps in some months and hurts in others (9.3, 9.4: better in about
@@ -149,5 +150,5 @@ What to notice:
   -> Different reasons, same ranking: what Breiman (2001) called the
      Rashomon effect - many models fit the data equally well, and their
      explanations differ. Read any one model's importances with care.
-  -> Phase 1's fixed six are the most different (0.75-0.93): no momentum,
-     no volatility. Their 0.013 lower IC (9.2) is what that costs.
+  -> Phase 1's fixed six are the most different (0.73-0.92): no momentum,
+     no volatility. Their 0.010 lower IC (9.2) is what that costs.

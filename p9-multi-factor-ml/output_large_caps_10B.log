@@ -5,42 +5,42 @@ STEP 1 - TWO SCORES: WEIGHTS LEARNED FROM ALL STOCKS VS FROM BIG ONES
 IC weights learned over 2021-01 .. 2026-08 (each feature's average monthly IC):
 
                      all stocks  $10B+ only
-sales_to_price           +0.044      +0.040
-dividend_yield           +0.057      +0.038
-share_issuance           +0.071      +0.034
-return_on_capital        +0.096      +0.022
-asset_growth             -0.007      +0.021
-volatility_12m           +0.115      +0.020
-book_to_market           +0.005      +0.018
-profitable               +0.090      +0.017
-max_day_1m               +0.098      +0.016
-fcf_margin               +0.087      +0.016
-earnings_yield           +0.094      +0.016
-roa                      +0.097      +0.015
-momentum_12_1            +0.060      +0.014
-gross_profitability      +0.045      +0.008
-reversal_1m              -0.009      -0.014
-leverage                 -0.023      -0.022
-altman_z                 +0.036      -0.026
-size                     -0.084      -0.031
+sales_to_price           +0.033      +0.035
+dividend_yield           +0.051      +0.034
+share_issuance           +0.061      +0.031
+asset_growth             -0.001      +0.020
+return_on_capital        +0.084      +0.017
+volatility_12m           +0.100      +0.015
+earnings_yield           +0.086      +0.014
+book_to_market           -0.004      +0.012
+momentum_12_1            +0.046      +0.012
+max_day_1m               +0.086      +0.012
+fcf_margin               +0.076      +0.011
+roa                      +0.082      +0.010
+profitable               +0.079      +0.010
+gross_profitability      +0.039      +0.005
+reversal_1m              -0.003      -0.012
+leverage                 -0.024      -0.019
+altman_z                 +0.031      -0.020
+size                     -0.077      -0.031
 
 Test months 2023-01 .. 2026-08, scored among $10B+ companies only:
 
                   IC among $10B+ NW t IC > 0
-all-stock weights        +0.0078 +0.4    50%
-big-only weights         +0.0141 +0.8    45%
+all-stock weights        +0.0043 +0.2    48%
+big-only weights         +0.0094 +0.5    43%
 
-  big-only minus all-stock, month by month: +0.0063 (NW t +0.7)
+  big-only minus all-stock, month by month: +0.0051 (NW t +0.5)
 
 What to notice:
   (Notes cover both runs, $1B+ and $10B+.)
   -> Among big companies every factor is weaker. Learned on $1B+ stocks
-     the IC weights are 0.02-0.05 (all stocks: up to 0.115); low
-     volatility falls from 0.115 to 0.048 ($1B+) and 0.020 ($10B+).
-  -> The score's IC: +0.04 among $1B+ (t 1.9), ~+0.01 among $10B+
-     (t 0.4-0.8) - next to nothing.
+     the IC weights are 0.02-0.04 (all stocks: up to 0.100); low
+     volatility falls from 0.100 to 0.039 ($1B+) and 0.015 ($10B+).
+  -> The score's IC: +0.03 among $1B+ (t 1.5), ~+0.005 among $10B+
+     (t 0.2-0.5) - next to nothing.
   -> Learning the weights from big companies only does not help (paired
-     t -0.8 at $1B, +0.7 at $10B): there is little to learn there.
+     t -0.8 at $1B, +0.5 at $10B): there is little to learn there.
 
 ==============================================================================
 STEP 2 - LONG-ONLY BACKTEST AMONG $10B+ COMPANIES
@@ -51,26 +51,26 @@ monthly rebalancing). Returns 2023-02 .. 2026-09 after P5's costs.
 active net = Q5 minus benchmark, % a month. Q5 Sharpe: over cash.
 
                                              Q5 net / year bench / year active net info ratio Q5 Sharpe turnover / year
-all-stock weights, equal-weighted, monthly          +10.6%       +11.4%      -0.08      -0.15     +0.65            309%
-all-stock weights, size-weighted, monthly           +16.6%       +20.3%      -0.27      -0.61     +1.02            232%
-all-stock weights, equal-weighted, quarterly        +10.2%       +11.4%      -0.11      -0.22     +0.65            127%
-all-stock weights, size-weighted, quarterly         +17.2%       +20.3%      -0.23      -0.53     +1.08             94%
-big-only weights, equal-weighted, monthly           +11.2%       +11.4%      -0.02      -0.04     +0.75            293%
-big-only weights, size-weighted, monthly            +13.3%       +20.3%      -0.52      -0.67     +0.82            277%
-big-only weights, equal-weighted, quarterly         +11.1%       +11.4%      -0.03      -0.07     +0.73            126%
-big-only weights, size-weighted, quarterly          +12.0%       +20.3%      -0.61      -0.78     +0.81            129%
+all-stock weights, equal-weighted, monthly          +10.8%       +11.7%      -0.08      -0.15     +0.68            314%
+all-stock weights, size-weighted, monthly           +16.9%       +20.4%      -0.26      -0.59     +1.05            237%
+all-stock weights, equal-weighted, quarterly        +10.5%       +11.7%      -0.11      -0.22     +0.67            125%
+all-stock weights, size-weighted, quarterly         +17.4%       +20.4%      -0.23      -0.53     +1.10             94%
+big-only weights, equal-weighted, monthly           +11.5%       +11.7%      -0.02      -0.04     +0.77            299%
+big-only weights, size-weighted, monthly            +13.0%       +20.4%      -0.54      -0.67     +0.86            282%
+big-only weights, equal-weighted, quarterly         +11.5%       +11.7%      -0.02      -0.04     +0.75            127%
+big-only weights, size-weighted, quarterly          +13.7%       +20.4%      -0.48      -0.62     +0.92            120%
 
   For scale - the whole US market (French, 2023-02 .. 2026-08): +20.7% a year.
 
 What to notice:
   -> All 8 versions trail their benchmark, at $1B and at $10B. Size-
-     weighted Q5 earned ~12-17% a year; holding all of them, 19-20%;
+     weighted Q5 earned ~13-17% a year; holding all of them, 19.5-20.4%;
      the whole market, 20.7%.
   -> The benchmark itself says why: size-weighted (+19-20%) beat equal-
-     weighted (+10-11%) - the BIGGEST companies led 2023-2026. The
-     score leans to calm, cheap, profitable companies, away from them.
-  -> Equal-weighted versions lag least (-0.02 to -0.12% a month); size-
-     weighted ones up to -0.6%.
+     weighted (+12%) - the BIGGEST companies led 2023-2026. The score
+     leans to calm, cheap, profitable companies, away from them.
+  -> Equal-weighted versions lag least (-0.02 to -0.22% a month); size-
+     weighted ones up to -0.5%.
   -> A Q5 Sharpe of ~1 looks good, but the benchmark's was higher: in a
      strong market, almost any long portfolio of big stocks did well.
 
@@ -81,19 +81,19 @@ Quarterly versions: Q5's monthly net return minus cash (%), regressed on
 French's factors. coefficient (Newey-West t); alpha in % a month.
 
        all-stock weights, equal-weighted all-stock weights, size-weighted big-only weights, equal-weighted big-only weights, size-weighted
-alpha                       -0.25 (-1.0)                     -0.23 (-1.2)                     -0.23 (-1.0)                    -0.14 (-0.4)
-Mkt-RF                      +0.81 (+9.5)                    +0.94 (+21.6)                    +0.86 (+15.1)                   +0.80 (+11.1)
-SMB                         +0.07 (+0.9)                     -0.21 (-3.6)                     +0.02 (+0.4)                    -0.16 (-1.0)
-HML                         +0.37 (+2.4)                     +0.07 (+0.9)                     +0.46 (+3.8)                    +0.29 (+1.6)
-RMW                         +0.27 (+3.6)                     +0.18 (+3.5)                     +0.15 (+2.1)                    -0.04 (-0.3)
-CMA                         +0.16 (+0.8)                     -0.14 (-1.1)                     +0.16 (+0.8)                    +0.19 (+0.8)
-Mom                         +0.00 (+0.1)                     -0.09 (-1.6)                     -0.08 (-1.2)                    -0.25 (-2.7)
-R2                                  0.82                             0.90                             0.87                            0.74
+alpha                       -0.24 (-1.0)                     -0.20 (-1.1)                     -0.22 (-0.9)                    -0.09 (-0.3)
+Mkt-RF                      +0.81 (+9.4)                    +0.94 (+20.7)                    +0.87 (+14.9)                   +0.86 (+12.7)
+SMB                         +0.07 (+0.8)                     -0.20 (-3.2)                     +0.02 (+0.4)                    -0.15 (-0.9)
+HML                         +0.37 (+2.4)                     +0.08 (+1.1)                     +0.46 (+3.7)                    +0.33 (+1.8)
+RMW                         +0.26 (+3.5)                     +0.17 (+3.5)                     +0.15 (+2.0)                    +0.05 (+0.4)
+CMA                         +0.17 (+0.8)                     -0.12 (-0.9)                     +0.15 (+0.8)                    +0.13 (+0.5)
+Mom                         +0.01 (+0.3)                     -0.10 (-2.0)                     -0.06 (-1.0)                    -0.19 (-2.0)
+R2                                  0.83                             0.90                             0.87                            0.73
 
 What to notice:
-  -> R2 0.74-0.94: market (beta 0.8-0.95) plus value (HML +0.1 to
+  -> R2 0.73-0.94: market (beta 0.8-0.95) plus value (HML +0.1 to
      +0.46) and profitability (RMW ~+0.2) tilts, some against momentum.
-  -> alpha -0.14 to -0.28% a month, never significant: no skill and no
+  -> alpha -0.09 to -0.25% a month, never significant: no skill and no
      anti-skill - just known tilts that lagged in these years.
 
 ==============================================================================
@@ -118,149 +118,149 @@ Communication Services          6               26
 
 All Q5 holdings, highest score first:
 
-ticker                           name                 sector   mcap $B  score
-   BMY   Bristol-Myers Squibb Company             Healthcare  +128.900 +0.117
-    CI              Cigna Corporation             Healthcare   +72.200 +0.116
-   UHS Universal Health Services, Inc             Healthcare   +10.400 +0.115
-   PFE                    Pfizer Inc.             Healthcare  +167.300 +0.114
-   UNH UnitedHealth Group Incorporate             Healthcare  +331.100 +0.113
-   BDX  Becton, Dickinson and Company             Healthcare   +49.500 +0.111
-   DVA                    DaVita Inc.             Healthcare   +11.300 +0.110
-   CVS               CVS Health Corp.             Healthcare  +110.000 +0.109
-   HCA           HCA Healthcare, Inc.             Healthcare   +95.300 +0.109
-  VTRS                   Viatris Inc.             Healthcare   +20.800 +0.109
-  GEHC GE HealthCare Technologies Inc             Healthcare   +29.600 +0.106
-   CAH          Cardinal Health, Inc.             Healthcare   +52.600 +0.105
-   ZBH   Zimmer Biomet Holdings, Inc.             Healthcare   +17.100 +0.104
-   EHC   Encompass Health Corporation             Healthcare   +12.000 +0.104
-   MCK           McKesson Corporation             Healthcare  +101.500 +0.103
-    LH          Labcorp Holdings Inc.             Healthcare   +25.200 +0.102
-  ABBV                    AbbVie Inc.             Healthcare  +466.600 +0.102
-   ZTS                    Zoetis Inc.             Healthcare   +29.400 +0.102
-   GEN               Gen Digital Inc.             Technology   +12.900 +0.092
-   SNX                 TD Synnex Corp             Technology   +20.300 +0.091
-   HPQ                        HP Inc.             Technology   +29.000 +0.088
- CMCSA            Comcast Corporation Communication Services   +77.500 +0.088
-   EIX           Edison International              Utilities   +20.900 +0.086
-   AES            The AES Corporation              Utilities   +10.800 +0.086
-   FIS Fidelity National Information              Technology   +17.200 +0.086
-  LDOS          Leidos Holdings, Inc.             Technology   +14.500 +0.086
-   HON   Honeywell International Inc.            Industrials   +67.000 +0.084
-   DUK        Duke Energy Corporation              Utilities   +89.600 +0.084
-  SSNC SS&C Technologies Holdings, In             Technology   +18.500 +0.083
-   FTV            Fortive Corporation             Technology   +17.700 +0.083
-  OTIS     Otis Worldwide Corporation            Industrials   +24.900 +0.082
-     T                      AT&T Inc. Communication Services  +166.800 +0.082
-   LUV         Southwest Airlines Co.            Industrials   +20.400 +0.080
-   MAS              Masco Corporation        Basic Materials   +13.500 +0.079
-  CTSH Cognizant Technology Solutions             Technology   +26.900 +0.079
-   ADP Automatic Data Processing, Inc             Technology  +103.700 +0.079
-    ET             Energy Transfer LP                 Energy   +69.200 +0.079
-   CDW                CDW Corporation             Technology   +16.400 +0.078
-    VZ    Verizon Communications Inc. Communication Services  +194.400 +0.078
-   ROP       Roper Technologies, Inc.             Technology   +34.600 +0.078
-   CRM               Salesforce, Inc.             Technology  +188.600 +0.078
-   LMT    Lockheed Martin Corporation            Industrials  +119.400 +0.078
-   UPS    United Parcel Service, Inc.            Industrials   +80.700 +0.077
-    BR Broadridge Financial Solutions             Technology   +18.600 +0.077
-   PPG           PPG Industries, Inc.        Basic Materials   +23.400 +0.076
-    DD        DuPont de Nemours, Inc.        Basic Materials   +17.800 +0.076
-   FDX              FedEx Corporation            Industrials   +70.400 +0.076
-   EPD Enterprise Products Partners L                 Energy   +79.000 +0.075
-  VRSN                 VeriSign, Inc.             Technology   +25.700 +0.075
-   PAA Plains All American Pipeline,                  Energy   +17.000 +0.074
-   MMM                     3M Company            Industrials   +85.200 +0.074
-  PAYX                  Paychex, Inc.            Industrials   +35.000 +0.073
-    FE              FirstEnergy Corp.              Utilities   +25.300 +0.073
-   JBL                     Jabil Inc.             Technology   +30.100 +0.073
-  VRSK         Verisk Analytics, Inc.             Technology   +22.000 +0.073
-  NTAP                   NetApp, Inc.             Technology   +41.200 +0.072
-   ARW        Arrow Electronics, Inc.             Technology   +10.600 +0.072
-   ITW       Illinois Tool Works Inc.            Industrials   +74.200 +0.072
-    GM         General Motors Company      Consumer Cyclical   +67.100 +0.072
-  MPLX                        MPLX Lp                 Energy   +58.200 +0.071
-   SUN                      Sunoco LP                 Energy   +10.100 +0.071
-  INTU                    Intuit Inc.             Technology   +75.000 +0.071
-  CART                 Maplebear Inc.             Technology   +10.100 +0.070
-   NOC   Northrop Grumman Corporation            Industrials   +68.700 +0.070
-  GDDY                   GoDaddy Inc.             Technology   +12.500 +0.070
-  DINO        HF Sinclair Corporation                 Energy   +19.400 +0.069
-   PRU     Prudential Financial, Inc.     Financial Services   +37.200 +0.069
-   IBM International Business Machine             Technology  +207.700 +0.069
-  CSCO            Cisco Systems, Inc.             Technology  +418.800 +0.069
-   LVS          Las Vegas Sands Corp.      Consumer Cyclical   +25.200 +0.069
-   PSX                    Phillips 66                 Energy  +102.900 +0.068
-   BAC    Bank of America Corporation     Financial Services  +389.300 +0.068
-   MPC Marathon Petroleum Corporation                 Energy  +115.400 +0.068
-   DAL          Delta Air Lines, Inc.            Industrials   +54.700 +0.068
-  QCOM          QUALCOMM Incorporated             Technology  +199.700 +0.068
-   SWK   Stanley Black & Decker, Inc.            Industrials   +13.200 +0.067
-   CCK           Crown Holdings, Inc.      Consumer Cyclical   +11.400 +0.067
-   HPE Hewlett Packard Enterprise Com             Technology   +85.600 +0.067
-  AAPL                     Apple Inc.             Technology +4802.700 +0.066
-   MSI       Motorola Solutions, Inc.             Technology   +71.900 +0.066
-    CF   CF Industries Holdings, Inc.        Basic Materials   +17.800 +0.066
-   CNA      CNA Financial Corporation     Financial Services   +12.300 +0.066
-    RF  Regions Financial Corporation     Financial Services   +22.900 +0.065
-   SHW   The Sherwin-Williams Company        Basic Materials   +79.300 +0.063
-  TMUS              T-Mobile US, Inc. Communication Services  +177.400 +0.063
-   KEY                        KeyCorp     Financial Services   +21.200 +0.063
-   TXT                   Textron Inc.            Industrials   +13.100 +0.063
-   TRV  The Travelers Companies, Inc.     Financial Services   +73.800 +0.062
-   RPM         RPM International Inc.        Basic Materials   +12.500 +0.062
-   NLY Annaly Capital Management, Inc            Real Estate   +14.400 +0.062
-  EXPD Expeditors International of Wa            Industrials   +24.400 +0.062
-    MO             Altria Group, Inc.     Consumer Defensive  +114.400 +0.062
-   TDG   TransDigm Group Incorporated            Industrials   +61.800 +0.061
-  AGNC          AGNC Investment Corp.            Real Estate   +10.900 +0.061
-   TFC   Truist Financial Corporation     Financial Services   +56.000 +0.060
-    WM         Waste Management, Inc.            Industrials   +82.400 +0.060
-    KR                 The Kroger Co.     Consumer Defensive   +35.000 +0.060
-   RSG        Republic Services, Inc.            Industrials   +64.700 +0.059
-   TSN              Tyson Foods, Inc.     Consumer Defensive   +14.700 +0.059
-   EFX                   Equifax Inc.            Industrials   +16.100 +0.059
-   TGT             Target Corporation     Consumer Defensive   +63.900 +0.059
-  FOXA                Fox Corporation Communication Services   +24.000 +0.058
-    CL      Colgate-Palmolive Company     Consumer Defensive   +68.400 +0.058
-   PAG  Penske Automotive Group, Inc.      Consumer Cyclical   +13.300 +0.057
-  CARR     Carrier Global Corporation            Industrials   +45.800 +0.057
-   CSX                CSX Corporation            Industrials   +86.000 +0.057
-   PEP                  PepsiCo, Inc.     Consumer Defensive  +187.700 +0.057
-  ALLY            Ally Financial Inc.     Financial Services   +11.500 +0.057
-   UNP      Union Pacific Corporation            Industrials  +161.500 +0.057
-    DE                Deere & Company            Industrials  +167.800 +0.057
-   STZ     Constellation Brands, Inc.     Consumer Defensive   +19.300 +0.057
-   PEG Public Service Enterprise Grou              Utilities   +33.900 +0.056
-   CCI              Crown Castle Inc.            Real Estate   +28.400 +0.056
-   BBY             Best Buy Co., Inc.      Consumer Cyclical   +20.300 +0.055
-   AFG American Financial Group, Inc.     Financial Services   +11.400 +0.054
-   DIS        The Walt Disney Company Communication Services  +187.100 +0.054
-   EXC             Exelon Corporation              Utilities   +41.800 +0.054
-    ES              Eversource Energy              Utilities   +24.400 +0.053
-   DPZ           Domino's Pizza, Inc.      Consumer Cyclical   +11.300 +0.053
-   SYF            Synchrony Financial     Financial Services   +22.600 +0.052
-     C                 Citigroup Inc.     Financial Services  +238.400 +0.052
-   DRI       Darden Restaurants, Inc.      Consumer Cyclical   +22.000 +0.052
-  EXPE            Expedia Group, Inc.      Consumer Cyclical   +31.900 +0.052
-   FHN      First Horizon Corporation     Financial Services   +10.900 +0.052
-   AIZ                 Assurant, Inc.     Financial Services   +13.100 +0.051
-   AVY     Avery Dennison Corporation      Consumer Cyclical   +13.200 +0.051
-   TPR                 Tapestry, Inc.      Consumer Cyclical   +23.500 +0.050
-   ALL       The Allstate Corporation     Financial Services   +57.000 +0.050
-     F             Ford Motor Company      Consumer Cyclical   +48.600 +0.049
- FCNCA First Citizens BancShares, Inc     Financial Services   +23.800 +0.048
-   AIG American International Group,      Financial Services   +40.000 +0.048
-   RGA Reinsurance Group of America,      Financial Services   +16.300 +0.048
-   HLT Hilton Worldwide Holdings Inc.      Consumer Cyclical   +72.200 +0.048
-   USB                   U.S. Bancorp     Financial Services   +90.000 +0.047
-     L              Loews Corporation     Financial Services   +21.500 +0.047
-   PGR    The Progressive Corporation     Financial Services  +120.600 +0.046
-   QSR Restaurant Brands Internationa      Consumer Cyclical   +25.000 +0.046
-  INVH          Invitation Homes Inc.            Real Estate   +15.800 +0.039
-  LAMR      Lamar Advertising Company            Real Estate   +14.800 +0.037
-   SPG     Simon Property Group, Inc.            Real Estate   +65.700 +0.036
-   HST    Host Hotels & Resorts, Inc.            Real Estate   +15.600 +0.035
-   AMT     American Tower Corporation            Real Estate   +77.100 +0.034
+ticker                           name                 sector  mcap $B  score
+    CI              Cigna Corporation             Healthcare  +72.200 +0.097
+   BMY   Bristol-Myers Squibb Company             Healthcare +128.900 +0.097
+   UNH UnitedHealth Group Incorporate             Healthcare +331.100 +0.094
+   UHS Universal Health Services, Inc             Healthcare  +10.400 +0.094
+   PFE                    Pfizer Inc.             Healthcare +167.300 +0.094
+  VTRS                   Viatris Inc.             Healthcare  +20.800 +0.093
+   BDX  Becton, Dickinson and Company             Healthcare  +49.500 +0.092
+   CVS               CVS Health Corp.             Healthcare +110.000 +0.091
+   DVA                    DaVita Inc.             Healthcare  +11.300 +0.091
+   HCA           HCA Healthcare, Inc.             Healthcare  +95.300 +0.091
+  GEHC GE HealthCare Technologies Inc             Healthcare  +29.600 +0.087
+   CAH          Cardinal Health, Inc.             Healthcare  +52.600 +0.087
+   MCK           McKesson Corporation             Healthcare +101.500 +0.086
+   EHC   Encompass Health Corporation             Healthcare  +12.000 +0.086
+   ZBH   Zimmer Biomet Holdings, Inc.             Healthcare  +17.100 +0.085
+   COR                  Cencora, Inc.             Healthcare  +58.100 +0.085
+    LH          Labcorp Holdings Inc.             Healthcare  +25.200 +0.085
+   ZTS                    Zoetis Inc.             Healthcare  +29.400 +0.084
+   SNX                 TD Synnex Corp             Technology  +20.300 +0.077
+   GEN               Gen Digital Inc.             Technology  +12.900 +0.076
+   HPQ                        HP Inc.             Technology  +29.000 +0.075
+   EIX           Edison International              Utilities  +20.900 +0.074
+   AES            The AES Corporation              Utilities  +10.800 +0.073
+ CMCSA            Comcast Corporation Communication Services  +77.500 +0.073
+   HON   Honeywell International Inc.            Industrials  +67.000 +0.071
+  LDOS          Leidos Holdings, Inc.             Technology  +14.500 +0.071
+   DUK        Duke Energy Corporation              Utilities  +89.600 +0.070
+   FTV            Fortive Corporation             Technology  +17.700 +0.069
+   FIS Fidelity National Information              Technology  +17.200 +0.069
+   LUV         Southwest Airlines Co.            Industrials  +20.400 +0.069
+  SSNC SS&C Technologies Holdings, In             Technology  +18.500 +0.068
+   CDW                CDW Corporation             Technology  +16.400 +0.067
+     T                      AT&T Inc. Communication Services +166.800 +0.067
+  CTSH Cognizant Technology Solutions             Technology  +26.900 +0.066
+   LMT    Lockheed Martin Corporation            Industrials +119.400 +0.066
+    ET             Energy Transfer LP                 Energy  +69.200 +0.066
+  OTIS     Otis Worldwide Corporation            Industrials  +24.900 +0.066
+   UPS    United Parcel Service, Inc.            Industrials  +80.700 +0.066
+   ADP Automatic Data Processing, Inc             Technology +103.700 +0.066
+   CRM               Salesforce, Inc.             Technology +188.600 +0.065
+    VZ    Verizon Communications Inc. Communication Services +194.400 +0.064
+   MAS              Masco Corporation        Basic Materials  +13.500 +0.064
+   PRU     Prudential Financial, Inc.     Financial Services  +37.200 +0.064
+    DD        DuPont de Nemours, Inc.        Basic Materials  +17.800 +0.064
+   PPG           PPG Industries, Inc.        Basic Materials  +23.400 +0.064
+   EPD Enterprise Products Partners L                 Energy  +79.000 +0.064
+    BR Broadridge Financial Solutions             Technology  +18.600 +0.064
+   FDX              FedEx Corporation            Industrials  +70.400 +0.064
+   ROP       Roper Technologies, Inc.             Technology  +34.600 +0.064
+   MMM                     3M Company            Industrials  +85.200 +0.063
+   PAA Plains All American Pipeline,                  Energy  +17.000 +0.063
+   JBL                     Jabil Inc.             Technology  +30.100 +0.063
+    FE              FirstEnergy Corp.              Utilities  +25.300 +0.062
+    GM         General Motors Company      Consumer Cyclical  +67.100 +0.062
+  NTAP                   NetApp, Inc.             Technology  +41.200 +0.061
+  PAYX                  Paychex, Inc.            Industrials  +35.000 +0.061
+   PSX                    Phillips 66                 Energy +102.900 +0.060
+  DINO        HF Sinclair Corporation                 Energy  +19.400 +0.059
+   ITW       Illinois Tool Works Inc.            Industrials  +74.200 +0.059
+  VRSK         Verisk Analytics, Inc.             Technology  +22.000 +0.059
+   BAC    Bank of America Corporation     Financial Services +389.300 +0.059
+   MPC Marathon Petroleum Corporation                 Energy +115.400 +0.059
+   SUN                      Sunoco LP                 Energy  +10.100 +0.059
+   ARW        Arrow Electronics, Inc.             Technology  +10.600 +0.059
+  INTU                    Intuit Inc.             Technology  +75.000 +0.059
+   NOC   Northrop Grumman Corporation            Industrials  +68.700 +0.059
+  MPLX                        MPLX Lp                 Energy  +58.200 +0.058
+   IBM International Business Machine             Technology +207.700 +0.058
+   HPE Hewlett Packard Enterprise Com             Technology  +85.600 +0.058
+  QCOM          QUALCOMM Incorporated             Technology +199.700 +0.058
+   LVS          Las Vegas Sands Corp.      Consumer Cyclical  +25.200 +0.058
+  GDDY                   GoDaddy Inc.             Technology  +12.500 +0.058
+  DELL         Dell Technologies Inc.             Technology +347.000 +0.057
+  CSCO            Cisco Systems, Inc.             Technology +418.800 +0.057
+  VRSN                 VeriSign, Inc.             Technology  +25.700 +0.057
+   SWK   Stanley Black & Decker, Inc.            Industrials  +13.200 +0.057
+   DAL          Delta Air Lines, Inc.            Industrials  +54.700 +0.057
+    RF  Regions Financial Corporation     Financial Services  +22.900 +0.056
+   CCK           Crown Holdings, Inc.      Consumer Cyclical  +11.400 +0.056
+   CNA      CNA Financial Corporation     Financial Services  +12.300 +0.056
+   KEY                        KeyCorp     Financial Services  +21.200 +0.056
+  CART                 Maplebear Inc.             Technology  +10.100 +0.056
+    CF   CF Industries Holdings, Inc.        Basic Materials  +17.800 +0.055
+   TFC   Truist Financial Corporation     Financial Services  +56.000 +0.054
+   MSI       Motorola Solutions, Inc.             Technology  +71.900 +0.054
+    KR                 The Kroger Co.     Consumer Defensive  +35.000 +0.054
+   TRV  The Travelers Companies, Inc.     Financial Services  +73.800 +0.053
+  TMUS              T-Mobile US, Inc. Communication Services +177.400 +0.052
+   SHW   The Sherwin-Williams Company        Basic Materials  +79.300 +0.052
+   TXT                   Textron Inc.            Industrials  +13.100 +0.052
+    RS  Reliance Steel & Aluminum Co.        Basic Materials  +19.600 +0.052
+  EXPD Expeditors International of Wa            Industrials  +24.400 +0.051
+  CARR     Carrier Global Corporation            Industrials  +45.800 +0.051
+   TSN              Tyson Foods, Inc.     Consumer Defensive  +14.700 +0.050
+  ALLY            Ally Financial Inc.     Financial Services  +11.500 +0.050
+    WM         Waste Management, Inc.            Industrials  +82.400 +0.050
+   NLY Annaly Capital Management, Inc            Real Estate  +14.400 +0.050
+   TGT             Target Corporation     Consumer Defensive  +63.900 +0.050
+    MO             Altria Group, Inc.     Consumer Defensive +114.400 +0.050
+    DE                Deere & Company            Industrials +167.800 +0.049
+  FOXA                Fox Corporation Communication Services  +24.000 +0.049
+   RSG        Republic Services, Inc.            Industrials  +64.700 +0.049
+     C                 Citigroup Inc.     Financial Services +238.400 +0.049
+   EFX                   Equifax Inc.            Industrials  +16.100 +0.049
+   TDG   TransDigm Group Incorporated            Industrials  +61.800 +0.049
+   PAG  Penske Automotive Group, Inc.      Consumer Cyclical  +13.300 +0.048
+  AGNC          AGNC Investment Corp.            Real Estate  +10.900 +0.048
+   BBY             Best Buy Co., Inc.      Consumer Cyclical  +20.300 +0.048
+    CL      Colgate-Palmolive Company     Consumer Defensive  +68.400 +0.048
+   PEG Public Service Enterprise Grou              Utilities  +33.900 +0.048
+  CHRW  C.H. Robinson Worldwide, Inc.            Industrials  +17.600 +0.047
+   CSX                CSX Corporation            Industrials  +86.000 +0.047
+     F             Ford Motor Company      Consumer Cyclical  +48.600 +0.047
+   PEP                  PepsiCo, Inc.     Consumer Defensive +187.700 +0.047
+    ES              Eversource Energy              Utilities  +24.400 +0.047
+   EXC             Exelon Corporation              Utilities  +41.800 +0.046
+   STZ     Constellation Brands, Inc.     Consumer Defensive  +19.300 +0.046
+   CCI              Crown Castle Inc.            Real Estate  +28.400 +0.046
+   SYF            Synchrony Financial     Financial Services  +22.600 +0.046
+   FHN      First Horizon Corporation     Financial Services  +10.900 +0.045
+   AFG American Financial Group, Inc.     Financial Services  +11.400 +0.045
+   DIS        The Walt Disney Company Communication Services +187.100 +0.045
+   DRI       Darden Restaurants, Inc.      Consumer Cyclical  +22.000 +0.044
+   MET                  MetLife, Inc.     Financial Services  +61.800 +0.044
+   AIG American International Group,      Financial Services  +40.000 +0.044
+   AIZ                 Assurant, Inc.     Financial Services  +13.100 +0.044
+ FCNCA First Citizens BancShares, Inc     Financial Services  +23.800 +0.044
+   PFG Principal Financial Group, Inc     Financial Services  +24.700 +0.043
+   ALL       The Allstate Corporation     Financial Services  +57.000 +0.043
+   USB                   U.S. Bancorp     Financial Services  +90.000 +0.043
+  EXPE            Expedia Group, Inc.      Consumer Cyclical  +31.900 +0.042
+   DPZ           Domino's Pizza, Inc.      Consumer Cyclical  +11.300 +0.041
+   AVY     Avery Dennison Corporation      Consumer Cyclical  +13.200 +0.041
+   PGR    The Progressive Corporation     Financial Services +120.600 +0.041
+   TPR                 Tapestry, Inc.      Consumer Cyclical  +23.500 +0.041
+   GPC          Genuine Parts Company      Consumer Cyclical  +17.300 +0.038
+   SCI Service Corporation Internatio      Consumer Cyclical  +10.600 +0.038
+  INVH          Invitation Homes Inc.            Real Estate  +15.800 +0.032
+   HST    Host Hotels & Resorts, Inc.            Real Estate  +15.600 +0.031
+  LAMR      Lamar Advertising Company            Real Estate  +14.800 +0.030
+   AMT     American Tower Corporation            Real Estate  +77.100 +0.029
+   SPG     Simon Property Group, Inc.            Real Estate  +65.700 +0.028
 
 What to notice:
   -> Q5 takes ~20% of EVERY sector, so the portfolio is spread like the

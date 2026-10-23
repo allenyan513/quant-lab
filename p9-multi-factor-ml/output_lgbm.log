@@ -2,45 +2,45 @@
 ==============================================================================
 STEP 1 - LIGHTGBM, WALK-FORWARD, TUNED INSIDE EACH TRAINING WINDOW
 ==============================================================================
-Refit every 3 months (15 refits, 29s). At each refit:
+Refit every 3 months (15 refits, 27s). At each refit:
 for each of 2 settings, early-stop on the last 12 months, keep the
 one with the best validation IC, refit it on the whole window.
 
                        IC IC NW t IC > 0 Q5-Q1 turnover   net net Sharpe Q5 net vs all
-IC-weighted (9.1) +0.1161    +7.3    80% +1.54      14% +0.98      +0.53         +0.07
-Ridge (9.2)       +0.1173    +7.0    75% +1.56      18% +0.90      +0.48         +0.01
-LightGBM          +0.1135    +6.5    77% +1.76      21% +1.02      +0.55         -0.20
+IC-weighted (9.1) +0.0969    +6.1    75% +0.83      15% +0.19      +0.11         -0.14
+Ridge (9.2)       +0.0970    +5.9    75% +0.84      19% +0.13      +0.07         -0.17
+LightGBM          +0.0952    +5.4    73% +0.87      23% +0.06      +0.03         -0.34
 
 The refits:
 
 refit at  leaves  depth  trees val IC
- 2023-01      31     -1     26 +0.125
- 2023-04       7     -1     33 +0.127
- 2023-07      31     -1     28 +0.106
- 2023-10       7     -1     39 +0.128
- 2024-01       7     -1     52 +0.128
- 2024-04       7     -1    293 +0.124
- 2024-07       7     -1    124 +0.150
- 2024-10      31     -1     55 +0.123
- 2025-01       7     -1    182 +0.128
- 2025-04       7     -1     61 +0.136
- 2025-07      31     -1     26 +0.097
- 2025-10      31     -1     20 +0.071
- 2026-01      31     -1     33 +0.096
- 2026-04      31     -1     27 +0.074
- 2026-07      31     -1    101 +0.142
+ 2023-01      31     -1     23 +0.115
+ 2023-04       7     -1     30 +0.113
+ 2023-07      31     -1     20 +0.090
+ 2023-10       7     -1     37 +0.111
+ 2024-01       7     -1     38 +0.105
+ 2024-04       7     -1     38 +0.098
+ 2024-07       7     -1    104 +0.124
+ 2024-10       7     -1     48 +0.095
+ 2025-01       7     -1     55 +0.110
+ 2025-04       7     -1     50 +0.117
+ 2025-07      31     -1     25 +0.079
+ 2025-10      31     -1     19 +0.057
+ 2026-01      31     -1     38 +0.078
+ 2026-04      31     -1     37 +0.056
+ 2026-07       7     -1    100 +0.123
 
 What to notice:
-  -> LightGBM does NOT beat the linear models: IC +0.1135 vs +0.116 to
-     +0.117 (STEP 4: the gap is noise either way).
-  -> Early stopping keeps only 20-300 small trees (lr 0.05): past that,
+  -> LightGBM does NOT beat the linear models: IC +0.095 vs +0.095 to
+     +0.097 (STEP 4: the gap is noise either way).
+  -> Early stopping keeps only 20-100 small trees (lr 0.05): past that,
      the validation months stop improving. There is little to learn
      beyond what a straight line already captures.
   -> The 'best' setting flips between 7 and 31 leaves from refit to
      refit - the same flat landscape as Ridge's alpha (9.2).
-  -> Validation IC sank to 0.07-0.10 in late 2025: a harder period for
+  -> Validation IC sank to 0.06-0.08 in late 2025: a harder period for
      every factor (P8: 2025 was the weakest year), not a model failure.
-  -> Long-only it is the worst so far (Q5 net vs all -0.20%): its edge,
+  -> Long-only it is the worst so far (Q5 net vs all -0.34%): its edge,
      like everyone's, is in Q1.
 
 ==============================================================================
@@ -50,24 +50,25 @@ Same model family, same test months (2023-01 .. 2026-08), three ways of
 deciding what the model may learn from:
 
                          IC on the test months IC > 0
-5-fold CV, random rows                 +0.1321    89%
-5-fold CV, random months               +0.1149    80%
-walk-forward (STEP 1)                  +0.1135    77%
+5-fold CV, random rows                 +0.1139    80%
+5-fold CV, random months               +0.0926    80%
+walk-forward (STEP 1)                  +0.0952    73%
 
 What to notice:
-  -> Random rows promise IC +0.132 and 89% good months; the honest
-     walk-forward delivers +0.114 and 77%. The 16% 'extra' is a leak.
+  -> Random rows promise IC +0.114; the honest walk-forward delivers
+     +0.095 and 73% good months. The 20% 'extra' is a leak.
   -> It comes from the SAME MONTH, not from the future: with whole
      months held out, the future may train the past and the IC is
-     still +0.115. Random rows put 80% of a month's stocks in training;
-     every month has its own shared shock (January 2021: junk rallied),
-     and trees can recognise a month by how its features combine - so
-     they learn that month's winners and 'predict' the other 20%.
+     +0.093 - no better than walk-forward. Random rows put 80% of a
+     month's stocks in training; every month has its own shared shock
+     (January 2021: junk rallied), and trees can recognise a month by
+     how its features combine - so they learn that month's winners and
+     'predict' the other 20%.
   -> Why the future helps so little here: the factors worked about the
      same way in every year (P8), so knowing 2025 says little new about
      2023. In a period where a factor flipped, it would say a lot.
   -> P1 taught the rule on yearly data; here is its price: an honest
-     score looks 16% worse than a careless one.
+     score looks 20% worse than a careless one.
 
 ==============================================================================
 STEP 3 - WHERE COULD TREES WIN? DEPTH 1 (NO INTERACTIONS) VS DEEPER
@@ -77,12 +78,12 @@ curves, one per feature: non-linear, but no interactions. Depth 2 and 4
 can combine 2 and 4 features in one tree.
 
              IC IC NW t IC > 0 Q5-Q1 turnover   net net Sharpe Q5 net vs all
-depth 1 +0.1152    +6.7    77% +1.70      20% +1.04      +0.55         -0.19
-depth 2 +0.1171    +6.7    75% +1.73      19% +1.07      +0.56         -0.13
-depth 4 +0.1164    +6.7    75% +1.69      20% +1.01      +0.54         -0.18
+depth 1 +0.0946    +5.4    73% +0.75      22% +0.02      +0.01         -0.40
+depth 2 +0.0952    +5.4    73% +0.75      22% -0.00      -0.00         -0.37
+depth 4 +0.0964    +5.3    73% +0.81      22% +0.04      +0.02         -0.37
 
 What to notice:
-  -> Depth 1, 2 and 4 all land at IC +0.115 to +0.117 - the linear
+  -> Depth 1, 2 and 4 all land at IC +0.095 to +0.096 - the linear
      models' level. Neither the non-linear shape (depth 1 can draw P8's
      cliff) nor interactions (depth 2, 4) add anything measurable.
   -> The cliff is real (P8) but does not change the ORDER of stocks
@@ -96,17 +97,17 @@ Monthly IC of the tree model minus that of the linear one, same stocks.
 
                              IC difference NW t months better
 model            vs                                          
-LightGBM (tuned) IC-weighted       -0.0027 -0.5           52%
-                 Ridge             -0.0038 -1.0           48%
-depth 1          IC-weighted       -0.0009 -0.3           50%
-                 Ridge             -0.0021 -0.8           50%
-depth 2          IC-weighted       +0.0009 +0.2           50%
-                 Ridge             -0.0002 -0.1           50%
-depth 4          IC-weighted       +0.0002 +0.1           52%
-                 Ridge             -0.0009 -0.3           43%
+LightGBM (tuned) IC-weighted       -0.0016 -0.3           57%
+                 Ridge             -0.0017 -0.4           55%
+depth 1          IC-weighted       -0.0023 -0.6           45%
+                 Ridge             -0.0024 -0.8           43%
+depth 2          IC-weighted       -0.0017 -0.4           48%
+                 Ridge             -0.0018 -0.5           48%
+depth 4          IC-weighted       -0.0005 -0.1           50%
+                 Ridge             -0.0006 -0.2           52%
 
 What to notice:
-  -> Every tree model vs every linear one: -0.004 to +0.001, |t| <= 1.0,
+  -> Every tree model vs every linear one: -0.002 to -0.001, |t| <= 0.8,
      better in about half of the months. A coin toss.
   -> Gu, Kelly & Xiu (2020) found trees and networks beat linear models
      with 94 characteristics, 30,000 stocks and 60 years. With 18

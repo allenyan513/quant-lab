@@ -23,18 +23,18 @@ volatility_12m     +0.134  +0.104  +0.100  +0.097  +0.069  +0.105       6/6  +0.
 return_on_capital  +0.115  +0.078  +0.085  +0.086  +0.061  +0.082       6/6  +0.078      +0.027
 
 What to notice:
-  -> SUE does NOT fade with company size: IC +0.029 among all stocks,
-     +0.024 among $1B+ AND among $10B+ (t 3.3). Every old factor fades:
-     low volatility +0.117 -> +0.027 (t 1.1), return on capital +0.097
-     -> +0.029. Among the biggest companies SUE is as strong as the best
-     old factor - the first signal in this project that is.
+  -> SUE does NOT fade with company size: IC +0.026 among all stocks,
+     +0.022 among $1B+ and +0.023 among $10B+ (t 3.1). Every old factor
+     fades: low volatility +0.101 -> +0.021 (t 0.9), return on capital
+     +0.085 -> +0.024. Among the biggest companies SUE is as strong as
+     the best old factor - the first signal in this project that is.
   -> Revenue surprise and EAR behave like the old factors: real among
-     small stocks, ~0 among $10B+ (EAR even -0.005).
-  -> SUE is positive in all 6 years but weaker lately: +0.057 in 2021,
-     +0.010 in 2025; 2023 on, +0.019 among $1B+.
-  -> Small IC, by design: SUE is ONE quarterly number per company. 0.024
-     is a quarter of low volatility's IC among all stocks - its value is
-     WHERE it works, not how much.
+     small stocks, ~0 among $10B+ (EAR even -0.007).
+  -> SUE is positive in all 6 years but weaker lately: +0.058 in 2021,
+     +0.008 in 2025; 2023 on, +0.018 among $1B+.
+  -> Small IC, by design: SUE is ONE quarterly number per company. 0.023
+     is about a quarter of low volatility's IC among all stocks - its
+     value is WHERE it works, not how much.
 
 ==============================================================================
 STEP 2 - HOW LONG DOES THE DRIFT LAST? IC BY THE AGE OF THE ANNOUNCEMENT
@@ -55,10 +55,10 @@ $1B+         0-30 days   +0.033       +0.022 +0.024            635
              91-120 days +0.050       +0.047 +0.003            152
 
 What to notice:
-  -> The drift is a two-month story: SUE's IC is +0.046 in the month
-     after the announcement, +0.029 in the second, +0.012 in the third
-     (all stocks). Among $1B+: +0.034, +0.039, then +0.008.
-  -> The 91-120 day group is small (336 stocks, 155 among $1B+ - late
+  -> The drift is a two-month story: SUE's IC is +0.043 in the month
+     after the announcement, +0.027 in the second, +0.007 in the third
+     (all stocks). Among $1B+: +0.033, +0.036, then +0.006.
+  -> The 91-120 day group is small (321 stocks, 152 among $1B+ - late
      filers) and noisy; its numbers jump around.
   -> So SUE wants FRESH announcements - unlike the slow fundamentals
      (P8: ~90% of the IC left after 6 months). Quarterly rebalancing,
@@ -91,21 +91,21 @@ $10B+        SUE               +0.70 +3.3        +0.53    +0.48     +0.22      2
              return_on_capital +0.79 +2.3        +0.58    +0.27     +0.50      10% +0.61         +0.29        +3.0
 
 What to notice:
-  -> Among ALL stocks SUE's spread (+0.87%, t 3.9) is eaten by trading:
-     25% turnover a month, much of it in micro-caps at 1.5% a side - net 0.
+  -> Among ALL stocks SUE's spread (+0.89%, t 4.1) is eaten by trading:
+     24% turnover a month, much of it in micro-caps at 1.5% a side - net 0.
   -> Among big companies it survives, because trading them is cheap:
-     net +0.39% ($1B+) and +0.49% ($10B+) a month long-short.
+     net +0.26% ($1B+) and +0.47% ($10B+) a month long-short.
   -> And for the LONG-ONLY investor of 9.7: Q5 by SUE beat the
-     equal-weighted $10B+ universe by +0.43% a month after costs (t 3.0),
-     the $1B+ one by +0.27% (t 2.0). Unlike the old factors, whose money
-     was in the short leg, SUE's long leg carries most of it (+0.46 vs
-     +0.26 among $10B+): companies that beat keep rising.
+     equal-weighted $10B+ universe by +0.45% a month after costs (t 3.3),
+     the $1B+ one by +0.26% (t 2.0). Unlike the old factors, whose money
+     was in the short leg, SUE's long leg carries most of it (+0.48 vs
+     +0.22 among $10B+): companies that beat keep rising.
   -> Return on capital ALONE also beats the $10B+ universe long-only
-     (+0.31%, t 3.1) - 9.7's composite failed partly because it leaned on
-     low volatility, which does nothing there (-0.02%).
+     (+0.29%, t 3.0) - 9.7's composite failed partly because it leaned on
+     low volatility, which does nothing there (-0.07%).
   -> EAR loses money among big companies (-0.27% long-only, t -2.2):
      a big price jump on the news tends to partly REVERSE, not drift.
   -> Caution: 3 signals x 3 universes x several measures were looked at,
-     on 2021-2026 including 2021 (SUE's best year). t 3.0 is promising,
+     on 2021-2026 including 2021 (SUE's best year). t 3.3 is promising,
      not proof (Harvey, Liu & Zhu ask for t > 3). 10.5's walk-forward
      test on 2023 on is the real judge.

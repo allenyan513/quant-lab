@@ -80,7 +80,7 @@ EVENT_NOTES = (
     "     or is anticipated before the release."
 )
 MONTH_NOTES = (
-    "  -> 83% of eligible company-months have a SUE, 95% an EAR; for $10B+\n"
+    "  -> 84% of eligible company-months have a SUE, 96% an EAR; for $10B+\n"
     "     companies 99-100%.\n"
     "  -> The signal ages: at month-end the last announcement is a median 51\n"
     "     days old; a third are under a month old. 10.3 checks whether fresh\n"

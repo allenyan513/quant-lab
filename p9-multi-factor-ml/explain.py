@@ -46,26 +46,27 @@ SEED = 7
 
 # What to notice, written AFTER running.
 IMPORTANCE_NOTES = (
-    "  -> On THIS holdout LightGBM (+0.133) and NN3 (+0.129) beat Ridge\n"
-    "     (+0.122). Over the 44 walk-forward months they did not (9.3, 9.4):\n"
+    "  -> On THIS holdout LightGBM (+0.113) and NN3 (+0.110) beat Ridge\n"
+    "     (+0.100). Over the 44 walk-forward months they did not (9.3, 9.4):\n"
     "     one 13-month window is too short to judge - which is why P9 uses\n"
     "     the long walk-forward and paired tests.\n"
     "  -> Low volatility is everyone's most important feature, and the\n"
-    "     flexible models lean on it far harder: LightGBM loses 0.030 of IC\n"
-    "     without it (a third of its SHAP), Ridge 0.0065.\n"
+    "     flexible models lean on it far harder: LightGBM loses 0.021 of IC\n"
+    "     without it (30% of its SHAP), Ridge 0.0054.\n"
     "  -> Beyond that the models disagree about WHICH features matter (rank\n"
-    "     correlation of importances only 0.37-0.61): Ridge uses dividend\n"
-    "     yield and return on capital, the network size and earnings yield,\n"
-    "     LightGBM ROA and FCF margin. Redundant features can stand in for\n"
-    "     each other (9.2). Ridge even does better without ROA (-0.003)."
+    "     correlation of importances only 0.43-0.70): Ridge uses max day,\n"
+    "     earnings yield and momentum, the network size and earnings yield,\n"
+    "     LightGBM earnings yield, momentum and ROA. Redundant features can\n"
+    "     stand in for each other (9.2). Ridge even does better without ROA\n"
+    "     (-0.003)."
 )
 SHAPE_NOTES = (
     "  -> The DATA has P8's cliff: for volatility, return on capital,\n"
-    "     momentum and max day, 70-100% of the whole Q1->Q5 move happens\n"
+    "     momentum and max day, 60-100% of the whole Q1->Q5 move happens\n"
     "     between Q1 and Q2. For size the cliff is at the other end: the\n"
     "     smallest fifth (score +0.4) is the bad one. (Book-to-market's data\n"
     "     row is noise: it hardly moves at all, +0.01, so scaling blows up.)\n"
-    "  -> LightGBM learns SOME of it: momentum 0, .81, .88, 1, 1 is a cliff.\n"
+    "  -> LightGBM learns SOME of it: momentum 0, .82, .90, 1, 1 is a cliff.\n"
     "     The network draws gentle bends; Ridge, by construction, lines.\n"
     "  -> Models are partial (other features held fixed), the data row is\n"
     "     not: loss-makers are also volatile, so part of the data's cliff in\n"
@@ -73,21 +74,21 @@ SHAPE_NOTES = (
 )
 INTERACTION_NOTES = (
     "  -> The data HAS interactions, and big ones:\n"
-    "     - momentum works in small companies (IC +0.111) far more than in\n"
-    "       big ones (+0.037) - P8's 'mostly small companies';\n"
-    "     - low volatility matters among LOSS-MAKERS (+0.172) and hardly\n"
-    "       among profitable firms (+0.027) - P7's split check;\n"
-    "     - momentum is stronger among volatile stocks (+0.102 vs +0.052).\n"
+    "     - momentum works in small companies (IC +0.085) far more than in\n"
+    "       big ones (+0.035) - P8's 'mostly small companies';\n"
+    "     - low volatility matters among LOSS-MAKERS (+0.147) and hardly\n"
+    "       among profitable firms (+0.023) - P7's split check;\n"
+    "     - momentum is stronger among volatile stocks (+0.074 vs +0.054).\n"
     "  -> The network and LightGBM found all three, in the right direction\n"
     "     (the network: momentum's effect twice as big in small companies).\n"
     "     Ridge cannot: it gives both halves the same effect.\n"
     "  -> One they got wrong: both say value matters more among LOW-quality\n"
-    "     firms; the holdout data says slightly the opposite.\n"
+    "     firms; the holdout data says the opposite.\n"
     "  -> So the flexible models did learn something real - STEP 4 shows\n"
     "     why it hardly changes the result."
 )
 AGREE_NOTES = (
-    "  -> The learned models rank stocks almost the same way: 0.90 to 0.97.\n"
+    "  -> The learned models rank stocks almost the same way: 0.85 to 0.98.\n"
     "     The non-linear shapes and interactions re-order only the last ~10%\n"
     "     of the ranking - and in one month's noisy returns, that re-ordering\n"
     "     helps in some months and hurts in others (9.3, 9.4: better in about\n"
@@ -95,8 +96,8 @@ AGREE_NOTES = (
     "  -> Different reasons, same ranking: what Breiman (2001) called the\n"
     "     Rashomon effect - many models fit the data equally well, and their\n"
     "     explanations differ. Read any one model's importances with care.\n"
-    "  -> Phase 1's fixed six are the most different (0.75-0.93): no momentum,\n"
-    "     no volatility. Their 0.013 lower IC (9.2) is what that costs."
+    "  -> Phase 1's fixed six are the most different (0.73-0.92): no momentum,\n"
+    "     no volatility. Their 0.010 lower IC (9.2) is what that costs."
 )
 
 
