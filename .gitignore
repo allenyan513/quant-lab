@@ -2,3 +2,6 @@ data/
 */plots/
 */models/
 .env
+.venv/
+__pycache__/
+.DS_Store

@@ -1,0 +1,11 @@
+# Python 3.11. Versions are the ones every result in this repo was produced with.
+pandas==3.0.5
+numpy==2.4.6
+pyarrow==26.0.0
+scipy==1.17.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+lightgbm==4.7.0
+torch==2.14.1
+beautifulsoup4==4.15.0
+psycopg2-binary==2.9.13

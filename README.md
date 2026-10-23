@@ -1,12 +1,28 @@
-# 2026-10-21-stock：用传统机器学习预测股票，一步一步做对
+# 量化选股：美股横截面研究，一步一步做对
+
+这个项目起源于 NSCC 机器学习课（2026-10-21）上的一个小 demo，2026-10-23 从 NSCC 仓库（`machine-learning/classes/2026-10-21-stock/`）独立出来，git 历史原样保留。
+
+## 环境
+
+```bash
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+```
+
+- 在各个子文件夹里用 `../.venv/bin/python xxx.py` 运行。
+- 数据放在 `data/`，密钥放在 `.env`，两者都不进 git。
+  - `.env` 需要 `FMP_API_KEY`（阶段二起）和 `SEC_USER_AGENT="名字 邮箱"`（P12）。
+  - `NEON_URL` 只有 P6 的一个验证步骤需要。
+
+## 阶段一的数据
 
 数据：Kaggle「200+ Financial Indicators of US Stocks (2014-2018)」，5 个年份文件。每个文件 = 当年年报的 ~220 个指标 + **下一年**的股价涨跌幅。
 
 ```bash
-../../../.venv/bin/python download_data.py      # 下载数据到 data/raw/（约 40 MB，不进 git）
+.venv/bin/python download_data.py      # 下载数据到 data/raw/（约 40 MB，不进 git）
 ```
 
-v4（`2026-10-20-finance-v4`）只用了 2018 一年的数据、随机划分训练/测试，得到 ROC-AUC 0.76。这个结果不可信，这里用 5 年数据把它做对。
+NSCC 课上的 v4（`2026-10-20-finance-v4`）只用了 2018 一年的数据、随机划分训练/测试，得到 ROC-AUC 0.76。这个结果不可信，这里用 5 年数据把它做对。
 
 ## 学习路线：量化选股（横截面分析）
 
@@ -165,7 +181,7 @@ v4（`2026-10-20-finance-v4`）只用了 2018 一年的数据、随机划分训�
 用 FMP Starter API 重建了一张月度面板：`data/p6/monthly_panel.parquet`（不进 git）。每个公司每个月一行，2019-01 到 2026-09。
 
 ```bash
-caffeinate -i ../../../../.venv/bin/python -u download.py   # 下载（缓存在 data/fmp_cache/，可以断点续跑）
+caffeinate -i ../.venv/bin/python -u download.py   # 下载（缓存在 data/fmp_cache/，可以断点续跑）
 python universe.py; python prices.py; python fundamentals.py; python panel.py; python validate.py
 ```
 
