@@ -1,0 +1,149 @@
+
+==============================================================================
+STEP 1 - WHAT WAS DOWNLOADED? RELEASES BY YEAR, EXHIBITS FOUND, EMPTY TEXTS
+==============================================================================
+8-Ks with item 2.02, filed 2020-06 .. 2026-10-22: 100,036 from 4,838 companies
+
+      releases companies with_exhibit empty_text median_chars
+filed                                                        
+2020     7,643     3,447        98.7%       1.5%       13,919
+2021    16,132     4,011        98.6%       1.5%       14,119
+2022    16,818     4,096        99.0%       1.1%       14,512
+2023    16,433     4,016        98.8%       1.4%       14,822
+2024    15,862     3,889        98.7%       1.4%       15,034
+2025    15,366     3,816        98.8%       1.3%       15,474
+2026    11,782     3,663        98.6%       1.5%       15,760
+
+Exhibit file names that look like 99.x: 79.5% (the rest are named freely, e.g. 'ex_1004857_source.htm')
+
+What to notice:
+  * 100,036 earnings 8-Ks from 4,838 companies, ~16,000 a year (2020 and
+    2026 are part-years). The first run had 54 failed requests (a few
+    companies' pages); the re-run fetched them all - 0 errors.
+  * 98.7% have an exhibit 99. The 1.4% with no text are mostly those
+    without one (1,259); 122 more have an exhibit that is all tables (e.g.
+    a fund manager's assets-under-management figures).
+  * A fifth of the exhibits are named freely, so finding them by the index
+    page's TYPE column, not the file name, was necessary.
+
+==============================================================================
+STEP 2 - COVERAGE: WHICH STUDY COMPANIES HAVE A RELEASE, AND WHO IS MISSING?
+==============================================================================
+Eligible company-months 2021-01 .. 2026-08 with a release in the 120 days before
+the month's end:
+
+size_group
+micro (< $300M)    72%
+small ($300M-2B)   90%
+mid ($2-10B)       95%
+large (> $10B)     98%
+all eligible       87%
+
+Eligible companies with NO 8-K item 2.02 at all: 530 of 5,368 (5.9% of company-months)
+  file 6-K / 20-F / 40-F (foreign private issuers): 43
+  the rest: 487, by usual size: micro (< $300M) 410, small ($300M-2B) 55, mid ($2-10B) 20, large (> $10B) 2
+
+Eligible since 2021-01 but first release only after 2022-01: 163 companies.
+The latest starters (a new CIK after a reorganisation, as Exxon's holding company, leaves
+the earlier releases under an old CIK): PBAM (2026-10), DMRC (2026-08), STEX (2026-08), BSEM (2026-08), XPRO (2026-07), XOM (2026-07), CLBK (2026-07), SCM (2026-07), HIVE (2026-06), KEEL (2026-05)
+
+What to notice:
+  * 87% of eligible company-months have a release in the last 120 days;
+    98% of large companies - similar to SUE's coverage in P10.
+  * 530 companies never file one: 43 are foreign (they report on 6-K),
+    and 410 of the rest are micro-caps - the investable universe is barely
+    touched (2 large companies).
+  * 163 companies start late. Some are real reorganisations with a new CIK
+    (XOM: Exxon's new holding company, releases only from 2026-07); those
+    lose their earlier history - missing data, not look-ahead.
+
+==============================================================================
+STEP 3 - ARE THE DATES RIGHT? FILING DATE VS P10'S ANNOUNCEMENT DATE; THE HOUR
+==============================================================================
+Filing date of each release minus the nearest earnings announcement date of
+the same ticker in P10 (99.8% of releases have one):
+
+gap
+6+ days before    7.8%
+2-5 before        0.4%
+1 day before      1.1%
+same day         81.1%
+1 day after       5.1%
+2-3 after         0.9%
+4-5 after         0.8%
+6+ after          2.9%
+
+When EDGAR accepted the filing (New York time):
+
+before the open (< 9:30)   18.3%
+during trading             22.4%
+16:00-17:30                26.1%
+evening (17:30+)           33.1%
+
+What to notice:
+  * The dates agree with P10: 81% of releases are filed the same day as
+    the announcement, 5% a day later, 1% a day earlier.
+  * Most are filed AFTER the close (26% at 16:00-17:30, 33% in the evening):
+    the market reads them the next day. The signal will use P10's rule -
+    known from the close of the trading day after the filing date.
+  * ~11% sit 2+ days away from any announcement: not quarterly results
+    (STEP 4).
+
+==============================================================================
+STEP 4 - MORE THAN ONE PER QUARTER? WHICH RELEASE BELONGS TO WHICH ANNOUNCEMENT
+==============================================================================
+Releases per company and calendar quarter:
+
+1    91.5%
+2     7.7%
+3+    0.8%
+
+Matched to an announcement (filed -1 .. +3 days from it): 88.0%; kept as THE release of that announcement: 87.4%
+Not matched: 12,050. A sample of their first lines:
+
+  OESX   2022-05-23 (-15 days): Orion Energy Systems Announces Preliminary Unaudited FY 2022 Results
+  SIRE   2020-08-03 (+34 days): CINER RESOURCES LP
+  PRU    2025-01-15 (-20 days): Table of Contents
+  SPIR   2025-03-03 (-28 days): Spire Global Announces Third Quarter 2024 Results and Completion of Restatement
+  DHR    2024-01-08 (-22 days): Danaher CEO to Comment on Financial Performance
+  TMCI   2024-01-08 (-50 days): Treace Announces Preliminary, Unaudited Fourth Quarter and Full-Year 2023 Revenue
+
+What to notice:
+  * 92% of company-quarters have exactly one release.
+  * The 12% not matched to an announcement are other news filed under item
+    2.02: preliminary results (OESX, TMCI), restatements (SPIR, PRU),
+    conference remarks (DHR at a January health-care conference). They are
+    left out: the signal is the tone of the QUARTERLY release, comparable
+    from quarter to quarter.
+  * Kept: 87.4% of releases, one per announcement.
+
+==============================================================================
+STEP 5 - THE TEXT: LENGTH, AND HOW MUCH OF IT IS LEGAL BOILERPLATE
+==============================================================================
+The kept releases (one per announcement): words, and the share of characters
+in lines about forward-looking statements, safe harbor, non-GAAP measures:
+
+              0.05     0.25     0.50     0.75     0.95
+words       876.00 1,618.00 2,301.00 3,163.00 5,036.00
+legal_share   0.05     0.12     0.22     0.33     0.49
+
+Medians by year:
+
+      words legal_share
+filed                  
+2020  2,181         18%
+2021  2,206         19%
+2022  2,245         21%
+2023  2,303         22%
+2024  2,333         23%
+2025  2,380         24%
+2026  2,440         24%
+
+What to notice:
+  * A typical release has ~2,300 words (5%: 900, 95%: 5,000).
+  * About a fifth of it is legal text (forward-looking statements, safe
+    harbor, non-GAAP definitions) - and that share GROWS, 18% in 2020 to 24%
+    in 2026. Those paragraphs are full of 'risk', 'uncertain', 'loss': a
+    word count on the raw text would read the lawyers, and would drift more
+    negative every year. 12.2 removes them before scoring, and compares
+    each release with the same company's previous one.
