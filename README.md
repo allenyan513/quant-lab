@@ -13,6 +13,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 - 数据放在 `data/`，密钥放在 `.env`，两者都不进 git。
   - `.env` 需要 `FMP_API_KEY`（阶段二起）和 `SEC_USER_AGENT="名字 邮箱"`（P12）。
   - `NEON_URL` 只有 P6 的一个验证步骤需要。
+  - P12.2 需要 Loughran-McDonald 词典：从 [SRAF](https://sraf.nd.edu/loughranmcdonald-master-dictionary/) 下载 `Loughran-McDonald_MasterDictionary_1993-2025.csv`，存成 `data/reference/lm/LM_MasterDictionary_1993-2025.csv`（9.1 MB；学术用途免费，商用需授权）。
 
 ## 阶段一的数据
 
@@ -42,7 +43,7 @@ NSCC 课上的 v4（`2026-10-20-finance-v4`）只用了 2018 一年的数据、�
 | | P9 | `p9-multi-factor-ml/` | 多因子 + 机器学习：等权 / IC 加权 / OLS / Ridge / Lasso / LightGBM / MLP，walk-forward + purge，最终回测 | 迷你版 Gu-Kelly-Xiu (2020) | ✅ |
 | 三：新信号与作品集 | P10 | `p10-earnings-drift/` | 新信号：盈余公告后漂移（EPS / 营收意外、公告期异常收益），检验是否是新信息、能否用于只做多的大公司组合 | 新信息 vs 更复杂的模型 | ✅ |
 | | P11 | `p11-analyst-ratings/` | 新信号：分析师评级上调 / 下调（结果：大公司里无效） | 消息被吸收的速度、数据是否真的 point-in-time | ✅ |
-| | P12 | `p12-press-releases/` | 新信号：财报新闻稿的语气（SEC EDGAR 8-K 附件 99.1，免费），先用情绪词典，再用 FinBERT / LLM 对照 | 文本信息、法律套话、语气变化 | 进行中（12.1 数据 ✅） |
+| | P12 | `p12-press-releases/` | 新信号：财报新闻稿的语气（SEC EDGAR 8-K 附件 99.1，免费），先用情绪词典，再用 FinBERT / LLM 对照 | 文本信息、法律套话、语气变化 | 进行中（12.1 数据 ✅，12.2 LM 词典语气 ✅：两天内被定价，无漂移） |
 | | P13 | | 完整策略研究报告 + 模拟盘跟踪 | 从研究到实盘 | |
 | 可选 | | | 稳健性和过拟合检验 / Qlib 基准对比 | | |
 
