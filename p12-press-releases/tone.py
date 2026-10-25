@@ -21,7 +21,8 @@ The score, for the narrative part of one release:
     they say whether the company made money, not how management sounds
     (STEP 3 shows the difference). Fewer than 100 narrative words = no score.
     Not (pos - neg) / (pos + neg): 5% of releases have 5 or fewer hits, and
-    one 'credit loss' against no positive word gave -1.00 (STEP 3, first run).
+    a release with no positive hit scored -1.00 at any length (OppFi's 'Record
+    Quarterly Revenue, Net Income' - STEP 3, first run).
 The change: tone minus the same company's previous release (30-200 days
 before), and minus the release of the same quarter a year earlier.
 
@@ -461,7 +462,7 @@ def main() -> None:
     t = changes(t)
     t = numbers(t)
     keep = ["cik", "ticker", "accession", "filed", "accepted", "announced", "sector", "industry", "words_all",
-            "words", "neg", "pos", "unc", "lit", "negated", "tone", "neg_pct", "pos_pct", "unc_pct",
+            "words", "neg", "pos", "unc", "lit", "negated", "neg_raw", "pos_raw", "tone", "neg_pct", "pos_pct", "unc_pct",
             "tone_with_acct", "acct", "loss", "profitable", "tone_prev", "d_tone", "d_tone_yoy",
             "d_tone_resid", "SUE", "rev_surprise", "EAR"]
     t[keep].to_parquet(OUT / "tone.parquet")
