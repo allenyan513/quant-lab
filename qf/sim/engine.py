@@ -1,0 +1,173 @@
+"""The backtest engine: one session at a time.
+
+Each session, in this order:
+  1. the day's returns move the holdings (weights drift; a company on its
+     last trading day also gets its delisting return - forced -30%,
+     acquisition 0 - and its money turns into cash);
+  2. a target decided earlier is traded, if the fill timing says today;
+  3. on a schedule day, the strategy decides at today's close (it sees a
+     Context of this session only) and, with fill="same_close", trades now.
+
+Holdings are weights of the portfolio's value, plus cash. Trading from
+weights w to target t costs sum(|t - w| * rate) of the portfolio, the rate
+by company size at the decision (costs.py); turnover = sum(|t - w|) / 2.
+
+Fill timing (design doc section 2):
+  same_close  trade at the decision's own close - the research convention
+              of P5-P12 (as if the decision were made a moment before it)
+  next_close  trade at the next session's close - what a person who runs
+              the model after the close can actually do (the default)
+  next_open   trade at the next session's open: the night's move goes to the
+              old holdings, the day's to the new ones
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from qf.data.context import Context, Data
+from qf.sim.costs import Costs, SizeTier
+from qf.strategy.base import FILLS, Strategy
+
+
+@dataclass
+class Result:
+    strategy: dict
+    fill: str
+    costs: dict
+    daily: pd.DataFrame                     # per session: nav, ret, cost, turnover, cash, holdings
+    trades: pd.DataFrame                    # per fill and company: weight before / after, cost
+    targets: dict[pd.Timestamp, pd.Series] = field(repr=False)
+
+    @property
+    def decisions(self) -> pd.DatetimeIndex:
+        return pd.DatetimeIndex(sorted(self.targets))
+
+    def monthly(self) -> pd.Series:
+        """Net return of each calendar month after the first decision,
+        measured from month-end NAV to month-end NAV (the first month from
+        the first decision's close)."""
+        nav = self.daily["nav"]
+        ends = nav.groupby(nav.index.to_period("M")).tail(1)
+        ends = ends[ends.index >= self.decisions[0]]
+        base = pd.concat([nav.loc[[self.decisions[0]]], ends[ends.index > self.decisions[0]]])
+        out = base.pct_change().iloc[1:]
+        out.index = out.index.to_period("M")
+        return out
+
+    def turnover_per_year(self) -> float:
+        """One-way turnover, setup trade excluded (as P9 / P10)."""
+        t = self.daily["turnover"]
+        first_fill = t[t > 0].index.min()
+        months = len(self.monthly())
+        return float(t.drop(first_fill).sum() / months * 12) if months else float("nan")
+
+
+def _hold_until(strategy: Strategy, cal, last_decision: pd.Timestamp) -> pd.Timestamp:
+    """Hold the last target until the next scheduled date (one more period)."""
+    nxt = strategy.schedule.dates(cal, last_decision + pd.Timedelta(days=1), None)
+    return nxt[0] if len(nxt) else cal.last
+
+
+def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = None,
+             fill: str | None = None) -> Result:
+    costs = costs if costs is not None else SizeTier()
+    fill = fill or strategy.fill
+    if fill not in FILLS:
+        raise ValueError(f"fill must be one of {FILLS}, not {fill!r}")
+    cal = data.calendar
+    decisions = strategy.schedule.dates(cal, start, end)
+    if not len(decisions):
+        raise ValueError(f"no {strategy.schedule!r} dates between {start} and {end}")
+    sessions = cal.sessions(decisions[0], _hold_until(strategy, cal, decisions[-1]))
+    decide_on = set(decisions)
+
+    ret = data.matrix("ret")
+    if fill == "next_open":
+        intraday = (data.matrix("adj_close") / data.matrix("adj_open") - 1)
+    if not data.engine:
+        raise ValueError("simulate needs Data(engine=True): it reads delistings (strategies still cannot)")
+    d = data.table("delistings")
+    last_day = dict(zip(d["sid"], pd.to_datetime(d["last_trade"])))
+    delist_ret = dict(zip(d["sid"], d["delist_return"]))
+
+    w = pd.Series(dtype=float)
+    cash, nav = 1.0, 1.0
+    pending: tuple[pd.Series, pd.Series] | None = None
+    rows, trades, targets = [], [], {}
+
+    def row_of(day) -> pd.Series:
+        return ret.loc[day] if day in ret.index else pd.Series(dtype=float)
+
+    def move(r: pd.Series) -> None:
+        nonlocal w, cash, nav
+        if w.empty:
+            return
+        r = r.reindex(w.index).fillna(0.0)
+        growth = float((w * (1 + r)).sum() + cash)
+        w, cash, nav = w * (1 + r) / growth, cash / growth, nav * growth
+
+    def trade(day, target: pd.Series, rates: pd.Series) -> tuple[float, float]:
+        nonlocal w, cash, nav
+        delta = target.sub(w, fill_value=0.0)
+        each = delta.abs() * rates.reindex(delta.index).fillna(costs.rate(pd.Series([np.nan])).iloc[0])
+        cost = float(each.sum())
+        trades.append(pd.DataFrame({"date": day, "sid": delta.index,
+                                    "before": w.reindex(delta.index).fillna(0).to_numpy(),
+                                    "after": target.reindex(delta.index).fillna(0).to_numpy(),
+                                    "cost": each.to_numpy()}))
+        nav *= 1 - cost
+        w = target[target != 0].copy()
+        cash = 1.0 - float(w.sum())
+        return cost, float(delta.abs().sum() / 2)
+
+    for day in sessions:
+        nav_before = nav
+        cost_today = turnover_today = 0.0
+        r = row_of(day)
+        if pending is not None and fill == "next_open":
+            intra = intraday.loc[day] if day in intraday.index else pd.Series(dtype=float)
+            intra = intra.reindex(r.index).fillna(0.0)
+            move((1 + r) / (1 + intra) - 1)                        # the night, old holdings
+            c, t = trade(day, *pending)
+            cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
+            move(intra)                                           # the day, new holdings
+        else:
+            move(r)
+        # Delisting: the last trading day carries the delisting return; then cash.
+        gone = [s for s in w.index if last_day.get(s) == day]
+        if gone:
+            extra = pd.Series({s: delist_ret[s] for s in gone})
+            hit = w[gone] * extra
+            nav *= 1 + float(hit.sum())
+            w = w.copy()
+            w[gone] = w[gone] * (1 + extra)
+            w, cash = w / (1 + float(hit.sum())), cash / (1 + float(hit.sum()))
+            cash += float(w[gone].sum())
+            w = w.drop(gone)
+        if pending is not None and fill == "next_close":
+            c, t = trade(day, *pending)
+            cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
+        if day in decide_on:
+            ctx = Context(data, day, portfolio=w.copy())
+            target = strategy.decide(ctx)
+            if target is not None:
+                target = target[target != 0].astype(float)
+                targets[day] = target
+                rates = costs.rate(ctx.mcap(target.index.union(w.index)))
+                if fill == "same_close":
+                    c, t = trade(day, target, rates)
+                    cost_today, turnover_today = cost_today + c, turnover_today + t
+                else:
+                    pending = (target, rates)
+        rows.append({"date": day, "nav": nav, "ret": nav / nav_before - 1, "cost": cost_today,
+                     "turnover": turnover_today, "cash": cash, "holdings": int(len(w))})
+
+    daily = pd.DataFrame(rows).set_index("date")
+    tr = pd.concat(trades, ignore_index=True) if trades else pd.DataFrame(
+        columns=["date", "sid", "before", "after", "cost"])
+    return Result(strategy=strategy.describe(), fill=fill, costs=costs.describe(), daily=daily,
+                  trades=tr, targets=targets)

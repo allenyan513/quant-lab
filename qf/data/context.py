@@ -33,10 +33,15 @@ class Data:
     once. `engine=True` also opens the simulator-only datasets; Contexts
     still refuse them."""
 
-    def __init__(self, store: DataStore | None = None, *, engine: bool = False,
+    def __init__(self, store: DataStore | None = None, *, engine: bool = False, universe: str = "qf",
                  tables: dict[str, pd.DataFrame] | None = None) -> None:
+        """universe="p6" swaps monthly.eligible for P6's legacy flag, which
+        looks one month ahead (design doc 10b) - only to reproduce P5-P12."""
+        if universe not in ("qf", "p6"):
+            raise ValueError(f"universe must be 'qf' or 'p6', not {universe!r}")
         self.store = store if store is not None else DataStore()
         self.engine = engine
+        self.universe = universe
         self._tables: dict[str, pd.DataFrame] = {}
         self._known: dict[str, np.ndarray] = {}
         self._matrix: dict[str, pd.DataFrame] = {}
@@ -49,7 +54,12 @@ class Data:
         if not spec.visible and not self.engine:
             raise PermissionError(f"{name!r} is for the simulator only (schema.py)")
         if name not in self._tables:
-            self._put(name, self.store.read(name))
+            df = self.store.read(name)
+            if name == "monthly" and self.universe == "p6":
+                legacy = self.store.read("p6_legacy", columns=["sid", "month", "eligible"])
+                df = df.drop(columns="eligible").merge(legacy, on=["sid", "month"], how="left")
+                df["eligible"] = df["eligible"].fillna(False).astype(bool)
+            self._put(name, df)
         return self._tables[name]
 
     def known(self, name: str) -> np.ndarray:
@@ -72,7 +82,7 @@ class Data:
     def replace(self, **tables: pd.DataFrame) -> "Data":
         """A copy with some tables swapped (tests: change the future, see
         that nothing in the past moves)."""
-        out = Data(self.store, engine=self.engine)
+        out = Data(self.store, engine=self.engine, universe=self.universe)
         for name in self._tables:
             out._put(name, self._tables[name])
         for name, df in tables.items():

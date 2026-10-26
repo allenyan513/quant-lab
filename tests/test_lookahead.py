@@ -71,3 +71,14 @@ def test_scrambling_does_change_a_later_answer(data, scrambled):
     b = Context(data, later).prices(lookback=5)
     a = Context(scrambled, later).prices(lookback=5)
     assert not b.equals(a)
+
+
+@pytest.mark.parametrize("module, cls", [("strategies.sue_large_caps", "SueLargeCaps"),
+                                         ("strategies.roc_large_caps", "RocLargeCaps")])
+def test_strategies_cannot_see_the_future(data, scrambled, module, cls):
+    import importlib
+    strat = getattr(importlib.import_module(module), cls)()
+    before = strat.decide(Context(data, AS_OF))
+    after = strat.decide(Context(scrambled, AS_OF))
+    assert len(before) > 50
+    pd.testing.assert_series_equal(before, after)
