@@ -146,7 +146,7 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
                  data: Data | None = None, save: bool = True, register: bool = True,
                  registry: Registry | None = None, label: str = "", capacity: bool = False,
-                 analysis: bool = True) -> Run:
+                 analysis: bool = True, engine: str = "loop") -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
     with no costs (an index fund), on the same schedule and fill.
 
@@ -154,13 +154,21 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     or not its folder is saved). label: a note kept with the entry.
     capacity: also rerun with square-root impact at $100k .. $10B and add
     the table to the report (sim/capacity.py). analysis: exposures,
-    attribution, rolling figures and bootstrap intervals (analyze())."""
+    attribution, rolling figures and bootstrap intervals (analyze()).
+    engine: "loop" (engine.simulate, the reference) or "fast" (sim/fast.py,
+    the same numbers on numpy arrays)."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
-    result = simulate(strategy, data, start, end, costs=costs, fill=fill)
-    benches = {f"universe_{w}": simulate(HoldUniverse(strategy, w), data, start, end, costs=NoCosts(),
-                                         fill=result.fill) for w in benchmarks}
+    if engine not in ("loop", "fast"):
+        raise ValueError(f"engine is 'loop' or 'fast', not {engine!r}")
+    if engine == "fast":
+        from qf.sim.fast import simulate_fast as sim
+    else:
+        sim = simulate
+    result = sim(strategy, data, start, end, costs=costs, fill=fill)
+    benches = {f"universe_{w}": sim(HoldUniverse(strategy, w), data, start, end, costs=NoCosts(),
+                                    fill=result.fill) for w in benchmarks}
     config = {"strategy": result.strategy, "fill": result.fill, "costs": result.costs, "universe": universe,
               "start": str(start), "end": str(end), "decisions": len(result.targets),
               "first_decision": f"{result.decisions[0]:%Y-%m-%d}", "last_decision": f"{result.decisions[-1]:%Y-%m-%d}",
