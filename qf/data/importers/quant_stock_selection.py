@@ -19,6 +19,10 @@ in qf/data/schema.py; the choices made here:
     (qf/data/fundamentals.py) - the same code the monthly update uses, so
     history and new months agree. P6's values go to `p6_legacy` too;
     Data(universe="p6") swaps them back in to reproduce P5-P12.
+  * Market cap and price come from P6 as rebuilt on 2026-10-26 (each quarter's
+    cap moved from the close at the quarter end, not the month end - P6
+    prices.py market_cap). `p6_legacy` keeps the panel P5-P12 ran on,
+    monthly_panel_v1.parquet, market cap and price included, when it exists.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from qf.data import fundamentals as F
 from qf.data.store import DataStore
 
 P6 = paths.DATA / "p6"
+P6_V1 = P6 / "monthly_panel_v1.parquet"     # the panel P5-P12 ran on (before the 10/26 market cap fix)
 P10 = paths.DATA / "p10"
 REFERENCE = paths.DATA / "reference"
 PRICES = paths.DATA / "fmp_cache" / "historical-price-eod__dividend-adjusted"
@@ -131,12 +136,15 @@ LEGACY_FUNDAMENTALS = F.FIELDS + ["period_end", "known_at", "source", "age_month
 
 
 def monthly(cal: Calendar, st: pd.DataFrame, prices: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    p = pd.read_parquet(P6 / "monthly_panel.parquet")
-    p = p.drop(columns=["symbol"]).rename(columns={"cik": "sid"})
-    p["month_end"] = month_end_sessions(cal, p["month"])
-    p = p[p["month_end"].notna()].copy()
-    legacy = p[["sid", "month", "month_end", "eligible", "glitch", "ret_next", "delist", "ret_final",
-                *LEGACY_FUNDAMENTALS]].copy()
+    def panel(name: str) -> pd.DataFrame:
+        p = pd.read_parquet(P6 / name).drop(columns=["symbol"]).rename(columns={"cik": "sid"})
+        p["month_end"] = month_end_sessions(cal, p["month"])
+        return p[p["month_end"].notna()].copy()
+
+    p = panel("monthly_panel.parquet")
+    old = panel(P6_V1.name) if P6_V1.exists() else p
+    legacy = old[["sid", "month", "month_end", "eligible", "glitch", "ret_next", "delist", "ret_final",
+                  "mcap", "price", *LEGACY_FUNDAMENTALS]].copy()
     m = p.drop(columns=[c for c in FUTURE if c in p.columns])
     # qf's eligible: only what is known at the month end.
     sessions = cal.sessions()
@@ -246,7 +254,7 @@ def main() -> None:
     log(f"statements: {len(st):,}")
     m, legacy, sec = monthly(cal, st, prices)
     store.write("monthly", m, note="P6 prices / size without future columns; qf eligible, fundamentals, factors")
-    store.write("p6_legacy", legacy, note="P6 eligible / glitch / ret_next / delist (look ahead), P6 fundamentals")
+    store.write("p6_legacy", legacy, note="P6 eligible / glitch / ret_next / delist (look ahead), P6 fundamentals, market cap, price")
     store.write("securities", sec, note="today's sector / industry / exchange")
     log(f"monthly: {len(m):,} rows; eligible {m['eligible'].sum():,} vs P6 {legacy['eligible'].sum():,}")
     store.write("delistings", delistings(lst, cal))

@@ -57,8 +57,9 @@ DATASETS: dict[str, Dataset] = {d.name: d for d in [
             "return applied (-30% forced, 0 acquisition). For the simulator only."),
     Dataset("p6_legacy", ("sid", "month"), "month_end", False,
             "P6's eligible flag, glitch flag and next-month return (eligible and glitch look one "
-            "month ahead, design doc 10b), and P6's own fundamentals and 16 factors. Kept only to "
-            "reproduce P5-P12: Data(universe='p6') swaps them into `monthly`."),
+            "month ahead, design doc 10b), P6's own fundamentals and 16 factors, and the market cap and "
+            "price P5-P12 ran on (before the 10/26 fix, design doc 10e). Kept only to reproduce "
+            "P5-P12: Data(universe='p6') swaps them into `monthly`."),
     Dataset("french", ("month",), None, False,
             "Fama-French 5 factors + momentum + risk-free, monthly (P7). For analysis only."),
 ]}
