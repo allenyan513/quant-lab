@@ -11,6 +11,10 @@ def _pct(v: float, digits: int = 1) -> str:
     return "" if pd.isna(v) else f"{v * 100:+.{digits}f}%"
 
 
+def _aum(costs: dict) -> str:
+    return f" (starting AUM ${costs['aum']:,.0f}, impact k {costs['k']})" if "aum" in costs else ""
+
+
 def _table(df: pd.DataFrame, formats: dict) -> str:
     cols = list(df.columns)
     lines = ["| | " + " | ".join(cols) + " |", "|---" * (len(cols) + 1) + "|"]
@@ -53,7 +57,7 @@ def markdown(run) -> str:
             f"| strategy | `{cfg['strategy']['class']}` |",
             f"| params | `{cfg['strategy']['params']}` |",
             f"| schedule / fill | {cfg['strategy']['schedule']} / {cfg['fill']} |",
-            f"| costs | {cfg['costs']['model']} |",
+            f"| costs | {cfg['costs']['model']}{_aum(cfg['costs'])} |",
             f"| decisions | {cfg['first_decision']} .. {cfg['last_decision']} ({cfg['decisions']}) |",
             f"| returns | {strat.index.min()} .. {strat.index.max()} ({len(strat)} months) |",
             f"| universe | {cfg['universe']} |",
@@ -82,7 +86,17 @@ def markdown(run) -> str:
     out += ["## Trading", "", "| | |", "|---|---|",
             f"| one-way turnover / year (setup excluded) | {t.turnover_per_year():.0%} |",
             f"| costs / year | {t.daily['cost'].sum() / years * 100:.2f}% |",
-            f"| holdings (median) | {t.daily['holdings'].median():.0f} |", ""]
+            f"| holdings (median) | {t.daily['holdings'].median():.0f} |"]
+    if "participation" in t.trades:
+        from qf.sim.capacity import participation
+        p = participation(t.trades)
+        out += [f"| trade / ADV, dollar-weighted median (95%) | {p['ADV share (median $)']:.2%} "
+                f"({p['ADV share (95% $)']:.2%}) |",
+                f"| dollars traded above 10% of ADV | {p['$ over 10% ADV']:.1%} |"]
+    out += [""]
+
+    if getattr(run, "capacity", None) is not None:
+        out += [run.capacity.markdown()]
 
     if run.french is not None and benches:
         first = next(iter(benches))

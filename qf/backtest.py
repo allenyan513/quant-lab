@@ -46,6 +46,7 @@ class Run:
     benchmarks: dict[str, Result]
     french: pd.DataFrame | None
     trials: dict | None = None
+    capacity: object | None = None          # sim.capacity.Capacity, when asked for
 
     @property
     def monthly(self) -> pd.DataFrame:
@@ -112,12 +113,14 @@ def deflate(res: dict, others: list[dict]) -> dict:
 def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, fill: str | None = None,
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
                  data: Data | None = None, save: bool = True, register: bool = True,
-                 registry: Registry | None = None, label: str = "") -> Run:
+                 registry: Registry | None = None, label: str = "", capacity: bool = False) -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
     with no costs (an index fund), on the same schedule and fill.
 
     register: write the run into the trial registry (a trial counts whether
-    or not its folder is saved). label: a note kept with the entry."""
+    or not its folder is saved). label: a note kept with the entry.
+    capacity: also rerun with square-root impact at $100k .. $10B and add
+    the table to the report (sim/capacity.py)."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
@@ -134,6 +137,9 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{strategy.name.replace(':', '-')}_{short}"
     french = data.table("french") if data.store.exists("french") else None
     run = Run(id=run_id, config=config, result=result, benchmarks=benches, french=french)
+    if capacity:
+        from qf.sim.capacity import capacity as cap
+        run.capacity = cap(strategy, start, end, fill=result.fill, universe=universe, data=data)
 
     registry = registry if registry is not None else Registry()
     family = getattr(strategy, "family", None) or strategy.name
