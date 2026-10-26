@@ -6,7 +6,8 @@ requires-python = ">=3.11"
 dependencies = ["pandas", "numpy", "pyarrow", "duckdb", "scipy"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]
+web = ["fastapi", "uvicorn"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -17,6 +18,8 @@ include = ["qf*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# fastapi's TestClient (starlette 1.10) asks for httpx2; httpx works the same.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
 
 [tool.setuptools.package-data]
 qf = ["data/*.csv"]

@@ -10,6 +10,7 @@
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
+    web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
 
 NAME is a strategy's `name` from any file in strategies/.
 """
@@ -74,6 +75,9 @@ def main(argv=None) -> None:
     b.add_argument("--start", required=True)
     b.add_argument("--end", required=True)
     b.add_argument("--fill")
+    w = sub.add_parser("web")
+    w.add_argument("--port", type=int, default=8000)
+    w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
     args = ap.parse_args(argv)
 
     if args.cmd == "data" and args.action == "import":
@@ -119,6 +123,16 @@ def main(argv=None) -> None:
         from qf.backtest import run_backtest
         run = run_backtest(find_strategy(args.name), args.start, args.end, fill=args.fill)
         print(f"runs/{run.id}/report.md")
+    elif args.cmd == "web":
+        import uvicorn
+        from qf.api.app import WEB_DIST
+        if args.dev:
+            print("api with reload; the pages: pnpm --dir web dev  ->  http://127.0.0.1:5173")
+        elif not (WEB_DIST / "index.html").exists():
+            print("web/dist/ is not built (pnpm --dir web install && pnpm --dir web build): serving the api only")
+        print(f"http://127.0.0.1:{args.port}")
+        uvicorn.run("qf.api.app:create_app", factory=True, host="127.0.0.1", port=args.port, reload=args.dev,
+                    reload_dirs=[str(paths.ROOT / "qf")] if args.dev else None, log_level="warning")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,101 @@
+# 本地 web + api 设计文档（2026-10-26）
+
+## 0. 一句话
+
+在本机开一个网站，把 qf 的数据、策略、回测、因子研究、模拟盘画出来，并且能在网页上做几件管理的事（发起回测、判定可疑市值）。**只在本地跑，不部署、不登录。**
+
+## 1. 为什么
+
+现在所有东西都是文件和代码：数据是 `data/qf/*.parquet`，回测结果在 `runs/<id>/`，判定在 `cap_reviews.csv`，结论在 `docs/research-notes.md`。要看懂一个结果，得读代码、跑命令、翻 log。目标是：打开一个网页就能看懂系统现在的状态和每个结果从哪来。
+
+讨论过的另外两种做法（10/26）：
+- **部署到云上（Cloud Run + R2）**：api 每次启动要从 R2 下载约 560 MB 的数据仓库，不现实。
+- **静态站点（本地算好小 JSON，放 Cloudflare）**：可行，但先把"看懂"做好更重要；登录（Cloudflare Access）也太重。
+
+本地版做好以后，所有数据只经过 api 这一个入口，以后想上线时再选上面任意一种（第 9 节）。
+
+## 2. 原则
+
+1. **逻辑只有一份，就是 qf。** api 只做两件事：把 qf 的结果变成 JSON，和在网页上点按钮时调用 qf 现成的函数。回测、因子研究、分析一行都不在前端或 api 里重写。
+2. **网页能做的事，命令行都能做。** 网页上发起的回测和 `qf backtest` 写进同一个 `runs/` 和同一个实验登记（`registry/`）；网页上写的判定和手改 `cap_reviews.csv` 一样，由你检查后提交到 git。
+3. **只读为主，写的地方很少而且看得见。** 写操作只有：发起回测（写 `runs/` 和 `registry/`）、写市值判定（写 `qf/data/cap_reviews.csv`）。不从网页调 FMP、不改数据仓库、不写模拟盘账本（账本要你检查后提交，继续用命令行）。
+4. **只监听 127.0.0.1**，所以不需要登录。
+
+## 3. 架构
+
+```
+浏览器 http://127.0.0.1:8000
+   │
+python -m qf web                       一条命令
+   ├── /api/*   FastAPI（qf/api/），直接 import qf，读本地 data/qf/
+   │            长任务（回测、因子研究）在后台线程跑，网页轮询进度
+   └── /*       前端（web/ 构建出的 web/dist/ 静态文件）
+
+开发时：python -m qf web --dev（api 自动重载）+ pnpm --dir web dev（前端热更新，/api 代理到 8000）
+```
+
+- **数据**：api 进程里放一个共享的 `Data`（和回测用的一样，按需加载、加载后留在内存）。第一次打开某个页面时加载用到的表，之后不再读盘。数据仓库更新后（`qf data update`），重启 `qf web` 即可。
+- **长任务**：回测和因子研究要几秒到一分钟，放进一个单线程的任务队列（一次只跑一个，避免内存翻倍），返回任务 id，前端每秒问一次进度。
+
+## 4. 目录
+
+```
+qf/api/              api（qf 包的一部分，可以 import qf 的一切；qf 的其他部分不 import 它）
+  app.py             create_app(data=None)：FastAPI 应用、路由、静态文件
+  status.py          数据仓库的状态（阶段 1）
+  ...                每个页面一个文件（阶段 2、3）
+web/                 前端：Vite + React + TypeScript + React Router，图表用 recharts（和 SweetValueLab 一样）
+  src/pages/         每个页面一个文件
+  src/api.ts         调 /api 的函数和返回值的类型
+tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + 真实数据仓库）
+```
+
+**设计系统沿用 SweetValueLab 的 "Terminal"**（Allen 10/26 定）：只有浅色、冷白背景、一个蓝色交互色、绿 / 橙红两个语义色、一个琥珀色（过期 / 待处理），其余都是灰；标题 Bricolage Grotesque、正文 Geist、**所有数字、代码、日期用 JetBrains Mono**（`className="num"`）。quant-trading 是另一个仓库，所以复制一份进来：
+- `web/src/design/terminal.css`：quant-trading `services/web/src/globals.css` 的字体、`:root` 颜色 / 尺寸 / 字号变量和基础样式、设计系统原子（`.ui-*`）、工具类（`.c-*` 等）；
+- `web/src/design/ui.tsx`：原子组件（`Panel`、`PanelHead`、`KpiStrip`、`Pill`、`Th` / `Td` ……）；
+- `web/public/fonts/`：三个字体文件。
+
+两个文件开头写着来自哪个提交；**不在这里改**，在 quant-trading 改了以后重新复制。本站自己的样式只放在 `web/src/lab.css`（`.lab-` 前缀，只用上面的变量，不写颜色值）；图表画在 SVG 上，读不到 CSS 变量，所以颜色用 `web/src/lib/colors.ts` 里和变量对应的十六进制（SweetValueLab 也是这样处理的）。
+
+依赖：Python 端 `fastapi`、`uvicorn`（`requirements.txt` 和 `pyproject.toml` 的 `web` 可选依赖），测试用 `httpx`；前端用 pnpm，`web/pnpm-lock.yaml` 进 git，`web/node_modules/`、`web/dist/` 不进。
+
+## 5. api 的约定
+
+- 路径都以 `/api/` 开头；只用 GET（读）和 POST（发起回测、写判定）。
+- 返回普通 JSON：数字就是数字（收益是小数，0.012 = 1.2%），日期是 `YYYY-MM-DD`，月份是 `YYYY-MM`，缺失是 `null`。
+- 时间序列用"列"的形式（`{"month": [...], "value": [...]}`），比一行一个对象小得多。
+- 出错返回 HTTP 状态码和 `{"detail": "..."}`（FastAPI 的默认格式）。
+
+## 6. 页面
+
+| 页面 | 看什么 | 能做什么 | 接口（草案） | 阶段 |
+|---|---|---|---|---|
+| 总览 | 数据更新到哪天、数据版本、各表行数、备份；每月 eligible / 100 亿以上的家数；最新月的可疑市值；（阶段 3 起）模拟盘净值 | — | `GET /api/status` | 1 |
+| 策略 | 每个策略的说明、参数、规则流程（股票池 → 打分 → 选股 → 权重）、最近的回测 | — | `GET /api/strategies`、`/api/strategies/{name}` | 2 |
+| 回测 | 列表（`runs/` + 实验登记）；详情：净值、回撤、滚动超额、逐年、每月持仓和交易、暴露、归因、容量、试过的版本数；两次并排对比 | 发起回测（策略、区间、成交方式、成本） | `GET /api/runs`、`/api/runs/{id}`、`/api/runs/{id}/holdings`；`POST /api/backtests` | 2（看）、3（发起） |
+| 股票池 | 某个月有哪些公司（市值、行业、SUE），按市值筛 | — | `GET /api/universe?month=&min_mcap=` | 2 |
+| 公司页 | 价格、市值、每次财报的 SUE、财报数据、被哪个策略在哪几个月持有、市值判定 | — | `GET /api/companies?q=`、`/api/companies/{sid}` | 2 |
+| 因子研究 | IC（逐月、逐年）、五分组、衰减、和 SUE 的相关性 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
+| 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定 | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
+| 模拟盘 | 每期的决定、订单、成交、净值 vs 回测 vs 基准、对账 | —（`paper run / mark` 继续用命令行） | `GET /api/paper/{name}` | 3 |
+| 研究记录 | P0–P14 的时间线和每个阶段的结论 | — | `GET /api/notes` | 3 |
+
+## 7. 阶段和验收
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| **1 骨架** | `qf/api` + `web/`；`python -m qf web`；总览页（数据状态 + 每月家数的图） | 一条命令打开总览页，数字和 `qf data check-caps` / 数据仓库一致；api 有测试；`pnpm --dir web build` 通过 |
+| **2 看结果** | 策略、回测列表 / 详情 / 对比、股票池、公司页 | 现有的 SUE 回测在网页上的数字和 `runs/<id>/report.md` 一致 |
+| **3 管理和研究** | 发起回测、因子研究、数据质量（写判定）、模拟盘、研究记录 | 网页发起的回测和命令行跑出完全相同的结果、登记成同一个版本；写的判定在 `git diff` 里能看到 |
+
+## 8. 不做的事
+
+- 在浏览器里写策略代码（等于让网页执行任意代码；策略继续在本地写、进 git）。
+- 从网页触发 `qf data update`（约 2 小时、要用 FMP 额度）、`paper run / mark`（账本要你检查后提交）。以后要做，先单独讨论。
+- 多用户、登录、权限。
+
+## 9. 以后想上线
+
+数据都只经过 api，所以两条路都留着：
+1. **静态导出**：本地把每个页面要的数据算成小 JSON（实测：月度面板 7 MB、周线价格 6 MB、财报事件 5 MB，按页面切开后每页几十到几百 KB），放到 Cloudflare R2，前端改成读这些文件。
+2. **把 api 搬上云**：需要先解决数据仓库的加载（只放网页用到的列和年份），以及登录。

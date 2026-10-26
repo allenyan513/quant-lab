@@ -1,0 +1,97 @@
+/* quant-lab's own classes (prefix .lab-), built only from the tokens in
+   design/terminal.css: the frame (a sidebar beside the page, like
+   SweetValueLab's stock hub with its 220px model nav) and page layout. */
+
+.lab-frame {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.lab-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 20px 12px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+.lab-brand {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  padding: 0 10px 16px;
+}
+.lab-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.lab-nav-link:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.lab-nav-link[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.lab-main {
+  min-width: 0;
+  padding: 28px var(--page-gutter) 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  max-width: var(--w-page);
+}
+
+.lab-head h1 {
+  margin: 0;
+  font-size: var(--fs-h1);
+}
+.lab-head p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.lab-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+.lab-chart {
+  height: 220px;
+  padding: 8px 12px 4px 0;
+}
+
+@media (max-width: 900px) {
+  .lab-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-nav {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .lab-brand {
+    width: 100%;
+    padding-bottom: 8px;
+  }
+  .lab-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
