@@ -40,7 +40,6 @@ python -m qf web                       一条命令
 - **因子研究也一样**（阶段 3，`qf/api/factors.py`）：因子列表是 `qf/research/factors.py`（SUE 和 P8 的 18 个），网页上的一次研究就是 `python -m qf study NAME --start --end [--universe p6]`（`study()`，持有期 1 / 3 / 6 / 12 个月），同样登记进 `registry/`。四个规模一次算完，页面上切换不用再跑。口径 `p6` 用 P6 的 eligible 和下月收益，只为了和 P8–P12 的数字对上，第一次用时另外加载一份 `Data`。和 SUE 的相关：SUE 在同样的月份、同样的口径上再算一次（不登记），每月行业内排序相关取平均。
 - **写市值判定**（阶段 3，`qf/api/quality.py`）：数据质量页列出每个月没有判定的可疑市值（`caps.suspects`，和 `qf data check-caps` 同一份名单），点 wrong / real、填区间和理由，用 `caps.add` 写进 `qf/data/cap_reviews.csv`：格式和手写的一样，插在同类、同月份的行旁边，其余行不动；和同一家公司已有的区间重叠就拒绝。`Data` 是在加载月度表时套用判定的，所以写完以后页面换一个新的 `Data`（正在跑的任务继续用旧的）。启动后手改过这个文件，写判定和发起任务都会拒绝，要先重启。
 - **模拟盘只读**（阶段 3，`qf/api/paper.py`）：读 `ledger/<策略>/`（`QF_LEDGER` 可以换目录），`paper run / mark` 继续在命令行跑。每个策略写出下一步该跑哪条命令：只有当调仓日的成交日（下一个收盘）还没过去，才提示"现在做决定"，晚了就提示等下一期，这样账本里每一期都是事先写下的。净值对比用 `paper.compare`（同一个策略文件在现在的数据上从第一期重跑，加两个股票池基准），每一期的对账用 `paper.check`（同一天回测的决定逐家比较：一致 / 权重不同 / 只在账本 / 只在回测，和现在是否还在股票池里）；两者都要跑模拟器，按账本和数据仓库的版本缓存。
-- **研究记录不另写一份**（阶段 3，`qf/api/notes.py`）：直接解析 `research/README.md` 的路线表（每个阶段做什么、核心概念、状态）和 `docs/research-notes.md` 的各节（"## Pn 结论"），改这两个文件页面就跟着变。每个阶段列出各条结论的粗体标题当提纲，全文按 Markdown 显示（相对链接改成 GitHub 链接）；数据来源和"链到哪个页面"（因子、策略、数据质量、模拟盘）是 `notes.py` 里两张小表。
 
 ## 4. 目录
 
@@ -83,7 +82,6 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 | 因子研究 | IC（逐月、逐年）、五分组、衰减、和 SUE 的相关性 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
 | 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定 | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
 | 模拟盘 | 每期的决定、订单、成交、净值 vs 回测 vs 基准、对账 | —（`paper run / mark` 继续用命令行） | `GET /api/paper/{name}` | 3 |
-| 研究记录 | P0–P14 的时间线和每个阶段的结论 | — | `GET /api/notes` | 3 |
 
 ## 7. 阶段和验收
 
@@ -91,7 +89,7 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 |---|---|---|
 | **1 骨架** | `qf/api` + `web/`；`python -m qf web`；总览页（数据状态 + 每月家数的图） | 一条命令打开总览页，数字和 `qf data check-caps` / 数据仓库一致；api 有测试；`pnpm --dir web build` 通过 |
 | **2 看结果** | 策略、回测列表 / 详情 / 对比、股票池、公司页 | 现有的 SUE 回测在网页上的数字和 `runs/<id>/report.md` 一致 |
-| **3 管理和研究** | 发起回测、因子研究、数据质量（写判定）、模拟盘、研究记录 | 网页发起的回测和命令行跑出完全相同的结果、登记成同一个版本；写的判定在 `git diff` 里能看到 |
+| **3 管理和研究** | 发起回测、因子研究、数据质量（写判定）、模拟盘（研究记录页做过又删了：结论直接读 `docs/research-notes.md`，Allen 10/26 定） | 网页发起的回测和命令行跑出完全相同的结果、登记成同一个版本；写的判定在 `git diff` 里能看到 |
 
 ## 8. 不做的事
 
