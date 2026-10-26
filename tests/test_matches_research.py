@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from qf import Context, paths
+from qf.data import caps
 
 STUDY = (pd.Period("2021-01", "M"), pd.Period("2026-08", "M"))
 
@@ -65,7 +66,7 @@ def test_large_cap_universe(data, engine_data):
     m = data.table("monthly")
     p6 = legacy[(legacy["month"] == end.to_period("M")) & legacy["eligible"].astype(bool)]
     p6_big = m.merge(p6[["sid", "month"]], on=["sid", "month"])
-    p6_big = set(p6_big.loc[p6_big["mcap"] >= 10e9, "sid"])
+    p6_big = set(p6_big.loc[(p6_big["mcap"] >= 10e9) & ~caps.is_bad(p6_big), "sid"])   # qf drops the wrong caps
     print(f"\n$10B+ at {end:%Y-%m-%d}: qf {len(big)}, P6 {len(p6_big)}, both {len(set(big) & p6_big)}")
     assert p6_big <= set(big)
     assert len(big) - len(p6_big) <= 5
