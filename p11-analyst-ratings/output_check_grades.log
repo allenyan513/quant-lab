@@ -56,11 +56,11 @@ upgrade or downgrade in the 90 days before the month's end:
 
                   any record in 90 days  an up/downgrade in 90 days
 size_group                                                         
-micro (< $300M)                     25%                          5%
-small ($300M-2B)                    56%                         16%
-mid ($2-10B)                        80%                         33%
+micro (< $300M)                     26%                          5%
+small ($300M-2B)                    57%                         16%
+mid ($2-10B)                        81%                         33%
 large (> $10B)                      95%                         52%
-all eligible                        57%                         22%
+all eligible                        59%                         22%
 
 What to notice:
   * Coverage follows size: half the large companies have an up/downgrade in

@@ -84,21 +84,21 @@ an analyst count row exists):
 
                   net_30  net_90  net_away_90  consensus  consensus_chg
 size_group                                                             
-micro (< $300M)       2%      5%           4%        47%            41%
-small ($300M-2B)      6%     15%          12%        73%            66%
-mid ($2-10B)         13%     30%          26%        85%            79%
-large (> $10B)       23%     47%          43%        94%            90%
-all eligible          9%     20%          17%        70%            64%
+micro (< $300M)       2%      5%           4%        48%            41%
+small ($300M-2B)      6%     15%          12%        73%            67%
+mid ($2-10B)         13%     31%          27%        86%            81%
+large (> $10B)       23%     47%          43%        95%            91%
+all eligible          9%     21%          18%        72%            66%
 
 How often the 90-day net count is ...
 
 net_90
- <= -3    1.2%
+ <= -3    1.3%
 -2.0      2.1%
--1.0      7.2%
- 0.0     80.1%
- 1.0      7.0%
- 2.0      1.7%
+-1.0      7.4%
+ 0.0     79.5%
+ 1.0      7.3%
+ 2.0      1.8%
  >= 3     0.7%
 
 Rank correlation between the signals (eligible company-months):
@@ -125,7 +125,7 @@ Intel, month by month:
 What to notice:
   * net_90 is 0 for 80% of eligible company-months - the ties problem
     again; for large companies 47% have a change. net_30: only 9%.
-  * The consensus covers 70% (large: 94%) - but the two sources agree only
+  * The consensus covers 72% (large: 95%) - but the two sources agree only
     loosely (net_90 vs consensus_chg: +0.20), and the consensus level is
     unrelated to the changes (~0). (Later: the counts are mostly frozen
     before 2025 - check_grades STEP 5 - so the consensus is not used.)

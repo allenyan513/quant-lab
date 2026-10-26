@@ -74,7 +74,7 @@ STUDY_NOTES = """\
 MONTH_NOTES = """\
   * net_90 is 0 for 80% of eligible company-months - the ties problem
     again; for large companies 47% have a change. net_30: only 9%.
-  * The consensus covers 70% (large: 94%) - but the two sources agree only
+  * The consensus covers 72% (large: 95%) - but the two sources agree only
     loosely (net_90 vs consensus_chg: +0.20), and the consensus level is
     unrelated to the changes (~0). (Later: the counts are mostly frozen
     before 2025 - check_grades STEP 5 - so the consensus is not used.)
