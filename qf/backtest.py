@@ -29,13 +29,16 @@ from qf import paths
 from qf.analytics import report as R
 from qf.analytics.stats import deflated_sharpe, nw_t, sharpe_moments
 from qf.data.context import Data
-from qf.sim.costs import Costs, NoCosts
+from qf.sim.costs import Costs, NoCosts, SizeTier
 from qf.runs import Registry, digest, source_hash
 from qf.sim.engine import Result, simulate
 from qf.strategy.base import Strategy
 from qf.strategy.benchmark import HoldUniverse
 
 RUNS = paths.ROOT / "runs"
+# The cost models `qf backtest --costs` and the web form offer, by name.
+COSTS = {"size": SizeTier, "none": NoCosts}
+ENGINES = ("loop", "fast")
 
 
 @dataclass
@@ -161,7 +164,7 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
-    if engine not in ("loop", "fast"):
+    if engine not in ENGINES:
         raise ValueError(f"engine is 'loop' or 'fast', not {engine!r}")
     if engine == "fast":
         from qf.sim.fast import simulate_fast as sim

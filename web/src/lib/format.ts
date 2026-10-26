@@ -32,3 +32,10 @@ export function fixed(v: number | null | undefined, digits = 2, signed = false):
 
 /** The tone class of a signed number: c-up above zero, c-down below. */
 export const tone = (v: number | null | undefined) => (v == null ? undefined : v > 0 ? "c-up" : v < 0 ? "c-down" : undefined);
+
+/** Seconds as "42 秒" or "3 分 05 秒". */
+export function duration(s: number | null | undefined): string {
+  if (s == null) return "—";
+  const n = Math.round(s);
+  return n < 60 ? `${n} 秒` : `${Math.floor(n / 60)} 分 ${String(n % 60).padStart(2, "0")} 秒`;
+}

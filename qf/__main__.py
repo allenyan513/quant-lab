@@ -10,6 +10,7 @@
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
+             [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
 
 NAME is a strategy's `name` from any file in strategies/.
@@ -75,6 +76,9 @@ def main(argv=None) -> None:
     b.add_argument("--start", required=True)
     b.add_argument("--end", required=True)
     b.add_argument("--fill")
+    b.add_argument("--costs", choices=["size", "none"], default="size", help="size: P5's cost by market cap; none: gross")
+    b.add_argument("--engine", choices=["loop", "fast"], default="loop")
+    b.add_argument("--label", default="", help="a note kept with the registry entry")
     w = sub.add_parser("web")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
@@ -120,8 +124,9 @@ def main(argv=None) -> None:
         else:
             print(json.dumps(paper.status(strat), indent=2, default=str))
     elif args.cmd == "backtest":
-        from qf.backtest import run_backtest
-        run = run_backtest(find_strategy(args.name), args.start, args.end, fill=args.fill)
+        from qf.backtest import COSTS, run_backtest
+        run = run_backtest(find_strategy(args.name), args.start, args.end, costs=COSTS[args.costs](), fill=args.fill,
+                           engine=args.engine, label=args.label)
         print(f"runs/{run.id}/report.md")
     elif args.cmd == "web":
         import uvicorn

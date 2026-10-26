@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, type Cols, type Run } from "@/api";
+import { api, type Cols, type Run, type RunBrief } from "@/api";
 import { Code, PageHead, Waiting } from "@/components/page";
 import { RunTable } from "@/components/run-table";
 import { SeriesChart } from "@/components/series-chart";
 import { Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, Segmented, Td, Th } from "@/design/ui";
 import { cap, fixed, pct, tone } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+import { JobsPanel } from "@/pages/launch";
 
 const BENCH_NAMES: Record<string, string> = { universe_equal: "股票池等权", universe_size: "股票池市值加权" };
 const bench = (k: string) => BENCH_NAMES[k] ?? k;
@@ -20,22 +21,30 @@ const rowName = (row: string) =>
     .replace("info ratio vs ", "信息比率 vs ")
     .replace(/universe_(equal|size)/, (k) => bench(k));
 
-/** 回测: every run saved in runs/, pick two to compare. */
+/** 回测: every run saved in runs/, pick two to compare; the jobs started here. */
 export function Backtests() {
-  const { data, error } = useApi(api.runs);
+  const { data: first, error } = useApi(api.runs);
+  const [fresh, setFresh] = useState<RunBrief[]>();
   const [picked, setPicked] = useState<string[]>([]);
   const go = useNavigate();
+  const data = fresh ?? first;
   if (!data) return <Waiting title="回测" error={error} />;
   const pick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)));
   return (
     <>
       <PageHead title="回测" sub="runs/ 里保存的每次回测，新的在上；勾两个可以并排对比">
-        <button type="button" className="chip" disabled={picked.length !== 2} onClick={() => go(`/backtests/compare?ids=${picked.join(",")}`)}>
-          对比所选（{picked.length}/2）
-        </button>
+        <div className="lab-head-x">
+          <button type="button" className="chip" disabled={picked.length !== 2} onClick={() => go(`/backtests/compare?ids=${picked.join(",")}`)}>
+            对比所选（{picked.length}/2）
+          </button>
+          <Link to="/backtests/new" className="lab-button lab-button-link">
+            发起回测
+          </Link>
+        </div>
       </PageHead>
+      <JobsPanel onFinish={() => api.runs().then(setFresh)} />
       <Panel flush>
-        {data.length ? <RunTable runs={data} picked={picked} onPick={pick} /> : <Empty>还没有回测：python -m qf backtest NAME --start … --end …</Empty>}
+        {data.length ? <RunTable runs={data} picked={picked} onPick={pick} /> : <Empty>还没有回测：点右上角"发起回测"，或者 python -m qf backtest NAME --start … --end …</Empty>}
         <PanelFoot>
           <span className="ui-meta">超额和 t 是相对第一个基准（通常是股票池等权），t 用 Newey-West（3 期）。</span>
         </PanelFoot>

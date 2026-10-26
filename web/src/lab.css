@@ -202,3 +202,81 @@ button.chip:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Forms (发起回测): label left, control right; one row stacks on a phone. */
+.lab-form {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px 16px;
+  padding: 16px;
+}
+.lab-form > label,
+.lab-form > span {
+  padding-top: 6px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.lab-form .ui-meta {
+  display: block;
+  margin: 6px 0 0;
+}
+.lab-form-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lab-form .lab-input[type="date"] {
+  width: 150px;
+}
+.lab-form .lab-select,
+.lab-form .ui-seg {
+  justify-self: start;
+}
+.lab-wide {
+  width: 100%;
+}
+.lab-button {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--panel);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lab-button:hover {
+  background: var(--accent-ink);
+}
+.lab-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lab-error {
+  margin: 0;
+  padding: 0 16px 12px;
+}
+@media (max-width: 600px) {
+  .lab-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .lab-form > label:not(:first-child),
+  .lab-form > span:not(:first-child) {
+    padding-top: 10px;
+  }
+}
+.lab-button-link {
+  display: inline-flex;
+  align-items: center;
+}
+.lab-button-link:hover {
+  color: var(--panel);
+}
+.lab-head-x {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
