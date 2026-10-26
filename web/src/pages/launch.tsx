@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { active, api, type BacktestIn, type BacktestOptions, type Job, type StrategyBrief } from "@/api";
+import { active, api, type BacktestIn, type BacktestOptions, type Job, type StrategyBrief, type StudyParams } from "@/api";
 import { Code, PageHead, Waiting } from "@/components/page";
 import { Facts, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, type PillTone, Segmented, Td, Th } from "@/design/ui";
 import { duration, when } from "@/lib/format";
@@ -23,7 +23,7 @@ const STATUS: Record<Job["status"], [string, PillTone]> = {
   failed: ["失败", "down"],
 };
 
-export function StatusPill({ job }: { job: Job }) {
+export function StatusPill({ job }: { job: { status: Job["status"] } }) {
   const [label, t] = STATUS[job.status];
   return <Pill tone={t}>{label}</Pill>;
 }
@@ -149,6 +149,8 @@ export function JobPage() {
   const was = useRef<Job["status"] | undefined>(undefined);
   useEffect(() => {
     if (!j) return;
+    // A factor study is shown on its factor's page.
+    if (j.kind === "study") return void go(`/factors/${(j.params as unknown as StudyParams).factor}?job=${j.id}`, { replace: true });
     if (j.status === "done" && was.current && was.current !== "done" && j.result) go(`/backtests/${j.result.run}`, { replace: true });
     was.current = j.status;
   }, [j, go]);
@@ -226,10 +228,11 @@ export function JobsPanel({ onFinish }: { onFinish: () => void }) {
     running.current = n;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
-  if (!data?.length) return null;
+  const shown = data?.filter((j) => j.kind === "backtest");
+  if (!shown?.length) return null;
   return (
     <Panel flush>
-      <PanelHead title="网页发起的任务" note="qf web 重启后这张表清空；结果留在 runs/" />
+      <PanelHead title="网页发起的回测" note="qf web 重启后这张表清空；结果留在 runs/" />
       <table>
         <thead>
           <tr>
@@ -242,7 +245,7 @@ export function JobsPanel({ onFinish }: { onFinish: () => void }) {
           </tr>
         </thead>
         <tbody>
-          {data.map((j) => (
+          {shown.map((j) => (
             <tr key={j.id}>
               <Td num align="left">
                 <Link className="c-accent" to={`/jobs/${j.id}`}>

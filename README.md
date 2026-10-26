@@ -37,6 +37,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 .venv/bin/python -m qf data import                                   # 从 P6 / P10 的结果建 data/qf/（约 20 秒）
 .venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31   # 结果在 runs/<id>/report.md 和 report.html
 .venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31 --costs none --engine fast --label "毛收益"   # 可选：不扣成本、numpy 引擎、登记备注；网页的"发起回测"是同一条命令
+.venv/bin/python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6   # 一个因子的 IC、逐年、五分组、衰减（因子列表在 qf/research/factors.py；网页的"因子研究"是同一条命令）
 .venv/bin/python -m pytest                                           # 测试
 ```
 

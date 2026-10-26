@@ -11,6 +11,8 @@
     paper status NAME                NAV vs the strategy's backtest and the universe
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
+    study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
+             [--universe qf|p6] [--size all|$300M+|$1B+|$10B+]
     web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
 
 NAME is a strategy's `name` from any file in strategies/.
@@ -79,6 +81,12 @@ def main(argv=None) -> None:
     b.add_argument("--costs", choices=["size", "none"], default="size", help="size: P5's cost by market cap; none: gross")
     b.add_argument("--engine", choices=["loop", "fast"], default="loop")
     b.add_argument("--label", default="", help="a note kept with the registry entry")
+    st = sub.add_parser("study")
+    st.add_argument("factor")
+    st.add_argument("--start", required=True)
+    st.add_argument("--end", required=True)
+    st.add_argument("--universe", choices=["qf", "p6"], default="qf", help="p6: P6's eligible flag and labels (P10)")
+    st.add_argument("--size", choices=["all", "$300M+", "$1B+", "$10B+"], default="$10B+")
     w = sub.add_parser("web")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
@@ -128,6 +136,18 @@ def main(argv=None) -> None:
         run = run_backtest(find_strategy(args.name), args.start, args.end, costs=COSTS[args.costs](), fill=args.fill,
                            engine=args.engine, label=args.label)
         print(f"runs/{run.id}/report.md")
+    elif args.cmd == "study":
+        from qf.research.factors import FACTORS, HORIZONS
+        from qf.research.ic import study
+        if args.factor not in FACTORS:
+            raise SystemExit(f"no factor {args.factor!r} (found: {', '.join(FACTORS)})")
+        s = study(FACTORS[args.factor].score, args.start, args.end, universe=args.universe, label=args.universe,
+                  horizons=HORIZONS, name=args.factor)
+        f = s.fifths(args.size)
+        print(s.table().round(4).to_string(), f"\nby year, {args.size}:", s.by_year(args.size).to_string(),
+              f"\nfifths, {args.size} (Q5-Q1 NW t {f.attrs['NW t']:.2f}):", f.round(4).to_string(),
+              f"\ndecay, {args.size}:", s.decay(args.size).round(4).to_string(),
+              f"\nregistry: {s.trials['versions']} versions of {args.factor} studied", sep="\n")
     elif args.cmd == "web":
         import uvicorn
         from qf.api.app import WEB_DIST

@@ -115,10 +115,13 @@ export type Company = {
 
 export type BacktestIn = { strategy: string; start: string; end: string; fill: string | null; costs: string; engine: string; label: string };
 export type BacktestOptions = { fills: string[]; costs: string[]; engines: string[]; sessions: { first: string; last: string } };
-export type Job = {
+export type StudyIn = { start: string; end: string; universe: "qf" | "p6" };
+export type BacktestResult = { run: string; family: string; version: string; versions: number; runs: number };
+/** A job: a backtest (the default) or a factor study (`Job<StudyParams, StudyResult>`). */
+export type Job<P = BacktestIn, R = BacktestResult> = {
   id: string;
-  kind: "backtest";
-  params: BacktestIn;
+  kind: "backtest" | "study";
+  params: P;
   /** The same thing on the command line. */
   command: string;
   status: "queued" | "running" | "done" | "failed";
@@ -127,10 +130,38 @@ export type Job = {
   seconds: Num;
   /** How many jobs run before this one. */
   ahead: number;
-  result: { run: string; family: string; version: string; versions: number; runs: number } | null;
+  result: R | null;
   error: string | null;
 };
-export const active = (j: Job) => j.status === "queued" || j.status === "running";
+export const active = (j: { status: Job["status"] }) => j.status === "queued" || j.status === "running";
+
+/** The size cuts of qf/research/ic.py, smallest cut last. */
+export const SIZES = ["all", "$300M+", "$1B+", "$10B+"] as const;
+export type Size = (typeof SIZES)[number];
+export type StudyEntry = { id: string; created: string; version: string; config: Partial<StudyIn> & Record<string, unknown>; results: Partial<Record<Size, { IC: Num; "NW t": Num; months: number }>> };
+export type FactorBrief = { name: string; label: string; group: string; what: string; studies: number; versions: number; last: StudyEntry | null };
+export type Factor = { name: string; label: string; group: string; what: string; history: StudyEntry[] };
+export type StudyParams = StudyIn & { factor: string };
+export type StudyView = {
+  ic: { month: string[]; ic: Num[] };
+  by_year: { year: string; ic: Num }[];
+  years_positive: string;
+  since_2023: Num;
+  fifths: { q: string; mean: Num; median: Num }[];
+  fifths_t: Num;
+  fifths_months: number;
+  decay: { horizon: string; IC: Num; "NW t": Num; months: number; "IC autocorr": Num }[];
+  sue_corr: Num;
+};
+export type StudyResult = {
+  factor: string;
+  family: string;
+  version: string;
+  versions: number;
+  runs: number;
+  table: { universe: Size; IC: Num; "NW t": Num; months: number; "IC > 0": Num; "stocks / month": Num }[];
+  universes: Record<Size, StudyView>;
+};
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
@@ -165,4 +196,8 @@ export const api = {
   startBacktest: (b: BacktestIn) => post<Job>("/backtests", b),
   jobs: () => get<Job[]>("/jobs"),
   job: (id: string) => get<Job>(`/jobs/${encodeURIComponent(id)}`),
+  study: (id: string) => get<Job<StudyParams, StudyResult>>(`/jobs/${encodeURIComponent(id)}`),
+  factors: () => get<FactorBrief[]>("/factors"),
+  factor: (name: string) => get<Factor>(`/factors/${encodeURIComponent(name)}`),
+  startStudy: (name: string, b: StudyIn) => post<Job<StudyParams, StudyResult>>(`/factors/${encodeURIComponent(name)}/study`, b),
 };

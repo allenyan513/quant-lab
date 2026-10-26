@@ -1,5 +1,5 @@
 """GET /api/jobs, /api/jobs/{id}: the long tasks the pages start (a backtest,
-later a factor study), run one at a time on a background thread - two at
+a factor study), run one at a time on a background thread - two at
 once would hold the data in memory twice. The page asks every second how
 its job is doing.
 
@@ -9,6 +9,7 @@ made is in runs/ and registry/ like anything the command line makes."""
 from __future__ import annotations
 
 import queue
+import re
 import secrets
 import threading
 import time
@@ -19,7 +20,35 @@ from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Request
 
+from qf import paths
+
 router = APIRouter()
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def code_stamp() -> float:
+    """The newest modification time of qf/'s code."""
+    return max(p.stat().st_mtime for p in (paths.ROOT / "qf").rglob("*.py"))
+
+
+def check_period(start: str, end: str) -> None:
+    """Dates as typed on the command line (YYYY-MM-DD): a registry version
+    hashes the text, so the pages send it in that one form."""
+    for k, v in (("start", start), ("end", end)):
+        if not DAY.match(v):
+            raise HTTPException(422, f"{k} is YYYY-MM-DD, not {v!r}")
+    if start >= end:
+        raise HTTPException(422, f"start {start} is not before end {end}")
+
+
+def check_unchanged(app) -> None:
+    """A job would run what this process loaded: refuse if qf/ was edited or
+    the store updated since (its code and its Data are the old ones), while
+    the registry would record the new code and data versions."""
+    if code_stamp() != app.state.code_stamp:
+        raise HTTPException(409, "qf/ 的代码在 qf web 启动以后改过：重启 python -m qf web 再发起（--dev 会自动重启）")
+    if app.state.data.store.version() != app.state.store_version:
+        raise HTTPException(409, "数据仓库在 qf web 启动以后更新过：重启 python -m qf web 再发起")
 
 
 @dataclass

@@ -6,30 +6,26 @@ pages. The job is run_backtest with the arguments of
 so it saves the same run in runs/ and registers the same version in
 registry/ as the command line would (docs/web-design.md, principle 2).
 
-Two things would make the page run something the command line would not,
-so they refuse instead: qf/ edited, or the store updated, after `qf web`
-started (its code and its Data in memory are the old ones; restart it).
-strategies/ is reloaded before each run, so an edited strategy file is
-picked up without a restart."""
+It refuses when qf/ was edited or the store updated after `qf web` started
+(jobs.check_unchanged). strategies/ is reloaded before each run, so an
+edited strategy file is picked up without a restart."""
 
 from __future__ import annotations
 
 import importlib
-import re
 import shlex
 import sys
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from qf import paths
+from qf.api.jobs import check_period, check_unchanged
 from qf.api.strategies import found
 from qf.backtest import COSTS, ENGINES, run_backtest
 from qf.data.context import Data
 from qf.strategy.base import FILLS
 
 router = APIRouter()
-DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class BacktestIn(BaseModel):
@@ -40,11 +36,6 @@ class BacktestIn(BaseModel):
     costs: str = "size"
     engine: str = "loop"
     label: str = ""
-
-
-def code_stamp() -> float:
-    """The newest modification time of qf/'s code."""
-    return max(p.stat().st_mtime for p in (paths.ROOT / "qf").rglob("*.py"))
 
 
 def command(b: BacktestIn) -> str:
@@ -81,21 +72,14 @@ def engine_data(app) -> Data:
 def check(b: BacktestIn, app) -> None:
     if b.strategy not in found():
         raise HTTPException(404, f"no strategy named {b.strategy!r} in strategies/")
-    for k in ("start", "end"):
-        if not DAY.match(getattr(b, k)):
-            raise HTTPException(422, f"{k} is YYYY-MM-DD, not {getattr(b, k)!r}")
-    if b.start >= b.end:
-        raise HTTPException(422, f"start {b.start} is not before end {b.end}")
+    check_period(b.start, b.end)
     if b.fill not in (None, *FILLS):
         raise HTTPException(422, f"fill is one of {', '.join(FILLS)}, not {b.fill!r}")
     if b.costs not in COSTS:
         raise HTTPException(422, f"costs is one of {', '.join(COSTS)}, not {b.costs!r}")
     if b.engine not in ENGINES:
         raise HTTPException(422, f"engine is one of {', '.join(ENGINES)}, not {b.engine!r}")
-    if code_stamp() != app.state.code_stamp:
-        raise HTTPException(409, "qf/ 的代码在 qf web 启动以后改过：重启 python -m qf web 再发起（--dev 会自动重启）")
-    if app.state.data.store.version() != app.state.store_version:
-        raise HTTPException(409, "数据仓库在 qf web 启动以后更新过：重启 python -m qf web 再发起")
+    check_unchanged(app)
 
 
 def backtest(app, b: BacktestIn) -> dict:
