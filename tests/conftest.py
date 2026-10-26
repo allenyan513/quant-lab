@@ -1,6 +1,13 @@
 import pytest
 
-from qf import Data, DataStore
+from qf import Data, DataStore, paths
+
+
+@pytest.fixture(autouse=True)
+def registry(tmp_path, monkeypatch):
+    """Tests never write into the real trial registry."""
+    monkeypatch.setattr(paths, "REGISTRY", tmp_path / "registry")
+    return tmp_path / "registry"
 
 
 @pytest.fixture(scope="session")

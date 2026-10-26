@@ -13,6 +13,7 @@ strategies/      策略文件，每个文件一个策略
 tests/           框架的测试
 docs/            框架设计、研究笔记（P0–P12 的结论）
 research/        研究记录 P00–P12，以及博客图表脚本
+registry/        实验登记：每次回测和因子研究自动记一笔（进 git，见 registry/README.md）
 data/  runs/     数据和回测结果（不进 git）
 ```
 

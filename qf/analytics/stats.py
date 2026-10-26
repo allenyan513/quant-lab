@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 
 def newey_west_se(x: pd.Series, lags: int = 3) -> float:
@@ -43,3 +44,49 @@ def hac_ols(y: pd.Series, X: pd.DataFrame, lags: int = 3) -> pd.DataFrame:
     out.attrs["R2"] = 1 - (u @ u) / ((yv - yv.mean()) @ (yv - yv.mean()))
     out.attrs["months"] = T
     return out
+
+
+# -- Many trials (Bailey & Lopez de Prado 2014) ---------------------------------
+EULER = 0.5772156649015329
+
+
+def sharpe_moments(r: pd.Series) -> dict:
+    """Per-period Sharpe (no rf), its sample size, skewness and kurtosis
+    (not excess: a normal distribution has 3)."""
+    v = pd.Series(r).dropna().to_numpy(dtype=float)
+    sd = v.std(ddof=1) if len(v) > 1 else float("nan")
+    return {"sharpe": float(v.mean() / sd) if sd else float("nan"), "n": int(len(v)),
+            "skew": float(stats.skew(v)) if len(v) > 2 else 0.0,
+            "kurtosis": float(stats.kurtosis(v, fisher=False)) if len(v) > 3 else 3.0}
+
+
+def probabilistic_sharpe(sharpe: float, n: int, skew: float = 0.0, kurtosis: float = 3.0,
+                         benchmark: float = 0.0) -> float:
+    """P(true Sharpe > benchmark) given an estimate from n periods, allowing
+    for fat tails and skew (all per period, not annualised):
+        PSR = Phi((SR - SR*) sqrt(n - 1) / sqrt(1 - skew SR + (kurt - 1) / 4 SR^2))"""
+    if n < 2 or not np.isfinite(sharpe):
+        return float("nan")
+    denom = 1 - skew * sharpe + (kurtosis - 1) / 4 * sharpe ** 2
+    return float(stats.norm.cdf((sharpe - benchmark) * np.sqrt(n - 1) / np.sqrt(max(denom, 1e-12))))
+
+
+def expected_max_sharpe(trials: int, variance: float) -> float:
+    """The best Sharpe you expect from `trials` independent tries with no
+    skill at all, when their Sharpes vary with `variance` (per period):
+        SR0 = sqrt(V) ((1 - g) Phi^-1(1 - 1/N) + g Phi^-1(1 - 1/(N e))),  g = Euler's constant"""
+    if trials < 2 or not variance > 0:
+        return 0.0
+    z = stats.norm.ppf
+    return float(np.sqrt(variance) * ((1 - EULER) * z(1 - 1 / trials) + EULER * z(1 - 1 / (trials * np.e))))
+
+
+def deflated_sharpe(sharpe: float, n: int, trial_sharpes, skew: float = 0.0, kurtosis: float = 3.0) -> dict:
+    """The probabilistic Sharpe against the best of N luck-only trials,
+    N and the variance taken from every trial's Sharpe (this one included)."""
+    s = np.asarray([x for x in trial_sharpes if np.isfinite(x)], dtype=float)
+    var = float(s.var(ddof=1)) if len(s) > 1 else 0.0
+    sr0 = expected_max_sharpe(len(s), var)
+    return {"trials": int(len(s)), "trial variance": var, "SR0": sr0,
+            "PSR": probabilistic_sharpe(sharpe, n, skew, kurtosis),
+            "DSR": probabilistic_sharpe(sharpe, n, skew, kurtosis, benchmark=sr0)}

@@ -20,6 +20,27 @@ def _table(df: pd.DataFrame, formats: dict) -> str:
     return "\n".join(lines)
 
 
+def trials(run) -> list[str]:
+    """How many versions were tried, and the Sharpe ratios deflated by it."""
+    t = getattr(run, "trials", None)
+    if not t:
+        return []
+    n = t["versions"]
+    note = ("only one version so far, so the deflated Sharpe equals the probabilistic one"
+            if n == 1 else f"the best of {n} versions with no skill would show the 'luck' Sharpe")
+    out = ["## Trials", "",
+           f"Family `{t['family']}`: **{n} version{'s' if n > 1 else ''} tried** ({t['runs']} runs since "
+           f"{t['since']}){'' if t['registered'] else '; this run was not registered'}; {note}. "
+           "PSR = probability the true Sharpe is above 0, DSR = above the luck Sharpe "
+           "(Bailey & Lopez de Prado 2014; skew and fat tails allowed). Per year = monthly x sqrt(12).", "",
+           "| | Sharpe / year | luck Sharpe / year | PSR | DSR |", "|---|---|---|---|---|"]
+    for name, d in t["deflated"].items():
+        label = "strategy" if name == "strategy" else f"active vs {name} (info ratio)"
+        out.append(f"| {label} | {d['sharpe'] * 12 ** .5:+.2f} | {d['SR0'] * 12 ** .5:.2f} | "
+                   f"{d['PSR']:.0%} | {d['DSR']:.0%} |")
+    return out + [""]
+
+
 def markdown(run) -> str:
     cfg = run.config
     m = run.monthly
@@ -49,6 +70,8 @@ def markdown(run) -> str:
             _table(v, {"strategy / year": _pct, "benchmark / year": _pct,
                        "active / month": lambda x: _pct(x, 2), "NW t": lambda x: f"{x:+.1f}",
                        "info ratio": lambda x: f"{x:+.2f}", "months ahead": lambda x: f"{x:.0%}"}), ""]
+
+    out += trials(run)
 
     y = P.by_year(strat, benches)
     out += ["## Year by year", "", _table(y, {**{c: _pct for c in y.columns if c != "months"},
