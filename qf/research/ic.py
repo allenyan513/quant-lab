@@ -10,6 +10,7 @@
     s.by_year()        # ... year by year, and 2023 on
     s.fifths()         # sector-neutral fifths: mean next-month return, Q5 - Q1
     s.decay()          # IC with the next 1, 3, 6, 12 months
+    s.trials           # how many versions of this score have been studied (qf/runs.py)
 
 A Strategy works too: its scores() is used (careful - scores that fill a
 missing value with 0 put those companies in the middle instead of leaving
@@ -23,7 +24,8 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -31,6 +33,7 @@ import pandas as pd
 from qf.analytics.stats import newey_west_se
 from qf.data.context import Context, Data
 from qf.research import labels
+from qf.runs import Registry, digest, source_hash
 from qf.strategy.base import Strategy
 
 Scorer = Callable[[Context, pd.Index], pd.Series]
@@ -88,6 +91,7 @@ class Study:
     min_group: int
     label: str
     universe: str
+    trials: dict | None = field(default=None, repr=False)
 
     def _cut(self, universe: str) -> pd.DataFrame:
         cut = UNIVERSES[universe]
@@ -150,13 +154,31 @@ class Study:
 
 
 def study(score, start, end, *, universe: str = "qf", label: str = "qf", horizons=(1,),
-          min_group: int = 10, data: Data | None = None, name: str | None = None) -> Study:
+          min_group: int = 10, data: Data | None = None, name: str | None = None,
+          register: bool = True, registry: Registry | None = None) -> Study:
     """universe="p6" / label="p6": P6's legacy eligible flag and ret_next,
-    to reproduce P8-P12; the defaults use qf's own (design doc 10b)."""
+    to reproduce P8-P12; the defaults use qf's own (design doc 10b).
+
+    register: record the study in the trial registry, family = its name,
+    version = the scorer's source code and the settings."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
     horizons = tuple(sorted(set(horizons) | {1}))
     panel = build_panel(score, start, end, data, horizons, label)
     nm = name or getattr(score, "name", None) or getattr(score, "__name__", "score")
-    return Study(name=nm, panel=panel, horizons=horizons, min_group=min_group, label=label, universe=universe)
+    s = Study(name=nm, panel=panel, horizons=horizons, min_group=min_group, label=label, universe=universe)
+    registry = registry if registry is not None else Registry()
+    version = digest({"source": source_hash(score), "start": str(start), "end": str(end), "universe": universe,
+                      "label": label, "horizons": horizons, "min_group": min_group})
+    if register:
+        t = s.table()
+        registry.record({"id": f"{datetime.now():%Y%m%d-%H%M%S}_study_{nm}_{version[:6]}", "kind": "study",
+                         "family": nm, "version": version,
+                         "config": {"start": str(start), "end": str(end), "universe": universe, "label": label,
+                                    "horizons": list(horizons), "min_group": min_group},
+                         "results": {u: {"IC": r["IC"], "NW t": r["NW t"], "months": int(r["months"])}
+                                     for u, r in t.iterrows()}})
+    seen = {e["version"] for e in registry.entries(nm, "study")} | {version}
+    s.trials = {"family": nm, "versions": len(seen), "runs": len(registry.entries(nm, "study")) + (not register)}
+    return s

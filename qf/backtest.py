@@ -9,6 +9,10 @@
 A run records everything needed to tell which code and data made it:
 strategy class and params, fill, costs, universe mode, the store's version
 and the git commit (with a '+dirty' mark if files were uncommitted).
+
+Every run is also a trial in the registry (runs.py): the report says how many
+versions of the strategy have been tried and deflates its Sharpe ratio by
+that number.
 """
 
 from __future__ import annotations
@@ -23,8 +27,10 @@ import pandas as pd
 
 from qf import paths
 from qf.analytics import report as R
+from qf.analytics.stats import deflated_sharpe, nw_t, sharpe_moments
 from qf.data.context import Data
 from qf.sim.costs import Costs, NoCosts
+from qf.runs import Registry, digest, source_hash
 from qf.sim.engine import Result, simulate
 from qf.strategy.base import Strategy
 from qf.strategy.benchmark import HoldUniverse
@@ -39,6 +45,7 @@ class Run:
     result: Result
     benchmarks: dict[str, Result]
     french: pd.DataFrame | None
+    trials: dict | None = None
 
     @property
     def monthly(self) -> pd.DataFrame:
@@ -51,7 +58,7 @@ class Run:
     def save(self, root=RUNS) -> str:
         d = root / self.id
         d.mkdir(parents=True, exist_ok=True)
-        (d / "run.json").write_text(json.dumps(self.config, indent=2, default=str))
+        (d / "run.json").write_text(json.dumps({**self.config, "trials": self.trials}, indent=2, default=str))
         daily = self.result.daily.rename(columns=lambda c: f"strategy_{c}")
         for k, b in self.benchmarks.items():
             daily[f"{k}_nav"] = b.daily["nav"]
@@ -77,11 +84,40 @@ def code_version() -> str:
         return "unknown"
 
 
+def results(monthly: pd.DataFrame) -> dict:
+    """What the registry keeps of a run: the strategy's monthly Sharpe and its
+    shape, and the same for its active return against each benchmark."""
+    r = monthly["strategy"].dropna()
+    out = {**sharpe_moments(r), "return / year": float((1 + r).prod() ** (12 / len(r)) - 1) if len(r) else None}
+    out["sharpe / year"] = out["sharpe"] * 12 ** 0.5
+    out["active"] = {}
+    for b in monthly.columns.drop("strategy"):
+        act = (r - monthly[b].reindex(r.index)).dropna()
+        out["active"][b] = {**sharpe_moments(act), "active / month": float(act.mean()), "NW t": nw_t(act)}
+    return out
+
+
+def deflate(res: dict, others: list[dict]) -> dict:
+    """The run's Sharpe (and each active information ratio) against every
+    other version tried in its family."""
+    def one(mine: dict, theirs: list[float]) -> dict:
+        d = deflated_sharpe(mine["sharpe"], mine["n"], [*theirs, mine["sharpe"]], mine["skew"], mine["kurtosis"])
+        return {**d, "sharpe": mine["sharpe"]}
+    out = {"strategy": one(res, [o["sharpe"] for o in others])}
+    for b, mine in res["active"].items():
+        out[b] = one(mine, [o["active"][b]["sharpe"] for o in others if b in o.get("active", {})])
+    return out
+
+
 def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, fill: str | None = None,
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
-                 data: Data | None = None, save: bool = True) -> Run:
+                 data: Data | None = None, save: bool = True, register: bool = True,
+                 registry: Registry | None = None, label: str = "") -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
-    with no costs (an index fund), on the same schedule and fill."""
+    with no costs (an index fund), on the same schedule and fill.
+
+    register: write the run into the trial registry (a trial counts whether
+    or not its folder is saved). label: a note kept with the entry."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
@@ -93,11 +129,28 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
               "first_decision": f"{result.decisions[0]:%Y-%m-%d}", "last_decision": f"{result.decisions[-1]:%Y-%m-%d}",
               "benchmarks": list(benches), "data_version": data.store.version(), "code_version": code_version(),
               "created": datetime.now().isoformat(timespec="seconds")}
-    digest = hashlib.sha1(json.dumps({k: v for k, v in config.items() if k != "created"}, sort_keys=True,
-                                     default=str).encode()).hexdigest()[:6]
-    run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{strategy.name.replace(':', '-')}_{digest}"
+    short = hashlib.sha1(json.dumps({k: v for k, v in config.items() if k != "created"}, sort_keys=True,
+                                    default=str).encode()).hexdigest()[:6]
+    run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{strategy.name.replace(':', '-')}_{short}"
     french = data.table("french") if data.store.exists("french") else None
     run = Run(id=run_id, config=config, result=result, benchmarks=benches, french=french)
+
+    registry = registry if registry is not None else Registry()
+    family = getattr(strategy, "family", None) or strategy.name
+    version = digest({"class": result.strategy["class"], "source": source_hash(strategy),
+                      "params": result.strategy["params"], "schedule": result.strategy["schedule"],
+                      "fill": result.fill, "costs": result.costs, "universe": universe,
+                      "start": str(start), "end": str(end)})
+    res = results(run.monthly)
+    others = [e["results"] for e in registry.versions(family) if e["version"] != version]
+    if register:
+        registry.record({"id": run_id, "kind": "backtest", "family": family, "version": version, "label": label,
+                         "config": config, "results": res})
+    entries = registry.entries(family, "backtest")
+    run.trials = {"family": family, "version": version, "versions": len(others) + 1,
+                  "runs": len(entries) + (0 if register else 1),
+                  "since": entries[0]["created"][:10] if entries else config["created"][:10],
+                  "registered": register, "deflated": deflate(res, others)}
     if save:
         run.save()
     return run

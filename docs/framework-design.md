@@ -73,7 +73,7 @@ quant-lab/                       # 研究 + 框架，一个仓库
       runner.py                  # 模拟盘 / 实盘：对一个决策日跑一次
       ledger.py                  # 只追加的账本：每期目标、订单、成交、实际收益
       broker.py                  # Broker 接口；PaperBroker、OrderListBroker（以后 IbkrBroker）
-    runs.py                      # 运行登记：run_id → 参数、代码版本、数据版本、结果目录
+    runs.py                      # 实验登记：每次回测 / 因子研究一条记录（registry/），报告按版本数算 Deflated Sharpe
     cli.py                       # qf data import / qf data update / qf backtest / qf paper / qf report
   strategies/                    # 示例策略（真正的研究策略可以放在别的仓库）
     buy_universe.py              # 基准：等权或市值加权持有整个股票池
@@ -293,3 +293,9 @@ P6 的 `eligible` 要求"有下个月的收益"（`ret_next` 不缺），而 `gl
 | **M5 报告和打磨** | HTML 报告、CLI 文档、示例策略 | 一个新策略从写好文件到出报告不超过 10 分钟 |
 
 M1–M2 是框架的地基，做完就能用它回测你接下来研究的任何因子；M4 等你选定策略时再上线，不急。
+
+## 13. 扩展（2026-10-26 起）
+
+| 项 | 内容 | 验收 |
+|---|---|---|
+| **实验登记** ✅ | `qf/runs.py`：每次回测和 `study()` 自动在 `registry/` 写一条（进 git）；同一策略类 + 源代码 + 参数 + 成交 + 成本 + 股票池 + 区间 = 一个版本；报告 Trials 一节给出试过的版本数、PSR、Deflated Sharpe | DSR 复现 Bailey & López de Prado (2014) 第 4 节的例子（0.9004）；重跑不增加版本数 |

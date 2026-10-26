@@ -58,6 +58,7 @@ class Schedule:
 
 class Strategy:
     name: str = "strategy"
+    family: str | None = None           # the registry's trial family; None = name (qf/runs.py)
     schedule: Schedule = Schedule.month_end()
     fill: str = "next_close"
     params: dict = {}
