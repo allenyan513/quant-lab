@@ -50,6 +50,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 .venv/bin/python -m qf paper run sue_large_caps     # 写下决定和订单清单
 .venv/bin/python -m qf paper mark sue_large_caps    # 下一个交易日之后：按收盘价成交、记账
 .venv/bin/python -m qf paper status sue_large_caps  # 和回测、基准对比
+.venv/bin/python -m qf paper check sue_large_caps   # 最近一期的决定和同一天的回测逐家对账（网页的"模拟盘"页也显示）
 ```
 
 备份（`qf/data/backup.py`）：`data/qf/` 不进 git，靠两层备份。

@@ -9,6 +9,7 @@
     paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
+    paper check NAME [--date D]      a decision vs the backtest's on the same date (default: the latest)
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
@@ -65,9 +66,11 @@ def main(argv=None) -> None:
     rs.add_argument("name")
     rs.add_argument("--to")
     p = sub.add_parser("paper").add_subparsers(dest="action", required=True)
-    for a in ("run", "mark", "status"):
+    for a in ("run", "mark", "status", "check"):
         x = p.add_parser(a)
         x.add_argument("name")
+        if a == "check":
+            x.add_argument("--date")
         if a == "run":
             x.add_argument("--as-of")
             x.add_argument("--account", type=float, default=100_000.0)
@@ -129,6 +132,13 @@ def main(argv=None) -> None:
             s = paper.mark(strat, args.through)
             print(f"marked through {s.last_marked}: NAV {s.nav:,.2f}, cash {s.cash:,.2f}, "
                   f"{len(s.positions)} positions, pending {s.pending}")
+        elif args.action == "check":
+            from qf.live.ledger import Ledger
+            day = args.date or Ledger(strat.name).decisions()[-1]
+            c = paper.check(strat, day)
+            same = (c["status"] == "same").mean() if len(c) else 1.0
+            print(f"{strat.name} {day}: {same:.1%} of {len(c)} companies the same as the backtest")
+            print(c[c["status"] != "same"].to_string() if (c["status"] != "same").any() else "nothing differs")
         else:
             print(json.dumps(paper.status(strat), indent=2, default=str))
     elif args.cmd == "backtest":
