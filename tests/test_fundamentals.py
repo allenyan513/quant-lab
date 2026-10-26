@@ -118,3 +118,31 @@ def test_matches_p6(engine_data):
         out[f] = ((a.isna() & b.isna()) | np.isclose(a, b, rtol=1e-6)).mean()
     print("\nidentical to P6: " + ", ".join(f"{k} {v:.1%}" for k, v in out.items()))
     assert min(out.values()) > 0.98
+
+
+def test_a_preferred_is_not_a_ticker_change(tmp_path, monkeypatch):
+    """AT&T's baby bond TBB shares AT&T's CIK: while T still trades, TBB
+    must not replace it (the September replay's 134-company bug)."""
+    from qf import DataStore
+    from qf.data import update as U
+    store = DataStore(tmp_path)
+    store.write("listings", pd.DataFrame({"sid": ["0000732717", "0000000001"], "month": pd.Period("2026-08", "M"),
+                                          "month_end": pd.Timestamp("2026-08-31"), "ticker": ["T", "OLD"]}))
+    store.write("securities", pd.DataFrame({"sid": ["0000732717", "0000000001"], "ticker": ["T", "OLD"],
+                                            "sector": "x", "industry": "x", "exchange": "NYSE"}))
+    scr = pd.DataFrame({"symbol": ["T", "TBB", "NEW"], "avgVolume": [1e7, 1e4, 1e5],
+                        "sector": "x", "industry": "x"})
+    prof = {"TBB": [{"cik": "0000732717"}], "NEW": [{"cik": "0000000001"}]}
+
+    class Fake:
+        def get(self, ep, **kw):
+            return scr.to_dict("records") if ep == "company-screener" else prof.get(kw.get("symbol"))
+        def get_many(self, ep, params, **kw):
+            return [prof.get(p["symbol"]) for p in params]
+
+    monkeypatch.setattr(U, "EXCHANGES", ["NYSE"])
+    todo, _, new = U.companies(store, Fake(), pd.Period("2026-08", "M"))
+    t = todo.set_index("sid")["ticker"]
+    assert t["0000732717"] == "T"            # TBB skipped: T still trades
+    assert t["0000000001"] == "NEW"          # OLD is gone: a real ticker change
+    assert new.empty

@@ -87,7 +87,10 @@ def companies(store: DataStore, client: Client, last_month: pd.Period, limit: in
         current, fresh = current.head(limit), fresh.head(max(1, limit // 10))
     sec = store.read("securities")
     known_sid = set(sec["sid"])
-    add, renamed = [], {}
+    listed = set(scr["symbol"])
+    current_ticker = current.set_index("sid")["ticker"]
+    volume = scr.set_index("symbol")["avgVolume"] if "avgVolume" in scr.columns else pd.Series(dtype=float)
+    add, renamed, others = [], {}, 0
     profiles = client.get_many("profile", [{"symbol": t} for t in fresh["symbol"]])
     for t, prof in zip(fresh["symbol"], profiles):
         p = (prof or [{}])[0] if isinstance(prof, list) else (prof or {})
@@ -96,7 +99,17 @@ def companies(store: DataStore, client: Client, last_month: pd.Period, limit: in
         cik = str(p.get("cik") or "").zfill(10) if p.get("cik") else ""
         sid = cik if cik and cik.strip("0") else f"SYM-{t}"
         if sid in known_sid:
-            renamed[sid] = t
+            # A known company under a new symbol: a ticker change only if its
+            # current ticker is gone. Otherwise it is another security of the
+            # same issuer - a preferred, a baby bond, units (AT&T's TBB,
+            # Southern's SOJF share their parent's CIK) - and is skipped.
+            # Several candidates: the most traded, as P6 chose.
+            if current_ticker.get(sid) in listed:
+                others += 1
+                continue
+            best = renamed.get(sid)
+            if best is None or volume.get(t, 0) > volume.get(best, 0):
+                renamed[sid] = t
         else:
             add.append({"sid": sid, "ticker": t, "is_new": True, "name": p.get("companyName"),
                         "sector": p.get("sector"), "industry": p.get("industry"),
@@ -105,7 +118,8 @@ def companies(store: DataStore, client: Client, last_month: pd.Period, limit: in
     out.loc[out["sid"].isin(renamed), "ticker"] = out["sid"].map(renamed)
     new = pd.DataFrame(add, columns=["sid", "ticker", "is_new", "name", "sector", "industry", "exchange"])
     out = pd.concat([out, new[["sid", "ticker", "is_new"]]], ignore_index=True).drop_duplicates("sid")
-    log(f"companies: {len(current):,} from the last month, {len(renamed)} ticker changes, {len(new)} new")
+    log(f"companies: {len(current):,} from the last month, {len(renamed)} ticker changes, {len(new)} new, "
+        f"{others} other securities of known companies skipped")
     return out, scr, new
 
 
