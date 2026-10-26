@@ -32,6 +32,7 @@ import pandas as pd
 from qf.data.context import Context, Data
 from qf.sim.costs import Costs, SizeTier
 from qf.sim.engine import Result, _hold_until
+from qf.sim.financing import Financing
 from qf.strategy.base import FILLS, Strategy
 
 
@@ -43,6 +44,7 @@ class _Book:
         self.lookup = pd.Index(self.names)
         self.w = np.zeros(len(self.names))
         self.held = np.zeros(len(self.names), dtype=bool)       # mirrors the Series engine's index
+        self.fee = np.zeros(len(self.names))                    # borrow fee a year
 
     def index(self, sids) -> np.ndarray:
         j = self.lookup.get_indexer(pd.Index(sids, dtype=object))
@@ -52,6 +54,7 @@ class _Book:
             self.lookup = pd.Index(self.names)
             self.w = np.concatenate([self.w, np.zeros(len(new))])
             self.held = np.concatenate([self.held, np.zeros(len(new), dtype=bool)])
+            self.fee = np.concatenate([self.fee, np.zeros(len(new))])
             j = self.lookup.get_indexer(pd.Index(sids, dtype=object))
         return j
 
@@ -70,7 +73,8 @@ def _row(mat: np.ndarray, i: int, n: int, raw: bool = False) -> np.ndarray:
 
 
 def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: Data, costs: Costs,
-         fill: str, describe: dict) -> Result:
+         fill: str, describe: dict, financing: Financing | None = None) -> Result:
+    financing = financing if financing is not None else Financing()
     if fill not in FILLS:
         raise ValueError(f"fill must be one of {FILLS}, not {fill!r}")
     if not data.engine:
@@ -94,6 +98,8 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
     cash, nav = 1.0, 1.0
     pending = None
     rows, trades, targets = [], [], {}
+    info_last = None
+    rf = financing.rf_by_session(data, sessions).to_numpy()
 
     def move(r: np.ndarray) -> None:
         nonlocal cash, nav
@@ -118,6 +124,9 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
         nav *= 1 - cost
         book.w, book.held = tw, tw != 0
         cash = 1.0 - float(tw.sum())
+        held = np.nonzero(book.held)[0]
+        book.fee[:] = 0.0
+        book.fee[held] = financing.fee_rates(info, pd.Index(book.names[held], dtype=object)).to_numpy()
         return cost, float(np.abs(delta.to_numpy()).sum() / 2)
 
     for k, day in enumerate(sessions):
@@ -146,6 +155,15 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
             book.w /= 1 + hit
             cash = cash / (1 + hit) + float(book.w[j].sum())
             book.w[j], book.held[j] = 0.0, False
+        h = book.held
+        carry = financing.carry(book.w[h], book.fee[h], cash, rf[k]) if h.any() else 0.0
+        if carry:
+            nav *= 1 + carry
+            book.w, cash = book.w / (1 + carry), (cash + carry) / (1 + carry)
+        called = bool(h.any()) and financing.called(book.w[h])
+        if called:                                                 # the broker cuts the book back
+            c, t = trade(day, financing.limit(book.series()), info_last)
+            cost_today, turnover_today = cost_today + c, turnover_today + t
         if pending is not None and fill == "next_close":
             c, t = trade(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
@@ -154,26 +172,30 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
             got = decide(day, portfolio)
             if got is not None:
                 ctx, target = got
-                target = target[target != 0].astype(float)
+                target = financing.limit(target[target != 0].astype(float))
                 targets[day] = target
-                info = costs.prepare(ctx, target.index.union(portfolio.index))
+                info = info_last = costs.prepare(ctx, target.index.union(portfolio.index))
                 if fill == "same_close":
                     c, t = trade(day, target, info)
                     cost_today, turnover_today = cost_today + c, turnover_today + t
                 else:
                     pending = (target, info)
-        rows.append((day, nav, nav / nav_before - 1, cost_today, turnover_today, cash, int(book.held.sum())))
+        wh = book.w[book.held]
+        rows.append((day, nav, nav / nav_before - 1, cost_today, turnover_today, cash, int(book.held.sum()),
+                     float(wh[wh > 0].sum()), float(-wh[wh < 0].sum()), -carry, called))
 
-    daily = pd.DataFrame(rows, columns=["date", "nav", "ret", "cost", "turnover", "cash", "holdings"]).set_index("date")
+    daily = pd.DataFrame(rows, columns=["date", "nav", "ret", "cost", "turnover", "cash", "holdings", "long",
+                                        "short", "financing", "margin_call"]).set_index("date")
     if trades:
         tr = pd.DataFrame({c: np.concatenate([t[c] for t in trades]) for c in trades[0]})
     else:
         tr = pd.DataFrame(columns=["date", "sid", "before", "after", "cost"])
-    return Result(strategy=describe, fill=fill, costs=costs.describe(), daily=daily, trades=tr, targets=targets)
+    return Result(strategy=describe, fill=fill, costs=costs.describe(), daily=daily, trades=tr, targets=targets,
+                  financing=financing.describe())
 
 
 def simulate_fast(strategy: Strategy, data: Data, start, end, costs: Costs | None = None,
-                  fill: str | None = None) -> Result:
+                  fill: str | None = None, financing: Financing | None = None) -> Result:
     """engine.simulate, the same numbers, faster."""
     costs = costs if costs is not None else SizeTier()
     cal = data.calendar
@@ -187,11 +209,11 @@ def simulate_fast(strategy: Strategy, data: Data, start, end, costs: Costs | Non
         target = strategy.decide(ctx)
         return None if target is None else (ctx, target)
 
-    return _run(decide, decisions, sessions, data, costs, fill or strategy.fill, strategy.describe())
+    return _run(decide, decisions, sessions, data, costs, fill or strategy.fill, strategy.describe(), financing)
 
 
 def simulate_weights(weights, data: Data, end=None, costs: Costs | None = None, fill: str = "next_close",
-                     name: str = "weights") -> Result:
+                     name: str = "weights", financing: Financing | None = None) -> Result:
     """Trade a table of target weights (decision sessions x sids, rows that
     are all NaN or 0 = go to cash) and hold the last row until `end`
     (default: the calendar's last session)."""
@@ -211,4 +233,4 @@ def simulate_weights(weights, data: Data, end=None, costs: Costs | None = None, 
 
     describe = {"name": name, "class": "qf.sim.fast.simulate_weights", "params": {},
                 "schedule": f"{len(w)} given dates", "fill": fill}
-    return _run(decide, w.index, sessions, data, costs, fill, describe)
+    return _run(decide, w.index, sessions, data, costs, fill, describe, financing)
