@@ -10,7 +10,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
 - 在各个子文件夹里用 `../.venv/bin/python xxx.py` 运行。
-- 框架 `qf`（设计见 [docs/framework-design.md](docs/framework-design.md)）：`uv pip install --python .venv/bin/python -e .` 装进同一个环境；`.venv/bin/python -m qf.data.importers.quant_stock_selection` 从 P6 / P10 的结果建数据仓库 `data/qf/`（约 20 秒）；`.venv/bin/python -m pytest` 跑测试。回测：`from qf.backtest import run_backtest`，示例策略在 `strategies/`，结果写进 `runs/<id>/`（含 `report.md`）。
+- 框架 `qf`（设计见 [docs/framework-design.md](docs/framework-design.md)）：`uv pip install --python .venv/bin/python -e .` 装进同一个环境；`.venv/bin/python -m qf.data.importers.quant_stock_selection` 从 P6 / P10 的结果建数据仓库 `data/qf/`（约 20 秒）；`.venv/bin/python -m pytest` 跑测试。回测：`from qf.backtest import run_backtest`，示例策略在 `strategies/`，结果写进 `runs/<id>/`（含 `report.md`）。因子研究：`from qf.research.ic import study`（IC、逐年、五分组、衰减），`qf.research.walk_forward`（按时间训练，自动去掉还不知道的标签）。
 - 数据放在 `data/`，密钥放在 `.env`，两者都不进 git。
   - `.env` 需要 `FMP_API_KEY`（阶段二起）和 `SEC_USER_AGENT="名字 邮箱"`（P12）。
   - `NEON_URL` 只有 P6 的一个验证步骤需要。
