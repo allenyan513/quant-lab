@@ -1,0 +1,84 @@
+$10B+ company-months with a next-month return: 42,294 (2021-01 .. 2026-08); with a volatility: 99.4%
+
+==============================================================================
+STEP 1 - WHO LEAVES THE $10B+ UNIVERSE, WHEN, AND WHY
+==============================================================================
+Companies: 1,032; survivors 938; left 94
+reason
+acquisition    84
+forced          9
+other           1
+
+Share of each year's company-months that belong to a later leaver:
+  2021 7.6%  2022 6.2%  2023 4.2%  2024 3.2%  2025 1.8%  2026 0.7%
+
+Next-month return by what later happened (all their $10B+ months):
+             count   mean median
+reason                          
+acquisition  1,582 -0.00% +0.27%
+forced         127 -4.26% -0.95%
+other           10 -6.79% -6.40%
+survivor    40,575 +0.76% +0.55%
+
+What to notice:
+  -> 94 of 1,032 left, and 84 of them were BOUGHT (ATVI, TWTR, VMW, PXD),
+     not killed: their months return ~0% on average, below survivors'
+     +0.76% but nothing like the -4.3% of the 9 forced exits (FRC, SIVB).
+  -> The gap shrinks every year (7.6% of 2021's months, 0.7% of 2026's):
+     a survivor sample is a fair sample of the recent past only.
+
+==============================================================================
+STEP 2 - WHERE THE LEAVERS SIT: WHICH VOLATILITY FIFTH?
+==============================================================================
+Share of each group's company-months in each fifth (Q1 calmest; 20% each = no tilt):
+
+             Q1  Q2  Q3  Q4   Q5
+reason                          
+acquisition 14% 15% 18% 28%  26%
+forced      36% 26% 15%  7%  15%
+other        0%  0%  0%  0% 100%
+survivor    20% 20% 20% 20%  20%
+
+Share of each fifth's company-months that belong to a later leaver:
+  Q1 3.2%  Q2 3.1%  Q3 3.5%  Q4 5.3%  Q5 5.0%
+
+What to notice:
+  -> Bought companies lean volatile (54% in Q4-Q5): targets are often
+     mid-sized growth names. The forced exits lean CALM (62% in Q1-Q2):
+     FRC and SIVB were quiet banks until the month they collapsed - a
+     12-month volatility does not see a bank run coming.
+  -> Still, at most 5.3% of any fifth's months is missing: no fifth
+     loses a big share of its companies.
+
+==============================================================================
+STEP 3 - THE SAME TEST TWICE: ALL COMPANIES vs SURVIVORS ONLY
+==============================================================================
+Factor: LOW 12-month price volatility (P7). Fifths: Q1 calmest .. Q5 wildest.
+Active = fifth's EW return minus the EW benchmark of the same universe, % a month.
+
+2021-01 .. 2026-08 (68 months)
+                    IC  IC NW t  Q1 active  Q2 active  Q3 active  Q4 active  Q5 active  Q1 NW t
+all             +0.014   +0.518     -0.211     -0.030     +0.101     +0.133     +0.003   -0.658
+survivors       +0.013   +0.444     -0.228     -0.065     +0.106     +0.123     +0.039   -0.695
+survivors - all -0.002              -0.016     -0.036     +0.005     -0.010     +0.035         
+
+2023-01 .. 2026-08 (44 months)
+                    IC  IC NW t  Q1 active  Q2 active  Q3 active  Q4 active  Q5 active  Q1 NW t
+all             -0.019   -0.638     -0.547     -0.278     -0.078     +0.006     +0.889   -1.591
+survivors       -0.023   -0.744     -0.564     -0.323     -0.108     +0.009     +0.977   -1.600
+survivors - all -0.004              -0.018     -0.045     -0.030     +0.004     +0.088         
+
+What to notice:
+  -> The bias is tiny: survivors-only moves the IC by -0.002 / -0.004 and
+     every fifth by under 0.05% a month, except the wildest fifth since
+     2023 (+0.09%: dropping the bought-out volatile names flatters it).
+     The fifth a long-only portfolio would hold, Q1, moves -0.02%.
+  -> So for $10B+, long-only, an IV result on survivors can be read
+     almost at face value; treat ~0.1% a month as the error bar from
+     survivorship, smaller than the noise (Q1 NW t ~ -0.7 / -1.6).
+  -> Side result: LOW volatility does not work among $10B+ companies
+     (IC +0.014, t 0.5; since 2023 the WILDEST fifth won, +0.9% a month).
+     P7's +0.117 lived in small stocks. The IV factors must beat that
+     baseline, not P7's.
+
+DONE.

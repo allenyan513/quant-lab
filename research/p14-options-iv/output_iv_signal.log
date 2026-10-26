@@ -1,0 +1,110 @@
+$10B+ company-months with a next-month return: 42,294; minus fake large caps: 42,120; with a fresh IV: 40,024 (95.0%)
+Companies per month: median 580; 2021-01 .. 2026-08
+
+==============================================================================
+STEP 1 - DO THEY PREDICT? MONTHLY IC, NEXT TO LOW VOLATILITY AND SUE
+==============================================================================
+Mean monthly within-sector rank IC with next month's return (Newey-West t,
+3 lags). High = the direction the papers predict.
+
+                   IC  NW t   2023+ 2023+ t    2021    2022    2023    2024    2025    2026 years > 0
+low_iv         +0.020  +0.9  -0.007    -0.3  +0.096  +0.043  +0.008  -0.018  -0.026  +0.018       4/6
+low_iv_rv      -0.005  -0.4  +0.012    +1.0  -0.018  -0.053  +0.021  -0.021  +0.039  +0.011       3/6
+low_d_iv       -0.001  -0.1  +0.009    +0.7  -0.000  -0.038  +0.021  -0.021  +0.017  +0.021       3/6
+low_iv_excess  +0.004  +0.4  +0.004    +0.4  +0.031  -0.019  -0.005  -0.006  +0.019  +0.008       3/6
+low_vol        +0.015  +0.7  -0.010    -0.4  +0.071  +0.053  +0.006  -0.017  -0.033  +0.012       4/6
+SUE            +0.023  +3.0  +0.027    +3.2  +0.029  +0.004  +0.018  +0.018  +0.038  +0.036       6/6
+
+What to notice:
+  -> None of the four IV signals predicts among $10B+: ICs -0.005 ..
+     +0.020, no |t| above 1.0, from 2021 or from 2023. Half the years
+     positive - coin flips.
+  -> IV level moves with low volatility year by year (+0.096 / +0.071 in
+     2021, negative in 2024-25): it IS low volatility, which does not
+     work here either (calibrate_survivors.py).
+  -> IV - RV and the change in IV, the papers' strongest, are ~0 (-0.005,
+     -0.001). They studied all optionable stocks, 1996 to the 2000s;
+     among today's giants, with the deepest options markets, what the
+     options know looks priced already.
+  -> SUE on the SAME companies and months: +0.023 (t 3.0), 6/6 years.
+     The test finds a signal when there is one.
+
+==============================================================================
+STEP 2 - WHAT WOULD A LONG-ONLY INVESTOR HAVE EARNED? FIFTHS vs BOTH BENCHMARKS
+==============================================================================
+2021-02 .. 2026-09 (67 months). % a month. Q1..Q5 = sector-neutral fifths (Q5 =
+predicted best), equal-weighted, minus the equal-weighted universe (EW).
+'Q5 net': Q5 after P5's trading costs. VW = the universe size-weighted
+(what an index fund holds - P10's benchmark trap).
+
+              Q1 - EW Q2 - EW Q3 - EW Q4 - EW Q5 - EW Q5 net - EW    t Q5 net - VW   t  turnover
+low_iv          -0.12   +0.01   +0.17   -0.02   -0.03       -0.07 -0.3       -0.46 -1.3      34%
+low_iv_rv       +0.07   +0.12   -0.14   -0.03   -0.03       -0.10 -0.6       -0.50 -2.5      72%
+low_d_iv        -0.01   +0.00   +0.05   +0.05   -0.09       -0.18 -1.2       -0.59 -3.1      93%
+low_iv_excess   -0.08   -0.02   +0.11   +0.03   -0.05       -0.11 -1.0       -0.49 -2.7      61%
+low_vol         -0.03   +0.07   +0.02   +0.08   -0.14       -0.15 -0.5       -0.53 -1.4       9%
+SUE             -0.21   -0.18   -0.18   +0.05   +0.49       +0.46 +3.5       +0.06 +0.3      26%
+Benchmarks (every company with an IV): EW +0.83%, VW +1.21% a month
+
+2023-02 .. 2026-09 (44 months). % a month. Q1..Q5 = sector-neutral fifths (Q5 =
+predicted best), equal-weighted, minus the equal-weighted universe (EW).
+'Q5 net': Q5 after P5's trading costs. VW = the universe size-weighted
+(what an index fund holds - P10's benchmark trap).
+
+              Q1 - EW Q2 - EW Q3 - EW Q4 - EW Q5 - EW Q5 net - EW    t Q5 net - VW   t  turnover
+low_iv          +0.50   +0.07   +0.09   -0.24   -0.38       -0.42 -1.5       -1.03 -2.5      35%
+low_iv_rv       -0.05   +0.10   -0.24   -0.02   +0.19       +0.12 +0.8       -0.52 -2.3      72%
+low_d_iv        +0.01   -0.16   +0.04   +0.01   +0.09       -0.00 -0.0       -0.64 -2.4      93%
+low_iv_excess   -0.04   -0.06   +0.16   -0.08   +0.01       -0.06 -0.5       -0.68 -3.4      62%
+low_vol         +0.61   +0.08   -0.05   -0.05   -0.54       -0.55 -1.8       -1.17 -2.7       9%
+SUE             -0.14   -0.30   -0.23   +0.11   +0.53       +0.50 +3.1       -0.13 -0.4      26%
+Benchmarks (every company with an IV): EW +1.05%, VW +1.66% a month
+
+
+What to notice:
+  -> No IV signal's best fifth beats even the equal-weighted universe
+     after costs (-0.07 .. -0.18% a month from 2021). Against the
+     size-weighted one all lose about 0.5% a month (t -1.3 .. -3.1).
+  -> The change in IV and IV - RV are also expensive: 72-93% of the
+     fifth is replaced every month.
+  -> Since 2023 the HIGHEST-IV fifth (Q1 of low_iv) beat the universe by
+     +0.50% a month - the 'wildest won' of price volatility again. Not a
+     reason to flip the sign afterwards: one regime (the rally led by
+     volatile big tech), IC only -0.007.
+  -> SUE's Q5: +0.46% net vs equal-weighted (t 3.5), P10.5's +0.51%
+     (t 2.9) reproduced - and +0.06% (t 0.3) vs size-weighted: the
+     benchmark trap is still there.
+
+==============================================================================
+STEP 3 - ANYTHING NEW? TOGETHER WITH LOW VOLATILITY, SUE AND MOMENTUM
+==============================================================================
+Fama-MacBeth on within-sector ranks: each month next month's return rank
+on the signal's rank and the controls' ranks; mean slope (NW t). A slope
+of +0.03 = the top-ranked stock's return rank ~3 points above the bottom's.
+Company-months with all controls only.
+
+                             slope NW t  2023+ 2023+ t months
+signal        regression                                     
+low_iv        alone         +0.020 +0.9 -0.007    -0.3     68
+              with controls +0.009 +0.7 +0.003    +0.3     68
+low_iv_rv     alone         -0.005 -0.4 +0.012    +1.0     68
+              with controls +0.003 +0.3 +0.007    +0.7     68
+low_d_iv      alone         -0.001 -0.1 +0.009    +0.7     68
+              with controls +0.002 +0.2 +0.002    +0.2     68
+low_iv_excess alone         +0.004 +0.4 +0.004    +0.4     68
+              with controls +0.005 +0.6 +0.003    +0.4     68
+
+All together (every IV signal + the controls):
+  low_iv +0.010 (+0.5)  low_iv_rv -0.001 (-0.1)  low_d_iv -0.001 (-0.1)  low_iv_excess +0.003 (+0.2)  low_vol +0.010 (+0.6)  SUE +0.018 (+2.5)  momentum_12_1 +0.019 (+1.4)
+
+What to notice:
+  -> Next to low volatility, SUE and momentum nothing changes: every IV
+     slope stays within -0.001 .. +0.010, |t| 0.7 or less. Nothing was
+     hidden by the controls, and nothing new is added to them.
+  -> In the joint regression only SUE has t > 2 (+0.018, t 2.5).
+  -> P14's answer: IB's 30-day implied volatility does not help pick
+     $10B+ stocks long-only, as a level, a spread or a change. Untested
+     because IB has no history of them: skew, put vs call IV, option
+     volume (Xing-Zhang-Zhao, Cremers-Weinbaum, Johnson-So).
+
+DONE.

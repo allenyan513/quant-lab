@@ -2,7 +2,7 @@
 
 这个仓库有两部分：
 
-- **研究**（[`research/`](research/)）：P0–P12，从 Kaggle 年度数据到 FMP 月度数据、再到盈余公告漂移、分析师评级、新闻稿语气，每一步的代码、输出和结论。起源于 NSCC 机器学习课（2026-10-21）上的一个小 demo，2026-10-23 从 NSCC 仓库独立出来（git 历史原样保留），2026-10-25 改名 quant-lab。
+- **研究**（[`research/`](research/)）：P0–P12 和 P14，从 Kaggle 年度数据到 FMP 月度数据、再到盈余公告漂移、分析师评级、新闻稿语气、期权隐含波动率，每一步的代码、输出和结论。起源于 NSCC 机器学习课（2026-10-21）上的一个小 demo，2026-10-23 从 NSCC 仓库独立出来（git 历史原样保留），2026-10-25 改名 quant-lab。
 - **框架 `qf`**：把研究里学到的规则做成可复用的代码——时点正确的数据层、回测、因子研究工具、模拟盘。设计见 [docs/framework-design.md](docs/framework-design.md)。
 
 ## 目录
@@ -11,7 +11,7 @@
 qf/              框架：数据层（data/）、策略（strategy/）、模拟器（sim/）、分析（analytics/）、研究工具（research/）
 strategies/      策略文件，每个文件一个策略
 tests/           框架的测试
-docs/            框架设计、研究笔记（P0–P12 的结论）
+docs/            框架设计、研究笔记（P0–P12、P14 的结论）
 research/        研究记录 P00–P12，以及博客图表脚本
 data/  runs/     数据和回测结果（不进 git）
 ```
