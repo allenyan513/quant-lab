@@ -42,9 +42,9 @@ DATASETS: dict[str, Dataset] = {d.name: d for d in [
             "the day's return inside that listing's own series (P7 limits: outside -90%..+300% "
             "= data error, NaN)."),
     Dataset("monthly", ("sid", "month"), "month_end", True,
-            "P6's month-end panel without anything from the future: real price, market cap, "
-            "TTM fundamentals as known at the month end, the 18 factors, size group, and qf's "
-            "own point-in-time `eligible`."),
+            "The month-end panel: real price, market cap, size group and returns from P6 (nothing "
+            "from the future); TTM fundamentals as known at the month end and P8's 18 factors, "
+            "computed by qf/data/fundamentals.py; qf's own point-in-time `eligible`."),
     Dataset("statements", ("sid", "kind", "period_end"), "known", True,
             "Quarterly and annual statements (P6), known from the session whose close follows "
             "the SEC acceptance time (placeholder dates: SEC deadline, P6 6.2)."),
@@ -56,8 +56,9 @@ DATASETS: dict[str, Dataset] = {d.name: d for d in [
             "How a company's trading ended (P6): kind (acquisition / forced) and the extra "
             "return applied (-30% forced, 0 acquisition). For the simulator only."),
     Dataset("p6_legacy", ("sid", "month"), "month_end", False,
-            "P6's eligible flag, glitch flag and next-month return. eligible and glitch look one "
-            "month ahead (design doc 10b): kept only to reproduce P5-P12."),
+            "P6's eligible flag, glitch flag and next-month return (eligible and glitch look one "
+            "month ahead, design doc 10b), and P6's own fundamentals and 16 factors. Kept only to "
+            "reproduce P5-P12: Data(universe='p6') swaps them into `monthly`."),
     Dataset("french", ("month",), None, False,
             "Fama-French 5 factors + momentum + risk-free, monthly (P7). For analysis only."),
 ]}

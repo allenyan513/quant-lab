@@ -15,6 +15,10 @@ in qf/data/schema.py; the choices made here:
     = usable from the next session's close.
   * `monthly.eligible` is qf's own, point in time; P6's (which looks one month
     ahead) goes to `p6_legacy` (design doc 10b).
+  * Fundamentals and the 18 factors are recomputed with qf's own rules
+    (qf/data/fundamentals.py) - the same code the monthly update uses, so
+    history and new months agree. P6's values go to `p6_legacy` too;
+    Data(universe="p6") swaps them back in to reproduce P5-P12.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ import pandas as pd
 
 from qf import paths
 from qf.calendar import Calendar
+from qf.data import fundamentals as F
 from qf.data.store import DataStore
 
 P6 = paths.DATA / "p6"
@@ -122,12 +127,16 @@ def month_end_sessions(cal: Calendar, months: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------------------
 # monthly panel, legacy flags, securities, delistings
 # ---------------------------------------------------------------------------
-def monthly(cal: Calendar) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+LEGACY_FUNDAMENTALS = F.FIELDS + ["period_end", "known_at", "source", "age_months"] + F.FACTORS[:16]
+
+
+def monthly(cal: Calendar, st: pd.DataFrame, prices: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     p = pd.read_parquet(P6 / "monthly_panel.parquet")
     p = p.drop(columns=["symbol"]).rename(columns={"cik": "sid"})
     p["month_end"] = month_end_sessions(cal, p["month"])
     p = p[p["month_end"].notna()].copy()
-    legacy = p[["sid", "month", "month_end", "eligible", "glitch", "ret_next", "delist", "ret_final"]].copy()
+    legacy = p[["sid", "month", "month_end", "eligible", "glitch", "ret_next", "delist", "ret_final",
+                *LEGACY_FUNDAMENTALS]].copy()
     m = p.drop(columns=[c for c in FUTURE if c in p.columns])
     # qf's eligible: only what is known at the month end.
     sessions = cal.sessions()
@@ -136,6 +145,11 @@ def monthly(cal: Calendar) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     m["traded_recently"] = m["last_trade"].to_numpy() >= recent_from
     m["eligible"] = ((m["price"] >= 1) & m["mcap"].notna() & m["sector"].notna() & m["traded_recently"]
                      & (m["adj_close"] <= ABSURD_PRICE))
+    # qf's fundamentals and factors, for every month (P6's are in legacy).
+    m = m.drop(columns=[c for c in LEGACY_FUNDAMENTALS if c in m.columns]).reset_index(drop=True)
+    pit = F.point_in_time(st, m[["sid", "month", "month_end"]])
+    m = m.merge(pit.drop(columns="month_end"), on=["sid", "month"], how="left")
+    m[F.FACTORS] = F.factors(m, prices)
     securities = (p.sort_values("month").groupby("sid")
                    .agg(ticker=("ticker", "last"), sector=("sector", "last"), industry=("industry", "last"),
                         exchange=("exchange", "last"), first_month=("month", "min"), last_month=("month", "max"))
@@ -227,15 +241,15 @@ def main() -> None:
     store.write("prices_daily", prices, note="P6 daily cache, month's listing, from 2015")
     lst["month_end"] = month_end_sessions(cal, lst["month"])
     store.write("listings", lst[lst["month_end"].notna()][["sid", "month", "month_end", "ticker"]])
-    m, legacy, sec = monthly(cal)
-    store.write("monthly", m, note="P6 panel without future columns; qf eligible")
-    store.write("p6_legacy", legacy, note="P6 eligible / glitch / ret_next / delist (look ahead)")
-    store.write("securities", sec, note="today's sector / industry / exchange")
-    log(f"monthly: {len(m):,} rows; eligible {m['eligible'].sum():,} vs P6 {legacy['eligible'].sum():,}")
-    store.write("delistings", delistings(lst, cal))
     st = statements(cal)
     store.write("statements", st, note="P6 statements, known = session after SEC acceptance")
     log(f"statements: {len(st):,}")
+    m, legacy, sec = monthly(cal, st, prices)
+    store.write("monthly", m, note="P6 prices / size without future columns; qf eligible, fundamentals, factors")
+    store.write("p6_legacy", legacy, note="P6 eligible / glitch / ret_next / delist (look ahead), P6 fundamentals")
+    store.write("securities", sec, note="today's sector / industry / exchange")
+    log(f"monthly: {len(m):,} rows; eligible {m['eligible'].sum():,} vs P6 {legacy['eligible'].sum():,}")
+    store.write("delistings", delistings(lst, cal))
     e = earnings(cal, lst)
     store.write("earnings", e, note="P10 announcements, known = day0 + 2 sessions")
     log(f"earnings: {len(e):,}")

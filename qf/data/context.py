@@ -35,8 +35,9 @@ class Data:
 
     def __init__(self, store: DataStore | None = None, *, engine: bool = False, universe: str = "qf",
                  tables: dict[str, pd.DataFrame] | None = None) -> None:
-        """universe="p6" swaps monthly.eligible for P6's legacy flag, which
-        looks one month ahead (design doc 10b) - only to reproduce P5-P12."""
+        """universe="p6" swaps in P6's own monthly values - its eligible flag
+        (which looks one month ahead, design doc 10b) and its fundamentals
+        and factors - only to reproduce P5-P12."""
         if universe not in ("qf", "p6"):
             raise ValueError(f"universe must be 'qf' or 'p6', not {universe!r}")
         self.store = store if store is not None else DataStore()
@@ -56,8 +57,9 @@ class Data:
         if name not in self._tables:
             df = self.store.read(name)
             if name == "monthly" and self.universe == "p6":
-                legacy = self.store.read("p6_legacy", columns=["sid", "month", "eligible"])
-                df = df.drop(columns="eligible").merge(legacy, on=["sid", "month"], how="left")
+                legacy = self.store.read("p6_legacy")
+                swap = [c for c in legacy.columns if c in df.columns and c not in ("sid", "month", "month_end")]
+                df = df.drop(columns=swap).merge(legacy[["sid", "month", *swap]], on=["sid", "month"], how="left")
                 df["eligible"] = df["eligible"].fillna(False).astype(bool)
             self._put(name, df)
         return self._tables[name]
