@@ -280,3 +280,17 @@ button.chip:disabled {
   align-items: center;
   gap: 8px;
 }
+
+/* A group's name as a row inside a table (因子研究: 盈利和质量, 估值 ...). */
+.lab-group {
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+tr.lab-picked td {
+  background: var(--accent-soft);
+}
+.lab-nowrap {
+  white-space: nowrap;
+}

@@ -209,3 +209,54 @@ def test_a_backtest_started_on_a_page_is_the_command_lines(store, tmp_path, regi
     assert [e["version"] for e in entries] == [j["result"]["version"]] * 2
     assert {k: v for k, v in page["config"].items() if k != "created"} == \
         {k: v for k, v in json.loads(json.dumps(cli.config, default=str)).items() if k != "created"}
+
+
+# ---------------------------------------------------------------- stage 3: factor research
+
+def test_factors_are_listed_with_what_the_registry_remembers(tmp_path, registry):
+    from qf.data.fundamentals import FACTORS as P8
+    from qf.runs import Registry
+    Registry(registry).record({"id": "x", "kind": "study", "family": "roa", "version": "v1",
+                               "config": {"start": "2021-01-01", "end": "2026-08-31", "universe": "qf"},
+                               "results": {"$10B+": {"IC": 0.01, "NW t": 1.2, "months": 68}}})
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None))
+    fs = {f["name"]: f for f in c.get("/api/factors").json()}
+    assert set(fs) == {"sue", *P8}
+    assert fs["roa"]["studies"] == 1 and fs["roa"]["last"]["results"]["$10B+"]["IC"] == 0.01
+    assert c.get("/api/factors/roa").json()["history"][0]["version"] == "v1"
+    assert c.get("/api/factors/nope").status_code == 404
+    ok = {"start": "2021-01-01", "end": "2026-08-31"}
+    assert c.post("/api/factors/nope/study", json=ok).status_code == 404
+    assert c.post("/api/factors/roa/study", json={**ok, "universe": "p7"}).status_code == 422
+    assert c.post("/api/factors/roa/study", json={**ok, "end": "2020-01-01"}).status_code == 422
+
+
+def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
+    """docs/web-design.md stage 3 (#43): SUE at $10B+ as P10 / M3 measured it."""
+    from qf.runs import Registry
+    app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/factors/sue/study", json={"start": "2021-01-01", "end": "2026-08-31", "universe": "p6"})
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    r = done.result
+    t = {x["universe"]: x for x in r["table"]}
+    assert t["$10B+"]["IC"] == pytest.approx(0.023, abs=0.001) and t["$10B+"]["NW t"] == pytest.approx(3.1, abs=0.2)
+    assert t["all"]["IC"] == pytest.approx(0.026, abs=0.001)
+    big = r["universes"]["$10B+"]
+    assert big["ic"]["month"][0] == "2021-01" and len(big["ic"]["ic"]) == 68
+    assert [q["q"] for q in big["fifths"]] == ["Q1", "Q2", "Q3", "Q4", "Q5", "Q5-Q1"]
+    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"] and big["sue_corr"] is None
+    assert done.command == "python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6"
+    [e] = Registry(registry).entries("sue", "study")
+    assert e["version"] == r["version"] and e["config"]["universe"] == "p6"
+
+
+def test_a_factor_study_on_a_page_reports_its_overlap_with_sue(store, tmp_path):
+    app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/factors/earnings_yield/study", json={"start": "2024-01-01", "end": "2025-12-31"})
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    corr = done.result["universes"]["all"]["sue_corr"]
+    assert -0.5 < corr < 0.5 and corr != 0
