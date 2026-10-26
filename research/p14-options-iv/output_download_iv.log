@@ -1,0 +1,38 @@
+Companies eligible and $10B+ in some study month: 1,032
+Already done: 4; to do now: 1,028 (8 at a time)
+
+  50 / 1,028  ~224 min left | 13.7 s per company overall
+Companies eligible and $10B+ in some study month: 1,032
+Already done: 53; to do now: 979 (3 at a time)
+
+  50 / 979  ~213 min left | 13.8 s per company overall
+  100 / 979  ~203 min left | 13.9 s per company overall
+  150 / 979  ~193 min left | 14.0 s per company overall
+  200 / 979  ~169 min left | 13.1 s per company overall
+  250 / 979  ~159 min left | 13.1 s per company overall
+  300 / 979  ~148 min left | 13.1 s per company overall
+  350 / 979  ~142 min left | 13.5 s per company overall
+  400 / 979  ~129 min left | 13.3 s per company overall
+  450 / 979  ~118 min left | 13.3 s per company overall
+  500 / 979  ~107 min left | 13.4 s per company overall
+  550 / 979  ~95 min left | 13.3 s per company overall
+  600 / 979  ~84 min left | 13.3 s per company overall
+  650 / 979  ~73 min left | 13.4 s per company overall
+  700 / 979  ~62 min left | 13.3 s per company overall
+  750 / 979  ~50 min left | 13.2 s per company overall
+  800 / 979  ~39 min left | 13.1 s per company overall
+  850 / 979  ~28 min left | 13.0 s per company overall
+  900 / 979  ~17 min left | 13.1 s per company overall
+  950 / 979  ~6 min left | 13.0 s per company overall
+  979 / 979  ~0 min left | 12.8 s per company overall
+
+What IB returned:
+status
+ok             927
+no contract    100
+no iv            5
+
+Seconds per company (one at a time): median 47.5, max 162.0
+First implied volatility: median 2020-10-26, 88% from before the study starts
+
+DONE.
