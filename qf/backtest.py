@@ -47,6 +47,7 @@ class Run:
     french: pd.DataFrame | None
     trials: dict | None = None
     capacity: object | None = None          # sim.capacity.Capacity, when asked for
+    analysis: dict | None = None            # analyze(): exposures, attribution, rolling, intervals
 
     @property
     def monthly(self) -> pd.DataFrame:
@@ -70,8 +71,39 @@ class Run:
         pd.concat([w.rename("weight").rename_axis("sid").reset_index().assign(date=day)
                    for day, w in self.result.targets.items()]).to_parquet(d / "targets.parquet")
         self.result.trades.to_parquet(d / "trades.parquet")
+        for name, df in (self.analysis or {}).items():
+            if isinstance(df, pd.DataFrame) and not df.empty:
+                out = df.copy()
+                out.index = out.index.astype(str)
+                out.columns = out.columns.astype(str)
+                out.to_parquet(d / f"{name}.parquet")
         (d / "report.md").write_text(self.report())
+        (d / "report.html").write_text(self.html())
         return str(d)
+
+    def html(self) -> str:
+        from qf.analytics import html
+        return html.render(self)
+
+
+def analyze(run: Run, data: Data) -> dict:
+    """Exposures, attribution and intervals against the first benchmark."""
+    from qf.analytics import attribution as A
+    from qf.analytics import exposures as E
+    from qf.analytics import performance as P
+
+    m = run.monthly
+    strat, benches = m["strategy"], {k: m[k] for k in m.columns if k != "strategy"}
+    out = {"rolling": P.rolling(strat, benches), "confidence": P.confidence(strat, benches),
+           "sectors": E.sector_weights(run.result, data), "styles": E.style_exposures(run.result, data)}
+    if run.benchmarks:
+        name, bench = next(iter(run.benchmarks.items()))
+        out["benchmark"] = name
+        out["sectors_active"] = E.active(out["sectors"], E.sector_weights(bench, data))
+        out["styles_active"] = E.active(out["styles"], E.style_exposures(bench, data))
+        parts = A.brinson(run.result, bench, data)
+        out["attribution"] = A.summary(parts, strat - benches[name], A.monthly_costs(run.result))
+    return out
 
 
 def code_version() -> str:
@@ -113,14 +145,16 @@ def deflate(res: dict, others: list[dict]) -> dict:
 def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, fill: str | None = None,
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
                  data: Data | None = None, save: bool = True, register: bool = True,
-                 registry: Registry | None = None, label: str = "", capacity: bool = False) -> Run:
+                 registry: Registry | None = None, label: str = "", capacity: bool = False,
+                 analysis: bool = True) -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
     with no costs (an index fund), on the same schedule and fill.
 
     register: write the run into the trial registry (a trial counts whether
     or not its folder is saved). label: a note kept with the entry.
     capacity: also rerun with square-root impact at $100k .. $10B and add
-    the table to the report (sim/capacity.py)."""
+    the table to the report (sim/capacity.py). analysis: exposures,
+    attribution, rolling figures and bootstrap intervals (analyze())."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
@@ -137,6 +171,8 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{strategy.name.replace(':', '-')}_{short}"
     french = data.table("french") if data.store.exists("french") else None
     run = Run(id=run_id, config=config, result=result, benchmarks=benches, french=french)
+    if analysis:
+        run.analysis = analyze(run, data)
     if capacity:
         from qf.sim.capacity import capacity as cap
         run.capacity = cap(strategy, start, end, fill=result.fill, universe=universe, data=data)

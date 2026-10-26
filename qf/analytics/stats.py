@@ -90,3 +90,21 @@ def deflated_sharpe(sharpe: float, n: int, trial_sharpes, skew: float = 0.0, kur
     return {"trials": int(len(s)), "trial variance": var, "SR0": sr0,
             "PSR": probabilistic_sharpe(sharpe, n, skew, kurtosis),
             "DSR": probabilistic_sharpe(sharpe, n, skew, kurtosis, benchmark=sr0)}
+
+
+def block_bootstrap(x: pd.Series, stat, n: int = 2000, block: int = 3, level: float = 0.90,
+                    seed: int = 0) -> tuple[float, float]:
+    """Confidence interval for stat(x) by the circular block bootstrap:
+    resample runs of `block` neighbouring months, so a calm or a wild
+    stretch stays together (months are not independent - P8)."""
+    v = pd.Series(x).dropna().to_numpy(dtype=float)
+    T = len(v)
+    if T < 2 * block:
+        return float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    k = int(np.ceil(T / block))
+    starts = rng.integers(0, T, size=(n, k))
+    idx = ((starts[:, :, None] + np.arange(block)) % T).reshape(n, -1)[:, :T]
+    draws = np.array([stat(v[i]) for i in idx])
+    a = (1 - level) / 2
+    return float(np.nanquantile(draws, a)), float(np.nanquantile(draws, 1 - a))
