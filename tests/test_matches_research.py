@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from qf import Context, paths
+from qf.data import caps
 
 STUDY = (pd.Period("2021-01", "M"), pd.Period("2026-08", "M"))
 
@@ -32,14 +33,16 @@ def test_daily_returns_compound_to_p6_monthly(data):
 def test_eligible_is_p6_without_the_look_ahead(engine_data):
     m = engine_data.table("monthly").set_index(["sid", "month"])
     legacy = engine_data.table("p6_legacy").set_index(["sid", "month"])
-    j = m[["eligible"]].join(legacy[["eligible", "glitch", "ret_next"]], rsuffix="_p6")
+    j = m[["eligible"]].join(legacy[["eligible", "glitch", "ret_next", "mcap", "price"]], rsuffix="_p6")
     j = j[(j.index.get_level_values("month") >= STUDY[0]) & (j.index.get_level_values("month") <= STUDY[1])]
     p6, qf = j["eligible_p6"].astype(bool), j["eligible"].astype(bool)
     only_qf = j[qf & ~p6]
-    explained = (only_qf["ret_next"].isna() | only_qf["glitch"]).mean()
+    # ... or P6 had no market cap / a real price under $1 before the 10/26 fix (design doc 10e)
+    explained = (only_qf["ret_next"].isna() | only_qf["glitch"].astype(bool)
+                 | only_qf["mcap"].isna() | (only_qf["price"] < 1)).mean()
     print(f"\nstudy company-months {len(j):,}: P6 eligible {p6.sum():,}, qf {qf.sum():,}; "
           f"P6 ones qf keeps {(qf & p6).sum() / p6.sum():.2%}; qf-only {len(only_qf):,}, "
-          f"{explained:.1%} of them P6 dropped for a missing NEXT return or a glitch")
+          f"{explained:.1%} of them P6 dropped for a missing NEXT return, a glitch or its old market cap")
     assert (qf & p6).sum() / p6.sum() > 0.995
     assert explained > 0.9
 
@@ -65,7 +68,7 @@ def test_large_cap_universe(data, engine_data):
     m = data.table("monthly")
     p6 = legacy[(legacy["month"] == end.to_period("M")) & legacy["eligible"].astype(bool)]
     p6_big = m.merge(p6[["sid", "month"]], on=["sid", "month"])
-    p6_big = set(p6_big.loc[p6_big["mcap"] >= 10e9, "sid"])
+    p6_big = set(p6_big.loc[(p6_big["mcap"] >= 10e9) & ~caps.is_bad(p6_big), "sid"])   # qf drops the wrong caps
     print(f"\n$10B+ at {end:%Y-%m-%d}: qf {len(big)}, P6 {len(p6_big)}, both {len(set(big) & p6_big)}")
     assert p6_big <= set(big)
     assert len(big) - len(p6_big) <= 5

@@ -27,9 +27,14 @@ What a run does (each step mirrors a P6 / P10 rule):
                  newest stored quarter (or are 4 months overdue); a period
                  already stored keeps its first-seen numbers. Each new month
                  end then gets its TTM fundamentals and the 18 factors from
-                 qf/data/fundamentals.py - the same code the importer used. The month-end `price`
-is the dividend-adjusted close, which for the latest months is the real
-close to within the dividends paid since (it decides only the $1 rule).
+                 qf/data/fundamentals.py - the same code the importer used.
+  7. caps check  each new month's $10B+ market caps that look wrong and have
+                 no verdict in qf/data/cap_reviews.csv yet are printed for a
+                 person to judge (qf/data/caps.py); nothing is dropped by itself
+
+The month-end `price` is the dividend-adjusted close, which for the latest
+months is the real close to within the dividends paid since (it decides only
+the $1 rule).
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
+from qf.data import caps
 from qf.data import fundamentals as F
 from qf.data.fmp import Client
 from qf.data.importers.quant_stock_selection import (ABSURD_PRICE, DAY_HIGH, DAY_LOW, MIN_STOCKS,
@@ -186,7 +192,9 @@ def month_end_rows(prices: pd.DataFrame, cal: Calendar, month_end: pd.Timestamp,
     p = prices[(prices["date"].dt.to_period("M") == month) & (prices["date"] <= month_end)]
     g = p.sort_values("date").groupby("sid")
     m = pd.DataFrame({"ticker": g["ticker"].last(), "adj_close": g["adj_close"].last(),
-                      "last_trade": g["date"].max(), "trading_days": g.size()})
+                      "last_trade": g["date"].max(), "trading_days": g.size(),
+                      "zero_volume_days": g["volume"].apply(lambda v: int((v == 0).sum())),
+                      "dollar_volume": (p["adj_close"] * p["volume"].fillna(0)).groupby(p["sid"]).sum()})
     m["ret"] = np.expm1(np.log1p(p["ret"].fillna(0.0)).groupby(p["sid"]).sum())
     m["price"] = m["adj_close"]
     m["mcap"] = mcap.reindex(m.index)
@@ -447,6 +455,7 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
             log(f"month end {e_:%Y-%m-%d}: {len(rows):,} companies, {rows['eligible'].sum():,} eligible, "
                 f"{(rows['eligible'] & (rows['mcap'] >= 10e9)).sum():,} at $10B+, "
                 f"{rows['netIncome'].notna().mean():.0%} with fundamentals")
+            log(caps.describe(caps.suspects(monthly, m_), m_))
 
     dl_old = store.read("delistings")
     cand = monthly.loc[monthly["month"] == monthly["month"].max(), "sid"]

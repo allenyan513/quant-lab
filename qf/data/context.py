@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
-from qf.data import schema
+from qf.data import caps, schema
 from qf.data.store import DataStore
 
 # Which date "age" is measured from in latest(max_age_days=...): P10 counted
@@ -37,7 +37,8 @@ class Data:
                  tables: dict[str, pd.DataFrame] | None = None) -> None:
         """universe="p6" swaps in P6's own monthly values - its eligible flag
         (which looks one month ahead, design doc 10b) and its fundamentals
-        and factors - only to reproduce P5-P12."""
+        and factors - only to reproduce P5-P12. universe="qf" leaves out the
+        hand-checked wrong market caps (qf/data/caps.py, cap_reviews.csv)."""
         if universe not in ("qf", "p6"):
             raise ValueError(f"universe must be 'qf' or 'p6', not {universe!r}")
         self.store = store if store is not None else DataStore()
@@ -62,6 +63,8 @@ class Data:
                 swap = [c for c in legacy.columns if c in df.columns and c not in ("sid", "month", "month_end")]
                 df = df.drop(columns=swap).merge(legacy[["sid", "month", *swap]], on=["sid", "month"], how="left")
                 df["eligible"] = df["eligible"].fillna(False).astype(bool)
+            elif name == "monthly":
+                df = df.assign(eligible=df["eligible"].fillna(False).astype(bool) & ~caps.is_bad(df))
             self._put(name, df)
         return self._tables[name]
 

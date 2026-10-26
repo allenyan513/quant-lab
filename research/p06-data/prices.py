@@ -45,6 +45,7 @@ DELIST_FORCED = -0.30
 FORCED_PRICE = 1.0          # under $1: the exchanges' minimum price rule
 FORCED_DROP = -0.50          # 6-month return at or below this
 STALE_QUARTERS = 3           # market cap older than 3 quarters -> unknown
+QUARTER_PRICE_DAYS = 10      # a quarter end's price: the nearest close, at most 10 days away
 MAX_MARKET_CAP = 8e12        # above this a market cap is a data error (NVDA peaked ~$5.4T)
 # Share counts across splits (see todays_shares): going against the prior at
 # a split costs as much as a 2x jump in the share count; changing how a split
@@ -107,20 +108,23 @@ def price_files() -> dict[str, list[Path]]:
     return by_symbol
 
 
-def monthly_for(item: tuple[str, list[Path]]) -> pd.DataFrame | None:
-    """One company's daily prices -> one row per calendar month."""
-    symbol, paths = item
+def daily_for(paths: list[Path]) -> pd.DataFrame:
+    """One company's cached daily prices: date, adjClose, volume."""
     rows = [r for p in paths for r in (json.loads(p.read_text())["data"] or [])]
-    if not rows:
-        return None
     d = pd.DataFrame(rows, columns=["date", "adjClose", "volume"])
     d["date"] = pd.to_datetime(d["date"])
     # A few answers hold absurd integers (bigger than int64) - data errors.
     # As floats they survive here and are flagged by the checks in 6.4.
     d["adjClose"] = pd.to_numeric(d["adjClose"], errors="coerce").astype(float)
     d["volume"] = pd.to_numeric(d["volume"], errors="coerce").astype(float)
-    d = (d.dropna(subset=["adjClose"]).query("adjClose > 0")
-          .drop_duplicates("date").sort_values("date"))
+    return (d.dropna(subset=["adjClose"]).query("adjClose > 0")
+             .drop_duplicates("date").sort_values("date"))
+
+
+def monthly_for(item: tuple[str, list[Path]]) -> pd.DataFrame | None:
+    """One company's daily prices -> one row per calendar month."""
+    symbol, paths = item
+    d = daily_for(paths)
     if d.empty:
         return None
     d["month"] = d["date"].dt.to_period("M")
@@ -159,6 +163,43 @@ def daily_to_monthly() -> pd.DataFrame:
 # ===========================================================================
 # STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH
 # ===========================================================================
+def prices_on(item: tuple[str, list[Path], np.ndarray]) -> tuple[str, np.ndarray]:
+    """One company's adjusted close at the session nearest each date (the
+    earlier one on a tie) - the day enterprise-values takes its stockPrice
+    from: a Saturday quarter end gets Friday's close, a Sunday one Monday's
+    (NVDA, every quarter)."""
+    symbol, paths, dates = item
+    d = daily_for(paths)
+    out = np.full(len(dates), np.nan)
+    if d.empty:
+        return symbol, out
+    v = d["date"].to_numpy(dtype="datetime64[ns]")
+    after = np.searchsorted(v, dates, "left")                   # first session on or after
+    before = np.where((after < len(v)) & (v[np.minimum(after, len(v) - 1)] == dates), after, after - 1)
+    gap_b = np.where(before >= 0, dates - v[np.maximum(before, 0)], np.timedelta64(10**4, "D"))
+    gap_a = np.where(after < len(v), v[np.minimum(after, len(v) - 1)] - dates, np.timedelta64(10**4, "D"))
+    i = np.where(gap_b <= gap_a, before, after)
+    ok = np.minimum(gap_b, gap_a) <= np.timedelta64(QUARTER_PRICE_DAYS, "D")
+    out[ok] = d["adjClose"].to_numpy()[i[ok]]
+    return symbol, out
+
+
+def quarter_date_prices(q: pd.DataFrame) -> pd.Series:
+    """The adjusted close at each quarter end (q: symbol, q_date), from the
+    same cached daily prices as STEP 1."""
+    files = price_files()
+    work = [(sym, files[sym], g["q_date"].to_numpy(dtype="datetime64[ns]"))
+            for sym, g in q.groupby("symbol") if sym in files]
+    index = {sym: g.index for sym, g in q.groupby("symbol")}
+    out = pd.Series(np.nan, index=q.index)
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        for sym, px in pool.map(prices_on, work, chunksize=50):
+            out.loc[index[sym]] = px
+    print(f"Quarter ends with a close at most {QUARTER_PRICE_DAYS} days away: "
+          f"{out.notna().sum():,} of {len(q):,}")
+    return out
+
+
 def split_history() -> pd.DataFrame:
     """splits answers: symbol, date, ratio = new shares per old (4:1 -> 4, 1:50 -> 0.02)."""
     rows = []
@@ -279,7 +320,7 @@ def quarterly_caps(splits: pd.DataFrame) -> pd.DataFrame:
 def market_cap(m: pd.DataFrame) -> pd.DataFrame:
     """Each month: the latest quarter-end market cap, moved with the price.
 
-        mcap(month) = mcap(quarter end) x adj_close(month) / adj_close(quarter-end month)
+        mcap(month) = mcap(quarter end) x adj_close(month) / adj_close(quarter end)
 
     A split changes the share count and the price in opposite directions and
     leaves market cap alone, and adjusted prices are already split-adjusted -
@@ -292,15 +333,21 @@ def market_cap(m: pd.DataFrame) -> pd.DataFrame:
     2021 with a "price" of $260.50 (really $5.21, $1.2B). quarterly_caps() now
     puts the share count in today's basis too, and the actual price is the
     adjusted one times the splits still to come (later_splits).
+
+    Found 2026-10-26: adj_close(quarter end) used to be the MONTH-END price
+    of the quarter's month. For a quarter that does not end on a month end
+    (52/53-week years) the move in between stayed in the cap until the next
+    quarter: Dell's quarter of 2026-05-01 ($210, $136B) was based on May's
+    close after its +33% earnings day ($420), so June came out at $140B, not
+    $280B. Now it is the close nearest the quarter date (prices_on).
+    The first version's outputs are kept as *_v1.parquet.
     """
     banner("STEP 2 - MARKET CAP AND ACTUAL SHARE PRICE, EVERY MONTH")
     splits = split_history()
     q = quarterly_caps(splits)
     print(f"Quarterly market caps: {len(q):,} rows for {q['symbol'].nunique():,} companies")
-    q["month"] = q["q_date"].dt.to_period("M")
-    q = q.merge(m[["symbol", "month", "adj_close"]].rename(columns={"adj_close": "q_adj"}),
-                on=["symbol", "month"], how="inner")
-    q = q.sort_values("q_date")
+    q["q_adj"] = quarter_date_prices(q)
+    q = q[q["q_adj"].notna()].sort_values("q_date")
 
     # For every company-month, the latest quarter end on or before it.
     m = m.copy()

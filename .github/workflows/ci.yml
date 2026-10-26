@@ -1,0 +1,36 @@
+name: CI
+
+# Runs once per release, not once per PR (same flow as quant-trading): only the
+# `dev → main` release PR — the one PR whose base is main. Work branches
+# (feat/* fix/* chore/*) go into `dev` with no CI; their checks run locally
+# before the push, against the full data store (CLAUDE.md, Git workflow).
+#
+# CI has no data: data/ is gitignored (~8 GB), so the tests that need the qf
+# store skip here and only the store-free ones run. That is why the local run
+# before each push is the real check and this one is the last line.
+on:
+  pull_request:
+    branches: [main]
+
+# A new push to the release PR cancels its run still in progress: only the
+# latest commit can merge, so the older run's result is never read.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      # qf's own dependencies at the versions in requirements.txt, without the
+      # research-only heavyweights (torch, lightgbm) that file also pins.
+      - run: pip install -c requirements.txt -e ".[dev]"
+      - run: python -m pytest -q

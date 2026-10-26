@@ -2,6 +2,7 @@
 
     data import                      build data/qf/ from the research (P6 / P10), once
     data update [--through D]        bring it forward with FMP (~2 hours a month); snapshots first
+    data check-caps [--month M]      $10B+ market caps that look wrong and have no verdict yet
     data backup [--local-only]       snapshot data/qf/ into data/qf_backup/, upload it to R2
     data backups                     the snapshots, local and in R2
     data restore NAME [--to DIR]     download a snapshot from R2 into data/qf_restore/NAME/
@@ -51,6 +52,8 @@ def main(argv=None) -> None:
     up = d.add_parser("update")
     up.add_argument("--through")
     up.add_argument("--rate", type=int, default=120, help="FMP requests a minute (the plan's 300 is shared)")
+    cc = d.add_parser("check-caps")
+    cc.add_argument("--month", help="YYYY-MM (default: the store's newest month)")
     bk = d.add_parser("backup")
     bk.add_argument("--local-only", action="store_true")
     d.add_parser("backups")
@@ -76,6 +79,12 @@ def main(argv=None) -> None:
     if args.cmd == "data" and args.action == "import":
         from qf.data.importers import quant_stock_selection
         quant_stock_selection.main()
+    elif args.cmd == "data" and args.action == "check-caps":
+        from qf import DataStore
+        from qf.data import caps
+        monthly = DataStore().read("monthly")
+        month = args.month or monthly["month"].max()
+        print(caps.describe(caps.suspects(monthly, month), month))
     elif args.cmd == "data" and args.action == "update":
         from qf.data import backup
         from qf.data.fmp import Client

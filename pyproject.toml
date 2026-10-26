@@ -17,3 +17,6 @@ include = ["qf*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+qf = ["data/*.csv"]
