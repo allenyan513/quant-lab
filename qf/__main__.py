@@ -70,7 +70,7 @@ def main(argv=None) -> None:
         x.add_argument("name")
         if a == "run":
             x.add_argument("--as-of")
-            x.add_argument("--account", type=float, default=100_000.0)
+            x.add_argument("--account", type=float, help="first run only: the account in dollars (default qf.live.paper.ACCOUNT, $1M)")
         if a == "mark":
             x.add_argument("--through")
     b = sub.add_parser("backtest")
@@ -122,7 +122,7 @@ def main(argv=None) -> None:
         from qf.live import paper
         strat = find_strategy(args.name)
         if args.action == "run":
-            dec = paper.run(strat, args.as_of, account=args.account)
+            dec = paper.run(strat, args.as_of, account=paper.ACCOUNT if args.account is None else args.account)
             orders = dec[dec["order_shares"] != 0] if len(dec) else dec
             print(f"decision written: {len(dec)} companies, {len(orders)} orders -> ledger/{strat.name}/")
         elif args.action == "mark":

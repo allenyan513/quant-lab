@@ -67,3 +67,16 @@ def test_only_on_schedule_dates(tmp_path):
     data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
     with pytest.raises(ValueError):
         paper.run(Pick(), "2024-01-30", data=data, ledger=led)
+
+
+def test_the_default_account_is_a_million_on_the_command_line_too(tmp_path, monkeypatch):
+    import qf.__main__ as cli
+    data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
+    paper.run(Pick(), "2024-01-31", data=data, costs=NoCosts(), ledger=led)
+    assert led.registration()["account"] == paper.ACCOUNT == 1_000_000
+    seen = []
+    monkeypatch.setattr(cli, "find_strategy", lambda name: Pick())
+    monkeypatch.setattr(paper, "run", lambda strat, as_of, account: seen.append(account) or pd.DataFrame())
+    cli.main(["paper", "run", "pick"])
+    cli.main(["paper", "run", "pick", "--account", "250000"])
+    assert seen == [1_000_000, 250_000]
