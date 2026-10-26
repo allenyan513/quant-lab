@@ -34,6 +34,7 @@ close to within the dividends paid since (it decides only the $1 rule).
 
 from __future__ import annotations
 
+import re
 import time
 
 import numpy as np
@@ -47,6 +48,10 @@ from qf.data.importers.quant_stock_selection import (ABSURD_PRICE, DAY_HIGH, DAY
 from qf.data.store import DataStore
 
 EXCHANGES = ["NYSE", "NASDAQ", "AMEX"]
+# P6's filters for what counts as a common stock (research/p06-data/universe.py).
+NOT_COMMON_NAME = re.compile(r"warrant|when issued|\bpfd\b|preferred|depositary|\bunits?\b|"
+                             r"\brights?\b|\bnotes?\b|debenture", re.IGNORECASE)
+SHELL = "Shell Companies"                 # SPACs
 NEW_COMPANY_HISTORY = 200             # days of prices fetched for a newly found company
 EARNINGS_OVERLAP = 40                 # days before the last session: catch late-reported results
 MAX_REVENUE_SURPRISE = 0.5            # P10: beyond +-50% = a definition mismatch, missing
@@ -96,6 +101,8 @@ def companies(store: DataStore, client: Client, last_month: pd.Period, limit: in
         p = (prof or [{}])[0] if isinstance(prof, list) else (prof or {})
         if p.get("isEtf") or p.get("isFund") or p.get("isAdr"):
             continue
+        if p.get("industry") == SHELL or NOT_COMMON_NAME.search(p.get("companyName") or ""):
+            continue                                       # as P6: no SPACs, no preferreds / warrants by name
         cik = str(p.get("cik") or "").zfill(10) if p.get("cik") else ""
         sid = cik if cik and cik.strip("0") else f"SYM-{t}"
         if sid in known_sid:
