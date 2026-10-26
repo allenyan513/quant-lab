@@ -163,6 +163,26 @@ export type StudyResult = {
   universes: Record<Size, StudyView>;
 };
 
+export type Verdict = "wrong" | "real";
+export type Review = { sid: string; ticker: string; first: string; last: string | null; verdict: Verdict; reason: string; name?: string | null };
+export type Reviews = { reviews: Review[]; reasons: string[]; checks: { large: number; shares_x: number; turnover: number; jump_x: number } };
+export type Suspect = {
+  sid: string;
+  ticker: string;
+  name: string | null;
+  sector: string | null;
+  mcap: number;
+  prev_mcap: Num;
+  price: Num;
+  ret: Num;
+  shares_x: Num;
+  turnover: Num;
+  jump_x: Num;
+  why: "shares" | "jump" | "shares+jump";
+};
+export type Suspects = { month: string; months: string[]; counts: Record<string, number>; suspects: Suspect[]; verdicts: Review[] };
+export type ReviewIn = { sid: string; first: string; last: string | null; verdict: Verdict; reason: string };
+
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
   if (!r.ok) {
@@ -199,5 +219,8 @@ export const api = {
   study: (id: string) => get<Job<StudyParams, StudyResult>>(`/jobs/${encodeURIComponent(id)}`),
   factors: () => get<FactorBrief[]>("/factors"),
   factor: (name: string) => get<Factor>(`/factors/${encodeURIComponent(name)}`),
+  capReviews: () => get<Reviews>("/caps/reviews"),
+  capSuspects: (month?: string) => get<Suspects>(`/caps/suspects${q({ month })}`),
+  addReview: (b: ReviewIn) => post<{ line: string; file: string }>("/caps/reviews", b),
   startStudy: (name: string, b: StudyIn) => post<Job<StudyParams, StudyResult>>(`/factors/${encodeURIComponent(name)}/study`, b),
 };

@@ -294,3 +294,12 @@ tr.lab-picked td {
 .lab-nowrap {
   white-space: nowrap;
 }
+
+/* A verdict form opened under its table row (数据质量). */
+td.lab-inset {
+  background: var(--panel-2);
+  padding: 0;
+}
+.lab-form-inline > p.ui-meta {
+  margin: 6px 0 0;
+}

@@ -260,3 +260,56 @@ def test_a_factor_study_on_a_page_reports_its_overlap_with_sue(store, tmp_path):
     assert done.status == "done", done.error
     corr = done.result["universes"]["all"]["sue_corr"]
     assert -0.5 < corr < 0.5 and corr != 0
+
+
+# ---------------------------------------------------------------- stage 3: data quality
+
+@pytest.fixture
+def reviews_copy(tmp_path, monkeypatch):
+    """The pages write verdicts into a copy, never into qf/data/cap_reviews.csv."""
+    f = tmp_path / "cap_reviews.csv"
+    f.write_text(caps.REVIEWS.read_text())
+    monkeypatch.setattr(caps, "REVIEWS", f)
+    return f
+
+
+def test_a_verdict_written_on_the_page_silences_check_caps(store, reviews_copy):
+    """docs/web-design.md stage 3 (#44): the line a person would write, and
+    `qf data check-caps` stops flagging the company."""
+    from test_caps import well_formed
+    app = create_app(Data(store), web_dist=None)
+    c = TestClient(app)
+    before = c.get("/api/caps/suspects?month=2025-09").json()
+    crcl = next(s for s in before["suspects"] if s["ticker"] == "CRCL")
+    assert crcl["why"] == "jump" and before["counts"]["2025-09"] == len(before["suspects"])
+    old = app.state.data
+    w = c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2025-09", "last": "2025-09", "verdict": "real",
+                                          "reason": "real; newly listed in 2025-06, the cap grew with the price"})
+    assert w.status_code == 201
+    assert w.json()["line"] == f'{crcl["sid"]},CRCL,2025-09,2025-09,real,' \
+                               '"real; newly listed in 2025-06, the cap grew with the price"\n'
+    well_formed(caps.reviews(reviews_copy))
+    assert app.state.data is not old                                      # the pages start from the new verdicts
+    after = c.get("/api/caps/suspects?month=2025-09").json()
+    assert "CRCL" not in {s["ticker"] for s in after["suspects"]}
+    m = store.read("monthly")
+    assert "CRCL" not in set(caps.suspects(m, "2025-09")["ticker"])      # what check-caps prints
+    again = c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2025-08", "verdict": "wrong", "reason": "x"})
+    assert again.status_code == 409 and "overlaps" in again.json()["detail"]
+    reviews_copy.write_text(reviews_copy.read_text() + "\n")             # edited by hand behind the page's back
+    assert c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2026-01", "verdict": "real",
+                                             "reason": "x"}).status_code == 409
+
+
+def test_the_review_table_and_bad_requests(store, reviews_copy):
+    c = TestClient(create_app(Data(store), web_dist=None))
+    r = c.get("/api/caps/reviews").json()
+    assert len(r["reviews"]) == len(caps.reviews()) and r["checks"]["jump_x"] == caps.JUMP_X
+    assert r["reasons"][0] == "a later share count or split-adjusted price; really under $5B"
+    assert {"DGLY"} <= {x["ticker"] for x in r["reviews"] if x["verdict"] == "wrong"}
+    ok = {"sid": r["reviews"][0]["sid"], "first": "2030-01", "verdict": "real", "reason": "x"}
+    assert c.post("/api/caps/reviews", json={**ok, "sid": "nope"}).status_code == 404
+    assert c.post("/api/caps/reviews", json={**ok, "first": "2030-1"}).status_code == 422
+    assert c.post("/api/caps/reviews", json={**ok, "verdict": "maybe"}).status_code == 422
+    assert c.get("/api/caps/suspects?month=1990-01").status_code == 404
+    assert reviews_copy.read_text() == caps.REVIEWS.read_text()           # nothing was written

@@ -3,10 +3,12 @@
 #   wrong  the cap is wrong enough to make a small company look $10B+ (a later share count,
 #          a split-adjusted price, a preferred share's price): Data(universe="qf") sets
 #          `eligible` False for every month in the range
-#   real   looked at and the cap is right; the `shares` check stops flagging it in the range
-#          (the `jump` check still does)
+#   real   looked at and the cap is right; the `shares` check stops flagging it in the range,
+#          and the `jump` check in every month of a closed range but only the first month of
+#          an open one (later months were not looked at)
 # From P14 check_mcap.py (2021+) and a review of 2019-2020 and the checks' hits (2026-10-26).
-# Add a name only after looking: `python -m qf data check-caps --month YYYY-MM`.
+# Add a name only after looking: `python -m qf data check-caps --month YYYY-MM`, or the web's
+# data quality page (/data-quality), which writes the same line; check `git diff` before committing.
 sid,ticker,first,last,verdict,reason
 0001537561,ARTH,2019-01,2019-07,wrong,a later share count or split-adjusted price; really under $5B
 0001634117,BNED,2019-01,2022-02,wrong,a later share count or split-adjusted price; really under $5B
