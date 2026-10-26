@@ -46,38 +46,39 @@ SPANS = {"day 0": (0, 0), "day +1": (1, 1), "+2..+5": (2, 5), "+6..+20": (6, 20)
 
 # What to notice, written AFTER running.
 IC_NOTES = """\
-  * Tiny: net_30 +0.004 among all stocks (t 2.8), +0.009 among $10B+ (t
+  * Tiny: net_30 +0.004 among all stocks (t 2.7), +0.008 among $10B+ (t
     1.5) - a sixth of SUE's IC or less. The ~90% of stocks with no change
     share one rank and dilute it.
-  * Among the stocks that HAD a change, net_30 is real: +0.026 (t 3.4). But
-    it fades with size like P8's old factors - +0.014 at $1B+, +0.005 at
+  * Among the stocks that HAD a change, net_30 is real: +0.024 (t 3.0). But
+    it fades with size like P8's old factors - +0.013 at $1B+, +0.003 at
     $10B+ - the opposite of SUE.
   * It lived in 2021: +0.012 (net_90 +0.019), then ~0 - 2023 on, +0.002
     among all and among $1B+.
   * net_away_90 (changes not right after earnings) is the weakest: the part
     that is not SUE in disguise carries the least."""
 FADE_NOTES = """\
-  * What there is sits in fresh changes: 0-30 days +0.004 to +0.009, 61-90
+  * What there is sits in fresh changes: 0-30 days +0.004 to +0.008, 61-90
     days ~0.
   * The event study by size explains it. Small companies (under $1B) do
-    drift: +0.4 (+2..+5), +1.6 (+6..+20), +0.7 points (+21..+60) - the
+    drift: +0.6 (+2..+5), +1.4 (+6..+20), +0.3 points (+21..+60) - the
     classic finding (Womack 1996). From $1B up there is none: -0.1 to +0.2,
     noise. Where many analysts watch, the day-0 jump (+4.2% at $10B+ vs
     +15% for small) is the whole reaction.
   * So the drift survives only where trading is costly and the long-only
     $1B+ plan does not go."""
 MONEY_NOTES = """\
-  * Upgraded minus downgraded: +0.37% a month at best (net_30, all stocks,
-    t 1.4); +0.21 at $1B+, ~0 at $10B+. Nothing significant.
-  * Both groups beat the universe average (net_90, all stocks: up +0.49,
-    down +0.22). Having any rating change marks a bigger, watched company -
-    so 'up net vs all' (+0.35, t 2.3) is mostly that, not the direction:
-    the downgraded beat the average too.
+  * Upgraded minus downgraded: +0.39% a month at best (net_30, all stocks,
+    t 1.5); +0.19 at $1B+, ~0 at $10B+. Nothing significant.
+  * Both groups beat the universe average (net_90, all stocks: up +0.33,
+    down +0.10). Having any rating change marks a bigger, watched company -
+    so 'up net vs all' (+0.18, t 1.4) is partly that, not the direction:
+    the downgraded beat the average too. (Before P6's mcap fix: up +0.49,
+    down +0.22, up net vs all +0.35 with t 2.3 - it looked like a strategy.)
   * net_30 changes 85% of its upgraded group every month - any edge would
     go to costs.
   * Verdict: as a month-end signal, analyst up/downgrades do not work in
-    2021-2026 among $1B+ companies. 11.4 still asks whether they add
-    anything to SUE before P11 closes."""
+    2021-2026 among $1B+ companies. 11.4 (does it add to SUE?) and 11.5
+    (long-only) were skipped: no tradable signal to test."""
 
 
 def banner(title: str) -> None:
