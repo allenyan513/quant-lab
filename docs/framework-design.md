@@ -39,8 +39,7 @@ quant-lab/                       # 研究 + 框架，一个仓库
   README.md
   docs/
     framework-design.md          # 本文档
-  p0-data-eda/ … p12-press-releases/   # 研究记录，原样不动
-  blog/                          # 博客图表脚本
+  research/                      # 研究记录 p00-data-eda/ … p12-press-releases/，和博客图表脚本 blog/
   data/                          # 数据（不进 git）；框架的数据仓库在 data/qf/
   qf/                            # 框架本体
     __init__.py                  # 对外 API：Strategy、Schedule、run_backtest、paper_run ...
@@ -92,7 +91,7 @@ quant-lab/                       # 研究 + 框架，一个仓库
 
 数据仓库 `data/qf/`（不进 git，可用环境变量 `QF_DATA_DIR` 改位置）：由 `qf data import` 从同一个 `data/` 里的 P6 / P10 结果导入，之后用 `qf data update` 增量更新。原始缓存保持不动。
 
-**依赖只能单向**：研究阶段（P13 起）可以 `import qf`；`qf` 绝不 import `p*-` 目录里的代码。需要的规则（Newey-West、成本表、公告时点）在 `qf` 里各保留一份干净的实现，p 目录里的旧版本只用来对照验收。
+**依赖只能单向**：研究阶段（P13 起）可以 `import qf`；`qf` 绝不 import `research/` 里的代码。需要的规则（Newey-West、成本表、公告时点）在 `qf` 里各保留一份干净的实现，p 目录里的旧版本只用来对照验收。
 
 ## 4. 数据层
 

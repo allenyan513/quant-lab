@@ -1,0 +1,242 @@
+
+==============================================================================
+STEP 1 - LOAD THE FIVE YEARLY FILES
+==============================================================================
+  2014_Financial_Data.csv :  3808 companies x 226 columns   (price change measured in 2015)
+  2015_Financial_Data.csv :  4120 companies x 226 columns   (price change measured in 2016)
+  2016_Financial_Data.csv :  4797 companies x 226 columns   (price change measured in 2017)
+  2017_Financial_Data.csv :  4960 companies x 226 columns   (price change measured in 2018)
+  2018_Financial_Data.csv :  4392 companies x 226 columns   (price change measured in 2019)
+
+After v1's cleaning rule in each year (>= 15 of the core 20 ratios,
+no exact duplicates): 19754 rows = (company, year) pairs.
+year
+2014    3616
+2015    3818
+2016    4059
+2017    4123
+2018    4138
+
+'Class' agrees with 'next_year_return > 0' in 99.90% of rows.
+
+  -> Each file has the same 224 columns; only the name of the price
+     column changes ('2015 PRICE VAR [%]', ...). We call it 'next_year_return'
+     and add a 'year' column, so the five files become ONE table with
+     one row per company per year - what statisticians call a PANEL.
+
+==============================================================================
+STEP 2 - THE MARKET'S MOOD, YEAR BY YEAR
+==============================================================================
+              companies share_up median_return S&P 500
+2014 -> 2015       3616      43%         -5.5%   -0.7%
+2015 -> 2016       3818      70%        +18.0%   +9.5%
+2016 -> 2017       4059      64%        +11.5%  +19.4%
+2017 -> 2018       4123      28%        -16.3%   -6.2%
+2018 -> 2019       4138      68%        +17.8%  +28.9%
+
+  -> The share of stocks that rose swings from 28% to 70%.
+     That swing is the WHOLE MARKET moving (bull years, the 2018 sell-off),
+     not anything written in one company's annual report.
+  -> v4 only ever saw 2018 -> 2019, a year when most stocks rose. A model
+     trained in a good year learns 'say UP' - and is wrong in a bad one.
+     Predicting the market's direction from company reports is the part
+     of this problem we should NOT expect to solve.
+
+Saved chart -> /Users/allen/Github/quant-stock-selection/research/p00-data-eda/plots/01_market_regime.png
+
+==============================================================================
+STEP 3 - SECTORS TAKE TURNS
+==============================================================================
+Share of stocks that rose, by sector and year:
+
+                        2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Sector                                                                                      
+Basic Materials                  22%           83%           63%           17%           64%
+Communication Services           39%           69%           68%           27%           51%
+Consumer Cyclical                41%           67%           64%           27%           64%
+Consumer Defensive               52%           71%           59%           33%           66%
+Energy                           14%           79%           39%           15%           47%
+Financial Services               62%           88%           71%           22%           84%
+Healthcare                       45%           35%           55%           33%           52%
+Industrials                      33%           75%           70%           25%           72%
+Real Estate                      45%           85%           66%           31%           86%
+Technology                       45%           66%           69%           36%           70%
+Utilities                        41%           90%           78%           56%           88%
+
+Rank of each sector within its year (1 = best):
+
+                        2014 -> 2015  2015 -> 2016  2016 -> 2017  2017 -> 2018  2018 -> 2019
+Sector                                                                                      
+Basic Materials                   10             4             8            10             8
+Communication Services             8             8             5             7            10
+Consumer Cyclical                  6             9             7             6             7
+Consumer Defensive                 2             7             9             4             6
+Energy                            11             5            11            11            11
+Financial Services                 1             2             2             9             3
+Healthcare                         5            11            10             3             9
+Industrials                        9             6             3             8             4
+Real Estate                        3             3             6             5             2
+Technology                         4            10             4             2             5
+Utilities                          7             1             1             1             1
+
+  -> Energy is LAST in four of the five years - but in 2015 -> 2016, the
+     oil-price rebound, 79% of energy stocks rose. Healthcare is last in
+     2015 -> 2016 and 3rd in 2017 -> 2018. Sectors take turns.
+  -> v4's 'sector only' rule (ROC-AUC 0.66) used each sector's UP-rate
+     from the SAME year it was tested on. Carried into a new year, last
+     year's sector table can point the wrong way.
+
+Saved chart -> /Users/allen/Github/quant-stock-selection/research/p00-data-eda/plots/02_sector_by_year.png
+
+==============================================================================
+STEP 4 - THE SAME COMPANIES, EVERY YEAR
+==============================================================================
+How many of the five years each company appears in:
+year
+1      18
+2      59
+3     220
+4     312
+5    3542
+
+Rank correlation of each column with ITSELF one year later
+(same company, averaged over the four pairs of years):
+
+Revenue                               +0.99
+grossProfitMargin                     +0.96
+Inventory Turnover                    +0.96
+R&D to Revenue                        +0.96
+assetTurnover                         +0.96
+Intangibles to Total Assets           +0.95
+fixedAssetTurnover                    +0.94
+SG&A to Revenue                       +0.92
+companyEquityMultiplier               +0.92
+Dividend Yield                        +0.90
+Receivables Turnover                  +0.90
+Price to Sales Ratio                  +0.88
+debtRatio                             +0.88
+Stock-based compensation to Revenue   +0.87
+currentRatio                          +0.87
+Capex to Revenue                      +0.76
+netProfitMargin                       +0.75
+Free Cash Flow margin                 +0.70
+payoutRatio                           +0.68
+Earnings Yield                        +0.65
+next_year_return                      +0.05
+
+  -> A company's ratios barely change from one year to the next
+     (revenue +0.99, gross margin +0.96). Its stock return
+     does: +0.05 - last year's winners are not this year's.
+  -> So if we pool all years and split at RANDOM, the test set is full of
+     companies whose near-identical twin (same company, another year) is
+     in the training set - and the training set contains the test YEAR,
+     with its market mood. Both make the test too easy.
+  -> The honest test mimics real use: train on the past, test on a later
+     year the model has never seen. That is P1.
+
+Saved chart -> /Users/allen/Github/quant-stock-selection/research/p00-data-eda/plots/03_persistence.png
+
+==============================================================================
+STEP 5 - DOES ANY RATIO PREDICT THE PRICE IN EVERY YEAR?
+==============================================================================
+Two questions, for each ratio and year: how much more often did the
+top 20% of companies on that ratio ... than the bottom 20%?
+   (a) ... RISE                     (target = Class)
+   (b) ... BEAT THAT YEAR'S MEDIAN  (target = beat_median)
+
+(a) rise, in percentage points:
+
+                                    2014 -> 2015 2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 same sign all 5 years
+R&D to Revenue                                -2          -27           -4           +7          -11                      
+grossProfitMargin                            +23           +1           +4           +2          +13                   yes
+SG&A to Revenue                              +20          -15           -2           +4           -8                      
+Stock-based compensation to Revenue           +3          -19           -7          +10           -8                      
+netProfitMargin                              +19          +36          +23           +1          +36                   yes
+Free Cash Flow margin                        +26          +29          +12           +2          +28                   yes
+assetTurnover                                -13           +4           +1          +11           -7                      
+Inventory Turnover                            -8           +0           -1           -1           -8                      
+fixedAssetTurnover                           +16           +2           +8           +8           -2                      
+Receivables Turnover                         -13           +1           +1           +9           -4                      
+companyEquityMultiplier                      +23          +29          +10           -8          +25                      
+debtRatio                                     -2          +15           -0           -6          +16                      
+currentRatio                                  -0          -25           -4           +9          -16                      
+Capex to Revenue                              -7           +2           +5           +2           +4                      
+Intangibles to Total Assets                   +7           +4          +10           +8          +11                   yes
+Dividend Yield                                +3          +27           +9           +3          +22                   yes
+payoutRatio                                   +6          +25          +10           +5          +24                   yes
+Price to Sales Ratio                         +10          -10           -2          +10          +15                      
+Earnings Yield                               +15          +32          +24           +1          +32                   yes
+Revenue                                       +3          +31          +24           +3          +34                   yes
+
+(b) beat the median, in percentage points:
+
+                                    2014 -> 2015 2015 -> 2016 2016 -> 2017 2017 -> 2018 2018 -> 2019 same sign all 5 years
+R&D to Revenue                                -5          -21           +5           -3           -4                      
+grossProfitMargin                            +23           +5           -2          +16           +5                      
+SG&A to Revenue                              +16           -8           +2           +0           -7                      
+Stock-based compensation to Revenue           -1          -17           +1           -4           -1                      
+netProfitMargin                              +24          +27           +9          +25          +23                   yes
+Free Cash Flow margin                        +28          +27           +5          +20          +14                   yes
+assetTurnover                                -12           -6           +6           +2           +0                      
+Inventory Turnover                            -9           -1           +5           -3           -6                      
+fixedAssetTurnover                           +15           +1          +13           +7           -4                      
+Receivables Turnover                         -13           -6           +7           +4           +0                      
+companyEquityMultiplier                      +23          +25           +0           +7          +15                   yes
+debtRatio                                     -3           +5           -1           -2          +17                      
+currentRatio                                  +0          -24           +3           -7           -4                      
+Capex to Revenue                              -8           -2           +4           +2           +7                      
+Intangibles to Total Assets                   +8           -2          +12           +9          +12                      
+Dividend Yield                                +7          +20           -1          +20          +14                      
+payoutRatio                                  +11          +17           +1          +24          +16                   yes
+Price to Sales Ratio                         +12          -13           -5          +14          +14                      
+Earnings Yield                               +18          +23          +14          +17          +21                   yes
+Revenue                                       +6          +15          +18          +14          +29                   yes
+
+  -> The same few ratios lead under both questions: netProfitMargin, Free Cash Flow margin, companyEquityMultiplier, payoutRatio, Earnings Yield, Revenue
+     keep the same direction in all five years under (b). Profitable,
+     cheaply valued (high earnings yield), larger companies do better.
+  -> The difference is the 2017 -> 2018 column - the year most stocks fell.
+     Under (a) those ratios' spreads drop to +1, +1, +3 points
+     (net margin, earnings yield, revenue): when nearly everything falls,
+     good and bad companies fall alike. Under (b) they stay at +25, +17, +14.
+     'Beat the median' keeps the signal even in a bad year, because it
+     takes the market's mood out of the question. That is why P2
+     changes the question.
+
+Saved chart -> /Users/allen/Github/quant-stock-selection/research/p00-data-eda/plots/04_signal_by_year.png
+
+==============================================================================
+STEP 6 - DATA-QUALITY NOTES
+==============================================================================
+Rows with a next-year price change above +500%: 55
+Rows with a next-year price change above +1,000%: 37
+Rows with a next-year price change above +10,000%: 16
+
+The five largest:
+Ticker  year      Sector next_year_return
+   GNL  2014 Real Estate      +2,418,601%
+    BW  2014  Technology        +695,567%
+   ALT  2016  Healthcare        +238,700%
+   ARA  2015  Healthcare        +212,700%
+    NK  2014  Healthcare        +173,200%
+
+  -> +2,400,000% is not a real return. Values like these are DATA
+     ERRORS - most likely a stock split or a reused ticker that the data
+     provider did not adjust for. They are rare, but a single one would
+     wreck an AVERAGE return. Our targets (rose? beat the median?) only
+     need the sign or the rank, so they are unaffected, and when we
+     judge a portfolio (P5) we will use the median.
+
+Three things the data cannot show, but that matter:
+  1. SURVIVORSHIP: a company that went bankrupt or was delisted during
+     the next year may have no 'next-year price' and so be missing.
+     Those were mostly losers, so the data is a little too rosy.
+  2. TIMING: the price change runs over the whole next calendar year,
+     but annual reports are published a few weeks into it (Feb-Mar).
+     A real investor could not have traded on 1 January.
+  3. ONE MARKET, FIVE YEARS: five years means only five 'market moods'.
+     Any conclusion about years is based on five data points.
+
+==============================================================================
+DONE - next: P1 (random split vs time split)
+==============================================================================

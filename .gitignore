@@ -1,6 +1,6 @@
 /data/
-*/plots/
-*/models/
+**/plots/
+**/models/
 .env
 .venv/
 __pycache__/
