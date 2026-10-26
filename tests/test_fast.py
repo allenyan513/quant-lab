@@ -34,7 +34,7 @@ def same(a, b):
     assert a.targets.keys() == b.targets.keys()
     key = ["date", "sid"]
     ta, tb = (t.sort_values(key).reset_index(drop=True) for t in (a.trades, b.trades))
-    pd.testing.assert_frame_equal(ta, tb[ta.columns], check_dtype=False, rtol=1e-12, atol=1e-12)
+    pd.testing.assert_frame_equal(ta, tb[ta.columns], check_dtype=False, rtol=1e-9, atol=1e-12)   # summation order
 
 
 @pytest.mark.parametrize("fill", ["same_close", "next_close", "next_open"])
