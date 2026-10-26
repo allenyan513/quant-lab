@@ -75,8 +75,8 @@ def test_the_default_account_is_a_million_on_the_command_line_too(tmp_path, monk
     cli.main(["paper", "run", "pick", "--account", "250000"])
     assert seen == [1_000_000, 250_000]
 
+
 def test_only_on_schedule_dates(tmp_path):
     data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
     with pytest.raises(ValueError):
         paper.run(Pick(), "2024-01-30", data=data, ledger=led)
-
