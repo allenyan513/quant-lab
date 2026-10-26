@@ -82,7 +82,6 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 | 因子研究 | IC（逐月、逐年）、五分组、衰减、和 SUE 的相关性 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
 | 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定 | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
 | 模拟盘 | 每期的决定、订单、成交、净值 vs 回测 vs 基准、对账 | —（`paper run / mark` 继续用命令行） | `GET /api/paper/{name}` | 3 |
-| 研究记录 | P0–P14 的时间线和每个阶段的结论 | — | `GET /api/notes` | 3 |
 
 ## 7. 阶段和验收
 
@@ -90,7 +89,7 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 |---|---|---|
 | **1 骨架** | `qf/api` + `web/`；`python -m qf web`；总览页（数据状态 + 每月家数的图） | 一条命令打开总览页，数字和 `qf data check-caps` / 数据仓库一致；api 有测试；`pnpm --dir web build` 通过 |
 | **2 看结果** | 策略、回测列表 / 详情 / 对比、股票池、公司页 | 现有的 SUE 回测在网页上的数字和 `runs/<id>/report.md` 一致 |
-| **3 管理和研究** | 发起回测、因子研究、数据质量（写判定）、模拟盘、研究记录 | 网页发起的回测和命令行跑出完全相同的结果、登记成同一个版本；写的判定在 `git diff` 里能看到 |
+| **3 管理和研究** | 发起回测、因子研究、数据质量（写判定）、模拟盘（研究记录页做过又删了：结论直接读 `docs/research-notes.md`，Allen 10/26 定） | 网页发起的回测和命令行跑出完全相同的结果、登记成同一个版本；写的判定在 `git diff` 里能看到 |
 
 ## 8. 不做的事
 

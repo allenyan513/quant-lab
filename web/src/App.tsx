@@ -22,7 +22,6 @@ export const PAGES = [
   { path: "/factors", label: "因子研究", stage: null, issue: 43 },
   { path: "/data-quality", label: "数据质量", stage: null, issue: 44 },
   { path: "/paper", label: "模拟盘", stage: null, issue: 45 },
-  { path: "/notes", label: "研究记录", stage: 3, issue: 46 },
 ] as const;
 
 export function App() {
