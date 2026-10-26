@@ -1,8 +1,12 @@
+import { Link } from "react-router-dom";
 import { api } from "@/api";
 import { MonthChart } from "@/components/month-chart";
 import { Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, Td, Th } from "@/design/ui";
-import { cap, int, when } from "@/lib/format";
+import { cap, int, pct, tone, when } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+
+/** The strategy the first paper period runs (#24): shown when no ledger exists yet. */
+const FIRST = "sue_large_caps";
 
 /** 总览: what the store holds and how fresh it is (GET /api/status). */
 export function Overview() {
@@ -23,6 +27,8 @@ export function Overview() {
           <KpiCell label="市值判定" value={`${s.reviews.wrong} / ${s.reviews.real}`} sub="wrong / real" />
         </KpiStrip>
       </Panel>
+
+      <PaperPanel />
 
       <div className="lab-cols">
         <Panel flush>
@@ -66,7 +72,13 @@ export function Overview() {
           </table>
         )}
         <PanelFoot>
-          <span className="ui-meta">判定写进 qf/data/cap_reviews.csv（阶段 3 起可以在「数据质量」页直接写）</span>
+          <span className="ui-meta">
+            判定写进 qf/data/cap_reviews.csv：手改，或者在{" "}
+            <Link className="c-accent" to="/data-quality">
+              数据质量
+            </Link>{" "}
+            页点 wrong / real
+          </span>
         </PanelFoot>
       </Panel>
 
@@ -116,6 +128,67 @@ export function Overview() {
         </Panel>
       </div>
     </>
+  );
+}
+
+/** 模拟盘 at a glance (GET /api/paper): each ledger's NAV, or what starts the first one. */
+function PaperPanel() {
+  const { data } = useApi(api.paperList);
+  if (!data) return null;
+  const running = data.strategies.filter((p) => p.ledger);
+  const first = data.strategies.find((p) => p.name === FIRST) ?? data.strategies[0];
+  return (
+    <Panel flush>
+      <PanelHead title="模拟盘" note="ledger/：每期事先写下的决定、成交和净值">
+        <Link className="chip" to="/paper">
+          模拟盘页 →
+        </Link>
+      </PanelHead>
+      {running.length ? (
+        <table>
+          <thead>
+            <tr>
+              <Th>策略</Th>
+              <Th align="right">净值</Th>
+              <Th align="right">收益</Th>
+              <Th>账记到</Th>
+              <Th>下一步</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {running.map((p) => (
+              <tr key={p.name}>
+                <Td num align="left">
+                  <Link className="c-accent" to={`/paper/${p.name}`}>
+                    {p.name}
+                  </Link>
+                  {p.pending && (
+                    <>
+                      {" "}
+                      <Pill tone="warn">等成交</Pill>
+                    </>
+                  )}
+                </Td>
+                <Td num>{p.nav == null ? "—" : `$${int(Math.round(p.nav))}`}</Td>
+                <Td num className={tone(p.return)}>{pct(p.return, 2)}</Td>
+                <Td num align="left">{p.last_marked ?? "—"}</Td>
+                <Td>
+                  {p.next.what}
+                  <div className="num ui-meta">{p.next.commands.join("  →  ")}</div>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="lab-prose lab-pad">
+          <p>
+            还没有账本。第一期（<span className="num">{first?.name}</span>，#24）：{first?.next.what}
+          </p>
+          {first && <p className="num ui-meta">{first.next.commands.join("  →  ")}</p>}
+        </div>
+      )}
+    </Panel>
   );
 }
 
