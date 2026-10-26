@@ -34,7 +34,8 @@ from qf.sim.engine import simulate
 from qf.strategy.base import Strategy
 from qf.strategy.benchmark import HoldUniverse
 
-ACCOUNT = 100_000.0
+# $1M (2026-10-26): with ~146 names, $100k rounded down to whole shares left ~16% in cash; $1M leaves ~0.2%.
+ACCOUNT = 1_000_000.0
 
 
 def _fill_session(cal, decided: pd.Timestamp, fill: str) -> pd.Timestamp:
