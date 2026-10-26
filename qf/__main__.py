@@ -1,7 +1,7 @@
 """python -m qf ...
 
     data import                      build data/qf/ from the research (P6 / P10), once
-    data update [--through D]        bring it forward with FMP (~75 min a month)
+    data update [--through D]        bring it forward with FMP (~2 hours a month)
     paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe

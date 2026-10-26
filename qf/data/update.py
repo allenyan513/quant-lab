@@ -23,9 +23,11 @@ What a run does (each step mirrors a P6 / P10 rule):
                  and gone from the screener: forced if under $1 or down 50%
                  in 6 months (P6), else acquisition
 
-Limits, stated: only what SUE-type strategies need is updated (prices,
-market cap, sector, earnings). Statements and P6's 18 factors are not -
-a fundamental strategy needs that step added first. The month-end `price`
+  5b. statements only for companies that announced results after their
+                 newest stored quarter (or are 4 months overdue); a period
+                 already stored keeps its first-seen numbers. Each new month
+                 end then gets its TTM fundamentals and the 18 factors from
+                 qf/data/fundamentals.py - the same code the importer used. The month-end `price`
 is the dividend-adjusted close, which for the latest months is the real
 close to within the dividends paid since (it decides only the $1 rule).
 """
@@ -38,6 +40,7 @@ import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
+from qf.data import fundamentals as F
 from qf.data.fmp import Client
 from qf.data.importers.quant_stock_selection import (ABSURD_PRICE, DAY_HIGH, DAY_LOW, MIN_STOCKS,
                                                     RECENT_SESSIONS)
@@ -58,11 +61,11 @@ def log(msg: str) -> None:
 # ---------------------------------------------------------------------------
 # 1. companies
 # ---------------------------------------------------------------------------
-def screener(client: Client) -> pd.DataFrame:
+def screener(client: Client, tag: str) -> pd.DataFrame:
     rows = []
     for ex in EXCHANGES:
-        rows += client.get("company-screener", exchange=ex, country="US", isEtf="false", isFund="false",
-                           isActivelyTrading="true", limit=10000) or []
+        rows += client.get("company-screener", cache_tag=tag, exchange=ex, country="US", isEtf="false",
+                           isFund="false", isActivelyTrading="true", limit=10000) or []
     s = pd.DataFrame(rows)
     return s.drop_duplicates("symbol") if len(s) else s
 
@@ -72,12 +75,12 @@ def plain_ticker(t: str) -> bool:
     return isinstance(t, str) and t.isalpha() and t.isupper()
 
 
-def companies(store: DataStore, client: Client, last_month: pd.Period, limit: int | None = None):
+def companies(store: DataStore, client: Client, last_month: pd.Period, limit: int | None = None, tag: str = ""):
     """(sid, ticker, is_new) to price, and the screener rows (today's
     sector / industry / market cap)."""
     lst = store.read("listings")
     current = lst[lst["month"] == last_month][["sid", "ticker"]].assign(is_new=False)
-    scr = screener(client)
+    scr = screener(client, tag)
     known_tickers = set(lst["ticker"])
     fresh = scr[~scr["symbol"].isin(known_tickers) & scr["symbol"].map(plain_ticker)]
     if limit is not None:
@@ -261,6 +264,77 @@ def earnings_rows(e: pd.DataFrame, prices: pd.DataFrame, cal: Calendar, lst: pd.
 
 
 # ---------------------------------------------------------------------------
+# 5b. statements
+# ---------------------------------------------------------------------------
+OVERDUE_DAYS = 120       # no new quarter for this long: ask anyway
+STATEMENT_LIMITS = {"quarter": 4, "annual": 2}
+
+
+def statement_candidates(todo: pd.DataFrame, st: pd.DataFrame, earnings: pd.DataFrame,
+                         through: pd.Timestamp) -> tuple[pd.Index, pd.Index]:
+    """Which companies may have a NEW quarterly / annual statement: they
+    announced results after their newest stored quarter, or it is overdue.
+    A company whose 10-Q is not out yet is simply asked again next month."""
+    sids = pd.Index(todo["sid"])
+    q = st[st["kind"] == "quarter"]
+    lq = q.groupby("sid")["period_end"].max().reindex(sids)
+    lq_known = pd.to_datetime(q.groupby("sid")["known"].max().reindex(sids))
+    la = st[st["kind"] == "annual"].groupby("sid")["period_end"].max().reindex(sids)
+    le = earnings.groupby("sid")["announced"].max().reindex(sids)
+    # Results announced AFTER the newest stored quarter became known = a new
+    # quarter (an announcement before its own 10-Q is not).
+    reported = (le > lq_known) | (lq.isna() & le.notna())
+    overdue = lq.isna() | ((through - lq).dt.days > OVERDUE_DAYS)
+    need_q = reported | overdue
+    need_a = need_q & (la.isna() | ((through - la).dt.days > 365))
+    return sids[need_q.to_numpy()], sids[need_a.to_numpy()]
+
+
+def fetch_statements(client: Client, todo: pd.DataFrame, need: dict[str, pd.Index], cal: Calendar,
+                     tag: str) -> pd.DataFrame:
+    ticker = todo.set_index("sid")["ticker"]
+    parts = []
+    for kind, sids in need.items():
+        for sid, answers in zip(sids, _answers(client, [ticker[s] for s in sids], kind, tag)):
+            parts.append(F.statements_from_fmp(sid, ticker[sid], kind, answers))
+    parts = [p for p in parts if len(p)]
+    return F.clean_statements(pd.concat(parts, ignore_index=True), cal) if parts else pd.DataFrame()
+
+
+def _answers(client: Client, tickers: list[str], kind: str, tag: str) -> list[dict]:
+    got = {ep: client.get_many(ep, [{"symbol": t, "period": kind, "limit": STATEMENT_LIMITS[kind]}
+                                    for t in tickers], cache_tag=tag) for ep in F.STATEMENTS}
+    return [{ep: got[ep][i] for ep in F.STATEMENTS} for i in range(len(tickers))]
+
+
+def merge_statements(old: pd.DataFrame, new: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Append periods not seen before. A period already stored keeps its
+    first-seen numbers: what was known then, not a later restatement."""
+    if new.empty:
+        return old, 0
+    key = ["sid", "kind", "period_end"]
+    seen = set(map(tuple, old[key].astype(str).to_numpy()))
+    fresh = new[[tuple(r) not in seen for r in new[key].astype(str).to_numpy()]]
+    return pd.concat([old, fresh], ignore_index=True), len(fresh)
+
+
+def with_fundamentals(rows: pd.DataFrame, monthly: pd.DataFrame, st: pd.DataFrame,
+                      prices: pd.DataFrame) -> pd.DataFrame:
+    """A new month end's rows + the fundamentals known then + the 18 factors
+    (which look back 12 months, so the stored months before are used)."""
+    pit = F.point_in_time(st, rows[["sid", "month", "month_end"]])
+    rows = rows.drop(columns=[c for c in pit.columns if c in rows.columns and c not in ("sid", "month", "month_end")])
+    rows = rows.merge(pit.drop(columns="month_end"), on=["sid", "month"], how="left")
+    month = rows["month"].iloc[0]
+    hist = monthly[(monthly["month"] >= month - 12) & (monthly["month"] < month)]
+    both = pd.concat([hist, rows], ignore_index=True)
+    recent = prices[prices["date"] >= rows["month_end"].iloc[0] - pd.Timedelta(days=400)]
+    f = F.factors(both, recent)
+    rows[F.FACTORS] = f.iloc[len(hist):].to_numpy()
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # 6. delistings
 # ---------------------------------------------------------------------------
 def delisted(prices: pd.DataFrame, cal: Calendar, candidates: pd.Index, active: set[str],
@@ -296,7 +370,8 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
         return {"through": start, "new_sessions": 0}
     log(f"update {start:%Y-%m-%d} -> {through:%Y-%m-%d} (store {store.root})")
     last_month = store.read("listings")["month"].max()
-    todo, scr, new_cos = companies(store, client, last_month, limit)
+    tag = f"{through:%Y-%m-%d}"
+    todo, scr, new_cos = companies(store, client, last_month, limit, tag)
 
     new_p = fetch_prices(client, todo, start, through)
     log(f"prices: {len(new_p):,} rows for {new_p['sid'].nunique() if len(new_p) else 0:,} companies ({client.summary()})")
@@ -321,23 +396,36 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     sec["sector"] = sec["sector"].fillna(fill)
     sec.loc[sec["sid"].isin(tick.index), "ticker"] = sec["sid"].map(tick)
 
+    lst = store.read("listings")
+    have = store.read("earnings")
+    e = fetch_earnings(client, start - pd.Timedelta(days=EARNINGS_OVERLAP), cal.last)
+    owners = pd.concat([lst, todo[["sid", "ticker"]].assign(month=cal.last.to_period("M"))], ignore_index=True)
+    new_e = earnings_rows(e, prices, cal, owners, have)
+    log(f"earnings: {len(new_e):,} new announcements known by {cal.last:%Y-%m-%d}")
+    all_e = pd.concat([have, new_e], ignore_index=True)
+
+    st = store.read("statements")
+    need_q, need_a = statement_candidates(todo, st, all_e, cal.last)
+    new_st = fetch_statements(client, todo, {"quarter": need_q, "annual": need_a}, cal, tag)
+    st, n_st = merge_statements(st, new_st)
+    log(f"statements: asked {len(need_q):,} companies (quarterly) and {len(need_a):,} (annual), "
+        f"{n_st:,} new periods ({client.summary()})")
+
     ends = [e for e in cal.month_ends() if e > start]
-    monthly, lst = store.read("monthly"), store.read("listings")
+    monthly = store.read("monthly")
     if ends:
         caps = fetch_mcaps(client, todo, start - pd.Timedelta(days=10), ends[-1])
         log(f"market caps: {caps['sid'].nunique():,} companies ({client.summary()})")
-        for e in ends:
-            rows = month_end_rows(prices, cal, e, mcap_at(caps, e), sec)
-            monthly = pd.concat([monthly[monthly["month"] != rows["month"].iloc[0]], rows], ignore_index=True)
-            lst = pd.concat([lst[lst["month"] != rows["month"].iloc[0]],
-                             rows[["sid", "month", "month_end", "ticker"]]], ignore_index=True)
-            log(f"month end {e:%Y-%m-%d}: {len(rows):,} companies, {rows['eligible'].sum():,} eligible, "
-                f"{(rows['eligible'] & (rows['mcap'] >= 10e9)).sum():,} at $10B+")
-
-    have = store.read("earnings")
-    e = fetch_earnings(client, start - pd.Timedelta(days=EARNINGS_OVERLAP), cal.last)
-    new_e = earnings_rows(e, prices, cal, lst, have)
-    log(f"earnings: {len(new_e):,} new announcements known by {cal.last:%Y-%m-%d}")
+        for e_ in ends:
+            rows = month_end_rows(prices, cal, e_, mcap_at(caps, e_), sec)
+            rows = with_fundamentals(rows, monthly, st, prices)
+            m_ = rows["month"].iloc[0]
+            monthly = pd.concat([monthly[monthly["month"] != m_], rows], ignore_index=True)
+            lst = pd.concat([lst[lst["month"] != m_], rows[["sid", "month", "month_end", "ticker"]]],
+                            ignore_index=True)
+            log(f"month end {e_:%Y-%m-%d}: {len(rows):,} companies, {rows['eligible'].sum():,} eligible, "
+                f"{(rows['eligible'] & (rows['mcap'] >= 10e9)).sum():,} at $10B+, "
+                f"{rows['netIncome'].notna().mean():.0%} with fundamentals")
 
     dl_old = store.read("delistings")
     cand = monthly.loc[monthly["month"] == monthly["month"].max(), "sid"]
@@ -351,12 +439,14 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     store.write("monthly", monthly.sort_values(["month", "sid"]).reset_index(drop=True), note="month ends from update")
     store.write("securities", sec)
     if len(new_e):
-        store.write("earnings", pd.concat([have, new_e], ignore_index=True).sort_values(["known", "sid"]))
+        store.write("earnings", all_e.sort_values(["known", "sid"]))
+    if n_st:
+        store.write("statements", st, note=f"updated through {cal.last:%Y-%m-%d}")
     if len(dl_new):
         store.write("delistings", pd.concat([dl_old, dl_new], ignore_index=True))
     log(f"done: through {cal.last:%Y-%m-%d}, version {store.version()} ({client.summary()})")
     return {"through": cal.last, "new_sessions": len(sessions), "month_ends": ends,
-            "earnings": len(new_e), "delistings": len(dl_new), "fmp": client.summary()}
+            "earnings": len(new_e), "statements": n_st, "delistings": len(dl_new), "fmp": client.summary()}
 
 
 def truncate(src: DataStore, dst: DataStore, at) -> None:

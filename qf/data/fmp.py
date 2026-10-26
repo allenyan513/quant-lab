@@ -61,8 +61,11 @@ class Client:
         self.stats = {"requests": 0, "cache hits": 0, "errors": 0, "bytes": 0}
 
     # -- the one call ---------------------------------------------------------
-    def get(self, endpoint: str, **params):
-        path = self._path(endpoint, params)
+    def get(self, endpoint: str, cache_tag: str = "", **params):
+        """cache_tag: part of the cache file name, never sent - for questions
+        without a date (the screener, a company's latest statements) whose
+        answer changes over time: tag them with the update's date."""
+        path = self._path(endpoint, {**params, **({"_tag": cache_tag} if cache_tag else {})})
         if self.use_cache and path.exists():
             self.stats["cache hits"] += 1
             saved = json.loads(gzip.decompress(path.read_bytes()))
@@ -103,10 +106,10 @@ class Client:
             raise Restricted(shown)
         return data
 
-    def get_many(self, endpoint: str, params: list[dict], workers: int = 8) -> list:
+    def get_many(self, endpoint: str, params: list[dict], workers: int = 8, cache_tag: str = "") -> list:
         """The same endpoint for many companies, in parallel (still rate-limited)."""
         with ThreadPoolExecutor(workers) as pool:
-            return list(pool.map(lambda p: self.get(endpoint, **p), params))
+            return list(pool.map(lambda p: self.get(endpoint, cache_tag=cache_tag, **p), params))
 
     # -- helpers --------------------------------------------------------------
     def _wait(self) -> None:
