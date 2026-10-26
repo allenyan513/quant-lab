@@ -45,6 +45,74 @@ def trials(run) -> list[str]:
     return out + [""]
 
 
+def intervals(run) -> list[str]:
+    a = getattr(run, "analysis", None) or {}
+    c = a.get("confidence")
+    if c is None:
+        return []
+    fmt = lambda k, v: f"{v:+.2f}" if ("Sharpe" in k or "ratio" in k) else _pct(v, 2 if "month" in k else 1)
+    out = ["## How sure (block bootstrap)", "",
+           f"{c.attrs['level']:.0%} intervals from {c.attrs['n']:,} resamples of {c.attrs['block']}-month blocks "
+           "(neighbouring months stay together). An interval that crosses zero is not evidence of an edge.", "",
+           "| | estimate | low | high |", "|---|---|---|---|"]
+    out += [f"| {k} | {fmt(k, r['estimate'])} | {fmt(k, r['low'])} | {fmt(k, r['high'])} |" for k, r in c.iterrows()]
+    return out + [""]
+
+
+def exposures(run) -> list[str]:
+    a = getattr(run, "analysis", None) or {}
+    if "styles_active" not in a:
+        return []
+    st, se = a["styles_active"], a["sectors_active"]
+    out = [f"## Exposures (active vs `{a['benchmark']}`)", "",
+           "Style: the holdings' weighted z-score of each characteristic across the eligible universe, minus "
+           "the benchmark's (+0.5 = half a standard deviation more). Sector: weight minus the benchmark's.", "",
+           "| style | average | latest | lowest | highest |", "|---|---|---|---|---|"]
+    out += [f"| {k} ({_style_col(k)}) | {st[k].mean():+.2f} | {st[k].iloc[-1]:+.2f} | {st[k].min():+.2f} | "
+            f"{st[k].max():+.2f} |" for k in st.columns]
+    big = se.abs().mean().sort_values(ascending=False).index[:6]
+    out += ["", "| sector | average | latest | lowest | highest |", "|---|---|---|---|---|"]
+    out += [f"| {k} | {_pct(se[k].mean())} | {_pct(se[k].iloc[-1])} | {_pct(se[k].min())} | {_pct(se[k].max())} |"
+            for k in big]
+    return out + [""]
+
+
+def _style_col(name: str) -> str:
+    from qf.analytics.exposures import STYLES
+    return f"`{STYLES.get(name, name)}`"
+
+
+def attribution(run) -> list[str]:
+    a = getattr(run, "analysis", None) or {}
+    t = a.get("attribution")
+    if t is None or t.empty:
+        return []
+    out = [f"## Attribution (vs `{a['benchmark']}`, per month)", "",
+           "Brinson-Fachler on the target weights and next month's stock returns: allocation = being in the "
+           "right sectors, selection = the right stocks inside them.", "",
+           _table(t, {c: lambda x: _pct(x, 3) for c in t.columns}), "",
+           "| bridge | per month |", "|---|---|"]
+    out += [f"| {k} | {_pct(v, 3)} |" for k, v in t.attrs["bridge"].items()]
+    return out + [""]
+
+
+def rolling(run) -> list[str]:
+    a = getattr(run, "analysis", None) or {}
+    r = a.get("rolling")
+    if r is None:
+        return []
+    cols = [c for c in r.columns if c.startswith("active vs")]
+    r = r.dropna(subset=cols)
+    if r.empty:
+        return []
+    out = ["## Rolling 12 months", "", "| | windows | ahead | worst | best | latest |", "|---|---|---|---|---|---|"]
+    for c in ["return", *cols]:
+        s = r[c]
+        out.append(f"| {c} | {len(s)} | {(s > 0).mean():.0%} | {_pct(s.min())} ({s.idxmin()}) | "
+                   f"{_pct(s.max())} ({s.idxmax()}) | {_pct(s.iloc[-1])} |")
+    return out + [""]
+
+
 def markdown(run) -> str:
     cfg = run.config
     m = run.monthly
@@ -76,6 +144,7 @@ def markdown(run) -> str:
                        "info ratio": lambda x: f"{x:+.2f}", "months ahead": lambda x: f"{x:.0%}"}), ""]
 
     out += trials(run)
+    out += intervals(run)
 
     y = P.by_year(strat, benches)
     out += ["## Year by year", "", _table(y, {**{c: _pct for c in y.columns if c != "months"},
@@ -94,6 +163,8 @@ def markdown(run) -> str:
                 f"({p['ADV share (95% $)']:.2%}) |",
                 f"| dollars traded above 10% of ADV | {p['$ over 10% ADV']:.1%} |"]
     out += [""]
+
+    out += exposures(run) + attribution(run) + rolling(run)
 
     if getattr(run, "capacity", None) is not None:
         out += [run.capacity.markdown()]

@@ -34,7 +34,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 
 ```bash
 .venv/bin/python -m qf data import                                   # 从 P6 / P10 的结果建 data/qf/（约 20 秒）
-.venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31   # 结果在 runs/<id>/report.md
+.venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31   # 结果在 runs/<id>/report.md 和 report.html
 .venv/bin/python -m pytest                                           # 测试
 ```
 
