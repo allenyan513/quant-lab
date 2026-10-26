@@ -14,4 +14,7 @@ export const C = {
   warn: "#b45309",
 } as const;
 
+/** One colour per line, in order (--series-1..5): the strategy first. */
+export const SERIES = ["#1f5eff", "#101828", "#0e9384", "#7a5af8", "#c11574"] as const;
+
 export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';

@@ -16,3 +16,19 @@ export function when(iso: string | null): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/** A decimal as a percent: 0.0123 -> "+1.23%" (signed) or "1.23%". */
+export function pct(v: number | null | undefined, digits = 1, signed = true): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  const s = (v * 100).toFixed(digits);
+  return `${signed && v > 0 ? "+" : ""}${s}%`;
+}
+
+/** A plain number with fixed decimals, "—" when missing. */
+export function fixed(v: number | null | undefined, digits = 2, signed = false): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  return `${signed && v > 0 ? "+" : ""}${v.toFixed(digits)}`;
+}
+
+/** The tone class of a signed number: c-up above zero, c-down below. */
+export const tone = (v: number | null | undefined) => (v == null ? undefined : v > 0 ? "c-up" : v < 0 ? "c-down" : undefined);

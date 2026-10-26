@@ -1,6 +1,7 @@
 /* Vendored from SweetValueLab (allenyan513/quant-trading, e92744ce):
    services/web/src/globals.css - the fonts, the :root tokens and base styles (lines 1-205),
-   the design-system atoms block (2432-3048) and the utilities block (7613-end).
+   the design-system atoms block (2432-3048), Chip and Segmented (3277-3321), their hover
+   rules (648-653) and the utilities block (7613-end, kept last as in the original).
    Do not edit here: change it in quant-trading and copy again. This site adds
    its own classes in ../lab.css, built only from these tokens. */
 
@@ -827,6 +828,59 @@ textarea {
   }
 }
 
+
+/* Chip and Segmented (components/ui.tsx). The pressed state is `aria-pressed`,
+   which the buttons carry for screen readers anyway; it sits after `.chip:hover`
+   so a pressed chip keeps its ink border under the pointer. */
+.chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.chip[aria-pressed="true"],
+.chip[aria-current="page"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+  font-weight: 600;
+}
+.ui-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.ui-seg > button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ui-seg > button[aria-pressed="true"] {
+  background: var(--text);
+  color: #fff;
+  font-weight: 600;
+}
+
+
+.row-link:hover {
+  background: var(--panel-2);
+}
+.chip:hover {
+  border-color: var(--muted-2);
+}
 
 /* ===== Utilities — KEEP THIS BLOCK LAST ====================================
    One declaration each, applied beside a component's own class to say how this
