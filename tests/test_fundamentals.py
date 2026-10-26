@@ -115,6 +115,8 @@ def test_matches_p6(engine_data):
     for f in ["revenue", "netIncome", "totalAssets", "return_on_capital", "earnings_yield", "book_to_market",
               "momentum_12_1"]:
         a, b = j[f].astype(float), j[f"{f}_p6"].astype(float)
+        if f in ("earnings_yield", "book_to_market"):            # per dollar of market cap, which the
+            a, b = a * j["mcap"], b * j["mcap_p6"]               # 10/26 fix changed (design doc 10e)
         out[f] = ((a.isna() & b.isna()) | np.isclose(a, b, rtol=1e-6)).mean()
     print("\nidentical to P6: " + ", ".join(f"{k} {v:.1%}" for k, v in out.items()))
     assert min(out.values()) > 0.98
