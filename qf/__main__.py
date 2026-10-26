@@ -2,6 +2,7 @@
 
     data import                      build data/qf/ from the research (P6 / P10), once
     data update [--through D]        bring it forward with FMP (~2 hours a month)
+    data check-caps [--month M]      $10B+ market caps that look wrong and have no verdict yet
     paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
@@ -48,6 +49,8 @@ def main(argv=None) -> None:
     up = d.add_parser("update")
     up.add_argument("--through")
     up.add_argument("--rate", type=int, default=120, help="FMP requests a minute (the plan's 300 is shared)")
+    cc = d.add_parser("check-caps")
+    cc.add_argument("--month", help="YYYY-MM (default: the store's newest month)")
     p = sub.add_parser("paper").add_subparsers(dest="action", required=True)
     for a in ("run", "mark", "status"):
         x = p.add_parser(a)
@@ -67,6 +70,12 @@ def main(argv=None) -> None:
     if args.cmd == "data" and args.action == "import":
         from qf.data.importers import quant_stock_selection
         quant_stock_selection.main()
+    elif args.cmd == "data" and args.action == "check-caps":
+        from qf import DataStore
+        from qf.data import caps
+        monthly = DataStore().read("monthly")
+        month = args.month or monthly["month"].max()
+        print(caps.describe(caps.suspects(monthly, month), month))
     elif args.cmd == "data":
         from qf.data.fmp import Client
         from qf.data.update import update

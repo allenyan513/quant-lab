@@ -42,6 +42,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 
 ```bash
 .venv/bin/python -m qf data update                  # FMP 增量更新：价格、市值、财报公告、季报 / 年报和 18 个因子，约 2 小时（额度和业务共用，默认每分钟 120 次）
+.venv/bin/python -m qf data check-caps             # 看一眼更新时提示的可疑大市值，判定写进 qf/data/cap_reviews.csv
 .venv/bin/python -m qf paper run sue_large_caps     # 写下决定和订单清单
 .venv/bin/python -m qf paper mark sue_large_caps    # 下一个交易日之后：按收盘价成交、记账
 .venv/bin/python -m qf paper status sue_large_caps  # 和回测、基准对比
