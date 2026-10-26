@@ -218,11 +218,22 @@ run.report()         # 写 runs/<run_id>/report.md
 
 ## 8. 研究工具
 
-`research/ic.py` 直接调用策略的 `scores`：
+`research/ic.py` 接受任何"打分函数"（`ctx, sids → Series`），也接受策略（用它的 `scores`）：
 
 ```python
-qf.research.ic(SueLargeCaps(), start, end, horizons=[1, 3], universes=["all", "1B+", "10B+"])
+from qf.research.ic import study
+
+def sue(ctx, sids):
+    return ctx.latest("earnings", sids, ["sue"], max_age_days=120)["sue"]
+
+s = study(sue, "2021-01-01", "2026-08-31", horizons=(1, 3, 6, 12))
+s.table()      # 全部 / 3 亿 / 10 亿 / 100 亿以上：行业内 Rank IC、Newey-West t
+s.by_year()    # 逐年，和 2023 年以后
+s.fifths()     # 行业中性五分组：下月平均收益、Q5 − Q1
+s.decay()      # 1 / 3 / 6 / 12 个月的 IC
 ```
+
+标签（未来收益）是研究里唯一看未来的地方：`research/labels.py` 从模拟器的数据算，从不经过 `Context`，打分函数看不到。
 
 输出和 P8 一样的表：行业内 Rank IC、Newey-West t、逐年、分组收益、IC 衰减。因为和回测共用 `Context` 和 `scores`，"研究说有效、回测却对不上"只可能是组合构建或成本造成的，不会是两套数据不一致。
 
@@ -278,7 +289,7 @@ P6 的 `eligible` 要求"有下个月的收益"（`ret_next` 不缺），而 `gl
 |---|---|---|
 | **M1 数据层** ✅ | `DataStore`、`schema`、`Context`、交易日历、从研究仓库导入 | 已通过（10/26，19 个测试）：日线复合 = P6 月收益 99.95%；SUE = P10 99.77%；2026-08 的 100 亿以上 706 = 706；打乱未来数据后 Context 的回答不变 |
 | **M2 回测** ✅ | 引擎、记账、成本、退市、基准策略、运行登记、报告 | 已通过（10/26，31 个测试）：SUE 100 亿以上等权 +0.50%/月（t 2.9；P10.5 +0.51）；投入资本回报率市值加权 +0.51%/月（t 2.2，与 P10.5 相同）；年化、基准、领先月份、换手都在误差内。换成 qf 的时点正确股票池：结果不变；换成 `next_close`：超额只少 0.01 个百分点 |
-| **M3 研究工具** | IC、分组、衰减、walk-forward | 复现 P8 / P10 的 IC 表（SUE 行业内 IC +0.026 / +0.023） |
+| **M3 研究工具** ✅ | IC、分组、衰减、walk-forward | 已通过（10/26，39 个测试）：SUE 四个规模的 IC 和 t、逐年 IC 与 P10 一致；投入资本回报率与 P11 一致；qf 自己的下月收益 = P6 的 ret_next 99.46%；walk-forward 从不用还不知道的标签训练 |
 | **M4 模拟盘** | FMP 增量更新、账本、订单清单、`PaperBroker` | 对过去 4 个决策日重跑，持仓和回测一致；第一期账本提交 |
 | **M5 报告和打磨** | HTML 报告、CLI 文档、示例策略 | 一个新策略从写好文件到出报告不超过 10 分钟 |
 
