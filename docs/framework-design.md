@@ -89,7 +89,7 @@ quant-lab/                       # 研究 + 框架，一个仓库
   ledger/                        # 模拟盘账本（进 git：提交时间就是"事先登记"的证据）
 ```
 
-数据仓库 `data/qf/`（不进 git，可用环境变量 `QF_DATA_DIR` 改位置）：由 `qf data import` 从同一个 `data/` 里的 P6 / P10 结果导入，之后用 `qf data update` 增量更新。原始缓存保持不动。
+数据仓库 `data/qf/`（不进 git，可用环境变量 `QF_DATA_DIR` 改位置）：由 `qf data import` 从同一个 `data/` 里的 P6 / P10 结果导入，之后用 `qf data update` 增量更新。原始缓存保持不动。它不进 git，备份靠 `qf/data/backup.py`：update 之前在 `data/qf_backup/` 打本地快照（APFS 克隆，保留修改时间，所以数据版本不变），`qf data backup` 再传一份到 Cloudflare R2，恢复时校验 sha256 和数据版本。
 
 **依赖只能单向**：研究阶段（P13 起）可以 `import qf`；`qf` 绝不 import `research/` 里的代码。需要的规则（Newey-West、成本表、公告时点）在 `qf` 里各保留一份干净的实现，p 目录里的旧版本只用来对照验收。
 

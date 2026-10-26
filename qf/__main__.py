@@ -1,7 +1,10 @@
 """python -m qf ...
 
     data import                      build data/qf/ from the research (P6 / P10), once
-    data update [--through D]        bring it forward with FMP (~2 hours a month)
+    data update [--through D]        bring it forward with FMP (~2 hours a month); snapshots first
+    data backup [--local-only]       snapshot data/qf/ into data/qf_backup/, upload it to R2
+    data backups                     the snapshots, local and in R2
+    data restore NAME [--to DIR]     download a snapshot from R2 into data/qf_restore/NAME/
     paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
@@ -48,6 +51,12 @@ def main(argv=None) -> None:
     up = d.add_parser("update")
     up.add_argument("--through")
     up.add_argument("--rate", type=int, default=120, help="FMP requests a minute (the plan's 300 is shared)")
+    bk = d.add_parser("backup")
+    bk.add_argument("--local-only", action="store_true")
+    d.add_parser("backups")
+    rs = d.add_parser("restore")
+    rs.add_argument("name")
+    rs.add_argument("--to")
     p = sub.add_parser("paper").add_subparsers(dest="action", required=True)
     for a in ("run", "mark", "status"):
         x = p.add_parser(a)
@@ -67,10 +76,23 @@ def main(argv=None) -> None:
     if args.cmd == "data" and args.action == "import":
         from qf.data.importers import quant_stock_selection
         quant_stock_selection.main()
-    elif args.cmd == "data":
+    elif args.cmd == "data" and args.action == "update":
+        from qf.data import backup
         from qf.data.fmp import Client
         from qf.data.update import update
+        backup.snapshot()   # an update cut off half-way leaves the store mixed: restore this
         update(through=args.through, client=Client(rate=args.rate))
+    elif args.cmd == "data" and args.action == "backup":
+        from qf.data import backup
+        backup.backup(local_only=args.local_only)
+    elif args.cmd == "data" and args.action == "backups":
+        from qf.data import backup
+        local = sorted(p.name for p in backup.SNAPSHOTS.glob("[!.]*") if p.is_dir())
+        print("local (data/qf_backup/):", *local or ["none"], sep="\n  ")
+        print("R2:", *backup.remote() or ["none"], sep="\n  ")
+    elif args.cmd == "data" and args.action == "restore":
+        from qf.data import backup
+        backup.restore(args.name, args.to)
     elif args.cmd == "paper":
         from qf.live import paper
         strat = find_strategy(args.name)

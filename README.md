@@ -28,6 +28,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 - 数据放在 `data/`，密钥放在 `.env`，两者都不进 git。
   - `.env` 需要 `FMP_API_KEY`（阶段二起）和 `SEC_USER_AGENT="名字 邮箱"`（P12）。
   - `NEON_URL` 只有 P6 的一个验证步骤需要。
+  - `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（可选 `R2_BUCKET`，默认 `quant-lab`）：`qf data backup` 把 `data/qf/` 备份到 Cloudflare R2。
   - P12.2 需要 Loughran-McDonald 词典：从 [SRAF](https://sraf.nd.edu/loughranmcdonald-master-dictionary/) 下载 `Loughran-McDonald_MasterDictionary_1993-2025.csv`，存成 `data/reference/lm/LM_MasterDictionary_1993-2025.csv`（9.1 MB；学术用途免费，商用需授权）。
 
 ## 用框架
@@ -41,10 +42,21 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 模拟盘（每个月底收盘后；账本在 `ledger/<策略>/`，进 git，提交时间就是"事先写下"的证据）：
 
 ```bash
-.venv/bin/python -m qf data update                  # FMP 增量更新：价格、市值、财报公告、季报 / 年报和 18 个因子，约 2 小时（额度和业务共用，默认每分钟 120 次）
+.venv/bin/python -m qf data update                  # 先在 data/qf_backup/ 打快照，再 FMP 增量更新：价格、市值、财报公告、季报 / 年报和 18 个因子，约 2 小时（额度和业务共用，默认每分钟 120 次）
+.venv/bin/python -m qf data backup                  # 更新成功后：快照并上传到 R2
 .venv/bin/python -m qf paper run sue_large_caps     # 写下决定和订单清单
 .venv/bin/python -m qf paper mark sue_large_caps    # 下一个交易日之后：按收盘价成交、记账
 .venv/bin/python -m qf paper status sue_large_caps  # 和回测、基准对比
+```
+
+备份（`qf/data/backup.py`）：`data/qf/` 不进 git，靠两层备份。
+
+- **本地快照** `data/qf_backup/<最后交易日>_<数据版本>/`：APFS 克隆，瞬间完成，update 改写文件之前不占空间；保留最新 6 份。`update` 跑到一半断了，就把 `data/qf` 挪开，用 `cp -cRp` 把快照拷回来。
+- **R2** `r2://quant-lab/qf/<同名>/`：逐个文件上传，带 sha256 校验，最后写 `backup.json` 表示这份完整。旧快照不由代码删，在 R2 的 bucket 上设生命周期规则。
+
+```bash
+.venv/bin/python -m qf data backups                 # 本地和 R2 上有哪些快照
+.venv/bin/python -m qf data restore <名字>          # 下载到 data/qf_restore/<名字>/，校验 sha256 和数据版本；不会覆盖 data/qf/
 ```
 
 ```python
