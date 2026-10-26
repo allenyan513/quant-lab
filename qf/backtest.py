@@ -146,7 +146,7 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
                  data: Data | None = None, save: bool = True, register: bool = True,
                  registry: Registry | None = None, label: str = "", capacity: bool = False,
-                 analysis: bool = True, engine: str = "loop") -> Run:
+                 analysis: bool = True, engine: str = "loop", financing=None) -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
     with no costs (an index fund), on the same schedule and fill.
 
@@ -156,7 +156,8 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     the table to the report (sim/capacity.py). analysis: exposures,
     attribution, rolling figures and bootstrap intervals (analyze()).
     engine: "loop" (engine.simulate, the reference) or "fast" (sim/fast.py,
-    the same numbers on numpy arrays)."""
+    the same numbers on numpy arrays). financing: sim.financing.Financing
+    (default: borrow fees by size, Reg T margin, no risk-free rate)."""
     data = data if data is not None else Data(engine=True, universe=universe)
     if data.universe != universe:
         raise ValueError(f"data was loaded with universe={data.universe!r}, not {universe!r}")
@@ -166,10 +167,11 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
         from qf.sim.fast import simulate_fast as sim
     else:
         sim = simulate
-    result = sim(strategy, data, start, end, costs=costs, fill=fill)
+    result = sim(strategy, data, start, end, costs=costs, fill=fill, financing=financing)
     benches = {f"universe_{w}": sim(HoldUniverse(strategy, w), data, start, end, costs=NoCosts(),
                                     fill=result.fill) for w in benchmarks}
-    config = {"strategy": result.strategy, "fill": result.fill, "costs": result.costs, "universe": universe,
+    config = {"strategy": result.strategy, "fill": result.fill, "costs": result.costs,
+              "financing": result.financing, "universe": universe,
               "start": str(start), "end": str(end), "decisions": len(result.targets),
               "first_decision": f"{result.decisions[0]:%Y-%m-%d}", "last_decision": f"{result.decisions[-1]:%Y-%m-%d}",
               "benchmarks": list(benches), "data_version": data.store.version(), "code_version": code_version(),
@@ -189,7 +191,8 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
     family = getattr(strategy, "family", None) or strategy.name
     version = digest({"class": result.strategy["class"], "source": source_hash(strategy),
                       "params": result.strategy["params"], "schedule": result.strategy["schedule"],
-                      "fill": result.fill, "costs": result.costs, "universe": universe,
+                      "fill": result.fill, "costs": result.costs, "financing": result.financing,
+                      "universe": universe,
                       "start": str(start), "end": str(end)})
     res = results(run.monthly)
     others = [e["results"] for e in registry.versions(family) if e["version"] != version]

@@ -4,7 +4,9 @@ Each session, in this order:
   1. the day's returns move the holdings (weights drift; a company on its
      last trading day also gets its delisting return - forced -30%,
      acquisition 0 - and its money turns into cash);
-  2. a target decided earlier is traded, if the fill timing says today;
+  2. financing accrues on what is held (borrow fees on shorts, the margin
+     loan; financing.py) and a margin call cuts the book back if needed;
+     then a target decided earlier is traded, if the fill timing says today;
   3. on a schedule day, the strategy decides at today's close (it sees a
      Context of this session only) and, with fill="same_close", trades now.
 
@@ -30,6 +32,7 @@ import pandas as pd
 
 from qf.data.context import Context, Data
 from qf.sim.costs import Costs, SizeTier
+from qf.sim.financing import Financing
 from qf.strategy.base import FILLS, Strategy
 
 
@@ -38,9 +41,11 @@ class Result:
     strategy: dict
     fill: str
     costs: dict
-    daily: pd.DataFrame                     # per session: nav, ret, cost, turnover, cash, holdings
+    daily: pd.DataFrame                     # per session: nav, ret, cost, turnover, cash, holdings,
+                                            # long, short, financing, margin_call
     trades: pd.DataFrame                    # per fill and company: weight before / after, cost
     targets: dict[pd.Timestamp, pd.Series] = field(repr=False)
+    financing: dict | None = None
 
     @property
     def decisions(self) -> pd.DatetimeIndex:
@@ -73,8 +78,9 @@ def _hold_until(strategy: Strategy, cal, last_decision: pd.Timestamp) -> pd.Time
 
 
 def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = None,
-             fill: str | None = None) -> Result:
+             fill: str | None = None, financing: Financing | None = None) -> Result:
     costs = costs if costs is not None else SizeTier()
+    financing = financing if financing is not None else Financing()
     fill = fill or strategy.fill
     if fill not in FILLS:
         raise ValueError(f"fill must be one of {FILLS}, not {fill!r}")
@@ -98,6 +104,9 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
     cash, nav = 1.0, 1.0
     pending: tuple[pd.Series, pd.Series] | None = None
     rows, trades, targets = [], [], {}
+    fees = pd.Series(dtype=float)                       # borrow fee a year of each holding
+    info_last = None
+    rf = financing.rf_by_session(data, sessions)
 
     def row_of(day) -> pd.Series:
         return ret.loc[day] if day in ret.index else pd.Series(dtype=float)
@@ -111,7 +120,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
         w, cash, nav = w * (1 + r) / growth, cash / growth, nav * growth
 
     def trade(day, target: pd.Series, info: pd.DataFrame) -> tuple[float, float]:
-        nonlocal w, cash, nav
+        nonlocal w, cash, nav, fees
         delta = target.sub(w, fill_value=0.0)
         charged = costs.charge(delta, info, getattr(costs, "aum", 1.0) * nav)
         cost = float(charged["cost"].sum())
@@ -122,6 +131,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
         nav *= 1 - cost
         w = target[target != 0].copy()
         cash = 1.0 - float(w.sum())
+        fees = financing.fee_rates(info, w.index)
         return cost, float(delta.abs().sum() / 2)
 
     for day in sessions:
@@ -148,6 +158,14 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
             w, cash = w / (1 + float(hit.sum())), cash / (1 + float(hit.sum()))
             cash += float(w[gone].sum())
             w = w.drop(gone)
+        carry = financing.carry(w.to_numpy(), fees.reindex(w.index).to_numpy(), cash, rf[day]) if len(w) else 0.0
+        if carry:
+            nav *= 1 + carry
+            w, cash = w / (1 + carry), (cash + carry) / (1 + carry)
+        called = bool(len(w)) and financing.called(w.to_numpy())
+        if called:                                                # the broker cuts the book back
+            c, t = trade(day, financing.limit(w), info_last)
+            cost_today, turnover_today = cost_today + c, turnover_today + t
         if pending is not None and fill == "next_close":
             c, t = trade(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
@@ -155,19 +173,21 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
             ctx = Context(data, day, portfolio=w.copy())
             target = strategy.decide(ctx)
             if target is not None:
-                target = target[target != 0].astype(float)
+                target = financing.limit(target[target != 0].astype(float))
                 targets[day] = target
-                info = costs.prepare(ctx, target.index.union(w.index))
+                info = info_last = costs.prepare(ctx, target.index.union(w.index))
                 if fill == "same_close":
                     c, t = trade(day, target, info)
                     cost_today, turnover_today = cost_today + c, turnover_today + t
                 else:
                     pending = (target, info)
         rows.append({"date": day, "nav": nav, "ret": nav / nav_before - 1, "cost": cost_today,
-                     "turnover": turnover_today, "cash": cash, "holdings": int(len(w))})
+                     "turnover": turnover_today, "cash": cash, "holdings": int(len(w)),
+                     "long": float(w[w > 0].sum()), "short": float(-w[w < 0].sum()), "financing": -carry,
+                     "margin_call": called})
 
     daily = pd.DataFrame(rows).set_index("date")
     tr = pd.concat(trades, ignore_index=True) if trades else pd.DataFrame(
         columns=["date", "sid", "before", "after", "cost"])
     return Result(strategy=strategy.describe(), fill=fill, costs=costs.describe(), daily=daily,
-                  trades=tr, targets=targets)
+                  trades=tr, targets=targets, financing=financing.describe())

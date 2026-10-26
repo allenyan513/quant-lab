@@ -43,3 +43,14 @@ def max_weight(weights: pd.Series, cap: float) -> pd.Series:
         w[over] = cap
         w[~over] += excess * w[~over] / w[~over].sum()
     return w
+
+
+def long_short(scores: pd.Series, fraction: float, within: pd.Series | None = None,
+               min_group: int = 10) -> pd.Series:
+    """Equal-weighted 100/100: long the best `fraction` (of each group), short
+    the worst; each side sums to 1 (gross 2, net 0)."""
+    r = group_rank(scores.dropna(), within, min_group)
+    longs, shorts = r.index[(r > 1 - fraction).to_numpy()], r.index[(r <= fraction).to_numpy()]
+    if not len(longs) or not len(shorts):
+        return pd.Series(dtype=float)
+    return pd.concat([equal_weight(longs), -equal_weight(shorts)])

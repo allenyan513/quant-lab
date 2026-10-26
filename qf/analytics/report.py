@@ -126,6 +126,8 @@ def markdown(run) -> str:
             f"| params | `{cfg['strategy']['params']}` |",
             f"| schedule / fill | {cfg['strategy']['schedule']} / {cfg['fill']} |",
             f"| costs | {cfg['costs']['model']}{_aum(cfg['costs'])} |",
+            *([f"| financing | borrow fees by size, margin {cfg['financing']['initial']:.0%} initial"
+               f"{', with rf' if cfg['financing']['rf'] else ''} |"] if cfg.get("financing") else []),
             f"| decisions | {cfg['first_decision']} .. {cfg['last_decision']} ({cfg['decisions']}) |",
             f"| returns | {strat.index.min()} .. {strat.index.max()} ({len(strat)} months) |",
             f"| universe | {cfg['universe']} |",
@@ -156,6 +158,11 @@ def markdown(run) -> str:
             f"| one-way turnover / year (setup excluded) | {t.turnover_per_year():.0%} |",
             f"| costs / year | {t.daily['cost'].sum() / years * 100:.2f}% |",
             f"| holdings (median) | {t.daily['holdings'].median():.0f} |"]
+    if "short" in t.daily and t.daily["short"].max() > 0:
+        dd = t.daily
+        out += [f"| long / short exposure (average) | {dd['long'].mean():.0%} / {dd['short'].mean():.0%} |",
+                f"| financing / year (borrow fees, margin loan) | {dd['financing'].sum() / years * 100:.2f}% |",
+                f"| margin calls | {int(dd['margin_call'].sum())} |"]
     if "participation" in t.trades:
         from qf.sim.capacity import participation
         p = participation(t.trades)
@@ -169,10 +176,11 @@ def markdown(run) -> str:
     if getattr(run, "capacity", None) is not None:
         out += [run.capacity.markdown()]
 
-    if run.french is not None and benches:
-        first = next(iter(benches))
-        reg = P.factor_regression(strat - benches[first], run.french)
-        out += [f"## Known factors (active vs `{first}`)", "",
+    if run.french is not None:
+        first = next(iter(benches), None)
+        reg = P.factor_regression(strat - benches[first] if first else strat, run.french)
+        what = f"active vs `{first}`" if first else "the strategy's own return, no benchmark"
+        out += [f"## Known factors ({what})", "",
                 f"Fama-French 5 + momentum, monthly, Newey-West t; R-squared {reg.attrs['R2']:.2f}, "
                 f"{reg.attrs['months']} months.", "",
                 _table(reg, {"coef": lambda x: f"{x:+.4f}", "NW t": lambda x: f"{x:+.1f}"}), ""]
