@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from qf import paths
-from qf.api import backtests, companies, factors, jobs, runs, status, strategies
+from qf.api import backtests, companies, factors, jobs, quality, runs, status, strategies
 from qf.backtest import RUNS
 from qf.data.context import Data
 
@@ -31,8 +31,9 @@ def create_app(data: Data | None = None, web_dist: Path | None = WEB_DIST, runs_
     # What a job started here would run with; it refuses if either changed (jobs.check_unchanged).
     app.state.code_stamp = jobs.code_stamp()
     app.state.store_version = app.state.data.store.version()
+    app.state.reviews_stamp = quality.reviews_stamp()
 
-    for r in (status, strategies, runs, backtests, factors, jobs, companies):
+    for r in (status, strategies, runs, backtests, factors, jobs, companies, quality):
         app.include_router(r.router, prefix="/api")
 
     if web_dist is not None and (web_dist / "index.html").exists():

@@ -4,6 +4,7 @@ import { BacktestPage, Backtests, Compare } from "@/pages/backtests";
 import { CompanyPage, CompanySearch } from "@/pages/company";
 import { FactorPage, Factors } from "@/pages/factors";
 import { JobPage, NewBacktest } from "@/pages/launch";
+import { DataQuality } from "@/pages/quality";
 import { Overview } from "@/pages/overview";
 import { Planned } from "@/pages/planned";
 import { Strategies, StrategyPage } from "@/pages/strategies";
@@ -18,7 +19,7 @@ export const PAGES = [
   { path: "/universe", label: "股票池", stage: null, issue: 41 },
   { path: "/companies", label: "公司", stage: null, issue: 41 },
   { path: "/factors", label: "因子研究", stage: null, issue: 43 },
-  { path: "/data-quality", label: "数据质量", stage: 3, issue: 44 },
+  { path: "/data-quality", label: "数据质量", stage: null, issue: 44 },
   { path: "/paper", label: "模拟盘", stage: 3, issue: 45 },
   { path: "/notes", label: "研究记录", stage: 3, issue: 46 },
 ] as const;
@@ -49,6 +50,7 @@ export function App() {
           <Route path="/backtests/:id" element={<BacktestPage />} />
           <Route path="/factors" element={<Factors />} />
           <Route path="/factors/:name" element={<FactorPage />} />
+          <Route path="/data-quality" element={<DataQuality />} />
           <Route path="/universe" element={<UniversePage />} />
           <Route path="/companies" element={<CompanySearch />} />
           <Route path="/companies/:sid" element={<CompanyPage />} />

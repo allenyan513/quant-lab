@@ -42,13 +42,17 @@ def check_period(start: str, end: str) -> None:
 
 
 def check_unchanged(app) -> None:
-    """A job would run what this process loaded: refuse if qf/ was edited or
-    the store updated since (its code and its Data are the old ones), while
-    the registry would record the new code and data versions."""
+    """A job would run what this process loaded: refuse if qf/ was edited,
+    the store updated or cap_reviews.csv edited by hand since (its code and
+    its Data are the old ones), while the registry would record the new
+    code and data versions."""
     if code_stamp() != app.state.code_stamp:
         raise HTTPException(409, "qf/ 的代码在 qf web 启动以后改过：重启 python -m qf web 再发起（--dev 会自动重启）")
     if app.state.data.store.version() != app.state.store_version:
         raise HTTPException(409, "数据仓库在 qf web 启动以后更新过：重启 python -m qf web 再发起")
+    from qf.api.quality import reviews_stamp
+    if reviews_stamp() != app.state.reviews_stamp:      # the data quality page refreshes its own writes
+        raise HTTPException(409, "cap_reviews.csv 在 qf web 启动以后被手改过：重启 python -m qf web 再发起")
 
 
 @dataclass
