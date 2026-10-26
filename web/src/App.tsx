@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from "react-router-dom";
 import { Pill } from "@/design/ui";
 import { BacktestPage, Backtests, Compare } from "@/pages/backtests";
 import { CompanyPage, CompanySearch } from "@/pages/company";
+import { JobPage, NewBacktest } from "@/pages/launch";
 import { Overview } from "@/pages/overview";
 import { Planned } from "@/pages/planned";
 import { Strategies, StrategyPage } from "@/pages/strategies";
@@ -42,6 +43,8 @@ export function App() {
           <Route path="/strategies/:name" element={<StrategyPage />} />
           <Route path="/backtests" element={<Backtests />} />
           <Route path="/backtests/compare" element={<Compare />} />
+          <Route path="/backtests/new" element={<NewBacktest />} />
+          <Route path="/jobs/:id" element={<JobPage />} />
           <Route path="/backtests/:id" element={<BacktestPage />} />
           <Route path="/universe" element={<UniversePage />} />
           <Route path="/companies" element={<CompanySearch />} />

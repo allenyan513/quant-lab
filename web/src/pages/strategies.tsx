@@ -53,7 +53,11 @@ export function StrategyPage() {
   if (!s) return <Waiting title={name} error={error} />;
   return (
     <>
-      <PageHead title={<span className="num">{s.name}</span>} sub={s.summary} back={{ to: "/strategies", label: "策略" }} />
+      <PageHead title={<span className="num">{s.name}</span>} sub={s.summary} back={{ to: "/strategies", label: "策略" }}>
+        <Link to={`/backtests/new?strategy=${s.name}`} className="lab-button lab-button-link">
+          发起回测
+        </Link>
+      </PageHead>
 
       <div className="lab-cols">
         <Panel>
@@ -96,7 +100,7 @@ export function StrategyPage() {
           <RunTable runs={s.run_list} strategyColumn={false} />
         ) : (
           <Empty>
-            还没有回测：<span className="num">python -m qf backtest {s.name} --start 2023-01-01 --end 2026-08-31</span>
+            还没有回测：点右上角"发起回测"，或者 <span className="num">python -m qf backtest {s.name} --start 2023-01-01 --end 2026-08-31</span>
           </Empty>
         )}
       </Panel>

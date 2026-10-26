@@ -113,14 +113,38 @@ export type Company = {
   held: { run: string; strategy: string; dates: string[]; weight: number[] }[];
 };
 
-async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`/api${path}`);
+export type BacktestIn = { strategy: string; start: string; end: string; fill: string | null; costs: string; engine: string; label: string };
+export type BacktestOptions = { fills: string[]; costs: string[]; engines: string[]; sessions: { first: string; last: string } };
+export type Job = {
+  id: string;
+  kind: "backtest";
+  params: BacktestIn;
+  /** The same thing on the command line. */
+  command: string;
+  status: "queued" | "running" | "done" | "failed";
+  created: string;
+  started: string | null;
+  seconds: Num;
+  /** How many jobs run before this one. */
+  ahead: number;
+  result: { run: string; family: string; version: string; versions: number; runs: number } | null;
+  error: string | null;
+};
+export const active = (j: Job) => j.status === "queued" || j.status === "running";
+
+async function get<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`/api${path}`, init);
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
-    throw new Error(body.detail ?? `${r.status} ${r.statusText}`);
+    // Our own refusals are a sentence; FastAPI's request checks are a list.
+    const detail = typeof body.detail === "string" ? body.detail : body.detail && JSON.stringify(body.detail);
+    throw new Error(detail ?? `${r.status} ${r.statusText}`);
   }
   return r.json() as Promise<T>;
 }
+
+const post = <T>(path: string, body: unknown) =>
+  get<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 const q = (params: Record<string, string | number | undefined>) => {
   const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
@@ -137,4 +161,8 @@ export const api = {
   universe: (month?: string, minMcap?: number) => get<Universe>(`/universe${q({ month, min_mcap: minMcap })}`),
   search: (text: string) => get<CompanyHit[]>(`/companies${q({ q: text })}`),
   company: (sid: string) => get<Company>(`/companies/${encodeURIComponent(sid)}`),
+  backtestOptions: () => get<BacktestOptions>("/backtests/options"),
+  startBacktest: (b: BacktestIn) => post<Job>("/backtests", b),
+  jobs: () => get<Job[]>("/jobs"),
+  job: (id: string) => get<Job>(`/jobs/${encodeURIComponent(id)}`),
 };

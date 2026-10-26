@@ -1,6 +1,8 @@
 """The local web api (qf/api): status on a made-up store and on the real one,
 and the built pages served beside /api."""
 
+import json
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -142,3 +144,68 @@ def test_universe_and_company_on_the_real_store(store):
     assert len(co["earnings"]) == int((e["sid"] == hit["sid"]).sum())
     assert co["monthly"]["month"][-1] == status["latest"]["month"] and len(co["daily"]["date"]) > 1000
     assert c.get("/api/companies/nope").status_code == 404
+
+
+# ---------------------------------------------------------------- stage 3: backtests from the pages
+
+def test_a_backtest_request_is_checked_before_it_is_queued(tmp_path):
+    app = create_app(Data(toy_store(tmp_path)), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    ok = {"strategy": "sue_large_caps", "start": "2024-01-01", "end": "2024-02-29"}
+    assert c.get("/api/backtests/options").json() == {
+        "fills": ["same_close", "next_close", "next_open"], "costs": ["size", "none"], "engines": ["loop", "fast"],
+        "sessions": {"first": "2024-01-01", "last": "2024-02-29"}}
+    assert c.post("/api/backtests", json={**ok, "strategy": "nope"}).status_code == 404
+    assert c.post("/api/backtests", json={**ok, "start": "2024-1-1"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "start": "2024-03-01"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "fill": "tomorrow"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "costs": "half"}).status_code == 422
+    app.state.code_stamp = 0.0                                           # as if qf/ was edited after start
+    assert c.post("/api/backtests", json=ok).status_code == 409
+    assert c.get("/api/jobs").json() == []
+
+
+def test_the_command_line_a_page_stands_for():
+    from qf.api.backtests import BacktestIn, command
+    b = BacktestIn(strategy="sue_large_caps", start="2023-01-01", end="2026-08-31")
+    assert command(b) == "python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31"
+    b = BacktestIn(strategy="x", start="2023-01-01", end="2024-01-01", fill="next_open", costs="none", engine="fast",
+                   label="gross, 1 year")
+    assert command(b).endswith("--fill next_open --costs none --engine fast --label 'gross, 1 year'")
+
+
+def test_jobs_run_one_at_a_time_and_keep_their_errors():
+    from qf.api.jobs import Jobs
+    jobs, seen = Jobs(), []
+    a = jobs.submit("test", {}, "a", lambda: seen.append("a") or {"n": 1})
+    b = jobs.submit("test", {}, "b", lambda: 1 / 0)
+    assert jobs.wait(a.id).result == {"n": 1} and jobs.wait(b.id).status == "failed"
+    assert "ZeroDivisionError" in b.error and b.seconds is not None
+    assert [j.id for j in jobs.all()] == sorted([a.id, b.id], reverse=True)
+
+
+def test_a_backtest_started_on_a_page_is_the_command_lines(store, tmp_path, registry):
+    """docs/web-design.md stage 3: the same run and the same registered version."""
+    from qf.backtest import COSTS, run_backtest
+    from qf.runs import Registry
+    from strategies.sue_large_caps import SueLargeCaps
+    data = Data(store, engine=True)
+    app = create_app(data, web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/backtests", json={"strategy": "sue_large_caps", "start": "2025-01-01", "end": "2025-06-30"})
+    assert job.status_code == 202
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    j = c.get(f"/api/jobs/{done.id}").json()
+    assert j["command"] == "python -m qf backtest sue_large_caps --start 2025-01-01 --end 2025-06-30"
+    page = c.get(f"/api/runs/{j['result']['run']}").json()                # saved where the pages read runs
+
+    # What `python -m qf backtest sue_large_caps --start 2025-01-01 --end 2025-06-30` calls.
+    cli = run_backtest(SueLargeCaps(), "2025-01-01", "2025-06-30", costs=COSTS["size"](), fill=None, engine="loop",
+                       label="", data=data, save=False)
+    assert page["monthly"]["strategy"] == pytest.approx(cli.monthly["strategy"].tolist())
+    assert cli.trials["version"] == j["result"]["version"]
+    entries = Registry(registry).entries("sue_large_caps", "backtest")
+    assert [e["version"] for e in entries] == [j["result"]["version"]] * 2
+    assert {k: v for k, v in page["config"].items() if k != "created"} == \
+        {k: v for k, v in json.loads(json.dumps(cli.config, default=str)).items() if k != "created"}
