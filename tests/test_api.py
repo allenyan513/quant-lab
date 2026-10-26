@@ -68,3 +68,77 @@ def test_status_on_the_real_store_matches_check_caps(store):
     assert j["latest"]["large"] == int((now["eligible"] & (now["mcap"] >= 10e9)).sum())
     assert [x["sid"] for x in j["latest"]["suspects"]] == caps.suspects(m, latest)["sid"].tolist()
     assert j["sessions"]["last"] == f"{data.calendar.sessions()[-1]:%Y-%m-%d}"
+
+
+# ---------------------------------------------------------------- stage 2
+
+def test_strategies_and_their_steps(tmp_path):
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None, runs_root=tmp_path / "runs"))
+    names = {s["name"] for s in c.get("/api/strategies").json()}
+    assert {"sue_large_caps", "roc_large_caps", "ridge_factors"} <= names
+    sue = c.get("/api/strategies/sue_large_caps").json()
+    assert [s["step"] for s in sue["steps"]] == ["universe", "scores", "target"]
+    assert "def scores" in sue["steps"][1]["source"] and sue["params"]["min_mcap"] == 10e9
+    ridge = {s["step"]: s["defined_in"] for s in c.get("/api/strategies/ridge_factors").json()["steps"]}
+    assert ridge["make_model"] == "strategies.ridge_factors.RidgeFactors"
+    assert ridge["scores"] == "qf.strategy.model.ModelScore"           # from its base class, not Strategy
+    assert c.get("/api/strategies/nope").status_code == 404
+
+
+def test_a_saved_run_reads_back_as_report_md_says(tmp_path):
+    from test_analytics import run_backtest_toy
+    from qf.analytics import performance as P
+    run = run_backtest_toy(tmp_path)
+    run.save(tmp_path / "runs")
+    c = TestClient(create_app(run_data(tmp_path), web_dist=None, runs_root=tmp_path / "runs"))
+    [brief] = c.get("/api/runs").json()
+    assert brief["id"] == run.id and brief["strategy"] == "fixed"
+    r = c.get(f"/api/runs/{run.id}").json()
+    m = run.monthly
+    want = P.versus(m["strategy"], m["universe_equal"])
+    assert r["versus"]["universe_equal"]["active / month"] == pytest.approx(want["active / month"])
+    assert r["monthly"]["month"] == [str(p) for p in m.index]
+    assert r["nav"]["strategy"][0] == 1.0 and r["decisions"] == ["2024-01-31"]
+    assert c.get("/api/runs/nope").status_code == 404
+    assert c.get("/api/runs/..%2F..%2Fdata").status_code == 404
+
+
+def run_data(tmp_path):
+    from test_analytics import two_sectors
+    return two_sectors(tmp_path)
+
+
+def test_holdings_and_fills_on_the_real_store(store, tmp_path):
+    from qf.backtest import run_backtest
+    from strategies.sue_large_caps import SueLargeCaps
+    data = Data(store, engine=True)
+    run = run_backtest(SueLargeCaps(), "2025-01-01", "2025-03-31", data=data, save=False, register=False, analysis=False)
+    run.save(tmp_path / "runs")
+    c = TestClient(create_app(Data(store), web_dist=None, runs_root=tmp_path / "runs"))
+    first = c.get(f"/api/runs/{run.id}/holdings?date=2025-01-31").json()
+    assert sum(h["weight"] for h in first["holdings"]) == pytest.approx(1.0)
+    assert {t["action"] for t in first["trades"]} == {"buy"}                     # next_close: filled a session later
+    assert len(first["trades"]) == len(first["holdings"])
+    last = c.get(f"/api/runs/{run.id}/holdings").json()
+    assert last["date"] == "2025-03-31" and {"buy", "sell"} <= {t["action"] for t in last["trades"]}
+    assert c.get(f"/api/runs/{run.id}/holdings?date=2025-02-03").status_code == 404
+
+
+def test_universe_and_company_on_the_real_store(store):
+    data = Data(store)
+    c = TestClient(create_app(data, web_dist=None))
+    status = c.get("/api/status").json()
+    u = c.get("/api/universe?min_mcap=1e10").json()
+    assert u["month"] == status["latest"]["month"] and u["count"] == status["latest"]["large"]
+    mcaps = [x["mcap"] for x in u["companies"]]
+    assert mcaps == sorted(mcaps, reverse=True)
+    dgly = caps.reviews().set_index("ticker").loc["DGLY", "sid"]
+    old = c.get("/api/universe?month=2021-01&min_mcap=0").json()
+    assert dgly not in {x["sid"] for x in old["companies"]}                    # judged wrong: not eligible
+    [hit, *_] = c.get("/api/companies?q=dell").json()
+    assert hit["ticker"] == "DELL"
+    co = c.get(f"/api/companies/{hit['sid']}").json()
+    e = data.table("earnings")
+    assert len(co["earnings"]) == int((e["sid"] == hit["sid"]).sum())
+    assert co["monthly"]["month"][-1] == status["latest"]["month"] and len(co["daily"]["date"]) > 1000
+    assert c.get("/api/companies/nope").status_code == 404

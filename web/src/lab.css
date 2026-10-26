@@ -59,6 +59,23 @@
   margin: 0;
   font-size: var(--fs-h1);
 }
+.lab-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lab-back {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lab-h2 {
+  margin: 8px 0 0;
+  font-size: var(--fs-h2);
+}
 .lab-head p {
   margin: 6px 0 0;
   color: var(--muted);
@@ -73,6 +90,96 @@
 .lab-chart {
   height: 220px;
   padding: 8px 12px 4px 0;
+}
+
+.lab-code {
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--panel-2);
+  border-top: 1px solid var(--border-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}
+.lab-prose p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.lab-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.lab-select,
+.lab-input {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+.lab-input {
+  width: 220px;
+}
+.lab-input:focus,
+.lab-select:focus {
+  outline: 2px solid var(--accent-soft-2);
+  border-color: var(--accent);
+}
+.lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-2);
+}
+.lab-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--up);
+}
+.lab-bar[data-tone="down"] {
+  background: var(--down);
+}
+.lab-scroll {
+  overflow-x: auto;
+}
+/* Wide tables scroll inside their panel instead of being clipped by the
+   atom's overflow: hidden; a long fact (a class path) wraps. */
+.lab-main .ui-flush {
+  overflow-x: auto;
+}
+.lab-main .ui-facts {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.lab-main .ui-facts dd {
+  overflow-wrap: anywhere;
+}
+button.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* KPI strips wrap as on SweetValueLab (globals.css, 1023px / 767px), the first
+   step later here because the sidebar takes 220px of the width. */
+@media (max-width: 1180px) {
+  .kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .kpi-strip > * {
+    border-bottom: 1px solid var(--border-2);
+  }
+}
+@media (max-width: 767px) {
+  .kpi-strip,
+  .kpi-strip-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }
 
 @media (max-width: 900px) {

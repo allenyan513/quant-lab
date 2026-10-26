@@ -72,7 +72,7 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 |---|---|---|---|---|
 | 总览 | 数据更新到哪天、数据版本、各表行数、备份；每月 eligible / 100 亿以上的家数；最新月的可疑市值；（阶段 3 起）模拟盘净值 | — | `GET /api/status` | 1 |
 | 策略 | 每个策略的说明、参数、规则流程（股票池 → 打分 → 选股 → 权重）、最近的回测 | — | `GET /api/strategies`、`/api/strategies/{name}` | 2 |
-| 回测 | 列表（`runs/` + 实验登记）；详情：净值、回撤、滚动超额、逐年、每月持仓和交易、暴露、归因、容量、试过的版本数；两次并排对比 | 发起回测（策略、区间、成交方式、成本） | `GET /api/runs`、`/api/runs/{id}`、`/api/runs/{id}/holdings`；`POST /api/backtests` | 2（看）、3（发起） |
+| 回测 | 列表（`runs/`）；详情：净值、回撤、滚动超额、逐年、区间、试过的版本数、风格 / 行业暴露、归因，任一决策日的持仓和交易（交易按成交日找：`next_close` 是下一个交易日）；两次并排对比（前端各取一次 `/api/runs/{id}`） | 发起回测（策略、区间、成交方式、成本） | `GET /api/runs`、`/api/runs/{id}`、`/api/runs/{id}/holdings?date=`；`POST /api/backtests` | 2（看）、3（发起） |
 | 股票池 | 某个月有哪些公司（市值、行业、SUE），按市值筛 | — | `GET /api/universe?month=&min_mcap=` | 2 |
 | 公司页 | 价格、市值、每次财报的 SUE、财报数据、被哪个策略在哪几个月持有、市值判定 | — | `GET /api/companies?q=`、`/api/companies/{sid}` | 2 |
 | 因子研究 | IC（逐月、逐年）、五分组、衰减、和 SUE 的相关性 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
