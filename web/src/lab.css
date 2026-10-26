@@ -303,3 +303,18 @@ td.lab-inset {
 .lab-form-inline > p.ui-meta {
   margin: 6px 0 0;
 }
+
+.lab-pad {
+  padding: 12px 16px 0;
+}
+/* A button that reads as a link (a row's date that picks it). */
+.lab-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.lab-link:hover {
+  text-decoration: underline;
+}

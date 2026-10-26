@@ -183,6 +183,41 @@ export type Suspect = {
 export type Suspects = { month: string; months: string[]; counts: Record<string, number>; suspects: Suspect[]; verdicts: Review[] };
 export type ReviewIn = { sid: string; first: string; last: string | null; verdict: Verdict; reason: string };
 
+export type NextStep = { what: string; commands: string[]; then: string };
+export type PaperBrief = {
+  name: string;
+  summary: string;
+  ledger: boolean;
+  next: NextStep;
+  registered?: string;
+  first_decision?: string;
+  account?: number;
+  nav?: number;
+  return?: number;
+  last_marked?: string | null;
+  pending?: string | null;
+  decisions?: number;
+};
+export type PaperList = { last_session: string; root: string; strategies: PaperBrief[] };
+export type Paper = {
+  name: string;
+  registration: Record<string, unknown> & { account: number; first_decision: string; registered: string; fill: string };
+  state: { cash: number; nav: number; last_marked: string | null; pending: string | null };
+  positions: { sid: string; value: number; ticker: string | null; name: string | null; sector: string | null; weight: number }[];
+  decisions: { date: string; orders: number; buys: number; sells: number; fills: number; filled: string | null }[];
+  marks: Cols;
+  compare: Cols | null;
+  next: NextStep;
+};
+export type PaperCheckRow = { sid: string; ticker: string | null; paper: number; backtest: number; status: "same" | "weight" | "paper only" | "backtest only"; in_universe: boolean };
+export type PaperDecision = {
+  date: string;
+  decision: { sid: string; ticker: string; target_weight: number; price: Num; target_shares: number; current_shares: number; order_shares: number; cost_rate: Num }[];
+  orders: { ticker: string; side: "BUY" | "SELL"; shares: number; ref_price: Num }[];
+  fills: { date: string; sid: string; ticker: string; shares: number; price: number; cost: number }[];
+  check: { rows: PaperCheckRow[]; same: number; companies: number } | null;
+};
+
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
   if (!r.ok) {
@@ -219,6 +254,9 @@ export const api = {
   study: (id: string) => get<Job<StudyParams, StudyResult>>(`/jobs/${encodeURIComponent(id)}`),
   factors: () => get<FactorBrief[]>("/factors"),
   factor: (name: string) => get<Factor>(`/factors/${encodeURIComponent(name)}`),
+  paperList: () => get<PaperList>("/paper"),
+  paper: (name: string) => get<Paper>(`/paper/${encodeURIComponent(name)}`),
+  paperDecision: (name: string, day: string) => get<PaperDecision>(`/paper/${encodeURIComponent(name)}/decisions/${day}`),
   capReviews: () => get<Reviews>("/caps/reviews"),
   capSuspects: (month?: string) => get<Suspects>(`/caps/suspects${q({ month })}`),
   addReview: (b: ReviewIn) => post<{ line: string; file: string }>("/caps/reviews", b),
