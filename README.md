@@ -69,4 +69,15 @@ def sue(ctx, sids):
 study(sue, "2021-01-01", "2026-08-31").table()
 ```
 
+## 网页（本地）
+
+在本机看数据、回测、研究和模拟盘（设计见 [docs/web-design.md](docs/web-design.md)，进度见 #47）：
+
+```bash
+pnpm --dir web install && pnpm --dir web build      # 第一次，或前端改了以后
+.venv/bin/python -m qf web                          # 打开 http://127.0.0.1:8000
+```
+
+改前端时：`.venv/bin/python -m qf web --dev`（api 自动重载）加 `pnpm --dir web dev`（打开 http://127.0.0.1:5173，页面热更新）。
+
 研究阶段的代码见 [research/README.md](research/README.md)。

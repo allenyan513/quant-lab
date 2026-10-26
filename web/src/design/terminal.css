@@ -1,0 +1,888 @@
+/* Vendored from SweetValueLab (allenyan513/quant-trading, e92744ce):
+   services/web/src/globals.css - the fonts, the :root tokens and base styles (lines 1-205),
+   the design-system atoms block (2432-3048) and the utilities block (7613-end).
+   Do not edit here: change it in quant-trading and copy again. This site adds
+   its own classes in ../lab.css, built only from these tokens. */
+
+/* ===========================================================================
+   Fonts — three variable woff2 files, self-hosted from public/fonts.
+   Bricolage Grotesque: display / headings. Geist: body and UI. JetBrains Mono:
+   every number, ticker and date (tabular by construction).
+   =========================================================================== */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/BricolageGrotesque-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ===== Type faces ======================================================= */
+  --font-display: "Bricolage Grotesque", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Legacy aliases still referenced by a few components. */
+  --font-geist-sans: "Geist";
+  --font-geist-mono: "JetBrains Mono";
+
+  /* ===== Colour — the "Terminal" system: cool white, one blue, two meanings ==
+     Color appears ONLY here. --accent is the single interactive colour; --up /
+     --down carry meaning (discount / premium, buy / sell, gain / loss) and
+     nothing else; --warn is the one amber for "stale" / "behind". Everything
+     else is a grey. Light only: there is no dark theme. */
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --panel-2: #f9fafb;
+  --panel-3: #eef2f8;
+  --border: #dde2ea;
+  --border-2: #eef2f8;
+  --text: #101828;
+  --text-2: #475467;
+  --muted: #5b6472;
+  --muted-2: #98a2b3;
+  --accent: #1f5eff;
+  --accent-ink: #1d4ed8;
+  --accent-soft: #eaf0ff;
+  --accent-soft-2: #c7d3f5;
+  --up: #0f7b4f;
+  --up-soft: #e6f4ec;
+  --down: #c2410c;
+  --down-ink: #9a3412;
+  --down-soft: #fdede6;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  /* The homepage hero's three background layers (#459): a glow of the accent
+     at the top, a faint grid, and the priced-in curve. All of them are tints of
+     --accent; none carries a meaning of its own. */
+  --hero-glow: #dfe8ff;
+  --hero-grid: rgba(31, 94, 255, 0.06);
+  --hero-shadow: rgba(31, 94, 255, 0.1);
+  /* The AI actions' ring (#426): the one multi-hue accent on the site, kept to
+     the two buttons that hand a post to an assistant. Repeats its first stop so
+     the hover shift loops without a seam. */
+  --ai-1: #2dd4bf;
+  --ai-2: #6366f1;
+  --ai-3: #d946ef;
+  --ai-gradient: linear-gradient(90deg, var(--ai-1), var(--ai-2), var(--ai-3), #f97316, #facc15, var(--ai-1));
+  /* The compare tool's series (#452): one colour per stock, up to five, on its
+     price chart and beside its ticker. Identity only — never a judgement — so
+     neither green nor orange-red, which mean up and down here. */
+  --series-1: var(--accent);
+  --series-2: var(--text);
+  --series-3: #0e9384;
+  --series-4: #7a5af8;
+  --series-5: #c11574;
+
+  /* ===== Layout ============================================================
+     Desktop is full-width: the app bar, the page head and every panel run edge
+     to edge inside one 24px gutter (16px on a phone). --w-page is the single
+     cap on how wide that can get on a very large monitor; there is no second
+     tier on purpose (see src/design-system.test.ts). --w-measure is not a
+     container: it caps a long paragraph inside a page. */
+  --w-page: 1680px;
+  --w-measure: 760px;
+  --page-gutter: 24px;
+  --page-top: 24px;
+  --page-top-hero: 40px;
+  --page-bottom: 32px;
+  --gap: 24px;
+  --radius: 8px;
+  --radius-sm: 6px;
+
+  /* ===== Type scale ======================================================== */
+  --fs-display: 54px;
+  --fs-h1: 34px;
+  --fs-h2-display: 24px;
+  --fs-h2: 18px;
+  --fs-h3: 16px;
+  --fs-lead-display: 17px;
+  --fs-lead: 15px;
+  --fs-body: 14px;
+  --fs-copy: 13.5px;
+  --fs-meta: 12px;
+
+  /* ===== Chrome ============================================================ */
+  --appbar-h: 56px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-gutter: 16px;
+    --page-top: 16px;
+    --page-top-hero: 20px;
+    --gap: 12px;
+    --fs-display: 32px;
+    --fs-h1: 28px;
+    --fs-h2-display: 20px;
+  }
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  /* A single overflowing element must never push the whole page into a
+     horizontal scroll: wide content scrolls inside its own container. `clip`
+     leaves sticky positioning untouched. */
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+input,
+select,
+button,
+textarea {
+  font-family: inherit;
+}
+
+::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 6px;
+}
+
+/* Present to a screen reader, invisible on screen: the search box's label and
+   its live result count. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Every number, ticker and date: tabular mono. Applied by class so a cell can
+   opt in without carrying the font stack inline. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ===== Design-system atoms (components/ui.tsx) =============================
+   CLASS-DRIVEN for the same reason as the footer: the atoms are in every one of
+   ~4,500 prerendered pages and a stock tab has a thousand table cells, so a
+   declaration written inline is paid for millions of times (61% of the
+   prerendered HTML was `style` attributes before this block). The block sits at
+   the END of the file on purpose: a one-class rule here beats any other one-class
+   rule, which is the precedence the inline styles it replaced had — a media
+   query that has to override an atom still says `!important`, as before. */
+.ui-ell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-nw {
+  white-space: nowrap;
+}
+.ui-grow {
+  flex-grow: 1;
+}
+.ui-contents {
+  display: contents;
+}
+.ui-meta {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.ui-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.ui-flush {
+  padding: 0;
+}
+.ui-tile {
+  padding: 14px 16px;
+}
+.ui-ph {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.ui-ph-t {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.ui-ph-x {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ui-pf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.ui-pl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ui-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ui-kpi-v {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  color: var(--text);
+}
+.ui-kpi-lg {
+  font-size: 28px;
+}
+.ui-kpi-sm {
+  font-size: 18px;
+}
+.ui-kstrip {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  overflow: hidden;
+}
+.ui-kcell {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border-2);
+  min-width: 0;
+}
+
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ui-pill-md {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+.ui-pill-up {
+  background: var(--up-soft);
+  color: var(--up);
+}
+.ui-pill-down {
+  background: var(--down-soft);
+  color: var(--down-ink);
+}
+.ui-pill-accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.ui-pill-muted {
+  background: var(--panel-3);
+  color: var(--text-2);
+}
+.ui-pill-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ui-bar {
+  display: inline-block;
+  width: 140px;
+  height: 6px;
+  background: var(--panel-3);
+  border-radius: 3px;
+  overflow: hidden;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.ui-bar > span {
+  display: block;
+  height: 100%;
+}
+.ui-bar-accent {
+  background: var(--accent);
+}
+.ui-bar-up {
+  background: var(--up);
+}
+.ui-bar-down {
+  background: var(--down);
+}
+.ui-bar-muted {
+  background: var(--muted-2);
+}
+
+.ui-th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+.ui-td {
+  text-align: left;
+  padding: 0 12px;
+  height: 42px;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13.5px;
+}
+.ui-tdl {
+  text-align: left;
+  padding: 0 12px 0 16px;
+  height: 40px;
+  border-bottom: 1px solid var(--border-2);
+  font-weight: 400;
+  color: var(--text-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.ui-tdl-in {
+  padding-left: 28px;
+}
+.ui-tdl-b {
+  font-weight: 600;
+  color: var(--text);
+}
+/* A numeric cell (`<Td num>`): right-aligned and unbroken. */
+.ui-tdn {
+  text-align: right;
+  padding: 0 12px;
+  height: 42px;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  height: 48px;
+  border-bottom: 1px solid var(--border-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  align-items: flex-start;
+}
+.ui-stack-r {
+  align-items: flex-end;
+}
+.ui-stack-1 {
+  font-weight: 600;
+  font-size: 14px;
+  max-width: 100%;
+}
+.ui-stack-2 {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 100%;
+}
+
+.ui-muted {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.ui-empty {
+  margin: 0;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ui-facts {
+  margin: 0;
+  padding: 0 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+}
+.ui-facts dt,
+.ui-facts dd {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13px;
+}
+.ui-facts dt {
+  color: var(--text-2);
+}
+.ui-facts dd {
+  text-align: right;
+  font-weight: 500;
+}
+.ui-facts > :last-child > * {
+  border-bottom: 0;
+}
+
+/* The /tools/* atoms (components/tool-ui.tsx), same reasoning. */
+.tu-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tu-th {
+  padding: 8px 10px;
+}
+.tu-td {
+  text-align: left;
+  padding: 0 10px;
+  height: 38px;
+  border-bottom: 1px solid var(--border-2);
+}
+.tu-td.ta-right {
+  text-align: right;
+}
+.tu-note-t {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.tu-note {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+  margin: 0;
+}
+.tu-faq {
+  border-bottom: 1px solid var(--border);
+}
+.tu-faq > details {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.tu-faq summary {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: revert;
+}
+.tu-faq p {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.65;
+  margin: 8px 0 0;
+  max-width: var(--w-measure);
+}
+
+/* A stock's Financials tab (#761, components/stock/financials/*): a toolbar,
+   the chart of the selected line, the table of lines × periods, on 518 pages. */
+.fin-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.fin-meta {
+  margin-left: auto;
+}
+.fin-none {
+  margin: 0;
+  padding: 32px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.fin-ch {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 14px 16px 0;
+}
+.fin-ch-n {
+  font-size: 17px;
+  font-weight: 700;
+}
+.fin-ch-v {
+  font-size: 24px;
+  font-weight: 700;
+}
+/* The chart: one column per period, bars placed in % of the bar area, so a bar
+   below zero hangs from the zero line. */
+.fin-plot {
+  padding: 8px 16px 4px;
+}
+.fin-areas {
+  position: relative;
+  display: flex;
+  height: 190px;
+  margin-top: 18px;
+}
+.fin-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.fin-bar {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  border-radius: 2px;
+  background: var(--muted-2);
+}
+.fin-bar-last {
+  background: var(--text);
+}
+.fin-bar-e {
+  background: repeating-linear-gradient(135deg, var(--accent-soft) 0 4px, var(--accent-soft-2) 4px 6px);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fin-val {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  transform: translateY(-100%);
+  padding-bottom: 3px;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.fin-zero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.fin-xs {
+  display: flex;
+}
+.fin-x {
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fin-x-s {
+  display: none;
+}
+.fin-table {
+  min-width: 100%;
+  border-collapse: collapse;
+}
+.fin-table thead th:first-child,
+.fin-lbl {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+}
+.fin-table thead th {
+  background: var(--panel);
+}
+.fin-table .fin-lbl {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  vertical-align: top;
+}
+.fin-th-l {
+  min-width: 190px;
+}
+.fin-tr {
+  background: var(--panel);
+  cursor: pointer;
+}
+.fin-tr:hover {
+  background: var(--panel-2);
+}
+.fin-sel,
+.fin-sel:hover {
+  background: var(--accent-soft);
+}
+.fin-sel .fin-lbl {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.fin-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fin-bold .fin-pick,
+.fin-sel .fin-pick {
+  font-weight: 700;
+  color: var(--text);
+}
+.fin-grp th {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--muted);
+  padding: 8px 16px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border-2);
+}
+.fin-td {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 8px 12px;
+  text-align: right;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 14px;
+}
+.fin-last {
+  background: rgba(16, 24, 40, 0.035);
+  font-weight: 700;
+}
+.fin-sel .fin-last {
+  background: transparent;
+}
+.fin-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.fin-foot {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.fin-more {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.fin-corner {
+  display: none;
+}
+/* Wide enough for the table without a sideways scroll: the toolbar and chart
+   stay under the app bar while the rows scroll, and the chart's period labels
+   are the table's header — the bars sit over their columns (the table's own
+   header row is kept, at no height, for screen readers). */
+@media (min-width: 1280px) {
+  .ui-panel.fin-panel {
+    overflow: visible;
+  }
+  .fin-stick {
+    position: sticky;
+    top: var(--appbar-h);
+    z-index: 3;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .fin-plot {
+    position: relative;
+    padding: 8px 0 8px 190px;
+  }
+  .fin-areas {
+    height: 160px;
+  }
+  .fin-corner {
+    display: block;
+    position: absolute;
+    left: 16px;
+    bottom: 8px;
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .fin-x-last {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .fin-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .fin-col-l {
+    width: 190px;
+  }
+  .fin-thead th {
+    height: 0;
+    padding: 0;
+    border: 0;
+    font-size: 0;
+    line-height: 0;
+  }
+}
+@media (max-width: 767px) {
+  .fin-val,
+  .fin-x-l {
+    display: none;
+  }
+  .fin-x-s {
+    display: inline;
+  }
+  .fin-areas {
+    height: 150px;
+    margin-top: 8px;
+  }
+  .fin-th-l {
+    min-width: 140px;
+  }
+}
+
+
+/* ===== Utilities — KEEP THIS BLOCK LAST ====================================
+   One declaration each, applied beside a component's own class to say how this
+   instance differs (a tone, a weight, an alignment). Last in the file so they
+   win over any one-class component rule; add new component blocks ABOVE. */
+.c-up {
+  color: var(--up);
+}
+.c-down {
+  color: var(--down);
+}
+.c-muted {
+  color: var(--muted);
+}
+.c-accent {
+  color: var(--accent);
+}
+.c-text {
+  color: var(--text);
+}
+.c-accent-ink {
+  color: var(--accent-ink);
+}
+.c-muted2 {
+  color: var(--muted-2);
+}
+.c-text2 {
+  color: var(--text-2);
+}
+.fw5 {
+  font-weight: 500;
+}
+.fw6 {
+  font-weight: 600;
+}
+.fw7 {
+  font-weight: 700;
+}
+.ml6 {
+  margin-left: 6px;
+}
+.ml8 {
+  margin-left: 8px;
+}
+.ta-left {
+  text-align: left;
+}
+.ta-right {
+  text-align: right;
+}
+.ta-center {
+  text-align: center;
+}
+.mr6 {
+  margin-right: 6px;
+}
+.mono {
+  font-family: var(--font-mono);
+}
