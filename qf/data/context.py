@@ -46,6 +46,7 @@ class Data:
         self._tables: dict[str, pd.DataFrame] = {}
         self._known: dict[str, np.ndarray] = {}
         self._matrix: dict[str, pd.DataFrame] = {}
+        self._snapshots: dict[int, pd.DataFrame] = {}
         self._calendar: Calendar | None = None
         for name, df in (tables or {}).items():
             self._put(name, df)
@@ -84,6 +85,17 @@ class Data:
             self._matrix[field] = p.pivot(index="date", columns="sid", values=field).sort_index()
         return self._matrix[field]
 
+    def snapshot(self, as_of) -> pd.DataFrame:
+        """The latest month-end rows of `monthly` known at as_of, by sid
+        (shared by every Context: a daily schedule asks ~21 times a month)."""
+        known = self.known("monthly")
+        n = int(np.searchsorted(known, np.datetime64(pd.Timestamp(as_of), "ns"), "right"))
+        if n not in self._snapshots:
+            m = self.table("monthly")
+            lo = int(np.searchsorted(known, known[n - 1], "left")) if n else 0
+            self._snapshots[n] = m.iloc[lo:n].set_index("sid")
+        return self._snapshots[n]
+
     def replace(self, **tables: pd.DataFrame) -> "Data":
         """A copy with some tables swapped (tests: change the future, see
         that nothing in the past moves)."""
@@ -101,6 +113,7 @@ class Data:
             self._known[name] = df[spec.known].to_numpy(dtype="datetime64[ns]")
         self._tables[name] = df
         self._matrix = {} if name == "prices_daily" else self._matrix
+        self._snapshots = {} if name == "monthly" else self._snapshots
 
 
 class Context:
@@ -133,13 +146,11 @@ class Context:
         """The latest month-end snapshot known at as_of (one row per company
         in it). A company missing from that month - it stopped trading - is
         missing here too, not carried forward."""
-        m = self.visible("monthly")
-        if m.empty:
-            return m.set_index("sid")
-        last = m["month_end"].iloc[-1]
-        snap = m[m["month_end"] == last].set_index("sid")
+        snap = self.data.snapshot(self.as_of)          # shared: hand out copies only
         if sids is not None:
             snap = snap.reindex(pd.Index(sids))
+        elif fields is None:
+            snap = snap.copy()
         return snap if fields is None else snap[fields]
 
     def universe(self, min_mcap: float | None = None, sectors=None, eligible: bool = True) -> pd.Index:

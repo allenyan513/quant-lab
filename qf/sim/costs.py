@@ -34,11 +34,11 @@ BORROW_FEE = 0.02      # a year, on short positions (P5)
 def by_tier(mcap: pd.Series, tiers: list[tuple[float, float]]) -> pd.Series:
     """Each company's rate from its market cap; no market cap = the smallest tier."""
     tiers = sorted(tiers, reverse=True)
-    out = pd.Series(tiers[-1][1], index=mcap.index, dtype=float)
-    m = mcap.fillna(0)
+    m = mcap.fillna(0).to_numpy(dtype=float)
+    out = np.full(len(m), tiers[-1][1])
     for floor, c in reversed(tiers):
         out[m >= floor] = c
-    return out
+    return pd.Series(out, index=mcap.index)
 
 
 class Costs:
