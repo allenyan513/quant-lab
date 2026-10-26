@@ -218,6 +218,23 @@ export type PaperDecision = {
   check: { rows: PaperCheckRow[]; same: number; companies: number } | null;
 };
 
+export type NoteStage = {
+  id: string;
+  stage: string;
+  folder: string;
+  folder_url: string | null;
+  what: string;
+  concept: string;
+  status: string;
+  code: string | null;
+  outline: string[];
+  /** The stage's conclusions as written, Markdown; null for a stage without notes yet. */
+  body: string | null;
+  data: string | null;
+  pages: { label: string; to: string }[];
+};
+export type Notes = { stages: NoteStage[]; summaries: Record<string, string>; github: string | null; sources: string[] };
+
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
   if (!r.ok) {
@@ -254,6 +271,7 @@ export const api = {
   study: (id: string) => get<Job<StudyParams, StudyResult>>(`/jobs/${encodeURIComponent(id)}`),
   factors: () => get<FactorBrief[]>("/factors"),
   factor: (name: string) => get<Factor>(`/factors/${encodeURIComponent(name)}`),
+  notes: () => get<Notes>("/notes"),
   paperList: () => get<PaperList>("/paper"),
   paper: (name: string) => get<Paper>(`/paper/${encodeURIComponent(name)}`),
   paperDecision: (name: string, day: string) => get<PaperDecision>(`/paper/${encodeURIComponent(name)}/decisions/${day}`),
