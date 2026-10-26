@@ -26,7 +26,7 @@ import pandas as pd
 
 from qf import paths
 
-LEDGERS = paths.ROOT / "ledger"
+LEDGERS = paths.LEDGER       # QF_LEDGER moves it (a scratch ledger to try things on)
 
 
 @dataclass
@@ -79,6 +79,14 @@ class Ledger:
 
     def decision(self, day: str) -> pd.DataFrame:
         return pd.read_csv(self.dir / "decisions" / f"{day}.csv", dtype={"sid": str})
+
+    def decisions(self) -> list[str]:
+        """The dates of every decision written, oldest first."""
+        return sorted(f.stem for f in (self.dir / "decisions").glob("*.csv"))
+
+    def orders(self, day: str) -> pd.DataFrame:
+        f = self.dir / "orders" / f"{day}.csv"
+        return pd.read_csv(f) if f.exists() else pd.DataFrame(columns=["ticker", "side", "shares", "ref_price"])
 
     def append(self, name: str, rows: pd.DataFrame) -> None:
         f = self.dir / name

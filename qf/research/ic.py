@@ -10,6 +10,7 @@
     s.by_year()        # ... year by year, and 2023 on
     s.fifths()         # sector-neutral fifths: mean next-month return, Q5 - Q1
     s.decay()          # IC with the next 1, 3, 6, 12 months
+    s.correlation(t)   # mean within-sector rank correlation with another study's score
     s.trials           # how many versions of this score have been studied (qf/runs.py)
 
 A Strategy works too: its scores() is used (careful - scores that fill a
@@ -144,6 +145,19 @@ class Study:
         out.attrs["months"] = len(spread)
         return out
 
+    def correlation(self, other: Study, universe: str = "all") -> float:
+        """The mean of each month's within-sector rank correlation between
+        this score and another study's, on the companies both score: how
+        much of one the other already carries."""
+        a = self._cut(universe)[["month", "sid", "sector", "score"]]
+        b = other.panel[["month", "sid", "score"]].rename(columns={"score": "other"})
+        d = a.merge(b, on=["month", "sid"]).dropna(subset=["score", "other"]).reset_index(drop=True)
+        x, y = rank_within(d, "score", self.min_group), rank_within(d, "other", self.min_group)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            per = pd.Series({m: x.loc[i].corr(y.loc[i]) for m, i in d.groupby("month").groups.items()}, dtype=float)
+        return float(per.dropna().mean())
+
     def decay(self, universe: str = "all") -> pd.DataFrame:
         rows = {}
         for h in self.horizons:
@@ -180,5 +194,5 @@ def study(score, start, end, *, universe: str = "qf", label: str = "qf", horizon
                          "results": {u: {"IC": r["IC"], "NW t": r["NW t"], "months": int(r["months"])}
                                      for u, r in t.iterrows()}})
     seen = {e["version"] for e in registry.entries(nm, "study")} | {version}
-    s.trials = {"family": nm, "versions": len(seen), "runs": len(registry.entries(nm, "study")) + (not register)}
+    s.trials = {"family": nm, "version": version, "versions": len(seen), "runs": len(registry.entries(nm, "study")) + (not register)}
     return s

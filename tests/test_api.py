@@ -1,0 +1,366 @@
+"""The local web api (qf/api): status on a made-up store and on the real one,
+and the built pages served beside /api."""
+
+import json
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from qf import DataStore
+from qf.api import create_app
+from qf.data import caps
+from qf.data.context import Data
+
+
+def toy_store(tmp_path) -> DataStore:
+    s = DataStore(tmp_path / "store")
+    days = pd.bdate_range("2024-01-01", "2024-02-29")
+    s.write("calendar", pd.DataFrame({"date": days}))
+    base = {"price": 10.0, "ret": 0.0, "weightedAverageShsOut": 2e9, "dollar_volume": 1e10, "trading_days": 20,
+            "sector": "Tech", "eligible": True}
+    rows = []
+    for month, end in (("2024-01", "2024-01-31"), ("2024-02", "2024-02-29")):
+        for sid, cap in (("A", 20e9), ("B", 5e9), ("C", 20e9)):
+            if sid == "C" and month == "2024-02":
+                cap = 60e9                                      # 3x on a flat month: a jump to look at
+            rows.append({**base, "sid": sid, "ticker": sid, "month": pd.Period(month, "M"),
+                         "month_end": pd.Timestamp(end), "mcap": cap, "eligible": sid != "B" or month == "2024-02"})
+    s.write("monthly", pd.DataFrame(rows))
+    return s
+
+
+def test_status_counts_the_store(tmp_path):
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None))
+    j = c.get("/api/status").json()
+    assert j["sessions"] == {"first": "2024-01-01", "last": "2024-02-29", "count": 44}
+    assert j["universe"] == {"month": ["2024-01", "2024-02"], "companies": [3, 3], "eligible": [2, 3], "large": [2, 2]}
+    assert j["latest"]["month"] == "2024-02" and j["latest"]["large"] == 2
+    assert [(x["ticker"], x["why"], x["jump_x"]) for x in j["latest"]["suspects"]] == [("C", "jump", 3.0)]
+    assert {d["name"] for d in j["store"]["datasets"]} == {"calendar", "monthly"}
+    assert j["store"]["version"] == DataStore(tmp_path / "store").version()
+
+
+def test_status_is_cached_per_store_version(tmp_path):
+    app = create_app(Data(toy_store(tmp_path)), web_dist=None)
+    c = TestClient(app)
+    assert c.get("/api/status").json() == c.get("/api/status").json()
+    assert list(app.state.status_cache) == [app.state.data.store.version()]
+
+
+def test_pages_are_served_beside_the_api(tmp_path):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><div id=root></div>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=dist))
+    assert c.get("/").text.startswith("<!doctype html>")
+    assert c.get("/backtests/some-run").text.startswith("<!doctype html>")    # a client-side route
+    assert c.get("/assets/app.js").text == "console.log(1)"
+    assert c.get("/api/nope").status_code == 404
+
+
+def test_status_on_the_real_store_matches_check_caps(store):
+    data = Data(store)
+    j = TestClient(create_app(data, web_dist=None)).get("/api/status").json()
+    m = data.table("monthly")
+    latest = m["month"].max()
+    now = m[m["month"] == latest]
+    assert j["latest"]["month"] == str(latest)
+    assert j["latest"]["large"] == int((now["eligible"] & (now["mcap"] >= 10e9)).sum())
+    assert [x["sid"] for x in j["latest"]["suspects"]] == caps.suspects(m, latest)["sid"].tolist()
+    assert j["sessions"]["last"] == f"{data.calendar.sessions()[-1]:%Y-%m-%d}"
+
+
+# ---------------------------------------------------------------- stage 2
+
+def test_strategies_and_their_steps(tmp_path):
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None, runs_root=tmp_path / "runs"))
+    names = {s["name"] for s in c.get("/api/strategies").json()}
+    assert {"sue_large_caps", "roc_large_caps", "ridge_factors"} <= names
+    sue = c.get("/api/strategies/sue_large_caps").json()
+    assert [s["step"] for s in sue["steps"]] == ["universe", "scores", "target"]
+    assert "def scores" in sue["steps"][1]["source"] and sue["params"]["min_mcap"] == 10e9
+    ridge = {s["step"]: s["defined_in"] for s in c.get("/api/strategies/ridge_factors").json()["steps"]}
+    assert ridge["make_model"] == "strategies.ridge_factors.RidgeFactors"
+    assert ridge["scores"] == "qf.strategy.model.ModelScore"           # from its base class, not Strategy
+    assert c.get("/api/strategies/nope").status_code == 404
+
+
+def test_a_saved_run_reads_back_as_report_md_says(tmp_path):
+    from test_analytics import run_backtest_toy
+    from qf.analytics import performance as P
+    run = run_backtest_toy(tmp_path)
+    run.save(tmp_path / "runs")
+    c = TestClient(create_app(run_data(tmp_path), web_dist=None, runs_root=tmp_path / "runs"))
+    [brief] = c.get("/api/runs").json()
+    assert brief["id"] == run.id and brief["strategy"] == "fixed"
+    r = c.get(f"/api/runs/{run.id}").json()
+    m = run.monthly
+    want = P.versus(m["strategy"], m["universe_equal"])
+    assert r["versus"]["universe_equal"]["active / month"] == pytest.approx(want["active / month"])
+    assert r["monthly"]["month"] == [str(p) for p in m.index]
+    assert r["nav"]["strategy"][0] == 1.0 and r["decisions"] == ["2024-01-31"]
+    assert c.get("/api/runs/nope").status_code == 404
+    assert c.get("/api/runs/..%2F..%2Fdata").status_code == 404
+
+
+def run_data(tmp_path):
+    from test_analytics import two_sectors
+    return two_sectors(tmp_path)
+
+
+def test_holdings_and_fills_on_the_real_store(store, tmp_path):
+    from qf.backtest import run_backtest
+    from strategies.sue_large_caps import SueLargeCaps
+    data = Data(store, engine=True)
+    run = run_backtest(SueLargeCaps(), "2025-01-01", "2025-03-31", data=data, save=False, register=False, analysis=False)
+    run.save(tmp_path / "runs")
+    c = TestClient(create_app(Data(store), web_dist=None, runs_root=tmp_path / "runs"))
+    first = c.get(f"/api/runs/{run.id}/holdings?date=2025-01-31").json()
+    assert sum(h["weight"] for h in first["holdings"]) == pytest.approx(1.0)
+    assert {t["action"] for t in first["trades"]} == {"buy"}                     # next_close: filled a session later
+    assert len(first["trades"]) == len(first["holdings"])
+    last = c.get(f"/api/runs/{run.id}/holdings").json()
+    assert last["date"] == "2025-03-31" and {"buy", "sell"} <= {t["action"] for t in last["trades"]}
+    assert c.get(f"/api/runs/{run.id}/holdings?date=2025-02-03").status_code == 404
+
+
+def test_universe_and_company_on_the_real_store(store):
+    data = Data(store)
+    c = TestClient(create_app(data, web_dist=None))
+    status = c.get("/api/status").json()
+    u = c.get("/api/universe?min_mcap=1e10").json()
+    assert u["month"] == status["latest"]["month"] and u["count"] == status["latest"]["large"]
+    mcaps = [x["mcap"] for x in u["companies"]]
+    assert mcaps == sorted(mcaps, reverse=True)
+    dgly = caps.reviews().set_index("ticker").loc["DGLY", "sid"]
+    old = c.get("/api/universe?month=2021-01&min_mcap=0").json()
+    assert dgly not in {x["sid"] for x in old["companies"]}                    # judged wrong: not eligible
+    [hit, *_] = c.get("/api/companies?q=dell").json()
+    assert hit["ticker"] == "DELL"
+    co = c.get(f"/api/companies/{hit['sid']}").json()
+    e = data.table("earnings")
+    assert len(co["earnings"]) == int((e["sid"] == hit["sid"]).sum())
+    assert co["monthly"]["month"][-1] == status["latest"]["month"] and len(co["daily"]["date"]) > 1000
+    assert c.get("/api/companies/nope").status_code == 404
+
+
+# ---------------------------------------------------------------- stage 3: backtests from the pages
+
+def test_a_backtest_request_is_checked_before_it_is_queued(tmp_path):
+    app = create_app(Data(toy_store(tmp_path)), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    ok = {"strategy": "sue_large_caps", "start": "2024-01-01", "end": "2024-02-29"}
+    assert c.get("/api/backtests/options").json() == {
+        "fills": ["same_close", "next_close", "next_open"], "costs": ["size", "none"], "engines": ["loop", "fast"],
+        "sessions": {"first": "2024-01-01", "last": "2024-02-29"}}
+    assert c.post("/api/backtests", json={**ok, "strategy": "nope"}).status_code == 404
+    assert c.post("/api/backtests", json={**ok, "start": "2024-1-1"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "start": "2024-03-01"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "fill": "tomorrow"}).status_code == 422
+    assert c.post("/api/backtests", json={**ok, "costs": "half"}).status_code == 422
+    app.state.code_stamp = 0.0                                           # as if qf/ was edited after start
+    assert c.post("/api/backtests", json=ok).status_code == 409
+    assert c.get("/api/jobs").json() == []
+
+
+def test_the_command_line_a_page_stands_for():
+    from qf.api.backtests import BacktestIn, command
+    b = BacktestIn(strategy="sue_large_caps", start="2023-01-01", end="2026-08-31")
+    assert command(b) == "python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31"
+    b = BacktestIn(strategy="x", start="2023-01-01", end="2024-01-01", fill="next_open", costs="none", engine="fast",
+                   label="gross, 1 year")
+    assert command(b).endswith("--fill next_open --costs none --engine fast --label 'gross, 1 year'")
+
+
+def test_jobs_run_one_at_a_time_and_keep_their_errors():
+    from qf.api.jobs import Jobs
+    jobs, seen = Jobs(), []
+    a = jobs.submit("test", {}, "a", lambda: seen.append("a") or {"n": 1})
+    b = jobs.submit("test", {}, "b", lambda: 1 / 0)
+    assert jobs.wait(a.id).result == {"n": 1} and jobs.wait(b.id).status == "failed"
+    assert "ZeroDivisionError" in b.error and b.seconds is not None
+    assert [j.id for j in jobs.all()] == sorted([a.id, b.id], reverse=True)
+
+
+def test_a_backtest_started_on_a_page_is_the_command_lines(store, tmp_path, registry):
+    """docs/web-design.md stage 3: the same run and the same registered version."""
+    from qf.backtest import COSTS, run_backtest
+    from qf.runs import Registry
+    from strategies.sue_large_caps import SueLargeCaps
+    data = Data(store, engine=True)
+    app = create_app(data, web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/backtests", json={"strategy": "sue_large_caps", "start": "2025-01-01", "end": "2025-06-30"})
+    assert job.status_code == 202
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    j = c.get(f"/api/jobs/{done.id}").json()
+    assert j["command"] == "python -m qf backtest sue_large_caps --start 2025-01-01 --end 2025-06-30"
+    page = c.get(f"/api/runs/{j['result']['run']}").json()                # saved where the pages read runs
+
+    # What `python -m qf backtest sue_large_caps --start 2025-01-01 --end 2025-06-30` calls.
+    cli = run_backtest(SueLargeCaps(), "2025-01-01", "2025-06-30", costs=COSTS["size"](), fill=None, engine="loop",
+                       label="", data=data, save=False)
+    assert page["monthly"]["strategy"] == pytest.approx(cli.monthly["strategy"].tolist())
+    assert cli.trials["version"] == j["result"]["version"]
+    entries = Registry(registry).entries("sue_large_caps", "backtest")
+    assert [e["version"] for e in entries] == [j["result"]["version"]] * 2
+    assert {k: v for k, v in page["config"].items() if k != "created"} == \
+        {k: v for k, v in json.loads(json.dumps(cli.config, default=str)).items() if k != "created"}
+
+
+# ---------------------------------------------------------------- stage 3: factor research
+
+def test_factors_are_listed_with_what_the_registry_remembers(tmp_path, registry):
+    from qf.data.fundamentals import FACTORS as P8
+    from qf.runs import Registry
+    Registry(registry).record({"id": "x", "kind": "study", "family": "roa", "version": "v1",
+                               "config": {"start": "2021-01-01", "end": "2026-08-31", "universe": "qf"},
+                               "results": {"$10B+": {"IC": 0.01, "NW t": 1.2, "months": 68}}})
+    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None))
+    fs = {f["name"]: f for f in c.get("/api/factors").json()}
+    assert set(fs) == {"sue", *P8}
+    assert fs["roa"]["studies"] == 1 and fs["roa"]["last"]["results"]["$10B+"]["IC"] == 0.01
+    assert c.get("/api/factors/roa").json()["history"][0]["version"] == "v1"
+    assert c.get("/api/factors/nope").status_code == 404
+    ok = {"start": "2021-01-01", "end": "2026-08-31"}
+    assert c.post("/api/factors/nope/study", json=ok).status_code == 404
+    assert c.post("/api/factors/roa/study", json={**ok, "universe": "p7"}).status_code == 422
+    assert c.post("/api/factors/roa/study", json={**ok, "end": "2020-01-01"}).status_code == 422
+
+
+def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
+    """docs/web-design.md stage 3 (#43): SUE at $10B+ as P10 / M3 measured it."""
+    from qf.runs import Registry
+    app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/factors/sue/study", json={"start": "2021-01-01", "end": "2026-08-31", "universe": "p6"})
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    r = done.result
+    t = {x["universe"]: x for x in r["table"]}
+    assert t["$10B+"]["IC"] == pytest.approx(0.023, abs=0.001) and t["$10B+"]["NW t"] == pytest.approx(3.1, abs=0.2)
+    assert t["all"]["IC"] == pytest.approx(0.026, abs=0.001)
+    big = r["universes"]["$10B+"]
+    assert big["ic"]["month"][0] == "2021-01" and len(big["ic"]["ic"]) == 68
+    assert [q["q"] for q in big["fifths"]] == ["Q1", "Q2", "Q3", "Q4", "Q5", "Q5-Q1"]
+    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"] and big["sue_corr"] is None
+    assert done.command == "python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6"
+    [e] = Registry(registry).entries("sue", "study")
+    assert e["version"] == r["version"] and e["config"]["universe"] == "p6"
+
+
+def test_a_factor_study_on_a_page_reports_its_overlap_with_sue(store, tmp_path):
+    app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
+    c = TestClient(app)
+    job = c.post("/api/factors/earnings_yield/study", json={"start": "2024-01-01", "end": "2025-12-31"})
+    done = app.state.jobs.wait(job.json()["id"])
+    assert done.status == "done", done.error
+    corr = done.result["universes"]["all"]["sue_corr"]
+    assert -0.5 < corr < 0.5 and corr != 0
+
+
+# ---------------------------------------------------------------- stage 3: data quality
+
+@pytest.fixture
+def reviews_copy(tmp_path, monkeypatch):
+    """The pages write verdicts into a copy, never into qf/data/cap_reviews.csv."""
+    f = tmp_path / "cap_reviews.csv"
+    f.write_text(caps.REVIEWS.read_text())
+    monkeypatch.setattr(caps, "REVIEWS", f)
+    return f
+
+
+def test_a_verdict_written_on_the_page_silences_check_caps(store, reviews_copy):
+    """docs/web-design.md stage 3 (#44): the line a person would write, and
+    `qf data check-caps` stops flagging the company."""
+    from test_caps import well_formed
+    app = create_app(Data(store), web_dist=None)
+    c = TestClient(app)
+    before = c.get("/api/caps/suspects?month=2025-09").json()
+    crcl = next(s for s in before["suspects"] if s["ticker"] == "CRCL")
+    assert crcl["why"] == "jump" and before["counts"]["2025-09"] == len(before["suspects"])
+    old = app.state.data
+    w = c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2025-09", "last": "2025-09", "verdict": "real",
+                                          "reason": "real; newly listed in 2025-06, the cap grew with the price"})
+    assert w.status_code == 201
+    assert w.json()["line"] == f'{crcl["sid"]},CRCL,2025-09,2025-09,real,' \
+                               '"real; newly listed in 2025-06, the cap grew with the price"\n'
+    well_formed(caps.reviews(reviews_copy))
+    assert app.state.data is not old                                      # the pages start from the new verdicts
+    after = c.get("/api/caps/suspects?month=2025-09").json()
+    assert "CRCL" not in {s["ticker"] for s in after["suspects"]}
+    m = store.read("monthly")
+    assert "CRCL" not in set(caps.suspects(m, "2025-09")["ticker"])      # what check-caps prints
+    again = c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2025-08", "verdict": "wrong", "reason": "x"})
+    assert again.status_code == 409 and "overlaps" in again.json()["detail"]
+    reviews_copy.write_text(reviews_copy.read_text() + "\n")             # edited by hand behind the page's back
+    assert c.post("/api/caps/reviews", json={"sid": crcl["sid"], "first": "2026-01", "verdict": "real",
+                                             "reason": "x"}).status_code == 409
+
+
+def test_the_review_table_and_bad_requests(store, reviews_copy):
+    c = TestClient(create_app(Data(store), web_dist=None))
+    r = c.get("/api/caps/reviews").json()
+    assert len(r["reviews"]) == len(caps.reviews()) and r["checks"]["jump_x"] == caps.JUMP_X
+    assert r["reasons"][0] == "a later share count or split-adjusted price; really under $5B"
+    assert {"DGLY"} <= {x["ticker"] for x in r["reviews"] if x["verdict"] == "wrong"}
+    ok = {"sid": r["reviews"][0]["sid"], "first": "2030-01", "verdict": "real", "reason": "x"}
+    assert c.post("/api/caps/reviews", json={**ok, "sid": "nope"}).status_code == 404
+    assert c.post("/api/caps/reviews", json={**ok, "first": "2030-1"}).status_code == 422
+    assert c.post("/api/caps/reviews", json={**ok, "verdict": "maybe"}).status_code == 422
+    assert c.get("/api/caps/suspects?month=1990-01").status_code == 404
+    assert reviews_copy.read_text() == caps.REVIEWS.read_text()           # nothing was written
+
+
+# ---------------------------------------------------------------- stage 3: paper trading
+
+def test_the_paper_pages_follow_a_ledger_from_its_first_decision(tmp_path, monkeypatch):
+    from qf.api import paper as page
+    from qf.live import paper
+    from qf.live.ledger import Ledger
+    from test_paper import Pick, market
+    monkeypatch.setattr(page, "found", lambda: {"pick": Pick})
+    data = market(tmp_path).replace(securities=pd.DataFrame({"sid": ["A", "B", "C"], "ticker": ["A", "B", "C"],
+                                                             "name": ["Aco", "Bco", "Cco"], "sector": "Tech"}))
+    root = tmp_path / "ledger"
+    c = TestClient(create_app(data, web_dist=None, ledger_root=root))
+    [none] = c.get("/api/paper").json()["strategies"]
+    assert not none["ledger"] and none["next"]["commands"][-1] == "python -m qf paper run pick"
+    assert c.get("/api/paper/pick").status_code == 404
+
+    led = Ledger("pick", root=root)
+    paper.run(Pick(), "2024-01-31", data=data, ledger=led)
+    [p] = c.get("/api/paper").json()["strategies"]
+    assert p["pending"] == "2024-01-31" and p["next"]["commands"] == ["python -m qf paper mark pick"]
+    paper.mark(Pick(), data.calendar.last, data=data, ledger=led)
+    [p] = c.get("/api/paper").json()["strategies"]
+    assert p["pending"] is None and p["decisions"] == 1 and p["next"]["commands"][-1] == "python -m qf paper run pick"
+    j = c.get("/api/paper/pick").json()
+    assert {x["ticker"] for x in j["positions"]} == {"A", "B"} and j["positions"][0]["name"] in {"Aco", "Bco"}
+    assert sum(x["weight"] for x in j["positions"]) == pytest.approx(1 - j["state"]["cash"] / j["state"]["nav"])
+    assert j["decisions"] == [{"date": "2024-01-31", "orders": 2, "buys": 2, "sells": 0, "fills": 2,
+                               "filled": "2024-02-01"}]
+    assert j["compare"]["date"][0] == "2024-01-31" and j["compare"]["paper"][0] == 1.0
+    assert j["compare"]["paper"][-1] == pytest.approx(j["compare"]["backtest"][-1], rel=1e-2)
+    d = c.get("/api/paper/pick/decisions/2024-01-31").json()
+    assert d["check"]["same"] == 1.0 and len(d["fills"]) == 2 and {o["side"] for o in d["orders"]} == {"BUY"}
+    assert c.get("/api/paper/pick/decisions/2024-02-29").status_code == 404
+
+
+def test_the_next_step_never_offers_a_decision_whose_fill_has_passed(tmp_path):
+    from qf.api.paper import next_step
+    from qf.live.ledger import Ledger
+    from test_paper import Pick, market
+    cal = market(tmp_path).calendar                               # sessions to 2024-02-05, a Monday
+    led = Ledger("pick", root=tmp_path / "ledger")
+    on_time = next_step("pick", Pick(), led, cal, now=pd.Timestamp("2024-02-05 18:00"))
+    assert on_time["commands"] == ["python -m qf data update", "python -m qf paper run pick"]
+    assert "2024-02-29" in on_time["what"]                        # Feb 5 is no month end: the next one
+    jan = market(tmp_path).replace(calendar=pd.DataFrame({"date": pd.bdate_range("2024-01-25", "2024-01-31")})).calendar
+    assert next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-01-31 18:00"))["commands"] == \
+        ["python -m qf paper run pick"]                           # Jan 31 data on Jan 31 evening: in time
+    late = next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-02-05"))
+    assert late["commands"][0] == "python -m qf data update" and "晚了" in late["what"]

@@ -36,6 +36,8 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 ```bash
 .venv/bin/python -m qf data import                                   # 从 P6 / P10 的结果建 data/qf/（约 20 秒）
 .venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31   # 结果在 runs/<id>/report.md 和 report.html
+.venv/bin/python -m qf backtest sue_large_caps --start 2023-01-01 --end 2026-08-31 --costs none --engine fast --label "毛收益"   # 可选：不扣成本、numpy 引擎、登记备注；网页的"发起回测"是同一条命令
+.venv/bin/python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6   # 一个因子的 IC、逐年、五分组、衰减（因子列表在 qf/research/factors.py；网页的"因子研究"是同一条命令）
 .venv/bin/python -m pytest                                           # 测试
 ```
 
@@ -48,6 +50,7 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 .venv/bin/python -m qf paper run sue_large_caps     # 写下决定和订单清单
 .venv/bin/python -m qf paper mark sue_large_caps    # 下一个交易日之后：按收盘价成交、记账
 .venv/bin/python -m qf paper status sue_large_caps  # 和回测、基准对比
+.venv/bin/python -m qf paper check sue_large_caps   # 最近一期的决定和同一天的回测逐家对账（网页的"模拟盘"页也显示）
 ```
 
 备份（`qf/data/backup.py`）：`data/qf/` 不进 git，靠两层备份。
@@ -68,5 +71,16 @@ def sue(ctx, sids):
 
 study(sue, "2021-01-01", "2026-08-31").table()
 ```
+
+## 网页（本地）
+
+在本机看数据、回测、研究和模拟盘（设计见 [docs/web-design.md](docs/web-design.md)，进度见 #47）：
+
+```bash
+pnpm --dir web install && pnpm --dir web build      # 第一次，或前端改了以后
+.venv/bin/python -m qf web                          # 打开 http://127.0.0.1:8000
+```
+
+改前端时：`.venv/bin/python -m qf web --dev`（api 自动重载）加 `pnpm --dir web dev`（打开 http://127.0.0.1:5173，页面热更新）。
 
 研究阶段的代码见 [research/README.md](research/README.md)。

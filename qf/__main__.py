@@ -9,7 +9,12 @@
     paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
+    paper check NAME [--date D]      a decision vs the backtest's on the same date (default: the latest)
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
+             [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
+    study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
+             [--universe qf|p6] [--size all|$300M+|$1B+|$10B+]
+    web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
 
 NAME is a strategy's `name` from any file in strategies/.
 """
@@ -61,12 +66,14 @@ def main(argv=None) -> None:
     rs.add_argument("name")
     rs.add_argument("--to")
     p = sub.add_parser("paper").add_subparsers(dest="action", required=True)
-    for a in ("run", "mark", "status"):
+    for a in ("run", "mark", "status", "check"):
         x = p.add_parser(a)
         x.add_argument("name")
+        if a == "check":
+            x.add_argument("--date")
         if a == "run":
             x.add_argument("--as-of")
-            x.add_argument("--account", type=float, default=100_000.0)
+            x.add_argument("--account", type=float, help="first run only: the account in dollars (default qf.live.paper.ACCOUNT, $1M)")
         if a == "mark":
             x.add_argument("--through")
     b = sub.add_parser("backtest")
@@ -74,6 +81,18 @@ def main(argv=None) -> None:
     b.add_argument("--start", required=True)
     b.add_argument("--end", required=True)
     b.add_argument("--fill")
+    b.add_argument("--costs", choices=["size", "none"], default="size", help="size: P5's cost by market cap; none: gross")
+    b.add_argument("--engine", choices=["loop", "fast"], default="loop")
+    b.add_argument("--label", default="", help="a note kept with the registry entry")
+    st = sub.add_parser("study")
+    st.add_argument("factor")
+    st.add_argument("--start", required=True)
+    st.add_argument("--end", required=True)
+    st.add_argument("--universe", choices=["qf", "p6"], default="qf", help="p6: P6's eligible flag and labels (P10)")
+    st.add_argument("--size", choices=["all", "$300M+", "$1B+", "$10B+"], default="$10B+")
+    w = sub.add_parser("web")
+    w.add_argument("--port", type=int, default=8000)
+    w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
     args = ap.parse_args(argv)
 
     if args.cmd == "data" and args.action == "import":
@@ -106,19 +125,49 @@ def main(argv=None) -> None:
         from qf.live import paper
         strat = find_strategy(args.name)
         if args.action == "run":
-            dec = paper.run(strat, args.as_of, account=args.account)
+            dec = paper.run(strat, args.as_of, account=paper.ACCOUNT if args.account is None else args.account)
             orders = dec[dec["order_shares"] != 0] if len(dec) else dec
             print(f"decision written: {len(dec)} companies, {len(orders)} orders -> ledger/{strat.name}/")
         elif args.action == "mark":
             s = paper.mark(strat, args.through)
             print(f"marked through {s.last_marked}: NAV {s.nav:,.2f}, cash {s.cash:,.2f}, "
                   f"{len(s.positions)} positions, pending {s.pending}")
+        elif args.action == "check":
+            from qf.live.ledger import Ledger
+            day = args.date or Ledger(strat.name).decisions()[-1]
+            c = paper.check(strat, day)
+            same = (c["status"] == "same").mean() if len(c) else 1.0
+            print(f"{strat.name} {day}: {same:.1%} of {len(c)} companies the same as the backtest")
+            print(c[c["status"] != "same"].to_string() if (c["status"] != "same").any() else "nothing differs")
         else:
             print(json.dumps(paper.status(strat), indent=2, default=str))
     elif args.cmd == "backtest":
-        from qf.backtest import run_backtest
-        run = run_backtest(find_strategy(args.name), args.start, args.end, fill=args.fill)
+        from qf.backtest import COSTS, run_backtest
+        run = run_backtest(find_strategy(args.name), args.start, args.end, costs=COSTS[args.costs](), fill=args.fill,
+                           engine=args.engine, label=args.label)
         print(f"runs/{run.id}/report.md")
+    elif args.cmd == "study":
+        from qf.research.factors import FACTORS, HORIZONS
+        from qf.research.ic import study
+        if args.factor not in FACTORS:
+            raise SystemExit(f"no factor {args.factor!r} (found: {', '.join(FACTORS)})")
+        s = study(FACTORS[args.factor].score, args.start, args.end, universe=args.universe, label=args.universe,
+                  horizons=HORIZONS, name=args.factor)
+        f = s.fifths(args.size)
+        print(s.table().round(4).to_string(), f"\nby year, {args.size}:", s.by_year(args.size).to_string(),
+              f"\nfifths, {args.size} (Q5-Q1 NW t {f.attrs['NW t']:.2f}):", f.round(4).to_string(),
+              f"\ndecay, {args.size}:", s.decay(args.size).round(4).to_string(),
+              f"\nregistry: {s.trials['versions']} versions of {args.factor} studied", sep="\n")
+    elif args.cmd == "web":
+        import uvicorn
+        from qf.api.app import WEB_DIST
+        if args.dev:
+            print("api with reload; the pages: pnpm --dir web dev  ->  http://127.0.0.1:5173")
+        elif not (WEB_DIST / "index.html").exists():
+            print("web/dist/ is not built (pnpm --dir web install && pnpm --dir web build): serving the api only")
+        print(f"http://127.0.0.1:{args.port}")
+        uvicorn.run("qf.api.app:create_app", factory=True, host="127.0.0.1", port=args.port, reload=args.dev,
+                    reload_dirs=[str(paths.ROOT / "qf")] if args.dev else None, log_level="warning")
 
 
 if __name__ == "__main__":

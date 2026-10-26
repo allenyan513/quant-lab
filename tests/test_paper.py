@@ -63,7 +63,41 @@ def test_a_delisting_turns_into_cash(tmp_path):
     assert list(s.positions) == ["B"] and s.cash > 30_000
 
 
+def test_the_default_account_is_a_million_on_the_command_line_too(tmp_path, monkeypatch):
+    import qf.__main__ as cli
+    data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
+    paper.run(Pick(), "2024-01-31", data=data, costs=NoCosts(), ledger=led)
+    assert led.registration()["account"] == paper.ACCOUNT == 1_000_000
+    seen = []
+    monkeypatch.setattr(cli, "find_strategy", lambda name: Pick())
+    monkeypatch.setattr(paper, "run", lambda strat, as_of, account: seen.append(account) or pd.DataFrame())
+    cli.main(["paper", "run", "pick"])
+    cli.main(["paper", "run", "pick", "--account", "250000"])
+    assert seen == [1_000_000, 250_000]
+
+
 def test_only_on_schedule_dates(tmp_path):
     data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
     with pytest.raises(ValueError):
         paper.run(Pick(), "2024-01-30", data=data, ledger=led)
+
+
+def test_compare_and_check_against_the_backtest(tmp_path):
+    data, led = market(tmp_path), Ledger("pick", root=tmp_path / "ledger")
+    paper.run(Pick(), "2024-01-31", account=100_000, data=data, costs=SizeTier(), ledger=led)
+    paper.mark(Pick(), DAYS[-1], data=data, costs=SizeTier(), ledger=led)
+    c = paper.compare(Pick(), data, led)
+    assert c.index[0] == pd.Timestamp("2024-01-31") and (c.iloc[0] == 1.0).all()
+    assert c["paper"].iloc[-1] == pytest.approx(c["backtest"].iloc[-1], rel=1e-3)   # whole shares aside
+    assert list(c.columns) == ["paper", "backtest", "universe_equal", "universe_size"]
+    ok = paper.check(Pick(), "2024-01-31", data, led)
+    assert set(ok["status"]) == {"same"} and set(ok["ticker"]) == {"A", "B"}
+    # a decision written on other data: one weight changed, one company swapped
+    f = led.dir / "decisions" / "2024-01-31.csv"
+    d = pd.read_csv(f, dtype={"sid": str})
+    d.loc[d["sid"] == "A", "target_weight"] = 0.6
+    d.loc[d["sid"] == "B", "sid"] = "C"
+    d.to_csv(f, index=False)
+    bad = paper.check(Pick(), "2024-01-31", data, led)
+    assert dict(zip(bad.index, bad["status"])) == {"A": "weight", "C": "paper only", "B": "backtest only"}
+    assert led.decisions() == ["2024-01-31"] and len(led.orders("2024-01-31")) == 2

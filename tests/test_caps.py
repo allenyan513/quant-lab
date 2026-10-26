@@ -12,14 +12,18 @@ from qf.data.update import month_end_rows
 M = pd.Period
 
 
-def test_the_reviews_file_is_well_formed():
-    r = caps.reviews()
+def well_formed(r: pd.DataFrame) -> None:
     assert r["sid"].str.fullmatch(r"\d{10}").all()
     assert (r["last"].isna() | (r["first"] <= r["last"])).all()
     for sid, g in r.groupby("sid"):                      # a company's ranges never overlap
         g = g.sort_values("first")
         ends = g["last"].fillna(M("2100-01", "M"))
         assert (g["first"].iloc[1:].to_numpy() > ends.iloc[:-1].to_numpy()).all(), sid
+
+
+def test_the_reviews_file_is_well_formed():
+    r = caps.reviews()
+    well_formed(r)
     assert {"DGLY", "NAKA", "EROC"} <= set(r.loc[r["verdict"] == "wrong", "ticker"])
     assert {"IBKR", "SIRI"} <= set(r.loc[r["verdict"] == "real", "ticker"])
 
@@ -92,3 +96,34 @@ def test_the_qf_universe_leaves_out_wrong_caps_and_p6_keeps_them(store):
 def test_every_reviewed_company_is_in_the_store(store):
     sids = set(store.read("securities")["sid"])
     assert set(caps.reviews()["sid"]) <= sids
+
+
+def test_a_closed_real_range_was_looked_at_for_jumps_an_open_one_only_at_its_start():
+    rev = toy_reviews().assign(last=pd.PeriodIndex(["2024-03", None, "2024-04"], freq="M"))
+    rev.loc[2, "verdict"] = "real"
+    rev = pd.concat([rev, rev.iloc[[2]].assign(sid="D", last=pd.NaT)], ignore_index=True)   # D: open from 2024-01
+    m = pd.DataFrame({"sid": ["C", "C", "C", "D", "D"],
+                      "month": pd.PeriodIndex(["2024-01", "2024-04", "2024-05", "2024-01", "2024-02"], freq="M")})
+    assert caps.jump_seen(m, rev).tolist() == [True, True, False, True, False]
+
+
+def test_a_verdict_is_written_as_a_person_would(tmp_path):
+    f = tmp_path / "reviews.csv"
+    f.write_text(caps.REVIEWS.read_text())
+    before = f.read_text().splitlines()
+    line = caps.add("0001876042", "CRCL", "2025-09", "2025-09", "real", "real;  newly listed,\n a jump from the IPO", f)
+    assert line == '0001876042,CRCL,2025-09,2025-09,real,"real; newly listed, a jump from the IPO"\n'
+    after = f.read_text().splitlines()
+    assert [x for x in after if x != line.strip()] == before                 # nothing else moved
+    real = [x for x in after if x.endswith(("real", '"')) and ",real," in x]
+    i = real.index(line.strip())
+    assert real[i - 1].split(",")[2] <= "2025-09" <= real[i + 1].split(",")[2]  # among its months
+    well_formed(caps.reviews(f))
+    caps.add("0001876042", "CRCL", "2025-10", "", "wrong", "x", f)              # open, after it: fine
+    assert caps.reviews(f).query("ticker == 'CRCL'")["last"].isna().sum() == 1
+    with pytest.raises(ValueError, match="overlaps"):
+        caps.add("0001876042", "CRCL", "2026-01", "2026-02", "real", "x", f)
+    with pytest.raises(ValueError, match="reason"):
+        caps.add("0000000001", "X", "2025-01", None, "real", "  ", f)
+    with pytest.raises(ValueError, match="before it starts"):
+        caps.add("0000000001", "X", "2025-03", "2025-01", "real", "x", f)

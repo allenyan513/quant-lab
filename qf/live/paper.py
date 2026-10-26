@@ -5,6 +5,7 @@ down before the future happens.
     python -m qf paper run sue_large_caps          # a decision at the last month end
     python -m qf paper mark sue_large_caps         # fill, then mark to the latest session
     python -m qf paper status sue_large_caps       # NAV, months, vs benchmarks and backtest
+    python -m qf paper check sue_large_caps        # each decision vs the backtest's, company by company
 
 run    marks the account to the decision day, asks the strategy for target
        weights (through a Context of that close, like the backtest), turns
@@ -33,7 +34,8 @@ from qf.sim.engine import simulate
 from qf.strategy.base import Strategy
 from qf.strategy.benchmark import HoldUniverse
 
-ACCOUNT = 100_000.0
+# $1M (2026-10-26): with ~146 names, $100k rounded down to whole shares left ~16% in cash; $1M leaves ~0.2%.
+ACCOUNT = 1_000_000.0
 
 
 def _fill_session(cal, decided: pd.Timestamp, fill: str) -> pd.Timestamp:
@@ -148,25 +150,75 @@ def run(strategy: Strategy, as_of=None, account: float = ACCOUNT, data: Data | N
     return decision
 
 
-def status(strategy: Strategy, data: Data | None = None, ledger: Ledger | None = None) -> dict:
-    """The ledger's NAV by month against the strategy's own backtest and the
-    two universe benchmarks over the same sessions."""
+def compare(strategy: Strategy, data: Data | None = None, ledger: Ledger | None = None) -> pd.DataFrame:
+    """Every marked session: the ledger's NAV and, over the same sessions,
+    the strategy's own backtest and the two universe benchmarks (no costs),
+    all 1.0 at the first decision's close. Empty before the first mark."""
     data = data or Data(engine=True)
     ledger = ledger or Ledger(strategy.name)
     reg, state = ledger.registration(), ledger.load()
     marks = ledger.table("marks.csv")
+    if marks.empty:
+        return pd.DataFrame(columns=["paper", "backtest", "universe_equal", "universe_size"])
+    first, end = reg["first_decision"], state.last_marked
+    days = pd.DatetimeIndex([pd.Timestamp(first), *marks["date"]])
+    out = pd.DataFrame(index=days)
+    out["paper"] = pd.concat([pd.Series([reg["account"]], index=days[:1]), marks.set_index("date")["nav"]]).to_numpy() \
+        / reg["account"]
+    runs = {"backtest": simulate(strategy, data, first, end, fill=reg["fill"])}
+    for w in ("equal", "size"):
+        runs[f"universe_{w}"] = simulate(HoldUniverse(strategy, w), data, first, end, costs=NoCosts(), fill=reg["fill"])
+    for k, r in runs.items():
+        nav = r.daily["nav"]
+        out[k] = (nav / nav.loc[pd.Timestamp(first)]).reindex(days).to_numpy()
+    out.index.name = "date"
+    return out
+
+
+def check(strategy: Strategy, day: str, data: Data | None = None, ledger: Ledger | None = None) -> pd.DataFrame:
+    """One decision in the ledger against the backtest's decision on the
+    same date with the data as it is now (the backtest runs from the first
+    decision, so a strategy that looks at its holdings sees the same path).
+    A row per company either one holds: the two target weights, status
+    (same / weight / paper only / backtest only) and whether the company is
+    in the strategy's universe of that date now. The ledger and the
+    backtest should agree; where they do not, the data changed since (a
+    restated cap, a new verdict, a late earnings row) or the code did."""
+    data = data or Data(engine=True)
+    ledger = ledger or Ledger(strategy.name)
+    reg = ledger.registration()
+    bt = simulate(strategy, data, reg["first_decision"], day, fill=reg["fill"])
+    theirs = bt.targets.get(pd.Timestamp(day), pd.Series(dtype=float))
+    dec = ledger.decision(day).set_index("sid")
+    mine = dec["target_weight"]
+    mine, theirs = mine[mine != 0], theirs[theirs != 0]
+    sids = mine.index.union(theirs.index)
+    out = pd.DataFrame({"paper": mine.reindex(sids).fillna(0.0), "backtest": theirs.reindex(sids).fillna(0.0)})
+    both = (out["paper"] != 0) & (out["backtest"] != 0)
+    same = both & ((out["paper"] - out["backtest"]).abs() < 1e-6)
+    out["status"] = np.select([same, both, out["paper"] != 0], ["same", "weight", "paper only"], "backtest only")
+    ticker = data.table("listings").sort_values("month").drop_duplicates("sid", keep="last").set_index("sid")["ticker"]
+    out.insert(0, "ticker", dec["ticker"].reindex(sids).fillna(ticker.reindex(sids)))
+    out["in_universe"] = out.index.isin(strategy.universe(Context(data, pd.Timestamp(day))))
+    out.index.name = "sid"
+    return out.sort_values(["status", "paper", "backtest"], ascending=[False, False, False])
+
+
+def status(strategy: Strategy, data: Data | None = None, ledger: Ledger | None = None) -> dict:
+    """The ledger's NAV against the strategy's own backtest and the two
+    universe benchmarks over the same sessions (compare)."""
+    data = data or Data(engine=True)
+    ledger = ledger or Ledger(strategy.name)
+    reg, state = ledger.registration(), ledger.load()
     out = {"registered": reg["registered"], "first_decision": reg["first_decision"], "nav": state.nav,
            "cash": state.cash, "positions": len(state.positions), "last_marked": state.last_marked,
            "pending": state.pending}
-    if marks.empty:
+    c = compare(strategy, data, ledger)
+    if c.empty:
         return out
-    nav = marks.set_index("date")["nav"]
-    out["return since start"] = nav.iloc[-1] / reg["account"] - 1
-    end = state.last_marked
-    first = reg["first_decision"]
-    bt = simulate(strategy, data, first, end, fill=reg["fill"])
-    out["backtest return, same period"] = float(bt.daily["nav"].loc[:end].iloc[-1] - 1)
+    last = c.iloc[-1]
+    out["return since start"] = float(last["paper"] - 1)
+    out["backtest return, same period"] = float(last["backtest"] - 1)
     for w in ("equal", "size"):
-        b = simulate(HoldUniverse(strategy, w), data, first, end, costs=NoCosts(), fill=reg["fill"])
-        out[f"universe {w}, same period"] = float(b.daily["nav"].loc[:end].iloc[-1] - 1)
+        out[f"universe {w}, same period"] = float(last[f"universe_{w}"] - 1)
     return out
