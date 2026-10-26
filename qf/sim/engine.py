@@ -9,8 +9,9 @@ Each session, in this order:
      Context of this session only) and, with fill="same_close", trades now.
 
 Holdings are weights of the portfolio's value, plus cash. Trading from
-weights w to target t costs sum(|t - w| * rate) of the portfolio, the rate
-by company size at the decision (costs.py); turnover = sum(|t - w|) / 2.
+weights w to target t costs what the cost model charges for |t - w| (by
+company size at the decision; with costs.Impact also by the trade's dollar
+size against the stock's volume); turnover = sum(|t - w|) / 2.
 
 Fill timing (design doc section 2):
   same_close  trade at the decision's own close - the research convention
@@ -25,7 +26,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
 
 from qf.data.context import Context, Data
@@ -110,15 +110,15 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
         growth = float((w * (1 + r)).sum() + cash)
         w, cash, nav = w * (1 + r) / growth, cash / growth, nav * growth
 
-    def trade(day, target: pd.Series, rates: pd.Series) -> tuple[float, float]:
+    def trade(day, target: pd.Series, info: pd.DataFrame) -> tuple[float, float]:
         nonlocal w, cash, nav
         delta = target.sub(w, fill_value=0.0)
-        each = delta.abs() * rates.reindex(delta.index).fillna(costs.rate(pd.Series([np.nan])).iloc[0])
-        cost = float(each.sum())
+        charged = costs.charge(delta, info, getattr(costs, "aum", 1.0) * nav)
+        cost = float(charged["cost"].sum())
         trades.append(pd.DataFrame({"date": day, "sid": delta.index,
                                     "before": w.reindex(delta.index).fillna(0).to_numpy(),
                                     "after": target.reindex(delta.index).fillna(0).to_numpy(),
-                                    "cost": each.to_numpy()}))
+                                    **{c: charged[c].to_numpy() for c in charged.columns}}))
         nav *= 1 - cost
         w = target[target != 0].copy()
         cash = 1.0 - float(w.sum())
@@ -157,12 +157,12 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
             if target is not None:
                 target = target[target != 0].astype(float)
                 targets[day] = target
-                rates = costs.rate(ctx.mcap(target.index.union(w.index)))
+                info = costs.prepare(ctx, target.index.union(w.index))
                 if fill == "same_close":
-                    c, t = trade(day, target, rates)
+                    c, t = trade(day, target, info)
                     cost_today, turnover_today = cost_today + c, turnover_today + t
                 else:
-                    pending = (target, rates)
+                    pending = (target, info)
         rows.append({"date": day, "nav": nav, "ret": nav / nav_before - 1, "cost": cost_today,
                      "turnover": turnover_today, "cash": cash, "holdings": int(len(w))})
 

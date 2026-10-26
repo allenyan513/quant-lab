@@ -75,9 +75,12 @@ class Data:
         return self._calendar
 
     def matrix(self, field: str) -> pd.DataFrame:
-        """prices_daily[field] as sessions x sids (built once)."""
+        """prices_daily[field] as sessions x sids (built once).
+        "dollar_volume" = adj_close x volume."""
         if field not in self._matrix:
             p = self.table("prices_daily")
+            if field == "dollar_volume":
+                p = p[["date", "sid"]].assign(dollar_volume=p["adj_close"] * p["volume"])
             self._matrix[field] = p.pivot(index="date", columns="sid", values=field).sort_index()
         return self._matrix[field]
 
