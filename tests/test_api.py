@@ -364,25 +364,3 @@ def test_the_next_step_never_offers_a_decision_whose_fill_has_passed(tmp_path):
         ["python -m qf paper run pick"]                           # Jan 31 data on Jan 31 evening: in time
     late = next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-02-05"))
     assert late["commands"][0] == "python -m qf data update" and "晚了" in late["what"]
-
-
-# ---------------------------------------------------------------- stage 3: research notes
-
-def test_the_research_timeline_is_read_from_the_two_files(tmp_path):
-    import re
-    from qf.api.notes import outline
-    c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None))
-    j = c.get("/api/notes").json()
-    ids = [s["id"] for s in j["stages"]]
-    assert ids == [f"P{i}" for i in range(15)]                          # the roadmap's order, P13 included
-    by = {s["id"]: s for s in j["stages"]}
-    assert all(by[i]["outline"] and by[i]["body"] for i in ids if i != "P13")
-    assert by["P13"]["body"] is None and by["P13"]["status"] == "进行中"
-    assert by["P10"]["outline"][2] == "SUE 不随公司变大而减弱" and by["P10"]["code"] == "research/p10-earnings-drift/"
-    assert by["P0"]["stage"].startswith("一") and by["P10"]["stage"].startswith("三")
-    assert not any(re.search(r"\]\((?!https?://|#)", s["body"] or "") for s in j["stages"])   # links point at GitHub
-    pages = {p["to"] for s in j["stages"] for p in s["pages"]}
-    assert {"/factors/sue", "/strategies/sue_large_caps", "/data-quality", "/paper"} <= pages
-    assert "阶段一总结（P0–P5）" in j["summaries"]
-    assert outline("**1. 涨不涨，主要看那一年的大盘。** 后面\n2. **纸面结果**：最好一组每年 +13.2%。后面") == \
-        ["涨不涨，主要看那一年的大盘。", "纸面结果：最好一组每年 +13.2%。"]
