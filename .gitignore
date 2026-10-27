@@ -10,3 +10,5 @@ runs/
 *.egg-info/
 web/node_modules/
 web/dist/
+.claude/worktrees/
+.claude/settings.local.json

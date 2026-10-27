@@ -1,6 +1,19 @@
 # quant-lab
 
-Research (p0–p13) and the qf framework. Layout and commands are in README.md.
+Research (P0–P14) and the qf framework. Layout and commands are in README.md.
+
+## Where to find what
+
+| To change | Where | Rules (`.claude/rules/`) | Design |
+|---|---|---|---|
+| Strategies, backtest engine, costs, analytics, factor research tools, paper ledger | `qf/` (except `data/`, `api/`), `strategies/` | `framework.md` | `docs/framework-design.md` |
+| Datasets, the point-in-time rule, import / FMP update, market-cap reviews, backups | `qf/data/` | `data.md` | `docs/framework-design.md` §4, 9–10e |
+| Local web pages and their api | `web/`, `qf/api/` | `web.md` | `docs/web-design.md` |
+| Tests | `tests/` | `testing.md` | |
+| A research stage (P0–P14, next is P15) and its write-up | `research/pNN-*/`, `docs/research-notes.md` | `research.md` | `research/README.md` |
+| Any Python | | `python.md` | |
+
+Rule files load automatically when a matching path is touched; read the design doc section before changing behaviour it describes.
 
 ## Git / branch workflow (hard rules)
 
