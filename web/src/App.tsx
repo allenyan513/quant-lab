@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from "react-router-dom";
 import { Pill } from "@/design/ui";
 import { BacktestPage, Backtests, Compare } from "@/pages/backtests";
 import { CompanyPage, CompanySearch } from "@/pages/company";
+import { DailyList, DailyPage } from "@/pages/daily";
 import { FactorPage, Factors } from "@/pages/factors";
 import { JobPage, NewBacktest } from "@/pages/launch";
 import { PaperList, PaperPage } from "@/pages/paper";
@@ -22,6 +23,7 @@ export const PAGES = [
   { path: "/factors", label: "因子研究", stage: null, issue: 43 },
   { path: "/data-quality", label: "数据质量", stage: null, issue: 44 },
   { path: "/paper", label: "模拟盘", stage: null, issue: 45 },
+  { path: "/daily", label: "每日交易", stage: null, issue: null },
 ] as const;
 
 export function App() {
@@ -53,6 +55,8 @@ export function App() {
           <Route path="/data-quality" element={<DataQuality />} />
           <Route path="/paper" element={<PaperList />} />
           <Route path="/paper/:name" element={<PaperPage />} />
+          <Route path="/daily" element={<DailyList />} />
+          <Route path="/daily/:name" element={<DailyPage />} />
           <Route path="/universe" element={<UniversePage />} />
           <Route path="/companies" element={<CompanySearch />} />
           <Route path="/companies/:sid" element={<CompanyPage />} />

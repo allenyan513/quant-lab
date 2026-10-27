@@ -120,7 +120,7 @@ export type BacktestResult = { run: string; family: string; version: string; ver
 /** A job: a backtest (the default) or a factor study (`Job<StudyParams, StudyResult>`). */
 export type Job<P = BacktestIn, R = BacktestResult> = {
   id: string;
-  kind: "backtest" | "study";
+  kind: "backtest" | "study" | "daily";
   params: P;
   /** The same thing on the command line. */
   command: string;
@@ -218,6 +218,67 @@ export type PaperDecision = {
   check: { rows: PaperCheckRow[]; same: number; companies: number } | null;
 };
 
+export type DailyOrder = {
+  sid: string;
+  ticker: string;
+  side: "BUY" | "SELL";
+  shares: number;
+  ref_price: number;
+  con_id?: number;
+  order_id?: number;
+  status?: string;
+  filled?: number;
+  errors?: string[];
+};
+export type DailyOrders = {
+  decided: string;
+  fill_session: string;
+  close: string;
+  ref: string;
+  order_type: string;
+  status: "proposed" | "submitted" | "partial" | "done" | "expired";
+  created: string;
+  nav: number;
+  submitted?: string;
+  by?: string;
+  orders: DailyOrder[];
+};
+export type DailyStatus = {
+  registered: boolean;
+  capital?: number;
+  account?: string;
+  cash?: number;
+  shares?: Record<string, number>;
+  last_marked?: string | null;
+  nav?: Num;
+  return?: Num;
+  latest_orders?: { decided: string; fill_session: string; status: DailyOrders["status"]; ref: string; orders: number } | null;
+};
+export type DailyList = { root: string; strategies: (DailyStatus & { name: string; summary: string })[] };
+export type DailyLimits = { capital: number; order_type: string; min_trade: number; max_order: number; max_orders: number; max_sleeve: number; cutoff_minutes: number; data_ready: string };
+export type Daily = {
+  name: string;
+  summary: string;
+  params: Record<string, unknown>;
+  fill: string;
+  commands: { run: string; submit: string; sync: string };
+  registered: boolean;
+  limits: DailyLimits;
+  book?: Record<string, unknown> & { capital: number; account: string; order_type: string; registered: string };
+  state?: { cash: number; last_marked: string | null };
+  positions?: { ticker: string; shares: number; price: Num; value: Num }[];
+  marks?: { date: string; nav: number; cash: number; holdings: number; positions: number }[];
+  orders?: { decided: string; fill_session: string; status: DailyOrders["status"]; ref: string; submitted: string | null; by: string | null; count: number }[];
+  latest?: DailyOrders | null;
+  decision?: { sid: string; ticker: string; target_weight: number; price: Num; held: number; target_shares: number; order_shares: number }[];
+  fills?: { exec_id: string; time: string; ref: string; ticker: string; shares: number; price: number; commission: number }[];
+};
+export type DailyCheck = { check: string; ok: boolean; detail: string };
+export type DailyChecks =
+  | { connected: true; account: { account: string; net_liquidation?: number; available_funds?: number; cash?: number }; positions: Record<string, number>; checks: DailyCheck[] | null; ref?: string }
+  | { connected: false; error: string };
+export type DailyRun = { synced: { new_fills: number }; decided: string | null; fill_session?: string; orders?: number; nav?: number; day?: string; note?: string };
+
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
   if (!r.ok) {
@@ -257,6 +318,13 @@ export const api = {
   paperList: () => get<PaperList>("/paper"),
   paper: (name: string) => get<Paper>(`/paper/${encodeURIComponent(name)}`),
   paperDecision: (name: string, day: string) => get<PaperDecision>(`/paper/${encodeURIComponent(name)}/decisions/${day}`),
+  dailyList: () => get<DailyList>("/daily"),
+  daily: (name: string) => get<Daily>(`/daily/${encodeURIComponent(name)}`),
+  dailyChecks: (name: string) => get<DailyChecks>(`/daily/${encodeURIComponent(name)}/checks`),
+  dailyRun: (name: string) => post<Job<{ strategy: string }, DailyRun>>(`/daily/${encodeURIComponent(name)}/run`, {}),
+  dailyJob: (id: string) => get<Job<{ strategy: string }, DailyRun>>(`/jobs/${encodeURIComponent(id)}`),
+  dailySubmit: (name: string, ref: string) => post<DailyOrders>(`/daily/${encodeURIComponent(name)}/submit`, { ref }),
+  dailySync: (name: string) => post<{ new_fills: number; cash: number }>(`/daily/${encodeURIComponent(name)}/sync`, {}),
   capReviews: () => get<Reviews>("/caps/reviews"),
   capSuspects: (month?: string) => get<Suspects>(`/caps/suspects${q({ month })}`),
   addReview: (b: ReviewIn) => post<{ line: string; file: string }>("/caps/reviews", b),

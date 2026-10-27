@@ -10,6 +10,10 @@
     paper mark NAME [--through D]    fill pending orders, mark to the latest session
     paper status NAME                NAV vs the strategy's backtest and the universe
     paper check NAME [--date D]      a decision vs the backtest's on the same date (default: the latest)
+    daily run NAME [--capital C]     IBKR paper, after 18:00 ET: sync fills, prices since the store, decide (qf/live/daily.py)
+    daily submit NAME [--yes]        the next session before 15:45 ET: every check, then the orders to IB Gateway
+    daily sync NAME                  fills and order states from IB Gateway
+    daily status NAME                the sleeve and its newest orders
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
@@ -76,6 +80,14 @@ def main(argv=None) -> None:
             x.add_argument("--account", type=float, help="first run only: the account in dollars (default qf.live.paper.ACCOUNT, $1M)")
         if a == "mark":
             x.add_argument("--through")
+    dl = sub.add_parser("daily").add_subparsers(dest="action", required=True)
+    for a in ("run", "submit", "sync", "status"):
+        x = dl.add_parser(a)
+        x.add_argument("name")
+        if a == "run":
+            x.add_argument("--capital", type=float, help="first run only: the sleeve in dollars (default $100k)")
+        if a == "submit":
+            x.add_argument("--yes", action="store_true", help="do not ask before sending (a schedule)")
     b = sub.add_parser("backtest")
     b.add_argument("name")
     b.add_argument("--start", required=True)
@@ -141,6 +153,37 @@ def main(argv=None) -> None:
             print(c[c["status"] != "same"].to_string() if (c["status"] != "same").any() else "nothing differs")
         else:
             print(json.dumps(paper.status(strat), indent=2, default=str))
+    elif args.cmd == "daily":
+        from qf.live import daily
+        from qf.live.ibkr import connect
+        strat = find_strategy(args.name)
+        book = daily.Book(strat.name)
+        if args.action == "status":
+            print(json.dumps(daily.status(book), indent=2, default=str))
+            return
+        if args.action == "run":
+            print(json.dumps(daily.run(strat, connect, book=book, capital=args.capital or daily.CAPITAL),
+                             indent=2, default=str))
+            return
+        with connect() as ib:
+            if args.action == "sync":
+                out = daily.sync(book, ib)
+            else:
+                orders = book.latest_orders()
+                if orders is None:
+                    raise SystemExit("还没有订单：先 python -m qf daily run " + strat.name)
+                for c in daily.checks(book, ib, orders):
+                    print(f"{'ok ' if c['ok'] else 'NO '} {c['check']}: {c['detail']}")
+                for x in orders["orders"]:
+                    print(f"  {x['side']:4} {x['shares']:>6} {x['ticker']:<6} ~${x['shares'] * x['ref_price']:>10,.0f}")
+                if not args.yes and input(f"发送 {orders['ref']} 的 {len(orders['orders'])} 笔 "
+                                          f"{orders['order_type']} 订单到 {ib.account}？输入 yes: ") != "yes":
+                    raise SystemExit("没有发送")
+                out = daily.submit(book, ib, by="cli", ref=orders["ref"])
+                out = {k: out[k] for k in ("ref", "status", "submitted")} | {
+                    "orders": [{k: x.get(k) for k in ("ticker", "side", "shares", "order_id", "status", "errors")}
+                               for x in out["orders"]]}
+        print(json.dumps(out, indent=2, default=str))
     elif args.cmd == "backtest":
         from qf.backtest import COSTS, run_backtest
         run = run_backtest(find_strategy(args.name), args.start, args.end, costs=COSTS[args.costs](), fill=args.fill,

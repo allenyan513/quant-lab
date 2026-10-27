@@ -102,7 +102,8 @@ def _key(request: Request, led: Ledger, *more) -> tuple:
 def list_paper(request: Request) -> dict:
     data = request.app.state.data
     cal = data.calendar
-    strategies = found()
+    # A daily strategy trades on the IBKR paper account (/api/daily), not in a ledger here.
+    strategies = {n: s for n, s in found().items() if s.schedule.kind != "daily"}
     root: Path = request.app.state.ledgers
     names = sorted(set(strategies) | ({p.name for p in root.iterdir() if (p / "state.json").exists()}
                                       if root.exists() else set()))

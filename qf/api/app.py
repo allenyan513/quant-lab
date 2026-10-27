@@ -16,26 +16,32 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from qf import paths
-from qf.api import backtests, companies, factors, jobs, paper, quality, runs, status, strategies
+from qf.api import backtests, companies, daily, factors, jobs, paper, quality, runs, status, strategies
 from qf.backtest import RUNS
 from qf.data.context import Data
+from qf.live import daily as live_daily
+from qf.live import ibkr
 
 WEB_DIST = paths.ROOT / "web" / "dist"
 
 
 def create_app(data: Data | None = None, web_dist: Path | None = WEB_DIST, runs_root: Path = RUNS,
-               ledger_root: Path | None = None) -> FastAPI:
+               ledger_root: Path | None = None, ib_root: Path | None = None, ib_connect=None) -> FastAPI:
+    """ib_root / ib_connect: the daily books (data/ib/) and how to reach IB
+    Gateway (qf.live.ibkr.connect); tests pass a folder and a fake broker."""
     app = FastAPI(title="qf", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.data = data if data is not None else Data(engine=True)
     app.state.runs = Path(runs_root)
     app.state.ledgers = Path(ledger_root) if ledger_root is not None else paths.LEDGER
+    app.state.ib_books = Path(ib_root) if ib_root is not None else live_daily.ROOT
+    app.state.ib_connect = ib_connect or ibkr.connect
     app.state.jobs = jobs.Jobs()
     # What a job started here would run with; it refuses if either changed (jobs.check_unchanged).
     app.state.code_stamp = jobs.code_stamp()
     app.state.store_version = app.state.data.store.version()
     app.state.reviews_stamp = quality.reviews_stamp()
 
-    for r in (status, strategies, runs, backtests, factors, jobs, companies, quality, paper):
+    for r in (status, strategies, runs, backtests, factors, jobs, companies, quality, paper, daily):
         app.include_router(r.router, prefix="/api")
 
     if web_dist is not None and (web_dist / "index.html").exists():

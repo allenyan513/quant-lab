@@ -53,6 +53,17 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 .venv/bin/python -m qf paper check sue_large_caps   # 最近一期的决定和同一天的回测逐家对账（网页的"模拟盘"页也显示）
 ```
 
+每日交易（IBKR 模拟盘，`qf/live/daily.py`；第一个策略 `strategies/reversal_daily.py`）：每个交易日收盘后做决定，下一个交易日收盘前批准，订单发到 IB Gateway（`127.0.0.1:4002`，只接受 `DU` 开头的模拟盘账户）。账本在 `data/ib/<策略>/`，不进 git：每天都变，IBKR 自己记着每一笔订单。
+
+```bash
+.venv/bin/python -m qf daily run reversal_daily      # 18:00 ET 以后：同步成交 → 从 FMP 补上数据仓库之后的收盘价（几分钟）→ 记账 → 出明天的订单
+.venv/bin/python -m qf daily submit reversal_daily   # 成交日 15:45 ET 之前：全部检查通过才发 MOC 单（网页"每日交易"页的按钮是同一个函数）
+.venv/bin/python -m qf daily sync reversal_daily     # 收盘以后：成交和订单状态（run 也会先做）
+.venv/bin/python -m qf daily status reversal_daily
+```
+
+Gateway 设置：API → Settings 里**不要勾 Read-Only API**（勾着的时候连接会卡住，也下不了单）。策略只动自己的那一份钱（默认 $10 万），账户里别的持仓不碰。
+
 备份（`qf/data/backup.py`）：`data/qf/` 不进 git，靠两层备份。
 
 - **本地快照** `data/qf_backup/<最后交易日>_<数据版本>/`：APFS 克隆，瞬间完成，update 改写文件之前不占空间；保留最新 6 份。`update` 跑到一半断了，就把 `data/qf` 挪开，用 `cp -cRp` 把快照拷回来。
