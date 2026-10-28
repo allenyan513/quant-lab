@@ -151,7 +151,6 @@ export type StudyView = {
   fifths_t: Num;
   fifths_months: number;
   decay: { horizon: string; IC: Num; "NW t": Num; months: number; "IC autocorr": Num }[];
-  sue_corr: Num;
 };
 export type StudyResult = {
   factor: string;

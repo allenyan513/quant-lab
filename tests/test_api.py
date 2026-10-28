@@ -248,20 +248,20 @@ def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
     big = r["universes"]["large"]
     assert big["ic"]["month"][0] == "2021-01" and len(big["ic"]["ic"]) == 68
     assert [q["q"] for q in big["fifths"]] == ["Q1", "Q2", "Q3", "Q4", "Q5", "Q5-Q1"]
-    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"] and big["sue_corr"] is None
+    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"]
     assert done.command == "python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6"
     [e] = Registry(registry).entries("sue", "study")
     assert e["version"] == r["version"] and e["config"]["universe"] == "p6"
 
 
-def test_a_factor_study_on_a_page_reports_its_overlap_with_sue(store, tmp_path):
+def test_a_factor_study_on_a_page_is_that_factor_alone(store, tmp_path):
+    """No SUE alongside (the correlation with SUE was dropped): one factor, one study."""
     app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
     c = TestClient(app)
     job = c.post("/api/factors/earnings_yield/study", json={"start": "2024-01-01", "end": "2025-12-31"})
     done = app.state.jobs.wait(job.json()["id"])
     assert done.status == "done", done.error
-    corr = done.result["universes"]["all"]["sue_corr"]
-    assert -0.5 < corr < 0.5 and corr != 0
+    assert done.result["factor"] == "earnings_yield" and "sue_corr" not in done.result["universes"]["all"]
 
 
 # ---------------------------------------------------------------- stage 3: data quality
