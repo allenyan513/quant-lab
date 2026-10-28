@@ -6,7 +6,7 @@ paths:
 
 # The `qf` framework
 
-The design and every decision behind it: `docs/framework-design.md` (Chinese, kept current — sections 10b–10e and 13 record what changed after the first draft). Read the relevant section before changing a module; update it when a decision changes.
+The design and every decision behind it: issue #83 (Chinese, kept current — sections 10b–10e and 13 record what changed after the first draft). Read the relevant section before changing a module; when a decision changes, edit the issue body and add a comment saying what changed.
 
 **One sentence**: a strategy file only answers "at time t, what do I want to hold"; qf does the rest — data (only what was known at t), the clock, weights → orders → fills, costs, reports, the paper ledger. The same strategy file runs in a backtest, on paper, and later live, unchanged.
 
@@ -83,4 +83,4 @@ class SueLargeCaps(Strategy):
 
 ## Brokers
 
-`qf` writes order lists; **it never places a live order on its own**. IB Gateway paper routing is being designed (`docs/ib-gateway-research.md`); anything that sends orders goes through the same `decision → orders → fills` chain and the ledger, and real-money routing is Allen's decision, not a default.
+`qf` writes order lists; **it never places a live order on its own**. IB Gateway paper routing is being designed (issue #51); anything that sends orders goes through the same `decision → orders → fills` chain and the ledger, and real-money routing is Allen's decision, not a default.

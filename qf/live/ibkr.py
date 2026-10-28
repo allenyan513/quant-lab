@@ -1,4 +1,4 @@
-"""The IBKR paper account through IB Gateway (docs/ib-gateway-research.md).
+"""The IBKR paper account through IB Gateway (research: issue #51).
 
     with connect() as ib:                     # 127.0.0.1:4002, paper accounts (DU...) only
         ib.summary(); ib.positions(); ib.sessions()

@@ -36,7 +36,7 @@ jobs:
       - run: pip install -c requirements.txt -e ".[dev,web]"
       - run: python -m pytest -q
 
-  # The local web pages (web/, docs/web-design.md): typecheck and build.
+  # The local web pages (web/, web design issue #84): typecheck and build.
   web:
     runs-on: ubuntu-latest
     steps:

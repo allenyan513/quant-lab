@@ -6,7 +6,7 @@ paths:
 
 # The local web: `qf/api` (FastAPI) + `web/` (Vite + React)
 
-Design: `docs/web-design.md` (pages, stages, what the web may and may not do). Decided 2026-10-26: **local only** — no cloud deploy, no login, listens on `127.0.0.1` only. Do not add auth, CORS for other origins, or a `0.0.0.0` bind.
+Design: issue #84 (pages, stages, what the web may and may not do). Decided 2026-10-26: **local only** — no cloud deploy, no login, listens on `127.0.0.1` only. Do not add auth, CORS for other origins, or a `0.0.0.0` bind.
 
 ```bash
 pnpm web    # = .venv/bin/python -m qf web: http://127.0.0.1:8000, api + built pages; rebuilds web/dist/ first when stale
@@ -50,7 +50,7 @@ pnpm --dir web install && pnpm --dir web build
 
 - Vite + React 19 + TypeScript + React Router 6; charts with recharts. pnpm (`web/pnpm-lock.yaml` in git; `web/node_modules/`, `web/dist/` are not). `pnpm --dir web build` runs `tsc --noEmit` then `vite build` — it must pass before pushing (the release CI runs it).
 - `src/api.ts`: every `/api` call and the TypeScript type of what it returns, matching `qf/api/*.py`. Change both sides together.
-- `src/pages/`: one file per page; `App.tsx`'s `NAV` is the sidebar - groups (交易 / 研究 / 数据) and their pages, as in design doc section 6. Routes are added in `App.tsx`; a renamed page keeps its old path as a redirect (`Moved`).
+- `src/pages/`: one file per page; `App.tsx`'s `NAV` is the sidebar - groups (交易 / 研究 / 数据) and their pages, as in the web design (#84) section 6. Routes are added in `App.tsx`; a renamed page keeps its old path as a redirect (`Moved`).
 - Data fetching: `lib/use-api.ts` (`useApi`, `useReloadable` after a write), `lib/use-poll.ts` (jobs). Formatting: `lib/format.ts`.
 - `@/` is the alias for `src/`.
 - UI text is **Chinese** (labels, headings, explanations); identifiers and comments are English.

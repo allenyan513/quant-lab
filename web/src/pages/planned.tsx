@@ -6,7 +6,7 @@ export function Planned({ label, stage, issue }: { label: string; stage: number 
     <>
       <header className="lab-head">
         <h1>{label}</h1>
-        {stage && <p>阶段 {stage} 做（docs/web-design.md 第 6 节）</p>}
+        {stage && <p>阶段 {stage} 做（web 设计 #84 第 6 节）</p>}
       </header>
       <Panel>
         {issue ? (

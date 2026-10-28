@@ -4,7 +4,7 @@ pages. The job is run_backtest with the arguments of
     python -m qf backtest NAME --start D --end D [--fill F] [--costs C] [--engine E] [--label L]
 
 so it saves the same run in runs/ and registers the same version in
-registry/ as the command line would (docs/web-design.md, principle 2).
+registry/ as the command line would (web design #84, principle 2).
 
 It refuses when qf/ was edited or the store updated after `qf web` started
 (jobs.check_unchanged). strategies/ is reloaded before each run, so an

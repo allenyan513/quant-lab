@@ -1,12 +1,11 @@
 ---
 paths:
   - "research/**"
-  - "docs/research-notes.md"
 ---
 
 # Research stages (`research/pNN-*`)
 
-The learning path and status of every stage: `research/README.md` (Chinese). Conclusions: `docs/research-notes.md`, one `## Pn 结论（<path>）` section per stage. Code is written by Claude; **Allen reads and reviews it** — so scripts explain themselves.
+The learning path and status of every stage: `research/README.md` (Chinese). Conclusions: issue #85 (research notes), one `## Pn 结论（<path>）` section per stage. Code is written by Claude; **Allen reads and reviews it** — so scripts explain themselves.
 
 | Stage | Folder | Status |
 |---|---|---|
@@ -18,7 +17,7 @@ The learning path and status of every stage: `research/README.md` (Chinese). Con
 | P13 = the `qf` framework itself (no folder) | `qf/`, `strategies/`, `ledger/` | in progress |
 | P14 options implied volatility via IBKR (no effect) | `p14-options-iv/` | done |
 
-A new study is **P15**: `research/p15-<topic>/`, on a `feat/*` branch; add its row to `research/README.md` and its conclusion section to `docs/research-notes.md`.
+A new study is **P15**: `research/p15-<topic>/`, on a `feat/*` branch; add its row to `research/README.md` and its conclusion section to issue #85.
 
 ## How a stage is laid out and run
 
@@ -43,6 +42,6 @@ A new study is **P15**: `research/p15-<topic>/`, on a `feat/*` branch; add its r
 
 ## Writing up
 
-- `docs/research-notes.md` records each stage's conclusion **as written at the time**; numbers are those after the P6 market-cap fix (10/26). Do not silently rewrite an old conclusion — add a dated note under it when later work changes the reading.
+- Issue #85 records each stage's conclusion **as written at the time**; numbers are those after the P6 market-cap fix (10/26). Do not silently rewrite an old conclusion — add a dated note under it when later work changes the reading.
 - Failed signals are written up as fully as working ones (P11, P12, P14): what was tested, the numbers, why it failed.
 - `research/blog/`: chart scripts for the ligangyan.com series 《量化选股学习笔记》; they write images straight into `~/Github/ligangyan-com-2026/src/content/blog/_images/<slug>/`. Run `fix_bold.py <post.md>` before publishing (it moves the closing `**` before CJK punctuation — `**…。**汉字` → `**…**。汉字` — which CommonMark otherwise leaves unrendered).

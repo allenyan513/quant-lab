@@ -1,4 +1,4 @@
-/** The /api calls and what they return (qf/api/*.py; docs/web-design.md section 5:
+/** The /api calls and what they return (qf/api/*.py; web design #84 section 5:
  *  returns are decimals, dates YYYY-MM-DD, months YYYY-MM, series as columns). */
 
 type Num = number | null;

@@ -7,7 +7,7 @@ paths:
 
 # The data layer (`qf/data/`)
 
-Design: `docs/framework-design.md` section 4 (datasets, `Context`) and 9–10e (the monthly update, the September replay, fake market caps, P6's quarter-end price fix).
+Design: issue #83 (the qf design) section 4 (datasets, `Context`) and 9–10e (the monthly update, the September replay, fake market caps, P6's quarter-end price fix).
 
 ## The one rule
 
