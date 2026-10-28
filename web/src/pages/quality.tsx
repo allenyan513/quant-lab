@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, type Review, type Reviews, type Suspect, type Verdict } from "@/api";
+import { api, type PriceReviews, type PriceSuspect, type Review, type Reviews, type Suspect, type Verdict } from "@/api";
 import { Code, PageHead, Waiting } from "@/components/page";
 import { Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, Segmented, Td, Th } from "@/design/ui";
 import { cap, fixed, pct, tone } from "@/lib/format";
@@ -9,8 +9,9 @@ import { useReloadable } from "@/lib/use-api";
 const WHY: Record<Suspect["why"], string> = { shares: "股数", jump: "跳变", "shares+jump": "股数 + 跳变" };
 const range = (r: { first: string; last: string | null }) => `${r.first} → ${r.last ?? "现在"}`;
 
-/** 数据质量: the hand-checked market caps and the flags that have no verdict yet;
- *  a verdict written here is caps.add's line in qf/data/cap_reviews.csv. */
+/** 数据质量: the hand-checked market caps and daily closes, and the flags that have
+ *  no verdict yet; a verdict written here is caps.add's line in qf/data/cap_reviews.csv
+ *  or spikes.add's in qf/data/price_reviews.csv. */
 export function DataQuality() {
   const [params, setParams] = useSearchParams();
   const month = params.get("month") ?? undefined;
@@ -30,7 +31,7 @@ export function DataQuality() {
     <>
       <PageHead
         title="数据质量"
-        sub="P6 / FMP 的市值有时是错的：用了后来的股数、拆股调整后的价格、优先股的价格，让小公司看起来超过 100 亿。没有规则能把它们和真的大公司干净地分开，所以人工判定：wrong 的区间从股票池里拿掉，real 的区间不再提示。"
+        sub="P6 / FMP 的市值有时是错的：用了后来的股数、拆股调整后的价格、优先股的价格，让小公司看起来超过 100 亿。没有规则能把它们和真的大公司干净地分开，所以人工判定：wrong 的区间从股票池里拿掉，real 的区间不再提示。每日价格也一样：某天跳一下、第二天又回来，多半是 FMP 的坏数据，也由人判定。"
       />
       <Panel flush>
         <KpiStrip columns={4}>
@@ -83,6 +84,8 @@ export function DataQuality() {
       </Panel>
 
       <ReviewTable r={r} />
+
+      <PriceSpikes />
     </>
   );
 }
@@ -283,6 +286,219 @@ function ReviewTable({ r }: { r: Reviews }) {
           显示 <span className="num">{shown.length}</span> / <span className="num">{r.reviews.length}</span>
         </span>
       </PanelFoot>
+    </Panel>
+  );
+}
+
+/** Daily closes that jump and come straight back (qf/data/spikes.py): the same list as
+ *  `qf data check-prices`, and a verdict written with spikes.add. */
+function PriceSpikes() {
+  const [since, setSince] = useState<string>();
+  const [all, setAll] = useState(false);
+  const sus = useReloadable(() => api.priceSuspects(since, all), [since, all]);
+  const rev = useReloadable(api.priceReviews);
+  const [written, setWritten] = useState<string>();
+  if (!sus.data || !rev.data)
+    return (
+      <Panel flush>
+        <PanelHead title="待看的价格跳变" />
+        <Empty>{sus.error ?? rev.error ?? "载入中…"}</Empty>
+      </Panel>
+    );
+  const s = sus.data;
+  const r = rev.data;
+  const onWritten = (line: string) => {
+    setWritten(line);
+    sus.reload();
+    rev.reload();
+  };
+  return (
+    <>
+      {written && (
+        <Panel flush>
+          <PanelHead title="已写进 qf/data/price_reviews.csv" note="检查 git diff 以后提交；回测、模拟盘从现在起用新的判定" />
+          <Code>{written}</Code>
+        </Panel>
+      )}
+
+      <Panel flush>
+        <PanelHead title="待看的价格跳变" note={`${s.since} 以来，某天涨跌 ${pct(r.checks.spike, 0, false)} 以上、第二天又收回至少一半，还没有判定`}>
+          <input type="date" className="lab-input num" aria-label="从哪天起" value={since ?? s.since} max={s.last} onChange={(e) => setSince(e.target.value || undefined)} />
+          <label className="ui-meta">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 所有规模
+          </label>
+        </PanelHead>
+        {s.suspects.length ? <PriceSuspectTable s={s.suspects} onWritten={onWritten} /> : <Empty>没有要看的</Empty>}
+        <PanelFoot>
+          <span className="ui-meta">
+            {s.min_mcap == null ? "所有规模" : `只看上个月底市值 ${cap(s.min_mcap)} 以上的公司（更小的公司这种跳变多半是真的）`}。IBKR 模拟盘下单前会检查：要下单的公司最近 10 个交易日里有没判定的跳变，就不发单。和{" "}
+            <span className="num">
+              python -m qf data check-prices --since {s.since}
+              {all ? " --all" : ""}
+            </span>{" "}
+            是同一份名单。
+          </span>
+        </PanelFoot>
+      </Panel>
+
+      <PriceReviewTable r={r} />
+    </>
+  );
+}
+
+function PriceSuspectTable({ s, onWritten }: { s: PriceSuspect[]; onWritten: (line: string) => void }) {
+  const [open, setOpen] = useState<{ key: string; verdict: Verdict }>();
+  const key = (x: PriceSuspect) => `${x.sid}-${x.date}`;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <Th>代码</Th>
+          <Th>公司</Th>
+          <Th>日期</Th>
+          <Th align="right">前一天</Th>
+          <Th align="right">当天</Th>
+          <Th align="right">第二天</Th>
+          <Th align="right">当天收益</Th>
+          <Th align="right">第二天收益</Th>
+          <Th>判定</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {s.map((x) => {
+          const k = key(x);
+          return [
+            <tr key={k}>
+              <Td num align="left">
+                <Link className="c-accent" to={`/companies/${x.sid}`}>
+                  {x.ticker}
+                </Link>
+              </Td>
+              <Td>{x.name}</Td>
+              <Td num align="left">
+                {x.date}
+              </Td>
+              <Td num>{fixed(x.before)}</Td>
+              <Td num className="c-down">
+                {fixed(x.adj_close)}
+              </Td>
+              <Td num>{fixed(x.after)}</Td>
+              <Td num className={tone(x.ret)}>{pct(x.ret)}</Td>
+              <Td num className={tone(x.next_ret)}>{pct(x.next_ret)}</Td>
+              <Td>
+                <div className="lab-head-x">
+                  {(["wrong", "real"] as const).map((v) => (
+                    <button key={v} type="button" className="chip" aria-pressed={open?.key === k && open.verdict === v} onClick={() => setOpen(open?.key === k && open.verdict === v ? undefined : { key: k, verdict: v })}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </Td>
+            </tr>,
+            open?.key === k && (
+              <tr key={`${k}-form`}>
+                <Td colSpan={9} className="lab-inset">
+                  <PriceVerdictForm
+                    key={open.verdict}
+                    s={x}
+                    verdict={open.verdict}
+                    onWritten={(line) => {
+                      setOpen(undefined);
+                      onWritten(line);
+                    }}
+                  />
+                </Td>
+              </tr>
+            ),
+          ];
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function PriceVerdictForm({ s, verdict, onWritten }: { s: PriceSuspect; verdict: Verdict; onWritten: (line: string) => void }) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const id = `pf-reason-${s.sid}-${s.date}`;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setError(undefined);
+    api.addPriceReview({ sid: s.sid, date: s.date, verdict, reason }).then(
+      (r) => onWritten(r.line),
+      (err: Error) => {
+        setError(err.message);
+        setSending(false);
+      },
+    );
+  };
+  return (
+    <form onSubmit={submit} className="lab-form lab-form-inline">
+      <span>
+        {s.ticker} <span className="num">{s.date}</span> 判为 <Pill tone={verdict === "wrong" ? "down" : "muted"}>{verdict}</Pill>
+      </span>
+      <p className="ui-meta">
+        {verdict === "wrong"
+          ? "这天的收盘价是坏数据：qf 里清空这天的收盘价，以及进出这天的两个收益（当作不知道，回测按 0 算）；存储里的原始数不动"
+          : "真的发生了（新闻、停牌、反向拆股）：不再提示"}
+      </p>
+
+      <label htmlFor={id}>理由</label>
+      <div>
+        <input id={id} className="lab-input lab-wide" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="看到了什么：IBKR 当天的收盘价、成交量、当天有没有 8-K 或新闻……" />
+      </div>
+
+      <span />
+      <div className="lab-form-row">
+        <button type="submit" className="lab-button" disabled={sending}>
+          {sending ? "写入中…" : "写进 price_reviews.csv"}
+        </button>
+        {error && <span className="c-down">{error}</span>}
+      </div>
+    </form>
+  );
+}
+
+function PriceReviewTable({ r }: { r: PriceReviews }) {
+  return (
+    <Panel flush>
+      <PanelHead title="价格判定表" note="qf/data/price_reviews.csv" />
+      {r.reviews.length ? (
+        <table>
+          <thead>
+            <tr>
+              <Th>代码</Th>
+              <Th>公司</Th>
+              <Th>日期</Th>
+              <Th>判定</Th>
+              <Th>理由</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.reviews.map((x) => (
+              <tr key={`${x.sid}-${x.date}`}>
+                <Td num align="left">
+                  <Link className="c-accent" to={`/companies/${x.sid}`}>
+                    {x.ticker}
+                  </Link>
+                </Td>
+                <Td>{x.name}</Td>
+                <Td num align="left">
+                  {x.date}
+                </Td>
+                <Td>
+                  <Pill tone={x.verdict === "wrong" ? "down" : "muted"}>{x.verdict}</Pill>
+                </Td>
+                <Td className="c-muted">{x.reason}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <Empty>还没有判定</Empty>
+      )}
     </Panel>
   );
 }

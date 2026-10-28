@@ -3,6 +3,7 @@ and the built pages served beside /api."""
 
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -323,6 +324,92 @@ def test_the_review_table_and_bad_requests(store, reviews_copy):
     assert c.post("/api/caps/reviews", json={**ok, "verdict": "maybe"}).status_code == 422
     assert c.get("/api/caps/suspects?month=1990-01").status_code == 404
     assert reviews_copy.read_text() == caps.REVIEWS.read_text()           # nothing was written
+
+
+def spiky_store(tmp_path) -> DataStore:
+    """toy_store plus daily closes: C ($20B) drops 100 -> 50 on 2024-02-14 and is back at 90 the next day;
+    D, with no monthly row (so no size), does the same on 2024-02-21; A is flat."""
+    s = toy_store(tmp_path)
+    days = s.read("calendar")["date"]
+    rows = []
+    for sid, day in (("A", None), ("C", "2024-02-14"), ("D", "2024-02-21")):
+        close = pd.Series(100.0, index=days)
+        if day:
+            i = days.searchsorted(pd.Timestamp(day))
+            close.iloc[i], close.iloc[i + 1:] = 50.0, 90.0
+        rows.append(pd.DataFrame({"sid": sid, "date": days, "ticker": sid, "adj_open": close.to_numpy(),
+                                  "adj_high": close.to_numpy(), "adj_low": close.to_numpy(),
+                                  "adj_close": close.to_numpy(), "volume": 1e6,
+                                  "ret": close.pct_change().to_numpy()}))
+    s.write("prices_daily", pd.concat(rows, ignore_index=True))
+    s.write("securities", pd.DataFrame({"sid": ["A", "B", "C", "D"], "ticker": ["A", "B", "C", "D"],
+                                        "name": ["Aco", "Bco", "Cco", "Dco"], "sector": "Tech"}))
+    return s
+
+
+@pytest.fixture
+def price_reviews_copy(tmp_path, monkeypatch):
+    """The pages write price verdicts into a copy, never into qf/data/price_reviews.csv."""
+    from qf.data import spikes
+    f = tmp_path / "price_reviews.csv"
+    f.write_text(spikes.REVIEWS.read_text())
+    monkeypatch.setattr(spikes, "REVIEWS", f)
+    return f
+
+
+def test_a_price_verdict_written_on_the_page_blanks_the_print_and_silences_check_prices(tmp_path, price_reviews_copy):
+    """#77: the spikes check-prices lists, a verdict written as a person would,
+    and Data(universe="qf") reloaded with that close blanked."""
+    from qf.data import spikes
+    app = create_app(Data(spiky_store(tmp_path)), web_dist=None)
+    c = TestClient(app)
+    j = c.get("/api/prices/suspects").json()
+    assert (j["since"], j["last"]) == ("2024-01-30", "2024-02-29")          # 30 days before the last session
+    [s] = j["suspects"]                                                      # D has no size: left out at $1B+
+    assert (s["ticker"], s["name"], s["date"]) == ("C", "Cco", "2024-02-14")
+    # 100 -> 50 -> 90: -50%, then +80%
+    assert (s["before"], s["adj_close"], s["after"]) == (100.0, 50.0, 90.0)
+    assert s["ret"] == pytest.approx(-0.5) and s["next_ret"] == pytest.approx(0.8)
+    every = c.get("/api/prices/suspects?all=1").json()
+    assert [x["ticker"] for x in every["suspects"]] == ["C", "D"] and every["min_mcap"] is None
+    late = c.get("/api/prices/suspects?since=2024-02-15&all=1").json()
+    assert [x["ticker"] for x in late["suspects"]] == ["D"]                  # C's jump is before `since`
+
+    old = app.state.data
+    w = c.post("/api/prices/reviews", json={"sid": "C", "date": "2024-02-14", "verdict": "wrong",
+                                            "reason": "wrong; IBKR closed near 100, no news"})
+    assert w.status_code == 201
+    assert w.json() == {"line": 'C,C,2024-02-14,wrong,"wrong; IBKR closed near 100, no news"\n',
+                        "file": "qf/data/price_reviews.csv"}
+    assert price_reviews_copy.read_text().endswith(w.json()["line"])
+    assert app.state.data is not old                                         # the pages start from the new verdict
+    p = app.state.data.table("prices_daily").query("sid == 'C'").set_index("date")
+    assert np.isnan(p.at[pd.Timestamp("2024-02-14"), "adj_close"])
+    assert p.loc["2024-02-14":"2024-02-15", "ret"].isna().all()
+    assert c.get("/api/prices/suspects").json()["suspects"] == []
+    assert [x["ticker"] for x in c.get("/api/prices/reviews").json()["reviews"]] == ["C"]
+    assert spikes.suspects(app.state.data.store.read("prices_daily"), since="2024-01-30").ticker.tolist() == ["D"]
+
+    again = c.post("/api/prices/reviews", json={"sid": "C", "date": "2024-02-14", "verdict": "real", "reason": "x"})
+    assert again.status_code == 409 and "already has" in again.json()["detail"]
+    price_reviews_copy.write_text(price_reviews_copy.read_text() + "\n")     # edited by hand behind the page's back
+    assert c.post("/api/prices/reviews", json={"sid": "D", "date": "2024-02-21", "verdict": "real",
+                                               "reason": "x"}).status_code == 409
+
+
+def test_price_review_bad_requests(tmp_path, price_reviews_copy):
+    c = TestClient(create_app(Data(spiky_store(tmp_path)), web_dist=None))
+    before = price_reviews_copy.read_text()
+    r = c.get("/api/prices/reviews").json()
+    assert r["reviews"] == [] and r["checks"]["spike"] == 0.4 and r["checks"]["look_back"] == 30
+    ok = {"sid": "C", "date": "2024-02-14", "verdict": "wrong", "reason": "x"}
+    assert c.post("/api/prices/reviews", json={**ok, "sid": "nope"}).status_code == 404
+    assert c.post("/api/prices/reviews", json={**ok, "date": "2024-2-14"}).status_code == 422
+    assert c.post("/api/prices/reviews", json={**ok, "date": "2024-02-30"}).status_code == 422
+    assert c.post("/api/prices/reviews", json={**ok, "verdict": "maybe"}).status_code == 422
+    assert c.post("/api/prices/reviews", json={**ok, "reason": "  "}).status_code == 422
+    assert c.get("/api/prices/suspects?since=2024-1-30").status_code == 422
+    assert price_reviews_copy.read_text() == before                         # nothing was written
 
 
 # ---------------------------------------------------------------- stage 3: paper trading
