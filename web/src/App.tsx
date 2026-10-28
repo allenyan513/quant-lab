@@ -63,7 +63,7 @@ export function App() {
           <div key={g.group ?? "top"} className="lab-nav-group" role="group" aria-label={g.group ?? undefined}>
             {g.group && <div className="lab-nav-heading">{g.group}</div>}
             {g.pages.map((p) => (
-              <NavLink key={p.path} to={p.path} end={p.path === "/"} className="lab-nav-link">
+              <NavLink key={p.path} to={p.path} end={p.path === "/"} className="lab-nav-link" data-soon={p.soon ? "" : undefined}>
                 <span>{p.label}</span>
                 {p.soon && <Pill size="sm">{p.soon}</Pill>}
               </NavLink>
