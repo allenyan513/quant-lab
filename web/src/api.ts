@@ -105,6 +105,7 @@ export type Company = {
   exchange: string | null;
   first_month: string | null;
   last_month: string | null;
+  /** ticker, mcap, price, ret, eligible, size_group (P6's dollar group), cap_rank and tier (qf/data/sizes.py) by month */
   monthly: Cols;
   daily: { date: string[]; close: Num[] };
   earnings: { announced: string; period_end: string; eps_actual: Num; eps_estimated: Num; revenue_actual: Num; revenue_estimated: Num; sue: Num; ear: Num }[];

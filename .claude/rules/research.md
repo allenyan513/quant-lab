@@ -36,7 +36,7 @@ A new study is **P15**: `research/p15-<topic>/`, on a `feat/*` branch; add its r
   - point-in-time: a value is used only from the close at which it was known (SEC acceptance time, P10's day0 + 2 for announcements);
   - the universe includes delisted companies (survivorship bias, P6; P14 showed how large it gets);
   - sector-neutral Rank IC with Newey-West t (P8), next-month return as the label;
-  - report results at all four sizes — all, and the rank tiers large (market-cap rank 1–500 each month), mid (501–1500), small (1501–3000), `qf/research/ic.py` `TIERS` (10/28: ranks, so a tier does not widen as prices rise; P8–P12 used dollar floors $300M+ / $1B+ / $10B+, still in `CUTS`) — and since 2023. Allen's investable universe is **$10B+ long-only** (`--size $10B+`);
+  - report results at all four sizes — all, and the rank tiers large (market-cap rank 1–500 each month), mid (501–1500), small (1501–3000), `qf/data/sizes.py` `TIERS` (10/28: ranks, so a tier does not widen as prices rise; P8–P12 used dollar floors $300M+ / $1B+ / $10B+, still in `CUTS`) — and since 2023. Allen's investable universe is **$10B+ long-only** (`--size $10B+`);
   - costs by size tier (P5); compare against both equal- and cap-weighted benchmarks (P10's benchmark trap);
   - exclude the hand-reviewed fake large caps (`qf/data/cap_reviews.csv`).
 - **Fix data bugs at their source stage** and rerun downstream (design doc 10e: P6's quarter-end price), keeping the old output file when published results depend on it.
