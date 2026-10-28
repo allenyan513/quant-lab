@@ -80,6 +80,10 @@ class Job:
 class Jobs:
     """A queue with one worker thread (a daemon: Ctrl-C does not wait for it)."""
 
+    def busy(self) -> bool:
+        """A job queued or running (it holds the Data it started with)."""
+        return any(j.status in ("queued", "running") for j in self._jobs.values())
+
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
         self._todo: queue.Queue[tuple[Job, Callable[[], dict]]] = queue.Queue()

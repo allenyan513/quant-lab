@@ -1,0 +1,8 @@
+# Hand-checked daily prices (qf/data/spikes.py): a day whose close jumped and came back the
+# next day. `date` is the first day of the jump.
+#   wrong  that close is a bad print: Data(universe="qf") blanks it, and the returns into
+#          and out of it
+#   real   it happened (news, a halt, a reverse split): stop flagging it
+# Judged from what was visible at the time (other days' prices, volume, news), never from
+# what the strategy would have earned. Allen decides; a suggestion goes in the PR, not here.
+sid,ticker,date,verdict,reason
