@@ -235,10 +235,10 @@ def test_liquid_hours_parse_closed_days():
 
 def test_reversal_buys_the_biggest_fallers(tmp_path):
     ctx = Context(world(tmp_path), DAYS[-1])
-    s = ReversalDaily(lookback=3, top=1, min_mcap=0).scores(ctx, ctx.universe())
+    s = ReversalDaily(lookback=3, top=1, min_mcap=0).update(ctx, ctx.universe())
     r = pd.DataFrame(RET, index=DAYS).iloc[-3:]
     assert s.idxmax() == ((1 + r).prod() - 1).idxmin()
-    assert np.isnan(ReversalDaily(lookback=30, min_mcap=0).scores(ctx, ctx.universe())).all()
+    assert np.isnan(ReversalDaily(lookback=30, min_mcap=0).update(ctx, ctx.universe())).all()
 
 
 

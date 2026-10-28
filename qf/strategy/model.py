@@ -106,10 +106,10 @@ class ModelScore(Strategy):
         return model.predict(X)
 
     # -- the strategy ---------------------------------------------------------
-    def universe(self, ctx: Context) -> pd.Index:
+    def select(self, ctx: Context) -> pd.Index:
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx: Context, sids: pd.Index) -> pd.Series:
+    def update(self, ctx: Context, sids: pd.Index) -> pd.Series:
         if ctx.data is not self._data:                       # a new backtest on other data: start over
             self.__init__(**self.params)
             self._data = ctx.data
@@ -125,7 +125,7 @@ class ModelScore(Strategy):
         X = self.features(ctx, sids)
         return pd.Series(self.predict(self.model, X), index=X.index)
 
-    def target(self, ctx: Context, scores: pd.Series) -> pd.Series | None:
+    def create_targets(self, ctx: Context, scores: pd.Series) -> pd.Series | None:
         if scores.isna().all():
             return None                                       # keep whatever is held (cash at the start)
         picks = C.top_fraction(scores, self.params["top"], within=ctx.sector(scores.index),

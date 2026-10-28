@@ -75,7 +75,7 @@ def main() -> None:
     rows, held = [], {}
     for day in months:
         ctx = Context(data, day)
-        u = strat.universe(ctx)
+        u = strat.select(ctx)
         c = strat.conditions(ctx, u)
         keep = pd.Series(True, index=u)
         row = {"month": day, "$10B+": len(u)}
@@ -115,7 +115,7 @@ def main() -> None:
                      axis=1).T.fillna(0)
     print("\nSector shares of the list (average of the month ends, equal weight):")
     print(sect.mean().sort_values(ascending=False).map(lambda x: f"{x:.0%}").to_string())
-    universe_sect = pd.concat([sec.loc[strat.universe(Context(data, d)), "sector"].value_counts(normalize=True)
+    universe_sect = pd.concat([sec.loc[strat.select(Context(data, d)), "sector"].value_counts(normalize=True)
                                .rename(d) for d in months], axis=1).T.fillna(0).mean()
     print("\n... and the $10B+ universe's, for comparison:")
     print(universe_sect.sort_values(ascending=False).map(lambda x: f"{x:.0%}").to_string())

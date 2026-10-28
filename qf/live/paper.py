@@ -205,7 +205,7 @@ def check(strategy: Strategy, day: str, data: Data | None = None, ledger: Ledger
     out["status"] = np.select([same, both, out["paper"] != 0], ["same", "weight", "paper only"], "backtest only")
     ticker = data.table("listings").sort_values("month").drop_duplicates("sid", keep="last").set_index("sid")["ticker"]
     out.insert(0, "ticker", dec["ticker"].reindex(sids).fillna(ticker.reindex(sids)))
-    out["in_universe"] = out.index.isin(strategy.universe(Context(data, pd.Timestamp(day))))
+    out["in_universe"] = out.index.isin(strategy.select(Context(data, pd.Timestamp(day))))
     out.index.name = "sid"
     return out.sort_values(["status", "paper", "backtest"], ascending=[False, False, False])
 

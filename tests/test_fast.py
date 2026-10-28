@@ -19,13 +19,13 @@ class Reversal(Strategy):
     schedule = Schedule.daily()
     params = {"min_mcap": 300e6}
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         return -ctx.returns(sids, lookback=5).sum()
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         return C.equal_weight(C.top_fraction(scores, 0.2))
 
 

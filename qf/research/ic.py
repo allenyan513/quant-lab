@@ -14,7 +14,7 @@
     s.correlation(t)   # mean within-sector rank correlation with another study's score
     s.trials           # how many versions of this score have been studied (qf/runs.py)
 
-A Strategy works too: its scores() is used (careful - scores that fill a
+A Strategy works too: its update() (step 2) is used (careful - scores that fill a
 missing value with 0 put those companies in the middle instead of leaving
 them out). Measured as P8 / P10: each universe is cut first, then the score
 and the label are ranked within (month, sector) - groups of at least
@@ -51,7 +51,7 @@ CLEAN_FROM = pd.Period("2023-01", "M")      # exits complete from here (P6)
 
 def as_scorer(score) -> Scorer:
     if isinstance(score, Strategy):
-        return score.scores
+        return score.update
     if callable(score):
         return score
     raise TypeError("score must be a Strategy or a function (ctx, sids) -> Series")

@@ -13,7 +13,7 @@ The design and every decision behind it: issue #83 (Chinese, kept current — se
 ## Four principles (do not trade them away for convenience)
 
 1. **Point-in-time correctness is the framework's job, not the strategy's.** A strategy's only way to data is its `Context`, which returns only rows with `known <= as_of`. That filter lives once, in `qf/data/context.py`. Never give a strategy another path to data (a raw `Data`, a `DataStore`, a parquet read) — see `data.md`.
-2. **Strategies give weights, not orders.** `target()` returns target weights; the execution layer turns the difference into orders. Even event-driven strategies (later) go this way: return `None` to keep holdings, or change a few names.
+2. **Strategies give weights, not orders.** `create_targets()` returns target weights; the execution layer turns the difference into orders. Even event-driven strategies (later) go this way: return `None` to keep holdings, or change a few names.
 3. **One time model, three ways to run.** Backtest, paper and live share `decision → target weights → orders → fills`; only the data source, the fill price and where fills are written differ. Do not build a second loop for paper or live.
 4. **Every run is reproducible and checkable.** A run = strategy code version + params + data version (`DataStore.version()`); its folder can recompute the same numbers. Key research results are pinned as acceptance tests (`testing.md`).
 
@@ -46,15 +46,15 @@ class SueLargeCaps(Strategy):
     fill = "next_close"                     # the default; see below
     params = {"min_mcap": 10e9, "top": 0.2} # every tunable number lives here (it is recorded and hashed)
 
-    def universe(self, ctx): ...            # which companies to consider
-    def scores(self, ctx, sids): ...        # higher = better; NaN = no view
-    def target(self, ctx, scores): ...      # weights summing to 1; None = keep holdings
+    def select(self, ctx): ...              # 1. which companies to consider
+    def update(self, ctx, sids): ...        # 2. a score each: higher = better; NaN = no view
+    def create_targets(self, ctx, scores): ...  # 3. weights summing to 1; None = keep holdings
     risk = (MaxSectorExposure(0.3),)        # optional: rules that cut the target; the cut goes to cash
     execution = Execution(min_trade=0.005)  # optional: changes under 0.5% of NAV are not traded
 ```
 
-- Keep the three steps separate: `study()` calls `scores()` alone, so the research and the backtest run the same code, and a portfolio rule can change without touching the scoring.
-- The five steps are QuantConnect's (`base.py`'s docstring has the table): universe selection, alpha, portfolio construction, risk management, execution. `decide()` runs 1–4, so the risk rules hold in both engines and both paper paths; every path applies step 5 the same way. A strategy without `risk` / `execution` records exactly what it did before (`describe()`), so its registry version does not move.
+- Keep the steps separate: `study()` calls `update()` alone, so the research and the backtest run the same code, and a portfolio rule can change without touching the scoring.
+- The five steps and their method names are QuantConnect's (`base.py`'s docstring has the table): `select` (universe selection), `update` (alpha), `create_targets` (portfolio construction), `manage_risk` (risk management), execution. Keep new steps or hooks on QuantConnect's names too: a strategy may later run on LEAN behind an adapter (2026-10-28). `decide()` runs 1–4, so the risk rules hold in both engines and both paper paths; every path applies step 5 the same way. A strategy without `risk` / `execution` records exactly what it did before (`describe()`), so its registry version does not move.
 - No magic numbers in the methods — put them in `params`. A registry version hashes the class source + params + fill + costs + universe + period; a number buried in code still changes the version, but no one can read it off the report.
 - The module docstring says what the strategy is and which research result it reproduces (see `strategies/sue_large_caps.py`).
 - Changing an existing strategy's logic makes old `runs/` and ledger periods incomparable. Prefer a new class / name for a new idea; the old one stays for the record.

@@ -6,27 +6,31 @@
         fill = "next_close"                   # same_close | next_close | next_open
         params = {"min_mcap": 10e9}
 
-        def universe(self, ctx): ...          # 1. which companies to consider
-        def scores(self, ctx, sids): ...      # 2. higher = better; NaN = no view
-        def target(self, ctx, scores): ...    # 3. weights summing to 1; None = keep holdings
-        risk = (MaxSectorExposure(0.3),)      # 4. rules that cut the target (risk.py); default none
-        execution = Execution(min_trade=0.005)  # 5. how the target is traded (execution.py)
+        def select(self, ctx): ...                    # 1. which companies to consider
+        def update(self, ctx, sids): ...              # 2. a score each: higher = better; NaN = no view
+        def create_targets(self, ctx, scores): ...    # 3. weights summing to 1; None = keep holdings
+        risk = (MaxSectorExposure(0.3),)              # 4. rules that cut the target (risk.py); default none
+        execution = Execution(min_trade=0.005)        # 5. how the target is traded (execution.py)
 
-The same five steps as QuantConnect's algorithm framework, one to one:
+The method names are QuantConnect's (Python API), one per step of its
+algorithm framework - chosen 2026-10-28 so a strategy reads the same here
+and there, and could later run on LEAN behind an adapter:
 
-    qf                          QuantConnect
-    1 universe(ctx)             Universe Selection   select / add_universe_selection
-    2 scores(ctx, sids)         Alpha                update -> Insights (direction, magnitude, confidence)
-    3 target(ctx, scores)       Portfolio Construction  create_targets -> PortfolioTarget
-    4 risk = (...)              Risk Management      manage_risk(algorithm, targets) -> targets
-    5 execution = Execution()   Execution            execute(algorithm, targets) -> orders
-                                                     (+ settings.minimum_order_margin_portfolio_percentage)
+    qf                                  QuantConnect
+    1 select(ctx)                       UniverseSelectionModel   select(algorithm, fundamental)
+    2 update(ctx, sids)                 AlphaModel               update(algorithm, data) -> Insights
+    3 create_targets(ctx, scores)       PortfolioConstructionModel  create_targets(algorithm, insights)
+    4 risk: manage_risk(ctx, target)    RiskManagementModel      manage_risk(algorithm, targets)
+    5 execution = Execution(...)        ExecutionModel           execute(algorithm, targets)
+                                        (+ settings.minimum_order_margin_portfolio_percentage)
 
-Two differences on purpose: scores() is one number per company, not an
-Insight (so study() can measure it as a factor), and target() returns
-weights, not share counts (the paper paths turn them into shares).
+Where QuantConnect passes `algorithm`, qf passes the Context (the only way
+to data, point in time). Two differences on purpose: update() returns one
+number per company, not Insights (so study() can measure it as a factor),
+and create_targets() returns weights - QC's PortfolioTarget.percent - not
+share counts (the paper paths turn them into shares).
 
-The steps are separate so the research tools can call scores() alone
+The steps are separate so the research tools can call update() alone
 (the same code the backtest runs) and a portfolio or risk rule can change
 without touching the scoring. decide() runs 1-4; every path then trades
 the result by step 5. A strategy never sees anything but its Context.
@@ -47,6 +51,8 @@ from qf.strategy.execution import FILLS, Execution
 from qf.strategy.risk import Risk
 
 __all__ = ["FILLS", "Schedule", "Strategy"]
+
+RENAMED = {"universe": "select", "scores": "update", "target": "create_targets"}     # 2026-10-28
 
 
 class Schedule:
@@ -90,8 +96,14 @@ class Strategy:
     execution: Execution = Execution(fill="next_close")
 
     def __init_subclass__(cls, **kwargs) -> None:
-        """Keep `fill` and `execution.fill` the same, whichever the class set."""
+        """Keep `fill` and `execution.fill` the same, whichever the class set;
+        refuse the step names from before 2026-10-28 (a class still using
+        them would silently run the base class's steps instead)."""
         super().__init_subclass__(**kwargs)
+        old = sorted(set(cls.__dict__) & set(RENAMED))
+        if old:
+            raise TypeError(f"{cls.__name__}: " + ", ".join(f"{o}() is now {RENAMED[o]}()" for o in old)
+                            + " (QuantConnect's names, qf/strategy/base.py)")
         ex = cls.execution
         if not isinstance(ex, Execution):          # a property built from params: its fill stays `fill`'s
             return
@@ -108,19 +120,19 @@ class Strategy:
             raise TypeError(f"{type(self).__name__}: unknown params {sorted(unknown)}")
         self.params = {**type(self).params, **params}
 
-    def universe(self, ctx: Context) -> pd.Index:
+    def select(self, ctx: Context) -> pd.Index:
         return ctx.universe()
 
-    def scores(self, ctx: Context, sids: pd.Index) -> pd.Series:
+    def update(self, ctx: Context, sids: pd.Index) -> pd.Series:
         raise NotImplementedError
 
-    def target(self, ctx: Context, scores: pd.Series) -> pd.Series | None:
+    def create_targets(self, ctx: Context, scores: pd.Series) -> pd.Series | None:
         raise NotImplementedError
 
     def decide(self, ctx: Context) -> pd.Series | None:
         """Steps 1-4: the target weights after the risk rules (None = keep holdings)."""
-        sids = self.universe(ctx)
-        target = self.target(ctx, self.scores(ctx, sids))
+        sids = self.select(ctx)
+        target = self.create_targets(ctx, self.update(ctx, sids))
         if target is None:
             return None
         for rule in self.risk:

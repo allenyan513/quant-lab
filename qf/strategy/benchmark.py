@@ -26,13 +26,13 @@ class HoldUniverse(Strategy):
         self.schedule = base.schedule
         self.fill = base.fill
 
-    def universe(self, ctx: Context) -> pd.Index:
-        return self.base.universe(ctx)
+    def select(self, ctx: Context) -> pd.Index:
+        return self.base.select(ctx)
 
-    def scores(self, ctx: Context, sids: pd.Index) -> pd.Series:
+    def update(self, ctx: Context, sids: pd.Index) -> pd.Series:
         return pd.Series(1.0, index=sids)
 
-    def target(self, ctx: Context, scores: pd.Series) -> pd.Series:
+    def create_targets(self, ctx: Context, scores: pd.Series) -> pd.Series:
         if self.params["weighting"] == "size":
             return C.cap_weight(scores.index, ctx.mcap(scores.index))
         return C.equal_weight(scores.index)

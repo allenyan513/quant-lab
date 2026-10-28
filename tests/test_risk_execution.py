@@ -34,18 +34,18 @@ def sectors(tmp_path, by_sid=None):
 
 
 class Weights(Strategy):
-    """A fixed target through target(), so decide() runs the risk rules."""
+    """A fixed target through create_targets(), so decide() runs the risk rules."""
     name = "weights"
     schedule = Schedule.month_end()
     params = {"weights": {}}
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return pd.Index(list(self.params["weights"]))
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         return pd.Series(1.0, index=sids)
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         return pd.Series(self.params["weights"], dtype=float)
 
 
@@ -99,7 +99,7 @@ def test_decide_runs_the_rules_in_order_and_keep_holdings_skips_them(tmp_path):
     assert Swapped(weights=w).decide(ctx).to_dict() == pytest.approx({"A": 0.2, "B": 0.2, "C": 0.2})
 
     class Keep(Both):
-        def target(self, ctx, scores):
+        def create_targets(self, ctx, scores):
             return None
     assert Keep(weights=w).decide(ctx) is None
 
@@ -170,8 +170,14 @@ def test_fill_and_execution_fill_are_one_setting():
             execution = Execution(fill="same_close")
 
 
-def test_a_strategy_without_steps_4_5_records_what_it_did_before():
-    """describe() feeds the registry version: no new keys, no new version."""
+@pytest.mark.parametrize("old, new", [("universe", "select"), ("scores", "update"), ("target", "create_targets")])
+def test_a_strategy_with_the_old_step_names_is_refused(old, new):
+    with pytest.raises(TypeError, match=f"{old}\\(\\) is now {new}\\(\\)"):
+        type("Old", (Weights,), {old: lambda self, *a: None})
+
+
+def test_a_strategy_without_steps_4_5_keeps_the_old_record_keys():
+    """describe() feeds the registry version: no new keys for steps 4-5."""
     assert set(SueLargeCaps().describe()) == {"name", "class", "params", "schedule", "fill"}
 
     class Set(Weights):
