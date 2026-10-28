@@ -145,13 +145,48 @@ def deflate(res: dict, others: list[dict]) -> dict:
     return out
 
 
+def main_first(strategy: Strategy, benchmarks: tuple[str, ...]) -> tuple[str, ...]:
+    """The benchmark weighted the way the strategy weights goes first - the
+    one the headline, the exposures and the attribution are measured
+    against. A size-weighted strategy judged against the equal-weighted pool
+    is credited with the size effect itself (roc_large_caps 2023-2026: +1.02%
+    a month vs equal, +0.46% vs size)."""
+    own = strategy.params.get("weighting")
+    return (own, *(b for b in benchmarks if b != own)) if own in benchmarks else tuple(benchmarks)
+
+
+def hold_etf(symbol: str, result: Result, data: Data) -> Result | None:
+    """A reference ETF (SPY) as if bought at the strategy's first fill and
+    held, no costs: a market line next to the benchmarks, not one of them -
+    it holds other companies than the strategy's universe. None when the
+    store has no etf_daily (a store not updated since it was added)."""
+    if not data.store.exists("etf_daily"):
+        return None
+    t = data.table("etf_daily")
+    px = t.loc[t["symbol"] == symbol].set_index("date")["adj_close"]
+    days = result.daily.index
+    first_fill = days[result.daily["turnover"] > 0][0]
+    held = px.reindex(days[days >= first_fill])
+    if held.isna().any():
+        missing = held.index[held.isna()]
+        raise ValueError(f"etf_daily has no {symbol} close on {len(missing)} sessions from {missing[0]:%Y-%m-%d} "
+                         f"- run: python -m qf data update")
+    nav = (held / held.iloc[0]).reindex(days).fillna(1.0)
+    daily = pd.DataFrame({"nav": nav, "ret": nav.pct_change().fillna(0.0)})
+    return Result(strategy={"name": symbol}, fill=result.fill, costs={"model": "none"}, daily=daily,
+                  trades=pd.DataFrame(), targets={result.decisions[0]: pd.Series({symbol: 1.0})})
+
+
 def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, fill: str | None = None,
                  universe: str = "qf", benchmarks: tuple[str, ...] = ("equal", "size"),
+                 etfs: tuple[str, ...] = ("SPY",),
                  data: Data | None = None, save: bool = True, register: bool = True,
                  registry: Registry | None = None, label: str = "", capacity: bool = False,
                  analysis: bool = True, engine: str = "loop", financing=None) -> Run:
     """Benchmarks hold the strategy's own universe, equal- and size-weighted,
-    with no costs (an index fund), on the same schedule and fill.
+    with no costs (an index fund), on the same schedule and fill; the one
+    weighted like the strategy comes first (main_first). etfs: market lines
+    (SPY) drawn after them, bought at the first fill and held (hold_etf).
 
     register: write the run into the trial registry (a trial counts whether
     or not its folder is saved). label: a note kept with the entry.
@@ -172,7 +207,11 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
         sim = simulate
     result = sim(strategy, data, start, end, costs=costs, fill=fill, financing=financing)
     benches = {f"universe_{w}": sim(HoldUniverse(strategy, w), data, start, end, costs=NoCosts(),
-                                    fill=result.fill) for w in benchmarks}
+                                    fill=result.fill) for w in main_first(strategy, benchmarks)}
+    for symbol in etfs:
+        line = hold_etf(symbol, result, data)
+        if line is not None:
+            benches[symbol] = line
     config = {"strategy": result.strategy, "fill": result.fill, "costs": result.costs,
               "financing": result.financing, "universe": universe,
               "start": str(start), "end": str(end), "decisions": len(result.targets),

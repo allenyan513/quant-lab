@@ -62,6 +62,9 @@ DATASETS: dict[str, Dataset] = {d.name: d for d in [
             "P5-P12: Data(universe='p6') swaps them into `monthly`."),
     Dataset("french", ("month",), None, False,
             "Fama-French 5 factors + momentum + risk-free, monthly (P7). For analysis only."),
+    Dataset("etf_daily", ("symbol", "date"), "date", False,
+            "Dividend-adjusted daily closes of reference ETFs (SPY), the market line a backtest is "
+            "drawn against - not a stock, never in a universe. For analysis only."),
 ]}
 
 
