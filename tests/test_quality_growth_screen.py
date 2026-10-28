@@ -62,14 +62,14 @@ def test_failing_one_condition_drops_it_and_the_portfolio_is_cash(tmp_path):
     assert failed(data) == ["operating_margin"]
     s = QualityGrowthScreen()
     ctx = Context(data, AS_OF)
-    assert s.scores(ctx, s.universe(ctx)).loc["A"] == 7.0
+    assert s.update(ctx, s.select(ctx)).loc["A"] == 7.0
     assert s.decide(ctx).empty                                          # nothing passes: all cash
 
 
 def test_below_ten_billion_is_not_even_considered(tmp_path):
     ctx = Context(world(tmp_path, monthly={"mcap": 10e9 - 1}), AS_OF)
-    assert list(QualityGrowthScreen().universe(ctx)) == []
-    assert list(QualityGrowthScreen().universe(Context(world(tmp_path, monthly={"mcap": 10e9}), AS_OF))) == ["A"]
+    assert list(QualityGrowthScreen().select(ctx)) == []
+    assert list(QualityGrowthScreen().select(Context(world(tmp_path, monthly={"mcap": 10e9}), AS_OF))) == ["A"]
 
 
 # -- margins and debt: on the line and either side -------------------------------

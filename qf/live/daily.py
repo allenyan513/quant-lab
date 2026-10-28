@@ -339,7 +339,7 @@ def run(strategy: Strategy, connect, data: Data | None = None, client=None, book
         synced = sync(book, broker)
     state = book.load()
     base = Context(data, data.calendar.last)
-    sids = strategy.universe(base).union(pd.Index(list(state["sids"].values())))
+    sids = strategy.select(base).union(pd.Index(list(state["sids"].values())))
     live = live_data(data, sids, data_through(now), client or Client())
     day = live.calendar.last
     done = book.order_days()

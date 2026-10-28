@@ -5,8 +5,8 @@
 
     Execution().trades(current, target)    # the weights actually traded to
 
-QuantConnect splits a strategy into five steps (universe -> alpha ->
-portfolio -> risk -> execution, issue #87 A4); this is the last one. A
+QuantConnect splits a strategy into five steps (universe selection ->
+alpha -> portfolio construction -> risk -> execution, issue #87 A4); this is the last one. A
 strategy's `fill = "..."` is the short form of `execution =
 Execution(fill=...)`: Strategy keeps the two in step (base.py), and every
 path - both backtest engines, the shadow ledger, IBKR paper - reads its

@@ -14,7 +14,7 @@ manage_risk(algorithm, targets) - it takes the targets and returns them
 cut. MaxSectorExposure is QC's MaximumSectorExposureRiskManagementModel;
 MaxWeight has no QC model (QC caps a holding in portfolio construction).
 
-Strategy.decide() runs universe -> scores -> target, then each rule here
+Strategy.decide() runs select -> update -> create_targets, then each rule here
 in turn on the target weights; a target of None (keep holdings) is not
 touched. Every path that asks a strategy for a decision - both backtest
 engines, the shadow ledger, IBKR paper - goes through decide(), so the

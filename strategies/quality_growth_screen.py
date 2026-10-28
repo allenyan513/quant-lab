@@ -28,8 +28,8 @@ no ADRs). Finviz's exact formulas are not published; the readings here:
     is of the same closes
 
 A missing number fails its condition: a screen only lists what it can show.
-scores() is the number of conditions met (0-8), so study() can look at it;
-target() holds the companies that meet all of them. No company passing ->
+update() is the number of conditions met (0-8), so study() can look at it;
+create_targets() holds the companies that meet all of them. No company passing ->
 all cash.
 """
 
@@ -55,13 +55,13 @@ class QualityGrowthScreen(Strategy):
               "max_annual_age_days": 456,           # 15 months: fundamentals.STALE_MONTHS
               "year_match_days": 45}                # a fiscal year "3 years before" may end +-45 days off
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         return self.conditions(ctx, sids).sum(axis=1).astype(float)
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         return C.equal_weight(scores.index[(scores == len(CONDITIONS)).to_numpy()])
 
     # -- the eight tests ------------------------------------------------------

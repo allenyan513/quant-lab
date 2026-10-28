@@ -90,7 +90,7 @@ def test_the_quality_growth_screen_cannot_see_the_future(data, scrambled):
     from strategies.quality_growth_screen import QualityGrowthScreen
     s = QualityGrowthScreen()
     ctx, ctx_s = Context(data, AS_OF), Context(scrambled, AS_OF)
-    sids = s.universe(ctx)
+    sids = s.select(ctx)
     assert len(sids) > 500
     pd.testing.assert_frame_equal(s.conditions(ctx, sids), s.conditions(ctx_s, sids))
     before = s.decide(ctx)

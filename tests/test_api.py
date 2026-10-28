@@ -80,11 +80,11 @@ def test_strategies_and_their_steps(tmp_path):
     names = {s["name"] for s in c.get("/api/strategies").json()}
     assert {"sue_large_caps", "roc_large_caps", "ridge_factors"} <= names
     sue = c.get("/api/strategies/sue_large_caps").json()
-    assert [s["step"] for s in sue["steps"]] == ["universe", "scores", "target"]
-    assert "def scores" in sue["steps"][1]["source"] and sue["params"]["min_mcap"] == 10e9
+    assert [s["step"] for s in sue["steps"]] == ["select", "update", "create_targets"]
+    assert "def update" in sue["steps"][1]["source"] and sue["params"]["min_mcap"] == 10e9
     ridge = {s["step"]: s["defined_in"] for s in c.get("/api/strategies/ridge_factors").json()["steps"]}
     assert ridge["make_model"] == "strategies.ridge_factors.RidgeFactors"
-    assert ridge["scores"] == "qf.strategy.model.ModelScore"           # from its base class, not Strategy
+    assert ridge["update"] == "qf.strategy.model.ModelScore"           # from its base class, not Strategy
     assert c.get("/api/strategies/nope").status_code == 404
 
 
