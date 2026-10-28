@@ -19,7 +19,7 @@
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
-             [--universe qf|p6] [--size all|$300M+|$1B+|$10B+]
+             [--universe qf|p6] [--size large|mid|small|all|$300M+|$1B+|$10B+]
     web [--port P] [--no-build]      the local web on http://127.0.0.1:P (docs/web-design.md); builds web/dist/ first if stale
     web --dev                        the api with reload and `pnpm --dir web dev` together: pages on http://127.0.0.1:5173
 
@@ -108,7 +108,8 @@ def main(argv=None) -> None:
     st.add_argument("--start", required=True)
     st.add_argument("--end", required=True)
     st.add_argument("--universe", choices=["qf", "p6"], default="qf", help="p6: P6's eligible flag and labels (P10)")
-    st.add_argument("--size", choices=["all", "$300M+", "$1B+", "$10B+"], default="$10B+")
+    st.add_argument("--size", choices=["large", "mid", "small", "all", "$300M+", "$1B+", "$10B+"], default="large",
+                    help="large / mid / small: market-cap rank 1-500 / 501-1500 / 1501-3000 each month; $...+: a floor")
     w = sub.add_parser("web")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--dev", action="store_true", help="the api with reload, and the pages live from `pnpm --dir web dev`")
@@ -210,13 +211,14 @@ def main(argv=None) -> None:
         print(f"runs/{run.id}/report.md")
     elif args.cmd == "study":
         from qf.research.factors import FACTORS, HORIZONS
-        from qf.research.ic import study
+        from qf.research.ic import SIZES, study
         if args.factor not in FACTORS:
             raise SystemExit(f"no factor {args.factor!r} (found: {', '.join(FACTORS)})")
         s = study(FACTORS[args.factor].score, args.start, args.end, universe=args.universe, label=args.universe,
                   horizons=HORIZONS, name=args.factor)
         f = s.fifths(args.size)
-        print(s.table().round(4).to_string(), f"\nby year, {args.size}:", s.by_year(args.size).to_string(),
+        sizes = tuple(dict.fromkeys((*SIZES, args.size)))     # a $ floor asked for gets its own row too
+        print(s.table(universes=sizes).round(4).to_string(), f"\nby year, {args.size}:", s.by_year(args.size).to_string(),
               f"\nfifths, {args.size} (Q5-Q1 NW t {f.attrs['NW t']:.2f}):", f.round(4).to_string(),
               f"\ndecay, {args.size}:", s.decay(args.size).round(4).to_string(),
               f"\nregistry: {s.trials['versions']} versions of {args.factor} studied", sep="\n")

@@ -5,8 +5,8 @@ a new study run as a job - the same as
     python -m qf study NAME --start D --end D [--universe p6]
 
 (study() with HORIZONS; it registers itself). The job's result is every view
-of the study for every size cut, so the page switches sizes without asking
-again. universe "p6" (P6's eligible flag and next-month return) reproduces
+of the study for every size tier (all / large / mid / small), so the page
+switches sizes without asking again. universe "p6" (P6's eligible flag and next-month return) reproduces
 P10: its Data is loaded the first time it is asked for."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from qf.api.jobs import check_period, check_unchanged
 from qf.api.jsonify import record, rows, value
 from qf.data.context import Data
 from qf.research.factors import FACTORS, HORIZONS
-from qf.research.ic import UNIVERSES, Study, study
+from qf.research.ic import SIZES, Study, study
 from qf.runs import Registry
 
 router = APIRouter()
@@ -59,9 +59,9 @@ def data_for(app, universe: str) -> Data:
 
 
 def views(s: Study, sue: Study | None) -> dict:
-    """Everything the page shows, for each size cut."""
+    """Everything the page shows, for each size tier."""
     out = {"table": rows(s.table(), "universe"), "universes": {}}
-    for u in UNIVERSES:
+    for u in SIZES:
         ic = s.ic(u)
         y = s.by_year(u)
         f = s.fifths(u)
