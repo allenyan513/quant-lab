@@ -20,7 +20,7 @@
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
              [--universe qf|p6] [--size large|mid|small|all|$300M+|$1B+|$10B+]
-    web [--port P] [--no-build]      the local web on http://127.0.0.1:P (docs/web-design.md); builds web/dist/ first if stale
+    web [--port P] [--no-build]      the local web on http://127.0.0.1:P (web design: issue #84); builds web/dist/ first if stale
     web --dev                        the api with reload and `pnpm --dir web dev` together: pages on http://127.0.0.1:5173
 
 NAME is a strategy's `name` from any file in strategies/. The old names still work:

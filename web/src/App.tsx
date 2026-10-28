@@ -13,7 +13,7 @@ import { ShadowList, ShadowPage } from "@/pages/shadow";
 import { Strategies, StrategyPage } from "@/pages/strategies";
 import { UniversePage } from "@/pages/universe";
 
-/** The sidebar (docs/web-design.md section 6), grouped by what a visit is
+/** The sidebar (web design #84 section 6), grouped by what a visit is
  *  for and ordered by how often: trading every day, research when there is
  *  an idea, data once a month. 交易 runs from the least real to the most:
  *  booked here, an IBKR paper account, real money - the ladder a strategy

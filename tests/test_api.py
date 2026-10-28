@@ -193,7 +193,7 @@ def test_jobs_run_one_at_a_time_and_keep_their_errors():
 
 
 def test_a_backtest_started_on_a_page_is_the_command_lines(store, tmp_path, registry):
-    """docs/web-design.md stage 3: the same run and the same registered version."""
+    """Web design (#84) stage 3: the same run and the same registered version."""
     from qf.backtest import COSTS, run_backtest
     from qf.runs import Registry
     from strategies.sue_large_caps import SueLargeCaps
@@ -240,7 +240,7 @@ def test_factors_are_listed_with_what_the_registry_remembers(tmp_path, registry)
 
 
 def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
-    """docs/web-design.md stage 3 (#43): SUE as P10 / M3 measured it, by the page's size tiers.
+    """Web design (#84) stage 3 (#43): SUE as P10 / M3 measured it, by the page's size tiers.
     P10's $10B+ figure is pinned on study() itself (test_research.py); the page shows rank tiers."""
     from qf.runs import Registry
     app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
@@ -284,7 +284,7 @@ def reviews_copy(tmp_path, monkeypatch):
 
 
 def test_a_verdict_written_on_the_page_silences_check_caps(store, reviews_copy):
-    """docs/web-design.md stage 3 (#44): the line a person would write, and
+    """Web design (#84) stage 3 (#44): the line a person would write, and
     `qf data check-caps` stops flagging the company."""
     from test_caps import well_formed
     app = create_app(Data(store), web_dist=None)

@@ -1,4 +1,4 @@
-"""pandas -> the api's JSON (docs/web-design.md section 5): series as columns,
+"""pandas -> the api's JSON (web design #84 section 5): series as columns,
 NaN as null, dates YYYY-MM-DD, months YYYY-MM."""
 
 from __future__ import annotations
