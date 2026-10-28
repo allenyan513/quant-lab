@@ -1,0 +1,112 @@
+{
+  "config": {
+    "benchmarks": [
+      "universe_equal",
+      "universe_size"
+    ],
+    "code_version": "abbe2fa",
+    "costs": {
+      "model": "SizeTier",
+      "tiers": [
+        [
+          10000000000.0,
+          0.0005
+        ],
+        [
+          2000000000.0,
+          0.0015
+        ],
+        [
+          300000000.0,
+          0.004
+        ],
+        [
+          0,
+          0.015
+        ]
+      ]
+    },
+    "created": "2026-10-28T00:35:19",
+    "data_version": "ab7c9fbf34de",
+    "decisions": 45,
+    "end": "2026-10-27",
+    "fill": "next_close",
+    "financing": {
+      "borrow": [
+        [
+          10000000000.0,
+          0.003
+        ],
+        [
+          2000000000.0,
+          0.006
+        ],
+        [
+          300000000.0,
+          0.015
+        ],
+        [
+          0,
+          0.05
+        ]
+      ],
+      "initial": 0.5,
+      "maintenance": [
+        0.25,
+        0.3
+      ],
+      "model": "Financing",
+      "rf": false,
+      "spread": 0.005
+    },
+    "first_decision": "2023-01-31",
+    "last_decision": "2026-09-30",
+    "start": "2023-01-01",
+    "strategy": {
+      "class": "strategies.sue_large_caps.SueLargeCaps",
+      "fill": "next_close",
+      "name": "sue_large_caps",
+      "params": {
+        "max_age_days": 120,
+        "min_mcap": 10000000000.0,
+        "pick_min_group": 10,
+        "rank_min_group": 10,
+        "top": 0.2
+      },
+      "schedule": "Schedule.month_end()"
+    },
+    "universe": "qf"
+  },
+  "created": "2026-10-28T00:35:20",
+  "family": "sue_large_caps",
+  "id": "20261028-003519_sue_large_caps_4533ae",
+  "kind": "backtest",
+  "label": "",
+  "results": {
+    "active": {
+      "universe_equal": {
+        "NW t": 2.654608317389439,
+        "active / month": 0.004344332065461274,
+        "kurtosis": 2.245915550735979,
+        "n": 45,
+        "sharpe": 0.4091221254580734,
+        "skew": -0.10530342937270108
+      },
+      "universe_size": {
+        "NW t": -0.42585386588676494,
+        "active / month": -0.0012423185312943434,
+        "kurtosis": 2.146856858946311,
+        "n": 45,
+        "sharpe": -0.05978722774109743,
+        "skew": -0.17706801321384397
+      }
+    },
+    "kurtosis": 2.3187066087741637,
+    "n": 45,
+    "return / year": 0.1781825153346972,
+    "sharpe": 0.3432058552518013,
+    "sharpe / year": 1.1888999575024992,
+    "skew": 0.02880369278619761
+  },
+  "version": "77da738dbb"
+}
