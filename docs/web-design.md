@@ -90,7 +90,7 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 | 股票池 | 某个月有哪些公司（市值、行业、SUE），按市值筛 | — | `GET /api/universe?month=&min_mcap=` | 2 |
 | 公司页 | 价格、市值、每次财报的 SUE、财报数据、被哪个策略在哪几个月持有、市值判定 | — | `GET /api/companies?q=`、`/api/companies/{sid}` | 2 |
 | 因子研究 | IC（逐月、逐年）、五分组、衰减 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
-| 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定 | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
+| 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定（计划：多源投票的建议和一键接受，`docs/data-quality-voting.md`） | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
 | 影子账本 `/shadow` | 每期的决定、订单、成交、净值 vs 回测 vs 基准、对账。只在本地记账，不碰券商 | —（`shadow run / mark` 继续用命令行） | `GET /api/shadow/{name}` | 3 |
 | IBKR 模拟盘 `/ibkr-paper` | 账户号、今天的订单和发单前的检查（现连 IB Gateway）、净值、持仓、每天的订单、成交 | 运行当天的决定；**批准并发送**（全部检查通过才能发）；同步成交 | `GET /api/ibkr-paper/{name}`、`/checks`；`POST …/run`、`…/submit`、`…/sync` | 2026-10-27 |
 | IBKR 实盘 `/ibkr-live` | 未开通：一个策略从回测到真钱的四级，开通前要有的条件（#35） | — | — | — |
