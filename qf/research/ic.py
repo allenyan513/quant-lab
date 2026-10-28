@@ -6,7 +6,8 @@
         return ctx.latest("earnings", sids, ["sue"], max_age_days=120)["sue"]
 
     s = study(sue, "2021-01-01", "2026-08-31")
-    s.table()          # monthly within-sector Rank IC (Newey-West t) by company size
+    s.table()          # monthly within-sector Rank IC (Newey-West t): all / large / mid / small
+    s.table(universes=("all", "$10B+"))                   # or by P8-P12's dollar floors
     s.by_year()        # ... year by year, and 2023 on
     s.fifths()         # sector-neutral fifths: mean next-month return, Q5 - Q1
     s.decay()          # IC with the next 1, 3, 6, 12 months
@@ -33,12 +34,18 @@ import pandas as pd
 
 from qf.analytics.stats import newey_west_se
 from qf.data.context import Context, Data
+from qf.data.sizes import TIERS, tiers
 from qf.research import labels
 from qf.runs import Registry, digest, source_hash
 from qf.strategy.base import Strategy
 
 Scorer = Callable[[Context, pd.Index], pd.Series]
-UNIVERSES = {"all": None, "$300M+": 300e6, "$1B+": 1e9, "$10B+": 10e9}
+# Size groups. The study's own: disjoint tiers by market-cap rank within each
+# month (qf/data/sizes.py). P8-P12 cut by a dollar floor instead (each cut
+# holds every bigger company); those stay for the reproductions and the $10B+
+# trading pool.
+CUTS = {"$300M+": 300e6, "$1B+": 1e9, "$10B+": 10e9}
+SIZES = ("all", *TIERS)
 CLEAN_FROM = pd.Period("2023-01", "M")      # exits complete from here (P6)
 
 
@@ -95,8 +102,16 @@ class Study:
     trials: dict | None = field(default=None, repr=False)
 
     def _cut(self, universe: str) -> pd.DataFrame:
-        cut = UNIVERSES[universe]
-        return self.panel if cut is None else self.panel[self.panel["mcap"] >= cut]
+        p = self.panel
+        if universe == "all":
+            return p
+        if universe in CUTS:
+            return p[p["mcap"] >= CUTS[universe]]
+        if universe in TIERS:
+            # Ranked among every eligible company of the month, scored or not,
+            # so a factor's coverage does not move the tier's edges.
+            return p[tiers(p["mcap"], p["month"])["tier"] == universe]
+        raise ValueError(f"size must be one of {[*SIZES, *CUTS]}, not {universe!r}")
 
     def ic(self, universe: str = "all", horizon: int = 1, col: str = "score") -> pd.Series:
         """The IC of each month."""
@@ -111,7 +126,7 @@ class Study:
         out.index = pd.PeriodIndex(out.index, freq="M")
         return out.sort_index()
 
-    def table(self, horizon: int = 1, universes=tuple(UNIVERSES)) -> pd.DataFrame:
+    def table(self, horizon: int = 1, universes=SIZES) -> pd.DataFrame:
         rows = {}
         for u in universes:
             ic = self.ic(u, horizon)

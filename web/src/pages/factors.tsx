@@ -10,7 +10,7 @@ import { useApi } from "@/lib/use-api";
 import { usePoll } from "@/lib/use-poll";
 import { StatusPill } from "@/pages/launch";
 
-const SIZE_LABEL: Record<Size, string> = { all: "全部", "$300M+": "3 亿以上", "$1B+": "10 亿以上", "$10B+": "100 亿以上" };
+const SIZE_LABEL: Record<Size, string> = { all: "全部", large: "大盘（前 500）", mid: "中盘（501–1500）", small: "小盘（1501–3000）" };
 const UNIVERSES = [
   { key: "qf", label: "qf" },
   { key: "p6", label: "p6（复现 P10）" },
@@ -44,7 +44,7 @@ export function Factors() {
               <Th align="right">研究过</Th>
               <Th>最近一次</Th>
               <Th align="right">IC 全部</Th>
-              <Th align="right">IC 100 亿以上</Th>
+              <Th align="right">IC 大盘</Th>
             </tr>
           </thead>
           {groups.map((g) => (
@@ -61,7 +61,7 @@ export function Factors() {
           ))}
         </table>
         <PanelFoot>
-          <span className="ui-meta">"最近一次"来自实验登记（registry/）：每次研究都登记，登记里只留各规模的 IC 和 t；图要点进去再跑一次（几秒）。</span>
+          <span className="ui-meta">"最近一次"来自实验登记（registry/）：每次研究都登记，登记里只留各规模的 IC 和 t；图要点进去再跑一次（几秒）。大盘 = 每月市值前 500 名；10/28 之前的研究按 100 亿以上登记，这一列显示为 —。</span>
         </PanelFoot>
       </Panel>
     </>
@@ -84,7 +84,7 @@ function FactorRow({ f }: { f: FactorBrief }) {
         {c ? `${String(c.start)} → ${String(c.end)} · ${String(c.universe)}` : "—"}
       </Td>
       <Td num>{icT(f.last, "all")}</Td>
-      <Td num>{icT(f.last, "$10B+")}</Td>
+      <Td num>{icT(f.last, "large")}</Td>
     </tr>
   );
 }
@@ -159,7 +159,7 @@ function StudyForm({ f, first, last, onStart }: { f: Factor; first: string; last
         </div>
         {error && <p className="lab-error c-down">{error}</p>}
         <PanelFoot>
-          <span className="ui-meta">全部 / 3 亿 / 10 亿 / 100 亿以上一起算，跑完在下面切换</span>
+          <span className="ui-meta">全部 / 大盘 / 中盘 / 小盘一起算，跑完在下面切换</span>
           <button type="submit" className="lab-button" disabled={sending}>
             {sending ? "发起中…" : "跑研究"}
           </button>
@@ -197,7 +197,7 @@ function StudyJob({ id, onDone }: { id: string; onDone: () => void }) {
 }
 
 function StudyResults({ r, command, started, seconds }: { r: StudyResult; command: string; started: string; seconds: number | null }) {
-  const [size, setSize] = useState<Size>("$10B+");
+  const [size, setSize] = useState<Size>("large");
   const v = r.universes[size];
   const row = r.table.find((t) => t.universe === size);
   const q51 = v.fifths.find((q) => q.q === "Q5-Q1");
@@ -210,13 +210,12 @@ function StudyResults({ r, command, started, seconds }: { r: StudyResult; comman
         <PanelHead title="结果" note={<>研究于 <span className="num">{when(started)}</span>，用时 {duration(seconds)} · 版本 <span className="num">{r.version}</span>，这个因子研究过 {r.versions} 个版本</>}>
           <Segmented options={SIZES.map((s) => ({ key: s, label: SIZE_LABEL[s] }))} value={size} onChange={setSize} />
         </PanelHead>
-        <KpiStrip columns={6}>
+        <KpiStrip columns={5}>
           <KpiCell label="平均 IC" value={fixed(row?.IC, 3, true)} tone={tKey(row?.["NW t"] ?? null)} sub={`t ${fixed(row?.["NW t"], 1, true)}（Newey-West）`} />
           <KpiCell label="IC 为正的月份" value={pct(row?.["IC > 0"], 0, false)} sub={`${row?.months ?? "—"} 个月`} />
           <KpiCell label="每月公司数" value={fixed(row?.["stocks / month"], 0)} />
           <KpiCell label="逐年 IC 为正" value={v.years_positive} sub={`2023 年起 ${fixed(v.since_2023, 3, true)}`} />
           <KpiCell label="Q5 − Q1 / 月" value={pct(q51?.mean, 2)} tone={tKey(v.fifths_t)} sub={`t ${fixed(v.fifths_t, 1, true)}，毛收益`} />
-          <KpiCell label="和 SUE 的相关" value={v.sue_corr == null ? "—" : fixed(v.sue_corr, 2, true)} sub="行业内排序，每月平均" />
         </KpiStrip>
       </Panel>
 
@@ -267,7 +266,7 @@ function StudyResults({ r, command, started, seconds }: { r: StudyResult; comman
       </div>
 
       <Panel flush>
-        <PanelHead title="四个规模" note="每个规模先切股票池，再在行业内排序" />
+        <PanelHead title="四个规模" note="每个月按市值从大到小排名：前 500 名大盘，501–1500 名中盘，1501–3000 名小盘；先切股票池，再在行业内排序" />
         <table>
           <thead>
             <tr>
@@ -308,7 +307,7 @@ function History({ name, first, seen }: { name: string; first: Factor; seen: num
   const f = data ?? first;
   return (
     <Panel flush>
-      <PanelHead title="实验登记" note={`registry/ 里 ${f.name} 的 ${f.history.length} 次研究，新的在上`} />
+      <PanelHead title="实验登记" note={`registry/ 里 ${f.name} 的 ${f.history.length} 次研究，新的在上；10/28 之前的按 3 亿 / 10 亿 / 100 亿以上登记，大中小盘显示为 —`} />
       {f.history.length ? (
         <table>
           <thead>

@@ -143,6 +143,14 @@ def test_universe_and_company_on_the_real_store(store):
     e = data.table("earnings")
     assert len(co["earnings"]) == int((e["sid"] == hit["sid"]).sum())
     assert co["monthly"]["month"][-1] == status["latest"]["month"] and len(co["daily"]["date"]) > 1000
+    # Its size tier: rank among each month's eligible companies (not the wrong caps), counted here independently.
+    m = data.table("monthly")
+    ok = m[m["eligible"].fillna(False).astype(bool)]
+    dell = ok[ok["sid"] == hit["sid"]].set_index("month")["mcap"]
+    want = [int((ok.loc[ok["month"] == mo, "mcap"] > v).sum()) + 1 for mo, v in dell.items()]
+    got = pd.Series(co["monthly"]["cap_rank"], index=co["monthly"]["month"]).reindex([str(x) for x in dell.index])
+    assert len(want) > 80 and got.tolist() == want                          # DELL: 93 months since 2018
+    assert co["monthly"]["tier"][-1] == "large"
     assert c.get("/api/companies/nope").status_code == 404
 
 
@@ -218,11 +226,11 @@ def test_factors_are_listed_with_what_the_registry_remembers(tmp_path, registry)
     from qf.runs import Registry
     Registry(registry).record({"id": "x", "kind": "study", "family": "roa", "version": "v1",
                                "config": {"start": "2021-01-01", "end": "2026-08-31", "universe": "qf"},
-                               "results": {"$10B+": {"IC": 0.01, "NW t": 1.2, "months": 68}}})
+                               "results": {"large": {"IC": 0.01, "NW t": 1.2, "months": 68}}})
     c = TestClient(create_app(Data(toy_store(tmp_path)), web_dist=None))
     fs = {f["name"]: f for f in c.get("/api/factors").json()}
     assert set(fs) == {"sue", *P8}
-    assert fs["roa"]["studies"] == 1 and fs["roa"]["last"]["results"]["$10B+"]["IC"] == 0.01
+    assert fs["roa"]["studies"] == 1 and fs["roa"]["last"]["results"]["large"]["IC"] == 0.01
     assert c.get("/api/factors/roa").json()["history"][0]["version"] == "v1"
     assert c.get("/api/factors/nope").status_code == 404
     ok = {"start": "2021-01-01", "end": "2026-08-31"}
@@ -232,7 +240,8 @@ def test_factors_are_listed_with_what_the_registry_remembers(tmp_path, registry)
 
 
 def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
-    """docs/web-design.md stage 3 (#43): SUE at $10B+ as P10 / M3 measured it."""
+    """docs/web-design.md stage 3 (#43): SUE as P10 / M3 measured it, by the page's size tiers.
+    P10's $10B+ figure is pinned on study() itself (test_research.py); the page shows rank tiers."""
     from qf.runs import Registry
     app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
     c = TestClient(app)
@@ -241,25 +250,26 @@ def test_sue_studied_on_a_page_is_p10s(store, tmp_path, registry):
     assert done.status == "done", done.error
     r = done.result
     t = {x["universe"]: x for x in r["table"]}
-    assert t["$10B+"]["IC"] == pytest.approx(0.023, abs=0.001) and t["$10B+"]["NW t"] == pytest.approx(3.1, abs=0.2)
-    assert t["all"]["IC"] == pytest.approx(0.026, abs=0.001)
-    big = r["universes"]["$10B+"]
+    assert list(t) == ["all", "large", "mid", "small"] and list(r["universes"]) == list(t)
+    assert t["all"]["IC"] == pytest.approx(0.026, abs=0.001) and t["all"]["NW t"] == pytest.approx(5.2, abs=0.2)
+    assert 450 < t["large"]["stocks / month"] <= 500                     # the top 500, less the ones with no SUE
+    big = r["universes"]["large"]
     assert big["ic"]["month"][0] == "2021-01" and len(big["ic"]["ic"]) == 68
     assert [q["q"] for q in big["fifths"]] == ["Q1", "Q2", "Q3", "Q4", "Q5", "Q5-Q1"]
-    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"] and big["sue_corr"] is None
+    assert [d["horizon"] for d in big["decay"]] == ["1m", "3m", "6m", "12m"]
     assert done.command == "python -m qf study sue --start 2021-01-01 --end 2026-08-31 --universe p6"
     [e] = Registry(registry).entries("sue", "study")
     assert e["version"] == r["version"] and e["config"]["universe"] == "p6"
 
 
-def test_a_factor_study_on_a_page_reports_its_overlap_with_sue(store, tmp_path):
+def test_a_factor_study_on_a_page_is_that_factor_alone(store, tmp_path):
+    """No SUE alongside (the correlation with SUE was dropped): one factor, one study."""
     app = create_app(Data(store, engine=True), web_dist=None, runs_root=tmp_path / "runs")
     c = TestClient(app)
     job = c.post("/api/factors/earnings_yield/study", json={"start": "2024-01-01", "end": "2025-12-31"})
     done = app.state.jobs.wait(job.json()["id"])
     assert done.status == "done", done.error
-    corr = done.result["universes"]["all"]["sue_corr"]
-    assert -0.5 < corr < 0.5 and corr != 0
+    assert done.result["factor"] == "earnings_yield" and "sue_corr" not in done.result["universes"]["all"]
 
 
 # ---------------------------------------------------------------- stage 3: data quality
@@ -318,7 +328,7 @@ def test_the_review_table_and_bad_requests(store, reviews_copy):
 # ---------------------------------------------------------------- stage 3: paper trading
 
 def test_the_paper_pages_follow_a_ledger_from_its_first_decision(tmp_path, monkeypatch):
-    from qf.api import paper as page
+    from qf.api import shadow as page
     from qf.live import paper
     from qf.live.ledger import Ledger
     from test_paper import Pick, market
@@ -327,40 +337,56 @@ def test_the_paper_pages_follow_a_ledger_from_its_first_decision(tmp_path, monke
                                                              "name": ["Aco", "Bco", "Cco"], "sector": "Tech"}))
     root = tmp_path / "ledger"
     c = TestClient(create_app(data, web_dist=None, ledger_root=root))
-    [none] = c.get("/api/paper").json()["strategies"]
-    assert not none["ledger"] and none["next"]["commands"][-1] == "python -m qf paper run pick"
-    assert c.get("/api/paper/pick").status_code == 404
+    [none] = c.get("/api/shadow").json()["strategies"]
+    assert not none["ledger"] and none["next"]["commands"][-1] == "python -m qf shadow run pick"
+    assert c.get("/api/shadow/pick").status_code == 404
 
     led = Ledger("pick", root=root)
     paper.run(Pick(), "2024-01-31", data=data, ledger=led)
-    [p] = c.get("/api/paper").json()["strategies"]
-    assert p["pending"] == "2024-01-31" and p["next"]["commands"] == ["python -m qf paper mark pick"]
+    [p] = c.get("/api/shadow").json()["strategies"]
+    assert p["pending"] == "2024-01-31" and p["next"]["commands"] == ["python -m qf shadow mark pick"]
     paper.mark(Pick(), data.calendar.last, data=data, ledger=led)
-    [p] = c.get("/api/paper").json()["strategies"]
-    assert p["pending"] is None and p["decisions"] == 1 and p["next"]["commands"][-1] == "python -m qf paper run pick"
-    j = c.get("/api/paper/pick").json()
+    [p] = c.get("/api/shadow").json()["strategies"]
+    assert p["pending"] is None and p["decisions"] == 1 and p["next"]["commands"][-1] == "python -m qf shadow run pick"
+    j = c.get("/api/shadow/pick").json()
     assert {x["ticker"] for x in j["positions"]} == {"A", "B"} and j["positions"][0]["name"] in {"Aco", "Bco"}
     assert sum(x["weight"] for x in j["positions"]) == pytest.approx(1 - j["state"]["cash"] / j["state"]["nav"])
     assert j["decisions"] == [{"date": "2024-01-31", "orders": 2, "buys": 2, "sells": 0, "fills": 2,
                                "filled": "2024-02-01"}]
     assert j["compare"]["date"][0] == "2024-01-31" and j["compare"]["paper"][0] == 1.0
     assert j["compare"]["paper"][-1] == pytest.approx(j["compare"]["backtest"][-1], rel=1e-2)
-    d = c.get("/api/paper/pick/decisions/2024-01-31").json()
+    d = c.get("/api/shadow/pick/decisions/2024-01-31").json()
     assert d["check"]["same"] == 1.0 and len(d["fills"]) == 2 and {o["side"] for o in d["orders"]} == {"BUY"}
-    assert c.get("/api/paper/pick/decisions/2024-02-29").status_code == 404
+    assert c.get("/api/shadow/pick/decisions/2024-02-29").status_code == 404
 
 
 def test_the_next_step_never_offers_a_decision_whose_fill_has_passed(tmp_path):
-    from qf.api.paper import next_step
+    from qf.api.shadow import next_step
     from qf.live.ledger import Ledger
     from test_paper import Pick, market
     cal = market(tmp_path).calendar                               # sessions to 2024-02-05, a Monday
     led = Ledger("pick", root=tmp_path / "ledger")
     on_time = next_step("pick", Pick(), led, cal, now=pd.Timestamp("2024-02-05 18:00"))
-    assert on_time["commands"] == ["python -m qf data update", "python -m qf paper run pick"]
+    assert on_time["commands"] == ["python -m qf data update", "python -m qf shadow run pick"]
     assert "2024-02-29" in on_time["what"]                        # Feb 5 is no month end: the next one
     jan = market(tmp_path).replace(calendar=pd.DataFrame({"date": pd.bdate_range("2024-01-25", "2024-01-31")})).calendar
     assert next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-01-31 18:00"))["commands"] == \
-        ["python -m qf paper run pick"]                           # Jan 31 data on Jan 31 evening: in time
+        ["python -m qf shadow run pick"]                           # Jan 31 data on Jan 31 evening: in time
     late = next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-02-05"))
     assert late["commands"][0] == "python -m qf data update" and "晚了" in late["what"]
+
+
+def test_the_pages_are_rebuilt_when_their_sources_are_newer(tmp_path):
+    import os
+
+    from qf.api import frontend
+    web = tmp_path / "web"
+    (web / "src").mkdir(parents=True)
+    (web / "src" / "App.tsx").write_text("x")
+    assert frontend.stale(web) == "web/dist/ 还没有构建"
+    (web / "dist").mkdir()
+    (web / "dist" / "index.html").write_text("built")
+    os.utime(web / "src" / "App.tsx", (1_000, 1_000))
+    assert frontend.stale(web) is None
+    (web / "vite.config.ts").write_text("y")                      # newer than the build
+    assert frontend.stale(web) == "vite.config.ts 比 web/dist/ 新"

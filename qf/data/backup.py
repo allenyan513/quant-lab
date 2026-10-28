@@ -27,6 +27,7 @@ import json
 import os
 import shutil
 import subprocess
+from contextlib import contextmanager
 import time
 import urllib.error
 import urllib.parse
@@ -42,7 +43,7 @@ from qf.data.store import DataStore
 
 SNAPSHOTS = paths.DATA / "qf_backup"
 RESTORES = paths.DATA / "qf_restore"
-KEEP = 6                                     # local snapshots kept
+KEEP = 10                                    # local snapshots kept (one a trading day: two weeks)
 PREFIX = "qf/"
 MARKER = "backup.json"
 RETRIES = 4
@@ -81,14 +82,7 @@ def snapshot(store: DataStore | None = None, root: Path = SNAPSHOTS, keep: int =
         return dst
     root.mkdir(parents=True, exist_ok=True)
     tmp = root / f".{dst.name}.partial"
-    shutil.rmtree(tmp, ignore_errors=True)
-    try:   # APFS clone: copy-on-write, keeps mtimes
-        subprocess.run(["cp", "-cRp", str(store.root), str(tmp)], check=True, capture_output=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        shutil.rmtree(tmp, ignore_errors=True)
-        shutil.copytree(store.root, tmp, copy_function=shutil.copy2)
-    for junk in tmp.glob("*.tmp"):   # a write that was cut off
-        junk.unlink()
+    clone(store.root, tmp)
     if DataStore(tmp).version() != store.version():
         shutil.rmtree(tmp)
         raise RuntimeError("the snapshot's version differs from the store's - was the store being written?")
@@ -98,6 +92,44 @@ def snapshot(store: DataStore | None = None, root: Path = SNAPSHOTS, keep: int =
         shutil.rmtree(old)
         log(f"removed old snapshot: {old.name}")
     return dst
+
+
+def clone(src: Path, dst: Path) -> None:
+    """dst = a copy of src: an APFS clone (copy-on-write, instant, keeps
+    mtimes - so the copy has the same version()), else a plain copy."""
+    shutil.rmtree(dst, ignore_errors=True)
+    try:
+        subprocess.run(["cp", "-cRp", str(src), str(dst)], check=True, capture_output=True)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst, copy_function=shutil.copy2)
+    for junk in dst.glob("*.tmp"):   # a write that was cut off
+        junk.unlink()
+
+
+@contextmanager
+def staged(store: DataStore | None = None):
+    """A clone of the store to write into, swapped in whole when the block
+    ends and thrown away if it raises - so nobody reading data/qf/ ever sees
+    half an update (prices new, earnings old), and a failed update leaves the
+    store exactly as it was.
+
+        with staged() as s:
+            update(store=s)
+    """
+    store = store or DataStore()
+    root = store.root.resolve()
+    stage, prev = root.with_name(f".{root.name}.staging"), root.with_name(f".{root.name}.previous")
+    clone(root, stage)
+    try:
+        yield DataStore(stage)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    shutil.rmtree(prev, ignore_errors=True)
+    root.rename(prev)              # two renames: data/qf/ is missing for microseconds, never mixed
+    stage.rename(root)
+    shutil.rmtree(prev, ignore_errors=True)    # a reader still holding old files keeps them until it closes them
 
 
 # -- the R2 client ----------------------------------------------------------------

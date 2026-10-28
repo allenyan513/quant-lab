@@ -105,6 +105,7 @@ export type Company = {
   exchange: string | null;
   first_month: string | null;
   last_month: string | null;
+  /** ticker, mcap, price, ret, eligible, size_group (P6's dollar group), cap_rank and tier (qf/data/sizes.py) by month */
   monthly: Cols;
   daily: { date: string[]; close: Num[] };
   earnings: { announced: string; period_end: string; eps_actual: Num; eps_estimated: Num; revenue_actual: Num; revenue_estimated: Num; sue: Num; ear: Num }[];
@@ -120,7 +121,7 @@ export type BacktestResult = { run: string; family: string; version: string; ver
 /** A job: a backtest (the default) or a factor study (`Job<StudyParams, StudyResult>`). */
 export type Job<P = BacktestIn, R = BacktestResult> = {
   id: string;
-  kind: "backtest" | "study";
+  kind: "backtest" | "study" | "ibkr";
   params: P;
   /** The same thing on the command line. */
   command: string;
@@ -135,8 +136,8 @@ export type Job<P = BacktestIn, R = BacktestResult> = {
 };
 export const active = (j: { status: Job["status"] }) => j.status === "queued" || j.status === "running";
 
-/** The size cuts of qf/research/ic.py, smallest cut last. */
-export const SIZES = ["all", "$300M+", "$1B+", "$10B+"] as const;
+/** The size tiers of qf/research/ic.py (SIZES): market-cap rank 1-500 / 501-1500 / 1501-3000 each month. */
+export const SIZES = ["all", "large", "mid", "small"] as const;
 export type Size = (typeof SIZES)[number];
 export type StudyEntry = { id: string; created: string; version: string; config: Partial<StudyIn> & Record<string, unknown>; results: Partial<Record<Size, { IC: Num; "NW t": Num; months: number }>> };
 export type FactorBrief = { name: string; label: string; group: string; what: string; studies: number; versions: number; last: StudyEntry | null };
@@ -151,7 +152,6 @@ export type StudyView = {
   fifths_t: Num;
   fifths_months: number;
   decay: { horizon: string; IC: Num; "NW t": Num; months: number; "IC autocorr": Num }[];
-  sue_corr: Num;
 };
 export type StudyResult = {
   factor: string;
@@ -184,7 +184,7 @@ export type Suspects = { month: string; months: string[]; counts: Record<string,
 export type ReviewIn = { sid: string; first: string; last: string | null; verdict: Verdict; reason: string };
 
 export type NextStep = { what: string; commands: string[]; then: string };
-export type PaperBrief = {
+export type ShadowBrief = {
   name: string;
   summary: string;
   ledger: boolean;
@@ -198,8 +198,8 @@ export type PaperBrief = {
   pending?: string | null;
   decisions?: number;
 };
-export type PaperList = { last_session: string; root: string; strategies: PaperBrief[] };
-export type Paper = {
+export type ShadowList = { last_session: string; root: string; strategies: ShadowBrief[] };
+export type Shadow = {
   name: string;
   registration: Record<string, unknown> & { account: number; first_decision: string; registered: string; fill: string };
   state: { cash: number; nav: number; last_marked: string | null; pending: string | null };
@@ -209,14 +209,75 @@ export type Paper = {
   compare: Cols | null;
   next: NextStep;
 };
-export type PaperCheckRow = { sid: string; ticker: string | null; paper: number; backtest: number; status: "same" | "weight" | "paper only" | "backtest only"; in_universe: boolean };
-export type PaperDecision = {
+export type ShadowCheckRow = { sid: string; ticker: string | null; paper: number; backtest: number; status: "same" | "weight" | "paper only" | "backtest only"; in_universe: boolean };
+export type ShadowDecision = {
   date: string;
   decision: { sid: string; ticker: string; target_weight: number; price: Num; target_shares: number; current_shares: number; order_shares: number; cost_rate: Num }[];
   orders: { ticker: string; side: "BUY" | "SELL"; shares: number; ref_price: Num }[];
   fills: { date: string; sid: string; ticker: string; shares: number; price: number; cost: number }[];
-  check: { rows: PaperCheckRow[]; same: number; companies: number } | null;
+  check: { rows: ShadowCheckRow[]; same: number; companies: number } | null;
 };
+
+export type IbkrOrder = {
+  sid: string;
+  ticker: string;
+  side: "BUY" | "SELL";
+  shares: number;
+  ref_price: number;
+  con_id?: number;
+  order_id?: number;
+  status?: string;
+  filled?: number;
+  errors?: string[];
+};
+export type IbkrOrders = {
+  decided: string;
+  fill_session: string;
+  close: string;
+  ref: string;
+  order_type: string;
+  status: "proposed" | "submitted" | "partial" | "done" | "expired";
+  created: string;
+  nav: number;
+  submitted?: string;
+  by?: string;
+  orders: IbkrOrder[];
+};
+export type IbkrStatus = {
+  registered: boolean;
+  capital?: number;
+  account?: string;
+  cash?: number;
+  shares?: Record<string, number>;
+  last_marked?: string | null;
+  nav?: Num;
+  return?: Num;
+  latest_orders?: { decided: string; fill_session: string; status: IbkrOrders["status"]; ref: string; orders: number } | null;
+};
+export type IbkrList = { root: string; strategies: (IbkrStatus & { name: string; summary: string })[] };
+export type IbkrLimits = { capital: number; order_type: string; min_trade: number; max_order: number; max_orders: number; max_sleeve: number; cutoff_minutes: number; data_ready: string };
+export type Ibkr = {
+  name: string;
+  summary: string;
+  params: Record<string, unknown>;
+  fill: string;
+  commands: { run: string; submit: string; sync: string };
+  registered: boolean;
+  limits: IbkrLimits;
+  book?: Record<string, unknown> & { capital: number; account: string; order_type: string; registered: string };
+  state?: { cash: number; last_marked: string | null };
+  positions?: { ticker: string; shares: number; price: Num; value: Num }[];
+  marks?: { date: string; nav: number; cash: number; holdings: number; positions: number }[];
+  orders?: { decided: string; fill_session: string; status: IbkrOrders["status"]; ref: string; submitted: string | null; by: string | null; count: number }[];
+  latest?: IbkrOrders | null;
+  decision?: { sid: string; ticker: string; target_weight: number; price: Num; held: number; target_shares: number; order_shares: number }[];
+  fills?: { exec_id: string; time: string; ref: string; ticker: string; shares: number; price: number; commission: number }[];
+};
+export type IbkrCheck = { check: string; ok: boolean; detail: string };
+export type IbkrChecks =
+  | { connected: true; account: { account: string; net_liquidation?: number; available_funds?: number; cash?: number }; positions: Record<string, number>; checks: IbkrCheck[] | null; ref?: string }
+  | { connected: false; error: string };
+export type IbkrRun = { synced: { new_fills: number }; decided: string | null; fill_session?: string; orders?: number; nav?: number; day?: string; note?: string };
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`/api${path}`, init);
@@ -254,9 +315,16 @@ export const api = {
   study: (id: string) => get<Job<StudyParams, StudyResult>>(`/jobs/${encodeURIComponent(id)}`),
   factors: () => get<FactorBrief[]>("/factors"),
   factor: (name: string) => get<Factor>(`/factors/${encodeURIComponent(name)}`),
-  paperList: () => get<PaperList>("/paper"),
-  paper: (name: string) => get<Paper>(`/paper/${encodeURIComponent(name)}`),
-  paperDecision: (name: string, day: string) => get<PaperDecision>(`/paper/${encodeURIComponent(name)}/decisions/${day}`),
+  shadowList: () => get<ShadowList>("/shadow"),
+  shadow: (name: string) => get<Shadow>(`/shadow/${encodeURIComponent(name)}`),
+  shadowDecision: (name: string, day: string) => get<ShadowDecision>(`/shadow/${encodeURIComponent(name)}/decisions/${day}`),
+  ibkrList: () => get<IbkrList>("/ibkr-paper"),
+  ibkr: (name: string) => get<Ibkr>(`/ibkr-paper/${encodeURIComponent(name)}`),
+  ibkrChecks: (name: string) => get<IbkrChecks>(`/ibkr-paper/${encodeURIComponent(name)}/checks`),
+  ibkrRun: (name: string) => post<Job<{ strategy: string }, IbkrRun>>(`/ibkr-paper/${encodeURIComponent(name)}/run`, {}),
+  ibkrJob: (id: string) => get<Job<{ strategy: string }, IbkrRun>>(`/jobs/${encodeURIComponent(id)}`),
+  ibkrSubmit: (name: string, ref: string) => post<IbkrOrders>(`/ibkr-paper/${encodeURIComponent(name)}/submit`, { ref }),
+  ibkrSync: (name: string) => post<{ new_fills: number; cash: number }>(`/ibkr-paper/${encodeURIComponent(name)}/sync`, {}),
   capReviews: () => get<Reviews>("/caps/reviews"),
   capSuspects: (month?: string) => get<Suspects>(`/caps/suspects${q({ month })}`),
   addReview: (b: ReviewIn) => post<{ line: string; file: string }>("/caps/reviews", b),

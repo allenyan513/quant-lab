@@ -5,8 +5,8 @@ a new study run as a job - the same as
     python -m qf study NAME --start D --end D [--universe p6]
 
 (study() with HORIZONS; it registers itself). The job's result is every view
-of the study for every size cut, so the page switches sizes without asking
-again. universe "p6" (P6's eligible flag and next-month return) reproduces
+of the study for every size tier (all / large / mid / small), so the page
+switches sizes without asking again. universe "p6" (P6's eligible flag and next-month return) reproduces
 P10: its Data is loaded the first time it is asked for."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from qf.api.jobs import check_period, check_unchanged
 from qf.api.jsonify import record, rows, value
 from qf.data.context import Data
 from qf.research.factors import FACTORS, HORIZONS
-from qf.research.ic import UNIVERSES, Study, study
+from qf.research.ic import SIZES, Study, study
 from qf.runs import Registry
 
 router = APIRouter()
@@ -58,10 +58,10 @@ def data_for(app, universe: str) -> Data:
     return app.state.p6_data
 
 
-def views(s: Study, sue: Study | None) -> dict:
-    """Everything the page shows, for each size cut."""
+def views(s: Study) -> dict:
+    """Everything the page shows, for each size tier."""
     out = {"table": rows(s.table(), "universe"), "universes": {}}
-    for u in UNIVERSES:
+    for u in SIZES:
         ic = s.ic(u)
         y = s.by_year(u)
         f = s.fifths(u)
@@ -71,7 +71,6 @@ def views(s: Study, sue: Study | None) -> dict:
             "years_positive": y["years > 0"], "since_2023": value(y["2023+"]),
             "fifths": rows(f, "q"), "fifths_t": value(f.attrs["NW t"]), "fifths_months": f.attrs["months"],
             "decay": rows(s.decay(u), "horizon"),
-            "sue_corr": None if sue is None else value(s.correlation(sue, u)),
         }
     return out
 
@@ -80,18 +79,7 @@ def run(app, name: str, b: StudyIn) -> dict:
     data = data_for(app, b.universe)
     s = study(FACTORS[name].score, b.start, b.end, universe=b.universe, label=b.universe, horizons=HORIZONS,
               data=data, name=name)
-    sue = None
-    if name != "sue":
-        # SUE on the same months and companies, not registered: only for the correlation.
-        key = (b.start, b.end, b.universe)
-        if getattr(app.state, "sue_studies", None) is None:
-            app.state.sue_studies = {}
-        cache = app.state.sue_studies
-        if key not in cache:
-            cache[key] = study(FACTORS["sue"].score, b.start, b.end, universe=b.universe, label=b.universe,
-                               data=data, name="sue", register=False)
-        sue = cache[key]
-    return {"factor": name, **s.trials, **views(s, sue)}
+    return {"factor": name, **s.trials, **views(s)}
 
 
 @router.get("/factors")

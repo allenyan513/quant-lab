@@ -1,11 +1,12 @@
-"""Paper trading: the same strategy file, decided on today's data, written
-down before the future happens.
+"""影子账本 (shadow ledger): the same strategy file, decided on today's data,
+written down before the future happens - and booked here, never sent to a
+broker.
 
     python -m qf data update                       # data through the last session
-    python -m qf paper run sue_large_caps          # a decision at the last month end
-    python -m qf paper mark sue_large_caps         # fill, then mark to the latest session
-    python -m qf paper status sue_large_caps       # NAV, months, vs benchmarks and backtest
-    python -m qf paper check sue_large_caps        # each decision vs the backtest's, company by company
+    python -m qf shadow run sue_large_caps          # a decision at the last month end
+    python -m qf shadow mark sue_large_caps         # fill, then mark to the latest session
+    python -m qf shadow status sue_large_caps       # NAV, months, vs benchmarks and backtest
+    python -m qf shadow check sue_large_caps        # each decision vs the backtest's, company by company
 
 run    marks the account to the decision day, asks the strategy for target
        weights (through a Context of that close, like the backtest), turns

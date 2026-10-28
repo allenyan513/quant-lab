@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api, type NextStep, type Paper, type PaperBrief } from "@/api";
+import { api, type NextStep, type Shadow, type ShadowBrief } from "@/api";
 import { Code, PageHead, Waiting } from "@/components/page";
 import { SeriesChart } from "@/components/series-chart";
 import { Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, type PillTone, Td, Th } from "@/design/ui";
@@ -8,7 +8,7 @@ import { useApi } from "@/lib/use-api";
 
 const money = (v: number | null | undefined) => (v == null ? "—" : `$${int(Math.round(v))}`);
 
-function state(p: PaperBrief): [string, PillTone] {
+function state(p: ShadowBrief): [string, PillTone] {
   if (!p.ledger) return ["还没开始", "muted"];
   if (p.pending) return ["等成交", "warn"];
   return ["进行中", "up"];
@@ -18,7 +18,7 @@ function state(p: PaperBrief): [string, PillTone] {
 function Next({ next }: { next: NextStep }) {
   return (
     <Panel flush>
-      <PanelHead title="下一步" note="paper run / mark 在命令行跑：账本要你检查以后提交" />
+      <PanelHead title="下一步" note="shadow run / mark 在命令行跑：账本要你检查以后提交" />
       <div className="lab-prose lab-pad">
         <p>{next.what}</p>
       </div>
@@ -30,17 +30,17 @@ function Next({ next }: { next: NextStep }) {
   );
 }
 
-/** 模拟盘: every strategy, its ledger if it has one, and what comes next. */
-export function PaperList() {
-  const { data, error } = useApi(api.paperList);
-  if (!data) return <Waiting title="模拟盘" error={error} />;
+/** 影子账本: every strategy, its ledger if it has one, and what comes next. */
+export function ShadowList() {
+  const { data, error } = useApi(api.shadowList);
+  if (!data) return <Waiting title="影子账本" error={error} />;
   return (
     <>
       <PageHead
-        title="模拟盘"
+        title="影子账本"
         sub={
           <>
-            同一个策略文件，每期在调仓日收盘后用当时的数据做决定，写进 <span className="num">ledger/</span> 并提交到 git：提交时间就是"事先写下"的证据。数据到{" "}
+            <b>只在本地记账，不碰券商。</b>同一个策略文件，每期在调仓日收盘后用当时的数据做决定，按下一个收盘价记成交，写进 <span className="num">ledger/</span> 并提交到 git：提交时间就是"事先写下"的证据。数据到{" "}
             <span className="num">{data.last_session}</span>。
           </>
         }
@@ -64,7 +64,7 @@ export function PaperList() {
                 <tr key={p.name}>
                   <Td num align="left">
                     {p.ledger ? (
-                      <Link className="c-accent" to={`/paper/${p.name}`}>
+                      <Link className="c-accent" to={`/shadow/${p.name}`}>
                         {p.name}
                       </Link>
                     ) : (
@@ -105,9 +105,9 @@ export function PaperList() {
 
 /** One ledger: NAV against the same backtest, each decision checked
  *  against the backtest's, orders, fills, holdings. */
-export function PaperPage() {
+export function ShadowPage() {
   const { name = "" } = useParams();
-  const { data: p, error } = useApi(() => api.paper(name), [name]);
+  const { data: p, error } = useApi(() => api.shadow(name), [name]);
   if (!p) return <Waiting title={name} error={error} what="账本（第一次要跑一遍同期回测，几秒）" />;
   const reg = p.registration;
   const c = p.compare;
@@ -118,7 +118,7 @@ export function PaperPage() {
     <>
       <PageHead
         title={<span className="num">{p.name}</span>}
-        back={{ to: "/paper", label: "模拟盘" }}
+        back={{ to: "/shadow", label: "影子账本" }}
         sub={
           <>
             {String(reg.registered)} 登记 · 第一期 <span className="num">{reg.first_decision}</span> · 成交 <span className="num">{reg.fill}</span> · 本金{" "}
@@ -140,12 +140,12 @@ export function PaperPage() {
       <Next next={p.next} />
 
       <Panel flush>
-        <PanelHead title="净值：模拟盘 vs 同期回测 vs 股票池" note="都从第一期决定日的收盘 = 1 开始；回测是同一个策略文件在现在的数据上重跑" />
+        <PanelHead title="净值：影子账本 vs 同期回测 vs 股票池" note="都从第一期决定日的收盘 = 1 开始；回测是同一个策略文件在现在的数据上重跑" />
         {c ? (
           <SeriesChart
             x={c.date as string[]}
             series={[
-              { key: "paper", name: "模拟盘", values: c.paper as (number | null)[] },
+              { key: "paper", name: "影子账本", values: c.paper as (number | null)[] },
               { key: "backtest", name: "同期回测", values: c.backtest as (number | null)[], dashed: true },
               { key: "universe_equal", name: "股票池等权", values: c.universe_equal as (number | null)[] },
               { key: "universe_size", name: "股票池市值加权", values: c.universe_size as (number | null)[] },
@@ -197,7 +197,7 @@ export function PaperPage() {
   );
 }
 
-function Decisions({ p }: { p: Paper }) {
+function Decisions({ p }: { p: Shadow }) {
   const [params, setParams] = useSearchParams();
   const day = params.get("date") ?? p.decisions[0]?.date;
   return (
@@ -246,14 +246,14 @@ const CHECK: Record<string, [string, PillTone]> = {
 };
 
 function DecisionPanel({ name, day }: { name: string; day: string }) {
-  const { data: d, error } = useApi(() => api.paperDecision(name, day), [name, day]);
+  const { data: d, error } = useApi(() => api.shadowDecision(name, day), [name, day]);
   if (error) return <Panel><p className="c-down">{error}</p></Panel>;
   if (!d) return <Panel><p className="ui-meta">读取 {day} 的决定，和同一天的回测对账…</p></Panel>;
   const off = d.check?.rows.filter((r) => r.status !== "same") ?? [];
   return (
     <>
       <Panel flush>
-        <PanelHead title={<>对账：<span className="num">{day}</span> 的决定 vs 同一天的回测</>} note="python -m qf paper check（#26）：数据变了（市值重述、新的判定、晚到的财报）或代码变了，才会不一样" />
+        <PanelHead title={<>对账：<span className="num">{day}</span> 的决定 vs 同一天的回测</>} note="python -m qf shadow check（#26）：数据变了（市值重述、新的判定、晚到的财报）或代码变了，才会不一样" />
         {d.check ? (
           <>
             <KpiStrip columns={3}>

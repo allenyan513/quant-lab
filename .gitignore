@@ -1,12 +1,15 @@
-/data/
+/data
 **/plots/
 **/models/
 .env
-.venv/
+.venv
 __pycache__/
 .DS_Store
 runs/
 .pytest_cache/
 *.egg-info/
 web/node_modules/
+/node_modules/
 web/dist/
+.claude/worktrees/
+.claude/settings.local.json

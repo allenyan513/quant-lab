@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from qf.api.jsonify import rows
-from qf.data import caps
+from qf.data import caps, spikes
 from qf.data.context import Data
 
 router = APIRouter()
@@ -31,8 +31,9 @@ class ReviewIn(BaseModel):
     reason: str
 
 
-def reviews_stamp() -> float:
-    return caps.REVIEWS.stat().st_mtime
+def reviews_stamp() -> tuple[float, float]:
+    """When the hand-made verdicts last changed: both change what Data loads."""
+    return caps.REVIEWS.stat().st_mtime, spikes.REVIEWS.stat().st_mtime
 
 
 def _names(data: Data) -> pd.DataFrame:
@@ -83,9 +84,10 @@ def fresh_data(app) -> None:
     old: Data = app.state.data
     app.state.data = Data(old.store, engine=old.engine, universe=old.universe)
     app.state.engine_data = None
-    app.state.sue_studies = None
     getattr(app.state, "status_cache", {}).clear()
+    getattr(app.state, "paper_cache", {}).clear()
     app.state.reviews_stamp = reviews_stamp()
+    app.state.store_version = app.state.data.store.version()
 
 
 @router.post("/caps/reviews", status_code=201)

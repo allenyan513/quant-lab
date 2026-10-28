@@ -3,6 +3,15 @@
 > 2026-10-26 调研，只写文档，没有写代码，没有连账户。对应路线图 #37 里暂缓的 `IbkrBroker`，以及 #35（是否上真钱）。
 > 文中标 **[待验证]** 的地方，是没在 IBKR 官方页面上确认、或者要在 Allen 的账户上实测的。
 
+## 实测（2026-10-27，模拟盘 DUE632970，Gateway server version 178）
+
+每日交易（`qf/live/daily.py`）接上以后，在 Allen 的模拟盘上实测到的：
+
+- **Read-Only API 勾着时**，`ib_async` 以非只读方式连接，开机拉取挂单 / 已完成订单会超时；取消勾选以后连接 0.2 秒，一切正常。下单本来也需要取消勾选。
+- **`reqCompletedOrders` 在这个 Gateway 上一直不回答**（只读和非只读都一样）。代码里不用它：订单状态 = 还挂着的订单（`reqAllOpenOrders`）+ 成交回报（`reqExecutions`）；连接时也不拉它（`fetchFields` 去掉 `ORDERS_COMPLETE`），并且设了 `RequestTimeout`，再有不回答的请求会报错，而不是卡住。
+- 模拟盘**没有实时股票行情**（10089：需要另外订阅），**延迟 15 分钟的行情和日线历史可以用**。下单不需要行情：价格来自 FMP 的收盘价。在 Client Portal 里给模拟盘开某个功能时提示过"Your account is not currently eligible for this feature"，不影响下单。
+- MOC 单在模拟盘上能不能下、成交价是不是收盘价：等第一次实际下单再补上。
+
 ## 0. 结论
 
 1. **用 TWS API（socket）+ IB Gateway（macOS 桌面程序）+ Python 库 `ib_async`。** 这是个人账户最成熟的组合。Web API（Client Portal Gateway / OAuth）对个人账户的支持和稳定性都更差，FIX 是给机构的。

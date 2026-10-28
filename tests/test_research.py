@@ -6,7 +6,7 @@ import pytest
 
 from qf import Data
 from qf.research import labels
-from qf.research.ic import study
+from qf.research.ic import CUTS, SIZES, Study, study
 from qf.research.walk_forward import usable, walk_forward
 
 # Within-sector IC (NW t), 2021-01 .. 2026-08: P10 single_signal / P11 report_card.
@@ -31,7 +31,7 @@ def legacy(store):
 @pytest.mark.parametrize("score, want", [(sue, P10_SUE), (roc, P11_ROC)], ids=["sue", "roc"])
 def test_ic_matches_the_research(legacy, score, want):
     s = study(score, "2021-01-01", "2026-08-31", universe="p6", label="p6", data=legacy)
-    t = s.table()
+    t = s.table(universes=("all", *CUTS))                  # P10 / P11 cut by dollar floors
     print("\n" + "  ".join(f"{u} {r['IC']:+.3f} ({r['NW t']:+.1f})" for u, r in t.iterrows()))
     for u, (ic, nwt) in want.items():
         assert t.loc[u, "IC"] == pytest.approx(ic, abs=0.001), u
@@ -60,6 +60,45 @@ def test_fifths_and_decay_run(engine_data):
     assert f.loc["Q5-Q1", "mean"] > 0                       # SUE's spread is positive at $10B+
     d = s.decay()
     assert list(d.index) == ["1m", "3m"] and d["months"].iloc[1] == d["months"].iloc[0] - 2
+
+
+# --- size tiers on a made-up panel ------------------------------------------
+def tier_panel() -> pd.DataFrame:
+    """Two months of 3,001 companies. January: s0 is the biggest ($3,001M), down
+    to s3000 ($1M). February: the order reversed, so a tier holds other names.
+    s0 and s1 have no score: they still take rank 1 and 2 in January."""
+    n = 3001
+    sid = [f"s{i}" for i in range(n)]
+    jan = pd.DataFrame({"month": pd.Period("2024-01", "M"), "sid": sid, "mcap": np.arange(n, 0, -1) * 1e6})
+    feb = jan.assign(month=pd.Period("2024-02", "M"), mcap=np.arange(1, n + 1) * 1e6)
+    p = pd.concat([jan, feb], ignore_index=True).assign(sector="x")
+    p["score"], p["fwd_1"] = (p.index % 7).astype(float), (p.index % 5).astype(float)
+    p.loc[p["sid"].isin(["s0", "s1"]), "score"] = np.nan
+    return p
+
+
+def test_size_tiers_are_ranks_within_each_month():
+    s = Study(name="t", panel=tier_panel(), horizons=(1,), min_group=10, label="qf", universe="qf")
+
+    def names(size, month):
+        d = s._cut(size)
+        return d.loc[d["month"] == pd.Period(month, "M"), "sid"]
+
+    jan = {u: names(u, "2024-01") for u in SIZES}
+    # January: rank = 1 + i for s{i}. Large = ranks 1..500 = s0..s499.
+    assert (jan["large"].iloc[[0, -1]].tolist(), len(jan["large"])) == (["s0", "s499"], 500)
+    assert (jan["mid"].iloc[[0, -1]].tolist(), len(jan["mid"])) == (["s500", "s1499"], 1000)
+    assert (jan["small"].iloc[[0, -1]].tolist(), len(jan["small"])) == (["s1500", "s2999"], 1500)
+    assert len(jan["all"]) == 3001                                   # s3000, rank 3001, is in no tier
+    # February reversed: rank 1 = s3000, so large = s2501..s3000; s2500 is rank 501.
+    feb = names("large", "2024-02")
+    assert sorted(feb) == sorted(f"s{i}" for i in range(2501, 3001))
+    assert "s2500" in names("mid", "2024-02").tolist()
+    # The unscored s0 and s1 still hold ranks 1 and 2: large counts 498 scores, not 500.
+    assert s.table(universes=("large",)).loc["large", "stocks / month"] == (498 + 500) / 2
+    assert len(names("$1B+", "2024-01")) == 3001 - 999                  # s0..s2001: $3,001M down to $1,000M
+    with pytest.raises(ValueError, match="size must be one of"):
+        s._cut("huge")
 
 
 # --- walk-forward on a made-up panel ----------------------------------------
