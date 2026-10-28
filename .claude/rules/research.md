@@ -16,8 +16,9 @@ The learning path and status of every stage: `research/README.md` (Chinese). Con
 | P12 press-release tone (priced within two days) | `p12-press-releases/` | done |
 | P13 = the `qf` framework itself (no folder) | `qf/`, `strategies/`, `ledger/` | in progress |
 | P14 options implied volatility via IBKR (no effect) | `p14-options-iv/` | done |
+| P15 a retail Finviz screen as a strategy (trails both benchmarks) | `p15-quality-growth-screen/` | done |
 
-A new study is **P15**: `research/p15-<topic>/`, on a `feat/*` branch; add its row to `research/README.md` and its conclusion section to issue #85.
+A new study is **P16**: `research/p16-<topic>/`, on a `feat/*` branch; add its row to `research/README.md` and its conclusion section to issue #85.
 
 ## How a stage is laid out and run
 

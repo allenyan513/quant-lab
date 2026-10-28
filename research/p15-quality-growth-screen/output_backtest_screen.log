@@ -1,0 +1,254 @@
+STEP 1 - The funnel: companies left after each filter (average over the year's month ends)
+====================================================================================================
+Cumulative (each column = all filters up to it):
+       $10B+  gross_margin  operating_margin  eps_growth_3y  eps_growth_5y  sales_growth_5y  debt_equity  return_1y  above_sma
+month                                                                                                                         
+2019     472           460               351            205            154               63           43         30         27
+2020     489           474               344            198            139               58           38         30         27
+2021     631           603               427            196            135               60           47         44         40
+2022     581           562               436            218            168               86           56         22         12
+2023     576           557               415            204            153               85           57         40         34
+2024     624           602               437            218            138               66           43         36         32
+2025     646           618               452            195            133               63           47         31         25
+2026     686           654               480            198            138               75           54         32         26
+
+Each filter alone, share of the $10B+ companies passing it:
+      gross_margin operating_margin eps_growth_3y eps_growth_5y sales_growth_5y debt_equity return_1y above_sma
+month                                                                                                          
+2019           98%              75%           50%           46%             28%         52%       70%       72%
+2020           97%              71%           50%           43%             29%         49%       62%       62%
+2021           96%              68%           36%           34%             29%         54%       87%       80%
+2022           97%              75%           45%           48%             37%         54%       49%       42%
+2023           97%              72%           42%           46%             39%         53%       58%       63%
+2024           97%              70%           42%           40%             34%         56%       79%       78%
+2025           96%              70%           36%           37%             36%         58%       67%       62%
+2026           95%              70%           34%           39%             44%         58%       69%       66%
+
+Passing all: median 28, min 2, max 46; months with none: 0 of 92
+
+
+STEP 2 - The backtest (qf run_backtest: next-close fills, P5's costs, registered)
+====================================================================================================
+run 20261028-084117_quality_growth_screen_a17b2d  (runs/20261028-084117_quality_growth_screen_a17b2d/report.md, report.html)
+
+# quality_growth_screen - run 20261028-084117_quality_growth_screen_a17b2d
+
+| setting | value |
+|---|---|
+| strategy | `strategies.quality_growth_screen.QualityGrowthScreen` |
+| params | `{'min_mcap': 10000000000.0, 'min_gross_margin': 0.1, 'min_operating_margin': 0.1, 'min_eps_growth_3y': 0.1, 'min_eps_growth_5y': 0.1, 'min_sales_growth_5y': 0.1, 'max_debt_equity': 1.0, 'min_return_1y': 0.0, 'sma_days': 200, 'return_days': 252, 'max_annual_age_days': 456, 'year_match_days': 45}` |
+| schedule / fill | Schedule.month_end() / next_close |
+| costs | SizeTier |
+| financing | borrow fees by size, margin 50% initial |
+| decisions | 2019-01-31 .. 2026-08-31 (92) |
+| returns | 2019-02 .. 2026-09 (92 months) |
+| universe | qf |
+| data / code | `e79f39c038b6` / `c1e58d9` |
+
+## Returns
+
+| | return / year | vol / year | Sharpe (no rf) | max drawdown | best month | worst month |
+|---|---|---|---|---|---|---|
+| strategy | +10.3% | +20.6% | 0.58 | -42.5% | +13.3% | -17.8% |
+| universe_equal | +11.5% | +17.3% | 0.72 | -24.1% | +13.5% | -16.1% |
+| universe_size | +16.1% | +16.6% | 0.99 | -25.2% | +13.0% | -11.9% |
+| SPY | +16.2% | +16.3% | 1.01 | -23.9% | +12.7% | -12.5% |
+
+## Against each benchmark
+
+Active = strategy minus benchmark, net of the strategy's costs; t = Newey-West (3 lags).
+
+| | strategy / year | benchmark / year | active / month | NW t | info ratio | months ahead |
+|---|---|---|---|---|---|---|
+| universe_equal | +10.3% | +11.5% | -0.04% | -0.1 | -0.04 | 50% |
+| universe_size | +10.3% | +16.1% | -0.37% | -1.3 | -0.46 | 50% |
+| SPY | +10.3% | +16.2% | -0.37% | -1.2 | -0.45 | 50% |
+
+## Trials
+
+Family `quality_growth_screen`: **2 versions tried** (3 runs since 2026-10-28); the best of 2 versions with no skill would show the 'luck' Sharpe. PSR = probability the true Sharpe is above 0, DSR = above the luck Sharpe (Bailey & Lopez de Prado 2014; skew and fat tails allowed). Per year = monthly x sqrt(12).
+
+| | Sharpe / year | luck Sharpe / year | PSR | DSR |
+|---|---|---|---|---|
+| strategy | +0.58 | 0.05 | 93% | 92% |
+| active vs universe_equal (info ratio) | -0.04 | 0.10 | 45% | 34% |
+| active vs universe_size (info ratio) | -0.46 | 0.04 | 9% | 8% |
+| active vs SPY (info ratio) | -0.45 | 0.00 | 10% | 10% |
+
+## How sure (block bootstrap)
+
+90% intervals from 2,000 resamples of 3-month blocks (neighbouring months stay together). An interval that crosses zero is not evidence of an edge.
+
+| | estimate | low | high |
+|---|---|---|---|
+| return / year | +10.3% | -2.4% | +23.5% |
+| Sharpe (no rf) | +0.58 | -0.00 | +1.23 |
+| max drawdown | -42.5% | -55.7% | -18.3% |
+| active / month vs universe_equal | -0.04% | -0.56% | +0.45% |
+| info ratio vs universe_equal | -0.04 | -0.66 | +0.60 |
+| active / month vs universe_size | -0.37% | -0.85% | +0.08% |
+| info ratio vs universe_size | -0.46 | -1.03 | +0.11 |
+| active / month vs SPY | -0.37% | -0.88% | +0.11% |
+| info ratio vs SPY | -0.45 | -1.03 | +0.14 |
+
+## Year by year
+
+| | strategy | universe_equal | universe_size | SPY | months |
+|---|---|---|---|---|---|
+| 2019 | +21.7% | +17.3% | +20.9% | +21.4% | 11 |
+| 2020 | +32.7% | +20.0% | +23.3% | +18.3% | 12 |
+| 2021 | +33.5% | +22.0% | +25.5% | +28.7% | 12 |
+| 2022 | -41.7% | -17.0% | -20.4% | -18.2% | 12 |
+| 2023 | +37.2% | +17.1% | +27.4% | +26.2% | 12 |
+| 2024 | +17.4% | +15.3% | +26.4% | +24.9% | 12 |
+| 2025 | -4.5% | +11.5% | +17.9% | +17.7% | 12 |
+| 2026 | +9.8% | +7.3% | +11.3% | +12.7% | 9 |
+
+## Trading
+
+| | |
+|---|---|
+| one-way turnover / year (setup excluded) | 343% |
+| costs / year | 0.36% |
+| holdings (median) | 29 |
+
+## Exposures (active vs `universe_equal`)
+
+Style: the holdings' weighted z-score of each characteristic across the eligible universe, minus the benchmark's (+0.5 = half a standard deviation more). Sector: weight minus the benchmark's.
+
+| style | average | latest | lowest | highest |
+|---|---|---|---|---|
+| size (`size`) | +0.07 | +0.19 | -0.16 | +0.34 |
+| value (`book_to_market`) | -0.12 | -0.01 | -0.28 | +0.06 |
+| momentum (`momentum_12_1`) | +0.33 | +0.25 | -0.03 | +0.96 |
+| quality (`return_on_capital`) | +0.20 | +0.30 | +0.04 | +0.42 |
+| volatility (`volatility_12m`) | +0.04 | +0.06 | -0.14 | +0.21 |
+| investment (`asset_growth`) | +0.07 | -0.00 | -0.06 | +0.47 |
+
+| sector | average | latest | lowest | highest |
+|---|---|---|---|---|
+| Technology | +12.7% | +17.7% | -18.7% | +60.5% |
+| Basic Materials | +3.6% | +2.3% | -4.9% | +54.9% |
+| Industrials | -1.6% | -2.3% | -12.0% | +14.9% |
+| Consumer Defensive | -4.3% | -5.2% | -8.1% | +43.3% |
+| Healthcare | +1.3% | -2.9% | -13.0% | +20.6% |
+| Utilities | -5.2% | -4.7% | -6.6% | -2.2% |
+
+## Attribution (vs `universe_equal`, per month)
+
+Brinson-Fachler on the target weights and next month's stock returns: allocation = being in the right sectors, selection = the right stocks inside them.
+
+| | allocation | selection | interaction | total |
+|---|---|---|---|---|
+| Communication Services | +0.013% | +0.033% | +0.026% | +0.072% |
+| Consumer Cyclical | +0.026% | +0.042% | +0.000% | +0.068% |
+| Industrials | -0.002% | +0.008% | +0.038% | +0.043% |
+| Energy | -0.008% | +0.031% | +0.004% | +0.027% |
+| Technology | +0.015% | +0.039% | -0.038% | +0.016% |
+| Utilities | +0.015% | +0.001% | -0.001% | +0.016% |
+| Consumer Defensive | -0.014% | -0.019% | +0.029% | -0.003% |
+| Real Estate | +0.008% | -0.000% | -0.011% | -0.003% |
+| Financial Services | +0.004% | -0.005% | -0.013% | -0.014% |
+| Basic Materials | -0.039% | +0.006% | -0.017% | -0.050% |
+| Healthcare | -0.017% | -0.000% | -0.036% | -0.054% |
+
+| bridge | per month |
+|---|---|
+| attributed (gross) | +0.119% |
+| costs | -0.030% |
+| timing and drift | -0.125% |
+| actual active (net) | -0.036% |
+
+## Rolling 12 months
+
+| | windows | ahead | worst | best | latest |
+|---|---|---|---|---|---|
+| return | 81 | 72% | -41.7% (2022-12) | +74.7% (2021-03) | +5.6% |
+| active vs universe_equal | 81 | 57% | -27.8% (2022-11) | +21.4% (2023-10) | -2.6% |
+| active vs universe_size | 81 | 37% | -24.5% (2025-11) | +25.3% (2021-04) | -8.1% |
+| active vs SPY | 81 | 40% | -27.7% (2022-11) | +27.6% (2021-04) | -10.1% |
+
+## Known factors (active vs `universe_equal`)
+
+Fama-French 5 + momentum, monthly, Newey-West t; R-squared 0.33, 91 months.
+
+| | coef | NW t |
+|---|---|---|
+| alpha | -0.0025 | -0.9 |
+| Mkt-RF | +0.1144 | +1.3 |
+| SMB | +0.0506 | +0.4 |
+| HML | -0.2001 | -2.3 |
+| RMW | +0.1529 | +1.3 |
+| CMA | -0.2452 | -1.4 |
+| Mom | +0.2047 | +2.3 |
+
+
+
+STEP 3 - What it holds
+====================================================================================================
+Names held at each year's month ends (median / min / max):
+      median  min  max
+2019    27.0   10   38
+2020    31.0    5   38
+2021    40.5   31   43
+2022    10.5    2   27
+2023    35.0   22   46
+2024    32.0   21   41
+2025    24.0   19   30
+2026    28.0   18   30
+
+The 15 names held most often (92 month ends; 185 different names in all):
+  GOOG 66, ANET 65, CPRT 56, NVDA 55, MPWR 52, DHI 50, SNPS 50, META 48, LEN 47, PAYC 43, VEEV 42, RJF 42, ADBE 41, FTNT 37, MSFT 37
+
+Sector shares of the list (average of the month ends, equal weight):
+sector
+Technology                31%
+Healthcare                14%
+Financial Services        13%
+Industrials               11%
+Consumer Cyclical          8%
+Basic Materials            8%
+Communication Services     6%
+Real Estate                4%
+Consumer Defensive         2%
+Energy                     2%
+Utilities                  0%
+
+... and the $10B+ universe's, for comparison:
+sector
+Technology                18%
+Financial Services        14%
+Industrials               13%
+Healthcare                13%
+Consumer Cyclical         10%
+Consumer Defensive         7%
+Real Estate                6%
+Energy                     5%
+Utilities                  5%
+Basic Materials            5%
+Communication Services     5%
+
+New names each month as a share of the list: median 17%, mean 21%
+
+
+STEP 4 - Checks fixed in advance
+====================================================================================================
+  all months vs universe_equal       strategy  +10.3%/yr  benchmark  +11.5%/yr  active  -0.04%/month  NW t -0.1  ahead 50%  (92 months)
+  since 2023 vs universe_equal       strategy  +15.0%/yr  benchmark  +13.7%/yr  active  +0.13%/month  NW t +0.4  ahead 44%  (45 months)
+  all months vs universe_size        strategy  +10.3%/yr  benchmark  +16.1%/yr  active  -0.37%/month  NW t -1.3  ahead 50%  (92 months)
+  since 2023 vs universe_size        strategy  +15.0%/yr  benchmark  +22.1%/yr  active  -0.46%/month  NW t -1.4  ahead 44%  (45 months)
+  all months vs SPY                  strategy  +10.3%/yr  benchmark  +16.2%/yr  active  -0.37%/month  NW t -1.2  ahead 50%  (92 months)
+  since 2023 vs SPY                  strategy  +15.0%/yr  benchmark  +21.7%/yr  active  -0.43%/month  NW t -1.3  ahead 42%  (45 months)
+  before costs vs universe_equal     strategy  +10.7%/yr  benchmark  +11.5%/yr  active  -0.00%/month  NW t -0.0  ahead 51%  (92 months)
+  before costs vs universe_size      strategy  +10.7%/yr  benchmark  +16.1%/yr  active  -0.34%/month  NW t -1.2  ahead 50%  (92 months)
+
+The same screen on every eligible company, against that whole universe:
+  all sizes vs universe_equal        strategy  +11.5%/yr  benchmark   +7.7%/yr  active  +0.22%/month  NW t +0.7  ahead 58%  (92 months)
+  all sizes vs universe_size         strategy  +11.5%/yr  benchmark  +15.2%/yr  active  -0.27%/month  NW t -1.2  ahead 41%  (92 months)
+  all sizes vs SPY                   strategy  +11.5%/yr  benchmark  +16.2%/yr  active  -0.33%/month  NW t -1.3  ahead 40%  (92 months)
+  names held (median): 80
+
+SUE large caps (P10.5) over the same months, for reference (not a new trial):
+  SUE vs universe_equal              strategy  +12.6%/yr  benchmark  +11.5%/yr  active  +0.09%/month  NW t +0.5  ahead 59%  (92 months)
+  SUE vs universe_size               strategy  +12.6%/yr  benchmark  +16.1%/yr  active  -0.24%/month  NW t -0.9  ahead 50%  (92 months)
+  correlation of the two strategies' monthly returns: 0.81
