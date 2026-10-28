@@ -61,7 +61,7 @@ class SueLargeCaps(Strategy):
 - **`fill`**: `next_close` is the default (closest to "decide after the close, trade the next day"). P5–P12 all used **`same_close`** — pass it explicitly only to reproduce them. Never change the default to make a number look better.
 - **`universe`**: `"qf"` (the default) uses qf's own point-in-time `eligible` and leaves out the hand-reviewed wrong market caps. `"p6"` swaps in P6's legacy values (its `eligible` looks one month ahead, design doc 10b) — only for reproducing P5–P12.
 - **`costs`**: `SizeTier()` (P5's table) is the default so reproductions hold. `Impact(aum=...)` and `capacity=True` are opt-in.
-- **Benchmarks are strategies**: `HoldUniverse` holds the strategy's own universe equal- and size-weighted, through the same engine, so universe, delistings and timing match. Reports always show both — the answer to P10's "benchmark trap".
+- **Benchmarks are strategies**: `HoldUniverse` holds the strategy's own universe equal- and size-weighted, through the same engine, so universe, delistings and timing match. Reports always show both — the answer to P10's "benchmark trap". The one weighted like the strategy (`params["weighting"]`) comes first and is the main benchmark (`main_first`); SPY (`etf_daily`) is drawn after them as a market line, bought at the first fill and held (`hold_etf`).
 - **Weights, not shares, in the engine.** The paper ledger converts to whole shares only when it places an order; the default paper account is **$1M** (`qf.live.paper.ACCOUNT`; $100k left ~16% cash across ~146 names).
 
 ## What a run writes

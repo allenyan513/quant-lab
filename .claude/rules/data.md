@@ -20,11 +20,11 @@ At a decision made at the close of session `as_of`, a strategy sees a row only i
   - month-end panel fields: the month-end session.
 - **The data layer stands alone**: `qf/data/`, `qf/calendar.py` and `qf/paths.py` import nothing else of `qf` (`tests/test_boundaries.py`), so the point-in-time rule cannot come to depend on a strategy, the engine or the api.
 - The filter lives in `Context` (`context.py`) once. Do not add a second copy elsewhere, and do not add a `Context` method that skips it.
-- `visible=False` datasets (`delistings`, `p6_legacy`, `french`) are for the simulator and analysis only; `Data(engine=True)` can read them, a `Context` always refuses them. Future returns are computed in `qf/research/labels.py`, never exposed through `Context`.
+- `visible=False` datasets (`delistings`, `p6_legacy`, `french`, `etf_daily`) are for the simulator and analysis only; `Data(engine=True)` can read them, a `Context` always refuses them. Future returns are computed in `qf/research/labels.py`, never exposed through `Context`.
 
 ## Datasets (`schema.py`)
 
-`calendar`, `securities`, `listings`, `prices_daily`, `monthly`, `statements`, `earnings` (visible); `delistings`, `p6_legacy`, `french` (simulator / analysis only). Key, `known` column, visibility and a one-line doc for each are in `schema.DATASETS` — the single authority.
+`calendar`, `securities`, `listings`, `prices_daily`, `monthly`, `statements`, `earnings` (visible); `delistings`, `p6_legacy`, `french`, `etf_daily` (simulator / analysis only). Key, `known` column, visibility and a one-line doc for each are in `schema.DATASETS` — the single authority.
 
 - **`sid`, never ticker**, identifies a company: the CIK, or `SYM-<ticker>` when there is none. Tickers change and get reused; `listings` maps sid → the ticker that carried it each month.
 - `securities` holds **today's** name / sector / exchange (FMP has no history). Do not treat sector as point-in-time.

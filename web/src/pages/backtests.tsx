@@ -9,7 +9,7 @@ import { cap, fixed, pct, tone } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { JobsPanel } from "@/pages/launch";
 
-const BENCH_NAMES: Record<string, string> = { universe_equal: "股票池等权", universe_size: "股票池市值加权" };
+const BENCH_NAMES: Record<string, string> = { universe_equal: "股票池等权", universe_size: "股票池市值加权", SPY: "SPY" };
 const bench = (k: string) => BENCH_NAMES[k] ?? k;
 /** report.md's row names in Chinese, benchmarks named. */
 const rowName = (row: string) =>
@@ -46,7 +46,7 @@ export function Backtests() {
       <Panel flush>
         {data.length ? <RunTable runs={data} picked={picked} onPick={pick} /> : <Empty>还没有回测：点右上角"发起回测"，或者 python -m qf backtest NAME --start … --end …</Empty>}
         <PanelFoot>
-          <span className="ui-meta">超额和 t 是相对第一个基准（通常是股票池等权），t 用 Newey-West（3 期）。</span>
+          <span className="ui-meta">超额和 t 是相对主基准：和策略加权方式相同的股票池基准（等权策略比等权，市值加权策略比市值加权）；t 用 Newey-West（3 期）。</span>
         </PanelFoot>
       </Panel>
     </>
@@ -93,7 +93,7 @@ export function BacktestPage() {
       </Panel>
 
       <Panel flush>
-        <PanelHead title="净值" note="起点 = 1；基准持有同一个股票池，不扣成本" />
+        <PanelHead title="净值" note="起点 = 1；股票池基准持有同一个股票池，SPY 从第一次成交起买入持有，都不扣成本" />
         <SeriesChart
           x={dates}
           series={[{ key: "strategy", name: "策略", values: col(r.nav, "strategy") }, ...benches.map((b) => ({ key: b, name: bench(b), values: col(r.nav, b), dashed: true }))]}
@@ -438,7 +438,7 @@ export function Compare() {
     ["年化收益", (r) => pct(r.summary.strategy["return / year"])],
     ["夏普", (r) => fixed(r.summary.strategy["Sharpe (no rf)"])],
     ["最大回撤", (r) => pct(r.summary.strategy["max drawdown"])],
-    ["超额 / 月（vs 第一个基准）", (r) => pct(r.headline.active_month, 2)],
+    ["超额 / 月（vs 主基准）", (r) => pct(r.headline.active_month, 2)],
     ["t", (r) => fixed(r.headline.active_t, 1, true)],
     ["换手 / 年", (r) => pct(r.costs.turnover_year, 0, false)],
     ["参数", (r) => JSON.stringify(r.config.strategy.params)],

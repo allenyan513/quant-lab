@@ -42,6 +42,8 @@ What a run does (each step mirrors a P6 / P10 rule):
   8. price check daily closes that jump and come straight back, with no
                  verdict in qf/data/price_reviews.csv yet, are printed the
                  same way (qf/data/spikes.py)
+  9. ETFs        SPY's whole dividend-adjusted history (etf_daily): the
+                 market line every backtest is drawn against
 
 The month-end `price` is the dividend-adjusted close, which for the latest
 months is the real close to within the dividends paid since (it decides only
@@ -79,6 +81,7 @@ DATA_READY = clock(18, 0)             # ET: FMP's end-of-day prices for that day
 ET = ZoneInfo("America/New_York")
 STATE = "update_state.json"           # in the store: when overdue statements were last asked
 MAX_REVENUE_SURPRISE = 0.5            # P10: beyond +-50% = a definition mismatch, missing
+ETFS = ("SPY",)                       # reference lines for the backtests (etf_daily), never in a universe
 # The stored size_group column: P6's dollar groups, kept so every month of
 # `monthly` uses one scheme. The research's size tiers are ranks (sizes.py).
 SIZE_GROUPS = [(0, "micro (< $300M)"), (300e6, "small ($300M-2B)"), (2e9, "mid ($2-10B)"),
@@ -445,6 +448,29 @@ def delisted(prices: pd.DataFrame, cal: Calendar, candidates: pd.Index, active: 
 
 
 # ---------------------------------------------------------------------------
+# 9. reference ETFs
+# ---------------------------------------------------------------------------
+def fetch_etfs(client: Client, cal: Calendar, symbols: tuple[str, ...] = ETFS) -> pd.DataFrame:
+    """Each ETF's WHOLE dividend-adjusted history over the calendar, fetched
+    again every run: one series per request (~1 MB), so the stored series
+    always has one adjustment base and needs no rescaling (step 2)."""
+    got = client.get_many("historical-price-eod/dividend-adjusted",
+                          [{"symbol": s, "from": f"{cal.first:%Y-%m-%d}", "to": f"{cal.last:%Y-%m-%d}"}
+                           for s in symbols])
+    parts = []
+    for s, rows in zip(symbols, got):
+        if not rows:
+            raise RuntimeError(f"FMP returned no prices for the reference ETF {s}")
+        d = pd.DataFrame(rows)
+        d["date"] = pd.to_datetime(d["date"])
+        d = d.sort_values("date").drop_duplicates("date")
+        close = pd.to_numeric(d["adjClose"], errors="coerce")
+        parts.append(pd.DataFrame({"symbol": s, "date": d["date"].to_numpy(), "adj_close": close.to_numpy()}))
+    out = pd.concat(parts, ignore_index=True)
+    return out[out["adj_close"] > 0].sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
 def update(store: DataStore | None = None, through=None, client: Client | None = None,
            limit: int | None = None, min_stocks: int = MIN_STOCKS) -> dict:
     """limit / min_stocks: a smoke test on a few companies only."""
@@ -536,6 +562,8 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     active = set(todo.loc[todo["ticker"].isin(scr["symbol"]), "sid"])     # still listed today
     dl_new = delisted(prices, cal, pd.Index(cand), active, dl_old)
     log(f"delistings: {len(dl_new)} new")
+    etfs = fetch_etfs(client, cal)
+    log(f"ETFs: {', '.join(ETFS)} through {etfs['date'].max():%Y-%m-%d}")
 
     store.write("calendar", pd.DataFrame({"date": cal.sessions()}), note="extended by update")
     store.write("prices_daily", prices, note=f"updated through {cal.last:%Y-%m-%d}")
@@ -548,6 +576,7 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
         store.write("statements", st, note=f"updated through {cal.last:%Y-%m-%d}")
     if len(dl_new):
         store.write("delistings", pd.concat([dl_old, dl_new], ignore_index=True))
+    store.write("etf_daily", etfs, note=f"updated through {cal.last:%Y-%m-%d}")
     write_state(store, state)
     spiky = spikes.suspects(prices, since=heal, monthly=monthly)
     log(spikes.describe(spiky, heal))
@@ -572,7 +601,8 @@ def truncate(src: DataStore, dst: DataStore, at) -> None:
     consistency check - design doc section 9)."""
     at = pd.Timestamp(at)
     cut = {"calendar": "date", "prices_daily": "date", "listings": "month_end", "monthly": "month_end",
-           "earnings": "known", "statements": "known", "delistings": "last_trade", "p6_legacy": "month_end"}
+           "earnings": "known", "statements": "known", "delistings": "last_trade", "p6_legacy": "month_end",
+           "etf_daily": "date"}
     for name in src.names():
         df = src.read(name)
         if name in cut:
