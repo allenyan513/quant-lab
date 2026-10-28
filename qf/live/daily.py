@@ -15,7 +15,9 @@ run     1. sync: the strategy's fills since the last sync (orderRef
            lives in memory - the store is never written.
         3. mark the sleeve at the newest close, 4. ask the strategy for
            target weights through a Context of that close (the backtest's
-           code path), whole shares, orders. They wait as "proposed" for
+           code path, risk rules included), its execution rules on the
+           sleeve's holdings, whole shares, orders; a change under
+           MIN_TRADE dollars is skipped too. They wait as "proposed" for
            the next session.
 submit  on that session, before CUTOFF: the checks below, all of them must
         pass, then one order per company (sells first), market-on-close.
@@ -64,7 +66,8 @@ DATA_READY = U.DATA_READY        # ET: FMP's end-of-day prices for that day are 
 SPIKE_SESSIONS = 10               # an unreviewed price spike this recent stops an order in that company
 CUTOFF = pd.Timedelta(minutes=15)  # before the session's close: NYSE takes MOC orders until 15:50
 MIN_SESSION_SHARE = 0.9           # a new session needs prices for 90% of the universe
-MIN_TRADE = 500.0                 # dollars: smaller rebalances are skipped (a sale to zero never is)
+MIN_TRADE = 500.0                 # dollars: smaller rebalances are skipped (a sale to zero never is), on top of the
+                                  # strategy's execution.min_trade - IBKR's $1 minimum commission is 0.2% of $500
 MAX_ORDER = 0.25                  # one order at most a quarter of the sleeve
 MAX_ORDERS = 40
 MAX_SLEEVE = 0.5                  # the sleeve at most half the account
@@ -90,6 +93,7 @@ class Book:
     def register(self, strategy: Strategy, capital: float, account: str, order_type: str = ORDER_TYPE) -> dict:
         if self.exists:
             raise FileExistsError(f"{self.dir} is already registered")
+        only_moc(strategy)
         (self.dir / "decisions").mkdir(parents=True)
         (self.dir / "orders").mkdir()
         meta = {**strategy.describe(), "capital": capital, "account": account, "order_type": order_type,
@@ -257,8 +261,17 @@ def next_session(sessions: list[dict], day: pd.Timestamp) -> dict:
     return nxt[0]
 
 
+def only_moc(strategy: Strategy) -> None:
+    """Orders here are market-on-close for the next session: the backtest's
+    fill="next_close". Another fill would trade at a price the backtest
+    never assumed."""
+    if strategy.fill != "next_close":
+        raise ValueError(f"{strategy.name}: IBKR 模拟盘只下 MOC 单（fill='next_close'），这个策略是 fill={strategy.fill!r}")
+
+
 def decide(book: Book, strategy: Strategy, data: Data, day: pd.Timestamp, sessions: list[dict]) -> dict:
     """The orders of the decision at `day`'s close, saved as proposed."""
+    only_moc(strategy)
     for d in book.order_days():
         o = book.orders(d)
         if o["status"] in ("submitted", "partial"):
@@ -270,15 +283,18 @@ def decide(book: Book, strategy: Strategy, data: Data, day: pd.Timestamp, sessio
     state = book.load()
     close = closes(data, day)
     held = pd.Series({state["sids"][t]: n for t, n in state["shares"].items()}, dtype=float)
-    ctx = Context(data, day, portfolio=held * close.reindex(held.index) / nav)
+    weights = held * close.reindex(held.index) / nav
+    ctx = Context(data, day, portfolio=weights)
     target = strategy.decide(ctx)
     target = pd.Series(dtype=float) if target is None else target[target != 0]
     sids = target.index.union(held.index)
     price = close.reindex(sids)
-    want = np.floor(target.reindex(sids).fillna(0) * nav / price).fillna(0).astype(int)
+    trade_to = strategy.execution.trades(weights, target)             # step 5, the backtest's rule
+    want = np.floor(trade_to.reindex(sids).fillna(0) * nav / price).fillna(0).astype(int)
     have = held.reindex(sids).fillna(0).astype(int)
     order = want - have
-    small = (order != 0) & (want != 0) & ((order * price).abs() < MIN_TRADE)
+    order[order.index.isin(strategy.execution.small(weights, target))] = 0
+    small = (order != 0) & (want != 0) & ((order * price).abs() < MIN_TRADE)     # and the broker's floor
     order[small] = 0
     known = {v: k for k, v in state["sids"].items()}
     tick = tickers(data, sids).fillna(pd.Series({s: known.get(s) for s in sids}))

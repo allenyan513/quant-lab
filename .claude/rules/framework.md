@@ -23,7 +23,7 @@ The design and every decision behind it: issue #83 (Chinese, kept current — se
 |---|---|
 | `qf/calendar.py` | Trading sessions (derived from the data, not holiday rules), month / week ends, N sessions after |
 | `qf/data/` | `DataStore`, `schema`, `Context` / `Data`, the importer, the FMP update, market-cap reviews, backups — `data.md` |
-| `qf/strategy/` | `base.py` (`Strategy`, `Schedule`, `FILLS`), `signals.py` (sector rank, centering), `construct.py` (`top_fraction`, `top_k`, `equal_weight`, `cap_weight`, `max_weight`, `long_short`), `optimize.py` (HiGHS LP), `model.py` (`ModelScore`: walk-forward-trained scores), `benchmark.py` (`HoldUniverse`) |
+| `qf/strategy/` | `base.py` (`Strategy`, `Schedule`, `FILLS`), `risk.py` (step 4: `MaxWeight`, `MaxSectorExposure`), `execution.py` (step 5: `Execution` — fill, `min_trade`), `signals.py` (sector rank, centering), `construct.py` (`top_fraction`, `top_k`, `equal_weight`, `cap_weight`, `max_weight`, `long_short`), `optimize.py` (HiGHS LP), `model.py` (`ModelScore`: walk-forward-trained scores), `benchmark.py` (`HoldUniverse`) |
 | `qf/sim/` | `engine.py` (`simulate`, the reference loop), `fast.py` (`simulate_fast` / `simulate_weights`, same numbers on numpy arrays — diff < 1e-12), `costs.py` (`SizeTier` = P5's table, the default; `Impact(aum=...)`; `NoCosts`), `capacity.py`, `financing.py` (borrow fees, Reg T margin) |
 | `qf/analytics/` | `performance`, `stats` (Newey-West, HAC, bootstrap), `exposures`, `attribution` (Brinson-Fachler), `report.py` (`report.md`), `html.py` (self-contained `report.html` with inline SVG) |
 | `qf/research/` | `ic.py` (`study()`: sector-neutral Rank IC, by year, fifths, decay), `factors.py` (the factor list the CLI and the web page use: SUE + P8's 18), `labels.py` (future returns — the ONLY place that looks ahead, never through `Context`), `walk_forward.py` (purge / embargo) |
@@ -49,16 +49,19 @@ class SueLargeCaps(Strategy):
     def universe(self, ctx): ...            # which companies to consider
     def scores(self, ctx, sids): ...        # higher = better; NaN = no view
     def target(self, ctx, scores): ...      # weights summing to 1; None = keep holdings
+    risk = (MaxSectorExposure(0.3),)        # optional: rules that cut the target; the cut goes to cash
+    execution = Execution(min_trade=0.005)  # optional: changes under 0.5% of NAV are not traded
 ```
 
 - Keep the three steps separate: `study()` calls `scores()` alone, so the research and the backtest run the same code, and a portfolio rule can change without touching the scoring.
+- The five steps are QuantConnect's (`base.py`'s docstring has the table): universe selection, alpha, portfolio construction, risk management, execution. `decide()` runs 1–4, so the risk rules hold in both engines and both paper paths; every path applies step 5 the same way. A strategy without `risk` / `execution` records exactly what it did before (`describe()`), so its registry version does not move.
 - No magic numbers in the methods — put them in `params`. A registry version hashes the class source + params + fill + costs + universe + period; a number buried in code still changes the version, but no one can read it off the report.
 - The module docstring says what the strategy is and which research result it reproduces (see `strategies/sue_large_caps.py`).
 - Changing an existing strategy's logic makes old `runs/` and ledger periods incomparable. Prefer a new class / name for a new idea; the old one stays for the record.
 
 ## Fills, universes, costs: the defaults and when to override
 
-- **`fill`**: `next_close` is the default (closest to "decide after the close, trade the next day"). P5–P12 all used **`same_close`** — pass it explicitly only to reproduce them. Never change the default to make a number look better.
+- **`fill`**: the short form of `execution = Execution(fill=...)` (kept in step). `next_close` is the default (closest to "decide after the close, trade the next day"). P5–P12 all used **`same_close`** — pass it explicitly only to reproduce them. Never change the default to make a number look better.
 - **`universe`**: `"qf"` (the default) uses qf's own point-in-time `eligible` and leaves out the hand-reviewed wrong market caps. `"p6"` swaps in P6's legacy values (its `eligible` looks one month ahead, design doc 10b) — only for reproducing P5–P12.
 - **`costs`**: `SizeTier()` (P5's table) is the default so reproductions hold. `Impact(aum=...)` and `capacity=True` are opt-in.
 - **Benchmarks are strategies**: `HoldUniverse` holds the strategy's own universe equal- and size-weighted, through the same engine, so universe, delistings and timing match. Reports always show both — the answer to P10's "benchmark trap". The one weighted like the strategy (`params["weighting"]`) comes first and is the main benchmark (`main_first`); SPY (`etf_daily`) is drawn after them as a market line, bought at the first fill and held (`hold_etf`).
