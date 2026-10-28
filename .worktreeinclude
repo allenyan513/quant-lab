@@ -1,0 +1,6 @@
+# Gitignored files Claude Code copies into every new worktree (.gitignore syntax;
+# only paths that are also gitignored are copied, symlinks are skipped). Without
+# .env a worktree cannot reach FMP, SEC or R2. data/ (~8 GB) and .venv/ (absolute
+# paths inside) are linked instead: .claude/rules/testing.md.
+.env
+.claude/settings.local.json

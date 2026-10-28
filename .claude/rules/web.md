@@ -44,7 +44,7 @@ pnpm --dir web dev                               # http://127.0.0.1:5173, hot re
 
 ## `web/`
 
-- Vite + React 19 + TypeScript + React Router 6; charts with recharts. pnpm (`web/pnpm-lock.yaml` in git; `node_modules/`, `dist/` are not). `pnpm --dir web build` runs `tsc --noEmit` then `vite build` — it must pass before pushing (the release CI runs it).
+- Vite + React 19 + TypeScript + React Router 6; charts with recharts. pnpm (`web/pnpm-lock.yaml` in git; `web/node_modules/`, `web/dist/` are not). `pnpm --dir web build` runs `tsc --noEmit` then `vite build` — it must pass before pushing (the release CI runs it).
 - `src/api.ts`: every `/api` call and the TypeScript type of what it returns, matching `qf/api/*.py`. Change both sides together.
 - `src/pages/`: one file per page; `App.tsx`'s `PAGES` is the sidebar, in the order of design doc section 6 (with the issue number). Routes are added in `App.tsx`.
 - Data fetching: `lib/use-api.ts` (`useApi`, `useReloadable` after a write), `lib/use-poll.ts` (jobs). Formatting: `lib/format.ts`.

@@ -18,6 +18,7 @@ At a decision made at the close of session `as_of`, a strategy sees a row only i
   - statements: the first close after the SEC acceptance time (accepted after 16:00 → next session);
   - earnings: day0 = first session on/after the announcement date; `known` = close of **day0 + 2 sessions** (this with `<=` is exactly P10's rule);
   - month-end panel fields: the month-end session.
+- **The data layer stands alone**: `qf/data/`, `qf/calendar.py` and `qf/paths.py` import nothing else of `qf` (`tests/test_boundaries.py`), so the point-in-time rule cannot come to depend on a strategy, the engine or the api.
 - The filter lives in `Context` (`context.py`) once. Do not add a second copy elsewhere, and do not add a `Context` method that skips it.
 - `visible=False` datasets (`delistings`, `p6_legacy`, `french`) are for the simulator and analysis only; `Data(engine=True)` can read them, a `Context` always refuses them. Future returns are computed in `qf/research/labels.py`, never exposed through `Context`.
 
