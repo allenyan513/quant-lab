@@ -27,7 +27,9 @@
   letter-spacing: -0.02em;
   padding: 0 10px 16px;
 }
-/* A sidebar group (交易, 研究, 数据): a small heading over its pages. */
+/* A sidebar group (交易, 研究, 数据): a hairline and a small, light label
+   over its pages, so a heading never reads as one more page - the pages
+   are dark text, the label is the lightest grey and smaller. */
 .lab-nav-group {
   display: flex;
   flex-direction: column;
@@ -35,12 +37,15 @@
 }
 .lab-nav-group + .lab-nav-group {
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-2);
 }
 .lab-nav-heading {
-  padding: 0 10px 4px;
-  color: var(--muted);
-  font-size: 12px;
+  padding: 0 10px 6px;
+  color: var(--muted-2);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.08em;
 }
 .lab-nav-link {
   display: flex;
@@ -49,8 +54,12 @@
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  color: var(--text-2);
+  color: var(--text);
   font-weight: 500;
+}
+/* A page that is not open yet (IBKR 实盘): there, but quiet. */
+.lab-nav-link[data-soon] {
+  color: var(--muted-2);
 }
 .lab-nav-link:hover {
   background: var(--panel-2);
@@ -214,12 +223,14 @@ button.chip:disabled {
     padding-bottom: 8px;
   }
   .lab-nav-group {
+    width: 100%;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
   }
   .lab-nav-group + .lab-nav-group {
-    margin-top: 0;
+    margin-top: 4px;
+    padding-top: 4px;
   }
   .lab-nav-heading {
     padding: 0 4px 0 10px;
