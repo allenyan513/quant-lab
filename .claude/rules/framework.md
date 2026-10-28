@@ -35,7 +35,7 @@ The design and every decision behind it: `docs/framework-design.md` (Chinese, ke
 | `qf/paths.py` | Every location, with its env override: `QF_DATA_DIR` (store), `QF_REGISTRY`, `QF_LEDGER` |
 | `strategies/` | One strategy per file, found by its `name` (`qf.__main__.strategies()`) |
 
-**Dependencies run one way.** Research stages may `import qf`; **`qf` never imports `research/`** — a rule it needs (Newey-West, the cost table, the announcement timing) gets its own clean copy in `qf`, and the old research version is only the reference an acceptance test compares against. Inside `qf`, `qf/api` imports everything and nothing imports `qf/api`.
+**Dependencies run one way.** Research stages may `import qf`; **`qf` never imports `research/`** — a rule it needs (Newey-West, the cost table, the announcement timing) gets its own clean copy in `qf`, and the old research version is only the reference an acceptance test compares against. Inside `qf`, `qf/api` imports everything and nothing imports `qf/api` except the CLI that starts it (`qf/__main__.py`, for `qf web`). Strategies reach data only through their `Context` — no `DataStore` / `Data`, no store or update modules, no file reads. `tests/test_boundaries.py` checks all of these on every import, including ones inside functions.
 
 ## Writing a strategy
 
