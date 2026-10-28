@@ -504,10 +504,11 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     ends = [e for e in cal.month_ends() if e > start]
     monthly = store.read("monthly")
     if ends:
-        caps = fetch_mcaps(client, todo, start - pd.Timedelta(days=10), ends[-1])
-        log(f"market caps: {caps['sid'].nunique():,} companies ({client.summary()})")
+        # Not `caps`: that is the module, needed below for the suspects.
+        mcaps = fetch_mcaps(client, todo, start - pd.Timedelta(days=10), ends[-1])
+        log(f"market caps: {mcaps['sid'].nunique():,} companies ({client.summary()})")
         for e_ in ends:
-            rows = month_end_rows(prices, cal, e_, mcap_at(caps, e_), sec)
+            rows = month_end_rows(prices, cal, e_, mcap_at(mcaps, e_), sec)
             rows = with_fundamentals(rows, monthly, st, prices)
             m_ = rows["month"].iloc[0]
             monthly = pd.concat([monthly[monthly["month"] != m_], rows], ignore_index=True)

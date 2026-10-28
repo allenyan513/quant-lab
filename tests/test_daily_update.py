@@ -1,6 +1,8 @@
 """The daily update (qf/data/update.py, backup.staged) and the price-spike
 reviews (qf/data/spikes.py), on small made-up tables: no FMP."""
 
+import ast
+import inspect
 from datetime import datetime
 
 import numpy as np
@@ -187,3 +189,15 @@ def test_with_the_monthly_panel_only_companies_of_a_billion_or_more_are_flagged(
     edge = panel.assign(mcap=[1e9, 999e6])                                          # exactly $1B counts
     assert list(spikes.suspects(both, rev=no_reviews(), monthly=edge)["ticker"]) == ["MSGK"]
     assert len(spikes.suspects(both, rev=no_reviews())) == 2                         # no panel: any size
+
+
+def test_no_function_in_the_updater_rebinds_a_module_it_imports():
+    """update() once named its market caps `caps`, hiding the caps module: the
+    month-end step's caps.suspects() would have raised after ~2 h of fetching."""
+    tree = ast.parse(inspect.getsource(U))
+    imported = {a.asname or a.name.split(".")[0] for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))
+                for a in n.names}
+    bad = [(f.name, t.id, t.lineno) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
+           for t in ast.walk(f) if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store) and t.id in imported]
+    assert {"caps", "pd", "np"} <= imported
+    assert bad == []
