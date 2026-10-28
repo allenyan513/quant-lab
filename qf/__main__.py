@@ -18,7 +18,8 @@
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
              [--universe qf|p6] [--size all|$300M+|$1B+|$10B+]
-    web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
+    web [--port P] [--no-build]      the local web on http://127.0.0.1:P (docs/web-design.md); builds web/dist/ first if stale
+    web --dev                        the api with reload and `pnpm --dir web dev` together: pages on http://127.0.0.1:5173
 
 NAME is a strategy's `name` from any file in strategies/. The old names still work:
 `paper` = shadow, `daily` = ibkr-paper.
@@ -105,7 +106,8 @@ def main(argv=None) -> None:
     st.add_argument("--size", choices=["all", "$300M+", "$1B+", "$10B+"], default="$10B+")
     w = sub.add_parser("web")
     w.add_argument("--port", type=int, default=8000)
-    w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
+    w.add_argument("--dev", action="store_true", help="the api with reload, and the pages live from `pnpm --dir web dev`")
+    w.add_argument("--no-build", action="store_true", help="serve web/dist/ as it is, even if web/src/ is newer")
     args = ap.parse_args(argv)
     args.cmd = {"paper": "shadow", "daily": "ibkr-paper"}.get(args.cmd, args.cmd)
 
@@ -205,14 +207,26 @@ def main(argv=None) -> None:
               f"\nregistry: {s.trials['versions']} versions of {args.factor} studied", sep="\n")
     elif args.cmd == "web":
         import uvicorn
-        from qf.api.app import WEB_DIST
+        from qf.api import frontend
+        pages = None
         if args.dev:
-            print("api with reload; the pages: pnpm --dir web dev  ->  http://127.0.0.1:5173")
-        elif not (WEB_DIST / "index.html").exists():
-            print("web/dist/ is not built (pnpm --dir web install && pnpm --dir web build): serving the api only")
-        print(f"http://127.0.0.1:{args.port}")
-        uvicorn.run("qf.api.app:create_app", factory=True, host="127.0.0.1", port=args.port, reload=args.dev,
-                    reload_dirs=[str(paths.ROOT / "qf")] if args.dev else None, log_level="warning")
+            pages = frontend.dev_server(args.port)
+            print(f"pages (live): http://127.0.0.1:{frontend.DEV_PORT}   api (reload): http://127.0.0.1:{args.port}"
+                  "   Ctrl-C stops both", flush=True)
+        else:
+            why = None if args.no_build else frontend.stale()
+            if why:
+                print(f"building the pages: {why}", flush=True)
+                frontend.build()
+            elif not (frontend.WEB / "dist" / "index.html").exists():
+                print("web/dist/ is not built: serving the api only")
+            print(f"http://127.0.0.1:{args.port}", flush=True)
+        try:
+            uvicorn.run("qf.api.app:create_app", factory=True, host="127.0.0.1", port=args.port, reload=args.dev,
+                        reload_dirs=[str(paths.ROOT / "qf")] if args.dev else None, log_level="warning")
+        finally:
+            if pages is not None:
+                frontend.stop(pages)
 
 
 if __name__ == "__main__":

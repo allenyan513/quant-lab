@@ -92,10 +92,12 @@ study(sue, "2021-01-01", "2026-08-31").table()
 在本机看数据、回测、研究和交易（设计见 [docs/web-design.md](docs/web-design.md)，进度见 #47）：
 
 ```bash
-pnpm --dir web install && pnpm --dir web build      # 第一次，或前端改了以后
-.venv/bin/python -m qf web                          # 打开 http://127.0.0.1:8000
+pnpm web      # 平时用：打开 http://127.0.0.1:8000（= .venv/bin/python -m qf web）
+pnpm dev      # 改代码时：打开 http://127.0.0.1:5173（= .venv/bin/python -m qf web --dev）
 ```
 
-改前端时：`.venv/bin/python -m qf web --dev`（api 自动重载）加 `pnpm --dir web dev`（打开 http://127.0.0.1:5173，页面热更新）。
+- **`pnpm web`**：api 和构建好的页面，一个进程、一个地址。页面是 `web/src/` 编译出的 `web/dist/`（不进 git），`web/src/` 或前端配置比它新的时候（拉了代码、改了页面），会先自动构建一次，几秒钟；第一次还会先 `pnpm install`。`--no-build` 跳过这一步，直接用现有的 `web/dist/`。
+- **`pnpm dev`**：同时起两个进程——api（8000，改了 `qf/` 自动重启）和前端开发服务器（5173，改了页面立刻刷新，`/api` 转给 api）。Ctrl-C 一次两个都关。
+- 在根目录跑；`pnpm web --port 8010` 这样可以换端口（`pnpm dev` 换的是 api 的端口，页面还在 5173）。
 
 研究阶段的代码见 [research/README.md](research/README.md)。

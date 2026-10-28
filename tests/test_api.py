@@ -364,3 +364,19 @@ def test_the_next_step_never_offers_a_decision_whose_fill_has_passed(tmp_path):
         ["python -m qf shadow run pick"]                           # Jan 31 data on Jan 31 evening: in time
     late = next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-02-05"))
     assert late["commands"][0] == "python -m qf data update" and "晚了" in late["what"]
+
+
+def test_the_pages_are_rebuilt_when_their_sources_are_newer(tmp_path):
+    import os
+
+    from qf.api import frontend
+    web = tmp_path / "web"
+    (web / "src").mkdir(parents=True)
+    (web / "src" / "App.tsx").write_text("x")
+    assert frontend.stale(web) == "web/dist/ 还没有构建"
+    (web / "dist").mkdir()
+    (web / "dist" / "index.html").write_text("built")
+    os.utime(web / "src" / "App.tsx", (1_000, 1_000))
+    assert frontend.stale(web) is None
+    (web / "vite.config.ts").write_text("y")                      # newer than the build
+    assert frontend.stale(web) == "vite.config.ts 比 web/dist/ 新"
