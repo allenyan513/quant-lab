@@ -1,4 +1,4 @@
-# 研究记录：P0–P12、P14
+# 研究记录：P0–P12、P14–P15
 
 量化选股（美股横截面）一步一步做的过程。每个阶段一个文件夹，可单独运行；结论汇总在 [研究笔记 #85](https://github.com/allenyan513/quant-lab/issues/85)，博客图表脚本在 [blog/](blog/)。
 
@@ -32,6 +32,7 @@ cd research/p06-data
 | | P12 | [p12-press-releases/](p12-press-releases/) | 新信号：财报新闻稿的语气（SEC EDGAR 8-K 附件 99.1，免费），Loughran-McDonald 词典（结果：两天内被定价，无漂移；FinBERT / LLM 对照跳过） | 文本信息、法律套话、语气变化 | ✅ |
 | | P13 | 仓库根目录的 `qf/`、`strategies/`、`ledger/` | 把研究做成框架：时点正确的数据层、回测、因子研究工具、模拟盘（[设计 #83](https://github.com/allenyan513/quant-lab/issues/83)） | 从研究到实盘 | 进行中 |
 | | P14 | [p14-options-iv/](p14-options-iv/) | 新信号：期权隐含波动率（Interactive Brokers 只读 API 的 30 天 IV / HV）：IV 水平、IV−RV、IV 变化、IV 超额，只看 100 亿以上、只做多（结果：全部无效） | 幸存者偏差有多大、数据源自己也会错 | ✅ |
+| | P15 | [p15-quality-growth-screen/](p15-quality-growth-screen/) | 散户的条件筛选能不能当策略：一个 YouTube 科普视频的 11 个 Finviz 条件（利润率、3 / 5 年增长、负债权益比、动量），写成 qf 策略回测（结果：跑输等权和市值加权基准，2022 年 −42%） | 硬门槛筛选、行业集中、已知因子暴露 | ✅ |
 | 可选 | | | 稳健性和过拟合检验 / Qlib 基准对比 | | |
 
 核心公式（Grinold & Kahn 主动管理基本定律）：**IR ≈ IC × √breadth**。年度数据一年只调仓一次，breadth 太小，所以阶段二要换成月度数据。

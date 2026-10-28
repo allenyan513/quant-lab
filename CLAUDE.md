@@ -1,6 +1,6 @@
 # quant-lab
 
-Research (P0–P14) and the qf framework. Layout and commands are in README.md.
+Research (P0–P15) and the qf framework. Layout and commands are in README.md.
 
 ## Where to find what
 
@@ -10,7 +10,7 @@ Research (P0–P14) and the qf framework. Layout and commands are in README.md.
 | Datasets, the point-in-time rule, import / FMP update, market-cap reviews, backups | `qf/data/` | `data.md` | #83 §4, 9–10e |
 | Local web pages and their api | `web/`, `qf/api/` | `web.md` | #84 |
 | Tests | `tests/` | `testing.md` | |
-| A research stage (P0–P14, next is P15) and its write-up | `research/pNN-*/`, #85 (notes) | `research.md` | `research/README.md` |
+| A research stage (P0–P15, next is P16) and its write-up | `research/pNN-*/`, #85 (notes) | `research.md` | `research/README.md` |
 | Any Python | | `python.md` | |
 
 Rule files load automatically when a matching path is touched; read the design doc section before changing behaviour it describes. Two of their hard rules are checked by tests that run in CI too: every path the docs name still exists (`tests/test_docs.py`), and the import boundaries hold (`tests/test_boundaries.py`). Roadmap and progress live in GitHub issues (epic #37), not in this file or the rules.
