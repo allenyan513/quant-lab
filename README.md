@@ -46,8 +46,9 @@ uv pip install --python .venv/bin/python -e .        # 把 qf 装进同一个环
 影子账本（每个月底收盘后；账本在 `ledger/<策略>/`，进 git，提交时间就是"事先写下"的证据）：
 
 ```bash
-.venv/bin/python -m qf data update                  # 先在 data/qf_backup/ 打快照，再 FMP 增量更新：价格、市值、财报公告、季报 / 年报和 18 个因子，约 2 小时（额度和业务共用，默认每分钟 120 次）
-.venv/bin/python -m qf data check-caps             # 看一眼更新时提示的可疑大市值，判定写进 qf/data/cap_reviews.csv
+.venv/bin/python -m qf data update --rate 250       # 每个交易日 18:00 ET 以后：先打快照，在副本上 FMP 增量更新（价格、财报公告、季报 / 年报；赶上月末再做市值和 18 个因子），检查完整个换进来。一次约半小时（默认每分钟 120 次；晚上可以用 250，10/27 定）
+.venv/bin/python -m qf data check-caps             # 看一眼月末更新时提示的可疑大市值，判定写进 qf/data/cap_reviews.csv
+.venv/bin/python -m qf data check-prices           # 看一眼更新时提示的价格跳变（一天大涨大跌、第二天又回来），判定写进 qf/data/price_reviews.csv
 .venv/bin/python -m qf data backup                  # 更新成功后：快照并上传到 R2
 .venv/bin/python -m qf shadow run sue_large_caps    # 写下决定和订单清单
 .venv/bin/python -m qf shadow mark sue_large_caps   # 下一个交易日之后：按收盘价成交、记账

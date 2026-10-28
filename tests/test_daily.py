@@ -278,3 +278,21 @@ def test_the_page_runs_checks_and_submits_through_the_api(tmp_path, monkeypatch)
     assert c.post("/api/ibkr-paper/reversal_daily/sync").json()["new_fills"] == 1
     page = c.get("/api/ibkr-paper/reversal_daily").json()
     assert page["orders"][0]["status"] == "done" and page["fills"][0]["ticker"] == "A"
+
+
+def test_an_unreviewed_price_spike_stops_the_order_until_a_person_judges_it(tmp_path, monkeypatch):
+    from qf.data import spikes
+    f = tmp_path / "price_reviews.csv"
+    f.write_text("sid,ticker,date,verdict,reason\n")
+    monkeypatch.setattr(spikes, "REVIEWS", f)
+    data, broker, book = setup(tmp_path)
+    p = data.table("prices_daily").copy()
+    on = (p["sid"] == "A") & p["date"].isin(pd.to_datetime(["2024-01-30", "2024-01-31"]))
+    p.loc[on, "ret"] = [-0.5, 0.9]                            # A: -50% on Jan 30, +90% on Jan 31
+    data = data.replace(prices_daily=p)
+    o = daily.decide(book, Hold(), data, pd.Timestamp("2024-01-31"), sessions())
+    assert o["spikes"] == [{"sid": "A", "ticker": "A", "date": "2024-01-30", "ret": -0.5}]
+    failed = {c["check"] for c in daily.checks(book, broker, o, at("2024-02-01", 10)) if not c["ok"]}
+    assert failed == {"价格异常"}
+    f.write_text("sid,ticker,date,verdict,reason\nA,A,2024-01-30,real,checked the news\n")
+    assert all(c["ok"] for c in daily.checks(book, broker, o, at("2024-02-01", 10)))

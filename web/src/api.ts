@@ -135,8 +135,8 @@ export type Job<P = BacktestIn, R = BacktestResult> = {
 };
 export const active = (j: { status: Job["status"] }) => j.status === "queued" || j.status === "running";
 
-/** The size cuts of qf/research/ic.py, smallest cut last. */
-export const SIZES = ["all", "$300M+", "$1B+", "$10B+"] as const;
+/** The size tiers of qf/research/ic.py (SIZES): market-cap rank 1-500 / 501-1500 / 1501-3000 each month. */
+export const SIZES = ["all", "large", "mid", "small"] as const;
 export type Size = (typeof SIZES)[number];
 export type StudyEntry = { id: string; created: string; version: string; config: Partial<StudyIn> & Record<string, unknown>; results: Partial<Record<Size, { IC: Num; "NW t": Num; months: number }>> };
 export type FactorBrief = { name: string; label: string; group: string; what: string; studies: number; versions: number; last: StudyEntry | null };

@@ -43,7 +43,7 @@ fills put in by hand.
 from __future__ import annotations
 
 import json
-from datetime import datetime, time
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -51,6 +51,7 @@ import pandas as pd
 
 from qf import paths
 from qf.backtest import code_version
+from qf.data import spikes
 from qf.data import update as U
 from qf.data.context import Context, Data
 from qf.live.ibkr import ET, Broker, ib_symbol
@@ -59,7 +60,8 @@ from qf.strategy.base import Strategy
 ROOT = paths.DATA / "ib"     # not in git: it changes every day, and IBKR keeps its own record of every order
 CAPITAL = 100_000.0               # the sleeve; the paper account itself is bigger and holds other things
 ORDER_TYPE = "MOC"                # fill="next_close": the close the backtest fills at
-DATA_READY = time(18, 0)          # ET: FMP's end-of-day prices for that day are final by then
+DATA_READY = U.DATA_READY        # ET: FMP's end-of-day prices for that day are final by then
+SPIKE_SESSIONS = 10               # an unreviewed price spike this recent stops an order in that company
 CUTOFF = pd.Timedelta(minutes=15)  # before the session's close: NYSE takes MOC orders until 15:50
 MIN_SESSION_SHARE = 0.9           # a new session needs prices for 90% of the universe
 MIN_TRADE = 500.0                 # dollars: smaller rebalances are skipped (a sale to zero never is)
@@ -186,9 +188,8 @@ def sync(book: Book, broker: Broker) -> dict:
 # 2. prices since the store's last session
 # ---------------------------------------------------------------------------
 def data_through(now: datetime) -> pd.Timestamp:
-    """The newest calendar day whose end-of-day prices are final."""
-    day = pd.Timestamp(now.date())
-    return day if now.time() >= DATA_READY else day - pd.Timedelta(days=1)
+    """The newest calendar day whose end-of-day prices are final (qf.data.update.final_day)."""
+    return U.final_day(now)
 
 
 def tickers(data: Data, sids) -> pd.Series:
@@ -286,11 +287,17 @@ def decide(book: Book, strategy: Strategy, data: Data, day: pd.Timestamp, sessio
                              "order_shares": order.to_numpy()})
     key = f"{day:%Y-%m-%d}"
     book.write_decision(key, decision)
+    traded = pd.Index(decision.loc[decision["order_shares"] != 0, "sid"])
+    p = data.table("prices_daily")
+    recent = data.calendar.sessions(end=day)[-SPIKE_SESSIONS:]
+    spiky = spikes.suspects(p[p["sid"].isin(traded) & p["date"].isin(recent)], since=recent[0]) if len(traded) else []
     nxt = next_session(sessions, day)
     o = decision[decision["order_shares"] != 0]
     orders = {"decided": key, "fill_session": f"{nxt['date']:%Y-%m-%d}", "close": nxt["close"].isoformat(),
               "ref": f"{book.name}:{key}", "order_type": book.meta()["order_type"], "status": "proposed",
               "created": now_et().isoformat(timespec="seconds"), "nav": nav,
+              "spikes": [{"sid": r.sid, "ticker": r.ticker, "date": f"{r.date:%Y-%m-%d}", "ret": round(float(r.ret), 4)}
+                         for r in (spiky.itertuples() if len(spiky) else [])],
               "orders": [{"sid": r.sid, "ticker": r.ticker, "side": "BUY" if r.order_shares > 0 else "SELL",
                           "shares": abs(int(r.order_shares)), "ref_price": round(float(r.price), 2)}
                          for r in o.sort_values("order_shares").itertuples()]}      # sells first
@@ -367,6 +374,12 @@ def checks(book: Book, broker: Broker, orders: dict, now: datetime | None = None
             bad.append(str(e))
     book.save(state)
     add("合约", not bad, "; ".join(bad) or f"{len(orders['orders'])} 个合约都在 IBKR 找到了")
+    rev = spikes.reviews()
+    seen = set(zip(rev["sid"], rev["date"].dt.strftime("%Y-%m-%d")))
+    open_ = [x for x in orders.get("spikes", []) if (x["sid"], x["date"]) not in seen]
+    add("价格异常", not open_, "下单的公司最近 10 个交易日没有未复核的价格跳变" + (
+        "；要先在 qf/data/price_reviews.csv 判定: " + ", ".join(f"{x['ticker']} {x['date']} {x['ret']:+.0%}" for x in open_)
+        if open_ else ""))
     nav = orders["nav"]
     value = [x["shares"] * x["ref_price"] for x in orders["orders"]]
     big = [x["ticker"] for x, v in zip(orders["orders"], value) if v > MAX_ORDER * nav]

@@ -4,7 +4,7 @@ Labels are the one place research looks into the future - on purpose, and
 only here. They come from the simulator's data (Data(engine=True)), never
 through a Context, so a scoring function still cannot see them.
 
-    monthly_returns(data)        months x sids: the return EARNED in each month
+    monthly_returns(data)        months x sids: the return EARNED in each complete month
     forward(data, h)             decision months x sids: the next h months, compounded
 
 kind="qf": built from qf's daily prices (each day's return in the month's
@@ -39,6 +39,10 @@ def monthly_returns(data: Data, kind: str = "qf") -> pd.DataFrame:
     first = p.groupby("sid")["date"].min().dt.to_period("M")
     for sid, m in first.items():
         r.loc[m, sid] = np.nan
+    # Only complete months: with daily updates the store usually ends inside a
+    # month (Oct 1-27 is not "October's return"), as Calendar.month_ends rules.
+    ends = data.calendar.month_ends()
+    r = r[r.index <= ends[-1].to_period("M")] if len(ends) else r.iloc[0:0]
     d = data.table("delistings")
     hit = d[d["delist_return"] != 0]
     for sid, last, extra in zip(hit["sid"], pd.to_datetime(hit["last_trade"]).dt.to_period("M"), hit["delist_return"]):

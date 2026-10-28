@@ -4,8 +4,10 @@
     app = create_app(data=Data(store))       # tests: any store (runs_root / ledger_root: any folders)
 
 One Data is shared by every request and by the backtests the pages start
-(loaded on first use, kept in memory, like a backtest's); restart `qf web`
-after `qf data update`."""
+(loaded on first use, kept in memory, like a backtest's). When the store's
+version changes (the daily `qf data update` swapped a new one in), the next
+api request loads a fresh Data - unless a job is queued or running, which
+keeps the one it started with; the request after it finishes reloads."""
 
 from __future__ import annotations
 
@@ -26,9 +28,12 @@ WEB_DIST = paths.ROOT / "web" / "dist"
 
 
 def create_app(data: Data | None = None, web_dist: Path | None = WEB_DIST, runs_root: Path = RUNS,
-               ledger_root: Path | None = None, ib_root: Path | None = None, ib_connect=None) -> FastAPI:
+               ledger_root: Path | None = None, ib_root: Path | None = None, ib_connect=None,
+               reload_data: bool | None = None) -> FastAPI:
     """ib_root / ib_connect: the daily books (data/ib/) and how to reach IB
-    Gateway (qf.live.ibkr.connect); tests pass a folder and a fake broker."""
+    Gateway (qf.live.ibkr.connect); tests pass a folder and a fake broker.
+    reload_data: follow the store's version (default: only for the store's
+    own Data, not one a test built from tables)."""
     app = FastAPI(title="qf", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.data = data if data is not None else Data(engine=True)
     app.state.runs = Path(runs_root)
@@ -40,6 +45,14 @@ def create_app(data: Data | None = None, web_dist: Path | None = WEB_DIST, runs_
     app.state.code_stamp = jobs.code_stamp()
     app.state.store_version = app.state.data.store.version()
     app.state.reviews_stamp = quality.reviews_stamp()
+    app.state.reload_data = data is None if reload_data is None else reload_data
+
+    @app.middleware("http")
+    async def follow_the_store(request, call_next):
+        if (request.url.path.startswith("/api/") and app.state.reload_data and not app.state.jobs.busy()
+                and app.state.data.store.version() != app.state.store_version):
+            quality.fresh_data(app)
+        return await call_next(request)
 
     for r in (status, strategies, runs, backtests, factors, jobs, companies, quality, shadow, ibkr_paper):
         app.include_router(r.router, prefix="/api")
