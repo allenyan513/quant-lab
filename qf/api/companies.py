@@ -10,6 +10,7 @@ from qf.api import runs as R
 from qf.api.jsonify import columns, rows, value
 from qf.data import caps
 from qf.data.context import Context, Data
+from qf.data.sizes import tiers
 
 router = APIRouter()
 STATEMENT_FIELDS = ["revenue", "grossProfit", "operatingIncome", "netIncome", "operatingCashFlow", "freeCashFlow",
@@ -75,6 +76,11 @@ def get_company(sid: str, request: Request) -> dict:
         raise HTTPException(404, f"no company {sid!r}")
     m = data.table("monthly")
     mine = m[m["sid"] == sid].sort_values("month").set_index("month")
+    # Its size tier each month: market-cap rank among that month's eligible
+    # companies, as the factor studies rank them (qf/data/sizes.py).
+    ok = m[m["eligible"].fillna(False).astype(bool) & m["month"].isin(mine.index)]
+    t = tiers(ok["mcap"], ok["month"])[(ok["sid"] == sid).to_numpy()].set_index(ok.loc[ok["sid"] == sid, "month"])
+    mine = mine.assign(cap_rank=t["rank"].reindex(mine.index), tier=t["tier"].reindex(mine.index))
     px = data.matrix("adj_close")
     daily = px[sid].dropna() if sid in px.columns else pd.Series(dtype=float)
     e = data.table("earnings")
@@ -95,7 +101,7 @@ def get_company(sid: str, request: Request) -> dict:
         "sid": sid, "ticker": s["ticker"], "name": s.get("name"), "sector": s.get("sector"),
         "industry": s.get("industry"), "exchange": s.get("exchange"),
         "first_month": value(s.get("first_month")), "last_month": value(s.get("last_month")),
-        "monthly": columns(mine[["ticker", "mcap", "price", "ret", "eligible", "size_group"]].astype(
+        "monthly": columns(mine[["ticker", "mcap", "price", "ret", "eligible", "size_group", "cap_rank", "tier"]].astype(
             {"size_group": object}), "month"),
         "daily": {"date": [value(x) for x in daily.index], "close": [value(x) for x in daily.to_numpy()]},
         "earnings": rows(e[["announced", "period_end", "eps_actual", "eps_estimated", "revenue_actual",

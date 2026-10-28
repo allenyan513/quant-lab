@@ -143,6 +143,14 @@ def test_universe_and_company_on_the_real_store(store):
     e = data.table("earnings")
     assert len(co["earnings"]) == int((e["sid"] == hit["sid"]).sum())
     assert co["monthly"]["month"][-1] == status["latest"]["month"] and len(co["daily"]["date"]) > 1000
+    # Its size tier: rank among each month's eligible companies (not the wrong caps), counted here independently.
+    m = data.table("monthly")
+    ok = m[m["eligible"].fillna(False).astype(bool)]
+    dell = ok[ok["sid"] == hit["sid"]].set_index("month")["mcap"]
+    want = [int((ok.loc[ok["month"] == mo, "mcap"] > v).sum()) + 1 for mo, v in dell.items()]
+    got = pd.Series(co["monthly"]["cap_rank"], index=co["monthly"]["month"]).reindex([str(x) for x in dell.index])
+    assert len(want) > 80 and got.tolist() == want                          # DELL: 93 months since 2018
+    assert co["monthly"]["tier"][-1] == "large"
     assert c.get("/api/companies/nope").status_code == 404
 
 

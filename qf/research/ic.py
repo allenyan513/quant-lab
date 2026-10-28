@@ -34,17 +34,16 @@ import pandas as pd
 
 from qf.analytics.stats import newey_west_se
 from qf.data.context import Context, Data
+from qf.data.sizes import TIERS, tiers
 from qf.research import labels
 from qf.runs import Registry, digest, source_hash
 from qf.strategy.base import Strategy
 
 Scorer = Callable[[Context, pd.Index], pd.Series]
 # Size groups. The study's own: disjoint tiers by market-cap rank within each
-# month, as the Russell / S&P size indexes are cut, so a tier holds the same
-# number of companies as prices rise (#500 was $12.5B in 2021-01, $16.7B in
-# 2026-07). P8-P12 cut by a dollar floor instead (each cut holds every bigger
-# company); those stay for the reproductions and the $10B+ trading pool.
-TIERS = {"large": (1, 500), "mid": (501, 1500), "small": (1501, 3000)}
+# month (qf/data/sizes.py). P8-P12 cut by a dollar floor instead (each cut
+# holds every bigger company); those stay for the reproductions and the $10B+
+# trading pool.
 CUTS = {"$300M+": 300e6, "$1B+": 1e9, "$10B+": 10e9}
 SIZES = ("all", *TIERS)
 CLEAN_FROM = pd.Period("2023-01", "M")      # exits complete from here (P6)
@@ -111,9 +110,7 @@ class Study:
         if universe in TIERS:
             # Ranked among every eligible company of the month, scored or not,
             # so a factor's coverage does not move the tier's edges.
-            lo, hi = TIERS[universe]
-            rank = p.groupby("month")["mcap"].rank(ascending=False, method="first")
-            return p[rank.between(lo, hi)]
+            return p[tiers(p["mcap"], p["month"])["tier"] == universe]
         raise ValueError(f"size must be one of {[*SIZES, *CUTS]}, not {universe!r}")
 
     def ic(self, universe: str = "all", horizon: int = 1, col: str = "score") -> pd.Series:
