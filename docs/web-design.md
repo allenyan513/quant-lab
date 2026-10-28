@@ -38,7 +38,7 @@ python -m qf web（= 根目录 pnpm web）  一条命令；web/src/ 比 web/dist
 - **数据**：api 进程里放一个共享的 `Data`（和回测用的一样，按需加载、加载后留在内存）。第一次打开某个页面时加载用到的表，之后不再读盘。数据仓库更新后（`qf data update`），重启 `qf web` 即可。
 - **长任务**：回测和因子研究要几秒到一分钟，放进一个单线程的任务队列（一次只跑一个，避免内存翻倍），返回任务 id，前端每秒问一次进度。
 - **网页发起的回测就是那条命令**（阶段 3，`qf/api/backtests.py`）：表单的每一项对应 `qf backtest` 的一个参数（`--fill`、`--costs size|none`、`--engine loop|fast`、`--label`），任务页把对应的命令行写出来。两种情况网页会拒绝发起，要先重启 `qf web`：启动以后改过 `qf/` 的代码（进程里还是旧代码，登记的代码版本却是新的），或者数据仓库更新过（内存里还是旧数据）。`strategies/` 每次发起前重新加载，改了策略文件不用重启。任务只放在内存里，重启后列表清空，结果留在 `runs/` 和 `registry/`。
-- **因子研究也一样**（阶段 3，`qf/api/factors.py`）：因子列表是 `qf/research/factors.py`（SUE 和 P8 的 18 个），网页上的一次研究就是 `python -m qf study NAME --start --end [--universe p6]`（`study()`，持有期 1 / 3 / 6 / 12 个月），同样登记进 `registry/`。全部 / 大盘（每月市值前 500 名）/ 中盘（501–1500）/ 小盘（1501–3000）一次算完，页面上切换不用再跑（10/28 起按排名分组，之前是 3 亿 / 10 亿 / 100 亿以上的累计门槛；旧的登记记录在新的列下显示为 —）。口径 `p6` 用 P6 的 eligible 和下月收益，只为了和 P8–P12 的数字对上，第一次用时另外加载一份 `Data`。和 SUE 的相关：SUE 在同样的月份、同样的口径上再算一次（不登记），每月行业内排序相关取平均。
+- **因子研究也一样**（阶段 3，`qf/api/factors.py`）：因子列表是 `qf/research/factors.py`（SUE 和 P8 的 18 个），网页上的一次研究就是 `python -m qf study NAME --start --end [--universe p6]`（`study()`，持有期 1 / 3 / 6 / 12 个月），同样登记进 `registry/`。全部 / 大盘（每月市值前 500 名）/ 中盘（501–1500）/ 小盘（1501–3000）一次算完，页面上切换不用再跑（10/28 起按排名分组，之前是 3 亿 / 10 亿 / 100 亿以上的累计门槛；旧的登记记录在新的列下显示为 —）。口径 `p6` 用 P6 的 eligible 和下月收益，只为了和 P8–P12 的数字对上，第一次用时另外加载一份 `Data`。（原来还有一格「和 SUE 的相关」，每次另算一遍 SUE；10/28 去掉：SUE 只是因子之一，不该写死成每个因子的参照。）
 - **写市值判定**（阶段 3，`qf/api/quality.py`）：数据质量页列出每个月没有判定的可疑市值（`caps.suspects`，和 `qf data check-caps` 同一份名单），点 wrong / real、填区间和理由，用 `caps.add` 写进 `qf/data/cap_reviews.csv`：格式和手写的一样，插在同类、同月份的行旁边，其余行不动；和同一家公司已有的区间重叠就拒绝。`Data` 是在加载月度表时套用判定的，所以写完以后页面换一个新的 `Data`（正在跑的任务继续用旧的）。启动后手改过这个文件，写判定和发起任务都会拒绝，要先重启。
 - **影子账本只读**（阶段 3，`qf/api/shadow.py`）：读 `ledger/<策略>/`（`QF_LEDGER` 可以换目录），`shadow run / mark` 继续在命令行跑。每个策略写出下一步该跑哪条命令：只有当调仓日的成交日（下一个收盘）还没过去，才提示"现在做决定"，晚了就提示等下一期，这样账本里每一期都是事先写下的。净值对比用 `paper.compare`（同一个策略文件在现在的数据上从第一期重跑，加两个股票池基准），每一期的对账用 `paper.check`（同一天回测的决定逐家比较：一致 / 权重不同 / 只在账本 / 只在回测，和现在是否还在股票池里）；两者都要跑模拟器，按账本和数据仓库的版本缓存。
 
@@ -89,7 +89,7 @@ tests/test_api.py    api 的测试（FastAPI TestClient，玩具数据仓库 + �
 | 回测 | 列表（`runs/`）；详情：净值、回撤、滚动超额、逐年、区间、试过的版本数、风格 / 行业暴露、归因，任一决策日的持仓和交易（交易按成交日找：`next_close` 是下一个交易日）；两次并排对比（前端各取一次 `/api/runs/{id}`） | 发起回测（策略、区间、成交方式、成本） | `GET /api/runs`、`/api/runs/{id}`、`/api/runs/{id}/holdings?date=`；`POST /api/backtests` | 2（看）、3（发起） |
 | 股票池 | 某个月有哪些公司（市值、行业、SUE），按市值筛 | — | `GET /api/universe?month=&min_mcap=` | 2 |
 | 公司页 | 价格、市值、每次财报的 SUE、财报数据、被哪个策略在哪几个月持有、市值判定 | — | `GET /api/companies?q=`、`/api/companies/{sid}` | 2 |
-| 因子研究 | IC（逐月、逐年）、五分组、衰减、和 SUE 的相关性 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
+| 因子研究 | IC（逐月、逐年）、五分组、衰减 | 选一个因子、规模、区间，现场跑 `study()` | `GET /api/factors`；`POST /api/factors/{name}/study` | 3 |
 | 数据质量 | 市值判定表；某个月的可疑公司（股数检查、跳变检查） | 点 wrong / real 写判定 | `GET /api/caps/reviews`、`/api/caps/suspects?month=`；`POST /api/caps/reviews` | 3 |
 | 影子账本 `/shadow` | 每期的决定、订单、成交、净值 vs 回测 vs 基准、对账。只在本地记账，不碰券商 | —（`shadow run / mark` 继续用命令行） | `GET /api/shadow/{name}` | 3 |
 | IBKR 模拟盘 `/ibkr-paper` | 账户号、今天的订单和发单前的检查（现连 IB Gateway）、净值、持仓、每天的订单、成交 | 运行当天的决定；**批准并发送**（全部检查通过才能发）；同步成交 | `GET /api/ibkr-paper/{name}`、`/checks`；`POST …/run`、`…/submit`、`…/sync` | 2026-10-27 |

@@ -84,7 +84,6 @@ def fresh_data(app) -> None:
     old: Data = app.state.data
     app.state.data = Data(old.store, engine=old.engine, universe=old.universe)
     app.state.engine_data = None
-    app.state.sue_studies = None
     getattr(app.state, "status_cache", {}).clear()
     getattr(app.state, "paper_cache", {}).clear()
     app.state.reviews_stamp = reviews_stamp()

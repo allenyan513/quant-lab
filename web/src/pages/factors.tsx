@@ -210,13 +210,12 @@ function StudyResults({ r, command, started, seconds }: { r: StudyResult; comman
         <PanelHead title="结果" note={<>研究于 <span className="num">{when(started)}</span>，用时 {duration(seconds)} · 版本 <span className="num">{r.version}</span>，这个因子研究过 {r.versions} 个版本</>}>
           <Segmented options={SIZES.map((s) => ({ key: s, label: SIZE_LABEL[s] }))} value={size} onChange={setSize} />
         </PanelHead>
-        <KpiStrip columns={6}>
+        <KpiStrip columns={5}>
           <KpiCell label="平均 IC" value={fixed(row?.IC, 3, true)} tone={tKey(row?.["NW t"] ?? null)} sub={`t ${fixed(row?.["NW t"], 1, true)}（Newey-West）`} />
           <KpiCell label="IC 为正的月份" value={pct(row?.["IC > 0"], 0, false)} sub={`${row?.months ?? "—"} 个月`} />
           <KpiCell label="每月公司数" value={fixed(row?.["stocks / month"], 0)} />
           <KpiCell label="逐年 IC 为正" value={v.years_positive} sub={`2023 年起 ${fixed(v.since_2023, 3, true)}`} />
           <KpiCell label="Q5 − Q1 / 月" value={pct(q51?.mean, 2)} tone={tKey(v.fifths_t)} sub={`t ${fixed(v.fifths_t, 1, true)}，毛收益`} />
-          <KpiCell label="和 SUE 的相关" value={v.sue_corr == null ? "—" : fixed(v.sue_corr, 2, true)} sub="行业内排序，每月平均" />
         </KpiStrip>
       </Panel>
 
