@@ -26,12 +26,13 @@
 ```
 浏览器 http://127.0.0.1:8000
    │
-python -m qf web                       一条命令
+python -m qf web（= 根目录 pnpm web）  一条命令；web/src/ 比 web/dist/ 新就先构建
    ├── /api/*   FastAPI（qf/api/），直接 import qf，读本地 data/qf/
    │            长任务（回测、因子研究）在后台线程跑，网页轮询进度
    └── /*       前端（web/ 构建出的 web/dist/ 静态文件）
 
-开发时：python -m qf web --dev（api 自动重载）+ pnpm --dir web dev（前端热更新，/api 代理到 8000）
+开发时：python -m qf web --dev（= pnpm dev）一条命令起两个进程：api 自动重载 + pnpm --dir web dev
+        （前端热更新，http://127.0.0.1:5173，/api 代理到 api 的端口），Ctrl-C 一起关
 ```
 
 - **数据**：api 进程里放一个共享的 `Data`（和回测用的一样，按需加载、加载后留在内存）。第一次打开某个页面时加载用到的表，之后不再读盘。数据仓库更新后（`qf data update`），重启 `qf web` 即可。
