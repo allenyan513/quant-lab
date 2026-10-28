@@ -9,13 +9,17 @@ paths:
 Design: `docs/web-design.md` (pages, stages, what the web may and may not do). Decided 2026-10-26: **local only** — no cloud deploy, no login, listens on `127.0.0.1` only. Do not add auth, CORS for other origins, or a `0.0.0.0` bind.
 
 ```bash
-pnpm --dir web install && pnpm --dir web build   # first time, or after a frontend change
-.venv/bin/python -m qf web                       # http://127.0.0.1:8000 (api + built pages)
-.venv/bin/python -m qf web --dev                 # api with reload, plus:
-pnpm --dir web dev                               # http://127.0.0.1:5173, hot reload, /api proxied to :8000
+pnpm web    # = .venv/bin/python -m qf web: http://127.0.0.1:8000, api + built pages; rebuilds web/dist/ first when stale
+pnpm dev    # = .venv/bin/python -m qf web --dev: the api with reload and `pnpm --dir web dev` (:5173, /api proxied), one Ctrl-C
 ```
 
-`.claude/launch.json` has the `qf-web` preview config (port 8000, serves `web/dist/` — build first).
+`qf/api/frontend.py` decides "stale" (anything in `SOURCES` newer than `web/dist/index.html`) and runs pnpm; the root `package.json` holds only those two scripts. `--no-build` serves `web/dist/` as it is. Building by hand still works:
+
+```bash
+pnpm --dir web install && pnpm --dir web build
+```
+
+`.claude/launch.json` has the `qf-web` preview config (port 8000; `qf web` builds `web/dist/` first when it is stale).
 
 ## Principles
 
