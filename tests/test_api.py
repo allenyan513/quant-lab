@@ -318,7 +318,7 @@ def test_the_review_table_and_bad_requests(store, reviews_copy):
 # ---------------------------------------------------------------- stage 3: paper trading
 
 def test_the_paper_pages_follow_a_ledger_from_its_first_decision(tmp_path, monkeypatch):
-    from qf.api import paper as page
+    from qf.api import shadow as page
     from qf.live import paper
     from qf.live.ledger import Ledger
     from test_paper import Pick, market
@@ -327,40 +327,40 @@ def test_the_paper_pages_follow_a_ledger_from_its_first_decision(tmp_path, monke
                                                              "name": ["Aco", "Bco", "Cco"], "sector": "Tech"}))
     root = tmp_path / "ledger"
     c = TestClient(create_app(data, web_dist=None, ledger_root=root))
-    [none] = c.get("/api/paper").json()["strategies"]
-    assert not none["ledger"] and none["next"]["commands"][-1] == "python -m qf paper run pick"
-    assert c.get("/api/paper/pick").status_code == 404
+    [none] = c.get("/api/shadow").json()["strategies"]
+    assert not none["ledger"] and none["next"]["commands"][-1] == "python -m qf shadow run pick"
+    assert c.get("/api/shadow/pick").status_code == 404
 
     led = Ledger("pick", root=root)
     paper.run(Pick(), "2024-01-31", data=data, ledger=led)
-    [p] = c.get("/api/paper").json()["strategies"]
-    assert p["pending"] == "2024-01-31" and p["next"]["commands"] == ["python -m qf paper mark pick"]
+    [p] = c.get("/api/shadow").json()["strategies"]
+    assert p["pending"] == "2024-01-31" and p["next"]["commands"] == ["python -m qf shadow mark pick"]
     paper.mark(Pick(), data.calendar.last, data=data, ledger=led)
-    [p] = c.get("/api/paper").json()["strategies"]
-    assert p["pending"] is None and p["decisions"] == 1 and p["next"]["commands"][-1] == "python -m qf paper run pick"
-    j = c.get("/api/paper/pick").json()
+    [p] = c.get("/api/shadow").json()["strategies"]
+    assert p["pending"] is None and p["decisions"] == 1 and p["next"]["commands"][-1] == "python -m qf shadow run pick"
+    j = c.get("/api/shadow/pick").json()
     assert {x["ticker"] for x in j["positions"]} == {"A", "B"} and j["positions"][0]["name"] in {"Aco", "Bco"}
     assert sum(x["weight"] for x in j["positions"]) == pytest.approx(1 - j["state"]["cash"] / j["state"]["nav"])
     assert j["decisions"] == [{"date": "2024-01-31", "orders": 2, "buys": 2, "sells": 0, "fills": 2,
                                "filled": "2024-02-01"}]
     assert j["compare"]["date"][0] == "2024-01-31" and j["compare"]["paper"][0] == 1.0
     assert j["compare"]["paper"][-1] == pytest.approx(j["compare"]["backtest"][-1], rel=1e-2)
-    d = c.get("/api/paper/pick/decisions/2024-01-31").json()
+    d = c.get("/api/shadow/pick/decisions/2024-01-31").json()
     assert d["check"]["same"] == 1.0 and len(d["fills"]) == 2 and {o["side"] for o in d["orders"]} == {"BUY"}
-    assert c.get("/api/paper/pick/decisions/2024-02-29").status_code == 404
+    assert c.get("/api/shadow/pick/decisions/2024-02-29").status_code == 404
 
 
 def test_the_next_step_never_offers_a_decision_whose_fill_has_passed(tmp_path):
-    from qf.api.paper import next_step
+    from qf.api.shadow import next_step
     from qf.live.ledger import Ledger
     from test_paper import Pick, market
     cal = market(tmp_path).calendar                               # sessions to 2024-02-05, a Monday
     led = Ledger("pick", root=tmp_path / "ledger")
     on_time = next_step("pick", Pick(), led, cal, now=pd.Timestamp("2024-02-05 18:00"))
-    assert on_time["commands"] == ["python -m qf data update", "python -m qf paper run pick"]
+    assert on_time["commands"] == ["python -m qf data update", "python -m qf shadow run pick"]
     assert "2024-02-29" in on_time["what"]                        # Feb 5 is no month end: the next one
     jan = market(tmp_path).replace(calendar=pd.DataFrame({"date": pd.bdate_range("2024-01-25", "2024-01-31")})).calendar
     assert next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-01-31 18:00"))["commands"] == \
-        ["python -m qf paper run pick"]                           # Jan 31 data on Jan 31 evening: in time
+        ["python -m qf shadow run pick"]                           # Jan 31 data on Jan 31 evening: in time
     late = next_step("pick", Pick(), led, jan, now=pd.Timestamp("2024-02-05"))
     assert late["commands"][0] == "python -m qf data update" and "晚了" in late["what"]

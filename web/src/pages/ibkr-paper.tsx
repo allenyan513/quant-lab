@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { active, api, type Daily, type DailyOrders, type DailyStatus } from "@/api";
+import { active, api, type Ibkr, type IbkrOrders, type IbkrStatus } from "@/api";
 import { Code, PageHead, Waiting } from "@/components/page";
 import { SeriesChart } from "@/components/series-chart";
 import { Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, Pill, type PillTone, Td, Th } from "@/design/ui";
@@ -10,7 +10,7 @@ import { usePoll } from "@/lib/use-poll";
 
 const money = (v: number | null | undefined) => (v == null ? "—" : `$${int(Math.round(v))}`);
 
-const ORDERS: Record<DailyOrders["status"], [string, PillTone]> = {
+const ORDERS: Record<IbkrOrders["status"], [string, PillTone]> = {
   proposed: ["等批准", "warn"],
   submitted: ["已发出", "accent"],
   partial: ["只发出一部分", "down"],
@@ -18,22 +18,25 @@ const ORDERS: Record<DailyOrders["status"], [string, PillTone]> = {
   expired: ["没发，过期", "muted"],
 };
 
-function OrdersPill({ status }: { status: DailyOrders["status"] }) {
+function OrdersPill({ status }: { status: IbkrOrders["status"] }) {
   const [label, t] = ORDERS[status];
   return <Pill tone={t}>{label}</Pill>;
 }
 
-/** 每日交易: the strategies that trade every session on the IBKR paper account. */
-export function DailyList() {
-  const { data, error } = useApi(api.dailyList);
-  if (!data) return <Waiting title="每日交易" error={error} />;
+/** IBKR 模拟盘: the strategies that trade on the IBKR paper account, and which account that is. */
+export function IbkrList() {
+  const { data, error } = useApi(api.ibkrList);
+  if (!data) return <Waiting title="IBKR 模拟盘" error={error} />;
+  const accounts = [...new Set(data.strategies.map((s) => s.account).filter((a): a is string => !!a))];
   return (
     <>
       <PageHead
-        title="每日交易"
+        title="IBKR 模拟盘"
         sub={
           <>
-            每个交易日收盘后做决定，下一个交易日收盘前在这里批准，订单发到 IB Gateway 的模拟盘账户。账本在 <span className="num">{data.root}</span>。
+            账户 <span className="num">{accounts.length ? accounts.join("、") : "第一次运行时从 IB Gateway 读"}</span>
+            ：IBKR 的模拟账户，订单真的发到 IBKR、由 IBKR 撮合成交，钱是假的。收盘后做决定，下一个交易日收盘前在这里批准。账本在{" "}
+            <span className="num">{data.root}</span>。
           </>
         }
       />
@@ -52,7 +55,7 @@ export function DailyList() {
             {data.strategies.map((s) => (
               <tr key={s.name}>
                 <Td num align="left">
-                  <Link className="c-accent" to={`/daily/${s.name}`}>
+                  <Link className="c-accent" to={`/ibkr-paper/${s.name}`}>
                     {s.name}
                   </Link>
                   <div className="ui-meta">{s.summary}</div>
@@ -70,7 +73,7 @@ export function DailyList() {
   );
 }
 
-function latest(s: DailyStatus) {
+function latest(s: IbkrStatus) {
   if (!s.registered) return <span className="ui-meta">还没开始：打开它，运行第一次决定</span>;
   const o = s.latest_orders;
   if (!o) return "—";
@@ -83,9 +86,9 @@ function latest(s: DailyStatus) {
 
 /** One daily strategy: today's orders and their checks, the button that
  *  sends them, then the sleeve's NAV, positions, order history and fills. */
-export function DailyPage() {
+export function IbkrPage() {
   const { name = "" } = useParams();
-  const { data: d, error, reload } = useReloadable(() => api.daily(name), [name]);
+  const { data: d, error, reload } = useReloadable(() => api.ibkr(name), [name]);
   if (!d) return <Waiting title={name} error={error} what="账本" />;
   const capital = d.book?.capital ?? d.limits.capital;
   const last = d.marks?.at(-1);
@@ -93,7 +96,7 @@ export function DailyPage() {
     <>
       <PageHead
         title={<span className="num">{d.name}</span>}
-        back={{ to: "/daily", label: "每日交易" }}
+        back={{ to: "/ibkr-paper", label: "IBKR 模拟盘" }}
         sub={
           d.book ? (
             <>
@@ -151,12 +154,12 @@ export function DailyPage() {
 }
 
 /** 运行今天的决定: POST run, then ask about the job every second. */
-function RunPanel({ d, onDone }: { d: Daily; onDone: () => void }) {
+function RunPanel({ d, onDone }: { d: Ibkr; onDone: () => void }) {
   const [job, setJob] = useState<string>();
   const [error, setError] = useState<string>();
   const start = () => {
     setError(undefined);
-    api.dailyRun(d.name).then(
+    api.ibkrRun(d.name).then(
       (j) => setJob(j.id),
       (e: Error) => setError(e.message),
     );
@@ -190,7 +193,7 @@ function RunPanel({ d, onDone }: { d: Daily; onDone: () => void }) {
 }
 
 function JobLine({ id, onDone }: { id: string; onDone: () => void }) {
-  const { data: j } = usePoll(() => api.dailyJob(id), 1000, active, [id]);
+  const { data: j } = usePoll(() => api.ibkrJob(id), 1000, active, [id]);
   useEffect(() => {
     if (j && !active(j)) onDone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,7 +218,7 @@ function JobLine({ id, onDone }: { id: string; onDone: () => void }) {
 }
 
 /** The newest orders: what they are, every check, and the one button. */
-function Today({ d, orders, onChange }: { d: Daily; orders: DailyOrders; onChange: () => void }) {
+function Today({ d, orders, onChange }: { d: Ibkr; orders: IbkrOrders; onChange: () => void }) {
   const proposed = orders.status === "proposed";
   return (
     <Panel flush>
@@ -282,8 +285,8 @@ function Today({ d, orders, onChange }: { d: Daily; orders: DailyOrders; onChang
   );
 }
 
-function Approve({ name, orders, onSent }: { name: string; orders: DailyOrders; onSent: () => void }) {
-  const { data: c, error, reload } = useReloadable(() => api.dailyChecks(name), [name, orders.ref]);
+function Approve({ name, orders, onSent }: { name: string; orders: IbkrOrders; onSent: () => void }) {
+  const { data: c, error, reload } = useReloadable(() => api.ibkrChecks(name), [name, orders.ref]);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string>();
   const ok = c?.connected && c.checks?.every((x) => x.ok) && c.ref === orders.ref;
@@ -295,7 +298,7 @@ function Approve({ name, orders, onSent }: { name: string; orders: DailyOrders; 
     if (!window.confirm(what)) return;
     setSending(true);
     setSendError(undefined);
-    api.dailySubmit(name, orders.ref).then(
+    api.ibkrSubmit(name, orders.ref).then(
       () => onSent(),
       (e: Error) => {
         setSendError(e.message);
@@ -345,7 +348,7 @@ function SyncButton({ name, onSynced }: { name: string; onSynced: () => void }) 
   const [msg, setMsg] = useState<string>();
   const go = () => {
     setBusy(true);
-    api.dailySync(name).then(
+    api.ibkrSync(name).then(
       (r) => {
         setMsg(`新成交 ${r.new_fills} 笔`);
         setBusy(false);
@@ -367,7 +370,7 @@ function SyncButton({ name, onSynced }: { name: string; onSynced: () => void }) 
   );
 }
 
-function Positions({ d }: { d: Daily }) {
+function Positions({ d }: { d: Ibkr }) {
   return (
     <Panel flush>
       <PanelHead title="持仓" note="只算这个策略自己的股数（账户里别的持仓不算）；价格是最新一次决定用的收盘价" />
@@ -401,7 +404,7 @@ function Positions({ d }: { d: Daily }) {
   );
 }
 
-function History({ d }: { d: Daily }) {
+function History({ d }: { d: Ibkr }) {
   return (
     <Panel flush>
       <PanelHead title="每天的订单" />
@@ -433,7 +436,7 @@ function History({ d }: { d: Daily }) {
   );
 }
 
-function Fills({ d }: { d: Daily }) {
+function Fills({ d }: { d: Ibkr }) {
   return (
     <Panel flush>
       <PanelHead title="成交" note="IBKR 的成交回报，带佣金；最近 100 笔" />

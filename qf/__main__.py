@@ -6,21 +6,22 @@
     data backup [--local-only]       snapshot data/qf/ into data/qf_backup/, upload it to R2
     data backups                     the snapshots, local and in R2
     data restore NAME [--to DIR]     download a snapshot from R2 into data/qf_restore/NAME/
-    paper run NAME [--as-of D]       a decision at a schedule date, written to ledger/NAME/
-    paper mark NAME [--through D]    fill pending orders, mark to the latest session
-    paper status NAME                NAV vs the strategy's backtest and the universe
-    paper check NAME [--date D]      a decision vs the backtest's on the same date (default: the latest)
-    daily run NAME [--capital C]     IBKR paper, after 18:00 ET: sync fills, prices since the store, decide (qf/live/daily.py)
-    daily submit NAME [--yes]        the next session before 15:45 ET: every check, then the orders to IB Gateway
-    daily sync NAME                  fills and order states from IB Gateway
-    daily status NAME                the sleeve and its newest orders
+    shadow run NAME [--as-of D]      影子账本 (booked here, no broker): a decision at a schedule date, in ledger/NAME/
+    shadow mark NAME [--through D]   fill pending orders, mark to the latest session
+    shadow status NAME               NAV vs the strategy's backtest and the universe
+    shadow check NAME [--date D]     a decision vs the backtest's on the same date (default: the latest)
+    ibkr-paper run NAME [--capital C]  IBKR 模拟盘, after 18:00 ET: sync fills, prices since the store, decide (qf/live/daily.py)
+    ibkr-paper submit NAME [--yes]   the next session before 15:45 ET: every check, then the orders to IB Gateway
+    ibkr-paper sync NAME             fills and order states from IB Gateway
+    ibkr-paper status NAME           the sleeve and its newest orders
     backtest NAME --start D --end D  a run in runs/<id>/ with report.md
              [--fill F] [--costs size|none] [--engine loop|fast] [--label L]
     study FACTOR --start D --end D   IC, by year, fifths, decay of one factor (qf/research/factors.py)
              [--universe qf|p6] [--size all|$300M+|$1B+|$10B+]
     web [--port P] [--dev]           the local web pages and api on http://127.0.0.1:P (docs/web-design.md)
 
-NAME is a strategy's `name` from any file in strategies/.
+NAME is a strategy's `name` from any file in strategies/. The old names still work:
+`paper` = shadow, `daily` = ibkr-paper.
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def main(argv=None) -> None:
     rs = d.add_parser("restore")
     rs.add_argument("name")
     rs.add_argument("--to")
-    p = sub.add_parser("paper").add_subparsers(dest="action", required=True)
+    p = sub.add_parser("shadow", aliases=["paper"]).add_subparsers(dest="action", required=True)
     for a in ("run", "mark", "status", "check"):
         x = p.add_parser(a)
         x.add_argument("name")
@@ -80,7 +81,7 @@ def main(argv=None) -> None:
             x.add_argument("--account", type=float, help="first run only: the account in dollars (default qf.live.paper.ACCOUNT, $1M)")
         if a == "mark":
             x.add_argument("--through")
-    dl = sub.add_parser("daily").add_subparsers(dest="action", required=True)
+    dl = sub.add_parser("ibkr-paper", aliases=["daily"]).add_subparsers(dest="action", required=True)
     for a in ("run", "submit", "sync", "status"):
         x = dl.add_parser(a)
         x.add_argument("name")
@@ -106,6 +107,7 @@ def main(argv=None) -> None:
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--dev", action="store_true", help="reload the api on code changes; pages from `pnpm --dir web dev`")
     args = ap.parse_args(argv)
+    args.cmd = {"paper": "shadow", "daily": "ibkr-paper"}.get(args.cmd, args.cmd)
 
     if args.cmd == "data" and args.action == "import":
         from qf.data.importers import quant_stock_selection
@@ -133,7 +135,7 @@ def main(argv=None) -> None:
     elif args.cmd == "data" and args.action == "restore":
         from qf.data import backup
         backup.restore(args.name, args.to)
-    elif args.cmd == "paper":
+    elif args.cmd == "shadow":
         from qf.live import paper
         strat = find_strategy(args.name)
         if args.action == "run":
@@ -153,7 +155,7 @@ def main(argv=None) -> None:
             print(c[c["status"] != "same"].to_string() if (c["status"] != "same").any() else "nothing differs")
         else:
             print(json.dumps(paper.status(strat), indent=2, default=str))
-    elif args.cmd == "daily":
+    elif args.cmd == "ibkr-paper":
         from qf.live import daily
         from qf.live.ibkr import connect
         strat = find_strategy(args.name)
@@ -171,7 +173,7 @@ def main(argv=None) -> None:
             else:
                 orders = book.latest_orders()
                 if orders is None:
-                    raise SystemExit("还没有订单：先 python -m qf daily run " + strat.name)
+                    raise SystemExit("还没有订单：先 python -m qf ibkr-paper run " + strat.name)
                 for c in daily.checks(book, ib, orders):
                     print(f"{'ok ' if c['ok'] else 'NO '} {c['check']}: {c['detail']}")
                 for x in orders["orders"]:

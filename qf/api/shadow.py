@@ -1,6 +1,7 @@
-"""GET /api/paper, /api/paper/{name}, /api/paper/{name}/decisions/{date}: the
-paper ledgers (qf/live: ledger/<strategy>/), read only - `paper run` and
-`paper mark` stay on the command line, where the ledger is checked and
+"""GET /api/shadow, /api/shadow/{name}, /api/shadow/{name}/decisions/{date}: the
+shadow ledgers (影子账本: qf/live/paper.py, ledger/<strategy>/) - booked here,
+never sent to a broker - read only - `shadow run` and
+`shadow mark` stay on the command line, where the ledger is checked and
 committed. Each page says which command comes next.
 
 The comparisons are qf.live.paper's: compare (NAV vs the strategy's own
@@ -48,7 +49,7 @@ def next_step(name: str, strategy, led: Ledger, cal: Calendar, now: pd.Timestamp
     that is older than that is not offered."""
     last = cal.last
     today = (now or pd.Timestamp.now()).normalize()
-    update, run, mark = "python -m qf data update", f"python -m qf paper run {name}", f"python -m qf paper mark {name}"
+    update, run, mark = "python -m qf data update", f"python -m qf shadow run {name}", f"python -m qf shadow mark {name}"
     commit = f"检查 ledger/{name}/ 以后提交到 git（提交时间就是事先写下的证据）"
     schedule = strategy.schedule if strategy else Schedule.month_end()
     soon = f"{_next_date(schedule, max(last, today - pd.Timedelta(days=1))):%Y-%m-%d}"
@@ -98,11 +99,11 @@ def _key(request: Request, led: Ledger, *more) -> tuple:
     return (str(led.dir), stamp, request.app.state.data.store.version(), *more)
 
 
-@router.get("/paper")
+@router.get("/shadow")
 def list_paper(request: Request) -> dict:
     data = request.app.state.data
     cal = data.calendar
-    # A daily strategy trades on the IBKR paper account (/api/daily), not in a ledger here.
+    # A daily strategy trades on the IBKR paper account (/api/ibkr-paper), not in a ledger here.
     strategies = {n: s for n, s in found().items() if s.schedule.kind != "daily"}
     root: Path = request.app.state.ledgers
     names = sorted(set(strategies) | ({p.name for p in root.iterdir() if (p / "state.json").exists()}
@@ -122,7 +123,7 @@ def list_paper(request: Request) -> dict:
     return {"last_session": f"{cal.last:%Y-%m-%d}", "root": str(root), "strategies": out}
 
 
-@router.get("/paper/{name}")
+@router.get("/shadow/{name}")
 def get_paper(name: str, request: Request) -> dict:
     led = _ledger(request, name)
     if not led.exists:
@@ -160,7 +161,7 @@ def get_paper(name: str, request: Request) -> dict:
             "next": next_step(name, s, led, data.calendar)}
 
 
-@router.get("/paper/{name}/decisions/{day}")
+@router.get("/shadow/{name}/decisions/{day}")
 def get_decision(name: str, day: str, request: Request) -> dict:
     led = _ledger(request, name)
     if not led.exists or day not in led.decisions():

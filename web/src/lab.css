@@ -27,6 +27,21 @@
   letter-spacing: -0.02em;
   padding: 0 10px 16px;
 }
+/* A sidebar group (交易, 研究, 数据): a small heading over its pages. */
+.lab-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lab-nav-group + .lab-nav-group {
+  margin-top: 12px;
+}
+.lab-nav-heading {
+  padding: 0 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
 .lab-nav-link {
   display: flex;
   align-items: center;
@@ -197,6 +212,17 @@ button.chip:disabled {
   .lab-brand {
     width: 100%;
     padding-bottom: 8px;
+  }
+  .lab-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .lab-nav-group + .lab-nav-group {
+    margin-top: 0;
+  }
+  .lab-nav-heading {
+    padding: 0 4px 0 10px;
   }
   .lab-cols {
     grid-template-columns: minmax(0, 1fr);

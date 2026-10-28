@@ -1,10 +1,10 @@
-"""The daily loop on the IBKR paper account: a strategy that trades every
+"""IBKR 模拟盘: a strategy on the IBKR paper account, trading every
 session, with a person (or, later, a schedule) approving each day's orders.
 
-    python -m qf daily run reversal_daily        # after 18:00 ET: sync fills, prices, mark, decide
-    python -m qf daily submit reversal_daily     # the next session, before 15:45 ET: checks, then MOC orders
-    python -m qf daily sync reversal_daily       # fills and order states from the Gateway (run does it too)
-    python -m qf daily status reversal_daily
+    python -m qf ibkr-paper run reversal_daily        # after 18:00 ET: sync fills, prices, mark, decide
+    python -m qf ibkr-paper submit reversal_daily     # the next session, before 15:45 ET: checks, then MOC orders
+    python -m qf ibkr-paper sync reversal_daily       # fills and order states from the Gateway (run does it too)
+    python -m qf ibkr-paper status reversal_daily
 
 run     1. sync: the strategy's fills since the last sync (orderRef
            "<name>:<date>") move its cash and shares; its order states.
@@ -395,7 +395,7 @@ def submit(book: Book, broker: Broker, by: str, now: datetime | None = None, ref
     must not send the new one)."""
     orders = book.latest_orders()
     if orders is None:
-        raise RuntimeError("还没有订单：先 qf daily run")
+        raise RuntimeError("还没有订单：先 qf ibkr-paper run")
     if ref is not None and ref != orders["ref"]:
         raise RuntimeError(f"你看的是 {ref}，最新的订单是 {orders['ref']}：刷新页面再确认")
     result = checks(book, broker, orders, now)

@@ -28,7 +28,7 @@ export function Overview() {
         </KpiStrip>
       </Panel>
 
-      <PaperPanel />
+      <ShadowPanel />
 
       <div className="lab-cols">
         <Panel flush>
@@ -131,17 +131,17 @@ export function Overview() {
   );
 }
 
-/** 模拟盘 at a glance (GET /api/paper): each ledger's NAV, or what starts the first one. */
-function PaperPanel() {
-  const { data } = useApi(api.paperList);
+/** 影子账本 at a glance (GET /api/shadow): each ledger's NAV, or what starts the first one. */
+function ShadowPanel() {
+  const { data } = useApi(api.shadowList);
   if (!data) return null;
   const running = data.strategies.filter((p) => p.ledger);
   const first = data.strategies.find((p) => p.name === FIRST) ?? data.strategies[0];
   return (
     <Panel flush>
-      <PanelHead title="模拟盘" note="ledger/：每期事先写下的决定、成交和净值">
-        <Link className="chip" to="/paper">
-          模拟盘页 →
+      <PanelHead title="影子账本" note="只在本地记账，不碰券商；ledger/：每期事先写下的决定、成交和净值">
+        <Link className="chip" to="/shadow">
+          影子账本 →
         </Link>
       </PanelHead>
       {running.length ? (
@@ -159,7 +159,7 @@ function PaperPanel() {
             {running.map((p) => (
               <tr key={p.name}>
                 <Td num align="left">
-                  <Link className="c-accent" to={`/paper/${p.name}`}>
+                  <Link className="c-accent" to={`/shadow/${p.name}`}>
                     {p.name}
                   </Link>
                   {p.pending && (

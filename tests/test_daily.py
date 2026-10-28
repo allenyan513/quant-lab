@@ -255,26 +255,26 @@ def test_the_page_runs_checks_and_submits_through_the_api(tmp_path, monkeypatch)
     app = create_app(data=market(tmp_path), web_dist=None, ledger_root=tmp_path / "ledger", ib_root=tmp_path / "ib",
                      ib_connect=lambda: nullcontext(broker))
     c = TestClient(app)
-    assert [s["name"] for s in c.get("/api/daily").json()["strategies"]] == ["reversal_daily"]
-    assert "reversal_daily" not in [s["name"] for s in c.get("/api/paper").json()["strategies"]]
-    assert c.get("/api/daily/reversal_daily").json()["registered"] is False
+    assert [s["name"] for s in c.get("/api/ibkr-paper").json()["strategies"]] == ["reversal_daily"]
+    assert "reversal_daily" not in [s["name"] for s in c.get("/api/shadow").json()["strategies"]]
+    assert c.get("/api/ibkr-paper/reversal_daily").json()["registered"] is False
 
-    job = c.post("/api/daily/reversal_daily/run").json()
+    job = c.post("/api/ibkr-paper/reversal_daily/run").json()
     done = app.state.jobs.wait(job["id"])
     assert done.status == "done", done.error
     assert done.result["decided"] == "2024-02-05" and done.result["fill_session"] == "2024-02-06"
-    page = c.get("/api/daily/reversal_daily").json()
+    page = c.get("/api/ibkr-paper/reversal_daily").json()
     assert page["latest"]["status"] == "proposed" and page["latest"]["orders"][0]["ticker"] == "A"   # the one $10B+ name
-    chk = c.get("/api/daily/reversal_daily/checks").json()
+    chk = c.get("/api/ibkr-paper/reversal_daily/checks").json()
     assert chk["connected"] and all(x["ok"] for x in chk["checks"]), chk["checks"]
 
-    assert c.post("/api/daily/reversal_daily/submit", json={"ref": "reversal_daily:2024-02-02"}).status_code == 409
-    r = c.post("/api/daily/reversal_daily/submit", json={"ref": chk["ref"]})
+    assert c.post("/api/ibkr-paper/reversal_daily/submit", json={"ref": "reversal_daily:2024-02-02"}).status_code == 409
+    r = c.post("/api/ibkr-paper/reversal_daily/submit", json={"ref": chk["ref"]})
     assert r.status_code == 200 and r.json()["status"] == "submitted" and len(broker.placed) == 1
-    again = c.post("/api/daily/reversal_daily/submit", json={"ref": chk["ref"]})
+    again = c.post("/api/ibkr-paper/reversal_daily/submit", json={"ref": chk["ref"]})
     assert again.status_code == 409 and "还没发过" in again.json()["detail"]
 
     broker.fill_all({"A": 100.0}, "2024-02-06")
-    assert c.post("/api/daily/reversal_daily/sync").json()["new_fills"] == 1
-    page = c.get("/api/daily/reversal_daily").json()
+    assert c.post("/api/ibkr-paper/reversal_daily/sync").json()["new_fills"] == 1
+    page = c.get("/api/ibkr-paper/reversal_daily").json()
     assert page["orders"][0]["status"] == "done" and page["fills"][0]["ticker"] == "A"

@@ -1,15 +1,15 @@
-"""The daily IBKR paper loop (qf/live/daily.py) on the page 每日交易:
+"""The IBKR paper account (qf/live/daily.py) on the page IBKR 模拟盘:
 
-    GET  /api/daily                     every daily strategy and its sleeve
-    GET  /api/daily/{name}              the sleeve, marks, orders, fills (the book only, no Gateway)
-    GET  /api/daily/{name}/checks       connect to IB Gateway: account, positions, submit's checks
-    POST /api/daily/{name}/run          a job: sync, prices since the store (FMP, minutes), decide
-    POST /api/daily/{name}/submit       {ref}: the orders the page showed, if every check passes
-    POST /api/daily/{name}/sync         fills and order states
+    GET  /api/ibkr-paper                     every daily strategy and its sleeve
+    GET  /api/ibkr-paper/{name}              the sleeve, marks, orders, fills (the book only, no Gateway)
+    GET  /api/ibkr-paper/{name}/checks       connect to IB Gateway: account, positions, submit's checks
+    POST /api/ibkr-paper/{name}/run          a job: sync, prices since the store (FMP, minutes), decide
+    POST /api/ibkr-paper/{name}/submit       {ref}: the orders the page showed, if every check passes
+    POST /api/ibkr-paper/{name}/sync         fills and order states
 
 Submit is the one button that sends orders. It sends exactly the orders the
 page showed (their ref), only to a paper account, only if every check
-passes - the same function as `python -m qf daily submit`.
+passes - the same function as `python -m qf ibkr-paper submit`.
 """
 
 from __future__ import annotations
@@ -45,12 +45,12 @@ def _connect(request: Request):
 
 
 def commands(name: str) -> dict:
-    return {"run": f"python -m qf daily run {name}", "submit": f"python -m qf daily submit {name}",
-            "sync": f"python -m qf daily sync {name}"}
+    return {"run": f"python -m qf ibkr-paper run {name}", "submit": f"python -m qf ibkr-paper submit {name}",
+            "sync": f"python -m qf ibkr-paper sync {name}"}
 
 
-@router.get("/daily")
-def list_daily(request: Request) -> dict:
+@router.get("/ibkr-paper")
+def list_books(request: Request) -> dict:
     out = []
     for name, cls in sorted(_strategies().items()):
         out.append({"name": name, "summary": (cls.__doc__ or "").strip().split("\n")[0],
@@ -58,8 +58,8 @@ def list_daily(request: Request) -> dict:
     return {"root": str(request.app.state.ib_books), "strategies": out}
 
 
-@router.get("/daily/{name}")
-def get_daily(name: str, request: Request) -> dict:
+@router.get("/ibkr-paper/{name}")
+def get_book(name: str, request: Request) -> dict:
     s = _strategy(name)
     book = _book(request, name)
     out = {"name": name, "summary": (type(s).__doc__ or "").strip(), "params": s.params, "fill": s.fill,
@@ -91,7 +91,7 @@ def get_daily(name: str, request: Request) -> dict:
     return out
 
 
-@router.get("/daily/{name}/checks")
+@router.get("/ibkr-paper/{name}/checks")
 def get_checks(name: str, request: Request) -> dict:
     _strategy(name)
     book = _book(request, name)
@@ -107,12 +107,12 @@ def get_checks(name: str, request: Request) -> dict:
         return {"connected": False, "error": str(e)}
 
 
-@router.post("/daily/{name}/run")
+@router.post("/ibkr-paper/{name}/run")
 def start_run(name: str, request: Request) -> dict:
     s = _strategy(name)
     app = request.app
     book = _book(request, name)
-    job = app.state.jobs.submit("daily", {"strategy": name}, commands(name)["run"],
+    job = app.state.jobs.submit("ibkr", {"strategy": name}, commands(name)["run"],
                                 lambda: daily.run(s, app.state.ib_connect, data=app.state.data, book=book))
     return app.state.jobs.view(job)
 
@@ -121,7 +121,7 @@ class SubmitIn(BaseModel):
     ref: str
 
 
-@router.post("/daily/{name}/submit")
+@router.post("/ibkr-paper/{name}/submit")
 def post_submit(name: str, body: SubmitIn, request: Request) -> dict:
     _strategy(name)
     book = _book(request, name)
@@ -133,7 +133,7 @@ def post_submit(name: str, body: SubmitIn, request: Request) -> dict:
     return o
 
 
-@router.post("/daily/{name}/sync")
+@router.post("/ibkr-paper/{name}/sync")
 def post_sync(name: str, request: Request) -> dict:
     _strategy(name)
     book = _book(request, name)
