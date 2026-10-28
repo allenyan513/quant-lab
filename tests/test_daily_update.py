@@ -201,3 +201,14 @@ def test_no_function_in_the_updater_rebinds_a_module_it_imports():
            for t in ast.walk(f) if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store) and t.id in imported]
     assert {"caps", "pd", "np"} <= imported
     assert bad == []
+
+
+def test_the_update_log_names_where_each_size_tier_ends():
+    # 3,001 eligible companies at $300.1B, $300.0B, ... $0.1B: rank r has (3002 - r) * $100M,
+    # so #500 = $250.2B, #1,500 = $150.2B, #3,000 = $0.2B (one rank off would print .1 / .3).
+    # An ineligible $1T company ranks nowhere (counted, it would shift each edge by one rank).
+    rows = pd.DataFrame({"mcap": np.arange(3001, 0, -1) * 1e8, "eligible": True})
+    rows = pd.concat([rows, pd.DataFrame({"mcap": [1e12], "eligible": [False]})], ignore_index=True)
+    assert U.tier_edges(rows) == "size tiers end at large #500 $250.2B, mid #1,500 $150.2B, small #3,000 $0.2B"
+    # Only 600 eligible ($60.0B down to $0.1B): #500 = (601 - 500) * $100M = $10.1B; mid and small not filled.
+    assert U.tier_edges(rows.tail(601)) == "size tiers end at large #500 $10.1B, mid #1,500 -, small #3,000 -"

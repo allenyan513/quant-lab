@@ -71,6 +71,17 @@ const RANGES = [
 
 /** One company: price with each earnings surprise on it, market cap, the
  *  earnings and quarterly numbers, verdicts, and which backtests held it. */
+const TIER_LABEL: Record<string, string> = { large: "大盘", mid: "中盘", small: "小盘" };
+
+/** "大盘 · 第 123 名": its market-cap rank among the month's eligible companies
+ *  (qf/data/sizes.py, the same tiers as 因子研究). */
+function tierText(m: Company["monthly"], i: number) {
+  const rank = (m.cap_rank ?? [])[i] as number | null;
+  if (!(m.eligible ?? [])[i] || rank == null) return "不在股票池";
+  const tier = (m.tier ?? [])[i] as string | null;
+  return `${tier ? TIER_LABEL[tier] : "3000 名以后"} · 第 ${rank.toLocaleString()} 名`;
+}
+
 export function CompanyPage() {
   const { sid = "" } = useParams();
   const { data: c, error } = useApi(() => api.company(sid), [sid]);
@@ -95,7 +106,7 @@ export function CompanyPage() {
       />
       <Panel flush>
         <KpiStrip columns={4}>
-          <KpiCell label={`市值（${String((m.month ?? [])[n - 1] ?? "—")}）`} value={lastCap == null ? "—" : cap(lastCap)} sub={String((m.size_group ?? [])[n - 1] ?? "")} />
+          <KpiCell label={`市值（${String((m.month ?? [])[n - 1] ?? "—")}）`} value={lastCap == null ? "—" : cap(lastCap)} sub={tierText(m, n - 1)} />
           <KpiCell label="eligible" value={(m.eligible ?? [])[n - 1] ? "是" : "否"} />
           <KpiCell label="财报次数" value={c.earnings.length} sub={`最近 SUE ${fixed(c.earnings[c.earnings.length - 1]?.sue, 3, true)}`} />
           <KpiCell label="被回测持有" value={c.held.length ? `${c.held.length} 个回测` : "没有"} />

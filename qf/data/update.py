@@ -60,7 +60,7 @@ import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
-from qf.data import caps, spikes
+from qf.data import caps, sizes, spikes
 from qf.data import fundamentals as F
 from qf.data.fmp import Client
 from qf.data.importers.quant_stock_selection import (ABSURD_PRICE, DAY_HIGH, DAY_LOW, MIN_STOCKS,
@@ -79,6 +79,8 @@ DATA_READY = clock(18, 0)             # ET: FMP's end-of-day prices for that day
 ET = ZoneInfo("America/New_York")
 STATE = "update_state.json"           # in the store: when overdue statements were last asked
 MAX_REVENUE_SURPRISE = 0.5            # P10: beyond +-50% = a definition mismatch, missing
+# The stored size_group column: P6's dollar groups, kept so every month of
+# `monthly` uses one scheme. The research's size tiers are ranks (sizes.py).
 SIZE_GROUPS = [(0, "micro (< $300M)"), (300e6, "small ($300M-2B)"), (2e9, "mid ($2-10B)"),
                (10e9, "large (> $10B)")]
 
@@ -267,6 +269,15 @@ def fetch_mcaps(client: Client, todo: pd.DataFrame, start: pd.Timestamp, through
     m["date"] = pd.to_datetime(m["date"])
     m["mcap"] = pd.to_numeric(m["mcap"], errors="coerce")
     return m[m["mcap"] > 0]
+
+
+def tier_edges(rows: pd.DataFrame) -> str:
+    """One line for the update log: the market cap where each size tier ends
+    among the month's eligible companies, as the research cuts them."""
+    e = sizes.edges(rows.loc[rows["eligible"].fillna(False).astype(bool), "mcap"])
+    return "size tiers end at " + ", ".join(
+        f"{name} #{hi:,} {'-' if np.isnan(e[name]) else f'${e[name] / 1e9:,.1f}B'}"
+        for name, (_, hi) in sizes.TIERS.items())
 
 
 def mcap_at(m: pd.DataFrame, day: pd.Timestamp, max_days: int = 7) -> pd.Series:
@@ -517,6 +528,7 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
             log(f"month end {e_:%Y-%m-%d}: {len(rows):,} companies, {rows['eligible'].sum():,} eligible, "
                 f"{(rows['eligible'] & (rows['mcap'] >= 10e9)).sum():,} at $10B+, "
                 f"{rows['netIncome'].notna().mean():.0%} with fundamentals")
+            log(tier_edges(rows))
             log(caps.describe(caps.suspects(monthly, m_), m_))
 
     dl_old = store.read("delistings")

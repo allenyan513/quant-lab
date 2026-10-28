@@ -42,6 +42,7 @@ At a decision made at the close of session `as_of`, a strategy sees a row only i
   - New companies are filtered like P6: no SPAC shells, no names with warrant / preferred / units / notes.
   - Statements are fetched only for companies that announced after their newest stored quarter (or are 4 months overdue — those at most once a week, `OVERDUE_EVERY`, recorded in the store's `update_state.json`); **a stored period keeps its first-seen numbers** (no restatement overwrites — that is what point-in-time means).
   - TTM fundamentals and the 18 factors come from `fundamentals.py`, the same code the importer used, so history and new months agree.
+  - The stored `size_group` keeps P6's dollar groups (`SIZE_GROUPS`) so every month uses one scheme; the size tiers the research and the pages use are ranks, `sizes.py` (each month end logs where they end).
 - **FMP** (`fmp.py`): the plan has **no bulk endpoints** (`eod-bulk`, `batch-quote` return 402), so prices and caps are per-company (~4k price requests a day, plus statements in earnings season). Default `--rate 120`/min because the plan's **300/min quota is shared with the rest of the business** (README: 额度和业务共用). Do not raise the default; the evening run passes `--rate 250` (Allen, 2026-10-27). Responses are cached under `data/qf_cache/fmp/`.
 - **`QF_DATA_DIR`** moves the store; `qf.data.update.truncate` cuts a copy back to a date for replay checks (the September replay in design doc 10c).
 
