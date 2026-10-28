@@ -37,6 +37,7 @@ def test_a_jump_that_comes_straight_back_is_flagged_and_a_crash_is_not():
     s = spikes.suspects(pd.concat([MSGK, CRASH]), since="2026-10-19", rev=no_reviews())
     assert list(s["ticker"]) == ["MSGK"] and s["date"].iloc[0] == pd.Timestamp("2026-10-26")
     assert s["before"].iloc[0] == pytest.approx(388.63) and s["next_ret"].iloc[0] > 0.8
+    assert s["after"].iloc[0] == pytest.approx(305.42)
     assert "MSGK" in spikes.describe(s, "2026-10-19")
 
 
@@ -50,6 +51,32 @@ def test_a_verdict_silences_the_flag_and_wrong_blanks_the_print():
     assert c.at[pd.Timestamp("2026-10-23"), "ret"] == pytest.approx(388.63 / 389.48 - 1)
     real = rev.assign(verdict="real")
     assert spikes.suspects(MSGK, rev=real).empty and spikes.clean(MSGK, real).equals(MSGK)
+
+
+def test_a_price_verdict_is_written_as_a_person_would(tmp_path):
+    f = tmp_path / "price_reviews.csv"
+    f.write_text(spikes.REVIEWS.read_text() + "B,BB,2026-09-01,wrong,x\nZ,ZZ,2026-11-02,wrong,x\n"
+                                              "A,AA,2026-10-01,real,x\n")
+    before = f.read_text().splitlines()
+    line = spikes.add("MSGK", "MSGK", "2026-10-26", "wrong", "wrong;  IBKR closed near 384,\n no news", f)
+    assert line == 'MSGK,MSGK,2026-10-26,wrong,"wrong; IBKR closed near 384, no news"\n'
+    after = f.read_text().splitlines()
+    assert [x for x in after if x != line.strip()] == before                 # nothing else moved, comments kept
+    rows = [x.split(",")[1] for x in after if not x.startswith(("#", "sid,"))]
+    assert rows == ["BB", "MSGK", "ZZ", "AA"]                                # wrong by date, then real
+    assert spikes.add("C", "CC", "2026-10-01T00:00", "wrong", "x", f) == "C,CC,2026-10-01,wrong,x\n"
+    rows = [x.split(",")[1] for x in f.read_text().splitlines() if not x.startswith(("#", "sid,"))]
+    assert rows == ["BB", "CC", "MSGK", "ZZ", "AA"]                          # a wrong goes above every real
+    r = spikes.reviews(f)
+    assert len(r) == 5 and set(r["verdict"]) == {"wrong", "real"}
+    with pytest.raises(ValueError, match="already has a wrong verdict"):
+        spikes.add("MSGK", "MSGK", pd.Timestamp("2026-10-26"), "real", "x", f)
+    spikes.add("MSGK", "MSGK", "2026-10-27", "real", "x", f)                 # the next day is another verdict
+    with pytest.raises(ValueError, match="reason"):
+        spikes.add("X", "X", "2026-10-26", "real", "  \n", f)
+    with pytest.raises(ValueError, match="'wrong' or 'real'"):
+        spikes.add("X", "X", "2026-10-26", "maybe", "x", f)
+    assert len(spikes.reviews(f)) == 6                                       # the refused ones wrote nothing
 
 
 def test_the_qf_universe_loads_prices_with_the_verdicts(tmp_path, monkeypatch):

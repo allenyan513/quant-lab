@@ -131,7 +131,7 @@ def main(argv=None) -> None:
         from qf import DataStore
         from qf.data import spikes
         store = DataStore()
-        since = args.since or pd.Timestamp(store.read("calendar")["date"].max()) - pd.Timedelta(days=30)
+        since = args.since or pd.Timestamp(store.read("calendar")["date"].max()) - pd.Timedelta(days=spikes.LOOK_BACK)
         monthly = None if args.all else store.read("monthly", columns=["sid", "month", "mcap"])
         s = spikes.suspects(store.read("prices_daily"), since=since, monthly=monthly)
         print(spikes.describe(s, since, None if args.all else spikes.MIN_MCAP))
