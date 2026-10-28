@@ -22,6 +22,12 @@ Fill timing (design doc section 2):
               the model after the close can actually do (the default)
   next_open   trade at the next session's open: the night's move goes to the
               old holdings, the day's to the new ones
+
+At the fill the strategy's execution rules (step 5, strategy/execution.py)
+pick what is actually traded: with min_trade, a holding whose weight would
+move by less than that keeps its drifted weight. Risk rules (step 4) are
+already in the target: Strategy.decide() applies them. A margin call is
+the broker's trade, not the strategy's, and skips both.
 """
 
 from __future__ import annotations
@@ -100,6 +106,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
     last_day = dict(zip(d["sid"], pd.to_datetime(d["last_trade"])))
     delist_ret = dict(zip(d["sid"], d["delist_return"]))
 
+    execution = strategy.execution
     w = pd.Series(dtype=float)
     cash, nav = 1.0, 1.0
     pending: tuple[pd.Series, pd.Series] | None = None
@@ -134,6 +141,9 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
         fees = financing.fee_rates(info, w.index)
         return cost, float(delta.abs().sum() / 2)
 
+    def rebalance(day, target: pd.Series, info: pd.DataFrame) -> tuple[float, float]:
+        return trade(day, execution.trades(w, target), info)
+
     for day in sessions:
         nav_before = nav
         cost_today = turnover_today = 0.0
@@ -142,7 +152,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
             intra = intraday.loc[day] if day in intraday.index else pd.Series(dtype=float)
             intra = intra.reindex(r.index).fillna(0.0)
             move((1 + r) / (1 + intra) - 1)                        # the night, old holdings
-            c, t = trade(day, *pending)
+            c, t = rebalance(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
             move(intra)                                           # the day, new holdings
         else:
@@ -167,7 +177,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
             c, t = trade(day, financing.limit(w), info_last)
             cost_today, turnover_today = cost_today + c, turnover_today + t
         if pending is not None and fill == "next_close":
-            c, t = trade(day, *pending)
+            c, t = rebalance(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
         if day in decide_on:
             ctx = Context(data, day, portfolio=w.copy())
@@ -177,7 +187,7 @@ def simulate(strategy: Strategy, data: Data, start, end, costs: Costs | None = N
                 targets[day] = target
                 info = info_last = costs.prepare(ctx, target.index.union(w.index))
                 if fill == "same_close":
-                    c, t = trade(day, target, info)
+                    c, t = rebalance(day, target, info)
                     cost_today, turnover_today = cost_today + c, turnover_today + t
                 else:
                     pending = (target, info)

@@ -34,6 +34,7 @@ from qf.sim.costs import Costs, SizeTier
 from qf.sim.engine import Result, _hold_until
 from qf.sim.financing import Financing
 from qf.strategy.base import FILLS, Strategy
+from qf.strategy.execution import Execution
 
 
 class _Book:
@@ -73,8 +74,10 @@ def _row(mat: np.ndarray, i: int, n: int, raw: bool = False) -> np.ndarray:
 
 
 def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: Data, costs: Costs,
-         fill: str, describe: dict, financing: Financing | None = None) -> Result:
+         fill: str, describe: dict, financing: Financing | None = None,
+         execution: Execution | None = None) -> Result:
     financing = financing if financing is not None else Financing()
+    execution = execution if execution is not None else Execution()
     if fill not in FILLS:
         raise ValueError(f"fill must be one of {FILLS}, not {fill!r}")
     if not data.engine:
@@ -129,6 +132,11 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
         book.fee[held] = financing.fee_rates(info, pd.Index(book.names[held], dtype=object)).to_numpy()
         return cost, float(np.abs(delta.to_numpy()).sum() / 2)
 
+    def rebalance(day, target: pd.Series, info) -> tuple[float, float]:
+        if execution.min_trade:                                    # engine.simulate's rule, on the book
+            target = execution.trades(book.series(), target)
+        return trade(day, target, info)
+
     for k, day in enumerate(sessions):
         nav_before = nav
         cost_today = turnover_today = 0.0
@@ -137,7 +145,7 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
         if pending is not None and fill == "next_open":
             night = (1 + _row(ret, pos[k], n, raw=True)) / (1 + _row(intra, pos[k], n)) - 1
             move(np.nan_to_num(night, nan=0.0))                    # the night, old holdings
-            c, t = trade(day, *pending)
+            c, t = rebalance(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
             move(_row(intra, pos[k], len(book.w)))                 # the day, new holdings
         else:
@@ -165,7 +173,7 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
             c, t = trade(day, financing.limit(book.series()), info_last)
             cost_today, turnover_today = cost_today + c, turnover_today + t
         if pending is not None and fill == "next_close":
-            c, t = trade(day, *pending)
+            c, t = rebalance(day, *pending)
             cost_today, turnover_today, pending = cost_today + c, turnover_today + t, None
         if day in decide_on:
             portfolio = book.series()
@@ -176,7 +184,7 @@ def _run(decide, decisions: pd.DatetimeIndex, sessions: pd.DatetimeIndex, data: 
                 targets[day] = target
                 info = info_last = costs.prepare(ctx, target.index.union(portfolio.index))
                 if fill == "same_close":
-                    c, t = trade(day, target, info)
+                    c, t = rebalance(day, target, info)
                     cost_today, turnover_today = cost_today + c, turnover_today + t
                 else:
                     pending = (target, info)
@@ -209,7 +217,8 @@ def simulate_fast(strategy: Strategy, data: Data, start, end, costs: Costs | Non
         target = strategy.decide(ctx)
         return None if target is None else (ctx, target)
 
-    return _run(decide, decisions, sessions, data, costs, fill or strategy.fill, strategy.describe(), financing)
+    return _run(decide, decisions, sessions, data, costs, fill or strategy.fill, strategy.describe(), financing,
+                strategy.execution)
 
 
 def simulate_weights(weights, data: Data, end=None, costs: Costs | None = None, fill: str = "next_close",

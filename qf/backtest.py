@@ -235,7 +235,9 @@ def run_backtest(strategy: Strategy, start, end, *, costs: Costs | None = None, 
                       "params": result.strategy["params"], "schedule": result.strategy["schedule"],
                       "fill": result.fill, "costs": result.costs, "financing": result.financing,
                       "universe": universe,
-                      "start": str(start), "end": str(end)})
+                      "start": str(start), "end": str(end),
+                      # only when set, so the versions tried before steps 4-5 existed keep their hash
+                      **{k: result.strategy[k] for k in ("risk", "execution") if k in result.strategy}})
     res = results(run.monthly)
     others = [e["results"] for e in registry.versions(family) if e["version"] != version]
     if register:
