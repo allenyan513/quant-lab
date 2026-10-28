@@ -1,18 +1,25 @@
-"""The monthly update: bring the store forward with FMP, the same way the
-importer built it from P6 / P10.
+"""The update: bring the store forward with FMP, the same way the importer
+built it from P6 / P10. Run every trading day after 18:00 ET (FMP's end-of-
+day prices are final by then); a month end's own work happens on the run
+that first covers it.
 
-    python -m qf data update                 # through the last complete session
+    python -m qf data update --rate 250      # through the newest final day (final_day())
     python -m qf data update --through 2026-10-30
 
 What a run does (each step mirrors a P6 / P10 rule):
   1. companies   every company priced in the store's last month, plus new
                  ones from the screener (new CIK = new company; a known CIK
-                 under a new ticker = a ticker change, P6 step 3)
-  2. prices      each company's dividend-adjusted prices from the store's
-                 last session on. A new dividend re-bases FMP's WHOLE
-                 adjusted history, so the stored series of that company is
-                 rescaled to the new base at the overlap day - returns are
-                 always computed inside one fetched series (P7 limits)
+                 under a new ticker = a ticker change, P6 step 3 - accepted
+                 only once the old ticker has no prices in the window: the
+                 screener alone missed GOOGL on 2026-10-27 and swapped
+                 Alphabet to GOOG)
+  2. prices      each company's dividend-adjusted prices from HEAL sessions
+                 before the store's last one: those days are fetched again
+                 and replaced, so a close FMP corrects the next day heals.
+                 A new dividend re-bases FMP's WHOLE adjusted history, so the
+                 stored series of that company is rescaled to the new base at
+                 the overlap day - returns are always computed inside one
+                 fetched series (P7 limits)
   3. calendar    new sessions = days with prices for 500+ companies
   4. month ends  for each month completed in the window: listing, market
                  cap (FMP's daily series at the month-end session), qf's
@@ -24,13 +31,17 @@ What a run does (each step mirrors a P6 / P10 rule):
                  in 6 months (P6), else acquisition
 
   5b. statements only for companies that announced results after their
-                 newest stored quarter (or are 4 months overdue); a period
+                 newest stored quarter (or are 4 months overdue - those are
+                 asked at most once a week, OVERDUE_EVERY); a period
                  already stored keeps its first-seen numbers. Each new month
                  end then gets its TTM fundamentals and the 18 factors from
                  qf/data/fundamentals.py - the same code the importer used.
   7. caps check  each new month's $10B+ market caps that look wrong and have
                  no verdict in qf/data/cap_reviews.csv yet are printed for a
                  person to judge (qf/data/caps.py); nothing is dropped by itself
+  8. price check daily closes that jump and come straight back, with no
+                 verdict in qf/data/price_reviews.csv yet, are printed the
+                 same way (qf/data/spikes.py)
 
 The month-end `price` is the dividend-adjusted close, which for the latest
 months is the real close to within the dividends paid since (it decides only
@@ -39,14 +50,17 @@ the $1 rule).
 
 from __future__ import annotations
 
+import json
 import re
 import time
+from datetime import datetime, time as clock
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
-from qf.data import caps
+from qf.data import caps, spikes
 from qf.data import fundamentals as F
 from qf.data.fmp import Client
 from qf.data.importers.quant_stock_selection import (ABSURD_PRICE, DAY_HIGH, DAY_LOW, MIN_STOCKS,
@@ -60,6 +74,10 @@ NOT_COMMON_NAME = re.compile(r"warrant|when issued|\bpfd\b|preferred|depositary|
 SHELL = "Shell Companies"                 # SPACs
 NEW_COMPANY_HISTORY = 200             # days of prices fetched for a newly found company
 EARNINGS_OVERLAP = 40                 # days before the last session: catch late-reported results
+HEAL = 5                              # sessions fetched again each run (FMP corrects a close the next day)
+DATA_READY = clock(18, 0)             # ET: FMP's end-of-day prices for that day are final by then
+ET = ZoneInfo("America/New_York")
+STATE = "update_state.json"           # in the store: when overdue statements were last asked
 MAX_REVENUE_SURPRISE = 0.5            # P10: beyond +-50% = a definition mismatch, missing
 SIZE_GROUPS = [(0, "micro (< $300M)"), (300e6, "small ($300M-2B)"), (2e9, "mid ($2-10B)"),
                (10e9, "large (> $10B)")]
@@ -67,6 +85,13 @@ SIZE_GROUPS = [(0, "micro (< $300M)"), (300e6, "small ($300M-2B)"), (2e9, "mid (
 
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def final_day(now: datetime | None = None) -> pd.Timestamp:
+    """The newest calendar day whose end-of-day prices are final (ET)."""
+    now = now or datetime.now(ET)
+    day = pd.Timestamp(now.date())
+    return day if now.time() >= DATA_READY else day - pd.Timedelta(days=1)
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +159,27 @@ def companies(store: DataStore, client: Client, last_month: pd.Period, limit: in
     log(f"companies: {len(current):,} from the last month, {len(renamed)} ticker changes, {len(new)} new, "
         f"{others} other securities of known companies skipped")
     return out, scr, new
+
+
+def confirm_renames(client: Client, todo: pd.DataFrame, before: pd.Series, start: pd.Timestamp,
+                    through: pd.Timestamp) -> tuple[pd.DataFrame, list[str]]:
+    """Undo the ticker changes whose old ticker still has prices after
+    `start`: another share class of a company that is still trading (GOOGL /
+    GOOG, CENTA / CENT on 2026-10-27, when the screener left the old one out).
+    before: sid -> the ticker of the store's last month. Returns the fixed
+    todo and the sids kept on their old ticker."""
+    old = todo["sid"].map(before)
+    moved = todo[~todo["is_new"] & old.notna() & (todo["ticker"] != old)]
+    if moved.empty:
+        return todo, []
+    params = [{"symbol": before[s], "from": f"{start:%Y-%m-%d}", "to": f"{through:%Y-%m-%d}"} for s in moved["sid"]]
+    got = client.get_many("historical-price-eod/dividend-adjusted", params)
+    kept = [s for s, rows in zip(moved["sid"], got)
+            if rows and any(pd.Timestamp(r["date"]) > start for r in rows)]
+    todo = todo.copy()
+    back = todo["sid"].isin(kept)
+    todo.loc[back, "ticker"] = todo.loc[back, "sid"].map(before)
+    return todo, kept
 
 
 # ---------------------------------------------------------------------------
@@ -295,15 +341,17 @@ def earnings_rows(e: pd.DataFrame, prices: pd.DataFrame, cal: Calendar, lst: pd.
 # ---------------------------------------------------------------------------
 # 5b. statements
 # ---------------------------------------------------------------------------
-OVERDUE_DAYS = 120       # no new quarter for this long: ask anyway
+OVERDUE_DAYS = 120       # no new quarter for this long: ask anyway ...
+OVERDUE_EVERY = 7        # ... at most once in this many days (a daily update would ask the same ones daily)
 STATEMENT_LIMITS = {"quarter": 4, "annual": 2}
 
 
 def statement_candidates(todo: pd.DataFrame, st: pd.DataFrame, earnings: pd.DataFrame,
-                         through: pd.Timestamp) -> tuple[pd.Index, pd.Index]:
+                         through: pd.Timestamp, ask_overdue: bool = True) -> tuple[pd.Index, pd.Index]:
     """Which companies may have a NEW quarterly / annual statement: they
-    announced results after their newest stored quarter, or it is overdue.
-    A company whose 10-Q is not out yet is simply asked again next month."""
+    announced results after their newest stored quarter, or it is overdue
+    (only when `ask_overdue`). A company whose 10-Q is not out yet is simply
+    asked again on a later run."""
     sids = pd.Index(todo["sid"])
     q = st[st["kind"] == "quarter"]
     lq = q.groupby("sid")["period_end"].max().reindex(sids)
@@ -313,7 +361,7 @@ def statement_candidates(todo: pd.DataFrame, st: pd.DataFrame, earnings: pd.Data
     # Results announced AFTER the newest stored quarter became known = a new
     # quarter (an announcement before its own 10-Q is not).
     reported = (le > lq_known) | (lq.isna() & le.notna())
-    overdue = lq.isna() | ((through - lq).dt.days > OVERDUE_DAYS)
+    overdue = (lq.isna() | ((through - lq).dt.days > OVERDUE_DAYS)) & ask_overdue
     need_q = reported | overdue
     need_a = need_q & (la.isna() | ((through - la).dt.days > 365))
     return sids[need_q.to_numpy()], sids[need_a.to_numpy()]
@@ -393,16 +441,23 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     client = client or Client()
     cal = Calendar(store.read("calendar")["date"])
     start = cal.last
-    through = pd.Timestamp(through or pd.Timestamp.today().normalize() - pd.Timedelta(days=1)).normalize()
+    heal = cal.offset(start, -HEAL) if len(cal) > HEAL else cal.first
+    through = pd.Timestamp(through or final_day()).normalize()
     if through <= start:
         log(f"store is already through {start:%Y-%m-%d}")
         return {"through": start, "new_sessions": 0}
-    log(f"update {start:%Y-%m-%d} -> {through:%Y-%m-%d} (store {store.root})")
-    last_month = store.read("listings")["month"].max()
+    log(f"update {start:%Y-%m-%d} -> {through:%Y-%m-%d} (store {store.root}; prices again from {heal:%Y-%m-%d})")
+    lst0 = store.read("listings")
+    last_month = lst0["month"].max()
     tag = f"{through:%Y-%m-%d}"
     todo, scr, new_cos = companies(store, client, last_month, limit, tag)
+    before = lst0[lst0["month"] == last_month].set_index("sid")["ticker"]
+    todo, kept = confirm_renames(client, todo, before, start, through)
+    if kept:
+        log(f"companies: {len(kept)} ticker changes undone - the old ticker still trades "
+            f"(another share class): {', '.join(before.reindex(kept))}")
 
-    new_p = fetch_prices(client, todo, start, through)
+    new_p = fetch_prices(client, todo, heal, through)
     log(f"prices: {len(new_p):,} rows for {new_p['sid'].nunique() if len(new_p) else 0:,} companies ({client.summary()})")
     counts = new_p[new_p["date"] > start].groupby("date")["sid"].nunique()
     sessions = counts.index[counts >= min_stocks]
@@ -411,7 +466,7 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
         return {"through": start, "new_sessions": 0}
     cal = Calendar(cal.sessions().append(sessions))
     new_p = new_p[new_p["date"].isin(cal.sessions())]                  # drop half-empty days
-    prices, rescaled = merge_prices(store.read("prices_daily"), new_p, start)
+    prices, rescaled = merge_prices(store.read("prices_daily"), new_p, heal)
     log(f"calendar +{len(sessions)} sessions to {cal.last:%Y-%m-%d}; {rescaled:,} companies re-based for new dividends")
 
     sec = store.read("securities")
@@ -434,11 +489,17 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
     all_e = pd.concat([have, new_e], ignore_index=True)
 
     st = store.read("statements")
-    need_q, need_a = statement_candidates(todo, st, all_e, cal.last)
+    state = read_state(store)
+    swept = state.get("overdue_asked")
+    ask_overdue = swept is None or (cal.last - pd.Timestamp(swept)).days >= OVERDUE_EVERY
+    need_q, need_a = statement_candidates(todo, st, all_e, cal.last, ask_overdue)
     new_st = fetch_statements(client, todo, {"quarter": need_q, "annual": need_a}, cal, tag)
     st, n_st = merge_statements(st, new_st)
     log(f"statements: asked {len(need_q):,} companies (quarterly) and {len(need_a):,} (annual), "
-        f"{n_st:,} new periods ({client.summary()})")
+        f"{n_st:,} new periods{'' if ask_overdue else ' (overdue ones skipped: asked ' + str(swept) + ')'} "
+        f"({client.summary()})")
+    if ask_overdue:
+        state["overdue_asked"] = f"{cal.last:%Y-%m-%d}"
 
     ends = [e for e in cal.month_ends() if e > start]
     monthly = store.read("monthly")
@@ -474,9 +535,22 @@ def update(store: DataStore | None = None, through=None, client: Client | None =
         store.write("statements", st, note=f"updated through {cal.last:%Y-%m-%d}")
     if len(dl_new):
         store.write("delistings", pd.concat([dl_old, dl_new], ignore_index=True))
+    write_state(store, state)
+    spiky = spikes.suspects(prices, since=heal, monthly=monthly)
+    log(spikes.describe(spiky, heal))
     log(f"done: through {cal.last:%Y-%m-%d}, version {store.version()} ({client.summary()})")
     return {"through": cal.last, "new_sessions": len(sessions), "month_ends": ends,
-            "earnings": len(new_e), "statements": n_st, "delistings": len(dl_new), "fmp": client.summary()}
+            "earnings": len(new_e), "statements": n_st, "delistings": len(dl_new), "renames_undone": kept,
+            "price_suspects": len(spiky), "fmp": client.summary()}
+
+
+def read_state(store: DataStore) -> dict:
+    f = store.root / STATE
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+def write_state(store: DataStore, state: dict) -> None:
+    (store.root / STATE).write_text(json.dumps(state, indent=2, sort_keys=True))
 
 
 def truncate(src: DataStore, dst: DataStore, at) -> None:

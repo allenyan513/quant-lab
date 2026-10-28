@@ -1,8 +1,10 @@
 """python -m qf ...
 
     data import                      build data/qf/ from the research (P6 / P10), once
-    data update [--through D]        bring it forward with FMP (~2 hours a month); snapshots first
+    data update [--through D]        bring it forward with FMP, every trading day after 18:00 ET (--rate 250);
+                                     snapshots first, writes a clone and swaps it in whole
     data check-caps [--month M]      $10B+ market caps that look wrong and have no verdict yet
+    data check-prices [--since D] [--all]   daily closes that jump and come back, no verdict yet ($1B+; --all: any size)
     data backup [--local-only]       snapshot data/qf/ into data/qf_backup/, upload it to R2
     data backups                     the snapshots, local and in R2
     data restore NAME [--to DIR]     download a snapshot from R2 into data/qf_restore/NAME/
@@ -65,6 +67,9 @@ def main(argv=None) -> None:
     up.add_argument("--rate", type=int, default=120, help="FMP requests a minute (the plan's 300 is shared)")
     cc = d.add_parser("check-caps")
     cc.add_argument("--month", help="YYYY-MM (default: the store's newest month)")
+    cp = d.add_parser("check-prices")
+    cp.add_argument("--since", help="YYYY-MM-DD (default: 30 days before the store's last session)")
+    cp.add_argument("--all", action="store_true", help="every company, not only $1B+ (mostly real moves below)")
     bk = d.add_parser("backup")
     bk.add_argument("--local-only", action="store_true")
     d.add_parser("backups")
@@ -120,12 +125,22 @@ def main(argv=None) -> None:
         monthly = DataStore().read("monthly")
         month = args.month or monthly["month"].max()
         print(caps.describe(caps.suspects(monthly, month), month))
+    elif args.cmd == "data" and args.action == "check-prices":
+        import pandas as pd
+        from qf import DataStore
+        from qf.data import spikes
+        store = DataStore()
+        since = args.since or pd.Timestamp(store.read("calendar")["date"].max()) - pd.Timedelta(days=30)
+        monthly = None if args.all else store.read("monthly", columns=["sid", "month", "mcap"])
+        s = spikes.suspects(store.read("prices_daily"), since=since, monthly=monthly)
+        print(spikes.describe(s, since, None if args.all else spikes.MIN_MCAP))
     elif args.cmd == "data" and args.action == "update":
         from qf.data import backup
         from qf.data.fmp import Client
         from qf.data.update import update
-        backup.snapshot()   # an update cut off half-way leaves the store mixed: restore this
-        update(through=args.through, client=Client(rate=args.rate))
+        backup.snapshot()   # the store as it was: restore this if something is wrong after the swap
+        with backup.staged() as store:
+            update(store=store, through=args.through, client=Client(rate=args.rate))
     elif args.cmd == "data" and args.action == "backup":
         from qf.data import backup
         backup.backup(local_only=args.local_only)

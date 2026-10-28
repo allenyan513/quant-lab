@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from qf.calendar import Calendar
-from qf.data import caps, schema
+from qf.data import caps, schema, spikes
 from qf.data.store import DataStore
 
 # Which date "age" is measured from in latest(max_age_days=...): P10 counted
@@ -38,7 +38,9 @@ class Data:
         """universe="p6" swaps in P6's own monthly values - its eligible flag
         (which looks one month ahead, design doc 10b) and its fundamentals
         and factors - only to reproduce P5-P12. universe="qf" leaves out the
-        hand-checked wrong market caps (qf/data/caps.py, cap_reviews.csv)."""
+        hand-checked wrong market caps (qf/data/caps.py, cap_reviews.csv) and
+        blanks the daily closes judged bad prints (qf/data/spikes.py,
+        price_reviews.csv)."""
         if universe not in ("qf", "p6"):
             raise ValueError(f"universe must be 'qf' or 'p6', not {universe!r}")
         self.store = store if store is not None else DataStore()
@@ -65,6 +67,8 @@ class Data:
                 df["eligible"] = df["eligible"].fillna(False).astype(bool)
             elif name == "monthly":
                 df = df.assign(eligible=df["eligible"].fillna(False).astype(bool) & ~caps.is_bad(df))
+            elif name == "prices_daily" and self.universe == "qf":
+                df = spikes.clean(df)                 # bad prints a person judged wrong (spikes.py)
             self._put(name, df)
         return self._tables[name]
 
