@@ -1,0 +1,55 @@
+{
+    "folders": [
+        {
+            "name": "Project",
+            "path": "/Users/allen/Github/quant-lab/strategies/qc_remote/Square Brown Dog"
+        }
+    ],
+    "settings": {
+        "python.autoComplete.extraPaths": [
+            "/Users/allen/Github/quant-lab/strategies/qc_remote/Library"
+        ],
+        "python.analysis.extraPaths": [
+            "/Users/allen/Github/quant-lab/strategies/qc_remote/Library"
+        ],
+        "files.autoSave": "afterDelay",
+        "files.exclude": {
+            "**/.vscode": true,
+            "**/.idea": true,
+            "config.json": true,
+            "qc.code-workspace": true,
+            "bin": true,
+            "obj": true,
+            "backtests": true,
+            "live": true,
+            "optimizations": true,
+            "storage": true,
+            "report": true,
+            "__pycache__": true,
+            ".ipynb_checkpoints": true,
+            ".idea": true,
+            ".vscode": true
+        },
+        "files.watcherExclude": {
+            "bin/**": true,
+            "obj/**": true,
+            "backtests/**": true,
+            "live/**": true,
+            "optimizations/**": true,
+            "storage/**": true,
+            "report/**": true,
+            "__pycache__/**": true,
+            ".ipynb_checkpoints/**": true,
+            ".idea/**": true,
+            ".vscode/**": true
+        },
+        "files.readonlyInclude": {
+            "**/*.py": false,
+            "**/*.cs": false,
+            "**/*.ipynb": false,
+            "/Users/allen/Github/quant-lab/strategies/qc_remote/Square Brown Dog/**/*.py": false,
+            "/Users/allen/Github/quant-lab/strategies/qc_remote/Square Brown Dog/**/*.cs": false,
+            "/Users/allen/Github/quant-lab/strategies/qc_remote/Square Brown Dog/**/*.ipynb": false
+        }
+    }
+}

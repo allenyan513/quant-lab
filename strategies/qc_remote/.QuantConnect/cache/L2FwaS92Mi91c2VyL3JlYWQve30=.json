@@ -53,7 +53,7 @@
         "forumPosting": {
             "canPost": true,
             "reason": null,
-            "paidTotal": 25.200000304728746,
+            "paidTotal": 49.200000304728746,
             "paidTotalRequired": 100,
             "accountAgeDays": 386,
             "accountAgeRequiredDays": 90
@@ -64,10 +64,10 @@
             "backtestProject": true,
             "liveDeployProject": true,
             "backtestCount": 171,
-            "projectCount": 84,
+            "projectCount": 85,
             "projectCountNonBootcamp": 23,
             "liveDeploymentsCount": 1,
-            "signupElapsedDays": 386.97547453703703
+            "signupElapsedDays": 386.9893055555556
         },
         "promptCreditCardOnBacktest": false
     },
