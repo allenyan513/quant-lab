@@ -1,0 +1,14 @@
+{
+    "cloud-id": 25550809,
+    "algorithm-language": "Python",
+    "parameters": {
+        "coarse_size": "50",
+        "months_count": "36",
+        "top_percent": "0.05",
+        "months_eps_change": "12",
+        "warm_up_for_live_mode": "0"
+    },
+    "description": "This algorithm standardizes the unexpected earnings of stocks and buys the top 5% of those standardized stocks. The portfolio rebalances at the start of every month.",
+    "organization-id": "bec182c729d29933e70a568db0b3374c",
+    "python-venv": 1
+}

@@ -1,0 +1,907 @@
+{
+    "organization": {
+        "id": "bec182c729d29933e70a568db0b3374c",
+        "allowSkylightSync": 1,
+        "seats": 1,
+        "type": "researcher",
+        "billing": null,
+        "credit": {
+            "movements": [],
+            "movementsCount": 0,
+            "balance": 0,
+            "automaticCreditUsage": 0,
+            "automaticCreditTopUp": 0,
+            "creditTopUpMin": 500,
+            "creditTopUpAmount": 2000
+        },
+        "subscriptions": [
+            {
+                "id": 1178132,
+                "name": "R-MICRO",
+                "price": 0,
+                "start": "2026-10-29 00:15:53"
+            },
+            {
+                "id": 1178133,
+                "name": "A-MICRO",
+                "price": 0,
+                "start": "2026-10-29 00:15:53"
+            },
+            {
+                "id": 1178134,
+                "name": "Researcher Seat",
+                "price": 10,
+                "start": "2026-10-29 00:15:59"
+            },
+            {
+                "id": 1178135,
+                "name": "B2-8",
+                "price": 14,
+                "start": "2026-10-29 00:15:59"
+            }
+        ],
+        "products": [
+            {
+                "name": "Professional Seats",
+                "icon": "https://cdn.quantconnect.com/i/tu/subscription-icon-v1.0.png",
+                "items": [
+                    {
+                        "productId": 31,
+                        "name": "Researcher Seat",
+                        "quantity": 1,
+                        "unitPrice": 10,
+                        "total": 10
+                    }
+                ]
+            },
+            {
+                "name": "Backtest Node",
+                "icon": "https://cdn.quantconnect.com/i/tu/backtest-node-icon-v1.0.png",
+                "items": [
+                    {
+                        "productId": 14,
+                        "name": "B2-8",
+                        "quantity": 1,
+                        "unitPrice": 14,
+                        "total": 14
+                    }
+                ]
+            },
+            {
+                "name": "Research Node",
+                "icon": "https://cdn.quantconnect.com/i/tu/research-node-icon-v1.0.png",
+                "items": [
+                    {
+                        "productId": 29,
+                        "name": "R-MICRO",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0
+                    }
+                ]
+            },
+            {
+                "name": "Agent Node",
+                "icon": "https://cdn.quantconnect.com/i/tu/billing-assistant-nodes.svg",
+                "items": [
+                    {
+                        "productId": 428,
+                        "name": "A-MICRO",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0
+                    }
+                ]
+            },
+            {
+                "name": "Modules",
+                "icon": "https://cdn.quantconnect.com/i/tu/arrow-right-circle.svg",
+                "items": [
+                    {
+                        "productId": 130,
+                        "name": "Kraken Brokerage",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "MUMI8IzlVZ4D13FEiXagxhFBXK7BzqRpo2cLP4x8T4MCm/O2uShFURtDRCFuAkya0+i3ELA4rI7qcjglmDpQvmQcupIUEACbTboe8iPVSGk=::MRiatXV9+hfjIZ/28We8MA=="
+                    },
+                    {
+                        "productId": 173,
+                        "name": "SAMCO Brokerage",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "FW2YaXQgvlsUbu8+FQDi66dkGDxJeM/uGkF1NBIYBIV0Qw7fuA/QuvbcCSvJIH98wXcXYuBr3R1maT4d3GMBsmeTUvKFMLzrNWNjj+BxXTM=::aaZFjsByrzo6eN9lWBi47g=="
+                    },
+                    {
+                        "productId": 174,
+                        "name": "Zerodha Brokerage",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "L3mlrK0rgPuVBxc8Hu/RqyT6o4kE+CabXcOXKQJ1DeyK5GDEX2etPbMrlCUPFVdiqXAdZ2r3nARU8gneAkOEo34du9QgAg6ZbEuTWPp2Uk8=::ceiizaYJdK2TSMuP4tDZnQ=="
+                    },
+                    {
+                        "productId": 176,
+                        "name": "Binance Brokerage",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "ZpBkilRW6pk3oZnTKz7OK0XjT7PVmOdcF9xno8Fgl+mvEh2mlUHrWoW6TFMHt6ODOh844MDX2g+35Yfu2QIUEpg/wibkWSaW5efV1PiynVs=::IEYm2j33qz1EquWjLsNs1g=="
+                    },
+                    {
+                        "productId": 181,
+                        "name": "Interactive Brokers",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "f0hln3j6i78DzRTRLxPg0u4HFX/FUpWEPEwPXEYxEl0HFX2CNeLuH1Epzv3InG6lUgdLPeaQvlqSrHVl35rh833PoyvgHO7WIpIACFd6Pqc=::aE6Zrsfav8WObeRS02hs5Q=="
+                    },
+                    {
+                        "productId": 182,
+                        "name": "Bitfinex",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "aufhs/ZbwvHHrJghihGLz8fzRL4k97apW0h4EKlRYXO+fMQLrJRgF3u4BP30CjEcA0hhoRXfefswmN/a/jdWd7xT3FLFlhJOHwn1nrPF1SI=::ZMUcM2VAMR2LyXFdWa82JA=="
+                    },
+                    {
+                        "productId": 183,
+                        "name": "Coinbase Advanced",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "sSYwosM4+QUvHNl9vDcepngfvD4MNDaCwtSc29pmX2WoeXDSGrGhLWuoIrKOu0K3cQ736CnSdrwa1KBUwUNWGB9Kc/1RjzfFr9PMJC3F/Yw=::lE84t7hsLy56zpK+KJyoJg=="
+                    },
+                    {
+                        "productId": 184,
+                        "name": "OANDA",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "/byijieeoR4nDxXPzX19WCqP9SeWzBNlrH78o2fuRRdPCJDfaqAM1mp8r0TiRZNTQNKT4xuxTT46xJ43Xw3awWustyQIGHZAdDfm+tJ1EC8=::C6ncNY0gW300nBXUmrJQGA=="
+                    },
+                    {
+                        "productId": 185,
+                        "name": "Tradier",
+                        "quantity": 1,
+                        "unitPrice": 1,
+                        "total": 1,
+                        "license": "s3p9b7R1VVEGKTukcbKJUT0Qi5GznuEDullGA/zaX8LxsDhvSGd+hNJn/BQZU0UJ1NTWCo7QvE4bqa/ppDETxc7x0haRtvpTIdhZGPW+u/E=::TsO2tg/ar9FiT+HvqUV+Mg=="
+                    },
+                    {
+                        "productId": 226,
+                        "name": "TD Ameritrade",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "YHQ+yDg7IqlAn+CX8fA4EpSqBu3X41x3c63jyfkUpx84bwqwEPr8Yzslt6hy8IVicb4dhZATtH/kSCSX5ai1zAqDxpYnDYPUYTUOL04uS6o=::VyB9qk676gRU7sG0Gq4DSw=="
+                    },
+                    {
+                        "productId": 227,
+                        "name": "Local Platform - VSCode Extension",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "WtcQeNIPkX2dClt6mG3MkuE9atswKWZCKuSas62bE0MM3Wp+Xn/KM4vzOs5BzyTU5b2R9btLqWsLtoRe6p+hZx3r2Ps5am7hGDXtT91Sra8=::XPZ1Mzk7PpY5dgNIPXP5hg=="
+                    },
+                    {
+                        "productId": 228,
+                        "name": "Messaging Handler",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "YMv33Eh/zbxvcmDmTBHaVnJ6/b3HGL80GgcxGK8uhdPuMSbmtYUVeVd890pBjpR8O/diVxedrp0mDijH68EyPRCYa5MTyCcirdsIP6Q8RK4=::YkWKifl0XtetPHWYrrNktQ=="
+                    },
+                    {
+                        "productId": 305,
+                        "name": "Bybit",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "1th5Ef+GflEBsiekR2ytgmS0iNuctUowysXS93WgXUh3jNWyK3rr1pEJyqKsZ0W1HT5fuLs8JvkE/I/p7ccaiUf3IQcaQcuZ7Dh0Y0phVfc=::V08siimXl9Oer96ebnvU4A=="
+                    },
+                    {
+                        "productId": 306,
+                        "name": "Polygon Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "lpv63om8qnkLCQYps4YnVJDPC+dMTbQ/Pba5TIUsAsXA2cErAZR8TQB/7xd2oyqvTwuydiPxrDGCtK0XjX5nhVsh+sb1A5Jbit22gC6w/4E=::HtJeXDx3yB6Jlys3yrfsCQ=="
+                    },
+                    {
+                        "productId": 308,
+                        "name": "Eze",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "kFE2dKi77KWcJRQH7gGtruv//fb/lr9JLtPMW4GPybw4/Wv+2hLVyF3f8y1uJlBXr/4QlQ1OxCQrnDLDOTjI/bwROkBnGGuPQ+JhYPwaRpM=::sn1Ixb4yJpsPlChITYz9gA=="
+                    },
+                    {
+                        "productId": 313,
+                        "name": "Local Price Service",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "lJOCq+j0gvk2l8OmBtweQABeLM1S8jDKRC39OtjDgPhlPImHHwS6KKdvQexHHvpeN3w6LsUuxcbB1p1jobdYQT6n/eK8NEsi4ys/2eLqoqU=::Vrxhc8Ir/HW0sVFioCHRiA=="
+                    },
+                    {
+                        "productId": 332,
+                        "name": "IQFeed Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "IDXGFmadwgMaQQvCcfoTGTewzCDwECdL735Z5pnApAKhVQy8Zu2KRrDwOYcE9mU3yvAHhcphBhY3+OKlMljz7Hz6o52llLM77PEVuC0ikPw=::5a8gcCHpvBcABdxMXoQ2mA=="
+                    },
+                    {
+                        "productId": 333,
+                        "name": "IEX Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "jaK0aFZkzMbCVkk8qwCgvC32mSqpT4C/PQuZHuPLAgvF6mwIDADuTYv0IPL0XF1Tc7QJ+X9A8+09GoccfazRfEjC03s8n8CeRJaKPhFP6tQ=::ZCnwHY63Y4q1bL+rYYOQDw=="
+                    },
+                    {
+                        "productId": 334,
+                        "name": "Alpha Vantage Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "eyHPYOUvT1rFUMOV0htFUyCDH7fcxEbYQm2gCKWwkSWxvhsEu6/oDicLmqPcGBmXvZGQTdf3PjwBDar6sf29mXIHh7ikL95bdAJQBqXbjMs=::30qkoht8O8BI22h9/KNGqA=="
+                    },
+                    {
+                        "productId": 335,
+                        "name": "CoinAPI Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "SwBSJPYCMa8jhV6sZCWQDmNlXbSUjrKO96Yf7t2g+/bpdEIDSuWQGACjvNaKr4RJukVaULMG2sBSHOAD3L/SuyAwnu8z+L+KF39OI7ikH+w=::ImDUoAlFhkacpPJU6TyyWw=="
+                    },
+                    {
+                        "productId": 343,
+                        "name": "FactSet Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "lUgflWkyaI99e34WrJYPnubf3g69LVRigBBOdtogXbcbeBdv6rvdcey6VaJwo/6tcs4ry4biEXEGzc1nhYe+G9x6nA1ao6//M1eqm6GpNKA=::OqF4pa74rYEFp1sZwxS4qg=="
+                    },
+                    {
+                        "productId": 344,
+                        "name": "Theta Data",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "CDAkzA0pV5Di67Vj0kPkuo9JsCR4WQ7zkuHHEYLbeqpUJ2vta9iuYOgCD4KYmMOjI9OK5zA90a/7vtd3paZH0AI5pw4L308kDdcZrX085xw=::XPFS+U3rLfsbDdTS29nSqg=="
+                    },
+                    {
+                        "productId": 346,
+                        "name": "TradeStation",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "fTCK3j5PccdFpCxj5AmoEJfwxK+JNoYtikysIvKWrhAZPLmIT3OrEKbwQrb4Mv1vYjzXpnhh+zo+I4t/DstsHUihuGnJ3Z20TxIKEMsaOCA=::fO7SqxXGy7R3ddWghVGSNg=="
+                    },
+                    {
+                        "productId": 347,
+                        "name": "Alpaca",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "MNihbPdrvxWEuxPvxYJzHb9lRxIXH2tMCDR3sSws9J/xUiT+lYi0/38byq2orZOOLoHcHYWqcTMyKMdYaYlLAlm2hdkLnXxm+H0mSj07Rik=::NBHmh06XBm746FKs7VU6iA=="
+                    },
+                    {
+                        "productId": 367,
+                        "name": "Charles Schwab",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "xKZ9jpZwUcljnDDX7pMIkbnXu1MqhE7hfv0Pb+SopGMrMPxbmjeI4y5d2ZXGBhYlaZceiOslhae49VjZGeOuXhirf/3YH0Nk2LiO2eLuJEQ=::EgU0ISgXTB2XBGnJJx/1fw=="
+                    },
+                    {
+                        "productId": 412,
+                        "name": "Tastytrade",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "oh3cF+wELAtmeZxtqfqHJ/BE4nGVZdG8iYFlEYpd1rtSj90zXdYXPkyFb5AN3hnjR/+m2Bh1QrZUQKZxjr0wP76vbPTCfCqo0R44YSDliXE=::T9T0Jy5q/dmDR4BMsT51iw=="
+                    },
+                    {
+                        "productId": 419,
+                        "name": "Fix Brokerage",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "DlMAfSgmsZwhJVWxMQxh1KO1Smj1P333xsBhUsmTQTUYD16G80dvS/YY8FooQw0ezZTAoCPT12LVJecM0Lv5BfOp1JF6Jx6FDg+99FFG0jA=::AP+bgVJWDE465BX0poADSA=="
+                    },
+                    {
+                        "productId": 420,
+                        "name": "Fix Interactive Brokers",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "oIzr9JIT8MA5KQprkHdi/PIQS9P7JvVdfwoZf6Rff7aLCTIfAxR7Kd/kRO8mdjy4ZsvIoqeYVNpx1CQycyiz2GVi59/xeq7WH67xnsOAmzI=::CWGqcydnOzCh7d4HD0bBKg=="
+                    },
+                    {
+                        "productId": 421,
+                        "name": "DYdX",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "muaxNmfKZpkgsb8UbKnvfrvETGXxybtZ84oJr5wnylGRHtPCEa7ym75aaKkr/+FS1kKPRE/xs1t9amUkeWBUNeE12BL3CYEOLpAayd1EM+8=::sdjs+M3jIWIFxkKdCIoW1w=="
+                    },
+                    {
+                        "productId": 427,
+                        "name": "DataBento",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "MfRWBsyEtpdnnKqK5vPB6mfbyGl8XSJDkSgxOTWq3XlAhs1pnkEWOrwAsuVW6KKYX9z+E0LXuvtj526cFjeXg40Q1B9Ftoq8Ok/cszwVU7Q=::GL0m93M1AewBBqASJSfRFA=="
+                    },
+                    {
+                        "productId": 433,
+                        "name": "Fix Bloomberg",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "SyWrKzZ/QN/0fpHcK03tgw5PsouCXp+ZjW3px/ZeF3qAZSoAwc03Bduf0yjrmMATQ0jYAFL1Cx4zME2xEdkPTX46CdxCM1cytxOiUK7s3xA=::ZTMgqrcuOxp2ueXJS4yYyQ=="
+                    },
+                    {
+                        "productId": 434,
+                        "name": "Webull",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "V9szc/3/7CTHrFh1ueZNWWFyuuz5wlpA022FqkpmPJIA/YospmQ2gr21fkGTBhbCzX9moIQD+beP+4VVgWBmmko3+uEIgWUyQvIuxWVXOw4=::4tNAZNRViX6Np0C5MoJnrQ=="
+                    },
+                    {
+                        "productId": 435,
+                        "name": "Public",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "bvZR9n6/0vDBetK3tgNINtUMubsay+1+GtT2pX4iyBMimmf+FQjPNeEtquez5RFRPyvyrty8Vm3hZFTcuqIAZ3Ufps7RWIu9Oz4HiB9BJps=::jrjHS3F+zXMjyMwYBtaCdQ=="
+                    },
+                    {
+                        "productId": 450,
+                        "name": "Clear Street",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "/DjwlBcDubInLt9Qp2NQt9wTGEGe6zjfePCvWb4Amg7ZNuM4rAP7EiaOIrRlDwiFcwPFtB5kqLvxrIZwXTp1h1rp91pxbYWvLvDnyWYz90o=::NEpjc1kwLGz3mJ0Ixf4IgA=="
+                    },
+                    {
+                        "productId": 462,
+                        "name": "CBOE",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "I3PthqhkrFW0jgeQS6Z7qzNvHZMJ2QDFgqeXd0jGw4ooKE1M1fm+PiLHxMlWOkr45YfPp/BvtSRjB7fD7PdQXwWetrXs4Bakm8QPkUf331g=::1DEvmZEGRAz41Xf86P8Otg=="
+                    },
+                    {
+                        "productId": 465,
+                        "name": "Etoro",
+                        "quantity": 1,
+                        "unitPrice": 0,
+                        "total": 0,
+                        "license": "F4eTjtuaYJJWxYKpRYN8owWBt/csFGb132fygtILkRmrQL5aM0WPz01DDORCQi/bKCvcd8xTwdSXEON4J1AgdQngye/5yzjZ78adhBBmNdQ=::tyPahk5JoKJXoXKQ2fKG3Q=="
+                    }
+                ]
+            }
+        ],
+        "invoices": [
+            {
+                "id": "z5ogbJ79ju",
+                "time": "2026-10-29 00:15:59",
+                "status": "Paid",
+                "amount": 24,
+                "discount": 0,
+                "total": 24,
+                "url": "https://invoice.stripe.com/i/acct_1ulWuTYT697Hz5VaULuW/live_YWNjdF8xdWxXdVRZVDY5N0h6NVZhVUx1VyxfVldrVkxMQklLVGhkbXdXRFFQQjJvQ3RxY2xmWlBQOCwxODM3NzM3NTg0200M5TAaTFc?s=ap"
+            },
+            {
+                "id": "z5iAd5PHBV",
+                "time": "2025-10-13 11:11:36",
+                "status": "Paid",
+                "amount": 15.18,
+                "discount": 0,
+                "total": 15.18,
+                "url": "https://invoice.stripe.com/i/acct_1ulWuTYT697Hz5VaULuW/live_YWNjdF8xdWxXdVRZVDY5N0h6NVZhVUx1VyxfVEVDM3NaR1hNOTFBZlhBNTNqOThVYzFEbmhyeVBoVywxODM3NzM3NjQ0200KkmyIyzC?s=ap"
+            },
+            {
+                "id": "z5zqgK7WMt",
+                "time": "2025-10-09 19:38:00",
+                "status": "Paid",
+                "amount": 0.02,
+                "discount": 0,
+                "total": 0.02,
+                "url": "https://invoice.stripe.com/i/acct_1ulWuTYT697Hz5VaULuW/live_YWNjdF8xdWxXdVRZVDY5N0h6NVZhVUx1VyxfVENwSm1Fb0JVaXFlcXRKbnkyTXBidlh3SUtXcHhwWCwxODM3NzM3NjQ0200THpIZWmh?s=ap"
+            },
+            {
+                "id": "z5N6YoqHkq",
+                "time": "2025-10-09 18:11:01",
+                "status": "Paid",
+                "amount": 10,
+                "discount": 0,
+                "total": 10,
+                "url": "https://invoice.stripe.com/i/acct_1ulWuTYT697Hz5VaULuW/live_YWNjdF8xdWxXdVRZVDY5N0h6NVZhVUx1VyxfVENudUN4UmtpNEFacHFxVlR6Umo1NVFpSmtiQmtBNCwxODM3NzM3NjQ02009OgjorGS?s=ap"
+            }
+        ],
+        "invoicesCount": 4,
+        "about": "",
+        "name": "ligang yan",
+        "supportSeats": {
+            "bronze": {
+                "seats": 0,
+                "unassigned": 0
+            },
+            "silver": {
+                "seats": 0,
+                "unassigned": 0
+            },
+            "gold": {
+                "seats": 0,
+                "unassigned": 0
+            }
+        },
+        "shortDescription": "Write a short description",
+        "statistics": [
+            {
+                "name": "ComputeHours",
+                "value": "-"
+            },
+            {
+                "name": "Lines",
+                "value": "8,398"
+            },
+            {
+                "name": "Projects",
+                "value": "84"
+            },
+            {
+                "name": "Backtests",
+                "value": "63"
+            },
+            {
+                "name": "Members",
+                "value": "1"
+            }
+        ],
+        "profileImage": "https://cdn.quantconnect.com/i/tu/organization-default-icon.png",
+        "useResourcesListView": false,
+        "useMembersListView": false,
+        "isUsingPaidFeatures": true,
+        "isAbleToDowngrade": false,
+        "nodes": {
+            "backtest": [
+                {
+                    "speed": 4.9,
+                    "price": {
+                        "monthly": 14,
+                        "yearly": 168
+                    },
+                    "cpu": 2,
+                    "ram": 8,
+                    "name": "B2-8 node 7af3b1b1",
+                    "sku": "B2-8",
+                    "description": "2 CPU @ 4.9GHz, 8GB Ram",
+                    "usedBy": "-",
+                    "userProfile": "",
+                    "projectName": "",
+                    "projectId": null,
+                    "busy": false,
+                    "id": "BN-7af3b1b1a403b094f9a311484f03a01b",
+                    "assets": 500,
+                    "host": null,
+                    "hasGpu": 0
+                }
+            ],
+            "research": [
+                {
+                    "speed": 2.4,
+                    "price": {
+                        "monthly": 0,
+                        "yearly": 0
+                    },
+                    "cpu": 1,
+                    "ram": 2,
+                    "name": "Community R-MICRO",
+                    "sku": "R-MICRO",
+                    "description": "1 CPU @ 2.4GHz, 2GB Ram",
+                    "usedBy": "-",
+                    "userProfile": "",
+                    "projectName": "",
+                    "projectId": null,
+                    "busy": false,
+                    "id": "RN-2e95a3e22627db2e622f2f43adfc0e0f",
+                    "assets": 100,
+                    "host": null,
+                    "hasGpu": 0
+                }
+            ],
+            "live": [],
+            "agent": [
+                {
+                    "speed": 4.8,
+                    "price": {
+                        "monthly": 0,
+                        "yearly": 0
+                    },
+                    "cpu": 1,
+                    "ram": 8,
+                    "name": "Community A-MICRO",
+                    "sku": "A-MICRO",
+                    "description": "1 CPU @ 4.8GHz, 8GB Ram",
+                    "usedBy": "-",
+                    "userProfile": "",
+                    "projectName": "",
+                    "projectId": null,
+                    "busy": false,
+                    "id": "AN-815b2b4cb07dd577c764d7d06987ac7d",
+                    "assets": null,
+                    "host": null,
+                    "hasGpu": 0
+                }
+            ]
+        },
+        "environment": {
+            "files": 14,
+            "bytes": 177661,
+            "size": "173.5 KB"
+        },
+        "data": {
+            "signedTime": null,
+            "current": false
+        },
+        "objectStore": [
+            {
+                "id": 24,
+                "name": "S-MICRO",
+                "price": 0,
+                "bytes": 52428800,
+                "files": 1000,
+                "storage": "50 MB",
+                "active": true
+            },
+            {
+                "id": 25,
+                "name": "S-10",
+                "price": 12,
+                "bytes": 2147483648,
+                "files": 20000,
+                "storage": "2 GB",
+                "active": false
+            },
+            {
+                "id": 26,
+                "name": "S-20",
+                "price": 24,
+                "bytes": 5368709120,
+                "files": 50000,
+                "storage": "5 GB",
+                "active": false
+            },
+            {
+                "id": 27,
+                "name": "S-50",
+                "price": 60,
+                "bytes": 10737418240,
+                "files": 100000,
+                "storage": "10 GB",
+                "active": false
+            },
+            {
+                "id": 28,
+                "name": "S-100",
+                "price": 120,
+                "bytes": 53687091200,
+                "files": 500000,
+                "storage": "50 GB",
+                "active": false
+            }
+        ],
+        "objectStoreExportDerivative": false,
+        "objectStoreHighestConsumers": [],
+        "objectStorageUsed": 177661,
+        "objectStorageUsedHuman": "173.5 KB",
+        "storageHighestConsumers": [
+            {
+                "projectId": 25589778,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "SPY500-EMA-CROSS",
+                "storageUsed": 30,
+                "modified": "2026-03-20 02:37:26"
+            },
+            {
+                "projectId": 25605577,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "RSI_MACD",
+                "storageUsed": 30,
+                "modified": "2026-03-07 01:24:11"
+            },
+            {
+                "projectId": 25681728,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "ncsu spy and gold 1",
+                "storageUsed": 20,
+                "modified": "2025-10-16 20:20:35"
+            },
+            {
+                "projectId": 25545391,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Clone of January Effect in Stocks",
+                "storageUsed": 20,
+                "modified": "2025-10-10 19:53:40"
+            },
+            {
+                "projectId": 25573066,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Well Dressed Blue Donkey",
+                "storageUsed": 10,
+                "modified": "2025-10-11 02:17:04"
+            },
+            {
+                "projectId": 25673144,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "ScikitLeanExample",
+                "storageUsed": 10,
+                "modified": "2025-10-16 12:47:09"
+            },
+            {
+                "projectId": 38589565,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Fat Yellow-Green Caribou",
+                "storageUsed": 10,
+                "modified": "2026-10-28 23:01:36"
+            },
+            {
+                "projectId": 25680209,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Clone of Intraday Momentum",
+                "storageUsed": 10,
+                "modified": "2025-10-16 18:48:43"
+            },
+            {
+                "projectId": 25566459,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Project01",
+                "storageUsed": 10,
+                "modified": "2025-10-13 01:05:37"
+            },
+            {
+                "projectId": 25679982,
+                "userName": "ligang yan",
+                "userProfile": "8fed70d20b0f2bc1759798348.png",
+                "name": "Clone of XGBoost 2",
+                "storageUsed": 10,
+                "modified": "2025-10-16 18:39:02"
+            }
+        ],
+        "members": [
+            {
+                "id": 423235,
+                "name": "ligang yan",
+                "isAdmin": true,
+                "isRequester": true,
+                "profile": "https://cdn.quantconnect.com/web/i/users/thumbnail/100/8fed70d20b0f2bc1759798348.png",
+                "editable": false,
+                "support": null,
+                "linkedin": null,
+                "lastLoginTimestamp": "2026-10-29 00:16:57",
+                "email": "wsyanligang@gmail.com",
+                "profileUrl": "/u/ligang-yan",
+                "publicId": "ligang-yan",
+                "online": true,
+                "permissions": {
+                    "updateBilling": {
+                        "name": "Update Billing",
+                        "value": true
+                    },
+                    "researchNodeStop": {
+                        "name": "Stop Research Nodes",
+                        "value": true
+                    },
+                    "researchNodeCreate": {
+                        "name": "Create Research Nodes",
+                        "value": true
+                    },
+                    "researchNodeDelete": {
+                        "name": "Delete Research Nodes",
+                        "value": true
+                    },
+                    "liveNodeStop": {
+                        "name": "Stop Live Nodes",
+                        "value": true
+                    },
+                    "liveNodeCreate": {
+                        "name": "Create Live Nodes",
+                        "value": true
+                    },
+                    "liveNodeDelete": {
+                        "name": "Delete Live Nodes",
+                        "value": true
+                    },
+                    "backtestNodeStop": {
+                        "name": "Stop Backtest Nodes",
+                        "value": true
+                    },
+                    "backtestNodeCreate": {
+                        "name": "Create Backtest Nodes",
+                        "value": true
+                    },
+                    "backtestNodeDelete": {
+                        "name": "Delete Backtest Nodes",
+                        "value": true
+                    },
+                    "teamAdd": {
+                        "name": "Add Team Members to The Organization",
+                        "value": true
+                    },
+                    "teamEdit": {
+                        "name": "Edit Team Members Permissions",
+                        "value": false
+                    },
+                    "teamRemove": {
+                        "name": "Remove Team Members",
+                        "value": true
+                    },
+                    "storageRead": {
+                        "name": "Read Storage Files",
+                        "value": true
+                    },
+                    "storageWrite": {
+                        "name": "Create Storage Files",
+                        "value": true
+                    },
+                    "storageDelete": {
+                        "name": "Delete Storage Files",
+                        "value": true
+                    }
+                }
+            }
+        ],
+        "alpha": null,
+        "courses": {
+            "coursesCont": 11,
+            "enrolledMembers": 1,
+            "completedTasks": 43,
+            "courses": [
+                {
+                    "id": 1,
+                    "name": "Boot Camp 101 / US Equities",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/qc-course-thumbnail-2x.webp",
+                    "shortDescription": "Learn algorithmic trading with python for US Equities. Guided strategy development in easily digestible portions.",
+                    "members": [
+                        {
+                            "name": "ligang yan",
+                            "profile": "8fed70d20b0f2bc1759798348.png"
+                        }
+                    ]
+                },
+                {
+                    "id": 2,
+                    "name": "Boot Camp 102 / FOREX",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/qc-course-thumbnail-2x.webp",
+                    "shortDescription": "Learn algorithmic trading with python for FX. Guided strategy development in easily digestible portions.",
+                    "members": []
+                },
+                {
+                    "id": 3,
+                    "name": "Boot Camp 103 / Futures",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/qc-course-thumbnail-2x.webp",
+                    "shortDescription": "Learn algorithmic trading with python for Futures. Guided strategy development in easily digestible portions.",
+                    "members": [
+                        {
+                            "name": "ligang yan",
+                            "profile": "8fed70d20b0f2bc1759798348.png"
+                        }
+                    ]
+                },
+                {
+                    "id": 4,
+                    "name": "Boot Camp 104 / Options",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/qc-course-thumbnail-2x.webp",
+                    "shortDescription": "Learn algorithmic trading with python for US Options. Strategy development in easily digestible portions.",
+                    "members": []
+                },
+                {
+                    "id": 5,
+                    "name": "Algorithmic Trading A-Z | The Complete Course",
+                    "authorName": "Louis",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/algo-trading-az-thumbnail-2x.webp",
+                    "shortDescription": "In this algorithmic trading tutorial series you will learn everything you need to know to start writing your own trading bots using Python and the QuantConnect quantitative trading platform.",
+                    "members": []
+                },
+                {
+                    "id": 8,
+                    "name": "Introduction to Data Analysis and Programming",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/data-analysis-thumbnail-2x.webp",
+                    "shortDescription": "Course 1/6: Learn the foundational tools for performing data analysis - the Research Environment, Python, Numpy, Pandas, and Matplotlib.",
+                    "members": []
+                },
+                {
+                    "id": 10,
+                    "name": "Statistics and Basic Data Analysis",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/statistics-and-data-analysis-thumbnail-2x.webp",
+                    "shortDescription": "Course 2/6: Learn how to analyze and interpret the statistical moments, then explore correlations, random variables, and the instability of estimates.",
+                    "members": []
+                },
+                {
+                    "id": 11,
+                    "name": "Regression Analysis",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/regression-analysis-thumbnail-2x.webp",
+                    "shortDescription": "Course 3/6: Learn how to build regression models while respecting their underlying assumptions, how to quantify their fit, and how to avoid overfitting.",
+                    "members": []
+                },
+                {
+                    "id": 12,
+                    "name": "Statistical Inference",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/stats-inference-thumbnail-2x.webp",
+                    "shortDescription": "Course 4/6: Learn about hypothesis testing, confidence intervals, and correlations in the context of algorithmic trading.",
+                    "members": []
+                },
+                {
+                    "id": 13,
+                    "name": "Financial and Risk Analysis",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/rsik-analysis-thumbnail-2x.webp",
+                    "shortDescription": "Course 5/6: Learn to evaluate and mitigate risks involved with trading, including concentration risks, factor exposures, slippage, market impact, and more.",
+                    "members": []
+                },
+                {
+                    "id": 14,
+                    "name": "Advanced Data Analysis and Algorithmic Trading",
+                    "authorName": "QuantConnect",
+                    "thumbnail": "https://cdn.quantconnect.com/i/tu/algo-trading-thumbnail-2x.webp",
+                    "shortDescription": "Course 6/6: Learn advanced trading topics that are essential to success, including PCA, autocorrelation, long-short portfolio formation, pairs trading, and Futures.",
+                    "members": []
+                }
+            ]
+        },
+        "channel": "ORGcbcadf89ae-bec182c729d29933e70a568db0b3374c",
+        "minimumTransactionSizeLimit": 0,
+        "billingFrequency": "monthly",
+        "billingStatus": "paid",
+        "billingPausedUntil": null,
+        "hasCardOnFile": true,
+        "joinOrganizationLink": "https://www.quantconnect.com/invite?t=organization&o=bec182c729d29933e70a568db0b3374c&k=b8ee61f7ee63fa2512a8ed1d7ae3a4bc0df670c3",
+        "outOfSampleDays": 0,
+        "trial": null,
+        "contracts": {
+            "institution": null
+        },
+        "logs": {
+            "limit": 102400,
+            "remaining": 3132707,
+            "dailyRemaining": 3132707,
+            "dailyAllowance": 3145728
+        },
+        "downgradeScheduled": null,
+        "userOrganizationStatistics": {
+            "storageUsed": 180,
+            "storageQuota": 10000,
+            "projectsCount": 84
+        },
+        "ipAccessControl": [],
+        "ipAccessControlEnabled": false,
+        "leanMaturity": 1,
+        "adminUserId": 425627
+    },
+    "success": true
+}

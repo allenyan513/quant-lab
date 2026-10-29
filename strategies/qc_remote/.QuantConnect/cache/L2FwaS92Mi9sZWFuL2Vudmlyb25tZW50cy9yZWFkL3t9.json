@@ -1,0 +1,32 @@
+{
+    "environments": [
+        {
+            "id": 1,
+            "name": "Foundation Default",
+            "path": null,
+            "description": "Default core foundation for LEAN baking in the most of the popular libraries for quantitative analysis.",
+            "public": true,
+            "cloud": true,
+            "local": true
+        },
+        {
+            "id": 6,
+            "name": "Foundation Autogluon",
+            "path": "/Foundation-Autogluon",
+            "description": "Foundation including the Autogluon package for LLM training.",
+            "public": true,
+            "cloud": true,
+            "local": false
+        },
+        {
+            "id": 7,
+            "name": "Foundation Legacy",
+            "path": "/Foundation-Legacy",
+            "description": "A backwards compatability environment for libraries with outdated dependencies",
+            "public": true,
+            "cloud": true,
+            "local": false
+        }
+    ],
+    "success": true
+}
