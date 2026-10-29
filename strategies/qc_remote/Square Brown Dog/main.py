@@ -31,7 +31,9 @@ from execution import LegMarketExecution
 #   平仓日 10:30  信号：记下报价，发 4 条 FLAT Insight → closing；仓位：目标 0；执行：平掉，记一行 → closed
 #   16:05  选股：退订用不上的合约
 #
-# 结果：还没跑。v7 的结果见 strategies/qc/earnings_iron_butterfly_v7/main.py 开头。
+# 结果：没跑，研究线已停（2026-10-29）。earnings_model_v2 显示扣成本后没有一组挑法赚钱，earnings_dataset_v3 显示
+#     流动性好的事件换任何结构（翅膀 1–3 倍跨式、反应日平或持有到期）按中间价也只有 −3% 到 +1%。结论见那本 notebook 开头。
+#     v7 的结果见 strategies/qc/earnings_iron_butterfly_v7/main.py 开头。
 
 PREDS_KEY = "earnings_ml/oos_preds_v2.csv"
 
