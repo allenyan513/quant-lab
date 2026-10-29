@@ -1,0 +1,25 @@
+{
+    "versions": [
+        {
+            "id": 18184,
+            "created": "2026-10-15 17:34:28",
+            "description": "Delisted securities now remain in the algorithm until their sale proceeds settle and all pending removals complete, instead of being removed immediately.",
+            "leanHash": "154e50720c430c14c83669d2ba7f9b715f0e76d2",
+            "leanCloudHash": "eef4ee532abab3558f273ad7c7b2d004629a0cb9",
+            "name": "morningstar-legacy",
+            "ref": "refs/heads/master",
+            "public": true
+        },
+        {
+            "id": 18209,
+            "created": "2026-10-26 15:08:29",
+            "description": "Upgrades to backend QuantConnect operations",
+            "leanHash": "22404ea28b8d3f3c9eb74d6ed9f0444426f8e417",
+            "leanCloudHash": "dac8ef51f48d0946d0089cb528dd38fc637bef03",
+            "name": "master",
+            "ref": "refs/heads/master",
+            "public": true
+        }
+    ],
+    "success": true
+}
