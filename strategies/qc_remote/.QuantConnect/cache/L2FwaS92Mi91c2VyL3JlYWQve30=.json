@@ -55,7 +55,7 @@
             "reason": null,
             "paidTotal": 49.200000304728746,
             "paidTotalRequired": 100,
-            "accountAgeDays": 386,
+            "accountAgeDays": 387,
             "accountAgeRequiredDays": 90
         },
         "badge": "RESEARCHER",
@@ -63,11 +63,11 @@
             "createProject": true,
             "backtestProject": true,
             "liveDeployProject": true,
-            "backtestCount": 171,
-            "projectCount": 85,
-            "projectCountNonBootcamp": 23,
+            "backtestCount": 176,
+            "projectCount": 88,
+            "projectCountNonBootcamp": 26,
             "liveDeploymentsCount": 1,
-            "signupElapsedDays": 386.9893055555556
+            "signupElapsedDays": 387.1336226851852
         },
         "promptCreditCardOnBacktest": false
     },
