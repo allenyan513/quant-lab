@@ -17,11 +17,11 @@ MIN_DAYS_BETWEEN_TRADES = 20
 
 
 def load_picks(algorithm, key: str, select: str, min_rank: float, min_pred: float) -> dict:
-    """读模型的样本外预测（earnings_model_v1.ipynb 存的 csv），返回 {事件 key: (预测值, 当季排名)}"""
+    """读模型的样本外预测（earnings_model_vN.ipynb 存的 csv），返回 {事件 key: (预测值, 当季排名)}"""
     if select not in ("all", "rank", "pred"):
         raise ValueError(f"select 只能是 all / rank / pred，不是 {select!r}")
     if not algorithm.object_store.contains_key(key):
-        raise ValueError(f"ObjectStore 里没有 {key}：先在 Square Brown Dog 跑 earnings_model_v1.ipynb")
+        raise ValueError(f"ObjectStore 里没有 {key}：先在 Square Brown Dog 跑对应的 earnings_model notebook")
     lines = algorithm.object_store.read(key).strip().split("\n")
     cols = lines[0].split(",")
     i_key, i_pred, i_rank = cols.index("key"), cols.index("pred"), cols.index("pred_rank")

@@ -1,8 +1,6 @@
 # region imports
 from AlgorithmImports import *
-
 from fly import LEG_SIDES, mid
-
 # endregion
 
 # 2. 信号（Alpha）：什么时候、卖哪只铁蝶；什么时候平。
@@ -16,11 +14,11 @@ from fly import LEG_SIDES, mid
 #
 # 选行权价、翅膀的规则同 v5 / v6：K = call put 都有、最接近股价的行权价；w = 两边都有的宽度里离 ATM 跨式
 # 中间价最近的，一样近取宽的；中间价净权利金 <= 0 的不做。ATM 报价宽度超过 max_atm_spread_pct 的不做
-# （默认 100 = 不过滤，和模型的口径一致）。
+# （v8 起默认 10：ATM 两条腿 bid/ask 宽度不超过中间价的 10%；v7 是 100 = 不过滤）。
 
 
 class ModelPickAlpha(AlphaModel):
-    def __init__(self, book, entry_time=(15, 30), exit_time=(10, 30), max_atm_spread_pct=100.0):
+    def __init__(self, book, entry_time=(15, 30), exit_time=(10, 30), max_atm_spread_pct=10.0):
         self.book = book
         self.entry_time = entry_time
         self.exit_time = exit_time

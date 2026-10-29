@@ -1,41 +1,39 @@
 # region imports
 from AlgorithmImports import *
-
-from alpha import ModelPickAlpha
-from execution import LegMarketExecution
 from fly import FlyBook
+from universe import EarningsPicksUniverse, load_picks
+from alpha import ModelPickAlpha
 from portfolio import MaxLossSizing
 from risk import MaxOpenFlies
-from universe import EarningsPicksUniverse, load_picks
-
+from execution import LegMarketExecution
 # endregion
 
-# QuantConnect（LEAN）算法，不是 qf 策略。v7 是多文件的 QC 项目：这个目录里的 7 个文件原样放进 QC 项目。
-# QC 每个文件限 32,000 字节（中文 3 字节一个）。
+# QuantConnect（LEAN）算法，不是 qf 策略。v8 是多文件的 QC 项目，在 Square Brown Dog 里开发（和研究 notebook 同一个项目）；
+# 版本存档在 strategies/qc/earnings_iron_butterfly_v8/。QC 每个文件限 32,000 字节（中文 3 字节一个）。
 #
-# v7（2026-10-29）把 v6 拆成 QC Algorithm Framework 的五个部分，交易规则、参数、默认值都不变，
-# 同样参数下交易清单应该和 v6 一模一样（这是 v7 的验收标准）：
+# v8（2026-10-29）在 v7 上改两件事，结构、交易规则不变：
+#   1. 用 earnings_model_v2 的样本外预测（earnings_ml/oos_preds_v2.csv）：训练目标扣掉了预估价差
+#      （价差模型用 v7 的 834 笔真实报价学的，FILL = 0.5 即付一半价差）+ 佣金，只用预估 ATM 报价宽度 <= 10% 的事件。
+#      默认 select=pred、min_pred=0：模型预测扣成本后还赚钱的才做（不再用"当季排名"，实盘也能这么挑）。
+#   2. 流动性过滤打开：max_atm_spread_pct 默认 10（v5 的门槛），建仓时 ATM 两条腿 bid/ask 宽度超过中间价 10% 的不做。
+# 五个部分（详见各文件开头）：
 #   1. 选股   universe.py   EarningsPicksUniverse  EODHD 财报日历 × 模型样本外预测；15:15 订阅合约
 #   2. 信号   alpha.py      ModelPickAlpha         15:30 选行权价和翅膀、发建仓 Insight；平仓日 10:30 发平仓 Insight
 #   3. 仓位   portfolio.py  MaxLossSizing          张数 = floor(单笔最大亏损 / 每张最大亏损)
 #   4. 风控   risk.py       MaxOpenFlies           同时最多 30 只，放不下的按预测分从低到高砍
 #   5. 执行   execution.py  LegMarketExecution     每条腿一张市价单，按中间价成交；四条腿要么都成交要么都不要
-#   共用      fly.py        Fly / FlyBook / MidFillModel   一只铁蝶的记录、账本、中间价成交
-#   这个文件  main.py       组装五个部分、记佣金、最后打印汇总并把逐笔明细存 ObjectStore
+#   共用      fly.py        Fly / FlyBook / MidFillModel
 #
 # 一只铁蝶走一遍（每一步在 fly.py 的 Fly.status 上留痕）：
 #   15:15  选股：今天建仓的事件，订阅股票和合约 → prepared
-#   15:30  信号：选 K 和 w，发 4 条 Insight（tag = 事件 key）→ signaled
-#          仓位：算张数，出每条腿的目标 → sized
-#          风控：持仓满了的目标改成 0 → rejected
-#          执行：四条腿下单 → open（或 failed）
-#   平仓日 10:30  信号：记下报价，发 4 条 FLAT Insight → closing
-#                 仓位：目标 0；执行：平掉，账本记一行 → closed
+#   15:30  信号：选 K 和 w，发 4 条 Insight（tag = 事件 key）→ signaled；ATM 报价太宽的跳过
+#          仓位：算张数 → sized；风控：持仓满了的改成 0 → rejected；执行：四条腿下单 → open（或 failed）
+#   平仓日 10:30  信号：记下报价，发 4 条 FLAT Insight → closing；仓位：目标 0；执行：平掉，记一行 → closed
 #   16:05  选股：退订用不上的合约
 #
-# 结果：还没跑。v6 的结果和"财报前卖铁蝶、财报后平仓"的规则说明见 earnings_iron_butterfly_v6.py 的开头。
+# 结果：还没跑。v7 的结果见 strategies/qc/earnings_iron_butterfly_v7/main.py 开头。
 
-PREDS_KEY = "earnings_ml/oos_preds_v1.csv"
+PREDS_KEY = "earnings_ml/oos_preds_v2.csv"
 
 
 class EarningsIronButterflyFramework(QCAlgorithm):
@@ -43,7 +41,7 @@ class EarningsIronButterflyFramework(QCAlgorithm):
         self.set_start_date(self._date_param("start", "2024-01-01"))
         self.set_end_date(self._date_param("end", "2026-07-30"))  # QC 不给最近 90 天
         self.set_cash(float(self.get_parameter("cash", "250000")))  # 只为过 LEAN 的保证金
-        self._select = self.get_parameter("select", "rank")  # rank / pred / all
+        self._select = self.get_parameter("select", "pred")  # pred / rank / all
 
         self.set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)
         # 新订阅的先用最近一笔价格做种子
@@ -55,7 +53,7 @@ class EarningsIronButterflyFramework(QCAlgorithm):
 
         self.book = FlyBook()
         picks = load_picks(self, PREDS_KEY, self._select,
-                           float(self.get_parameter("min_rank", "0.8")), float(self.get_parameter("min_pred", "0.1")))
+                           float(self.get_parameter("min_rank", "0.8")), float(self.get_parameter("min_pred", "0")))
         self._picks = picks
 
         # 1. 选股
@@ -67,7 +65,7 @@ class EarningsIronButterflyFramework(QCAlgorithm):
             self.book,
             entry_time=self._time_param("entry_time", "15:30"),
             exit_time=self._time_param("exit_time", "10:30"),
-            max_atm_spread_pct=float(self.get_parameter("max_atm_spread_pct", "100")),
+            max_atm_spread_pct=float(self.get_parameter("max_atm_spread_pct", "10")),
         ))
         # 3. 仓位
         self.set_portfolio_construction(MaxLossSizing(self.book, float(self.get_parameter("max_loss_per_trade", "4000"))))
@@ -122,7 +120,7 @@ class EarningsIronButterflyFramework(QCAlgorithm):
         # 逐笔明细（含报价）只存 ObjectStore，在研究节点里分析（QC 条款：数据值不出云）
         cols = list(trades[0].keys())
         text = "\n".join([",".join(cols)] + [",".join(str(r[c]) for c in cols) for r in trades])
-        self.object_store.save(f"earnings_ml/v7_trades_{self._select}.csv", text)
+        self.object_store.save(f"earnings_ml/v8_trades_{self._select}.csv", text)
 
         self.set_runtime_statistic("Trades", str(len(trades)))
         for k, name in (("pnl_fill", "PnL mid fill"), ("pnl_bidask", "PnL bid/ask")):
