@@ -63,11 +63,11 @@
             "createProject": true,
             "backtestProject": true,
             "liveDeployProject": true,
-            "backtestCount": 176,
+            "backtestCount": 177,
             "projectCount": 88,
-            "projectCountNonBootcamp": 26,
+            "projectCountNonBootcamp": 27,
             "liveDeploymentsCount": 1,
-            "signupElapsedDays": 387.1336226851852
+            "signupElapsedDays": 387.4395949074074
         },
         "promptCreditCardOnBacktest": false
     },
