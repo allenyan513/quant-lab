@@ -14,6 +14,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, chunks, date_windows
 
 PRICE_COLUMNS = ["sid", "date", "open", "high", "low", "close", "volume", "known_date"]
@@ -39,7 +40,8 @@ def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: dat
 
 def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     """一只证券的历史接口返回 -> prices_daily 的行。纯函数。
-    没有收盘价、收盘价不是正数的行不要。开高低缺了的用收盘价补（FMP 偶尔只给收盘）。"""
+    没有收盘价、收盘价不是正数的行不要；不是交易日的行不要（FMP 给 USDE 混进了一串周末和节假日的报价，
+    像是同名加密货币的）。开高低缺了的用收盘价补（FMP 偶尔只给收盘）。"""
     if not rows:
         return pd.DataFrame(columns=PRICE_COLUMNS)
     d = pd.DataFrame(rows)
@@ -48,7 +50,8 @@ def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
         "open": pd.to_numeric(d.get("adjOpen"), errors="coerce"), "high": pd.to_numeric(d.get("adjHigh"), errors="coerce"),
         "low": pd.to_numeric(d.get("adjLow"), errors="coerce"), "close": pd.to_numeric(d.get("adjClose"), errors="coerce"),
         "volume": pd.to_numeric(d.get("volume"), errors="coerce")})
-    out = out[out["close"] > 0].drop_duplicates("date")
+    out = out[(out["close"] > 0) & out["date"].map(lambda d: pd.notna(d) and cal.is_session(d.date()))]
+    out = out.drop_duplicates("date")
     for col in ("open", "high", "low"):
         out[col] = out[col].where(out[col] > 0, out["close"])
     out["volume"] = out["volume"].clip(lower=0)
@@ -93,7 +96,7 @@ def split_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     num, den = pd.to_numeric(d.get("numerator"), errors="coerce"), pd.to_numeric(d.get("denominator"), errors="coerce")
     out = pd.DataFrame({"sid": sid, "date": pd.to_datetime(d["date"], errors="coerce"), "ratio": num / den})
     ok = out["date"].notna() & np.isfinite(out["ratio"]) & (out["ratio"] > 0) & (out["ratio"] != 1)
-    out = out[ok].drop_duplicates("date", keep="last")
+    out = out[ok].assign(date=lambda d: _to_session(d["date"])).drop_duplicates("date", keep="last")
     return out.assign(known_date=out["date"])
 
 
@@ -104,8 +107,14 @@ def dividend_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     out = pd.DataFrame({"sid": sid, "ex_date": pd.to_datetime(d["date"], errors="coerce"),
                         "amount": pd.to_numeric(d.get("dividend"), errors="coerce")})
     out = out[out["ex_date"].notna() & (out["amount"] > 0)]
+    out = out.assign(ex_date=_to_session(out["ex_date"]))
     out = out.groupby(["sid", "ex_date"], as_index=False)["amount"].sum()
     return out.assign(known_date=out["ex_date"])
+
+
+def _to_session(days: pd.Series) -> pd.Series:
+    """不是交易日的日子顺延到下一个交易日（FMP 偶尔把拆股记在休市的日子上，比如 2001-09-12）。"""
+    return days.map(lambda d: d if pd.isna(d) or cal.is_session(d.date()) else pd.Timestamp(cal.next_session(d.date())))
 
 
 def _by_symbol(rows: list[dict]) -> dict[str, list[dict]]:
