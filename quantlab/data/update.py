@@ -171,7 +171,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
 
         # 退市
         if listed is not None:
-            _delistings(ctx, symbols, listed, fmp)
+            _delistings(ctx, symbols, listed)
 
         # 检查，提交
         adjust = _adjust_check(ctx, txn.preview(), symbols, day)
@@ -279,7 +279,7 @@ def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sid
     ctx.write("sectors", sectors.sector_rows(p, existing, first, ctx.day))
 
 
-def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str], fmp: FmpClient) -> None:
+def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None:
     """价格断了 5 个交易日、今天的名单里也没有了的：写 last_date 和 delistings。只是价格断了的记一个问题。"""
     day = ctx.day
     sessions = cal.sessions_between(day - timedelta(days=30), day)
@@ -297,13 +297,13 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str], fmp: Fm
         return
     px = ctx.read("prices_daily", ["sid", "date", "close"], "sid in (select unnest(?::integer[])) and date >= ?",
                   [dead, day - timedelta(days=270)])
-    rows = delistings.delisting_rows(dead, px, delistings.fetch_delisted(fmp), symbol_of)
+    rows = delistings.delisting_rows(dead, px)
     sec = ctx.read("securities", where="sid in (select unnest(?::integer[]))", params=[dead])
     sec = sec.merge(rows[["sid", "last_date"]].rename(columns={"last_date": "_last"}), on="sid")
     ctx.write("securities", sec.assign(last_date=sec.pop("_last")))
     ctx.write("delistings", rows)
     for r in rows.itertuples(index=False):
-        ctx.issue("delisted", int(r.sid), symbol=symbol_of[r.sid], last_date=str(r.last_date.date()), kind=r.kind)
+        ctx.issue("delisted", int(r.sid), symbol=symbol_of[r.sid], last_date=str(r.last_date.date()), how=r.kind)
     ctx.log(f"退市：{len(rows)} 只（{', '.join(symbol_of[s] for s in rows['sid'][:8])}）")
 
 
