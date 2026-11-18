@@ -336,3 +336,30 @@ def test_update_records_a_restatement_as_a_new_version(store, tmp_path, settings
     assert p.statements([sid], last=8, columns=["net_income"]).query("period_end == @v.period_end[0]")["version"].iloc[0] == 1
     late = DataPortal(new, evening(day))
     assert late.statements([sid], last=8, columns=["net_income"]).query("period_end == @v.period_end[0]")["version"].iloc[0] == 2
+
+
+def test_update_takes_only_a_few_new_securities_at_a_time(store, tmp_path, settings, monkeypatch):
+    """数据仓库只装了几只证券，名单里却有几十只没见过的：一次更新只接纳一部分，不把更新变成一次装载。"""
+    from quantlab.data.ingest import securities
+    monkeypatch.setattr(securities, "MAX_NEW", 3)
+    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
+    day = date(2023, 1, 3)
+    fake.today = day
+    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    new = Store(got.root, report.version)
+    assert len(new.read("securities")) == len(got.read("securities")) + 3
+    assert [i["kind"] for i in report.issues].count("new_security") == 3
+    too_many = next(i for i in report.issues if i["kind"] == "too_many_new")
+    assert too_many["detail"]["taken"] == 3 and too_many["detail"]["count"] > 50
+    assert len([1 for e, _ in fake.calls if e == "profile"]) == 6 + 3          # 装载时 6 个，这次只查了 3 个
+
+
+def test_update_without_discovery_touches_only_known_securities(store, tmp_path, settings):
+    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
+    day = date(2023, 1, 3)
+    fake.today = day
+    fake.calls.clear()
+    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, discover=False)
+    assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
+    assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
+    assert len([1 for e, _ in fake.calls if e.startswith("historical-price-eod")]) == 6

@@ -1,7 +1,7 @@
 """ql data：装载、每日更新、检查。
 
     ql data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]   首次装载或回填一段历史
-    ql data update [--date D]         把数据更新到 D 的收盘（默认：最后一个已经收盘的交易日）
+    ql data update [--date D] [--no-discover]   把数据更新到 D 的收盘（默认：最后一个已经收盘的交易日）
     ql data status                    数据更新到哪天了，每张表多少行
     ql data check [--date D]          对当前的数据跑一遍检查
 """
@@ -22,6 +22,7 @@ def register(subparsers) -> None:
     load.set_defaults(func=_load)
     update = data.add_parser("update", help="把数据更新到某个交易日的收盘")
     update.add_argument("--date", type=date.fromisoformat)
+    update.add_argument("--no-discover", action="store_true", help="不对全市场的名单，只更新已有的证券（试验仓库用）")
     update.set_defaults(func=_update)
     data.add_parser("status", help="数据更新到哪天了").set_defaults(func=_status)
     check = data.add_parser("check", help="对当前的数据跑一遍检查")
@@ -44,7 +45,7 @@ def _update(args, settings) -> int:
     from quantlab.data.update import update
     day = args.date or loader.last_settled_session()
     try:
-        report = update(Store(settings.data_root), day, settings)
+        report = update(Store(settings.data_root), day, settings, discover=not args.no_discover)
     except DataNotReady as e:
         print(f"还没准备好：{e}", file=sys.stderr)
         return 2

@@ -55,13 +55,14 @@ def updated_through(store: Store) -> date | None:
 
 
 def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: FmpClient | None = None,
-           now: datetime | None = None, log=print) -> UpdateReport:
+           now: datetime | None = None, log=print, discover: bool = True) -> UpdateReport:
     """把数据更新到 day 这个交易日的收盘。
     成功：提交一个新版本并返回报告。
     FMP 还没有 day 的收盘数据（或者 day 还没收盘）：抛 DataNotReady，不提交。
     阻断级检查不过：抛 DataCheckFailed（带检查结果），不提交。
     store 里已经更新到 day 或更晚：不做事，返回当前版本的报告。
-    reviews：人工复核的判决，A 阶段还用不到。fmp、now：测试时传假的。"""
+    reviews：人工复核的判决，A 阶段还用不到。fmp、now：测试时传假的。
+    discover=False：不去对全市场的名单，只更新数据仓库里已有的证券（只装了一部分证券的试验仓库用）。"""
     done = updated_through(store)
     if done is None:
         raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
@@ -83,7 +84,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     ctx = Context(store=store, txn=txn, fmp=fmp, day=day, log=log)
     try:
         before = set(ctx.read("securities", ["sid"])["sid"])
-        securities.run(ctx, prev_day=done)
+        if discover:
+            securities.run(ctx, prev_day=done)
         sec, sym = ctx.read("securities"), ctx.read("symbols")
         symbols = tracked_symbols(sec, sym)
         new_sids = set(sec["sid"]) - before

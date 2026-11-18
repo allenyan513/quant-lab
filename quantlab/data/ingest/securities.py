@@ -19,7 +19,12 @@ from quantlab.data.fmp import FmpClient
 from . import BENCHMARKS, Context, current_symbols
 
 EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
-EXTRA = ["GOOGL"]                # 筛选器漏掉的代码。发现新的就加在这里（tests 里有一项核对旧系统见过的代码）
+MAX_NEW = 100                    # 一次更新最多接纳多少只新证券。平时一天只有几只；多出来的留到下一次
+# 筛选器漏掉的代码。2026-11-18 拿旧系统当天的股票池（2,683 只）对了一遍：除了封闭式基金（本来就不评级），
+# 漏的主要是双重股权公司的另一类股票（筛选器每家公司只留一类），外加两三只原因不明的。
+# "一家公司只留成交最多的一类"要两类都在才选得对，网站用户搜的也常是被漏掉的那一类（GOOGL、FOXA）。
+# 以后发现新的漏网之鱼就加在这里；B 阶段再做成自动发现（用 stock-list 找同一家公司的其他代码）。
+EXTRA = ["GOOGL", "FOXA", "HEI-A", "LBTYA", "NWSA", "UAA", "ITGR", "INDV", "QNCX"]
 
 _PREFERRED = re.compile(r"-P[A-Z]?$")
 _UNIT = re.compile(r"(-UN|-U)$")
@@ -233,7 +238,14 @@ def run(ctx: Context, prev_day: date) -> None:
     if not unknown:
         return
     renames = match_renames(unknown, current, listed, fetch_changes(ctx.fmp))
-    profiles = fetch_profiles(ctx.fmp, [s for s in unknown if s not in renames])
+    rest = sorted(s for s in unknown if s not in renames)
+    if len(rest) > MAX_NEW:
+        # 名单里一下子多出很多没见过的代码：要么数据仓库只装了一部分，要么 FMP 的名单出了问题。
+        # 每只新证券都要取几年的历史，全收进来会让这一次更新变成一次装载。只收一部分，其余的下次再说。
+        ctx.issue("too_many_new", None, count=len(rest), taken=MAX_NEW)
+        ctx.log(f"证券：名单里有 {len(rest):,} 个没见过的代码，这次只接纳 {MAX_NEW} 个。要一次装完用 ql data load")
+        rest = rest[:MAX_NEW]
+    profiles = fetch_profiles(ctx.fmp, rest)
     inferred = infer_renames(profiles, securities, current, listed)
     for symbol, sid in inferred.items():
         ctx.issue("symbol_change_inferred", sid, new=symbol, old=str(current[current == sid].index[0]))
@@ -243,7 +255,7 @@ def run(ctx: Context, prev_day: date) -> None:
         ctx.rows["symbols"] = ctx.rows.get("symbols", 0) + 2 * len(renames)
         ctx.log(f"证券：{len(renames)} 只改了代码")
     fresh = profiles[~profiles["symbol"].isin(list(renames))]
-    missing = [s for s in unknown if s not in renames and s not in set(profiles["symbol"])]
+    missing = [s for s in rest if s not in renames and s not in set(profiles["symbol"])]
     ctx.failed += missing
     if len(fresh):
         next_sid = int(securities["sid"].max()) + 1 if len(securities) else 1
