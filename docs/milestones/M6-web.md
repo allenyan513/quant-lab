@@ -295,8 +295,8 @@ web/
 
 ```bash
 ql fixtures make ./data            # 假的数据目录，含几个回测目录
-docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16
-export QCLAB_DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres
+docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16    # 只监听本机，不设密码
+export QCLAB_DATABASE_URL=postgres://postgres@localhost:5432/postgres
 ql fixtures seed                   # 往数据库里造模型、角色、30 天的评级、运行记录、实验登记
 ql web --reload                    # 后端 8000
 cd web && pnpm install && pnpm dev # 前端 5173
