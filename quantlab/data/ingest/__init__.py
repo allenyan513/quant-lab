@@ -29,6 +29,7 @@ class Context:
     issues: list[dict] = field(default_factory=list)      # 要人看的问题（进 data_issues）
     rows: dict[str, int] = field(default_factory=dict)    # 每张表这次写了多少行
     failed: list[str] = field(default_factory=list)       # 取不到的代码
+    profiles: pd.DataFrame | None = None                  # 这次取到的 profile（加了 sid 列），别的步骤顺带用
 
     def read(self, table: str, *args, **kwargs) -> pd.DataFrame:
         """读一张表，看得到这次事务里已经写的内容。"""

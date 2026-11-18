@@ -296,7 +296,9 @@ def test_overdue():
 def test_checks_pass_on_good_data(store):
     checks = run_checks(store, date(2024, 12, 31), failed=1, tracked=80)
     assert [c.name for c in checks] == ["calendar.matches_exchange", "prices.has_day", "prices.coverage",
-                                        "prices.fetch_failures", "splits.consistent", "caps.coverage", "prices.restated"]
+                                        "prices.fetch_failures", "keys.unique", "known.not_null", "splits.consistent",
+                                        "caps.coverage", "rows.jump", "prices.restated", "statements.fresh",
+                                        "caps.suspects", "prices.suspects"]
     assert all(c.ok for c in checks) and not blocking_failures(checks)
     assert "1,510 个交易日" in checks[0].detail and "83" in checks[2].detail
 
@@ -332,7 +334,7 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     no_caps = broken(store, tmp_path / "d", "market_cap", lambda d: d[~((d["sid"] > 60) & (d["date"] == ts(day)))])
     assert failing(no_caps) == ["caps.coverage"]
     wrong_split = broken(store, tmp_path / "e", "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
-    bad = [c for c in run_checks(wrong_split, date(2022, 6, 3)) if not c.ok]
+    bad = blocking_failures(run_checks(wrong_split, date(2022, 6, 3)))
     assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
