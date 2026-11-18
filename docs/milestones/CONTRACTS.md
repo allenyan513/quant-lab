@@ -479,8 +479,10 @@ class UpdateReport:
     checks: list["CheckResult"]
     fmp_calls: int
     fmp_bytes: int
+    issues: list[dict]               # 要人看的问题（新证券、推断的代码变更）：[{"kind", "sid", "detail"}]。调用方写进 data_issues
 
-def update(store: Store, day: date, settings: Settings, reviews: "Reviews | None" = None) -> UpdateReport:
+def update(store: Store, day: date, settings: Settings, reviews: "Reviews | None" = None, *,
+           fmp=None, now: datetime | None = None, log=print, discover: bool = True) -> UpdateReport:
     """把数据更新到 day 这个交易日的收盘（架构文档 4.7 节的十步）。
        成功：提交一个新版本并返回报告。
        FMP 还没有 day 的数据：抛 DataNotReady，不提交。
@@ -499,7 +501,9 @@ class CheckResult:
     ok: bool
     detail: str                      # 一句中文说明，带关键数字
 
-def run_checks(store: Store, day: date) -> list[CheckResult]
+def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0) -> list[CheckResult]
+    # 后三个参数只有更新过程知道（取不到的证券数、该取的证券数、被 FMP 改过的行数）；单独跑检查时不传
+def blocking_failures(checks) -> list[CheckResult]      # 没通过的阻断级检查
 
 class Reviews(Protocol):             # 人工复核的判决。M1 提供数据库实现和内存实现
     def verdicts(self, kind: Literal["cap", "price"]) -> pd.DataFrame      # 列 sid、date、verdict（"real"/"wrong"）
@@ -846,3 +850,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 |---|---|---|---|
 | 2026-11-18 | 初稿 | — | — |
 | 2026-11-18 | M0 落地时的调整，都是只加不改：K1 加 `data_bucket`、`console`；K2 的 `TableSpec` 用 `date_col` / `by_year` / `open_columns` 表达分区和开放列，`features` 的 `late_filing` 换成 `stmt_age_days`，写明 DataFrame 里日期和整数的类型；K3 加 `Txn.preview()`、`write(replace_table=)`；K4 的 `table()` 加 `order`，`features()` 的基础列总是返回；K8 的输出格式和内容哈希放进 `quantlab/contracts/`；K15 的分发器加 `quantlab.core.cli`；K17 加 `fake_payload`、`pg` / `connect` / `empty_pg` 夹具，`seed_database` 多一个 `store` 参数 | 实现时发现需要 | 都还没有别的里程碑开工，无影响 |
+| 2026-11-18 | M1 A 阶段落地时的调整：`statements`、`estimates` 改成按年分区（表会长到几十万行，整表一个文件每次追加都要重写；改的时候还没有真实数据）；K5 的日历往前延到 1960 年（老公司的上市日期要用）；K10 的 `update` 加了只能用关键字传的 `fmp`、`now`、`log`、`discover`，`UpdateReport` 加 `issues`，`run_checks` 加三个可选参数，新增 `blocking_failures` | 实现时发现需要 | 都是只加不改。M5 的流水线按 K10 原来的四个位置参数调用不受影响 |
