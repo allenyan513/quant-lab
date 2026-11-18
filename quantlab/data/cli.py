@@ -34,7 +34,8 @@ def _load(args, settings) -> int:
     from quantlab.data import load as loader
     first = args.first or loader.default_first(args.years)
     only = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
-    version = loader.load(settings.data_root, settings, first, args.last, only, batch=args.batch)
+    version = loader.load(settings.data_root, settings, first, args.last, only, batch=args.batch,
+                          log=lambda m: print(m, flush=True))        # 立刻输出：装载要跑很久，日志不能憋在缓冲里
     print(f"装载完成，数据版本 {version}")
     return 0
 

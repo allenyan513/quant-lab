@@ -55,7 +55,10 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
         symbols = tracked_symbols(sec, sym)
         if only is not None:
             symbols = {s: sid for s, sid in symbols.items() if s in set(only) | set(BENCHMARKS)}
-        progress = _Progress(store.root / "raw" / "_load.json", first)
+        progress = _Progress(store.root / "raw" / "_load.json", first, last)
+        if progress.resumed:
+            first, last = progress.first, progress.last
+            log(f"接着上次的装载：范围沿用上次的 {first} 到 {last}，已经装完 {len(progress.done):,} 只")
         todo = [s for s in symbols if symbols[s] not in progress.done]
         log(f"装载 {first} 到 {last}：{len(symbols):,} 只证券，其中 {len(todo):,} 只还没装")
         quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # 范围里的季度数，再往前多取 3 年
@@ -151,20 +154,29 @@ def _load_calendar(store: Store, first: date, last: date) -> Store:
 
 
 class _Progress:
-    """装到哪了：{"first": 装载范围的起点, "done": [装完的 sid]}。起点变了就从头来。"""
+    """装到哪了：{"first": 装载范围的起点, "last": 终点, "done": [装完的 sid]}。
 
-    def __init__(self, path, first: date):
-        self.path, self.first = path, first.isoformat()
+    接着上次装的条件：上次的起点不晚于这次要的起点（上次装的范围盖得住这次要的）。
+    所以隔了几天再续跑、默认的起点往后挪了几天，照样接得上；起点往前扩（回填更早的历史）才从头来。
+    接上的时候沿用上次的起点和终点，这样每只证券装的是同一段。之后的日子由每日更新补。"""
+
+    def __init__(self, path, first: date, last: date):
+        self.path, self.first, self.last = path, first, last
         self.done: set[int] = set()
+        self.resumed = False
         if path.exists():
             saved = json.loads(path.read_text())
-            if saved.get("first") == self.first:
-                self.done = set(saved.get("done", []))
+            saved_first = date.fromisoformat(saved["first"]) if saved.get("first") else None
+            if saved_first is not None and saved_first <= first and saved.get("done"):
+                self.first, self.resumed = saved_first, True
+                self.last = date.fromisoformat(saved["last"]) if saved.get("last") else last
+                self.done = set(saved["done"])
 
     def add(self, sids: list[int]) -> None:
         self.done |= set(sids)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"first": self.first, "done": sorted(self.done)}))
+        self.path.write_text(json.dumps({"first": self.first.isoformat(), "last": self.last.isoformat(),
+                                         "done": sorted(self.done)}))
 
 
 def default_first(years: int = 3, now: datetime | None = None) -> date:

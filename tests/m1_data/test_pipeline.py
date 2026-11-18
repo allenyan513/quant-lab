@@ -363,3 +363,28 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
     assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
     assert len([1 for e, _ in fake.calls if e.startswith("historical-price-eod")]) == 6
+
+
+def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, settings):
+    """装到一半停了，隔几天再跑：默认的起点和终点都往后挪了，照样接着装，范围沿用上次的。"""
+    import json
+    fake = FakeFmp(store, date(2021, 3, 31))
+    fake.fail_after = 400
+    with pytest.raises(FmpError):
+        load(tmp_path / "data", settings, FIRST, date(2021, 3, 31), fmp=fake.client(), batch=20, log=lambda m: None)
+    saved = json.loads((tmp_path / "data" / "raw" / "_load.json").read_text())
+    assert saved["first"] == "2021-01-04" and saved["last"] == "2021-03-31" and saved["done"]
+
+    later = FakeFmp(store, date(2021, 4, 9))                 # 一周多以后
+    messages = []
+    version = load(tmp_path / "data", settings, date(2021, 1, 12), date(2021, 4, 9), fmp=later.client(), batch=20,
+                   log=messages.append)
+    assert any("接着上次的装载" in m and "2021-01-04 到 2021-03-31" in m for m in messages)
+    got = Store(tmp_path / "data", version)
+    per_sid = got.sql("select sid, min(date) as lo, max(date) as hi from prices_daily group by sid")
+    assert (per_sid["lo"] == ts("2021-01-04")).all() and (per_sid["hi"] == ts("2021-03-31")).all()     # 每只都是同一段
+    assert len([1 for e, _ in later.calls if e.startswith("historical-price-eod")]) == 82 - len(saved["done"])
+
+    wider = FakeFmp(store, date(2021, 4, 9))                 # 起点往前扩：上次装的盖不住，从头来
+    load(tmp_path / "data", settings, date(2020, 6, 1), date(2021, 4, 9), fmp=wider.client(), batch=40, log=lambda m: None)
+    assert len([1 for e, _ in wider.calls if e.startswith("historical-price-eod")]) == 82
