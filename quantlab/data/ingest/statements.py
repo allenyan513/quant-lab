@@ -67,7 +67,12 @@ def fetch(fmp: FmpClient, symbols: dict[str, int], freq: str = "Q", limit: int =
 
 
 def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) -> pd.DataFrame:
-    """三张表按报告期末对齐，合成一行一期。只有三张表都有的期才要。纯函数。"""
+    """三张表对齐，合成一行一期。只有三张表都有的期才要。纯函数。
+
+    先按报告期末（date）对齐。对不上的，再按财年和季度（fiscalYear、period）对齐：FMP 有时三张表给同一期写了
+    不同的期末（MSTR 2026 年三季度：利润表写 10-25，另两张写 09-30；ACM：利润表 09-30，另两张 10-02），
+    只按日期对齐会把整期丢掉。这种期的报告期末取三张表里多数的那个日子，三个都不一样时取资产负债表的；
+    三个日子相差超过 MAX_SPREAD_DAYS 的不算同一期。"""
     frames = {}
     for kind, rows in (("income", income), ("balance", balance), ("cashflow", cashflow)):
         if not rows:
@@ -75,29 +80,64 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
         f = pd.DataFrame(rows)
         f = f[f["date"].notna()].drop_duplicates("date").set_index("date")
         frames[kind] = f
-    periods = frames["income"].index.intersection(frames["balance"].index).intersection(frames["cashflow"].index)
-    if periods.empty:
+    groups = _align(frames)
+    if not groups:
         return pd.DataFrame(columns=COLUMNS)
-    periods = periods.sort_values()
-    out = pd.DataFrame({"period_end": pd.to_datetime(periods)}, index=periods)
+    groups.sort(key=lambda g: g["period_end"])
+    ends = [g["period_end"] for g in groups]
+    pick = {kind: [g[kind] for g in groups] for kind in frames}             # 每一期在每张表里是哪一行
+    out = pd.DataFrame({"period_end": pd.to_datetime(ends)})
     for col, (kind, field) in FIELD_MAP.items():
-        f = frames[kind].reindex(periods)
-        out[col] = pd.to_numeric(f[field], errors="coerce") if field in f else np.nan
-    inc = frames["income"].reindex(periods)
-    out["fiscal_year"] = pd.to_numeric(inc.get("fiscalYear"), errors="coerce").astype("Int32")
-    out["fiscal_period"] = inc.get("period")
-    out["currency"] = inc.get("reportedCurrency")
+        f = frames[kind].reindex(pick[kind])
+        out[col] = pd.to_numeric(f[field], errors="coerce").to_numpy() if field in f else np.nan
+    inc = frames["income"].reindex(pick["income"])
+    out["fiscal_year"] = pd.to_numeric(inc.get("fiscalYear"), errors="coerce").astype("Int32").to_numpy()
+    out["fiscal_period"] = inc["period"].to_numpy() if "period" in inc else None
+    out["currency"] = inc["reportedCurrency"].to_numpy() if "reportedCurrency" in inc else None
 
-    accepted = pd.concat([pd.to_datetime(f.reindex(periods).get("acceptedDate"), errors="coerce", format="ISO8601")
-                          for f in frames.values()], axis=1).max(axis=1)       # 三张表里最晚的
-    gap = (accepted.dt.normalize() - out["period_end"]).dt.days
+    accepted = pd.concat([pd.to_datetime(frames[k].reindex(pick[k]).get("acceptedDate"), errors="coerce",
+                                         format="ISO8601").reset_index(drop=True) for k in frames], axis=1).max(axis=1)
+    gap = (accepted.dt.normalize() - out["period_end"]).dt.days                # 三张表里最晚的接收时间
     imputed = accepted.isna() | (gap < PLACEHOLDER_DAYS)
     accepted = accepted.where(~imputed, out["period_end"] + pd.Timedelta(days=IMPUTE_DAYS[freq]))
     out["accepted_at"] = accepted
     out["known_imputed"] = imputed
     out["known_date"] = pd.to_datetime([known_session(ts.to_pydatetime()) for ts in accepted])
     out["sid"], out["freq"], out["version"] = sid, freq, 1
-    return out[COLUMNS].reset_index(drop=True)
+    return out[COLUMNS].drop_duplicates("period_end").reset_index(drop=True)
+
+
+MAX_SPREAD_DAYS = 45
+
+
+def _align(frames: dict[str, pd.DataFrame]) -> list[dict]:
+    """三张表里哪几行是同一期：[{"period_end", "income": 日期, "balance": 日期, "cashflow": 日期}]。"""
+    kinds = list(frames)
+    same = set(frames[kinds[0]].index)
+    for k in kinds[1:]:
+        same &= set(frames[k].index)
+    groups = [{"period_end": d, **{k: d for k in kinds}} for d in same]
+    keyed = {}
+    for k, f in frames.items():
+        rest = f[~f.index.isin(same)]
+        if "fiscalYear" not in rest or "period" not in rest:
+            return groups
+        rest = rest[rest["fiscalYear"].notna() & rest["period"].notna()]
+        rest = rest.assign(_k=rest["fiscalYear"].astype(str) + "-" + rest["period"].astype(str))
+        keyed[k] = pd.Series(rest.index, index=rest["_k"]).groupby(level=0).first()
+    common = set(keyed[kinds[0]].index)
+    for k in kinds[1:]:
+        common &= set(keyed[k].index)
+    for key in sorted(common):
+        dates = {k: keyed[k][key] for k in kinds}
+        stamps = sorted(pd.Timestamp(d) for d in dates.values())
+        if (stamps[-1] - stamps[0]).days > MAX_SPREAD_DAYS:
+            continue
+        values = list(dates.values())
+        common_day = max(set(values), key=values.count)
+        end = common_day if values.count(common_day) > 1 else dates["balance"]
+        groups.append({"period_end": end, **dates})
+    return groups
 
 
 def known_session(accepted_at: datetime) -> date:

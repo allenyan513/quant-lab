@@ -336,3 +336,28 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
+
+
+def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
+    """FMP 有时三张表给同一期写了不同的期末（MSTR 2026 年三季度：利润表 10-25，另两张 09-30）。按财年和季度对上，
+    期末取多数的那个；三个都不一样取资产负债表的；相差太远的不算同一期。"""
+    from quantlab.data.ingest.statements import transform
+
+    def row(d, fy, p, acc, **kw):
+        return {"date": d, "fiscalYear": fy, "period": p, "acceptedDate": acc, "reportedCurrency": "USD", **kw}
+    inc = [row("2026-10-25", "2026", "Q3", "2026-10-29 16:05:00", revenue=10),
+           row("2026-06-30", "2026", "Q2", "2026-08-03 08:00:00", revenue=9),
+           row("2026-03-31", "2026", "Q1", "2026-05-06 08:00:00", revenue=8),
+           row("2025-12-31", "2025", "Q4", "2026-02-19 08:00:00", revenue=7)]
+    bal = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", totalAssets=100),
+           row("2026-06-30", "2026", "Q2", "2026-08-03 08:00:00", totalAssets=90),
+           row("2026-04-02", "2026", "Q1", "2026-05-06 08:00:00", totalAssets=80),
+           row("2025-09-30", "2025", "Q4", "2026-02-19 08:00:00", totalAssets=70)]           # 差 92 天：不算
+    cf = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", freeCashFlow=1),
+          row("2026-07-26", "2026", "Q2", "2026-07-30 08:00:00", freeCashFlow=2),
+          row("2026-03-29", "2026", "Q1", "2026-05-06 08:00:00", freeCashFlow=3),
+          row("2025-12-31", "2025", "Q4", "2026-02-19 08:00:00", freeCashFlow=4)]
+    t = transform(1, "Q", inc, bal, cf)
+    assert t["period_end"].tolist() == [ts("2026-04-02"), ts("2026-06-30"), ts("2026-09-30")]
+    assert t["revenue"].tolist() == [8, 9, 10] and t["fcf"].tolist() == [3, 2, 1] and t["total_assets"].tolist() == [80, 90, 100]
+    assert t["known_date"].iloc[-1] == ts("2026-11-02")          # 三张表里最晚的接收时间
