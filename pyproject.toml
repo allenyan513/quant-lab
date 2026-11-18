@@ -1,25 +1,62 @@
 [project]
-name = "quant-lab"
+name = "quantlab"
 version = "0.1.0"
-description = "Quant stock-selection research (p0-p12) and the qf framework"
-requires-python = ">=3.11"
-dependencies = ["pandas", "numpy", "pyarrow", "duckdb", "scipy"]
+description = "自己的量化研究平台：FMP 数据、QC 写法的算法、长期和短期评级（docs/PRD.md）"
+requires-python = ">=3.12,<3.13"
+# 所有里程碑要用的依赖一次写全，免得六个分支都来改这个文件（docs/milestones/README.md 5.2）
+dependencies = [
+    "pandas==2.2.3",              # quantlab/contracts/grades.py（和网站的约定）是在这个版本上测的，不随便升
+    "numpy>=2.0",
+    "pyarrow>=18",
+    "duckdb>=1.1",
+    "httpx>=0.27",                # FMP 客户端（M1）
+    "exchange-calendars>=4.5",    # 未来的交易日
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "jinja2>=3.1",                # 旧控制台（M4）
+    "psycopg[binary]>=3.2",
+    "google-cloud-run>=0.10",     # 启动 Cloud Run Job（M5）
+    "google-cloud-storage>=2.18", # 写存储桶（M5）
+]
 
-[project.optional-dependencies]
-dev = ["pytest", "httpx"]
-web = ["fastapi", "uvicorn"]
+[project.scripts]
+ql = "quantlab.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.17",
+    "ipykernel>=6.29",
+    "matplotlib>=3.9",
+]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools]
+py-modules = ["AlgorithmImports"]          # QC 写法的入口；M3 提供真正的内容
+
 [tool.setuptools.packages.find]
-include = ["qf*"]
+include = ["quantlab*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# fastapi's TestClient (starlette 1.10) asks for httpx2; httpx works the same.
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
+addopts = "-p no:cacheprovider"
+markers = ["integration: 要所有里程碑都合并之后才能跑的集成测试"]
+filterwarnings = [
+    # pandas 2.2 配 numpy 2.x 时 pd.Timedelta 内部触发的弃用提示，和我们的代码无关
+    "ignore:The 'generic' unit for NumPy timedelta:DeprecationWarning",
+]
 
-[tool.setuptools.package-data]
-qf = ["data/*.csv"]
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["legends", "research"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]                          # 行宽交给格式化；带中文的行按字符数算会误报
+
+[tool.ruff.lint.per-file-ignores]
+"quantlab/contracts/grades.py" = ["ALL"]   # 从旧项目原样复制，是和网站的约定，一个字不改

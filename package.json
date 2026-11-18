@@ -1,9 +1,0 @@
-{
-  "name": "quant-lab",
-  "private": true,
-  "description": "Shortcuts for the local web (qf/api/frontend.py); the pages themselves are in web/.",
-  "scripts": {
-    "dev": ".venv/bin/python -m qf web --dev",
-    "web": ".venv/bin/python -m qf web"
-  }
-}
