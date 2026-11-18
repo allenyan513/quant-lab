@@ -40,7 +40,8 @@ def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: dat
 
 def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     """一只证券的历史接口返回 -> prices_daily 的行。纯函数。
-    没有收盘价、收盘价不是正数的行不要。开高低缺了的用收盘价补（FMP 偶尔只给收盘）。"""
+    没有收盘价、收盘价不是正数的行不要；不是交易日的行不要（FMP 给 USDE 混进了一串周末和节假日的报价，
+    像是同名加密货币的）。开高低缺了的用收盘价补（FMP 偶尔只给收盘）。"""
     if not rows:
         return pd.DataFrame(columns=PRICE_COLUMNS)
     d = pd.DataFrame(rows)
@@ -49,7 +50,8 @@ def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
         "open": pd.to_numeric(d.get("adjOpen"), errors="coerce"), "high": pd.to_numeric(d.get("adjHigh"), errors="coerce"),
         "low": pd.to_numeric(d.get("adjLow"), errors="coerce"), "close": pd.to_numeric(d.get("adjClose"), errors="coerce"),
         "volume": pd.to_numeric(d.get("volume"), errors="coerce")})
-    out = out[out["close"] > 0].drop_duplicates("date")
+    out = out[(out["close"] > 0) & out["date"].map(lambda d: pd.notna(d) and cal.is_session(d.date()))]
+    out = out.drop_duplicates("date")
     for col in ("open", "high", "low"):
         out[col] = out[col].where(out[col] > 0, out["close"])
     out["volume"] = out["volume"].clip(lower=0)

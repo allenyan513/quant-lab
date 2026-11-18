@@ -363,3 +363,14 @@ def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     assert t["period_end"].tolist() == [ts("2026-04-02"), ts("2026-06-30"), ts("2026-09-30")]
     assert t["revenue"].tolist() == [8, 9, 10] and t["fcf"].tolist() == [3, 2, 1] and t["total_assets"].tolist() == [80, 90, 100]
     assert t["known_date"].iloc[-1] == ts("2026-11-02")          # 三张表里最晚的接收时间
+
+
+def test_prices_and_actions_stay_on_sessions():
+    """不是交易日的价格不要；落在休市日的拆股和分红顺延到下一个交易日（known_date 一定是交易日）。"""
+    rows = [{"date": "2024-11-29", "adjClose": 10.0, "volume": 5}, {"date": "2024-11-30", "adjClose": 0.1, "volume": 1},
+            {"date": "2024-11-28", "adjClose": 0.2, "volume": 1}]
+    assert prices.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
+    sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1}])
+    assert sp["date"].tolist() == sp["known_date"].tolist() == [ts("2001-09-17")]
+    dv = prices.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
+    assert dv["ex_date"].tolist() == [ts("2024-11-29")] and dv["amount"].iloc[0] == pytest.approx(0.6)
