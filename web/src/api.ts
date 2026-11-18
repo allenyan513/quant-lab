@@ -1,4 +1,4 @@
-/** The /api calls and what they return (qf/api/*.py; docs/web-design.md section 5:
+/** The /api calls and what they return (qf/api/*.py; web design #84 section 5:
  *  returns are decimals, dates YYYY-MM-DD, months YYYY-MM, series as columns). */
 
 type Num = number | null;
@@ -182,6 +182,12 @@ export type Suspect = {
 };
 export type Suspects = { month: string; months: string[]; counts: Record<string, number>; suspects: Suspect[]; verdicts: Review[] };
 export type ReviewIn = { sid: string; first: string; last: string | null; verdict: Verdict; reason: string };
+/** qf/data/spikes.py: a daily close that jumped and came back the next session. */
+export type PriceSuspect = { sid: string; ticker: string; name: string | null; date: string; before: Num; adj_close: number; after: Num; ret: number; next_ret: Num };
+export type PriceSuspects = { since: string; last: string; min_mcap: number | null; suspects: PriceSuspect[] };
+export type PriceReview = { sid: string; ticker: string; date: string; verdict: Verdict; reason: string; name?: string | null };
+export type PriceReviews = { reviews: PriceReview[]; checks: { spike: number; recover: number; min_mcap: number; look_back: number } };
+export type PriceReviewIn = { sid: string; date: string; verdict: Verdict; reason: string };
 
 export type NextStep = { what: string; commands: string[]; then: string };
 export type ShadowBrief = {
@@ -328,5 +334,8 @@ export const api = {
   capReviews: () => get<Reviews>("/caps/reviews"),
   capSuspects: (month?: string) => get<Suspects>(`/caps/suspects${q({ month })}`),
   addReview: (b: ReviewIn) => post<{ line: string; file: string }>("/caps/reviews", b),
+  priceReviews: () => get<PriceReviews>("/prices/reviews"),
+  priceSuspects: (since?: string, all?: boolean) => get<PriceSuspects>(`/prices/suspects${q({ since, all: all ? 1 : undefined })}`),
+  addPriceReview: (b: PriceReviewIn) => post<{ line: string; file: string }>("/prices/reviews", b),
   startStudy: (name: string, b: StudyIn) => post<Job<StudyParams, StudyResult>>(`/factors/${encodeURIComponent(name)}/study`, b),
 };

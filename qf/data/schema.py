@@ -1,7 +1,7 @@
 """Every dataset qf stores: its key, when each row becomes KNOWN, and whether
 a strategy may see it at all.
 
-The one rule (docs/framework-design.md section 2): at a decision made at the
+The one rule (design doc #83 section 2): at a decision made at the
 close of session `as_of`, a strategy sees a row only if
 
     row[known] <= as_of

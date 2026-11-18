@@ -6,3 +6,4 @@
 # Judged from what was visible at the time (other days' prices, volume, news), never from
 # what the strategy would have earned. Allen decides; a suggestion goes in the PR, not here.
 sid,ticker,date,verdict,reason
+0001636519,MSGK,2026-10-26,wrong,IBKR. 当天价格

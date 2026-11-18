@@ -21,16 +21,16 @@ class SueMarketNeutral(Strategy):
     params = {"min_mcap": 10e9, "max_age_days": 120, "rank_min_group": 10, "max_weight": 0.02,
               "turnover": 0.30, "optimizer": True, "top": 0.2}
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         everyone = ctx.universe()
         sue = ctx.latest("earnings", everyone, ["sue"], max_age_days=self.params["max_age_days"])["sue"]
         rank = S.sector_rank(sue, ctx.sector(everyone), min_group=self.params["rank_min_group"])
         return (rank - 0.5).reindex(sids)                     # no SUE = no view (not the middle)
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         if not self.params["optimizer"]:                       # the naive book, for comparison
             return C.long_short(scores, self.params["top"], within=ctx.sector(scores.index))
         sids = scores.dropna().index

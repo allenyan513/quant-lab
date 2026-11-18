@@ -21,6 +21,8 @@ caps (caps.py) - nothing is dropped by a rule:
                     (the move between the days around it is unknown, not
                     zero); `real` = it happened, stop flagging it
   is_bad()          the rows a `wrong` verdict blanks
+  add()             write one verdict the way a person would (the web's
+                    data quality page uses it); you review `git diff`
 
 The IBKR loop (qf/live/daily.py) refuses to send an order in a company with
 an unreviewed suspect in its recent sessions.
@@ -28,6 +30,8 @@ an unreviewed suspect in its recent sessions.
 
 from __future__ import annotations
 
+import csv
+import io
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +41,7 @@ REVIEWS = Path(__file__).with_name("price_reviews.csv")
 SPIKE = 0.4             # |return| of the first day
 RECOVER = 0.5           # the next day takes back at least half of it (log returns)
 MIN_MCAP = 1e9          # with a monthly panel: the market cap at the month end before
+LOOK_BACK = 30          # days: what `check-prices` and the data quality page show by default
 
 
 def reviews(path: Path | str | None = None) -> pd.DataFrame:
@@ -54,18 +59,19 @@ def suspects(prices: pd.DataFrame, since=None, rev: pd.DataFrame | None = None,
              monthly: pd.DataFrame | None = None, min_mcap: float = MIN_MCAP) -> pd.DataFrame:
     """Spikes whose first day is on or after `since` and that have no verdict:
     sid, ticker, date, ret, next_ret, adj_close (of that day), before (the
-    close the session before). monthly: keep only companies whose market cap
-    at the month end before the spike was at least min_mcap."""
+    close the session before), after (the close the session after). monthly:
+    keep only companies whose market cap at the month end before the spike
+    was at least min_mcap."""
     rev = reviews() if rev is None else rev
     p = prices[["sid", "date", "ticker", "adj_close", "ret"]]
     if since is not None:
         p = p[p["date"] >= pd.Timestamp(since) - pd.Timedelta(days=14)]     # room for the day before
     p = p.sort_values(["sid", "date"])
     g = p.groupby("sid", sort=False)
-    nxt, before = g["ret"].shift(-1), g["adj_close"].shift(1)
+    nxt, before, after = g["ret"].shift(-1), g["adj_close"].shift(1), g["adj_close"].shift(-1)
     a, b = np.log1p(p["ret"]), np.log1p(nxt)
-    hit = (p["ret"].abs() >= SPIKE) & (np.sign(a) == -np.sign(b)) & (b.abs() >= RECOVER * a.abs())
-    out = p[hit.fillna(False)].assign(next_ret=nxt[hit.fillna(False)], before=before[hit.fillna(False)])
+    hit = ((p["ret"].abs() >= SPIKE) & (np.sign(a) == -np.sign(b)) & (b.abs() >= RECOVER * a.abs())).fillna(False)
+    out = p[hit].assign(next_ret=nxt[hit], before=before[hit], after=after[hit])
     if since is not None:
         out = out[out["date"] >= pd.Timestamp(since)]
     seen = set(zip(rev["sid"], rev["date"]))
@@ -75,7 +81,7 @@ def suspects(prices: pd.DataFrame, since=None, rev: pd.DataFrame | None = None,
         before_month = out["date"].dt.to_period("M") - 1
         size = cap.reindex(list(zip(out["sid"], before_month))).to_numpy()
         out = out[np.nan_to_num(size, nan=0.0) >= min_mcap]
-    return out[["sid", "ticker", "date", "ret", "next_ret", "adj_close", "before"]].reset_index(drop=True)
+    return out[["sid", "ticker", "date", "ret", "next_ret", "adj_close", "before", "after"]].reset_index(drop=True)
 
 
 def is_bad(prices: pd.DataFrame, rev: pd.DataFrame | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -110,6 +116,42 @@ def clean(prices: pd.DataFrame, rev: pd.DataFrame | None = None) -> pd.DataFrame
     out.loc[close, "adj_close"] = np.nan
     out.loc[ret, "ret"] = np.nan
     return out
+
+
+ORDER = {"wrong": 0, "real": 1}      # how the file is laid out: wrong, then real; by date, then ticker
+
+
+def add(sid: str, ticker: str, date, verdict: str, reason: str, path: Path | str | None = None) -> str:
+    """Write one verdict into the file as a person would: a quoted-if-needed
+    CSV line, put among the lines it sorts with (ORDER), every other line and
+    comment left as it was. Refuses a second verdict for the same company and
+    day. Returns the line written. (caps.add is the model.)"""
+    path = REVIEWS if path is None else path
+    if verdict not in ORDER:
+        raise ValueError(f"verdict is 'wrong' or 'real', not {verdict!r}")
+    day = f"{pd.Timestamp(date):%Y-%m-%d}"
+    reason = " ".join(str(reason).split())
+    if not reason:
+        raise ValueError("a verdict needs its reason")
+    for r in reviews(path).itertuples():
+        if r.sid == sid and f"{r.date:%Y-%m-%d}" == day:
+            raise ValueError(f"{r.ticker} already has a {r.verdict} verdict for {day}; change that line by hand")
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="\n").writerow([sid, ticker, day, verdict, reason])
+    line = buf.getvalue()
+    lines = Path(path).read_text().splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    key = (ORDER[verdict], day, ticker)
+    header = next(i for i, x in enumerate(lines) if not x.startswith("#"))
+    at = header + 1
+    for i in range(header + 1, len(lines)):
+        row = next(csv.reader([lines[i]]))
+        if row and (ORDER.get(row[3], 9), row[2], row[1]) <= key:
+            at = i + 1
+    lines.insert(at, line)
+    Path(path).write_text("".join(lines))
+    return line
 
 
 def describe(s: pd.DataFrame, since=None, min_mcap: float | None = MIN_MCAP) -> str:

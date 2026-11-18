@@ -9,9 +9,10 @@ broker.
     python -m qf shadow check sue_large_caps        # each decision vs the backtest's, company by company
 
 run    marks the account to the decision day, asks the strategy for target
-       weights (through a Context of that close, like the backtest), turns
-       them into whole shares at that close, and writes the decision and an
-       order list. The orders wait for their fill session.
+       weights (through a Context of that close, like the backtest; risk
+       rules included), applies its execution rules (min_trade) to the
+       holdings, turns the result into whole shares at that close, and
+       writes the decision and an order list. The orders wait for their fill session.
 mark   walks the sessions since the last mark: on the fill session (the next
        close for fill="next_close") the orders are filled at that close
        with P5's costs; every session the positions grow by their total
@@ -135,9 +136,13 @@ def run(strategy: Strategy, as_of=None, account: float = ACCOUNT, data: Data | N
     sids = target.index.union(pd.Index(list(state.positions)))
     price = close.reindex(sids)
     ticker = data.table("listings").sort_values("month").drop_duplicates("sid", keep="last").set_index("sid")["ticker"]
-    want = np.floor(target.reindex(sids).fillna(0) * nav / price).fillna(0).astype(int)
+    # Step 5 (strategy/execution.py), the backtest's rule on today's holdings: a change
+    # under min_trade is not ordered, and the buys give way if that leaves too little cash.
+    trade_to = strategy.execution.trades(weights, target)
+    want = np.floor(trade_to.reindex(sids).fillna(0) * nav / price).fillna(0).astype(int)
     have = pd.Series({s: state.positions.get(s, 0.0) for s in sids}) / price
     order = (want - np.round(have.fillna(0))).astype(int)
+    order[order.index.isin(strategy.execution.small(weights, target))] = 0     # not a share of rounding either
     rates = costs.rate(ctx.mcap(sids))
     decision = pd.DataFrame({"sid": sids, "ticker": ticker.reindex(sids).fillna(pd.Series(state.tickers)).to_numpy(),
                              "target_weight": target.reindex(sids).fillna(0).to_numpy(), "price": price.to_numpy(),
@@ -200,7 +205,7 @@ def check(strategy: Strategy, day: str, data: Data | None = None, ledger: Ledger
     out["status"] = np.select([same, both, out["paper"] != 0], ["same", "weight", "paper only"], "backtest only")
     ticker = data.table("listings").sort_values("month").drop_duplicates("sid", keep="last").set_index("sid")["ticker"]
     out.insert(0, "ticker", dec["ticker"].reindex(sids).fillna(ticker.reindex(sids)))
-    out["in_universe"] = out.index.isin(strategy.universe(Context(data, pd.Timestamp(day))))
+    out["in_universe"] = out.index.isin(strategy.select(Context(data, pd.Timestamp(day))))
     out.index.name = "sid"
     return out.sort_values(["status", "paper", "backtest"], ascending=[False, False, False])
 

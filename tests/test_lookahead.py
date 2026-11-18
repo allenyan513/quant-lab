@@ -82,3 +82,17 @@ def test_strategies_cannot_see_the_future(data, scrambled, module, cls):
     after = strat.decide(Context(scrambled, AS_OF))
     assert len(before) > 50
     pd.testing.assert_series_equal(before, after)
+
+
+def test_the_quality_growth_screen_cannot_see_the_future(data, scrambled):
+    # P15's screen holds ~30 names, too few for the test above; its eight
+    # conditions on every $10B+ company are the stronger check.
+    from strategies.quality_growth_screen import QualityGrowthScreen
+    s = QualityGrowthScreen()
+    ctx, ctx_s = Context(data, AS_OF), Context(scrambled, AS_OF)
+    sids = s.select(ctx)
+    assert len(sids) > 500
+    pd.testing.assert_frame_equal(s.conditions(ctx, sids), s.conditions(ctx_s, sids))
+    before = s.decide(ctx)
+    assert len(before) > 20
+    pd.testing.assert_series_equal(before, s.decide(ctx_s))

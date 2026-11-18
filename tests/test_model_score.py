@@ -25,7 +25,7 @@ def test_trains_only_on_labels_already_known(data, horizon, embargo):
     s = ModelScore(history_start="2022-01-01", min_train_months=6, horizon=horizon, embargo=embargo,
                    features=["return_on_capital", "size", "momentum_12_1"])
     ctx = Context(data, "2024-06-28")
-    s.scores(ctx, ctx.universe())
+    s.update(ctx, ctx.universe())
     fit = s.fits[-1]
     assert fit["last"] == pd.Period("2024-06", "M") - horizon - embargo
     assert fit["first"] == pd.Period("2022-01", "M")
@@ -36,7 +36,7 @@ def test_window_and_refit_schedule(data):
                    features=["return_on_capital", "size"])
     for day in data.calendar.month_ends("2024-01-01", "2024-04-30"):
         ctx = Context(data, day)
-        s.scores(ctx, ctx.universe())
+        s.update(ctx, ctx.universe())
     assert [f["as_of"].month for f in s.fits] == [1, 3]                    # refit every second decision
     assert all(f["months"] == 12 for f in s.fits)
 

@@ -24,15 +24,15 @@ class ReversalDaily(Strategy):
     fill = "next_close"
     params = {"min_mcap": 10e9, "lookback": 5, "top": 10}
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         r = ctx.returns(sids, lookback=self.params["lookback"])
         if len(r) < self.params["lookback"]:
             return pd.Series(float("nan"), index=sids)
         past = (1 + r).prod() - 1
         return -past.where(r.notna().all())
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         return C.equal_weight(C.top_k(scores, self.params["top"]))

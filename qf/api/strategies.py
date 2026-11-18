@@ -1,6 +1,6 @@
 """GET /api/strategies, /api/strategies/{name}: what each file in strategies/
 does - its description, parameters and the code of each step, in the order
-the engine calls them (universe -> scores -> target, or decide)."""
+the engine calls them (select -> update -> create_targets, or decide)."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ router = APIRouter()
 # The steps a strategy can define, in the order they run. A ModelScore
 # strategy also has features / labels / make_model (qf/strategy/model.py).
 STEPS = [
-    ("universe", "股票池：这个决策日能买哪些公司"),
+    ("select", "选股池：这个决策日能买哪些公司"),
     ("features", "特征：模型用的输入"),
     ("labels", "标签：模型要预测的东西"),
     ("make_model", "模型"),
-    ("scores", "打分：给股票池里每家公司一个分数"),
-    ("target", "目标权重：按分数选股、定权重"),
+    ("update", "打分（Alpha）：给股票池里每家公司一个分数"),
+    ("create_targets", "组合构建：按分数选股、定目标权重"),
     ("decide", "决定：整个决策一步完成（覆盖上面三步）"),
 ]
 

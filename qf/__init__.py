@@ -2,7 +2,7 @@
 
 A strategy says what it wants to hold at a moment; qf does the rest: data
 (only what was known then), the clock, trading, costs, reports, the paper
-ledger. Design: docs/framework-design.md.
+ledger. Design: issue #83.
 
 M1 (this version): the data layer - DataStore, Calendar, Context.
 """

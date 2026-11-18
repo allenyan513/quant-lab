@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>财报铁蝶回测总结</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb;
+  --surface: #ffffff;
+  --surface-2: #f4f3f0;
+  --border: #e4e2dc;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --text-3: #7a7974;
+  --grid: #ebe9e4;
+  --axis: #b9b7b0;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --good: #006300;
+  --bad: #b42525;
+  --accent-bg: #eef4fc;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141413;
+    --surface: #1a1a19;
+    --surface-2: #232321;
+    --border: #34332f;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --text-3: #918f86;
+    --grid: #2a2a27;
+    --axis: #55534d;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --good: #4cc24c;
+    --bad: #f07575;
+    --accent-bg: #1c2633;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141413; --surface: #1a1a19; --surface-2: #232321; --border: #34332f;
+  --text: #f0efec; --text-2: #c3c2b7; --text-3: #918f86; --grid: #2a2a27; --axis: #55534d;
+  --series-1: #3987e5; --series-2: #d95926; --good: #4cc24c; --bad: #f07575; --accent-bg: #1c2633;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+main { max-width: 920px; margin: 0 auto; padding: 40px 16px 72px; }
+h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 48px 0 12px; padding-top: 8px; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.meta { color: var(--text-3); font-size: 13px; margin-bottom: 20px; }
+.lede { font-size: 17px; color: var(--text-2); margin-bottom: 0; }
+.verdict {
+  margin: 24px 0 0; padding: 16px 18px; border-radius: 10px;
+  background: var(--accent-bg); border: 1px solid var(--border);
+}
+.verdict strong { color: var(--text); }
+.num { font-variant-numeric: tabular-nums; }
+.nb { white-space: nowrap; }
+.neg { color: var(--bad); }
+.pos { color: var(--good); }
+.muted { color: var(--text-3); }
+.small { font-size: 13px; }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { font-weight: 600; color: var(--text-2); background: var(--surface-2); font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+td.r, th.r { text-align: right; }
+td.wrap { white-space: normal; min-width: 220px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card .tag { font-size: 12px; color: var(--text-3); }
+.card p { font-size: 14px; color: var(--text-2); margin: 0; }
+
+.chart-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 14px 6px; position: relative; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 4px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button {
+  font: inherit; font-size: 13px; padding: 5px 12px; border: 0; background: transparent; color: var(--text-2); cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-3); font-size: 11px; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  opacity: 0; transition: opacity .08s; min-width: 170px; z-index: 2;
+}
+.tip b { color: var(--text); }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); }
+.tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
+ul.findings { padding-left: 20px; margin: 0; }
+ul.findings li { margin-bottom: 10px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
+.files li { margin-bottom: 4px; }
+/* narrow screens: keep the actual result in view; the change notes are in the cards below */
+@media (max-width: 760px) { .chg { display: none; } }
+@media (max-width: 480px) { .opt { display: none; } }
+@media (max-width: 560px) {
+  h1 { font-size: 23px; }
+  main { padding-top: 28px; }
+  th, td { padding: 8px 9px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>财报前卖铁蝶：QuantConnect 回测总结（v1–v4）</h1>
+<div class="meta">2026-10-28 · quant-lab issue #61 · 数据：QuantConnect 期权分钟数据 + EODHD 财报日历 · 回测区间 2026-01-12 至 2026-07-30</div>
+<p class="lede">思路是在财报前卖出一个平值的铁蝶（Short Iron Butterfly），赚财报后隐含波动下跌（IV crush）的钱。四个版本、约 290 笔交易，<strong>回测全部亏钱</strong>。成本能省下来，但就算假设每次都按中间价成交，这个策略本身也没有优势。</p>
+
+<div class="verdict">
+  <strong>一句话：</strong>流动性好的大盘股，2026 上半年财报期间的期权定价大致公平。回测实际亏损从每笔 <span class="nb">−$2,162</span> 降到 <span class="nb">−$619</span>，始终没有转正；假设按中间价成交，每笔也只在 0 附近或略负；按历史挑票也没有挑出更好的票。建议停在这里，不再在回测上加过滤，下一步用 IB 手动试单看真实成交价。
+</div>
+
+<h2>四个版本一览</h2>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>版本</th><th class="chg">改了什么</th><th class="r">笔数</th><th class="r">回测实际盈亏</th><th class="r">实际每笔</th><th class="r muted opt">假设按中间价</th><th class="r muted">中间价每笔</th><th class="r opt">穿过翅膀</th></tr>
+  </thead>
+  <tbody id="summary-rows"></tbody>
+</table>
+</div>
+<p class="small muted" style="margin-top:8px"><b>回测实际盈亏</b>就是 QC 回测的结果：每条腿按 bid / ask 成交（卖收 bid、买付 ask），四个版本全部亏钱。<b>假设按中间价</b>不是回测结果，而是假设每条腿都能按 bid 和 ask 的中间价成交时的盈亏，只用来拆分亏损从哪来：两列之差就是付出的买卖价差。两列都取自 QC 自己的统计（含佣金）。"穿过翅膀"：v1、v2 是第二天早上平仓时铁蝶价值超过宽度的 90%，v3、v4 是到期时股价越过了买入的那条腿，两者口径不同，只能各自对比。v1 只跑了 7 月一个财报季。</p>
+
+<h2>每笔累计盈亏</h2>
+<div class="chart-box">
+  <div class="chart-head">
+    <div class="seg" role="group" aria-label="选择版本" id="ver-seg"></div>
+    <div class="legend"><span><i style="background:var(--series-2)"></i>回测实际</span><span><i style="background:var(--series-1)"></i>假设按中间价</span></div>
+  </div>
+  <svg id="cum" viewBox="0 0 720 300" role="img" aria-label="逐笔累计盈亏"></svg>
+  <div class="tip" id="tip"></div>
+</div>
+<p class="small muted" style="margin-top:8px">逐笔数字是从 QC 导出的订单重算的（扣佣金前），所以终点和上表略有出入。橙线是回测实际的结果；蓝线是假设按中间价成交，两条线之间的距离就是付出的买卖价差。</p>
+
+<h2>策略规则</h2>
+<div class="table-wrap">
+<table>
+  <tbody>
+    <tr><th>建仓</th><td class="wrap">盘前公布（bmo）：前一交易日 15:30 ET；盘后公布（amc）：财报当天 15:30。combo 市价单。</td></tr>
+    <tr><th>结构</th><td class="wrap">卖出最接近股价的 call 和 put（同一行权价 K），买入 K ± w 的翅膀。w = ATM 跨式价格向下取到两边都有的档位，所以翅膀大约在"隐含波动"的位置。</td></tr>
+    <tr><th>到期日</th><td class="wrap">财报反应日之后的第一个到期日，一般是当周或下周五的周期权。</td></tr>
+    <tr><th>张数</th><td class="wrap">每笔最大亏损上限 $3,000：张数 = floor(3000 / ((w − 按 bid/ask 算的净权利金) × 100))。</td></tr>
+    <tr><th>平仓</th><td class="wrap">v1、v2：反应日 10:30 整体平仓。v3、v4：持有到到期日，收盘前只处理会被行权、又没有翅膀对冲的腿，其余放着过期。</td></tr>
+    <tr><th>成交假设</th><td class="wrap">每条腿按 bid / ask 成交（买付 ask、卖收 bid），是偏保守的估计；另按中间价算一份，真实成交大致在两者之间。</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>每个版本学到了什么</h2>
+<div class="cards">
+  <div class="card"><div class="tag">v1 · 7 月 · 72 笔</div><h3>价差吃掉了一切</h3><p>回测实际 −$155.7k，72 笔只有约 4 笔赚钱。假设按中间价成交约 +$6.8k、六成赚钱，差额全是价差：一来一回的价差中位数占这笔最大亏损的 77%，22 笔亏得比上限还多。</p></div>
+  <div class="card"><div class="tag">v2 · 1–7 月 · 103 笔</div><h3>只做流动性好的票</h3><p>加了成交额 &gt; $10 亿、开仓价差 ≤ 最大亏损 15% 两道过滤。回测实际 −$99.6k。价差确实降了，但连假设按中间价成交也变成 −$26k：v1 中间价那点正数来自不流动的票，不可复制。</p></div>
+  <div class="card"><div class="tag">v3 · 1–7 月 · 80 笔</div><h3>拿到到期日</h3><p>v2 的平仓价差是开仓的 1.9 倍。改成到期日只处理会被行权的腿，回测实际 −$49.5k，是四个版本里亏得最少的。每笔平仓成本从 $468 降到 $207；但到期时 43% 穿过翅膀，假设按中间价每笔仍约 −$160。</p></div>
+  <div class="card"><div class="tag">v4 · 1–7 月 · 35 笔</div><h3>按历史挑票</h3><p>只做过去 8 次财报里超过这次隐含波动的不到 25% 的票。回测实际 −$31.6k，每笔比 v3 更差。没有挑票能力：v3 里被留下的和被筛掉的表现差不多。</p></div>
+</div>
+
+<h2>关键发现</h2>
+<ul class="findings">
+  <li><strong>买卖价差是第一大成本，而且大部分在平仓那一侧。</strong>财报后第二天早上，期权刚变成实值，价差最宽。v2 每笔开仓成本 $245、平仓 $468；v3 改成拿到到期日后，平仓降到 $207。</li>
+  <li><strong>就算假设按中间价成交，四个版本也都在 0 附近。</strong>v2 每笔 −$188、v3 −$158（扣佣金前），t 值 −1.2 和 −0.5，统计上和 0 没有区别。铁蝶开仓时中间价权利金约为宽度的 0.72；第二天早上它的中间价价值中位数约为 0.73：IV 下跌赚到的，刚好被股价波动吃掉。</li>
+  <li><strong>拿到到期日让结果变成"二选一"。</strong>v3 赚钱的 28 笔平均 +$2,815，亏钱的 52 笔平均 −$2,458，其中 34 笔是穿过翅膀亏满。多拿的那几天股价继续走，穿翅膀的比例从 25% 升到 43%。</li>
+  <li><strong>历史涨跌不能预测这次。</strong>把 v3 的 80 笔按 v4 会不会留下分组：</li>
+</ul>
+<div class="table-wrap" style="margin:4px 0 12px">
+<table>
+  <thead><tr><th>v3 的交易</th><th class="r">笔数</th><th class="r">回测实际每笔</th><th class="r muted">假设中间价每笔</th><th class="r">到期穿过翅膀</th></tr></thead>
+  <tbody>
+    <tr><td>v4 会留下的</td><td class="r num">31</td><td class="r num neg">−$684</td><td class="r num muted">−$185</td><td class="r num">45%</td></tr>
+    <tr><td>v4 会筛掉的</td><td class="r num">49</td><td class="r num neg">−$567</td><td class="r num muted">−$142</td><td class="r num">41%</td></tr>
+  </tbody>
+</table>
+</div>
+<p>可能的原因：市场已经把每只票的历史波动算进了这次的隐含波动；而且历史比的是财报后一天的涨跌，亏损却来自持有到到期的累计涨跌。</p>
+
+<h2>局限</h2>
+<ul class="findings">
+  <li><strong>成交假设偏保守。</strong>QC 的报价有时很宽（例如 ELV 一次报 10.5 / 13.0），实盘用 IB combo 限价单挂中间价附近，可能成交得好得多。但假设按中间价成交本身也不赚钱，所以成交再好也只是从亏损变成持平。</li>
+  <li><strong>只有半年数据。</strong>QC 这档账户不给最近 90 天的数据，回测最多到 2026-07-30；三个财报季、每个版本几十到一百笔，样本不大。</li>
+  <li><strong>只试了一种结构。</strong>翅膀宽度、建仓时间（<code>entry_days_before</code>）都没有系统地试过。试得越多，越容易碰到一个"好看"的结果，所以刻意没有继续调参数。</li>
+  <li><strong>重算有误差。</strong>逐笔数字是从订单重算的，v3 的总数和 QC 的统计差约 $3k，所以总数一律用 QC 的统计。</li>
+</ul>
+
+<h2>下一步</h2>
+<p>不再在回测上加过滤。如果还想做，先在 IB 上手动试几笔，用 combo 限价单挂中间价，看实际能成交在中间价和 bid/ask 之间的什么位置。只有成交接近中间价、并且找到新的优势来源（不是历史涨跌）时，才值得再回到回测。</p>
+
+<h2>包里的文件</h2>
+<ul class="files small">
+  <li><code>earnings_iron_butterfly.py</code>：原版（第一次运行在结尾存文件时报错，没有结果）</li>
+  <li><code>earnings_iron_butterfly_v1.py</code> 至 <code>_v4.py</code>：每个版本的 QC 脚本，文件开头写着比上一版改了什么、结果如何；整份贴进 QC 项目的 main.py 就能跑</li>
+  <li><code>earnings_iron_butterfly_v1_result.json</code> 至 <code>_v4_result.json</code>：QC 导出的原始回测结果（含全部订单）</li>
+  <li><code>earnings_iron_butterfly_summary.html</code>：本页</li>
+</ul>
+
+<h2>附录：逐笔明细</h2>
+<details>
+  <summary>展开表格（随上面图表选择的版本切换）</summary>
+  <div class="table-wrap" style="margin-top:10px">
+  <table>
+    <thead><tr><th>#</th><th>建仓日</th><th>股票</th><th class="r">张数</th><th class="r">翅膀宽度</th><th class="r">回测实际</th><th class="r muted">假设中间价</th><th>穿过翅膀</th></tr></thead>
+    <tbody id="trade-rows"></tbody>
+  </table>
+  </div>
+</details>
+
+</main>
+
+<script>
+const DATA = {"v1":{"name":"Calm Green Jellyfish","start":"2026-07-13","end":"2026-07-30","fill":"-155,678","mid":"6,817","fees":"-$2,780.55","trades":[{"tk":"ELV","d":"2026-07-14","n":2,"w":20.0,"pm":-1170,"pf":-3700,"br":true},{"tk":"CTAS","d":"2026-07-14","n":10,"w":7.5,"pm":-1550,"pf":-4900,"br":true},{"tk":"BLK","d":"2026-07-14","n":2,"w":40.0,"pm":-1440,"pf":-3720,"br":true},{"tk":"MTB","d":"2026-07-14","n":5,"w":10.0,"pm":400,"pf":-1950,"br":false},{"tk":"MS","d":"2026-07-14","n":13,"w":7.5,"pm":936,"pf":-429,"br":false},{"tk":"BNY","d":"2026-07-14","n":11,"w":5.0,"pm":-27,"pf":-2915,"br":false},{"tk":"PNC","d":"2026-07-14","n":11,"w":7.5,"pm":578,"pf":-3520,"br":false},{"tk":"JBHT","d":"2026-07-15","n":6,"w":10.0,"pm":-540,"pf":-3990,"br":true},{"tk":"UNH","d":"2026-07-15","n":3,"w":25.0,"pm":-243,"pf":-1296,"br":false},{"tk":"UAL","d":"2026-07-15","n":14,"w":6.0,"pm":1421,"pf":-182,"br":false},{"tk":"GE","d":"2026-07-15","n":4,"w":20.0,"pm":1024,"pf":-284,"br":false},{"tk":"STT","d":"2026-07-15","n":13,"w":5.0,"pm":455,"pf":-4485,"br":false},{"tk":"ABT","d":"2026-07-15","n":20,"w":4.0,"pm":-2000,"pf":-4000,"br":true},{"tk":"CFG","d":"2026-07-15","n":21,"w":2.5,"pm":-1155,"pf":-3990,"br":false},{"tk":"AA","d":"2026-07-16","n":11,"w":5.0,"pm":1073,"pf":-1089,"br":false},{"tk":"NFLX","d":"2026-07-16","n":13,"w":7.0,"pm":-286,"pf":-923,"br":false},{"tk":"RF","d":"2026-07-16","n":37,"w":2.0,"pm":1018,"pf":-1480,"br":false},{"tk":"TFC","d":"2026-07-16","n":35,"w":2.5,"pm":350,"pf":-1925,"br":false},{"tk":"TRV","d":"2026-07-16","n":4,"w":20.0,"pm":-1570,"pf":-3400,"br":false},{"tk":"DPZ","d":"2026-07-17","n":2,"w":30.0,"pm":-250,"pf":-1680,"br":false},{"tk":"VICR","d":"2026-07-20","n":1,"w":70.0,"pm":925,"pf":-680,"br":false},{"tk":"EFX","d":"2026-07-20","n":2,"w":20.0,"pm":-30,"pf":-2040,"br":false},{"tk":"STLD","d":"2026-07-20","n":4,"w":20.0,"pm":250,"pf":-1580,"br":false},{"tk":"HAS","d":"2026-07-20","n":8,"w":7.5,"pm":280,"pf":-2360,"br":false},{"tk":"GPC","d":"2026-07-20","n":4,"w":10.0,"pm":-50,"pf":-2780,"br":false},{"tk":"VMI","d":"2026-07-20","n":1,"w":50.0,"pm":388,"pf":-1815,"br":false},{"tk":"SYF","d":"2026-07-20","n":18,"w":5.0,"pm":180,"pf":-1980,"br":false},{"tk":"TEL","d":"2026-07-21","n":4,"w":20.0,"pm":-50,"pf":-1700,"br":false},{"tk":"ICLR","d":"2026-07-21","n":2,"w":20.0,"pm":-95,"pf":-2170,"br":false},{"tk":"EQNR","d":"2026-07-21","n":26,"w":3.0,"pm":-260,"pf":-2340,"br":false},{"tk":"RPM","d":"2026-07-21","n":18,"w":5.0,"pm":-405,"pf":-8460,"br":true},{"tk":"SF","d":"2026-07-21","n":7,"w":5.0,"pm":787,"pf":-3710,"br":false},{"tk":"MCO","d":"2026-07-21","n":2,"w":30.0,"pm":370,"pf":-1440,"br":false},{"tk":"WAB","d":"2026-07-21","n":6,"w":10.0,"pm":-675,"pf":-5610,"br":true},{"tk":"MEDP","d":"2026-07-22","n":1,"w":80.0,"pm":52,"pf":-1785,"br":false},{"tk":"MOH","d":"2026-07-22","n":2,"w":30.0,"pm":-570,"pf":-2230,"br":false},{"tk":"STM","d":"2026-07-22","n":8,"w":7.0,"pm":-2320,"pf":-2480,"br":true},{"tk":"COKE","d":"2026-07-22","n":4,"w":15.0,"pm":230,"pf":-3140,"br":false},{"tk":"NOW","d":"2026-07-22","n":8,"w":11.0,"pm":2924,"pf":2656,"br":false},{"tk":"WST","d":"2026-07-22","n":2,"w":30.0,"pm":60,"pf":-1760,"br":false},{"tk":"KNX","d":"2026-07-22","n":9,"w":7.5,"pm":743,"pf":-2205,"br":false},{"tk":"INTC","d":"2026-07-23","n":7,"w":13.0,"pm":2506,"pf":2065,"br":false},{"tk":"THC","d":"2026-07-23","n":3,"w":20.0,"pm":-795,"pf":-3090,"br":false},{"tk":"ENSG","d":"2026-07-23","n":3,"w":15.0,"pm":-472,"pf":-3480,"br":false},{"tk":"DECK","d":"2026-07-23","n":5,"w":10.0,"pm":1175,"pf":-1100,"br":false},{"tk":"EW","d":"2026-07-23","n":10,"w":7.5,"pm":1125,"pf":-1600,"br":false},{"tk":"HCA","d":"2026-07-23","n":1,"w":35.0,"pm":322,"pf":-820,"br":false},{"tk":"VRSN","d":"2026-07-23","n":2,"w":20.0,"pm":20,"pf":-2210,"br":false},{"tk":"EXEL","d":"2026-07-24","n":10,"w":5.0,"pm":600,"pf":-2600,"br":false},{"tk":"AZN","d":"2026-07-24","n":8,"w":10.0,"pm":160,"pf":-1040,"br":false},{"tk":"KOF","d":"2026-07-24","n":7,"w":5.0,"pm":-35,"pf":-4060,"br":false},{"tk":"AMKR","d":"2026-07-27","n":10,"w":10.0,"pm":-675,"pf":-1750,"br":false},{"tk":"RMBS","d":"2026-07-27","n":4,"w":20.0,"pm":310,"pf":-980,"br":false},{"tk":"SANM","d":"2026-07-27","n":2,"w":30.0,"pm":-370,"pf":-2150,"br":false},{"tk":"FFIV","d":"2026-07-27","n":1,"w":50.0,"pm":517,"pf":-725,"br":false},{"tk":"CLS","d":"2026-07-27","n":1,"w":40.0,"pm":420,"pf":-1005,"br":false},{"tk":"DINO","d":"2026-07-27","n":10,"w":7.5,"pm":275,"pf":-3650,"br":false},{"tk":"IQV","d":"2026-07-27","n":4,"w":20.0,"pm":-560,"pf":-2660,"br":false},{"tk":"BE","d":"2026-07-28","n":2,"w":32.5,"pm":1301,"pf":240,"br":false},{"tk":"FLEX","d":"2026-07-28","n":4,"w":20.0,"pm":170,"pf":-1960,"br":false},{"tk":"KLAC","d":"2026-07-28","n":2,"w":36.0,"pm":100,"pf":-920,"br":false},{"tk":"HBM","d":"2026-07-28","n":25,"w":2.5,"pm":-250,"pf":-5000,"br":false},{"tk":"NXPI","d":"2026-07-28","n":2,"w":30.0,"pm":260,"pf":-900,"br":false},{"tk":"TER","d":"2026-07-28","n":1,"w":45.0,"pm":588,"pf":-785,"br":false},{"tk":"LFUS","d":"2026-07-28","n":1,"w":50.0,"pm":-48,"pf":-2985,"br":false},{"tk":"MOD","d":"2026-07-29","n":2,"w":35.0,"pm":535,"pf":-1430,"br":false},{"tk":"ICLR","d":"2026-07-29","n":2,"w":20.0,"pm":265,"pf":-1640,"br":false},{"tk":"CORT","d":"2026-07-29","n":4,"w":12.5,"pm":-1590,"pf":-4260,"br":true},{"tk":"FTNT","d":"2026-07-29","n":3,"w":20.0,"pm":2010,"pf":666,"br":false},{"tk":"SAIA","d":"2026-07-29","n":1,"w":50.0,"pm":1050,"pf":-1330,"br":false},{"tk":"TYL","d":"2026-07-29","n":1,"w":40.0,"pm":708,"pf":-1370,"br":false},{"tk":"WCC","d":"2026-07-29","n":1,"w":40.0,"pm":133,"pf":-1005,"br":false}]},"v2":{"name":"Muscular Fluorescent Orange Scorpion","start":"2026-01-12","end":"2026-07-30","fill":"-99,604","mid":"-26,112","fees":"-$6,769.30","trades":[{"tk":"BAC","d":"2026-01-13","n":69,"w":1.5,"pm":-2036,"pf":-3105,"br":true},{"tk":"TSM","d":"2026-01-14","n":7,"w":12.5,"pm":-1757,"pf":-2877,"br":true},{"tk":"NFLX","d":"2026-01-20","n":14,"w":7.0,"pm":1414,"pf":1190,"br":false},{"tk":"SLB","d":"2026-01-22","n":40,"w":2.0,"pm":-300,"pf":-2840,"br":false},{"tk":"COST","d":"2026-01-23","n":5,"w":17.5,"pm":250,"pf":-665,"br":false},{"tk":"UNH","d":"2026-01-26","n":5,"w":20.0,"pm":-2390,"pf":-4000,"br":true},{"tk":"RTX","d":"2026-01-26","n":9,"w":10.0,"pm":1741,"pf":846,"br":false},{"tk":"BA","d":"2026-01-26","n":10,"w":10.0,"pm":250,"pf":-520,"br":false},{"tk":"LRCX","d":"2026-01-27","n":5,"w":17.5,"pm":-88,"pf":-890,"br":false},{"tk":"TXN","d":"2026-01-27","n":8,"w":12.5,"pm":-984,"pf":-2032,"br":false},{"tk":"INTC","d":"2026-01-27","n":71,"w":1.5,"pm":-1881,"pf":-2840,"br":true},{"tk":"NOW","d":"2026-01-28","n":8,"w":10.0,"pm":-1780,"pf":-2800,"br":true},{"tk":"IBM","d":"2026-01-28","n":5,"w":20.0,"pm":-8,"pf":-815,"br":false},{"tk":"META","d":"2026-01-28","n":2,"w":45.0,"pm":-1421,"pf":-1640,"br":false},{"tk":"TSLA","d":"2026-01-28","n":4,"w":22.5,"pm":1010,"pf":876,"br":false},{"tk":"MSFT","d":"2026-01-28","n":3,"w":25.0,"pm":-2150,"pf":-2418,"br":true},{"tk":"MA","d":"2026-01-28","n":5,"w":17.5,"pm":667,"pf":-1160,"br":false},{"tk":"SOFI","d":"2026-01-29","n":52,"w":2.0,"pm":858,"pf":416,"br":false},{"tk":"AAPL","d":"2026-01-29","n":11,"w":10.0,"pm":2629,"pf":2332,"br":false},{"tk":"SMCI","d":"2026-02-02","n":24,"w":3.5,"pm":-84,"pf":-528,"br":false},{"tk":"PLTR","d":"2026-02-02","n":8,"w":13.0,"pm":848,"pf":632,"br":false},{"tk":"MSTR","d":"2026-02-02","n":10,"w":9.0,"pm":55,"pf":-810,"br":false},{"tk":"UBER","d":"2026-02-02","n":20,"w":5.0,"pm":-70,"pf":-880,"br":false},{"tk":"AMD","d":"2026-02-03","n":6,"w":17.5,"pm":-2562,"pf":-2916,"br":true},{"tk":"GOOGL","d":"2026-02-03","n":5,"w":20.0,"pm":-90,"pf":-290,"br":false},{"tk":"GOOG","d":"2026-02-04","n":5,"w":20.0,"pm":108,"pf":-290,"br":false},{"tk":"AMZN","d":"2026-02-05","n":5,"w":20.0,"pm":-580,"pf":-960,"br":false},{"tk":"SPOT","d":"2026-02-09","n":2,"w":37.5,"pm":-1968,"pf":-3080,"br":true},{"tk":"ALAB","d":"2026-02-10","n":4,"w":22.5,"pm":-1760,"pf":-2880,"br":true},{"tk":"CSCO","d":"2026-02-10","n":17,"w":5.0,"pm":77,"pf":-986,"br":false},{"tk":"APP","d":"2026-02-11","n":1,"w":65.0,"pm":-1080,"pf":-1815,"br":false},{"tk":"IREN","d":"2026-02-17","n":24,"w":3.5,"pm":72,"pf":-720,"br":false},{"tk":"WMT","d":"2026-02-18","n":17,"w":6.0,"pm":1250,"pf":850,"br":false},{"tk":"NVDA","d":"2026-02-24","n":11,"w":10.0,"pm":-104,"pf":-319,"br":false},{"tk":"SNOW","d":"2026-02-25","n":5,"w":17.5,"pm":1828,"pf":1250,"br":false},{"tk":"CRM","d":"2026-02-25","n":5,"w":15.0,"pm":2028,"pf":1345,"br":false},{"tk":"AVGO","d":"2026-03-04","n":4,"w":22.5,"pm":1730,"pf":1304,"br":false},{"tk":"ORCL","d":"2026-03-06","n":4,"w":17.5,"pm":-18,"pf":-592,"br":false},{"tk":"ORCL","d":"2026-03-10","n":6,"w":15.0,"pm":-1374,"pf":-1638,"br":false},{"tk":"ADBE","d":"2026-03-12","n":3,"w":22.5,"pm":140,"pf":-459,"br":false},{"tk":"MU","d":"2026-03-17","n":2,"w":40.0,"pm":155,"pf":-160,"br":false},{"tk":"GS","d":"2026-04-10","n":2,"w":35.0,"pm":33,"pf":-1040,"br":false},{"tk":"C","d":"2026-04-13","n":25,"w":4.0,"pm":662,"pf":-375,"br":false},{"tk":"JPM","d":"2026-04-13","n":9,"w":10.0,"pm":1328,"pf":432,"br":false},{"tk":"BAC","d":"2026-04-14","n":130,"w":1.0,"pm":-455,"pf":-1690,"br":false},{"tk":"NFLX","d":"2026-04-16","n":12,"w":8.0,"pm":-2010,"pf":-2472,"br":true},{"tk":"UNH","d":"2026-04-20","n":5,"w":17.5,"pm":-2010,"pf":-2945,"br":true},{"tk":"INTC","d":"2026-04-21","n":16,"w":6.0,"pm":-32,"pf":-336,"br":false},{"tk":"BA","d":"2026-04-21","n":9,"w":10.0,"pm":819,"pf":27,"br":false},{"tk":"NOW","d":"2026-04-22","n":8,"w":11.0,"pm":-1740,"pf":-1800,"br":true},{"tk":"TSLA","d":"2026-04-27","n":9,"w":10.0,"pm":126,"pf":-99,"br":false},{"tk":"V","d":"2026-04-28","n":9,"w":10.0,"pm":-2227,"pf":-4185,"br":true},{"tk":"META","d":"2026-04-29","n":2,"w":50.0,"pm":-2348,"pf":-2680,"br":true},{"tk":"AMZN","d":"2026-04-29","n":6,"w":17.5,"pm":3564,"pf":3348,"br":false},{"tk":"MSFT","d":"2026-04-29","n":3,"w":27.5,"pm":-630,"pf":-960,"br":false},{"tk":"GOOGL","d":"2026-04-29","n":6,"w":17.5,"pm":-618,"pf":-1110,"br":false},{"tk":"GOOG","d":"2026-04-29","n":5,"w":17.5,"pm":-425,"pf":-915,"br":false},{"tk":"HOOD","d":"2026-04-29","n":29,"w":3.0,"pm":276,"pf":-203,"br":false},{"tk":"AAPL","d":"2026-04-30","n":9,"w":10.0,"pm":-891,"pf":-1323,"br":false},{"tk":"ON","d":"2026-05-01","n":7,"w":11.0,"pm":-234,"pf":-1561,"br":false},{"tk":"MSTR","d":"2026-05-01","n":7,"w":12.5,"pm":11,"pf":-588,"br":false},{"tk":"SMCI","d":"2026-05-04","n":26,"w":3.5,"pm":39,"pf":-390,"br":false},{"tk":"PLTR","d":"2026-05-04","n":8,"w":12.0,"pm":136,"pf":-168,"br":false},{"tk":"AMD","d":"2026-05-05","n":3,"w":30.0,"pm":-2096,"pf":-2622,"br":true},{"tk":"UBER","d":"2026-05-05","n":20,"w":5.0,"pm":-640,"pf":-1300,"br":false},{"tk":"MSTR","d":"2026-05-05","n":6,"w":12.5,"pm":567,"pf":-108,"br":false},{"tk":"COIN","d":"2026-05-06","n":5,"w":15.0,"pm":-110,"pf":-690,"br":false},{"tk":"CRWV","d":"2026-05-07","n":4,"w":19.0,"pm":138,"pf":-768,"br":false},{"tk":"ASTS","d":"2026-05-11","n":6,"w":13.0,"pm":-357,"pf":-858,"br":false},{"tk":"CRCL","d":"2026-05-12","n":6,"w":12.0,"pm":72,"pf":-840,"br":false},{"tk":"CSCO","d":"2026-05-13","n":11,"w":8.0,"pm":-2376,"pf":-3091,"br":true},{"tk":"NVDA","d":"2026-05-20","n":7,"w":12.5,"pm":1526,"pf":1393,"br":false},{"tk":"WMT","d":"2026-05-20","n":20,"w":5.0,"pm":-2250,"pf":-3580,"br":true},{"tk":"ZS","d":"2026-05-26","n":3,"w":25.0,"pm":-2008,"pf":-2850,"br":true},{"tk":"SNOW","d":"2026-05-27","n":4,"w":22.5,"pm":-2352,"pf":-3464,"br":true},{"tk":"MRVL","d":"2026-05-27","n":4,"w":25.0,"pm":3040,"pf":2636,"br":false},{"tk":"HPQ","d":"2026-05-27","n":46,"w":2.0,"pm":2415,"pf":1426,"br":false},{"tk":"CRM","d":"2026-05-27","n":6,"w":15.0,"pm":2871,"pf":2496,"br":false},{"tk":"HPE","d":"2026-06-01","n":17,"w":7.5,"pm":-1224,"pf":-2533,"br":false},{"tk":"PANW","d":"2026-06-02","n":2,"w":35.0,"pm":1188,"pf":656,"br":false},{"tk":"CRWD","d":"2026-06-03","n":1,"w":65.0,"pm":-1181,"pf":-1757,"br":false},{"tk":"AVGO","d":"2026-06-03","n":2,"w":42.5,"pm":-2510,"pf":-2948,"br":true},{"tk":"ADBE","d":"2026-06-11","n":3,"w":22.5,"pm":-346,"pf":-1098,"br":false},{"tk":"NKE","d":"2026-06-30","n":31,"w":3.5,"pm":3922,"pf":3565,"br":false},{"tk":"BAC","d":"2026-07-13","n":46,"w":2.0,"pm":-276,"pf":-644,"br":false},{"tk":"JPM","d":"2026-07-13","n":10,"w":10.0,"pm":-15,"pf":-1050,"br":false},{"tk":"UNH","d":"2026-07-15","n":3,"w":25.0,"pm":-243,"pf":-1296,"br":false},{"tk":"NFLX","d":"2026-07-16","n":13,"w":7.0,"pm":-286,"pf":-923,"br":false},{"tk":"NOW","d":"2026-07-22","n":8,"w":11.0,"pm":2924,"pf":2656,"br":false},{"tk":"TXN","d":"2026-07-22","n":3,"w":25.0,"pm":1610,"pf":789,"br":false},{"tk":"IBM","d":"2026-07-22","n":7,"w":12.5,"pm":2062,"pf":1540,"br":false},{"tk":"TSLA","d":"2026-07-22","n":5,"w":20.0,"pm":-2762,"pf":-3080,"br":true},{"tk":"GOOGL","d":"2026-07-22","n":6,"w":17.5,"pm":-2124,"pf":-2754,"br":true},{"tk":"GOOG","d":"2026-07-22","n":6,"w":17.5,"pm":-2256,"pf":-2988,"br":true},{"tk":"INTC","d":"2026-07-23","n":7,"w":13.0,"pm":2506,"pf":2065,"br":false},{"tk":"PYPL","d":"2026-07-27","n":24,"w":4.0,"pm":1488,"pf":240,"br":false},{"tk":"BA","d":"2026-07-27","n":10,"w":10.0,"pm":-230,"pf":-1560,"br":false},{"tk":"KO","d":"2026-07-27","n":53,"w":2.0,"pm":-2305,"pf":-4664,"br":true},{"tk":"VRT","d":"2026-07-28","n":3,"w":27.5,"pm":-1096,"pf":-2106,"br":false},{"tk":"SOFI","d":"2026-07-28","n":71,"w":1.5,"pm":-604,"pf":-1136,"br":false},{"tk":"HOOD","d":"2026-07-29","n":11,"w":8.0,"pm":1562,"pf":770,"br":false},{"tk":"META","d":"2026-07-29","n":1,"w":47.5,"pm":-1036,"pf":-1272,"br":true},{"tk":"MSFT","d":"2026-07-29","n":4,"w":25.0,"pm":-2582,"pf":-3204,"br":true}]},"v3":{"name":"Ugly Light Brown Leopard","start":"2026-01-12","end":"2026-07-30","fill":"-49,524","mid":"-16,491","fees":"-$3,550.30","trades":[{"tk":"BAC","d":"2026-01-13","n":69,"w":1.5,"pm":-2450,"pf":-3450,"br":false},{"tk":"TSM","d":"2026-01-14","n":7,"w":12.5,"pm":-2390,"pf":-2807,"br":true},{"tk":"NFLX","d":"2026-01-20","n":14,"w":7.0,"pm":4032,"pf":3850,"br":false},{"tk":"SLB","d":"2026-01-22","n":40,"w":2.0,"pm":2260,"pf":1480,"br":false},{"tk":"COST","d":"2026-01-23","n":5,"w":17.5,"pm":-2362,"pf":-2725,"br":true},{"tk":"UNH","d":"2026-01-26","n":5,"w":20.0,"pm":-2588,"pf":-2875,"br":true},{"tk":"RTX","d":"2026-01-26","n":9,"w":10.0,"pm":1642,"pf":693,"br":false},{"tk":"BA","d":"2026-01-26","n":10,"w":10.0,"pm":-2640,"pf":-2920,"br":true},{"tk":"LRCX","d":"2026-01-27","n":5,"w":17.5,"pm":3658,"pf":2650,"br":false},{"tk":"TXN","d":"2026-01-27","n":8,"w":12.5,"pm":-2444,"pf":-2792,"br":true},{"tk":"SMCI","d":"2026-02-02","n":24,"w":3.5,"pm":-2712,"pf":-2928,"br":true},{"tk":"PLTR","d":"2026-02-02","n":8,"w":13.0,"pm":-1660,"pf":-1832,"br":false},{"tk":"MSTR","d":"2026-02-02","n":10,"w":9.0,"pm":-400,"pf":-1910,"br":false},{"tk":"UBER","d":"2026-02-02","n":20,"w":5.0,"pm":-2570,"pf":-2900,"br":true},{"tk":"AMD","d":"2026-02-03","n":6,"w":17.5,"pm":-2820,"pf":-2940,"br":true},{"tk":"GOOGL","d":"2026-02-03","n":5,"w":20.0,"pm":-1412,"pf":-1550,"br":false},{"tk":"AMZN","d":"2026-02-05","n":5,"w":20.0,"pm":712,"pf":580,"br":false},{"tk":"SPOT","d":"2026-02-09","n":2,"w":37.5,"pm":-2105,"pf":-2360,"br":true},{"tk":"ALAB","d":"2026-02-10","n":4,"w":22.5,"pm":-2350,"pf":-2720,"br":true},{"tk":"CSCO","d":"2026-02-10","n":17,"w":5.0,"pm":-2406,"pf":-2839,"br":true},{"tk":"APP","d":"2026-02-11","n":1,"w":65.0,"pm":-1840,"pf":-2090,"br":true},{"tk":"IREN","d":"2026-02-17","n":24,"w":3.5,"pm":3312,"pf":2184,"br":false},{"tk":"WMT","d":"2026-02-18","n":17,"w":6.0,"pm":2210,"pf":1819,"br":false},{"tk":"NVDA","d":"2026-02-24","n":11,"w":10.0,"pm":-2855,"pf":-2981,"br":true},{"tk":"SNOW","d":"2026-02-25","n":5,"w":17.5,"pm":4475,"pf":3975,"br":false},{"tk":"CRM","d":"2026-02-25","n":5,"w":15.0,"pm":4655,"pf":4205,"br":false},{"tk":"AVGO","d":"2026-03-04","n":4,"w":22.5,"pm":2250,"pf":1820,"br":false},{"tk":"ORCL","d":"2026-03-06","n":4,"w":17.5,"pm":4040,"pf":3640,"br":false},{"tk":"ADBE","d":"2026-03-12","n":3,"w":22.5,"pm":-1901,"pf":-2541,"br":false},{"tk":"MU","d":"2026-03-17","n":2,"w":40.0,"pm":-2885,"pf":-3020,"br":false},{"tk":"GS","d":"2026-04-10","n":2,"w":35.0,"pm":945,"pf":440,"br":false},{"tk":"C","d":"2026-04-13","n":25,"w":4.0,"pm":-2662,"pf":-2950,"br":true},{"tk":"JPM","d":"2026-04-13","n":9,"w":10.0,"pm":5152,"pf":4761,"br":false},{"tk":"BAC","d":"2026-04-14","n":130,"w":1.0,"pm":-910,"pf":-1690,"br":false},{"tk":"NFLX","d":"2026-04-16","n":12,"w":8.0,"pm":-2772,"pf":-2892,"br":true},{"tk":"UNH","d":"2026-04-20","n":5,"w":17.5,"pm":-2495,"pf":-2725,"br":true},{"tk":"INTC","d":"2026-04-21","n":16,"w":6.0,"pm":-2696,"pf":-2848,"br":true},{"tk":"BA","d":"2026-04-21","n":9,"w":10.0,"pm":-2394,"pf":-5850,"br":false},{"tk":"NOW","d":"2026-04-22","n":8,"w":11.0,"pm":-2560,"pf":-2960,"br":true},{"tk":"TSLA","d":"2026-04-27","n":9,"w":10.0,"pm":-554,"pf":-756,"br":false},{"tk":"V","d":"2026-04-28","n":9,"w":10.0,"pm":-2547,"pf":-2772,"br":true},{"tk":"META","d":"2026-04-29","n":2,"w":50.0,"pm":-2730,"pf":-2850,"br":true},{"tk":"AMZN","d":"2026-04-29","n":6,"w":17.5,"pm":4035,"pf":3840,"br":false},{"tk":"MSFT","d":"2026-04-29","n":3,"w":27.5,"pm":3053,"pf":2910,"br":false},{"tk":"GOOGL","d":"2026-04-29","n":6,"w":17.5,"pm":-2838,"pf":-2970,"br":true},{"tk":"HOOD","d":"2026-04-29","n":29,"w":3.0,"pm":-2364,"pf":-3074,"br":false},{"tk":"AAPL","d":"2026-04-30","n":9,"w":10.0,"pm":4433,"pf":4140,"br":false},{"tk":"SMCI","d":"2026-05-04","n":26,"w":3.5,"pm":-2795,"pf":-2990,"br":true},{"tk":"PLTR","d":"2026-05-04","n":8,"w":12.0,"pm":-1628,"pf":-2008,"br":false},{"tk":"AMD","d":"2026-05-05","n":3,"w":30.0,"pm":-2760,"pf":-2880,"br":true},{"tk":"UBER","d":"2026-05-05","n":20,"w":5.0,"pm":4700,"pf":4360,"br":false},{"tk":"MSTR","d":"2026-05-05","n":6,"w":12.5,"pm":5208,"pf":4458,"br":false},{"tk":"COIN","d":"2026-05-06","n":5,"w":15.0,"pm":4750,"pf":4370,"br":false},{"tk":"CRWV","d":"2026-05-07","n":4,"w":19.0,"pm":-2290,"pf":-2560,"br":true},{"tk":"ASTS","d":"2026-05-11","n":6,"w":13.0,"pm":4389,"pf":3924,"br":false},{"tk":"CRCL","d":"2026-05-12","n":6,"w":12.0,"pm":1239,"pf":486,"br":false},{"tk":"CSCO","d":"2026-05-13","n":11,"w":8.0,"pm":-2469,"pf":-2783,"br":true},{"tk":"NVDA","d":"2026-05-20","n":7,"w":12.5,"pm":1085,"pf":931,"br":false},{"tk":"WMT","d":"2026-05-20","n":20,"w":5.0,"pm":-2530,"pf":-2880,"br":true},{"tk":"ZS","d":"2026-05-26","n":3,"w":25.0,"pm":-2068,"pf":-2340,"br":true},{"tk":"SNOW","d":"2026-05-27","n":4,"w":22.5,"pm":-2320,"pf":-2560,"br":true},{"tk":"MRVL","d":"2026-05-27","n":4,"w":25.0,"pm":5094,"pf":4840,"br":false},{"tk":"HPQ","d":"2026-05-27","n":46,"w":2.0,"pm":-2599,"pf":-2990,"br":true},{"tk":"CRM","d":"2026-05-27","n":6,"w":15.0,"pm":-411,"pf":-684,"br":false},{"tk":"HPE","d":"2026-06-01","n":17,"w":7.5,"pm":7055,"pf":6120,"br":false},{"tk":"PANW","d":"2026-06-02","n":2,"w":35.0,"pm":205,"pf":-270,"br":false},{"tk":"CRWD","d":"2026-06-03","n":1,"w":65.0,"pm":-2028,"pf":-2210,"br":true},{"tk":"AVGO","d":"2026-06-03","n":2,"w":42.5,"pm":-2550,"pf":-2730,"br":true},{"tk":"ADBE","d":"2026-06-11","n":3,"w":22.5,"pm":-2062,"pf":-2370,"br":true},{"tk":"NKE","d":"2026-06-30","n":31,"w":3.5,"pm":-325,"pf":-651,"br":false},{"tk":"BAC","d":"2026-07-13","n":46,"w":2.0,"pm":-2024,"pf":-2668,"br":false},{"tk":"JPM","d":"2026-07-13","n":10,"w":10.0,"pm":1935,"pf":880,"br":false},{"tk":"UNH","d":"2026-07-15","n":3,"w":25.0,"pm":1823,"pf":795,"br":false},{"tk":"NFLX","d":"2026-07-16","n":13,"w":7.0,"pm":1566,"pf":780,"br":false},{"tk":"NOW","d":"2026-07-22","n":8,"w":11.0,"pm":4180,"pf":3888,"br":false},{"tk":"TXN","d":"2026-07-22","n":3,"w":25.0,"pm":742,"pf":-45,"br":false},{"tk":"IBM","d":"2026-07-22","n":7,"w":12.5,"pm":-626,"pf":-1274,"br":false},{"tk":"TSLA","d":"2026-07-22","n":5,"w":20.0,"pm":-2850,"pf":-2900,"br":true},{"tk":"GOOGL","d":"2026-07-22","n":6,"w":17.5,"pm":-2715,"pf":-2880,"br":true},{"tk":"INTC","d":"2026-07-23","n":7,"w":13.0,"pm":-144,"pf":-623,"br":false}]},"v4":{"name":"Emotional Brown Fox","start":"2026-01-12","end":"2026-07-30","fill":"-31,606","mid":"-14,271","fees":"-$1,465.55","trades":[{"tk":"SLB","d":"2026-01-22","n":40,"w":2.0,"pm":2260,"pf":1480,"br":false},{"tk":"BA","d":"2026-01-26","n":10,"w":10.0,"pm":-2640,"pf":-2920,"br":true},{"tk":"LRCX","d":"2026-01-27","n":5,"w":17.5,"pm":3658,"pf":2650,"br":false},{"tk":"TXN","d":"2026-01-27","n":8,"w":12.5,"pm":-2444,"pf":-2792,"br":true},{"tk":"MA","d":"2026-01-28","n":5,"w":17.5,"pm":-2715,"pf":-4115,"br":false},{"tk":"SOFI","d":"2026-01-29","n":52,"w":2.0,"pm":-2730,"pf":-2964,"br":true},{"tk":"AAPL","d":"2026-01-29","n":11,"w":10.0,"pm":-2690,"pf":-2838,"br":true},{"tk":"MSTR","d":"2026-02-02","n":10,"w":9.0,"pm":-400,"pf":-1910,"br":false},{"tk":"AMD","d":"2026-02-03","n":6,"w":17.5,"pm":-2820,"pf":-2940,"br":true},{"tk":"GOOGL","d":"2026-02-03","n":5,"w":20.0,"pm":-1412,"pf":-1550,"br":false},{"tk":"AMZN","d":"2026-02-05","n":5,"w":20.0,"pm":712,"pf":580,"br":false},{"tk":"CSCO","d":"2026-02-10","n":17,"w":5.0,"pm":-2406,"pf":-2839,"br":true},{"tk":"CRM","d":"2026-02-25","n":5,"w":15.0,"pm":4655,"pf":4205,"br":false},{"tk":"MU","d":"2026-03-17","n":2,"w":40.0,"pm":-2885,"pf":-3020,"br":false},{"tk":"GS","d":"2026-04-10","n":2,"w":35.0,"pm":945,"pf":440,"br":false},{"tk":"INTC","d":"2026-04-21","n":16,"w":6.0,"pm":-2696,"pf":-2848,"br":true},{"tk":"BA","d":"2026-04-21","n":9,"w":10.0,"pm":-2394,"pf":-5850,"br":false},{"tk":"V","d":"2026-04-28","n":9,"w":10.0,"pm":-2547,"pf":-2772,"br":true},{"tk":"MSFT","d":"2026-04-29","n":3,"w":27.5,"pm":3053,"pf":2910,"br":false},{"tk":"GOOGL","d":"2026-04-29","n":6,"w":17.5,"pm":-2838,"pf":-2970,"br":true},{"tk":"AAPL","d":"2026-04-30","n":9,"w":10.0,"pm":4433,"pf":4140,"br":false},{"tk":"ON","d":"2026-05-01","n":7,"w":11.0,"pm":4820,"pf":4158,"br":false},{"tk":"MSTR","d":"2026-05-01","n":7,"w":12.5,"pm":518,"pf":-63,"br":false},{"tk":"ASTS","d":"2026-05-11","n":6,"w":13.0,"pm":4389,"pf":3924,"br":false},{"tk":"CSCO","d":"2026-05-13","n":11,"w":8.0,"pm":-2469,"pf":-2783,"br":true},{"tk":"ZS","d":"2026-05-26","n":3,"w":25.0,"pm":-2068,"pf":-2340,"br":true},{"tk":"SNOW","d":"2026-05-27","n":4,"w":22.5,"pm":-2320,"pf":-2560,"br":true},{"tk":"HPQ","d":"2026-05-27","n":46,"w":2.0,"pm":-2599,"pf":-2990,"br":true},{"tk":"CRM","d":"2026-05-27","n":6,"w":15.0,"pm":-411,"pf":-684,"br":false},{"tk":"HPE","d":"2026-06-01","n":17,"w":7.5,"pm":7055,"pf":6120,"br":false},{"tk":"PANW","d":"2026-06-02","n":2,"w":35.0,"pm":205,"pf":-270,"br":false},{"tk":"CRWD","d":"2026-06-03","n":1,"w":65.0,"pm":-2028,"pf":-2210,"br":true},{"tk":"ADBE","d":"2026-06-11","n":3,"w":22.5,"pm":-2062,"pf":-2370,"br":true},{"tk":"GOOGL","d":"2026-07-22","n":6,"w":17.5,"pm":-2715,"pf":-2880,"br":true},{"tk":"INTC","d":"2026-07-23","n":7,"w":13.0,"pm":-144,"pf":-623,"br":false}]}};
+const VERSIONS = ["v1", "v2", "v3", "v4"];
+const CHANGES = {
+  v1: "原规则，只跑 7 月；修好结尾报错",
+  v2: "只做流动性好的票，跑 1–7 月",
+  v3: "持有到到期日，只处理会被行权的腿",
+  v4: "按每只票的历史挑票"
+};
+
+const num = s => Number(String(s).replace(/[$,]/g, ""));
+const fmt = v => (v < 0 ? "−$" : "+$") + Math.abs(Math.round(v)).toLocaleString("en-US");
+const cls = v => (v < 0 ? "neg" : "pos");
+
+// summary table
+(function () {
+  const tb = document.getElementById("summary-rows");
+  for (const v of VERSIONS) {
+    const d = DATA[v], n = d.trades.length, mid = num(d.mid), fill = num(d.fill);
+    const br = d.trades.filter(t => t.br).length;
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td><b>${v}</b></td><td class="wrap chg">${CHANGES[v]}</td>` +
+      `<td class="r num">${n}</td>` +
+      `<td class="r num ${cls(fill)}"><b>${fmt(fill)}</b></td>` +
+      `<td class="r num ${cls(fill)}">${fmt(fill / n)}</td>` +
+      `<td class="r num muted opt">${fmt(mid)}</td>` +
+      `<td class="r num muted">${fmt(mid / n)}</td>` +
+      `<td class="r num opt">${Math.round(100 * br / n)}%</td>`;
+    tb.appendChild(tr);
+  }
+})();
+
+// cumulative chart
+const svg = document.getElementById("cum");
+const tip = document.getElementById("tip");
+let W = 720, H = 300;
+const M = { l: 56, r: 74, t: 14, b: 30 };
+const NS = "http://www.w3.org/2000/svg";
+let current = "v3";
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function niceStep(range) {
+  const raw = range / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+function kfmt(v) {
+  if (v === 0) return "0";
+  const a = Math.abs(v) >= 1000 ? (Math.abs(v) / 1000) + "k" : Math.abs(v);
+  return (v < 0 ? "−" : "") + "$" + a;
+}
+
+function draw(v) {
+  current = v;
+  W = Math.max(300, Math.round(svg.parentElement.clientWidth - 28));
+  H = W < 520 ? 240 : 300;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+  const T = DATA[v].trades;
+  let cm = 0, cf = 0;
+  const pts = T.map((t, i) => { cm += t.pm; cf += t.pf; return { i, t, cm, cf }; });
+  const lo = Math.min(0, ...pts.map(p => Math.min(p.cm, p.cf)));
+  const hi = Math.max(0, ...pts.map(p => Math.max(p.cm, p.cf)));
+  const step = niceStep(hi - lo || 1);
+  const y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
+  const x = i => M.l + (T.length === 1 ? 0 : i / (T.length - 1)) * (W - M.l - M.r);
+  const y = val => M.t + (y1 - val) / (y1 - y0) * (H - M.t - M.b);
+
+  for (let g = y0; g <= y1 + 1e-9; g += step) {
+    el("line", { x1: M.l, x2: W - M.r, y1: y(g), y2: y(g), stroke: g === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 });
+    const t = el("text", { x: M.l - 8, y: y(g) + 4, "text-anchor": "end" }); t.textContent = kfmt(g);
+  }
+  // month ticks at the first trade of each month
+  let lastM = "", lastX = null;
+  T.forEach((t, i) => {
+    const m = t.d.slice(0, 7);
+    if (m !== lastM && (lastX === null || x(i) - lastX > 30)) {
+      lastM = m; lastX = x(i);
+      el("line", { x1: x(i), x2: x(i), y1: H - M.b, y2: H - M.b + 4, stroke: "var(--axis)" });
+      const tx = el("text", { x: x(i), y: H - M.b + 17, "text-anchor": "middle" });
+      tx.textContent = Number(m.slice(5)) + "月";
+    }
+  });
+  const path = key => pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + "," + y(p[key]).toFixed(1)).join("");
+  el("path", { d: path("cf"), fill: "none", stroke: "var(--series-2)", "stroke-width": 2, "stroke-linejoin": "round" });
+  el("path", { d: path("cm"), fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round" });
+
+  // direct end labels, nudged apart if they collide
+  const last = pts[pts.length - 1];
+  let ym = y(last.cm), yf = y(last.cf);
+  if (Math.abs(ym - yf) < 26) { const mid = (ym + yf) / 2; const s = ym <= yf ? -1 : 1; ym = mid + s * 13; yf = mid - s * 13; }
+  for (const [key, yy, name] of [["cm", ym, "假设中间价"], ["cf", yf, "回测实际"]]) {
+    el("circle", { cx: x(last.i), cy: y(last[key]), r: 4, fill: key === "cm" ? "var(--series-1)" : "var(--series-2)", stroke: "var(--surface)", "stroke-width": 2 });
+    const a = el("text", { x: x(last.i) + 9, y: yy - 2 }); a.textContent = name;
+    const b = el("text", { x: x(last.i) + 9, y: yy + 11, style: "fill:var(--text);font-weight:600" }); b.textContent = kfmt(Math.round(last[key] / 100) * 100);
+  }
+
+  // hover layer
+  const cross = el("line", { y1: M.t, y2: H - M.b, stroke: "var(--axis)", "stroke-dasharray": "3 3", opacity: 0 });
+  const dm = el("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 2, opacity: 0 });
+  const df = el("circle", { r: 4, fill: "var(--series-2)", stroke: "var(--surface)", "stroke-width": 2, opacity: 0 });
+  const hit = el("rect", { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: "transparent" });
+  function show(evt) {
+    const r = svg.getBoundingClientRect();
+    const px = (evt.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(T.length - 1, Math.round((px - M.l) / (W - M.l - M.r) * (T.length - 1))));
+    const p = pts[i];
+    for (const [e, cx, cy] of [[cross, x(i), null], [dm, x(i), y(p.cm)], [df, x(i), y(p.cf)]]) {
+      if (cy === null) { e.setAttribute("x1", cx); e.setAttribute("x2", cx); } else { e.setAttribute("cx", cx); e.setAttribute("cy", cy); }
+      e.setAttribute("opacity", 1);
+    }
+    tip.innerHTML =
+      `<b>#${i + 1} ${p.t.tk}</b> <span class="muted">${p.t.d}</span>` +
+      `<div class="row"><span><span class="sw" style="background:var(--series-2)"></span>本笔 回测实际</span><span class="num">${fmt(p.t.pf)}</span></div>` +
+      `<div class="row"><span><span class="sw" style="background:var(--series-1)"></span>本笔 假设中间价</span><span class="num">${fmt(p.t.pm)}</span></div>` +
+      `<div class="row"><span>累计 回测实际</span><span class="num">${fmt(p.cf)}</span></div>` +
+      `<div class="row"><span>累计 假设中间价</span><span class="num">${fmt(p.cm)}</span></div>`;
+    const box = svg.parentElement.getBoundingClientRect();
+    const sx = r.left - box.left + x(i) / W * r.width;
+    const left = sx + 14 + 190 > box.width ? sx - 14 - tip.offsetWidth : sx + 14;
+    tip.style.left = Math.max(4, left) + "px";
+    tip.style.top = (r.top - box.top + 20) + "px";
+    tip.style.opacity = 1;
+  }
+  function hide() { [cross, dm, df].forEach(e => e.setAttribute("opacity", 0)); tip.style.opacity = 0; }
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerdown", show);
+  hit.addEventListener("pointerleave", hide);
+
+  // appendix table follows the selected version
+  const tb = document.getElementById("trade-rows");
+  tb.innerHTML = T.map((t, i) =>
+    `<tr><td class="num muted">${i + 1}</td><td class="num">${t.d}</td><td>${t.tk}</td>` +
+    `<td class="r num">${t.n}</td><td class="r num">${t.w}</td>` +
+    `<td class="r num ${cls(t.pf)}">${fmt(t.pf)}</td><td class="r num muted">${fmt(t.pm)}</td>` +
+    `<td>${t.br ? "是" : ""}</td></tr>`).join("");
+}
+
+const seg = document.getElementById("ver-seg");
+for (const v of VERSIONS) {
+  const b = document.createElement("button");
+  b.textContent = v;
+  b.setAttribute("aria-pressed", v === current);
+  b.addEventListener("click", () => {
+    seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    draw(v);
+  });
+  seg.appendChild(b);
+}
+draw(current);
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => draw(current), 120); });
+</script>
+</body>
+</html>

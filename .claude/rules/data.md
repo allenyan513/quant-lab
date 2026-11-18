@@ -7,7 +7,7 @@ paths:
 
 # The data layer (`qf/data/`)
 
-Design: `docs/framework-design.md` section 4 (datasets, `Context`) and 9–10e (the monthly update, the September replay, fake market caps, P6's quarter-end price fix).
+Design: issue #83 (the qf design) section 4 (datasets, `Context`) and 9–10e (the monthly update, the September replay, fake market caps, P6's quarter-end price fix).
 
 ## The one rule
 
@@ -61,6 +61,7 @@ A close that jumps and comes straight back is almost always FMP's mistake (MSGK 
 
 - `suspects`: a day whose return is at least `SPIKE` (40%) in size, followed by a day that takes back at least `RECOVER` (half) of it in log terms, in a company of `MIN_MCAP` ($1B) or more at the month end before — below that such jumps are mostly real (2025-10 → 2026-10: 471 suspects, 6 at $1B+). Printed by every `qf data update`; `qf data check-prices --since D [--all]` lists them.
 - `wrong` → `Data(universe="qf")` blanks that close and the returns into and out of it (`p6` untouched); `real` → stop flagging it.
+- The web's data-quality page lists the same suspects and writes verdicts through `spikes.add` — the same row a human would write.
 - The IBKR loop refuses to send an order in a company with an unreviewed suspect in its last 10 sessions (`qf/live/daily.py`, check 价格异常).
 - **No auto-exclusion; propose verdicts, Allen decides** — as for caps.
 

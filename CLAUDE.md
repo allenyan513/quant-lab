@@ -1,19 +1,21 @@
 # quant-lab
 
-Research (P0–P14) and the qf framework. Layout and commands are in README.md.
+Research (P0–P15) and the qf framework. Layout and commands are in README.md.
 
 ## Where to find what
 
 | To change | Where | Rules (`.claude/rules/`) | Design |
 |---|---|---|---|
-| Strategies, backtest engine, costs, analytics, factor research tools, paper ledger | `qf/` (except `data/`, `api/`), `strategies/` | `framework.md` | `docs/framework-design.md` |
-| Datasets, the point-in-time rule, import / FMP update, market-cap reviews, backups | `qf/data/` | `data.md` | `docs/framework-design.md` §4, 9–10e |
-| Local web pages and their api | `web/`, `qf/api/` | `web.md` | `docs/web-design.md` |
+| Strategies, backtest engine, costs, analytics, factor research tools, paper ledger | `qf/` (except `data/`, `api/`), `strategies/` | `framework.md` | #83 |
+| Datasets, the point-in-time rule, import / FMP update, market-cap reviews, backups | `qf/data/` | `data.md` | #83 §4, 9–10e |
+| Local web pages and their api | `web/`, `qf/api/` | `web.md` | #84 |
 | Tests | `tests/` | `testing.md` | |
-| A research stage (P0–P14, next is P15) and its write-up | `research/pNN-*/`, `docs/research-notes.md` | `research.md` | `research/README.md` |
+| A research stage (P0–P15, next is P16) and its write-up | `research/pNN-*/`, #85 (notes) | `research.md` | `research/README.md` |
 | Any Python | | `python.md` | |
 
 Rule files load automatically when a matching path is touched; read the design doc section before changing behaviour it describes. Two of their hard rules are checked by tests that run in CI too: every path the docs name still exists (`tests/test_docs.py`), and the import boundaries hold (`tests/test_boundaries.py`). Roadmap and progress live in GitHub issues (epic #37), not in this file or the rules.
+
+**Design docs live in GitHub issues, not in the repo** (Allen, 2026-10-28: a doc kept in the repo goes stale as the code changes). They are the issues labelled `documentation`: #83 the qf framework design ("design doc 10e" in code means its section 10e), #84 the local web design, #85 the research notes (one conclusion section per stage), #86 data-quality voting, #87 the QuantConnect gap table, #51 the IB Gateway research. Read one with `gh issue view 83` (or `gh api repos/allenyan513/quant-lab/issues/83 --jq .body`). When a decision changes, edit the issue body and add a comment saying what changed and why. The repo keeps this file, the rule files and the READMEs; do not bring back a docs folder or add design write-ups as files - open a `documentation` issue instead.
 
 ## Git / branch workflow (hard rules)
 

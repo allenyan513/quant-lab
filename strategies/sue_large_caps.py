@@ -17,16 +17,16 @@ class SueLargeCaps(Strategy):
     schedule = Schedule.month_end()
     params = {"min_mcap": 10e9, "top": 0.2, "max_age_days": 120, "rank_min_group": 10, "pick_min_group": 10}
 
-    def universe(self, ctx):
+    def select(self, ctx):
         return ctx.universe(min_mcap=self.params["min_mcap"])
 
-    def scores(self, ctx, sids):
+    def update(self, ctx, sids):
         everyone = ctx.universe()
         sue = ctx.latest("earnings", everyone, ["sue"], max_age_days=self.params["max_age_days"])["sue"]
         rank = S.sector_rank(sue, ctx.sector(everyone), min_group=self.params["rank_min_group"])
         return S.centered(rank).reindex(sids)
 
-    def target(self, ctx, scores):
+    def create_targets(self, ctx, scores):
         picks = C.top_fraction(scores, self.params["top"], within=ctx.sector(scores.index),
                                min_group=self.params["pick_min_group"])
         return C.equal_weight(picks)
