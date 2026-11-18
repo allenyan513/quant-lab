@@ -17,7 +17,7 @@ HALF_DAY_CLOSE = time(13, 0)
 
 @cache
 def _cal():
-    return xcals.get_calendar("XNYS", start="2000-01-01")
+    return xcals.get_calendar("XNYS", start="1960-01-01")      # 老公司的上市日期和早年财报的可知日期要用到
 
 
 def is_session(d: date) -> bool:
