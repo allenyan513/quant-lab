@@ -11,6 +11,7 @@
     ql data import-reviews            把旧的 cap_reviews.csv、price_reviews.csv 导入 data_reviews
     ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
+    ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
 """
 import sys
 from datetime import date
@@ -74,6 +75,9 @@ def register(subparsers) -> None:
     g.add_argument("--keep-days", type=int, default=30)
     g.add_argument("--yes", action="store_true", help="真的删（不加只列出来）")
     g.set_defaults(func=_gc)
+    cat = data.add_parser("catalog", help="数据目录的说明：每张表的范围、每年的证券数、已知的偏差")
+    cat.add_argument("--write", type=Path, help="写到这个文件（Markdown），不给就打印")
+    cat.set_defaults(func=_catalog)
 
 
 def _load(args, settings) -> int:
@@ -241,4 +245,16 @@ def _gc(args, settings) -> int:
         print(f"  {rel}")
     if not report.deleted and (report.drop_files or report.drop_manifests):
         print("加 --yes 才真的删")
+    return 0
+
+
+def _catalog(args, settings) -> int:
+    from quantlab.data.quality import describe_store
+    from quantlab.data.store import Store
+    text = describe_store(Store(settings.data_root))
+    if args.write:
+        args.write.write_text(text)
+        print(f"写到了 {args.write}")
+    else:
+        print(text)
     return 0

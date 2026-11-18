@@ -501,15 +501,27 @@ class CheckResult:
     ok: bool
     detail: str                      # 一句中文说明，带关键数字
 
-def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0) -> list[CheckResult]
-    # 后三个参数只有更新过程知道（取不到的证券数、该取的证券数、被 FMP 改过的行数）；单独跑检查时不传
+def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
+               reviews: Reviews | None = None, adjust: CheckResult | None = None,
+               open_issues: int | None = None) -> list[CheckResult]
+    # failed、tracked、restated 只有更新过程知道（取不到的证券数、该取的证券数、被 FMP 改过的行数）；单独跑检查时不传
+    # reviews：可疑值的提醒只算没判过的；adjust：复权核对的结果（要调 FMP，更新过程算好传进来）；
+    # open_issues：data_issues 里没处理的数量（调用方从数据库查好传进来，不给就不出这一项）
 def blocking_failures(checks) -> list[CheckResult]      # 没通过的阻断级检查
 
 class Reviews(Protocol):             # 人工复核的判决。M1 提供数据库实现和内存实现
     def verdicts(self, kind: Literal["cap", "price"]) -> pd.DataFrame      # 列 sid、date、verdict（"real"/"wrong"）
-def suspects(store: Store, kind: Literal["cap", "price"], reviews: Reviews) -> pd.DataFrame
-    # 还没有判决的可疑值：列 sid、symbol、date、value、reason
+class MemoryReviews: ...            # 内存实现（测试、没有数据库时）
+class DbReviews:                     # 数据库实现（data_reviews 表）。DbReviews(connect)，connect：() -> 连接的上下文管理器
+def suspects(store: Store, kind: Literal["cap", "price"], reviews: Reviews, *,
+             first: date | None = None, last: date | None = None) -> pd.DataFrame
+    # 还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days
+    # 连着几个交易日都可疑的算一段、出一行：date 是第一天，last_date 是最后一天，days 是天数
 def set_verdict(conn, kind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str, note: str = "") -> None
+def set_verdict_range(conn, kind, sid, first: date, last: date, verdict, by, note="") -> int   # 一段日子的每个交易日
+def record_checks(conn, day: date, checks, data_version: str | None = None) -> None      # 写 data_checks（M5 调）
+def record_issues(conn, issues: list[dict]) -> int                                         # 写 data_issues（M5 调）
+def open_issues(conn) -> int
 ```
 
 ---
@@ -851,3 +863,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-18 | 初稿 | — | — |
 | 2026-11-18 | M0 落地时的调整，都是只加不改：K1 加 `data_bucket`、`console`；K2 的 `TableSpec` 用 `date_col` / `by_year` / `open_columns` 表达分区和开放列，`features` 的 `late_filing` 换成 `stmt_age_days`，写明 DataFrame 里日期和整数的类型；K3 加 `Txn.preview()`、`write(replace_table=)`；K4 的 `table()` 加 `order`，`features()` 的基础列总是返回；K8 的输出格式和内容哈希放进 `quantlab/contracts/`；K15 的分发器加 `quantlab.core.cli`；K17 加 `fake_payload`、`pg` / `connect` / `empty_pg` 夹具，`seed_database` 多一个 `store` 参数 | 实现时发现需要 | 都还没有别的里程碑开工，无影响 |
 | 2026-11-18 | M1 A 阶段落地时的调整：`statements`、`estimates` 改成按年分区（表会长到几十万行，整表一个文件每次追加都要重写；改的时候还没有真实数据）；K5 的日历往前延到 1960 年（老公司的上市日期要用）；K10 的 `update` 加了只能用关键字传的 `fmp`、`now`、`log`、`discover`，`UpdateReport` 加 `issues`，`run_checks` 加三个可选参数，新增 `blocking_failures` | 实现时发现需要 | 都是只加不改。M5 的流水线按 K10 原来的四个位置参数调用不受影响 |
+| 2026-11-18 | M1 B 阶段落地时的调整，都是只加不改：K10 的 `run_checks` 加只能用关键字传的 `reviews`、`adjust`、`open_issues`；`suspects` 加 `first`、`last`，结果多两列 `last_date`、`days`（连着几天的可疑值合成一段）；新增 `MemoryReviews`、`DbReviews`、`set_verdict_range`、`record_checks`、`record_issues`、`open_issues` | 实现时发现需要：一段错的市值常常连着几个月，一天一天判太累；检查结果和问题的落库由 M5 调，SQL 放在表的主人这里 | 只加不改。M5 照 K10 原来的写法调用不受影响；M6 的复核页可以用 `last_date` 一次判一段 |

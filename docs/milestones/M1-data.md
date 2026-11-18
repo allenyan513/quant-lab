@@ -194,7 +194,7 @@ def assign(existing_sec: pd.DataFrame, existing_sym: pd.DataFrame, listing: pd.D
 ### 5.3 `splits`、`dividends`
 
 - 用日历接口发现"最近有事件的证券"，再对这些证券取完整的历史，按主键合并。
-- `known_date`：拆股是生效日，分红是除息日。两者都是事件当天已经公开的信息。
+- `known_date`：拆股是生效日，分红是除息日。两者都是事件当天已经公开的信息。不是交易日的顺延到下一个交易日。
 - 检查（阻断级）：拆股日那天，`原始收盘价 × ratio ÷ 前一天原始收盘价` 应该在 0.5–2 之间。不在范围内说明拆股没记对或价格其实已经复权了。
 
 ### 5.4 `market_cap`

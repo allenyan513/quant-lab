@@ -582,3 +582,51 @@ def sids_of(store: Store, symbols: Sequence[str]) -> dict[str, int]:
             out[s] = int(hit["sid"].iloc[0])
     return out
 
+
+
+# —— 数据目录的说明 ——
+
+BIASES = """\
+## 已知的偏差
+
+- **幸存者偏差**：证券名单是装载那天还在交易的，加上之后每日更新里新上市的。装载以前就退市的公司不在里面
+  （FMP 对 2020 年以前退市的公司几乎没有数据，PRD 5.5 节）。回测结果都要标注，主要结论另看 2020 年以后。
+- **报表的重述**：首次装载、回填和导入旧缓存时，每个报告期都只有版本 1，数字是取数那天 FMP 给的（可能已经是重述后的），
+  可知日期来自 FMP 现在给的接收时间。从上线那天起，每日更新发现数字变了才会追加新版本（PRD 5.3 节）。
+- **占位的接收时间**：FMP 有一部分报表的接收时间离报告期末不到 10 天，是占位值。这些按"报告期末 + 45 天（季报）
+  / 90 天（年报）"推算可知日期，known_imputed 为真。
+- **行业**：FMP 只给现在的行业。一只证券第一次看到的行业被当成它一直以来的行业（第一行的日期是证券的 first_date），
+  之后变了才加新行。
+- **一致预期**：FMP 没有历史快照，只从上线那天起每天（轮着）存我们看到的那一份。上线以前没有。
+- **财报公告**：没有盘前盘后，可知日期一律按公告日后第 2 个交易日。
+- **市值**：用 FMP 的历史市值；FMP 有时用了后来的股本或优先股的价格，这些靠人工复核（data_reviews）剔除，不用自动规则。
+"""
+
+
+def describe_store(store: Store) -> str:
+    """数据目录的说明（Markdown）：每张表的范围和行数、每年有数据的证券数、已知的偏差。从数据现算。"""
+    lines = ["# 数据目录的说明", "", f"由 `ql data catalog` 从数据版本 `{store.version}` 生成。", "",
+             "## 每张表", "", "| 表 | 行数 | 日期范围 | 证券数 |", "|---|---:|---|---:|"]
+    for name in store.tables():
+        i = store.info(name)
+        n = (int(store.sql(f'select count(distinct sid) as n from "{name}"')["n"].iloc[0])
+             if "sid" in TABLES.get(name, TABLES["calendar"]).columns else "")
+        span = f"{i['min_date']} 到 {i['max_date']}" if i["min_date"] else ""
+        lines.append(f"| `{name}` | {i['rows']:,} | {span} | {n if n == '' else f'{n:,}'} |")
+    year = {}
+    for name, col, cond in (("prices_daily", "date", "true"), ("market_cap", "date", "true"),
+                            ("statements", "period_end", "freq = 'Q'"), ("statements", "period_end", "freq = 'A'"),
+                            ("earnings", "announce_date", "true"), ("ratings", "date", "true")):
+        if not store.has(name):
+            continue
+        label = {"statements": "季报" if "Q" in cond else "年报"}.get(name, name)
+        got = store.sql(f'select year("{col}") as y, count(distinct sid) as n from "{name}" where {cond} group by 1')
+        for y, n in zip(got["y"], got["n"], strict=True):
+            year.setdefault(int(y), {})[label] = int(n)
+    if year:
+        labels = list(dict.fromkeys(k for v in year.values() for k in v))
+        lines += ["", "## 每年有数据的证券数", "", "| 年 | " + " | ".join(labels) + " |",
+                  "|---|" + "---:|" * len(labels)]
+        for y in sorted(year):
+            lines.append(f"| {y} | " + " | ".join(f"{year[y].get(k, 0):,}" for k in labels) + " |")
+    return "\n".join(lines) + "\n\n" + BIASES
