@@ -88,7 +88,7 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
     out["fiscal_period"] = inc.get("period")
     out["currency"] = inc.get("reportedCurrency")
 
-    accepted = pd.concat([pd.to_datetime(f.reindex(periods).get("acceptedDate"), errors="coerce")
+    accepted = pd.concat([pd.to_datetime(f.reindex(periods).get("acceptedDate"), errors="coerce", format="ISO8601")
                           for f in frames.values()], axis=1).max(axis=1)       # 三张表里最晚的
     gap = (accepted.dt.normalize() - out["period_end"]).dt.days
     imputed = accepted.isna() | (gap < PLACEHOLDER_DAYS)
