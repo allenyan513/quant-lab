@@ -1,0 +1,442 @@
+# M1 数据接入
+
+| | |
+|---|---|
+| 版本 | v0.1 草稿 |
+| 一句话 | 从 FMP 拿数据，变成契约 K2 规定的表；每日增量更新、历史回填、质量检查和人工复核 |
+| 前置 | M0 |
+| 开发时不依赖 | M2–M6。测试用录下来的 FMP 响应样本，不调真的 FMP |
+| 拥有 | `quantlab/data/{fmp,update,quality,backfill,sync,cli}.py`、`quantlab/data/ingest/`、`sql/030–039`、`tests/m1_data/` |
+| 提供的契约 | K10（`update`、`run_checks`、`Reviews`、`suspects`、`set_verdict`）；产出符合 K2 的 core 层数据 |
+| 规模 | 约 3,500 行代码加测试 |
+| 必读 | [CONTRACTS.md](CONTRACTS.md) K1–K5、K10、K14、K16；[ARCHITECTURE.md](../ARCHITECTURE.md) 第 4 节；[M0-findings.md](M0-findings.md)（FMP 套餐的事实） |
+| 参考的旧代码 | `legends/quant-lab/qf/data/fmp.py`、`fundamentals.py`、`update.py`、`caps.py`、`spikes.py`、`cap_reviews.csv`、`price_reviews.csv`；`legends/quant-lab/research/p06-data/`（FMP 的坑） |
+
+## 1. 范围
+
+### A 阶段（恢复线上要用）
+
+- FMP 客户端。
+- 八张表的接入：`securities`、`symbols`、`calendar`、`prices_daily`、`splits`、`dividends`、`market_cap`、`statements`。
+- 首次装载：最近 3 年的价格和公司行为、最近 12 个季度的财报（够算三个因子和 60 天成交额，也够补发漏掉的日期）。
+- 每日更新 `update()`。
+- 阻断级检查。
+- 命令：`ql data update`、`ql data status`、`ql data check`。
+
+### B 阶段
+
+- 其余表：`earnings`、`estimates`、`ratings`、`sectors`、`delistings`。
+- 历史回填到 2006 年（或 FMP 有的最早一年），含导入旧缓存。
+- 提醒级检查、可疑市值和价格、人工复核、证券对照的复核队列。
+- 本地同步 `ql data pull`；清理旧版本 `gc`。
+
+### 不做
+
+- 因子和股票池（M2）。`market_cap`、`prices_daily` 只管存对，谁进股票池不归这里管。
+- 云上资源和定时（M5）。M1 提供函数和命令，M5 负责在云上调它们。
+- Web 上的复核页面（M6）。M1 提供 `suspects` 和 `set_verdict`。
+
+## 1.5 M0 查到的 FMP 的事实（开工前必读）
+
+来自 [M0-findings.md](M0-findings.md)。**下文和这里不一致的地方，以这里为准。**
+
+1. **当天的数据用 `batch-quote`**：一次 1,000 只证券（3,000 只会超出网址长度），返回 `price`（收盘）、`open`、`dayHigh`、`dayLow`、`volume`、`marketCap`、`previousClose`、`timestamp`。全市场约 7 次调用。`eod-bulk` 和 `profile-bulk` 不能用（402）。
+2. 所以 5.2 节的"每天重取最近 5 个交易日"改成：当天的数据来自 `batch-quote`；用逐只的历史接口重取最近 5 天，每天只轮 1/5 的证券（按 `sid % 5`）。5.4 节的市值也可以直接用 `batch-quote` 的 `marketCap`（或 `market-capitalization-batch`），不必自己用股本乘价格；股本由 `marketCap ÷ price` 反推。
+3. **盘中的半截数据**：历史价格接口在盘中就已经有"今天"这一行，`batch-quote` 盘中返回的也是即时价。`update()` 只在收盘之后（K5 的 `close_time`）才接受当天的数据，并用 `batch-quote` 的 `timestamp` 确认报价时间在收盘之后；不满足就抛 `DataNotReady`。收盘数据几点稳定下来还没测，M1 第一次接真实数据时在 16:30、17:30、18:30、20:00 各看一次，把结论写回 M0-findings.md 第 6 条。
+4. **不复权接口的字段名带 `adj`**：`historical-price-eod/non-split-adjusted` 返回 `adjOpen`、`adjHigh`、`adjLow`、`adjClose`、`volume`，内容是真实的原始价和原始成交量（AAPL 2005-01-03 收盘 63.28）。`full` 接口返回的 `open`/`close` 反而是拆股复权后的。按内容映射，别被名字带偏。
+5. **每次调用最多 5,000 行**（范围内最近的 5,000 行），价格和市值历史都是。回填按不超过 19 年一段取。不带 `from`/`to` 时只返回最近 5 年（价格）或 3 个月（市值）。
+6. 历史深度：价格 1970–1980 年代起，季度报表 1985 年起，市值 2000 年起。回填到 2006 年没有问题。
+7. 报表的 `acceptedDate` 是 `2026-11-03 08:05:15` 这样的美东时间，另有 `filingDate`、`fiscalYear`、`period`（`Q1`–`Q4`）。
+8. `earnings`（`date`、`epsActual`、`epsEstimated`、`revenueActual`、`revenueEstimated`、`lastUpdated`）**没有盘前盘后**，`when` 留空。
+9. **`analyst-estimates` 没有历史维度**：每个报告期一行当前值。所以 `estimates` 表只从上线那天起每天存快照，历史部分不入库。`grades`（逐条升降级，带日期和机构）有历史，进 `ratings` 表。
+10. `splits` 返回 `numerator`、`denominator`（`ratio = numerator ÷ denominator`）；`dividends` 返回 `dividend`（原始的每股金额，用这个）和 `adjDividend`。有 `splits-calendar`、`dividends-calendar`、`symbol-change`。
+11. `profile` 有 `cik`、`isin`、`cusip`、`isEtf`、`isFund`、`isAdr`、`isActivelyTrading`、`ipoDate`、`exchange`、`sector`、`industry`。`company-screener` 按"美国、三大交易所、在交易、不是 ETF 和基金"筛出约 4,200 只；注册地不在美国但在美国主板上市的普通股（不是 ADR）不在这个结果里，证券列表要另用 `stock-list` 加 `profile` 补上。
+12. `delisted-companies` 能翻页（每页 100 条），至少回到 2025 年 7 月，第 300 页已经空了；做退市表时探到底。雷曼这类 2020 年以前死掉的公司，价格和报表都是空的。
+13. 每分钟的调用上限和月流量上限还不知道（要 Allen 看账户页）。`fmp_rate` 先用默认的 120。实测流量：一只证券 20 年的日线约 0.85 MB，全部季度报表约 0.8 MB。
+
+## 2. 模块
+
+```
+quantlab/data/
+├── fmp.py              FMP 客户端：限速、重试、流量记账、原始响应留档
+├── ingest/
+│   ├── __init__.py     Ingestor 协议；INGESTORS 列表
+│   ├── securities.py   证券主表、代码历史、编号分配
+│   ├── prices.py       日线、日历
+│   ├── actions.py      拆股、分红
+│   ├── caps.py         市值
+│   ├── statements.py   三张报表合成一行、known_date、版本
+│   ├── earnings.py     B
+│   ├── estimates.py    B
+│   ├── ratings.py      B
+│   └── sectors.py      B
+├── update.py           每日更新的编排（契约 K10）
+├── quality.py          检查、可疑值、复核（契约 K10）
+├── backfill.py         历史回填、导入旧缓存（B）
+├── sync.py             本地同步、清理（B）
+└── cli.py              ql data …
+```
+
+设计原则：**每个接入器分成"取"和"转"两半。**
+
+- `fetch`：调 FMP，返回原始的 JSON（顺手留档）。有副作用，不好测。
+- `transform`：把原始 JSON 变成符合表结构的 DataFrame。**纯函数**，所有清洗规则都在这里，用录下来的样本测。
+
+## 3. FMP 客户端
+
+`quantlab/data/fmp.py`。从旧 `qf/data/fmp.py` 改：去掉本地文件缓存（raw 层代替它），换成 `httpx`，加留档。
+
+```python
+BASE = "https://financialmodelingprep.com/stable/"
+
+class Restricted(QuantLabError):
+    """套餐不包含这个接口（HTTP 402）。"""
+
+class FmpClient:
+    def __init__(self, api_key: str, rate: int = 120, budget_bytes: int = 10 * 1024**3,
+                 usage_path: Path | None = None, recorder: Callable[[str, dict, object], None] | None = None,
+                 transport: httpx.BaseTransport | None = None):
+        """rate：每分钟最多几次。budget_bytes：30 天滚动流量上限，超了抛 BudgetExceeded。
+           usage_path：流量账本（<data_root>/raw/fmp/_usage.json）。recorder：每个成功的响应调一次，用来留档。
+           transport：测试时传 httpx.MockTransport。"""
+        self._http = httpx.Client(base_url=BASE, timeout=60, transport=transport)
+        self._bucket = _TokenBucket(rate)             # 线程安全；get_many 的多个线程共用
+        self.calls, self.bytes = 0, 0
+
+    def get(self, endpoint: str, **params) -> list | dict:
+        for attempt in range(RETRIES):
+            self._bucket.take()
+            r = self._http.get(endpoint, params={**params, "apikey": self._key})
+            if r.status_code == 402:
+                raise Restricted(endpoint)
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(min(60, 2 ** attempt * 2))       # 2、4、8、16、32 秒
+                continue
+            r.raise_for_status()
+            self._account(len(r.content))
+            data = r.json()
+            if isinstance(data, dict) and "Error Message" in data:
+                raise FmpError(endpoint, data["Error Message"])
+            if self._recorder:
+                self._recorder(endpoint, params, data)
+            return data
+        raise FmpError(endpoint, f"重试 {RETRIES} 次后仍然失败")
+
+    def get_many(self, endpoint: str, params_list: list[dict], workers: int = 8,
+                 on_error: Literal["raise", "skip"] = "skip") -> list[tuple[dict, list | dict | None]]:
+        """并发取。skip：单个失败记日志并返回 None，不影响其他的（每日更新里一只证券取不到不该让整个更新失败）。"""
+```
+
+### 用到的接口
+
+接口名和字段名以 FMP 的文档和 `M0-findings.md` 为准。下表是按 stable API 写的预期：
+
+| 用途 | 接口 | 调用方式 |
+|---|---|---|
+| 证券列表 | `stock-list`；`company-screener`（美国三大交易所、在交易的） | 每天各 1 次 |
+| 公司资料（CIK、是否 ADR / ETF / 基金、交易所、行业） | `profile` | 新证券各 1 次；全量每 30 天轮一遍。有 `profile-bulk` 就用批量 |
+| 代码变更 | `symbol-change` | 每天 1 次 |
+| 退市 | `delisted-companies` | 每天取第 1 页 |
+| 日线（原始价） | `historical-price-eod/non-split-adjusted` | 每只证券 1 次；有 `eod-bulk` 就每天 1 次 |
+| 日线（分红复权，只用来核对） | `historical-price-eod/dividend-adjusted` | 抽样：每天 200 只 |
+| 拆股 | `splits`；`splits-calendar` | 日历每天 1 次；有事件的证券各 1 次 |
+| 分红 | `dividends`；`dividends-calendar` | 同上 |
+| 市值 | `historical-market-capitalization` | 见 5.4 节 |
+| 报表 | `income-statement`、`balance-sheet-statement`、`cash-flow-statement`，`period=quarter` 和 `annual` | 见 5.5 节 |
+| 财报日历 | `earnings-calendar` | 每天 1 次（前后各 7 天） |
+| 分析师预期 | `analyst-estimates` | B |
+| 评级变动 | `grades-historical` | B |
+
+"有批量就用批量"的写法：每个接入器的 `fetch` 先试批量接口，抛 `Restricted` 就退回逐只取，并把结果记住（这次运行里不再试）。
+
+## 4. 证券编号
+
+`ingest/securities.py`。这是数据层里最容易出错的一块：FMP 只认代码，代码会变、会重用。
+
+```python
+def assign(existing_sec: pd.DataFrame, existing_sym: pd.DataFrame, listing: pd.DataFrame,
+           changes: pd.DataFrame, day: date) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
+    """把 FMP 今天的证券列表对上已有的编号，返回 (新的 securities, 新的 symbols, 要人看的问题)。纯函数。
+
+    规则，按顺序：
+    1. listing 里的代码 == 某只证券当前在用的 symbol_fmp → 就是它。
+    2. 否则，symbol-change 里说这个新代码是由旧代码改来的，且旧代码对得上一只证券
+       → 同一只证券：旧代码那行 end_date = 变更日的前一天，新加一行。
+    3. 否则，CIK 和 share_class 都对得上一只"当前代码已经从 listing 里消失"的证券
+       → 当作改代码处理，并记一个问题（kind="symbol_change_inferred"）让人确认。
+    4. 否则 → 新证券：发下一个 sid（现有最大值 + 1），记一个问题（kind="new_security"），不阻塞。
+    已有证券今天不在 listing 里：不动它。连续 5 个交易日没有价格后，由 prices 接入器写 last_date。
+    """
+```
+
+- `sid` 从 1 开始，按首次出现的顺序发。基准 ETF（SPY、RSP、IWM、QQQ）在首次装载时最先建，`sid` 固定为 1–4。
+- `symbol_pub`：`symbol_fmp` 里的 `-` 换成 `.`（`BRK-B` → `BRK.B`）。这是唯一的规则。集成时拿它和线上数据库里网站见过的代码对一遍（I1 的对比报告）。
+- `company_id`：有 CIK 用 CIK（去掉前导零后转字符串再补到 10 位，统一写法），没有用 `S<sid>`。CIK 为全零的当作没有。
+- `share_class`：同一个 CIK 下有多只普通股时，从代码后缀或名字里取（`A`、`B`、`C`）；只有一只时为空。
+- `security_type`：`isEtf` → `etf`；`isFund` → `fund`；名字或代码表明是优先股、权证、单位的 → `preferred` / `other`；其余 `common`。`is_adr` 取 `isAdr`。
+- 发现问题不抛异常，写进 `data_issues`（契约 K14），更新照常进行。
+
+## 5. 各张表怎么接
+
+### 5.1 `calendar`
+
+- 一天算交易日的条件：SPY 这天有价格。
+- `is_half_day` 取 `exchange_calendars`（K5）。
+- 检查：和 K5 的日历在重叠日期上一致，不一致是阻断级问题（要么 FMP 漏了一天，要么日历库没更新）。
+
+### 5.2 `prices_daily`
+
+- 存不复权接口返回的开高低收和成交量。`known_date = date`。
+- 每天：补到今天，并重取最近 5 个交易日（FMP 会事后更正）。重取的值和已存的不同就覆盖，并计数（提醒级检查显示改了多少）。
+- 没有价格的日子不写行（不填充）。
+- 如果 M0 查出不复权接口不可用：改成存拆股复权价，用 `splits` 反推原始价（`原始价 = 拆股复权价 × 这天之后所有拆股比例之积`）。这个变换在 `transform` 里，下游不受影响。
+
+### 5.3 `splits`、`dividends`
+
+- 用日历接口发现"最近有事件的证券"，再对这些证券取完整的历史，按主键合并。
+- `known_date`：拆股是生效日，分红是除息日。两者都是事件当天已经公开的信息。
+- 检查（阻断级）：拆股日那天，`原始收盘价 × ratio ÷ 前一天原始收盘价` 应该在 0.5–2 之间。不在范围内说明拆股没记对或价格其实已经复权了。
+
+### 5.4 `market_cap`
+
+每天对每只证券调一次历史市值接口太贵（又是 6,000 次）。做法：
+
+- **每天**：`market_cap = 当天原始收盘价 × shares`，`shares` 用这只证券最近一次从 FMP 取到的股本。
+- **重取 FMP 的市值历史**（同时更新 `shares`）的时机：新证券；有拆股；有新财报；距上次重取超过 30 天（把全部证券按 `sid % 20` 分成 20 组，每个交易日轮一组）。
+- 重取到的 FMP 值和自己算的差超过 20% 的，记进可疑市值（5.7 节），**不自动替换**。
+
+### 5.5 `statements`
+
+`ingest/statements.py`。规则从旧 `qf/data/fundamentals.py` 搬，加上版本。
+
+```python
+PLACEHOLDER_DAYS = 10        # 接收时间离报告期末不到 10 天 = 占位值
+IMPUTE_DAYS = {"Q": 45, "A": 90}
+
+FIELD_MAP = {                # 我们的列名 <- (报表, FMP 的字段名)。字段名以实际返回为准
+    "revenue": ("income", "revenue"), "cost_of_revenue": ("income", "costOfRevenue"),
+    "gross_profit": ("income", "grossProfit"), "operating_income": ("income", "operatingIncome"),
+    "pretax_income": ("income", "incomeBeforeTax"), "income_tax": ("income", "incomeTaxExpense"),
+    "net_income": ("income", "netIncome"), "ebitda": ("income", "ebitda"),
+    "interest_expense": ("income", "interestExpense"), "rd_expense": ("income", "researchAndDevelopmentExpenses"),
+    "sga_expense": ("income", "sellingGeneralAndAdministrativeExpenses"),
+    "eps_diluted": ("income", "epsDiluted"), "shares_diluted": ("income", "weightedAverageShsOutDil"),
+    "total_assets": ("balance", "totalAssets"), "total_current_assets": ("balance", "totalCurrentAssets"),
+    "cash_and_equivalents": ("balance", "cashAndCashEquivalents"), "receivables": ("balance", "netReceivables"),
+    "inventory": ("balance", "inventory"), "goodwill_intangibles": ("balance", "goodwillAndIntangibleAssets"),
+    "total_liabilities": ("balance", "totalLiabilities"),
+    "total_current_liabilities": ("balance", "totalCurrentLiabilities"),
+    "short_term_debt": ("balance", "shortTermDebt"), "long_term_debt": ("balance", "longTermDebt"),
+    "total_debt": ("balance", "totalDebt"), "total_equity": ("balance", "totalStockholdersEquity"),
+    "minority_interest": ("balance", "minorityInterest"), "retained_earnings": ("balance", "retainedEarnings"),
+    "cfo": ("cashflow", "netCashProvidedByOperatingActivities"), "capex": ("cashflow", "capitalExpenditure"),
+    "fcf": ("cashflow", "freeCashFlow"), "depreciation": ("cashflow", "depreciationAndAmortization"),
+    "stock_comp": ("cashflow", "stockBasedCompensation"), "dividends_paid": ("cashflow", "commonDividendsPaid"),
+    "buybacks": ("cashflow", "commonStockRepurchased"),
+}
+
+
+def transform(sid: int, freq: str, income: list, balance: list, cashflow: list, sessions: list[date]) -> pd.DataFrame:
+    """三张表按报告期末对齐，合成一行一期。只有三张表都有的期才要。纯函数。"""
+    frames = {k: pd.DataFrame(v).set_index("date") for k, v in
+              (("income", income), ("balance", balance), ("cashflow", cashflow)) if v}
+    if len(frames) < 3:
+        return _empty()
+    periods = frames["income"].index.intersection(frames["balance"].index).intersection(frames["cashflow"].index)
+    out = pd.DataFrame({"period_end": pd.to_datetime(periods).date}, index=periods)
+    for col, (stmt, field) in FIELD_MAP.items():
+        out[col] = pd.to_numeric(frames[stmt].reindex(periods).get(field), errors="coerce")
+    inc = frames["income"].reindex(periods)
+    out["fiscal_year"] = pd.to_numeric(inc["fiscalYear"], errors="coerce").astype("Int32")
+    out["fiscal_period"], out["currency"] = inc["period"], inc["reportedCurrency"]
+
+    # 何时可知：三张表里最晚的接收时间
+    accepted = pd.concat([pd.to_datetime(f.reindex(periods)["acceptedDate"], errors="coerce")
+                          for f in frames.values()], axis=1).max(axis=1)
+    gap = (accepted.dt.normalize() - pd.to_datetime(out["period_end"])).dt.days
+    imputed = accepted.isna() | (gap < PLACEHOLDER_DAYS)
+    accepted = accepted.mask(imputed, pd.to_datetime(out["period_end"]) + pd.Timedelta(days=IMPUTE_DAYS[freq]))
+    out["accepted_at"], out["known_imputed"] = accepted, imputed
+    out["known_date"] = [known_session(ts, sessions) for ts in accepted]
+    out["sid"], out["freq"] = sid, freq
+    return out.reset_index(drop=True)
+
+
+def known_session(accepted_at: datetime, sessions: list[date]) -> date:
+    """接收时间之后的第一个收盘：16:00 以前接收的是当天（当天是交易日的话），之后的顺延到下一个交易日。
+       sessions 之外的未来日期用 K5 的 next_session。"""
+
+
+def merge_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date, tolerance: float = 1e-6) -> pd.DataFrame:
+    """把新取到的报表并进已有的，返回要追加的行。纯函数。
+       - 新的报告期：版本 1，known_date 用 transform 算出来的。
+       - 已有的报告期，任何一个科目和已存的最新版本相差超过 tolerance（相对值）：
+         追加一行，版本 +1，known_date = day（我们发现它变了的那天），accepted_at 不变。
+       - 没变：不写。"""
+```
+
+每天取哪些公司的报表：
+
+1. 财报日历里过去 3 天公告了的。
+2. 最新一期的报告期末已经过去 100 天以上、而且最近 3 天没查过的（逾期未报）。
+3. 轮查：全部证券按 `sid % 60` 分 60 组，每个交易日查一组（发现重述）。
+
+每家公司每次取最近 12 个季度和 4 个年度。
+
+**历史数据的版本**：首次装载和回填时，所有报表都是版本 1，`known_date` 来自 FMP 现在给的接收时间。这意味着回填的历史里看不到重述，这个偏差写进数据目录的说明里（PRD 5.3 节）。
+
+### 5.6 B 阶段的表
+
+| 表 | 要点 |
+|---|---|
+| `earnings` | `known_date` = 公告日后第 2 个交易日。`when` 从 FMP 的时间字段取；没有就空 |
+| `estimates` | **每天存一份快照**，`date` 是抓取日。回填的历史部分是否时点正确看 `M0-findings.md` 第 5 项；不是的话历史部分不入库，只从上线那天开始积累 |
+| `ratings` | 事件表，按 (`sid`, `date`, `firm`) 合并 |
+| `sectors` | 每天比较 `profile` 的行业和已存的最新一行，变了才加一行 |
+| `delistings` | 连续 5 个交易日没有价格 → 写 `securities.last_date` 和一行 `delistings`。`kind`：FMP 的退市列表里有就取它的原因，否则按旧规则推断（退市前股价低于 $1 或 6 个月跌一半以上 = `delisted`，否则 `acquired`） |
+
+### 5.7 可疑值和人工复核
+
+规则从旧 `caps.py`、`spikes.py` 搬，只负责**找出来**，不自动改：
+
+- **可疑市值**：市值 > 3 × 股本 × 价格且换手率低于 1%；或市值相对前一天跳了 1.5 倍以上而价格没跳。只看市值 $10 亿以上的。
+- **可疑价格**：单日涨跌超过 50% 且第二天回到原来的 20% 以内。只看市值 $10 亿以上的。
+
+`suspects()` 返回还没有判决的。`set_verdict()` 写 `data_reviews`。`DbReviews`（`Reviews` 的数据库实现）给 `DataPortal` 用：判为"错"的市值和价格在读取时被剔除。
+
+`ql data import-reviews`：把 `legends/quant-lab/qf/data/cap_reviews.csv` 和 `price_reviews.csv` 导入 `data_reviews`。旧表里是 CIK 和代码，要通过 `symbols` 对成 `sid`，对不上的列出来。
+
+## 6. 每日更新
+
+`quantlab/data/update.py`，契约 K10。
+
+```python
+def update(store: Store, day: date, settings: Settings, reviews: Reviews | None = None) -> UpdateReport:
+    done = updated_through(store)
+    if done is not None and done >= day:
+        return _report_of_current(store, done)                 # 幂等：已经更新过了
+
+    txn = store.begin(note=f"每日更新 {day}")
+    fmp = FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024**3),
+                    usage_path=store.root / "raw/fmp/_usage.json", recorder=_Recorder(txn))
+    ctx = Context(store=store, txn=txn, fmp=fmp, day=day, sessions=_sessions(store))
+    rows = {}
+    try:
+        for ingestor in INGESTORS:                             # 顺序见架构文档 4.7 节
+            if ingestor.stage == "B" and not ingestor.enabled(store):
+                continue
+            rows.update(ingestor.run(ctx))                     # 取 → 转 → txn.append
+        if not _has_day(ctx, day):
+            raise DataNotReady(f"FMP 还没有 {day} 的收盘数据（有价格的证券 {ctx.priced_today} 只，"
+                               f"前一天 {ctx.priced_prev} 只）")
+        staged = _staged_view(store, txn)                      # 一个能读到未提交内容的只读视图，给检查用
+        checks = run_checks(staged, day)
+        if any(c.level == "block" and not c.ok for c in checks):
+            raise DataCheckFailed(checks)
+        version = txn.commit()
+    except Exception:
+        txn.abort()
+        raise
+    return UpdateReport(day, version, rows, checks, fmp.calls, fmp.bytes)
+```
+
+要点：
+
+- **`DataNotReady` 的判断**：SPY 有 `day` 的价格，并且今天有价格的证券数不低于前一天的 90%。不满足就不提交，流水线下次再试。
+- **检查在提交之前跑**，跑的是"假如提交了会是什么样"。`_staged_view` 的实现：把事务里改过的分区和清单里没改的分区拼成一个临时的 `Store`（一份只在内存里的清单）。
+- **原始响应留档**：`_Recorder` 把每个响应攒在内存里，按接口分组，`commit` 前通过 `txn.raw()` 写成每个接口一个压缩文件。`abort` 时丢弃。
+- **单只证券取不到**不让整个更新失败（`get_many` 的 `skip`）。失败的数量进报告；超过 2% 是阻断级检查不过。
+- **数据库**：`update()` 本身不碰数据库。把检查结果写进 `data_checks`、记运行记录是调用方（M5 的流水线）的事。这样 `update()` 在本地没有数据库时也能跑。
+
+## 7. 检查
+
+`quantlab/data/quality.py`。每项检查是一个小函数，返回 `CheckResult`。
+
+| 名字 | 级别 | 内容 |
+|---|---|---|
+| `calendar.matches_exchange` | 阻断 | 数据里的交易日和 K5 的日历一致 |
+| `prices.has_day` | 阻断 | SPY 有今天的价格 |
+| `prices.coverage` | 阻断 | 今天有价格的证券数 ≥ 前一天的 90% |
+| `prices.fetch_failures` | 阻断 | 取不到的证券 ≤ 2% |
+| `keys.unique` | 阻断 | 每张表主键不重复（`Txn.write` 已保证，这里再查一次跨分区的） |
+| `known.not_null` | 阻断 | `known_date` 无空值，且都是交易日 |
+| `splits.consistent` | 阻断 | 5.3 节的拆股检查 |
+| `caps.coverage` | 阻断 | 有价格的普通股里 ≥ 95% 有市值 |
+| `rows.jump` | 提醒 | 每张表行数的日变化在历史波动的范围内 |
+| `prices.restated` | 提醒 | 重取的 5 天里被 FMP 改过的行数 |
+| `adjust.matches_fmp` | 提醒 | 抽样 200 只，自己推的全复权日收益和 FMP 分红复权价的日收益，差超过 0.5% 的比例 |
+| `statements.fresh` | 提醒 | 财报日历里 3 天前公告的公司，已有报表的比例 |
+| `caps.suspects`、`prices.suspects` | 提醒 | 未复核的可疑值数量 |
+| `issues.open` | 提醒 | `data_issues` 里未处理的数量 |
+
+`detail` 用中文写，带数字，例如："今天有价格的证券 5,812 只，前一天 5,820 只（99.9%）"。
+
+## 8. 回填和同步（B）
+
+### 回填
+
+`quantlab/data/backfill.py`，命令 `ql data backfill --from 2006-01-01 [--tables …] [--daily-budget-gb 2]`。
+
+- 按证券分批，每批（200 只）一个事务、一次提交。这样中断了能接着跑，已提交的不重做。
+- 进度记在 `<data_root>/raw/_backfill.json`：每张表做到了哪只证券。
+- 每天的流量有上限（参数），到了就停，第二天再跑。
+- 回填只写比已有数据**更早**的日期，不动每日更新写的部分。
+- 回填期间每日更新照常跑：两者靠数据库的同一把锁互斥（M5 负责加锁），回填每批之间放一次锁。
+
+导入旧缓存：`ql data import-legacy <legends/quant-lab/data/fmp_cache 的路径>`
+
+- 旧缓存是每个接口一个目录、每次调用一个 gzip JSON。
+- 报表、市值、拆股、分红、公司资料：读出来直接喂给对应接入器的 `transform`，和从 FMP 取到的走同一条路。
+- 旧缓存里的价格是分红复权的，**不导入**。
+- 旧缓存的抓取日期是 2026 年 9–10 月，所以导入的报表都按"版本 1"处理。
+
+### 本地同步
+
+`quantlab/data/sync.py`，命令 `ql data pull [--version V] [--tables …]`。
+
+```python
+def pull(remote: str, local: Path, version: str | None = None, tables: Sequence[str] | None = None) -> str:
+    """remote 形如 gs://<桶名>。读远端的 CURRENT（或指定版本）和清单，下载本地没有的文件，最后写本地的 CURRENT。
+       文件名带哈希，本地有同名文件就不用再下。先下文件、后写 CURRENT，中断了重跑即可。"""
+```
+
+`gc`：`ql data gc --keep-days 30`。列出要保留的清单（最近 30 天的全部，更早的每月最后一份），收集它们引用的文件，删掉 `core/`、`features/` 下不在这个集合里且超过 7 天的文件。先打印要删什么，加 `--yes` 才真删。
+
+## 9. 测试
+
+全部在 `tests/m1_data/`，不调真的 FMP。
+
+- **样本**：`tests/m1_data/samples/` 下放手工精简过的 FMP 响应（每个接口几家公司、几行）。样本里**不放真实的数值**，结构照真的写，数字编造。包含这些情况：占位的接收时间、16:00 之后接收、三张表缺一张、某科目为空、重述、拆股、合股、改代码、同一 CIK 两只股票、空 CIK。
+- **`transform` 的测试**：每个接入器，样本进、表出，断言列、类型、`known_date`。
+- **编号分配**：四条规则各一个测试；代码被另一家公司重用的情况；结果是确定的（同样输入同样输出）。
+- **版本合并**：新报告期、没变、变了、变化小于容差。
+- **`update` 的端到端测试**：用 `httpx.MockTransport` 做一个假的 FMP（从一份假数据里按日期吐响应），对一个 `fresh_store` 连续更新 3 天：
+  - 每天提交一个版本，行数对。
+  - 同一天调两次，第二次不提交。
+  - 假 FMP 当天没数据 → `DataNotReady`，`CURRENT` 没变。
+  - 假 FMP 的拆股不一致 → `DataCheckFailed`，`CURRENT` 没变。
+  - 中途抛异常 → `CURRENT` 没变。
+  - 更新后用 `DataPortal` 读，时点性质成立。
+- **限速和重试**：假的传输层先返回 429 再成功；并发下每分钟不超过上限。
+- **需要真实 FMP 的检查**不放进 `pytest`：`ql data probe`（调几个接口，打印返回的字段和我们的 `FIELD_MAP` 对不上的地方）。首次接真数据时跑它。
+
+## 10. 验收
+
+### A 阶段
+
+- [ ] 八张表的接入器，`transform` 各有样本测试。
+- [ ] `update` 的端到端测试全部通过。
+- [ ] 用真实的 FMP 做一次首次装载（3 年），`ql data check` 阻断级全过；`ql data probe` 没有对不上的字段。
+- [ ] 连续 3 个交易日对真实数据跑 `ql data update`，各自成功提交。记录每次的调用次数、流量、用时，写进 PR 说明。
+- [ ] 装载后的数据通过 `DataPortal` 能算出 AAPL 最近四个季度的收入之和，和财报对得上（人工核对一家公司）。
+- [ ] `symbol_pub` 对 `BRK-B`、`BF-B` 这类代码转换正确。
+
+### B 阶段
+
+- [ ] 五张表的接入器和测试。
+- [ ] 回填能中断后续跑；对真实数据回填到 FMP 有的最早一年，数据目录说明里写明每张表的范围和每年的证券数。
+- [ ] 旧缓存导入完成，报告导入了多少、对不上多少。
+- [ ] 旧的两张复核表导入完成。
+- [ ] `ql data pull` 从一个存储桶拉到本地，拉下来的 `Store` 和云上的版本名一致。
+- [ ] `gc` 在测试里只删该删的。
+- [ ] 提醒级检查全部实现，`detail` 是带数字的中文。
