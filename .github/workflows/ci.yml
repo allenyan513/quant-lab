@@ -1,19 +1,12 @@
 name: CI
 
-# Runs once per release, not once per PR (same flow as quant-trading): only the
-# `dev → main` release PR — the one PR whose base is main. Work branches
-# (feat/* fix/* chore/*) go into `dev` with no CI; their checks run locally
-# before the push, against the full data store (CLAUDE.md, Git workflow).
-#
-# CI has no data: data/ is gitignored (~8 GB), so the tests that need the qf
-# store skip here and only the store-free ones run. That is why the local run
-# before each push is the real check and this one is the last line.
+# 提到 dev 或 main 的 PR 都跑。六个里程碑并行开发、各自合进 dev，接口对不对得上要靠这里把关。
+# 没有真实数据、没有任何密钥：测试用假数据（quantlab/testing）和下面这个临时的 Postgres。
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
-# A new push to the release PR cancels its run still in progress: only the
-# latest commit can merge, so the older run's result is never read.
+# 同一个 PR 推了新的提交，就取消还在跑的那一次：只有最新的提交会被合并。
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -24,30 +17,22 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QUANTLAB_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.11"
-          cache: pip
-      # qf's own dependencies at the versions in requirements.txt, without the
-      # research-only heavyweights (torch, lightgbm) that file also pins; `web`
-      # adds the local api's (fastapi, uvicorn) for tests/test_api.py.
-      - run: pip install -c requirements.txt -e ".[dev,web]"
-      - run: python -m pytest -q
-
-  # The local web pages (web/, web design issue #84): typecheck and build.
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm --dir web install --frozen-lockfile
-      - run: pnpm --dir web build
+          version: "0.12.17"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run pytest -q
