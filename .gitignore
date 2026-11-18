@@ -4,6 +4,16 @@
 # 数据仓库的本地副本、运行产物
 /data/
 /data-dev/
+/runs/
+
+# 兜底：数据文件不管放在哪都不进 git。测试要用的样本用 JSON，别用这些格式
+*.parquet
+*.duckdb
+*.duckdb.wal
+
+# 研究的产出
+.ipynb_checkpoints/
+**/plots/
 
 # 密钥
 .env
@@ -16,7 +26,7 @@ __pycache__/
 .ruff_cache/
 
 # 前端
-/web/node_modules/
+node_modules/
 /web/dist/
 /quantlab/api/internal/static/
 
