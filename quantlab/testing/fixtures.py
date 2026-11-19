@@ -6,6 +6,9 @@ make_store 生成一个符合 quantlab/contracts/schemas.py 的数据目录：�
 数值都是编的，只求"像"到能让上层的代码路径都走到：价格是带共同市场因子的随机游走，财报有增长、季节性和
 各家不同的利润率。不要拿它验证任何研究结论。
 
+两家公司的财报不是美元（cases.FOREIGN 一直用加元，cases.CURRENCY_SWITCH 2021 年底以前用欧元），所以还有一张
+汇率表 fx_daily（加元、欧元，每个交易日一个数）。
+
 with_features=True 时还会建一张 features 表。那里的股票池规则和三个因子是**简化的占位实现**，只为让
 M3、M4、M5 在 M2 做完之前有东西可读；真正的定义在 M2（quantlab/factors/）。
 """
@@ -57,6 +60,7 @@ class _World:
 
     def __init__(self, companies, first, last, seed):
         self.rng = np.random.default_rng(seed)
+        self.seed = seed
         self.days = pd.DatetimeIndex(cal.sessions_between(first, last))
         # 数据开始之前的交易日也要：早年财报的 known_date 落在那里（它们在数据的第一天就已经可知）
         self.all_days = pd.DatetimeIndex(cal.sessions_between(date(2016, 1, 4), last))
@@ -65,6 +69,7 @@ class _World:
         self._securities()
         self._prices()
         self._statements()
+        self._fx()
 
     # —— 小工具 ——
 
@@ -238,6 +243,8 @@ class _World:
                 })
         q = pd.DataFrame(rows)
         q = q[q["known_date"].notna()].reset_index(drop=True)      # 数据最后一天还没公布的不要
+        q.loc[q["sid"] == K.FOREIGN, "currency"] = "CAD"           # 金额照样生成，当作加元
+        q.loc[(q["sid"] == K.CURRENCY_SWITCH) & (q["period_end"] < pd.Timestamp(K.SWITCH_PERIOD)), "currency"] = "EUR"
 
         flows = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax",
                  "net_income", "ebitda", "interest_expense", "rd_expense", "sga_expense", "eps_diluted",
@@ -258,6 +265,19 @@ class _World:
         restated["eps_diluted"] *= 0.8
         restated["known_date"] = self.on_or_after(K.RESTATED_KNOWN)
         self.statements = pd.concat([q, pd.DataFrame(annual), restated], ignore_index=True)
+
+    # —— 汇率 ——
+
+    def _fx(self):
+        """K.FX_CURRENCIES 每个交易日一个汇率（1 单位值多少美元）：带一点波动的随机游走。
+        用单独的随机数，不动 self.rng 的序列：加汇率之前的数据一个数都不变。"""
+        rng = np.random.default_rng(self.seed + 7919)
+        start, vol = {"CAD": 0.76, "EUR": 1.15}, {"CAD": 0.004, "EUR": 0.005}
+        self.fx = {}
+        for cur in K.FX_CURRENCIES:
+            steps = rng.normal(0, vol[cur], self.n)
+            steps[0] = 0.0
+            self.fx[cur] = np.round(start[cur] * np.exp(np.cumsum(steps)), 6)
 
     # —— 全部 core 表 ——
 
@@ -344,6 +364,9 @@ class _World:
                                          "known_date": delist_day}]),
             "market_cap": caps, "statements": self.statements, "earnings": earnings, "estimates": estimates,
             "ratings": ratings,
+            "fx_daily": pd.DataFrame({"currency": np.repeat(list(self.fx), self.n), "date": np.tile(days, len(self.fx)),
+                                      "usd_per_unit": np.concatenate(list(self.fx.values())),
+                                      "known_date": np.tile(days, len(self.fx))}),
         }
 
     # —— 占位的因子表 ——
@@ -390,6 +413,9 @@ class _World:
         st = st.drop_duplicates(["sid", "period_end"], keep="last").sort_values(["sid", "period_end"], ascending=[True, False])
         st = st.assign(q=st.groupby("sid").cumcount())
         st = st[st["q"] < 8]
+        # 金额一律按评级日前一个交易日的汇率换成美元（M2 文档 11.1 节）：单一币种公司的比率不变
+        rate = st["currency"].map({cur: float(path[i]) for cur, path in self.fx.items()}).fillna(1.0)
+        st = st.assign(**{c: st[c] * rate for c in ("operating_income", "net_income", "total_debt", "total_equity")})
         q0 = st[st["q"] == 0].set_index("sid")
         ttm = st[st["q"] < 4].groupby("sid")[["operating_income", "net_income"]].sum(min_count=4)
         ni = st.pivot(index="sid", columns="q", values="net_income")

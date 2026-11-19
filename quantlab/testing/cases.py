@@ -28,8 +28,10 @@ PLACEHOLDER = 17        # 2020 年三季度财报的接收时间是占位值，k
 NEGATIVE_CAPITAL = 18   # 债务 + 权益 < 0
 NO_STATEMENTS = 19      # 有价格，没有财报
 IPO = 20                # 2023-09-01 才上市
+FOREIGN = 21            # 财报一直用加元（CAD）报告；价格和市值照常是美元
+CURRENCY_SWITCH = 22    # 财报 2021 年底以前用欧元（EUR），2022 年一季度起改用美元
 
-FIRST_ORDINARY = 21     # 从这个 sid 起是没有特殊安排的普通公司
+FIRST_ORDINARY = 23     # 从这个 sid 起是没有特殊安排的普通公司
 
 SPLIT_DATE = date(2022, 6, 1)
 REVERSE_SPLIT_DATE = date(2021, 3, 1)
@@ -41,6 +43,8 @@ LATE_KNOWN = date(2023, 4, 6)               # 那一期可知的日子（4 月 5
 RESTATED_PERIOD = date(2021, 6, 30)
 RESTATED_KNOWN = date(2022, 3, 15)          # 版本 2 可知的日子
 PLACEHOLDER_PERIOD = date(2020, 9, 30)
+SWITCH_PERIOD = date(2022, 3, 31)           # CURRENCY_SWITCH 第一期用美元报告的财报
+FX_CURRENCIES = ("CAD", "EUR")              # fx_daily 里有的货币
 
 SYMBOLS = {             # 固定的代码（对外的写法）
     SPY: "SPY", RSP: "RSP", IWM: "IWM", QQQ: "QQQ",
