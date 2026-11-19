@@ -1,0 +1,5 @@
+{
+    "algorithm-language": "Python",
+    "parameters": {},
+    "description": "旧的 04_stock_grades（QC 时期的长期评级算法），搬到新平台做兼容层的验收：每个评级日给股票池打分、分 S/A/B/C/D，不下单"
+}
