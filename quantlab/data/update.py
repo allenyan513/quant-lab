@@ -8,10 +8,12 @@
   2. 价格：全部在跟踪的证券，重取最近 5 个交易日到今天（FMP 事后的更正、漏跑的日子都由这一步带进来）
   3. 交易日历
   4. 拆股和分红
-  5. 市值
-  6. 财务报表：最近有公告的、逾期没报的、轮到复查的
-  7. 检查。阻断级不通过：不提交，抛 DataCheckFailed
-  8. 提交
+  5. 市值：同价格，重取最近 5 个交易日到今天
+  6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的；汇率（报表里出现过的币种）
+  7. 财报公告、评级变动（全市场各一两次调用）；一致预期、行业（轮着取一部分证券）
+  8. 退市：价格断了 5 个交易日、名单里也没有了的
+  9. 检查（含抽 200 只核对复权）。阻断级不通过：不提交，抛 DataCheckFailed
+  10. 提交
 
 这里不碰数据库。把检查结果和运行记录写进数据库是调用方（M5 的流水线）的事，所以本地没有数据库也能跑。
 """
@@ -25,8 +27,21 @@ from quantlab.core import NY
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
-from quantlab.data.ingest import Context, current_symbols, prices, securities, statements
-from quantlab.data.quality import CheckResult, blocking_failures, run_checks
+from quantlab.data.ingest import (
+    Context,
+    current_symbols,
+    delistings,
+    earnings,
+    estimates,
+    fx,
+    prices,
+    ratings,
+    sectors,
+    securities,
+    statements,
+)
+from quantlab.data.portal import DataPortal
+from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks
 from quantlab.data.store import Store, Txn
 
 HEAL_SESSIONS = 5                  # 每天重取最近几个交易日的价格
@@ -35,6 +50,8 @@ NEW_HISTORY_DAYS = 3 * 366         # 新出现的证券往回取多久的历史
 RECHECK_GROUPS = 60                # 财报复查：每天查 1/60 的证券，60 个交易日轮一遍（发现重述）
 OVERDUE_GROUPS = 5                 # 逾期没报的：每天查其中的 1/5，免得一直报不出来的公司天天白查
 MIN_COVERAGE = 0.90
+ADJUST_SAMPLE = 200                # 每天抽多少只证券核对复权
+ANNUAL_LIMIT = 4                   # 每次取最近几期年报
 
 
 @dataclass(frozen=True)
@@ -61,7 +78,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     FMP 还没有 day 的收盘数据（或者 day 还没收盘）：抛 DataNotReady，不提交。
     阻断级检查不过：抛 DataCheckFailed（带检查结果），不提交。
     store 里已经更新到 day 或更晚：不做事，返回当前版本的报告。
-    reviews：人工复核的判决，A 阶段还用不到。fmp、now：测试时传假的。
+    reviews：人工复核的判决（quality.Reviews），可疑值的提醒只算没判过的。fmp、now：测试时传假的。
     discover=False：不去对全市场的名单，只更新数据仓库里已有的证券（只装了一部分证券的试验仓库用）。"""
     done = updated_through(store)
     if done is None:
@@ -84,8 +101,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     ctx = Context(store=store, txn=txn, fmp=fmp, day=day, log=log)
     try:
         before = set(ctx.read("securities", ["sid"])["sid"])
-        if discover:
-            securities.run(ctx, prev_day=done)
+        listed = securities.run(ctx, prev_day=done) if discover else None
         sec, sym = ctx.read("securities"), ctx.read("symbols")
         symbols = tracked_symbols(sec, sym)
         new_sids = set(sec["sid"]) - before
@@ -120,29 +136,53 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         splits, dividends = prices.fetch_recent_actions(fmp, symbols, first - timedelta(days=7), day)
         if new_symbols:
             s2, d2 = prices.fetch_actions(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)
-            splits, dividends = pd.concat([splits, s2]), pd.concat([dividends, d2])
+            splits, dividends = _stack(splits, s2), _stack(dividends, d2)
         ctx.write("splits", splits.drop_duplicates(["sid", "date"]))
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
-        # 市值
-        caps = prices.fetch_caps_today(fmp, symbols)
-        caps = caps[caps["date"] == pd.Timestamp(day)]
+        # 市值：和价格一样，对全部在跟踪的证券重取最近几个交易日到今天（历史市值接口，和装载用的是同一个）。
+        # 不用 market-capitalization-batch：它和即时报价一样，有 14% 的证券和历史接口对不上
+        # （加拿大的银行用加元、BRK-B 只算 B 股、TSLA 多了两成），2026-11-18 全市场核对时发现的。
+        old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
+        caps = prices.fetch_cap_history(fmp, old_symbols, first, day)
         if new_symbols:
-            caps = pd.concat([caps, prices.fetch_cap_history(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)])
-            caps = caps.drop_duplicates(["sid", "date"])
-        fresh_days = px[(px["date"] > pd.Timestamp(done)) | px["sid"].isin(new_sids)]
-        ctx.write("market_cap", prices.cap_rows(caps, fresh_days, ctx.read("splits"), _last_shares(store, done)))
+            caps = _stack(caps, prices.fetch_cap_history(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day))
+        caps = caps.drop_duplicates(["sid", "date"], keep="last")
+        ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
         # 财报
-        todo = _statements_due(ctx, symbols, sec, new_sids, done)
+        etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
+        companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
+        new_companies = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
+        calendar_raw = earnings.fetch_calendar(fmp, done - timedelta(days=10), day)
+        recent = (done - timedelta(days=3)).isoformat()
+        announced = {x.get("symbol") for x in calendar_raw if x.get("epsActual") is not None and str(x.get("date")) >= recent}
+        todo = _statements_due(ctx, companies, new_sids, done, announced)
         if todo:
             fresh, failed_statements = statements.fetch(fmp, todo)
+            annual, failed_annual = statements.fetch(fmp, todo, "A", ANNUAL_LIMIT)
+            fresh = _stack(fresh, annual)
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))", params=[list(todo.values())])
             ctx.write("statements", statements.merge_versions(existing, fresh, day))
-            log(f"财报：查了 {len(todo):,} 只证券，写入 {ctx.rows.get('statements', 0):,} 行；取不到 {len(failed_statements)} 只")
+            log(f"财报：查了 {len(todo):,} 只证券，写入 {ctx.rows.get('statements', 0):,} 行；"
+                f"取不到 {len(set(failed_statements) | set(failed_annual))} 只")
+
+        # 汇率：报表里出现过的币种，和价格一样重取最近几个交易日；新出现的币种取全部历史
+        _fx(ctx, first)
+
+        # 财报公告、评级变动、一致预期、行业
+        _events(ctx, companies, new_companies, calendar_raw, done)
+        _sectors(ctx, companies, sec, new_sids)
+
+        # 退市
+        if listed is not None:
+            _delistings(ctx, symbols, listed)
 
         # 检查，提交
-        checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated)
+        adjust = _adjust_check(ctx, txn.preview(), symbols, day)
+        # 检查，提交
+        checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
+                            reviews=reviews, adjust=adjust)
         if blocking_failures(checks):
             raise DataCheckFailed(checks)
         recorder.flush(txn)
@@ -186,13 +226,9 @@ def _last_shares(store: Store, done: date) -> pd.DataFrame:
         ) where rn = 1""", [done, done])
 
 
-def _statements_due(ctx: Context, symbols: dict[str, int], sec: pd.DataFrame, new_sids: set, done: date) -> dict[str, int]:
+def _statements_due(ctx: Context, companies: dict[str, int], new_sids: set, done: date, announced: set[str]) -> dict[str, int]:
     """今天要查哪些证券的财报：最近有公告的、逾期没报的（轮着查）、轮到复查的、新出现的。基准 ETF 不查。"""
-    etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
-    companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
-    turn = len(cal.sessions_between(date(2020, 1, 1), ctx.day))             # 一个随交易日递增的序号
-    span = {"from": (done - timedelta(days=3)).isoformat(), "to": ctx.day.isoformat()}
-    announced = {x.get("symbol") for x in ctx.fmp.get("earnings-calendar", **span) if x.get("epsActual") is not None}
+    turn = _turn(ctx.day)
     have = ctx.read("statements", ["sid", "freq", "period_end"])
     late = set(statements.overdue(have, list(companies.values()), ctx.day))
     due = {}
@@ -201,6 +237,125 @@ def _statements_due(ctx: Context, symbols: dict[str, int], sec: pd.DataFrame, ne
                 or (sid in late and sid % OVERDUE_GROUPS == turn % OVERDUE_GROUPS)):
             due[symbol] = sid
     return due
+
+
+def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
+    """拼几张同样列的表，空的不算（pandas 拼空表会改列的类型）。"""
+    full = [f for f in frames if len(f)]
+    return pd.concat(full, ignore_index=True) if full else frames[0]
+
+
+def _turn(day: date) -> int:
+    """一个随交易日递增的序号，轮着取的几样东西都按它分组。"""
+    return len(cal.sessions_between(date(2020, 1, 1), day))
+
+
+def _fx(ctx: Context, first: date) -> None:
+    """报表里出现过的币种（不含美元）：已有汇率的重取 first..今天；没有的从 FX_START 起取全部。"""
+    used = fx.used_currencies(ctx.read("statements", ["currency"]))
+    if not used:
+        return
+    have = set(ctx.read("fx_daily", ["currency"])["currency"])
+    old, new = [c for c in used if c in have], [c for c in used if c not in have]
+    rows, failed = fx.fetch(ctx.fmp, old, first, ctx.day) if old else (pd.DataFrame(columns=fx.COLUMNS), [])
+    if new:
+        more, failed_new = fx.fetch(ctx.fmp, new, fx.FX_START, ctx.day)
+        rows, failed = _stack(rows, more), failed + failed_new
+    ctx.write("fx_daily", rows)
+    for c in failed:
+        ctx.issue("fx_missing", None, currency=c)
+    ctx.log(f"汇率：{len(used)} 种货币，写入 {len(rows):,} 行" + (f"；新币种 {', '.join(new)}" if new else "")
+            + (f"；取不到 {', '.join(failed)}" if failed else ""))
+
+
+def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],
+            done: date) -> None:
+    """财报公告（日历一次调用）、评级变动（最新新闻翻几页）、一致预期（轮着取 1/10）。新证券补上公告和评级的历史。"""
+    fmp, day = ctx.fmp, ctx.day
+    earn = earnings.calendar_rows(calendar_raw, companies)
+    rates = ratings.fetch_latest(fmp, companies, done - timedelta(days=3))
+    if new_companies:
+        h, _ = earnings.fetch_history(fmp, new_companies)
+        r, _ = ratings.fetch_history(fmp, new_companies)
+        earn, rates = _stack(earn, h), _stack(rates, r)
+    ctx.write("earnings", earn.drop_duplicates(["sid", "announce_date"], keep="last"))
+    ctx.write("ratings", rates.drop_duplicates(["sid", "date", "firm"], keep="last"))
+    due = set(estimates.due(sorted(companies.values()), _turn(day))) | set(new_companies.values())
+    est, failed = estimates.fetch(fmp, {s: sid for s, sid in companies.items() if sid in due}, day)
+    ctx.write("estimates", est)
+    ctx.log(f"公告 {len(earn):,} 行，评级 {len(rates):,} 行，一致预期 {len(due):,} 只证券 {len(est):,} 行"
+            + (f"（取不到 {len(failed)} 只）" if failed else ""))
+
+
+def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sids: set) -> None:
+    """行业：轮着查 1/20 的证券的 profile，加上新证券，变了的才写。"""
+    known = ctx.profiles if ctx.profiles is not None else pd.DataFrame(columns=[*securities.PROFILE_COLUMNS, "sid"])
+    known = known[known["sid"].isin(new_sids)]                     # 新证券的 profile 对名单时已经取过了
+    due = set(sectors.due(sorted(companies.values()), _turn(ctx.day))) - set(known["sid"])
+    todo = {s: sid for s, sid in companies.items() if sid in due}
+    p = securities.fetch_profiles(ctx.fmp, list(todo)) if todo else known.iloc[:0]
+    p = pd.concat([f for f in (p.assign(sid=p["symbol"].map(todo)), known) if len(f)] or [known], ignore_index=True)
+    if p.empty:
+        return
+    existing = ctx.read("sectors", where="sid in (select unnest(?::integer[]))", params=[list(todo.values())])
+    first = pd.to_datetime(sec.set_index("sid")["first_date"])
+    ctx.write("sectors", sectors.sector_rows(p, existing, first, ctx.day))
+
+
+def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None:
+    """价格断了 5 个交易日、今天的名单里也没有了的：写 last_date 和 delistings。只是价格断了的记一个问题。"""
+    day = ctx.day
+    sessions = cal.sessions_between(day - timedelta(days=30), day)
+    last = ctx.read("prices_daily", ["sid", "date"], "date >= ?", [day - timedelta(days=60)]).groupby("sid")["date"].max()
+    last = last[last.index.isin(list(symbols.values()))]
+    gone = delistings.stale(last, sessions)
+    if not gone:
+        return
+    symbol_of = {sid: s for s, sid in symbols.items()}
+    still = [sid for sid in gone if symbol_of[sid] in listed]
+    for sid in still:
+        ctx.issue("price_gap", sid, symbol=symbol_of[sid], last_price=str(last[sid].date()))
+    dead = [sid for sid in gone if symbol_of[sid] not in listed]
+    if not dead:
+        return
+    px = ctx.read("prices_daily", ["sid", "date", "close"], "sid in (select unnest(?::integer[])) and date >= ?",
+                  [dead, day - timedelta(days=270)])
+    rows = delistings.delisting_rows(dead, px)
+    sec = ctx.read("securities", where="sid in (select unnest(?::integer[]))", params=[dead])
+    sec = sec.merge(rows[["sid", "last_date"]].rename(columns={"last_date": "_last"}), on="sid")
+    ctx.write("securities", sec.assign(last_date=sec.pop("_last")))
+    ctx.write("delistings", rows)
+    for r in rows.itertuples(index=False):
+        ctx.issue("delisted", int(r.sid), symbol=symbol_of[r.sid], last_date=str(r.last_date.date()), how=r.kind)
+    ctx.log(f"退市：{len(rows)} 只（{', '.join(symbol_of[s] for s in rows['sid'][:8])}）")
+
+
+def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: date) -> CheckResult | None:
+    """抽 ADJUST_SAMPLE 只证券，自己推的全复权日收益（DataPortal）和 FMP 分红复权价的日收益比。"""
+    sids = sorted(symbols.values())
+    if not sids:
+        return None
+    start = _turn(day) * 7919 % len(sids)                        # 每天换一批，结果是确定的
+    sample = [sids[(start + i * max(1, len(sids) // ADJUST_SAMPLE)) % len(sids)] for i in range(min(ADJUST_SAMPLE, len(sids)))]
+    sample = sorted(set(sample))
+    symbol_of = {sid: s for s, sid in symbols.items()}
+    first = cal.sessions_between(day - timedelta(days=45), day)[-21:][0]
+    params = [{"symbol": symbol_of[sid], "from": first.isoformat(), "to": day.isoformat()} for sid in sample]
+    frames = []
+    for p, got in ctx.fmp.get_many("historical-price-eod/dividend-adjusted", params):
+        if got:
+            d = pd.DataFrame(got)
+            if "adjClose" in d and "date" in d:
+                d = pd.DataFrame({"sid": symbols[p["symbol"]], "date": pd.to_datetime(d["date"]),
+                                  "close": pd.to_numeric(d["adjClose"], errors="coerce")}).sort_values("date")
+                frames.append(d.assign(ret=d["close"].pct_change()))
+    if not frames:
+        return None
+    theirs = pd.concat(frames, ignore_index=True)[["sid", "date", "ret"]]
+    own = DataPortal(staged).prices(sample, ("close",), first=first, last=day, adjust="total").reset_index()
+    own = own.sort_values(["sid", "date"])
+    own["ret"] = own.groupby("sid")["close"].pct_change()
+    return compare_adjusted(own[["sid", "date", "ret"]], theirs, len(sample))
 
 
 class Recorder:

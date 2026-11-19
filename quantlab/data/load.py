@@ -20,7 +20,7 @@ from quantlab.core import NY
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, FmpError, chunks
-from quantlab.data.ingest import BENCHMARKS, Context, current_symbols, prices, securities, statements
+from quantlab.data.ingest import BENCHMARKS, Context, current_symbols, fx, prices, securities, statements
 from quantlab.data.store import Store
 from quantlab.data.update import SETTLE, Recorder, tracked_symbols
 
@@ -71,6 +71,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
             log(f"  第 {i} 批（{len(part)} 只）装完，累计 {fmp.calls:,} 次调用、{fmp.bytes / 1e6:,.0f} MB"
                 + (f"；取不到 {len(failed)} 只：{', '.join(sorted(failed)[:8])}" if failed else ""))
         store = _load_calendar(store, first, last)
+        store = _load_fx(store, fmp, first, last, log)
     finally:
         if own:
             fmp.close()
@@ -150,6 +151,23 @@ def _load_calendar(store: Store, first: date, last: date) -> Store:
         raise QuantLabError("装完以后 SPY 没有价格，建不出交易日历")
     txn = store.begin("装载：交易日历")
     txn.append("calendar", pd.DataFrame({"date": days, "is_half_day": [cal.is_half_day(d.date()) for d in days]}))
+    return Store(store.root, txn.commit())
+
+
+def _load_fx(store: Store, fmp: FmpClient, first: date, last: date, log) -> Store:
+    """报表里出现过的币种（不含美元），first..last 的汇率。已经有的币种不重取（续跑时）。"""
+    used = fx.used_currencies(store.read("statements", ["currency"]))
+    todo = [c for c in used if c not in set(store.read("fx_daily", ["currency"])["currency"])]
+    if not todo:
+        return store
+    recorder = Recorder()
+    fmp.set_recorder(recorder)
+    rows, failed = fx.fetch(fmp, todo, first, last)
+    txn = store.begin(f"装载：汇率（{len(todo)} 种外币）")
+    if len(rows):
+        txn.append("fx_daily", rows)
+    recorder.flush(txn)
+    log(f"汇率：{len(todo)} 种外币，{len(rows):,} 行" + (f"；取不到 {', '.join(failed)}" if failed else ""))
     return Store(store.root, txn.commit())
 
 

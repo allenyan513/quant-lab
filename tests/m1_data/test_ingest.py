@@ -33,7 +33,16 @@ def ts(d):
     ("LOVIU", "Live Oak Acquisition Corp. VI Units", False, False, False, ("other", False, None)),
     ("ABCDW", "ABCD Holdings Warrant", False, False, False, ("other", False, None)),
     ("ABCDR", "ABCD Holdings Rights", False, False, False, ("other", False, None)),
-    ("UNTCU", "Unitech Solutions Inc.", False, False, False, ("common", False, None)),      # 5 个字母以 U 结尾，但不是单位
+    ("AACQU", "Artius Acquisition Inc.", False, False, False, ("other", False, None)),      # 名字里没写 Units，按第五个字母认
+    ("CHKEW", "Chesapeake Energy Corporation", False, False, False, ("other", False, None)),
+    ("AEBIV", "Aebi Schmidt Holding AG Common Stock When-Issued", False, False, False, ("other", False, None)),
+    ("GAINL", "Gladstone Investment Corporation", False, False, False, ("other", False, None)),   # 票据
+    ("AVGOP", "Broadcom Inc.", False, False, False, ("preferred", False, None)),
+    ("FITBO", "Fifth Third Bancorp", False, False, False, ("preferred", False, None)),
+    ("GOOGL", "Alphabet Inc.", False, False, False, ("common", False, None)),               # 以 L 结尾的普通股，例外
+    ("LBRDK", "Liberty Broadband Corporation", False, False, False, ("common", False, None)),    # K、A、B 是股票类别
+    ("DISCA", "Warner Bros. Discovery, Inc.", False, False, False, ("common", False, None)),
+    ("GSTCQ", "Gastar Exploration Inc.", False, False, False, ("common", False, None)),         # Q：破产中，仍是普通股
     ("UNTC", "Unit Corporation", False, False, False, ("common", False, None)),             # 公司就叫 Unit
     ("TSM", "Taiwan Semiconductor Manufacturing Company Limited", False, False, True, ("common", True, None)),
     ("ARM", "Arm Holdings plc American Depositary Shares", False, False, False, ("common", True, None)),   # profile 没标，名字里有
@@ -296,7 +305,9 @@ def test_overdue():
 def test_checks_pass_on_good_data(store):
     checks = run_checks(store, date(2024, 12, 31), failed=1, tracked=80)
     assert [c.name for c in checks] == ["calendar.matches_exchange", "prices.has_day", "prices.coverage",
-                                        "prices.fetch_failures", "splits.consistent", "caps.coverage", "prices.restated"]
+                                        "prices.fetch_failures", "keys.unique", "known.not_null", "splits.consistent",
+                                        "caps.coverage", "rows.jump", "prices.restated", "statements.fresh",
+                                        "fx.coverage", "fx.jumps", "caps.suspects", "prices.suspects"]
     assert all(c.ok for c in checks) and not blocking_failures(checks)
     assert "1,510 个交易日" in checks[0].detail and "83" in checks[2].detail
 
@@ -332,7 +343,44 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     no_caps = broken(store, tmp_path / "d", "market_cap", lambda d: d[~((d["sid"] > 60) & (d["date"] == ts(day)))])
     assert failing(no_caps) == ["caps.coverage"]
     wrong_split = broken(store, tmp_path / "e", "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
-    bad = [c for c in run_checks(wrong_split, date(2022, 6, 3)) if not c.ok]
+    bad = blocking_failures(run_checks(wrong_split, date(2022, 6, 3)))
     assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
+
+
+def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
+    """FMP 有时三张表给同一期写了不同的期末（MSTR 2026 年三季度：利润表 10-25，另两张 09-30）。按财年和季度对上，
+    期末取多数的那个；三个都不一样取资产负债表的；相差太远的不算同一期。"""
+    from quantlab.data.ingest.statements import transform
+
+    def row(d, fy, p, acc, **kw):
+        return {"date": d, "fiscalYear": fy, "period": p, "acceptedDate": acc, "reportedCurrency": "USD", **kw}
+    inc = [row("2026-10-25", "2026", "Q3", "2026-10-29 16:05:00", revenue=10),
+           row("2026-06-30", "2026", "Q2", "2026-08-03 08:00:00", revenue=9),
+           row("2026-03-31", "2026", "Q1", "2026-05-06 08:00:00", revenue=8),
+           row("2025-12-31", "2025", "Q4", "2026-02-19 08:00:00", revenue=7)]
+    bal = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", totalAssets=100),
+           row("2026-06-30", "2026", "Q2", "2026-08-03 08:00:00", totalAssets=90),
+           row("2026-04-02", "2026", "Q1", "2026-05-06 08:00:00", totalAssets=80),
+           row("2025-09-30", "2025", "Q4", "2026-02-19 08:00:00", totalAssets=70)]           # 差 92 天：不算
+    cf = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", freeCashFlow=1),
+          row("2026-07-26", "2026", "Q2", "2026-07-30 08:00:00", freeCashFlow=2),
+          row("2026-03-29", "2026", "Q1", "2026-05-06 08:00:00", freeCashFlow=3),
+          row("2025-12-31", "2025", "Q4", "2026-02-19 08:00:00", freeCashFlow=4)]
+    t = transform(1, "Q", inc, bal, cf)
+    assert t["period_end"].tolist() == [ts("2026-04-02"), ts("2026-06-30"), ts("2026-09-30")]
+    assert t["revenue"].tolist() == [8, 9, 10] and t["fcf"].tolist() == [3, 2, 1] and t["total_assets"].tolist() == [80, 90, 100]
+    assert t["known_date"].iloc[-1] == ts("2026-11-02")          # 三张表里最晚的接收时间
+
+
+def test_prices_and_actions_stay_on_sessions():
+    """不是交易日的价格不要；落在休市日的拆股和分红顺延到下一个交易日（known_date 一定是交易日）。"""
+    rows = [{"date": "2024-11-29", "adjClose": 10.0, "volume": 5}, {"date": "2024-11-30", "adjClose": 0.1, "volume": 1},
+            {"date": "2024-11-28", "adjClose": 0.2, "volume": 1}]
+    assert prices.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
+    sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1},
+                               {"date": "1954-05-05", "numerator": 3, "denominator": 1}])     # 日历开始以前的不要
+    assert sp["date"].tolist() == sp["known_date"].tolist() == [ts("2001-09-17")]
+    dv = prices.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
+    assert dv["ex_date"].tolist() == [ts("2024-11-29")] and dv["amount"].iloc[0] == pytest.approx(0.6)
