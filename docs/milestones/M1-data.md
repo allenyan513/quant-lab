@@ -52,7 +52,7 @@
 10. `splits` 返回 `numerator`、`denominator`（`ratio = numerator ÷ denominator`）；`dividends` 返回 `dividend`（原始的每股金额，用这个）和 `adjDividend`。有 `splits-calendar`、`dividends-calendar`、`symbol-change`。
 11. `profile` 有 `cik`、`isin`、`cusip`、`isEtf`、`isFund`、`isAdr`、`isActivelyTrading`、`ipoDate`、`exchange`、`sector`、`industry`。`company-screener` 按"美国、三大交易所、在交易、不是 ETF 和基金"筛出约 4,200 只；注册地不在美国但在美国主板上市的普通股（不是 ADR）不在这个结果里，证券列表要另用 `stock-list` 加 `profile` 补上。
 12. `delisted-companies` 能翻页（每页 100 条），至少回到 2025 年 7 月，第 300 页已经空了；做退市表时探到底。雷曼这类 2020 年以前死掉的公司，价格和报表都是空的。
-13. 每分钟的调用上限和月流量上限还不知道（要 Allen 看账户页）。`fmp_rate` 先用默认的 120。实测流量：一只证券 20 年的日线约 0.85 MB，全部季度报表约 0.8 MB。
+13. 套餐在 2026-11-18 升级了，密钥和网站共用，额度不用担心（Allen）。升级后批量接口仍然是 402。具体的每分钟上限没有查到：`QUANTLAB_FMP_RATE` 从 300 起步，回填时没有遇到 429 再往上调。实测流量：一只证券 20 年的日线约 0.85 MB，全部季度报表约 0.8 MB。
 
 ## 2. 模块
 
