@@ -45,7 +45,7 @@ def test_names_and_universe_name():
 
 
 def test_matches_schema(monthly):
-    assert list(monthly.columns) == FEATURE_BASE + THREE
+    assert list(monthly.columns) == FEATURE_BASE + factor_names()
     TABLES["features"].arrow(monthly)                            # 不报错就是符合表结构
     assert not monthly.duplicated(["sid", "date", "grid"]).any()
 

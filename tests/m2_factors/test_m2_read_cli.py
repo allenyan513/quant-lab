@@ -1,0 +1,78 @@
+"""读表接口（6.5 节）、ql study（6.6 节）、图。"""
+import json
+
+import pandas as pd
+import pytest
+
+from quantlab.cli import build_parser
+from quantlab.contracts.errors import NotVisible
+from quantlab.core.settings import Settings
+from quantlab.research import read as R
+
+
+def test_read(store):
+    f = R.read("features", columns=["sid", "date", "roic"], first="2024-01-01", last="2024-03-31", store=store)
+    assert list(f.columns) == ["sid", "date", "roic"]
+    assert f["date"].min() >= pd.Timestamp(2024, 1, 1) and f["date"].max() <= pd.Timestamp(2024, 3, 31)
+    old_style = R.read(object(), "features", columns=["sid", "date"], first="2024-01-01", last="2024-03-31",
+                       store=store)                              # 旧 notebook 的 read(qb, 表名, …)
+    pd.testing.assert_frame_equal(old_style, f[["sid", "date"]])
+    sec = R.read("securities", store=store)
+    assert len(sec) == 84
+    q = R.read("statements", where="freq = ?", params=["A"], first="2022-01-01", store=store)
+    assert (q["freq"] == "A").all() and q["period_end"].min() >= pd.Timestamp(2022, 1, 1)
+    with pytest.raises(NotVisible):
+        R.read("delistings", store=store)
+    with pytest.raises(KeyError):
+        R.read("nope", store=store)
+    with pytest.raises(ValueError):
+        R.read("securities", first="2020-01-01", store=store)
+
+
+def _run(argv, root, url=None):
+    args = build_parser().parse_args(argv)
+    return args.func(args, Settings(data_root=root, database_url=url, code_version="test"))
+
+
+def test_ql_study(fresh_store, capsys):
+    root = fresh_store.root
+    assert _run(["study", "factor", "roic"], root) == 0
+    out = capsys.readouterr().out
+    assert "主指标" in out and "过线" in out
+    assert _run(["study", "factor", "sue"], root) == 1          # 假数据的因子表里只有三个因子
+    assert "ql features build" in capsys.readouterr().err
+    assert _run(["study", "baseline", "--draws", "30"], root) == 0
+    assert "95% 范围" in capsys.readouterr().out
+    assert _run(["study", "list"], root) == 0
+    out = capsys.readouterr().out
+    assert "single_factor" in out and "baseline" in out
+    runs = sorted((root / "runs").iterdir())
+    ev = [json.loads((r / "evaluation.json").read_text()) for r in runs if (r / "evaluation.json").exists()
+          and json.loads((r / "run.json").read_text()).get("kind") == "study"]
+    assert len(ev) == 1 and ev[0]["horizon"] == 12
+
+
+def test_ql_study_with_database(fresh_store, pg, capsys):
+    assert _run(["study", "factor", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
+    assert "第 1 组参数" in capsys.readouterr().out
+    assert _run(["study", "list", "--name", "single_factor"], fresh_store.root, pg) == 0
+    assert '"horizon": 1' in capsys.readouterr().out
+
+
+def test_plots(store):
+    import matplotlib
+    matplotlib.use("Agg")
+    from quantlab.research import grading as G
+    from quantlab.research import plots as P
+    from quantlab.research.panel import load_panel
+    d = load_panel(store)
+    ev = G.evaluate(d, d["roic"])
+    r, _ = G.summarise(ev)
+    rand, grades = G.random_grading(d, draws=20)
+    curve = pd.DataFrame({"factor": ["roic", "roic"], "horizon": [1, 12], "main": [1.0, 2.0], "main_t": [1.5, 2.5],
+                          "passed": [False, True]})
+    figs = [P.plot_base_rate(ev["base"]), P.plot_random(rand, grades), P.plot_models({"roic": r}, r["base"]),
+            P.plot_yearly_main({"roic": ev}), P.plot_decay(curve, noise={1: (-1, 1), 12: (-2, 2)})]
+    assert all(len(f.axes) >= 1 for f in figs)
+    import matplotlib.pyplot as plt
+    plt.close("all")
