@@ -33,7 +33,16 @@ def ts(d):
     ("LOVIU", "Live Oak Acquisition Corp. VI Units", False, False, False, ("other", False, None)),
     ("ABCDW", "ABCD Holdings Warrant", False, False, False, ("other", False, None)),
     ("ABCDR", "ABCD Holdings Rights", False, False, False, ("other", False, None)),
-    ("UNTCU", "Unitech Solutions Inc.", False, False, False, ("common", False, None)),      # 5 个字母以 U 结尾，但不是单位
+    ("AACQU", "Artius Acquisition Inc.", False, False, False, ("other", False, None)),      # 名字里没写 Units，按第五个字母认
+    ("CHKEW", "Chesapeake Energy Corporation", False, False, False, ("other", False, None)),
+    ("AEBIV", "Aebi Schmidt Holding AG Common Stock When-Issued", False, False, False, ("other", False, None)),
+    ("GAINL", "Gladstone Investment Corporation", False, False, False, ("other", False, None)),   # 票据
+    ("AVGOP", "Broadcom Inc.", False, False, False, ("preferred", False, None)),
+    ("FITBO", "Fifth Third Bancorp", False, False, False, ("preferred", False, None)),
+    ("GOOGL", "Alphabet Inc.", False, False, False, ("common", False, None)),               # 以 L 结尾的普通股，例外
+    ("LBRDK", "Liberty Broadband Corporation", False, False, False, ("common", False, None)),    # K、A、B 是股票类别
+    ("DISCA", "Warner Bros. Discovery, Inc.", False, False, False, ("common", False, None)),
+    ("GSTCQ", "Gastar Exploration Inc.", False, False, False, ("common", False, None)),         # Q：破产中，仍是普通股
     ("UNTC", "Unit Corporation", False, False, False, ("common", False, None)),             # 公司就叫 Unit
     ("TSM", "Taiwan Semiconductor Manufacturing Company Limited", False, False, True, ("common", True, None)),
     ("ARM", "Arm Holdings plc American Depositary Shares", False, False, False, ("common", True, None)),   # profile 没标，名字里有

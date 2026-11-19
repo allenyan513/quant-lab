@@ -11,6 +11,7 @@
     ql data import-reviews            把旧的 cap_reviews.csv、price_reviews.csv 导入 data_reviews
     ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
+    ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
     ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
 """
 import sys
@@ -75,6 +76,12 @@ def register(subparsers) -> None:
     g.add_argument("--keep-days", type=int, default=30)
     g.add_argument("--yes", action="store_true", help="真的删（不加只列出来）")
     g.set_defaults(func=_gc)
+    ad = data.add_parser("add-delisted", help="把 FMP 退市名单里美国三大交易所的公司补进来")
+    ad.add_argument("--from", dest="first", type=date.fromisoformat, default=date(2006, 1, 1))
+    ad.add_argument("--budget-gb", type=float, help="这次最多用多少 GB 流量，到了就停（下次接着做）")
+    ad.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
+    ad.add_argument("--batch", type=int, default=200)
+    ad.set_defaults(func=_add_delisted)
     cat = data.add_parser("catalog", help="数据目录的说明：每张表的范围、每年的证券数、已知的偏差")
     cat.add_argument("--write", type=Path, help="写到这个文件（Markdown），不给就打印")
     cat.set_defaults(func=_catalog)
@@ -257,4 +264,21 @@ def _catalog(args, settings) -> int:
         print(f"写到了 {args.write}")
     else:
         print(text)
+    return 0
+
+
+def _add_delisted(args, settings) -> int:
+    from quantlab.data.backfill import add_delisted
+    r = add_delisted(settings.data_root, settings, args.first, batch=args.batch, budget_gb=args.budget_gb,
+                     only=_split(args.symbols), log=lambda m: print(m, flush=True))
+    print(f"数据版本 {r.version}；补了 {r.added:,} 只，还剩 {r.left:,} 只没做")
+    for why, n in sorted(r.skipped.items(), key=lambda kv: -kv[1]):
+        print(f"  没收：{why} {n:,} 只")
+    for t, n in sorted(r.rows.items()):
+        print(f"  写了 {t:<14} {n:>12,} 行")
+    if r.examples:
+        print("  例子：" + "、".join(r.examples))
+    if r.stopped:
+        print(f"没做完：{r.stopped}。重跑同一条命令接着做")
+        return 3
     return 0
