@@ -6,6 +6,7 @@ import json
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from quantlab.contracts import grades as contract
 from quantlab.contracts.schemas import TABLES
@@ -139,6 +140,34 @@ def test_negative_capital_no_statements_ipo(store):
     assert store.read("statements", where="sid = ?", params=[K.NO_STATEMENTS]).empty
     assert len(close(store, K.NO_STATEMENTS)) > 1000
     assert close(store, K.IPO).index[0] == ts(K.IPO_DATE)
+
+
+def test_non_usd_statements_and_fx(store):
+    st = store.read("statements", where="freq = 'Q' and version = 1")
+    assert (st.loc[st["sid"] == K.FOREIGN, "currency"] == "CAD").all()
+    sw = st[st["sid"] == K.CURRENCY_SWITCH].set_index("period_end")["currency"]
+    assert (sw[sw.index < ts(K.SWITCH_PERIOD)] == "EUR").all() and (sw[sw.index >= ts(K.SWITCH_PERIOD)] == "USD").all()
+    others = st[~st["sid"].isin([K.FOREIGN, K.CURRENCY_SWITCH])]
+    assert (others["currency"] == "USD").all()
+    fx = store.read("fx_daily")
+    days = store.read("calendar")["date"]
+    assert sorted(fx["currency"].unique()) == sorted(K.FX_CURRENCIES)
+    for _cur, g in fx.groupby("currency"):                  # 每个交易日一个数，当天收盘可知
+        assert list(g.sort_values("date")["date"]) == list(days)
+        assert (g["known_date"] == g["date"]).all() and (g["usd_per_unit"] > 0).all()
+    assert fx.loc[fx["currency"] == "CAD", "usd_per_unit"].between(0.4, 1.2).all()
+    assert "USD" not in set(fx["currency"])                  # 美元固定是 1，不存
+
+
+def test_placeholder_features_convert_to_usd(store):
+    """占位因子表按评级日前一个交易日的汇率把财报金额换成美元：FOREIGN 的盈利收益率 = 加元 TTM 净利润 × 汇率 ÷ 市值。"""
+    f = store.read("features", where="grid = 'M' and sid = ?", params=[K.FOREIGN]).set_index("date")
+    day = ts("2024-06-03")
+    row = f.loc[day]
+    st = store.read("statements", where="sid = ? and freq = 'Q' and known_date <= ?", params=[K.FOREIGN, row["known_date"]])
+    ni = st.sort_values("period_end").drop_duplicates("period_end", keep="last").tail(4)["net_income"].sum()
+    rate = store.read("fx_daily", where="currency = 'CAD' and date = ?", params=[row["known_date"]])["usd_per_unit"].iloc[0]
+    assert row["earnings_yield"] == pytest.approx(ni * rate / row["market_cap"], rel=1e-12)
 
 
 def test_statements_known_dates_follow_the_acceptance_rule(store):

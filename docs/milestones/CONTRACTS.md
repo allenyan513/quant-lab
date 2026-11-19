@@ -84,7 +84,7 @@ TABLES: dict[str, TableSpec]
 | `dividends` | `sid`, `ex_date` | `amount` float、`known_date` | 每股现金分红，除息日 |
 | `delistings` | `sid` | `last_date` date、`kind` str、`known_date` | `kind`：`acquired`、`delisted`、`unknown`。`visible=False` |
 | `market_cap` | `sid`, `date` | `market_cap` float、`shares` float?、`known_date` | 按年分区 |
-| `fx_daily` | `currency`, `date` | `usd_per_unit` float、`known_date` | 汇率：1 单位这种货币值多少美元（`currency` 是 ISO 代码，如 `CAD`）。只存纽交所开市的日子；`known_date` = `date`（当天收盘可知）。不存美元（固定是 1）。覆盖 `statements` 里出现过的全部币种，从 2006 年起。整表一个分区。**2026-11-19 加，代码待 M0 落地** |
+| `fx_daily` | `currency`, `date` | `usd_per_unit` float、`known_date` | 汇率：1 单位这种货币值多少美元（`currency` 是 ISO 代码，如 `CAD`）。只存纽交所开市的日子；`known_date` = `date`（当天收盘可知）。不存美元（固定是 1）。覆盖 `statements` 里出现过的全部币种，从 2006 年起。整表一个分区。2026-11-19 加 |
 | `statements` | `sid`, `freq`, `period_end`, `version` | 见下 | 一行 = 一个财报期的三张表合在一起 |
 | `earnings` | `sid`, `announce_date` | `period_end` date?、`when` str?、`eps_actual`、`eps_estimate`、`revenue_actual`、`revenue_estimate`、`known_date` | `when`：`bmo`（盘前）、`amc`（盘后）或空。`known_date` = 公告日后第 2 个交易日 |
 | `estimates` | `sid`, `date`, `freq`, `period_end` | `eps_avg`、`eps_high`、`eps_low`、`revenue_avg`、`n_analysts` int?、`known_date` | `date` = 我们抓到这份预期的那天 |
@@ -841,8 +841,10 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | `NEGATIVE_CAPITAL` | 投入资本为负 |
 | `NO_STATEMENTS` | 有价格没有财报 |
 | `IPO` | 2023 年才上市，历史不足 |
+| `FOREIGN` | 财报一直用加元报告（价格和市值照常是美元） |
+| `CURRENCY_SWITCH` | 财报 2021 年底以前用欧元，2022 年一季度起改用美元 |
 
-每种情况涉及的日期也有常量（`SPLIT_DATE`、`REVERSE_SPLIT_DATE`、`DELIST_DATE`、`RENAME_DATE`、`IPO_DATE`、`LATE_PERIOD`、`LATE_KNOWN`、`RESTATED_PERIOD`、`RESTATED_KNOWN`、`PLACEHOLDER_PERIOD`）和固定的代码（`SYMBOLS`、`OLD_SYMBOL`），都在 `quantlab/testing/cases.py`。
+每种情况涉及的日期也有常量（`SPLIT_DATE`、`REVERSE_SPLIT_DATE`、`DELIST_DATE`、`RENAME_DATE`、`IPO_DATE`、`LATE_PERIOD`、`LATE_KNOWN`、`RESTATED_PERIOD`、`RESTATED_KNOWN`、`PLACEHOLDER_PERIOD`）和固定的代码（`SYMBOLS`、`OLD_SYMBOL`），都在 `quantlab/testing/cases.py`。另有 `SWITCH_PERIOD`（`CURRENCY_SWITCH` 第一期美元报表）和 `FX_CURRENCIES`（`fx_daily` 里有的货币：加元、欧元）。假数据的占位因子表按 M2 文档 11.1 节的规则把财报金额换成美元。
 
 ---
 
