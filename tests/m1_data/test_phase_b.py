@@ -433,6 +433,28 @@ def test_delisted_candidates_and_identity():
     assert ok == {1} and kept["date"].max() == ts("2022-03-01")      # 2 号退市前半年都没价格：代码被重用了；1 号退市后的截掉
 
 
+def test_not_really_gone():
+    """改了代码、另一类股票：同一家公司另有普通股、价格重叠超过 30 天的不算退市。先后接上的、没有 CIK 的、别家公司的留着。"""
+    from quantlab.data.backfill import not_really_gone
+    d = pd.to_datetime
+    others = pd.DataFrame({"sid": [1, 2], "company_id": ["0000000001", "0000000002"],
+                           "first": d(["2006-01-03", "2022-06-01"]), "last": d(["2026-11-18", "2026-11-18"])})
+    cand = pd.DataFrame({
+        "sid": [10, 11, 12, 13, 14, 15],
+        "company_id": ["0000000001",      # 10：MMC 改成 MRSH 那种，旧代码的历史和现在的整段重叠
+                       "0000000002",      # 11：改代码时 FMP 把历史拆开了，到 2022-05-31 为止，和 2 号不重叠
+                       "0000000003",      # 12、13：同一家的两只都退市了，重叠，只留退市晚的 13
+                       "0000000003",
+                       "S14",             # 14：没有 CIK
+                       "0000000009"],     # 15：别家公司
+        "first": d(["2006-01-03", "2010-01-04", "2010-01-04", "2010-01-04", "2010-01-04", "2010-01-04"]),
+        "last": d(["2025-01-13", "2022-05-31", "2020-03-02", "2021-03-01", "2021-03-01", "2021-03-01"])})
+    assert not_really_gone(cand, others) == {10, 12}
+    # 一样晚退市的两只：留 sid 小的
+    same = cand.iloc[[2, 3]].assign(last=d(["2021-03-01", "2021-03-01"]))
+    assert not_really_gone(same, others.iloc[:0]) == {13}
+
+
 def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settings):
     """2023 年底才装载，DELISTED 那家 6 月就退市了，名单上没有它。补退市公司以后它回来了，价格和世界一样，带 last_date 和 delistings。"""
     from quantlab.data.backfill import add_delisted

@@ -393,6 +393,7 @@ def _legacy_batch(ctx: Context, symbols: dict[str, int], files: dict, read, repo
 US = ("NASDAQ", "NYSE", "AMEX")
 _FUND_NAME = re.compile(r"\bETF\b|\bETN\b|\bFund\b|\bFunds\b|iShares|ProShares|Direxion|SPDR|Invesco .*Shares", re.I)
 MATCH_DAYS = 30                  # 退市日前这么多天里要有价格，才算是同一家公司（代码会被重用）
+OVERLAP_DAYS = 30                # 和同一家公司的另一只普通股价格重叠超过这么多天：其实没退市
 
 
 @dataclass
@@ -445,6 +446,26 @@ def match_prices(px: pd.DataFrame, delisted_on: dict[int, date]) -> tuple[pd.Dat
     last = px.groupby("sid")["date"].max()
     ok = {int(s) for s, d in last.items() if d >= pd.Timestamp(delisted_on[int(s)]) - pd.Timedelta(days=MATCH_DAYS)}
     return px[px["sid"].isin(ok)].reset_index(drop=True), ok
+
+
+def not_really_gone(cand: pd.DataFrame, others: pd.DataFrame) -> set[int]:
+    """其实没退市的候选。纯函数。cand、others 的列：sid、company_id、first、last（价格的头尾两天）。
+
+    FMP 的退市名单里混着改了代码的（MMC 改成 MRSH）、并掉的另一类股票（UHALB）、同一家公司的票据，
+    旧代码下还能取到全部历史，补进来就是同一家公司算两遍。认法：同一个 company_id（CIK）另有一只普通股，
+    价格日期和它重叠超过 OVERLAP_DAYS 天。others（已经在库里的）总是赢；cand 之间互相重叠的只留退市最晚的
+    （一样晚留 sid 小的）。没有 CIK 的（company_id 以 S 开头）不比。先后接上、不重叠的（改代码时 FMP 把历史拆开了）
+    不算重复，留着。"""
+    a = cand[~cand["company_id"].str.startswith("S")]
+    if a.empty:
+        return set()
+    b = pd.concat([others.assign(_old=True), cand.assign(_old=False)], ignore_index=True)
+    pairs = a.merge(b[~b["company_id"].str.startswith("S")], on="company_id", suffixes=("", "_o"))
+    pairs = pairs[pairs["sid"] != pairs["sid_o"]]
+    overlap = (pairs[["last", "last_o"]].min(axis=1) - pairs[["first", "first_o"]].max(axis=1)).dt.days
+    pairs = pairs[overlap > OVERLAP_DAYS]
+    wins = pairs["_old"] | (pairs["last_o"] > pairs["last"]) | ((pairs["last_o"] == pairs["last"]) & (pairs["sid_o"] < pairs["sid"]))
+    return {int(x) for x in pairs.loc[wins, "sid"]}
 
 
 def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fmp: FmpClient | None = None,
@@ -534,6 +555,25 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     cand = cand[cand["symbol"].map(temp).isin(matched)]
     if cand.empty:
         return store, failed
+    # 其实没退市的（改了代码、另一类股票、票据）：和库里同一家公司的普通股比价格日期
+    ends = px.groupby("sid")["date"].agg(first="min", last="max")
+    mine = pd.DataFrame({"sid": cand["symbol"].map(temp).to_numpy(),
+                         "company_id": [securities.company_id(c, temp[s]) for c, s in zip(cand["cik"], cand["symbol"], strict=True)]})
+    mine = mine.join(ends, on="sid")
+    have = store.read("securities", ["sid", "company_id", "security_type"])
+    have = have[(have["security_type"] == "common") & have["company_id"].isin(set(mine["company_id"]))]
+    if len(have):
+        theirs = store.read("prices_daily", ["sid", "date"], f"sid in ({','.join(str(int(x)) for x in have['sid'])})")
+        theirs = have[["sid", "company_id"]].join(theirs.groupby("sid")["date"].agg(first="min", last="max"), on="sid").dropna()
+    else:
+        theirs = pd.DataFrame(columns=["sid", "company_id", "first", "last"])
+    dup = not_really_gone(mine, theirs)
+    if dup:
+        skip("其实没退市（同一家公司另有普通股在交易：改了代码、另一类股票、票据）", len(dup))
+        cand = cand[~cand["symbol"].map(temp).isin(dup)]
+        px = px[~px["sid"].isin(dup)]
+        if cand.empty:
+            return store, failed
     # 正式发编号：按代码排序，连续的
     sec, sym = securities.new_rows(cand.drop(columns=["_delisted"]), next_sid, date.fromisoformat(store.info("calendar")["max_date"]))
     sid_of = dict(zip(sym["symbol_fmp"], sym["sid"], strict=True))

@@ -35,6 +35,10 @@ _CLASS_SUFFIX = re.compile(r"-([A-Z])$")
 _CLASS_NAME = re.compile(r"\bClass ([A-Z])\b")
 _ADR_NAME = re.compile(r"American Depositary|\bADS\b|\bADR\b", re.I)
 _PREFERRED_NAME = re.compile(r"Preferred (Stock|Shares?)|Depositary Shares?,? each representing|\d% .*(Notes|Debentures)", re.I)
+# 纳斯达克 5 个字母代码的第五个字母（见 classify）
+_FIFTH_PREFERRED = set("PONM")
+_FIFTH_OTHER = set("GHILRTUVWZ")
+FIVE_LETTER_COMMON = {"GOOGL"}
 
 
 def classify(symbol: str, name: str | None, is_etf: bool, is_fund: bool, is_adr: bool) -> tuple[str, bool, str | None]:
@@ -44,8 +48,12 @@ def classify(symbol: str, name: str | None, is_etf: bool, is_fund: bool, is_adr:
     profile 里也没有字段区分，只能从代码和名字认：
     - 代码带 -P、-PA 这类后缀，或者名字里写明 Preferred Stock：优先股。
     - 代码带 -UN、-WT、-RT 后缀：单位、权证、权利。
-    - 纳斯达克的 5 个字母代码以 U、W、R 结尾，而且名字里有 Unit / Warrant / Right：同上。
-      （只看代码不行：有正常公司的代码以这些字母结尾。只看名字也不行：有公司就叫 Unit Corporation。）
+    - 5 个字母的代码按纳斯达克第五个字母的约定：P、O、N、M 是优先股；G、H、I、L 是债券和票据，
+      R 是权利，T 是带权证或权利的组合，U 是单位，V 是待发行（when-issued），W 是权证，Z 是其他（多是权证）：
+      都不是普通股。A、B、K 这类是股票类别，F 是外国公司，Q 是破产中，D 是新发行：仍是普通股。
+      例外只有 FIVE_LETTER_COMMON 里的（GOOGL 是历史遗留，以 L 结尾的普通股）。
+      2026-11-19 核对：退市名单里补进来的 4,516 只中有约 1,370 只按这条不是普通股（多是 SPAC 的单位和权证，
+      FMP 给的名字里常常不写 Units / Warrants，原来只看名字认不出来）；在跟踪的里也有 9 只。
     """
     name = name or ""
     adr = bool(is_adr) or bool(_ADR_NAME.search(name))
@@ -61,10 +69,10 @@ def classify(symbol: str, name: str | None, is_etf: bool, is_fund: bool, is_adr:
         return "preferred", adr, None
     if _UNIT.search(symbol) or _WARRANT.search(symbol) or _RIGHT.search(symbol):
         return "other", adr, None
-    if re.fullmatch(r"[A-Z]{5}", symbol):
-        last = symbol[-1]
-        if (last == "U" and re.search(r"\bUnits?\b", name)) or (last == "W" and re.search(r"\bWarrants?\b", name, re.I)) \
-                or (last == "R" and re.search(r"\bRights?\b", name)):
+    if re.fullmatch(r"[A-Z]{5}", symbol) and symbol not in FIVE_LETTER_COMMON:
+        if symbol[-1] in _FIFTH_PREFERRED:
+            return "preferred", adr, None
+        if symbol[-1] in _FIFTH_OTHER:
             return "other", adr, None
     return "common", adr, share_class
 
