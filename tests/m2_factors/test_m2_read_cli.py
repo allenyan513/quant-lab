@@ -76,3 +76,23 @@ def test_plots(store):
     assert all(len(f.axes) >= 1 for f in figs)
     import matplotlib.pyplot as plt
     plt.close("all")
+
+
+def test_plot_fonts_survive_after_context(store, recwarn):
+    """notebook 在 rc_context 退出以后才画图：那时中文字体仍要在，不能退回默认字体（I2 时发现中文变成方框）。"""
+    import io
+    import warnings
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from quantlab.research import plots as P
+    if len(P.FONTS) == 1:
+        pytest.skip("本机没有中文字体")
+    base = pd.Series([40.0, 45.0], index=pd.to_datetime(["2020-01-02", "2020-02-03"]))
+    fig = P.plot_base_rate(base)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        fig.savefig(io.BytesIO(), format="png")                 # 在 rc_context 外面画
+    assert not [x for x in w if "missing from font" in str(x.message)]
+    import matplotlib.pyplot as plt
+    plt.close("all")

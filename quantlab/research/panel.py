@@ -22,7 +22,6 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
@@ -83,13 +82,16 @@ def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", f
 
 
 def _dates_ahead(dates: list[pd.Timestamp], h: int, grid: str, portal: DataPortal) -> list[pd.Timestamp]:
-    """每个评级日 h 个月后的那一天。月度网格：h 个月后那个月的第一个交易日；每天的网格：21 × h 个交易日后。"""
+    """每个评级日 h 个月后的那一天。月度网格：h 个月后那个月的第一个交易日；每天的网格：21 × h 个交易日后。
+    月度网格用数据里的交易日：那个月还没有数据时为空（NaT），答案未知。不用纽交所日历，因为它只往后排一年左右，
+    最近一年的评级日 h 个月后的那个月可能超出它的范围。"""
     out = []
     for d in dates:
         if grid == "M":
             m = d.year * 12 + d.month - 1 + h
             start = date(m // 12, m % 12 + 1, 1)
-            out.append(pd.Timestamp(cal.sessions_between(start, start.replace(day=28))[0]))
+            days = portal.sessions(start, start.replace(day=28))
+            out.append(pd.Timestamp(days[0]) if days else pd.NaT)
         else:
             out.append(pd.Timestamp(portal.session_offset(d.date(), DAYS_PER_MONTH * h)))
     return out

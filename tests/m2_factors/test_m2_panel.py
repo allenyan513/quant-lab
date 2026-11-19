@@ -79,3 +79,11 @@ def test_daily_grid(store):
     row = d[d["sid"] == K.DIVIDEND_PAYER].iloc[0]
     later = p.session_offset(row["date"].date(), 21)
     assert row["ret_1m"] == pytest.approx(_ret(p, K.DIVIDEND_PAYER, row["date"].date(), later))
+
+
+def test_horizon_beyond_exchange_calendar(store):
+    """h 个月后的那个月超出纽交所日历的范围（它只往后排一年左右）时不报错，答案未知。
+    真实数据上最近一年的评级日就是这种情况（I2 时发现）。假数据到 2024-12-31，2024 年的评级日 48 个月后是 2028 年。"""
+    d = load_panel(store, horizons=(48,))
+    assert d["date"].max() == pd.Timestamp(2020, 12, 1)         # 2020-12 的 48 个月后是 2024-12，还在数据里
+    assert d["beat_48m"].notna().all()

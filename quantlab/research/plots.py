@@ -4,19 +4,28 @@
 每个函数返回 Figure，不调 plt.show()：notebook 里放在格子最后一行就会显示，测试里也能检查。
 档位的颜色：S → D 由蓝到灰到红。字体优先用中文字体，找不到就退回默认字体（中文会显示成方框，但不报错）。
 """
+import logging
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib import font_manager
 
 from .grading import GRADES
 from .panel import SPLIT
 
 GRADE_COLORS = dict(zip(GRADES, ["#1c5cab", "#6da7ec", "#a3a29c", "#ec8b8a", "#c23a39"], strict=True))
 BLUE, RED, INK, MUTED, GRID, SHADE = "#2a78d6", "#c23a39", "#0b0b0b", "#52514e", "#e4e3df", "#f0efec"
+CJK_FONTS = ["PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei"]
+_INSTALLED = {f.name for f in font_manager.fontManager.ttflist}
+# 只列本机装了的：列了没装的字体，matplotlib 每画一次都为每个找不到的字体记一行日志
+FONTS = [f for f in CJK_FONTS if f in _INSTALLED] + ["DejaVu Sans"]
+logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)   # 字重找不到时的提示（退到相近的字重）不打印
 STYLE = {
     "figure.dpi": 110, "figure.facecolor": "white", "axes.facecolor": "white", "font.size": 9.5,
-    "font.sans-serif": ["PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC",
-                        "Microsoft YaHei", "DejaVu Sans"],
+    # 字体写进 font.family（具体的字体名），不写 font.sans-serif：文字对象创建时记下 font.family，
+    # notebook 在 rc_context 退出以后才画图，写 sans-serif 的话那时按默认设置找，中文变成方框
+    "font.family": FONTS,
     "axes.unicode_minus": False,
     "axes.titlesize": 10.5, "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.titlecolor": INK,
     "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "axes.labelcolor": MUTED,
@@ -43,7 +52,7 @@ def plot_base_rate(base: pd.Series, title: str = "股票池跑赢 SPY 的比例"
         ax.set_title(title)
         ax.set_ylabel(f"{_months(horizon)}内跑赢 SPY 的比例（%）")
         fig.tight_layout()
-    return fig
+    return _done(fig)
 
 
 def plot_random(rand: pd.DataFrame, grades: pd.DataFrame, horizon: int = 12):
@@ -68,7 +77,7 @@ def plot_random(rand: pd.DataFrame, grades: pd.DataFrame, horizon: int = 12):
         ax2.set_xlabel("S 档跑赢的比例 − 股票池的（百分点）")
         ax2.grid(axis="x", color=GRID, lw=0.6)
         fig.tight_layout()
-    return fig
+    return _done(fig)
 
 
 def plot_models(rows: dict, base: float, horizon: int = 12):
@@ -90,7 +99,7 @@ def plot_models(rows: dict, base: float, horizon: int = 12):
         fig.suptitle(f"各档跑赢 SPY 的比例（虚线：股票池 {base:.1f}%）", x=0.01, ha="left", fontsize=10.5,
                      fontweight="bold")
         fig.tight_layout()
-    return fig
+    return _done(fig)
 
 
 def plot_yearly_main(evs: dict):
@@ -114,7 +123,7 @@ def plot_yearly_main(evs: dict):
         fig.suptitle("主指标按年份（S 档跑赢 SPY 的比例 − 股票池的）", x=0.01, ha="left", fontsize=10.5,
                      fontweight="bold")
         fig.tight_layout()
-    return fig
+    return _done(fig)
 
 
 def plot_decay(curve: pd.DataFrame, noise: dict | None = None,
@@ -154,4 +163,11 @@ def plot_decay(curve: pd.DataFrame, noise: dict | None = None,
         fig.suptitle(title + "\n竖线：±1.96 个标准误；实心点：过线；灰带：随机分档的 95% 范围",
                      x=0.01, ha="left", fontsize=10.5, fontweight="bold")
         fig.tight_layout()
+    return _done(fig)
+
+
+def _done(fig):
+    """关掉 pyplot 对这张图的引用再返回：notebook 的内联显示不会再自动画一遍（不然每张图显示两次），
+    返回的 Figure 放在格子最后一行照样显示，也能 savefig。"""
+    plt.close(fig)
     return fig
