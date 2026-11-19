@@ -28,3 +28,22 @@ def profit_stability(x):
     ni = x.quarters("net_income", 8)
     enough = ni.notna().sum(axis=1) >= 6
     return fresh(x, -(ni.std(axis=1, ddof=1) / ni.abs().mean(axis=1)).where(enough))
+
+
+@factor("gross_profitability", quarters=4, source="Novy-Marx 2013")
+def gross_profitability(x):
+    """最近四个季度毛利之和 ÷ 总资产（最近一期）。总资产 ≤ 0 或缺失 = 无法计算。"""
+    assets = x.item("total_assets")
+    return fresh(x, x.ttm("gross_profit") / assets.where(assets > 0))
+
+
+@factor("sue", quarters=12, source="Foster, Olsen & Shevlin 1984；qc-lab 03_sue_research",
+        note="用净利润的同比变化，不用每股收益和分析师预期")
+def sue(x):
+    """标准化的意外盈利：最近一期净利润减去上年同期，除以"同比变化"在最近 8 期里的标准差。
+    同比变化至少要有 4 期。"""
+    ni = x.quarters("net_income", 12)
+    change = ni - ni.shift(-4, axis=1)                    # 每一期减去上年同期：列 0..7 有效
+    change = change[list(range(8))]
+    enough = change.notna().sum(axis=1) >= 4
+    return fresh(x, (change[0] / change.std(axis=1, ddof=1)).where(enough))

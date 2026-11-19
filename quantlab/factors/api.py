@@ -23,7 +23,7 @@ from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
-from . import fundamental  # noqa: F401  导入即登记因子
+from . import fundamental, price  # noqa: F401  导入即登记因子
 from .registry import FACTORS, Inputs
 from .universe import NAME as UNIVERSE_NAME
 from .universe import universe
@@ -48,7 +48,9 @@ def inputs(portal: DataPortal, on: date, names: Sequence[str] | None = None) -> 
     close = None
     if need_bars:
         first = p.session_offset(p.visible_through, -(need_bars - 1)) if need_bars > 1 else p.visible_through
-        close = p.price_matrix("close", first=first, adjust="total").reindex(columns=base.index)
+        # 只留交易日的行：价格因子按"倒数第 N 根"取数，数据里混进休市日的行（比如加密货币的报价）会把位置错开
+        days = pd.DatetimeIndex(pd.to_datetime(p.sessions(first, p.visible_through)))
+        close = p.price_matrix("close", first=first, adjust="total").reindex(index=days, columns=base.index)
     return Inputs(on, base, q, close)
 
 
