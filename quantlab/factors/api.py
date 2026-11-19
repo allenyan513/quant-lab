@@ -44,7 +44,7 @@ def inputs(portal: DataPortal, on: date, names: Sequence[str] | None = None) -> 
     base = universe(p, on)
     need_q = max((FACTORS[n].quarters for n in names), default=0)
     need_bars = max((FACTORS[n].bars for n in names), default=0)
-    q = p.statements(base.index, "Q", last=need_q) if need_q else None
+    q = _with_currency(p, p.statements(base.index, "Q", last=need_q)) if need_q else None
     close = None
     if need_bars:
         first = p.session_offset(p.visible_through, -(need_bars - 1)) if need_bars > 1 else p.visible_through
@@ -131,6 +131,17 @@ def month_starts(portal: DataPortal, first: date, last: date) -> list[date]:
         if (prev.year, prev.month) != (d.year, d.month):
             out.append(d)
     return out
+
+
+def _with_currency(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
+    """给财报的每一期加上报表的币种（currency）。DataPortal.statements 的返回里没有这一列（契约 K4），
+    所以按同样的时点规则另外读一次：每个报告期取可见的最新版本的币种。"""
+    if q.empty:
+        return q.assign(currency=pd.Series(dtype="object"))
+    cur = p.table("statements", ["sid", "period_end", "version", "currency"],
+                  where="freq = 'Q' and sid in (select unnest(?::integer[]))", params=[[int(s) for s in q["sid"].unique()]])
+    cur = cur.sort_values("version").drop_duplicates(["sid", "period_end"], keep="last")[["sid", "period_end", "currency"]]
+    return q.merge(cur, on=["sid", "period_end"], how="left")
 
 
 def _check_names(names: Sequence[str] | None) -> list[str]:

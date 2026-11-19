@@ -147,3 +147,36 @@ def test_placeholder_statement_used_like_any_other(store):
     x_before = inputs(p, known)
     q0b = x_before.q[(x_before.q["sid"] == K.PLACEHOLDER) & (x_before.q["q"] == 0)].iloc[0]
     assert q0b["period_end"] < pd.Timestamp(K.PLACEHOLDER_PERIOD)
+
+
+def test_earnings_yield_needs_usd_statements():
+    """净利润是报表的币种，市值是美元：最近四期不全是美元报告的，盈利收益率为空（2026-11-19）。ROIC 照算。"""
+    currencies = {1: ["USD"] * 4, 2: ["CAD"] * 4, 3: ["USD", "USD", "USD", "BRL"]}
+    rows = [(sid, d, 10.0, 5.0, 100.0, 100.0) for sid in currencies for d in QUARTERS]
+    x = _x(rows, {1: 100.0, 2: 100.0, 3: 100.0})
+    x.q["currency"] = [c for sid in currencies for c in currencies[sid]]
+    ey = FACTORS["earnings_yield"].func(x)
+    assert ey[1] == pytest.approx(0.2) and pd.isna(ey[2]) and pd.isna(ey[3])     # 3：换过币种，四期没全是美元
+    roic = FACTORS["roic"].func(x)
+    assert roic[[1, 2, 3]].notna().all()                                           # 科目相除，币种抵消
+    assert list(x.in_usd(4)) == [True, False, False]
+
+
+def test_non_usd_company_in_store(fresh_store):
+    """在假数据里把一家公司最近的报表改成加元：盈利收益率变空，ROIC 不变；改之前的评级日不受影响。"""
+    from quantlab.data.store import Store
+    sid, on = 30, date(2024, 6, 3)
+    before = build_features(DataPortal(fresh_store), [on], names=["roic", "earnings_yield"])
+    st = fresh_store.read("statements", where="sid = ?", params=[sid])
+    st.loc[st["period_end"] >= pd.Timestamp(2023, 9, 30), "currency"] = "CAD"
+    txn = fresh_store.begin("测试：改成加元")
+    txn.append("statements", st)
+    txn.commit()
+    p = DataPortal(Store(fresh_store.root))
+    after = build_features(p, [on], names=["roic", "earnings_yield"])
+    b, a = before.set_index("sid"), after.set_index("sid")
+    assert pd.notna(b.at[sid, "earnings_yield"]) and pd.isna(a.at[sid, "earnings_yield"])
+    assert a.at[sid, "roic"] == b.at[sid, "roic"]
+    pd.testing.assert_frame_equal(a.drop(index=sid), b.drop(index=sid))
+    early = build_features(p, [date(2023, 6, 1)], names=["earnings_yield"]).set_index("sid")
+    assert pd.notna(early.at[sid, "earnings_yield"])                           # 那时最近四期都还是美元
