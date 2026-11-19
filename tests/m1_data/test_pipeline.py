@@ -362,6 +362,8 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, discover=False)
     assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
     assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
+    assert not [1 for e, _ in fake.calls if e == "market-capitalization-batch"]        # 和历史接口对不上，不用
+    assert len([1 for e, _ in fake.calls if e == "historical-market-capitalization"]) == 6
     assert len([1 for e, _ in fake.calls if e.startswith("historical-price-eod")]) == 6
 
 
