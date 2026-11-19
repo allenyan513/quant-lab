@@ -490,3 +490,43 @@ def pull(remote: str, local: Path, version: str | None = None, tables: Sequence[
 - **收盘数据几点到齐**（M0-findings 第 6 条）还没测：试跑都在盘中。现在的规则是收盘后 30 分钟才取当天的数据。
 - 人工复核（`Reviews`）、可疑值、`data_issues` 的落库、提醒级检查的其余几项、`earnings` 等五张表、年度报表、本地同步、清理：都是 B 阶段。
 - 补充名单 `EXTRA` 是手工维护的。B 阶段做成自动发现。
+
+## 12. B 阶段的实现记录（2026-11-18）
+
+### 做了什么
+
+| 文件 | 内容 |
+|---|---|
+| `quantlab/data/ingest/earnings.py` | 财报公告：逐只的全部历史（`earnings`）、每日的财报日历（`earnings-calendar`）。可知日期 = 公告日后第 2 个交易日 |
+| `quantlab/data/ingest/ratings.py` | 评级变动：逐只的全部历史（`grades`）、每日的最新评级新闻（`grades-latest-news`，翻到比上次早就停） |
+| `quantlab/data/ingest/estimates.py` | 一致预期：每天存一份快照（`date` = 抓取日），轮着取，每只证券两周一次 |
+| `quantlab/data/ingest/sectors.py` | 行业：变了才加一行；第一次看到的值从证券的 `first_date` 起算 |
+| `quantlab/data/ingest/delistings.py` | 退市：价格断了 5 个交易日、名单里也没有了 → 写 `last_date` 和 `delistings` |
+| `quantlab/data/update.py` | 每日更新接上五张表和年报；抽 200 只证券核对复权 |
+| `quantlab/data/quality.py` | 阻断级加 `keys.unique`、`known.not_null`；提醒级全部；可疑值、判决（内存和数据库两种实现）、旧复核表的导入、检查结果和问题的落库、数据目录的说明 |
+| `quantlab/data/backfill.py` | 回填（只补装载起点以前的，按表按批提交，能续跑，流量有上限）；导入旧缓存 |
+| `quantlab/data/sync.py` | `ql data pull`（存储桶或目录，核对校验和，最后才切换 `CURRENT`）；`ql data gc` |
+| `sql/030_data_quality.sql` | `data_checks`、`data_reviews`、`data_issues` |
+| `tests/m1_data/test_phase_b.py` | 17 个测试：五张表的"转"、更新里的新几步（含一次退市）、可疑值和判决、数据库里的判决、旧复核表、回填和续跑、导入旧缓存、同步、清理 |
+
+命令：`ql data backfill / import-legacy / suspects / review / import-reviews / pull / gc / catalog`。
+
+### 和方案的出入
+
+| 方案里写的 | 实际做的 | 为什么 |
+|---|---|---|
+| 回填放在 `backfill.py`，和首次装载分开 | 回填在 `backfill.py`，首次装载仍在 `load.py`；两者用同一套接入器 | 回填有"只补更早的、已有的不动"这条规矩，装载没有 |
+| 回填的进度"每张表做到了哪只证券" | 每张表记做完了哪些 sid，外加回填的分界日（装载的起点） | 回填会把日历往前延，分界日不能每次重看日历的第一天 |
+| 可疑值一天一行 | 连着几个交易日都可疑的合成一段，出一行（多 `last_date`、`days` 两列） | 一段错的市值常常连着几个月，一天一天判不现实；`set_verdict_range` 一次判一段 |
+| 旧的市值复核表是按月的范围 | 导入时展开成范围里的每个交易日各一条判决；没有结束月的到导入那天为止 | 契约 K10 的判决是一天一条 |
+| `delistings` 的 `kind` 取 FMP 退市列表的原因 | 一律按旧规则推断（价格低于 $1 或半年跌一半以上 = `delisted`，否则 `acquired`，价格不到 20 天 = `unknown`） | FMP 的退市列表只有代码和日期，没有原因，被收购的也在里面 |
+| 行业每天比较 `profile` | 每天轮查 1/20 的证券，加上新证券（对名单时已经取过的 profile 直接用） | 全市场每天 5,000 次 `profile` 太多，行业很少变 |
+| 一致预期每天存全市场 | 每天轮着取 1/10 的证券（季度、年度各一次调用） | 同上；研究预期修正，两周一份够用 |
+| `issues.open` 由检查自己查 | `run_checks` 收一个 `open_issues` 参数，由调用方从数据库查好传进来 | `update()` 不碰数据库（第 6 节） |
+| 拆股和分红的日子照 FMP 的 | 落在休市日的顺延到下一个交易日 | 回填出来一条 2001-09-12 的拆股，`known_date` 不是交易日 |
+| 旧缓存里的市值也导入 | 不导入（回填时重取） | 市值要配原始价才能用，旧缓存里的价格是分红复权的 |
+
+### 补充名单 `EXTRA` 没有做成自动发现
+
+`stock-list` 只有代码和名字，没有 CIK，要对上"同一家公司的另一类股票"得对每个候选代码调一次 `profile`，
+误报也多（同名的优先股、权证）。现在漏掉的就是那 9 个，手工维护的成本很低。以后发现新的漏网之鱼仍然加在 `EXTRA` 里。
