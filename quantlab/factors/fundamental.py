@@ -2,6 +2,7 @@
 04_stock_grades/model_v1.py、model_v2.py 搬，只换数据来源（Morningstar → FMP）。
 
 季度的流量项（利润）是单季度的数（契约 K2），所以"最近十二个月"是最近四个季度之和（Inputs.ttm）。
+金额都已经按 D−1 的汇率换成美元（api._to_usd），这里不用管币种。
 资产负债表的科目取最近一期（q=0）。最近一期的期末超过 200 天的一律算作未知（registry.fresh）。
 """
 from .registry import factor, fresh
@@ -16,11 +17,11 @@ def roic(x):
 
 
 @factor("earnings_yield", quarters=4, source="qc-lab #9；model_v2",
-        note="最近四期不全是美元报告的为空：净利润是报表的币种，市值是美元，还没有汇率可换算（2026-11-19，Allen）")
+        note="非美元报表的净利润按 D−1 的汇率换成美元（M2 文档 11.1 节）")
 def earnings_yield(x):
-    """最近四个季度净利润之和 ÷ 市值（D−1 收盘）。最近四期必须都以美元报告。"""
+    """最近四个季度净利润之和 ÷ 市值（D−1 收盘）。净利润已经换成美元（api._to_usd）。"""
     cap = x.base["market_cap"]
-    return fresh(x, (x.ttm("net_income") / cap.where(cap > 0)).where(x.in_usd(4)))
+    return fresh(x, x.ttm("net_income") / cap.where(cap > 0))
 
 
 @factor("profit_stability", quarters=8, source="qc-lab #41；model_v3")

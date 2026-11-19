@@ -47,7 +47,8 @@ class Inputs:
 
     on：评级日 D。
     base：universe() 的结果，行索引 sid。因子的结果都对齐到 base.index。
-    q：portal.statements(..., "Q", last=N) 的长表，q=0 是可见的最近一期；不需要报表时为 None。
+    q：portal.statements(..., "Q", last=N) 的长表，q=0 是可见的最近一期；金额已经换成美元，另有 currency、usd_rate 两列。
+       不需要报表时为 None。
     close：全复权收盘价的宽表，行是日期（升序），列是 sid；不需要日线时为 None。"""
     on: date
     base: pd.DataFrame
@@ -83,16 +84,6 @@ class Inputs:
         four = self.quarters(name, 4)
         s = four.sum(axis=1, min_count=4)
         return s.where(self.consecutive(4))
-
-    def in_usd(self, n: int) -> pd.Series:
-        """最近 n 期的报表是不是都以美元报告。行索引 sid，布尔；没有财报的为假。
-        q 里没有 currency 列时（手造的输入）当作都是美元。"""
-        if "currency" not in self.q.columns:
-            return pd.Series(True, index=self.base.index)
-        d = self.q[self.q["q"] < n]
-        g = (d["currency"] == "USD").groupby(d["sid"]).agg(["all", "size"])
-        usd = g["all"] & (g["size"] == n)
-        return usd.reindex(self.base.index, fill_value=False).astype(bool)
 
     def age_days(self) -> pd.Series:
         """最近一期的报告期末距离评级日多少天。没有财报为空。"""

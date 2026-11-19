@@ -12,13 +12,13 @@
 ql features build --only 会先读出已有的行、把新列并上去再写（见 merge_existing）。
 """
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import FEATURE_BASE
+from quantlab.contracts.schemas import FEATURE_BASE, STATEMENT_ITEMS
 from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
@@ -27,6 +27,9 @@ from . import fundamental, price  # noqa: F401  导入即登记因子
 from .registry import FACTORS, Inputs
 from .universe import NAME as UNIVERSE_NAME
 from .universe import universe
+
+FX_MAX_AGE_DAYS = 10                  # 汇率最多往前找 10 天（和市值一样）
+NOT_MONEY = {"shares_diluted"}        # 财报里不是金额的科目，不换算
 
 __all__ = ["UNIVERSE_NAME", "build_features", "write_features", "factor_names", "month_starts", "inputs",
            "merge_existing"]
@@ -44,7 +47,7 @@ def inputs(portal: DataPortal, on: date, names: Sequence[str] | None = None) -> 
     base = universe(p, on)
     need_q = max((FACTORS[n].quarters for n in names), default=0)
     need_bars = max((FACTORS[n].bars for n in names), default=0)
-    q = _with_currency(p, p.statements(base.index, "Q", last=need_q)) if need_q else None
+    q = _to_usd(p, _with_currency(p, p.statements(base.index, "Q", last=need_q))) if need_q else None
     close = None
     if need_bars:
         first = p.session_offset(p.visible_through, -(need_bars - 1)) if need_bars > 1 else p.visible_through
@@ -142,6 +145,30 @@ def _with_currency(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
                   where="freq = 'Q' and sid in (select unnest(?::integer[]))", params=[[int(s) for s in q["sid"].unique()]])
     cur = cur.sort_values("version").drop_duplicates(["sid", "period_end"], keep="last")[["sid", "period_end", "currency"]]
     return q.merge(cur, on=["sid", "period_end"], how="left")
+
+
+def _to_usd(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
+    """把财报的金额科目换成美元（M2 文档 11.1 节）：一律按 D−1 当天或之前最近的汇率（最多往前找 10 天），美元是 1。
+    同一家公司所有季度乘的是同一个数，所以单一币种公司的比率类因子不变；换过币种的公司换算后才能放在一起算。
+    找不到汇率：金额变成空值，基本面因子为空。加一列 usd_rate（用了哪个汇率）。"""
+    rates = fx_rates(p)
+    rate = q["currency"].map(rates).astype("float64")
+    rate[q["currency"] == "USD"] = 1.0
+    money = [c for c in STATEMENT_ITEMS if c in q.columns and c not in NOT_MONEY]
+    q = q.copy()
+    q[money] = q[money].mul(rate, axis=0)
+    q["usd_rate"] = rate
+    return q
+
+
+def fx_rates(p: DataPortal) -> pd.Series:
+    """每种货币在 p.visible_through 当天或之前最近的汇率（1 单位值多少美元），超过 10 天的不算。不含美元。"""
+    vt = p.visible_through
+    fx = p.table("fx_daily", ["currency", "date", "usd_per_unit"], where="date >= ? and date <= ?",
+                 params=[vt - timedelta(days=FX_MAX_AGE_DAYS), vt])
+    if fx.empty:
+        return pd.Series(dtype="float64")
+    return fx.sort_values("date").groupby("currency")["usd_per_unit"].last()
 
 
 def _check_names(names: Sequence[str] | None) -> list[str]:
