@@ -298,7 +298,7 @@ def test_checks_pass_on_good_data(store):
     assert [c.name for c in checks] == ["calendar.matches_exchange", "prices.has_day", "prices.coverage",
                                         "prices.fetch_failures", "keys.unique", "known.not_null", "splits.consistent",
                                         "caps.coverage", "rows.jump", "prices.restated", "statements.fresh",
-                                        "caps.suspects", "prices.suspects"]
+                                        "fx.coverage", "fx.jumps", "caps.suspects", "prices.suspects"]
     assert all(c.ok for c in checks) and not blocking_failures(checks)
     assert "1,510 个交易日" in checks[0].detail and "83" in checks[2].detail
 

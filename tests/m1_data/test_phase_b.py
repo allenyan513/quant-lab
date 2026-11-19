@@ -356,3 +356,60 @@ def test_gc_deletes_only_what_no_kept_version_uses(store, tmp_path):
     assert Store(root).read("prices_daily", where="sid = 1").shape[0] > 0
     fresh = gc(root, now=datetime.now(UTC))
     assert fresh.drop_files == []                                       # 刚写的文件不删
+
+
+# —— 汇率 ——
+
+def test_fx_rows_invert_and_keep_sessions():
+    from quantlab.data.ingest import fx
+    rows = [{"symbol": "USDCAD", "date": "2026-11-13", "price": 1.25}, {"symbol": "USDCAD", "date": "2026-11-14", "price": 9.9},
+            {"symbol": "USDCAD", "date": "2026-11-16", "price": 0}, {"symbol": "USDCAD", "date": "2026-11-17", "price": 1.6}]
+    r = fx.fx_rows("CAD", rows)
+    assert r["date"].tolist() == [ts("2026-11-13"), ts("2026-11-17")]           # 周六和价格为 0 的不要
+    assert r["usd_per_unit"].tolist() == pytest.approx([0.8, 0.625]) and (r["known_date"] == r["date"]).all()
+    st = pd.DataFrame({"currency": ["USD", "cad", None, "EUR", "CAD", ""]})
+    assert fx.used_currencies(st) == ["CAD", "EUR"]
+
+
+def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settings):
+    """装载带上报表里用到的外币的汇率；每日更新重取最近几天；回填补到起点；两项检查看着它。"""
+    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
+    world = store.read("fx_daily").set_index(["currency", "date"])["usd_per_unit"]
+    mine = got.read("fx_daily")
+    assert sorted(mine["currency"].unique()) == ["CAD", "EUR"]
+    assert mine["date"].min() == ts("2022-01-03") and mine["date"].dt.weekday.max() <= 4      # 周末那一行丢了
+    assert mine.set_index(["currency", "date"])["usd_per_unit"].values == pytest.approx(world.reindex(mine.set_index(["currency", "date"]).index).values)
+    day = date(2023, 1, 3)
+    fake.today = day
+    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    new = Store(got.root, report.version)
+    assert len(new.read("fx_daily", where="date = ?", params=[day])) == 2
+    checks = {c.name: c for c in report.checks}
+    assert checks["fx.coverage"].ok and "2 种外币" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
+    rest = backfill(new.root, settings, FIRST, ("fx",), fmp=fake.client(), log=lambda m: None)
+    full = Store(new.root, rest.version).read("fx_daily")
+    assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
+    assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
+                                  & (world.index.get_level_values("date") <= ts(day))])
+
+
+def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
+    root = tmp_path / "fx"
+    shutil.copytree(store.root, root)
+    s = Store(root)
+    f = s.read("fx_daily")
+    f = f[~((f["currency"] == "EUR") & (f["date"] > ts("2024-12-20")))]                  # 欧元最后几天没有
+    f.loc[(f["currency"] == "CAD") & (f["date"] == ts("2024-12-27")), "usd_per_unit"] *= 1.3
+    txn = s.begin("弄坏汇率")
+    txn.write("fx_daily", f)
+    bad = {c.name: c for c in Q.run_checks(Store(root, txn.commit()), date(2024, 12, 31))}
+    assert not bad["fx.coverage"].ok and "EUR" in bad["fx.coverage"].detail and bad["fx.coverage"].level == "warn"
+    assert not bad["fx.jumps"].ok and "CAD 12-27（+29%）" in bad["fx.jumps"].detail      # 前一天的汇率也在动，所以不是正好 +30%
+
+
+def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
+    """FMP 一次最多给 5,000 行；有的货币周末也有行，一年最多约 366 行。每段日期按日历天算不能超过 5,000 天。"""
+    from quantlab.data.fmp import date_windows
+    from quantlab.data.ingest import fx
+    windows = date_windows(date(2006, 1, 1), date(2026, 11, 18), fx.WINDOW)
+    assert all((hi - lo).days + 1 <= 5000 for lo, hi in windows) and windows[0][0] == date(2006, 1, 1)
