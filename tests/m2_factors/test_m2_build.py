@@ -71,18 +71,10 @@ def test_same_as_fixture_placeholder(store, monthly):
     for c in ["symbol", "company_id", "universe_rank", "in_universe", "stmt_age_days", "known_date"]:
         a, b = m[c].astype(object), m[c + "_fx"].astype(object)
         assert ((a == b) | (pd.isna(a) & pd.isna(b))).all(), c
-    for c in ["price", "market_cap"]:
+    for c in ["price", "market_cap", *THREE]:
         pd.testing.assert_series_equal(m[c], m[c + "_fx"], check_names=False, rtol=1e-12)
     pd.testing.assert_series_equal(m["adv_60d"], m["adv_60d_fx"], check_names=False, rtol=1e-4)
-    # 两家非美元报表的公司：占位实现已经按汇率换成美元（M2 文档 11.1 节），M2 还没有（等 M1 回填汇率），
-    # 所以先不比它们，只确认差别正是"还没换算"。M2 换算以后去掉这一段，四行一起比。
-    usd = ~m["sid"].isin([K.FOREIGN, K.CURRENCY_SWITCH])
-    for c in THREE:
-        pd.testing.assert_series_equal(m.loc[usd, c], m.loc[usd, c + "_fx"], check_names=False, rtol=1e-12)
-    foreign = m[m["sid"] == K.FOREIGN]
-    assert foreign["earnings_yield"].isna().all() and foreign["earnings_yield_fx"].notna().any()
-    for c in ("roic", "profit_stability"):                       # 单一币种：比率不受换算影响
-        pd.testing.assert_series_equal(foreign[c], foreign[c + "_fx"], check_names=False, rtol=1e-12)
+    assert m.loc[m["sid"] == K.FOREIGN, "earnings_yield"].notna().any()       # 两边都按汇率换算过
 
 
 @pytest.mark.parametrize("cutoff", [K.RESTATED_KNOWN, K.LATE_KNOWN, date(2023, 9, 14)])
