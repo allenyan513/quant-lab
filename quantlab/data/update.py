@@ -8,7 +8,7 @@
   2. 价格：全部在跟踪的证券，重取最近 5 个交易日到今天（FMP 事后的更正、漏跑的日子都由这一步带进来）
   3. 交易日历
   4. 拆股和分红
-  5. 市值
+  5. 市值：同价格，重取最近 5 个交易日到今天
   6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的
   7. 财报公告、评级变动（全市场各一两次调用）；一致预期、行业（轮着取一部分证券）
   8. 退市：价格断了 5 个交易日、名单里也没有了的
@@ -139,14 +139,15 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         ctx.write("splits", splits.drop_duplicates(["sid", "date"]))
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
-        # 市值
-        caps = prices.fetch_caps_today(fmp, symbols)
-        caps = caps[caps["date"] == pd.Timestamp(day)]
+        # 市值：和价格一样，对全部在跟踪的证券重取最近几个交易日到今天（历史市值接口，和装载用的是同一个）。
+        # 不用 market-capitalization-batch：它和即时报价一样，有 14% 的证券和历史接口对不上
+        # （加拿大的银行用加元、BRK-B 只算 B 股、TSLA 多了两成），2026-11-18 全市场核对时发现的。
+        old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
+        caps = prices.fetch_cap_history(fmp, old_symbols, first, day)
         if new_symbols:
-            caps = pd.concat([caps, prices.fetch_cap_history(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)])
-            caps = caps.drop_duplicates(["sid", "date"])
-        fresh_days = px[(px["date"] > pd.Timestamp(done)) | px["sid"].isin(new_sids)]
-        ctx.write("market_cap", prices.cap_rows(caps, fresh_days, ctx.read("splits"), _last_shares(store, done)))
+            caps = _stack(caps, prices.fetch_cap_history(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day))
+        caps = caps.drop_duplicates(["sid", "date"], keep="last")
+        ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
         # 财报
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])

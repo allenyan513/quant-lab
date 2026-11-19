@@ -367,6 +367,8 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
     assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
     assert len([1 for e, _ in fake.calls if e == "historical-price-eod/non-split-adjusted"]) == 6
+    assert not [1 for e, _ in fake.calls if e == "market-capitalization-batch"]        # 和历史接口对不上，不用
+    assert len([1 for e, _ in fake.calls if e == "historical-market-capitalization"]) == 6
 
 
 def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, settings):

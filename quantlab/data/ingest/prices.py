@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from quantlab.data import calendar as cal
-from quantlab.data.fmp import FmpClient, chunks, date_windows
+from quantlab.data.fmp import FmpClient, date_windows
 
 PRICE_COLUMNS = ["sid", "date", "open", "high", "low", "close", "volume", "known_date"]
 CAP_COLUMNS = ["sid", "date", "market_cap", "shares", "known_date"]
@@ -144,18 +144,6 @@ def fetch_cap_history(fmp: FmpClient, symbols: dict[str, int], first: date, last
                 frames.append(pd.DataFrame({"sid": symbols[p["symbol"]], "date": pd.to_datetime(d["date"]),
                                             "market_cap": pd.to_numeric(d["marketCap"], errors="coerce")}))
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["sid", "date", "market_cap"])
-
-
-def fetch_caps_today(fmp: FmpClient, symbols: dict[str, int]) -> pd.DataFrame:
-    """全部证券现在的市值：列 sid、date、market_cap。一次 800 个代码，全市场约 7 次调用。每日更新用。"""
-    rows = []
-    for part in chunks(list(symbols), 800):
-        for x in fmp.get("market-capitalization-batch", symbols=",".join(part)):
-            if x.get("symbol") in symbols and x.get("marketCap"):
-                rows.append({"sid": symbols[x["symbol"]], "date": x.get("date"), "market_cap": x["marketCap"]})
-    out = pd.DataFrame(rows, columns=["sid", "date", "market_cap"])
-    out["date"] = pd.to_datetime(out["date"])
-    return out
 
 
 def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, last_known: pd.DataFrame) -> pd.DataFrame:
