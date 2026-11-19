@@ -15,11 +15,12 @@ def roic(x):
     return fresh(x, x.ttm("operating_income") / invested.where(invested > 0))
 
 
-@factor("earnings_yield", quarters=4, source="qc-lab #9；model_v2")
+@factor("earnings_yield", quarters=4, source="qc-lab #9；model_v2",
+        note="最近四期不全是美元报告的为空：净利润是报表的币种，市值是美元，还没有汇率可换算（2026-11-19，Allen）")
 def earnings_yield(x):
-    """最近四个季度净利润之和 ÷ 市值（D−1 收盘）。"""
+    """最近四个季度净利润之和 ÷ 市值（D−1 收盘）。最近四期必须都以美元报告。"""
     cap = x.base["market_cap"]
-    return fresh(x, x.ttm("net_income") / cap.where(cap > 0))
+    return fresh(x, (x.ttm("net_income") / cap.where(cap > 0)).where(x.in_usd(4)))
 
 
 @factor("profit_stability", quarters=8, source="qc-lab #41；model_v3")

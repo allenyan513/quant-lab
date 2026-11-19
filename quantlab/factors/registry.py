@@ -84,6 +84,16 @@ class Inputs:
         s = four.sum(axis=1, min_count=4)
         return s.where(self.consecutive(4))
 
+    def in_usd(self, n: int) -> pd.Series:
+        """最近 n 期的报表是不是都以美元报告。行索引 sid，布尔；没有财报的为假。
+        q 里没有 currency 列时（手造的输入）当作都是美元。"""
+        if "currency" not in self.q.columns:
+            return pd.Series(True, index=self.base.index)
+        d = self.q[self.q["q"] < n]
+        g = (d["currency"] == "USD").groupby(d["sid"]).agg(["all", "size"])
+        usd = g["all"] & (g["size"] == n)
+        return usd.reindex(self.base.index, fill_value=False).astype(bool)
+
     def age_days(self) -> pd.Series:
         """最近一期的报告期末距离评级日多少天。没有财报为空。"""
         end = pd.to_datetime(self.q[self.q["q"] == 0].set_index("sid")["period_end"])
