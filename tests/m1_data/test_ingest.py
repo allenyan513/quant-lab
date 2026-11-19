@@ -370,7 +370,8 @@ def test_prices_and_actions_stay_on_sessions():
     rows = [{"date": "2024-11-29", "adjClose": 10.0, "volume": 5}, {"date": "2024-11-30", "adjClose": 0.1, "volume": 1},
             {"date": "2024-11-28", "adjClose": 0.2, "volume": 1}]
     assert prices.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
-    sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1}])
+    sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1},
+                               {"date": "1954-05-05", "numerator": 3, "denominator": 1}])     # 日历开始以前的不要
     assert sp["date"].tolist() == sp["known_date"].tolist() == [ts("2001-09-17")]
     dv = prices.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
     assert dv["ex_date"].tolist() == [ts("2024-11-29")] and dv["amount"].iloc[0] == pytest.approx(0.6)
