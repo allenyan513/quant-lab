@@ -331,7 +331,8 @@ def test_update_records_a_restatement_as_a_new_version(store, tmp_path, settings
     assert v["version"].tolist() == [1, 2]
     assert v["net_income"].iloc[1] == pytest.approx(v["net_income"].iloc[0] * 0.8)
     assert v["known_date"].iloc[1] == ts(day) and v["known_date"].iloc[0] == before["known_date"].iloc[0]
-    assert report.rows["statements"] == 1                    # 别的公司、别的报告期都没变，一行都不多写
+    quarterly = lambda s: len(s.read("statements", where="freq = 'Q'"))          # noqa: E731
+    assert quarterly(new) == quarterly(got) + 1              # 别的公司、别的报告期都没变，一行都不多写（年报是第一次取）
     p = DataPortal(new, day)                                 # 当天开盘前还看到第一版，收盘后看到第二版
     assert p.statements([sid], last=8, columns=["net_income"]).query("period_end == @v.period_end[0]")["version"].iloc[0] == 1
     late = DataPortal(new, evening(day))
@@ -340,8 +341,9 @@ def test_update_records_a_restatement_as_a_new_version(store, tmp_path, settings
 
 def test_update_takes_only_a_few_new_securities_at_a_time(store, tmp_path, settings, monkeypatch):
     """数据仓库只装了几只证券，名单里却有几十只没见过的：一次更新只接纳一部分，不把更新变成一次装载。"""
-    from quantlab.data.ingest import securities
+    from quantlab.data.ingest import sectors, securities
     monkeypatch.setattr(securities, "MAX_NEW", 3)
+    monkeypatch.setattr(sectors, "GROUPS", 10 ** 6)          # 行业的轮查这次不轮到任何证券
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
     day = date(2023, 1, 3)
     fake.today = day
@@ -354,7 +356,9 @@ def test_update_takes_only_a_few_new_securities_at_a_time(store, tmp_path, setti
     assert len([1 for e, _ in fake.calls if e == "profile"]) == 6 + 3          # 装载时 6 个，这次只查了 3 个
 
 
-def test_update_without_discovery_touches_only_known_securities(store, tmp_path, settings):
+def test_update_without_discovery_touches_only_known_securities(store, tmp_path, settings, monkeypatch):
+    from quantlab.data.ingest import sectors
+    monkeypatch.setattr(sectors, "GROUPS", 10 ** 6)          # 行业的轮查这次不轮到任何证券
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
     day = date(2023, 1, 3)
     fake.today = day
@@ -362,7 +366,9 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, discover=False)
     assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
     assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
-    assert len([1 for e, _ in fake.calls if e.startswith("historical-price-eod")]) == 6
+    assert len([1 for e, _ in fake.calls if e == "historical-price-eod/non-split-adjusted"]) == 6
+    assert not [1 for e, _ in fake.calls if e == "market-capitalization-batch"]        # 和历史接口对不上，不用
+    assert len([1 for e, _ in fake.calls if e == "historical-market-capitalization"]) == 6
 
 
 def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, settings):

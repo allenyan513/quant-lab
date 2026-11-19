@@ -19,6 +19,7 @@ from quantlab.data.fmp import FmpClient
 from . import BENCHMARKS, Context, current_symbols
 
 EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
+PROFILE_COLUMNS = ["symbol", "name", "exchange", "cik", "is_adr", "is_etf", "is_fund", "ipo_date", "sector", "industry"]
 MAX_NEW = 100                    # 一次更新最多接纳多少只新证券。平时一天只有几只；多出来的留到下一次
 # 筛选器漏掉的代码。2026-11-18 拿旧系统当天的股票池（2,683 只）对了一遍：除了封闭式基金（本来就不评级），
 # 漏的主要是双重股权公司的另一类股票（筛选器每家公司只留一类），外加两三只原因不明的。
@@ -105,7 +106,8 @@ def fetch_listing(fmp: FmpClient) -> pd.DataFrame:
 
 
 def fetch_profiles(fmp: FmpClient, symbols: list[str]) -> pd.DataFrame:
-    """每个代码一次 profile。列 symbol、name、exchange、cik、is_adr、is_etf、is_fund、ipo_date。取不到的不在结果里。"""
+    """每个代码一次 profile。列 symbol、name、exchange、cik、is_adr、is_etf、is_fund、ipo_date、sector、industry。
+    取不到的不在结果里。"""
     rows = []
     for params, got in fmp.get_many("profile", [{"symbol": s} for s in symbols]):
         if not got:
@@ -113,8 +115,9 @@ def fetch_profiles(fmp: FmpClient, symbols: list[str]) -> pd.DataFrame:
         p = got[0]
         rows.append({"symbol": params["symbol"], "name": p.get("companyName"), "exchange": p.get("exchange"),
                      "cik": clean_cik(p.get("cik")), "is_adr": bool(p.get("isAdr")), "is_etf": bool(p.get("isEtf")),
-                     "is_fund": bool(p.get("isFund")), "ipo_date": p.get("ipoDate") or None})
-    return pd.DataFrame(rows, columns=["symbol", "name", "exchange", "cik", "is_adr", "is_etf", "is_fund", "ipo_date"])
+                     "is_fund": bool(p.get("isFund")), "ipo_date": p.get("ipoDate") or None,
+                     "sector": p.get("sector") or None, "industry": p.get("industry") or None})
+    return pd.DataFrame(rows, columns=PROFILE_COLUMNS)
 
 
 def fetch_changes(fmp: FmpClient) -> pd.DataFrame:
@@ -227,8 +230,9 @@ def set_first_dates(securities: pd.DataFrame, symbols: pd.DataFrame, first_price
 
 # —— 一次更新里这一步做什么 ——
 
-def run(ctx: Context, prev_day: date) -> None:
-    """对上今天的名单：改代码的改代码，新出现的发 sid。已有证券今天不在名单里：不动它。"""
+def run(ctx: Context, prev_day: date) -> set[str]:
+    """对上今天的名单：改代码的改代码，新出现的发 sid。已有证券今天不在名单里：不动它。
+    返回今天名单里的代码（含补充名单和基准 ETF），退市的判断要用。"""
     securities, symbols = ctx.read("securities"), ctx.read("symbols")
     current = current_symbols(symbols)
     listing = fetch_listing(ctx.fmp)
@@ -236,7 +240,7 @@ def run(ctx: Context, prev_day: date) -> None:
     listed = set(wanted)
     unknown = [s for s in wanted if s not in current.index]
     if not unknown:
-        return
+        return listed
     renames = match_renames(unknown, current, listed, fetch_changes(ctx.fmp))
     rest = sorted(s for s in unknown if s not in renames)
     if len(rest) > MAX_NEW:
@@ -263,9 +267,11 @@ def run(ctx: Context, prev_day: date) -> None:
         ctx.write("securities", sec)
         ctx.write("symbols", sym)
         symbol_of = dict(zip(sym["sid"], sym["symbol_fmp"], strict=True))
+        ctx.profiles = fresh.assign(sid=fresh["symbol"].map({v: k for k, v in symbol_of.items()}))
         for r in sec.itertuples(index=False):
             ctx.issue("new_security", int(r.sid), symbol=symbol_of[r.sid], name=r.name, security_type=r.security_type)
         ctx.log(f"证券：新增 {len(sec)} 只")
+    return listed
 
 
 def _replace_rows(symbols: pd.DataFrame, changed: pd.DataFrame) -> pd.DataFrame:

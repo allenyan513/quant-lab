@@ -4,9 +4,18 @@
     ql data update [--date D] [--no-discover]   把数据更新到 D 的收盘（默认：最后一个已经收盘的交易日）
     ql data status                    数据更新到哪天了，每张表多少行
     ql data check [--date D]          对当前的数据跑一遍检查
+    ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
+    ql data import-legacy PATH        导入旧框架的 FMP 缓存（报表、公告、评级、拆股、行业）
+    ql data suspects --kind cap|price [--from D] [--to D]       列出还没判过的可疑市值或价格
+    ql data review --kind K --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
+    ql data import-reviews            把旧的 cap_reviews.csv、price_reviews.csv 导入 data_reviews
+    ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
+    ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
+    ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
 """
 import sys
 from datetime import date
+from pathlib import Path
 
 from quantlab.contracts.errors import DataCheckFailed, DataNotReady
 
@@ -28,6 +37,47 @@ def register(subparsers) -> None:
     check = data.add_parser("check", help="对当前的数据跑一遍检查")
     check.add_argument("--date", type=date.fromisoformat)
     check.set_defaults(func=_check)
+
+    bf = data.add_parser("backfill", help="把装载起点以前的历史补进来")
+    bf.add_argument("--from", dest="first", type=date.fromisoformat, default=date(2006, 1, 1))
+    bf.add_argument("--tables", help="逗号分隔：prices,actions,caps,statements,annual,earnings,ratings,sectors（默认全部）")
+    bf.add_argument("--budget-gb", type=float, help="这次最多用多少 GB 流量，到了就停（下次接着做）")
+    bf.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
+    bf.add_argument("--batch", type=int, default=200)
+    bf.set_defaults(func=_backfill)
+    legacy = data.add_parser("import-legacy", help="导入旧框架的 FMP 缓存")
+    legacy.add_argument("path", type=Path, nargs="?", default=Path("legends/quant-lab/data/fmp_cache"))
+    legacy.set_defaults(func=_import_legacy)
+    sus = data.add_parser("suspects", help="还没判过的可疑市值或价格")
+    sus.add_argument("--kind", choices=["cap", "price"], required=True)
+    sus.add_argument("--from", dest="first", type=date.fromisoformat)
+    sus.add_argument("--to", dest="last", type=date.fromisoformat)
+    sus.set_defaults(func=_suspects)
+    rv = data.add_parser("review", help="记一条（或一段日子的）判决")
+    rv.add_argument("--kind", choices=["cap", "price"], required=True)
+    rv.add_argument("--symbol", required=True)
+    rv.add_argument("--from", dest="first", type=date.fromisoformat, required=True)
+    rv.add_argument("--to", dest="last", type=date.fromisoformat)
+    rv.add_argument("--verdict", choices=["real", "wrong"], required=True)
+    rv.add_argument("--by", required=True)
+    rv.add_argument("--note", default="")
+    rv.set_defaults(func=_review)
+    ir = data.add_parser("import-reviews", help="导入旧的两张复核表")
+    ir.add_argument("--caps", type=Path, default=Path("legends/quant-lab/qf/data/cap_reviews.csv"))
+    ir.add_argument("--prices", type=Path, default=Path("legends/quant-lab/qf/data/price_reviews.csv"))
+    ir.set_defaults(func=_import_reviews)
+    pl = data.add_parser("pull", help="把远端的一个版本拉到本地")
+    pl.add_argument("remote", help="gs://<桶名>[/<前缀>]，或一个数据目录")
+    pl.add_argument("--version")
+    pl.add_argument("--tables", help="只拉这几张表，逗号分隔")
+    pl.set_defaults(func=_pull)
+    g = data.add_parser("gc", help="清理旧版本")
+    g.add_argument("--keep-days", type=int, default=30)
+    g.add_argument("--yes", action="store_true", help="真的删（不加只列出来）")
+    g.set_defaults(func=_gc)
+    cat = data.add_parser("catalog", help="数据目录的说明：每张表的范围、每年的证券数、已知的偏差")
+    cat.add_argument("--write", type=Path, help="写到这个文件（Markdown），不给就打印")
+    cat.set_defaults(func=_catalog)
 
 
 def _load(args, settings) -> int:
@@ -96,3 +146,115 @@ def _print_checks(checks) -> None:
     for c in checks:
         mark = "通过" if c.ok else ("不通过" if c.level == "block" else "提醒")
         print(f"  [{mark}] {c.name}（{'阻断' if c.level == 'block' else '提醒'}）：{c.detail}")
+
+
+def _split(text: str | None) -> list[str] | None:
+    return [x.strip() for x in text.split(",") if x.strip()] if text else None
+
+
+def _backfill(args, settings) -> int:
+    from quantlab.data.backfill import TABLES, backfill
+    tables = tuple(_split(args.tables) or TABLES)
+    report = backfill(settings.data_root, settings, args.first, tables, batch=args.batch, budget_gb=args.budget_gb,
+                      only=_split(args.symbols), log=lambda m: print(m, flush=True))
+    print(f"数据版本 {report.version}")
+    for t in tables:
+        print(f"  {t:<11} 这次做了 {report.done.get(t, 0):>6,} 只，写了 {report.rows.get(t, 0):>12,} 行，还剩 {report.left.get(t, 0):,} 只")
+    if report.stopped:
+        print(f"没做完：{report.stopped}。重跑同一条命令接着做")
+        return 3
+    return 0
+
+
+def _import_legacy(args, settings) -> int:
+    from quantlab.data.backfill import import_legacy
+    report = import_legacy(settings.data_root, args.path, log=lambda m: print(m, flush=True))
+    print(f"数据版本 {report.version}；对上 {report.matched:,} 个代码，缓存里另有 {report.unmatched:,} 个代码数据仓库里没有或不跟踪")
+    for endpoint, n in sorted(report.files.items()):
+        print(f"  读了 {endpoint:<24} {n:>7,} 个文件")
+    for table, n in sorted(report.rows.items()):
+        print(f"  写了 {table:<24} {n:>7,} 行")
+    if report.bad_files:
+        print(f"  读不出来的文件 {len(report.bad_files)} 个：{', '.join(report.bad_files[:5])}")
+    return 0
+
+
+def _suspects(args, settings) -> int:
+    from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects
+    from quantlab.data.store import Store
+    reviews = MemoryReviews()
+    if settings.database_url:
+        from functools import partial
+
+        from quantlab.core import db
+        reviews = DbReviews(partial(db.connect, settings.database_url))
+    else:
+        print("（没有配数据库，判过的也会列出来）", file=sys.stderr)
+    s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
+    print(describe_suspects(s, args.kind))
+    return 0
+
+
+def _review(args, settings) -> int:
+    from quantlab.core import db
+    from quantlab.data.quality import set_verdict_range, sids_of
+    from quantlab.data.store import Store
+    if not settings.database_url:
+        print("没有配数据库（QCLAB_DATABASE_URL）", file=sys.stderr)
+        return 1
+    sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
+    if sid is None:
+        print(f"找不到代码 {args.symbol}", file=sys.stderr)
+        return 1
+    with db.connect(settings.database_url) as conn:
+        n = set_verdict_range(conn, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
+    print(f"{args.symbol}（sid {sid}）记了 {n} 个交易日的判决：{args.verdict}")
+    return 0
+
+
+def _import_reviews(args, settings) -> int:
+    from quantlab.core import db
+    from quantlab.data.load import last_settled_session
+    from quantlab.data.quality import import_legacy_reviews
+    from quantlab.data.store import Store
+    if not settings.database_url:
+        print("没有配数据库（QCLAB_DATABASE_URL）", file=sys.stderr)
+        return 1
+    with db.connect(settings.database_url) as conn:
+        report = import_legacy_reviews(conn, Store(settings.data_root), args.caps, args.prices, last_settled_session())
+    print(f"写了 {report.rows:,} 条判决（每个交易日一条）；对上 {len(report.matched)} 条旧记录，对不上 {len(report.unmatched)} 条")
+    for x in report.unmatched:
+        print(f"  对不上：{x}")
+    return 0
+
+
+def _pull(args, settings) -> int:
+    from quantlab.data.sync import pull
+    report = pull(args.remote, settings.data_root, args.version, _split(args.tables))
+    print(f"拉到版本 {report.version}：下载 {report.downloaded:,} 个文件（{report.bytes / 1e6:,.1f} MB），"
+          f"本地已有 {report.skipped:,} 个")
+    return 0
+
+
+def _gc(args, settings) -> int:
+    from quantlab.data.sync import gc
+    report = gc(settings.data_root, keep_days=args.keep_days, yes=args.yes)
+    print(f"保留 {len(report.keep)} 个版本；{'删了' if report.deleted else '要删'} {len(report.drop_manifests)} 个版本、"
+          f"{len(report.drop_files):,} 个数据文件（{report.bytes / 1e6:,.1f} MB）")
+    for rel in report.drop_files[:20]:
+        print(f"  {rel}")
+    if not report.deleted and (report.drop_files or report.drop_manifests):
+        print("加 --yes 才真的删")
+    return 0
+
+
+def _catalog(args, settings) -> int:
+    from quantlab.data.quality import describe_store
+    from quantlab.data.store import Store
+    text = describe_store(Store(settings.data_root))
+    if args.write:
+        args.write.write_text(text)
+        print(f"写到了 {args.write}")
+    else:
+        print(text)
+    return 0
