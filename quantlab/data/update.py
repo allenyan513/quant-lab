@@ -9,7 +9,7 @@
   3. 交易日历
   4. 拆股和分红
   5. 市值：同价格，重取最近 5 个交易日到今天
-  6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的
+  6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的；汇率（报表里出现过的币种）
   7. 财报公告、评级变动（全市场各一两次调用）；一致预期、行业（轮着取一部分证券）
   8. 退市：价格断了 5 个交易日、名单里也没有了的
   9. 检查（含抽 200 只核对复权）。阻断级不通过：不提交，抛 DataCheckFailed
@@ -33,6 +33,7 @@ from quantlab.data.ingest import (
     delistings,
     earnings,
     estimates,
+    fx,
     prices,
     ratings,
     sectors,
@@ -166,6 +167,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             log(f"财报：查了 {len(todo):,} 只证券，写入 {ctx.rows.get('statements', 0):,} 行；"
                 f"取不到 {len(set(failed_statements) | set(failed_annual))} 只")
 
+        # 汇率：报表里出现过的币种，和价格一样重取最近几个交易日；新出现的币种取全部历史
+        _fx(ctx, first)
+
         # 财报公告、评级变动、一致预期、行业
         _events(ctx, companies, new_companies, calendar_raw, done)
         _sectors(ctx, companies, sec, new_sids)
@@ -244,6 +248,24 @@ def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
 def _turn(day: date) -> int:
     """一个随交易日递增的序号，轮着取的几样东西都按它分组。"""
     return len(cal.sessions_between(date(2020, 1, 1), day))
+
+
+def _fx(ctx: Context, first: date) -> None:
+    """报表里出现过的币种（不含美元）：已有汇率的重取 first..今天；没有的从 FX_START 起取全部。"""
+    used = fx.used_currencies(ctx.read("statements", ["currency"]))
+    if not used:
+        return
+    have = set(ctx.read("fx_daily", ["currency"])["currency"])
+    old, new = [c for c in used if c in have], [c for c in used if c not in have]
+    rows, failed = fx.fetch(ctx.fmp, old, first, ctx.day) if old else (pd.DataFrame(columns=fx.COLUMNS), [])
+    if new:
+        more, failed_new = fx.fetch(ctx.fmp, new, fx.FX_START, ctx.day)
+        rows, failed = _stack(rows, more), failed + failed_new
+    ctx.write("fx_daily", rows)
+    for c in failed:
+        ctx.issue("fx_missing", None, currency=c)
+    ctx.log(f"汇率：{len(used)} 种货币，写入 {len(rows):,} 行" + (f"；新币种 {', '.join(new)}" if new else "")
+            + (f"；取不到 {', '.join(failed)}" if failed else ""))
 
 
 def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],

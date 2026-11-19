@@ -38,6 +38,7 @@ class FakeFmp:
         self.earn = r("earnings")
         self.ratings, self.estimates = r("ratings"), r("estimates")
         self.sectors, self.delisted = r("sectors"), r("delistings")
+        self.fx = r("fx_daily")
 
     def client(self, **kw) -> FmpClient:
         return FmpClient("假密钥", rate=10 ** 9, transport=httpx.MockTransport(self._handle), sleep=lambda s: None, **kw)
@@ -111,6 +112,20 @@ class FakeFmp:
         return [{"symbol": q["symbol"], "date": str(d.date()), "adjOpen": o, "adjHigh": h, "adjLow": lo, "adjClose": c,
                  "volume": v} for d, o, h, lo, c, v in zip(p["date"], p["open"], p["high"], p["low"], p["close"],
                                                             p["volume"], strict=True)]
+
+    def _historical_price_eod__light(self, q):
+        """外汇日线：只认 USD×××（1 美元换多少 ×××）。真 FMP 的外汇周末也有行，这里每个周五后面加一行周六。"""
+        sym = q["symbol"]
+        if not sym.startswith("USD") or len(sym) != 6:
+            return []
+        f = self.fx[(self.fx["currency"] == sym[3:]) & (self.fx["date"] >= q["from"])
+                    & (self.fx["date"] <= min(pd.Timestamp(q["to"]), self._ts()))].sort_values("date", ascending=False)
+        out = []
+        for d, v in zip(f["date"], f["usd_per_unit"], strict=True):
+            if d.weekday() == 4 and d + pd.Timedelta(days=1) <= min(pd.Timestamp(q["to"]), self._ts()):
+                out.append({"symbol": sym, "date": str((d + pd.Timedelta(days=1)).date()), "price": 1 / v * 1.5, "volume": 1})
+            out.append({"symbol": sym, "date": str(d.date()), "price": 1 / v, "volume": 1000})
+        return out
 
     def _historical_market_capitalization(self, q):
         sid = self._sid(q["symbol"])

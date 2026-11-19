@@ -40,6 +40,8 @@ SUSPECT_SESSIONS = 10          # 每日检查只看最近这么多个交易日�
 ADJUST_TOLERANCE = 0.005       # 自己推的全复权日收益和 FMP 的差超过 0.5% 算对不上
 ADJUST_MAX_BAD = 0.02          # 对不上的证券最多占抽样的这个比例
 FRESH_MIN = 0.9                # 前几天公告了的公司，至少这个比例已经有了那一期的报表
+FX_STALE_SESSIONS = 5          # 用到的币种，最近这么多个交易日里要有汇率
+FX_JUMP = 0.15                 # 汇率一天变动超过 15% 要人看
 
 Kind = Literal["cap", "price"]
 
@@ -74,6 +76,8 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
         CheckResult("prices.restated", "warn", restated == 0,
                     f"重取的最近几天里，有 {restated} 行收盘价被 FMP 改过" if restated else "重取的最近几天没有被改过的价格"),
         _statements_fresh(store, day),
+        _fx_coverage(store, day),
+        _fx_jumps(store, day),
         _suspect_count(store, day, "cap", reviews),
         _suspect_count(store, day, "price", reviews),
     ]
@@ -257,6 +261,36 @@ def _statements_fresh(store: Store, day: date) -> CheckResult:
     if missing:
         detail += f"；没有的 sid：{', '.join(map(str, missing[:8]))}"
     return CheckResult("statements.fresh", "warn", share >= FRESH_MIN, detail)
+
+
+def _fx_coverage(store: Store, day: date) -> CheckResult:
+    """报表里用到的币种（不含美元），最近 FX_STALE_SESSIONS 个交易日里都有汇率。没有就换算不了，M2 的基本面因子会是空的。"""
+    used = store.sql("select distinct upper(currency) as c from statements "
+                     "where currency is not null and upper(currency) <> 'USD'")["c"].tolist()
+    if not used:
+        return CheckResult("fx.coverage", "warn", True, "报表里只有美元")
+    cut = cal.sessions_between(day - timedelta(days=20), day)[-FX_STALE_SESSIONS]
+    have = store.sql("select currency, max(date) as last from fx_daily where date <= ? group by 1", [day])
+    last = dict(zip(have["currency"], have["last"], strict=True))
+    stale = sorted(c for c in used if c not in last or last[c] < pd.Timestamp(cut))
+    detail = (f"报表里用到的 {len(used)} 种外币，最近 {FX_STALE_SESSIONS} 个交易日都有汇率" if not stale else
+              f"报表里用到的 {len(used)} 种外币里，{len(stale)} 种最近 {FX_STALE_SESSIONS} 个交易日没有汇率："
+              + ", ".join(f"{c}（{last[c].date() if c in last else '没有'}）" for c in stale[:8]))
+    return CheckResult("fx.coverage", "warn", not stale, detail)
+
+
+def _fx_jumps(store: Store, day: date) -> CheckResult:
+    """最近 SUSPECT_SESSIONS 个交易日里，汇率一天变动超过 15% 的：多半是 FMP 的错值，要人看。"""
+    first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
+    x = store.sql("""
+        select * from (
+            select currency, date, usd_per_unit, lag(usd_per_unit) over (partition by currency order by date) as prev
+            from fx_daily where date >= ?::date - 20 and date <= ?)
+        where date >= ? and abs(usd_per_unit / prev - 1) > ?""", [first, day, first, FX_JUMP])
+    if x.empty:
+        return CheckResult("fx.jumps", "warn", True, f"最近 {SUSPECT_SESSIONS} 个交易日没有一天变动超过 {FX_JUMP:.0%} 的汇率")
+    items = ", ".join(f"{r.currency} {r.date:%m-%d}（{r.usd_per_unit / r.prev - 1:+.0%}）" for r in x.head(8).itertuples())
+    return CheckResult("fx.jumps", "warn", False, f"最近 {SUSPECT_SESSIONS} 个交易日有 {len(x)} 个汇率一天变动超过 {FX_JUMP:.0%}，要人看：{items}")
 
 
 def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:

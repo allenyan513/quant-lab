@@ -166,7 +166,7 @@ def test_load_resumes_after_an_interruption(store, tmp_path, settings):
     version = load(tmp_path / "data", settings, FIRST, last, fmp=again.client(), batch=20, log=lambda m: None)
     full = Store(tmp_path / "data", version)
     assert full.read("prices_daily")["sid"].nunique() == 82  # 83 只里只有 ADR 不取价格
-    price_calls = [q["symbol"] for e, q in again.calls if e.startswith("historical-price-eod")]
+    price_calls = [q["symbol"] for e, q in again.calls if e == "historical-price-eod/non-split-adjusted"]
     assert len(price_calls) == 82 - done                     # 装完的不重装；取到一半的那批重新装
     assert updated_through(full) == last
 
@@ -389,8 +389,8 @@ def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, set
     got = Store(tmp_path / "data", version)
     per_sid = got.sql("select sid, min(date) as lo, max(date) as hi from prices_daily group by sid")
     assert (per_sid["lo"] == ts("2021-01-04")).all() and (per_sid["hi"] == ts("2021-03-31")).all()     # 每只都是同一段
-    assert len([1 for e, _ in later.calls if e.startswith("historical-price-eod")]) == 82 - len(saved["done"])
+    assert len([1 for e, _ in later.calls if e == "historical-price-eod/non-split-adjusted"]) == 82 - len(saved["done"])
 
     wider = FakeFmp(store, date(2021, 4, 9))                 # 起点往前扩：上次装的盖不住，从头来
     load(tmp_path / "data", settings, date(2020, 6, 1), date(2021, 4, 9), fmp=wider.client(), batch=40, log=lambda m: None)
-    assert len([1 for e, _ in wider.calls if e.startswith("historical-price-eod")]) == 82
+    assert len([1 for e, _ in wider.calls if e == "historical-price-eod/non-split-adjusted"]) == 82

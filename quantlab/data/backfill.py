@@ -26,11 +26,11 @@ from quantlab.contracts.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, chunks
-from quantlab.data.ingest import Context, earnings, prices, ratings, sectors, securities, statements
+from quantlab.data.ingest import Context, earnings, fx, prices, ratings, sectors, securities, statements
 from quantlab.data.store import Store
 from quantlab.data.update import Recorder, tracked_symbols
 
-TABLES = ("prices", "actions", "caps", "statements", "annual", "earnings", "ratings", "sectors")
+TABLES = ("prices", "actions", "caps", "statements", "annual", "earnings", "ratings", "sectors", "fx")
 QUARTERS = 100                   # 季度报表一次要多少期：25 年
 YEARS = 25
 
@@ -71,6 +71,9 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     try:
         order = sorted(symbols, key=lambda s: (s != "SPY", symbols[s]))     # SPY 最先：交易日历靠它
         for table in tables:
+            if table == "fx":                                # 汇率按货币做，不按证券
+                store = _backfill_fx(store, fmp, first, progress, report, log)
+                continue
             todo = [s for s in order if symbols[s] not in progress.done(table)]
             log(f"回填 {table}：{first} 到 {cutoff - timedelta(days=1)}，{len(todo):,} 只证券要做")
             for part in chunks(todo, batch):
@@ -92,7 +95,9 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
         if own:
             fmp.close()
     report.version = store.version
-    report.left = {t: len([s for s in symbols if symbols[s] not in progress.done(t)]) for t in tables}
+    report.left = {t: len([s for s in symbols if symbols[s] not in progress.done(t)]) for t in tables if t != "fx"}
+    if "fx" in tables:
+        report.left["fx"] = len(set(fx.used_currencies(store.read("statements", ["currency"]))) - progress.done("fx"))
     return report
 
 
@@ -149,6 +154,32 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
         txn.abort()
         raise
     return Store(store.root, version), sum(ctx.rows.values()), failed
+
+
+def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_BackfillProgress", report: BackfillReport,
+                 log) -> Store:
+    """报表里用到的币种，first 到已有数据的最后一天的汇率。汇率表是新加的，所以不限于装载起点以前；只加还没有的行。"""
+    used = fx.used_currencies(store.read("statements", ["currency"]))
+    todo = [c for c in used if c not in progress.done("fx")]
+    log(f"回填 fx：{len(used)} 种外币，{len(todo)} 种要做")
+    if not todo:
+        return store
+    last = date.fromisoformat(store.info("calendar")["max_date"])
+    rows, failed = fx.fetch(fmp, todo, first, last)
+    if len(rows):
+        have = store.read("fx_daily", ["currency", "date"])
+        if len(have):
+            hit = pd.MultiIndex.from_frame(rows[["currency", "date"]]).isin(pd.MultiIndex.from_frame(have))
+            rows = rows[~hit]
+    txn = store.begin(f"回填 fx：{len(todo)} 种外币，{first} 起")
+    if len(rows):
+        txn.append("fx_daily", rows)
+    store = Store(store.root, txn.commit())
+    progress.add("fx", [c for c in todo if c not in failed])
+    report.done["fx"], report.rows["fx"] = len(todo) - len(failed), len(rows)
+    report.failed += [f"汇率 {c}" for c in failed]
+    log(f"  fx：写了 {len(rows):,} 行，累计 {fmp.calls:,} 次调用" + (f"；取不到 {', '.join(failed)}" if failed else ""))
+    return store
 
 
 def _before(df: pd.DataFrame, col: str, cutoff: date) -> pd.DataFrame:

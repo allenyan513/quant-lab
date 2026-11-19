@@ -40,7 +40,7 @@ def register(subparsers) -> None:
 
     bf = data.add_parser("backfill", help="把装载起点以前的历史补进来")
     bf.add_argument("--from", dest="first", type=date.fromisoformat, default=date(2006, 1, 1))
-    bf.add_argument("--tables", help="逗号分隔：prices,actions,caps,statements,annual,earnings,ratings,sectors（默认全部）")
+    bf.add_argument("--tables", help="逗号分隔：prices,actions,caps,statements,annual,earnings,ratings,sectors,fx（默认全部）")
     bf.add_argument("--budget-gb", type=float, help="这次最多用多少 GB 流量，到了就停（下次接着做）")
     bf.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
     bf.add_argument("--batch", type=int, default=200)
