@@ -7,6 +7,7 @@ from AlgorithmImports import *
 # | 1 | _publish：回测里每个评级日都存 stock_grades/backtest/<as_of>.json | 引擎把它们收进运行目录的 grades/，交给 M2 的评估器 |
 # | 2 | _validate 只记"这个月评过了"，不再记各档的成员 | 各档收益由评估器算（M2 的 evaluate_run） |
 # | 3 | on_end_of_algorithm：删掉回测结束时自己算各档收益、S−D 和 t 的那段 | 同上 |
+# | 4 | initialize：回测（不是 live、不是 as_of 单日）的选股只在每月第一个交易日跑 | 新平台每天给 6,000 只证券重建基本面横截面，每天约 0.5 秒；回测只在月初评级，其余日子选出来也用不上。评级不变，2008 年至今约 25 分钟 → 约 3 分钟 |
 # 其余不动：notify.web 在新平台上只记日志；分块重新取基本面对象的写法留着；store.py 换成读平台因子表的替身。
 """
 QuantConnect (LEAN) algorithm, not a qf strategy. 04_stock_grades: every day before the open, gives a list of stocks a
@@ -133,6 +134,8 @@ class StockGrades(QCAlgorithm):
 
         self._spy = self.add_equity("SPY", Resolution.DAILY).symbol
         self.universe_settings.resolution = Resolution.DAILY
+        if not self.live_mode and not self.get_parameter("as_of", ""):   # 改动 4：回测只在月初评级，选股也只在那天跑
+            self.universe_settings.schedule.on(self.date_rules.month_start(self._spy))
         self.add_universe(self._select)
 
         self._tickers = []      # today's input list
