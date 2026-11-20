@@ -388,3 +388,4 @@ Allen：后台完全按 sweetvaluelab 的 Terminal 来，不自己再造一套�
 - 档位换成网站的 `GradeBadge`（绿到橙红），状态换成 Terminal 的 `Pill`（tone：up / down / accent / warn / muted）。
 - 外框从左侧栏换成 Terminal 的顶栏；没有页脚。
 - 前后对照的截图（真实后台，Neon 的 dev 分支、11-20 的真实评级）在 `docs/milestones/m6-terminal/`（before-0N / after-0N）。
+- 仓库根的 `CLAUDE.md` 加了第 6 条规则：界面只用 `web/src/design/`，不另造设计规范（Allen 2026-11-20 确认）。
