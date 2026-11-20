@@ -1,6 +1,7 @@
 """两个策略（M3 文档第 10 节）：legacy_stock_grades（兼容层的验收）和 grades_long（以后每日生产跑的）。"""
 import difflib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -63,6 +64,15 @@ def test_legacy_monthly_backtest(runner, model):
         assert sum(body["counts"][g] for g in "SABCD") > 50
     if model == "3":
         assert "profit_stability known for" in out.log()
+
+
+def test_legacy_backtest_selects_monthly(runner):
+    """改动 4：回测的选股只在每月第一个交易日跑（probe=1 时每次选股记一行日志）。"""
+    r, out = runner.run(LEGACY, date(2023, 1, 3), date(2023, 3, 20), params={"model": "2", "probe": "1"},
+                        tag="legacy-select")
+    assert r.status == "completed", r.error
+    days = re.findall(r"selection (\d{4}-\d{2}-\d{2}):", out.log())
+    assert days == [d.isoformat() for d in MONTHS]
 
 
 def test_legacy_live_day(runner, tmp_path):
