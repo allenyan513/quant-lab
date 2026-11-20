@@ -1,0 +1,22 @@
+{
+  "$comment": "控制台里构建触发器设置的副本：哪些路径的改动合到 main 以后会重新构建镜像、更新服务和任务。改这个文件本身不会改触发器，要在同一个 PR 里去 where 写的地方一起改。tests/m5_jobs/test_m5_cli.py：Dockerfile 复制的路径不在 include 里就失败。触发器还没建（deploy/setup.sh 第 9 步），建好以后把 where 填上真实的名字。",
+  "quantlab": {
+    "where": "GCP default-allen -> Cloud Build -> 触发器（区域 us-east1）-> quantlab-main -> 编辑 -> 包含的文件 / 忽略的文件",
+    "repository": "allenyan513/quant-lab",
+    "branch": "^main$",
+    "dockerfile": "Dockerfile",
+    "config": "deploy/cloudbuild.yaml",
+    "include": [
+      "quantlab/**",
+      "strategies/**",
+      "sql/**",
+      "AlgorithmImports.py",
+      "Dockerfile",
+      ".dockerignore",
+      "pyproject.toml",
+      "uv.lock",
+      "deploy/cloudbuild.yaml"
+    ],
+    "exclude": ["**/*.md"]
+  }
+}
