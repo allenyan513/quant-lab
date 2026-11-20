@@ -25,7 +25,7 @@ export default function Security() {
   };
   return (
     <>
-      <DataHead lede="一只证券在数据仓库里的原始数据（全部可见）" />
+      <DataHead lede="一只证券的原始数据：价格、市值、拆股分红和财报" />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <form className="cx-toolbar" onSubmit={submit}>

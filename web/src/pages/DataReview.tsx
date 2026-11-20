@@ -21,7 +21,7 @@ export default function DataReview() {
   const [view, setView] = useState<"queue" | "done" | "issues">("queue");
   return (
     <>
-      <DataHead lede="判为“错”的值，读数据时会被剔除（因子和评级都用不到它）" />
+      <DataHead lede="看一眼可疑的市值和价格，判是真的还是错的；判为错的不再参与评级" />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <div className="cx-toolbar">

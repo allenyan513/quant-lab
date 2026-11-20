@@ -25,7 +25,7 @@ export default function Models() {
   const [action, setAction] = useState<Action>();
   return (
     <>
-      <PageHead title="模型" lede="谁在哪段时间是主模型、影子，都查得到：什么都不改写，只追加" />
+      <PageHead title="模型" lede="两个产品各自的主模型、影子和换模型的历史" />
       <PageSection pad="bottom">
         <Load q={q} what="模型">
           {(d) => (

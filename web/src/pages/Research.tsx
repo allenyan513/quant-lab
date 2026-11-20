@@ -15,7 +15,7 @@ export default function Research() {
   const studies = useLocation().hash === "#studies";
   return (
     <>
-      <PageHead title="研究" lede="因子在尺子上的结果和每一次研究的登记。研究在 QuantBook / ql study 里做，这里只看结果" />
+      <PageHead title="研究" lede="每个因子在尺子上的结果，和每一次研究的记录" />
       <PageSection pad="flush">
         <TabStrip
           items={[

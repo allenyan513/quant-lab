@@ -31,7 +31,7 @@ export default function Backtests() {
     <>
       <PageHead
         title="回测"
-        lede="每次回测一个运行目录；列表来自实验登记"
+        lede="跑过的回测和它们的结论；选几个可以并排比"
         action={
           <span className="cx-inline">
             <Button disabled={picked.length < 2} onClick={() => nav(`/backtests/compare?ids=${picked.join(",")}`)}>

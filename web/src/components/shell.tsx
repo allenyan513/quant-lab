@@ -13,8 +13,10 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Versions } from "../api/types";
+import type { Overview } from "../api/types";
 import { PageSection } from "../design/public-chrome";
+import { productState } from "../lib/grades";
+import { StatusDot } from "./console";
 import "../design/side-nav.css";
 
 /** 侧栏的三组（照运维后台"按组列出"的做法）。 */
@@ -50,8 +52,17 @@ export function sectionOf(pathname: string): string {
   return ALL.filter((n) => n.to !== "/" && (pathname === n.to || pathname.startsWith(`${n.to}/`)))[0]?.to ?? "/";
 }
 
-/** 56px 的顶栏：字标，右边是当前数据版本和退出登录。 */
-export function AppBar({ onSignOut, version }: { onSignOut?: () => void; version?: string | null }) {
+/** 今天主模型的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
+function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
+  const p = o?.products.find((x) => x.product === "grades");
+  if (!p) return "muted";
+  const t = productState(p.state).tone;
+  return t === "up" ? "up" : t === "down" ? "down" : "warn";
+}
+
+/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、退出登录。 */
+export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overview?: Overview }) {
+  const p = overview?.products.find((x) => x.product === "grades");
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -59,9 +70,10 @@ export function AppBar({ onSignOut, version }: { onSignOut?: () => void; version
           quant-lab
         </Link>
         <div className="app-spacer" />
-        {version && (
-          <Link to="/data/versions" className="num ui-meta hide-mobile" title="数据目录的当前版本">
-            数据 {version}
+        {overview && (
+          <Link to="/" className="cx-status" title={p ? `${p.as_of} 主模型 ${p.primary ?? "—"}：${productState(p.state).text}` : undefined}>
+            <StatusDot tone={dotTone(overview)} />
+            <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
           </Link>
         )}
         {onSignOut && (
@@ -94,10 +106,10 @@ export function SideNav() {
 
 /** 顶栏 + 左侧导航 + 页面。没有页脚。 */
 export function ConsolePage({ children, onSignOut }: { children: ReactNode; onSignOut?: () => void }) {
-  const v = useApi<Versions>("/data/versions?limit=1");
+  const o = useApi<Overview>("/overview", { refresh: 60 });
   return (
     <>
-      <AppBar onSignOut={onSignOut} version={v.data?.versions[0]?.version} />
+      <AppBar onSignOut={onSignOut} overview={o.data} />
       <main className="app-main">
         <PageSection pad="page" className="ops">
           <div className="shell">

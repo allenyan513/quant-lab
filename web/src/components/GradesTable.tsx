@@ -1,26 +1,39 @@
-/** 一天的评级表：按档位筛选、按代码搜、按列排序、导出 CSV。评级页和回测详情共用。
- *  档位用 Terminal 的 GradeBadge（和网站同一个样子），筛选用 Segmented，表格是 console 的 DataTable。 */
+/** 一天的评级：各档数量（KpiStrip，每档带占比）和分布条；评级表（按档位筛选的 Chip 带数量、按代码搜、排序、导出 CSV）。
+ *  评级页和回测详情共用。档位用 Terminal 的 GradeBadge，表格是 console 的 DataTable。
+ *  接口里没有公司名（grades_rows 只有代码），所以没有公司名那一列。 */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { GradeRow } from "../api/types";
 import { GradeBadge } from "../design/grade-badge";
-import { Chip, KpiCell, KpiStrip, Segmented } from "../design/ui";
+import { Chip, KpiCell, KpiStrip, PanelHead } from "../design/ui";
 import { download, toCsv } from "../lib/csv";
 import { int, num } from "../lib/format";
 import { GRADES, REASONS } from "../lib/grades";
-import { DataTable, fieldStyle } from "./console";
+import { DataTable, fieldStyle, GradeDist, Tools } from "./console";
 
-/** 各档数量：一条 KPI，档位的字母用 GradeBadge。 */
+const share = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
+
+function countsOf(rows: GradeRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) out[r.grade ?? "-"] = (out[r.grade ?? "-"] ?? 0) + 1;
+  return out;
+}
+
+/** 各档数量：KpiStrip 七格（五档带占比；未评级和共用 muted 小一号），下面一条分布条。 */
 export function GradeCounts({ rows }: { rows: GradeRow[] }) {
-  const n = (g: string | null) => rows.filter((r) => r.grade === g).length;
+  const n = countsOf(rows);
+  const graded = GRADES.reduce((s, g) => s + (n[g] ?? 0), 0);
   return (
-    <KpiStrip columns={7}>
-      {GRADES.map((g) => (
-        <KpiCell key={g} label={<GradeBadge grades={[g]} ticker={g} />} value={int(n(g))} />
-      ))}
-      <KpiCell label="未评级" value={int(n(null))} tone="muted" />
-      <KpiCell label="共" value={int(rows.length)} />
-    </KpiStrip>
+    <div className="cx-stack-sm">
+      <KpiStrip columns={7}>
+        {GRADES.map((g) => (
+          <KpiCell key={g} label={<GradeBadge grades={[g]} ticker={g} />} value={int(n[g] ?? 0)} sub={share(n[g] ?? 0, graded)} />
+        ))}
+        <KpiCell label="未评级" value={int(n["-"] ?? 0)} tone="muted" size="sm" />
+        <KpiCell label="共" value={int(rows.length)} tone="muted" size="sm" />
+      </KpiStrip>
+      <GradeDist counts={n} />
+    </div>
   );
 }
 
@@ -29,40 +42,45 @@ type Filter = "" | "S" | "A" | "B" | "C" | "D" | "-";
 export function GradesTable({ rows, csvName, linkTickers = true }: { rows: GradeRow[]; csvName: string; linkTickers?: boolean }) {
   const [grade, setGrade] = useState<Filter>("");
   const [q, setQ] = useState("");
+  const n = useMemo(() => countsOf(rows), [rows]);
   const shown = useMemo(() => {
     const t = q.trim().toUpperCase();
     return rows.filter((r) => (grade === "" || (grade === "-" ? r.grade === null : r.grade === grade)) && (!t || r.ticker.startsWith(t)));
   }, [rows, grade, q]);
   const exportCsv = () => download(`${csvName}.csv`, toCsv(shown as unknown as Record<string, unknown>[], ["ticker", "grade", "rank", "percentile", "reason"]));
+  const filters: [Filter, string][] = [["", `全部 ${int(rows.length)}`], ...GRADES.map((g) => [g, `${g} ${int(n[g] ?? 0)}`] as [Filter, string]), ["-", `未评级 ${int(n["-"] ?? 0)}`]];
   return (
     <DataTable
       head={
-        <div className="cx-foot">
-          <Segmented<Filter>
-            value={grade}
-            onChange={setGrade}
-            options={[{ key: "", label: "全部" }, ...GRADES.map((g) => ({ key: g as Filter, label: g })), { key: "-", label: "未评级" }]}
-          />
-          <input placeholder="按代码搜（前缀）" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...fieldStyle, width: 180 }} />
-          <span className="num">{shown.length} 行</span>
-          <span className="cx-grow" />
-          <Chip onClick={exportCsv}>导出 CSV</Chip>
-        </div>
+        <PanelHead title="评级" note={`${int(shown.length)} 行`}>
+          <Tools>
+            {filters.map(([k, label]) => (
+              <Chip key={k || "all"} pressed={grade === k} onClick={() => setGrade(k)}>
+                <span className="num">{label}</span>
+              </Chip>
+            ))}
+            <input placeholder="按代码搜" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...fieldStyle, width: 140 }} aria-label="按代码搜（前缀）" />
+            <Chip onClick={exportCsv}>导出 CSV</Chip>
+          </Tools>
+        </PanelHead>
       }
       rows={shown}
       rowKey={(r) => r.ticker}
       sort={{ key: "rank" }}
       empty="没有符合条件的行。"
+      fit={grade !== "-"}
+      scroll
       cols={[
         {
           key: "ticker",
           title: "代码",
+          width: 96,
           render: (r) => (linkTickers ? <Link to={`/tickers/${encodeURIComponent(r.ticker)}`} className="num c-accent-ink">{r.ticker}</Link> : <span className="num">{r.ticker}</span>),
         },
-        { key: "grade", title: "档位", render: (r) => <GradeBadge grades={[r.grade]} ticker={r.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
-        { key: "rank", title: "名次", num: true, render: (r) => int(r.rank) },
-        { key: "percentile", title: "百分位", num: true, render: (r) => num(r.percentile, 1) },
-        { key: "reason", title: "未评级的原因", render: (r) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" },
+        { key: "grade", title: "档位", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={r.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
+        { key: "rank", title: "名次", num: true, width: 80, render: (r) => int(r.rank) },
+        { key: "percentile", title: "百分位", num: true, width: 80, render: (r) => num(r.percentile, 1) },
+        ...(grade === "-" ? [{ key: "reason", title: "未评级的原因", render: (r: GradeRow) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" }] : []),
       ]}
     />
   );

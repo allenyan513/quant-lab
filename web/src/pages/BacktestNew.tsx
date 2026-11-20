@@ -48,7 +48,7 @@ export default function BacktestNew() {
 
   return (
     <>
-      <PageHead title="新建回测" lede="提交后在云上跑（本地开发是后台线程），跑完自动评估" action={<HeadAction href="/backtests">回测列表</HeadAction>} />
+      <PageHead title="新建回测" lede="选一个策略和起止日期，跑完自动上尺子" action={<HeadAction href="/backtests">回测列表</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={q} what="策略">
           {(d) =>

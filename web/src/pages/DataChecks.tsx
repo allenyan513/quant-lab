@@ -16,7 +16,7 @@ export default function DataChecks() {
   const q = useApi<Checks>(`/data/checks${qs({ day: sp.get("day") })}`);
   return (
     <>
-      <DataHead lede="每次数据更新跑的检查：阻断级不过就不提交，提醒级只记下" />
+      <DataHead lede="每次数据更新跑的检查：阻断级没过就不更新，提醒级只记下" />
       <PageSection pad="bottom">
         <Load q={q} what="检查结果">
           {(c) =>

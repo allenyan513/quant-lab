@@ -60,8 +60,41 @@ export function Button({
 }
 
 /** 输入框和下拉框都用 tool-ui 的 input 样式（36px 高、等宽字体）。 */
-export const fieldStyle: CSSProperties = inputStyle;
-export const textStyle: CSSProperties = { ...inputStyle, fontFamily: "var(--font-sans)" };
+export const fieldStyle: CSSProperties = { ...inputStyle, height: 32 };
+export const textStyle: CSSProperties = { ...fieldStyle, fontFamily: "var(--font-sans)" };
+
+/** 标签和控件在同一行（工具栏里用，A2）："模型 [v5 ▾]"。 */
+export function InlineField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="cx-ifield">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** 一条工具栏：控件 32px 高、同一行。 */
+export function Tools({ children }: { children: ReactNode }) {
+  return <div className="cx-tools">{children}</div>;
+}
+
+/** 状态点：绿 = 好，琥珀 = 该有还没有，橙红 = 坏。 */
+export function StatusDot({ tone }: { tone: "up" | "warn" | "down" | "muted" }) {
+  return <span className={cx("cx-dot", tone !== "muted" && `cx-dot-${tone}`)} aria-hidden />;
+}
+
+/** 五档的分布：一条横向堆叠的条，颜色是 Terminal 的 .grade-S … .grade-D。 */
+export function GradeDist({ counts }: { counts: Record<string, number> }) {
+  const total = GRADE_LETTERS.reduce((s, g) => s + (counts[g] ?? 0), 0);
+  return (
+    <div className="cx-dist" role="img" aria-label={GRADE_LETTERS.map((g) => `${g} ${counts[g] ?? 0}`).join("，")}>
+      {GRADE_LETTERS.map((g) =>
+        counts[g] ? <span key={g} className={`grade-${g}`} style={{ flexGrow: counts[g] }} title={`${g}：${counts[g]}（${total ? Math.round((100 * counts[g]) / total) : 0}%）`} /> : null,
+      )}
+    </div>
+  );
+}
+const GRADE_LETTERS = ["S", "A", "B", "C", "D"];
 
 /* ------------------------------------------------------------------ 三种状态 */
 
@@ -100,6 +133,8 @@ export type Col<T> = {
   /** 长文字的列：换行。 */
   wrap?: boolean;
   color?: string;
+  /** 固定宽（px）：数字列 80–120，紧挨着它的标签列。 */
+  width?: number;
 };
 
 /** 可以按列排序的表格：Terminal 的 Th / Td，外面是 flush 的 Panel 和 x-scroll。行太多先显示一部分。 */
@@ -114,6 +149,8 @@ export function DataTable<T>({
   empty,
   foot,
   head,
+  fit,
+  scroll,
 }: {
   rows: T[];
   cols: Col<T>[];
@@ -125,6 +162,10 @@ export function DataTable<T>({
   empty?: ReactNode;
   foot?: ReactNode;
   head?: ReactNode;
+  /** 表格不拉满整宽（列都是固定宽时用）。 */
+  fit?: boolean;
+  /** 表格自己滚动（最高 70vh），表头 sticky。行多的表用。 */
+  scroll?: boolean;
 }) {
   const [by, setBy] = useState(sort);
   const [all, setAll] = useState(false);
@@ -150,12 +191,12 @@ export function DataTable<T>({
       {!rows.length && empty ? (
         <Empty>{empty}</Empty>
       ) : (
-        <div className="x-scroll">
-          <table>
+        <div className={scroll ? "cx-scroll" : "x-scroll"}>
+          <table className={fit ? "cx-fit" : undefined}>
             <thead>
               <tr>
                 {cols.map((c) => (
-                  <Th key={c.key} align={c.num ? "right" : "left"}>
+                  <Th key={c.key} align={c.num ? "right" : "left"} width={c.width}>
                     {c.sort === false ? (
                       c.title
                     ) : (

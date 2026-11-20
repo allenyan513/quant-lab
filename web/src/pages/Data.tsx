@@ -37,7 +37,7 @@ export default function Data() {
   const versions = useLocation().pathname.endsWith("/versions");
   return (
     <>
-      <DataHead lede="数据仓库（Parquet + 清单）的当前版本；只读" />
+      <DataHead lede="数据的当前版本、各表覆盖的日期和检查结果" />
       <PageSection pad="bottom">{versions ? <VersionList /> : <TableList />}</PageSection>
     </>
   );

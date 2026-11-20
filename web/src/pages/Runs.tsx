@@ -31,7 +31,7 @@ export default function Runs() {
     <>
       <PageHead
         title="任务"
-        lede="每一次运行都有记录：数据更新、算因子、每个模型每天的评级"
+        lede="每天的数据更新、算因子和评级发布；可以重跑或补跑一天"
         action={
           <span className="cx-inline">
             <Button kind="primary" onClick={() => setDialog("today")}>
