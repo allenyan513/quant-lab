@@ -297,6 +297,27 @@ def test_security(world):
     assert c.get("/api/data/securities/NOPE").status_code == 404
 
 
+def test_compare_default_other_prefers_models_with_a_role():
+    """对比页没指定 B：先选影子，再选还有角色的，最后才是排在前面的停用模型（以前默认成了停用的 v1）。"""
+    from quantlab.api.internal.grades import _default_other
+
+    class G:
+        def __init__(self, roles):
+            self.roles = roles          # 模型 → 现在的角色
+
+        def open_assignment(self, conn, product, role=None, model_version=None):
+            for m, r in self.roles.items():
+                if (role is None or r == role) and (model_version is None or m == model_version):
+                    return {"model_version": m, "role": r}
+            return None
+
+    models = ["v1", "v2", "v4", "v5"]
+    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v5") == "v4"
+    assert _default_other(None, G({"v5": "primary", "v4": "test"}), "grades", models, "v5") == "v4"
+    assert _default_other(None, G({"v5": "primary"}), "grades", models, "v5") == "v1"
+    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v4") == "v5"
+
+
 def test_compare_series_cached_matches_store(world):
     """一致程度按日子缓存在 app 里：第一次、第二次、带 from/to 的结果都和直接查 M4 store 的一样。"""
     from quantlab.products.grades import store as m4

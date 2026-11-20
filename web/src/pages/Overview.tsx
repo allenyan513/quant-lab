@@ -58,7 +58,9 @@ function Today({ o }: { o: O }) {
           value={d.updated_through ?? "—"}
           tone={d.checks.block_failed > 0 ? "down" : undefined}
           sub={
-            failed === 0 ? (
+            !d.checks.day ? (
+              <span className="ui-muted">还没有检查结果</span>
+            ) : failed === 0 ? (
               <span className="c-up">检查全过 ✓</span>
             ) : (
               <Link to="/data/checks" className="c-down">
@@ -234,7 +236,7 @@ function Legend() {
     ["", "没有运行"],
   ];
   return (
-    <span className="cx-inline ui-meta">
+    <span className="cx-inline cx-legend-row ui-meta">
       {items.map(([c, t]) => (
         <span key={t}>
           <i className={`cx-cell cx-legend ${c}`} />
