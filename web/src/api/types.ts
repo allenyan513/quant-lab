@@ -47,7 +47,17 @@ export type Overview = {
 
 // —— 评级 ——
 /** reason 只在没评上级的行有（回测存下的评级内容里，评上级的行没有这个键）。 */
-export type GradeRow = { ticker: string; grade: Grade | null; rank: number | null; percentile: Num; reason?: string | null };
+export type GradeRow = {
+  ticker: string;
+  grade: Grade | null;
+  rank: number | null;
+  percentile: Num;
+  reason?: string | null;
+  /** 只有 /api/grades/{date}/{model} 有（评级日当时数据目录里的值）；回测存下的评级内容里没有。 */
+  name?: string | null;
+  sector?: string | null;
+  market_cap?: Num;
+};
 export type GradeDays = { product: string; model: string | null; models: string[]; days: string[] };
 export type GradeDay = {
   head: {
@@ -77,10 +87,24 @@ export type Compare = {
   date: string | null;
   series: Agreement[];
   crosstab: { grade_a: Grade | null; grade_b: Grade | null; n: number }[];
+  /** 那一天的对比数字，后端用 M4 的 compare.compare 算（和 ql grades compare 同一份口径）。
+   *  overlap = 两边都有的 ÷ 较小的一边；same_grade、within_one 是两边都评上级的里面的比例。 */
+  summary: {
+    a: number;
+    b: number;
+    both: number;
+    overlap: number;
+    graded: number;
+    same_grade: Num;
+    within_one: Num;
+    rank_corr: Num;
+  } | null;
 };
 export type TickerHistory = {
   ticker: string;
   models: string[];
+  /** 最近一个评级日当时数据目录里的公司信息；数据目录不在或找不到是 null。 */
+  company: { name: string | null; sector: string | null; market_cap: Num } | null;
   rows: { as_of: string; model_version: string; grade: Grade | null; rank: number | null; percentile: Num; reason: string | null }[];
 };
 

@@ -3,9 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Checks } from "../api/types";
-import { DataTable, fieldStyle, Load } from "../components/console";
+import { DataTable, fieldStyle, InlineField, Load, Tools } from "../components/console";
 import { PageSection } from "../design/public-chrome";
-import { Field } from "../design/tool-ui";
 import { Empty, Panel, Pill } from "../design/ui";
 import { time } from "../lib/format";
 import { DataHead } from "./Data";
@@ -16,7 +15,7 @@ export default function DataChecks() {
   const q = useApi<Checks>(`/data/checks${qs({ day: sp.get("day") })}`);
   return (
     <>
-      <DataHead lede="每次数据更新跑的检查：阻断级不过就不提交，提醒级只记下" />
+      <DataHead lede="每次数据更新跑的检查：阻断级没过就不更新，提醒级只记下" />
       <PageSection pad="bottom">
         <Load q={q} what="检查结果">
           {(c) =>
@@ -26,27 +25,27 @@ export default function DataChecks() {
               </Panel>
             ) : (
               <div className="cx-stack">
-                <div className="cx-toolbar">
-                  <Field label="更新到的交易日">
+                <Tools>
+                  <InlineField label="更新到的交易日">
                     <select value={c.day} onChange={(e) => nav(`/data/checks?day=${e.target.value}`)} style={fieldStyle}>
                       {c.days.map((d) => (
                         <option key={d}>{d}</option>
                       ))}
                     </select>
-                  </Field>
+                  </InlineField>
                   <span className="ui-meta">
                     {c.checks.filter((x) => !x.ok).length} 项没过 / 共 {c.checks.length} 项
                   </span>
-                </div>
+                </Tools>
                 <DataTable
                   rows={c.checks}
                   rowKey={(x) => x.name}
                   cols={[
-                    { key: "ok", title: "结果", render: (x) => <Pill tone={x.ok ? "up" : x.level === "block" ? "down" : "warn"}>{x.ok ? "通过" : "没过"}</Pill> },
-                    { key: "name", title: "检查", render: (x) => <span className="num">{x.name}</span> },
-                    { key: "level", title: "级别", render: (x) => (x.level === "block" ? "阻断" : "提醒") },
+                    { key: "ok", title: "结果", width: 72, render: (x) => <Pill tone={x.ok ? "up" : x.level === "block" ? "down" : "warn"}>{x.ok ? "通过" : "没过"}</Pill> },
+                    { key: "name", title: "检查", width: 220, render: (x) => <span className="num">{x.name}</span> },
+                    { key: "level", title: "级别", width: 64, render: (x) => (x.level === "block" ? "阻断" : "提醒") },
                     { key: "detail", title: "说明", wrap: true, sort: false },
-                    { key: "checked_at", title: "时间", num: true, render: (x) => time(x.checked_at), color: "var(--muted)" },
+                    { key: "checked_at", title: "时间", num: true, width: 150, render: (x) => time(x.checked_at), color: "var(--muted)" },
                   ]}
                 />
               </div>

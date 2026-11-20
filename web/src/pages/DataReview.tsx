@@ -6,7 +6,7 @@ import { post } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Issue, Issues, Reviews, Suspect, Suspects, Window } from "../api/types";
 import { Lines } from "../charts";
-import { ConfirmDialog, DataTable, Load, textStyle, useToast } from "../components/console";
+import { ConfirmDialog, DataTable, Load, textStyle, Tools, useToast } from "../components/console";
 import { PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
 import { Chip, Pill, Segmented } from "../design/ui";
@@ -21,10 +21,10 @@ export default function DataReview() {
   const [view, setView] = useState<"queue" | "done" | "issues">("queue");
   return (
     <>
-      <DataHead lede="判为“错”的值，读数据时会被剔除（因子和评级都用不到它）" />
+      <DataHead lede="看一眼可疑的市值和价格，判是真的还是错的；判为错的不再参与评级" />
       <PageSection pad="bottom">
         <div className="cx-stack">
-          <div className="cx-toolbar">
+          <Tools>
             <Segmented
               value={view}
               onChange={setView}
@@ -44,7 +44,7 @@ export default function DataReview() {
                 ]}
               />
             )}
-          </div>
+          </Tools>
           {view === "queue" && <Queue kind={kind} />}
           {view === "done" && <Done kind={kind} />}
           {view === "issues" && <IssueQueue />}
@@ -80,9 +80,9 @@ function Queue({ kind }: { kind: Kind }) {
                   </Link>
                 ),
               },
-              { key: "date", title: "日期", render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
-              { key: "days", title: "天数", num: true },
-              { key: "value", title: kind === "cap" ? "市值" : "价格", num: true, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
+              { key: "date", title: "日期", width: 220, render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
+              { key: "days", title: "天数", num: true, width: 64 },
+              { key: "value", title: kind === "cap" ? "市值" : "价格", num: true, width: 110, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
               { key: "reason", title: "为什么可疑", sort: false, wrap: true },
               {
                 key: "act",

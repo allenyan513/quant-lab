@@ -12,7 +12,7 @@ export default function Strategies() {
   const q = useApi<S>("/strategies");
   return (
     <>
-      <PageHead title="策略" lede="仓库里 strategies/ 下的策略文件（QC 写法）。改代码在仓库里改，这里只读" />
+      <PageHead title="策略" lede="写好的策略和它们最近一次回测的结果" />
       <PageSection pad="bottom">
         <Load q={q} what="策略">
           {(d) => (
@@ -44,12 +44,13 @@ export default function Strategies() {
                     />
                   ),
                 },
-                { key: "files", title: "文件", num: true, render: (s) => `${s.files.length} 个`, sort: (s) => s.files.length },
-                { key: "params", title: "默认参数", render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
-                { key: "backtests", title: "回测", num: true },
+                { key: "files", title: "文件", num: true, width: 64, render: (s) => `${s.files.length} 个`, sort: (s) => s.files.length },
+                { key: "params", title: "默认参数", width: 140, render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
+                { key: "backtests", title: "回测", num: true, width: 64 },
                 {
                   key: "latest",
                   title: "最近一次回测",
+                  width: 320,
                   sort: (s) => s.latest?.started_at,
                   render: (s) =>
                     s.latest ? (

@@ -234,13 +234,35 @@ def test_grades_day_filters(world):
     assert c.get("/api/grades/2001-01-02/v4").status_code == 404
 
 
+def test_grades_day_has_company_sector_and_cap(world):
+    rows = world.client().get(f"/api/grades/{world.last_day}/v4").json()["rows"]
+    named = [r for r in rows if r["name"]]
+    assert len(named) == len(rows)                                  # 假数据里每只都有名字
+    assert all(r["market_cap"] and r["market_cap"] > 0 for r in rows)
+    assert {"name", "sector", "market_cap"} <= set(rows[0])
+
+
+def test_grades_day_without_data_root_still_works(fresh):
+    c = TestClient(fresh.app(open_store=lambda: None))
+    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
+    assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
+
+
 def test_compare_and_ticker(world):
     c = world.client()
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
     assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
+    # 和 ql grades compare 同一份口径（M4 的 compare.compare）
+    from quantlab.products.grades import compare as m4
+    with world.connect() as conn:
+        want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
+    got = cmp["summary"]
+    assert got["overlap"] == want["universe"]["overlap"] and got["same_grade"] == want["same_grade"]
+    assert got["within_one"] == want["within_one"] and got["rank_corr"] == want["rank_corr"]
     ticker = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"][0]["ticker"]
     t = c.get(f"/api/tickers/{ticker.lower()}").json()
     assert t["ticker"] == ticker and set(t["models"]) == {"v4", "v5"}
+    assert t["company"]["name"] and t["company"]["market_cap"] > 0
 
 
 def test_backtest_detail_files(world):

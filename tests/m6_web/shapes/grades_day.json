@@ -19,8 +19,8 @@
   "published_seq": 11,
   "published_at": "2025-01-01T23:40:40-04:00",
   "code_version": "fixture",
-  "data_version": "2026-11-20T0321Z-79d7f1",
-  "run_id": "8c84dbb6-c73d-4ba4-948a-e7dffe2a4b40"
+  "data_version": "2026-11-20T1339Z-5f8db9",
+  "run_id": "1194b3c4-c6b7-498e-ad20-0a4734ff3f3a"
  },
  "rows": [
   {
@@ -28,14 +28,20 @@
    "grade": "S",
    "rank": 1,
    "percentile": 100.0,
-   "reason": null
+   "reason": null,
+   "name": "公司 84",
+   "sector": "Financial Services",
+   "market_cap": 4652419264.405644
   },
   {
    "ticker": "C051",
    "grade": "S",
    "rank": 2,
    "percentile": 98.6,
-   "reason": null
+   "reason": null,
+   "name": "公司 51",
+   "sector": "Financial Services",
+   "market_cap": 1316442990.517966
   }
  ],
  "days": [

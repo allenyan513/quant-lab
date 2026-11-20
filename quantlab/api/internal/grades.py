@@ -1,20 +1,24 @@
 """评级：某天某个模型的全部评级、两个模型的对比、一只股票的历史。查询都是 M4 store 里现成的（经过提供者）。
 
     GET /api/grades/days?product=&model=
-    GET /api/grades/{as_of}/{model}?grade=&q=&limit=
-    GET /api/grades/compare?a=&b=&date=&from=&to=
-    GET /api/tickers/{ticker}?model=&from=&to=
+    GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
+    GET /api/grades/compare?a=&b=&date=&from=&to=      另带 summary：那一天的重合度、同档、差一档以内、名次相关（M4 compare.compare，和 ql grades compare 同一份口径）
+    GET /api/tickers/{ticker}?model=&from=&to=          另带 company：最近一个评级日当时的 {name, sector, market_cap}
 
 一天的评级（约 2,700 行）一次给完，不分页，前端自己筛选和排序。
 """
+from collections import OrderedDict
 from datetime import date
 from typing import Annotated
 
+import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.core import runs
+from quantlab.data.portal import DataPortal
 
-from .common import GRADES
+from .common import GRADES, plain
+from .providers import Unavailable
 
 HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "universe_size", "counts",
         "schema_version", "payload_hash", "published_seq", "published_at", "code_version", "data_version")
@@ -44,7 +48,8 @@ def build(connect, settings, p):
             series = g.agreement(conn, a, b, first, last) if a and b and a != b else []
             day = day or (series[-1]["as_of"] if series else None)
             cross = g.crosstab(conn, day, a, b) if day and series else []
-        return {"models": models, "a": a, "b": b, "date": day, "series": series, "crosstab": cross}
+            summary = compare_summary(conn, p, day, a, b) if day and series else None
+        return {"models": models, "a": a, "b": b, "date": day, "series": series, "crosstab": cross, "summary": summary}
 
     @router.get("/grades/{as_of}/{model}")
     def day_grades(as_of: date, model: str, grade: str | None = None, q: str | None = None,
@@ -61,6 +66,9 @@ def build(connect, settings, p):
             rows = [r for r in rows if r["ticker"].startswith(q.strip().upper())]
         head = {k: run[k] for k in HEAD}
         head["run_id"] = str(run["run_id"])
+        info = companies(p, as_of)
+        blank = {"name": None, "sector": None, "market_cap": None}
+        rows = [{**r, **info.get(r["ticker"], blank)} for r in rows]
         return {"head": head, "rows": rows, "days": days}
 
     @router.get("/tickers/{ticker}")
@@ -70,9 +78,55 @@ def build(connect, settings, p):
         t = ticker.strip().upper()
         with connect() as conn:
             rows = g.ticker_history(conn, t, first, last, model or None, 20000, product=product)
-        return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows}
+        latest = max((r["as_of"] for r in rows), default=None)
+        company = companies(p, latest).get(t) if latest else None
+        return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows, "company": company}
 
     return router
+
+
+def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
+    """同一天两个模型的对比数字，直接用 M4 的 compare.compare 算（ql grades compare 用的同一个函数），前后端只有一份口径：
+    重合度 = 两边都有的 ÷ 较小的一边；同档、差一档以内 = 两边都评上级的里面的比例；名次相关 = 两边都评上的名次的相关系数。
+    M4 的模块不在时是 None（页面上这几个数显示"—"）。"""
+    try:
+        r = p.grade_compare.compare(conn, (day, a), (day, b))
+    except (Unavailable, ValueError):
+        return None
+    u = r["universe"]
+    return {"a": u["a"], "b": u["b"], "both": u["both"], "overlap": u["overlap"], "graded": r["graded"],
+            "same_grade": r["same_grade"], "within_one": r["within_one"], "rank_corr": r["rank_corr"]}
+
+
+_CACHE: OrderedDict = OrderedDict()
+
+
+def companies(p, as_of: date) -> dict[str, dict]:
+    """代码 → {name, sector, market_cap}：评级日 as_of 开盘前（也就是数据截止那天收盘后）能看到的公司名、行业和市值。
+    DataPortal(store, as_of=评级日) 正好只看到评级用的那些数据。数据目录不在就是空的（这三列显示"—"）。
+    按（数据版本, 评级日）缓存最近的 8 个：一天的评级表会被反复打开。"""
+    store = p.open_store()
+    if store is None:
+        return {}
+    key = (store.version, as_of)
+    if key in _CACHE:
+        _CACHE.move_to_end(key)
+        return _CACHE[key]
+    pt = DataPortal(store, as_of=as_of)
+    sec = pt.securities()
+    # 同一个代码可能先后属于两只证券（老的退市了、代码给了新的）：还在交易的放后面，覆盖退市的
+    sec = sec[sec["symbol_pub"].notna()]
+    sec = sec.assign(_dead=sec["last_date"].notna()).sort_values("_dead", ascending=False, kind="stable")
+    sectors = pt.sectors(sec.index)["sector"] if store.has("sectors") else pd.Series(dtype=object)
+    caps = pt.market_cap(sec.index)["market_cap"] if store.has("market_cap") else pd.Series(dtype=float)
+    out = {}
+    for sid, row in sec.iterrows():
+        out[row["symbol_pub"]] = {"name": plain(row.get("name")), "sector": plain(sectors.get(sid)),
+                                  "market_cap": plain(caps.get(sid))}
+    _CACHE[key] = out
+    while len(_CACHE) > 8:
+        _CACHE.popitem(last=False)
+    return out
 
 
 def _default_model(conn, g, product, models):

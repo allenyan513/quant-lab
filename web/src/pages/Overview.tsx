@@ -1,97 +1,218 @@
-/** 总览：数据和两个产品今天的状态、没处理的告警、最近 45 天的格子图。每 60 秒刷新。 */
+/** 总览："今天怎么样"。顶部四个数，下面 8 + 4 的工作台（主模型今天的分布和换档 | 最近的运行和告警），
+ *  最后是最近 45 天的格子。每 60 秒刷新。 */
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { BoardCell, Overview as O } from "../api/types";
-import { Load, ProductStatus } from "../components/console";
+import type { BoardCell, GradeDay, Models, Overview as O, Runs } from "../api/types";
+import { GradeDist, Load, RunStatus } from "../components/console";
+import { GradeBadge } from "../design/grade-badge";
 import { PageHead, PageSection } from "../design/public-chrome";
-import { KpiCell, KpiStrip, Panel, PanelHead, Pill, Row, Stack } from "../design/ui";
-import { day, time } from "../lib/format";
-import { PRODUCT_NAME, ROLE_NAME, runState } from "../lib/grades";
+import { Chip, cx, Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, PanelLink, Pill, Row, Stack } from "../design/ui";
+import { int, time } from "../lib/format";
+import { GRADES, productState, ROLE_NAME, runState } from "../lib/grades";
 
 export default function Overview() {
   const q = useApi<O>("/overview", { refresh: 60 });
   return (
     <>
-      <PageHead title="总览" lede={q.data ? `该评 ${q.data.as_of} · 现在 ${time(q.data.now)}（美东）· 每 60 秒刷新` : "每 60 秒刷新"} />
+      <PageHead title="总览" lede="今天的数据、评级发布和最近的运行" />
       <PageSection pad="bottom">
-        <Load q={q}>
-          {(o) => (
-            <div className="cx-stack">
-              {o.alerts.length > 0 && (
-                <Panel flush>
-                  <PanelHead title="要看的事" note={`${o.alerts.length} 条`} />
-                  {o.alerts.map((a, i) => (
-                    <Row key={i} href={a.link ?? undefined} height={44}>
-                      <Pill tone={a.level === "block" ? "down" : "warn"}>{a.level === "block" ? "要处理" : "提醒"}</Pill>
-                      <Stack primary={a.text} grow />
-                      {a.link && <span className="c-accent-ink">去看 →</span>}
-                    </Row>
-                  ))}
-                </Panel>
-              )}
-              <Status o={o} />
-              <Panel flush>
-                <PanelHead title="最近 45 天" note="每个模型每天一格；点一格看那天的评级或运行">
-                  <Legend />
-                </PanelHead>
-                <Board cells={o.board} />
-              </Panel>
-            </div>
-          )}
-        </Load>
+        <Load q={q}>{(o) => <Today o={o} />}</Load>
       </PageSection>
     </>
   );
 }
 
-function Status({ o }: { o: O }) {
+const pct = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
+
+/** 某一天之后的下一个工作日（不管假日：只是给人看的"下一次"）。 */
+function nextWeekday(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() + 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+const WEEK = "日一二三四五六";
+const weekday = (day: string) => `周${WEEK[new Date(`${day}T12:00:00Z`).getUTCDay()]}`;
+
+function Today({ o }: { o: O }) {
+  const p = o.products.find((x) => x.product === "grades");
+  const lp = p?.last_published ?? null;
+  const today = useApi<GradeDay>(lp ? `/grades/${lp.as_of}/${encodeURIComponent(lp.model_version)}` : null);
+  const prevDay = today.data?.days.find((d) => d < (lp?.as_of ?? ""));
+  const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
+  const runs = useApi<Runs>("/runs?limit=8", { refresh: 60 });
+  const models = useApi<Models>("/models?product=grades");
   const d = o.data;
   const failed = d.checks.block_failed + d.checks.warn_failed;
-  const products = o.products.filter((p) => p.product === "grades" || p.primary);
+  const counts = today.data?.head.counts ?? {};
+  const size = today.data?.head.universe_size ?? null;
+  const state = p ? productState(p.state) : null;
+  const waiting = p?.state === "failed:data_not_ready" || p?.state === "not_started";
   return (
-    <KpiStrip columns={1 + products.length}>
-      <KpiCell
-        label="数据更新到"
-        value={day(d.updated_through)}
-        tone={d.checks.block_failed > 0 ? "down" : undefined}
-        sub={
-          <>
-            检查（{day(d.checks.day)}）：
-            {failed === 0 ? (
-              "全部通过"
+    <div className="cx-stack">
+      <KpiStrip columns={4}>
+        <KpiCell
+          label="数据截止"
+          value={d.updated_through ?? "—"}
+          tone={d.checks.block_failed > 0 ? "down" : undefined}
+          sub={
+            failed === 0 ? (
+              <span className="c-up">检查全过 ✓</span>
             ) : (
               <Link to="/data/checks" className="c-down">
-                {d.checks.block_failed > 0 && `${d.checks.block_failed} 项阻断级没过 `}
-                {d.checks.warn_failed > 0 && `${d.checks.warn_failed} 项提醒`}
+                {d.checks.block_failed > 0 ? `${d.checks.block_failed} 项阻断级没过` : `${d.checks.warn_failed} 项提醒`} →
               </Link>
-            )}
-            {" · "}版本 <span className="num">{d.version ?? "—"}</span>
-          </>
-        }
-      />
-      {products.map((p) => (
-        <KpiCell
-          key={p.product}
-          label={`${PRODUCT_NAME[p.product]} · ${p.as_of}`}
-          value={<ProductStatus state={p.state} size="md" />}
-          sub={
-            <>
-              主模型 {p.primary ?? "—"}
-              {p.published_at && ` · ${time(p.published_at)} 发布`}
-              {" · "}最近一次：
-              {p.last_published ? (
-                <Link to={`/grades/${p.last_published.as_of}/${p.last_published.model_version}`} className="c-accent-ink">
-                  {p.last_published.as_of} {p.last_published.model_version}（第 {p.last_published.seq} 号）
-                </Link>
-              ) : (
-                "—"
-              )}
-            </>
+            )
           }
         />
-      ))}
-    </KpiStrip>
+        <KpiCell
+          label={`今天的评级 · ${o.as_of}`}
+          value={p?.primary ? `${p.primary} ${state?.text ?? ""}` : "没有主模型"}
+          tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined}
+          sub={p?.state === "published" && lp ? `第 ${lp.seq} 号 · ${time(p.published_at, false)} 发布` : lp ? `最近一次：${lp.as_of} 第 ${lp.seq} 号` : "还没有发布过"}
+        />
+        <KpiCell
+          label="股票池"
+          value={int(size)}
+          sub={size !== null ? `评上级 ${int(size - (counts.ungraded ?? 0))}` : "—"}
+        />
+        <KpiCell
+          label="下一次运行"
+          value={waiting ? "等待 FMP" : `${nextWeekday(o.as_of).slice(5)}（${weekday(nextWeekday(o.as_of))}）`}
+          tone={waiting ? undefined : "muted"}
+          sub="美东收盘后每 30 分钟试一次，数据到齐就跑"
+        />
+      </KpiStrip>
+
+      <div className="cx-workbench grid-main-aside">
+        <div className="cx-main cx-stack">
+          <Panel flush>
+            <PanelHead title={lp ? `${lp.model_version} · ${lp.as_of} 的分布` : "主模型的分布"} note={size !== null ? `${int(size - (counts.ungraded ?? 0))} 只评上级` : undefined}>
+              {lp && <PanelLinkInline to={`/grades/${lp.as_of}/${lp.model_version}`}>看全部评级</PanelLinkInline>}
+            </PanelHead>
+            {!lp ? (
+              <Empty>还没有发布过评级。</Empty>
+            ) : (
+              <Load q={today} what="评级">
+                {(g) => {
+                  const graded = GRADES.reduce((s, x) => s + (g.head.counts?.[x] ?? 0), 0);
+                  return (
+                    <div className="cx-pad cx-stack-sm">
+                      <GradeDist counts={g.head.counts ?? {}} />
+                      <div className="cx-meta">
+                        {GRADES.map((x) => (
+                          <span key={x} className="cx-inline">
+                            <GradeBadge grades={[x]} ticker={x} />
+                            <b>{int(g.head.counts?.[x])}</b>
+                            {pct(g.head.counts?.[x] ?? 0, graded)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }}
+              </Load>
+            )}
+            {today.data && !prevDay && (
+              <PanelFoot>
+                <span className="ui-meta">只发布过一天，还没有可比的上一个评级日。</span>
+              </PanelFoot>
+            )}
+          </Panel>
+          {prevDay && <Changes today={today.data} prev={prev.data} prevDay={prevDay} />}
+          <Board cells={o.board} asOf={o.as_of} roles={models.data} />
+        </div>
+        <div className="cx-aside cx-stack">
+          <Panel flush>
+            <PanelHead title="最近的运行" />
+            <Load q={runs} what="运行记录">
+              {(r) =>
+                !r.runs.length ? (
+                  <Empty>还没有运行记录。</Empty>
+                ) : (
+                  <>
+                    {r.runs.map((x) => (
+                      <Row key={x.run_id} href={`/runs/${x.run_id}`}>
+                        <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
+                        <RunStatus status={x.status} errorKind={x.error_kind} published={x.published_seq !== null} />
+                      </Row>
+                    ))}
+                  </>
+                )
+              }
+            </Load>
+            <PanelLink href="/runs">全部运行</PanelLink>
+          </Panel>
+          <Panel flush>
+            <PanelHead title="要看的事" note={o.alerts.length ? `${o.alerts.length} 条` : undefined} />
+            {!o.alerts.length ? (
+              <Empty>没有要处理的事。</Empty>
+            ) : (
+              o.alerts.map((a, i) => (
+                <Row key={i} href={a.link ?? undefined} height={56}>
+                  <Pill tone={a.level === "block" ? "down" : "warn"}>{a.level === "block" ? "要处理" : "提醒"}</Pill>
+                  <Stack grow primary={a.text} />
+                </Row>
+              ))
+            )}
+          </Panel>
+        </div>
+      </div>
+
+    </div>
+  );
+}
+
+/** PanelHead 右边的一个文字链接（PanelLink 是面板底部的整行，这里要一个小的）。 */
+function PanelLinkInline({ to, children }: { to: string; children: string }) {
+  return (
+    <Link to={to} className="c-accent-ink ui-meta">
+      {children} →
+    </Link>
+  );
+}
+
+/** 和上一个评级日比：升档、降档的数量和前几只。 */
+function Changes({ today, prev, prevDay }: { today?: GradeDay; prev?: GradeDay; prevDay?: string }) {
+  const diff = useMemo(() => {
+    if (!today || !prev) return null;
+    const before = new Map(prev.rows.map((r) => [r.ticker, r.grade]));
+    const up: { t: string; a: string; b: string }[] = [];
+    const down: { t: string; a: string; b: string }[] = [];
+    for (const r of today.rows) {
+      const a = before.get(r.ticker);
+      if (!a || !r.grade || a === r.grade) continue;
+      (GRADES.indexOf(r.grade) < GRADES.indexOf(a) ? up : down).push({ t: r.ticker, a, b: r.grade });
+    }
+    return { up, down };
+  }, [today, prev]);
+  return (
+    <Panel flush>
+      <PanelHead title="和上一个评级日比" note={prevDay ? `${prevDay} → ${today?.head.as_of}` : undefined} />
+      {!today ? null : !diff ? (
+        <Empty>正在取 {prevDay} 的评级…</Empty>
+      ) : (
+        <div className="cx-split">
+          {(["up", "down"] as const).map((k) => (
+            <div key={k} className="cx-pad cx-stack-sm">
+              <span className="ui-meta">
+                {k === "up" ? "升档" : "降档"} <b className={cx("num", k === "up" ? "c-up" : "c-down")}>{diff[k].length}</b> 只
+              </span>
+              <div className="cx-meta">
+                {diff[k].slice(0, 10).map((x) => (
+                  <Link key={x.t} to={`/tickers/${x.t}`} className="cx-inline">
+                    <b>{x.t}</b> {x.a}→{x.b}
+                  </Link>
+                ))}
+                {diff[k].length > 10 && <span>…</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -124,59 +245,86 @@ function Legend() {
   );
 }
 
-function Board({ cells }: { cells: BoardCell[] }) {
-  if (!cells.length) return <p className="ui-empty">最近 45 天没有运行记录。</p>;
-  const days = [...new Set(cells.map((c) => c.as_of))].sort();
-  const order = ["data", "features", "grades", "grades_short"];
-  const rows = [...new Map(cells.map((c) => [`${c.product}|${c.model_version}`, c])).values()].sort(
-    (a, b) => order.indexOf(a.product) - order.indexOf(b.product) || a.model_version.localeCompare(b.model_version),
+/** 最近 45 天：行按 数据 / 因子 / 主模型 / 影子 / 其余 排，测试行默认不显示；格子随宽度伸缩，每 5 天标一个日期。 */
+/** 一行的名字和排序：数据、因子在最上；模型写"版本 + 今天的角色"（主模型、影子），没有角色的写"已停用"，测试写"测试"。 */
+function rowOf(c: BoardCell, roles: Map<string, string | null>): { label: string; rank: number; retired?: boolean } {
+  if (c.product === "data") return { label: "数据", rank: 0 };
+  if (c.product === "features") return { label: "因子", rank: 1 };
+  const v = `${c.model_version}${c.product === "grades_short" ? "（短期）" : ""}`;
+  if (c.model_version.endsWith("-test")) return { label: `${v} 测试`, rank: 5 };
+  const role = roles.get(c.model_version);
+  if (role === "primary") return { label: `${v} 主模型`, rank: 2 };
+  if (role === "shadow") return { label: `${v} 影子`, rank: 3 };
+  return { label: `${v} 已停用`, rank: 4, retired: true };
+}
+
+function Board({ cells, asOf, roles }: { cells: BoardCell[]; asOf: string; roles?: Models }) {
+  const [tests, setTests] = useState(false);
+  const shown = cells.filter((c) => tests || !c.model_version.endsWith("-test"));
+  const days = window45(asOf, cells);
+  const role = new Map((roles?.models ?? []).map((m) => [m.model_version, m.role]));
+  // 数据、因子两行总在（没有运行就空着）
+  const base: BoardCell[] = (["data", "features"] as const).map((product) => ({ product, model_version: "-" }) as BoardCell);
+  const rows = [...new Map([...base, ...shown].map((c) => [`${c.product}|${c.model_version}`, c])).values()].sort(
+    (a, b) => rowOf(a, role).rank - rowOf(b, role).rank || a.model_version.localeCompare(b.model_version),
   );
   const at = new Map(cells.map((c) => [`${c.product}|${c.model_version}|${c.as_of}`, c]));
-  const label = (c: BoardCell) =>
-    c.model_version === "-" ? PRODUCT_NAME[c.product] : `${c.model_version}${c.product === "grades_short" ? "（短期）" : ""}`;
+  const hasTests = cells.some((c) => c.model_version.endsWith("-test"));
   return (
-    <div className="cx-board x-scroll cx-foot">
-      <table>
-        <thead>
-          <tr>
-            <th />
-            {days.map((d) => (
-              <th key={d} className="cx-day num">
-                {d.slice(5)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
+    <Panel flush>
+      <PanelHead title="最近 45 天" note="每个模型每天一格；点一格看那天的评级或运行">
+        <Legend />
+        {hasTests && (
+          <Chip pressed={tests} onClick={() => setTests((v) => !v)}>
+            显示测试
+          </Chip>
+        )}
+      </PanelHead>
+      {!rows.length ? (
+        <Empty>最近 45 天没有运行记录。</Empty>
+      ) : (
+        <div className="cx-grid" style={{ gridTemplateColumns: `max-content repeat(${days.length}, minmax(8px, 1fr))` }}>
           {rows.map((r) => (
-            <tr key={`${r.product}|${r.model_version}`}>
-              <th className="cx-model">
-                {label(r)}
-                {r.role !== "primary" && r.model_version !== "-" && <span className="c-muted"> {ROLE_NAME[r.role] ?? r.role}</span>}
-              </th>
-              {days.map((d) => {
-                const c = at.get(`${r.product}|${r.model_version}|${d}`);
-                if (!c)
-                  return (
-                    <td key={d}>
-                      <span className="cx-cell" title={`${d} 没有运行`} />
-                    </td>
-                  );
-                const s = runState(c.status, c.error_kind, c.published);
-                const to =
-                  c.published && (c.product === "grades" || c.product === "grades_short")
-                    ? `/grades/${c.as_of}/${c.model_version}${c.product === "grades_short" ? "?product=grades_short" : ""}`
-                    : `/runs${qs({ product: c.product, model: c.model_version === "-" ? undefined : c.model_version, from: c.as_of, to: c.as_of })}`;
-                return (
-                  <td key={d}>
-                    <Link to={to} className={cellClass(c)} title={`${c.as_of} ${label(c)}：${s.text}（第 ${c.attempt} 次）`} />
-                  </td>
-                );
-              })}
-            </tr>
+            <BoardRow key={`${r.product}|${r.model_version}`} r={r} days={days} at={at} row={rowOf(r, role)} />
           ))}
-        </tbody>
-      </table>
-    </div>
+          <span />
+          {days.map((d, i) => (
+            <span key={d} className="cx-daylabel">
+              {i % 5 === 0 || i === days.length - 1 ? d.slice(5) : ""}
+            </span>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/** 格子的列：45 天里的每个工作日（没有运行的日子也占一列，空着），加上数据里有、但落在周末的日子。 */
+function window45(asOf: string, cells: BoardCell[]): string[] {
+  const out = new Set(cells.map((c) => c.as_of));
+  const d = new Date(`${asOf}T12:00:00Z`);
+  for (let i = 0; i < 45; i++) {
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.add(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  return [...out].sort();
+}
+
+function BoardRow({ r, days, at, row }: { r: BoardCell; days: string[]; at: Map<string, BoardCell>; row: { label: string; retired?: boolean } }) {
+  const label = row.label;
+  return (
+    <>
+      <span className={cx("cx-rowlabel", row.retired && "cx-retired")}>{label}</span>
+      {days.map((d) => {
+        const c = at.get(`${r.product}|${r.model_version}|${d}`);
+        if (!c) return <span key={d} className="cx-cell" title={`${d} 没有运行`} />;
+        const s = runState(c.status, c.error_kind, c.published);
+        const to =
+          c.published && (c.product === "grades" || c.product === "grades_short")
+            ? `/grades/${c.as_of}/${c.model_version}${c.product === "grades_short" ? "?product=grades_short" : ""}`
+            : `/runs${qs({ product: c.product, model: c.model_version === "-" ? undefined : c.model_version, from: c.as_of, to: c.as_of })}`;
+        return <Link key={d} to={to} className={cellClass(c)} title={`${c.as_of} ${label}：${s.text}（第 ${c.attempt} 次）`} />;
+      })}
+    </>
   );
 }

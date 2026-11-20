@@ -77,7 +77,7 @@ tr.cx-sel > td {
 
 /* —— 按钮（样子取自 tool-ui.tsx 的 primary 和 chip，换成 class）—— */
 .cx-btn {
-  height: 36px;
+  height: 32px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -321,4 +321,306 @@ a.cx-cell:hover {
 }
 .cx-login > * {
   width: min(380px, 100%);
+}
+
+/* —— 左侧导航的外框（src/design/side-nav.css）里的页面 ——
+   外框已经有页边距（PageSection pad="page"），右边 .pane 里每页自己的 PageSection 不再加左右边距，
+   第一个不再加上边距、最后一个不再加下边距，免得边距算两遍。 */
+.ops .pane {
+  min-width: 0;
+}
+.ops .pane > .ps {
+  padding-left: 0;
+  padding-right: 0;
+}
+.ops .pane > .ps:first-child {
+  padding-top: 0;
+}
+.ops .pane > .ps:last-child {
+  padding-bottom: 0;
+}
+/* 运维后台的组名是英文，不会折行；中文组名在手机宽的那一行里会一个字一行，所以不折行。 */
+.ops .side .group-label {
+  white-space: nowrap;
+}
+
+/* ===== 视觉重设计第一轮（docs/milestones/m6-terminal/redesign.md）===== */
+
+/* —— A1 竖向节奏：页头 → 20px → 页内分页 → 24px → 内容；内容区块之间一律 --gap —— */
+.ops .pane > header.ps + .ps-flush {
+  padding-top: 20px;
+}
+/* 侧栏当前项：左边 2px 竖线要是直的（圆角会把内阴影弯成一圈描边） */
+.ops .side a[aria-current="page"] {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* —— A2 工具栏：控件一律 32px 高，标签和控件在同一行 —— */
+.cx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cx-tools .chip {
+  height: 32px;
+}
+.cx-ifield {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 分页和工具在同一行：分页在左，工具靠右，底下一条线 */
+.cx-tabrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.cx-tabrow .tab-link {
+  margin-bottom: -1px;
+}
+.cx-tabrow > .cx-tools {
+  padding-bottom: 6px;
+}
+
+/* —— A4 表格：数字列固定宽、紧挨着它的标签列；表头 sticky —— */
+/* 列都是固定宽的表：表格照样占满面板，最后一列是空的、吃掉多出来的宽度（表头底色和行线一直到面板右边） */
+.cx-fill {
+  width: auto;
+}
+.cx-scroll {
+  max-height: 70vh;
+  overflow: auto;
+}
+.cx-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* —— A6 顶栏的状态点 —— */
+.cx-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cx-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--muted-2);
+  flex: none;
+}
+.cx-dot-up {
+  background: var(--up);
+}
+.cx-dot-warn {
+  background: var(--warn);
+}
+.cx-dot-down {
+  background: var(--down);
+}
+
+/* —— 档位分布：一条横向堆叠的条，每档的颜色是 Terminal 的 .grade-S … .grade-D —— */
+.cx-dist {
+  display: flex;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+}
+.cx-dist > span {
+  min-width: 2px;
+}
+/* B 档的底色就是 --panel-3，在条里看不出来：给它一条描边 */
+.cx-dist > .grade-B {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.cx-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.cx-meta b {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* —— 8 + 4 工作台（Terminal 的 .grid-main-aside 在 ≤1023px 时收成一列）—— */
+.cx-workbench {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.cx-main {
+  grid-column: 1 / span 8;
+}
+.cx-aside {
+  grid-column: 9 / span 4;
+}
+.cx-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cx-split > * + * {
+  border-left: 1px solid var(--border-2);
+}
+@media (max-width: 767px) {
+  .cx-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cx-split > * + * {
+    border-left: 0;
+    border-top: 1px solid var(--border-2);
+  }
+}
+.cx-pad {
+  padding: 16px;
+}
+
+/* —— 45 天的格子：占满整宽、随宽度伸缩 —— */
+.cx-grid {
+  display: grid;
+  gap: 3px;
+  align-items: center;
+  padding: 16px;
+  overflow-x: auto;
+}
+.cx-grid .cx-cell {
+  width: auto;
+  height: auto;
+  min-width: 8px;
+  aspect-ratio: 1;
+  max-height: 22px;
+}
+.cx-grid .cx-retired {
+  color: var(--muted-2);
+}
+/* 公司名：长了用省略号，不把表格撑宽 */
+.cx-ell {
+  display: block;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-grid .cx-rowlabel {
+  padding-right: 10px;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.cx-grid .cx-daylabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+/* ===== 视觉重设计第二轮 ===== */
+
+/* —— 对比页的交叉表：格子按数量用 --accent 的透明度着色（颜色是 token，深浅由页面算 color-mix 的比例）—— */
+.cx-xtab td.cx-heat {
+  text-align: right;
+}
+.cx-xtab td.cx-diag {
+  font-weight: 700;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cx-xtab td.cx-total,
+.cx-xtab th.cx-total {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* —— 任务页：按评级日分组的那一行 —— */
+tr.cx-group > td {
+  height: 36px;
+  background: var(--panel-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+/* —— 模型页：一个模型一行，右边一条角色时间线 —— */
+.cx-model {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-2);
+}
+.cx-model:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 1023px) {
+  .cx-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cx-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.cx-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.cx-role-primary {
+  background: var(--up);
+}
+.cx-role-shadow {
+  background: var(--accent);
+}
+.cx-role-test {
+  background: var(--muted-2);
+}
+.cx-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* —— 一行说明横幅（空状态放在表格上方）—— */
+.cx-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-2);
+}
+.cx-note {
+  max-width: 360px;
+  white-space: normal;
+}
+/* 实体页头（Terminal 的 EntityHead）放在侧栏右边：本来是整宽的白带，这里收成一个圆角的白块，左右不再加页边距 */
+.ops .pane > .eh {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ops .pane > .eh > .ps {
+  padding-left: 16px;
+  padding-right: 16px;
 }

@@ -4,6 +4,7 @@
 用到它的接口抛 Unavailable，返回 503 和一句中文说明，页面上显示"暂不可用"，其余功能照常。
 
     grades       M4 products.grades.store 的查询（某天的评级、对比、股票历史）
+    grade_compare  M4 products.grades.compare：两次发布的对比报告（和 ql grades compare 同一份口径）
     admin        M4 的模型和角色：describe、set_primary、add_shadow、end_role（AdminError 变成 Rejected）
     launch       M5 K13 的 launch(kind, args, settings)：启动每日任务或回测任务
     job_status   M5 K13 的 status(execution, settings)
@@ -78,6 +79,8 @@ class Providers:
     runs_root: Path                                     # 运行目录（契约 K12）：<data_root>/runs
     strategies_root: Path = REPO / "strategies"
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))     # 本地开发把它定在假数据的最后一天
+
+    grade_compare: Any = field(default_factory=lambda: Lazy("quantlab.products.grades.compare", "评级对比（M4）"))
 
     def today(self) -> date:
         return self.now().astimezone(NY).date()
