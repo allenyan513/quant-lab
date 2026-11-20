@@ -80,7 +80,6 @@ function TableList() {
               rows={d.tables}
               rowKey={(t) => t.name}
               sort={{ key: "rows", desc: true }}
-              fit
               cols={[
                 { key: "name", title: "表", width: 140, render: (t) => <span className="num">{t.name}</span> },
                 { key: "rows", title: "行数", num: true, width: 110, render: (t) => int(t.rows) },

@@ -162,7 +162,7 @@ export function DataTable<T>({
   empty?: ReactNode;
   foot?: ReactNode;
   head?: ReactNode;
-  /** 表格不拉满整宽（列都是固定宽时用）。 */
+  /** 列都是固定宽：数字列紧挨着标签列，最后加一个空列吃掉多出来的宽度（表格和面板一样宽）。 */
   fit?: boolean;
   /** 表格自己滚动（最高 70vh），表头 sticky。行多的表用。 */
   scroll?: boolean;
@@ -192,7 +192,7 @@ export function DataTable<T>({
         <Empty>{empty}</Empty>
       ) : (
         <div className={scroll ? "cx-scroll" : "x-scroll"}>
-          <table className={fit ? "cx-fit" : undefined}>
+          <table>
             <thead>
               <tr>
                 {cols.map((c) => (
@@ -207,6 +207,7 @@ export function DataTable<T>({
                     )}
                   </Th>
                 ))}
+                {fit && <Th className="cx-fill" />}
               </tr>
             </thead>
             <tbody>
@@ -217,6 +218,7 @@ export function DataTable<T>({
                       {c.render ? c.render(r) : String((r as Record<string, unknown>)[c.key] ?? "—")}
                     </Td>
                   ))}
+                  {fit && <Td className="cx-fill" />}
                 </tr>
               ))}
             </tbody>

@@ -390,7 +390,8 @@ a.cx-cell:hover {
 }
 
 /* —— A4 表格：数字列固定宽、紧挨着它的标签列；表头 sticky —— */
-table.cx-fit {
+/* 列都是固定宽的表：表格照样占满面板，最后一列是空的、吃掉多出来的宽度（表头底色和行线一直到面板右边） */
+.cx-fill {
   width: auto;
 }
 .cx-scroll {

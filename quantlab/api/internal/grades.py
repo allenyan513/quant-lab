@@ -2,7 +2,7 @@
 
     GET /api/grades/days?product=&model=
     GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
-    GET /api/grades/compare?a=&b=&date=&from=&to=
+    GET /api/grades/compare?a=&b=&date=&from=&to=      另带 summary：那一天的重合度、同档、差一档以内、名次相关（M4 compare.compare，和 ql grades compare 同一份口径）
     GET /api/tickers/{ticker}?model=&from=&to=          另带 company：最近一个评级日当时的 {name, sector, market_cap}
 
 一天的评级（约 2,700 行）一次给完，不分页，前端自己筛选和排序。
@@ -18,6 +18,7 @@ from quantlab.core import runs
 from quantlab.data.portal import DataPortal
 
 from .common import GRADES, plain
+from .providers import Unavailable
 
 HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "universe_size", "counts",
         "schema_version", "payload_hash", "published_seq", "published_at", "code_version", "data_version")
@@ -47,7 +48,8 @@ def build(connect, settings, p):
             series = g.agreement(conn, a, b, first, last) if a and b and a != b else []
             day = day or (series[-1]["as_of"] if series else None)
             cross = g.crosstab(conn, day, a, b) if day and series else []
-        return {"models": models, "a": a, "b": b, "date": day, "series": series, "crosstab": cross}
+            summary = compare_summary(conn, p, day, a, b) if day and series else None
+        return {"models": models, "a": a, "b": b, "date": day, "series": series, "crosstab": cross, "summary": summary}
 
     @router.get("/grades/{as_of}/{model}")
     def day_grades(as_of: date, model: str, grade: str | None = None, q: str | None = None,
@@ -81,6 +83,19 @@ def build(connect, settings, p):
         return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows, "company": company}
 
     return router
+
+
+def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
+    """同一天两个模型的对比数字，直接用 M4 的 compare.compare 算（ql grades compare 用的同一个函数），前后端只有一份口径：
+    重合度 = 两边都有的 ÷ 较小的一边；同档、差一档以内 = 两边都评上级的里面的比例；名次相关 = 两边都评上的名次的相关系数。
+    M4 的模块不在时是 None（页面上这几个数显示"—"）。"""
+    try:
+        r = p.grade_compare.compare(conn, (day, a), (day, b))
+    except (Unavailable, ValueError):
+        return None
+    u = r["universe"]
+    return {"a": u["a"], "b": u["b"], "both": u["both"], "overlap": u["overlap"], "graded": r["graded"],
+            "same_grade": r["same_grade"], "within_one": r["within_one"], "rank_corr": r["rank_corr"]}
 
 
 _CACHE: OrderedDict = OrderedDict()

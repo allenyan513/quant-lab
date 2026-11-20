@@ -252,6 +252,13 @@ def test_compare_and_ticker(world):
     c = world.client()
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
     assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
+    # 和 ql grades compare 同一份口径（M4 的 compare.compare）
+    from quantlab.products.grades import compare as m4
+    with world.connect() as conn:
+        want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
+    got = cmp["summary"]
+    assert got["overlap"] == want["universe"]["overlap"] and got["same_grade"] == want["same_grade"]
+    assert got["within_one"] == want["within_one"] and got["rank_corr"] == want["rank_corr"]
     ticker = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"][0]["ticker"]
     t = c.get(f"/api/tickers/{ticker.lower()}").json()
     assert t["ticker"] == ticker and set(t["models"]) == {"v4", "v5"}

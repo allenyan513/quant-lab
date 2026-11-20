@@ -87,6 +87,18 @@ export type Compare = {
   date: string | null;
   series: Agreement[];
   crosstab: { grade_a: Grade | null; grade_b: Grade | null; n: number }[];
+  /** 那一天的对比数字，后端用 M4 的 compare.compare 算（和 ql grades compare 同一份口径）。
+   *  overlap = 两边都有的 ÷ 较小的一边；same_grade、within_one 是两边都评上级的里面的比例。 */
+  summary: {
+    a: number;
+    b: number;
+    both: number;
+    overlap: number;
+    graded: number;
+    same_grade: Num;
+    within_one: Num;
+    rank_corr: Num;
+  } | null;
 };
 export type TickerHistory = {
   ticker: string;

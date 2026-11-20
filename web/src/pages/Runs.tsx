@@ -99,8 +99,9 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
       </Panel>
     );
   const days = [...new Set(runs.map((r) => r.as_of))];
-  const anyError = runs.some((r) => r.error);
-  const cols = anyError ? 7 : 6;
+  // 失败原因不占一列：只在失败（或冲突）的那次运行下面多一行。成功的旧记录（QC 时期）有的也带着 error 文字，不算
+  const failed = (r: Run) => (r.status === "failed" || r.status === "conflict") && !!r.error;
+  const cols = 7;
   const summary = (rs: Run[]) => {
     const ok = rs.filter((r) => r.published_seq !== null || r.status === "succeeded").length;
     const bad = rs.filter((r) => r.status === "failed" || r.status === "conflict").length;
@@ -121,7 +122,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
               </Th>
               <Th width={110}>代码</Th>
               <Th width={110}>数据版本</Th>
-              {anyError && <Th>失败原因</Th>}
+              <Th className="cx-fill" />
             </tr>
           </thead>
           <tbody>
@@ -135,7 +136,8 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                     </Td>
                   </tr>
                   {rs.map((r) => (
-                    <tr key={r.run_id} className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
+                    <Fragment key={r.run_id}>
+                    <tr className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
                       <Td className="num">{time(r.started_at, false)}</Td>
                       <Td className="ui-nw">
                         <span className="num">{r.model_version === "-" ? PRODUCT_NAME[r.product] : r.model_version}</span>
@@ -150,12 +152,17 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                       <Td className="num" color="var(--muted)">
                         <span title={r.data_version ?? undefined}>{r.data_version ? `…${r.data_version.slice(-6)}` : "—"}</span>
                       </Td>
-                      {anyError && (
-                        <Td className="cx-wrap" color="var(--muted)">
-                          {r.error ?? ""}
-                        </Td>
-                      )}
+                      <Td className="cx-fill" />
                     </tr>
+                    {failed(r) && (
+                      <tr className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
+                        <Td />
+                        <Td colSpan={cols - 1} className="cx-wrap" color="var(--down-ink)">
+                          {r.error}
+                        </Td>
+                      </tr>
+                    )}
+                    </Fragment>
                   ))}
                 </Fragment>
               );

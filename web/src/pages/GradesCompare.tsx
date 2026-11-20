@@ -77,54 +77,44 @@ export default function GradesCompare() {
 type Mover = { t: string; name: string | null; a: Grade; b: Grade; steps: number };
 
 function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
-  const stats = useMemo(() => {
+  // 换档最多的股票：前端拿两边当天的评级算（要公司名）。四个关键数用后端的 summary，和命令行同一份口径。
+  const movers = useMemo(() => {
     if (!A || !B) return null;
-    const ga = new Map(A.rows.map((r) => [r.ticker, r]));
     const gb = new Map(B.rows.map((r) => [r.ticker, r]));
-    const union = new Set([...ga.keys(), ...gb.keys()]);
-    let both = 0;
-    let graded = 0;
-    let same = 0;
-    let near = 0;
-    const movers: Mover[] = [];
-    for (const [t, ra] of ga) {
-      const rb = gb.get(t);
-      if (!rb) continue;
-      both++;
-      if (!ra.grade || !rb.grade) continue;
-      graded++;
+    const out: Mover[] = [];
+    for (const ra of A.rows) {
+      const rb = gb.get(ra.ticker);
+      if (!rb || !ra.grade || !rb.grade) continue;
       const d = GRADES.indexOf(ra.grade) - GRADES.indexOf(rb.grade); // 正 = 在 B 里档位更好
-      if (d === 0) same++;
-      if (Math.abs(d) <= 1) near++;
-      if (d !== 0) movers.push({ t, name: rb.name ?? ra.name ?? null, a: ra.grade, b: rb.grade, steps: d });
+      if (d !== 0) out.push({ t: ra.ticker, name: rb.name ?? ra.name ?? null, a: ra.grade, b: rb.grade, steps: d });
     }
     return {
-      overlap: union.size ? both / union.size : null,
-      same: graded ? same / graded : null,
-      near: graded ? near / graded : null,
-      up: [...movers].filter((m) => m.steps > 0).sort((x, y) => y.steps - x.steps || x.t.localeCompare(y.t)).slice(0, 10),
-      down: [...movers].filter((m) => m.steps < 0).sort((x, y) => x.steps - y.steps || x.t.localeCompare(y.t)).slice(0, 10),
-      upCount: movers.filter((m) => m.steps > 0).length,
-      downCount: movers.filter((m) => m.steps < 0).length,
+      up: out.filter((m) => m.steps > 0).sort((x, y) => y.steps - x.steps || x.t.localeCompare(y.t)),
+      down: out.filter((m) => m.steps < 0).sort((x, y) => x.steps - y.steps || x.t.localeCompare(y.t)),
     };
   }, [A, B]);
-  const corr = c.series.find((s) => s.as_of === c.date)?.rank_corr ?? null;
-  const low = (v: number | null, min: number) => (v !== null && v < min ? "var(--warn)" : undefined);
+  const s = c.summary;
+  const low = (v: number | null | undefined, min: number) => (v != null && v < min ? "var(--warn)" : undefined);
   return (
     <div className="cx-stack">
       <KpiStrip columns={4}>
-        <KpiCell label="股票池重合度" value={<span style={{ color: low(stats?.overlap ?? null, 0.85) }}>{pct(stats?.overlap ?? null)}</span>} sub="预期 ≥ 85%" size="lg" />
-        <KpiCell label="同档" value={<span style={{ color: low(stats?.same ?? null, 0.5) }}>{pct(stats?.same ?? null)}</span>} sub="预期 ≥ 50%" size="lg" />
-        <KpiCell label="差一档以内" value={pct(stats?.near ?? null)} sub="预期 —" size="lg" />
-        <KpiCell label="名次相关" value={<span style={{ color: low(corr, 0.7) }}>{corr === null ? "—" : num(corr, 2)}</span>} sub="预期 ≥ 0.7" size="lg" />
+        <KpiCell
+          label="股票池重合度"
+          value={<span style={{ color: low(s?.overlap, 0.85) }}>{pct(s?.overlap ?? null)}</span>}
+          sub={s ? `预期 ≥ 85% · 都有 ${int(s.both)} ÷ 较小的一边 ${int(Math.min(s.a, s.b))}` : "预期 ≥ 85%"}
+          size="lg"
+        />
+        <KpiCell label="同档" value={<span style={{ color: low(s?.same_grade, 0.5) }}>{pct(s?.same_grade ?? null)}</span>} sub={s ? `预期 ≥ 50% · 两边都评上级 ${int(s.graded)} 只` : "预期 ≥ 50%"} size="lg" />
+        <KpiCell label="差一档以内" value={pct(s?.within_one ?? null)} sub="预期 —" size="lg" />
+        <KpiCell label="名次相关" value={<span style={{ color: low(s?.rank_corr, 0.7) }}>{s?.rank_corr == null ? "—" : num(s.rank_corr, 2)}</span>} sub="预期 ≥ 0.7" size="lg" />
       </KpiStrip>
       <div className="cx-workbench grid-main-aside">
         <div className="cx-main">
           <Crosstab c={c} />
         </div>
         <div className="cx-aside cx-stack">
-          <Movers title={`在 ${c.b} 里升档最多`} count={stats?.upCount} rows={stats?.up} />
-          <Movers title={`在 ${c.b} 里降档最多`} count={stats?.downCount} rows={stats?.down} />
+          <Movers title={`在 ${c.b} 里升档最多`} count={movers?.up.length} rows={movers?.up.slice(0, 10)} />
+          <Movers title={`在 ${c.b} 里降档最多`} count={movers?.down.length} rows={movers?.down.slice(0, 10)} />
         </div>
       </div>
       {c.series.length < 2 ? (
@@ -136,7 +126,7 @@ function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
         <Lines
           title="每天的一致程度"
           note={`${c.a} 对 ${c.b}；两边都评上级的股票`}
-          data={c.series.map((s) => ({ x: s.as_of, same: s.same_grade === null ? null : s.same_grade * 100, corr: s.rank_corr === null ? null : s.rank_corr * 100 }))}
+          data={c.series.map((x) => ({ x: x.as_of, same: x.same_grade === null ? null : x.same_grade * 100, corr: x.rank_corr === null ? null : x.rank_corr * 100 }))}
           lines={[
             { key: "same", name: "同档比例 %" },
             { key: "corr", name: "名次相关 ×100" },
