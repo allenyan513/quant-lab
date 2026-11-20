@@ -1,7 +1,8 @@
 """任务的命令行（契约 K13）。两个入口用同一套参数和处理函数：
 
-    python -m quantlab.jobs <任务> …      Cloud Run Job 的启动命令（Job 定义里的 args，或者 launch 覆盖的参数）
+    python -m quantlab.jobs <任务> …      命令行入口（B 阶段的 launch 用它起子进程）
     ql job <任务> …                       本地手动跑
+    云上不走命令行：服务的 /tasks/… 接口调同样的函数（quantlab/jobs/http.py）
 
     daily [--as-of YYYY-MM-DD] [--product grades] [--models v4,v5] [--test] [--force]
         每日流水线。不带参数：给下一个交易日评级（定时触发的就是这个）。--as-of：补跑过去的某一天。

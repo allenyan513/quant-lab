@@ -1,7 +1,8 @@
 """截止检查（docs/milestones/M5-cloud-ops.md 第 4 节）：到点了该有的东西有没有。
 
-定时在美东周一到周五 21:30 触发一次（deploy/scheduler.sh）。网站在 UTC 03:00（冬令时美东 22:00）重建页面，
-所以 21:30 还没发布就要人来看。每个问题打一行告警（alerts.fire("deadline", …)），Cloud Monitoring 发邮件。
+GitHub Actions 每晚 02:30 UTC（冬令时美东 21:30）调一次 /tasks/watchdog（.github/workflows/daily.yml）。网站在
+UTC 03:00 重建页面，所以那时还没发布就要人来看。每个问题打一行告警（alerts.fire("deadline", …)），
+有问题时那次 Actions 运行失败，GitHub 发邮件。
 """
 from collections.abc import Sequence
 from datetime import datetime

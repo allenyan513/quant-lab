@@ -1,37 +1,29 @@
-# 构建触发器 quantlab-main 的步骤（docs/milestones/M5-cloud-ops.md 第 7 节）。合并到 main 才触发；dev 不部署。
+# 构建触发器 quantlab-main 的步骤。合并到 main 才触发；dev 不部署。
 #
-#   1. 构建镜像，标签是提交号；推到 Artifact Registry
-#   2. 更新两个 Job 的镜像（Job 的其他配置是 deploy/setup.sh 建的，这里只换镜像）
-#   3. 更新服务 api-qc-lab。_SERVICE_MODE 决定接不接流量：
-#        next     新版本不接流量，只挂在 https://next---api-qc-lab-….run.app（接管线上之前，cutover.md 第 6 步）
-#        traffic  新版本接 100% 流量（接管完成以后，cutover.md 第 12 步把触发器的这个替换变量改成 traffic）
+#   1. 构建镜像，标签是提交号；推到已有的仓库 cloud-run-source-deploy
+#   2. 部署服务 api-qc-lab（每日流水线也跑在它里面，由 GitHub Actions 定时调 /tasks/daily）。_SERVICE_MODE：
+#        next     新版本不接流量，只挂在 https://next---api-qc-lab-….run.app（接管线上之前，cutover.md 第 5 步）
+#        traffic  新版本接 100% 流量（接管完成以后，cutover.md 第 9 步把触发器的这个替换变量改成 traffic）
 #
-# 服务的完整配置（账号、密钥、挂载、环境变量）每次都写全：这样服务的配置也在 git 里，不靠控制台。
+# 服务的完整配置每次都写全，这样配置也在 git 里，不靠控制台：
+#   - 2 vCPU / 8 GiB：算因子要用。只在有请求时计费，平时缩到 0
+#   - 请求超时 60 分钟：/tasks/daily 是同步的，流水线跑多久请求就挂多久
+#   - 挂载桶到 /data（读写）。uid/gid 65534 = 镜像里的用户 nobody；implicit-dirs：用存储接口写进去的对象没有
+#     "目录"对象，不开看不见；两个缓存 TTL 设 0：刚提交的新版本马上能读到（cutover.md 第 4 步用 probe 验证）
 substitutions:
   _REGION: us-east1
-  _REPO: us-east1-docker.pkg.dev/default-allen/quantlab
+  _IMAGE: us-east1-docker.pkg.dev/default-allen/cloud-run-source-deploy/quant-lab/api-qc-lab
   _BUCKET: quantlab-data-703253475033
-  _SA: sa-quantlab@default-allen.iam.gserviceaccount.com
   _SERVICE_MODE: next
 
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
-    args: ["build", "--build-arg", "CODE_VERSION=$SHORT_SHA", "-t", "${_REPO}/quantlab:$SHORT_SHA", "."]
+    args: ["build", "--build-arg", "CODE_VERSION=$SHORT_SHA", "-t", "${_IMAGE}:$COMMIT_SHA", "."]
 
   - id: push
     name: gcr.io/cloud-builders/docker
-    args: ["push", "${_REPO}/quantlab:$SHORT_SHA"]
-
-  - id: jobs
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
-    args:
-      - -euc
-      - |
-        for job in quantlab-daily quantlab-watchdog; do
-          gcloud run jobs update "$$job" --region ${_REGION} --image ${_REPO}/quantlab:$SHORT_SHA
-        done
+    args: ["push", "${_IMAGE}:$COMMIT_SHA"]
 
   - id: service
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -39,12 +31,12 @@ steps:
     args:
       - -euc
       - |
-        common=(--region ${_REGION} --image ${_REPO}/quantlab:$SHORT_SHA
-                --service-account ${_SA} --execution-environment gen2 --cpu 1 --memory 1Gi
-                --set-env-vars QUANTLAB_DATA=/data,QUANTLAB_DATA_BUCKET=${_BUCKET},QUANTLAB_GCP_PROJECT=$PROJECT_ID
-                --set-secrets QCLAB_DATABASE_URL=qclab-database-url:latest,QCLAB_API_TOKEN=qclab-api-token:latest
+        common=(--region ${_REGION} --image ${_IMAGE}:$COMMIT_SHA
+                --execution-environment gen2 --cpu 2 --memory 8Gi --timeout 3600
+                --set-env-vars QUANTLAB_DATA=/data,QUANTLAB_DATA_BUCKET=${_BUCKET},QUANTLAB_FMP_RATE=300
+                --set-secrets QCLAB_DATABASE_URL=qclab-database-url:latest,QCLAB_API_TOKEN=qclab-api-token:latest,FMP_API_KEY=fmp-api-key:latest
                 --clear-volumes --clear-volume-mounts
-                --add-volume name=data,type=cloud-storage,bucket=${_BUCKET},readonly=true
+                --add-volume "name=data,type=cloud-storage,bucket=${_BUCKET},mount-options=uid=65534;gid=65534;implicit-dirs;metadata-cache-ttl-secs=0;metadata-cache-negative-ttl-secs=0"
                 --add-volume-mount volume=data,mount-path=/data)
         if [ "${_SERVICE_MODE}" = "traffic" ]; then
           gcloud run deploy api-qc-lab "$${common[@]}"
@@ -53,6 +45,6 @@ steps:
           gcloud run deploy api-qc-lab "$${common[@]}" --no-traffic --tag next
         fi
 
-images: ["${_REPO}/quantlab:$SHORT_SHA"]
+images: ["${_IMAGE}:$COMMIT_SHA"]
 options:
   logging: CLOUD_LOGGING_ONLY
