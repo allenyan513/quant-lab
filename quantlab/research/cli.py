@@ -1,6 +1,7 @@
 """ql study …（契约 K15；M2 文档 6.6 节）。
 
     ql study factor roic --horizon 12            一个因子上尺子，打印结果并登记
+    ql study model v5 --horizon 12               一个模型（quantlab/models/）上尺子，登记为 long_model
     ql study baseline --draws 1000               随机基准：运气能给出多大的主指标
     ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
 
@@ -19,6 +20,11 @@ def register(subparsers) -> None:
     f.add_argument("--grid", choices=["M", "D"], default="M")
     f.add_argument("--negate", action="store_true", help="分数取负号（越小越好的因子）")
     f.set_defaults(func=_factor)
+    m = study.add_parser("model", help="一个模型上尺子")
+    m.add_argument("version", help="模型版本，例如 v5")
+    m.add_argument("--horizon", type=int, default=12, help="几个月（默认 12）")
+    m.add_argument("--grid", choices=["M", "D"], default="M")
+    m.set_defaults(func=_model)
     b = study.add_parser("baseline", help="随机基准")
     b.add_argument("--draws", type=int, default=1000)
     b.add_argument("--horizon", type=int, default=12)
@@ -56,6 +62,34 @@ def _factor(args, settings) -> int:
         r, checks = summarise(ev)
         run.statistics = {"评级日": str(ev["base"].size), "行数": str(len(d))}
     _print_summary(f"{args.factor}（{args.horizon} 个月）", r, checks, run)
+    return 0
+
+
+def _model(args, settings) -> int:
+    from quantlab import models
+    from quantlab.data.store import Store
+
+    from . import experiments
+    from .grading import evaluate, summarise, to_evaluation
+    from .panel import load_panel, model_scores
+
+    try:
+        m = models.get(args.version)
+    except KeyError as e:
+        print(f"没有模型 {args.version}：{e}", file=sys.stderr)
+        return 1
+    store = Store(settings.data_root)
+    params = {"model": args.version, "horizon": args.horizon, "grid": args.grid}
+    with experiments.study("long_model", params, store=store, settings=settings) as run:
+        d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=list(m.FEATURES))
+        if d.empty:
+            print("面板是空的：没有评级日有答案", file=sys.stderr)
+            raise SystemExit(1)
+        ev = evaluate(d, model_scores(d, args.version), horizon=args.horizon)
+        run.save_evaluation(to_evaluation(ev, args.grid))
+        r, checks = summarise(ev)
+        run.statistics = {"评级日": str(ev["base"].size), "行数": str(len(d))}
+    _print_summary(f"模型 {args.version}（{args.horizon} 个月）", r, checks, run)
     return 0
 
 

@@ -38,6 +38,16 @@ def answer_cols(horizon: int = 12) -> tuple[str, str]:
     return f"beat_{horizon}m", f"excess_{horizon}m"
 
 
+def model_scores(d: pd.DataFrame, version: str) -> pd.Series:
+    """把模型的 score 套到面板上：每个评级日把那天的行（行索引换成 sid）交给 models.get(version).score，
+    结果按 d 的行对齐。面板只有股票池里的行，和每日评级时模型拿到的一样。"""
+    from quantlab import models
+
+    m = models.get(version)
+    parts = [m.score(g.set_index("sid"))[0].set_axis(g.index) for _, g in d.groupby("date", sort=False)]
+    return (pd.concat(parts) if parts else pd.Series(dtype="float64")).reindex(d.index).astype("float64")
+
+
 def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", first: date = STUDY_START,
                columns: Sequence[str] | None = None, last: date | None = None) -> pd.DataFrame:
     """股票池里每个评级日、每只证券一行：features 的列、各个 horizon 的答案、period。

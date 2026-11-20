@@ -96,3 +96,23 @@ def test_plot_fonts_survive_after_context(store, recwarn):
     assert not [x for x in w if "missing from font" in str(x.message)]
     import matplotlib.pyplot as plt
     plt.close("all")
+
+
+def test_ql_study_model(fresh_store, capsys):
+    """ql study model：模型的分数和"每个评级日直接调 score"一样，登记为 long_model。"""
+    from quantlab import models
+    from quantlab.research import grading as G
+    from quantlab.research.panel import load_panel, model_scores
+    root = fresh_store.root
+    assert _run(["study", "model", "v5"], root) == 0
+    assert "模型 v5" in capsys.readouterr().out
+    assert _run(["study", "model", "v9"], root) == 1
+    run = [r for r in sorted((root / "runs").iterdir()) if json.loads((r / "run.json").read_text()).get("name") == "long_model"]
+    assert len(run) == 1
+    got = json.loads((run[0] / "evaluation.json").read_text())["summary"]
+    d = load_panel(fresh_store)
+    on = d["date"].iloc[-1]
+    day = d[d["date"] == on]
+    want = models.get("v5").score(day.set_index("sid"))[0]
+    pd.testing.assert_series_equal(model_scores(d, "v5")[day.index].set_axis(day["sid"]), want, check_names=False)
+    assert got["main"] == pytest.approx(G.summarise(G.evaluate(d, model_scores(d, "v5")))[0]["main"], abs=0.006)   # JSON 里保留两位小数
