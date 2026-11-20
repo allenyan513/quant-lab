@@ -345,3 +345,19 @@ cd web && pnpm install && pnpm dev # 前端 5173
 - [ ] 深色和浅色都正常；1280 宽和 800 宽都能用。
 - [ ] `pnpm build` 的产物被 FastAPI 正确托管：刷新任意子页面不 404。
 - [ ] 集成 I4 时：接真的提供者，Allen 不用命令行完成这五件事：看今天的状态、补跑一天、切换主模型（在测试产品上演示）、发起一个回测并看到结果、复核一个可疑值。
+
+## 9. 实现记录（2026-11-19）
+
+和上面的方案不一样、或者方案没写到的地方：
+
+- **提供者**：`providers.py` 按模块给（`grades`、`admin`、`quality`、`experiments`……），模块在函数内部才导入；模块不在、或者缺某个函数时抛 `Unavailable`（503，带中文说明）。M4 的 `AdminError` 变成 `Rejected`（400）。另有 `now`：本地开发把"现在"定在假数据的最后一天。
+- **M5 的 `launch` / `status` 还没有**（K13，M5 的 B 阶段）。接真的提供者时，"重跑""补跑""新建回测"返回 503"启动任务暂不可用"，其余照常。新建回测启动失败时，登记里那一行记成 `failed`（"启动失败：…"），不会留下一条永远 `queued` 的。
+- **本地开发入口** `python -m quantlab.api.internal.dev` 保留（方案说 M4 合并后删）：它把 `launch` 换成本地的——回测在后台线程里真的跑 M3 的引擎和 M2 的评估器，每日任务是假的（几秒后记一条"重复"）。M5 的 `launch` 合进来以后再删。没配 `QCLAB_DATABASE_URL` 时它在数据目录下用 `initdb` 起一个临时库；配的不是本机的库直接拒绝。
+- **多了一个接口** `GET /api/data/window?kind=&sid=&day=&last_day=`：复核页每条可疑值旁边"前后 30 天的小图"的数据。
+- **cookie** 名 `quantlab_session`，路径 `/`（旧控制台的 cookie 路径是 `/console`，`/api` 收不到，所以切换后要重新登录一次）。`X-QuantLab: 1` 在没配令牌的本地也要求。
+- **"线上在跑的策略"** = `experiments` 里有这个名字的 `kind = live` 的登记。现在还没有这样的登记，所以都显示"否"。
+- **数据集的"最后更新"** = 往回看最多 60 个版本的清单，这张表的分区最后一次变化是哪个版本提交的。
+- **评级历史的图**：点的颜色是当天的档位，没有做"背景按档位着色"（档位的界线按 schema 变，不是固定的百分位）。
+- **样例**：`tests/m6_web/shapes/` 由后端测试生成（`M6_UPDATE_SHAPES=1`），`web/src/api/shapes.check.ts` 让 `tsc` 检查样例符合前端的类型。CI 加了一个 `web` 任务：`pnpm test`、`pnpm build`（含 `tsc --noEmit`）。
+- `.claude/launch.json` 加了两个条目：`m6-backend`（本地开发入口，8000）、`m6-frontend`（`pnpm dev`，5173）。
+- M4 的两个测试文件跟着改了几行（M6 合并后它们必然失败）：`test_app.py` 的 `test_legacy_console_without_internal` 原来断言"M6 的包不存在"，改成用 monkeypatch 模拟不存在；`test_console.py` 测的是旧控制台，现在它只在 `QUANTLAB_CONSOLE=legacy` 时挂，所以这几个测试的配置加上 `legacy`。断言一个没改。

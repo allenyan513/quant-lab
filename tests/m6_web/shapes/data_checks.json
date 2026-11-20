@@ -1,0 +1,24 @@
+{
+ "day": "2024-12-31",
+ "days": [
+  "2024-12-31"
+ ],
+ "checks": [
+  {
+   "name": "caps.suspects",
+   "level": "warn",
+   "ok": false,
+   "detail": "有 2 段可疑市值",
+   "checked_at": "2026-11-19T23:21:56.020822-04:00",
+   "data_version": "2026-11-20T0321Z-79d7f1"
+  },
+  {
+   "name": "prices.coverage",
+   "level": "block",
+   "ok": true,
+   "detail": "全部有价格",
+   "checked_at": "2026-11-19T23:21:56.020822-04:00",
+   "data_version": "2026-11-20T0321Z-79d7f1"
+  }
+ ]
+}

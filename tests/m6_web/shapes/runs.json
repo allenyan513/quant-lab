@@ -1,0 +1,81 @@
+{
+ "runs": [
+  {
+   "run_id": "8c84dbb6-c73d-4ba4-948a-e7dffe2a4b40",
+   "product": "grades",
+   "as_of": "2025-01-02",
+   "model_version": "v4",
+   "role": "primary",
+   "status": "succeeded",
+   "attempt": 1,
+   "execution": null,
+   "qc_project_id": null,
+   "compile_id": null,
+   "backtest_id": null,
+   "code_hash": null,
+   "started_at": "2025-01-01T23:40:00-04:00",
+   "finished_at": "2025-01-01T23:40:40-04:00",
+   "error_kind": null,
+   "error": null,
+   "data_through": "2024-12-31",
+   "selected_on": null,
+   "universe_name": "us_top3000_adv1m",
+   "universe_size": 75,
+   "counts": {
+    "A": 14,
+    "B": 30,
+    "C": 14,
+    "D": 7,
+    "S": 8,
+    "ungraded": 2
+   },
+   "schema_version": 2,
+   "payload_hash": "c13042960f42e89008a040bb634517e6e9d2ba02315d385a4ca0456e50b04285",
+   "published_seq": 11,
+   "published_at": "2025-01-01T23:40:40-04:00",
+   "code_version": "fixture",
+   "data_version": "2026-11-20T0321Z-79d7f1"
+  },
+  {
+   "run_id": "a4d58789-213e-4ecf-8f90-cc89fa915846",
+   "product": "grades",
+   "as_of": "2025-01-02",
+   "model_version": "v5",
+   "role": "shadow",
+   "status": "succeeded",
+   "attempt": 1,
+   "execution": null,
+   "qc_project_id": null,
+   "compile_id": null,
+   "backtest_id": null,
+   "code_hash": null,
+   "started_at": "2025-01-01T23:40:00-04:00",
+   "finished_at": "2025-01-01T23:40:40-04:00",
+   "error_kind": null,
+   "error": null,
+   "data_through": "2024-12-31",
+   "selected_on": null,
+   "universe_name": "us_top3000_adv1m",
+   "universe_size": 75,
+   "counts": {
+    "A": 15,
+    "B": 29,
+    "C": 15,
+    "D": 7,
+    "S": 8,
+    "ungraded": 1
+   },
+   "schema_version": 2,
+   "payload_hash": "f8166e3b5afde3e2136887c05ef564066ca07dd54f84f7ff0ef88beaeb4034aa",
+   "published_seq": 12,
+   "published_at": "2025-01-01T23:40:40-04:00",
+   "code_version": "fixture",
+   "data_version": "2026-11-20T0321Z-79d7f1"
+  }
+ ],
+ "models": [
+  "v4",
+  "v5"
+ ],
+ "next_before": "2024-12-29T23:40:00-04:00"
+}
