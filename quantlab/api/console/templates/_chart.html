@@ -1,0 +1,21 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+// Colours come from the page's tokens, so charts follow light and dark mode.
+function token(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const SERIES = ["--accent", "--gC", "--ok", "--gD", "--muted"];
+function lineChart(id, datasets, opts = {}) {
+  const el = document.getElementById(id);
+  if (!el || typeof Chart === "undefined") return;
+  Chart.defaults.color = token("--muted");
+  Chart.defaults.borderColor = token("--line");
+  new Chart(el, {
+    type: "line",
+    data: { datasets: datasets.map((d, i) => ({ pointRadius: 2, borderWidth: 2, tension: 0, ...d,
+      borderColor: token(SERIES[i % SERIES.length]), backgroundColor: token(SERIES[i % SERIES.length]) })) },
+    options: { maintainAspectRatio: false, animation: false, parsing: { xAxisKey: "x", yAxisKey: "y" },
+      interaction: { mode: "nearest", intersect: false },
+      scales: { x: { type: "category" }, y: opts.y || {} },
+      plugins: { legend: { display: datasets.length > 1 }, tooltip: opts.tooltip || {} } },
+  });
+}
+</script>

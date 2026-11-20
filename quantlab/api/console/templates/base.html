@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}quantlab 控制台{% endblock %}</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+  --accent: #2f5fd0; --ok: #1f7a4d; --ok-bg: #e3f3ea; --bad: #b3261e; --bad-bg: #fbe6e4;
+  --wip: #8a5a00; --wip-bg: #fbf0d9; --muted-bg: #efeeea;
+  --gS: #1f7a4d; --gA: #5b9a3c; --gB: #8f8f86; --gC: #c47a2c; --gD: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a93; --line: #34332f;
+    --accent: #7ea2ff; --ok: #6fd19d; --ok-bg: #1d3328; --bad: #ff8a80; --bad-bg: #3a2220;
+    --wip: #f0c36a; --wip-bg: #3a3020; --muted-bg: #2a2a27;
+    --gS: #6fd19d; --gA: #a4cf72; --gB: #a8a79f; --gC: #f0a860; --gD: #ff8a80;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a93; --line: #34332f;
+  --accent: #7ea2ff; --ok: #6fd19d; --ok-bg: #1d3328; --bad: #ff8a80; --bad-bg: #3a2220;
+  --wip: #f0c36a; --wip-bg: #3a3020; --muted-bg: #2a2a27;
+  --gS: #6fd19d; --gA: #a4cf72; --gB: #a8a79f; --gC: #f0a860; --gD: #ff8a80;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { display: flex; gap: 20px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  background: var(--panel); flex-wrap: wrap; }
+header .brand { font-weight: 600; color: var(--ink); }
+header nav { display: flex; gap: 14px; flex-wrap: wrap; }
+header nav a { color: var(--muted); }
+header nav a.on { color: var(--ink); font-weight: 600; }
+header .right { margin-left: auto; color: var(--muted); }
+main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 15px; margin: 28px 0 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.card .label { color: var(--muted); font-size: 12px; }
+.card .value { font-size: 18px; font-weight: 600; margin-top: 2px; }
+.card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; }
+td.wrap { white-space: normal; max-width: 420px; color: var(--muted); font-size: 12px; }
+.tag { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; }
+.tag.ok { color: var(--ok); background: var(--ok-bg); }
+.tag.bad { color: var(--bad); background: var(--bad-bg); }
+.tag.wip { color: var(--wip); background: var(--wip-bg); }
+.tag.muted { color: var(--muted); background: var(--muted-bg); }
+.g { display: inline-block; min-width: 22px; text-align: center; font-weight: 600; border-radius: 4px; color: #fff; }
+.g-S { background: var(--gS); } .g-A { background: var(--gA); } .g-B { background: var(--gB); }
+.g-C { background: var(--gC); } .g-D { background: var(--gD); }
+.muted { color: var(--muted); }
+form.inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 9px; }
+button { cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.pills a { padding: 3px 10px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); }
+.pills a.on { border-color: var(--accent); color: var(--accent); }
+.chart { position: relative; height: 260px; }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+{% if page != "login" %}
+<header>
+  <a class="brand" href="/console">quantlab 控制台</a>
+  <nav>
+    <a href="/console" class="{{ 'on' if page == 'overview' }}">概况</a>
+    <a href="/console/runs" class="{{ 'on' if page == 'runs' }}">运行记录</a>
+    <a href="/console/compare" class="{{ 'on' if page == 'compare' }}">模型对比</a>
+    <a href="/console/ticker" class="{{ 'on' if page == 'ticker' }}">个股</a>
+  </nav>
+  <span class="right"><a href="/console/logout">退出</a></span>
+</header>
+{% endif %}
+<main>{% block body %}{% endblock %}</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>
