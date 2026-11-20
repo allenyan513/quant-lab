@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>概况</h1>
+<div class="cards">
+  <div class="panel card">
+    <div class="label">下一个要评的交易日</div>
+    <div class="value">{{ due }}</div>
+    <div class="sub">
+      {% for m in on_due %}
+        {% set r = due_runs.get(m.model_version) %}
+        {{ m.model_version }}（{{ m.role }}）:
+        {% if r %}{% set s = state(r) %}<span class="tag {{ s[1] }}">{{ s[0] }}</span>{% else %}<span class="tag muted">还没开始</span>{% endif %}<br>
+      {% else %}没有模型有角色{% endfor %}
+    </div>
+  </div>
+  <div class="panel card">
+    <div class="label">最近一次发布的主模型结果</div>
+    {% if last %}
+      <div class="value"><a href="/console/day/{{ last.as_of }}/{{ last.model_version }}">{{ last.as_of }} · {{ last.model_version }}</a></div>
+      <div class="sub">发布于 {{ last.published_at | ny }}（纽约）· 数据截至 {{ last.data_through }} · {{ last.universe_size }} 只</div>
+    {% else %}<div class="value muted">还没有</div>{% endif %}
+  </div>
+  {% for m in models %}
+  <div class="panel card">
+    <div class="label">模型 {{ m.model_version }}（{% if m.model_file %}{{ m.model_file }}{% elif m.qc_model %}QC model {{ m.qc_model }}{% endif %}，schema {{ m.schema_version }}）</div>
+    <div class="value" style="font-size:15px">{{ m.description }}</div>
+    <div class="sub">
+      {% for a in m.assignments %}{{ a.role }} {{ a.effective_from }} → {{ a.effective_to or "至今" }}{% if a.note %}（{{ a.note }}）{% endif %}<br>{% else %}没有角色{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if sizes %}
+<h2>每天评上级的股票数</h2>
+<div class="panel"><div class="chart"><canvas id="sizes"></canvas></div></div>
+{% endif %}
+
+<h2>每天每个模型的最后一次运行</h2>
+<div class="panel scroll">
+<table>
+  <tr><th>交易日</th>{% for v in versions %}<th>{{ v }}</th>{% endfor %}</tr>
+  {% for d in days %}
+  <tr>
+    <td>{{ d }}</td>
+    {% for v in versions %}{% set c = cells.get((d, v)) %}
+    <td>{% if c %}
+      {% if c.published %}<a href="/console/day/{{ d }}/{{ v }}"><span class="tag ok">已发布</span></a>
+        <span class="muted">{{ c.universe_size - (c.counts or {}).get("ungraded", 0) }} 只</span>
+      {% else %}<a href="/console/runs?model_version={{ v }}" title="{{ c.error or '' }}"><span class="tag {{ c.label[1] }}">{{ c.label[0] }}</span></a>{% endif %}
+      {% if c.attempt > 1 %}<span class="muted">第 {{ c.attempt }} 次</span>{% endif %}
+    {% endif %}</td>
+    {% endfor %}
+  </tr>
+  {% else %}<tr><td class="muted">最近 {{ 45 }} 天没有运行</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if sizes %}
+{% include "_chart.html" %}
+<script>
+lineChart("sizes", [{% for v, s in sizes.items() %}{ label: {{ v | tojson }}, data: {{ s | tojson }} },{% endfor %}]);
+</script>
+{% endif %}
+{% endblock %}
