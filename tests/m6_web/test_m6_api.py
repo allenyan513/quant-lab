@@ -234,6 +234,20 @@ def test_grades_day_filters(world):
     assert c.get("/api/grades/2001-01-02/v4").status_code == 404
 
 
+def test_grades_day_has_company_sector_and_cap(world):
+    rows = world.client().get(f"/api/grades/{world.last_day}/v4").json()["rows"]
+    named = [r for r in rows if r["name"]]
+    assert len(named) == len(rows)                                  # 假数据里每只都有名字
+    assert all(r["market_cap"] and r["market_cap"] > 0 for r in rows)
+    assert {"name", "sector", "market_cap"} <= set(rows[0])
+
+
+def test_grades_day_without_data_root_still_works(fresh):
+    c = TestClient(fresh.app(open_store=lambda: None))
+    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
+    assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
+
+
 def test_compare_and_ticker(world):
     c = world.client()
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()

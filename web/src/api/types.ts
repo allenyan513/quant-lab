@@ -47,7 +47,17 @@ export type Overview = {
 
 // —— 评级 ——
 /** reason 只在没评上级的行有（回测存下的评级内容里，评上级的行没有这个键）。 */
-export type GradeRow = { ticker: string; grade: Grade | null; rank: number | null; percentile: Num; reason?: string | null };
+export type GradeRow = {
+  ticker: string;
+  grade: Grade | null;
+  rank: number | null;
+  percentile: Num;
+  reason?: string | null;
+  /** 只有 /api/grades/{date}/{model} 有（评级日当时数据目录里的值）；回测存下的评级内容里没有。 */
+  name?: string | null;
+  sector?: string | null;
+  market_cap?: Num;
+};
 export type GradeDays = { product: string; model: string | null; models: string[]; days: string[] };
 export type GradeDay = {
   head: {

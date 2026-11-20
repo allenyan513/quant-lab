@@ -1,13 +1,13 @@
 /** 一天的评级：各档数量（KpiStrip，每档带占比）和分布条；评级表（按档位筛选的 Chip 带数量、按代码搜、排序、导出 CSV）。
  *  评级页和回测详情共用。档位用 Terminal 的 GradeBadge，表格是 console 的 DataTable。
- *  接口里没有公司名（grades_rows 只有代码），所以没有公司名那一列。 */
+ *  评级页的行带公司名、行业、市值（接口按评级日从数据目录里拼上的）；回测存下的评级内容里没有，就不显示这三列。 */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { GradeRow } from "../api/types";
 import { GradeBadge } from "../design/grade-badge";
 import { Chip, KpiCell, KpiStrip, PanelHead } from "../design/ui";
 import { download, toCsv } from "../lib/csv";
-import { int, num } from "../lib/format";
+import { int, money, num } from "../lib/format";
 import { GRADES, REASONS } from "../lib/grades";
 import { DataTable, fieldStyle, GradeDist, Tools } from "./console";
 
@@ -48,6 +48,7 @@ export function GradesTable({ rows, csvName, linkTickers = true }: { rows: Grade
     return rows.filter((r) => (grade === "" || (grade === "-" ? r.grade === null : r.grade === grade)) && (!t || r.ticker.startsWith(t)));
   }, [rows, grade, q]);
   const exportCsv = () => download(`${csvName}.csv`, toCsv(shown as unknown as Record<string, unknown>[], ["ticker", "grade", "rank", "percentile", "reason"]));
+  const withCompany = rows.some((r) => r.name);
   const filters: [Filter, string][] = [["", `全部 ${int(rows.length)}`], ...GRADES.map((g) => [g, `${g} ${int(n[g] ?? 0)}`] as [Filter, string]), ["-", `未评级 ${int(n["-"] ?? 0)}`]];
   return (
     <DataTable
@@ -68,7 +69,7 @@ export function GradesTable({ rows, csvName, linkTickers = true }: { rows: Grade
       rowKey={(r) => r.ticker}
       sort={{ key: "rank" }}
       empty="没有符合条件的行。"
-      fit={grade !== "-"}
+      fit={!withCompany && grade !== "-"}
       scroll
       cols={[
         {
@@ -77,9 +78,16 @@ export function GradesTable({ rows, csvName, linkTickers = true }: { rows: Grade
           width: 96,
           render: (r) => (linkTickers ? <Link to={`/tickers/${encodeURIComponent(r.ticker)}`} className="num c-accent-ink">{r.ticker}</Link> : <span className="num">{r.ticker}</span>),
         },
+        ...(withCompany
+          ? [
+              { key: "name", title: "公司", render: (r: GradeRow) => <span className="cx-ell" title={r.name ?? undefined}>{r.name ?? "—"}</span>, color: "var(--text-2)" },
+              { key: "sector", title: "行业", width: 160, render: (r: GradeRow) => r.sector ?? "—", color: "var(--muted)" },
+            ]
+          : []),
         { key: "grade", title: "档位", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={r.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
         { key: "rank", title: "名次", num: true, width: 80, render: (r) => int(r.rank) },
         { key: "percentile", title: "百分位", num: true, width: 80, render: (r) => num(r.percentile, 1) },
+        ...(withCompany ? [{ key: "market_cap", title: "市值", num: true, width: 96, render: (r: GradeRow) => <span className="ui-meta">{money(r.market_cap)}</span> }] : []),
         ...(grade === "-" ? [{ key: "reason", title: "未评级的原因", render: (r: GradeRow) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" }] : []),
       ]}
     />

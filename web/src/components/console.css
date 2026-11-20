@@ -497,8 +497,21 @@ table.cx-fit {
 }
 .cx-grid .cx-cell {
   width: auto;
-  height: 14px;
+  height: auto;
   min-width: 8px;
+  aspect-ratio: 1;
+  max-height: 22px;
+}
+.cx-grid .cx-retired {
+  color: var(--muted-2);
+}
+/* 公司名：长了用省略号，不把表格撑宽 */
+.cx-ell {
+  display: block;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cx-grid .cx-rowlabel {
   padding-right: 10px;
