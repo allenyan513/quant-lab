@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Empty } from "./components/states";
+import { Empty } from "./design/ui";
+import { PageSection } from "./design/public-chrome";
 import BacktestCompare from "./pages/BacktestCompare";
 import BacktestDetail from "./pages/BacktestDetail";
 import BacktestNew from "./pages/BacktestNew";
@@ -21,16 +22,6 @@ import StrategyDetail from "./pages/StrategyDetail";
 import StudyDetail from "./pages/StudyDetail";
 import Ticker from "./pages/Ticker";
 
-export const NAV = [
-  { to: "/", label: "总览" },
-  { to: "/grades", label: "评级" },
-  { to: "/models", label: "模型" },
-  { to: "/runs", label: "任务" },
-  { to: "/backtests", label: "回测" },
-  { to: "/strategies", label: "策略" },
-  { to: "/data", label: "数据" },
-  { to: "/research", label: "研究" },
-];
 
 export function AppRoutes() {
   return (
@@ -60,7 +51,7 @@ export function AppRoutes() {
       <Route path="/research" element={<Research />} />
       <Route path="/research/studies/:runId" element={<StudyDetail />} />
       <Route path="/overview" element={<Navigate to="/" replace />} />
-      <Route path="*" element={<Empty>没有这个页面。从左边的导航进去。</Empty>} />
+      <Route path="*" element={<PageSection pad="page"><Empty>没有这个页面。从顶栏的导航进去。</Empty></PageSection>} />
     </Routes>
   );
 }

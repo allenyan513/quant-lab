@@ -2,9 +2,9 @@
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Strategies as S } from "../api/types";
-import { Table } from "../components/Table";
-import { Load } from "../components/states";
-import { PageHead, Pass, Pill, RunStatus } from "../components/ui";
+import { DataTable, Load, Pass, RunStatus } from "../components/console";
+import { PageHead, PageSection } from "../design/public-chrome";
+import { Pill, Stack } from "../design/ui";
 import { signed, time } from "../lib/format";
 import { params } from "./Backtests";
 
@@ -12,11 +12,11 @@ export default function Strategies() {
   const q = useApi<S>("/strategies");
   return (
     <>
-      <PageHead title="策略" sub="仓库里 strategies/ 下的策略文件（QC 写法）。改代码在仓库里改，这里只读" />
-      <Load q={q}>
-        {(d) => (
-          <div className="panel flush">
-            <Table
+      <PageHead title="策略" lede="仓库里 strategies/ 下的策略文件（QC 写法）。改代码在仓库里改，这里只读" />
+      <PageSection pad="bottom">
+        <Load q={q} what="策略">
+          {(d) => (
+            <DataTable
               rows={d.strategies}
               rowKey={(s) => s.name}
               empty="strategies/ 下没有策略。"
@@ -24,22 +24,28 @@ export default function Strategies() {
                 {
                   key: "name",
                   title: "策略",
-                  className: "wrap",
+                  wrap: true,
                   render: (s) => (
-                    <div>
-                      <Link to={`/strategies/${s.name}`}>{s.name}</Link>
-                      {s.live && (
+                    <Stack
+                      primary={
                         <>
-                          {" "}
-                          <Pill cls="ok">线上在跑</Pill>
+                          <Link to={`/strategies/${s.name}`} className="c-accent-ink num">
+                            {s.name}
+                          </Link>
+                          {s.live && (
+                            <>
+                              {" "}
+                              <Pill tone="up">线上在跑</Pill>
+                            </>
+                          )}
                         </>
-                      )}
-                      <div className="meta">{s.description || s.doc}</div>
-                    </div>
+                      }
+                      secondary={s.description || s.doc}
+                    />
                   ),
                 },
-                { key: "files", title: "文件", render: (s) => <span className="meta">{s.files.length} 个</span>, sort: (s) => s.files.length },
-                { key: "params", title: "默认参数", render: (s) => <code>{params(s.params)}</code>, sort: false },
+                { key: "files", title: "文件", num: true, render: (s) => `${s.files.length} 个`, sort: (s) => s.files.length },
+                { key: "params", title: "默认参数", render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
                 { key: "backtests", title: "回测", num: true },
                 {
                   key: "latest",
@@ -47,8 +53,8 @@ export default function Strategies() {
                   sort: (s) => s.latest?.started_at,
                   render: (s) =>
                     s.latest ? (
-                      <span className="inline">
-                        <Link to={`/backtests/${s.latest.run_id}`} className="num">
+                      <span className="cx-inline">
+                        <Link to={`/backtests/${s.latest.run_id}`} className="num c-accent-ink">
                           {time(s.latest.started_at)}
                         </Link>
                         <RunStatus status={s.latest.status} />
@@ -65,9 +71,9 @@ export default function Strategies() {
                 },
               ]}
             />
-          </div>
-        )}
-      </Load>
+          )}
+        </Load>
+      </PageSection>
     </>
   );
 }

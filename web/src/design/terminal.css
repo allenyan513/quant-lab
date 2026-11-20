@@ -1,0 +1,1302 @@
+/* sweetvaluelab 的 "Terminal" 设计系统：token、原子和外框的样式。
+ *
+ * 来源：quant-trading（allenyan513/quant-trading）提交 c1f7bab4
+ *   services/web/src/globals.css
+ * 规范：同一仓库 .claude/rules/web.md 的 "Public page design system (Terminal)" 一节。
+ * 不要在这里改：在 quant-trading 改，再用 web/scripts/extract-terminal-css.py 重新搬过来（方法见下）。
+ *
+ * 怎么搬的（原样复制，只做了这几件事）：
+ *   1. 只取后台用得到的段落（行号是原文件的）：字体和 :root token 和基础样式（1–219）、App chrome（220–319）、
+ *      导航链接和标签条（608–693）、响应式网格（851–1112）、原子（1365–1715）、页面容器和外框（1716–2095）、
+ *      静态样式（2096–2302）、评级档位（2671–2812）、工具类（2813–末尾，仍然放在最后）。
+ *   2. 去掉网站专属的规则：站内搜索（.app-search、.search-*）、页脚（.ft-*）、登录、分享按钮（.share*、.ph-actions）、
+ *      写作入口（.nav-write、.ai-btn）、顶栏的大菜单（.nav-drop、.nav-mega、.nav-live、.app-acc、.app-menu-tool …）、
+ *      页面家族（.fin-*、.peer-*、.hub-*、.mrow*、.rb-*、.embed-*、.blog-*、.dcf-*、.cons-*、.iact-*、.own-strip*、
+ *      .light-*、.bt-tk、.sl-item、.prose-*）、群岛的 .island、评级的 .hf-help。
+ *   3. 字体的地址从 /fonts/ 改成 ./fonts/（Vite 打包到 /console/assets/ 下）。字体文件原样复制自
+ *      services/web/public/fonts/。
+ * 抽取的脚本按选择器前缀过滤：整条规则都是网站专属的就去掉；一个选择器列表里只有一部分是（比如
+ *   `.app-nav-desktop, .app-search { display: none }`），只去掉那几个选择器。没有改任何一条留下来的声明。
+ */
+
+/* ===========================================================================
+   Fonts — three variable woff2 files, self-hosted from public/fonts.
+   Bricolage Grotesque: display / headings. Geist: body and UI. JetBrains Mono:
+   every number, ticker and date (tabular by construction).
+   =========================================================================== */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/BricolageGrotesque-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ===== Type faces ======================================================= */
+  --font-display: "Bricolage Grotesque", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Legacy aliases still referenced by a few components. */
+  --font-geist-sans: "Geist";
+  --font-geist-mono: "JetBrains Mono";
+
+  /* ===== Colour — the "Terminal" system: cool white, one blue, two meanings ==
+     Color appears ONLY here. --accent is the single interactive colour; --up /
+     --down carry meaning (discount / premium, buy / sell, gain / loss) and
+     nothing else; --warn is the one amber for "stale" / "behind". Everything
+     else is a grey. Light only: there is no dark theme. */
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --panel-2: #f9fafb;
+  --panel-3: #eef2f8;
+  --border: #dde2ea;
+  --border-2: #eef2f8;
+  --text: #101828;
+  --text-2: #475467;
+  --muted: #5b6472;
+  --muted-2: #98a2b3;
+  --accent: #1f5eff;
+  --accent-ink: #1d4ed8;
+  --accent-soft: #eaf0ff;
+  --accent-soft-2: #c7d3f5;
+  --up: #0f7b4f;
+  --up-soft: #e6f4ec;
+  /* The A grade's tile (2026-10-30): a step stronger than --up-soft, so A reads
+     apart from the neutral B–D on a white panel. */
+  --up-tint: #d7eee1;
+  --down: #c2410c;
+  --down-ink: #9a3412;
+  --down-soft: #fdede6;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  /* The homepage hero's three background layers (#459): a glow of the accent
+     at the top, a faint grid, and the priced-in curve. All of them are tints of
+     --accent; none carries a meaning of its own. */
+  --hero-glow: #dfe8ff;
+  --hero-grid: rgba(31, 94, 255, 0.06);
+  --hero-shadow: rgba(31, 94, 255, 0.1);
+  /* The AI actions' ring (#426): the one multi-hue accent on the site, kept to
+     the two buttons that hand a post to an assistant. Repeats its first stop so
+     the hover shift loops without a seam. */
+  --ai-1: #2dd4bf;
+  --ai-2: #6366f1;
+  --ai-3: #d946ef;
+  --ai-gradient: linear-gradient(90deg, var(--ai-1), var(--ai-2), var(--ai-3), #f97316, #facc15, var(--ai-1));
+  /* The compare tool's series (#452): one colour per stock, up to five, on its
+     price chart and beside its ticker. Identity only — never a judgement — so
+     neither green nor orange-red, which mean up and down here. */
+  --series-1: var(--accent);
+  --series-2: var(--text);
+  --series-3: #0e9384;
+  --series-4: #7a5af8;
+  --series-5: #c11574;
+
+  /* ===== Layout ============================================================
+     Desktop is full-width: the app bar, the page head and every panel run edge
+     to edge inside one 24px gutter (16px on a phone). --w-page is the single
+     cap on how wide that can get on a very large monitor; there is no second
+     tier on purpose (see src/design-system.test.ts). --w-measure is not a
+     container: it caps a long paragraph inside a page. */
+  --w-page: 1680px;
+  --w-measure: 760px;
+  --page-gutter: 24px;
+  --page-top: 24px;
+  --page-top-hero: 40px;
+  --page-bottom: 32px;
+  --gap: 24px;
+  --radius: 8px;
+  --radius-sm: 6px;
+
+  /* ===== Type scale ======================================================== */
+  --fs-display: 54px;
+  --fs-h1: 34px;
+  --fs-h2-display: 24px;
+  --fs-h2: 18px;
+  --fs-h3: 16px;
+  --fs-lead-display: 17px;
+  --fs-lead: 15px;
+  --fs-body: 14px;
+  --fs-copy: 13.5px;
+  --fs-meta: 12px;
+
+  /* ===== Chrome ============================================================ */
+  --appbar-h: 56px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-gutter: 16px;
+    --page-top: 16px;
+    --page-top-hero: 20px;
+    --gap: 12px;
+    --fs-display: 32px;
+    --fs-h1: 28px;
+    --fs-h2-display: 20px;
+  }
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  /* A single overflowing element must never push the whole page into a
+     horizontal scroll: wide content scrolls inside its own container. `clip`
+     leaves sticky positioning untouched. */
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+input,
+select,
+button,
+textarea {
+  font-family: inherit;
+}
+
+::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 6px;
+}
+
+/* Present to a screen reader, invisible on screen: the search box's label and
+   its live result count. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Every number, ticker and date: tabular mono. Applied by class so a cell can
+   opt in without carrying the font stack inline. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== App chrome ==========================================================
+   Desktop: a 56px app bar with the primary nav spelled out inline. Phone: the
+   nav folds into a menu button in that same bar, which drops the entries down
+   under it. (It replaced a fixed bottom tab bar on 2026-09-22 — see the note in
+   `components/public-chrome.tsx`: the bar ate 84px of every phone screen and
+   appeared to flicker as the browser's own chrome grew and shrank on scroll.) */
+.app-nav-desktop {
+  display: flex;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.app-menu {
+  position: relative;
+  display: none;
+  align-items: center;
+}
+/* Same shape as the search icon button next to it. `display` is set only in the
+   phone block below, so this bar never grows a menu button on a desktop. */
+.app-menu-btn {
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+/* No filled background when open: at -10px the square would run into the screen
+   edge, and the icon swapping to an X already says the menu is down. */
+.app-menu-btn[aria-expanded="true"] {
+  color: var(--text);
+}
+/* Anchored to the bar's bottom edge, right-aligned under the button. It lives
+   inside the app bar's own stacking context, which is above the page. */
+.app-menu-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - var(--appbar-h) - 24px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+  z-index: 30;
+}
+.app-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-body);
+}
+@media (max-width: 767px) {
+  .app-nav-desktop {
+    display: none;
+  }
+  .app-menu-btn {
+    display: inline-flex;
+  }
+  .app-menu {
+    display: flex;
+  }
+}
+
+/* The app bar's links and an entity's tab strip, by class: they are on every
+   prerendered page. The current one is marked by `aria-current`, which the
+   markup carries anyway. (While these were inline styles the `:hover` rules
+   below could not win against them; now they do, as they were written to.) */
+.nav-link {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.nav-link[aria-current="page"] {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.tab-strip {
+  display: flex;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+.tab-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.tab-link[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.tab-feat {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.tab-count {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--panel-3);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.nav-link:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.tab-link:hover {
+  color: var(--text);
+}
+.row-link:hover {
+  background: var(--panel-2);
+}
+.chip:hover {
+  border-color: var(--muted-2);
+}
+/* ===== Responsive grids =====================================================
+   Desktop layouts are inline `gridTemplateColumns`; these classes collapse them
+   on a phone. `.grid-main-aside` is the 8 + 4 workbench every entity page uses. */
+@media (max-width: 1023px) {
+  .grid-main-aside {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* The children carry desktop `gridColumn: "1 / span 8"` inline; without this
+     they would create implicit columns and squeeze into a sliver. */
+  .grid-main-aside > * {
+    grid-column: auto !important;
+  }
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .kpi-strip > * {
+    border-bottom: 1px solid var(--border-2);
+  }
+  .kpi-strip-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .entity-head {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+  .entity-figures {
+    justify-content: space-between;
+    gap: 16px !important;
+  }
+  /* Right-aligned beside the identity on a desktop; once the head stacks, each
+     figure reads left to right under its own label. */
+  .entity-figures > .head-fig {
+    align-items: flex-start !important;
+  }
+}
+@media (max-width: 767px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .kpi-strip-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .resp-grid-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .hide-mobile {
+    display: none !important;
+  }
+}
+
+/* Horizontal-scroll wrapper for wide tables / chip rows: the content scrolls
+   inside its own box on a phone instead of the whole page. */
+.x-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.chip-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* A grid of equal cards: `--cols` on desktop, two on a tablet, one on a phone
+   (the sentiment gauge's factor cards and method columns). */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+}
+@media (max-width: 1023px) {
+  .cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ===== Design-system atoms (components/ui.tsx) =============================
+   CLASS-DRIVEN for the same reason as the footer: the atoms are in every one of
+   ~4,500 prerendered pages and a stock tab has a thousand table cells, so a
+   declaration written inline is paid for millions of times (61% of the
+   prerendered HTML was `style` attributes before this block). The block sits at
+   the END of the file on purpose: a one-class rule here beats any other one-class
+   rule, which is the precedence the inline styles it replaced had — a media
+   query that has to override an atom still says `!important`, as before. */
+.ui-ell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-nw {
+  white-space: nowrap;
+}
+.ui-grow {
+  flex-grow: 1;
+}
+.ui-contents {
+  display: contents;
+}
+.ui-meta {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.ui-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.ui-flush {
+  padding: 0;
+}
+.ui-tile {
+  padding: 14px 16px;
+}
+.ui-ph {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.ui-ph-t {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.ui-ph-x {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ui-pf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.ui-pl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ui-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ui-kpi-v {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  color: var(--text);
+}
+.ui-kpi-lg {
+  font-size: 28px;
+}
+.ui-kpi-sm {
+  font-size: 18px;
+}
+.ui-kstrip {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  overflow: hidden;
+}
+.ui-kcell {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border-2);
+  min-width: 0;
+}
+
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ui-pill-md {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+.ui-pill-up {
+  background: var(--up-soft);
+  color: var(--up);
+}
+.ui-pill-down {
+  background: var(--down-soft);
+  color: var(--down-ink);
+}
+.ui-pill-accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.ui-pill-muted {
+  background: var(--panel-3);
+  color: var(--text-2);
+}
+.ui-pill-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ui-bar {
+  display: inline-block;
+  width: 140px;
+  height: 6px;
+  background: var(--panel-3);
+  border-radius: 3px;
+  overflow: hidden;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.ui-bar > span {
+  display: block;
+  height: 100%;
+}
+.ui-bar-accent {
+  background: var(--accent);
+}
+.ui-bar-up {
+  background: var(--up);
+}
+.ui-bar-down {
+  background: var(--down);
+}
+.ui-bar-muted {
+  background: var(--muted-2);
+}
+
+.ui-th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+.ui-td {
+  text-align: left;
+  padding: 0 12px;
+  height: 42px;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13.5px;
+}
+.ui-tdl {
+  text-align: left;
+  padding: 0 12px 0 16px;
+  height: 40px;
+  border-bottom: 1px solid var(--border-2);
+  font-weight: 400;
+  color: var(--text-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.ui-tdl-in {
+  padding-left: 28px;
+}
+.ui-tdl-b {
+  font-weight: 600;
+  color: var(--text);
+}
+/* A numeric cell (`<Td num>`): right-aligned and unbroken. */
+.ui-tdn {
+  text-align: right;
+  padding: 0 12px;
+  height: 42px;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  height: 48px;
+  border-bottom: 1px solid var(--border-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  align-items: flex-start;
+}
+.ui-stack-r {
+  align-items: flex-end;
+}
+.ui-stack-1 {
+  font-weight: 600;
+  font-size: 14px;
+  max-width: 100%;
+}
+.ui-stack-2 {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 100%;
+}
+
+.ui-muted {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.ui-empty {
+  margin: 0;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ui-facts {
+  margin: 0;
+  padding: 0 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+}
+.ui-facts dt,
+.ui-facts dd {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 13px;
+}
+.ui-facts dt {
+  color: var(--text-2);
+}
+.ui-facts dd {
+  text-align: right;
+  font-weight: 500;
+}
+.ui-facts > :last-child > * {
+  border-bottom: 0;
+}
+
+/* The /tools/* atoms (components/tool-ui.tsx), same reasoning. */
+.tu-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tu-th {
+  padding: 8px 10px;
+}
+.tu-td {
+  text-align: left;
+  padding: 0 10px;
+  height: 38px;
+  border-bottom: 1px solid var(--border-2);
+}
+.tu-td.ta-right {
+  text-align: right;
+}
+.tu-note-t {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.tu-note {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+  margin: 0;
+}
+.tu-faq {
+  border-bottom: 1px solid var(--border);
+}
+.tu-faq > details {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.tu-faq summary {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: revert;
+}
+.tu-faq p {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.65;
+  margin: 8px 0 0;
+  max-width: var(--w-measure);
+}
+/* Wide enough for the table without a sideways scroll: the toolbar and chart
+   stay under the app bar while the rows scroll, and the chart's period labels
+   are the table's header — the bars sit over their columns (the table's own
+   header row is kept, at no height, for screen readers). */
+
+/* ===== Page containers and chrome (components/public-chrome.tsx, chrome/*) ==
+   On every page, so by class like the atoms above. `PageSection` is the only
+   container a page may use (design-system.test.ts); its five rhythms are here. */
+.ps {
+  width: 100%;
+  max-width: var(--w-page);
+  margin: 0 auto;
+}
+.ps-page {
+  padding: var(--page-top) var(--page-gutter) var(--page-bottom);
+}
+.ps-top {
+  padding: var(--page-top) var(--page-gutter) 0;
+}
+.ps-body {
+  padding: var(--gap) var(--page-gutter) 0;
+}
+.ps-flush {
+  padding: 0 var(--page-gutter);
+}
+.ps-bottom {
+  padding: var(--gap) var(--page-gutter) var(--page-bottom);
+}
+/* Whatever its rhythm, the last section before the footer ends with the page's
+   bottom padding: a page whose last band is a `body` (the stock and manager
+   tabs, the backtest, the home page) otherwise ran its last panel into the
+   footer's border with no gap (2026-10-22). Three classes, so it wins over the
+   one-class `.ps-*` rules above and over a family's own class on the section. */
+.app-main > .ps:nth-last-child(2) {
+  padding-bottom: var(--page-bottom);
+}
+.app-main {
+  min-height: calc(100vh - var(--appbar-h));
+  display: flex;
+  flex-direction: column;
+}
+.app-bar {
+  height: var(--appbar-h);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.app-bar-in {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.app-spacer {
+  flex: 1;
+}
+.app-word {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: var(--text);
+  white-space: nowrap;
+}
+/* Just above the phone breakpoint even that is not enough: tighten the gaps,
+   the nav links' padding and the search field's floor. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .app-bar-in {
+    gap: 12px;
+  }
+  .app-nav-desktop .nav-link {
+    padding: 6px 7px;
+  }
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.05;
+  margin: 0;
+}
+.ph-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+}
+.ph-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.ph-lede {
+  margin: 0;
+  font-size: var(--fs-lead);
+  line-height: 1.5;
+  color: var(--text-2);
+  max-width: var(--w-measure);
+}
+.head-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.crumbs {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.crumbs > span {
+  display: inline-flex;
+  gap: 8px;
+}
+.crumbs a {
+  color: var(--muted);
+}
+.eh {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.eh-in {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.eh-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+}
+.eh-id {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.eh-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+/* A meta item with its own separator, so one class hides both on a phone. */
+.eh-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.entity-figures {
+  display: flex;
+  gap: 40px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.head-fig {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+.hf-l {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hf-v {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.8px;
+  line-height: 1;
+}
+.hf-s {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Chip and Segmented (components/ui.tsx). The pressed state is `aria-pressed`,
+   which the buttons carry for screen readers anyway; it sits after `.chip:hover`
+   so a pressed chip keeps its ink border under the pointer. */
+.chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.chip[aria-pressed="true"],
+.chip[aria-current="page"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+  font-weight: 600;
+}
+.ui-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.ui-seg > button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ui-seg > button[aria-pressed="true"] {
+  background: var(--text);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* These links set their own colour; as inline styles they were immune to the
+   global `a:hover` accent, and they keep that. */
+.ui-row:hover,
+.app-word:hover {
+  color: var(--text);
+}
+.head-action:hover {
+  color: var(--text-2);
+}
+/* Inline-SVG charts (components/{boards,reverse-dcf,sentiment}/charts.tsx) and
+   the sparkline: the type every label shares, once, instead of on each <text>. */
+.chart-svg {
+  display: block;
+  max-width: 100%;
+}
+.chart-svg text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--muted);
+}
+.spark {
+  display: block;
+}
+.spark polyline {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ===== Static styles the lint rule moved out of repeated markup (2026-10-01) =
+   eslint.config.js flags a static inline style in the shared chrome, and inside
+   .map() in a template that renders hundreds of pages; these are where they went. */
+.fill-text {
+  fill: var(--text);
+}
+.chart-svg .fill-text {
+  fill: var(--text);
+}
+.chart-svg .fill-muted2 {
+  fill: var(--muted-2);
+}
+.tab-nav {
+  margin-top: 2px;
+  /* `overflow-x: auto` turns a visible overflow-y into auto too, so a strip
+     even a pixel taller than its box scrolled vertically under a thumb. */
+  overflow-y: hidden;
+}
+
+.fill-text2 {
+  fill: var(--text-2);
+}
+
+.chart-svg .fill-text2 {
+  fill: var(--text-2);
+}
+/* The pages of a long table (100 rows a page): the range on the left, the page
+   buttons on the right. Shown only when there is more than one page. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ======================================================================
+   The stock grades (#990): a grade is a judgement, so it takes the judgement
+   colours — the two top bands green, the middle grey, the bottom two
+   orange-red; solid at the ends, soft inside. The letter is always printed, so
+   colour is never the only carrier. Here, not in a family sheet: the tile sits
+   in the entity header of every stock page family (the stock pages, the model
+   pages, the KPI pages).
+   ====================================================================== */
+.grade-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.grade-lg {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius);
+  font-size: 38px;
+}
+.grade-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 15px;
+}
+.grade-xs {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+/* The diverging scale, green to orange-red (back on 2026-11-01, the owner's
+   call; option D of 2026-10-30 — only S and A in green, B–D one grey — made
+   the letters hard to tell apart in the list columns): S solid green, A a
+   green tint, B neutral, C an orange-red tint, D solid orange-red. */
+.grade-S {
+  background: var(--up);
+  color: #fff;
+}
+.grade-A {
+  background: var(--up-tint);
+  color: var(--up);
+}
+.grade-B {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.grade-C {
+  background: var(--down-soft);
+  color: var(--down-ink);
+}
+.grade-D {
+  background: var(--down);
+  color: #fff;
+}
+.grade-none {
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px dashed var(--border);
+}
+/* The header's grade link: the tile is the whole target, with no underline. */
+.hf-grade {
+  display: inline-flex;
+  text-decoration: none;
+}
+/* The header's letter, at the height of the close beside it (2026-10-30). */
+.hf-grade .grade-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  font-size: 26px;
+}
+
+/* The Grade badge (components/grade-badge.tsx, 2026-11-13 site-wide): the
+   letters side by side in one rounded block, each on its band's colour
+   (.grade-<letter> above). The default is a table cell's; -md the stock
+   header's, at the height of the close beside it; -lg the home grade card's. */
+.gbadge {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.gbadge-l {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.gbadge-none {
+  background: var(--panel-3);
+  color: var(--muted);
+}
+.gbadge-md {
+  border-radius: var(--radius);
+}
+.gbadge-md .gbadge-l {
+  width: 34px;
+  height: 44px;
+  font-size: 26px;
+}
+.gbadge-lg {
+  border-radius: var(--radius);
+}
+.gbadge-lg .gbadge-l {
+  width: 46px;
+  height: 60px;
+  font-size: 36px;
+}
+
+/* ===== Utilities — KEEP THIS BLOCK LAST ====================================
+   One declaration each, applied beside a component's own class to say how this
+   instance differs (a tone, a weight, an alignment). Last in the file so they
+   win over any one-class component rule; add new component blocks ABOVE. */
+.c-up {
+  color: var(--up);
+}
+.c-down {
+  color: var(--down);
+}
+.c-muted {
+  color: var(--muted);
+}
+.c-accent {
+  color: var(--accent);
+}
+.c-text {
+  color: var(--text);
+}
+.c-accent-ink {
+  color: var(--accent-ink);
+}
+.c-muted2 {
+  color: var(--muted-2);
+}
+.c-warn {
+  color: var(--warn);
+}
+.c-text2 {
+  color: var(--text-2);
+}
+.fw5 {
+  font-weight: 500;
+}
+.fw6 {
+  font-weight: 600;
+}
+.fw7 {
+  font-weight: 700;
+}
+.ml6 {
+  margin-left: 6px;
+}
+.ml8 {
+  margin-left: 8px;
+}
+.ta-left {
+  text-align: left;
+}
+.ta-right {
+  text-align: right;
+}
+.ta-center {
+  text-align: center;
+}
+.mr6 {
+  margin-right: 6px;
+}
+.mono {
+  font-family: var(--font-mono);
+}
+
