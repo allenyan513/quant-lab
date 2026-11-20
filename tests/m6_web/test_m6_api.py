@@ -1,0 +1,297 @@
+"""内部接口：鉴权、写操作、提供者不可用、策略文件、单页应用、和 M4 的 create_app 的装配。"""
+from dataclasses import replace
+from datetime import timedelta
+
+from fastapi.testclient import TestClient
+
+from quantlab.api.app import create_app
+from quantlab.api.internal import auth
+from quantlab.api.internal.providers import Lazy, missing
+
+W = {"X-QuantLab": "1"}
+
+
+# —— 鉴权 ——
+
+def test_auth(world):
+    c = world.client(api_token="secret")
+    assert c.get("/api/overview").status_code == 401
+    assert c.get("/api/me").json() == {"signed_in": False, "auth": True}
+    assert c.post("/api/login", json={"token": "wrong"}, headers=W).status_code == 401
+    assert c.post("/api/login", json={"token": "secret"}).status_code == 403          # 没有 X-QuantLab 头
+    r = c.post("/api/login", json={"token": "secret"}, headers=W)
+    assert r.status_code == 200
+    cookie = r.cookies[auth.COOKIE]
+    assert cookie == auth.cookie_value("secret") and "secret" not in cookie
+    assert "samesite=strict" in r.headers["set-cookie"].lower() and "httponly" in r.headers["set-cookie"].lower()
+    assert c.get("/api/overview").status_code == 200                                  # cookie 留在 client 里
+    assert c.post("/api/runs/daily", json={}).status_code == 403                      # 写操作要 X-QuantLab
+    assert c.post("/api/runs/daily", json={}, headers=W).status_code == 200
+    c.post("/api/logout", headers=W)
+    c.cookies.clear()
+    assert c.get("/api/overview").status_code == 401
+    bearer = world.client(api_token="secret")
+    assert bearer.get("/api/overview", headers={"Authorization": "Bearer secret"}).status_code == 200
+    assert bearer.get("/api/overview", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_no_token_means_no_login_but_header_still_needed(world):
+    c = world.client()
+    assert c.get("/api/me").json() == {"signed_in": True, "auth": False}
+    assert c.post("/api/runs/daily", json={}).status_code == 403
+
+
+# —— 写操作 ——
+
+def test_set_primary_needs_confirm_and_shows_up(fresh):
+    c = fresh.client()
+    start = fresh.last_day + timedelta(days=1)
+    body = {"effective_from": str(start), "note": "测试", "confirm": "v4"}
+    r = c.post("/api/models/v5/primary", json=body, headers=W)
+    assert r.status_code == 400 and "v5" in r.json()["detail"]
+    assert c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}, headers=W).status_code == 200
+    models = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
+    assert models["v5"]["assignments"][-1]["role"] == "primary"
+    assert models["v5"]["assignments"][-1]["set_by"] == "console"
+    assert models["v4"]["assignments"][-1]["effective_to"] == str(fresh.last_day)
+    assert models["v5"]["upcoming"][0]["effective_from"] == str(start)
+    again = c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}, headers=W)       # M4 的 AdminError
+    assert again.status_code == 400 and "已经是主模型" in again.json()["detail"]
+    assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}, headers=W).status_code == 404
+
+
+def test_shadow_and_end(fresh):
+    c = fresh.client()
+    day = str(fresh.last_day)
+    assert c.post("/api/models/v5/shadow", json={"effective_from": day}, headers=W).status_code == 400   # 已经是影子
+    assert c.post("/api/models/v5/end", json={"last_day": day}, headers=W).status_code == 200
+    v5 = next(m for m in c.get("/api/models").json()["models"] if m["model_version"] == "v5")
+    assert v5["assignments"][-1]["effective_to"] == day
+
+
+def test_review_removes_suspect(fresh):
+    c = fresh.client()
+    before = c.get("/api/data/suspects?kind=cap").json()["suspects"]
+    assert before, "假数据里应该有可疑市值（1 拆 4 那只）"
+    s = before[0]
+    r = c.post("/api/data/reviews", json={"kind": "cap", "sid": s["sid"], "day": s["date"], "last_day": s["last_date"],
+                                          "verdict": "wrong", "note": "拆股没对上"}, headers=W)
+    assert r.status_code == 200 and r.json()["days"] == s["days"]
+    after = c.get("/api/data/suspects?kind=cap").json()["suspects"]
+    assert (s["sid"], s["date"]) not in {(x["sid"], x["date"]) for x in after}
+    reviews = c.get("/api/data/reviews?kind=cap").json()["reviews"]
+    assert {r["verdict"] for r in reviews} == {"wrong"} and reviews[0]["note"] == "拆股没对上"
+    assert reviews[0]["symbol"] == s["symbol"]
+
+
+def test_issue_status(fresh):
+    c = fresh.client()
+    issue = c.get("/api/data/issues").json()["issues"][0]
+    assert c.post(f"/api/data/issues/{issue['id']}", json={"status": "ignored", "note": "假的"}, headers=W).status_code == 200
+    assert c.get("/api/data/issues").json()["issues"] == []
+    done = c.get("/api/data/issues?status=all").json()["issues"][0]
+    assert done["status"] == "ignored" and done["resolved_by"] == "console" and done["detail"]["note"] == "假的"
+    assert c.post("/api/data/issues/9999", json={"status": "resolved"}, headers=W).status_code == 404
+
+
+def test_daily_launch_passes_k13_args(fresh):
+    c = fresh.client()
+    r = c.post("/api/runs/daily", json={"as_of": "2024-12-31", "product": "grades", "models": ["v5", " "],
+                                        "test": True, "force": True}, headers=W)
+    assert r.status_code == 200
+    assert fresh.jobs.calls[-1] == ("daily", ["--as-of", "2024-12-31", "--product", "grades", "--models", "v5",
+                                              "--test", "--force"])
+    assert c.get(f"/api/jobs/{r.json()['execution']}").json()["status"] == "running"
+    assert c.post("/api/runs/daily", json={"product": "data"}, headers=W).status_code == 400
+
+
+def test_backtest_launch(fresh):
+    c = fresh.client()
+    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31", "params": {"model": "v4"}, "evaluate": 12}
+    r = c.post("/api/backtests", json=body, headers=W)
+    assert r.status_code == 200
+    run_id = r.json()["run_id"]
+    kind, args = fresh.jobs.calls[-1]
+    assert kind == "backtest" and args == ["--run-id", run_id, "--project", "grades_long", "--start", "2020-01-01",
+                                           "--end", "2024-12-31", "--param", "model=v4", "--evaluate", "12"]
+    row = c.get(f"/api/backtests/{run_id}").json()["experiment"]
+    assert row["status"] == "queued" and row["execution"] == r.json()["execution"]
+    assert c.post("/api/backtests", json={**body, "project": "../etc"}, headers=W).status_code == 400
+    assert c.post("/api/backtests", json={**body, "end": "2019-01-01"}, headers=W).status_code == 400
+
+
+# —— 提供者不可用 ——
+
+def test_unavailable_provider_is_503_and_rest_works(fresh):
+    c = fresh.client(grades=Lazy("quantlab.not_merged_yet", "评级查询（M4）"), launch=missing("启动任务（M5）"))
+    r = c.get("/api/grades/days")
+    assert r.status_code == 503 and r.json()["unavailable"] and "评级查询" in r.json()["detail"]
+    assert c.get("/api/runs").status_code == 200
+    assert c.get("/api/backtests").status_code == 200
+    r = c.post("/api/runs/daily", json={}, headers=W)
+    assert r.status_code == 503 and "启动任务" in r.json()["detail"]
+    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31"}
+    assert c.post("/api/backtests", json=body, headers=W).status_code == 503
+    failed = c.get("/api/backtests?status=failed").json()["backtests"]
+    assert any((x["error"] or "").startswith("启动失败") for x in failed)          # 没有留下一条永远 queued 的
+
+
+def test_no_data_root(fresh, tmp_path):
+    c = TestClient(fresh.app(open_store=lambda: None))
+    r = c.get("/api/data/tables")
+    assert r.status_code == 503 and "数据目录" in r.json()["detail"]
+    assert c.get("/api/overview").json()["data"]["version"] is None
+
+
+def test_launch_module_missing_is_unavailable(fresh):
+    from quantlab.api.internal.providers import real_providers
+    p = real_providers(fresh.settings, fresh.connect)
+    c = TestClient(fresh.app(launch=p.launch))
+    r = c.post("/api/runs/daily", json={}, headers=W)
+    assert r.status_code == 503                                                     # M5 的 launch 是 B 阶段
+
+
+# —— 策略文件 ——
+
+def test_strategy_files(world):
+    c = world.client()
+    names = {s["name"] for s in c.get("/api/strategies").json()["strategies"]}
+    assert {"grades_long", "legacy_stock_grades"} <= names
+    ok = c.get("/api/strategies/grades_long/files/main.py")
+    assert ok.status_code == 200 and "class GradesLong" in ok.text
+    assert c.get("/api/strategies/legacy_stock_grades/files/config.json").status_code == 200
+    for bad in ("/api/strategies/grades_long/files/..%2F..%2Fpyproject.toml",
+                "/api/strategies/grades_long/files/..%2Flegacy_stock_grades%2Fmain.py",
+                "/api/strategies/..%2Fquantlab/files/cli.py",
+                "/api/strategies/grades_long/files/%2Fetc%2Fpasswd"):
+        assert c.get(bad).status_code in (400, 404), bad
+    assert c.get("/api/strategies/legacy_stock_grades/files/../../pyproject.toml").status_code in (400, 404)
+    assert c.get("/api/strategies/grades_long/files/nope.py").status_code == 404
+    assert c.get("/api/strategies/grades_long/files/README.md").status_code == 400
+
+
+def test_run_ids_are_checked(world):
+    c = world.client()
+    assert c.get("/api/backtests/..%2F..%2Fetc/log").status_code in (400, 404)
+    assert c.get("/api/backtests/nope").status_code == 404
+    assert c.get("/api/runs/not-a-uuid").status_code == 400
+
+
+# —— 单页应用 ——
+
+def test_spa(world, tmp_path):
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<html>新界面</html>")
+    (static / "assets" / "app.js").write_text("console.log(1)")
+    c = TestClient(world.app(static=static))
+    for path in ("/console", "/console/", "/console/grades/2025-01-02/v4", "/console/data/review"):
+        r = c.get(path)
+        assert r.status_code == 200 and "新界面" in r.text, path
+    assert c.get("/console/assets/app.js").text == "console.log(1)"
+    assert c.get("/console/assets/missing.js").status_code == 404
+    r = c.get("/api/no-such-thing")
+    assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
+    assert c.get("/console/..%2F..%2Fpyproject.toml").status_code in (200, 404)
+    assert "[project]" not in c.get("/console/..%2F..%2Fpyproject.toml").text
+
+
+def test_spa_without_build(world, tmp_path):
+    r = TestClient(world.app(static=tmp_path / "nothing")).get("/console/models")
+    assert r.status_code == 200 and "pnpm build" in r.text
+
+
+# —— 和 M4 的 create_app 的装配（契约 K15）——
+
+def test_create_app_mounts_internal(world):
+    c = TestClient(create_app(world.settings, world.connect, migrate=False))
+    assert c.get("/api/me").status_code == 200
+    assert c.get("/v1/models").status_code == 200
+    legacy = TestClient(create_app(replace(world.settings, console="legacy"), world.connect, migrate=False))
+    assert legacy.get("/api/me").status_code == 404
+    assert legacy.get("/console").status_code == 200
+
+
+# —— 读接口的几个要点 ——
+
+def test_overview(world):
+    o = world.client().get("/api/overview").json()
+    grades = next(p for p in o["products"] if p["product"] == "grades")
+    assert grades["primary"] == "v4" and grades["state"] == "published" and grades["published_at"]
+    assert o["data"]["checks"]["warn_failed"] == 1 and o["data"]["checks"]["block_failed"] == 0
+    assert {c["product"] for c in o["board"]} >= {"grades", "data"}
+    assert any(a["kind"] == "issues" for a in o["alerts"])
+
+
+def test_grades_day_filters(world):
+    c = world.client()
+    rows = c.get(f"/api/grades/{world.last_day}/v4").json()["rows"]
+    s = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"]
+    assert s and {r["grade"] for r in s} == {"S"} and len(s) < len(rows)
+    t = rows[0]["ticker"]
+    assert {r["ticker"] for r in c.get(f"/api/grades/{world.last_day}/v4?q={t.lower()}").json()["rows"]} == {t}
+    assert c.get(f"/api/grades/{world.last_day}/v4?grade=X").status_code == 400
+    assert c.get("/api/grades/2001-01-02/v4").status_code == 404
+
+
+def test_grades_day_has_company_sector_and_cap(world):
+    rows = world.client().get(f"/api/grades/{world.last_day}/v4").json()["rows"]
+    named = [r for r in rows if r["name"]]
+    assert len(named) == len(rows)                                  # 假数据里每只都有名字
+    assert all(r["market_cap"] and r["market_cap"] > 0 for r in rows)
+    assert {"name", "sector", "market_cap"} <= set(rows[0])
+
+
+def test_grades_day_without_data_root_still_works(fresh):
+    c = TestClient(fresh.app(open_store=lambda: None))
+    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
+    assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
+
+
+def test_compare_and_ticker(world):
+    c = world.client()
+    cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
+    assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
+    # 和 ql grades compare 同一份口径（M4 的 compare.compare）
+    from quantlab.products.grades import compare as m4
+    with world.connect() as conn:
+        want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
+    got = cmp["summary"]
+    assert got["overlap"] == want["universe"]["overlap"] and got["same_grade"] == want["same_grade"]
+    assert got["within_one"] == want["within_one"] and got["rank_corr"] == want["rank_corr"]
+    ticker = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"][0]["ticker"]
+    t = c.get(f"/api/tickers/{ticker.lower()}").json()
+    assert t["ticker"] == ticker and set(t["models"]) == {"v4", "v5"}
+    assert t["company"]["name"] and t["company"]["market_cap"] > 0
+
+
+def test_backtest_detail_files(world):
+    c = world.client()
+    bt = "20250101T120000-000000"
+    d = c.get(f"/api/backtests/{bt}").json()
+    assert d["summary"]["main"] is not None and d["has_evaluation"] and d["grade_days"]
+    log = c.get(f"/api/backtests/{bt}/log?tail=2").json()
+    assert len(log["lines"]) == 2 and log["total"] > 2
+    failed = c.get("/api/backtests/20250103T120000-000002").json()
+    assert failed["summary"] is None and failed["experiment"]["status"] == "failed"
+    assert c.get("/api/backtests/20250103T120000-000002/evaluation").status_code == 404
+    listed = c.get("/api/backtests").json()["backtests"]
+    assert all(x["start"] for x in listed)
+
+
+def test_factors_and_studies(world):
+    c = world.client()
+    f = {x["name"]: x for x in c.get("/api/factors").json()["factors"]}
+    assert f["roic"]["coverage"] > 0 and f["roic"]["latest"]["summary"]["main"] is not None
+    s = c.get("/api/studies").json()
+    assert s["groups"][0]["name"] == "single_factor" and s["groups"][0]["trials"] == 1
+
+
+def test_security(world):
+    from quantlab.testing import cases
+    c = world.client()
+    sec = c.get(f"/api/data/securities/C{cases.RESTATED:03d}").json()
+    assert sec["prices"] and len(sec["prices"]) <= 250 and sec["statements"]
+    old = c.get(f"/api/data/securities/{cases.OLD_SYMBOL}").json()               # 用过的代码也能找到
+    assert old["sid"] == cases.RENAMED
+    assert c.get("/api/data/securities/NOPE").status_code == 404

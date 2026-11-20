@@ -1,0 +1,127 @@
+"""ql study …（契约 K15；M2 文档 6.6 节）。
+
+    ql study factor roic --horizon 12            一个因子上尺子，打印结果并登记
+    ql study baseline --draws 1000               随机基准：运气能给出多大的主指标
+    ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
+
+因子要先在 features 表的月度网格里（ql features build --grid M --from … --to …）。
+"""
+import json
+import sys
+
+
+def register(subparsers) -> None:
+    study = subparsers.add_parser("study", help="研究：尺子、随机基准、实验登记").add_subparsers(
+        dest="study_command", required=True)
+    f = study.add_parser("factor", help="一个因子上尺子")
+    f.add_argument("factor")
+    f.add_argument("--horizon", type=int, default=12, help="几个月（默认 12）")
+    f.add_argument("--grid", choices=["M", "D"], default="M")
+    f.add_argument("--negate", action="store_true", help="分数取负号（越小越好的因子）")
+    f.set_defaults(func=_factor)
+    b = study.add_parser("baseline", help="随机基准")
+    b.add_argument("--draws", type=int, default=1000)
+    b.add_argument("--horizon", type=int, default=12)
+    b.add_argument("--grid", choices=["M", "D"], default="M")
+    b.add_argument("--seed", type=int, default=0)
+    b.set_defaults(func=_baseline)
+    ls = study.add_parser("list", help="查登记")
+    ls.add_argument("--name")
+    ls.add_argument("--limit", type=int, default=30)
+    ls.set_defaults(func=_list)
+
+
+def _factor(args, settings) -> int:
+    from quantlab.data.portal import DataPortal
+    from quantlab.data.store import Store
+
+    from . import experiments
+    from .grading import evaluate, summarise, to_evaluation
+    from .panel import load_panel
+
+    store = Store(settings.data_root)
+    have = DataPortal(store, as_of=None).table("features", where="false").columns
+    if args.factor not in have:
+        print(f"features 表里没有因子 {args.factor}。先跑 ql features build --grid {args.grid} …", file=sys.stderr)
+        return 1
+    params = {"factor": args.factor, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
+    with experiments.study("single_factor", params, store=store, settings=settings) as run:
+        d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=[args.factor])
+        if d.empty:
+            print("面板是空的：没有评级日有答案", file=sys.stderr)
+            raise SystemExit(1)
+        score = -d[args.factor] if args.negate else d[args.factor]
+        ev = evaluate(d, score, horizon=args.horizon)
+        run.save_evaluation(to_evaluation(ev, args.grid))
+        r, checks = summarise(ev)
+        run.statistics = {"评级日": str(ev["base"].size), "行数": str(len(d))}
+    _print_summary(f"{args.factor}（{args.horizon} 个月）", r, checks, run)
+    return 0
+
+
+def _baseline(args, settings) -> int:
+    from quantlab.data.store import Store
+
+    from . import experiments
+    from .grading import random_grading
+    from .panel import load_panel
+
+    store = Store(settings.data_root)
+    params = {"draws": args.draws, "horizon": args.horizon, "grid": args.grid, "seed": args.seed}
+    with experiments.study("baseline", params, store=store, settings=settings) as run:
+        d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=[])
+        rand, grades = random_grading(d, draws=args.draws, seed=args.seed, horizon=args.horizon)
+        lo, hi = rand["main"].quantile([0.025, 0.975])
+        lucky = ((rand["main"] > 0) & (rand["main_t"] >= 2) & (rand["08-20"] > 0) & (rand["21+"] > 0)).mean()
+        run.summary = {"main_lo": round(float(lo), 2), "main_hi": round(float(hi), 2),
+                       "main_mean": round(float(rand["main"].mean()), 3), "lucky_pass": round(float(lucky) * 100, 1),
+                       "base": round(float(grades.mean().mean()), 2)}
+        (run.run_dir / "random.json").write_text(json.dumps(
+            {"main": rand["main"].round(4).tolist(), "main_t": rand["main_t"].round(3).tolist()}))
+    s = run.summary
+    print(f"随机基准：{args.draws} 次，{args.horizon} 个月")
+    print(f"  主指标的 95% 范围 {s['main_lo']:+.2f} .. {s['main_hi']:+.2f} 个百分点（平均 {s['main_mean']:+.3f}）")
+    print(f"  靠运气过线的比例 {s['lucky_pass']:.1f}%")
+    print(f"  登记为 {run.run_id}")
+    return 0
+
+
+def _list(args, settings) -> int:
+    from . import experiments
+    if settings.database_url:
+        from quantlab.core import db
+        with db.connect(settings.database_url) as conn:
+            rows = experiments.find(conn, kind="study", name=args.name, limit=args.limit)
+    else:
+        rows = experiments.local_runs(settings.data_root, name=args.name, kind="study")[:args.limit]
+        print("（没有配置数据库，下面是本地运行目录里的记录）")
+    if not rows:
+        print("没有登记")
+        return 0
+    for r in rows:
+        summary = r.get("summary") or _local_summary(settings, r["run_id"]) or {}
+        main = summary.get("main")
+        main_t = summary.get("main_t")
+        nums = f"主指标 {main:+.2f} t {main_t:+.2f}" if main is not None and main_t is not None else ""
+        print(f"{r['run_id']}  {r['name']:<14} {r['status']:<9} {json.dumps(r.get('params') or {}, ensure_ascii=False)}  "
+              f"{nums}")
+    return 0
+
+
+def _local_summary(settings, run_id):
+    path = settings.data_root / "runs" / run_id / "evaluation.json"
+    try:
+        return json.loads(path.read_text())["summary"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _print_summary(title, r, checks, run) -> None:
+    print(title)
+    print(f"  主指标 {r['main']:+.2f} 个百分点，t {r['main_t']:+.2f}；2008–2020 {r['08-20']:+.2f}，2021 起 {r['21+']:+.2f}")
+    print("  各档跑赢 SPY 的比例 " + "  ".join(f"{g} {r[g]:.1f}" for g in "SABCD") + f"  股票池 {r['base']:.1f}")
+    print(f"  S 减 D {r['S-D']:+.2f}；换档 {r['changed']:.1f}%；覆盖 {r['coverage']:.1f}%")
+    print("  检查 " + "  ".join(f"{k} {'✓' if v else '✗'}" for k, v in checks.items()))
+    print(f"  过线：{r['过线']}；护栏：{r['护栏']}")
+    trial = f"，这是第 {run.trial} 组参数" if run.trial else ""
+    print(f"  登记为 {run.run_id}{trial}")

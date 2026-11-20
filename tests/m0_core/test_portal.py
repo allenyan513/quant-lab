@@ -330,5 +330,6 @@ def test_truncated_store_gives_the_same_answers(store, tmp_path):
     pd.testing.assert_frame_equal(full.earnings(), part.earnings())
     pd.testing.assert_frame_equal(full.estimates(), part.estimates())
     pd.testing.assert_frame_equal(full.sectors(), part.sectors())
+    pd.testing.assert_frame_equal(full.table("fx_daily", order="currency, date"), part.table("fx_daily", order="currency, date"))
     pd.testing.assert_frame_equal(full.features(grid="M", only_universe=False), part.features(grid="M", only_universe=False))
     assert full.sessions() == part.sessions()

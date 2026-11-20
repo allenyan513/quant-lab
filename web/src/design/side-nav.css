@@ -1,0 +1,36 @@
+/* sweetvaluelab 的 "Terminal" 体系里的左侧导航：运维后台（/account/admin）的外框。
+ *
+ * 来源：quant-trading（allenyan513/quant-trading）提交 c1f7bab4
+ *   样式 services/web/pages/account/admin/admin.css 第 135–144 行（shell）和第 150–158 行（手机宽）
+ *   结构 services/web/pages/account/admin/console.tsx 第 228–250 行（<div class="ops"> … <div class="shell">
+ *        <nav class="side"> 按组列出、当前页 aria-current="page" … <div class="pane">）
+ *   规范 .claude/rules/web.md 第 234 行 "A side nav in three groups"
+ * 不要在这里改：在 quant-trading 改，再搬过来。
+ *
+ * 和原文的差别：只搬了外框的这几条规则，选择器和声明原样（都以 .ops 开头）。没有搬 .ops 本身的规则
+ * （它定义了运维后台自己的几个变量、把字号改成 13px，那是运维后台的密表格用的）和 admin.css 的其他部分。
+ * 只用 Terminal 的 token（--appbar-h、--border、--text、--text-2、--radius-sm、--panel-2、--accent、--accent-soft、--accent-ink）。
+ * 结构在 src/components/shell.tsx。
+ */
+
+
+.ops .shell { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; }
+.ops .side { position: sticky; top: calc(var(--appbar-h) + 16px); display: flex; flex-direction: column; }
+.ops .side .group { display: flex; flex-direction: column; gap: 1px; }
+/* A rule and a gap between groups, a darker label at their head: the four groups
+   must read as four, not as one list with a few grey words in it. */
+.ops .side .group + .group { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.ops .side .group-label { color: var(--text); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 10px 6px; }
+.ops .side a { padding: 5px 10px; border-radius: var(--radius-sm); color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.ops .side a:hover { background: var(--panel-2); color: var(--text); }
+.ops .side a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+
+
+/* A phone has no room for a column: the groups become one row that scrolls. */
+@media (max-width: 767px) {
+  .ops .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ops .side { position: static; flex-direction: row; gap: 12px; overflow-x: auto; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .ops .side .group { flex-direction: row; align-items: center; }
+  .ops .side .group + .group { margin-top: 0; padding-top: 0; border-top: none; padding-left: 12px; border-left: 1px solid var(--border); }
+  .ops .side .group-label { padding: 0 4px 0 0; }
+}

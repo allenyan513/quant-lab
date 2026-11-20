@@ -32,6 +32,8 @@
    已有的迁移文件不改。
 4. **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。要更正就用新的版本号。
 5. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
+6. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
+   要新组件先看 Terminal 有没有，没有再用它的 token 和原子拼（Allen，2026-11-20）。`web/src/design-system.test.ts` 会查。
 
 ## 目录
 

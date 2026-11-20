@@ -1,0 +1,36 @@
+{
+ "strategies": [
+  {
+   "name": "grades_long",
+   "files": [
+    "main.py"
+   ],
+   "description": "",
+   "params": {},
+   "doc": "长期评级（M3 文档 10.2 节）。每个评级日开盘前，用因子表和模型给股票池打分，分档，存下结果。不下单。",
+   "latest": {
+    "run_id": "20250103T120000-000002",
+    "name": "grades_long",
+    "status": "failed",
+    "summary": null,
+    "started_at": "2025-01-03T08:00:00-04:00",
+    "finished_at": "2025-01-03T08:03:20-04:00"
+   },
+   "backtests": 3,
+   "live": false
+  },
+  {
+   "name": "legacy_stock_grades",
+   "files": [
+    "config.json",
+    "grades.py"
+   ],
+   "description": "旧的 04_stock_grades（QC 时期的长期评级算法），搬到新平台做兼容层的验收：每个评级日给股票池打分、分 S/A/B/C/D，不下单",
+   "params": {},
+   "doc": "universe=qc: the research universe before the $1M rule (that needs 60 sessions of volume, taken at 9:00).",
+   "latest": null,
+   "backtests": 0,
+   "live": false
+  }
+ ]
+}

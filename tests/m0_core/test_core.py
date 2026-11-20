@@ -82,7 +82,10 @@ def test_error_messages_are_chinese_and_specific():
 # —— 迁移和锁 ——
 
 def test_migrate_from_scratch_then_nothing_left(empty_pg):
-    assert db.migrate(empty_pg) == [1, 2, 3, 4, 5]
+    # 各里程碑会在自己的号段加迁移（M4 的 010、M2 的 020、M1 的 030…），所以不写死全部编号：
+    # 空库上执行的是 sql/ 里全部的迁移，M0 的 001–005 排在最前面
+    applied = db.migrate(empty_pg)
+    assert applied == [v for v, _ in db.migrations()] and applied[:5] == [1, 2, 3, 4, 5]
     assert db.migrate(empty_pg) == []
     with db.connect(empty_pg) as conn:
         cols = {r["column_name"]: r["is_nullable"] for r in conn.execute(
@@ -117,7 +120,7 @@ def test_005_keeps_old_rows(empty_pg, tmp_path):
     with db.connect(empty_pg) as conn:
         conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, qc_project_id, "
                      "error_kind) values (gen_random_uuid(), 'grades', %s, 'v2', 'primary', 'failed', 1, 38646003, 'node_busy')", (D,))
-    assert db.migrate(empty_pg) == [5]
+    assert db.migrate(empty_pg) == [v for v, _ in db.migrations() if v >= 5]     # 005 和其他里程碑的迁移
     with db.connect(empty_pg) as conn:
         row = conn.execute("select * from job_runs").fetchone()
     assert (row["qc_project_id"], row["error_kind"], row["code_version"], row["data_version"]) == (38646003, "node_busy", None, None)

@@ -130,16 +130,18 @@ _SPECS = [
               date_col="last_date", visible=False),
     TableSpec("market_cap", "core", ("sid", "date"), {
         "sid": INT, "date": D, "market_cap": F, "shares": F, "known_date": D}, date_col="date", by_year=True),
+    TableSpec("fx_daily", "core", ("currency", "date"), {                 # 1 单位这种货币值多少美元；不存美元
+        "currency": S, "date": D, "usd_per_unit": F, "known_date": D}, date_col="date"),
     TableSpec("statements", "core", ("sid", "freq", "period_end", "version"), {
         "sid": INT, "freq": S, "period_end": D, "version": INT, "fiscal_year": INT, "fiscal_period": S, "currency": S,
         "accepted_at": TS, "known_date": D, "known_imputed": B, **{c: F for c in STATEMENT_ITEMS}},
-        date_col="period_end"),
+        date_col="period_end", by_year=True),
     TableSpec("earnings", "core", ("sid", "announce_date"), {
         "sid": INT, "announce_date": D, "period_end": D, "when": S, "eps_actual": F, "eps_estimate": F,
         "revenue_actual": F, "revenue_estimate": F, "known_date": D}, date_col="announce_date"),
     TableSpec("estimates", "core", ("sid", "date", "freq", "period_end"), {
         "sid": INT, "date": D, "freq": S, "period_end": D, "eps_avg": F, "eps_high": F, "eps_low": F,
-        "revenue_avg": F, "n_analysts": INT, "known_date": D}, date_col="date"),
+        "revenue_avg": F, "n_analysts": INT, "known_date": D}, date_col="date", by_year=True),
     TableSpec("ratings", "core", ("sid", "date", "firm"), {
         "sid": INT, "date": D, "firm": S, "action": S, "from_grade": S, "to_grade": S, "known_date": D},
         date_col="date"),

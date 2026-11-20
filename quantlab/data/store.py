@@ -230,10 +230,7 @@ class Txn:
         manifest = _seal(self._manifest())
         root = self.store.root
         _put(root / "manifests" / f"{manifest['version']}.json", _dump(manifest))
-        current = (root / "CURRENT").read_text().strip()
-        if current != self.store.version:
-            raise StoreConflict(f"打开时的版本是 {self.store.version}，现在 CURRENT 是 {current}")
-        _put(root / "CURRENT", manifest["version"].encode(), overwrite=True)        # 这一步是切换
+        _swap(root / "CURRENT", manifest["version"].encode(), expect=self.store.version)     # 这一步是切换
         self._closed = True
         return manifest["version"]
 
@@ -332,10 +329,26 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+# 数据目录是挂载的存储桶时，任务启动时由 M5 装上（quantlab.jobs.gcs.install）：写入改走存储接口，
+# 因为桶没有原子改名，CURRENT 的切换还要防并发（docs/milestones/M5-cloud-ops.md 6.1）。None = 本地文件系统。
+_writer = None
+
+
+def _swap(path: Path, data: bytes, expect: str) -> None:
+    """切换 CURRENT：只有它现在的内容还是 expect（打开时的版本）才写，否则抛 StoreConflict，什么都不改。"""
+    if _writer is not None:
+        return _writer.swap(path, data, expect)
+    current = path.read_text().strip()
+    if current != expect:
+        raise StoreConflict(f"打开时的版本是 {expect}，现在 CURRENT 是 {current}")
+    _put(path, data, overwrite=True)
+
+
 def _put(path: Path, data: bytes, overwrite: bool = False) -> None:
     """写一个文件。本地：写临时文件再改名，所以别人要么看到旧的、要么看到完整的新的。
-    数据目录是挂载的存储桶时这条路不够（桶没有原子改名，CURRENT 的切换还要防并发）：
-    那条写入路径由 M5 在这个函数里加（docs/milestones/M5-cloud-ops.md 6.1）。"""
+    数据目录是挂载的存储桶时走 _writer（一个对象的上传本身是原子的）。"""
+    if _writer is not None:
+        return _writer.put(path, data, overwrite)
     if path.exists() and not overwrite:
         return
     path.parent.mkdir(parents=True, exist_ok=True)

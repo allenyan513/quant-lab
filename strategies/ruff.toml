@@ -1,0 +1,9 @@
+# 策略文件照 QC 的写法写：开头是 `from AlgorithmImports import *`，所以放开 F403 / F405。
+# legacy_stock_grades 里除 main.py、store.py 外的文件是从旧项目原样复制的（有测试逐字节对比），不按本仓库的规则改。
+extend = "../pyproject.toml"
+
+[lint.per-file-ignores]
+"*/main.py" = ["F403", "F405"]
+"legacy_stock_grades/main.py" = ["F403", "F405", "E", "B", "UP", "I"]
+"legacy_stock_grades/grades.py" = ["ALL"]
+"legacy_stock_grades/model_v*.py" = ["ALL"]

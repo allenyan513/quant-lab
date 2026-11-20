@@ -197,7 +197,11 @@ web/
     │   ├── client.ts        fetch 的薄封装：带 cookie、写操作加请求头、401 跳登录、错误变成中文提示
     │   ├── types.ts         接口返回值的类型（和 3.3 节一一对应）
     │   └── hooks.ts         useApi(path, {refresh?})：取数、加载中、出错、定时刷新
-    ├── components/          表格、档位标签、状态点、日期选择、确认对话框、空状态、图表外壳
+    ├── design/              sweetvaluelab 的 Terminal 设计系统，从 quant-trading 原样搬来（见 4.2 节）：
+    │                        terminal.css（token、原子、外框的 class）、ui.tsx、public-chrome.tsx、tool-ui.tsx、
+    │                        grade-badge.tsx、fonts/
+    ├── components/          后台专用、基于 Terminal：console.tsx / console.css（运行状态、按钮、可排序的表格、
+    │                        确认对话框、提示、取数的三种状态）、shell.tsx（外框）、GradesTable、Conclusion
     ├── charts/              主指标按月、各档跑赢比例、分年度柱状、评级历史、名次相关
     ├── pages/
     │   ├── Overview.tsx
@@ -209,17 +213,30 @@ web/
     │   ├── Data.tsx  DataChecks.tsx  DataReview.tsx  Security.tsx
     │   ├── Research.tsx  StudyDetail.tsx
     │   └── Login.tsx
-    ├── styles/              tokens.css（颜色、字号、间距）、base.css
-    └── lib/                 日期和数字的格式化、档位的颜色
+    ├── design-system.test.ts  设计规则的检查（见 4.2 节）
+    └── lib/                 日期和数字的格式化、状态的中文和颜色（Pill 的 tone）
 ```
 
 ### 4.2 视觉
 
-- 沿用 sweetvaluelab 的设计（Allen 10/26 的决定）。直接的来源是 `legends/quant-lab/web/src/` 里的样式变量：颜色、字体、间距搬过来放进 `tokens.css`。
-- 五个档位的颜色全站统一，沿用旧尺子图表的配色：S `#1c5cab`、A `#6da7ec`、B `#a3a29c`、C `#ec8b8a`、D `#c23a39`。
-- 界面文字全部中文。数字用等宽字体，右对齐。日期一律 `YYYY-MM-DD`。
-- 桌面优先，窄屏能看（表格可以横向滚动），不专门做手机版。
-- 支持浅色和深色（跟随系统）。
+**完全按 sweetvaluelab 的 "Terminal" 设计系统来，不另造设计规范**（Allen 2026-11-20；10/26 的"沿用 sweetvaluelab 的设计"就是指它）。
+
+- 来源：`quant-trading` 仓库（只读）。规范是 `.claude/rules/web.md` 的 "Public page design system (Terminal)" 一节；代码是
+  `services/web/src/globals.css`、`components/ui.tsx`、`components/public-chrome.tsx`（和它导出的 `chrome/page-section.tsx`、
+  `chrome/page-head.tsx`）、`components/tool-ui.tsx`、`components/grade-badge.tsx`、`public/fonts/`。原样搬进 `web/src/design/`，
+  每个文件头写来源和提交号，不得不改的地方逐条列出。CSS 用 `web/scripts/extract-terminal-css.py` 抽（按行号段取，去掉网站专属的
+  页面家族和顶栏的大菜单、搜索、页脚）。那边改了，在那边改完再搬过来，**不在 `design/` 里改**。
+- 只有浅色。冷白底、一个蓝色交互色、绿 = 好 / 涨、橙红 = 坏 / 跌、琥珀 = 过期 / 滞后，其余灰色。标题 Bricolage Grotesque，正文 Geist，
+  数字、代码、日期一律 JetBrains Mono（`className="num"`）。颜色、版宽、字号只在 `terminal.css` 的 `:root` 里定义，页面里不写十六进制颜色。
+- 页面只用 Terminal 的原子和外框拼：`PageHead` / `PageSection` / `TabStrip`，`Panel` / `PanelHead` / `PanelFoot`，`KpiStrip` / `KpiCell`，
+  `Chip` / `Segmented` / `Pill`，`Th` / `Td`，`Facts`，`Loading` / `Empty`。要新组件先看 Terminal 有没有；没有的放在
+  `components/console.tsx`（注明"后台专用、基于 Terminal"），只用 Terminal 的 token 和原子拼。
+- 档位用 Terminal 的 `GradeBadge`（`.grade-S` … `.grade-D`：S 实绿、A 浅绿、B 灰、C 浅橙红、D 实橙红，和网站一样），不再用旧尺子图表的蓝红配色。
+  图表的线从 token 里取色：五档 S、D 实线，A、C 同色虚线。
+- 外框：56px 的白色顶栏（Terminal 的 `.app-bar`），只放字标和右边的数据版本、退出登录；**导航在左边**（Allen 2026-11-20），照搬 sweetvaluelab 运维后台（`/account/admin`）的侧栏：`console.tsx` 第 228–250 行的结构和 `admin.css` 第 135–158 行的样式（`web/src/design/side-nav.css`），分三组——日常（总览 · 评级 · 任务）、模型和研究（模型 · 研究 · 回测 · 策略）、数据（数据）；手机宽时侧栏变成一行可横向滚动的分组。子页面仍用页内的 `TabStrip`。**没有页脚**。
+- `web/src/design-system.test.ts` 检查：没有深色主题、`design/` 之外不写十六进制颜色、不手写居中容器、不写 `clamp()`、不在 `design/` 之外定义 token、
+  `design/` 的文件头写了来源和提交号。
+- 界面文字全部中文。日期一律 `YYYY-MM-DD`。桌面优先，窄屏能看（表格横向滚动）。
 
 ### 4.3 页面
 
@@ -295,8 +312,8 @@ web/
 
 ```bash
 ql fixtures make ./data            # 假的数据目录，含几个回测目录
-docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16
-export QCLAB_DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres
+docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16    # 只监听本机，不设密码
+export QCLAB_DATABASE_URL=postgres://postgres@localhost:5432/postgres
 ql fixtures seed                   # 往数据库里造模型、角色、30 天的评级、运行记录、实验登记
 ql web --reload                    # 后端 8000
 cd web && pnpm install && pnpm dev # 前端 5173
@@ -342,6 +359,40 @@ cd web && pnpm install && pnpm dev # 前端 5173
 - [ ] 八个页面都能用假数据完整操作，每页有截图。
 - [ ] 提供者全部是假的时候，界面能正常打开，不可用的功能有中文说明。
 - [ ] 所有写操作都有确认；设主模型要手打版本号。
-- [ ] 深色和浅色都正常；1280 宽和 800 宽都能用。
+- [ ] 只有浅色（Terminal）；1280 宽和 800 宽都能用。
 - [ ] `pnpm build` 的产物被 FastAPI 正确托管：刷新任意子页面不 404。
 - [ ] 集成 I4 时：接真的提供者，Allen 不用命令行完成这五件事：看今天的状态、补跑一天、切换主模型（在测试产品上演示）、发起一个回测并看到结果、复核一个可疑值。
+
+## 9. 实现记录（2026-11-19）
+
+和上面的方案不一样、或者方案没写到的地方：
+
+- **提供者**：`providers.py` 按模块给（`grades`、`admin`、`quality`、`experiments`……），模块在函数内部才导入；模块不在、或者缺某个函数时抛 `Unavailable`（503，带中文说明）。M4 的 `AdminError` 变成 `Rejected`（400）。另有 `now`：本地开发把"现在"定在假数据的最后一天。
+- **M5 的 `launch` / `status` 还没有**（K13，M5 的 B 阶段）。接真的提供者时，"重跑""补跑""新建回测"返回 503"启动任务暂不可用"，其余照常。新建回测启动失败时，登记里那一行记成 `failed`（"启动失败：…"），不会留下一条永远 `queued` 的。
+- **本地开发入口** `python -m quantlab.api.internal.dev` 保留（方案说 M4 合并后删）：它把 `launch` 换成本地的——回测在后台线程里真的跑 M3 的引擎和 M2 的评估器，每日任务是假的（几秒后记一条"重复"）。M5 的 `launch` 合进来以后再删。没配 `QCLAB_DATABASE_URL` 时它在数据目录下用 `initdb` 起一个临时库；配的不是本机的库直接拒绝。
+- **多了一个接口** `GET /api/data/window?kind=&sid=&day=&last_day=`：复核页每条可疑值旁边"前后 30 天的小图"的数据。
+- **cookie** 名 `quantlab_session`，路径 `/`（旧控制台的 cookie 路径是 `/console`，`/api` 收不到，所以切换后要重新登录一次）。`X-QuantLab: 1` 在没配令牌的本地也要求。
+- **"线上在跑的策略"** = `experiments` 里有这个名字的 `kind = live` 的登记。现在还没有这样的登记，所以都显示"否"。
+- **数据集的"最后更新"** = 往回看最多 60 个版本的清单，这张表的分区最后一次变化是哪个版本提交的。
+- **评级历史的图**：点的颜色是当天的档位，没有做"背景按档位着色"（档位的界线按 schema 变，不是固定的百分位）。
+- **样例**：`tests/m6_web/shapes/` 由后端测试生成（`M6_UPDATE_SHAPES=1`），`web/src/api/shapes.check.ts` 让 `tsc` 检查样例符合前端的类型。CI 加了一个 `web` 任务：`pnpm test`、`pnpm build`（含 `tsc --noEmit`）。
+- `.claude/launch.json` 加了两个条目：`m6-backend`（本地开发入口，8000）、`m6-frontend`（`pnpm dev`，5173）。
+- M4 的两个测试文件跟着改了几行（M6 合并后它们必然失败）：`test_app.py` 的 `test_legacy_console_without_internal` 原来断言"M6 的包不存在"，改成用 monkeypatch 模拟不存在；`test_console.py` 测的是旧控制台，现在它只在 `QUANTLAB_CONSOLE=legacy` 时挂，所以这几个测试的配置加上 `legacy`。断言一个没改。
+
+## 10. 换成 Terminal 设计系统（2026-11-20）
+
+Allen：后台完全按 sweetvaluelab 的 Terminal 来，不自己再造一套。做法见 4.2 节。和第一版相比：
+
+- 删掉了自造的 `styles/tokens.css`（含深色主题）和 `styles/base.css`；`components/` 里和 Terminal 重复的原子（Pill、Tile、PageHead、Tabs、Seg、KV、
+  表格、空状态）换成 Terminal 的。
+- 档位换成网站的 `GradeBadge`（绿到橙红），状态换成 Terminal 的 `Pill`（tone：up / down / accent / warn / muted）。
+- 外框从左侧栏换成 Terminal 的顶栏；没有页脚。
+- 前后对照的截图（真实后台，Neon 的 dev 分支、11-20 的真实评级）在 `docs/milestones/m6-terminal/`（before-0N / after-0N）。
+- 仓库根的 `CLAUDE.md` 加了第 6 条规则：界面只用 `web/src/design/`，不另造设计规范（Allen 2026-11-20 确认）。
+
+## 11. 导航移到左边（2026-11-20）
+
+Allen："我喜欢导航栏放在左边的布局"。不自己设计，照搬 Terminal 体系里现成的左侧导航——sweetvaluelab 运维后台的外框
+（quant-trading c1f7bab4：`pages/account/admin/console.tsx` 第 228–250 行、`admin.css` 第 135–158 行，规范在 `.claude/rules/web.md`
+第 234 行）。样式原样放在 `web/src/design/side-nav.css`，结构在 `web/src/components/shell.tsx`。后台自己加的两条（在 `console.css`）：
+侧栏右边的页面不再重复加页边距；中文组名在手机宽时不折行。截图在 `docs/milestones/m6-side-nav/`。

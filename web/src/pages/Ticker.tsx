@@ -1,0 +1,155 @@
+/** 一只股票：Terminal 的 EntityHead（代码、公司、行业、当前主模型的档位和名次），代码输入和模型切换在工具栏，
+ *  百分位图（y 轴 0–100、分档淡色带），明细表按日期倒序。 */
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useApi } from "../api/hooks";
+import type { Models, TickerHistory } from "../api/types";
+import { TickerChart } from "../charts";
+import { DataTable, fieldStyle, Load, Tools } from "../components/console";
+import { GradeBadge } from "../design/grade-badge";
+import { Breadcrumbs, EntityHead, HeadFigure, PageHead, PageSection, TabStrip } from "../design/public-chrome";
+import { Chip, Empty, Panel } from "../design/ui";
+import { int, money, num } from "../lib/format";
+import { GRADES, REASONS, ROLE_NAME } from "../lib/grades";
+import { GradeTabs } from "./Grades";
+
+const TABS = [
+  { key: "day", href: "/grades", label: "某一天", on: false },
+  { key: "compare", href: "/grades/compare", label: "两个模型对比", on: false },
+  { key: "ticker", href: "/tickers", label: "一只股票", on: true },
+];
+
+export default function Ticker() {
+  const { ticker } = useParams();
+  const q = useApi<TickerHistory>(ticker ? `/tickers/${encodeURIComponent(ticker)}` : null);
+  const models = useApi<Models>("/models?product=grades");
+  if (!ticker) {
+    return (
+      <>
+        <PageHead title="评级" lede="一只股票在各个模型下的评级历史" />
+        <GradeTabs right={<CodeInput />} />
+        <PageSection pad="bottom">
+          <Panel flush>
+            <Empty>输入一个代码，回车。</Empty>
+          </Panel>
+        </PageSection>
+      </>
+    );
+  }
+  return (
+    <Load q={q} what="评级历史">
+      {(h) => <Detail h={h} roles={models.data} />}
+    </Load>
+  );
+}
+
+function CodeInput({ initial = "" }: { initial?: string }) {
+  const nav = useNavigate();
+  const [text, setText] = useState(initial);
+  useEffect(() => setText(initial), [initial]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (text.trim()) nav(`/tickers/${encodeURIComponent(text.trim().toUpperCase())}`);
+  };
+  return (
+    <form onSubmit={submit}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="代码，回车" aria-label="代码" style={{ ...fieldStyle, width: 140 }} />
+    </form>
+  );
+}
+
+function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
+  const role = useMemo(() => new Map((roles?.models ?? []).map((m) => [m.model_version, m.role])), [roles]);
+  const real = h.models.filter((m) => !m.endsWith("-test"));
+  const tests = h.models.filter((m) => m.endsWith("-test"));
+  const active = real.filter((m) => role.get(m) === "primary" || role.get(m) === "shadow");
+  const [shown, setShown] = useState<string[]>([]);
+  const [showTests, setShowTests] = useState(false);
+  useEffect(() => setShown(active.length ? active : real), [h.ticker, roles]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (m: string) => setShown((s) => (s.includes(m) ? s.filter((x) => x !== m) : [...s, m]));
+  const primary = real.find((m) => role.get(m) === "primary");
+  const latest = h.rows.find((r) => r.model_version === primary) ?? h.rows[0];
+  const label = (m: string) => {
+    if (m.endsWith("-test")) return `${m} 测试`;
+    const r = role.get(m);
+    return r ? `${m} ${ROLE_NAME[r]}` : `${m} 已停用`;
+  };
+  const rows = h.rows.filter((r) => shown.includes(r.model_version));
+  const anyReason = rows.some((r) => r.reason);
+  return (
+    <>
+      <EntityHead
+        crumbs={<Breadcrumbs items={[{ href: "/grades", label: "评级" }, { href: "/tickers", label: "一只股票" }, { label: h.ticker }]} />}
+        title={
+          <h1 className="page-title">
+            <span className="num">{h.ticker}</span>
+            {h.company?.name && <span className="c-text2"> · {h.company.name}</span>}
+          </h1>
+        }
+        meta={
+          <>
+            {h.company?.sector && <span className="eh-meta-item">{h.company.sector}</span>}
+            {h.company?.market_cap != null && <span className="eh-meta-item num">市值 {money(h.company.market_cap)}</span>}
+          </>
+        }
+        figures={
+          latest && (
+            <>
+              <HeadFigure label={`${latest.model_version} · ${latest.as_of} 的档位`} value={<GradeBadge grades={[latest.grade]} ticker={h.ticker} size="md" />} />
+              <HeadFigure label="名次" value={int(latest.rank)} sub={`百分位 ${num(latest.percentile, 1)}`} />
+            </>
+          )
+        }
+        tabs={<TabStrip items={TABS} />}
+      />
+      <PageSection pad="bottom">
+        <div className="cx-stack">
+          <Tools>
+            <CodeInput initial={h.ticker} />
+            {real.map((m) => (
+              <Chip key={m} pressed={shown.includes(m)} onClick={() => toggle(m)}>
+                {label(m)}
+              </Chip>
+            ))}
+            {tests.length > 0 && (
+              <Chip pressed={showTests} onClick={() => setShowTests((v) => !v)}>
+                显示测试
+              </Chip>
+            )}
+            {showTests &&
+              tests.map((m) => (
+                <Chip key={m} pressed={shown.includes(m)} onClick={() => toggle(m)}>
+                  {label(m)}
+                </Chip>
+              ))}
+          </Tools>
+          {!h.rows.length ? (
+            <Panel flush>
+              <Empty>{h.ticker} 没有评级记录。</Empty>
+            </Panel>
+          ) : (
+            <>
+              <TickerChart h={h} models={shown} />
+              <DataTable
+                rows={rows}
+                rowKey={(r) => `${r.as_of}|${r.model_version}`}
+                sort={{ key: "as_of", desc: true }}
+                fit={!anyReason}
+                cols={[
+                  { key: "as_of", title: "日期", width: 110, render: (r) => <span className="num">{r.as_of}</span> },
+                  { key: "model_version", title: "模型", width: 120, render: (r) => label(r.model_version) },
+                  { key: "grade", title: "档位", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={h.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
+                  { key: "rank", title: "名次", num: true, width: 80, render: (r) => int(r.rank) },
+                  { key: "percentile", title: "百分位", num: true, width: 80, render: (r) => num(r.percentile, 1) },
+                  ...(anyReason
+                    ? [{ key: "reason", title: "未评级的原因", render: (r: TickerHistory["rows"][number]) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" }]
+                    : []),
+                ]}
+              />
+            </>
+          )}
+        </div>
+      </PageSection>
+    </>
+  );
+}

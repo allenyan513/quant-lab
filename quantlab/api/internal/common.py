@@ -1,0 +1,78 @@
+"""各个接口模块共用的小工具：把 DataFrame 和数据库的行变成 JSON 能放的样子、读运行目录、分页参数。"""
+import json
+import math
+import re
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+from fastapi import HTTPException
+
+from .providers import Unavailable
+
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
+GRADES = ("S", "A", "B", "C", "D")
+
+
+def plain(v):
+    """一个值 → JSON 能放的：Timestamp 变日期或时刻的写法，NaN 变 None，numpy 的数变 Python 的数。"""
+    if isinstance(v, dict):
+        return {str(k): plain(x) for k, x in v.items()}
+    if isinstance(v, list | tuple):
+        return [plain(x) for x in v]
+    if v is None or v is pd.NaT:
+        return None
+    if isinstance(v, pd.Timestamp):
+        return v.date().isoformat() if v == v.normalize() and v.tzinfo is None else v.isoformat()
+    if isinstance(v, datetime):
+        return v.isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if hasattr(v, "item") and not isinstance(v, str | bytes):
+        v = v.item()
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    return v
+
+
+def records(df: pd.DataFrame) -> list[dict]:
+    if df is None or df.empty:
+        return []
+    return [plain(r) for r in df.to_dict("records")]
+
+
+def need_store(p):
+    store = p.open_store()
+    if store is None:
+        raise Unavailable("数据目录还没有建（QUANTLAB_DATA 下没有 CURRENT）")
+    return store
+
+
+def run_dir(p, run_id: str) -> Path:
+    if not RUN_ID.match(run_id):
+        raise HTTPException(400, "run_id 的写法不对")
+    return p.runs_root / run_id
+
+
+def read_json(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        raise HTTPException(500, f"{path.name} 不是合法的 JSON") from None
+
+
+def run_files(p, run_id: str) -> dict:
+    """一个运行目录的 run.json 和 evaluation.json（没有就是 None）。"""
+    d = run_dir(p, run_id)
+    return {"run": read_json(d / "run.json"), "evaluation": read_json(d / "evaluation.json")}
+
+
+def to_date(text: str | None, name: str) -> date | None:
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise HTTPException(400, f"{name} 要写成 YYYY-MM-DD") from None

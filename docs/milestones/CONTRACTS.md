@@ -84,6 +84,7 @@ TABLES: dict[str, TableSpec]
 | `dividends` | `sid`, `ex_date` | `amount` float、`known_date` | 每股现金分红，除息日 |
 | `delistings` | `sid` | `last_date` date、`kind` str、`known_date` | `kind`：`acquired`、`delisted`、`unknown`。`visible=False` |
 | `market_cap` | `sid`, `date` | `market_cap` float、`shares` float?、`known_date` | 按年分区 |
+| `fx_daily` | `currency`, `date` | `usd_per_unit` float、`known_date` | 汇率：1 单位这种货币值多少美元（`currency` 是 ISO 代码，如 `CAD`）。只存纽交所开市的日子；`known_date` = `date`（当天收盘可知）。不存美元（固定是 1）。覆盖 `statements` 里出现过的全部币种，从 2006 年起。整表一个分区。2026-11-19 加 |
 | `statements` | `sid`, `freq`, `period_end`, `version` | 见下 | 一行 = 一个财报期的三张表合在一起 |
 | `earnings` | `sid`, `announce_date` | `period_end` date?、`when` str?、`eps_actual`、`eps_estimate`、`revenue_actual`、`revenue_estimate`、`known_date` | `when`：`bmo`（盘前）、`amc`（盘后）或空。`known_date` = 公告日后第 2 个交易日 |
 | `estimates` | `sid`, `date`, `freq`, `period_end` | `eps_avg`、`eps_high`、`eps_low`、`revenue_avg`、`n_analysts` int?、`known_date` | `date` = 我们抓到这份预期的那天 |
@@ -101,6 +102,7 @@ TABLES: dict[str, TableSpec]
 
 - 季度行的流量项（收入、利润、现金流）是**单季度**的数，不是年初至今累计。
 - 版本规则：同一个 (`sid`, `freq`, `period_end`) 第一次入库是版本 1。之后 FMP 的数字变了，加一行版本 n+1，`known_date` 是发现变化那天。旧版本永不删改。
+- 币种：`statements` 的金额是报表的币种（`currency` 列，可能不是美元）。`prices_daily`、`market_cap` 是美元。要把两者放在一起算（比如盈利收益率），用 `fx_daily` 换算。
 
 ### features 层
 
@@ -479,8 +481,10 @@ class UpdateReport:
     checks: list["CheckResult"]
     fmp_calls: int
     fmp_bytes: int
+    issues: list[dict]               # 要人看的问题（新证券、推断的代码变更）：[{"kind", "sid", "detail"}]。调用方写进 data_issues
 
-def update(store: Store, day: date, settings: Settings, reviews: "Reviews | None" = None) -> UpdateReport:
+def update(store: Store, day: date, settings: Settings, reviews: "Reviews | None" = None, *,
+           fmp=None, now: datetime | None = None, log=print, discover: bool = True) -> UpdateReport:
     """把数据更新到 day 这个交易日的收盘（架构文档 4.7 节的十步）。
        成功：提交一个新版本并返回报告。
        FMP 还没有 day 的数据：抛 DataNotReady，不提交。
@@ -499,13 +503,27 @@ class CheckResult:
     ok: bool
     detail: str                      # 一句中文说明，带关键数字
 
-def run_checks(store: Store, day: date) -> list[CheckResult]
+def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
+               reviews: Reviews | None = None, adjust: CheckResult | None = None,
+               open_issues: int | None = None) -> list[CheckResult]
+    # failed、tracked、restated 只有更新过程知道（取不到的证券数、该取的证券数、被 FMP 改过的行数）；单独跑检查时不传
+    # reviews：可疑值的提醒只算没判过的；adjust：复权核对的结果（要调 FMP，更新过程算好传进来）；
+    # open_issues：data_issues 里没处理的数量（调用方从数据库查好传进来，不给就不出这一项）
+def blocking_failures(checks) -> list[CheckResult]      # 没通过的阻断级检查
 
 class Reviews(Protocol):             # 人工复核的判决。M1 提供数据库实现和内存实现
     def verdicts(self, kind: Literal["cap", "price"]) -> pd.DataFrame      # 列 sid、date、verdict（"real"/"wrong"）
-def suspects(store: Store, kind: Literal["cap", "price"], reviews: Reviews) -> pd.DataFrame
-    # 还没有判决的可疑值：列 sid、symbol、date、value、reason
+class MemoryReviews: ...            # 内存实现（测试、没有数据库时）
+class DbReviews:                     # 数据库实现（data_reviews 表）。DbReviews(connect)，connect：() -> 连接的上下文管理器
+def suspects(store: Store, kind: Literal["cap", "price"], reviews: Reviews, *,
+             first: date | None = None, last: date | None = None) -> pd.DataFrame
+    # 还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days
+    # 连着几个交易日都可疑的算一段、出一行：date 是第一天，last_date 是最后一天，days 是天数
 def set_verdict(conn, kind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str, note: str = "") -> None
+def set_verdict_range(conn, kind, sid, first: date, last: date, verdict, by, note="") -> int   # 一段日子的每个交易日
+def record_checks(conn, day: date, checks, data_version: str | None = None) -> None      # 写 data_checks（M5 调）
+def record_issues(conn, issues: list[dict]) -> int                                         # 写 data_issues（M5 调）
+def open_issues(conn) -> int
 ```
 
 ---
@@ -835,8 +853,10 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | `NEGATIVE_CAPITAL` | 投入资本为负 |
 | `NO_STATEMENTS` | 有价格没有财报 |
 | `IPO` | 2023 年才上市，历史不足 |
+| `FOREIGN` | 财报一直用加元报告（价格和市值照常是美元） |
+| `CURRENCY_SWITCH` | 财报 2021 年底以前用欧元，2022 年一季度起改用美元 |
 
-每种情况涉及的日期也有常量（`SPLIT_DATE`、`REVERSE_SPLIT_DATE`、`DELIST_DATE`、`RENAME_DATE`、`IPO_DATE`、`LATE_PERIOD`、`LATE_KNOWN`、`RESTATED_PERIOD`、`RESTATED_KNOWN`、`PLACEHOLDER_PERIOD`）和固定的代码（`SYMBOLS`、`OLD_SYMBOL`），都在 `quantlab/testing/cases.py`。
+每种情况涉及的日期也有常量（`SPLIT_DATE`、`REVERSE_SPLIT_DATE`、`DELIST_DATE`、`RENAME_DATE`、`IPO_DATE`、`LATE_PERIOD`、`LATE_KNOWN`、`RESTATED_PERIOD`、`RESTATED_KNOWN`、`PLACEHOLDER_PERIOD`）和固定的代码（`SYMBOLS`、`OLD_SYMBOL`），都在 `quantlab/testing/cases.py`。另有 `SWITCH_PERIOD`（`CURRENCY_SWITCH` 第一期美元报表）和 `FX_CURRENCIES`（`fx_daily` 里有的货币：加元、欧元）。假数据的占位因子表按 M2 文档 11.1 节的规则把财报金额换成美元。
 
 ---
 
@@ -846,3 +866,8 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 |---|---|---|---|
 | 2026-11-18 | 初稿 | — | — |
 | 2026-11-18 | M0 落地时的调整，都是只加不改：K1 加 `data_bucket`、`console`；K2 的 `TableSpec` 用 `date_col` / `by_year` / `open_columns` 表达分区和开放列，`features` 的 `late_filing` 换成 `stmt_age_days`，写明 DataFrame 里日期和整数的类型；K3 加 `Txn.preview()`、`write(replace_table=)`；K4 的 `table()` 加 `order`，`features()` 的基础列总是返回；K8 的输出格式和内容哈希放进 `quantlab/contracts/`；K15 的分发器加 `quantlab.core.cli`；K17 加 `fake_payload`、`pg` / `connect` / `empty_pg` 夹具，`seed_database` 多一个 `store` 参数 | 实现时发现需要 | 都还没有别的里程碑开工，无影响 |
+| 2026-11-18 | M1 A 阶段落地时的调整：`statements`、`estimates` 改成按年分区（表会长到几十万行，整表一个文件每次追加都要重写；改的时候还没有真实数据）；K5 的日历往前延到 1960 年（老公司的上市日期要用）；K10 的 `update` 加了只能用关键字传的 `fmp`、`now`、`log`、`discover`，`UpdateReport` 加 `issues`，`run_checks` 加三个可选参数，新增 `blocking_failures` | 实现时发现需要 | 都是只加不改。M5 的流水线按 K10 原来的四个位置参数调用不受影响 |
+| 2026-11-18 | M1 B 阶段落地时的调整，都是只加不改：K10 的 `run_checks` 加只能用关键字传的 `reviews`、`adjust`、`open_issues`；`suspects` 加 `first`、`last`，结果多两列 `last_date`、`days`（连着几天的可疑值合成一段）；新增 `MemoryReviews`、`DbReviews`、`set_verdict_range`、`record_checks`、`record_issues`、`open_issues` | 实现时发现需要：一段错的市值常常连着几个月，一天一天判太累；检查结果和问题的落库由 M5 调，SQL 放在表的主人这里 | 只加不改。M5 照 K10 原来的写法调用不受影响；M6 的复核页可以用 `last_date` 一次判一段 |
+| 2026-11-19 | K2 的 core 层加一张汇率表 `fx_daily`（主键 `currency`、`date`；列 `usd_per_unit`、`known_date`），并写明 `statements` 的金额是报表币种、价格和市值是美元。**Allen 2026-11-19 确认**。同一天先提的"K4 的 `statements()` 返回里加 `currency` 列"撤回：M2 已经用 `portal.table` 按同样的时点规则读到币种，不需要改 K4 | 真实数据里约 3% 的股票池公司以非美元报告财报（20 种币种，275 只证券），`earnings_yield` 是"报表币种的净利润 ÷ 美元市值"，币种没对齐，有几只的数值荒谬。M2 先把这些公司的 `earnings_yield` 置空（PR #107），有了汇率表再换算 | 只加不改。**M0**：`TABLES` 加表；假数据造两种货币的汇率、把两三家公司的报表改成加元（`cases.py` 给编号），占位因子表按同样的规则换算。**M1**：用 FMP 的 `USD×××` 外汇日线取倒数（`×××USD` 对小币种只有两位有效数字），从 2006 年回填，每天重取最近 5 个交易日，只取收盘以后的；检查（提醒级）：用到的币种 5 个交易日内有汇率、单日变动超过 15% 的进人工复核。**M2**：评级日 D 的所有财报金额按 D−1 当天或之前最近（最多 10 天）的汇率换成美元；美元公司和单一币种的比率不变，换过币种的公司也一并修好；去掉 PR #107 的置空。规则和验证见 M2 文档第 11 节 |
+| 2026-11-19 | **（M5 提议，待总设计师确认）** K13 的任务命令行加两个：`python -m quantlab.jobs probe [--write] [--days N]`（在真实的桶上验证读的用时和提交、冲突、回退，只写 `_probe/`）、`python -m quantlab.jobs rollback <版本>`（和 `ql store rollback` 一样，但在桶上走存储接口、拿着流水线的锁）。另外 M0 的 `store.py` 里 `_put` 按 M5 文档 6.1 留的边界加了一个可装的写入器 `_writer` 和切换 CURRENT 用的 `_swap`（K3 的签名不变） | 集成 I1 的验收要在真实的桶上验证写入路径；数据检查出事时要能在云上安全地回退数据版本 | 只加不改。别的里程碑不受影响；`ql store rollback` 照旧（本地用） |
+| 2026-11-19 | **（M5，Allen 当天定的部署方式）** 不用 Cloud Run Job 和 Cloud Scheduler：服务 `api-qc-lab` 加 `POST /tasks/daily`、`/tasks/watchdog`、`/tasks/probe`、`/tasks/rollback`（要令牌，在 `quantlab/jobs/http.py`），由 GitHub Actions 定时调。为此在 M4 的 `quantlab/api/app.py` 里加了一行挂上这个路由。K13 的 `launch`、`status`（B 阶段）到时候改成本地子进程或调这些接口 | Allen 不想用 Cloud Run Job 和 Cloud Scheduler | M4：`app.py` 多挂一个路由，`/v1` 不变。M6：B 阶段的"发起任务"按钮改调这些接口 |

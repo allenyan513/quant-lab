@@ -401,12 +401,12 @@ from quantlab.contracts import grades as contract      # 输出格式（和网�
 
 class GradesLong(QCAlgorithm):
     """长期评级。每个评级日开盘前，用因子表和模型给股票池打分，分档，存下结果。不下单。
-       参数：model（默认 v4）；grid（M = 每月第一个交易日，回测用；D = 每天，每日生产用）；role。"""
+       参数：model（默认 v5，主模型，决定 D1）；grid（M = 每月第一个交易日，回测用；D = 每天，每日生产用）；role。"""
 
     def initialize(self):
         self.set_start_date(2008, 1, 1)
         self.set_cash(1_000_000)
-        self._model = self.model(self.get_parameter("model", "v4"))
+        self._model = self.model(self.get_parameter("model", "v5"))
         self._role = self.get_parameter("role") or None
         grid = self.get_parameter("grid", "D" if self.live_mode else "M")
         spy = self.add_equity("SPY", Resolution.DAILY).symbol

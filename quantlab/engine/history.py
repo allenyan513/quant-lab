@@ -1,0 +1,150 @@
+"""history() 的各种调用方式 → 表（M3 文档第 6 节）。
+
+    history(symbols, 60, Resolution.DAILY)                 每只证券各自最近 60 根有成交的日线
+    history(symbol, 60)                                    单只；频率默认日线
+    history(symbols, start, end, Resolution.DAILY)         起止时间（日线的结束时刻落在 [start, end] 里）
+    history(symbols, timedelta(days=90), Resolution.DAILY) 时间跨度（结束时刻落在 (now − 90 天, now] 里）
+    history(..., data_normalization_mode=DataNormalizationMode.RAW)
+
+返回 pandas 表：行索引两层 (symbol, time)，symbol 是 Symbol 对象，time 是这根日线的结束时刻（收盘那天的 16:00）；
+列 open、high、low、close、volume。默认全复权价。没有数据返回空表，不抛异常。
+数据全部来自当前时刻的 DataPortal：不在这里缓存跨天的价格矩阵。
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pandas as pd
+
+from quantlab.contracts.errors import NotSupported
+
+from .symbol import Symbol, adjust_of, check_resolution
+
+COLUMNS = ["open", "high", "low", "close", "volume"]
+BAR_END = time(16, 0)
+
+
+def empty() -> pd.DataFrame:
+    idx = pd.MultiIndex.from_arrays([[], pd.DatetimeIndex([])], names=["symbol", "time"])
+    return pd.DataFrame({c: pd.Series(dtype="float64") for c in COLUMNS}, index=idx)
+
+
+def _symbols(ctx, arg) -> list[Symbol]:
+    if isinstance(arg, Symbol | str):
+        arg = [arg]
+    if isinstance(arg, type):
+        raise NotSupported(f"history({arg.__name__}, ...)（按数据类型取历史）", 2)
+    out = []
+    for s in arg:
+        if isinstance(s, str):
+            s = ctx.symbol(s)
+        elif not isinstance(s, Symbol):
+            s = getattr(s, "symbol", s)               # Security、Fundamental 也行
+            if not isinstance(s, Symbol):
+                raise TypeError(f"history 的第一个参数要是 Symbol、代码或它们的列表，收到 {type(s).__name__}")
+        out.append(s)
+    return out
+
+
+def _as_datetime(x) -> datetime:
+    if isinstance(x, datetime):
+        return x.replace(tzinfo=None) if x.tzinfo else x
+    if isinstance(x, date):
+        return datetime.combine(x, time(0, 0))
+    if isinstance(x, pd.Timestamp):
+        return x.to_pydatetime().replace(tzinfo=None)
+    raise TypeError(f"history 的起止时间要是 datetime 或 date，收到 {type(x).__name__}")
+
+
+def history(ctx, *args, **kwargs) -> pd.DataFrame:
+    if not args:
+        raise TypeError("history 至少要一个参数：证券")
+    symbols = _symbols(ctx, args[0])
+    rest = list(args[1:])
+    resolution = kwargs.pop("resolution", None)
+    mode = kwargs.pop("data_normalization_mode", None)
+    for k in ("fill_forward", "extended_market_hours", "data_mapping_mode", "contract_depth_offset",
+              "flatten"):
+        kwargs.pop(k, None)
+    if kwargs:
+        raise TypeError(f"history 不认识这些参数：{sorted(kwargs)}")
+
+    if not rest:
+        raise TypeError("history 要给根数、时间跨度或起止时间")
+    first = rest.pop(0)
+    if isinstance(first, int) and not isinstance(first, bool):
+        how, n = "bars", first
+    elif isinstance(first, timedelta):
+        how, span = "span", first
+    elif isinstance(first, datetime | date | pd.Timestamp):
+        if not rest or not isinstance(rest[0], datetime | date | pd.Timestamp):
+            raise TypeError("history 给了开始时间，也要给结束时间")
+        how, lo, hi = "range", _as_datetime(first), _as_datetime(rest.pop(0))
+    else:
+        raise TypeError(f"history 的第二个参数要是根数、timedelta 或开始时间，收到 {type(first).__name__}")
+    if rest:
+        resolution = rest.pop(0)
+    if rest:
+        mode = rest.pop(0)                             # QC 的位置参数：fill_forward 等，这里只认调整方式
+    check_resolution(resolution, "history")
+    adjust = adjust_of(mode)
+
+    by_sid = {s.id.sid: s for s in symbols if s.id.sid is not None}
+    if not by_sid:
+        return empty()
+    portal = ctx.portal
+    now = ctx.algo_time
+    sids = list(by_sid)
+    fields = tuple(COLUMNS)
+    if how == "bars":
+        if n <= 0:
+            return empty()
+        px = _last_bars(portal, sids, n, adjust)
+    elif how == "span":
+        lo_day = (now - span).date()
+        px = portal.prices(sids, fields, first=lo_day, adjust=adjust)
+        px = px[_end_times(px) > (now - span)]
+    else:
+        if hi < lo:
+            return empty()
+        px = portal.prices(sids, fields, first=lo.date(), last=hi.date(), adjust=adjust)
+        ends = _end_times(px)
+        px = px[(ends >= lo) & (ends <= hi)]
+    px = px.dropna(subset=["close"])
+    if px.empty:
+        return empty()
+    return _shape(px, by_sid)
+
+
+def _end_times(px: pd.DataFrame) -> pd.Series:
+    d = px.index.get_level_values("date")
+    return pd.Series(d + pd.Timedelta(hours=BAR_END.hour), index=px.index)
+
+
+def _last_bars(portal, sids: list[int], n: int, adjust: str) -> pd.DataFrame:
+    """每只证券各自最近 n 根有成交的日线。先按日历取 n 个交易日，不够的证券（停牌、退市、刚上市）再往前多取，
+    直到够了或者取到了数据的第一天。"""
+    fields = tuple(COLUMNS)
+    days = portal.sessions()
+    if not days:
+        return portal.prices(sids, fields, bars=n, adjust=adjust)
+    window = n
+    px = portal.prices(sids, fields, bars=window, adjust=adjust).dropna(subset=["close"])
+    while window < len(days):
+        counts = px.groupby(level="sid").size().reindex(sids, fill_value=0)
+        short = [int(s) for s in counts.index[counts < n]]
+        if not short:
+            break
+        window = min(window * 4, len(days))
+        more = portal.prices(short, fields, bars=window, adjust=adjust).dropna(subset=["close"])
+        px = pd.concat([px.drop(index=short, level="sid", errors="ignore"), more]).sort_index()
+    return px.groupby(level="sid", group_keys=False).tail(n)
+
+
+def _shape(px: pd.DataFrame, by_sid: dict[int, Symbol]) -> pd.DataFrame:
+    sid = px.index.get_level_values("sid")
+    day = px.index.get_level_values("date")
+    syms = [by_sid[int(s)] for s in sid]
+    idx = pd.MultiIndex.from_arrays([syms, day + pd.Timedelta(hours=BAR_END.hour)], names=["symbol", "time"])
+    out = pd.DataFrame({c: px[c].to_numpy("float64") for c in COLUMNS}, index=idx)
+    return out

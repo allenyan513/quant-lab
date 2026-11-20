@@ -1,0 +1,78 @@
+{
+ "sid": 1,
+ "symbol": "SPY",
+ "security": {
+  "company_id": "S1",
+  "name": "SPY ETF",
+  "exchange": "NYSE Arca",
+  "security_type": "etf",
+  "is_adr": false,
+  "share_class": null,
+  "cik": null,
+  "first_date": "2019-01-02",
+  "last_date": null,
+  "known_date": "2019-01-02",
+  "symbol_fmp": "SPY",
+  "symbol_pub": "SPY"
+ },
+ "symbols": [
+  {
+   "sid": 1,
+   "start_date": "2019-01-02",
+   "end_date": null,
+   "symbol_fmp": "SPY",
+   "symbol_pub": "SPY",
+   "known_date": "2019-01-02"
+  }
+ ],
+ "prices": [
+  {
+   "sid": 1,
+   "date": "2024-01-04",
+   "open": 312.62662984673443,
+   "high": 313.4533656213197,
+   "low": 311.60338666699175,
+   "close": 311.6504562455802,
+   "volume": 4972673.0,
+   "adj_close": 306.6938010151239
+  },
+  {
+   "sid": 1,
+   "date": "2024-01-05",
+   "open": 312.370149041471,
+   "high": 313.2454969563968,
+   "low": 307.37388938201343,
+   "close": 307.5443740715835,
+   "volume": 3783353.0,
+   "adj_close": 302.65302416405086
+  }
+ ],
+ "splits": [],
+ "dividends": [
+  {
+   "sid": 1,
+   "ex_date": "2019-03-15",
+   "amount": 1.1347,
+   "known_date": "2019-03-15"
+  },
+  {
+   "sid": 1,
+   "ex_date": "2019-06-17",
+   "amount": 1.1519,
+   "known_date": "2019-06-17"
+  }
+ ],
+ "market_cap": [
+  {
+   "date": "2024-01-04",
+   "market_cap": 214931349134.88287,
+   "shares": 689655172.4137931
+  },
+  {
+   "date": "2024-01-05",
+   "market_cap": 212099568325.22998,
+   "shares": 689655172.4137931
+  }
+ ],
+ "statements": []
+}

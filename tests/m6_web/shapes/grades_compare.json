@@ -1,0 +1,45 @@
+{
+ "models": [
+  "v4",
+  "v5"
+ ],
+ "a": "v4",
+ "b": "v5",
+ "date": "2025-01-02",
+ "series": [
+  {
+   "as_of": "2024-12-24",
+   "both_graded": 73,
+   "same_grade": 0.2465753424657534,
+   "rank_corr": 0.3699899515490846
+  },
+  {
+   "as_of": "2024-12-26",
+   "both_graded": 73,
+   "same_grade": 0.2465753424657534,
+   "rank_corr": 0.3640982950933248
+  }
+ ],
+ "crosstab": [
+  {
+   "grade_a": "A",
+   "grade_b": "A",
+   "n": 2
+  },
+  {
+   "grade_a": "A",
+   "grade_b": "B",
+   "n": 9
+  }
+ ],
+ "summary": {
+  "a": 75,
+  "b": 75,
+  "both": 75,
+  "overlap": 1.0,
+  "graded": 73,
+  "same_grade": 0.2328767123287671,
+  "within_one": 0.821917808219178,
+  "rank_corr": 0.3652827002571115
+ }
+}
