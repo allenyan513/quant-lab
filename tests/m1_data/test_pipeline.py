@@ -394,3 +394,35 @@ def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, set
     wider = FakeFmp(store, date(2021, 4, 9))                 # 起点往前扩：上次装的盖不住，从头来
     load(tmp_path / "data", settings, date(2020, 6, 1), date(2021, 4, 9), fmp=wider.client(), batch=40, log=lambda m: None)
     assert len([1 for e, _ in wider.calls if e == "historical-price-eod/non-split-adjusted"]) == 82
+
+
+# —— 拆股日期对不上价格 ——
+
+def _closes(sid, rows):
+    return pd.DataFrame({"sid": sid, "date": pd.to_datetime([d for d, _ in rows]), "close": [c for _, c in rows]})
+
+
+def test_settle_splits():
+    """FMP 记的拆股日价格没跳：最近两个交易日里的先不写；前后几天里跳了的按那天写；更早的照写让检查拦下来。"""
+    from quantlab.data.update import settle_splits
+    sessions = [date(2026, 11, d) for d in (10, 11, 12, 13, 16, 17, 18, 19)]
+    cols = ["sid", "date", "ratio", "known_date"]
+    split = lambda sid, d, r: [sid, pd.Timestamp(d), r, pd.Timestamp(d)]       # noqa: E731
+    flat = [(f"2026-11-1{d}", 0.2) for d in (0, 1, 2, 3, 6, 7, 8, 9)]
+    closes = pd.concat([
+        _closes(1, [("2026-11-17", 10.0), ("2026-11-18", 2.5), ("2026-11-19", 2.6)]),        # 1 拆 4，11-18 跳了
+        _closes(2, flat),                                                                     # 20 合 1，到今天都没跳
+        _closes(3, flat[:6] + [("2026-11-18", 4.0), ("2026-11-19", 4.1)]),                    # 20 合 1，晚一天（11-18）才跳
+        _closes(4, flat),                                                                     # 早就该跳、没跳
+    ])
+    got = pd.DataFrame([split(1, "2026-11-18", 4.0), split(2, "2026-11-19", 0.05), split(3, "2026-11-17", 0.05),
+                        split(4, "2026-11-11", 0.5), split(5, "2026-11-12", 2.0)], columns=cols)
+    have = pd.DataFrame({"sid": [5], "date": pd.to_datetime(["2026-11-12"]), "ratio": [2.0]})       # 5 号库里已经有了
+    out, notes = settle_splits(got, have, closes, sessions)
+    assert sorted((int(r.sid), r.date.date().isoformat()) for r in out.itertuples()) == \
+        [(1, "2026-11-18"), (3, "2026-11-18"), (4, "2026-11-11")]
+    assert out.set_index("sid").at[3, "known_date"] == pd.Timestamp("2026-11-18")
+    assert {(n["kind"], n["sid"]) for n in notes} == {("split_pending", 2), ("split_redated", 3)}
+    # 第二天 FMP 还记着 11-17：库里已经有改过日子的 11-18，不再写第二条
+    again, notes = settle_splits(got[got["sid"] == 3], out[["sid", "date", "ratio"]], closes, sessions)
+    assert again.empty and notes == []

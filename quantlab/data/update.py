@@ -52,6 +52,8 @@ OVERDUE_GROUPS = 5                 # 逾期没报的：每天查其中的 1/5，
 MIN_COVERAGE = 0.90
 ADJUST_SAMPLE = 200                # 每天抽多少只证券核对复权
 ANNUAL_LIMIT = 4                   # 每次取最近几期年报
+PENDING_SESSIONS = 2               # FMP 给的拆股日在最近这几个交易日里、价格还没按比例跳的：先不写，以后每天再看
+REDATE_SESSIONS = 5                # 价格没在 FMP 给的那天跳：在前后这么多个交易日里找真正跳了的那天
 
 
 @dataclass(frozen=True)
@@ -137,7 +139,19 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         if new_symbols:
             s2, d2 = prices.fetch_actions(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)
             splits, dividends = _stack(splits, s2), _stack(dividends, d2)
-        ctx.write("splits", splits.drop_duplicates(["sid", "date"]))
+        splits = splits.drop_duplicates(["sid", "date"])
+        if len(splits):
+            have = store.read("splits", ["sid", "date", "ratio"])
+            near = store.read("prices_daily", ["sid", "date", "close"],
+                              "date >= ? and sid in (select unnest(?::integer[]))",
+                              [splits["date"].min() - timedelta(days=30), sorted(int(x) for x in splits["sid"].unique())])
+            closes = pd.concat([near, px[["sid", "date", "close"]]]).drop_duplicates(["sid", "date"], keep="last")
+            sessions = cal.sessions_between(splits["date"].min().date() - timedelta(days=30), day)
+            splits, notes = settle_splits(splits, have, closes, sessions)
+            for n in notes:
+                ctx.issue(n.pop("kind"), n.pop("sid"), **n)
+                log(f"拆股：{ctx.issues[-1]}")
+        ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
         # 市值：和价格一样，对全部在跟踪的证券重取最近几个交易日到今天（历史市值接口，和装载用的是同一个）。
@@ -194,6 +208,61 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         if own:
             fmp.close()
     return UpdateReport(day, version, dict(ctx.rows), checks, fmp.calls, fmp.bytes, list(ctx.issues))
+
+
+def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame,
+                  sessions: list[date]) -> tuple[pd.DataFrame, list[dict]]:
+    """这次取到的拆股 -> (要写的拆股, 要记的问题)。纯函数。
+
+    FMP 有时先把拆股记在公告日或预计日，实际生效晚一两天（2026-11-19 的 SOS：记着当天 20 合 1，价格没跳）。
+    照写的话，复权会把以前的价格全错一个比例，阻断级检查 splits.consistent 也会把整个更新挡住。所以：
+    - 库里已经有的（同一天，或者同一比例、前后 REDATE_SESSIONS 个交易日内，即以前改过日子的）：照库里的，不再写。
+    - 价格在 FMP 给的那天按比例跳了：照写。
+    - 没跳：在前后 REDATE_SESSIONS 个交易日里找按比例跳了的那天，找到了按那天写，记 split_redated；
+      找不到、FMP 给的日子又在最近 PENDING_SESSIONS 个交易日里：先不写，记 split_pending（以后每天重取时再看）；
+      找不到、日子更早：照写，让阻断级检查拦下来，人来看。
+    splits：sid、date、ratio、known_date。have：库里的拆股（sid、date、ratio）。
+    closes：这些证券的原始收盘价（sid、date、close），要盖住拆股日前后。sessions：交易日（升序），到今天为止。"""
+    from quantlab.data.quality import SPLIT_RANGE
+    pos = {pd.Timestamp(d): i for i, d in enumerate(sessions)}
+    recent = {pd.Timestamp(d) for d in sessions[-PENDING_SESSIONS:]}
+    have = have.assign(date=pd.to_datetime(have["date"]))
+    by_sid = {sid: g.set_index("date")["close"].sort_index() for sid, g in closes.groupby("sid")}
+    keep, notes = [], []
+    for r in splits.itertuples(index=False):
+        when = pd.Timestamp(r.date)
+        mine = have[have["sid"] == r.sid]
+        if (mine["date"] == when).any():
+            continue
+        i = pos.get(when)
+        if i is not None and any(abs(x.ratio / r.ratio - 1) < 1e-6 and x.date in pos and abs(pos[x.date] - i) <= REDATE_SESSIONS
+                                 for x in mine.itertuples(index=False)):
+            continue
+        c = by_sid.get(r.sid)
+        if i is None or _jumps(c, when, r.ratio, SPLIT_RANGE):
+            keep.append(r._asdict())
+            continue
+        lo, hi = max(0, i - REDATE_SESSIONS), min(len(sessions) - 1, i + REDATE_SESSIONS)
+        hits = [pd.Timestamp(sessions[k]) for k in range(lo, hi + 1) if _jumps(c, pd.Timestamp(sessions[k]), r.ratio, SPLIT_RANGE)]
+        if hits:
+            d = min(hits, key=lambda x: abs(pos[x] - i))
+            keep.append({**r._asdict(), "date": d, "known_date": d})
+            notes.append({"kind": "split_redated", "sid": int(r.sid), "fmp_date": str(when.date()), "date": str(d.date()),
+                          "ratio": float(r.ratio)})
+        elif when in recent:
+            notes.append({"kind": "split_pending", "sid": int(r.sid), "fmp_date": str(when.date()), "ratio": float(r.ratio)})
+        else:
+            keep.append(r._asdict())
+    out = pd.DataFrame(keep, columns=splits.columns)
+    return out.drop_duplicates(["sid", "date"]).reset_index(drop=True), notes
+
+
+def _jumps(closes: pd.Series | None, d: pd.Timestamp, ratio: float, ok: tuple[float, float]) -> bool:
+    """这一天的原始收盘价 × ratio ÷ 前一个有价格的日子的收盘价，在 ok 范围里没有。"""
+    if closes is None or d not in closes.index:
+        return False
+    prev = closes[closes.index < d]
+    return not prev.empty and ok[0] <= closes[d] * ratio / prev.iloc[-1] <= ok[1]
 
 
 def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> dict[str, int]:
