@@ -1,0 +1,11 @@
+# 白名单：镜像里只要 Dockerfile 复制的东西。数据、研究、旧项目、密钥都不进
+*
+!pyproject.toml
+!uv.lock
+!sql/
+!AlgorithmImports.py
+!strategies/
+!quantlab/
+**/__pycache__
+**/*.pyc
+**/.DS_Store

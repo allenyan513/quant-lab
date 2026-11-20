@@ -1,0 +1,261 @@
+"""每日流水线（docs/milestones/M5-cloud-ops.md 第 3 节；架构文档 9.2 节）。
+
+    ① 更新数据（M1 的 update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表（M2）→ ④⑤ 每个产品、
+    每个模型算一天并发布（M4 的 plan、run_model，主模型在前）
+
+这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的里程碑的函数，从 Deps 注入进来：
+真实现在 steps.real_deps(settings)，测试里传假的。所以这个文件只导入 M0 的东西。
+
+为什么这样就够了：
+- 幂等：每一步先看是不是已经做完了（数据更新到了、因子表里有 D、这个模型已经发布了），做完了就跳过。
+  所以流水线可以随便重复触发。
+- 重试：没有专门的重试逻辑。定时每 30 分钟触发一次，每次只做还没成功的那一步。
+- 互斥：数据库里的一把锁。抢不到（上一次还在跑）就直接退出，状态 busy。
+- 一个模型失败不影响别的模型：run_model 不抛异常。
+- 主模型失败：退出码 1，Cloud Run 把这次执行标成失败（界面上看得到），下一次触发再试。
+"""
+import json
+import time
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime
+from typing import Any, Literal
+
+from quantlab.contracts.errors import DataCheckFailed, DataNotReady
+from quantlab.core import NY, runs
+from quantlab.core.db import advisory_lock
+from quantlab.core.log import log
+from quantlab.core.settings import Settings
+from quantlab.data.calendar import grading_day, is_session, prev_session
+
+from . import alerts
+
+PIPELINE_LOCK = 7_310_002            # 数据库里的一把锁：同一时刻只有一个流水线（也是写数据仓库的锁，维护任务用同一把）
+NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个（契约 K9）
+
+
+@dataclass
+class Deps:
+    """流水线用到的一切。真实现在 steps.real_deps(settings)；测试里传假的。
+
+    connect          () -> 数据库连接的上下文管理器（一个事务）
+    open_store       () -> 数据目录的当前版本（每次调都重新读 CURRENT）
+    updated_through  (store) -> 数据更新到了哪个交易日（M1）
+    update_data      (store, day) -> UpdateReport（M1 的 update；可能抛 DataNotReady、DataCheckFailed）
+    record_checks    (conn, day, checks, data_version) -> None（M1 的 record_checks，写 data_checks）
+    record_issues    (conn, issues) -> int（M1 的 record_issues，写 data_issues）
+    has_features     (store, as_of) -> 因子表里有没有 as_of 这一天（grid = D）
+    build_features   (store, as_of) -> 新的数据版本（M2 的 build_features + write_features）
+    load_features    (store, as_of) -> (因子表的这一天，行索引 sid；data_through)
+    plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]（M4）
+    run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step（M4）
+    on_day           (conn, product, as_of) -> 这一天有角色的模型（M4 的 admin.on_day；截止检查用）
+    """
+    settings: Settings
+    connect: Callable[[], AbstractContextManager]
+    open_store: Callable[[], Any]
+    updated_through: Callable[[Any], date | None]
+    update_data: Callable[[Any, date], Any]
+    record_checks: Callable[..., None]
+    record_issues: Callable[..., int]
+    has_features: Callable[[Any, date], bool]
+    build_features: Callable[[Any, date], str]
+    load_features: Callable[[Any, date], tuple[Any, date]]
+    plan: Callable[..., list[dict]]
+    run_model: Callable[..., Any]
+    on_day: Callable[..., list[dict]]
+    now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
+
+
+@dataclass
+class Outcome:
+    as_of: date                      # 评级日 D
+    data_day: date                   # 用到哪一天的收盘（D 的前一个交易日）
+    state: Literal["done", "waiting", "failed", "busy"]
+    steps: list[dict]                # 每一步：{"name", "state", "detail", "seconds"}
+    seconds: float = 0.0
+
+    def exit_code(self) -> int:
+        """done、waiting、busy = 0；failed = 1。"""
+        return 1 if self.state == "failed" else 0
+
+    def to_json(self) -> str:
+        """结束时打印的一行（方便在 Cloud Run 的日志里搜 jobs.daily.outcome）。"""
+        body = {"severity": "ERROR" if self.state == "failed" else "INFO", "message": "jobs.daily.outcome",
+                **asdict(self)}
+        return json.dumps(body, ensure_ascii=False, default=str)
+
+
+def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grades",),
+        models: Sequence[str] | None = None, test: bool = False, force: bool = False) -> Outcome:
+    """跑一次流水线。as_of=None：给下一个交易日评级（契约 K5 的 grading_day）。
+    as_of 是过去的日子：补跑那一天（数据一步会跳过，因子和评级按那天当时可知的数据算）。"""
+    started = time.monotonic()
+    as_of = as_of or grading_day(deps.now())
+    if not is_session(as_of):
+        raise ValueError(f"{as_of} 不是交易日")
+    data_day = prev_session(as_of)
+    steps: list[dict] = []
+
+    def done(state):
+        out = Outcome(as_of, data_day, state, steps, round(time.monotonic() - started, 1))
+        log("jobs.daily.done", severity="ERROR" if state == "failed" else "INFO", as_of=as_of, state=state)
+        return out
+
+    with deps.connect() as lock_conn, advisory_lock(lock_conn, PIPELINE_LOCK) as got:
+        if not got:
+            log("jobs.daily.busy", as_of=as_of)
+            return done("busy")
+        log("jobs.daily.start", as_of=as_of, data_day=data_day, products=list(products), test=test, force=force)
+
+        # ① 更新数据（含 ② 检查：M1 的 update 在提交之前自己跑检查）
+        state = _data_step(deps, data_day, steps)
+        if state != "done":
+            return done(state)
+
+        # ③ 因子
+        if not _features_step(deps, as_of, steps):
+            return done("failed")
+
+        # ④⑤ 评级和发布
+        return done("failed" if _grade_steps(deps, as_of, products, models, test, force, steps) else "done")
+
+
+# —— 每一步 ——
+
+def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done", "waiting", "failed"]:
+    t0 = time.monotonic()
+    store = deps.open_store()
+    through = deps.updated_through(store)
+    if through is not None and through >= data_day:
+        _step(steps, "data", "skipped", f"已经更新到 {through}", t0)
+        return "done"
+    s = deps.settings
+    with deps.connect() as conn:
+        run_id, attempt = runs.start(conn, "data", data_day, NO_MODEL, "primary", code_version=s.code_version,
+                                     data_version=store.version, execution=s.execution)
+    log("jobs.daily.data.start", day=data_day, attempt=attempt, base=store.version)
+    try:
+        report = deps.update_data(store, data_day)
+    except DataNotReady as e:                       # FMP 还没到齐：不算失败，不告警，下次触发再试
+        _finish(deps, run_id, "data_not_ready", e)
+        _step(steps, "data", "waiting", str(e), t0)
+        return "waiting"
+    except DataCheckFailed as e:                    # 阻断级检查不过：记下检查结果，告警，停在这里
+        _save(deps, deps.record_checks, data_day, e.checks, None)
+        _finish(deps, run_id, "data_check_failed", e)
+        alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
+                                         f"数据没有提交，评级不会发布。处理办法见 deploy/README.md")
+        _step(steps, "data", "failed", str(e), t0)
+        return "failed"
+    except Exception as e:  # noqa: BLE001 —— 任何别的错误：记下来，下次触发再试
+        _finish(deps, run_id, _error_kind(e), e)
+        _step(steps, "data", "failed", f"{type(e).__name__}: {e}", t0)
+        return "failed"
+    _save(deps, deps.record_checks, data_day, report.checks, report.version)
+    if getattr(report, "issues", None):
+        _save(deps, deps.record_issues, report.issues)
+    with deps.connect() as conn:
+        runs.note(conn, run_id, data_version=report.version, data_through=report.day)
+        runs.succeed(conn, run_id)
+    warn = sum(1 for c in report.checks if not c.ok)
+    _step(steps, "data", "done", f"版本 {report.version}；FMP {report.fmp_calls} 次调用、"
+                                 f"{report.fmp_bytes / 1e6:.1f} MB；{warn} 项检查有提醒；"
+                                 f"{len(getattr(report, 'issues', []) or [])} 个待复核问题", t0,
+          fmp_calls=report.fmp_calls, fmp_bytes=report.fmp_bytes)
+    return "done"
+
+
+def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
+    t0 = time.monotonic()
+    store = deps.open_store()
+    if deps.has_features(store, as_of):
+        _step(steps, "features", "skipped", f"因子表里已经有 {as_of}", t0)
+        return True
+    s = deps.settings
+    with deps.connect() as conn:
+        run_id, attempt = runs.start(conn, "features", as_of, NO_MODEL, "primary", code_version=s.code_version,
+                                     data_version=store.version, execution=s.execution)
+    log("jobs.daily.features.start", as_of=as_of, attempt=attempt, base=store.version)
+    try:
+        version = deps.build_features(store, as_of)
+    except Exception as e:  # noqa: BLE001
+        _finish(deps, run_id, "internal", e)
+        _step(steps, "features", "failed", f"{type(e).__name__}: {e}", t0)
+        return False
+    with deps.connect() as conn:
+        runs.note(conn, run_id, data_version=version)
+        runs.succeed(conn, run_id)
+    _step(steps, "features", "done", f"版本 {version}", t0)
+    return True
+
+
+def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
+    """每个产品、每个模型算一天并发布。返回"主模型（或测试）有没有失败"。"""
+    t0 = time.monotonic()
+    try:
+        store = deps.open_store()
+        features, data_through = deps.load_features(store, as_of)
+    except Exception as e:  # noqa: BLE001
+        _step(steps, "features:load", "failed", f"{type(e).__name__}: {e}", t0)
+        return True
+    s = deps.settings
+    failed_primary = False
+    for product in products:
+        t0 = time.monotonic()
+        try:
+            with deps.connect() as conn:
+                todo = deps.plan(conn, product, as_of, models, test)
+        except Exception as e:  # noqa: BLE001 —— 比如 --models 里有没登记的版本
+            _step(steps, f"{product}:plan", "failed", f"{type(e).__name__}: {e}", t0)
+            failed_primary = True
+            continue
+        if not test and not any(spec["role"] == "primary" for spec in todo):
+            _step(steps, f"{product}:plan", "failed", f"{as_of} 没有主模型（ql admin set-primary）", t0)
+            failed_primary = True
+        for spec in todo:
+            t0 = time.monotonic()
+            step = deps.run_model(deps.connect, product, spec, as_of, features, data_through,
+                                  code_version=s.code_version, data_version=store.version,
+                                  execution=s.execution, force=force)
+            _step(steps, f"{product}:{step.model_version}", step.state, step.detail, t0, role=step.role, seq=step.seq)
+            if step.state == "conflict":
+                alerts.fire("conflict", f"{product} {as_of} {step.model_version}（{step.role}）重跑得出了和已发布不同的"
+                                        f"内容，没有发布。已发布的不改；查原因，需要更正就用新的模型版本号")
+            if step.state in ("failed", "conflict") and spec["role"] in ("primary", "test"):
+                failed_primary = True
+    return failed_primary
+
+
+# —— 小工具 ——
+
+def _step(steps, name, state, detail, t0, **extra):
+    row = {"name": name, "state": state, "detail": detail, "seconds": round(time.monotonic() - t0, 1), **extra}
+    steps.append(row)
+    log("jobs.daily.step", severity="ERROR" if state in ("failed", "conflict") else "INFO", **row)
+
+
+def _finish(deps, run_id, kind, error):
+    with deps.connect() as conn:
+        runs.finish(conn, run_id, "failed", kind, f"{type(error).__name__}: {error}")
+
+
+def _save(deps, fn, *args):
+    """写检查结果、待复核问题。写不进去（比如表还不存在）只记一行日志，不影响流水线。"""
+    try:
+        with deps.connect() as conn:
+            fn(conn, *args)
+    except Exception as e:  # noqa: BLE001
+        log("jobs.daily.record_failed", severity="WARNING", what=getattr(fn, "__name__", str(fn)),
+            error=f"{type(e).__name__}: {e}")
+
+
+def _failed_checks(checks) -> str:
+    bad = [c for c in checks if getattr(c, "level", "") == "block" and not getattr(c, "ok", True)]
+    return "；".join(f"{c.name}（{c.detail}）" for c in bad) or "（没有具体的检查项）"
+
+
+def _error_kind(e: Exception) -> str:
+    """M1 的 FMP 客户端的错误记成 fmp_error，别的记 internal。按类名判断，免得这里导入 M1。"""
+    return "fmp_error" if any(k.__name__.startswith("Fmp") for k in type(e).__mro__) else "internal"
