@@ -120,7 +120,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
               <Th align="right" width={110}>
                 用时
               </Th>
-              <Th width={110}>代码</Th>
+              <Th width={130}>代码</Th>
               <Th width={110}>数据版本</Th>
               <Th className="cx-fill" />
             </tr>
@@ -148,7 +148,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                         {r.attempt > 1 && <span className="ui-meta"> 第 {r.attempt} 次</span>}
                       </Td>
                       <Td num>{duration(r.started_at, r.finished_at)}</Td>
-                      <Td className="num">{r.code_version ?? (r.backtest_id ? `QC ${r.backtest_id.slice(0, 7)}` : "—")}</Td>
+                      <Td className="num cx-nowrap">{r.code_version ?? (r.backtest_id ? `QC ${r.backtest_id.slice(0, 7)}` : "—")}</Td>
                       <Td className="num" color="var(--muted)">
                         <span title={r.data_version ?? undefined}>{r.data_version ? `…${r.data_version.slice(-6)}` : "—"}</span>
                       </Td>

@@ -209,6 +209,8 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
     byDay.set(r.as_of, row);
   }
   const data = [...byDay.values()];
+  // 天数多时每天一个点会连成一片，盖住线的颜色（两个模型都是 S、A 时两条线都成了绿的，分不清）：只在点少时画
+  const dots = data.length <= 60;
   const dot = (model: string) =>
     function GradeDot(props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) {
       const { cx: x, cy: y, payload } = props;
@@ -217,7 +219,11 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
       return <circle cx={x} cy={y} r={3} fill={g ? token(GRADE_LINE[g].token) : t.muted2} stroke="none" />;
     };
   return (
-    <ChartFrame title="名次百分位" note="越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" size="lg">
+    <ChartFrame
+      title="名次百分位"
+      note={dots ? "越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" : "越高越好；背景是分档线 10 / 30 / 70 / 90，每个模型一种颜色"}
+      size="lg"
+    >
       <LineChart data={data}>
         {BANDS.map((b) => (
           <ReferenceArea key={b.y1} y1={b.y1} y2={b.y2} fill={token(b.token)} fillOpacity={b.opacity} stroke="none" ifOverflow="hidden" />
@@ -225,7 +231,7 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
         {axes(t, (v) => `${v}`, [0, 100])}
         {legend}
         {models.map((m, i) => (
-          <Line key={m} dataKey={m} name={m} stroke={t.series[i % t.series.length]} strokeWidth={1.2} dot={dot(m)} isAnimationActive={false} connectNulls />
+          <Line key={m} dataKey={m} name={m} stroke={t.series[i % t.series.length]} strokeWidth={dots ? 1.2 : 1.8} dot={dots ? dot(m) : false} isAnimationActive={false} connectNulls />
         ))}
       </LineChart>
     </ChartFrame>

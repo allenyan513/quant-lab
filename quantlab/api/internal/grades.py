@@ -44,7 +44,7 @@ def build(connect, settings, p):
         with connect() as conn:
             models = [m["model_version"] for m in g.models(conn, product)]
             a = a or _default_model(conn, g, product, models)
-            b = b or next((m for m in models if m != a), None)
+            b = b or _default_other(conn, g, product, models, a)
             series = g.agreement(conn, a, b, first, last) if a and b and a != b else []
             day = day or (series[-1]["as_of"] if series else None)
             cross = g.crosstab(conn, day, a, b) if day and series else []
@@ -127,6 +127,17 @@ def companies(p, as_of: date) -> dict[str, dict]:
     while len(_CACHE) > 8:
         _CACHE.popitem(last=False)
     return out
+
+
+def _default_other(conn, g, product, models, a):
+    """对比页没指定 B 时和谁比：先找现在的影子，再找别的还有角色的模型，最后才是排在前面的（多半是停用了的老模型）。"""
+    shadow = g.open_assignment(conn, product, role="shadow")
+    if shadow and shadow["model_version"] != a:
+        return shadow["model_version"]
+    for m in models:
+        if m != a and g.open_assignment(conn, product, model_version=m):
+            return m
+    return next((m for m in models if m != a), None)
 
 
 def _default_model(conn, g, product, models):

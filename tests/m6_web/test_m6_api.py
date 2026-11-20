@@ -295,3 +295,24 @@ def test_security(world):
     old = c.get(f"/api/data/securities/{cases.OLD_SYMBOL}").json()               # 用过的代码也能找到
     assert old["sid"] == cases.RENAMED
     assert c.get("/api/data/securities/NOPE").status_code == 404
+
+
+def test_compare_default_other_prefers_models_with_a_role():
+    """对比页没指定 B：先选影子，再选还有角色的，最后才是排在前面的停用模型（以前默认成了停用的 v1）。"""
+    from quantlab.api.internal.grades import _default_other
+
+    class G:
+        def __init__(self, roles):
+            self.roles = roles          # 模型 → 现在的角色
+
+        def open_assignment(self, conn, product, role=None, model_version=None):
+            for m, r in self.roles.items():
+                if (role is None or r == role) and (model_version is None or m == model_version):
+                    return {"model_version": m, "role": r}
+            return None
+
+    models = ["v1", "v2", "v4", "v5"]
+    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v5") == "v4"
+    assert _default_other(None, G({"v5": "primary", "v4": "test"}), "grades", models, "v5") == "v4"
+    assert _default_other(None, G({"v5": "primary"}), "grades", models, "v5") == "v1"
+    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v4") == "v5"

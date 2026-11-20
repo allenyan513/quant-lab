@@ -394,14 +394,24 @@ a.cx-cell:hover {
 .cx-fill {
   width: auto;
 }
-.cx-scroll {
-  max-height: 70vh;
-  overflow: auto;
-}
+/* 行多的表跟着页面一起滚，表头贴在顶栏下面（不在表格里再套一个滚动框：两层滚动条，滚轮在表格上时页面不动）。
+   面板本来是 overflow: hidden（圆角），那样会成为表头 sticky 的参照，所以换成 clip：照样裁圆角，但不算滚动容器。
+   手机宽时表格可能比屏幕宽，要横向滚动，表头就不 sticky 了。 */
 .cx-scroll thead th {
   position: sticky;
-  top: 0;
+  top: var(--appbar-h);
   z-index: 1;
+}
+.ui-panel:has(> .cx-scroll) {
+  overflow: clip;
+}
+@media (max-width: 767px) {
+  .cx-scroll {
+    overflow-x: auto;
+  }
+  .cx-scroll thead th {
+    position: static;
+  }
 }
 
 /* —— A6 顶栏的状态点 —— */
@@ -556,7 +566,8 @@ tr.cx-group > td {
 /* —— 模型页：一个模型一行，右边一条角色时间线 —— */
 .cx-model {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  /* 按钮列定宽：每一行是自己的网格，按钮多少不一样时时间线也要上下对齐 */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 196px;
   gap: 16px;
   align-items: center;
   padding: 14px 16px;
@@ -564,6 +575,9 @@ tr.cx-group > td {
 }
 .cx-model:last-child {
   border-bottom: 0;
+}
+.cx-model > :last-child {
+  justify-content: flex-end;
 }
 @media (max-width: 1023px) {
   .cx-model {
@@ -623,4 +637,23 @@ tr.cx-group > td {
 .ops .pane > .eh > .ps {
   padding-left: 16px;
   padding-right: 16px;
+}
+
+/* —— 页面滚到头时不回弹：Mac 触控板在顶部或底部继续滑，整页（连顶栏）会被拉下来再弹回去，看起来像顶栏没固定 —— */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* —— 图例：每一项不换行、不被压缩（挤在一起时会叠到下一项的色块上）—— */
+.cx-legend-row > span {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+}
+
+/* —— 代码版本这种短的 mono 文字不折行 —— */
+.cx-nowrap {
+  white-space: nowrap;
 }
