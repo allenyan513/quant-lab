@@ -1,0 +1,58 @@
+# 构建触发器 quantlab-main 的步骤（docs/milestones/M5-cloud-ops.md 第 7 节）。合并到 main 才触发；dev 不部署。
+#
+#   1. 构建镜像，标签是提交号；推到 Artifact Registry
+#   2. 更新两个 Job 的镜像（Job 的其他配置是 deploy/setup.sh 建的，这里只换镜像）
+#   3. 更新服务 api-qc-lab。_SERVICE_MODE 决定接不接流量：
+#        next     新版本不接流量，只挂在 https://next---api-qc-lab-….run.app（接管线上之前，cutover.md 第 6 步）
+#        traffic  新版本接 100% 流量（接管完成以后，cutover.md 第 12 步把触发器的这个替换变量改成 traffic）
+#
+# 服务的完整配置（账号、密钥、挂载、环境变量）每次都写全：这样服务的配置也在 git 里，不靠控制台。
+substitutions:
+  _REGION: us-east1
+  _REPO: us-east1-docker.pkg.dev/default-allen/quantlab
+  _BUCKET: quantlab-data-703253475033
+  _SA: sa-quantlab@default-allen.iam.gserviceaccount.com
+  _SERVICE_MODE: next
+
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "--build-arg", "CODE_VERSION=$SHORT_SHA", "-t", "${_REPO}/quantlab:$SHORT_SHA", "."]
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_REPO}/quantlab:$SHORT_SHA"]
+
+  - id: jobs
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -euc
+      - |
+        for job in quantlab-daily quantlab-watchdog; do
+          gcloud run jobs update "$$job" --region ${_REGION} --image ${_REPO}/quantlab:$SHORT_SHA
+        done
+
+  - id: service
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -euc
+      - |
+        common=(--region ${_REGION} --image ${_REPO}/quantlab:$SHORT_SHA
+                --service-account ${_SA} --execution-environment gen2 --cpu 1 --memory 1Gi
+                --set-env-vars QUANTLAB_DATA=/data,QUANTLAB_DATA_BUCKET=${_BUCKET},QUANTLAB_GCP_PROJECT=$PROJECT_ID
+                --set-secrets QCLAB_DATABASE_URL=qclab-database-url:latest,QCLAB_API_TOKEN=qclab-api-token:latest
+                --clear-volumes --clear-volume-mounts
+                --add-volume name=data,type=cloud-storage,bucket=${_BUCKET},readonly=true
+                --add-volume-mount volume=data,mount-path=/data)
+        if [ "${_SERVICE_MODE}" = "traffic" ]; then
+          gcloud run deploy api-qc-lab "$${common[@]}"
+          gcloud run services update-traffic api-qc-lab --region ${_REGION} --to-latest
+        else
+          gcloud run deploy api-qc-lab "$${common[@]}" --no-traffic --tag next
+        fi
+
+images: ["${_REPO}/quantlab:$SHORT_SHA"]
+options:
+  logging: CLOUD_LOGGING_ONLY

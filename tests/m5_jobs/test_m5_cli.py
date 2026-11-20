@@ -79,3 +79,21 @@ def test_dockerignore_lets_in_what_the_dockerfile_copies():
         if parts and parts[0] == "COPY" and not any(p.startswith("--from") for p in parts):
             for src in parts[1:-1]:
                 assert src.rstrip("/") in allowed, f".dockerignore 把 {src} 挡在外面了"
+
+
+def test_rollback_takes_the_pipeline_lock(fresh_store, connect, capsys):
+    from quantlab.core.db import advisory_lock
+    from quantlab.core.settings import Settings
+    from quantlab.data.store import Store
+    from quantlab.jobs.daily import PIPELINE_LOCK
+
+    settings = Settings(data_root=fresh_store.root)
+    old = fresh_store.version
+    txn = fresh_store.begin("再加一个版本")
+    txn.write("calendar", fresh_store.read("calendar").head(3), replace_table=True)
+    new = txn.commit()
+    with connect() as conn, advisory_lock(conn, PIPELINE_LOCK):                  # 流水线正在跑
+        assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 1
+    assert Store(fresh_store.root).version == new
+    assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 0
+    assert Store(fresh_store.root).version == old
