@@ -5,6 +5,7 @@
 
 | 目录 | 内容 |
 |---|---|
+| `00_data/` | 数据本身：`1_features_eda` 用 fg-data-profiling 给因子表做 EDA（报告在 `reports/`，不进 git） |
 | `01_grades_long/` | 长期评级（12 个月）：`1_baseline` 随机基准、`2_single_factor` 单因子、`3_v5_robustness` v5 的稳健性、`4_roic_check` ROIC 比 QC 时期弱的原因 |
 | `02_grades_short/` | 短期评级（1 个月、3 个月）。选 h 的规则在 `quantlab/research/short.py` |
 
