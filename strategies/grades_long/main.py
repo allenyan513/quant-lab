@@ -9,7 +9,7 @@ class GradesLong(QCAlgorithm):
     """长期评级（M3 文档 10.2 节）。每个评级日开盘前，用因子表和模型给股票池打分，分档，存下结果。不下单。
 
     参数：
-      model  模型版本（默认 v4），quantlab.models.get(model)
+      model  模型版本（默认 v5，主模型；Allen 2026-11-19 决定 D1），quantlab.models.get(model)
       grid   M = 每月第一个交易日（回测的默认）；D = 每天（每日生产的默认）
       role   primary / shadow / test，写进内容里；不给就不写
 
@@ -21,7 +21,7 @@ class GradesLong(QCAlgorithm):
     def initialize(self):
         self.set_start_date(2008, 1, 1)
         self.set_cash(1_000_000)
-        self._model = self.model(self.get_parameter("model", "v4"))
+        self._model = self.model(self.get_parameter("model", "v5"))
         self._role = self.get_parameter("role") or None
         self._grid = self.get_parameter("grid", "D" if self.live_mode else "M")
         if self._grid not in ("M", "D"):
