@@ -295,3 +295,18 @@ def test_security(world):
     old = c.get(f"/api/data/securities/{cases.OLD_SYMBOL}").json()               # 用过的代码也能找到
     assert old["sid"] == cases.RENAMED
     assert c.get("/api/data/securities/NOPE").status_code == 404
+
+
+def test_compare_series_cached_matches_store(world):
+    """一致程度按日子缓存在 app 里：第一次、第二次、带 from/to 的结果都和直接查 M4 store 的一样。"""
+    from quantlab.products.grades import store as m4
+    c = world.client()
+    with world.connect() as conn:
+        want = [{**r, "as_of": str(r["as_of"])} for r in m4.agreement(conn, "v4", "v5")]
+    assert want
+    for _ in range(2):
+        got = c.get("/api/grades/compare?a=v4&b=v5").json()["series"]
+        assert got == want
+    first = want[1]["as_of"]
+    got = c.get(f"/api/grades/compare?a=v4&b=v5&from={first}").json()["series"]
+    assert got == [r for r in want if r["as_of"] >= first]
