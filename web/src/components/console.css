@@ -339,6 +339,19 @@ a.cx-cell:hover {
 .ops .pane > .ps:last-child {
   padding-bottom: 0;
 }
+/* 侧栏贴住的位置 = 它本来的位置（顶栏 + 页面上边距）。side-nav.css 里是顶栏 + 16px，比本来的位置高 8px：
+   一开始滚动侧栏会先往上跳 8px 再停住，看起来像没固定。窗口矮得放不下整个侧栏时，侧栏自己滚动。 */
+.ops .shell > .side {
+  top: calc(var(--appbar-h) + var(--page-top));
+  max-height: calc(100vh - var(--appbar-h) - var(--page-top) - 16px);
+  overflow-y: auto;
+}
+@media (max-width: 767px) {
+  .ops .shell > .side {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
 /* 运维后台的组名是英文，不会折行；中文组名在手机宽的那一行里会一个字一行，所以不折行。 */
 .ops .side .group-label {
   white-space: nowrap;
