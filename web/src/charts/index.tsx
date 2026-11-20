@@ -1,6 +1,8 @@
-/** 图表：主指标按月、各档跑赢比例、分年度柱状、评级历史、通用折线。颜色跟着浅色 / 深色走
- *  （SVG 属性读不到 CSS 变量，所以从计算后的样式里取一次，系统切换时重取）。 */
-import { useEffect, useState, type ReactNode } from "react";
+/** 图表：主指标按月、各档跑赢比例、分年度柱状、评级历史、通用折线。
+ *  外面是 Terminal 的 Panel + PanelHead。颜色只从 Terminal 的 token 里取（Recharts 画的 SVG 属性读不到 CSS 变量，
+ *  所以先用 getComputedStyle 读出来）：线的颜色是 --series-1…5（只表示"哪一条"，不表示好坏），
+ *  好坏是 --up / --down，五档见 lib/grades.ts 的 GRADE_LINE。 */
+import { useMemo, type ReactElement, type ReactNode } from "react";
 import {
   Bar,
   CartesianGrid,
@@ -16,32 +18,38 @@ import {
   YAxis,
 } from "recharts";
 import type { Evaluation, Grade, TickerHistory } from "../api/types";
+import { cx, Panel, PanelHead } from "../design/ui";
 import { num } from "../lib/format";
-import { GRADES, GRADE_COLOR, gradeColor } from "../lib/grades";
+import { GRADES, GRADE_LINE } from "../lib/grades";
 
-export const SERIES = ["#1f5eff", "#0e9384", "#7a5af8", "#c11574", "#b45309", "#475467"];
+const SERIES_TOKENS = ["--series-1", "--series-3", "--series-4", "--series-5", "--series-2", "--muted"];
 
-type Theme = { text: string; muted: string; border: string; accent: string; up: string; down: string; panel: string };
-
-function read(): Theme {
-  const s = getComputedStyle(document.documentElement);
-  const v = (n: string) => s.getPropertyValue(n).trim();
-  return { text: v("--text"), muted: v("--muted"), border: v("--border"), accent: v("--accent"), up: v("--up"), down: v("--down"), panel: v("--panel") };
+/** 读 token 的值（只有浅色，读一次就够）。 */
+export function token(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-export function useTheme(): Theme {
-  const [t, setT] = useState(read);
-  useEffect(() => {
-    const m = window.matchMedia("(prefers-color-scheme: dark)");
-    const on = () => setT(read());
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return t;
+export function useTokens() {
+  return useMemo(
+    () => ({
+      text: token("--text"),
+      muted: token("--muted"),
+      muted2: token("--muted-2"),
+      border: token("--border"),
+      panel: token("--panel"),
+      accent: token("--accent"),
+      up: token("--up"),
+      down: token("--down"),
+      series: SERIES_TOKENS.map(token),
+    }),
+    [],
+  );
 }
 
-function axes(t: Theme, yFormat?: (v: number) => string) {
-  const tick = { fill: t.muted, fontSize: 11 };
+type T = ReturnType<typeof useTokens>;
+
+function axes(t: T, yFormat?: (v: number) => string) {
+  const tick = { fill: t.muted, fontSize: 11, fontFamily: "var(--font-mono)" };
   return [
     <CartesianGrid key="g" stroke={t.border} strokeDasharray="3 3" vertical={false} />,
     <XAxis key="x" dataKey="x" tick={tick} stroke={t.border} minTickGap={24} />,
@@ -55,25 +63,24 @@ function axes(t: Theme, yFormat?: (v: number) => string) {
   ];
 }
 
-export function ChartFrame({ title, note, children, size = "" }: { title: ReactNode; note?: ReactNode; children: ReactNode; size?: "" | "small" | "tall" }) {
+const legend = <Legend wrapperStyle={{ fontSize: 12 }} />;
+
+export function ChartFrame({ title, note, children, size }: { title: ReactNode; note?: ReactNode; children: ReactNode; size?: "sm" | "lg" }) {
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <h2>{title}</h2>
-        {note && <span className="meta">{note}</span>}
-      </div>
-      <div className={`chart ${size}`}>
+    <Panel flush>
+      <PanelHead title={title} note={note} />
+      <div className={cx("cx-chart", size && `cx-chart-${size}`)}>
         <ResponsiveContainer width="100%" height="100%">
-          {children as React.ReactElement}
+          {children as ReactElement}
         </ResponsiveContainer>
       </div>
-    </div>
+    </Panel>
   );
 }
 
-/** 主指标按月（柱，正蓝负红）加 12 期移动平均（线）。 */
+/** 主指标按月（柱：正的蓝、负的橙红）加 12 期移动平均（线）。 */
 export function MonthlyMain({ ev }: { ev: Evaluation }) {
-  const t = useTheme();
+  const t = useTokens();
   const data = ev.monthly.map((m, i, all) => {
     const win = all.slice(Math.max(0, i - 11), i + 1).map((r) => r.main).filter((v): v is number => v !== null);
     return { x: m.date.slice(0, 7), main: m.main, ma: i >= 11 && win.length ? win.reduce((a, b) => a + b, 0) / win.length : null };
@@ -94,35 +101,44 @@ export function MonthlyMain({ ev }: { ev: Evaluation }) {
   );
 }
 
-/** 五档各自跑赢 SPY 的比例（五条线），虚线是全部的比例。 */
+/** 五档各自跑赢 SPY 的比例（五条线），虚线是股票池整体。 */
 export function GradeLines({ ev }: { ev: Evaluation }) {
-  const t = useTheme();
+  const t = useTokens();
   const data = ev.monthly.map((m) => ({ x: m.date.slice(0, 7), ...Object.fromEntries(GRADES.map((g) => [g, m[g]])), base: m.base }));
   return (
-    <ChartFrame title="各档跑赢 SPY 的比例" note="%；虚线是股票池整体">
+    <ChartFrame title="各档跑赢 SPY 的比例" note="%；灰色虚线是股票池整体">
       <LineChart data={data}>
         {axes(t)}
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        {legend}
         {GRADES.map((g) => (
-          <Line key={g} dataKey={g} name={g} stroke={GRADE_COLOR[g]} dot={false} strokeWidth={1.6} isAnimationActive={false} />
+          <Line
+            key={g}
+            dataKey={g}
+            name={g}
+            stroke={token(GRADE_LINE[g].token)}
+            strokeDasharray={GRADE_LINE[g].dashed ? "5 3" : undefined}
+            dot={false}
+            strokeWidth={1.6}
+            isAnimationActive={false}
+          />
         ))}
-        <Line dataKey="base" name="全部" stroke={t.muted} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+        <Line dataKey="base" name="全部" stroke={t.muted2} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
       </LineChart>
     </ChartFrame>
   );
 }
 
 export function YearlyBars({ ev }: { ev: Evaluation }) {
-  const t = useTheme();
+  const t = useTokens();
   const data = ev.yearly.map((y) => ({ x: String(y.year), main: y.main, s_d: y.s_d }));
   return (
     <ChartFrame title="分年度" note="主指标和 S 减 D，百分点">
       <ComposedChart data={data}>
         {axes(t)}
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        {legend}
         <ReferenceLine y={0} stroke={t.muted} />
-        <Bar dataKey="main" name="主指标" fill={t.accent} isAnimationActive={false} />
-        <Bar dataKey="s_d" name="S 减 D" fill={SERIES[2]} isAnimationActive={false} />
+        <Bar dataKey="main" name="主指标" fill={t.series[0]} isAnimationActive={false} />
+        <Bar dataKey="s_d" name="S 减 D" fill={t.series[1]} isAnimationActive={false} />
       </ComposedChart>
     </ChartFrame>
   );
@@ -141,24 +157,24 @@ export function Lines({
   title: ReactNode;
   note?: ReactNode;
   data: Record<string, unknown>[];
-  lines: { key: string; name: string; color?: string; dashed?: boolean }[];
+  lines: { key: string; name: string; dashed?: boolean }[];
   yFormat?: (v: number) => string;
-  size?: "" | "small" | "tall";
+  size?: "sm" | "lg";
   zero?: boolean;
 }) {
-  const t = useTheme();
+  const t = useTokens();
   return (
     <ChartFrame title={title} note={note} size={size}>
       <LineChart data={data}>
         {axes(t, yFormat)}
-        {lines.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+        {lines.length > 1 && legend}
         {zero && <ReferenceLine y={0} stroke={t.muted} />}
         {lines.map((l, i) => (
           <Line
             key={l.key}
             dataKey={l.key}
             name={l.name}
-            stroke={l.color ?? SERIES[i % SERIES.length]}
+            stroke={t.series[i % t.series.length]}
             strokeDasharray={l.dashed ? "4 3" : undefined}
             dot={false}
             strokeWidth={1.6}
@@ -171,9 +187,9 @@ export function Lines({
   );
 }
 
-/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位；多个模型叠在一起。 */
+/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个模型叠在一起。 */
 export function TickerChart({ h, models }: { h: TickerHistory; models: string[] }) {
-  const t = useTheme();
+  const t = useTokens();
   const byDay = new Map<string, Record<string, unknown>>();
   for (const r of [...h.rows].reverse()) {
     if (!models.includes(r.model_version)) continue;
@@ -185,17 +201,18 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
   const data = [...byDay.values()];
   const dot = (model: string) =>
     function GradeDot(props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) {
-      const { cx, cy, payload } = props;
-      if (cx === undefined || cy === undefined || !payload || payload[model] == null) return <g />;
-      return <circle cx={cx} cy={cy} r={3} fill={gradeColor(payload[`${model}_g`] as Grade)} stroke="none" />;
+      const { cx: x, cy: y, payload } = props;
+      if (x === undefined || y === undefined || !payload || payload[model] == null) return <g />;
+      const g = payload[`${model}_g`] as Grade | null;
+      return <circle cx={x} cy={y} r={3} fill={g ? token(GRADE_LINE[g].token) : t.muted2} stroke="none" />;
     };
   return (
-    <ChartFrame title="名次百分位" note="越高越好；点的颜色是当天的档位" size="tall">
+    <ChartFrame title="名次百分位" note="越高越好；点的颜色是当天的档位" size="lg">
       <LineChart data={data}>
         {axes(t, (v) => `${v}`)}
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        {legend}
         {models.map((m, i) => (
-          <Line key={m} dataKey={m} name={m} stroke={SERIES[i % SERIES.length]} strokeWidth={1.2} dot={dot(m)} isAnimationActive={false} connectNulls />
+          <Line key={m} dataKey={m} name={m} stroke={t.series[i % t.series.length]} strokeWidth={1.2} dot={dot(m)} isAnimationActive={false} connectNulls />
         ))}
       </LineChart>
     </ChartFrame>

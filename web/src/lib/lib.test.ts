@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, errorText, post, qs } from "../api/client";
 import { toCsv } from "./csv";
 import { day, duration, int, money, num, pct, signed, time } from "./format";
-import { GRADE_COLOR, gradeColor, gradeInk, productState, runState } from "./grades";
+import { GRADE_LINE, productState, runState } from "./grades";
 
 describe("格式化", () => {
   it("日期和时刻", () => {
@@ -35,15 +35,15 @@ describe("格式化", () => {
 });
 
 describe("档位和状态", () => {
-  it("五个档位的颜色全站统一", () => {
-    expect(GRADE_COLOR).toEqual({ S: "#1c5cab", A: "#6da7ec", B: "#a3a29c", C: "#ec8b8a", D: "#c23a39" });
-    expect(gradeColor("S")).toBe("#1c5cab");
-    expect(gradeColor(null)).toBe("#98a2b3");
-    expect(gradeInk("S")).toBe("#ffffff");
-    expect(gradeInk("B")).toBe("#101828");
+  it("档位的线用 Terminal 的 token：两头实，浅的两档虚线", () => {
+    expect(GRADE_LINE.S).toEqual({ token: "--up" });
+    expect(GRADE_LINE.A).toEqual({ token: "--up", dashed: true });
+    expect(GRADE_LINE.D).toEqual({ token: "--down" });
   });
   it("状态的中文", () => {
-    expect(runState("succeeded", null, true)).toEqual({ text: "已发布", cls: "ok" });
+    expect(runState("succeeded", null, true)).toEqual({ text: "已发布", tone: "up" });
+    expect(runState("running").tone).toBe("accent");
+    expect(productState("not_started").tone).toBe("warn");
     expect(runState("failed", "data_not_ready").text).toBe("失败：数据还没到");
     expect(runState("failed", "something_new").text).toBe("失败：something_new");
     expect(productState("failed:timeout").text).toBe("失败：超时");

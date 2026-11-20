@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { post } from "../api/client";
+import { Button, fieldStyle } from "../components/console";
+import { Field } from "../design/tool-ui";
+import { Panel, PanelFoot, PanelHead, Pill } from "../design/ui";
 
 export default function Login() {
   const [params] = useSearchParams();
@@ -21,18 +24,28 @@ export default function Login() {
     }
   };
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <form className="panel stack" style={{ width: 360 }} onSubmit={submit}>
-        <h1>quant·lab 后台</h1>
-        <label className="field">
-          令牌（QCLAB_API_TOKEN）
-          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoFocus autoComplete="current-password" />
-        </label>
-        {error && <div className="alert block">{error}</div>}
-        <button className="primary" disabled={busy || !token}>
-          {busy ? "登录中…" : "登录"}
-        </button>
-        <div className="meta">登录状态保留 30 天。</div>
+    <div className="cx-login">
+      <form onSubmit={submit}>
+        <Panel flush>
+          <PanelHead title="登录后台" note="登录状态保留 30 天" />
+          <div className="cx-dialog-body">
+            <Field label="令牌（QCLAB_API_TOKEN）">
+              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoFocus autoComplete="current-password" style={fieldStyle} />
+            </Field>
+            {error && (
+              <div className="cx-inline">
+                <Pill tone="down">没登录上</Pill>
+                <span className="c-down">{error}</span>
+              </div>
+            )}
+          </div>
+          <PanelFoot>
+            <span />
+            <Button kind="primary" type="submit" disabled={busy || !token}>
+              {busy ? "登录中…" : "登录"}
+            </Button>
+          </PanelFoot>
+        </Panel>
       </form>
     </div>
   );

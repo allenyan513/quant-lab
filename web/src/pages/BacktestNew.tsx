@@ -4,9 +4,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Strategies } from "../api/types";
-import { useToast } from "../components/Toast";
-import { Empty, Load } from "../components/states";
-import { PageHead } from "../components/ui";
+import { Button, fieldStyle, Load, useToast } from "../components/console";
+import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
+import { Field } from "../design/tool-ui";
+import { Chip, Empty, Panel, PanelFoot, PanelHead, Pill } from "../design/ui";
 
 export default function BacktestNew() {
   const [sp] = useSearchParams();
@@ -47,63 +48,64 @@ export default function BacktestNew() {
 
   return (
     <>
-      <PageHead title="新建回测" sub="提交后在云上（本地开发是后台线程）跑，跑完自动评估" />
-      <Load q={q}>
-        {(d) =>
-          !d.strategies.length ? (
-            <Empty>strategies/ 下没有策略。</Empty>
-          ) : (
-            <form className="panel stack" style={{ maxWidth: 640 }} onSubmit={submit}>
-              <label className="field">
-                策略
-                <select value={project} onChange={(e) => setProject(e.target.value)}>
-                  {d.strategies.map((s) => (
-                    <option key={s.name}>{s.name}</option>
-                  ))}
-                </select>
-              </label>
-              {strategy?.doc && <div className="meta">{strategy.doc}</div>}
-              <div className="inline">
-                <label className="field">
-                  开始
-                  <input type="date" value={start} onChange={(e) => setStart(e.target.value)} required />
-                </label>
-                <label className="field">
-                  结束
-                  <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required />
-                </label>
-                <label className="field">
-                  评估几个月（空 = 不评估）
-                  <input type="number" min={1} max={36} value={evaluate} onChange={(e) => setEvaluate(e.target.value)} style={{ width: 120 }} />
-                </label>
-              </div>
-              <div className="field">
-                参数（键值对；策略用 get_parameter 读）
-                {pairs.map(([k, v], i) => (
-                  <div key={i} className="inline">
-                    <input value={k} onChange={(e) => setPair(i, 0, e.target.value)} placeholder="名字" style={{ width: 160 }} />
-                    <input value={v} onChange={(e) => setPair(i, 1, e.target.value)} placeholder="值" style={{ width: 200 }} />
-                    <button type="button" className="small" onClick={() => setPairs((ps) => ps.filter((_, k2) => k2 !== i))}>
-                      删掉
-                    </button>
+      <PageHead title="新建回测" lede="提交后在云上跑（本地开发是后台线程），跑完自动评估" action={<HeadAction href="/backtests">回测列表</HeadAction>} />
+      <PageSection pad="bottom">
+        <Load q={q} what="策略">
+          {(d) =>
+            !d.strategies.length ? (
+              <Panel flush>
+                <Empty>strategies/ 下没有策略。</Empty>
+              </Panel>
+            ) : (
+              <form onSubmit={submit} className="cx-measure">
+                <Panel flush>
+                  <PanelHead title="回测的设置" note={strategy?.doc} />
+                  <div className="cx-dialog-body">
+                    <Field label="策略">
+                      <select value={project} onChange={(e) => setProject(e.target.value)} style={fieldStyle}>
+                        {d.strategies.map((s) => (
+                          <option key={s.name}>{s.name}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <div className="cx-toolbar">
+                      <Field label="开始">
+                        <input type="date" value={start} onChange={(e) => setStart(e.target.value)} required style={fieldStyle} />
+                      </Field>
+                      <Field label="结束">
+                        <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required style={fieldStyle} />
+                      </Field>
+                      <Field label="评估几个月（空 = 不评估）">
+                        <input type="number" min={1} max={36} value={evaluate} onChange={(e) => setEvaluate(e.target.value)} style={{ ...fieldStyle, width: 120 }} />
+                      </Field>
+                    </div>
+                    <Field label="参数（键值对；策略用 get_parameter 读）">
+                      <div className="cx-stack-sm">
+                        {pairs.map(([k, v], i) => (
+                          <div key={i} className="cx-inline">
+                            <input value={k} onChange={(e) => setPair(i, 0, e.target.value)} placeholder="名字" style={{ ...fieldStyle, width: 160 }} />
+                            <input value={v} onChange={(e) => setPair(i, 1, e.target.value)} placeholder="值" style={{ ...fieldStyle, width: 200 }} />
+                            <Chip onClick={() => setPairs((ps) => ps.filter((_, k2) => k2 !== i))}>删掉</Chip>
+                          </div>
+                        ))}
+                        <div>
+                          <Chip onClick={() => setPairs((ps) => [...ps, ["", ""]])}>加一个参数</Chip>
+                        </div>
+                      </div>
+                    </Field>
                   </div>
-                ))}
-                <div>
-                  <button type="button" className="small" onClick={() => setPairs((ps) => [...ps, ["", ""]])}>
-                    加一个参数
-                  </button>
-                </div>
-              </div>
-              {error && <div className="alert block">{error}</div>}
-              <div>
-                <button className="primary" disabled={busy || !project || !start || !end}>
-                  {busy ? "提交中…" : "提交回测"}
-                </button>
-              </div>
-            </form>
-          )
-        }
-      </Load>
+                  <PanelFoot>
+                    <span className="cx-inline">{error && <><Pill tone="down">没成功</Pill><span className="c-down">{error}</span></>}</span>
+                    <Button kind="primary" type="submit" disabled={busy || !project || !start || !end}>
+                      {busy ? "提交中…" : "提交回测"}
+                    </Button>
+                  </PanelFoot>
+                </Panel>
+              </form>
+            )
+          }
+        </Load>
+      </PageSection>
     </>
   );
 }

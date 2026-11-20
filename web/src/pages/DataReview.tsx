@@ -6,13 +6,12 @@ import { post } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Issue, Issues, Reviews, Suspect, Suspects, Window } from "../api/types";
 import { Lines } from "../charts";
-import { ConfirmDialog } from "../components/Dialog";
-import { Table } from "../components/Table";
-import { useToast } from "../components/Toast";
-import { Load } from "../components/states";
-import { PageHead, Pill, Seg, Tabs } from "../components/ui";
+import { ConfirmDialog, DataTable, Load, textStyle, useToast } from "../components/console";
+import { PageSection } from "../design/public-chrome";
+import { Field } from "../design/tool-ui";
+import { Chip, Pill, Segmented } from "../design/ui";
 import { money, num, time } from "../lib/format";
-import { DATA_TABS } from "./Data";
+import { DataHead } from "./Data";
 
 type Kind = "cap" | "price";
 type Verdict = { kind: Kind; sid: number; symbol: string | null; day: string; last_day?: string; verdict: "real" | "wrong" };
@@ -22,32 +21,35 @@ export default function DataReview() {
   const [view, setView] = useState<"queue" | "done" | "issues">("queue");
   return (
     <>
-      <PageHead title="数据" sub="判为“错”的值，读数据时会被剔除（因子和评级都用不到它）" />
-      <Tabs items={DATA_TABS} />
-      <div className="toolbar">
-        <Seg
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "queue", label: "待复核" },
-            { value: "done", label: "已判的" },
-            { value: "issues", label: "证券对照的问题" },
-          ]}
-        />
-        {view !== "issues" && (
-          <Seg
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "cap", label: "可疑市值" },
-              { value: "price", label: "可疑价格" },
-            ]}
-          />
-        )}
-      </div>
-      {view === "queue" && <Queue kind={kind} />}
-      {view === "done" && <Done kind={kind} />}
-      {view === "issues" && <IssueQueue />}
+      <DataHead lede="判为“错”的值，读数据时会被剔除（因子和评级都用不到它）" />
+      <PageSection pad="bottom">
+        <div className="cx-stack">
+          <div className="cx-toolbar">
+            <Segmented
+              value={view}
+              onChange={setView}
+              options={[
+                { key: "queue", label: "待复核" },
+                { key: "done", label: "已判的" },
+                { key: "issues", label: "证券对照的问题" },
+              ]}
+            />
+            {view !== "issues" && (
+              <Segmented
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { key: "cap", label: "可疑市值" },
+                  { key: "price", label: "可疑价格" },
+                ]}
+              />
+            )}
+          </div>
+          {view === "queue" && <Queue kind={kind} />}
+          {view === "done" && <Done kind={kind} />}
+          {view === "issues" && <IssueQueue />}
+        </div>
+      </PageSection>
     </>
   );
 }
@@ -57,44 +59,55 @@ function Queue({ kind }: { kind: Kind }) {
   const [open, setOpen] = useState<Suspect>();
   const [judge, setJudge] = useState<Verdict>();
   return (
-    <Load q={q} rows={8}>
+    <Load q={q} what="可疑值">
       {(d) => (
-        <div className="stack">
-          <div className="meta">没判过的 {d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。</div>
-          <div className="panel flush">
-            <Table
-              rows={d.suspects}
-              rowKey={(s) => `${s.sid}|${s.date}`}
-              onRowClick={setOpen}
-              selected={(s) => s === open}
-              limit={200}
-              empty="没有待复核的可疑值。"
-              cols={[
-                { key: "symbol", title: "代码", render: (s) => <Link to={`/data/securities/${s.symbol}`} onClick={(e) => e.stopPropagation()} className="num">{s.symbol ?? s.sid}</Link> },
-                { key: "date", title: "日期", render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
-                { key: "days", title: "天数", num: true },
-                { key: "value", title: kind === "cap" ? "市值" : "价格", num: true, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
-                { key: "reason", title: "为什么可疑", sort: false, className: "wrap" },
-                {
-                  key: "act",
-                  title: "",
-                  sort: false,
-                  render: (s) => (
-                    <span className="inline" onClick={(e) => e.stopPropagation()}>
-                      <button className="small" onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "real" })}>
-                        是真的
-                      </button>
-                      <button className="small" onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "wrong" })}>
-                        是错的
-                      </button>
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          </div>
+        <div className="cx-stack">
+          <p className="ui-meta">没判过的 {d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。</p>
+          <DataTable
+            rows={d.suspects}
+            rowKey={(s) => `${s.sid}|${s.date}`}
+            onRowClick={setOpen}
+            selected={(s) => s === open}
+            limit={200}
+            empty="没有待复核的可疑值。"
+            cols={[
+              {
+                key: "symbol",
+                title: "代码",
+                render: (s) => (
+                  <Link to={`/data/securities/${s.symbol}`} onClick={(e) => e.stopPropagation()} className="num c-accent-ink">
+                    {s.symbol ?? s.sid}
+                  </Link>
+                ),
+              },
+              { key: "date", title: "日期", render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
+              { key: "days", title: "天数", num: true },
+              { key: "value", title: kind === "cap" ? "市值" : "价格", num: true, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
+              { key: "reason", title: "为什么可疑", sort: false, wrap: true },
+              {
+                key: "act",
+                title: "",
+                sort: false,
+                render: (s) => (
+                  <span className="cx-inline" onClick={(e) => e.stopPropagation()}>
+                    <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "real" })}>是真的</Chip>
+                    <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "wrong" })}>是错的</Chip>
+                  </span>
+                ),
+              },
+            ]}
+          />
           {open && <Around kind={kind} s={open} />}
-          {judge && <JudgeDialog v={judge} onClose={() => setJudge(undefined)} onDone={() => { setOpen(undefined); q.reload(); }} />}
+          {judge && (
+            <JudgeDialog
+              v={judge}
+              onClose={() => setJudge(undefined)}
+              onDone={() => {
+                setOpen(undefined);
+                q.reload();
+              }}
+            />
+          )}
         </div>
       )}
     </Load>
@@ -104,19 +117,19 @@ function Queue({ kind }: { kind: Kind }) {
 function Around({ kind, s }: { kind: Kind; s: Suspect }) {
   const q = useApi<Window>(`/data/window?kind=${kind}&sid=${s.sid}&day=${s.date}&last_day=${s.last_date}`);
   return (
-    <Load q={q}>
+    <Load q={q} what="前后 30 天">
       {(w) => (
-        <div className="grid2">
+        <div className="cx-cols-2 grid-2">
           <Lines
             title={`${w.symbol ?? s.sid} 的收盘价（原始）`}
             note={`${w.first} → ${w.last}；可疑的是 ${s.date}${s.days > 1 ? ` → ${s.last_date}` : ""}`}
-            size="small"
+            size="sm"
             data={w.series.map((r) => ({ x: r.date, close: r.close }))}
             lines={[{ key: "close", name: "收盘价" }]}
           />
           <Lines
             title="市值（十亿美元）"
-            size="small"
+            size="sm"
             data={w.series.map((r) => ({ x: r.date, cap: r.market_cap == null ? null : r.market_cap / 1e9 }))}
             lines={[{ key: "cap", name: "市值" }]}
           />
@@ -142,16 +155,15 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
         onDone();
       }}
     >
-      <div className="muted">
+      <p className="ui-muted">
         {v.verdict === "wrong"
           ? "判为“错”：这段日子的这个值以后读数据时会被剔除（因子和评级都看不到它）。"
           : "判为“真”：这个值是对的（比如真的发生了大事），以后不再提醒。"}
         {v.last_day && v.last_day !== v.day && " 这一段里的每个交易日都记同一个判决。"}
-      </div>
-      <label className="field">
-        备注（可选）
-        <input value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      </p>
+      <Field label="备注（可选）">
+        <input value={note} onChange={(e) => setNote(e.target.value)} style={textStyle} />
+      </Field>
     </ConfirmDialog>
   );
 }
@@ -160,40 +172,41 @@ function Done({ kind }: { kind: Kind }) {
   const q = useApi<Reviews>(`/data/reviews?kind=${kind}`);
   const [judge, setJudge] = useState<Verdict>();
   return (
-    <Load q={q}>
+    <Load q={q} what="判决">
       {(d) => (
-        <div className="panel flush">
-          <Table
+        <>
+          <DataTable
             rows={d.reviews}
             rowKey={(r) => `${r.sid}|${r.day}`}
             empty="还没有判过。"
             cols={[
               { key: "symbol", title: "代码", render: (r) => <span className="num">{r.symbol ?? r.sid}</span> },
               { key: "day", title: "日期", render: (r) => <span className="num">{r.day}</span> },
-              { key: "verdict", title: "判决", render: (r) => <Pill cls={r.verdict === "real" ? "ok" : "bad"}>{r.verdict === "real" ? "是真的" : "是错的"}</Pill> },
-              { key: "note", title: "备注", className: "wrap" },
-              { key: "set_by", title: "谁判的" },
-              { key: "set_at", title: "时间", render: (r) => <span className="num">{time(r.set_at)}</span> },
+              { key: "verdict", title: "判决", render: (r) => <Pill tone={r.verdict === "real" ? "up" : "down"}>{r.verdict === "real" ? "是真的" : "是错的"}</Pill> },
+              { key: "note", title: "备注", wrap: true },
+              { key: "set_by", title: "谁判的", color: "var(--muted)" },
+              { key: "set_at", title: "时间", num: true, render: (r) => time(r.set_at) },
               {
                 key: "act",
                 title: "",
                 sort: false,
                 render: (r) => (
-                  <button className="small" onClick={() => setJudge({ kind: r.kind, sid: r.sid, symbol: r.symbol ?? null, day: r.day, verdict: r.verdict === "real" ? "wrong" : "real" })}>
+                  <Chip onClick={() => setJudge({ kind: r.kind, sid: r.sid, symbol: r.symbol ?? null, day: r.day, verdict: r.verdict === "real" ? "wrong" : "real" })}>
                     改成{r.verdict === "real" ? "错的" : "真的"}
-                  </button>
+                  </Chip>
                 ),
               },
             ]}
           />
           {judge && <JudgeDialog v={judge} onClose={() => setJudge(undefined)} onDone={q.reload} />}
-        </div>
+        </>
       )}
     </Load>
   );
 }
 
 const ISSUE_KIND: Record<string, string> = { new_security: "新证券", symbol_change_inferred: "推断的代码变更", symbol_change: "代码变更", cik_conflict: "CIK 冲突", delisted: "退市" };
+const ISSUE_STATUS = { open: "没处理", resolved: "已处理", ignored: "忽略" } as const;
 
 function IssueQueue() {
   const [status, setStatus] = useState<"open" | "all">("open");
@@ -202,45 +215,46 @@ function IssueQueue() {
   const toast = useToast();
   const [note, setNote] = useState("");
   return (
-    <div className="stack">
-      <Seg value={status} onChange={setStatus} options={[{ value: "open", label: "没处理的" }, { value: "all", label: "全部" }]} />
-      <Load q={q}>
+    <div className="cx-stack">
+      <div>
+        <Segmented
+          value={status}
+          onChange={setStatus}
+          options={[
+            { key: "open", label: "没处理的" },
+            { key: "all", label: "全部" },
+          ]}
+        />
+      </div>
+      <Load q={q} what="问题">
         {(d) => (
-          <div className="panel flush">
-            <Table
-              rows={d.issues}
-              rowKey={(x) => String(x.id)}
-              empty="没有要处理的问题。"
-              cols={[
-                { key: "id", title: "#", num: true },
-                { key: "kind", title: "种类", render: (x) => ISSUE_KIND[x.kind] ?? x.kind },
-                { key: "sid", title: "sid", num: true, render: (x) => x.sid ?? "—" },
-                { key: "detail", title: "详情", sort: false, className: "wrap", render: (x) => <code className="meta">{Object.entries(x.detail).map(([k, v]) => `${k}: ${v}`).join(" · ")}</code> },
-                { key: "status", title: "状态", render: (x) => <Pill cls={x.status === "open" ? "warn" : ""}>{{ open: "没处理", resolved: "已处理", ignored: "忽略" }[x.status]}</Pill> },
-                { key: "created_at", title: "发现于", render: (x) => <span className="num">{time(x.created_at)}</span> },
-                {
-                  key: "act",
-                  title: "",
-                  sort: false,
-                  render: (x) =>
-                    x.status === "open" ? (
-                      <span className="inline">
-                        <button className="small" onClick={() => setAct({ issue: x, status: "resolved" })}>
-                          已处理
-                        </button>
-                        <button className="small" onClick={() => setAct({ issue: x, status: "ignored" })}>
-                          忽略
-                        </button>
-                      </span>
-                    ) : (
-                      <button className="small" onClick={() => setAct({ issue: x, status: "open" })}>
-                        重新打开
-                      </button>
-                    ),
-                },
-              ]}
-            />
-          </div>
+          <DataTable
+            rows={d.issues}
+            rowKey={(x) => String(x.id)}
+            empty="没有要处理的问题。"
+            cols={[
+              { key: "id", title: "#", num: true },
+              { key: "kind", title: "种类", render: (x) => ISSUE_KIND[x.kind] ?? x.kind },
+              { key: "sid", title: "sid", num: true, render: (x) => x.sid ?? "—" },
+              { key: "detail", title: "详情", sort: false, wrap: true, render: (x) => <span className="num">{Object.entries(x.detail).map(([k, v]) => `${k}: ${v}`).join(" · ")}</span> },
+              { key: "status", title: "状态", render: (x) => <Pill tone={x.status === "open" ? "warn" : "muted"}>{ISSUE_STATUS[x.status]}</Pill> },
+              { key: "created_at", title: "发现于", num: true, render: (x) => time(x.created_at) },
+              {
+                key: "act",
+                title: "",
+                sort: false,
+                render: (x) =>
+                  x.status === "open" ? (
+                    <span className="cx-inline">
+                      <Chip onClick={() => setAct({ issue: x, status: "resolved" })}>已处理</Chip>
+                      <Chip onClick={() => setAct({ issue: x, status: "ignored" })}>忽略</Chip>
+                    </span>
+                  ) : (
+                    <Chip onClick={() => setAct({ issue: x, status: "open" })}>重新打开</Chip>
+                  ),
+              },
+            ]}
+          />
         )}
       </Load>
       {act && (
@@ -254,10 +268,9 @@ function IssueQueue() {
             q.reload();
           }}
         >
-          <label className="field">
-            备注（可选）
-            <input value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
+          <Field label="备注（可选）">
+            <input value={note} onChange={(e) => setNote(e.target.value)} style={textStyle} />
+          </Field>
         </ConfirmDialog>
       )}
     </div>

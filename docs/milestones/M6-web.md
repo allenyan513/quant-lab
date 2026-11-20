@@ -197,7 +197,11 @@ web/
     │   ├── client.ts        fetch 的薄封装：带 cookie、写操作加请求头、401 跳登录、错误变成中文提示
     │   ├── types.ts         接口返回值的类型（和 3.3 节一一对应）
     │   └── hooks.ts         useApi(path, {refresh?})：取数、加载中、出错、定时刷新
-    ├── components/          表格、档位标签、状态点、日期选择、确认对话框、空状态、图表外壳
+    ├── design/              sweetvaluelab 的 Terminal 设计系统，从 quant-trading 原样搬来（见 4.2 节）：
+    │                        terminal.css（token、原子、外框的 class）、ui.tsx、public-chrome.tsx、tool-ui.tsx、
+    │                        grade-badge.tsx、fonts/
+    ├── components/          后台专用、基于 Terminal：console.tsx / console.css（运行状态、按钮、可排序的表格、
+    │                        确认对话框、提示、取数的三种状态）、shell.tsx（外框）、GradesTable、Conclusion
     ├── charts/              主指标按月、各档跑赢比例、分年度柱状、评级历史、名次相关
     ├── pages/
     │   ├── Overview.tsx
@@ -209,17 +213,30 @@ web/
     │   ├── Data.tsx  DataChecks.tsx  DataReview.tsx  Security.tsx
     │   ├── Research.tsx  StudyDetail.tsx
     │   └── Login.tsx
-    ├── styles/              tokens.css（颜色、字号、间距）、base.css
-    └── lib/                 日期和数字的格式化、档位的颜色
+    ├── design-system.test.ts  设计规则的检查（见 4.2 节）
+    └── lib/                 日期和数字的格式化、状态的中文和颜色（Pill 的 tone）
 ```
 
 ### 4.2 视觉
 
-- 沿用 sweetvaluelab 的设计（Allen 10/26 的决定）。直接的来源是 `legends/quant-lab/web/src/` 里的样式变量：颜色、字体、间距搬过来放进 `tokens.css`。
-- 五个档位的颜色全站统一，沿用旧尺子图表的配色：S `#1c5cab`、A `#6da7ec`、B `#a3a29c`、C `#ec8b8a`、D `#c23a39`。
-- 界面文字全部中文。数字用等宽字体，右对齐。日期一律 `YYYY-MM-DD`。
-- 桌面优先，窄屏能看（表格可以横向滚动），不专门做手机版。
-- 支持浅色和深色（跟随系统）。
+**完全按 sweetvaluelab 的 "Terminal" 设计系统来，不另造设计规范**（Allen 2026-11-20；10/26 的"沿用 sweetvaluelab 的设计"就是指它）。
+
+- 来源：`quant-trading` 仓库（只读）。规范是 `.claude/rules/web.md` 的 "Public page design system (Terminal)" 一节；代码是
+  `services/web/src/globals.css`、`components/ui.tsx`、`components/public-chrome.tsx`（和它导出的 `chrome/page-section.tsx`、
+  `chrome/page-head.tsx`）、`components/tool-ui.tsx`、`components/grade-badge.tsx`、`public/fonts/`。原样搬进 `web/src/design/`，
+  每个文件头写来源和提交号，不得不改的地方逐条列出。CSS 用 `web/scripts/extract-terminal-css.py` 抽（按行号段取，去掉网站专属的
+  页面家族和顶栏的大菜单、搜索、页脚）。那边改了，在那边改完再搬过来，**不在 `design/` 里改**。
+- 只有浅色。冷白底、一个蓝色交互色、绿 = 好 / 涨、橙红 = 坏 / 跌、琥珀 = 过期 / 滞后，其余灰色。标题 Bricolage Grotesque，正文 Geist，
+  数字、代码、日期一律 JetBrains Mono（`className="num"`）。颜色、版宽、字号只在 `terminal.css` 的 `:root` 里定义，页面里不写十六进制颜色。
+- 页面只用 Terminal 的原子和外框拼：`PageHead` / `PageSection` / `TabStrip`，`Panel` / `PanelHead` / `PanelFoot`，`KpiStrip` / `KpiCell`，
+  `Chip` / `Segmented` / `Pill`，`Th` / `Td`，`Facts`，`Loading` / `Empty`。要新组件先看 Terminal 有没有；没有的放在
+  `components/console.tsx`（注明"后台专用、基于 Terminal"），只用 Terminal 的 token 和原子拼。
+- 档位用 Terminal 的 `GradeBadge`（`.grade-S` … `.grade-D`：S 实绿、A 浅绿、B 灰、C 浅橙红、D 实橙红，和网站一样），不再用旧尺子图表的蓝红配色。
+  图表的线从 token 里取色：五档 S、D 实线，A、C 同色虚线。
+- 外框照 Terminal 对"账户控制台"的处理：56px 的白色顶栏（字标、八个主导航、退出登录），下面是页面，**没有页脚**；手机上主导航收进顶栏的菜单按钮。
+- `web/src/design-system.test.ts` 检查：没有深色主题、`design/` 之外不写十六进制颜色、不手写居中容器、不写 `clamp()`、不在 `design/` 之外定义 token、
+  `design/` 的文件头写了来源和提交号。
+- 界面文字全部中文。日期一律 `YYYY-MM-DD`。桌面优先，窄屏能看（表格横向滚动）。
 
 ### 4.3 页面
 
@@ -342,7 +359,7 @@ cd web && pnpm install && pnpm dev # 前端 5173
 - [ ] 八个页面都能用假数据完整操作，每页有截图。
 - [ ] 提供者全部是假的时候，界面能正常打开，不可用的功能有中文说明。
 - [ ] 所有写操作都有确认；设主模型要手打版本号。
-- [ ] 深色和浅色都正常；1280 宽和 800 宽都能用。
+- [ ] 只有浅色（Terminal）；1280 宽和 800 宽都能用。
 - [ ] `pnpm build` 的产物被 FastAPI 正确托管：刷新任意子页面不 404。
 - [ ] 集成 I4 时：接真的提供者，Allen 不用命令行完成这五件事：看今天的状态、补跑一天、切换主模型（在测试产品上演示）、发起一个回测并看到结果、复核一个可疑值。
 
@@ -361,3 +378,14 @@ cd web && pnpm install && pnpm dev # 前端 5173
 - **样例**：`tests/m6_web/shapes/` 由后端测试生成（`M6_UPDATE_SHAPES=1`），`web/src/api/shapes.check.ts` 让 `tsc` 检查样例符合前端的类型。CI 加了一个 `web` 任务：`pnpm test`、`pnpm build`（含 `tsc --noEmit`）。
 - `.claude/launch.json` 加了两个条目：`m6-backend`（本地开发入口，8000）、`m6-frontend`（`pnpm dev`，5173）。
 - M4 的两个测试文件跟着改了几行（M6 合并后它们必然失败）：`test_app.py` 的 `test_legacy_console_without_internal` 原来断言"M6 的包不存在"，改成用 monkeypatch 模拟不存在；`test_console.py` 测的是旧控制台，现在它只在 `QUANTLAB_CONSOLE=legacy` 时挂，所以这几个测试的配置加上 `legacy`。断言一个没改。
+
+## 10. 换成 Terminal 设计系统（2026-11-20）
+
+Allen：后台完全按 sweetvaluelab 的 Terminal 来，不自己再造一套。做法见 4.2 节。和第一版相比：
+
+- 删掉了自造的 `styles/tokens.css`（含深色主题）和 `styles/base.css`；`components/` 里和 Terminal 重复的原子（Pill、Tile、PageHead、Tabs、Seg、KV、
+  表格、空状态）换成 Terminal 的。
+- 档位换成网站的 `GradeBadge`（绿到橙红），状态换成 Terminal 的 `Pill`（tone：up / down / accent / warn / muted）。
+- 外框从左侧栏换成 Terminal 的顶栏；没有页脚。
+- 前后对照的截图（真实后台，Neon 的 dev 分支、11-20 的真实评级）在 `docs/milestones/m6-terminal/`（before-0N / after-0N）。
+- 仓库根的 `CLAUDE.md` 加了第 6 条规则：界面只用 `web/src/design/`，不另造设计规范（Allen 2026-11-20 确认）。

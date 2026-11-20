@@ -3,10 +3,10 @@ import { useState } from "react";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Model, Models as M, Product } from "../api/types";
-import { ConfirmDialog } from "../components/Dialog";
-import { useToast } from "../components/Toast";
-import { Empty, Load } from "../components/states";
-import { PageHead, Pill } from "../components/ui";
+import { Button, ConfirmDialog, fieldStyle, Load, textStyle, useToast } from "../components/console";
+import { PageHead, PageSection } from "../design/public-chrome";
+import { Field } from "../design/tool-ui";
+import { Empty, Panel, PanelFoot, PanelHead, Pill, Td, Th } from "../design/ui";
 import { day } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME } from "../lib/grades";
 
@@ -25,25 +25,31 @@ export default function Models() {
   const [action, setAction] = useState<Action>();
   return (
     <>
-      <PageHead title="模型" sub="谁在哪段时间是主模型、影子，都查得到；什么都不改写，只追加" />
-      <Load q={q} rows={8}>
-        {(d) => (
-          <div className="grid2">
-            {(["grades", "grades_short"] as Product[]).map((p) => {
-              const models = d.models.filter((m) => m.product === p);
-              return (
-                <div key={p} className="stack">
-                  <h2>{PRODUCT_NAME[p]}</h2>
-                  {!models.length && <Empty>还没有登记模型（命令行 ql admin add-model）。</Empty>}
-                  {models.map((m) => (
-                    <ModelCard key={m.model_version} m={m} onAction={(kind) => setAction({ kind, model: m })} />
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Load>
+      <PageHead title="模型" lede="谁在哪段时间是主模型、影子，都查得到：什么都不改写，只追加" />
+      <PageSection pad="bottom">
+        <Load q={q} what="模型">
+          {(d) => (
+            <div className="cx-cols-2 grid-2">
+              {(["grades", "grades_short"] as Product[]).map((p) => {
+                const models = d.models.filter((m) => m.product === p);
+                return (
+                  <div key={p} className="cx-stack">
+                    <h2 className="ui-ph-t">{PRODUCT_NAME[p]}</h2>
+                    {!models.length && (
+                      <Panel flush>
+                        <Empty>还没有登记模型（命令行 ql admin add-model）。</Empty>
+                      </Panel>
+                    )}
+                    {models.map((m) => (
+                      <ModelCard key={m.model_version} m={m} onAction={(kind) => setAction({ kind, model: m })} />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Load>
+      </PageSection>
       {action && q.data && <ActionDialog action={action} all={q.data} onClose={() => setAction(undefined)} onDone={q.reload} />}
     </>
   );
@@ -52,71 +58,73 @@ export default function Models() {
 function ModelCard({ m, onAction }: { m: Model; onAction: (k: Action["kind"]) => void }) {
   const current = open(m);
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <h2 className="num">{m.model_version}</h2>
-        <div className="inline">
-          {m.role ? <Pill cls={m.role === "primary" ? "ok" : "wip"}>今天：{ROLE_NAME[m.role] ?? m.role}</Pill> : <Pill>今天没有角色</Pill>}
-          {m.upcoming.map((u) => (
-            <Pill key={u.effective_from} cls="warn">
-              {u.effective_from} 起{ROLE_NAME[u.role] ?? u.role}
-            </Pill>
-          ))}
-        </div>
-      </div>
-      <div className="muted" style={{ marginBottom: 8 }}>
-        {m.description || "（没有说明）"}
-      </div>
-      <div className="meta" style={{ marginBottom: 10 }}>
-        股票池 {m.universe} · 输出格式 schema {m.schema_version}
-        {m.model_file && (
-          <>
-            {" "}
-            · 文件 <code>{m.model_file}</code>
-          </>
-        )}
-      </div>
-      <div className="table-wrap">
+    <Panel flush>
+      <PanelHead title={<span className="num">{m.model_version}</span>} note={m.description || "（没有说明）"}>
+        {m.role ? <Pill tone={m.role === "primary" ? "up" : "accent"}>今天：{ROLE_NAME[m.role] ?? m.role}</Pill> : <Pill>今天没有角色</Pill>}
+        {m.upcoming.map((u) => (
+          <Pill key={u.effective_from} tone="warn">
+            {u.effective_from} 起{ROLE_NAME[u.role] ?? u.role}
+          </Pill>
+        ))}
+      </PanelHead>
+      <div className="x-scroll">
         <table>
           <thead>
             <tr>
-              <th>角色</th>
-              <th>从</th>
-              <th>到</th>
-              <th>谁设的</th>
-              <th>说明</th>
+              <Th>角色</Th>
+              <Th>从</Th>
+              <Th>到</Th>
+              <Th>谁设的</Th>
+              <Th>说明</Th>
             </tr>
           </thead>
           <tbody>
             {m.assignments.map((a, i) => (
               <tr key={i}>
-                <td>{ROLE_NAME[a.role] ?? a.role}</td>
-                <td className="num">{a.effective_from}</td>
-                <td className="num">{a.effective_to ?? "（还在生效）"}</td>
-                <td>{a.set_by}</td>
-                <td className="wrap">{a.note}</td>
+                <Td className="ui-nw">{ROLE_NAME[a.role] ?? a.role}</Td>
+                <Td num align="left">
+                  {a.effective_from}
+                </Td>
+                <Td num align="left" className="ui-nw">
+                  {a.effective_to ?? "（还在生效）"}
+                </Td>
+                <Td className="ui-nw">{a.set_by}</Td>
+                <Td className="cx-wrap" color="var(--muted)">
+                  {a.note}
+                </Td>
               </tr>
             ))}
             {!m.assignments.length && (
               <tr>
-                <td colSpan={5} className="muted">
+                <Td colSpan={5} color="var(--muted)">
                   还没有过角色
-                </td>
+                </Td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <div className="inline" style={{ marginTop: 12 }}>
-        {current?.role !== "primary" && (
-          <button className="primary" onClick={() => onAction("primary")}>
-            设为主模型
-          </button>
-        )}
-        {!current && <button onClick={() => onAction("shadow")}>加为影子</button>}
-        {current && <button onClick={() => onAction("end")}>结束角色</button>}
-      </div>
-    </div>
+      <PanelFoot>
+        <span className="ui-meta">
+          股票池 {m.universe} · 输出格式 schema {m.schema_version}
+          {m.model_file && (
+            <>
+              {" "}
+              · 文件 <code className="num">{m.model_file}</code>
+            </>
+          )}
+        </span>
+        <span className="cx-inline">
+          {current?.role !== "primary" && (
+            <Button kind="primary" onClick={() => onAction("primary")}>
+              设为主模型
+            </Button>
+          )}
+          {!current && <Button onClick={() => onAction("shadow")}>加为影子</Button>}
+          {current && <Button onClick={() => onAction("end")}>结束角色</Button>}
+        </span>
+      </PanelFoot>
+    </Panel>
   );
 }
 
@@ -130,6 +138,11 @@ function ActionDialog({ action, all, onClose, onDone }: { action: Action; all: M
   const primary = all.models.find((x) => x.product === m.product && open(x)?.role === "primary");
   const own = open(m);
   const prev = addDays(from, -1);
+  const noteField = (
+    <Field label="说明（可选）">
+      <input value={note} onChange={(e) => setNote(e.target.value)} style={textStyle} />
+    </Field>
+  );
 
   if (action.kind === "primary") {
     return (
@@ -145,25 +158,28 @@ function ActionDialog({ action, all, onClose, onDone }: { action: Action; all: M
           onDone();
         }}
       >
-        <label className="field">
-          从哪天起生效
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <ul className="checklist">
-          <li>· {m.model_version} 从 {day(from)} 起是主模型，网站从那天起拿它的评级。</li>
+        <Field label="从哪天起生效">
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={fieldStyle} />
+        </Field>
+        <ul className="ui-muted">
+          <li>
+            {m.model_version} 从 {day(from)} 起是主模型，网站从那天起拿它的评级。
+          </li>
           {primary && primary.model_version !== m.model_version && (
-            <li>· 现在的主模型 {primary.model_version} 的角色在 {prev} 结束，之后没有角色（想继续跑它就再加成影子）。</li>
+            <li>
+              现在的主模型 {primary.model_version} 的角色在 {prev} 结束，之后没有角色（想继续跑它就再加成影子）。
+            </li>
           )}
-          {own && <li>· {m.model_version} 自己现在的{ROLE_NAME[own.role]}角色也在 {prev} 结束。</li>}
+          {own && (
+            <li>
+              {m.model_version} 自己现在的{ROLE_NAME[own.role]}角色也在 {prev} 结束。
+            </li>
+          )}
         </ul>
-        <label className="field">
-          说明（可选）
-          <input value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <label className="field">
-          手打一遍版本号 {m.model_version} 来确认
-          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
-        </label>
+        {noteField}
+        <Field label={`手打一遍版本号 ${m.model_version} 来确认`}>
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" style={fieldStyle} />
+        </Field>
       </ConfirmDialog>
     );
   }
@@ -180,15 +196,11 @@ function ActionDialog({ action, all, onClose, onDone }: { action: Action; all: M
           onDone();
         }}
       >
-        <label className="field">
-          从哪天起生效
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <div className="muted">影子模型每天和主模型一起跑、一起发布，但网站默认不用它。不结束任何别的角色。</div>
-        <label className="field">
-          说明（可选）
-          <input value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
+        <Field label="从哪天起生效">
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={fieldStyle} />
+        </Field>
+        <p className="ui-muted">影子模型每天和主模型一起跑、一起发布，但网站默认不用它。不结束任何别的角色。</p>
+        {noteField}
       </ConfirmDialog>
     );
   }
@@ -205,14 +217,13 @@ function ActionDialog({ action, all, onClose, onDone }: { action: Action; all: M
         onDone();
       }}
     >
-      <label className="field">
-        最后一天（含）
-        <input type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
-      </label>
-      <div className="muted">
+      <Field label="最后一天（含）">
+        <input type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} style={fieldStyle} />
+      </Field>
+      <p className="ui-muted">
         {m.model_version} 现在是{own ? ROLE_NAME[own.role] : "—"}（从 {own?.effective_from} 起），保持到 {day(lastDay)}，之后没有角色。
-        {own?.role === "primary" && <strong className="down"> 它是主模型：结束后那个产品就没有主模型了，网站拿不到新评级。</strong>}
-      </div>
+        {own?.role === "primary" && <strong className="c-down"> 它是主模型：结束后那个产品就没有主模型了，网站拿不到新评级。</strong>}
+      </p>
     </ConfirmDialog>
   );
 }

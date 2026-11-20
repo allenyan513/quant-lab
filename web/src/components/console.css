@@ -1,0 +1,324 @@
+/* 后台专用、基于 Terminal：Terminal（src/design/terminal.css）没有、后台又确实需要的几样东西的样式。
+ * 只用 Terminal 的 token（var(--…)），不写十六进制颜色，不定义新的 token，不写深色主题（design-system.test.ts 会查）。
+ * 加东西之前先看 Terminal 有没有。 */
+
+/* —— 布局：没有边框的排列（带边框的盒子一律用 Panel）—— */
+.cx-stack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.cx-stack-sm {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cx-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+/* 两列；≤1023px 时 Terminal 的 .grid-2 把它收成一列（两个 class 一起用）。 */
+.cx-cols-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.cx-grow {
+  flex: 1;
+}
+.cx-measure {
+  max-width: var(--w-measure);
+}
+
+/* —— 表头的排序按钮：长得和 Th 的文字一样 —— */
+.cx-sort {
+  all: unset;
+  cursor: pointer;
+}
+.cx-sort:hover {
+  color: var(--text);
+}
+tr.cx-click {
+  cursor: pointer;
+}
+tr.cx-click:hover > td {
+  background: var(--panel-2);
+}
+tr.cx-sel > td {
+  background: var(--accent-soft);
+}
+/* 长文字的列（失败原因、说明）换行；Terminal 的数字列本来就不换行。 */
+.cx-wrap {
+  white-space: normal;
+  min-width: 220px;
+  max-width: 520px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  height: auto;
+}
+.cx-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* —— 按钮（样子取自 tool-ui.tsx 的 primary 和 chip，换成 class）—— */
+.cx-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cx-btn:hover {
+  border-color: var(--muted-2);
+}
+.cx-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--panel);
+}
+.cx-btn-primary:hover {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+}
+.cx-btn-danger {
+  border-color: var(--down);
+  background: var(--down);
+  color: var(--panel);
+}
+.cx-btn-danger:hover {
+  border-color: var(--down-ink);
+  background: var(--down-ink);
+}
+.cx-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cx-link {
+  all: unset;
+  cursor: pointer;
+  color: var(--accent-ink);
+}
+.cx-link:hover {
+  color: var(--accent);
+}
+
+/* —— 确认对话框 —— */
+.cx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--page-gutter);
+  background: rgba(16, 24, 40, 0.32);
+}
+.cx-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 2 * var(--page-gutter));
+  overflow-y: auto;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+}
+.cx-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.cx-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* —— 写操作成功的提示：顶栏下面一条，3 秒后消失 —— */
+.cx-toast {
+  position: fixed;
+  top: calc(var(--appbar-h) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--panel);
+  font-size: var(--fs-body);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
+}
+
+/* —— 总览：最近 45 天每个模型每天一格 —— */
+.cx-board table {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 3px;
+}
+.cx-board th {
+  padding: 0;
+  font-weight: 400;
+}
+.cx-board th.cx-day {
+  height: 48px;
+  font-size: 10px;
+  color: var(--muted);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.cx-board th.cx-model {
+  padding-right: 10px;
+  text-align: right;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.cx-cell {
+  display: block;
+  width: 16px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--panel-3);
+}
+.cx-cell-up {
+  background: var(--up);
+}
+.cx-cell-down {
+  background: var(--down);
+}
+.cx-cell-accent {
+  background: var(--accent);
+}
+.cx-cell-muted {
+  background: var(--muted-2);
+}
+.cx-cell-closed {
+  background: transparent;
+  border: 1px dashed var(--border);
+}
+a.cx-cell:hover {
+  outline: 2px solid var(--text);
+}
+.cx-legend {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+/* —— 代码和日志（只读，带行号）—— */
+.cx-code {
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--panel-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.cx-code table {
+  width: auto;
+  min-width: 100%;
+}
+.cx-code td {
+  padding: 0 12px 0 0;
+  white-space: pre;
+}
+.cx-code td.cx-ln {
+  position: sticky;
+  left: 0;
+  padding: 0 10px;
+  text-align: right;
+  color: var(--muted-2);
+  background: var(--panel-2);
+  user-select: none;
+}
+.cx-code td.cx-err {
+  color: var(--down-ink);
+}
+.cx-pre {
+  margin: 0;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* —— 图表的高度（Recharts 要一个有高度的容器）—— */
+.cx-chart {
+  height: 260px;
+  padding: 8px 12px 12px 4px;
+}
+.cx-chart-sm {
+  height: 150px;
+}
+.cx-chart-lg {
+  height: 340px;
+}
+
+/* —— 策略的文件列表 —— */
+.cx-files {
+  display: grid;
+  padding: 8px;
+}
+.cx-files button {
+  all: unset;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.cx-files button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.cx-side {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 1023px) {
+  .cx-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* —— 研究页的分组卡片：按钮，按下去是 Terminal 的 accent-soft —— */
+.cx-pick {
+  all: unset;
+  cursor: pointer;
+  display: block;
+}
+.cx-pick[aria-pressed="true"] > .ui-panel {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* —— 登录页：窄的一栏 —— */
+.cx-login {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - var(--appbar-h));
+  padding: var(--page-gutter);
+}
+.cx-login > * {
+  width: min(380px, 100%);
+}
