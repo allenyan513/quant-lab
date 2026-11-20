@@ -14,7 +14,6 @@
 """
 import importlib
 from contextlib import asynccontextmanager
-from functools import partial
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import RedirectResponse
@@ -44,9 +43,11 @@ def _internal():
 
 def create_app(settings=None, connect=None, migrate=True):
     """settings：core.settings.Settings（默认从环境变量读）。connect：() -> 数据库连接的上下文管理器
-    （默认是 core.db.connect 绑上 QCLAB_DATABASE_URL）。测试传自己的，并且 migrate=False。"""
+    （默认是 core.db.Pool 绑上 QCLAB_DATABASE_URL：连接池，免得每个请求都新连一次数据库）。
+    测试传自己的，并且 migrate=False。"""
     settings = settings or settings_mod.load()
-    connect = connect or partial(db.connect, settings.db_url())
+    pool = None if connect else db.Pool(settings.db_url())
+    connect = connect or pool
     token = require_token(settings)
 
     @asynccontextmanager
@@ -54,6 +55,8 @@ def create_app(settings=None, connect=None, migrate=True):
         if migrate:
             db.migrate(settings.db_url())
         yield
+        if pool is not None:
+            pool.close()
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.include_router(v1.build(connect, "grades", "/v1"), dependencies=[Depends(token)])
