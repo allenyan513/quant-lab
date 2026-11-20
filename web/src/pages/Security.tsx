@@ -5,9 +5,8 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } 
 import { useApi } from "../api/hooks";
 import type { Security as S } from "../api/types";
 import { ChartFrame, Lines, useTokens } from "../charts";
-import { Button, DataTable, fieldStyle, Load } from "../components/console";
+import { Button, DataTable, fieldStyle, InlineField, Load, Tools } from "../components/console";
 import { PageSection } from "../design/public-chrome";
-import { Field } from "../design/tool-ui";
 import { Empty, Facts, Panel, PanelHead, Pill, Segmented } from "../design/ui";
 import { money, num } from "../lib/format";
 import { DataHead } from "./Data";
@@ -28,13 +27,13 @@ export default function Security() {
       <DataHead lede="一只证券的原始数据：价格、市值、拆股分红和财报" />
       <PageSection pad="bottom">
         <div className="cx-stack">
-          <form className="cx-toolbar" onSubmit={submit}>
-            <Field label="代码（现在的或者用过的）">
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如 SPY" style={{ ...fieldStyle, width: 160 }} />
-            </Field>
-            <Button kind="primary" type="submit">
-              查看
-            </Button>
+          <form onSubmit={submit}>
+            <Tools>
+              <InlineField label="代码（现在的或者用过的）">
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如 SPY，回车" style={{ ...fieldStyle, width: 160 }} />
+              </InlineField>
+              <Button type="submit">查看</Button>
+            </Tools>
           </form>
           {!symbol ? (
             <Panel flush>

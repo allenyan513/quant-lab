@@ -3,10 +3,10 @@ import { useState } from "react";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Model, Models as M, Product } from "../api/types";
-import { Button, ConfirmDialog, fieldStyle, Load, textStyle, useToast } from "../components/console";
+import { ConfirmDialog, fieldStyle, Load, textStyle, useToast } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
-import { Empty, Panel, PanelFoot, PanelHead, Pill, Td, Th } from "../design/ui";
+import { Chip, Panel, PanelHead, Pill, Stack } from "../design/ui";
 import { day } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME } from "../lib/grades";
 
@@ -29,22 +29,16 @@ export default function Models() {
       <PageSection pad="bottom">
         <Load q={q} what="模型">
           {(d) => (
-            <div className="cx-cols-2 grid-2">
+            <div className="cx-stack">
               {(["grades", "grades_short"] as Product[]).map((p) => {
                 const models = d.models.filter((m) => m.product === p);
-                return (
-                  <div key={p} className="cx-stack">
-                    <h2 className="ui-ph-t">{PRODUCT_NAME[p]}</h2>
-                    {!models.length && (
-                      <Panel flush>
-                        <Empty>还没有登记模型（命令行 ql admin add-model）。</Empty>
-                      </Panel>
-                    )}
-                    {models.map((m) => (
-                      <ModelCard key={m.model_version} m={m} onAction={(kind) => setAction({ kind, model: m })} />
-                    ))}
-                  </div>
-                );
+                if (!models.length)
+                  return (
+                    <p key={p} className="ui-meta">
+                      {PRODUCT_NAME[p]}还没有登记模型。
+                    </p>
+                  );
+                return <ProductModels key={p} product={p} models={models} today={d.today} onAction={(kind, m) => setAction({ kind, model: m })} />;
               })}
             </div>
           )}
@@ -55,76 +49,83 @@ export default function Models() {
   );
 }
 
-function ModelCard({ m, onAction }: { m: Model; onAction: (k: Action["kind"]) => void }) {
-  const current = open(m);
+/** 一个产品：顶上一行"现在 · 主模型 v5（11-20 起）· 影子 v4"，下面一个模型一行。 */
+function ProductModels({ product, models, today, onAction }: { product: Product; models: Model[]; today: string; onAction: (k: Action["kind"], m: Model) => void }) {
+  const primary = models.find((m) => m.role === "primary");
+  const shadows = models.filter((m) => m.role === "shadow");
+  const since = (m: Model) => [...m.assignments].reverse().find((a) => a.effective_from <= today && (a.effective_to === null || a.effective_to >= today))?.effective_from;
+  const first = models.flatMap((m) => m.assignments.map((a) => a.effective_from)).sort()[0] ?? today;
+  const order = (m: Model) => (m.role === "primary" ? 0 : m.role === "shadow" ? 1 : 2);
+  const sorted = [...models].sort((a, b) => order(a) - order(b) || b.model_version.localeCompare(a.model_version));
   return (
     <Panel flush>
-      <PanelHead title={<span className="num">{m.model_version}</span>} note={m.description || "（没有说明）"}>
-        {m.role ? <Pill tone={m.role === "primary" ? "up" : "accent"}>今天：{ROLE_NAME[m.role] ?? m.role}</Pill> : <Pill>今天没有角色</Pill>}
-        {m.upcoming.map((u) => (
-          <Pill key={u.effective_from} tone="warn">
-            {u.effective_from} 起{ROLE_NAME[u.role] ?? u.role}
-          </Pill>
-        ))}
+      <PanelHead title={PRODUCT_NAME[product]}>
+        <span className="cx-meta">
+          <span>
+            现在 · 主模型 <b>{primary?.model_version ?? "—"}</b>
+            {primary && `（${since(primary)?.slice(5)} 起）`}
+          </span>
+          <span>
+            影子 <b>{shadows.map((m) => m.model_version).join("、") || "—"}</b>
+          </span>
+        </span>
       </PanelHead>
-      <div className="x-scroll">
-        <table>
-          <thead>
-            <tr>
-              <Th>角色</Th>
-              <Th>从</Th>
-              <Th>到</Th>
-              <Th>谁设的</Th>
-              <Th>说明</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.assignments.map((a, i) => (
-              <tr key={i}>
-                <Td className="ui-nw">{ROLE_NAME[a.role] ?? a.role}</Td>
-                <Td num align="left">
-                  {a.effective_from}
-                </Td>
-                <Td num align="left" className="ui-nw">
-                  {a.effective_to ?? "（还在生效）"}
-                </Td>
-                <Td className="ui-nw">{a.set_by}</Td>
-                <Td className="cx-wrap" color="var(--muted)">
-                  {a.note}
-                </Td>
-              </tr>
-            ))}
-            {!m.assignments.length && (
-              <tr>
-                <Td colSpan={5} color="var(--muted)">
-                  还没有过角色
-                </Td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      <PanelFoot>
-        <span className="ui-meta">
-          股票池 {m.universe} · 输出格式 schema {m.schema_version}
-          {m.model_file && (
-            <>
-              {" "}
-              · 文件 <code className="num">{m.model_file}</code>
-            </>
-          )}
-        </span>
-        <span className="cx-inline">
-          {current?.role !== "primary" && (
-            <Button kind="primary" onClick={() => onAction("primary")}>
-              设为主模型
-            </Button>
-          )}
-          {!current && <Button onClick={() => onAction("shadow")}>加为影子</Button>}
-          {current && <Button onClick={() => onAction("end")}>结束角色</Button>}
-        </span>
-      </PanelFoot>
+      {sorted.map((m) => (
+        <ModelRow key={m.model_version} m={m} first={first} today={today} onAction={(k) => onAction(k, m)} />
+      ))}
     </Panel>
+  );
+}
+
+/** 一个模型一行：版本、说明、今天的角色 | 角色时间线（从最早的角色到今天）和变更记录 | 操作。 */
+function ModelRow({ m, first, today, onAction }: { m: Model; first: string; today: string; onAction: (k: Action["kind"]) => void }) {
+  const current = open(m);
+  const t0 = Date.parse(`${first}T00:00:00Z`);
+  const t1 = Date.parse(`${addDays(today, 1)}T00:00:00Z`);
+  const at = (d: string) => Math.max(0, Math.min(100, ((Date.parse(`${d}T00:00:00Z`) - t0) / (t1 - t0)) * 100));
+  return (
+    <div className="cx-model">
+      <Stack
+        primary={
+          <span className="cx-inline">
+            <b className="num">{m.model_version}</b>
+            {m.role ? <Pill tone={m.role === "primary" ? "up" : "accent"}>{ROLE_NAME[m.role] ?? m.role}</Pill> : <Pill>已停用</Pill>}
+            {m.upcoming.map((u) => (
+              <Pill key={u.effective_from} tone="warn">
+                {u.effective_from.slice(5)} 起{ROLE_NAME[u.role] ?? u.role}
+              </Pill>
+            ))}
+          </span>
+        }
+        secondary={m.description || "（没有说明）"}
+      />
+      <div>
+        <div className="cx-track" title="角色时间线：绿 = 主模型，蓝 = 影子">
+          {m.assignments.map((a, i) => {
+            const left = at(a.effective_from);
+            const right = at(a.effective_to ? addDays(a.effective_to, 1) : addDays(today, 1));
+            return <span key={i} className={`cx-role-${a.role}`} style={{ left: `${left}%`, width: `${Math.max(0.5, right - left)}%` }} />;
+          })}
+        </div>
+        <div className="cx-axis">
+          <span>{first}</span>
+          <span>{today}</span>
+        </div>
+        <p className="cx-meta">
+          {m.assignments.map((a, i) => (
+            <span key={i} title={a.note}>
+              {a.effective_from.slice(5)}–{a.effective_to ? a.effective_to.slice(5) : "今天"} <b>{ROLE_NAME[a.role] ?? a.role}</b>
+            </span>
+          ))}
+          {!m.assignments.length && <span>还没有过角色</span>}
+        </p>
+      </div>
+      <span className="cx-inline">
+        {current?.role !== "primary" && <Chip onClick={() => onAction("primary")}>设为主模型</Chip>}
+        {!current && <Chip onClick={() => onAction("shadow")}>加为影子</Chip>}
+        {current && <Chip onClick={() => onAction("end")}>结束角色</Chip>}
+      </span>
+    </div>
   );
 }
 

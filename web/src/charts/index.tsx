@@ -11,6 +11,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -48,12 +49,12 @@ export function useTokens() {
 
 type T = ReturnType<typeof useTokens>;
 
-function axes(t: T, yFormat?: (v: number) => string) {
+function axes(t: T, yFormat?: (v: number) => string, domain: [number | string, number | string] = ["auto", "auto"]) {
   const tick = { fill: t.muted, fontSize: 11, fontFamily: "var(--font-mono)" };
   return [
     <CartesianGrid key="g" stroke={t.border} strokeDasharray="3 3" vertical={false} />,
     <XAxis key="x" dataKey="x" tick={tick} stroke={t.border} minTickGap={24} />,
-    <YAxis key="y" tick={tick} stroke={t.border} width={52} tickFormatter={yFormat} domain={["auto", "auto"]} />,
+    <YAxis key="y" tick={tick} stroke={t.border} width={52} tickFormatter={yFormat} domain={domain} ticks={domain[0] === 0 && domain[1] === 100 ? [0, 10, 30, 50, 70, 90, 100] : undefined} />,
     <Tooltip
       key="t"
       contentStyle={{ background: t.panel, border: `1px solid ${t.border}`, borderRadius: 6, fontSize: 12 }}
@@ -187,7 +188,16 @@ export function Lines({
   );
 }
 
-/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个模型叠在一起。 */
+/** 百分位的分档线（10/30/70/90）和每一档的淡色带：S、A 绿，C、D 橙红，越靠两头越深。 */
+const BANDS: { y1: number; y2: number; token: string; opacity: number }[] = [
+  { y1: 90, y2: 100, token: "--up", opacity: 0.1 },
+  { y1: 70, y2: 90, token: "--up", opacity: 0.05 },
+  { y1: 10, y2: 30, token: "--down", opacity: 0.05 },
+  { y1: 0, y2: 10, token: "--down", opacity: 0.1 },
+];
+
+/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个模型叠在一起。
+ *  y 轴固定 0–100，背景是分档的淡色带。 */
 export function TickerChart({ h, models }: { h: TickerHistory; models: string[] }) {
   const t = useTokens();
   const byDay = new Map<string, Record<string, unknown>>();
@@ -207,9 +217,12 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
       return <circle cx={x} cy={y} r={3} fill={g ? token(GRADE_LINE[g].token) : t.muted2} stroke="none" />;
     };
   return (
-    <ChartFrame title="名次百分位" note="越高越好；点的颜色是当天的档位" size="lg">
+    <ChartFrame title="名次百分位" note="越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" size="lg">
       <LineChart data={data}>
-        {axes(t, (v) => `${v}`)}
+        {BANDS.map((b) => (
+          <ReferenceArea key={b.y1} y1={b.y1} y2={b.y2} fill={token(b.token)} fillOpacity={b.opacity} stroke="none" ifOverflow="hidden" />
+        ))}
+        {axes(t, (v) => `${v}`, [0, 100])}
         {legend}
         {models.map((m, i) => (
           <Line key={m} dataKey={m} name={m} stroke={t.series[i % t.series.length]} strokeWidth={1.2} dot={dot(m)} isAnimationActive={false} connectNulls />

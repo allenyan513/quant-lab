@@ -91,6 +91,8 @@ export type Compare = {
 export type TickerHistory = {
   ticker: string;
   models: string[];
+  /** 最近一个评级日当时数据目录里的公司信息；数据目录不在或找不到是 null。 */
+  company: { name: string | null; sector: string | null; market_cap: Num } | null;
   rows: { as_of: string; model_version: string; grade: Grade | null; rank: number | null; percentile: Num; reason: string | null }[];
 };
 

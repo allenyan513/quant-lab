@@ -526,3 +526,100 @@ table.cx-fit {
   white-space: nowrap;
   overflow: visible;
 }
+
+/* ===== 视觉重设计第二轮 ===== */
+
+/* —— 对比页的交叉表：格子按数量用 --accent 的透明度着色（颜色是 token，深浅由页面算 color-mix 的比例）—— */
+.cx-xtab td.cx-heat {
+  text-align: right;
+}
+.cx-xtab td.cx-diag {
+  font-weight: 700;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cx-xtab td.cx-total,
+.cx-xtab th.cx-total {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* —— 任务页：按评级日分组的那一行 —— */
+tr.cx-group > td {
+  height: 36px;
+  background: var(--panel-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+/* —— 模型页：一个模型一行，右边一条角色时间线 —— */
+.cx-model {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-2);
+}
+.cx-model:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 1023px) {
+  .cx-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cx-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.cx-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.cx-role-primary {
+  background: var(--up);
+}
+.cx-role-shadow {
+  background: var(--accent);
+}
+.cx-role-test {
+  background: var(--muted-2);
+}
+.cx-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* —— 一行说明横幅（空状态放在表格上方）—— */
+.cx-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-2);
+}
+.cx-note {
+  max-width: 360px;
+  white-space: normal;
+}
+/* 实体页头（Terminal 的 EntityHead）放在侧栏右边：本来是整宽的白带，这里收成一个圆角的白块，左右不再加页边距 */
+.ops .pane > .eh {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ops .pane > .eh > .ps {
+  padding-left: 16px;
+  padding-right: 16px;
+}

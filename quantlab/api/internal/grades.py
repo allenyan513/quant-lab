@@ -3,7 +3,7 @@
     GET /api/grades/days?product=&model=
     GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
     GET /api/grades/compare?a=&b=&date=&from=&to=
-    GET /api/tickers/{ticker}?model=&from=&to=
+    GET /api/tickers/{ticker}?model=&from=&to=          另带 company：最近一个评级日当时的 {name, sector, market_cap}
 
 一天的评级（约 2,700 行）一次给完，不分页，前端自己筛选和排序。
 """
@@ -76,7 +76,9 @@ def build(connect, settings, p):
         t = ticker.strip().upper()
         with connect() as conn:
             rows = g.ticker_history(conn, t, first, last, model or None, 20000, product=product)
-        return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows}
+        latest = max((r["as_of"] for r in rows), default=None)
+        company = companies(p, latest).get(t) if latest else None
+        return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows, "company": company}
 
     return router
 

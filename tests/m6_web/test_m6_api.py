@@ -255,6 +255,7 @@ def test_compare_and_ticker(world):
     ticker = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"][0]["ticker"]
     t = c.get(f"/api/tickers/{ticker.lower()}").json()
     assert t["ticker"] == ticker and set(t["models"]) == {"v4", "v5"}
+    assert t["company"]["name"] and t["company"]["market_cap"] > 0
 
 
 def test_backtest_detail_files(world):

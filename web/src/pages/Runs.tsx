@@ -1,15 +1,15 @@
 /** 任务：运行记录，可筛选；"重跑今天""补跑某一天"启动每日任务，然后跟着它的状态直到结束。 */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { post, qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Job, Launched, Run, Runs as R } from "../api/types";
-import { Button, ConfirmDialog, DataTable, ErrorBox, fieldStyle, Load, RunStatus, textStyle, useToast } from "../components/console";
+import { Button, ConfirmDialog, ErrorBox, fieldStyle, InlineField, Load, RunStatus, textStyle, Tools, useToast } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
-import { Chip, Panel, PanelHead } from "../design/ui";
+import { Chip, Empty, Panel, PanelHead, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
-import { PRODUCT_NAME, ROLE_NAME } from "../lib/grades";
+import { PRODUCT_NAME, ROLE_NAME, runState } from "../lib/grades";
 
 const STATUSES = ["", "running", "succeeded", "failed", "conflict", "duplicate", "closed"];
 
@@ -34,18 +34,18 @@ export default function Runs() {
         lede="每天的数据更新、算因子和评级发布；可以重跑或补跑一天"
         action={
           <span className="cx-inline">
+            <Button onClick={() => setDialog("day")}>补跑某一天</Button>
             <Button kind="primary" onClick={() => setDialog("today")}>
               重跑今天
             </Button>
-            <Button onClick={() => setDialog("day")}>补跑某一天</Button>
           </span>
         }
       />
       <PageSection pad="bottom">
         <div className="cx-stack">
           {job && <JobWatch job={job} onDone={q.reload} onClose={() => setJob(undefined)} />}
-          <div className="cx-toolbar">
-            <Field label="产品">
+          <Tools>
+            <InlineField label="产品">
               <select value={product} onChange={(e) => set("product", e.target.value)} style={textStyle}>
                 {["grades", "grades_short", "data", "features"].map((p) => (
                   <option key={p} value={p}>
@@ -53,72 +53,124 @@ export default function Runs() {
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label="状态">
-              <select value={f.status ?? ""} onChange={(e) => set("status", e.target.value)} style={fieldStyle}>
+            </InlineField>
+            <InlineField label="状态">
+              <select value={f.status ?? ""} onChange={(e) => set("status", e.target.value)} style={textStyle}>
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s || "全部"}
+                    {s ? runState(s).text : "全部"}
                   </option>
                 ))}
               </select>
-            </Field>
-            <Field label="模型">
+            </InlineField>
+            <InlineField label="模型">
               <select value={f.model ?? ""} onChange={(e) => set("model", e.target.value)} style={fieldStyle}>
                 <option value="">全部</option>
                 {(q.data?.models ?? []).map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
-            </Field>
-            <Field label="从">
+            </InlineField>
+            <InlineField label="从">
               <input type="date" value={f.from ?? ""} onChange={(e) => set("from", e.target.value)} style={fieldStyle} />
-            </Field>
-            <Field label="到">
+            </InlineField>
+            <InlineField label="到">
               <input type="date" value={f.to ?? ""} onChange={(e) => set("to", e.target.value)} style={fieldStyle} />
-            </Field>
+            </InlineField>
             {Object.keys(f).length > 0 && <Chip onClick={() => nav("/runs")}>清除筛选</Chip>}
-          </div>
+          </Tools>
           <Load q={q} what="运行记录">
-            {(d) => (
-              <DataTable<Run>
-                rows={d.runs}
-                rowKey={(r) => r.run_id}
-                onRowClick={(r) => nav(`/runs/${r.run_id}`)}
-                empty="没有符合条件的运行记录。"
-                cols={[
-                  { key: "started_at", title: "开始（美东）", render: (r) => <span className="num">{time(r.started_at)}</span> },
-                  { key: "product", title: "产品", render: (r) => PRODUCT_NAME[r.product] ?? r.product },
-                  { key: "as_of", title: "日期", render: (r) => <span className="num">{r.as_of}</span> },
-                  { key: "model_version", title: "模型", render: (r) => <span className="num">{r.model_version}</span> },
-                  { key: "role", title: "角色", render: (r) => ROLE_NAME[r.role] ?? r.role },
-                  { key: "status", title: "状态", render: (r) => <RunStatus status={r.status} errorKind={r.error_kind} published={r.published_seq !== null} /> },
-                  { key: "error", title: "失败原因", render: (r) => r.error ?? "", sort: false, wrap: true, color: "var(--muted)" },
-                  { key: "attempt", title: "第几次", num: true },
-                  {
-                    key: "dur",
-                    title: "用时",
-                    num: true,
-                    render: (r) => duration(r.started_at, r.finished_at),
-                    sort: (r) => (r.finished_at ? new Date(r.finished_at).getTime() - new Date(r.started_at).getTime() : null),
-                  },
-                  { key: "code_version", title: "代码", render: (r) => <span className="num">{r.code_version ?? (r.backtest_id ? `QC ${r.backtest_id.slice(0, 8)}` : "—")}</span> },
-                  { key: "data_version", title: "数据版本", render: (r) => <span className="num">{r.data_version ?? "—"}</span>, color: "var(--muted)" },
-                ]}
-                foot={
-                  d.next_before && (
-                    <Link to={`/runs${qs({ ...f, before: d.next_before })}`} className="c-accent-ink">
-                      更早的 →
-                    </Link>
-                  )
-                }
-              />
-            )}
+            {(d) => <Grouped runs={d.runs} more={d.next_before ? `/runs${qs({ ...f, before: d.next_before })}` : null} />}
           </Load>
         </div>
       </PageSection>
       {dialog && <LaunchDialog kind={dialog} onClose={() => setDialog(undefined)} onLaunched={setJob} />}
     </>
+  );
+}
+
+/** 按评级日分组：每组一条日期行（"2026-11-20 · 5 次运行 · 全部已发布"），下面是那天的运行。 */
+function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
+  const nav = useNavigate();
+  if (!runs.length)
+    return (
+      <Panel flush>
+        <Empty>没有符合条件的运行记录。</Empty>
+      </Panel>
+    );
+  const days = [...new Set(runs.map((r) => r.as_of))];
+  const anyError = runs.some((r) => r.error);
+  const cols = anyError ? 7 : 6;
+  const summary = (rs: Run[]) => {
+    const ok = rs.filter((r) => r.published_seq !== null || r.status === "succeeded").length;
+    const bad = rs.filter((r) => r.status === "failed" || r.status === "conflict").length;
+    if (ok === rs.length) return rs[0].product.startsWith("grades") ? "全部已发布" : "全部成功";
+    return [ok && `${ok} 次成功`, bad && `${bad} 次失败`, rs.length - ok - bad && `${rs.length - ok - bad} 次其他`].filter(Boolean).join(" · ");
+  };
+  return (
+    <Panel flush>
+      <div className="cx-scroll">
+        <table>
+          <thead>
+            <tr>
+              <Th width={80}>开始</Th>
+              <Th width={150}>模型 · 角色</Th>
+              <Th width={180}>状态</Th>
+              <Th align="right" width={110}>
+                用时
+              </Th>
+              <Th width={110}>代码</Th>
+              <Th width={110}>数据版本</Th>
+              {anyError && <Th>失败原因</Th>}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => {
+              const rs = runs.filter((r) => r.as_of === day);
+              return (
+                <Fragment key={day}>
+                  <tr className="cx-group">
+                    <Td colSpan={cols}>
+                      <span className="num c-text">{day}</span> · {rs.length} 次运行 · {summary(rs)}
+                    </Td>
+                  </tr>
+                  {rs.map((r) => (
+                    <tr key={r.run_id} className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
+                      <Td className="num">{time(r.started_at, false)}</Td>
+                      <Td className="ui-nw">
+                        <span className="num">{r.model_version === "-" ? PRODUCT_NAME[r.product] : r.model_version}</span>
+                        {r.model_version !== "-" && <span className="c-muted"> · {ROLE_NAME[r.role] ?? r.role}</span>}
+                      </Td>
+                      <Td className="ui-nw">
+                        <RunStatus status={r.status} errorKind={r.error_kind} published={r.published_seq !== null} />
+                        {r.attempt > 1 && <span className="ui-meta"> 第 {r.attempt} 次</span>}
+                      </Td>
+                      <Td num>{duration(r.started_at, r.finished_at)}</Td>
+                      <Td className="num">{r.code_version ?? (r.backtest_id ? `QC ${r.backtest_id.slice(0, 7)}` : "—")}</Td>
+                      <Td className="num" color="var(--muted)">
+                        <span title={r.data_version ?? undefined}>{r.data_version ? `…${r.data_version.slice(-6)}` : "—"}</span>
+                      </Td>
+                      {anyError && (
+                        <Td className="cx-wrap" color="var(--muted)">
+                          {r.error ?? ""}
+                        </Td>
+                      )}
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {more && (
+        <div className="cx-foot">
+          <Link to={more} className="c-accent-ink">
+            更早的 →
+          </Link>
+        </div>
+      )}
+    </Panel>
   );
 }
 
