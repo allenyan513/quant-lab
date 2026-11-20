@@ -65,11 +65,13 @@ class BucketWriter:
         except PreconditionFailed:
             raise StoreConflict(f"切换 {name} 时它被别人改了（代数不再是 {generation}）") from None
 
-    def current(self) -> str:
-        """CURRENT 现在指向的版本，直接从存储接口读（不走挂载，挂载的目录可能有几秒的缓存）。"""
-        blob = self.bucket.get_blob(self.prefix + "CURRENT")
+    def current(self, root: str | Path | None = None) -> str:
+        """数据目录 root（默认就是挂载的那个）的 CURRENT 现在指向的版本。直接从存储接口读，不走挂载：
+        刚提交的新版本，挂载的目录可能过几秒才看得见。"""
+        name = self.name(Path(root or self.root) / "CURRENT")
+        blob = self.bucket.get_blob(name)
         if blob is None:
-            raise FileNotFoundError(f"桶里没有 {self.prefix}CURRENT：数据目录还没有初始化")
+            raise FileNotFoundError(f"桶里没有 {name}：数据目录还没有初始化")
         return blob.download_as_bytes().decode().strip()
 
 

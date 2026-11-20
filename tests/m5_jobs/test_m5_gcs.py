@@ -158,3 +158,22 @@ def test_missing_current_is_a_clear_error(tmp_path):
         writer.current()
     with pytest.raises(StoreConflict, match="还没有初始化"):
         writer.swap(tmp_path / "CURRENT", b"x", "y")
+
+
+def test_probe_on_a_fake_bucket(fresh_store, tmp_path):
+    """probe：读用时，再在 _probe/ 下验证提交、冲突、回退。正式的 CURRENT 不动。"""
+    from quantlab.jobs import probe
+    root = fresh_store.root
+    before = (root / "CURRENT").read_text()
+    try:
+        settings = Settings(data_root=root, data_bucket="quantlab-data-test")
+        writer = gcs.install(settings, bucket=FakeBucket(root))
+        out = probe.run(settings, write=True, days=365 * 30, writer=writer)
+    finally:
+        gcs.uninstall()
+    assert out["ok"], out
+    assert out["read"]["rows"] > 0 and out["read"]["version"] == fresh_store.version
+    w = out["write"]
+    assert w["init_ok"] and w["commit_ok"] and w["conflict_ok"] and w["rollback_ok"] and w["mount_sees_new_current"]
+    assert (root / "CURRENT").read_text() == before
+    assert "/_probe/" in w["root"]

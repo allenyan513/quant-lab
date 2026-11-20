@@ -8,6 +8,8 @@
         结束时打印一行 JSON（jobs.daily.outcome）。退出码：主模型失败是 1，其余（含"FMP 还没到齐""上一次还在跑"）是 0。
     watchdog
         截止检查：下一个交易日的主模型还没发布就告警。有问题时退出码 1。
+    probe [--write] [--days 365]
+        在真实的桶上验证读的用时；--write 再验证提交、冲突、回退（quantlab/jobs/probe.py）。不碰正式数据。
 
 backtest、maintenance 是 B 阶段的事，还没有做。
 """
@@ -30,6 +32,10 @@ def add_commands(sub) -> None:
     daily.add_argument("--force", action="store_true", help="重跑失败过的模型（已发布的照样不改）")
     daily.set_defaults(func=run_daily)
     sub.add_parser("watchdog", help="截止检查：该发布的没发布就告警").set_defaults(func=run_watchdog)
+    probe = sub.add_parser("probe", help="在真实的桶上验证：读的用时；--write 再验证提交、冲突、回退")
+    probe.add_argument("--write", action="store_true", help="在 _probe/ 下建一个小数据目录验证写入（不碰正式数据）")
+    probe.add_argument("--days", type=int, default=365, help="读最近多少天的 prices_daily（默认 365）")
+    probe.set_defaults(func=_probe)
     for name in ("backtest", "maintenance"):
         p = sub.add_parser(name, help="（B 阶段，还没有做）")
         p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -66,6 +72,11 @@ def _real(settings):
     from .steps import real_deps
     db.migrate(settings.db_url())
     return real_deps(settings)
+
+
+def _probe(args, settings) -> int:
+    from .probe import main
+    return main(args, settings)
 
 
 def _not_yet(args, settings) -> int:
