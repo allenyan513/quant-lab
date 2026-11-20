@@ -242,3 +242,20 @@ def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     assert "prices_daily" in out and "假数据：占位的因子表" in out
     first = Store.versions(root)[-1]["version"]
     assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
+
+
+def test_pool_is_one_transaction_per_use(pg):
+    """连接池和 db.connect 一样：一次 with 是一个事务，正常结束提交、抛异常回滚，行是字典。"""
+    pool = db.Pool(pg, max_size=2)
+    try:
+        with pool() as conn:
+            conn.execute("create table pool_t (x int)")
+            conn.execute("insert into pool_t values (1)")
+        with pytest.raises(RuntimeError):
+            with pool() as conn:
+                conn.execute("insert into pool_t values (2)")
+                raise RuntimeError("回滚")
+        with pool() as conn:
+            assert conn.execute("select x from pool_t").fetchall() == [{"x": 1}]
+    finally:
+        pool.close()

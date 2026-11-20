@@ -3,6 +3,7 @@
 连接都是短的：任务每一小步开一个，不在一次长时间的计算期间一直占着（Neon 会关掉空闲的连接，
 也没有什么需要那么长的事务）。查询结果的行是字典。
 """
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -17,6 +18,47 @@ def connect(url):
     """一个事务：代码块正常结束就提交，抛异常就回滚。"""
     with psycopg.connect(url, row_factory=dict_row) as conn:
         yield conn
+
+
+class Pool:
+    """给 HTTP 服务用的连接池。调用 pool() 得到和 connect(url) 一样的上下文管理器（一个事务，行是字典）。
+
+    为什么要：连 Neon 建一次连接要 0.2–0.3 秒（TLS + 认证），控制台每个请求都新建一次，光这一步就占了一半时间。
+    - 空闲超过 max_idle 秒的连接会关掉、最少可以一个不留（min_size=0），Neon 的计算节点照样能休眠；
+      max_idle 比 Neon 的 5 分钟休眠短，免得拿到一个已经被它关掉的连接。
+    - 空闲超过 fresh 秒的连接，借出去之前先检查一下还活着（多一次来回，约 0.04 秒，比新建便宜得多），
+      断了就换一个新的；刚还回来的连接不检查（点页面时请求一个接一个，省下这一次来回）。
+    - 第一次用的时候才打开，所以只是建 app（测试）不会去连数据库。
+    """
+
+    def __init__(self, url, max_size=8, max_idle=240.0, fresh=30.0):
+        self.url, self.max_size, self.max_idle, self.fresh = url, max_size, max_idle, fresh
+        self._pool = None
+        self._returned = {}          # id(连接) → 上次还回池子的时间
+
+    def _check(self, conn):
+        if time.monotonic() - self._returned.get(id(conn), float("-inf")) > self.fresh:
+            from psycopg_pool import ConnectionPool
+            ConnectionPool.check_connection(conn)
+
+    def _reset(self, conn):
+        self._returned[id(conn)] = time.monotonic()
+
+    def _open(self):
+        if self._pool is None:
+            from psycopg_pool import ConnectionPool
+            self._pool = ConnectionPool(self.url, min_size=0, max_size=self.max_size, max_idle=self.max_idle,
+                                        kwargs={"row_factory": dict_row}, check=self._check, reset=self._reset,
+                                        open=True, name="quantlab")
+        return self._pool
+
+    def __call__(self):
+        return self._open().connection()
+
+    def close(self):
+        if self._pool is not None:
+            self._pool.close()
+            self._pool = None
 
 
 def migrations(sql_dir=SQL_DIR):
