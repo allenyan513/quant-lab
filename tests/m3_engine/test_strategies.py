@@ -150,15 +150,18 @@ def test_grades_long_role_and_daily_grid(runner, fake_models):
     assert json.loads((out.run_dir / "grades" / "2024-12-30.json").read_text())["role"] == "shadow"
 
 
-def test_grades_long_with_real_model(runner):
-    """M2 的 v4 已经在 dev 上：能导入就用真模型跑一次（导入不了跳过，M3 的测试不依赖 M2）。"""
+@pytest.mark.parametrize(("params", "version"), [({"model": "v4"}, "v4"), ({"model": "v5"}, "v5"), ({}, "v5")])
+def test_grades_long_with_real_model(runner, params, version):
+    """M2 的 v4、v5 已经在 dev 上：能导入就用真模型跑一次（导入不了跳过，M3 的测试不依赖 M2）。
+    不给 model 时用 v5（主模型，Allen 2026-11-19 决定 D1）。"""
     models = pytest.importorskip("quantlab.models")
     try:
-        models.get("v4")
+        models.get(version)
     except KeyError:
-        pytest.skip("没有 v4")
-    r, out = runner.run("grades_long", date(2024, 11, 1), date(2024, 12, 2), params={"model": "v4"}, tag="gl-v4")
+        pytest.skip(f"没有 {version}")
+    r, out = runner.run("grades_long", date(2024, 11, 1), date(2024, 12, 2), params=params,
+                        tag=f"gl-{version}-{len(params)}")
     assert r.status == "completed", r.error
     body = json.loads((out.run_dir / "grades" / "2024-12-02.json").read_text())
     check_payload(body, "2024-12-02")
-    assert body["model_version"] == "v4"
+    assert body["model_version"] == version
