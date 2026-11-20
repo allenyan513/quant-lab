@@ -1,0 +1,262 @@
+/** 接口返回值的类型，和 docs/milestones/M6-web.md 3.3 节一一对应。
+ *  日期是 YYYY-MM-DD 的字符串，时刻是带时区的 ISO 字符串。后端的样例在 tests/m6_web/shapes/，
+ *  src/api/shapes.check.ts 让 tsc 检查样例符合这里的类型。 */
+
+export type Num = number | null;
+export type Grade = "S" | "A" | "B" | "C" | "D";
+export type Product = "grades" | "grades_short";
+export type RunProduct = Product | "data" | "features";
+
+// —— 总览 ——
+export type BoardCell = {
+  product: RunProduct;
+  as_of: string;
+  model_version: string;
+  role: string;
+  status: string;
+  error_kind: string | null;
+  attempt: number;
+  started_at: string | null;
+  finished_at: string | null;
+  data_through: string | null;
+  universe_size: number | null;
+  counts: Record<string, number> | null;
+  published: boolean;
+};
+export type ProductState = {
+  product: Product;
+  as_of: string;
+  primary: string | null;
+  state: string;
+  published_at: string | null;
+  last_published: { as_of: string; model_version: string; published_at: string; seq: number } | null;
+};
+export type Alert = { level: "block" | "warn"; kind: string; text: string; link: string | null };
+export type Overview = {
+  as_of: string;
+  now: string;
+  data: {
+    updated_through: string | null;
+    version: string | null;
+    checks: { day: string | null; block_failed: number; warn_failed: number };
+  };
+  products: ProductState[];
+  board: BoardCell[];
+  alerts: Alert[];
+};
+
+// —— 评级 ——
+/** reason 只在没评上级的行有（回测存下的评级内容里，评上级的行没有这个键）。 */
+export type GradeRow = { ticker: string; grade: Grade | null; rank: number | null; percentile: Num; reason?: string | null };
+export type GradeDays = { product: string; model: string | null; models: string[]; days: string[] };
+export type GradeDay = {
+  head: {
+    as_of: string;
+    model_version: string;
+    role: string;
+    data_through: string | null;
+    universe_name: string | null;
+    universe_size: number | null;
+    counts: Record<string, number> | null;
+    schema_version: number | null;
+    payload_hash: string | null;
+    published_seq: number | null;
+    published_at: string | null;
+    code_version: string | null;
+    data_version: string | null;
+    run_id: string;
+  };
+  rows: GradeRow[];
+  days: string[];
+};
+export type Agreement = { as_of: string; both_graded: number; same_grade: Num; rank_corr: Num };
+export type Compare = {
+  models: string[];
+  a: string | null;
+  b: string | null;
+  date: string | null;
+  series: Agreement[];
+  crosstab: { grade_a: Grade | null; grade_b: Grade | null; n: number }[];
+};
+export type TickerHistory = {
+  ticker: string;
+  models: string[];
+  rows: { as_of: string; model_version: string; grade: Grade | null; rank: number | null; percentile: Num; reason: string | null }[];
+};
+
+// —— 模型 ——
+export type Assignment = { role: string; effective_from: string; effective_to: string | null; set_at: string; set_by: string; note: string };
+export type Model = {
+  model_version: string;
+  product: Product;
+  schema_version: number;
+  universe: string;
+  description: string | null;
+  model_file: string | null;
+  created_at: string;
+  assignments: Assignment[];
+  role: string | null;
+  upcoming: Assignment[];
+};
+export type Models = { today: string; models: Model[] };
+
+// —— 任务 ——
+export type Run = {
+  run_id: string;
+  product: RunProduct;
+  as_of: string;
+  model_version: string;
+  role: string;
+  status: string;
+  attempt: number;
+  execution: string | null;
+  qc_project_id: number | null;
+  compile_id: string | null;
+  backtest_id: string | null;
+  code_hash: string | null;
+  started_at: string;
+  finished_at: string | null;
+  error_kind: string | null;
+  error: string | null;
+  data_through: string | null;
+  selected_on: string | null;
+  universe_name: string | null;
+  universe_size: number | null;
+  counts: Record<string, number> | null;
+  schema_version: number | null;
+  payload_hash: string | null;
+  published_seq: number | null;
+  published_at: string | null;
+  code_version: string | null;
+  data_version: string | null;
+};
+export type Runs = { runs: Run[]; models: string[]; next_before: string | null };
+export type Launched = { execution: string; args: string[] };
+export type JobState = "queued" | "running" | "succeeded" | "failed" | "unknown";
+export type Job = { execution: string; status: JobState };
+
+// —— 回测、研究 ——
+export type Summary = {
+  main: Num;
+  main_t: Num;
+  main_2008_2020: Num;
+  main_2021: Num;
+  s_d: Num;
+  s_d_t: Num;
+  ex_s_t: Num;
+  changed: Num;
+  coverage: Num;
+  passed: boolean;
+  checks: Record<string, boolean>;
+};
+export type Experiment = {
+  run_id: string;
+  kind: "backtest" | "study" | "live";
+  name: string;
+  params: Record<string, unknown>;
+  code_version: string;
+  data_version: string | null;
+  place: string;
+  status: "queued" | "running" | "completed" | "failed";
+  execution: string | null;
+  summary: Partial<Summary> | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+export type RunJson = {
+  run_id: string;
+  kind: string;
+  name: string;
+  params: Record<string, unknown>;
+  start: string | null;
+  end: string | null;
+  code_version: string;
+  data_version: string | null;
+  where: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  statistics: Record<string, string>;
+  error: string | null;
+};
+export type Monthly = { date: string; base: Num; S: Num; A: Num; B: Num; C: Num; D: Num; main: Num; s_d: Num; n: number; changed: Num };
+export type Evaluation = {
+  horizon: number;
+  grid: string;
+  summary: Summary;
+  monthly: Monthly[];
+  yearly: { year: number; main: Num; s_d: Num }[];
+};
+export type Backtests = { backtests: (Experiment & { start: string | null; end: string | null })[]; names: string[]; next_before: string | null };
+export type Backtest = {
+  run_id: string;
+  run: RunJson | null;
+  experiment: Experiment | null;
+  trials: number | null;
+  summary: Partial<Summary> | null;
+  has_evaluation: boolean;
+  has_log: boolean;
+  grade_days: string[];
+};
+export type Log = { total: number; lines: string[] };
+export type Charts = { charts: Record<string, Record<string, [string, number | null][]>> };
+export type BacktestCompare = {
+  backtests: { run_id: string; run: RunJson | null; summary: Summary | null; monthly: { date: string; main: Num }[] }[];
+};
+export type Payload = {
+  as_of: string;
+  model_version: string;
+  counts: Record<string, number>;
+  universe: { name: string; size: number };
+  grades: GradeRow[];
+};
+export type Strategy = {
+  name: string;
+  files: string[];
+  description: string;
+  params: Record<string, string>;
+  doc: string;
+  latest: { run_id: string; name: string; status: string; summary: Partial<Summary> | null; started_at: string; finished_at: string | null } | null;
+  backtests: number;
+  live: boolean;
+};
+export type Strategies = { strategies: Strategy[] };
+export type Factor = {
+  name: string;
+  source: string;
+  note: string;
+  quarters: number;
+  bars: number;
+  coverage: Num;
+  latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
+};
+export type Factors = { on: string | null; factors: Factor[] };
+export type Studies = { studies: Experiment[]; groups: { name: string; runs: number; trials: number; latest: string }[] };
+export type Study = { run_id: string; run: RunJson | null; evaluation: Evaluation | null; experiment: Experiment | null; trials: number | null };
+
+// —— 数据 ——
+export type TableInfo = { name: string; layer: string; rows: number; min_date: string | null; max_date: string | null; files: number; changed_at: string | null };
+export type Tables = { version: string; created_at: string | null; tables: TableInfo[] };
+export type Versions = { versions: { version: string; created_at: string; note: string; parent: string | null; current: boolean }[] };
+export type Check = { name: string; level: "block" | "warn"; ok: boolean; detail: string; checked_at: string; data_version: string | null };
+export type Checks = { day: string | null; days: string[]; checks: Check[] };
+export type Suspect = { sid: number; symbol: string | null; date: string; value: Num; reason: string; last_date: string; days: number };
+export type Suspects = { kind: "cap" | "price"; suspects: Suspect[] };
+export type Window = { sid: number; symbol: string | null; first: string; last: string; series: { date: string; close: Num; market_cap?: Num; shares?: Num }[] };
+export type Review = { kind: "cap" | "price"; sid: number; day: string; verdict: "real" | "wrong"; set_by: string; note: string; set_at: string; symbol?: string | null };
+export type Reviews = { reviews: Review[] };
+export type Issue = { id: number; kind: string; sid: number | null; detail: Record<string, unknown>; status: "open" | "resolved" | "ignored"; created_at: string; resolved_at: string | null; resolved_by: string | null };
+export type Issues = { issues: Issue[] };
+export type Security = {
+  sid: number;
+  symbol: string;
+  security: Record<string, string | number | boolean | null>;
+  symbols: { sid: number; start_date: string; end_date: string | null; symbol_fmp: string; symbol_pub: string; known_date: string }[];
+  prices: { sid: number; date: string; open: Num; high: Num; low: Num; close: Num; volume: Num; adj_close: Num }[];
+  splits: { sid: number; date: string; ratio: number; known_date: string }[];
+  dividends: { sid: number; ex_date: string; amount: number; known_date: string }[];
+  market_cap: { date: string; market_cap: Num; shares: Num }[];
+  statements: (Record<string, string | number | boolean | null> & { period_end: string; version: number; latest: boolean; restated: boolean })[];
+};
+export type Me = { signed_in: boolean; auth: boolean };

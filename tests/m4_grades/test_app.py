@@ -31,8 +31,8 @@ def _connect():
     raise AssertionError("这个测试不该连数据库")
 
 
-def test_legacy_console_without_internal():
-    assert app_mod._internal() is None
+def test_legacy_console_without_internal(monkeypatch):
+    monkeypatch.setattr(app_mod, "_internal", lambda: None)        # M6 合并之后包是在的：这里模拟"没有"
     c = TestClient(app_mod.create_app(settings.load({}), connect=_connect, migrate=False), follow_redirects=False)
     assert c.get("/console/login").status_code == 200
 

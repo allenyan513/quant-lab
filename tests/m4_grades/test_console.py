@@ -17,6 +17,7 @@ from quantlab.products.grades import admin, store
 from .conftest import D0, D, publish_day, register
 
 PRODUCT = "grades"
+LEGACY = {"QUANTLAB_CONSOLE": "legacy"}     # M6 合并后 /console 默认是新界面；旧控制台只在回退时挂
 
 
 @pytest.fixture(autouse=True)
@@ -46,11 +47,11 @@ def published(connect):
 
 @pytest.fixture
 def client(published):
-    return TestClient(create_app(settings.load({}), connect=published, migrate=False))
+    return TestClient(create_app(settings.load(LEGACY), connect=published, migrate=False))
 
 
 def test_sign_in_with_the_token(connect):
-    c = TestClient(create_app(settings.load({"QCLAB_API_TOKEN": "s3cret"}), connect=connect, migrate=False),
+    c = TestClient(create_app(settings.load({**LEGACY, "QCLAB_API_TOKEN": "s3cret"}), connect=connect, migrate=False),
                    follow_redirects=False)
     r = c.get("/console")
     assert r.status_code == 303 and r.headers["location"] == "/console/login"
@@ -123,7 +124,7 @@ def test_seeded_database_pages_open(connect, store, monkeypatch):
     with connect() as c:
         seeded = seed_database(c, store)
     last = seeded["days"][-1]
-    c = TestClient(create_app(settings.load({}), connect=connect, migrate=False))
+    c = TestClient(create_app(settings.load(LEGACY), connect=connect, migrate=False))
     monkeypatch.setattr(console_routes, "_today", lambda: last)      # 假数据的最后一天
     for path in ("/console", "/console/runs", f"/console/day/{last}/v4", "/console/compare",
                  "/console/ticker?t=C007"):

@@ -1,4 +1,7 @@
 {
   "version": "0.0.1",
-  "configurations": []
+  "configurations": [
+    { "name": "m6-backend", "runtimeExecutable": "uv", "runtimeArgs": ["run", "python", "-m", "quantlab.api.internal.dev", "--port", "8000"], "port": 8000, "url": "http://localhost:8000" },
+    { "name": "m6-frontend", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "web", "dev"], "port": 5173, "url": "http://127.0.0.1:5173" }
+  ]
 }

@@ -1,0 +1,25 @@
+{
+ "ticker": "C007",
+ "models": [
+  "v4",
+  "v5"
+ ],
+ "rows": [
+  {
+   "as_of": "2025-01-02",
+   "model_version": "v4",
+   "grade": "S",
+   "rank": 6,
+   "percentile": 93.1,
+   "reason": null
+  },
+  {
+   "as_of": "2025-01-02",
+   "model_version": "v5",
+   "grade": "B",
+   "rank": 44,
+   "percentile": 41.1,
+   "reason": null
+  }
+ ]
+}

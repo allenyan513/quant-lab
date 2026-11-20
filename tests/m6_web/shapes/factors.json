@@ -1,0 +1,46 @@
+{
+ "on": "2025-01-02T00:00:00",
+ "factors": [
+  {
+   "name": "roic",
+   "source": "qc-lab #7；model_v1",
+   "note": "投入资本 = total_debt + total_equity（债务缺失按 0）。Morningstar 的 invested_capital 口径略有不同（含融资租赁）",
+   "quarters": 4,
+   "bars": 0,
+   "coverage": 97.3,
+   "latest": {
+    "factor": "roic",
+    "run_id": "20261120T032156-553a97",
+    "status": "completed",
+    "summary": {
+     "s_d": 9.49,
+     "main": 3.29,
+     "s_d_t": 1.07,
+     "checks": {
+      "ex_s_t>-2": true,
+      "changed<25": true,
+      "main>0,t>=2": false,
+      "两段都>0": false
+     },
+     "ex_s_t": 0.64,
+     "main_t": 0.47,
+     "passed": false,
+     "changed": 4.3,
+     "coverage": 97.3,
+     "main_2021": 10.0,
+     "main_2008_2020": -16.83
+    },
+    "started_at": "2026-11-19T23:21:56-04:00"
+   }
+  },
+  {
+   "name": "earnings_yield",
+   "source": "qc-lab #9；model_v2",
+   "note": "非美元报表的净利润按 D−1 的汇率换成美元（M2 文档 11.1 节）",
+   "quarters": 4,
+   "bars": 0,
+   "coverage": 98.7,
+   "latest": null
+  }
+ ]
+}

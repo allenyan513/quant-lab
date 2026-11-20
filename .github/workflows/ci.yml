@@ -36,3 +36,23 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check
       - run: uv run pytest -q
+
+  # M6 的前端（web/）：类型检查（含 tests/m6_web/shapes/ 的样例）、vitest、构建
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.9.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
