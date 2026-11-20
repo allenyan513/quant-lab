@@ -1,5 +1,6 @@
 """读表接口（6.5 节）、ql study（6.6 节）、图。"""
 import json
+import re
 
 import pandas as pd
 import pytest
@@ -73,7 +74,19 @@ def test_plots(store):
                           "passed": [False, True]})
     figs = [P.plot_base_rate(ev["base"]), P.plot_random(rand, grades), P.plot_models({"roic": r}, r["base"]),
             P.plot_yearly_main({"roic": ev}), P.plot_decay(curve, noise={1: (-1, 1), 12: (-2, 2)})]
+    ev2 = G.evaluate(d, d["earnings_yield"])
+    r2, _ = G.summarise(ev2)
+    table = pd.DataFrame({("全期", "跑赢 %"): [r[g] for g in "SABCD"], ("全期", "超额 %"): [0.5, -0.0, 1, 2, 3]},
+                         index=list("SABCD"))
+    share = pd.DataFrame({"银行": [20.0, 25.0], "科技": [10.0, 5.0]}, index=[2020, 2021])
+    figs += [P.plot_models({"roic": r, "earnings_yield": r2}, r["base"]),
+             P.plot_yearly_main({"roic": ev, "earnings_yield": ev2}),
+             P.plot_forest({"roic": r, "earnings_yield": r2}, noise=(-0.4, 0.4)),
+             P.plot_grade_returns(table), P.plot_tilt(share, share * 0 + 10),
+             P.plot_lines({"S 档": share["银行"], "股票池": share["科技"]}, title="t", ylabel="%")]
     assert all(len(f.axes) >= 1 for f in figs)
+    texts = [t.get_text() for f in figs for ax in f.axes for t in ax.texts]
+    assert not [t for t in texts if re.fullmatch(r"[−-]0(\.0+)?", t.strip())]      # 不出现"−0.0"
     import matplotlib.pyplot as plt
     plt.close("all")
 
