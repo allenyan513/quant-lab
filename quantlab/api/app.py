@@ -4,11 +4,13 @@
     GET  /console/...     Allen 的只读页面（旧控制台；有 M6 的 quantlab.api.internal 时由它接管）
     GET  /                跳到 /console
     GET  /health          不要令牌
+    POST /tasks/...       每日流水线、截止检查（M5 的 quantlab/jobs/http.py；GitHub Actions 定时调）
 
 除了 /health 和 /console，所有路径都要 `Authorization: Bearer <QCLAB_API_TOKEN>`。启动时把数据库迁移到最新。
 
 从 legends/qc-lab/qclab/api.py 搬来。去掉了 /tasks/grades、/tasks/datasets 和 QC 客户端：那两个是给旧的定时任务
-调的，新的定时直接触发 Cloud Run Job（M5）。旧的两个定时任务停掉之前调到新服务会得到 404，没有副作用。
+调的。新的每日流水线是 /tasks/daily（M5）。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
+会得到 404，没有副作用。
 """
 import importlib
 from contextlib import asynccontextmanager
@@ -57,6 +59,10 @@ def create_app(settings=None, connect=None, migrate=True):
     app.include_router(v1.build(connect, "grades", "/v1"), dependencies=[Depends(token)])
     if short_enabled(settings):
         app.include_router(v1.build(connect, "grades_short", "/v1/short"), dependencies=[Depends(token)])
+
+    # 每日流水线由 GitHub Actions 定时调这里（M5，quantlab/jobs/http.py）。要令牌
+    from quantlab.jobs import http as jobs_http
+    app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 
     internal = _internal()
     if internal is not None and settings.console != "legacy":
