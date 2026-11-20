@@ -130,7 +130,7 @@ describe("Terminal 的 token", () => {
   });
 
   it("design/ 的每个文件头都写了来源和 quant-trading 的提交号", () => {
-    for (const rel of ["design/terminal.css", "design/ui.tsx", "design/public-chrome.tsx", "design/tool-ui.tsx", "design/grade-badge.tsx"]) {
+    for (const rel of ["design/terminal.css", "design/side-nav.css", "design/ui.tsx", "design/public-chrome.tsx", "design/tool-ui.tsx", "design/grade-badge.tsx"]) {
       const head = read(rel).slice(0, 400);
       expect(head, rel).toContain("quant-trading");
       expect(head, rel).toContain("c1f7bab4");

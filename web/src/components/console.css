@@ -322,3 +322,24 @@ a.cx-cell:hover {
 .cx-login > * {
   width: min(380px, 100%);
 }
+
+/* —— 左侧导航的外框（src/design/side-nav.css）里的页面 ——
+   外框已经有页边距（PageSection pad="page"），右边 .pane 里每页自己的 PageSection 不再加左右边距，
+   第一个不再加上边距、最后一个不再加下边距，免得边距算两遍。 */
+.ops .pane {
+  min-width: 0;
+}
+.ops .pane > .ps {
+  padding-left: 0;
+  padding-right: 0;
+}
+.ops .pane > .ps:first-child {
+  padding-top: 0;
+}
+.ops .pane > .ps:last-child {
+  padding-bottom: 0;
+}
+/* 运维后台的组名是英文，不会折行；中文组名在手机宽的那一行里会一个字一行，所以不折行。 */
+.ops .side .group-label {
+  white-space: nowrap;
+}

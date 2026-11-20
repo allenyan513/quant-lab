@@ -233,7 +233,7 @@ web/
   `components/console.tsx`（注明"后台专用、基于 Terminal"），只用 Terminal 的 token 和原子拼。
 - 档位用 Terminal 的 `GradeBadge`（`.grade-S` … `.grade-D`：S 实绿、A 浅绿、B 灰、C 浅橙红、D 实橙红，和网站一样），不再用旧尺子图表的蓝红配色。
   图表的线从 token 里取色：五档 S、D 实线，A、C 同色虚线。
-- 外框照 Terminal 对"账户控制台"的处理：56px 的白色顶栏（字标、八个主导航、退出登录），下面是页面，**没有页脚**；手机上主导航收进顶栏的菜单按钮。
+- 外框：56px 的白色顶栏（Terminal 的 `.app-bar`），只放字标和右边的数据版本、退出登录；**导航在左边**（Allen 2026-11-20），照搬 sweetvaluelab 运维后台（`/account/admin`）的侧栏：`console.tsx` 第 228–250 行的结构和 `admin.css` 第 135–158 行的样式（`web/src/design/side-nav.css`），分三组——日常（总览 · 评级 · 任务）、模型和研究（模型 · 研究 · 回测 · 策略）、数据（数据）；手机宽时侧栏变成一行可横向滚动的分组。子页面仍用页内的 `TabStrip`。**没有页脚**。
 - `web/src/design-system.test.ts` 检查：没有深色主题、`design/` 之外不写十六进制颜色、不手写居中容器、不写 `clamp()`、不在 `design/` 之外定义 token、
   `design/` 的文件头写了来源和提交号。
 - 界面文字全部中文。日期一律 `YYYY-MM-DD`。桌面优先，窄屏能看（表格横向滚动）。
@@ -389,3 +389,10 @@ Allen：后台完全按 sweetvaluelab 的 Terminal 来，不自己再造一套�
 - 外框从左侧栏换成 Terminal 的顶栏；没有页脚。
 - 前后对照的截图（真实后台，Neon 的 dev 分支、11-20 的真实评级）在 `docs/milestones/m6-terminal/`（before-0N / after-0N）。
 - 仓库根的 `CLAUDE.md` 加了第 6 条规则：界面只用 `web/src/design/`，不另造设计规范（Allen 2026-11-20 确认）。
+
+## 11. 导航移到左边（2026-11-20）
+
+Allen："我喜欢导航栏放在左边的布局"。不自己设计，照搬 Terminal 体系里现成的左侧导航——sweetvaluelab 运维后台的外框
+（quant-trading c1f7bab4：`pages/account/admin/console.tsx` 第 228–250 行、`admin.css` 第 135–158 行，规范在 `.claude/rules/web.md`
+第 234 行）。样式原样放在 `web/src/design/side-nav.css`，结构在 `web/src/components/shell.tsx`。后台自己加的两条（在 `console.css`）：
+侧栏右边的页面不再重复加页边距；中文组名在手机宽时不折行。截图在 `docs/milestones/m6-side-nav/`。
