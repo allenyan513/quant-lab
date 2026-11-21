@@ -290,3 +290,10 @@ def test_tests_never_read_the_env_file():
     """conftest 把 QUANTLAB_ENV_FILE 设成了空：测试里不带参数的 load() 读不到仓库的 .env。"""
     import os
     assert os.environ["QUANTLAB_ENV_FILE"] == "" and settings.load().env_file is None
+
+
+def test_code_version_on_cloud_run():
+    """没配代码版本（或者是镜像的默认值 dev）时，云上用 Cloud Run 的修订版本名；明确配了就用配的。"""
+    assert settings.load({"K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
+    assert settings.load({"QUANTLAB_CODE_VERSION": "dev", "K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
+    assert settings.load({"QUANTLAB_CODE_VERSION": "abc1234", "K_REVISION": "r"}).code_version == "abc1234"

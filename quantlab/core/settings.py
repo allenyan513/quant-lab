@@ -7,7 +7,8 @@
     FMP_API_KEY              FMP 的密钥
     QUANTLAB_FMP_RATE        每分钟最多调用 FMP 几次（默认 120）
     QUANTLAB_FMP_BUDGET_GB   FMP 30 天滚动流量的上限，超了就停（默认 10）
-    QUANTLAB_CODE_VERSION    代码版本。构建镜像时写入 git 提交号；本地没配时取 git
+    QUANTLAB_CODE_VERSION    代码版本。没配（或者是镜像里的默认值 dev）时：云上取 K_REVISION，本地取 git
+    K_REVISION               Cloud Run 自动设置：这个修订版本的名字（如 api-qc-lab-00003-abc）。在控制台里能查到它用的镜像和提交
     CLOUD_RUN_EXECUTION      Cloud Run Job 自动设置，记在每条运行记录上
     QUANTLAB_GCP_PROJECT     没配 = 本地模式，任务用子进程跑
     QUANTLAB_GCP_REGION      默认 us-east1
@@ -102,13 +103,22 @@ def load(environ=None) -> Settings:
         fmp_api_key=env.get("FMP_API_KEY") or None,
         fmp_rate=int(env.get("QUANTLAB_FMP_RATE") or 120),
         fmp_budget_gb=float(env.get("QUANTLAB_FMP_BUDGET_GB") or 10.0),
-        code_version=env.get("QUANTLAB_CODE_VERSION") or git_version(),
+        code_version=_code_version(env),
         execution=env.get("CLOUD_RUN_EXECUTION") or None,
         gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
         gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
         console=env.get("QUANTLAB_CONSOLE") or "auto",
         env_file=env_file,
     )
+
+
+def _code_version(env) -> str:
+    """每条运行记录上记的代码版本。明确配了 QUANTLAB_CODE_VERSION 就用它；否则云上用 Cloud Run 的修订版本名
+    （服务是在控制台手动部署的，构建时不传提交号；修订版本名在控制台里对得上镜像和提交），本地用 git。"""
+    given = env.get("QUANTLAB_CODE_VERSION")
+    if given and given != "dev":
+        return given
+    return env.get("K_REVISION") or git_version()
 
 
 @cache

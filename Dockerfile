@@ -18,10 +18,11 @@ COPY AlgorithmImports.py ./
 COPY strategies/ strategies/
 COPY quantlab/ quantlab/
 
-# 构建时由 Cloud Build 传入 git 提交号，记在每条运行记录上
+# 构建时可以传入 git 提交号（--build-arg CODE_VERSION=…），记在每条运行记录上。控制台的持续部署不传，
+# 这时是默认值 dev，运行记录改记 Cloud Run 的修订版本名（quantlab/core/settings.py）
 ARG CODE_VERSION=dev
 ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/data
 
-# 65534 = nobody。挂载的桶要用同样的 uid / gid（deploy/cloudbuild.yaml 的 mount-options），否则写不了
+# 65534 = nobody。挂载的桶要用同样的 uid / gid（deploy/README.md"服务的配置"里的挂载选项），否则写不了
 USER 65534:65534
 CMD ["sh", "-c", "exec uvicorn quantlab.api.app:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers"]

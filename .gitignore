@@ -34,6 +34,7 @@ node_modules/
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
+.claude/launch.json
 
 # 研究里生成的报告（HTML，几 MB 一份）
 research/**/reports/
