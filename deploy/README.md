@@ -47,24 +47,26 @@
 
 三个机密可以直接填值，也可以"引用密钥"（Secret Manager）。直接填的话，能看这个服务配置的人都能看到值。
 
-**"卷"标签页：**
+**"卷"标签页（新建 Cloud Storage 存储桶卷）：**
 
-| 项 | 值 |
-|---|---|
-| 卷类型 | Cloud Storage 存储桶 |
-| 存储桶 | `quantlab-data-703253475033` |
-| 只读 | 不勾（每日更新要写） |
-| 装载路径 | `/data` |
-| 装载选项 | `uid=65534`、`gid=65534`、`implicit-dirs`、`metadata-cache-ttl-secs=0`、`metadata-cache-negative-ttl-secs=0` |
+| 项 | 值 | 为什么 |
+|---|---|---|
+| 存储桶 | `quantlab-data-703253475033`（整个桶） | 数据仓库的正本 |
+| 装载路径 | `/data` | 和变量 `QUANTLAB_DATA` 一致 |
+| 只读 | 不勾 | 每日更新要写 |
+| 装载选项 → 元数据缓存存留时间 | `0` 秒 | 默认 60 秒：新写进桶的东西最多一分钟后才看得见 |
+| 装载选项 → 统计信息缓存大小上限 | `0` MB | 关掉"文件在不在"的缓存，包括"记住它不存在"的那部分 |
+| 装载选项 → 类型缓存大小上限 | `0` MB | 关掉"这是文件还是文件夹"的缓存 |
+| 装载选项 → 启用隐式目录 | 开启（默认） | 用存储接口写进去的文件夹没有"目录"对象，不开看不见 |
+| 装载选项 → 唯一 ID、GID、日志级别 | 留空 | 默认权限是所有用户可读写，镜像里的 `nobody` 写得进去 |
 
-装载选项的用处：`uid`/`gid` 65534 是镜像里运行服务的用户（`nobody`），不指定可能写不进桶；`implicit-dirs` 不开的话，用存储接口写进去的文件夹看不见；
-两个缓存设 0，刚提交的新数据版本马上能读到。**控制台里填不了装载选项时**，卷照常挂上，再用下面这一条命令补（只改卷，别的配置不动）：
+**三个 0 不能省。** 服务写数据走存储接口、读数据走挂载的目录，挂载这一层不知道桶里多了新文件。不关缓存的话：
+提交了新的数据版本，接着读到的还是旧的，或者报"不是数据目录（没有 CURRENT）"（2026-11-21 第一次读写测试就是这样失败的）。
 
-```bash
-gcloud run services update api-quant-lab --region us-east1 --clear-volumes --clear-volume-mounts --add-volume "name=data,type=cloud-storage,bucket=quantlab-data-703253475033,mount-options=uid=65534;gid=65534;implicit-dirs;metadata-cache-ttl-secs=0;metadata-cache-negative-ttl-secs=0" --add-volume-mount volume=data,mount-path=/data
-```
+控制台里这些栏位对应的选项是 `metadata-cache-ttl-secs=0,stat-cache-max-size-mb=0,type-cache-max-size-mb=0,implicit-dirs=true`。
+`metadata-cache-negative-ttl-secs` Cloud Run 不支持，写了会部署失败。
 
-配完用 probe 验证桶能读能写（[cutover.md](cutover.md) 的"第 5 步"）。
+改了卷以后用 probe 验证桶能读能写（[cutover.md](cutover.md) 的"第 5 步"），要看到 `"ok": true` 和 `"mount_sees_new_current": true`。
 
 ## GitHub 这边要配的
 

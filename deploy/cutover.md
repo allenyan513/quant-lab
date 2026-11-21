@@ -3,8 +3,9 @@
 每一步 Allen 确认后执行。模型：**`v5` 主、`v4` 影子**（PRD 的 D1，2026-11-19）。
 不在线上库的副本上演练，迁移直接跑在线上库上（Allen 2026-11-19）。
 
-现状：QC 在 2026-11-18 停了，旧服务最后发布 `as_of = 2026-11-19`（`v2` 序号 39、`v1` 序号 40）。
-**缺口从 2026-11-20 开始。**
+现状（2026-11-21 从新服务的接口读到的，更正了原来的说法）：旧流程一直工作到 2026-11-20（周五），最后发布的是 `as_of = 2026-11-23`
+（`v2` 主模型序号 45，`v1`、`v3` 影子序号 46、47，发布于 11-20 17:00 UTC）。**没有缺口，不用补发。新平台要接的第一天是 `as_of = 2026-11-24`**（周一晚上那次）。
+原来写的"QC 在 11-18 停了、最后发布 11-19、缺口从 11-20 开始"不对。
 
 **2026-11-21 改：旧服务已经删除。** Allen 在控制台把服务 `api-qc-lab` 连同全部版本删了（美东 10:21）。清单因此变简单，也少了退路：
 
@@ -23,8 +24,8 @@
 | 4 | 传数据到桶（下面"第 4 步"） | 两边的 `CURRENT` 一样 | `gcloud storage rm -r gs://$BUCKET/**` |
 | 5 | **Allen 同意后把 `dev` 合到 `main`**；Allen 在控制台建服务 `api-quant-lab` 并部署 `main` 的代码，配置照 README"服务的配置"填。服务启动时对线上库执行迁移 005、010、020、030（只加列、加表） | `/health` 返回 200；不带令牌调 `/v1/status` 是 401、带令牌是 200；`/v1/feed?after=36` 能看到序号 37–40（旧的发布记录还在）；`ql admin list` 旧的角色记录还在；调 probe（下面"第 5 步"）返回 `"ok": true` | 没有旧版本可切回。有问题：修代码合到 `main` 再部署；要先停掉就在控制台删服务（数据库和桶不受影响） |
 | 6 | （并进第 5 步） | — | — |
-| 7 | 登记模型、测试跑一天：`ql admin add-model v5 --file long_v5`、`ql admin add-model v4 --file long_v4`；GitHub → Actions → daily → Run workflow（任务 daily、日期 2026-11-19、勾 test） | `ql grades compare v4-test@2026-11-19 v2@2026-11-19`；**Allen 看对比报告，决定是否继续** | 测试角色不进网站的拉取列表 |
-| 8 | 定角色、补发：`ql admin set-primary v5 --from 2026-11-20`、`ql admin add-shadow v4 --from 2026-11-20`、`ql admin end-role v1 --last-day 2026-11-19`、`ql admin end-role v3 --last-day 2026-11-19`；然后从 11-20 起一天一天补（下面"第 8 步"） | 每天 `/v1/status?as_of=<D>` 是 `published`；先补 11-20 一天，确认网站同步对了再接着补 | 已发布的不能撤回，所以先只补一天 |
+| 7 | 登记模型、测试跑一天：`ql admin add-model v5 --file long_v5`、`ql admin add-model v4 --file long_v4`；GitHub → Actions → daily → Run workflow（任务 daily、日期 2026-11-23、勾 test） | `ql grades compare v5-test@2026-11-23 v2@2026-11-23`；**Allen 看对比报告，决定是否继续** | 测试角色不进网站的拉取列表 |
+| 8 | 定角色、补发：`ql admin set-primary v5 --from 2026-11-24`、`ql admin add-shadow v4 --from 2026-11-24`、`ql admin end-role v1 --last-day 2026-11-23`、`ql admin end-role v3 --last-day 2026-11-23`；没有要补发的日子（下面"第 8 步"） | 周一晚上流水线跑完后 `/v1/status?as_of=2026-11-24` 是 `published`，网站同步到了 v5 的评级 | 已发布的不能撤回。角色在 11-24 的评级发布之前可以改回去 |
 | 9 | 打开定时：`gh variable set QUANTLAB_SCHEDULE --body on --repo allenyan513/quant-lab`（没有这个变量时定时什么都不做）；控制台里停用旧仓库的构建触发器（`rmgpgab-api-qc-lab-…`） | 当晚 Actions 里 daily 运行成功，`/v1/status` 是 `published` | `gh variable set QUANTLAB_SCHEDULE --body off …` |
 | 10 | 观察 5 个交易日；记每天的用时和 FMP 调用次数（Actions 的输出里有） | 每天都发布了 | — |
 
@@ -49,10 +50,10 @@ gcloud storage rm -r gs://$BUCKET/_probe          # probe 只写 _probe/，看�
 
 看 `ok`、`read.seconds`（读一年两列日线的用时，超过 30 秒要换读法）、`write.mount_sees_new_current`。
 
-### 第 8 步：补发
+### 第 8 步：补发（2026-11-21：不需要了）
 
-GitHub → Actions → daily → Run workflow，任务 daily，日期依次填 2026-11-20、11-23、11-24、11-25、11-27……到接管那天，
-每次等上一次跑完。补发的那几天"数据"一步跳过，因子按那一天当时可知的数据算。某一天失败就停下，看输出、修好再接着补。
+旧流程已经发布到 `as_of = 2026-11-23`，没有缺的交易日。以后要补跑某一天：GitHub → Actions → daily → Run workflow，任务 daily，填日期。
+补跑的那一天"数据"一步跳过，因子按那一天当时可知的数据算。
 
 ## 记录
 
@@ -66,3 +67,6 @@ GitHub → Actions → daily → Run workflow，任务 daily，日期依次填 2
 | — | 2026-11-21 | Allen 定：服务全部在 Cloud Run 控制台手动管理。删掉 `deploy/cloudbuild.yaml`、`deploy/setup.sh`，不建触发器 `quantlab-main`，不用 Secret Manager 的那套命令 |
 | 5（进行中） | 2026-11-21 11:00 | Allen 把 `dev` 合到 `main`（#149，提交 `dfb4028`），在控制台新建服务 `api-quant-lab` 并设了持续部署。镜像构建成功；新修订版本 `api-quant-lab-00003-bf4` 启动失败：`QCLAB_DATABASE_URL` 填的不是 `qclab` 项目的库（主机 `ep-small-fog-aqj1lcvq`，不属于现有任何项目），Neon 拒绝了密码。正确的是 `qclab` 项目 `main` 分支，主机 `ep-winter-waterfall-b7mk4e0o…c-13…`。卷也还没挂。流量仍在占位的 `00002` 上 |
 | 5（进行中） | 2026-11-21 18:34 | 换成 `qclab` 项目的地址后连上了，修订版本 `api-quant-lab-00004-sjk` 启动仍失败：`must be owner of table job_runs`。库里的表（`job_runs`、`grades_*`、`schema_migrations`）的所有者是 `qclab_writer`（旧服务用的角色），这次填的是 `qclab_owner`，迁移 005 要改表、改不了。已执行的迁移是 1–4。要换成 `qclab_writer` 的连接串 |
+| 5 | 2026-11-21 18:44 | 换成 `qclab_writer` 后启动成功（`api-quant-lab-00006-wwh`）：迁移 5、10、20、30 执行完；`/health` 200；不带令牌 401、带令牌 200；`/v1/feed?after=30` 能看到序号 31–47；模型和角色记录都在（v2 主，v1、v3 影子）。网站后端 `api-sweetvaluelab-com` 的 `QCLAB_API_URL` 改成新地址，两边的 `QCLAB_API_TOKEN` 对齐 |
+| 5（probe） | 2026-11-21 18:45 | 第一次读写测试失败：卷没带装载选项，刚用存储接口写的 `CURRENT` 从挂载的目录读不到。命令行补选项也失败（`metadata-cache-negative-ttl-secs` Cloud Run 不支持） |
+| 5（probe） | 2026-11-21 18:53 | Allen 在控制台的"装载选项"里把元数据缓存存留时间、统计信息缓存、类型缓存都设成 0（`api-quant-lab-00007-8dk`）。**读写测试通过**：`ok: true`、`mount_sees_new_current: true`、提交冲突和回退都对。读一年两列日线（129 万行）用时 26.4 秒，接近"超过 30 秒要换读法"的线，观察期留意 |
