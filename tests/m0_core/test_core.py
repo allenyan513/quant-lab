@@ -259,3 +259,34 @@ def test_pool_is_one_transaction_per_use(pg):
             assert conn.execute("select x from pool_t").fetchall() == [{"x": 1}]
     finally:
         pool.close()
+
+
+def test_env_file(tmp_path, monkeypatch):
+    """.env 文件垫底，真正的环境变量优先；QUANTLAB_ENV_FILE 设成空就不读；指的文件不在就报错；传字典时从不读文件。"""
+    f = tmp_path / "my.env"
+    f.write_text("# 注释\n\nexport QCLAB_DATABASE_URL='postgres://from-file'\nFMP_API_KEY=\"k#1\"\n"
+                 "QCLAB_API_TOKEN=file-token\nQUANTLAB_FMP_RATE = 77\n没有等号的行\n", encoding="utf-8")
+    assert settings.read_env_file(f) == {"QCLAB_DATABASE_URL": "postgres://from-file", "FMP_API_KEY": "k#1",
+                                         "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
+    for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
+    monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
+    s = settings.load()
+    assert s.database_url == "postgres://from-file" and s.fmp_api_key == "k#1" and s.fmp_rate == 77
+    assert s.api_token == "real-token" and s.env_file == f           # 两边都有：环境变量赢
+    monkeypatch.setenv("QCLAB_API_TOKEN", "")                         # 空的环境变量不算，退回文件里的
+    assert settings.load().api_token == "file-token"
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
+    s = settings.load()
+    assert s.database_url is None and s.env_file is None
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
+    with pytest.raises(RuntimeError, match="不存在"):
+        settings.load()
+    assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # 传字典：不读文件
+
+
+def test_tests_never_read_the_env_file():
+    """conftest 把 QUANTLAB_ENV_FILE 设成了空：测试里不带参数的 load() 读不到仓库的 .env。"""
+    import os
+    assert os.environ["QUANTLAB_ENV_FILE"] == "" and settings.load().env_file is None
