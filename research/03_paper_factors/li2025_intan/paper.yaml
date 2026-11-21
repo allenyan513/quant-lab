@@ -1,0 +1,70 @@
+# 一篇论文一份 YAML：公式、交易规则、市场、周期、作者自己报的结果。
+# 只写论文里写了的；我们复现时的改动写在 our_version 里，和原文分开。
+
+paper:
+  title: "The role of intangible investment in predicting stock returns: Six decades of evidence"
+  authors: [Lin Li]
+  journal: Financial Management (2025), doi:10.1111/fima.12505
+  arxiv: "2505.16336"
+  first_public: 2025-05-22        # arXiv v1
+  sample: 1963-01 .. 2022-12      # 分两段：1963–1992、1993–2022
+  market: 美国 NYSE、AMEX、NASDAQ 全部股票（CRSP + Compustat）
+
+claim: >
+  1993 年以后，无形投资强度（INTAN）高的公司收益更高；把 INTAN 做成因子（高减低）后，
+  它压过了市净率（HML）和盈利能力（RMW）。1963–1992 年这个效果很弱。
+
+formula:
+  INTAN: (RD + SGA_invest) / avg_total_assets
+  RD: 研发费用；缺失按 0
+  SGA_invest: SG&A 里"投资"的部分 = 实际 SG&A − 下面回归预测的 SG&A（即回归残差）
+  regression: >
+    SGA_it / avgTA_it = a + b·Revenue_it / avgTA_it + c·RevenueDecrease_it + d·Loss_it + e_it
+    按行业（3 位 SIC）× 年份分别回归
+  RevenueDecrease: 今年收入比去年低 = 1，否则 0
+  Loss: 今年净利润 < 0 = 1，否则 0
+  avg_total_assets: 期初和期末总资产的平均
+  missing: SG&A 缺失的观测删掉；研发缺失按 0
+
+rules:
+  - name: 单变量五分组（论文表 3 B 栏）
+    signal: 上一个日历年末的 INTAN
+    sort: 五分组，等权
+    hold: 一个月（按月计算收益），每年按上年末的值重新分组
+    long_short: 高 INTAN 组 − 低 INTAN 组
+  - name: 因子 INTANFT（论文 2.2 节）
+    when: 每年 6 月
+    sort: 先按 NYSE 市值中位数分大小两组，再按 INTAN 分三组（30/40/30）
+    factor: (S/H + B/H)/2 − (S/L + B/L)/2，每月一个收益
+    use: 放进 FF5 + 动量的时间序列回归，看系数；不是直接交易
+
+reported_results:
+  univariate_sort_1993_2022:          # 表 3 B 栏，月超额收益
+    low_INTAN: 0.88%
+    high_INTAN: 1.05%
+    high_minus_low_t: -0.32           # 原文的 t 值，不显著
+  univariate_sort_1963_1992:
+    low_INTAN: 0.72%
+    high_INTAN: 0.91%
+    high_minus_low_t: -0.40
+  factor_regressions: >
+    1993–2022 年，INTANFT_Org（对 FF5 正交化后）在 MTB、INTAN、OP 分组的回归里系数大多显著；
+    高 INTAN 组的系数随分组单调上升。论文没有报 INTANFT 本身的平均收益或 alpha。
+  note: 作者自己的单变量分组就不显著；论文的主要证据是"因子载荷"，不是"能赚钱的多空组合"。
+
+data_needed:
+  - 季度报表：rd_expense、sga_expense、revenue、net_income、total_assets（FMP 都有）
+  - 行业：FMP 的 industry（替代 SIC 3 位码）
+  - 月收益（FMP 日线）
+
+our_version:                # 复现时的改动，原因写在后面
+  frequency: 每月第一个交易日算一次，用最近四个季度（TTM），不等年报。我们的数据和平台都是月度网格，时点更准
+  avg_total_assets: (最近一期总资产 + 四个季度前的总资产) / 2
+  revenue_decrease: 最近四个季度收入之和 < 再往前四个季度之和（需要 8 个连续季度）
+  industry: FMP 的 industry 代替 3 位 SIC；同行业不足 15 家时退到 sector 回归；还不足就算不出
+  regression_sample: 评级日所有候选（不只股票池前 3000），和论文"全部公司"一致
+  winsorize: SGA/avgTA、Revenue/avgTA、RD/avgTA 三个比率每个评级日在 1% / 99% 截尾。论文没写，防止极小资产公司把行业回归拉歪
+  history: 要连续 8 个季度的报表（收入同比、四个季度前的总资产都要用），上市不满两年的算不出
+  freshness: 最近一期财报期末超过 200 天的算不出（平台的统一规则）
+  universe: 平台的 us_top3000_adv1m
+  period: 2008-01 起（我们的数据从这里开始）。2008–2022 和论文样本重叠，2023 起是论文样本以外
