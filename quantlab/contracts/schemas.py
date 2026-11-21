@@ -132,6 +132,10 @@ _SPECS = [
         "sid": INT, "date": D, "market_cap": F, "shares": F, "known_date": D}, date_col="date", by_year=True),
     TableSpec("fx_daily", "core", ("currency", "date"), {                 # 1 单位这种货币值多少美元；不存美元
         "currency": S, "date": D, "usd_per_unit": F, "known_date": D}, date_col="date"),
+    # Ken French 数据库的 Fama-French 因子：只给研究和评估用，因子和模型读不到（2026-11-20）
+    TableSpec("ff_factors", "core", ("freq", "date", "version"), {
+        "freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F,
+        "known_date": D}, date_col="date", visible=False),
     TableSpec("statements", "core", ("sid", "freq", "period_end", "version"), {
         "sid": INT, "freq": S, "period_end": D, "version": INT, "fiscal_year": INT, "fiscal_period": S, "currency": S,
         "accepted_at": TS, "known_date": D, "known_imputed": B, **{c: F for c in STATEMENT_ITEMS}},

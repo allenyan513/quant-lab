@@ -63,13 +63,14 @@ S − D −0.89（t −0.5）。**没过线**。两个简化公式也没过（�
 
 **论文的回归部分**（[ff_check.py](ff_check.py)，数字在 [out/ff_check.json](out/ff_check.json)）：照论文 2.2 节搭 INTANFT
 （每年 7 月按 NYSE 市值中位数分大小、按 INTAN 分 30/40/30 三组，(小高 + 大高)/2 − (小低 + 大低)/2，组内市值加权），
-对 Ken French 数据库的 FF5 回归。French 的数据用的是旧项目下载的那份（`legends/quant-lab/data/reference/french_monthly.parquet`，到 2026-08）。
+对 Ken French 数据库的 FF5 回归。French 的数据来自平台的 `ff_factors` 表（`quantlab.research.ff`，到 2026-09）。
+第一次跑时还没有这张表，读的是旧项目下载的文件；换成表以后结论不变。
 
 | | 截距（alpha，每月） | HML | RMW | R² |
 |---|---|---|---|---|
 | 论文，1993–2022 | **+0.60%（t 15.2）** | −0.65 | −0.63 | 0.81 |
 | 我们，2008–2022 | +0.01%（t 0.1） | −0.27 | −0.17 | 0.41 |
-| 我们，2023-01 – 2026-08 | +0.00%（t 0.0） | −0.26 | −0.39 | 0.39 |
+| 我们，2023-01 – 2026-09 | −0.05%（t −0.1） | −0.25 | −0.37 | 0.38 |
 | 我们，组内等权，2008–2022 | +0.08%（t 0.8） | −0.34 | −0.09 | 0.54 |
 
 加上动量因子结果不变。方向和论文一致（INTAN 高的公司像"反价值、反盈利"），但载荷只有论文的一半，alpha 完全没有。
@@ -87,8 +88,8 @@ S − D −0.89（t −0.5）。**没过线**。两个简化公式也没过（�
 2. **"论文公开以后"基本测不了**：近两年的论文，公开后只有一两年的数据；12 个月的评级更是一个完整的窗口都没有。
    能测的是"论文样本期以后"（这篇是 2023 年起，4 年不到）。
 3. **SSRN 不让程序抓**（403），只有 arXiv 拿得到全文。自动化的话，论文来源实际上只剩 arXiv。
-4. **Fama-French 因子是必需的**：大多数论文的结论是"扣掉 FF 因子后还有 alpha"。平台只用 FMP，没有这份数据，
-   这次是读旧项目下载的文件。要长期做论文复现，得正式接进来（Ken French 的网站免费、按月更新），这要按契约变更走。
+4. **Fama-French 因子是必需的**：大多数论文的结论是"扣掉 FF 因子后还有 alpha"。这次先读了旧项目下载的文件；
+   之后正式接进了平台（`ff_factors` 表，`quantlab.research.ff` 的 `alpha()`，2026-11-20）。
 5. 每篇论文要改的地方不少（这篇 8 处），每一处都可能让结果和原文不一样。所以"失败"有两种可能：论文本身不行，
    或者我们没复现对。这篇我们的结果和论文自己的不显著一致，所以判断是前者。
 
@@ -99,7 +100,7 @@ uv run python research/03_paper_factors/li2025_intan/check_formula.py
 QUANTLAB_DATA=~/Github/quant-lab/data uv run python research/03_paper_factors/li2025_intan/build.py /tmp/intan.parquet
 QUANTLAB_DATA=~/Github/quant-lab/data uv run python research/03_paper_factors/li2025_intan/evaluate.py /tmp/intan.parquet research/03_paper_factors/li2025_intan/out
 QUANTLAB_DATA=~/Github/quant-lab/data uv run python research/03_paper_factors/li2025_intan/ff_check.py /tmp/intan.parquet \
-    ~/Github/quant-lab/legends/quant-lab/data/reference/french_monthly.parquet research/03_paper_factors/li2025_intan/out
+    research/03_paper_factors/li2025_intan/out
 ```
 
 数据版本 `2026-11-20T1423Z-f7f050`。没写 features 表，也没在 experiments 表登记（本机没配数据库）。

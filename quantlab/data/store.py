@@ -204,11 +204,12 @@ class Txn:
             merged = merged.drop_duplicates(list(spec.key), keep="last")
             self._write_one(spec, merged, partition)
 
-    def raw(self, endpoint: str, lines: Iterable) -> None:
-        """把一批原始响应留档：raw/fmp/<endpoint>/<时刻>.jsonl.gz，一行一个 JSON。不属于任何表，只在清单里登记文件名。"""
+    def raw(self, endpoint: str, lines: Iterable, source: str = "fmp") -> None:
+        """把一批原始响应留档：raw/<source>/<endpoint>/<时刻>.jsonl.gz，一行一个 JSON。不属于任何表，只在清单里登记文件名。
+        source：数据从哪来，默认 fmp；Ken French 数据库是 french。"""
         self._open()
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        rel = f"raw/fmp/{endpoint.strip('/')}/{stamp}-{len(self._raw):04d}.jsonl.gz"
+        rel = f"raw/{source}/{endpoint.strip('/')}/{stamp}-{len(self._raw):04d}.jsonl.gz"
         buf = io.BytesIO()
         with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
             for line in lines:
