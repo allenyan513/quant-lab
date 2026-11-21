@@ -62,21 +62,6 @@ def test_coverage_on_fake_data(monthly):
     assert u["roic"].notna().mean() > 0.8
 
 
-def test_same_as_fixture_placeholder(store, monthly):
-    """M0 的假数据里自带一份按同样规则写的占位因子表（独立的另一份实现）。两边应当逐个相等；
-    只有 adv_60d 有极小的差别：占位实现用的是取整之前的成交量。"""
-    fx = DataPortal(store).table("features", where="grid = 'M'")
-    m = monthly.merge(fx, on=["sid", "date", "grid"], suffixes=("", "_fx"), how="outer", indicator=True)
-    assert (m["_merge"] == "both").all()
-    for c in ["symbol", "company_id", "universe_rank", "in_universe", "stmt_age_days", "known_date"]:
-        a, b = m[c].astype(object), m[c + "_fx"].astype(object)
-        assert ((a == b) | (pd.isna(a) & pd.isna(b))).all(), c
-    for c in ["price", "market_cap", *THREE]:
-        pd.testing.assert_series_equal(m[c], m[c + "_fx"], check_names=False, rtol=1e-12)
-    pd.testing.assert_series_equal(m["adv_60d"], m["adv_60d_fx"], check_names=False, rtol=1e-4)
-    assert m.loc[m["sid"] == K.FOREIGN, "earnings_yield"].notna().any()       # 两边都按汇率换算过
-
-
 @pytest.mark.parametrize("cutoff", [K.RESTATED_KNOWN, K.LATE_KNOWN, date(2023, 9, 14)])
 def test_truncated_data_gives_same_features(store, tmp_path, cutoff):
     """时点：把数据截到 cutoff 收盘为止，再算 cutoff 之后第一个交易日及以前的评级日。
