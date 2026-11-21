@@ -426,3 +426,37 @@ def test_settle_splits():
     # 第二天 FMP 还记着 11-17：库里已经有改过日子的 11-18，不再写第二条
     again, notes = settle_splits(got[got["sid"] == 3], out[["sid", "date", "ratio"]], closes, sessions)
     assert again.empty and notes == []
+
+
+def test_update_fetches_fama_french_weekly_and_never_blocks(store, tmp_path, settings):
+    """每周第一个交易日（或表还没有时）取一次 Fama-French；同一周的其他天不取；取不到只记问题，更新照样提交。"""
+    from test_french import TEXTS, zipped
+    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
+    calls = []
+
+    def get(name):
+        calls.append(name)
+        return zipped(TEXTS)(name)
+
+    def broken(name):
+        raise OSError("网站打不开")
+
+    day = date(2023, 1, 3)                                    # 1 月 2 日休市：这周的第一个交易日
+    fake.today = day
+    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, french_get=get)
+    ff = Store(got.root).read("ff_factors")
+    assert len(calls) == 4 and len(ff) == 5 and (ff["known_date"] == ts(day)).all()
+    assert report.rows["ff_factors"] == 5
+
+    day = date(2023, 1, 4)                                    # 同一周：不取
+    fake.today = day
+    update(Store(got.root), day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, french_get=broken)
+
+    day = date(2023, 1, 9)                                    # 下一周的第一个交易日，网站坏了
+    fake.today = day
+    for d in (date(2023, 1, 5), date(2023, 1, 6), day):
+        fake.today = d
+        report = update(Store(got.root), d, settings, fmp=fake.client(), now=evening(d), log=lambda m: None,
+                        french_get=broken)
+    assert updated_through(Store(got.root)) == day
+    assert [i["kind"] for i in report.issues if i["kind"].startswith("ff_")] == ["ff_fetch_failed"]

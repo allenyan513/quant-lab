@@ -81,6 +81,8 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
         _suspect_count(store, day, "cap", reviews),
         _suspect_count(store, day, "price", reviews),
     ]
+    if store.has("ff_factors"):
+        checks.append(_ff_fresh(store, day))
     if adjust is not None:
         checks.append(adjust)
     if open_issues is not None:
@@ -277,6 +279,19 @@ def _fx_coverage(store: Store, day: date) -> CheckResult:
               f"报表里用到的 {len(used)} 种外币里，{len(stale)} 种最近 {FX_STALE_SESSIONS} 个交易日没有汇率："
               + ", ".join(f"{c}（{last[c].date() if c in last else '没有'}）" for c in stale[:8]))
     return CheckResult("fx.coverage", "warn", not stale, detail)
+
+
+FF_STALE_DAYS = 75     # French 晚 3–4 周发布；最新一个月的月末离今天超过 75 天，多半是我们没取到或者他停更了
+
+
+def _ff_fresh(store: Store, day: date) -> CheckResult:
+    """Fama-French 因子（研究用）：最新一个月的月末离 day 不超过 FF_STALE_DAYS 天。提醒级：它不影响评级。"""
+    last = store.sql("select max(date) as d from ff_factors where freq = 'M'")["d"].iloc[0]
+    if pd.isna(last):
+        return CheckResult("ff.fresh", "warn", False, "ff_factors 里没有月度数据")
+    age = (pd.Timestamp(day) - pd.Timestamp(last)).days
+    return CheckResult("ff.fresh", "warn", age <= FF_STALE_DAYS,
+                       f"Fama-French 月度到 {pd.Timestamp(last).date()}，离今天 {age} 天（超过 {FF_STALE_DAYS} 天提醒）")
 
 
 def _fx_jumps(store: Store, day: date) -> CheckResult:

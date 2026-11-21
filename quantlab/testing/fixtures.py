@@ -374,7 +374,21 @@ class _World:
             "fx_daily": pd.DataFrame({"currency": np.repeat(list(self.fx), self.n), "date": np.tile(days, len(self.fx)),
                                       "usd_per_unit": np.concatenate(list(self.fx.values())),
                                       "known_date": np.tile(days, len(self.fx))}),
+            "ff_factors": self._ff(days),
         }
+
+    def _ff(self, days: pd.DatetimeIndex) -> pd.DataFrame:
+        """Fama-French 因子：月度（每个整月的月末）和日度（每个交易日），随机的小数，只有版本 1，
+        数据最后一天可知。用自己的随机数，不动别的表。"""
+        rng = np.random.default_rng(self.seed + 1)
+        month_ends = pd.date_range(days[0], days[-1], freq="ME")
+        frames = []
+        for freq, when, scale in (("M", month_ends, 0.03), ("D", days, 0.006)):
+            v = rng.normal(0, scale, (len(when), 6))
+            frames.append(pd.DataFrame({"freq": freq, "date": when, "version": 1,
+                                        **dict(zip(["mkt_rf", "smb", "hml", "rmw", "cma", "mom"], v.T, strict=True)),
+                                        "rf": 0.03 / (12 if freq == "M" else 252), "known_date": days[-1]}))
+        return pd.concat(frames, ignore_index=True)
 
     # —— 因子表的评级日 ——
 

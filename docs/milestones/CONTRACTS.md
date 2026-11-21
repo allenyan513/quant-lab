@@ -85,6 +85,7 @@ TABLES: dict[str, TableSpec]
 | `delistings` | `sid` | `last_date` date、`kind` str、`known_date` | `kind`：`acquired`、`delisted`、`unknown`。`visible=False` |
 | `market_cap` | `sid`, `date` | `market_cap` float、`shares` float?、`known_date` | 按年分区 |
 | `fx_daily` | `currency`, `date` | `usd_per_unit` float、`known_date` | 汇率：1 单位这种货币值多少美元（`currency` 是 ISO 代码，如 `CAD`）。只存纽交所开市的日子；`known_date` = `date`（当天收盘可知）。不存美元（固定是 1）。覆盖 `statements` 里出现过的全部币种，从 2006 年起。整表一个分区。2026-11-19 加 |
+| `ff_factors` | `freq`, `date`, `version` | `mkt_rf`、`smb`、`hml`、`rmw`、`cma`、`mom`、`rf`（float，小数）、`known_date` | Ken French 数据库的 Fama-French 五因子（2×3）、动量、无风险利率，**唯一不来自 FMP 的表**。`freq`：`M`（`date` 是月末，不一定是交易日）或 `D`（交易日）。从 1963-07 起。`version`：French 改写了某一行就加 n+1，`known_date` 是发现那天，旧版本不删。**`visible=False`**：只给研究和评估用（`quantlab.research.ff`）。整表一个分区。2026-11-20 加 |
 | `statements` | `sid`, `freq`, `period_end`, `version` | 见下 | 一行 = 一个财报期的三张表合在一起 |
 | `earnings` | `sid`, `announce_date` | `period_end` date?、`when` str?、`eps_actual`、`eps_estimate`、`revenue_actual`、`revenue_estimate`、`known_date` | `when`：`bmo`（盘前）、`amc`（盘后）或空。`known_date` = 公告日后第 2 个交易日 |
 | `estimates` | `sid`, `date`, `freq`, `period_end` | `eps_avg`、`eps_high`、`eps_low`、`revenue_avg`、`n_analysts` int?、`known_date` | `date` = 我们抓到这份预期的那天 |
@@ -158,8 +159,9 @@ class Txn:
         写之前按 TableSpec 校验：列齐全、类型对、主键不重复、known_date 不为空。"""
     def append(self, table: str, df: pd.DataFrame) -> None:
         """读出受影响的分区，按主键合并（新行覆盖旧行），再整个替换。小表和每日增量用这个。"""
-    def raw(self, endpoint: str, lines: Iterable[dict]) -> None:
-        """把一批原始响应写进 raw 层：raw/fmp/<endpoint>/<运行时刻>.jsonl.gz。不进清单的表，只登记文件。"""
+    def raw(self, endpoint: str, lines: Iterable[dict], source: str = "fmp") -> None:
+        """把一批原始响应写进 raw 层：raw/<source>/<endpoint>/<运行时刻>.jsonl.gz。不进清单的表，只登记文件。
+        source 默认 fmp；Fama-French 是 french。"""
     def preview(self) -> Store:
         """假如现在提交，数据会是什么样：一个只读的 Store。提交前的检查（M1 的 update）用它。"""
     def commit(self) -> str:
@@ -484,12 +486,15 @@ class UpdateReport:
     issues: list[dict]               # 要人看的问题（新证券、推断的代码变更）：[{"kind", "sid", "detail"}]。调用方写进 data_issues
 
 def update(store: Store, day: date, settings: Settings, reviews: "Reviews | None" = None, *,
-           fmp=None, now: datetime | None = None, log=print, discover: bool = True) -> UpdateReport:
+           fmp=None, now: datetime | None = None, log=print, discover: bool = True,
+           french_get=None) -> UpdateReport:
     """把数据更新到 day 这个交易日的收盘（架构文档 4.7 节的十步）。
        成功：提交一个新版本并返回报告。
        FMP 还没有 day 的数据：抛 DataNotReady，不提交。
        阻断级检查不过：抛 DataCheckFailed（带检查结果），不提交。
-       store 里已经更新到 day 或更晚：不做事，返回当前版本的报告（幂等）。"""
+       store 里已经更新到 day 或更晚：不做事，返回当前版本的报告（幂等）。
+       每周第一个交易日（或 ff_factors 还没有时）顺带取一次 Fama-French；取不到只记问题 ff_fetch_failed，不拦更新。
+       french_get：下载 French 文件的函数；不传时用真 FMP 就真下载，传了假的 fmp 就不取（测试不连网）。"""
 
 def updated_through(store: Store) -> date | None      # 数据更新到了哪个交易日（calendar 的最后一天）
 ```
@@ -873,3 +878,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-19 | **（M5，Allen 当天定的部署方式）** 不用 Cloud Run Job 和 Cloud Scheduler：服务 `api-qc-lab` 加 `POST /tasks/daily`、`/tasks/watchdog`、`/tasks/probe`、`/tasks/rollback`（要令牌，在 `quantlab/jobs/http.py`），由 GitHub Actions 定时调。为此在 M4 的 `quantlab/api/app.py` 里加了一行挂上这个路由。K13 的 `launch`、`status`（B 阶段）到时候改成本地子进程或调这些接口 | Allen 不想用 Cloud Run Job 和 Cloud Scheduler | M4：`app.py` 多挂一个路由，`/v1` 不变。M6：B 阶段的"发起任务"按钮改调这些接口 |
 | 2026-11-20 | **（Allen 2026-11-20 确认，PR #137）** K2 的 core 层加一张表 `ff_factors`：Ken French 数据库的 Fama-French 五因子（2×3）、动量和无风险利率。`TableSpec("ff_factors", "core", ("freq", "date", "version"), {"freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F, "known_date": D}, date_col="date", visible=False)`。`freq`：`M`（`date` 是那个月的最后一天，不一定是交易日）或 `D`（`date` 是交易日）。数值是小数，不是 French 原文的百分比。`version`：同一个 (`freq`, `date`) 第一次入库是 1，之后 French 改写了这一行就加 n+1，`known_date` 是发现变化那天，旧版本永不删改（和 `statements` 一样）。`known_date` = 我们下载到它的那个交易日；回填的历史统一是回填那天。**`visible=False`**：DataPortal 读不到，因子、模型和算法用不了；研究和评估用 `Store.read`。从 1963-07 起（五因子从这里开始），整表一个分区，约 1.6 万行。同时 PRD 5.1 节加一条"只用 FMP"的例外、5.2 节加一行 | 多数论文的结论是"扣掉 Fama-French 因子以后还有 alpha"。2026-11-20 复现 Li (2025) 时（PR #136），论文最强的证据（INTAN 因子对 FF5 的截距 0.6% / 月，t 15）是临时读 `legends/` 里旧项目下载的文件才测出来的；我们自己的模型也该能回答"赢在哪些因子上"。FMP 没有这份数据；用 FMP 自己搭只有前 3000 只、口径和论文对不上。French 晚 3–4 周发布、每年改写历史，所以只给研究和评估用 | 只加不改。**M0**：`TABLES` 加表；假数据造一段月度和日度的因子，`cases.py` 加一个"改写历史"的例子（同一个月两个版本）。**M1**：`quantlab/data/ingest/french.py`。下载 4 个文件（五因子和动量，各有月度和日度），原样存 `raw/french/<文件名>/<运行日期>.zip`；解析时只留 6 位（月）或 8 位（日）日期的行，百分比除以 100，把五因子和动量按日期合成一行；和每个 (`freq`, `date`) 当前的最新版本比，数值有任何不同就写新版本。从 1963-07 回填。每日更新里每周第一个交易日下载一次，内容哈希和上一份相同就跳过；不需要密钥，网址写在模块里。检查都是提醒级，不拦评级发布：最新一个月离今天超过 75 天（`ff_stale`）；一次改写超过 5% 的历史行（`ff_revised`，进人工复核）。**M2**：`quantlab/research/` 加读表函数（默认每个日期取最新版本，可以指定"截至某天可知的版本"）和回归函数（一串月收益 → alpha、各因子系数、普通 t 和 Newey-West t、R²），研究里不再读 `legends/` 的文件。**M5**：不用改，跟着每日更新走。M3、M4、M6 不受影响 |
 | 2026-11-20 | **（Allen 当天定）改成顺序开发**：不再分里程碑并行，契约改动和代码在同一个 PR 里做（README 第 0 节）。K17：`make_store(with_features=True)` 的 `features` 表改用真的 `build_features` 建，删掉"三个因子的简化占位实现"；`ff_factors` 按顺序开发在一个 PR 里做完（表 → 接入 → 研究函数），上一条"影响"里按 M0、M1、M2 分的步骤照做，只是不再分开提 | 七块都做完了，并行的规矩（目录归属、先改契约和假数据再跟）只剩下理解成本。占位因子是为了 M2 做完之前别人有东西可读，现在真的有了 | 假数据的 `features` 从 3 个因子变成全部 8 个，值改由真代码算（规则一样）。删了两个只测占位实现的测试（`test_placeholder_features_convert_to_usd`：换算美元已由 M2 的测试覆盖；`test_same_as_fixture_placeholder`：两份实现的对照）。其余测试不变 |
+| 2026-11-20 | **`ff_factors` 落地**（按顺序开发一个 PR 做完）。K2：表如上，K2 表格加一行。K3：`Txn.raw` 加可选参数 `source`（默认 `fmp`），French 的原始 CSV 留档在 `raw/french/ken-french/`。K10：`update` 加只能用关键字传的 `french_get`；检查加提醒级 `ff.fresh`（月度最新一个月的月末离今天超过 75 天）；问题加 `ff_revised`（一次改写超过 5% 的已有行）、`ff_fetch_failed`。命令 `ql data french`。和上一条写的"内容哈希相同就跳过"效果一样，但做法是逐行和表里的最新版本比：没有变化就不写、不留档。研究：`quantlab/research/ff.py` 的 `ff_factors(store, freq, known_by)`、`alpha(returns, factors, model, subtract_rf, nw_lags)`。K17：假数据有一份随机的 `ff_factors`（只有版本 1） | 2026-11-20 确认的那条 | 都是只加不改。线上第一次跑每日更新时表还没有，会自动回填一次（约 1 MB 下载） |
