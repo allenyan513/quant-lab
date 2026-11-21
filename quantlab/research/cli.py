@@ -4,6 +4,7 @@
     ql study model v5 --horizon 12               一个模型（quantlab/models/）上尺子，登记为 long_model
     ql study baseline --draws 1000               随机基准：运气能给出多大的主指标
     ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
+    ql lab ablate --add sue --horizon 3          消融：加一列，自动和不加比（quantlab/research/lab/）
 
 因子要先在 features 表的月度网格里（ql features build --grid M --from … --to …）。
 """
@@ -35,6 +36,8 @@ def register(subparsers) -> None:
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
+    from .lab import cli as lab_cli                # ql lab：消融工具（docs/research-ablation.md）
+    lab_cli.register(subparsers)
 
 
 def _factor(args, settings) -> int:
