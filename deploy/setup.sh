@@ -31,7 +31,9 @@ gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member=serviceAccou
 # 撤回：gcloud storage rm -r gs://$BUCKET（桶里有数据时会全删，先确认）
 
 # ── 2. 三个密钥（Secret Manager）────────────────────────────────────────────────────
-# qclab-database-url、qclab-api-token：沿用服务 api-qc-lab 现在直接配的环境变量的值（管道直接喂，不打印）
+# qclab-database-url、qclab-api-token：**2026-11-21 改**：旧服务已删，下面 env_of_service 那两行不能用了，
+# 换成 cutover.md"第 3 步"的写法（值由 Allen 从 Neon 控制台和网站的配置里拿，键盘输入）。原来的做法：
+# 沿用服务 api-qc-lab 直接配的环境变量的值（管道直接喂，不打印）
 # fmp-api-key：本地 .env 里的 FMP_API_KEY
 gcloud services enable secretmanager.googleapis.com
 env_of_service() {
@@ -60,7 +62,7 @@ gcloud secrets versions access latest --secret=qclab-api-token | gh secret set Q
 #   （如果列表里没有：连接仓库，在 GitHub 上给 Cloud Build 应用加上这个仓库）；分支 ^main$；
 #   配置"Cloud Build 配置文件"，位置 deploy/cloudbuild.yaml；
 #   包含的文件：照 build-triggers.json 的 include 抄；忽略的文件：**/*.md；
-#   替换变量 _SERVICE_MODE = next（接管完成后改成 traffic，cutover.md 第 9 步）；
+#   替换变量 _SERVICE_MODE = traffic（2026-11-21 改：旧服务已删，next 模式的 --no-traffic 在服务不存在时不能用）；
 #   服务账号：默认的计算账号（和旧触发器一样）
 # 验证：gcloud builds triggers describe quantlab-main
 # 撤回：gcloud builds triggers delete quantlab-main
