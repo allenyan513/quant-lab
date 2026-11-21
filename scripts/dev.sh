@@ -4,7 +4,8 @@
 #   ./scripts/dev.sh                            # 页面 http://localhost:5173/console/，API 在 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
-# 数据库：先读 ~/.quantlab/dev.env（指向 Neon 的 dev 分支），没有这个文件就用 .env 里的。
+# 数据库：先读 ~/.quantlab/dev.env（指向 Neon 的 dev 分支），没有这个文件就用 .env 里的
+# （.env 由 quantlab/core/settings.py 读；dev.env 里 export 的变量优先于 .env）。
 # Ctrl-C 两个一起停。
 # 只用控制台、不改前端的话，`uv run ql web` 一个进程就够了（页面是构建好的版本）。
 set -euo pipefail

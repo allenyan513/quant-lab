@@ -27,6 +27,9 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.testing.fixtures import make_store
 
+# 测试一律不读 .env：本机的 .env 可能指着线上的数据库。要在任何 settings.load() 之前设好，所以放在模块最上面
+os.environ["QUANTLAB_ENV_FILE"] = ""
+
 
 @pytest.fixture(scope="session")
 def store(tmp_path_factory) -> Store:

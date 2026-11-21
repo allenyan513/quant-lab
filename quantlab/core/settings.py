@@ -12,6 +12,12 @@
     QUANTLAB_GCP_PROJECT     没配 = 本地模式，任务用子进程跑
     QUANTLAB_GCP_REGION      默认 us-east1
     QUANTLAB_CONSOLE         legacy = 即使有新界面也挂旧控制台（回退用）；默认 auto
+    QUANTLAB_ENV_FILE        从哪个文件补环境变量。没设 = <仓库>/.env；设成空 = 不读文件；设成路径 = 读那个文件
+
+**`.env` 文件**（2026-11-21）：load() 不带参数时，先读 `.env`（或 QUANTLAB_ENV_FILE 指的文件），再读真正的环境变量；
+两边都有的，以真正的环境变量为准（它不是空的话）。文件只在本机有：镜像里没有（.dockerignore），云上全靠服务的环境变量；
+测试里一律不读（tests/conftest.py 把 QUANTLAB_ENV_FILE 设成空），所以测试碰不到 `.env` 里配的数据库。
+文件的写法见仓库根目录的 `.env.example`。
 """
 import os
 import subprocess
@@ -36,6 +42,7 @@ class Settings:
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
     console: str = "auto"
+    env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -43,9 +50,50 @@ class Settings:
         return self.database_url
 
 
+ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """读一个 .env 文件：每行 `名字=值`。空行和 # 开头的行跳过；行首的 `export ` 去掉；值两边成对的引号去掉。
+    不做变量替换，不认行尾的注释（值里可以有 #）。"""
+    out: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.removeprefix("export ").split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[name.strip()] = value
+    return out
+
+
+def _env_file(environ) -> Path | None:
+    """这次该读哪个文件。没设 QUANTLAB_ENV_FILE：仓库里的 .env（没有这个文件就不读）。设成空：不读。
+    设成路径：读它（相对路径从仓库根目录算），文件不在就报错，免得以为读到了。"""
+    chosen = environ.get(ENV_FILE_VAR)
+    if chosen is None:
+        default = REPO / ".env"
+        return default if default.is_file() else None
+    if not chosen.strip():
+        return None
+    path = Path(chosen).expanduser()
+    path = path if path.is_absolute() else REPO / path
+    if not path.is_file():
+        raise RuntimeError(f"{ENV_FILE_VAR} 指的文件不存在：{path}")
+    return path
+
+
 def load(environ=None) -> Settings:
-    """从环境变量读配置。environ 默认是 os.environ；测试里传一个字典。"""
-    env = os.environ if environ is None else environ
+    """读配置。environ 默认是 os.environ，这时先用 .env 文件垫底（见模块说明）；测试里传一个字典，只用字典、不读文件。"""
+    env_file = None
+    if environ is None:
+        env_file = _env_file(os.environ)
+        base = read_env_file(env_file) if env_file else {}
+        env = {**base, **{k: v for k, v in os.environ.items() if v != ""}}     # 真正的环境变量优先
+    else:
+        env = environ
     return Settings(
         data_root=Path(env.get("QUANTLAB_DATA") or REPO / "data"),
         data_bucket=env.get("QUANTLAB_DATA_BUCKET") or None,
@@ -59,6 +107,7 @@ def load(environ=None) -> Settings:
         gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
         gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
         console=env.get("QUANTLAB_CONSOLE") or "auto",
+        env_file=env_file,
     )
 
 

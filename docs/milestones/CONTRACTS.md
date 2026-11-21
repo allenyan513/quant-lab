@@ -35,9 +35,19 @@ class Settings:
     gcp_project: str | None = None   # QUANTLAB_GCP_PROJECT；没配 = 本地模式，任务用子进程跑
     gcp_region: str = "us-east1"
     console: str = "auto"            # QUANTLAB_CONSOLE；legacy = 即使有新界面也挂旧控制台（回退用）
+    env_file: Path | None = None     # 这次配置读了哪个 .env 文件；没读就是空（2026-11-21 加）
 
 def load(environ=None) -> Settings: ...
+def read_env_file(path: Path) -> dict[str, str]: ...
 ```
+
+**`.env` 文件**（2026-11-21 加）：`load()` 不带参数时，先读一个 `.env` 文件垫底，再读真正的环境变量；两边都有的以环境变量为准（它不是空的话）。
+
+- 读哪个文件由 `QUANTLAB_ENV_FILE` 定：没设 = `<仓库>/.env`（没有这个文件就不读）；设成空 = 不读；设成路径 = 读它，文件不在就报错。
+- `load(字典)` 只用字典，从不读文件。
+- **测试一律不读**：`tests/conftest.py` 在最上面把 `QUANTLAB_ENV_FILE` 设成空。本机的 `.env` 可能指着线上库，测试不能碰到它。
+- 云上没有这个文件（镜像是白名单，`.env` 不在里面），全靠服务的环境变量。
+- 文件的写法：每行 `名字=值`；空行和 `#` 开头的行跳过；行首的 `export ` 去掉；值两边成对的引号去掉；不做变量替换。变量的清单和说明在仓库根目录的 `.env.example`。
 
 时区：凡是说"评级日""截止时间"，都是美东（`America/New_York`）的日期和时间。常量 `NY = ZoneInfo("America/New_York")` 在 `quantlab/core/__init__.py`。
 
@@ -879,3 +889,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-20 | **（Allen 2026-11-20 确认，PR #137）** K2 的 core 层加一张表 `ff_factors`：Ken French 数据库的 Fama-French 五因子（2×3）、动量和无风险利率。`TableSpec("ff_factors", "core", ("freq", "date", "version"), {"freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F, "known_date": D}, date_col="date", visible=False)`。`freq`：`M`（`date` 是那个月的最后一天，不一定是交易日）或 `D`（`date` 是交易日）。数值是小数，不是 French 原文的百分比。`version`：同一个 (`freq`, `date`) 第一次入库是 1，之后 French 改写了这一行就加 n+1，`known_date` 是发现变化那天，旧版本永不删改（和 `statements` 一样）。`known_date` = 我们下载到它的那个交易日；回填的历史统一是回填那天。**`visible=False`**：DataPortal 读不到，因子、模型和算法用不了；研究和评估用 `Store.read`。从 1963-07 起（五因子从这里开始），整表一个分区，约 1.6 万行。同时 PRD 5.1 节加一条"只用 FMP"的例外、5.2 节加一行 | 多数论文的结论是"扣掉 Fama-French 因子以后还有 alpha"。2026-11-20 复现 Li (2025) 时（PR #136），论文最强的证据（INTAN 因子对 FF5 的截距 0.6% / 月，t 15）是临时读 `legends/` 里旧项目下载的文件才测出来的；我们自己的模型也该能回答"赢在哪些因子上"。FMP 没有这份数据；用 FMP 自己搭只有前 3000 只、口径和论文对不上。French 晚 3–4 周发布、每年改写历史，所以只给研究和评估用 | 只加不改。**M0**：`TABLES` 加表；假数据造一段月度和日度的因子，`cases.py` 加一个"改写历史"的例子（同一个月两个版本）。**M1**：`quantlab/data/ingest/french.py`。下载 4 个文件（五因子和动量，各有月度和日度），原样存 `raw/french/<文件名>/<运行日期>.zip`；解析时只留 6 位（月）或 8 位（日）日期的行，百分比除以 100，把五因子和动量按日期合成一行；和每个 (`freq`, `date`) 当前的最新版本比，数值有任何不同就写新版本。从 1963-07 回填。每日更新里每周第一个交易日下载一次，内容哈希和上一份相同就跳过；不需要密钥，网址写在模块里。检查都是提醒级，不拦评级发布：最新一个月离今天超过 75 天（`ff_stale`）；一次改写超过 5% 的历史行（`ff_revised`，进人工复核）。**M2**：`quantlab/research/` 加读表函数（默认每个日期取最新版本，可以指定"截至某天可知的版本"）和回归函数（一串月收益 → alpha、各因子系数、普通 t 和 Newey-West t、R²），研究里不再读 `legends/` 的文件。**M5**：不用改，跟着每日更新走。M3、M4、M6 不受影响 |
 | 2026-11-20 | **（Allen 当天定）改成顺序开发**：不再分里程碑并行，契约改动和代码在同一个 PR 里做（README 第 0 节）。K17：`make_store(with_features=True)` 的 `features` 表改用真的 `build_features` 建，删掉"三个因子的简化占位实现"；`ff_factors` 按顺序开发在一个 PR 里做完（表 → 接入 → 研究函数），上一条"影响"里按 M0、M1、M2 分的步骤照做，只是不再分开提 | 七块都做完了，并行的规矩（目录归属、先改契约和假数据再跟）只剩下理解成本。占位因子是为了 M2 做完之前别人有东西可读，现在真的有了 | 假数据的 `features` 从 3 个因子变成全部 8 个，值改由真代码算（规则一样）。删了两个只测占位实现的测试（`test_placeholder_features_convert_to_usd`：换算美元已由 M2 的测试覆盖；`test_same_as_fixture_placeholder`：两份实现的对照）。其余测试不变 |
 | 2026-11-20 | **`ff_factors` 落地**（按顺序开发一个 PR 做完）。K2：表如上，K2 表格加一行。K3：`Txn.raw` 加可选参数 `source`（默认 `fmp`），French 的原始 CSV 留档在 `raw/french/ken-french/`。K10：`update` 加只能用关键字传的 `french_get`；检查加提醒级 `ff.fresh`（月度最新一个月的月末离今天超过 75 天）；问题加 `ff_revised`（一次改写超过 5% 的已有行）、`ff_fetch_failed`。命令 `ql data french`。和上一条写的"内容哈希相同就跳过"效果一样，但做法是逐行和表里的最新版本比：没有变化就不写、不留档。研究：`quantlab/research/ff.py` 的 `ff_factors(store, freq, known_by)`、`alpha(returns, factors, model, subtract_rf, nw_lags)`。K17：假数据有一份随机的 `ff_factors`（只有版本 1） | 2026-11-20 确认的那条 | 都是只加不改。线上第一次跑每日更新时表还没有，会自动回填一次（约 1 MB 下载） |
+| 2026-11-21 | **K1：`load()` 会读 `.env` 文件了**。`load()` 不带参数时先读 `<仓库>/.env` 垫底，再读环境变量（环境变量不是空就以它为准）。新环境变量 `QUANTLAB_ENV_FILE`：没设读 `.env`，设成空不读，设成路径读那个文件。`Settings` 加一个字段 `env_file`（这次读了哪个文件）。新函数 `read_env_file(path)`。`load(字典)` 的行为不变。测试一律不读（`tests/conftest.py` 把 `QUANTLAB_ENV_FILE` 设成空）。仓库根目录加 `.env.example` | 以前没有任何代码读 `.env`，文档却写着"密钥在 `.env`"；本机一直靠默认值在跑，所以没人发现。准备接管线上时发现本机 `.env` 里数据库的变量名都是错的（`NEON_URL`） | **行为变了，只影响本机**：`.env` 里配了 `QCLAB_DATABASE_URL` 的话，本机每条命令和 notebook 都会连那个库（研究记录会登记进去）；所以 `.env` 建议填 dev 分支，线上库放另一个文件用 `QUANTLAB_ENV_FILE` 显式指定。云上和测试不受影响。只加不改 |

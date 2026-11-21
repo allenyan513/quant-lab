@@ -74,7 +74,8 @@ pnpm --dir web test                      # 前端测试（动了 web/ 要过，�
   `db`…），里面特意安排的情况见 `quantlab/testing/cases.py`。
 - 用到数据库的测试：有环境变量 `QUANTLAB_TEST_DATABASE_URL` 就用它，没有就用本机的 `initdb` 临时起一个 Postgres；
   两样都没有时这些测试跳过。
-- 密钥在 `.env`（不进 git）。读环境变量只在 `quantlab/core/settings.py`。
+- 密钥在 `.env`（不进 git；有哪些变量见 `.env.example`）。读环境变量和 `.env` 只在 `quantlab/core/settings.py`：
+  `.env` 垫底，终端里的环境变量优先；测试从不读 `.env`；换文件用 `QUANTLAB_ENV_FILE`。
 
 ## Git
 
