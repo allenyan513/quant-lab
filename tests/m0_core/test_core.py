@@ -239,7 +239,7 @@ def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     assert cli.main(["fixtures", "make", str(root)]) == 1           # 已经有了：不覆盖
     assert cli.main(["store", "info"]) == 0 and cli.main(["store", "versions"]) == 0
     out = capsys.readouterr().out
-    assert "prices_daily" in out and "假数据：占位的因子表" in out
+    assert "prices_daily" in out and "假数据：因子表" in out
     first = Store.versions(root)[-1]["version"]
     assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
 

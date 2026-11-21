@@ -6,7 +6,6 @@ import json
 from datetime import date
 
 import pandas as pd
-import pytest
 
 from quantlab.contracts import grades as contract
 from quantlab.contracts.schemas import TABLES
@@ -159,17 +158,6 @@ def test_non_usd_statements_and_fx(store):
     assert "USD" not in set(fx["currency"])                  # 美元固定是 1，不存
 
 
-def test_placeholder_features_convert_to_usd(store):
-    """占位因子表按评级日前一个交易日的汇率把财报金额换成美元：FOREIGN 的盈利收益率 = 加元 TTM 净利润 × 汇率 ÷ 市值。"""
-    f = store.read("features", where="grid = 'M' and sid = ?", params=[K.FOREIGN]).set_index("date")
-    day = ts("2024-06-03")
-    row = f.loc[day]
-    st = store.read("statements", where="sid = ? and freq = 'Q' and known_date <= ?", params=[K.FOREIGN, row["known_date"]])
-    ni = st.sort_values("period_end").drop_duplicates("period_end", keep="last").tail(4)["net_income"].sum()
-    rate = store.read("fx_daily", where="currency = 'CAD' and date = ?", params=[row["known_date"]])["usd_per_unit"].iloc[0]
-    assert row["earnings_yield"] == pytest.approx(ni * rate / row["market_cap"], rel=1e-12)
-
-
 def test_statements_known_dates_follow_the_acceptance_rule(store):
     """16:00 以前接收：当天或之后的第一个交易日。16:00 及以后：之后的第一个交易日（不含当天）。"""
     from quantlab.data import calendar as cal
@@ -182,10 +170,12 @@ def test_statements_known_dates_follow_the_acceptance_rule(store):
     assert ((st["known_date"] - st["accepted_at"].dt.normalize()).dt.days <= 5).all()
 
 
-def test_placeholder_features(store):
+def test_features_built_by_real_factor_code(store):
+    """假数据的 features 表是用真的 build_features 建的：两个网格、全部登记的因子。"""
+    from quantlab.factors.api import factor_names
     f = store.read("features")
     assert set(f["grid"]) == {"M", "D"}
-    assert {"roic", "earnings_yield", "profit_stability"} <= set(f.columns)
+    assert set(factor_names()) <= set(f.columns)
     last = f[(f["grid"] == "D") & (f["date"] == f["date"].max())].set_index("sid")
     assert f["date"].max() == ts("2025-01-02")             # 数据最后一天之后的下一个交易日："给明天评级"有因子可读
     assert (last["known_date"] == ts("2024-12-31")).all()

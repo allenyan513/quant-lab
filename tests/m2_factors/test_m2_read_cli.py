@@ -40,7 +40,7 @@ def test_ql_study(fresh_store, capsys):
     assert _run(["study", "factor", "roic"], root) == 0
     out = capsys.readouterr().out
     assert "主指标" in out and "过线" in out
-    assert _run(["study", "factor", "sue"], root) == 1          # 假数据的因子表里只有三个因子
+    assert _run(["study", "factor", "not_a_factor"], root) == 1     # 因子表里没有这一列
     assert "ql features build" in capsys.readouterr().err
     assert _run(["study", "baseline", "--draws", "30"], root) == 0
     assert "95% 范围" in capsys.readouterr().out

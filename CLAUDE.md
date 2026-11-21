@@ -10,9 +10,9 @@
 |---|---|
 | `docs/PRD.md` | 要做成什么 |
 | `docs/ARCHITECTURE.md` | 整体怎么搭 |
-| `docs/milestones/README.md` | 开发怎么拆（M0 地基 + M1–M6 并行）、并行的规则、集成计划 |
-| `docs/milestones/CONTRACTS.md` | 所有里程碑共同遵守的接口。**动手前逐条读和自己有关的** |
-| `docs/milestones/M<N>-*.md` | 各里程碑的技术方案和验收清单 |
+| `docs/milestones/README.md` | **第 0 节：现在怎么开发（顺序开发）**。其余是并行开发时期的记录 |
+| `docs/milestones/CONTRACTS.md` | 接口的说明书：表结构、函数签名、目录格式。**动手前读和自己有关的** |
+| `docs/milestones/M<N>-*.md` | 各块当初的技术方案（参考） |
 
 ## 语言（Allen，2026-11-18）
 
@@ -26,10 +26,11 @@
 1. **读数据只通过 `DataPortal`**（`quantlab/data/portal.py`）。它带着"现在是什么时候"，只返回当时已经可知的行。
    因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（M1）。
    评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/` 和引擎的评估部分。
-2. **契约不能单方面改**。`quantlab/contracts/` 里的东西、`CONTRACTS.md` 里的签名和表结构，要改按
-   `docs/milestones/README.md` 第 6 节提变更。
-3. **只动自己里程碑的目录**（`docs/milestones/README.md` 第 1 节的表）。数据库迁移只在自己的号段里加文件，
-   已有的迁移文件不改。
+2. **改接口要留记录**。`quantlab/contracts/` 里的东西、`CONTRACTS.md` 里的签名和表结构改了，就在同一个 PR 里
+   改文档、在变更记录加一条。改已有的签名、删东西、改一列的含义，在 PR 说明的"风险"里单独写出来，Allen 看过再合
+   （`docs/milestones/README.md` 第 0 节）。
+3. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
+   编号放在对应领域的号段里，已有的迁移文件不改。
 4. **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。要更正就用新的版本号。
 5. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
 6. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
@@ -41,7 +42,7 @@
 quantlab/contracts/   契约：表结构、错误类型、和网站约定的输出格式（M0）
 quantlab/core/        配置、数据库、运行记录（M0）
 quantlab/data/        存储内核、时点读取、日历（M0）；FMP 接入、每日更新、检查（M1）
-quantlab/testing/     假数据（M0）。所有里程碑的测试都用它
+quantlab/testing/     假数据。所有测试都用它；因子表用真的 build_features 建
 quantlab/factors/ models/ research/   因子、模型、尺子（M2）
 quantlab/engine/      QC 写法的算法和回测（M3）
 quantlab/products/ api/               评级的发布、/v1、控制台（M4）；内部接口（M6）
@@ -67,6 +68,6 @@ uv run ql fixtures make ./data-dev       # 造一份假的数据目录看看
 ## Git
 
 - `feature|fix|chore/<主题>` → `dev` → `main`。`main` 等于线上：合并到 `main` 就是部署。不从本地部署。
-- 每个里程碑一个分支（`feature/m1-data` …），提 PR 到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
+- 一件事一个分支（`feature/<主题>` …），提 PR 到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
 - PR 说明第一节写"风险"：改了什么、影响哪些结果或线上的什么、怎么检查的、怎么撤回。
 - 只有 Allen 说可以，才把 `dev` 合到 `main`。
