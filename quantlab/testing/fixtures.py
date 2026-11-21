@@ -9,11 +9,11 @@ make_store 生成一个符合 quantlab/contracts/schemas.py 的数据目录：�
 两家公司的财报不是美元（cases.FOREIGN 一直用加元，cases.CURRENCY_SWITCH 2021 年底以前用欧元），所以还有一张
 汇率表 fx_daily（加元、欧元，每个交易日一个数）。
 
-with_features=True 时还会建一张 features 表。那里的股票池规则和三个因子是**简化的占位实现**，只为让
-M3、M4、M5 在 M2 做完之前有东西可读；真正的定义在 M2（quantlab/factors/）。
+with_features=True 时还会用真正的因子代码（quantlab/factors/ 的 build_features）在这份假数据上建 features 表：
+月度网格（2020 年起每月第一个交易日）和每日网格（最后 30 个交易日），都包含数据最后一天之后的下一个交易日。
+（并行开发时这里是一份简化的占位实现，2026-11-20 改成直接用真的。）
 """
 import json
-import warnings
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -48,8 +48,15 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
     txn.commit()
     store = Store(root)
     if with_features:
-        txn = store.begin("假数据：占位的因子表")
-        txn.write("features", world.features())
+        # 放在这里：只要数据、不要因子表时不用加载因子代码
+        from quantlab.data.portal import DataPortal
+        from quantlab.factors.api import build_features
+        portal = DataPortal(store)
+        monthly, daily = world.grading_days()
+        features = pd.concat([build_features(portal, [d.date() for d in monthly], "M"),
+                              build_features(portal, [d.date() for d in daily], "D")], ignore_index=True)
+        txn = store.begin("假数据：因子表")
+        txn.write("features", features)
         txn.commit()
         store = Store(root)
     return store
@@ -367,9 +374,23 @@ class _World:
             "fx_daily": pd.DataFrame({"currency": np.repeat(list(self.fx), self.n), "date": np.tile(days, len(self.fx)),
                                       "usd_per_unit": np.concatenate(list(self.fx.values())),
                                       "known_date": np.tile(days, len(self.fx))}),
+            "ff_factors": self._ff(days),
         }
 
-    # —— 占位的因子表 ——
+    def _ff(self, days: pd.DatetimeIndex) -> pd.DataFrame:
+        """Fama-French 因子：月度（每个整月的月末）和日度（每个交易日），随机的小数，只有版本 1，
+        数据最后一天可知。用自己的随机数，不动别的表。"""
+        rng = np.random.default_rng(self.seed + 1)
+        month_ends = pd.date_range(days[0], days[-1], freq="ME")
+        frames = []
+        for freq, when, scale in (("M", month_ends, 0.03), ("D", days, 0.006)):
+            v = rng.normal(0, scale, (len(when), 6))
+            frames.append(pd.DataFrame({"freq": freq, "date": when, "version": 1,
+                                        **dict(zip(["mkt_rf", "smb", "hml", "rmw", "cma", "mom"], v.T, strict=True)),
+                                        "rf": 0.03 / (12 if freq == "M" else 252), "known_date": days[-1]}))
+        return pd.concat(frames, ignore_index=True)
+
+    # —— 因子表的评级日 ——
 
     def grading_days(self) -> tuple[list[pd.Timestamp], list[pd.Timestamp]]:
         """(月度网格, 每日网格)。月度：2020 年起每月第一个交易日。每日：最后 30 个交易日。
@@ -381,60 +402,6 @@ class _World:
         if tomorrow.month != self.days[-1].month:
             monthly.append(tomorrow)
         return monthly, daily
-
-    def features(self) -> pd.DataFrame:
-        monthly, daily = self.grading_days()
-        frames = [self._features_on(d, "M") for d in monthly] + [self._features_on(d, "D") for d in daily]
-        return pd.concat(frames, ignore_index=True)
-
-    def _features_on(self, day: pd.Timestamp, grid: str) -> pd.DataFrame:
-        """评级日 day 的因子表：只用 day 之前（不含）的数据。简化的规则，见模块说明。"""
-        i = self.days.searchsorted(day) - 1                 # 最后一个可见的交易日
-        last = self.days[i]
-        lo = max(0, i - 59)
-        dv = np.where(self.alive[lo:i + 1], self.close[lo:i + 1] * self.volume[lo:i + 1], np.nan)
-        traded = np.sum(~np.isnan(dv), axis=0)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)       # 整列都是空值的证券（还没上市、已经退市）
-            adv = np.where(traded >= 20, np.nanmedian(dv, axis=0), np.nan)
-        x = self.sec[["pub", "company_id", "security_type", "is_adr"]].copy()
-        x["price"], x["market_cap"], x["adv_60d"] = self.close[i], self.cap[i], adv
-        x["alive"], x["dv_last"] = self.alive[i], self.close[i] * self.volume[i]
-        x.loc[K.RENAMED, "pub"] = K.OLD_SYMBOL if last < self.on_or_after(K.RENAME_DATE) else "NEWN"
-        x = x[(x["security_type"] == "common") & ~x["is_adr"] & x["alive"]]
-        x["_liq"] = x["adv_60d"].fillna(x["dv_last"])
-        x = x.sort_values(["_liq", "pub"], ascending=[False, True]).drop_duplicates("company_id").sort_index()
-        ok = (x["price"] >= 1.0) & (x["market_cap"] > 0)
-        x["universe_rank"] = x.loc[ok, "market_cap"].rank(ascending=False, method="first").astype("Int32")
-        x["in_universe"] = (x["universe_rank"] <= 3000).fillna(False) & (x["adv_60d"] >= 1e6)
-
-        st = self.statements
-        st = st[(st["freq"] == "Q") & (st["known_date"] <= last)].sort_values("version")
-        st = st.drop_duplicates(["sid", "period_end"], keep="last").sort_values(["sid", "period_end"], ascending=[True, False])
-        st = st.assign(q=st.groupby("sid").cumcount())
-        st = st[st["q"] < 8]
-        # 金额一律按评级日前一个交易日的汇率换成美元（M2 文档 11.1 节）：单一币种公司的比率不变
-        rate = st["currency"].map({cur: float(path[i]) for cur, path in self.fx.items()}).fillna(1.0)
-        st = st.assign(**{c: st[c] * rate for c in ("operating_income", "net_income", "total_debt", "total_equity")})
-        q0 = st[st["q"] == 0].set_index("sid")
-        ttm = st[st["q"] < 4].groupby("sid")[["operating_income", "net_income"]].sum(min_count=4)
-        ni = st.pivot(index="sid", columns="q", values="net_income")
-        age = (day - pd.to_datetime(q0["period_end"])).dt.days.reindex(x.index)
-        fresh = age <= 200
-        invested = (q0["total_debt"] + q0["total_equity"]).reindex(x.index)
-        x["roic"] = (ttm["operating_income"].reindex(x.index) / invested.where(invested > 0)).where(fresh)
-        x["earnings_yield"] = (ttm["net_income"].reindex(x.index) / x["market_cap"]).where(fresh)
-        stability = -(ni.std(axis=1, ddof=1) / ni.abs().mean(axis=1)).where(ni.notna().sum(axis=1) >= 6)
-        x["profit_stability"] = stability.reindex(x.index).where(fresh)
-        x["stmt_age_days"] = age.astype("Int32")
-        return pd.DataFrame({
-            "sid": x.index, "date": day, "grid": grid, "symbol": x["pub"].to_numpy(),
-            "company_id": x["company_id"].to_numpy(), "price": x["price"].to_numpy(),
-            "market_cap": x["market_cap"].to_numpy(), "adv_60d": x["adv_60d"].to_numpy(),
-            "universe_rank": x["universe_rank"].to_numpy(), "in_universe": x["in_universe"].to_numpy(),
-            "stmt_age_days": x["stmt_age_days"].to_numpy(), "known_date": last,
-            "roic": x["roic"].to_numpy(), "earnings_yield": x["earnings_yield"].to_numpy(),
-            "profit_stability": x["profit_stability"].to_numpy()})
 
 
 # —— 假的评级内容、回测目录、数据库记录 ——

@@ -35,6 +35,8 @@ def register(subparsers) -> None:
     update.add_argument("--no-discover", action="store_true", help="不对全市场的名单，只更新已有的证券（试验仓库用）")
     update.set_defaults(func=_update)
     data.add_parser("status", help="数据更新到哪天了").set_defaults(func=_status)
+    data.add_parser("french", help="取一次 Fama-French 因子（Ken French 数据库；表还没有时就是首次回填）").set_defaults(
+        func=_french)
     check = data.add_parser("check", help="对当前的数据跑一遍检查")
     check.add_argument("--date", type=date.fromisoformat)
     check.set_defaults(func=_check)
@@ -120,6 +122,30 @@ def _update(args, settings) -> int:
     _print_checks(report.checks)
     if report.issues:
         print(f"  有 {len(report.issues)} 个要人看的问题（新证券、推断的代码变更）")
+    return 0
+
+
+def _french(args, settings, get=None) -> int:
+    """下载、比对、有变化就提交一个新版本。known_date 是数据更新到的那个交易日。get：测试时传假的下载函数。"""
+    from quantlab.data.ingest import Context, french
+    from quantlab.data.store import Store
+    from quantlab.data.update import updated_through
+    store = Store(settings.data_root)
+    day = updated_through(store)
+    if day is None:
+        print("数据仓库是空的。先做首次装载：ql data load", file=sys.stderr)
+        return 1
+    txn = store.begin(note=f"Fama-French 因子（{day}）")
+    ctx = Context(store=store, txn=txn, fmp=None, day=day)
+    try:
+        french.ingest(ctx, get or french.download)
+        version = txn.commit()
+    except BaseException:
+        txn.abort()
+        raise
+    print(f"数据版本 {version}；写了 {ctx.rows.get('ff_factors', 0):,} 行")
+    for i in ctx.issues:
+        print(f"  要人看：{i['kind']} {i['detail']}")
     return 0
 
 

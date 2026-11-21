@@ -2,7 +2,7 @@
 
 自己的量化研究平台（2026-11-18 从零重做）：只用 FMP 数据，策略照 QuantConnect 的写法写，围绕两个产品搭建，
 给 sweetvaluelab.com 供数：**长期评级**（未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档，已上线）和
-**短期评级**（3 个月，待做）。
+**短期交易信号**（未来 7 个交易日的涨幅在全部股票里排第几，研究中）。
 
 ## 先读什么
 
@@ -10,9 +10,10 @@
 |---|---|
 | `docs/PRD.md` | 要做成什么 |
 | `docs/ARCHITECTURE.md` | 整体怎么搭 |
-| `docs/milestones/README.md` | 开发怎么拆（M0 地基 + M1–M6 并行）、并行的规则、集成计划 |
-| `docs/milestones/CONTRACTS.md` | 所有里程碑共同遵守的接口。**动手前逐条读和自己有关的** |
-| `docs/milestones/M<N>-*.md` | 各里程碑的技术方案和验收清单 |
+| `docs/milestones/README.md` | **第 0 节：现在怎么开发（顺序开发）**。其余是并行开发时期的记录 |
+| `docs/milestones/CONTRACTS.md` | 接口的说明书：表结构、函数签名、目录格式。**动手前读和自己有关的** |
+| `docs/milestones/M<N>-*.md` | 各块当初的技术方案（参考） |
+| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`web.md`（界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
 
 ## 语言（Allen，2026-11-18）
 
@@ -21,15 +22,23 @@
 - 代码里的名字（文件、函数、变量、表、列）用英文。
 - 例外：`quantlab/contracts/grades.py` 是从旧项目原样复制的，和网站的约定，一个字不改。
 
+## 和 Allen 协作
+
+- **汇报先说结论**，再用几条白话讲清楚，只留要紧的数字。细节和注意事项等他问了再说（2026-11-19）。
+- **汇报改动时带上核心代码**：从改动里摘几行承载逻辑的代码，代码太长就写伪代码，每段配一句它管什么。Allen 要监督代码（2026-11-19）。
+- **先把框架搭起来，再慢慢优化**。验收差一点、原因已经查清的，记一笔接着做；只有影响框架方向、接口或线上正确性的事才停下来问（2026-11-20）。
+- Allen 刚接触 ML：讲 ML 的每一步配一张图和一段白话（2026-11-20）。
+
 ## 最重要的几条规则
 
 1. **读数据只通过 `DataPortal`**（`quantlab/data/portal.py`）。它带着"现在是什么时候"，只返回当时已经可知的行。
-   因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（M1）。
+   因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（`quantlab/data/` 的接入和更新）。
    评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/` 和引擎的评估部分。
-2. **契约不能单方面改**。`quantlab/contracts/` 里的东西、`CONTRACTS.md` 里的签名和表结构，要改按
-   `docs/milestones/README.md` 第 6 节提变更。
-3. **只动自己里程碑的目录**（`docs/milestones/README.md` 第 1 节的表）。数据库迁移只在自己的号段里加文件，
-   已有的迁移文件不改。
+2. **改接口要留记录**。`quantlab/contracts/` 里的东西、`CONTRACTS.md` 里的签名和表结构改了，就在同一个 PR 里
+   改文档、在变更记录加一条。改已有的签名、删东西、改一列的含义，在 PR 说明的"风险"里单独写出来，Allen 看过再合
+   （`docs/milestones/README.md` 第 0 节）。
+3. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
+   编号放在对应领域的号段里，已有的迁移文件不改。
 4. **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。要更正就用新的版本号。
 5. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
 6. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
@@ -38,15 +47,16 @@
 ## 目录
 
 ```
-quantlab/contracts/   契约：表结构、错误类型、和网站约定的输出格式（M0）
-quantlab/core/        配置、数据库、运行记录（M0）
-quantlab/data/        存储内核、时点读取、日历（M0）；FMP 接入、每日更新、检查（M1）
-quantlab/testing/     假数据（M0）。所有里程碑的测试都用它
-quantlab/factors/ models/ research/   因子、模型、尺子（M2）
-quantlab/engine/      QC 写法的算法和回测（M3）
-quantlab/products/ api/               评级的发布、/v1、控制台（M4）；内部接口（M6）
-quantlab/jobs/        每日流水线、云上任务（M5）
-strategies/  research/  web/  sql/  tests/  docs/
+quantlab/contracts/   契约：表结构、错误类型、和网站约定的输出格式
+quantlab/core/        配置、数据库、运行记录
+quantlab/data/        存储内核、时点读取、日历；FMP 接入、每日更新、检查
+quantlab/testing/     假数据。所有测试都用它；因子表用真的 build_features 建
+quantlab/factors/ models/ research/   因子、模型、尺子
+quantlab/engine/      QC 写法的算法和回测
+quantlab/products/    评级的生成和发布
+quantlab/api/         /v1（给网站）、内部接口 /api 和后台 /console
+quantlab/jobs/        每日流水线、云上任务
+strategies/  research/  web/  sql/  tests/  scripts/  docs/
 ```
 
 ## 跑起来
@@ -54,8 +64,10 @@ strategies/  research/  web/  sql/  tests/  docs/
 ```bash
 uv sync                                  # 装依赖（Python 3.12）
 uv run ruff check && uv run pytest       # 提 PR 前必须都过
-uv run ql --help                         # 命令行；每个里程碑挂自己的子命令
+uv run ql --help                         # 命令行；各模块挂自己的子命令
 uv run ql fixtures make ./data-dev       # 造一份假的数据目录看看
+./scripts/dev.sh                         # 本地后台：API + 前端，页面 http://localhost:5173/console/
+pnpm --dir web test                      # 前端测试（动了 web/ 要过，含设计规则的检查）
 ```
 
 - 测试不依赖真实数据、真实的 FMP、真实的云服务。数据用 `tests/conftest.py` 的夹具（`store`、`fresh_store`、`portal`、
@@ -67,6 +79,6 @@ uv run ql fixtures make ./data-dev       # 造一份假的数据目录看看
 ## Git
 
 - `feature|fix|chore/<主题>` → `dev` → `main`。`main` 等于线上：合并到 `main` 就是部署。不从本地部署。
-- 每个里程碑一个分支（`feature/m1-data` …），提 PR 到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
+- 一件事一个分支，从 `dev` 开，PR 提到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
 - PR 说明第一节写"风险"：改了什么、影响哪些结果或线上的什么、怎么检查的、怎么撤回。
 - 只有 Allen 说可以，才把 `dev` 合到 `main`。

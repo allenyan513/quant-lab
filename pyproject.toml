@@ -14,7 +14,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
     "jinja2>=3.1",                # 旧控制台（M4）
-    "psycopg[binary]>=3.2",
+    "psycopg[binary,pool]>=3.2",
     "google-cloud-run>=0.10",     # 启动 Cloud Run Job（M5）
     "google-cloud-storage>=2.18", # 写存储桶（M5）
 ]
@@ -28,6 +28,10 @@ dev = [
     "ruff>=0.17",
     "ipykernel>=6.29",
     "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "fg-data-profiling>=4.20.0",
+    "ipywidgets>=8.1.9",
+    "lightgbm>=4.7.0",
 ]
 
 [build-system]

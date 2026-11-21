@@ -1,5 +1,6 @@
 """读表接口（6.5 节）、ql study（6.6 节）、图。"""
 import json
+import re
 
 import pandas as pd
 import pytest
@@ -39,7 +40,7 @@ def test_ql_study(fresh_store, capsys):
     assert _run(["study", "factor", "roic"], root) == 0
     out = capsys.readouterr().out
     assert "主指标" in out and "过线" in out
-    assert _run(["study", "factor", "sue"], root) == 1          # 假数据的因子表里只有三个因子
+    assert _run(["study", "factor", "not_a_factor"], root) == 1     # 因子表里没有这一列
     assert "ql features build" in capsys.readouterr().err
     assert _run(["study", "baseline", "--draws", "30"], root) == 0
     assert "95% 范围" in capsys.readouterr().out
@@ -73,7 +74,19 @@ def test_plots(store):
                           "passed": [False, True]})
     figs = [P.plot_base_rate(ev["base"]), P.plot_random(rand, grades), P.plot_models({"roic": r}, r["base"]),
             P.plot_yearly_main({"roic": ev}), P.plot_decay(curve, noise={1: (-1, 1), 12: (-2, 2)})]
+    ev2 = G.evaluate(d, d["earnings_yield"])
+    r2, _ = G.summarise(ev2)
+    table = pd.DataFrame({("全期", "跑赢 %"): [r[g] for g in "SABCD"], ("全期", "超额 %"): [0.5, -0.0, 1, 2, 3]},
+                         index=list("SABCD"))
+    share = pd.DataFrame({"银行": [20.0, 25.0], "科技": [10.0, 5.0]}, index=[2020, 2021])
+    figs += [P.plot_models({"roic": r, "earnings_yield": r2}, r["base"]),
+             P.plot_yearly_main({"roic": ev, "earnings_yield": ev2}),
+             P.plot_forest({"roic": r, "earnings_yield": r2}, noise=(-0.4, 0.4)),
+             P.plot_grade_returns(table), P.plot_tilt(share, share * 0 + 10),
+             P.plot_lines({"S 档": share["银行"], "股票池": share["科技"]}, title="t", ylabel="%")]
     assert all(len(f.axes) >= 1 for f in figs)
+    texts = [t.get_text() for f in figs for ax in f.axes for t in ax.texts]
+    assert not [t for t in texts if re.fullmatch(r"[−-]0(\.0+)?", t.strip())]      # 不出现"−0.0"
     import matplotlib.pyplot as plt
     plt.close("all")
 
@@ -96,3 +109,23 @@ def test_plot_fonts_survive_after_context(store, recwarn):
     assert not [x for x in w if "missing from font" in str(x.message)]
     import matplotlib.pyplot as plt
     plt.close("all")
+
+
+def test_ql_study_model(fresh_store, capsys):
+    """ql study model：模型的分数和"每个评级日直接调 score"一样，登记为 long_model。"""
+    from quantlab import models
+    from quantlab.research import grading as G
+    from quantlab.research.panel import load_panel, model_scores
+    root = fresh_store.root
+    assert _run(["study", "model", "v5"], root) == 0
+    assert "模型 v5" in capsys.readouterr().out
+    assert _run(["study", "model", "v9"], root) == 1
+    run = [r for r in sorted((root / "runs").iterdir()) if json.loads((r / "run.json").read_text()).get("name") == "long_model"]
+    assert len(run) == 1
+    got = json.loads((run[0] / "evaluation.json").read_text())["summary"]
+    d = load_panel(fresh_store)
+    on = d["date"].iloc[-1]
+    day = d[d["date"] == on]
+    want = models.get("v5").score(day.set_index("sid"))[0]
+    pd.testing.assert_series_equal(model_scores(d, "v5")[day.index].set_axis(day["sid"]), want, check_names=False)
+    assert got["main"] == pytest.approx(G.summarise(G.evaluate(d, model_scores(d, "v5")))[0]["main"], abs=0.006)   # JSON 里保留两位小数

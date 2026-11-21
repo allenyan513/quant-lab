@@ -12,11 +12,13 @@
   6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的；汇率（报表里出现过的币种）
   7. 财报公告、评级变动（全市场各一两次调用）；一致预期、行业（轮着取一部分证券）
   8. 退市：价格断了 5 个交易日、名单里也没有了的
+  8½. Fama-French 因子（不是 FMP）：每周第一个交易日，或表还没有时。取不到只记问题，不拦更新
   9. 检查（含抽 200 只核对复权）。阻断级不通过：不提交，抛 DataCheckFailed
   10. 提交
 
 这里不碰数据库。把检查结果和运行记录写进数据库是调用方（M5 的流水线）的事，所以本地没有数据库也能跑。
 """
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -33,6 +35,7 @@ from quantlab.data.ingest import (
     delistings,
     earnings,
     estimates,
+    french,
     fx,
     prices,
     ratings,
@@ -74,14 +77,17 @@ def updated_through(store: Store) -> date | None:
 
 
 def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: FmpClient | None = None,
-           now: datetime | None = None, log=print, discover: bool = True) -> UpdateReport:
+           now: datetime | None = None, log=print, discover: bool = True,
+           french_get: "french.Fetcher | None" = None) -> UpdateReport:
     """把数据更新到 day 这个交易日的收盘。
     成功：提交一个新版本并返回报告。
     FMP 还没有 day 的收盘数据（或者 day 还没收盘）：抛 DataNotReady，不提交。
     阻断级检查不过：抛 DataCheckFailed（带检查结果），不提交。
     store 里已经更新到 day 或更晚：不做事，返回当前版本的报告。
     reviews：人工复核的判决（quality.Reviews），可疑值的提醒只算没判过的。fmp、now：测试时传假的。
-    discover=False：不去对全市场的名单，只更新数据仓库里已有的证券（只装了一部分证券的试验仓库用）。"""
+    discover=False：不去对全市场的名单，只更新数据仓库里已有的证券（只装了一部分证券的试验仓库用）。
+    french_get：下载 Fama-French 文件的函数。不传时：用真的 FMP（fmp 没传）就真的下载；传了假的 fmp 就不取，
+    这样已有的测试不会连网。"""
     done = updated_through(store)
     if done is None:
         raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
@@ -100,6 +106,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
                            usage_path=store.root / "raw" / "fmp" / "_usage.json")
     fmp.set_recorder(recorder)
+    if french_get is None and own:
+        french_get = french.download
     ctx = Context(store=store, txn=txn, fmp=fmp, day=day, log=log)
     try:
         before = set(ctx.read("securities", ["sid"])["sid"])
@@ -191,6 +199,10 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         # 退市
         if listed is not None:
             _delistings(ctx, symbols, listed)
+
+        # Fama-French 因子
+        if french_get is not None:
+            _french(ctx, french_get, done)
 
         # 检查，提交
         adjust = _adjust_check(ctx, txn.preview(), symbols, day)
@@ -335,6 +347,17 @@ def _fx(ctx: Context, first: date) -> None:
         ctx.issue("fx_missing", None, currency=c)
     ctx.log(f"汇率：{len(used)} 种货币，写入 {len(rows):,} 行" + (f"；新币种 {', '.join(new)}" if new else "")
             + (f"；取不到 {', '.join(failed)}" if failed else ""))
+
+
+def _french(ctx: Context, get, done: date) -> None:
+    """每周第一个交易日（或表还没有时）取一次 Fama-French。网站出错、格式变了：记问题 ff_fetch_failed，不拦每日更新。"""
+    if not french.due(ctx.day, done, ctx.txn.preview().has("ff_factors")):
+        return
+    try:
+        french.ingest(ctx, get)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+        ctx.issue("ff_fetch_failed", None, error=f"{type(e).__name__}: {e}")
+        ctx.log(f"Fama-French：取不到（{type(e).__name__}: {e}），这次跳过")
 
 
 def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],

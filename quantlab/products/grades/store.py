@@ -139,9 +139,13 @@ def agreement(conn, a, b, first=None, last=None):
 
 
 def published_days(conn, model_version, limit=60):
-    """model_version 发布过评级行的日子，新的在前。"""
-    return [r["as_of"] for r in conn.execute("select distinct as_of from grades_rows where model_version = %s "
-                                             "order by as_of desc limit %s", (model_version, limit)).fetchall()]
+    """model_version 发布过评级行的日子，新的在前。
+
+    从 job_runs 的发布记录里取（每个"日子 + 模型"最多一条，有索引），不在 grades_rows 上做 distinct：
+    那张表一年就有上百万行，distinct 要扫一遍，Neon 上要 0.25 秒。grades_rows 只存发布了的运行，两边的日子一样。"""
+    return [r["as_of"] for r in conn.execute("select as_of from job_runs where model_version = %s "
+                                             "and published_seq is not null order by as_of desc limit %s",
+                                             (model_version, limit)).fetchall()]
 
 
 def rows_of(conn, as_of, model_version):

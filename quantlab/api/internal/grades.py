@@ -27,6 +27,22 @@ HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "univ
 def build(connect, settings, p):
     router = APIRouter()
     g = p.grades
+    agreed: dict[tuple, dict] = {}       # (a, b) → {"done": 算过的日子, "rows": {日子: 那天的一致程度}}
+
+    def agreement(conn, a, b, first, last):
+        """两个模型每天的一致程度（M4 的 store.agreement），按日子缓存在这个 app 里，只算没算过的日子。
+
+        一年的自连接在 Neon 上要 1 秒多，而发布了的评级不再变（规则 4），算过的日子结果不会变。
+        每次先取两边发布过的日子（走 job_runs 的索引，很快），缺哪段补哪段：平时只有新发布的那一天要算。"""
+        both = sorted(set(g.published_days(conn, a, 100_000)) & set(g.published_days(conn, b, 100_000)))
+        c = agreed.setdefault((a, b), {"done": set(), "rows": {}})
+        missing = [d for d in both if d not in c["done"]]
+        if missing:
+            for r in g.agreement(conn, a, b, missing[0], missing[-1]):
+                c["rows"][r["as_of"]] = r
+            c["done"].update(d for d in both if missing[0] <= d <= missing[-1])
+        return [c["rows"][d] for d in both
+                if d in c["rows"] and (first is None or d >= first) and (last is None or d <= last)]
 
     @router.get("/grades/days")
     def days(product: str = "grades", model: str | None = None, limit: Annotated[int, Query(ge=1, le=2000)] = 400):
@@ -44,8 +60,8 @@ def build(connect, settings, p):
         with connect() as conn:
             models = [m["model_version"] for m in g.models(conn, product)]
             a = a or _default_model(conn, g, product, models)
-            b = b or next((m for m in models if m != a), None)
-            series = g.agreement(conn, a, b, first, last) if a and b and a != b else []
+            b = b or _default_other(conn, g, product, models, a)
+            series = agreement(conn, a, b, first, last) if a and b and a != b else []
             day = day or (series[-1]["as_of"] if series else None)
             cross = g.crosstab(conn, day, a, b) if day and series else []
             summary = compare_summary(conn, p, day, a, b) if day and series else None
@@ -127,6 +143,17 @@ def companies(p, as_of: date) -> dict[str, dict]:
     while len(_CACHE) > 8:
         _CACHE.popitem(last=False)
     return out
+
+
+def _default_other(conn, g, product, models, a):
+    """对比页没指定 B 时和谁比：先找现在的影子，再找别的还有角色的模型，最后才是排在前面的（多半是停用了的老模型）。"""
+    shadow = g.open_assignment(conn, product, role="shadow")
+    if shadow and shadow["model_version"] != a:
+        return shadow["model_version"]
+    for m in models:
+        if m != a and g.open_assignment(conn, product, model_version=m):
+            return m
+    return next((m for m in models if m != a), None)
 
 
 def _default_model(conn, g, product, models):
