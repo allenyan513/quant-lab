@@ -24,7 +24,7 @@ class FakeBlob:
     def generation(self):
         return self.bucket.generations.get(self.name)
 
-    def upload_from_string(self, data, if_generation_match=None):
+    def upload_from_string(self, data, if_generation_match=None, timeout=None):
         self.bucket.uploads.append(self.name)
         if self.bucket.before_upload:
             self.bucket.before_upload(self.name)

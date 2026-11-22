@@ -19,6 +19,9 @@ from google.api_core.exceptions import NotFound, PreconditionFailed
 
 from quantlab.contracts.errors import StoreConflict
 
+CHUNK = 8 * 1024 * 1024              # 大于 8 MB 的文件分块上传
+UPLOAD_TIMEOUT = 600                 # 每一次请求（一块）最多等 10 分钟
+
 
 class BucketWriter:
     """把数据目录 root 下的路径写成桶里的对象：对象名 = prefix + 相对 root 的路径。
@@ -37,13 +40,17 @@ class BucketWriter:
         return self.prefix + rel.as_posix()
 
     def put(self, path, data: bytes, overwrite: bool = False) -> None:
-        """写一个对象。overwrite=False：已经有了就不写（同名 = 同内容）。"""
+        """写一个对象。overwrite=False：已经有了就不写（同名 = 同内容）。
+        大文件分块上传（可续传：网络慢也不会整块超时，断了按块重试）。2026-11-22 从家里传一年的因子表，
+        整块上传 120 秒超时失败过。"""
         blob = self.bucket.blob(self.name(path))
+        if len(data) > CHUNK:
+            blob.chunk_size = CHUNK
         if overwrite:
-            blob.upload_from_string(data)
+            blob.upload_from_string(data, timeout=UPLOAD_TIMEOUT)
             return
         try:
-            blob.upload_from_string(data, if_generation_match=0)
+            blob.upload_from_string(data, if_generation_match=0, timeout=UPLOAD_TIMEOUT)
         except PreconditionFailed:
             pass                                    # 已经有了：内容相同
 

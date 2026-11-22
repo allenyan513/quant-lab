@@ -27,7 +27,9 @@ paths:
 ## 登记和数据（2026-11-22）
 
 - **短期研究的数据集用 `short_signal.dataset(store, horizon, first, features)`**：直接读因子表的每日网格，和线上打分同一份数。
-  加特征 = 在 `quantlab/factors/` 登记一个因子，再 `ql features build --grid D --from …` 回补（按年分段写进桶）。
+  加特征 = 在 `quantlab/factors/` 登记一个因子，再回补它的历史。**回补这种一次性的重活在本机做**（Allen 2026-11-22：服务那台机器小）：
+  `ql features build --grid D --from … --to … --stage data/stage/features` 先算完（每年一个文件，不碰桶、不拿锁，中断了重跑接着算），
+  再 `ql features push data/stage/features` 一次性传上去（拿流水线的锁、一个数据版本；避开美东 17:00–22:30）。几天的小范围直接 `--date`。
   `build_dataset`（原型）只留给 5–7 号 notebook 重现用。
 - 月度网格 = 每日网格在月初那天的行，写每日网格时自动带上；不单独建。
 - `study()` 连着线上库：每次都登记、结束时传进桶。**试跑用 `register=False`**，定下来再正式跑。
