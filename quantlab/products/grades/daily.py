@@ -17,6 +17,8 @@ MIN_UNIVERSE = 1_500             # 股票池至少这么大（真实的 us_top30
 MAX_UNIVERSE = 3_500
 MIN_GRADED_SHARE = 0.6           # 股票池里至少 60% 评上了级
 MAX_DAILY_CHANGED = 0.4          # 和同一模型上一个评级日相比，换档的不超过 40%
+# 短期交易信号换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以另定 60%
+MAX_DAILY_CHANGED_BY_PRODUCT = {"grades": MAX_DAILY_CHANGED, "grades_short": 0.6}
 
 
 def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_through: date,
@@ -65,8 +67,9 @@ def expected_counts(n: int, schema: int) -> dict[str, int]:
     return out
 
 
-def validate(body: dict, previous: dict | None = None) -> list[str]:
-    """发布前的检查。返回问题列表，空 = 通过。previous：同一个模型上一个评级日已发布的内容（没有就不比换档）。"""
+def validate(body: dict, previous: dict | None = None, max_changed: float = MAX_DAILY_CHANGED) -> list[str]:
+    """发布前的检查。返回问题列表，空 = 通过。previous：同一个模型上一个评级日已发布的内容（没有就不比换档）。
+    max_changed：换档比例的上限；各产品的取值在 MAX_DAILY_CHANGED_BY_PRODUCT（run_model 按产品传）。"""
     problems = []
     counts = body["counts"]
     n = sum(counts[g] for g in contract.GRADES)
@@ -95,7 +98,7 @@ def validate(body: dict, previous: dict | None = None) -> list[str]:
         before = {g["ticker"]: g["grade"] for g in previous["grades"] if g["grade"]}
         both = [g for g in rows if g["grade"] and g["ticker"] in before]
         changed = sum(g["grade"] != before[g["ticker"]] for g in both) / max(len(both), 1)
-        if changed > MAX_DAILY_CHANGED:
+        if changed > max_changed:
             problems.append(f"和上一个评级日（{previous['as_of']}）相比 {changed:.0%} 的股票换了档"
-                            f"（上限 {MAX_DAILY_CHANGED:.0%}）")
+                            f"（上限 {max_changed:.0%}）")
     return problems

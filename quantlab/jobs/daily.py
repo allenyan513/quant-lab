@@ -30,6 +30,7 @@ from quantlab.core.settings import Settings
 from quantlab.data.calendar import grading_day, is_session, prev_session
 
 from . import alerts
+from .watchdog import PRODUCTS_WITH_PRIMARY
 
 PIPELINE_LOCK = 7_310_002            # 数据库里的一把锁：同一时刻只有一个流水线（也是写数据仓库的锁，维护任务用同一把）
 NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个（契约 K9）
@@ -212,8 +213,11 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
             failed_primary = True
             continue
         if not test and not any(spec["role"] == "primary" for spec in todo):
-            _step(steps, f"{product}:plan", "failed", f"{as_of} 没有主模型（ql admin set-primary）", t0)
-            failed_primary = True
+            if product in PRODUCTS_WITH_PRIMARY:
+                _step(steps, f"{product}:plan", "failed", f"{as_of} 没有主模型（ql admin set-primary）", t0)
+                failed_primary = True
+            elif not todo:                             # 还没上线的产品（短期信号试跑之前）：没有角色就什么都不做
+                _step(steps, f"{product}:plan", "skipped", f"{as_of} 没有模型有角色", t0)
         for spec in todo:
             t0 = time.monotonic()
             step = deps.run_model(deps.connect, product, spec, as_of, features, data_through,

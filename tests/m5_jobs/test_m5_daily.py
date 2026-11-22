@@ -128,6 +128,26 @@ def test_no_primary_model_fails(deps, world):
     assert ("grades:v4", "published") in [(s["name"], s["state"]) for s in out.steps]  # 影子照样发布
 
 
+def test_short_product_without_roles_is_skipped(deps, world):
+    """定时每天两个产品都调。短期信号还没有模型有角色：跳过，不算失败；长期评级照常。"""
+    out = daily.run(deps, products=["grades", "grades_short"])
+    names = [(s["name"], s["state"]) for s in out.steps]
+    assert out.state == "done" and ("grades_short:plan", "skipped") in names and ("grades:v5", "published") in names
+
+
+def test_short_product_runs_with_only_a_shadow(deps, world):
+    """试跑阶段短期信号只有影子、没有主模型：照样算、照样发布，失败了也不拖累整次运行。"""
+    world.roles["grades_short"] = [{"model_version": "short_v1", "role": "shadow"}]
+    out = daily.run(deps, products=["grades", "grades_short"])
+    names = [(s["name"], s["state"]) for s in out.steps]
+    assert out.state == "done" and ("grades_short:short_v1", "published") in names
+    assert not [n for n, _ in names if n == "grades_short:plan"]
+    assert ("grades_short", AS_OF, "short_v1") in world.published
+    world.published.clear()
+    world.results["short_v1"] = "failed"
+    assert daily.run(deps, products=["grades", "grades_short"], force=True).state == "done"
+
+
 def test_test_mode_runs_test_roles(deps, world):
     out = daily.run(deps, test=True, models=["v5"])
     assert out.state == "done"

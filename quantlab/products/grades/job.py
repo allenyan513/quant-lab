@@ -28,7 +28,7 @@ from quantlab.core import runs
 from quantlab.core.log import log
 
 from . import PRODUCTS, TEST_SUFFIX, store
-from .daily import grade_day, validate
+from .daily import MAX_DAILY_CHANGED, MAX_DAILY_CHANGED_BY_PRODUCT, grade_day, validate
 from .publish import publish
 
 
@@ -100,7 +100,8 @@ def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataF
         if version.endswith(TEST_SUFFIX):
             body["model_version"] = version
         with connect() as conn:
-            problems = validate(body, previous_body(conn, product, version, as_of))
+            problems = validate(body, previous_body(conn, product, version, as_of),
+                                max_changed=MAX_DAILY_CHANGED_BY_PRODUCT.get(product, MAX_DAILY_CHANGED))
         if problems:
             detail = "；".join(problems)
             with connect() as conn:

@@ -180,6 +180,9 @@ def test_validate_daily_change():
             r["rank"] = 2001 - r["rank"]
             r["grade"] = "SABCD"[contract.grade_index(r["rank"] - 1, 2000, 2)]
     assert any("换了档" in p for p in validate(after, previous=before))
+    # 倒过来以后 S↔D、A↔C 换了，B 没动：换档 60%。短期交易信号的上限放得宽（按产品定），同样的内容能过
+    assert not any("换了档" in p for p in validate(after, previous=before, max_changed=0.65))
+    assert daily.MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
     assert validate(after) == []
 
 
