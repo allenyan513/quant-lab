@@ -127,12 +127,13 @@ class Factor:
     func: Callable[["Inputs"], pd.Series]     # 返回行索引为 sid 的 Series，越大越好，算不出为空
     quarters: int = 0                         # 需要最近几个季度的报表（0 = 不需要）
     bars: int = 0                             # 需要最近几根日线（0 = 不需要）
+    volume_bars: int = 0                      # 需要最近几天的成交额（0 = 不需要；2026-11-22 加）
     source: str = ""                          # 出处：论文、旧研究的编号
     note: str = ""                            # 和旧定义（Morningstar 口径）的差别
 
 FACTORS: dict[str, Factor] = {}
 
-def factor(name, *, quarters=0, bars=0, source="", note=""):
+def factor(name, *, quarters=0, bars=0, volume_bars=0, source="", note=""):
     def wrap(func):
         if name in FACTORS:
             raise ValueError(f"因子 {name} 重复登记")
@@ -242,6 +243,19 @@ def low_volatility(x):
     enough = r.notna().sum() >= 120
     return -(r.std(ddof=1) * np.sqrt(252)).where(enough).reindex(x.base.index)
 ```
+
+### 4.3.1 短期信号的技术因子（2026-11-22）
+
+`quantlab/factors/technical.py`，18 个：近期涨跌（`ret_1d/3d/5d/10d/63d`）、RSI（`rsi_14`、`rsi_5`）、离均线多远（`ma_20/50/200`）、
+离一年最高价多远（`high_52w`）、在 20 天高低点之间的位置（`range_20d`）、波动（`vol_20d`、`vol_60d`）、
+成交量（`volume_1d`、`volume_5d`、`down_volume_10d`）、市值的对数（`log_cap`）。
+
+- 来源是研究原型 `quantlab/research/tech.py`（全历史的宽表一次算完）。这里每个评级日只拿最近 253 根日线算最后一天，
+  两边不共用计算，`tests/m2_factors/test_m2_technical.py` 逐个对答案（随机数据带停牌、新上市、不成交，再加假数据上走真的取数）。
+- **不是"越大越好"**：是给机器学习模型的原料，方向由模型学。
+- 原型的 `ret_21d`、`mom_12_1` 没有搬，用已有的 `reversal_1m`（= −`ret_21d`）和 `momentum_12_1`。
+- 成交额走 `Inputs.dollar_volume`：只调拆股的收盘价 × 成交量。
+- **还没搬的一个**：`ey_own_pct`（盈利收益率在自己过去 3 年里的位置）要用过去 3 年每天的值，一个评级日的输入里没有，另做。
 
 ### 4.4 构建因子表
 

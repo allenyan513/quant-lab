@@ -23,7 +23,7 @@ from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
-from . import fundamental, price  # noqa: F401  导入即登记因子
+from . import fundamental, price, technical  # noqa: F401  导入即登记因子
 from .registry import FACTORS, Inputs
 from .universe import NAME as UNIVERSE_NAME
 from .universe import universe
@@ -54,7 +54,18 @@ def inputs(portal: DataPortal, on: date, names: Sequence[str] | None = None) -> 
         # 只留交易日的行：价格因子按"倒数第 N 根"取数，数据里混进休市日的行（比如加密货币的报价）会把位置错开
         days = pd.DatetimeIndex(pd.to_datetime(p.sessions(first, p.visible_through)))
         close = p.price_matrix("close", first=first, adjust="total").reindex(index=days, columns=base.index)
-    return Inputs(on, base, q, close)
+    return Inputs(on, base, q, close, _dollar_volume(p, base, max((FACTORS[n].volume_bars for n in names), default=0)))
+
+
+def _dollar_volume(p: DataPortal, base: pd.DataFrame, bars: int) -> pd.DataFrame | None:
+    """最近 bars 个交易日每天的成交额：只调拆股的收盘价 × 成交量（两边的调整互相抵消，等于当天真实的成交额）。
+    没有日线的日子为空；有日线但没成交是 0。"""
+    if not bars:
+        return None
+    first = p.session_offset(p.visible_through, -(bars - 1)) if bars > 1 else p.visible_through
+    days = pd.DatetimeIndex(pd.to_datetime(p.sessions(first, p.visible_through)))
+    px = p.prices(None, ("close", "volume"), first, adjust="split")
+    return (px["close"] * px["volume"]).unstack("sid").reindex(index=days, columns=base.index)
 
 
 def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M", "D"] = "D",
