@@ -177,3 +177,20 @@ def test_cli_list(capsys, tmp_path):
     assert _run(["features", "list"], tmp_path) == 0
     out = capsys.readouterr().out
     assert all(n in out for n in THREE)
+
+
+def test_stage_then_push(fresh_store, capsys):
+    """大范围回补：先算完存成文件（不写数据目录），再一次推上去，只多一个数据版本；算过的年份重跑时跳过。"""
+    stage = fresh_store.root.parent / "stage"
+    before = len(Store.versions(fresh_store.root))
+    argv = ["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02", "--stage", str(stage)]
+    assert _run(argv, fresh_store.root) == 0
+    assert sorted(f.name for f in stage.glob("*.parquet")) == ["D-2024.parquet", "D-2025.parquet"]
+    assert len(Store.versions(fresh_store.root)) == before                         # 算的时候不写数据目录
+    assert _run(argv, fresh_store.root) == 0 and "已经算过，跳过" in capsys.readouterr().out
+    assert _run(["features", "push", str(stage)], fresh_store.root) == 0
+    assert len(Store.versions(fresh_store.root)) == before + 1                     # 一次推上去：一个版本
+    p = DataPortal(Store(fresh_store.root))
+    d = p.features(on=date(2025, 1, 2), grid="D", only_universe=False)
+    assert "rsi_14" in d.columns and len(p.features(on=date(2025, 1, 2), grid="M", only_universe=False)) == len(d)
+    assert not p.features(on=date(2024, 12, 30), grid="D", only_universe=False).empty
