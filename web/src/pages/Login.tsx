@@ -7,7 +7,8 @@ import { Panel, PanelFoot, PanelHead, Pill } from "../design/ui";
 
 export default function Login() {
   const [params] = useSearchParams();
-  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -15,7 +16,7 @@ export default function Login() {
     setBusy(true);
     setError(undefined);
     try {
-      await post("/login", { token });
+      await post("/login", { email, password });
       const next = params.get("next");
       location.assign(next && next.startsWith("/console") ? next : "/console");
     } catch (err) {
@@ -29,8 +30,11 @@ export default function Login() {
         <Panel flush>
           <PanelHead title="登录后台" note="登录状态保留 30 天" />
           <div className="cx-dialog-body">
-            <Field label="令牌（QCLAB_API_TOKEN）">
-              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoFocus autoComplete="current-password" style={fieldStyle} />
+            <Field label="邮箱">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus autoComplete="username" style={fieldStyle} />
+            </Field>
+            <Field label="密码">
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" style={fieldStyle} />
             </Field>
             {error && (
               <div className="cx-inline">
@@ -41,7 +45,7 @@ export default function Login() {
           </div>
           <PanelFoot>
             <span />
-            <Button kind="primary" type="submit" disabled={busy || !token}>
+            <Button kind="primary" type="submit" disabled={busy || !email || !password}>
               {busy ? "登录中…" : "登录"}
             </Button>
           </PanelFoot>

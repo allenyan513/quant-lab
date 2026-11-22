@@ -39,3 +39,5 @@ node_modules/
 
 # 研究里生成的报告（HTML，几 MB 一份）
 research/**/reports/
+/web/.wrangler/
+/web/.dev.vars
