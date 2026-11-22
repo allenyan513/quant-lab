@@ -1,5 +1,6 @@
 """配置、表结构、数据库迁移和锁、运行记录、命令行分发器。"""
 import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -297,3 +298,27 @@ def test_code_version_on_cloud_run():
     assert settings.load({"K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
     assert settings.load({"QUANTLAB_CODE_VERSION": "dev", "K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
     assert settings.load({"QUANTLAB_CODE_VERSION": "abc1234", "K_REVISION": "r"}).code_version == "abc1234"
+
+
+def test_advisory_lock_keeps_the_connection_busy(pg):
+    """拿着锁的连接隔一会儿发一次查询：数据库的"事务里闲着太久就掐掉"不会触发，锁一直在。"""
+    with db.connect(pg) as conn:
+        conn.execute("set idle_in_transaction_session_timeout = '700ms'")
+        with db.advisory_lock(conn, 9, keepalive=0.2) as got:
+            assert got
+            time.sleep(1.8)                                   # 比超时长得多
+            with db.connect(pg) as other, db.advisory_lock(other, 9) as got_other:
+                assert not got_other                          # 锁还在
+        assert conn.execute("select 1 as x").fetchone()["x"] == 1    # 连接也还活着
+
+
+def test_advisory_lock_does_not_raise_when_the_connection_died(pg, capsys):
+    """不保活、连接被数据库掐了（2026-11-21 线上的情况）：离开时不抛异常，打一行日志；锁已经随连接放掉。"""
+    with db.connect(pg) as conn:
+        conn.execute("set idle_in_transaction_session_timeout = '300ms'")
+        with db.advisory_lock(conn, 10, keepalive=None) as got:
+            assert got
+            time.sleep(1.2)
+    assert "db.advisory_lock.lost" in capsys.readouterr().out
+    with db.connect(pg) as other, db.advisory_lock(other, 10) as got:
+        assert got
