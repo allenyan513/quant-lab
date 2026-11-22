@@ -327,6 +327,37 @@ def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
        纯函数：不读数据、不看时间、不依赖调用顺序。"""
 ```
 
+### 训练出来的模型（2026-11-22 加）
+
+长期评级的模型是几行公式。短期交易信号的模型是训练出来的（一堆决策树），树放在文件里：
+
+```
+<数据目录>/models/<版本>/model.json.gz
+```
+
+```python
+# quantlab/models/short_v1.py —— 多两个属性
+HORIZON_DAYS = 7                     # 学的是未来几个交易日
+MODEL_SHA256 = "…"                   # 模型文件的 sha256；读的时候核对
+
+# quantlab/models/_trained.py
+def path(root, version) -> Path
+def pack(version, features, dumps, meta=None) -> dict       # LightGBM 的 dump_model() → 文件内容
+def save(root, version, content) -> tuple[Path, str]         # 返回（路径，sha256）。已有且内容不同：FileExistsError
+def load(version, expect_sha256, root=None) -> Model         # 一个进程只读一次；root 默认是配置里的数据目录
+def score(x, version, features, expect_sha256, root=None) -> tuple[pd.Series, dict]   # 模型模块的 score 调它
+class Model: features, boosters, meta; predict(x: ndarray) -> ndarray
+```
+
+规矩（Allen 2026-11-22 定）：
+
+- **一个版本一个文件，写了就不再改。** 重新训练 = 新的版本号（`short_v2`……）加一个新的模型模块。这样"发布出去的评级不再变"照样成立。
+- 模型模块里写死文件的 sha256，对不上（文件被换过）或文件不在：抛 `GradeError`，这个模型这一天记成失败，不影响别的模型。
+- 这类模型的 `score` **会读文件**，是"纯函数"那一条的例外；文件不可变，所以同样的输入仍然永远得到同样的分数。
+- 打分不依赖 LightGBM（numpy 走树，测试里和 LightGBM 的预测逐个对答案），线上的镜像不用加依赖。
+- 文件不进 git。训练在本机做（`ql study short-train <版本>`，要研究环境的 LightGBM），再把 `models/<版本>/` 传到云上的桶里。目前手动、大约每季度一次。
+- 文件内容：`format`（现在是 1）、`version`、`features`（顺序就是训练时的顺序）、`boosters`（几个模型取平均）、`meta`（训练参数、数据版本、训练用到哪一天；只是记录）、`trees`（所有树的节点摊平成等长的数组）。
+
 ```python
 # quantlab/models/__init__.py
 def get(version: str) -> ModuleType        # 找不到抛 KeyError
@@ -894,3 +925,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-21 | **K1：云上的 `code_version` 改记 Cloud Run 的修订版本名**。`QUANTLAB_CODE_VERSION` 没配、或者是镜像里的默认值 `dev` 时，取 Cloud Run 自动设置的 `K_REVISION`（如 `api-quant-lab-00003-abc`）；都没有才取 git。明确配了 `QUANTLAB_CODE_VERSION` 的照旧用它。同时删掉 `deploy/cloudbuild.yaml` 和 `deploy/setup.sh` | Allen 2026-11-21 定：服务全部在 Cloud Run 控制台手动管理和发布，不用仓库里的自动部署配置。控制台的构建不往镜像里写提交号，不改的话每条运行记录的代码版本都是 `dev`，查不到是哪版代码算的 | 运行记录里 `code_version` 的写法变了：以前是 7 位提交号，以后云上是修订版本名（在控制台的"修订版本"里能对上镜像和提交）。本机不变。已有的记录不动 |
 | 2026-11-21 | **K9：`advisory_lock` 加参数 `keepalive`（默认 60 秒）**。拿着锁的这段时间，后台线程每隔 `keepalive` 秒在这条连接上发一次 `select 1`；`None` 不发。放锁时连接已经断了：不抛异常，打一行 `db.advisory_lock.lost` 的日志，并把连接标成已关 | 2026-11-21 第一次在云上真跑流水线（39 分钟）：拿着流水线锁的连接一直开着事务不做事，Neon 5 分钟后把它掐了（idle-in-transaction timeout）。锁中途就没了；跑完放锁时报错，评级都发布了接口却返回 500 | 只加不改，原来的调用不用动。每日流水线跑完不再返回 500；锁在整个运行期间有效，定时每 30 分钟调一次时不会有两个流水线同时跑 |
 | 2026-11-22 | **K2、K6：因子表加 18 列**（短期交易信号的技术因子，名单见 K2）。`Factor` 加字段 `volume_bars`、`@factor` 加同名参数；`Inputs` 加 `dollar_volume`（最近几天每天的成交额，宽表）。`build_features` 的签名不变，`names=None` 时多算这 18 列 | issue #145 第一项：研究原型（`quantlab/research/tech.py`）里过线的模型要每天出信号，特征得先按因子的规矩每天算出来。原型和正式实现不共用计算，测试里逐个对答案 | 只加不改。每日流水线的因子表从 8 个因子变成 26 个，真实数据上一天多花不到 1 秒；以前写的行这 18 列为空（读的时候按列名对齐）。长期评级只读自己的 3 列，不受影响。`BASE_8` 预设写死了名单，也不变 |
+| 2026-11-22 | **K7：加“训练出来的模型”**。新模块 `quantlab/models/_trained.py`（模型文件的格式、存取、numpy 打分）；第一个这样的模型 `short_v1`（产品 `grades_short`，25 个因子，5 个 LightGBM 取平均）。模型文件在 `<数据目录>/models/<版本>/model.json.gz`，写了就不改，模块里写死 sha256。这类模型的 `score` 会读自己的文件（“纯函数”的例外）。新命令 `ql study short-train <版本>` | issue #145 第二、三项：短期交易信号的模型是训练出来的，原来的契约只能放公式。Allen 2026-11-22 定了存法：放数据目录、一次训练一个版本、先手动每季度一次 | 只加不改。`models.all_versions()` 多了 `short_v1`；`grades_short` 还没有登记模型、没有角色，流水线不会跑它，`/v1/short` 也还没开。云上的桶里还没有模型文件，要等发布通道那个 PR 之前传上去 |
