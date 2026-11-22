@@ -28,9 +28,37 @@ class Remote:
         raise NotImplementedError
 
 
+    def write(self, rel: str, data: bytes) -> None:
+        raise NotImplementedError
+
+
+def gcs_client(project: str | None = None):
+    """存储桶的客户端。云上用服务自带的凭据；本机没有那种凭据时，借 gcloud 命令行已经登录的账号
+    （gcloud auth print-access-token，一小时有效，够一条命令用）。"""
+    import google.auth
+    from google.auth.exceptions import DefaultCredentialsError
+    from google.cloud import storage  # 只有真的用到存储桶时才导入
+    try:
+        creds, found = google.auth.default()
+        return storage.Client(project=project or found or "quantlab", credentials=creds)
+    except DefaultCredentialsError:
+        import subprocess
+
+        from google.oauth2.credentials import Credentials
+        try:
+            token = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, timeout=60,
+                                   check=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            raise QuantLabError(f"连不上存储桶：本机没有 Google 的凭据，gcloud 也用不了（{type(e).__name__}）。先 gcloud auth login") from None
+        return storage.Client(project=project or "quantlab", credentials=Credentials(token))
+
+
 class LocalRemote(Remote):
     def __init__(self, root: Path):
         self.root = Path(root)
+
+    def write(self, rel: str, data: bytes) -> None:
+        _put(self.root / rel, data)
 
     def read(self, rel: str) -> bytes:
         path = self.root / rel
@@ -41,10 +69,12 @@ class LocalRemote(Remote):
 
 class GcsRemote(Remote):
     def __init__(self, url: str):
-        from google.cloud import storage  # 只有真的用到存储桶时才导入
         bucket, _, prefix = url.removeprefix("gs://").partition("/")
-        self._bucket = storage.Client().bucket(bucket)
+        self._bucket = gcs_client().bucket(bucket)
         self._prefix = prefix.strip("/")
+
+    def write(self, rel: str, data: bytes) -> None:
+        self._bucket.blob(f"{self._prefix}/{rel}" if self._prefix else rel).upload_from_string(data)
 
     def read(self, rel: str) -> bytes:
         name = f"{self._prefix}/{rel}" if self._prefix else rel

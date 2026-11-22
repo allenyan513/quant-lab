@@ -156,12 +156,14 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
         if connect is not None:
             with connect() as conn:
                 record_finish(conn, run_id, "failed", _jsonable(run.summary), repr(e))
+        _upload(settings, run_dir)
         raise
     meta.update(status="completed", finished_at=_now(), statistics=run.statistics, summary=_jsonable(run.summary))
     _write(run_dir, meta)
     if connect is not None:
         with connect() as conn:
             record_finish(conn, run_id, "completed", _jsonable(run.summary))
+    _upload(settings, run_dir)
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
@@ -177,31 +179,13 @@ def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> 
     return out
 
 
-def push(conn, root: Path, kinds: tuple[str, ...] = ("study",)) -> dict:
-    """把本机运行目录里的记录登记进数据库（ql study push）。本机做研究时一般不连线上库，登记只留在 run.json 里；
-    后台的研究页读的是库，所以要推一次。按 run_id 合并，可以反复推：库里已有的更新，没有的新增。
-    主要数字取 run.json 的 summary；老的记录里没有，就取 evaluation.json 的 summary。还在跑的不推。
-    返回 {"pushed": 推了几条, "skipped": 跳过几条, "no_summary": 其中几条没有主要数字}。"""
-    out = {"pushed": 0, "skipped": 0, "no_summary": 0}
-    for meta in reversed(local_runs(root)):                       # 旧的先推
-        if meta.get("kind") not in kinds or meta.get("status") not in ("completed", "failed") or not meta.get("run_id"):
-            out["skipped"] += 1
-            continue
-        summary = meta.get("summary")
-        if summary is None:
-            try:
-                summary = json.loads((Path(root) / "runs" / meta["run_id"] / "evaluation.json").read_text())["summary"]
-            except (OSError, ValueError, KeyError):
-                summary = None
-        record_start(conn, {**meta, "code_version": meta.get("code_version") or "unknown"})
-        conn.execute("update experiments set status = %s, summary = %s, error = %s, "
-                     "finished_at = coalesce(%s::timestamptz, finished_at, now()) where run_id = %s",
-                     (meta["status"], None if summary is None else Jsonb(_jsonable(summary)),
-                      None if meta.get("error") is None else str(meta["error"])[:4000], meta.get("finished_at"),
-                      meta["run_id"]))
-        out["pushed"] += 1
-        out["no_summary"] += summary is None
-    return out
+def _upload(settings, run_dir: Path) -> None:
+    """本机的数据目录是桶的副本时，把这次运行的文件传进正本（后台的详情页从桶里读）。传不上去只提醒，不算研究失败。"""
+    from quantlab.data import mirror
+    try:
+        mirror.upload(settings, run_dir, log=lambda *_: None)
+    except Exception as e:  # noqa: BLE001
+        print(f"研究的文件没传到正本（{type(e).__name__}: {e}）。之后可以重跑这次研究，或者手动传 {run_dir}")
 
 
 def _write(run_dir: Path, meta: dict) -> None:

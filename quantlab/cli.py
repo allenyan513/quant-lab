@@ -39,7 +39,10 @@ def build_parser(modules=SUBCOMMANDS) -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args, settings_mod.load()) or 0
+    settings = settings_mod.load()
+    from quantlab.data import mirror
+    mirror.ensure_fresh(settings)          # 本机的数据目录是桶的副本时，先和正本对齐（没配正本什么都不做）
+    return args.func(args, settings) or 0
 
 
 if __name__ == "__main__":
