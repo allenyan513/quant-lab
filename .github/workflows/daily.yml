@@ -25,7 +25,7 @@ on:
       task:
         description: "任务"
         type: choice
-        options: [daily, watchdog, probe]
+        options: [daily, watchdog, probe, features]
         default: daily
       as_of:
         description: "评级日 YYYY-MM-DD（只对 daily；空 = 下一个交易日）"
@@ -38,6 +38,13 @@ on:
         description: "重跑失败过的模型（已发布的照样不改）"
         type: boolean
         default: false
+      features_from:
+        description: "回补因子表：从哪一年（只对 features）"
+        required: false
+        default: "2008"
+      features_to:
+        description: "回补因子表：到哪一年（只对 features；空 = 今年）"
+        required: false
 
 permissions: {}
 
@@ -46,7 +53,7 @@ jobs:
     # 定时只在仓库变量 QUANTLAB_SCHEDULE = on 时才真的调（off = 暂停定时）；手动跑不受限
     if: github.event_name == 'workflow_dispatch' || vars.QUANTLAB_SCHEDULE == 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: ${{ inputs.task == 'features' && 360 || 70 }}   # 回补因子表一年约 10 分钟，十几年要几个小时
     concurrency:                    # 同一种任务同一时刻只有一个在调；后来的排队，不取消正在跑的
       group: ${{ github.event.schedule == '30 2 * * 2-6' && 'watchdog' || inputs.task || 'daily' }}
       cancel-in-progress: false
@@ -55,10 +62,36 @@ jobs:
       AS_OF: ${{ inputs.as_of }}
       TEST: ${{ inputs.test && 'true' || 'false' }}
       FORCE: ${{ inputs.force && 'true' || 'false' }}
+      FEATURES_FROM: ${{ inputs.features_from }}
+      FEATURES_TO: ${{ inputs.features_to }}
       QCLAB_API_URL: ${{ secrets.QCLAB_API_URL }}
       QCLAB_API_TOKEN: ${{ secrets.QCLAB_API_TOKEN }}
     steps:
+      - name: 回补因子表（一年一次请求；流水线正在跑就等 5 分钟再试）
+        if: env.TASK == 'features'
+        run: |
+          set -euo pipefail
+          first="${FEATURES_FROM:-2008}"; last="${FEATURES_TO:-$(date -u +%Y)}"
+          # 半年一次请求：服务上算一年多少分钟还没量过，半年离 60 分钟的请求超时更远
+          for year in $(seq "$first" "$last"); do
+            for half in "01-01 06-30" "07-01 12-31"; do
+              set -- $half
+              for try in $(seq 1 12); do
+                code=$(curl -sS -o out.json -w '%{http_code}' --max-time 3700 -X POST \
+                         -H "Authorization: Bearer $QCLAB_API_TOKEN" \
+                         "$QCLAB_API_URL/tasks/features?from=$year-$1&to=$year-$2" || echo 000)
+                state=$(python3 -c 'import json;print(json.load(open("out.json")).get("state",""))' 2>/dev/null || echo "")
+                echo "$year-$1..$2：HTTP $code $(cat out.json 2>/dev/null)"
+                if [ "$code" = 200 ] && [ "$state" != busy ]; then break; fi
+                if [ "$code" != 200 ]; then echo "::error::$year-$1..$2 没回补成（HTTP $code）"; exit 1; fi
+                sleep 300
+              done
+              if [ "$state" = busy ]; then echo "::error::$year-$1..$2 一直等不到锁"; exit 1; fi
+            done
+          done
+
       - name: 调服务
+        if: env.TASK != 'features'
         run: |
           set -euo pipefail
           # 两个产品都跑：长期评级，和短期交易信号（grades_short；这一天没有模型有角色时服务会跳过它）

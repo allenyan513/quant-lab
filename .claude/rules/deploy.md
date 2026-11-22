@@ -59,6 +59,9 @@ paths:
 - 每晚 02:30 UTC 调 `/tasks/watchdog`：要求按时发布的策略（登记表里 `needs_primary`）主模型还没发布就让这次运行失败，GitHub 发邮件。
 - 仓库密钥 `QCLAB_API_URL`、`QCLAB_API_TOKEN`；仓库变量 `QUANTLAB_SCHEDULE = on` 才真的调（`off` = 暂停定时）。
 - 手动跑、补跑：Actions → daily → Run workflow（选任务、填日期、勾 test）。
+- **回补因子表**：Actions → daily → Run workflow → 任务选 `features`，填起止年份。在服务上算、直接写进桶
+  （`POST /tasks/features?from=&to=`，`quantlab/jobs/features.py`），半年一次请求，拿流水线的锁，流水线在跑就等 5 分钟再试。
+  本机之后打开数据会自动对齐。别在美东 17:00–22:30 的定时窗口里跑。
 - 一次流水线约 40 分钟，大头是数据：价格和市值都是每只证券调一次 FMP（约 5,000 只）。
 
 ## 出了事

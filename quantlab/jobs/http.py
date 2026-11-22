@@ -5,6 +5,7 @@
     POST /tasks/watchdog                                      截止检查
     POST /tasks/probe?write=                                  在真实的桶上验证读写（quantlab/jobs/probe.py）
     POST /tasks/rollback?version=                             把数据目录指回一个旧版本（拿着流水线的锁）
+    POST /tasks/features?from=&to=&only=                      回补一段日子的因子表（一次最多一年多；quantlab/jobs/features.py）
 
 返回值都是 JSON，HTTP 200（参数不对是 400）；里面的 "alerts" 是这次请求发出的告警。调用方（GitHub Actions）
 看到 alerts 不为空、或者截止检查有问题，就把那次运行标成失败，GitHub 发邮件。
@@ -14,8 +15,9 @@ Cloud Run 只在有请求时给 CPU，所以不能先返回再在后台跑。跑
 """
 from datetime import date
 from types import SimpleNamespace
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from . import alerts
 
@@ -54,6 +56,15 @@ def build(settings, deps_factory=None) -> APIRouter:
     def probe(write: bool = False, days: int = 365):
         from .probe import run
         return run(settings, write=write, days=days)
+
+    @router.post("/features")
+    def features(first: Annotated[date, Query(alias="from")], last: Annotated[date, Query(alias="to")],
+                 only: str | None = None):
+        from .features import backfill
+        try:
+            return backfill(settings, deps().connect, first, last, _split(only))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @router.post("/rollback")
     def rollback(version: str):
