@@ -17,6 +17,7 @@
 
 # 密钥
 .env
+.env.prod
 
 # Python
 .venv
