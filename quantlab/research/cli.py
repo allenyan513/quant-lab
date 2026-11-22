@@ -6,6 +6,8 @@
     ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
     ql lab ablate --add sue --horizon 3          消融：加一列，自动和不加比（quantlab/research/lab/）
     ql study short-train short_v1                训练短期信号的正式模型，写到 <数据目录>/models/short_v1/
+    ql study push                                本机的研究记录（runs/*/run.json）登记进配置的库；推到线上：
+                                                 QUANTLAB_ENV_FILE=.env.prod uv run ql study push
 
 因子要先在 features 表的月度网格里（ql features build --grid M --from … --to …）。
 """
@@ -37,6 +39,8 @@ def register(subparsers) -> None:
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
+    pu = study.add_parser("push", help="把本机运行目录里的研究记录登记进配置的数据库（后台的研究页读库）")
+    pu.set_defaults(func=_push)
     st = study.add_parser("short-train", help="训练短期信号的正式模型文件")
     st.add_argument("version", help="模型版本，例如 short_v1（quantlab/models/ 里要有这个模块）")
     st.set_defaults(func=_short_train)
@@ -190,4 +194,18 @@ def _short_train(args, settings) -> int:
     print(f"模型文件：{file}\nsha256：{sha}\n训练用到 {content['meta']['last_date']}，{content['meta']['rows']:,} 行")
     if sha != getattr(model, "MODEL_SHA256", None):
         print(f"把 quantlab/models/{model.__name__.rsplit('.', 1)[-1]}.py 里的 MODEL_SHA256 改成上面这个值", file=sys.stderr)
+    return 0
+
+
+def _push(args, settings) -> int:
+    from quantlab.core import db
+
+    from . import experiments
+    if not settings.database_url:
+        print("没有配置数据库（QCLAB_DATABASE_URL）。推到线上：QUANTLAB_ENV_FILE=.env.prod uv run ql study push", file=sys.stderr)
+        return 1
+    with db.connect(settings.database_url) as conn:
+        out = experiments.push(conn, settings.data_root)
+    print(f"推了 {out['pushed']} 条研究记录（其中 {out['no_summary']} 条没有主要数字），跳过 {out['skipped']} 条")
+    print("研究的详情页还要运行目录里的文件：gcloud storage rsync -r <数据目录>/runs gs://<桶>/runs")
     return 0
