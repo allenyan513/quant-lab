@@ -8,7 +8,7 @@
     "model": "t3"
    },
    "code_version": "fixture",
-   "data_version": "2026-11-20T0321Z-79d7f1",
+   "data_version": "2026-11-22T1450Z-d47dc7",
    "place": "local",
    "status": "failed",
    "execution": null,
@@ -27,7 +27,7 @@
     "model": "t2"
    },
    "code_version": "fixture",
-   "data_version": "2026-11-20T0321Z-79d7f1",
+   "data_version": "2026-11-22T1450Z-d47dc7",
    "place": "local",
    "status": "completed",
    "execution": null,

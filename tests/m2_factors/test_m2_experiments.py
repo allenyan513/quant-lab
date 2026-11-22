@@ -86,3 +86,33 @@ def test_seed_database_fills_experiments(connect, fresh_store):
         seed_database(conn, fresh_store, days=3)
         rows = E.find(conn, kind="backtest")
     assert len(rows) == 3 and {r["status"] for r in rows} == {"completed", "failed"}
+
+
+def test_push_local_runs_to_the_database(fresh_store, connect):
+    """本机没连库时做的研究只留在 run.json 里；push 把它们登记进库（后台的研究页读库），可以反复推。"""
+    s = _settings(fresh_store)
+    with E.study("short_ml_signal", {"features": ["a"]}, store=fresh_store, settings=s) as a:
+        a.summary = {"main": 1.22, "main_t": 4.2}
+    assert json.loads((a.run_dir / "run.json").read_text())["summary"] == {"main": 1.22, "main_t": 4.2}   # 主要数字留在本机
+    with E.study("single_factor", {"factor": "roic"}, store=fresh_store, settings=s) as b:
+        b.save_evaluation({"horizon": 12, "grid": "M", "summary": {"main": 0.5}, "monthly": [], "yearly": []})
+    old = json.loads((b.run_dir / "run.json").read_text())
+    old.pop("summary")                                           # 老的记录：run.json 里没有 summary，取 evaluation.json 的
+    (b.run_dir / "run.json").write_text(json.dumps(old))
+    with pytest.raises(RuntimeError), E.study("broken", store=fresh_store, settings=s):
+        raise RuntimeError("boom")
+    running = fresh_store.root / "runs" / "20260101T000000-aaaaaa"
+    running.mkdir()
+    (running / "run.json").write_text(json.dumps({"run_id": running.name, "kind": "study", "name": "x", "status": "running",
+                                                  "code_version": "t", "where": "local"}))
+    with connect() as conn:
+        assert E.push(conn, fresh_store.root) == {"pushed": 3, "skipped": 1, "no_summary": 1}
+        assert E.push(conn, fresh_store.root)["pushed"] == 3     # 再推一次：不重复
+        rows = {r["name"]: r for r in E.find(conn, kind="study")}
+    assert len(rows) == 3 and rows["short_ml_signal"]["summary"] == {"main": 1.22, "main_t": 4.2}
+    assert rows["single_factor"]["summary"] == {"main": 0.5} and rows["single_factor"]["status"] == "completed"
+    assert rows["broken"]["status"] == "failed" and "boom" in rows["broken"]["error"]
+    meta = json.loads((a.run_dir / "run.json").read_text())
+    from datetime import UTC
+    assert f"{rows['short_ml_signal']['finished_at'].astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}" == meta["finished_at"]     # 时间是当时的，不是推的时候
+    assert rows["short_ml_signal"]["place"] == "local" and rows["short_ml_signal"]["data_version"] == fresh_store.version
