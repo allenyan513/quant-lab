@@ -30,7 +30,7 @@ class Settings:
     fmp_api_key: str | None          # FMP_API_KEY
     fmp_rate: int = 120              # QUANTLAB_FMP_RATE，每分钟最多调用次数
     fmp_budget_gb: float = 10.0      # QUANTLAB_FMP_BUDGET_GB，30 天流量上限，超了就停
-    code_version: str = "dev"        # QUANTLAB_CODE_VERSION（构建镜像时写入 git 提交号）；本地取 git
+    code_version: str = "dev"        # QUANTLAB_CODE_VERSION；没配（或是镜像的默认值 dev）时云上取 K_REVISION（Cloud Run 的修订版本名），本地取 git
     execution: str | None = None     # CLOUD_RUN_EXECUTION（Cloud Run 自动设置）
     gcp_project: str | None = None   # QUANTLAB_GCP_PROJECT；没配 = 本地模式，任务用子进程跑
     gcp_region: str = "us-east1"
@@ -447,7 +447,7 @@ def connect(url: str) -> ContextManager[Connection]   # 一个事务：正常结
 def migrate(url: str, sql_dir: Path = SQL_DIR) -> list[int]
     # 执行还没执行过的迁移（按编号从小到大，中间有空号没关系），加锁保证只有一个在执行
 @contextmanager
-def advisory_lock(conn, key: int, wait: bool = False) -> Iterator[bool]
+def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = 60.0): ...   # 拿着锁时每 keepalive 秒发一次 select 1（2026-11-21）
     # 会话级的锁。wait=False 时抢不到就给 False，不等
 
 # quantlab/core/runs.py
@@ -890,3 +890,5 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-20 | **（Allen 当天定）改成顺序开发**：不再分里程碑并行，契约改动和代码在同一个 PR 里做（README 第 0 节）。K17：`make_store(with_features=True)` 的 `features` 表改用真的 `build_features` 建，删掉"三个因子的简化占位实现"；`ff_factors` 按顺序开发在一个 PR 里做完（表 → 接入 → 研究函数），上一条"影响"里按 M0、M1、M2 分的步骤照做，只是不再分开提 | 七块都做完了，并行的规矩（目录归属、先改契约和假数据再跟）只剩下理解成本。占位因子是为了 M2 做完之前别人有东西可读，现在真的有了 | 假数据的 `features` 从 3 个因子变成全部 8 个，值改由真代码算（规则一样）。删了两个只测占位实现的测试（`test_placeholder_features_convert_to_usd`：换算美元已由 M2 的测试覆盖；`test_same_as_fixture_placeholder`：两份实现的对照）。其余测试不变 |
 | 2026-11-20 | **`ff_factors` 落地**（按顺序开发一个 PR 做完）。K2：表如上，K2 表格加一行。K3：`Txn.raw` 加可选参数 `source`（默认 `fmp`），French 的原始 CSV 留档在 `raw/french/ken-french/`。K10：`update` 加只能用关键字传的 `french_get`；检查加提醒级 `ff.fresh`（月度最新一个月的月末离今天超过 75 天）；问题加 `ff_revised`（一次改写超过 5% 的已有行）、`ff_fetch_failed`。命令 `ql data french`。和上一条写的"内容哈希相同就跳过"效果一样，但做法是逐行和表里的最新版本比：没有变化就不写、不留档。研究：`quantlab/research/ff.py` 的 `ff_factors(store, freq, known_by)`、`alpha(returns, factors, model, subtract_rf, nw_lags)`。K17：假数据有一份随机的 `ff_factors`（只有版本 1） | 2026-11-20 确认的那条 | 都是只加不改。线上第一次跑每日更新时表还没有，会自动回填一次（约 1 MB 下载） |
 | 2026-11-21 | **K1：`load()` 会读 `.env` 文件了**。`load()` 不带参数时先读 `<仓库>/.env` 垫底，再读环境变量（环境变量不是空就以它为准）。新环境变量 `QUANTLAB_ENV_FILE`：没设读 `.env`，设成空不读，设成路径读那个文件。`Settings` 加一个字段 `env_file`（这次读了哪个文件）。新函数 `read_env_file(path)`。`load(字典)` 的行为不变。测试一律不读（`tests/conftest.py` 把 `QUANTLAB_ENV_FILE` 设成空）。仓库根目录加 `.env.example` | 以前没有任何代码读 `.env`，文档却写着"密钥在 `.env`"；本机一直靠默认值在跑，所以没人发现。准备接管线上时发现本机 `.env` 里数据库的变量名都是错的（`NEON_URL`） | **行为变了，只影响本机**：`.env` 里配了 `QCLAB_DATABASE_URL` 的话，本机每条命令和 notebook 都会连那个库（研究记录会登记进去）；所以 `.env` 建议填 dev 分支，线上库放另一个文件用 `QUANTLAB_ENV_FILE` 显式指定。云上和测试不受影响。只加不改 |
+| 2026-11-21 | **K1：云上的 `code_version` 改记 Cloud Run 的修订版本名**。`QUANTLAB_CODE_VERSION` 没配、或者是镜像里的默认值 `dev` 时，取 Cloud Run 自动设置的 `K_REVISION`（如 `api-quant-lab-00003-abc`）；都没有才取 git。明确配了 `QUANTLAB_CODE_VERSION` 的照旧用它。同时删掉 `deploy/cloudbuild.yaml` 和 `deploy/setup.sh` | Allen 2026-11-21 定：服务全部在 Cloud Run 控制台手动管理和发布，不用仓库里的自动部署配置。控制台的构建不往镜像里写提交号，不改的话每条运行记录的代码版本都是 `dev`，查不到是哪版代码算的 | 运行记录里 `code_version` 的写法变了：以前是 7 位提交号，以后云上是修订版本名（在控制台的"修订版本"里能对上镜像和提交）。本机不变。已有的记录不动 |
+| 2026-11-21 | **K9：`advisory_lock` 加参数 `keepalive`（默认 60 秒）**。拿着锁的这段时间，后台线程每隔 `keepalive` 秒在这条连接上发一次 `select 1`；`None` 不发。放锁时连接已经断了：不抛异常，打一行 `db.advisory_lock.lost` 的日志，并把连接标成已关 | 2026-11-21 第一次在云上真跑流水线（39 分钟）：拿着流水线锁的连接一直开着事务不做事，Neon 5 分钟后把它掐了（idle-in-transaction timeout）。锁中途就没了；跑完放锁时报错，评级都发布了接口却返回 500 | 只加不改，原来的调用不用动。每日流水线跑完不再返回 500；锁在整个运行期间有效，定时每 30 分钟调一次时不会有两个流水线同时跑 |

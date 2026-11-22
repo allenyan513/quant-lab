@@ -3,6 +3,7 @@
 连接都是短的：任务每一小步开一个，不在一次长时间的计算期间一直占着（Neon 会关掉空闲的连接，
 也没有什么需要那么长的事务）。查询结果的行是字典。
 """
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -99,22 +100,51 @@ def migrate(url, sql_dir=SQL_DIR):
     return applied
 
 
+KEEPALIVE_SECONDS = 60.0       # 拿着锁的连接每隔这么久发一次 select 1
+
+
 @contextmanager
-def advisory_lock(conn, key: int, wait: bool = False):
+def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = KEEPALIVE_SECONDS):
     """会话级的锁，给"同一时刻只能有一个在跑"的事情用（每日流水线、写数据仓库）。
 
         with connect(url) as conn, advisory_lock(conn, KEY) as got:
             if not got: return        # 别人正拿着
 
     wait=False：抢不到就给 False，不等。wait=True：一直等到拿到，给 True。
-    离开代码块时放锁（连接断了也会自动放）。"""
+    离开代码块时放锁（连接断了也会自动放）。
+
+    **拿着锁的这段时间，连接每隔 keepalive 秒发一次 `select 1`**（后台线程；keepalive=None 不发）。
+    流水线一跑就是几十分钟，这条连接一直开着一个事务却什么都不做，Neon 会在 5 分钟后把它掐掉
+    （idle-in-transaction timeout）：锁跟着没了，离开时放锁还会报错。2026-11-21 第一次在云上真跑就是这样：
+    评级都发布了，接口却返回 500。隔一会儿发一条查询，它就不算"闲着"，数据库的计算节点也不会休眠。
+
+    放锁时连接已经断了：不抛异常（锁已经随连接放掉了），返回前打一行日志。里面的活已经干完，不该因为这个算失败。"""
     if wait:
         conn.execute("select pg_advisory_lock(%s)", (key,))
         got = True
     else:
         got = conn.execute("select pg_try_advisory_lock(%s) as got", (key,)).fetchone()["got"]
+    stop = threading.Event()
+    beat = None
+    if got and keepalive:
+        def run():
+            while not stop.wait(keepalive):
+                try:
+                    conn.execute("select 1")
+                except psycopg.Error:
+                    return                                   # 连接断了：不再发，放锁的时候会记一笔
+        beat = threading.Thread(target=run, name="advisory-lock-keepalive", daemon=True)
+        beat.start()
     try:
         yield got
     finally:
+        stop.set()
+        if beat is not None:
+            beat.join(timeout=30)
         if got:
-            conn.execute("select pg_advisory_unlock(%s)", (key,))
+            try:
+                conn.execute("select pg_advisory_unlock(%s)", (key,))
+            except psycopg.Error as e:
+                from .log import log
+                log("db.advisory_lock.lost", severity="WARNING", key=key, error=f"{type(e).__name__}: {e}"[:300])
+                conn.close()                                 # 断了的连接标成已关，外层的 with 就不会再去提交它

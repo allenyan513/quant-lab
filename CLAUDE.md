@@ -79,7 +79,8 @@ pnpm --dir web test                      # 前端测试（动了 web/ 要过，�
 
 ## Git
 
-- `feature|fix|chore/<主题>` → `dev` → `main`。`main` 等于线上：合并到 `main` 就是部署。不从本地部署。
+- `feature|fix|chore/<主题>` → `dev` → `main`。`main` 是要上线的代码；**服务由 Allen 在 Cloud Run 控制台手动管理和发布**
+  （2026-11-21，`deploy/README.md`），仓库里没有自动部署的配置。不从本地部署。
 - 一件事一个分支，从 `dev` 开，PR 提到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
 - PR 说明第一节写"风险"：改了什么、影响哪些结果或线上的什么、怎么检查的、怎么撤回。
 - 只有 Allen 说可以，才把 `dev` 合到 `main`。
