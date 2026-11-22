@@ -23,6 +23,6 @@ COPY quantlab/ quantlab/
 ARG CODE_VERSION=dev
 ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/data
 
-# 65534 = nobody。挂载的桶要用同样的 uid / gid（deploy/README.md"服务的配置"里的挂载选项），否则写不了
+# 65534 = nobody。挂载的桶要用同样的 uid / gid（.claude/rules/deploy.md 里卷的装载选项），否则写不了
 USER 65534:65534
 CMD ["sh", "-c", "exec uvicorn quantlab.api.app:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers"]

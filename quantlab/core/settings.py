@@ -45,6 +45,7 @@ class Settings:
     console: str = "auto"
     admin_email: str | None = None       # QUANTLAB_ADMIN_EMAIL；后台登录的邮箱（只有 Allen 一个人）
     admin_password: str | None = None    # QUANTLAB_ADMIN_PASSWORD；后台登录的密码。两个都配了页面才登录得上
+    data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；本机用：数据的正本在哪（gs://桶），本机的数据目录是它的只读副本
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
     def db_url(self) -> str:
@@ -99,6 +100,7 @@ def load(environ=None) -> Settings:
         env = environ
     return Settings(
         data_root=Path(env.get("QUANTLAB_DATA") or REPO / "data"),
+        data_origin=env.get("QUANTLAB_DATA_ORIGIN") or None,
         data_bucket=env.get("QUANTLAB_DATA_BUCKET") or None,
         database_url=env.get("QCLAB_DATABASE_URL") or None,
         api_token=env.get("QCLAB_API_TOKEN") or None,

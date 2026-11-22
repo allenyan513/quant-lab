@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.data.portal import DataPortal
+from quantlab.products import registry
 
 from .common import run_files
 
@@ -40,12 +41,19 @@ def build(connect, settings, p):
                                       for f in out]}
 
     @router.get("/studies")
-    def studies(name: str | None = None, limit: Annotated[int, Query(ge=1, le=1000)] = 200):
+    def studies(name: str | None = None, limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+                product: str | None = None):
+        """product 给了：只要这个策略的研究（按登记的名字归属，registry.of_study）；每行和每组都带 product。"""
         with connect() as conn:
-            rows = x.find(conn, "study", name or None, None, limit)
+            rows = x.find(conn, "study", name or None, None, 1000 if product else limit)
             groups = conn.execute("select name, count(*)::int as runs, count(distinct params)::int as trials, "
                                   "max(started_at) as latest from experiments where kind = 'study' "
                                   "group by name order by max(started_at) desc").fetchall()
+        for r in (*rows, *groups):
+            r["product"] = registry.of_study(r["name"])
+        if product:
+            rows = [r for r in rows if r["product"] == product][:limit]
+            groups = [g for g in groups if g["product"] == product]
         return {"studies": rows, "groups": groups}
 
     @router.get("/studies/{run_id}")

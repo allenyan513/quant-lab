@@ -20,7 +20,10 @@ _DEFAULT: dict[str, Store] = {}
 def open_store(version: str | None = None) -> Store:
     """按 Settings.data_root 打开数据目录（version=None 是当前版本）。不带版本的那个会缓存起来，read() 默认用它。"""
     from quantlab.core.settings import load
-    store = Store(load().data_root, version)
+    from quantlab.data import mirror
+    settings = load()
+    mirror.ensure_fresh(settings)          # 本机的数据目录是桶的副本时，先和正本对齐
+    store = Store(settings.data_root, version)
     if version is None:
         _DEFAULT["store"] = store
     return store

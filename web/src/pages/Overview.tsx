@@ -6,17 +6,19 @@ import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { BoardCell, GradeDay, Models, Overview as O, Runs } from "../api/types";
 import { GradeDist, Load, RunStatus } from "../components/console";
+import { StrategyList } from "../components/StrategyList";
 import { GradeBadge } from "../design/grade-badge";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, cx, Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, PanelLink, Pill, Row, Stack } from "../design/ui";
 import { int, time } from "../lib/format";
 import { GRADES, productState, ROLE_NAME, runState } from "../lib/grades";
+import { strategyPath, useProducts } from "../lib/product";
 
 export default function Overview() {
   const q = useApi<O>("/overview", { refresh: 60 });
   return (
     <>
-      <PageHead title="总览" lede="今天的数据、评级发布和最近的运行" />
+      <PageHead title="总览" lede="各个策略今天发布了没有，数据到哪天，最近的运行" />
       <PageSection pad="bottom">
         <Load q={q}>{(o) => <Today o={o} />}</Load>
       </PageSection>
@@ -44,6 +46,7 @@ function Today({ o }: { o: O }) {
   const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
   const runs = useApi<Runs>("/runs?limit=8", { refresh: 60 });
   const models = useApi<Models>("/models?product=grades");
+  const products = useProducts().data?.products ?? [];
   const d = o.data;
   const failed = d.checks.block_failed + d.checks.warn_failed;
   const counts = today.data?.head.counts ?? {};
@@ -52,6 +55,7 @@ function Today({ o }: { o: O }) {
   const waiting = p?.state === "failed:data_not_ready" || p?.state === "not_started";
   return (
     <div className="cx-stack">
+      <StrategyList products={products} overview={o} />
       <KpiStrip columns={4}>
         <KpiCell
           label="数据截止"
@@ -70,7 +74,7 @@ function Today({ o }: { o: O }) {
           }
         />
         <KpiCell
-          label={`今天的评级 · ${o.as_of}`}
+          label={`长期评级 · ${o.as_of}`}
           value={p?.primary ? `${p.primary} ${state?.text ?? ""}` : "没有主模型"}
           tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined}
           sub={p?.state === "published" && lp ? `第 ${lp.seq} 号 · ${time(p.published_at, false)} 发布` : lp ? `最近一次：${lp.as_of} 第 ${lp.seq} 号` : "还没有发布过"}
@@ -92,7 +96,7 @@ function Today({ o }: { o: O }) {
         <div className="cx-main cx-stack">
           <Panel flush>
             <PanelHead title={lp ? `${lp.model_version} · ${lp.as_of} 的分布` : "主模型的分布"} note={size !== null ? `${int(size - (counts.ungraded ?? 0))} 只评上级` : undefined}>
-              {lp && <PanelLinkInline to={`/grades/${lp.as_of}/${lp.model_version}`}>看全部评级</PanelLinkInline>}
+              {lp && <PanelLinkInline to={`${strategyPath("grades")}/grades/${lp.as_of}/${lp.model_version}`}>看全部评级</PanelLinkInline>}
             </PanelHead>
             {!lp ? (
               <Empty>还没有发布过评级。</Empty>
@@ -136,7 +140,7 @@ function Today({ o }: { o: O }) {
                 ) : (
                   <>
                     {r.runs.map((x) => (
-                      <Row key={x.run_id} href={`/runs/${x.run_id}`}>
+                      <Row key={x.run_id} href={`/daily/${x.run_id}`}>
                         <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
                         <RunStatus status={x.status} errorKind={x.error_kind} published={x.published_seq !== null} />
                       </Row>
@@ -145,7 +149,7 @@ function Today({ o }: { o: O }) {
                 )
               }
             </Load>
-            <PanelLink href="/runs">全部运行</PanelLink>
+            <PanelLink href="/daily">全部运行</PanelLink>
           </Panel>
           <Panel flush>
             <PanelHead title="要看的事" note={o.alerts.length ? `${o.alerts.length} 条` : undefined} />
@@ -204,7 +208,7 @@ function Changes({ today, prev, prevDay }: { today?: GradeDay; prev?: GradeDay; 
               </span>
               <div className="cx-meta">
                 {diff[k].slice(0, 10).map((x) => (
-                  <Link key={x.t} to={`/tickers/${x.t}`} className="cx-inline">
+                  <Link key={x.t} to={`${strategyPath("grades")}/tickers/${x.t}`} className="cx-inline">
                     <b>{x.t}</b> {x.a}→{x.b}
                   </Link>
                 ))}
@@ -322,9 +326,9 @@ function BoardRow({ r, days, at, row }: { r: BoardCell; days: string[]; at: Map<
         if (!c) return <span key={d} className="cx-cell" title={`${d} 没有运行`} />;
         const s = runState(c.status, c.error_kind, c.published);
         const to =
-          c.published && (c.product === "grades" || c.product === "grades_short")
-            ? `/grades/${c.as_of}/${c.model_version}${c.product === "grades_short" ? "?product=grades_short" : ""}`
-            : `/runs${qs({ product: c.product, model: c.model_version === "-" ? undefined : c.model_version, from: c.as_of, to: c.as_of })}`;
+          c.published && c.product !== "data" && c.product !== "features"
+            ? `${strategyPath(c.product)}/grades/${c.as_of}/${c.model_version}`
+            : `/daily${qs({ product: c.product, model: c.model_version === "-" ? undefined : c.model_version, from: c.as_of, to: c.as_of })}`;
         return <Link key={d} to={to} className={cellClass(c)} title={`${c.as_of} ${label}：${s.text}（第 ${c.attempt} 次）`} />;
       })}
     </>

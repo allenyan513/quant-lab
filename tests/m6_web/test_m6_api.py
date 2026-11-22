@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
@@ -93,6 +94,19 @@ def test_set_primary_needs_confirm_and_shows_up(fresh):
     again = c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}, headers=W)       # M4 的 AdminError
     assert again.status_code == 400 and "已经是主模型" in again.json()["detail"]
     assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}, headers=W).status_code == 404
+
+
+def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
+    """刚换了主模型、它一天都还没发布：评级页默认看最近发布过的那个模型，不是一张空页（2026-11-22 线上遇到的）。"""
+    from quantlab.products.grades import admin
+    c = fresh.client()
+    assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：主模型
+    with fresh.connect() as conn:
+        admin.add_model(conn, "v9", "grades", 2, "us_top3000_adv1m", "测试：还没发布过", "long_v5")
+        admin.set_primary(conn, "v9", fresh.last_day + timedelta(days=1), "test")
+    d = c.get("/api/grades/days").json()
+    assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
+    assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # 明确选了它：照实是空的
 
 
 def test_shadow_and_end(fresh):
@@ -366,3 +380,32 @@ def test_compare_series_cached_matches_store(world):
     first = want[1]["as_of"]
     got = c.get(f"/api/grades/compare?a=v4&b=v5&from={first}").json()["series"]
     assert got == [r for r in want if r["as_of"] >= first]
+
+
+def test_products_registry_and_studies_by_product(world):
+    """策略的登记表给后台当导航；研究按登记的名字归到策略下面。"""
+    from quantlab.products import registry
+    c = world.client()
+    ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
+    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and not ps["grades_short"]["needs_primary"]
+    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] is None
+    assert registry.of_study("short_ml_signal") == "grades_short" and registry.of_study("single_factor") == "grades"
+    assert registry.of_study("something_else") is None
+    everything = c.get("/api/studies").json()
+    assert everything["studies"] and all("product" in s for s in everything["studies"])
+    long = c.get("/api/studies?product=grades").json()
+    assert long["studies"] and {s["product"] for s in long["studies"]} == {"grades"}
+    assert {g["product"] for g in long["groups"]} == {"grades"}
+    assert c.get("/api/studies?product=grades_short").json() == {"studies": [], "groups": []}
+
+
+def test_registry_drives_the_rules():
+    from quantlab.jobs.watchdog import PRODUCTS_WITH_PRIMARY
+    from quantlab.products import registry
+    from quantlab.products.grades import PRODUCTS
+    from quantlab.products.grades.daily import MAX_DAILY_CHANGED_BY_PRODUCT
+    assert PRODUCTS == ("grades", "grades_short") == registry.keys()
+    assert PRODUCTS_WITH_PRIMARY == ("grades",)
+    assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
+    with pytest.raises(KeyError, match="没有策略"):
+        registry.get("nope")

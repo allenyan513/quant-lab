@@ -8,12 +8,16 @@ import { Button, fieldStyle, Load, useToast } from "../components/console";
 import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
 import { Chip, Empty, Panel, PanelFoot, PanelHead, Pill } from "../design/ui";
+import { useBase, useProductInfo } from "../lib/product";
 
 export default function BacktestNew() {
+  const base = useBase();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
-  const q = useApi<Strategies>("/strategies");
+  const raw = useApi<Strategies>("/strategies");
+  const mine = useProductInfo()?.algorithms;
+  const q = { ...raw, data: raw.data && mine ? { strategies: raw.data.strategies.filter((s) => mine.includes(s.name)) } : raw.data };
   const [project, setProject] = useState(sp.get("project") ?? "");
   const [start, setStart] = useState("2008-01-01");
   const [end, setEnd] = useState("");
@@ -38,7 +42,7 @@ export default function BacktestNew() {
       const params = Object.fromEntries(pairs.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]));
       const r = await post<{ run_id: string }>("/backtests", { project, start, end: end || start, params, evaluate: evaluate ? Number(evaluate) : null });
       toast(`回测 ${r.run_id} 已提交`);
-      nav(`/backtests/${r.run_id}`);
+      nav(`${base}/backtests/${r.run_id}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -48,7 +52,7 @@ export default function BacktestNew() {
 
   return (
     <>
-      <PageHead title="新建回测" lede="选一个策略和起止日期，跑完自动上尺子" action={<HeadAction href="/backtests">回测列表</HeadAction>} />
+      <PageHead title="新建回测" lede="选一个算法和起止日期，跑完自动上尺子" action={<HeadAction href={`${base}/backtests`}>回测列表</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={q} what="策略">
           {(d) =>

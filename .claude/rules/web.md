@@ -7,7 +7,22 @@ paths:
 
 # 后台界面：`web/`（Vite + React）和内部接口 `quantlab/api/internal/`
 
-完整的设计在 `docs/milestones/M6-web.md`（接口清单 3.3 节、页面 4.3 节、换成 Terminal 10 节）。
+接口清单看 `quantlab/api/internal/__init__.py` 和各模块开头的说明；登录看 `auth.py`。
+
+## 页面的结构：按交易策略分两层（Allen 2026-11-22）
+
+```
+/                      总览：策略列表和今天的状态
+/s/<策略>/…            一个策略：概况、评级（含 tickers）、模型、研究、回测（含 algorithms）、运行
+/data  /factors  /daily   所有策略共用：数据、因子库、每日运行（整条流水线）
+```
+
+- 策略的名单在后端的登记表 `quantlab/products/registry.py`（`GET /api/products`）。**加一个策略只改登记表**，导航和页面自己多出一项；
+  前端不写死 `grades`、`grades_short`。
+- 策略里的页面用 `lib/product.ts`：`useProductKey()` 取当前策略，`useBase()` 拼站内链接（`${base}/grades`），接口带上 `product`。
+  外框和分页在 `components/StrategyLayout.tsx`，地址在 `routes.tsx`（旧地址在那里跳转）。
+- `strategies/` 下照 QuantConnect 写法写的文件在界面上叫"**算法**"，"策略"指产品。
+- 新东西先想清楚属于某个策略还是共用，再决定挂在哪。
 
 ## 界面只用 Terminal 设计系统
 
@@ -45,7 +60,7 @@ pnpm --dir web typecheck                                           # 看 web/src
 ./scripts/dev.sh            # API 8010 + 前端 5173（页面 http://localhost:5173/console/），改了代码自动刷新
 pnpm --dir web test         # vitest，含 design-system.test.ts
 pnpm --dir web build        # tsc + 构建，产物写到 quantlab/api/internal/static/
-pnpm --dir web build:cf     # 给 Cloudflare 的构建（dist/console/）；线上的页面在一个 Worker 上，见 deploy/console.md
+pnpm --dir web build:cf     # 给 Cloudflare 的构建（dist/console/）；线上的页面在一个 Worker 上，见 .claude/rules/deploy.md
 ```
 
 页面做完在浏览器里走一遍主要操作并截图，截图附在 PR 里。

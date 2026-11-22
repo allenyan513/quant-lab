@@ -149,18 +149,21 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
     try:
         yield run
     except BaseException as e:
-        meta.update(status="failed", error=repr(e), finished_at=_now(), statistics=run.statistics)
+        meta.update(status="failed", error=repr(e), finished_at=_now(), statistics=run.statistics,
+                    summary=_jsonable(run.summary))
         _write(run_dir, meta)
         (run_dir / "log.txt").write_text("".join(traceback.format_exception(e)))
         if connect is not None:
             with connect() as conn:
                 record_finish(conn, run_id, "failed", _jsonable(run.summary), repr(e))
+        _upload(settings, run_dir)
         raise
-    meta.update(status="completed", finished_at=_now(), statistics=run.statistics)
+    meta.update(status="completed", finished_at=_now(), statistics=run.statistics, summary=_jsonable(run.summary))
     _write(run_dir, meta)
     if connect is not None:
         with connect() as conn:
             record_finish(conn, run_id, "completed", _jsonable(run.summary))
+    _upload(settings, run_dir)
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
@@ -174,6 +177,15 @@ def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> 
         if (name is None or meta.get("name") == name) and (kind is None or meta.get("kind") == kind):
             out.append(meta)
     return out
+
+
+def _upload(settings, run_dir: Path) -> None:
+    """本机的数据目录是桶的副本时，把这次运行的文件传进正本（后台的详情页从桶里读）。传不上去只提醒，不算研究失败。"""
+    from quantlab.data import mirror
+    try:
+        mirror.upload(settings, run_dir, log=lambda *_: None)
+    except Exception as e:  # noqa: BLE001
+        print(f"研究的文件没传到正本（{type(e).__name__}: {e}）。之后可以重跑这次研究，或者手动传 {run_dir}")
 
 
 def _write(run_dir: Path, meta: dict) -> None:

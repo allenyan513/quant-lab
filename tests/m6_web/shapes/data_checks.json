@@ -9,16 +9,16 @@
    "level": "warn",
    "ok": false,
    "detail": "有 2 段可疑市值",
-   "checked_at": "2026-11-19T23:21:56.020822-04:00",
-   "data_version": "2026-11-20T0321Z-79d7f1"
+   "checked_at": "2026-11-22T11:16:52.463321-04:00",
+   "data_version": "2026-11-22T1516Z-d7d77f"
   },
   {
    "name": "prices.coverage",
    "level": "block",
    "ok": true,
    "detail": "全部有价格",
-   "checked_at": "2026-11-19T23:21:56.020822-04:00",
-   "data_version": "2026-11-20T0321Z-79d7f1"
+   "checked_at": "2026-11-22T11:16:52.463321-04:00",
+   "data_version": "2026-11-22T1516Z-d7d77f"
   }
  ]
 }

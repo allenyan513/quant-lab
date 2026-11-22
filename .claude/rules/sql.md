@@ -5,7 +5,7 @@ paths:
 
 # 数据库迁移：`sql/`
 
-数据库是 Neon 上的 `qclab` 库，网站也在读。完整的说明在 `docs/milestones/CONTRACTS.md` 的 K14。
+数据库是 Neon 上的 `qclab` 库，网站也在读。迁移由 `quantlab/core/db.py` 的 `migrate` 在服务启动时执行。
 
 - **只加新文件，已有的迁移文件一个字不改**，哪怕是改错字。要改表就再加一个迁移。
 - 编号放在对应领域的号段里，接着这一段最大的号往下排：

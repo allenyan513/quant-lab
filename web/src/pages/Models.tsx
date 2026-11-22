@@ -1,4 +1,4 @@
-/** 模型：两个产品各一栏，每个模型的说明、当前角色和角色的历史。操作都要确认；设为主模型要手打一遍版本号。 */
+/** 模型：当前策略（/s/<策略>/models）的模型，每个模型的说明、当前角色和角色的历史。操作都要确认；设为主模型要手打一遍版本号。 */
 import { useState } from "react";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
@@ -9,6 +9,7 @@ import { Field } from "../design/tool-ui";
 import { Chip, Panel, PanelHead, Pill, Stack } from "../design/ui";
 import { day } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME } from "../lib/grades";
+import { useProductKey } from "../lib/product";
 
 type Action = { kind: "primary" | "shadow" | "end"; model: Model };
 
@@ -22,20 +23,21 @@ const open = (m: Model) => m.assignments.find((a) => a.effective_to === null);
 
 export default function Models() {
   const q = useApi<M>("/models");
+  const product = useProductKey();
   const [action, setAction] = useState<Action>();
   return (
     <>
-      <PageHead title="模型" lede="两个产品各自的主模型、影子和换模型的历史" />
+      <PageHead title="模型" lede="这个策略的主模型、影子和换模型的历史" />
       <PageSection pad="bottom">
         <Load q={q} what="模型">
           {(d) => (
             <div className="cx-stack">
-              {(["grades", "grades_short"] as Product[]).map((p) => {
+              {([product] as Product[]).map((p) => {
                 const models = d.models.filter((m) => m.product === p);
                 if (!models.length)
                   return (
                     <p key={p} className="ui-meta">
-                      {PRODUCT_NAME[p]}还没有登记模型。
+                      {PRODUCT_NAME[p] ?? p}还没有登记模型。
                     </p>
                   );
                 return <ProductModels key={p} product={p} models={models} today={d.today} onAction={(kind, m) => setAction({ kind, model: m })} />;

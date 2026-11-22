@@ -9,6 +9,10 @@ class StoreConflict(QuantLabError):
     """提交时 CURRENT 已经被别人改了。什么都没有改动。"""
 
 
+class StoreReadOnly(QuantLabError):
+    """这个数据目录是正本的只读副本（quantlab/data/mirror.py），不能往里写。"""
+
+
 class SchemaError(QuantLabError):
     """写入的表不符合 TableSpec。"""
 

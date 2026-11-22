@@ -1,30 +1,23 @@
-/** 研究：因子库（每个因子最近一次上尺子的结果）和研究的登记（按名字分组，试过几组参数）。
- *  两个分页用地址的 #（/research#studies），刷新后还在同一页。 */
+/** 因子库和研究的登记，同一个文件两个页面：
+ *  /factors              因子库（所有策略共用）：每个因子最近一次上尺子的结果
+ *  /s/<策略>/research     这个策略的研究：按名字分组，试过几组参数 */
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Factor, Factors, Studies } from "../api/types";
 import { DataTable, Load, Pass, RunStatus } from "../components/console";
-import { PageHead, PageSection, TabStrip } from "../design/public-chrome";
+import { PageHead, PageSection } from "../design/public-chrome";
 import { Kpi, Panel, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
 
 export default function Research() {
-  const studies = useLocation().hash === "#studies";
+  const product = useParams().product;
   return (
     <>
-      <PageHead title="研究" lede="每个因子在尺子上的结果，和每一次研究的记录" />
-      <PageSection pad="flush">
-        <TabStrip
-          items={[
-            { key: "factors", href: "/research", label: "因子库", on: !studies },
-            { key: "studies", href: "/research#studies", label: "研究的登记", on: studies },
-          ]}
-        />
-      </PageSection>
-      <PageSection pad="bottom">{studies ? <StudyList /> : <FactorList />}</PageSection>
+      {product ? <PageHead title="研究" lede="这个策略做过的每一次研究：试了什么参数、结果怎样" /> : <PageHead title="因子库" lede="所有策略共用的因子，和每个因子单独上尺子的结果" />}
+      <PageSection pad="bottom">{product ? <StudyList product={product} /> : <FactorList />}</PageSection>
     </>
   );
 }
@@ -67,7 +60,7 @@ function FactorList() {
                         key: "when",
                         title: "最近一次",
                         width: 150,
-                        render: (f: Factor) => (f.latest ? <Link to={`/research/studies/${f.latest.run_id}`} className="num c-accent-ink">{time(f.latest.started_at)}</Link> : "—"),
+                        render: (f: Factor) => (f.latest ? <Link to={`/studies/${f.latest.run_id}`} className="num c-accent-ink">{time(f.latest.started_at)}</Link> : "—"),
                         sort: (f: Factor) => f.latest?.started_at,
                       },
                     ]
@@ -83,9 +76,9 @@ function FactorList() {
   );
 }
 
-function StudyList() {
+function StudyList({ product }: { product: string }) {
   const [name, setName] = useState("");
-  const q = useApi<Studies>(`/studies${qs({ name })}`);
+  const q = useApi<Studies>(`/studies${qs({ name, product })}`);
   return (
     <Load q={q} what="研究">
       {(d) => (
@@ -104,9 +97,9 @@ function StudyList() {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty="还没有研究的登记（ql study factor / ql study baseline 会登记）。"
+            empty="这个策略还没有研究的登记。"
             cols={[
-              { key: "started_at", title: "开始", render: (s) => <Link to={`/research/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
+              { key: "started_at", title: "开始", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
               { key: "name", title: "名字", render: (s) => <span className="num">{s.name}</span> },
               { key: "params", title: "参数", render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
               { key: "status", title: "状态", render: (s) => <RunStatus status={s.status} /> },

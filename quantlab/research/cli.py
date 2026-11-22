@@ -186,6 +186,8 @@ def _short_train(args, settings) -> int:
                                     {"data_version": store.version, "code_version": settings.code_version,
                                      "horizon_days": model.HORIZON_DAYS, "run_id": run.run_id})
         file, sha = short_train.save(store.root, args.version, content)
+        from quantlab.data import mirror
+        mirror.upload(settings, file.parent)       # 本机是桶的副本时，模型文件直接进正本（线上打分从桶里读）
         run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
     print(f"模型文件：{file}\nsha256：{sha}\n训练用到 {content['meta']['last_date']}，{content['meta']['rows']:,} 行")
     if sha != getattr(model, "MODEL_SHA256", None):

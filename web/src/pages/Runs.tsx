@@ -1,6 +1,6 @@
 /** 任务：运行记录，可筛选；"重跑今天""补跑某一天"启动每日任务，然后跟着它的状态直到结束。 */
 import { Fragment, useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { post, qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Job, Launched, Run, Runs as R } from "../api/types";
@@ -10,6 +10,7 @@ import { Field } from "../design/tool-ui";
 import { Chip, Empty, Panel, PanelHead, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME, runState } from "../lib/grades";
+import { strategyPath, useProducts } from "../lib/product";
 
 const STATUSES = ["", "running", "succeeded", "failed", "conflict", "duplicate", "closed"];
 
@@ -17,7 +18,10 @@ export default function Runs() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const f = Object.fromEntries(params.entries());
-  const product = f.product ?? "grades";
+  const fixed = useParams().product; // 在某个策略里：只看这个策略的运行，不能换产品
+  const product = fixed ?? f.product ?? "grades";
+  const here = fixed ? `${strategyPath(fixed)}/runs` : "/daily";
+  const products = useProducts().data?.products ?? [];
   const q = useApi<R>(`/runs${qs({ product, status: f.status, model: f.model, from: f.from, to: f.to, before: f.before, limit: 100 })}`, { refresh: 30 });
   const [dialog, setDialog] = useState<"today" | "day">();
   const [job, setJob] = useState<Launched>();
@@ -25,13 +29,13 @@ export default function Runs() {
     const next = { ...f, [k]: v };
     delete next.before;
     if (k === "product") delete next.model;
-    nav(`/runs${qs(next)}`);
+    nav(`${here}${qs(next)}`);
   };
   return (
     <>
       <PageHead
-        title="任务"
-        lede="每天的数据更新、算因子和评级发布；可以重跑或补跑一天"
+        title={fixed ? "运行" : "每日运行"}
+        lede={fixed ? "这个策略每天的评级发布记录；可以重跑或补跑一天" : "每天的数据更新、算因子和各个策略的评级发布；可以重跑或补跑一天"}
         action={
           <span className="cx-inline">
             <Button onClick={() => setDialog("day")}>补跑某一天</Button>
@@ -45,15 +49,17 @@ export default function Runs() {
         <div className="cx-stack">
           {job && <JobWatch job={job} onDone={q.reload} onClose={() => setJob(undefined)} />}
           <Tools>
-            <InlineField label="产品">
-              <select value={product} onChange={(e) => set("product", e.target.value)} style={textStyle}>
-                {["grades", "grades_short", "data", "features"].map((p) => (
-                  <option key={p} value={p}>
-                    {PRODUCT_NAME[p]}
-                  </option>
-                ))}
-              </select>
-            </InlineField>
+            {!fixed && (
+              <InlineField label="哪一步">
+                <select value={product} onChange={(e) => set("product", e.target.value)} style={textStyle}>
+                  {["data", "features", ...products.map((p) => p.key)].map((p) => (
+                    <option key={p} value={p}>
+                      {products.find((x) => x.key === p)?.title ?? PRODUCT_NAME[p] ?? p}
+                    </option>
+                  ))}
+                </select>
+              </InlineField>
+            )}
             <InlineField label="状态">
               <select value={f.status ?? ""} onChange={(e) => set("status", e.target.value)} style={textStyle}>
                 {STATUSES.map((s) => (
@@ -77,10 +83,10 @@ export default function Runs() {
             <InlineField label="到">
               <input type="date" value={f.to ?? ""} onChange={(e) => set("to", e.target.value)} style={fieldStyle} />
             </InlineField>
-            {Object.keys(f).length > 0 && <Chip onClick={() => nav("/runs")}>清除筛选</Chip>}
+            {Object.keys(f).length > 0 && <Chip onClick={() => nav(here)}>清除筛选</Chip>}
           </Tools>
           <Load q={q} what="运行记录">
-            {(d) => <Grouped runs={d.runs} more={d.next_before ? `/runs${qs({ ...f, before: d.next_before })}` : null} />}
+            {(d) => <Grouped runs={d.runs} more={d.next_before ? `${here}${qs({ ...f, before: d.next_before })}` : null} />}
           </Load>
         </div>
       </PageSection>
@@ -137,7 +143,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                   </tr>
                   {rs.map((r) => (
                     <Fragment key={r.run_id}>
-                    <tr className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
+                    <tr className="cx-click" onClick={() => nav(`/daily/${r.run_id}`)}>
                       <Td className="num">{time(r.started_at, false)}</Td>
                       <Td className="ui-nw">
                         <span className="num">{r.model_version === "-" ? PRODUCT_NAME[r.product] : r.model_version}</span>
@@ -155,7 +161,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                       <Td className="cx-fill" />
                     </tr>
                     {failed(r) && (
-                      <tr className="cx-click" onClick={() => nav(`/runs/${r.run_id}`)}>
+                      <tr className="cx-click" onClick={() => nav(`/daily/${r.run_id}`)}>
                         <Td />
                         <Td colSpan={cols - 1} className="cx-wrap" color="var(--down-ink)">
                           {r.error}
@@ -187,7 +193,9 @@ function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; on
   const [models, setModels] = useState("");
   const [test, setTest] = useState(false);
   const [force, setForce] = useState(kind === "today");
-  const [product, setProduct] = useState("grades");
+  const fixed = useParams().product;
+  const products = useProducts().data?.products ?? [];
+  const [product, setProduct] = useState(fixed ?? "grades");
   return (
     <ConfirmDialog
       title={kind === "today" ? "重跑今天的每日任务" : "补跑某一天"}
@@ -219,8 +227,11 @@ function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; on
       )}
       <Field label="产品">
         <select value={product} onChange={(e) => setProduct(e.target.value)} style={textStyle}>
-          <option value="grades">长期评级</option>
-          <option value="grades_short">短期评级</option>
+          {products.map((p) => (
+            <option key={p.key} value={p.key}>
+              {p.title}
+            </option>
+          ))}
         </select>
       </Field>
       <Field label="只跑这些模型（可选，逗号分开）">

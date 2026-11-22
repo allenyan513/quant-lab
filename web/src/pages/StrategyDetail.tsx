@@ -9,8 +9,10 @@ import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
+import { useBase } from "../lib/product";
 
 export default function StrategyDetail() {
+  const base = useBase();
   const { name = "" } = useParams();
   const all = useApi<Strategies>("/strategies");
   const runs = useApi<B>(`/backtests${qs({ name })}`);
@@ -19,7 +21,7 @@ export default function StrategyDetail() {
   const code = useApi<string>(s ? `/strategies/${encodeURIComponent(name)}/files/${file}` : null, { text: true });
   return (
     <>
-      <PageHead title={`策略 · ${name}`} lede={s?.description || s?.doc} action={<HeadAction href={`/backtests/new?project=${name}`}>用它新建回测</HeadAction>} />
+      <PageHead title={`算法 · ${name}`} lede={s?.description || s?.doc} action={<HeadAction href={`${base}/backtests/new?project=${name}`}>用它新建回测</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={all} what="策略">
           {() =>
@@ -58,11 +60,11 @@ export default function StrategyDetail() {
                       rowKey={(r) => r.run_id}
                       empty={
                         <>
-                          还没有回测。<Link to={`/backtests/new?project=${name}`} className="c-accent-ink">新建一个</Link>
+                          还没有回测。<Link to={`${base}/backtests/new?project=${name}`} className="c-accent-ink">新建一个</Link>
                         </>
                       }
                       cols={[
-                        { key: "started_at", title: "开始", render: (r) => <Link to={`/backtests/${r.run_id}`} className="num c-accent-ink">{time(r.started_at)}</Link> },
+                        { key: "started_at", title: "开始", render: (r) => <Link to={`${base}/backtests/${r.run_id}`} className="num c-accent-ink">{time(r.started_at)}</Link> },
                         { key: "params", title: "参数", render: (r) => <span className="num">{params(r.params)}</span>, sort: false },
                         { key: "status", title: "状态", render: (r) => <RunStatus status={r.status} /> },
                         { key: "main", title: "主指标", num: true, render: (r) => signed(r.summary?.main), sort: (r) => r.summary?.main },

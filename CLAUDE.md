@@ -6,14 +6,18 @@
 
 ## 先读什么
 
-| 文档 | 讲什么 |
+**仓库以代码为主**（Allen 2026-11-22）：代码、测试和下面这几份规则就是全部的说明，不另外维护设计文档。
+
+| 在哪 | 讲什么 |
 |---|---|
-| `docs/PRD.md` | 要做成什么 |
-| `docs/ARCHITECTURE.md` | 整体怎么搭 |
-| `docs/milestones/README.md` | **第 0 节：现在怎么开发（顺序开发）**。其余是并行开发时期的记录 |
-| `docs/milestones/CONTRACTS.md` | 接口的说明书：表结构、函数签名、目录格式。**动手前读和自己有关的** |
-| `docs/milestones/M<N>-*.md` | 各块当初的技术方案（参考） |
-| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`web.md`（界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
+| 这个文件 | 最重要的几条规则、目录、怎么跑 |
+| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`deploy.md`（线上怎么部署、配了什么、出了事怎么办）、`grades.md`（策略、模型、评级的发布）、`web.md`（后台界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
+| 代码的模块说明和测试 | 接口怎么用、为什么这样做 |
+| GitHub issue | 要做的事、设计的讨论。项目早期的设计文档（PRD、架构、契约、各里程碑的方案、上线清单）已经存档成关闭的 issue，标签是"文档存档"：`gh issue list --state closed --label 文档存档` |
+
+- **不要新建设计文档**。小改动写在 PR 说明里；要讨论的开 issue；以后还要遵守的规矩写进 `.claude/rules/`（只写规矩和现状，不写经过）。
+- 代码注释里提到的 `docs/…`、`deploy/….md`、"M2 文档 4.1 节"、"契约 K7"指的都是那批存档的旧文档。它们不再更新，和代码不一致时以代码为准；
+  改到那段代码时顺手把这种引用删掉或换成一句话的说明。
 
 ## 语言（Allen，2026-11-18）
 
@@ -34,14 +38,16 @@
 1. **读数据只通过 `DataPortal`**（`quantlab/data/portal.py`）。它带着"现在是什么时候"，只返回当时已经可知的行。
    因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（`quantlab/data/` 的接入和更新）。
    评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/` 和引擎的评估部分。
-2. **改接口要留记录**。`quantlab/contracts/` 里的东西、`CONTRACTS.md` 里的签名和表结构改了，就在同一个 PR 里
-   改文档、在变更记录加一条。改已有的签名、删东西、改一列的含义，在 PR 说明的"风险"里单独写出来，Allen 看过再合
-   （`docs/milestones/README.md` 第 0 节）。
-3. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
+2. **数据只有一份，正本在桶里**（2026-11-22）。本机的 `data/` 是桶的只读副本：打开时自动对齐（`quantlab/data/mirror.py`），
+   在本机往里写会报错。数据只由线上的每日流水线更新；要补数据、加表：代码合到 `main`，在线上跑。
+   本机产生的东西直接进桶：研究的运行目录、训练出来的模型自动上传；研究用的因子表（`ql features build`）拿着流水线的锁写进正本。
+3. **改接口要在 PR 里说清楚**。没有单独的接口说明书，代码和测试就是说明。改已有的函数签名、删东西、改一列的含义、
+   改和网站约定的东西，在 PR 说明的"风险"里单独写出来，Allen 看过再合。只加不改的（加表、加列、加可选参数）直接做。
+4. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
    编号放在对应领域的号段里，已有的迁移文件不改。
-4. **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。要更正就用新的版本号。
-5. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
-6. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
+5. **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。要更正就用新的版本号。
+6. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
+7. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
    要新组件先看 Terminal 有没有，没有再用它的 token 和原子拼（Allen，2026-11-20）。`web/src/design-system.test.ts` 会查。
 
 ## 目录
@@ -53,10 +59,10 @@ quantlab/data/        存储内核、时点读取、日历；FMP 接入、每日
 quantlab/testing/     假数据。所有测试都用它；因子表用真的 build_features 建
 quantlab/factors/ models/ research/   因子、模型、尺子
 quantlab/engine/      QC 写法的算法和回测
-quantlab/products/    评级的生成和发布
+quantlab/products/    策略的登记表；评级的生成和发布
 quantlab/api/         /v1（给网站）、内部接口 /api 和后台 /console
 quantlab/jobs/        每日流水线、云上任务
-strategies/  research/  web/  sql/  tests/  scripts/  docs/
+strategies/  research/  web/  sql/  tests/  scripts/
 ```
 
 ## 跑起来
@@ -80,7 +86,7 @@ pnpm --dir web test                      # 前端测试（动了 web/ 要过，�
 ## Git
 
 - `feature|fix|chore/<主题>` → `dev` → `main`。`main` 是要上线的代码；**服务由 Allen 在 Cloud Run 控制台手动管理和发布**
-  （2026-11-21，`deploy/README.md`），仓库里没有自动部署的配置。不从本地部署。
+  （2026-11-21，`.claude/rules/deploy.md`），仓库里没有自动部署的配置。不从本地部署。
 - 一件事一个分支，从 `dev` 开，PR 提到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
 - PR 说明第一节写"风险"：改了什么、影响哪些结果或线上的什么、怎么检查的、怎么撤回。
 - 只有 Allen 说可以，才把 `dev` 合到 `main`。

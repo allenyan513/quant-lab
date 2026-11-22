@@ -8,7 +8,7 @@ paths:
 
 # 因子、模型、算法：只看得到"当时"的数据
 
-完整的接口在 `docs/milestones/CONTRACTS.md` 的 K4（时点读取）、K6（因子表）、K7（模型）、K11（引擎）。
+接口看代码：`quantlab/data/portal.py`（时点读取）、`quantlab/factors/api.py`（因子表）、`quantlab/models/`（模型）、`quantlab/engine/`（引擎）。
 
 ## 读数据只通过 `DataPortal`
 
