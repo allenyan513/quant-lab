@@ -10,10 +10,12 @@ from datetime import datetime
 from quantlab.core import runs
 from quantlab.core.log import log
 from quantlab.data.calendar import grading_day, prev_session
+from quantlab.products import registry
 
 from . import alerts
 
-PRODUCTS_WITH_PRIMARY = ("grades",)          # 有主模型、要按时发布的产品；短期评级上线后加 grades_short
+# 已经上线、要有主模型按时发布的策略（登记表里 needs_primary = True 的）
+PRODUCTS_WITH_PRIMARY = tuple(p.key for p in registry.PRODUCTS.values() if p.needs_primary)
 
 
 def check(deps, now: datetime | None = None, products: Sequence[str] = PRODUCTS_WITH_PRIMARY) -> list[str]:

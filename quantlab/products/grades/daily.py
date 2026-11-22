@@ -11,14 +11,15 @@ import pandas as pd
 
 from quantlab.contracts import grades as contract
 from quantlab.contracts.errors import GradeError
+from quantlab.products import registry
 
 # validate 的阈值。改它们不影响已经发布的内容，只影响以后哪一天会被拦下来
 MIN_UNIVERSE = 1_500             # 股票池至少这么大（真实的 us_top3000_adv1m 在 2,000–2,800 之间）
 MAX_UNIVERSE = 3_500
 MIN_GRADED_SHARE = 0.6           # 股票池里至少 60% 评上了级
 MAX_DAILY_CHANGED = 0.4          # 和同一模型上一个评级日相比，换档的不超过 40%
-# 短期交易信号换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以另定 60%
-MAX_DAILY_CHANGED_BY_PRODUCT = {"grades": MAX_DAILY_CHANGED, "grades_short": 0.6}
+# 各策略的上限在登记表里（quantlab/products/registry.py）
+MAX_DAILY_CHANGED_BY_PRODUCT = {p.key: p.max_daily_changed for p in registry.PRODUCTS.values()}
 
 
 def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_through: date,

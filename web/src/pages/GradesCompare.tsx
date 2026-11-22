@@ -12,6 +12,7 @@ import { PageHead, PageSection } from "../design/public-chrome";
 import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Row, Stack, Td, Th } from "../design/ui";
 import { int, num } from "../lib/format";
 import { GRADES } from "../lib/grades";
+import { useBase, useProductKey } from "../lib/product";
 import { GradeTabs } from "./Grades";
 
 const KEYS: (Grade | null)[] = [...GRADES, null];
@@ -23,15 +24,17 @@ export default function GradesCompare() {
   const a = params.get("a") ?? undefined;
   const b = params.get("b") ?? undefined;
   const date = params.get("date") ?? undefined;
-  const q = useApi<Compare>(`/grades/compare${qs({ a, b, date })}`);
+  const product = useProductKey();
+  const base = useBase();
+  const q = useApi<Compare>(`/grades/compare${qs({ a, b, date, product })}`);
   const c = q.data;
-  const dayA = useApi<GradeDay>(c?.date && c.a ? `/grades/${c.date}/${encodeURIComponent(c.a)}` : null);
-  const dayB = useApi<GradeDay>(c?.date && c.b ? `/grades/${c.date}/${encodeURIComponent(c.b)}` : null);
+  const dayA = useApi<GradeDay>(c?.date && c.a ? `/grades/${c.date}/${encodeURIComponent(c.a)}${qs({ product })}` : null);
+  const dayB = useApi<GradeDay>(c?.date && c.b ? `/grades/${c.date}/${encodeURIComponent(c.b)}${qs({ product })}` : null);
   const set = (k: string, v: string) => {
     const next = Object.fromEntries(params.entries());
     next[k] = v;
     if (k !== "date") delete next.date;
-    nav(`/grades/compare${qs(next)}`);
+    nav(`${base}/grades/compare${qs(next)}`);
   };
   const tools = c && (
     <>
@@ -138,6 +141,7 @@ function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
 }
 
 function Movers({ title, count, rows }: { title: string; count?: number; rows?: Mover[] }) {
+  const base = useBase();
   return (
     <Panel flush>
       <PanelHead title={title} note={count !== undefined ? `${int(count)} 只` : undefined} as="h3" />
@@ -147,7 +151,7 @@ function Movers({ title, count, rows }: { title: string; count?: number; rows?: 
         <Empty>没有。</Empty>
       ) : (
         rows.map((m) => (
-          <Row key={m.t} href={`/tickers/${m.t}`} height={44}>
+          <Row key={m.t} href={`${base}/tickers/${m.t}`} height={44}>
             <Stack grow primary={<span className="num">{m.t}</span>} secondary={m.name ?? undefined} />
             <span className="cx-inline">
               <GradeBadge grades={[m.a]} ticker={m.t} />→<GradeBadge grades={[m.b]} ticker={m.t} />

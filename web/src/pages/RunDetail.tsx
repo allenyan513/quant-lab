@@ -1,5 +1,6 @@
 /** 一条运行记录的全部字段和错误信息。 */
 import { useParams } from "react-router-dom";
+import { strategyPath } from "../lib/product";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Run } from "../api/types";
@@ -21,9 +22,9 @@ export default function RunDetail() {
             lede={<span className="num">{r.run_id}</span>}
             action={
               r.published_seq !== null ? (
-                <HeadAction href={`/grades/${r.as_of}/${r.model_version}`}>看这次发布的评级</HeadAction>
+                <HeadAction href={`${strategyPath(r.product)}/grades/${r.as_of}/${encodeURIComponent(r.model_version)}`}>看这次发布的评级</HeadAction>
               ) : (
-                <HeadAction href={`/runs${qs({ product: r.product, model: r.model_version === "-" ? undefined : r.model_version })}`}>回到列表</HeadAction>
+                <HeadAction href={`/daily${qs({ product: r.product, model: r.model_version === "-" ? undefined : r.model_version })}`}>回到列表</HeadAction>
               )
             }
           />

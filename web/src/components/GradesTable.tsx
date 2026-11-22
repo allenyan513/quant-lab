@@ -10,6 +10,7 @@ import { download, toCsv } from "../lib/csv";
 import { int, money, num } from "../lib/format";
 import { GRADES, REASONS } from "../lib/grades";
 import { DataTable, fieldStyle, GradeDist, Tools } from "./console";
+import { useBase } from "../lib/product";
 
 const share = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
 
@@ -40,6 +41,7 @@ export function GradeCounts({ rows }: { rows: GradeRow[] }) {
 type Filter = "" | "S" | "A" | "B" | "C" | "D" | "-";
 
 export function GradesTable({ rows, csvName, linkTickers = true }: { rows: GradeRow[]; csvName: string; linkTickers?: boolean }) {
+  const base = useBase();
   const [grade, setGrade] = useState<Filter>("");
   const [q, setQ] = useState("");
   const n = useMemo(() => countsOf(rows), [rows]);
@@ -76,7 +78,7 @@ export function GradesTable({ rows, csvName, linkTickers = true }: { rows: Grade
           key: "ticker",
           title: "代码",
           width: 96,
-          render: (r) => (linkTickers ? <Link to={`/tickers/${encodeURIComponent(r.ticker)}`} className="num c-accent-ink">{r.ticker}</Link> : <span className="num">{r.ticker}</span>),
+          render: (r) => (linkTickers ? <Link to={`${base}/tickers/${encodeURIComponent(r.ticker)}`} className="num c-accent-ink">{r.ticker}</Link> : <span className="num">{r.ticker}</span>),
         },
         ...(withCompany
           ? [

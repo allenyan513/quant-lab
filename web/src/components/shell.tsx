@@ -9,47 +9,41 @@
  *   当前页 aria-current="page"） <div class="pane">
  * 样式在 src/design/side-nav.css（原样搬的 admin.css 那几条）。手机宽时侧栏变成一行可横向滚动的分组。
  * 子页面（评级的"两个模型对比 / 一只股票"、数据的各个分页）仍是页内的 TabStrip，不进侧栏。
+ * 一个策略里面的各部分也是分页（components/StrategyLayout.tsx）。
  */
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Overview } from "../api/types";
+import type { Overview, ProductInfo } from "../api/types";
 import { PageSection } from "../design/public-chrome";
 import { productState } from "../lib/grades";
+import { strategyPath, useProducts } from "../lib/product";
 import { StatusDot } from "./console";
 import "../design/side-nav.css";
 
-/** 侧栏的三组（照运维后台"按组列出"的做法）。 */
-export const GROUPS: readonly { label: string; items: readonly { to: string; label: string }[] }[] = [
-  {
-    label: "日常",
-    items: [
-      { to: "/", label: "总览" },
-      { to: "/grades", label: "评级" },
-      { to: "/runs", label: "任务" },
-    ],
-  },
-  {
-    label: "模型和研究",
-    items: [
-      { to: "/models", label: "模型" },
-      { to: "/research", label: "研究" },
-      { to: "/backtests", label: "回测" },
-      { to: "/strategies", label: "策略" },
-    ],
-  },
-  {
-    label: "数据",
-    items: [{ to: "/data", label: "数据" }],
-  },
-];
+type Group = { label: string; items: { to: string; label: string }[] };
 
-const ALL = GROUPS.flatMap((g) => g.items);
+/** 侧栏的三组（Allen 2026-11-22）：总览；每个交易策略一项（名单来自后端的登记表，加策略不用改这里）；
+ *  所有策略共用的数据、因子库和每日运行。策略里面的评级、模型、研究、回测、运行是策略页顶上的分页，不进侧栏。 */
+export function groups(products: ProductInfo[]): Group[] {
+  return [
+    { label: "今天", items: [{ to: "/", label: "总览" }] },
+    { label: "策略", items: products.map((p) => ({ to: strategyPath(p.key), label: p.title })) },
+    {
+      label: "共用",
+      items: [
+        { to: "/data", label: "数据" },
+        { to: "/factors", label: "因子库" },
+        { to: "/daily", label: "每日运行" },
+      ],
+    },
+  ];
+}
 
-/** 一个路径属于侧栏的哪一项：最长的前缀（/tickers 算评级）。 */
-export function sectionOf(pathname: string): string {
-  if (pathname.startsWith("/tickers")) return "/grades";
-  return ALL.filter((n) => n.to !== "/" && (pathname === n.to || pathname.startsWith(`${n.to}/`)))[0]?.to ?? "/";
+/** 一个路径属于侧栏的哪一项：最长的前缀。 */
+export function sectionOf(pathname: string, all: Group[]): string {
+  const items = all.flatMap((g) => g.items).filter((n) => n.to !== "/" && (pathname === n.to || pathname.startsWith(`${n.to}/`)));
+  return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
 /** 今天主模型的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
@@ -87,10 +81,11 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
 }
 
 export function SideNav() {
-  const active = sectionOf(useLocation().pathname);
+  const all = groups(useProducts().data?.products ?? []);
+  const active = sectionOf(useLocation().pathname, all);
   return (
     <nav className="side" aria-label="后台的各部分">
-      {GROUPS.map((g) => (
+      {all.map((g) => (
         <div key={g.label} className="group">
           <span className="group-label">{g.label}</span>
           {g.items.map((i) => (

@@ -8,6 +8,7 @@ import { Button, DataTable, fieldStyle, InlineField, Load, Pass, RunStatus, Tool
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, Empty, Panel } from "../design/ui";
 import { duration, num, signed, time } from "../lib/format";
+import { useBase, useProductInfo } from "../lib/product";
 
 type Row = B["backtests"][number];
 
@@ -19,11 +20,14 @@ export function params(p: Record<string, unknown>): string {
 const tone = (v: number | null | undefined) => (v == null ? undefined : v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : undefined);
 
 export default function Backtests() {
+  const base = useBase();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const name = sp.get("name") ?? "";
   const status = sp.get("status") ?? "";
-  const q = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before") })}`, { refresh: 15 });
+  const raw = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before") })}`, { refresh: 15 });
+  const mine = useProductInfo()?.algorithms; // 这个策略的算法；回测按算法的名字归到策略下面
+  const q = { ...raw, data: raw.data && mine ? { ...raw.data, backtests: raw.data.backtests.filter((r) => mine.includes(r.name)), names: raw.data.names.filter((n) => mine.includes(n)) } : raw.data };
   const [picked, setPicked] = useState<string[]>([]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
@@ -33,10 +37,11 @@ export default function Backtests() {
         lede="跑过的回测和它们的结论；选几个可以并排比"
         action={
           <span className="cx-inline">
-            <Button disabled={picked.length < 2} onClick={() => nav(`/backtests/compare?ids=${picked.join(",")}`)}>
+            <Button disabled={picked.length < 2} onClick={() => nav(`${base}/backtests/compare?ids=${picked.join(",")}`)}>
               对比勾选的{picked.length ? ` ${picked.length} 个` : ""}
             </Button>
-            <Button kind="primary" onClick={() => nav("/backtests/new")}>
+            <Button onClick={() => nav(`${base}/algorithms`)}>算法文件</Button>
+            <Button kind="primary" onClick={() => nav(`${base}/backtests/new`)}>
               新建回测
             </Button>
           </span>
@@ -46,7 +51,7 @@ export default function Backtests() {
         <div className="cx-stack">
           <Tools>
             <InlineField label="名字">
-              <select value={name} onChange={(e) => nav(`/backtests${qs({ name: e.target.value, status })}`)} style={fieldStyle}>
+              <select value={name} onChange={(e) => nav(`${base}/backtests${qs({ name: e.target.value, status })}`)} style={fieldStyle}>
                 <option value="">全部</option>
                 {(q.data?.names ?? []).map((n) => (
                   <option key={n}>{n}</option>
@@ -54,7 +59,7 @@ export default function Backtests() {
               </select>
             </InlineField>
             <InlineField label="状态">
-              <select value={status} onChange={(e) => nav(`/backtests${qs({ name, status: e.target.value })}`)} style={fieldStyle}>
+              <select value={status} onChange={(e) => nav(`${base}/backtests${qs({ name, status: e.target.value })}`)} style={fieldStyle}>
                 {["", "queued", "running", "completed", "failed"].map((s) => (
                   <option key={s} value={s}>
                     {s || "全部"}
@@ -70,7 +75,7 @@ export default function Backtests() {
                   <Empty>
                     还没有回测。
                     <span className="cx-inline" style={{ justifyContent: "center", marginTop: 12 }}>
-                      <Button kind="primary" onClick={() => nav("/backtests/new")}>
+                      <Button kind="primary" onClick={() => nav(`${base}/backtests/new`)}>
                         新建回测
                       </Button>
                     </span>
@@ -83,7 +88,7 @@ export default function Backtests() {
                 fit
                 empty={
                   <>
-                    还没有回测。<Link to="/backtests/new" className="c-accent-ink">新建一个</Link>
+                    还没有回测。<Link to={`${base}/backtests/new`} className="c-accent-ink">新建一个</Link>
                   </>
                 }
                 cols={[
@@ -98,7 +103,7 @@ export default function Backtests() {
                         </Chip>
                       ) : null,
                   },
-                  { width: 140, key: "name", title: "名字", render: (r) => <Link to={`/backtests/${r.run_id}`} className="c-accent-ink">{r.name}</Link> },
+                  { width: 140, key: "name", title: "名字", render: (r) => <Link to={`${base}/backtests/${r.run_id}`} className="c-accent-ink">{r.name}</Link> },
                   { width: 140, key: "params", title: "参数", render: (r) => <span className="num">{params(r.params)}</span>, sort: false },
                   { width: 220, key: "start", title: "起止", render: (r) => <span className="num">{r.start ?? "—"} → {r.end ?? "—"}</span> },
                   { width: 90, key: "status", title: "状态", render: (r) => <RunStatus status={r.status} /> },
@@ -110,7 +115,7 @@ export default function Backtests() {
                   { width: 100, key: "dur", title: "用时", num: true, render: (r) => duration(r.started_at, r.finished_at), sort: false },
                   { width: 150, key: "started_at", title: "开始（美东）", render: (r) => <span className="num">{time(r.started_at)}</span> },
                 ]}
-                foot={d.next_before && <Link to={`/backtests${qs({ name, status, before: d.next_before })}`} className="c-accent-ink">更早的 →</Link>}
+                foot={d.next_before && <Link to={`${base}/backtests${qs({ name, status, before: d.next_before })}`} className="c-accent-ink">更早的 →</Link>}
               />
               )
             }

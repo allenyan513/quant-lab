@@ -2,6 +2,7 @@
  *  百分位图（y 轴 0–100、分档淡色带），明细表按日期倒序。 */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Models, TickerHistory } from "../api/types";
 import { TickerChart } from "../charts";
@@ -11,18 +12,19 @@ import { Breadcrumbs, EntityHead, HeadFigure, PageHead, PageSection, TabStrip } 
 import { Chip, Empty, Panel } from "../design/ui";
 import { int, money, num } from "../lib/format";
 import { GRADES, REASONS, ROLE_NAME } from "../lib/grades";
+import { useBase, useProductKey } from "../lib/product";
 import { GradeTabs } from "./Grades";
 
-const TABS = [
-  { key: "day", href: "/grades", label: "某一天", on: false },
-  { key: "compare", href: "/grades/compare", label: "两个模型对比", on: false },
-  { key: "ticker", href: "/tickers", label: "一只股票", on: true },
+const tabs = (base: string) => [
+  { key: "day", href: `${base}/grades`, label: "某一天", on: false },
+  { key: "compare", href: `${base}/grades/compare`, label: "两个模型对比", on: false },
+  { key: "ticker", href: `${base}/tickers`, label: "一只股票", on: true },
 ];
 
 export default function Ticker() {
   const { ticker } = useParams();
   const q = useApi<TickerHistory>(ticker ? `/tickers/${encodeURIComponent(ticker)}` : null);
-  const models = useApi<Models>("/models?product=grades");
+  const models = useApi<Models>(`/models${qs({ product: useProductKey() })}`);
   if (!ticker) {
     return (
       <>
@@ -44,12 +46,13 @@ export default function Ticker() {
 }
 
 function CodeInput({ initial = "" }: { initial?: string }) {
+  const base = useBase();
   const nav = useNavigate();
   const [text, setText] = useState(initial);
   useEffect(() => setText(initial), [initial]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (text.trim()) nav(`/tickers/${encodeURIComponent(text.trim().toUpperCase())}`);
+    if (text.trim()) nav(`${base}/tickers/${encodeURIComponent(text.trim().toUpperCase())}`);
   };
   return (
     <form onSubmit={submit}>
@@ -59,6 +62,7 @@ function CodeInput({ initial = "" }: { initial?: string }) {
 }
 
 function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
+  const base = useBase();
   const role = useMemo(() => new Map((roles?.models ?? []).map((m) => [m.model_version, m.role])), [roles]);
   const real = h.models.filter((m) => !m.endsWith("-test"));
   const tests = h.models.filter((m) => m.endsWith("-test"));
@@ -79,7 +83,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
   return (
     <>
       <EntityHead
-        crumbs={<Breadcrumbs items={[{ href: "/grades", label: "评级" }, { href: "/tickers", label: "一只股票" }, { label: h.ticker }]} />}
+        crumbs={<Breadcrumbs items={[{ href: `${base}/grades`, label: "评级" }, { href: `${base}/tickers`, label: "一只股票" }, { label: h.ticker }]} />}
         title={
           <h1 className="page-title">
             <span className="num">{h.ticker}</span>
@@ -100,7 +104,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
             </>
           )
         }
-        tabs={<TabStrip items={TABS} />}
+        tabs={<TabStrip items={tabs(base)} />}
       />
       <PageSection pad="bottom">
         <div className="cx-stack">

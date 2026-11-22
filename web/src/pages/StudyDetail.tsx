@@ -1,5 +1,6 @@
 /** 一次研究：和回测详情同样的结论和图。 */
 import { useParams } from "react-router-dom";
+import { DEFAULT_PRODUCT, strategyPath, useProducts } from "../lib/product";
 import { useApi } from "../api/hooks";
 import type { Study } from "../api/types";
 import { Load, RunStatus } from "../components/console";
@@ -12,15 +13,18 @@ import { params } from "./Backtests";
 export default function StudyDetail() {
   const { runId } = useParams();
   const q = useApi<Study>(`/studies/${runId}`);
+  const products = useProducts().data?.products ?? [];
   return (
     <Load q={q} what="研究">
       {(s) => {
         const r = s.run;
         const x = s.experiment;
         const error = r?.error ?? x?.error;
+        const named = r?.name ?? x?.name ?? "";
+        const owner = products.find((p) => p.studies.some((prefix) => named.startsWith(prefix)))?.key ?? DEFAULT_PRODUCT;
         return (
           <>
-            <PageHead title={`研究 · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={<HeadAction href="/research#studies">研究的登记</HeadAction>} />
+            <PageHead title={`研究 · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={<HeadAction href={`${strategyPath(owner)}/research`}>这个策略的研究</HeadAction>} />
             <PageSection pad="bottom">
               <div className="cx-stack">
                 <Panel flush>
