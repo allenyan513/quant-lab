@@ -126,6 +126,7 @@ TABLES: dict[str, TableSpec]
 - `price`、`market_cap` 是 D−1 收盘的原始价和市值。`adv_60d` 是 D 之前 60 个交易日"收盘价 × 成交量"的中位数，成交不足 20 天为空。
 - 表里有一行的条件：这只证券在 D−1 是普通股、不是 ADR、是它公司里成交最多的那一只、D−1 有收盘价。`in_universe` 是这些行里通过了股票池规则的。
 - 因子列的名字就是因子的名字（K6）。第一批：`roic`、`earnings_yield`、`profit_stability`、`gross_profitability`、`low_volatility`、`momentum_12_1`、`reversal_1m`、`sue`。加因子就是加列。
+- 2026-11-22 加的 18 个是短期交易信号的原料（`quantlab/factors/technical.py`）：`ret_1d`、`ret_3d`、`ret_5d`、`ret_10d`、`ret_63d`、`rsi_14`、`rsi_5`、`ma_20`、`ma_50`、`ma_200`、`high_52w`、`range_20d`、`vol_20d`、`vol_60d`、`volume_1d`、`volume_5d`、`down_volume_10d`、`log_cap`。**这些列不是“越大越好”**，方向由模型学，不要单独拿来排名。这一天之前写的行里这些列是空的。
 
 ---
 
@@ -892,3 +893,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-21 | **K1：`load()` 会读 `.env` 文件了**。`load()` 不带参数时先读 `<仓库>/.env` 垫底，再读环境变量（环境变量不是空就以它为准）。新环境变量 `QUANTLAB_ENV_FILE`：没设读 `.env`，设成空不读，设成路径读那个文件。`Settings` 加一个字段 `env_file`（这次读了哪个文件）。新函数 `read_env_file(path)`。`load(字典)` 的行为不变。测试一律不读（`tests/conftest.py` 把 `QUANTLAB_ENV_FILE` 设成空）。仓库根目录加 `.env.example` | 以前没有任何代码读 `.env`，文档却写着"密钥在 `.env`"；本机一直靠默认值在跑，所以没人发现。准备接管线上时发现本机 `.env` 里数据库的变量名都是错的（`NEON_URL`） | **行为变了，只影响本机**：`.env` 里配了 `QCLAB_DATABASE_URL` 的话，本机每条命令和 notebook 都会连那个库（研究记录会登记进去）；所以 `.env` 建议填 dev 分支，线上库放另一个文件用 `QUANTLAB_ENV_FILE` 显式指定。云上和测试不受影响。只加不改 |
 | 2026-11-21 | **K1：云上的 `code_version` 改记 Cloud Run 的修订版本名**。`QUANTLAB_CODE_VERSION` 没配、或者是镜像里的默认值 `dev` 时，取 Cloud Run 自动设置的 `K_REVISION`（如 `api-quant-lab-00003-abc`）；都没有才取 git。明确配了 `QUANTLAB_CODE_VERSION` 的照旧用它。同时删掉 `deploy/cloudbuild.yaml` 和 `deploy/setup.sh` | Allen 2026-11-21 定：服务全部在 Cloud Run 控制台手动管理和发布，不用仓库里的自动部署配置。控制台的构建不往镜像里写提交号，不改的话每条运行记录的代码版本都是 `dev`，查不到是哪版代码算的 | 运行记录里 `code_version` 的写法变了：以前是 7 位提交号，以后云上是修订版本名（在控制台的"修订版本"里能对上镜像和提交）。本机不变。已有的记录不动 |
 | 2026-11-21 | **K9：`advisory_lock` 加参数 `keepalive`（默认 60 秒）**。拿着锁的这段时间，后台线程每隔 `keepalive` 秒在这条连接上发一次 `select 1`；`None` 不发。放锁时连接已经断了：不抛异常，打一行 `db.advisory_lock.lost` 的日志，并把连接标成已关 | 2026-11-21 第一次在云上真跑流水线（39 分钟）：拿着流水线锁的连接一直开着事务不做事，Neon 5 分钟后把它掐了（idle-in-transaction timeout）。锁中途就没了；跑完放锁时报错，评级都发布了接口却返回 500 | 只加不改，原来的调用不用动。每日流水线跑完不再返回 500；锁在整个运行期间有效，定时每 30 分钟调一次时不会有两个流水线同时跑 |
+| 2026-11-22 | **K2、K6：因子表加 18 列**（短期交易信号的技术因子，名单见 K2）。`Factor` 加字段 `volume_bars`、`@factor` 加同名参数；`Inputs` 加 `dollar_volume`（最近几天每天的成交额，宽表）。`build_features` 的签名不变，`names=None` 时多算这 18 列 | issue #145 第一项：研究原型（`quantlab/research/tech.py`）里过线的模型要每天出信号，特征得先按因子的规矩每天算出来。原型和正式实现不共用计算，测试里逐个对答案 | 只加不改。每日流水线的因子表从 8 个因子变成 26 个，真实数据上一天多花不到 1 秒；以前写的行这 18 列为空（读的时候按列名对齐）。长期评级只读自己的 3 列，不受影响。`BASE_8` 预设写死了名单，也不变 |
