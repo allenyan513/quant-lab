@@ -50,3 +50,4 @@
 | 日期 | 做了什么 | 结果 |
 |---|---|---|
 | 2026-11-22 | 本机走了一遍：演示后端 + `wrangler dev` | `/` 跳到登录页；`/v1/…`、`/.env` 在 Worker 就是 404；错密码提示"邮箱或密码不对"；对的密码进总览；cookie 是 HttpOnly |
+| 2026-11-22 | 第 2 步：本机 `pnpm --dir web deploy:cf` 部署了 Worker `quant-lab-console`（Claude，Allen 同意） | 地址 `https://quant-lab-console.wsyanligang.workers.dev`。`/` 跳到 `/console/`；页面 200；`/api/overview` 没登录 401；`/v1/…`、`/tasks/…`、`/.env` 都是 404。登录要等后端的新代码上线、Cloud Run 配好邮箱和密码 |
