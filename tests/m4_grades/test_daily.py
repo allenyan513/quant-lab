@@ -141,7 +141,8 @@ def test_validate_universe_size():
     assert "不在 1500–3500 之间" in validate(_ok_body(3600, 0))[0]
 
 
-def test_validate_graded_share():
+def test_validate_graded_share(monkeypatch):
+    monkeypatch.setattr(daily, "MIN_FEATURE_COVERAGE", 0.0)     # 这里测的是 validate；因子覆盖率的下限在 grade_day 里先拦
     assert any("只评上了级" in p for p in validate(_ok_body(1000, 900)))
 
 
@@ -189,3 +190,15 @@ def test_validate_daily_change():
 def test_validate_limits_are_module_constants(monkeypatch):
     monkeypatch.setattr(daily, "MIN_UNIVERSE", 10)
     assert validate(_ok_body(100, 0)) == []
+
+
+def test_thin_feature_coverage_is_refused(features):
+    """模型用的因子大面积缺失（比如价量没到）：不发布。短期模型自己不会拒绝打分，只能在这里拦。"""
+    from quantlab import models
+    x = features.copy()
+    universe = x["in_universe"].fillna(False).astype(bool)
+    idx = x.index[universe]
+    x.loc[idx[: int(len(idx) * 0.5)], "roic"] = np.nan
+    with pytest.raises(GradeError, match=r"roic 5\d%"):
+        grade_day(x, models.get("v4"), DAY, THROUGH)
+    grade_day(features, models.get("v4"), DAY, THROUGH)                       # 原样的：照常

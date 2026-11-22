@@ -142,6 +142,10 @@ def test_validate_compares_with_the_same_models_previous_day(reg, features, smal
                   code_version="x", data_version="y")
     assert seen[0] is None and seen[1]["as_of"] == "2025-01-02" and seen[1]["model_version"] == "v4"
     assert seen[2] is None
+    later = date(2025, 1, 7)                                   # 漏了 01-06：不和 01-03 比换档（会越积越多、一直卡住）
+    job.run_model(reg, P, {"model_version": "v4", "role": "primary"}, later, features.assign(date=later), THROUGH,
+                  code_version="x", data_version="y")
+    assert seen[3] is None
 
 
 def test_test_runs_are_not_in_the_feed(reg, features, small_limits, connect):
@@ -194,3 +198,21 @@ def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, sma
     assert {s.state for _, s in again} == {"skipped"}
     only = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t")
     assert [(d, s.model_version) for d, s in only] == [(days[2], "v5")]
+
+
+def test_manual_publishing_needs_clean_code_and_the_lock(connect):
+    """手动发布正式评级：代码带 -dirty 不行（测试角色可以）；流水线拿着锁时不行。"""
+    from quantlab.core.db import advisory_lock
+    from quantlab.jobs.daily import PIPELINE_LOCK
+    from quantlab.products.grades.cli import publishing
+    dirty, clean = settings.load({"QUANTLAB_CODE_VERSION": "abc1234-dirty"}), settings.load({"QUANTLAB_CODE_VERSION": "abc1234"})
+    with pytest.raises(SystemExit, match="没提交的改动"), publishing(dirty, connect):
+        pass
+    with publishing(dirty, connect, test=True):
+        pass
+    with publishing(clean, connect):
+        pass
+    with connect() as other, advisory_lock(other, PIPELINE_LOCK) as got:
+        assert got
+        with pytest.raises(SystemExit, match="拿不到锁"), publishing(clean, connect):
+            pass

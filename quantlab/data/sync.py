@@ -28,7 +28,8 @@ class Remote:
         raise NotImplementedError
 
 
-    def write(self, rel: str, data: bytes) -> None:
+    def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
+        """写一个文件。overwrite=False：已经有了、内容相同就不动，内容不同就抛 FileExistsError（写了就不改的东西用）。"""
         raise NotImplementedError
 
 
@@ -57,8 +58,13 @@ class LocalRemote(Remote):
     def __init__(self, root: Path):
         self.root = Path(root)
 
-    def write(self, rel: str, data: bytes) -> None:
-        _put(self.root / rel, data)
+    def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
+        path = self.root / rel
+        if not overwrite and path.exists():
+            if path.read_bytes() != data:
+                raise FileExistsError(f"{rel} 已经有了，而且内容不同：写了就不改")
+            return
+        _put(path, data)
 
     def read(self, rel: str) -> bytes:
         path = self.root / rel
@@ -73,8 +79,17 @@ class GcsRemote(Remote):
         self._bucket = gcs_client().bucket(bucket)
         self._prefix = prefix.strip("/")
 
-    def write(self, rel: str, data: bytes) -> None:
-        self._bucket.blob(f"{self._prefix}/{rel}" if self._prefix else rel).upload_from_string(data)
+    def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
+        from google.api_core.exceptions import PreconditionFailed
+        blob = self._bucket.blob(f"{self._prefix}/{rel}" if self._prefix else rel)
+        if overwrite:
+            blob.upload_from_string(data)
+            return
+        try:
+            blob.upload_from_string(data, if_generation_match=0)        # 只在对象不存在时写
+        except PreconditionFailed:
+            if blob.download_as_bytes() != data:
+                raise FileExistsError(f"桶里已经有 {blob.name}，而且内容不同：写了就不改") from None
 
     def read(self, rel: str) -> bytes:
         name = f"{self._prefix}/{rel}" if self._prefix else rel

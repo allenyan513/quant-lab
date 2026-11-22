@@ -26,6 +26,7 @@ import pandas as pd
 from quantlab.contracts.errors import GradeError
 from quantlab.core import runs
 from quantlab.core.log import log
+from quantlab.data.calendar import prev_session
 
 from . import PRODUCTS, TEST_SUFFIX, store
 from .daily import MAX_DAILY_CHANGED, MAX_DAILY_CHANGED_BY_PRODUCT, grade_day, validate
@@ -74,10 +75,12 @@ def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> li
 
 
 def previous_body(conn, product: str, model_version: str, as_of: date) -> dict | None:
-    """同一个模型在 as_of 之前最近一次已发布的内容；没有就是 None。validate 比换档用。"""
+    """同一个模型在**前一个交易日**已发布的内容；没有就是 None。validate 比换档用。
+    只和前一个交易日比：漏发了几天以后再和更早的一天比，换档自然多，检查会一直通不过、一直卡住
+    （短期信号一天就换四分之一）。隔了天就不比换档，别的检查照做。"""
     row = conn.execute("select payload::text as payload_text from job_runs where product = %s and model_version = %s "
-                       "and as_of < %s and published_seq is not null order by as_of desc limit 1",
-                       (product, model_version, as_of)).fetchone()
+                       "and as_of = %s and published_seq is not null limit 1",
+                       (product, model_version, prev_session(as_of))).fetchone()
     return None if row is None else json.loads(row["payload_text"])
 
 

@@ -17,6 +17,8 @@ from quantlab.products import registry
 MIN_UNIVERSE = 1_500             # 股票池至少这么大（真实的 us_top3000_adv1m 在 2,000–2,800 之间）
 MAX_UNIVERSE = 3_500
 MIN_GRADED_SHARE = 0.6           # 股票池里至少 60% 评上了级
+MIN_FEATURE_COVERAGE = 0.7       # 模型用到的每个因子，股票池里至少 70% 有值（真实数据上都在 95% 以上，2026-11-22 量的）。
+                                 # 短期模型每只都打分、树自己处理缺的值：因子大面积缺失时它照样给出排名，只能在这里拦
 MAX_DAILY_CHANGED = 0.4          # 和同一模型上一个评级日相比，换档的不超过 40%
 # 各策略的上限在登记表里（quantlab/products/registry.py）
 MAX_DAILY_CHANGED_BY_PRODUCT = {p.key: p.max_daily_changed for p in registry.PRODUCTS.values()}
@@ -44,6 +46,11 @@ def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_throu
     missing = [c for c in model.FEATURES if c not in x.columns]
     if missing:
         raise GradeError(f"{model.VERSION} 需要的因子不在因子表里：{missing}")
+    cover = x[list(model.FEATURES)].notna().mean()
+    thin = cover[cover < MIN_FEATURE_COVERAGE]
+    if len(thin):
+        raise GradeError(f"{model.VERSION} 用的因子在股票池里有值的太少（下限 {MIN_FEATURE_COVERAGE:.0%}）："
+                         + "，".join(f"{c} {v:.0%}" for c, v in thin.items()))
 
     scores, reasons = model.score(x)                                   # 行索引 sid
     stray = set(scores.index) - set(x.index) | set(reasons) - set(x.index)
