@@ -25,15 +25,22 @@ def register(subparsers) -> None:
 
 
 def _build(args, settings) -> int:
+
+
+    if bool(args.date) == bool(args.first or args.last):
+        print("要么给 --date，要么给 --from/--to", file=sys.stderr)
+        return 2
+    from quantlab.data import mirror
+    with mirror.writing(settings) if not args.dry_run else _nothing():   # 本机是桶的副本时：拿流水线的锁，写进正本
+        return _build_locked(args, settings)
+
+
+def _build_locked(args, settings) -> int:
     from quantlab.data import calendar as cal
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
 
     from .api import build_features, merge_existing, month_starts, write_features
-
-    if bool(args.date) == bool(args.first or args.last):
-        print("要么给 --date，要么给 --from/--to", file=sys.stderr)
-        return 2
     store = Store(settings.data_root)
     portal = DataPortal(store)
     if args.date:
@@ -55,6 +62,11 @@ def _build(args, settings) -> int:
     version = write_features(store, df)
     print(f"已写入 features：{len(df):,} 行，数据版本 {version}")
     return 0
+
+
+def _nothing():
+    from contextlib import nullcontext
+    return nullcontext()
 
 
 def _summary(df, names) -> None:

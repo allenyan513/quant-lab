@@ -22,11 +22,11 @@ paths:
   `score` 是纯函数：不读数据、不看时间。x 是一个评级日的因子表（行索引 sid，只含股票池）。
 - **训练出来的模型**（`short_v1`）：树在 `<数据目录>/models/<版本>/model.json.gz`，写了就不改，模块里写死 `MODEL_SHA256`；
   打分用 numpy 走树（`_trained.py`），线上不装 LightGBM。重新训练 = 新版本号加新模块：`ql study short-train short_v2`，
-  把文件传到桶的 `models/`，先当影子并排跑。全历史训练的模型，训练见过的日子成绩不算数。
+  模型文件会自动传到桶的 `models/`，先当影子并排跑。全历史训练的模型，训练见过的日子成绩不算数。
 
 ## 发布
 
-- **发布出去的评级不再变**：每个"日期 + 模型版本"只发布一次。重跑得到相同内容记 duplicate，不同记 conflict，都不改已发布的。要更正就用新版本号。
+- **发布出去的评级不再变**（CLAUDE.md 规则 5）：每个"日期 + 模型版本"只发布一次。重跑得到相同内容记 duplicate，不同记 conflict，都不改已发布的。要更正就用新版本号。
 - 角色：`primary` / `shadow` / `test`。库里的约束：每个策略每天只有一个主模型；一个模型的角色时间段不重叠。
   命令 `ql admin add-model / set-primary / add-shadow / end-role / list`。test 运行的版本号带 `-test`，不进网站的拉取列表。
 - 发布前的检查（`daily.validate`）：股票池大小、各档数量、和上一个评级日相比换档的比例（上限在登记表：长期 40%，短期 60%）。

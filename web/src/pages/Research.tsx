@@ -97,7 +97,7 @@ function StudyList({ product }: { product: string }) {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty="这个策略还没有研究的登记。本机做完研究后用 ql study push 推上来。"
+            empty="这个策略还没有研究的登记。"
             cols={[
               { key: "started_at", title: "开始", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
               { key: "name", title: "名字", render: (s) => <span className="num">{s.name}</span> },

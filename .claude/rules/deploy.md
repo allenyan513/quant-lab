@@ -24,6 +24,7 @@ paths:
   合到 `main` 后控制台的"持续部署"自己构建新修订版本（哪些路径会触发：`build-triggers.json`，是控制台设置的抄本）。
 - **Cloudflare 的 Worker** 连着仓库，`main` 上 `web/` 有改动就自己构建（构建命令 `pnpm run build:cf`，根目录 `web`）。
   手动：`pnpm --dir web deploy:cf`。镜像里没有前端，直接打开 `run.app/console` 看到"前端还没有构建"是预期的。
+- **数据只有一份**（2026-11-22）：正本在桶里，本机的 `data/` 是自动对齐的只读副本（`quantlab/data/mirror.py`，配置 `QUANTLAB_DATA_ORIGIN`）。
 - **只有线上一个库**（2026-11-22）：本机 `.env` 就连它，没有 dev 库。本机的命令和本机后台的写操作直接作用到线上。
 - 只有 Allen 说可以才把 `dev` 合到 `main`。白天合：定时美东 17:00 开始，要等服务先换成新代码。
 
