@@ -5,6 +5,7 @@
     ql study baseline --draws 1000               随机基准：运气能给出多大的主指标
     ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
     ql lab ablate --add sue --horizon 3          消融：加一列，自动和不加比（quantlab/research/lab/）
+    ql study short-train short_v1                训练短期信号的正式模型，写到 <数据目录>/models/short_v1/
 
 因子要先在 features 表的月度网格里（ql features build --grid M --from … --to …）。
 """
@@ -36,6 +37,9 @@ def register(subparsers) -> None:
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
+    st = study.add_parser("short-train", help="训练短期信号的正式模型文件")
+    st.add_argument("version", help="模型版本，例如 short_v1（quantlab/models/ 里要有这个模块）")
+    st.set_defaults(func=_short_train)
     from .lab import cli as lab_cli                # ql lab：消融工具（docs/research-ablation.md）
     lab_cli.register(subparsers)
 
@@ -162,3 +166,28 @@ def _print_summary(title, r, checks, run) -> None:
     print(f"  过线：{r['过线']}；护栏：{r['护栏']}")
     trial = f"，这是第 {run.trial} 组参数" if run.trial else ""
     print(f"  登记为 {run.run_id}{trial}")
+
+
+def _short_train(args, settings) -> int:
+    from quantlab import models
+    from quantlab.data.store import Store
+
+    from . import experiments, short_train
+    from . import short_signal as SS
+
+    model = models.get(args.version)
+    store = Store(settings.data_root)
+    params = {"version": args.version, "features": model.FEATURES, "horizon_days": model.HORIZON_DAYS,
+              "trees": SS.TREES, "rounds": SS.ROUNDS, "train_every": SS.TRAIN_EVERY, "phases": list(short_train.PHASES)}
+    with experiments.study("short_train", params, store=store, settings=settings) as run:
+        data = SS.build_dataset(store, horizon=model.HORIZON_DAYS)
+        d = short_train.to_production(data.d)
+        content = short_train.train(d, model.FEATURES, args.version,
+                                    {"data_version": store.version, "code_version": settings.code_version,
+                                     "horizon_days": model.HORIZON_DAYS, "run_id": run.run_id})
+        file, sha = short_train.save(store.root, args.version, content)
+        run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
+    print(f"模型文件：{file}\nsha256：{sha}\n训练用到 {content['meta']['last_date']}，{content['meta']['rows']:,} 行")
+    if sha != getattr(model, "MODEL_SHA256", None):
+        print(f"把 quantlab/models/{model.__name__.rsplit('.', 1)[-1]}.py 里的 MODEL_SHA256 改成上面这个值", file=sys.stderr)
+    return 0

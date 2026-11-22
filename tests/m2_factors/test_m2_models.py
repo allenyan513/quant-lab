@@ -16,9 +16,9 @@ def day(monthly) -> pd.DataFrame:
 
 
 def test_registry():
-    assert models.all_versions() == ["v4", "v5"]
+    assert models.all_versions() == ["short_v1", "v4", "v5"]
     assert models.all_versions("grades") == ["v4", "v5"]
-    assert models.all_versions("grades_short") == []
+    assert models.all_versions("grades_short") == ["short_v1"]
     assert models.get("v4") is long_v4 and models.get("v5") is long_v5
     with pytest.raises(KeyError):
         models.get("v2")
