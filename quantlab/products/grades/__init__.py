@@ -9,8 +9,9 @@
     cli.py       ql grades、ql admin
 """
 from quantlab.core import NY
+from quantlab.products import registry
 
-PRODUCTS = ("grades", "grades_short")
+PRODUCTS = registry.keys()          # 策略的登记表在 quantlab/products/registry.py
 TEST_SUFFIX = "-test"            # 测试运行的版本号后缀：不进网站的拉取列表，不占正式版本的位置
 
 __all__ = ["NY", "PRODUCTS", "TEST_SUFFIX"]

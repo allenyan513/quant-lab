@@ -13,8 +13,9 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from quantlab.core import runs
+from quantlab.products import registry
 
-PRODUCTS = ("grades", "grades_short", "data", "features")
+PRODUCTS = (*registry.keys(), "data", "features")
 
 
 class Daily(BaseModel):
@@ -39,8 +40,8 @@ def daily_args(body: Daily) -> list[str]:
     if body.as_of:
         args += ["--as-of", body.as_of.isoformat()]
     if body.product:
-        if body.product not in ("grades", "grades_short"):
-            raise HTTPException(400, "product 只能是 grades 或 grades_short")
+        if body.product not in registry.keys():
+            raise HTTPException(400, f"product 只能是 {list(registry.keys())} 之一")
         args += ["--product", body.product]
     models = [m.strip() for m in body.models if m.strip()]
     if models:

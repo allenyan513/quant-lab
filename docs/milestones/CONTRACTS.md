@@ -388,8 +388,21 @@ contract.ROLES     # ("primary", "shadow", "test")
 ### 产品
 
 ```python
+# quantlab/products/registry.py —— 交易策略（产品）的登记表（2026-11-22）
+@dataclass(frozen=True)
+class Product:
+    key: str; title: str; horizon: str; summary: str
+    needs_primary: bool              # True = 已上线：每天必须有主模型按时发布
+    max_daily_changed: float         # 发布前检查：换档比例的上限
+    v1_prefix: str | None = None     # 给网站的接口挂在哪；None = 还没对外
+    studies: tuple[str, ...] = ()    # 研究登记的名字以这些开头的算它的研究
+    algorithms: tuple[str, ...] = () # strategies/ 下属于它的算法
+
+PRODUCTS: dict[str, Product]         # grades（长期评级）、grades_short（短期信号）
+def get(key) -> Product; def keys() -> tuple[str, ...]; def describe() -> list[dict]; def of_study(name) -> str | None
+
 # quantlab/products/grades/__init__.py
-PRODUCTS = ("grades", "grades_short")
+PRODUCTS = registry.keys()           # ("grades", "grades_short")
 ```
 
 ### 生成一天的评级
@@ -931,3 +944,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-22 | **K7：加“训练出来的模型”**。新模块 `quantlab/models/_trained.py`（模型文件的格式、存取、numpy 打分）；第一个这样的模型 `short_v1`（产品 `grades_short`，25 个因子，5 个 LightGBM 取平均）。模型文件在 `<数据目录>/models/<版本>/model.json.gz`，写了就不改，模块里写死 sha256。这类模型的 `score` 会读自己的文件（“纯函数”的例外）。新命令 `ql study short-train <版本>` | issue #145 第二、三项：短期交易信号的模型是训练出来的，原来的契约只能放公式。Allen 2026-11-22 定了存法：放数据目录、一次训练一个版本、先手动每季度一次 | 只加不改。`models.all_versions()` 多了 `short_v1`；`grades_short` 还没有登记模型、没有角色，流水线不会跑它，`/v1/short` 也还没开。云上的桶里还没有模型文件，要等发布通道那个 PR 之前传上去 |
 | 2026-11-22 | **K8：短期交易信号的发布通道**。`validate` 加参数 `max_changed`（默认 0.4，和原来一样），各产品的上限在 `MAX_DAILY_CHANGED_BY_PRODUCT`：`grades_short` 是 60%。每日流水线：不要求有主模型的产品（现在只有 `grades_short`；名单是 `watchdog.PRODUCTS_WITH_PRIMARY` 以外的）没有主模型不再算失败，一个角色都没有就跳过。定时（`daily.yml`）每次两个产品都调 | issue #145：短期信号先以影子角色试跑。真实数据上它每天换档的中位数 26%、最高 45%，40% 的上限偶尔会把它拦下来 | 长期评级的规则和结果不变。`grades_short` 在登记模型、给角色之前什么都不跑。`/v1/short` 仍然没开，网站看不到 |
 | 2026-11-22 | **K1、K15：后台改成邮箱加密码登录，页面搬到 Cloudflare**。`Settings` 加 `admin_email`、`admin_password`（`QUANTLAB_ADMIN_EMAIL`、`QUANTLAB_ADMIN_PASSWORD`）。`POST /api/login` 的请求体从 `{token}` 改成 `{email, password}`；连着输错 5 次锁 15 分钟（429）。`/api/*` 仍然接受 `Authorization: Bearer <令牌>`。新增 `web/worker/`、`web/wrangler.jsonc`：一个 Cloudflare Worker 托管页面、把 `/api/*` 转发到 Cloud Run | Allen 2026-11-22：线上也要能看后台，只有他一个人登录；部署照 quant-trading（Cloudflare 在前，Cloud Run 只跑接口），一个 Worker | **改了已有的接口**：`/api/login` 不再接受令牌（只有后台页面在用，页面一起改了）。只配了令牌没配密码时页面登录不了，不会变成不用登录。`/v1`、`/tasks` 不变。本机不配邮箱密码照旧不用登录 |
+| 2026-11-22 | **K8、K15：策略的登记表，后台按策略分两层**。新模块 `quantlab/products/registry.py`：每个交易策略（产品）一项。原来写死在几处的名单都改成读它：`products.grades.PRODUCTS`、`MAX_DAILY_CHANGED_BY_PRODUCT`、`watchdog.PRODUCTS_WITH_PRIMARY`、后台的总览和运行。内部接口加 `GET /api/products`；`GET /api/studies` 加参数 `product`，每行和每组多一个字段 `product`。后台的地址改成 `/s/<策略>/…`（概况、评级、模型、研究、回测和算法、运行），共用的是 `/data`、`/factors`、`/daily`；旧地址会跳到新地址 | Allen 2026-11-22：先有策略列表（长期、短期，以后可能更多），评级、任务、版本、回测在单个策略里面；数据集和因子库是所有策略共用的 | 只加不改，各名单的值和原来一样，评级的生成、发布、`/v1` 不受影响。加一个策略 = 在登记表里加一项。后台里原来的“策略”页（`strategies/` 下的算法文件）改叫“算法”，放在各策略的回测下面 |

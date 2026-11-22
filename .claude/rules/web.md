@@ -9,6 +9,21 @@ paths:
 
 完整的设计在 `docs/milestones/M6-web.md`（接口清单 3.3 节、页面 4.3 节、换成 Terminal 10 节）。
 
+## 页面的结构：按交易策略分两层（Allen 2026-11-22）
+
+```
+/                      总览：策略列表和今天的状态
+/s/<策略>/…            一个策略：概况、评级（含 tickers）、模型、研究、回测（含 algorithms）、运行
+/data  /factors  /daily   所有策略共用：数据、因子库、每日运行（整条流水线）
+```
+
+- 策略的名单在后端的登记表 `quantlab/products/registry.py`（`GET /api/products`）。**加一个策略只改登记表**，导航和页面自己多出一项；
+  前端不写死 `grades`、`grades_short`。
+- 策略里的页面用 `lib/product.ts`：`useProductKey()` 取当前策略，`useBase()` 拼站内链接（`${base}/grades`），接口带上 `product`。
+  外框和分页在 `components/StrategyLayout.tsx`，地址在 `routes.tsx`（旧地址在那里跳转）。
+- `strategies/` 下照 QuantConnect 写法写的文件在界面上叫"**算法**"，"策略"指产品。
+- 新东西先想清楚属于某个策略还是共用，再决定挂在哪。
+
 ## 界面只用 Terminal 设计系统
 
 - `web/src/design/` 是从 quant-trading 原样搬来的（sweetvaluelab 的 Terminal）。**不改这个目录**，

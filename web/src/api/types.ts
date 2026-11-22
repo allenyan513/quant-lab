@@ -4,7 +4,8 @@
 
 export type Num = number | null;
 export type Grade = "S" | "A" | "B" | "C" | "D";
-export type Product = "grades" | "grades_short";
+/** 策略（产品）的 key。名单在后端的登记表里（GET /api/products），所以这里只是字符串。 */
+export type Product = string;
 export type RunProduct = Product | "data" | "features";
 
 // —— 总览 ——
@@ -256,7 +257,23 @@ export type Factor = {
   latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
 export type Factors = { on: string | null; factors: Factor[] };
-export type Studies = { studies: Experiment[]; groups: { name: string; runs: number; trials: number; latest: string }[] };
+/** 一个交易策略（产品）：quantlab/products/registry.py 的登记。 */
+export type ProductInfo = {
+  key: string;
+  title: string;
+  horizon: string;
+  summary: string;
+  needs_primary: boolean;
+  max_daily_changed: number;
+  v1_prefix: string | null;
+  studies: string[];
+  algorithms: string[];
+};
+export type ProductList = { products: ProductInfo[] };
+export type Studies = {
+  studies: (Experiment & { product: string | null })[];
+  groups: { name: string; runs: number; trials: number; latest: string; product: string | null }[];
+};
 export type Study = { run_id: string; run: RunJson | null; evaluation: Evaluation | null; experiment: Experiment | null; trials: number | null };
 
 // —— 数据 ——

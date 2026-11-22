@@ -21,6 +21,7 @@ def endpoints(w):
     return {
         "me": "/api/me",
         "overview": "/api/overview",
+        "products": "/api/products",
         "grades_days": "/api/grades/days",
         "grades_day": f"/api/grades/{w.last_day}/v4",
         "grades_compare": "/api/grades/compare",

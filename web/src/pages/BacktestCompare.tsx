@@ -9,6 +9,7 @@ import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Panel, Td, Th, TdLabel } from "../design/ui";
 import { num, signed } from "../lib/format";
 import { params } from "./Backtests";
+import { useBase } from "../lib/product";
 
 const ROWS: [string, (s: Summary) => ReactNode][] = [
   ["主指标", (s) => signed(s.main)],
@@ -24,12 +25,13 @@ const ROWS: [string, (s: Summary) => ReactNode][] = [
 ];
 
 export default function BacktestCompare() {
+  const base = useBase();
   const [sp] = useSearchParams();
   const ids = sp.get("ids") ?? "";
   const q = useApi<C>(ids ? `/backtests/compare?ids=${encodeURIComponent(ids)}` : null);
   return (
     <>
-      <PageHead title="回测对比" lede="几次回测的结论并排，主指标按月累加" action={<HeadAction href="/backtests">回测列表</HeadAction>} />
+      <PageHead title="回测对比" lede="几次回测的结论并排，主指标按月累加" action={<HeadAction href={`${base}/backtests`}>回测列表</HeadAction>} />
       <PageSection pad="bottom">
         {!ids ? (
           <Panel flush>
@@ -57,7 +59,7 @@ export default function BacktestCompare() {
                             <Th />
                             {c.backtests.map((b) => (
                               <Th key={b.run_id} align="right">
-                                <Link to={`/backtests/${b.run_id}`} className="c-accent-ink">
+                                <Link to={`${base}/backtests/${b.run_id}`} className="c-accent-ink">
                                   {b.run?.name ?? b.run_id} · {params(b.run?.params ?? {})}
                                 </Link>
                               </Th>

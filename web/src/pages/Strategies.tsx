@@ -3,33 +3,36 @@ import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Strategies as S } from "../api/types";
 import { DataTable, Load, Pass, RunStatus } from "../components/console";
-import { PageHead, PageSection } from "../design/public-chrome";
+import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Pill, Stack } from "../design/ui";
 import { signed, time } from "../lib/format";
 import { params } from "./Backtests";
+import { useBase, useProductInfo } from "../lib/product";
 
 export default function Strategies() {
+  const base = useBase();
   const q = useApi<S>("/strategies");
+  const mine = useProductInfo()?.algorithms;
   return (
     <>
-      <PageHead title="策略" lede="写好的策略和它们最近一次回测的结果" />
+      <PageHead title="算法" lede="这个策略的算法文件（strategies/ 下，照 QuantConnect 的写法）和最近一次回测的结果" action={<HeadAction href={`${base}/backtests`}>回测列表</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={q} what="策略">
           {(d) => (
             <DataTable
-              rows={d.strategies}
+              rows={d.strategies.filter((s) => !mine || mine.includes(s.name))}
               rowKey={(s) => s.name}
-              empty="strategies/ 下没有策略。"
+              empty="这个策略还没有算法文件。"
               cols={[
                 {
                   key: "name",
-                  title: "策略",
+                  title: "算法",
                   wrap: true,
                   render: (s) => (
                     <Stack
                       primary={
                         <>
-                          <Link to={`/strategies/${s.name}`} className="c-accent-ink num">
+                          <Link to={`${base}/algorithms/${s.name}`} className="c-accent-ink num">
                             {s.name}
                           </Link>
                           {s.live && (
@@ -55,7 +58,7 @@ export default function Strategies() {
                   render: (s) =>
                     s.latest ? (
                       <span className="cx-inline">
-                        <Link to={`/backtests/${s.latest.run_id}`} className="num c-accent-ink">
+                        <Link to={`${base}/backtests/${s.latest.run_id}`} className="num c-accent-ink">
                           {time(s.latest.started_at)}
                         </Link>
                         <RunStatus status={s.latest.status} />

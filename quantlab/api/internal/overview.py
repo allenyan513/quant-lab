@@ -9,10 +9,11 @@ from fastapi import APIRouter
 
 from quantlab.core import runs
 from quantlab.data import calendar
+from quantlab.products import registry
 
 from .providers import Unavailable
 
-PRODUCTS = ("grades", "grades_short")          # 契约 K8
+PRODUCTS = registry.keys()                     # 策略的登记表（quantlab/products/registry.py）
 BOARD_PRODUCTS = ("data", "features", *PRODUCTS)
 BOARD_DAYS = 45
 
@@ -102,5 +103,10 @@ def build(connect, settings, p):
             r.pop("error", None)
         return {"as_of": as_of, "now": now, "data": data, "products": products, "board": board,
                 "alerts": sorted(alerts, key=lambda a: a["level"] != "block")}
+
+    @router.get("/products")
+    def products():
+        """策略的列表（登记表），后台的导航和策略页读它。"""
+        return {"products": registry.describe()}
 
     return router

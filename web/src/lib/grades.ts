@@ -19,7 +19,7 @@ export const REASONS: Record<string, string> = { not_found: "找不到", missing
 export const ROLE_NAME: Record<string, string> = { primary: "主模型", shadow: "影子", test: "测试" };
 export const PRODUCT_NAME: Record<string, string> = {
   grades: "长期评级",
-  grades_short: "短期评级",
+  grades_short: "短期信号",
   data: "数据更新",
   features: "算因子",
 };
