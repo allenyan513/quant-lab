@@ -95,6 +95,19 @@ def test_set_primary_needs_confirm_and_shows_up(fresh):
     assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}, headers=W).status_code == 404
 
 
+def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
+    """刚换了主模型、它一天都还没发布：评级页默认看最近发布过的那个模型，不是一张空页（2026-11-22 线上遇到的）。"""
+    from quantlab.products.grades import admin
+    c = fresh.client()
+    assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：主模型
+    with fresh.connect() as conn:
+        admin.add_model(conn, "v9", "grades", 2, "us_top3000_adv1m", "测试：还没发布过", "long_v5")
+        admin.set_primary(conn, "v9", fresh.last_day + timedelta(days=1), "test")
+    d = c.get("/api/grades/days").json()
+    assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
+    assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # 明确选了它：照实是空的
+
+
 def test_shadow_and_end(fresh):
     c = fresh.client()
     day = str(fresh.last_day)

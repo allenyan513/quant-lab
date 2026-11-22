@@ -157,7 +157,13 @@ def _default_other(conn, g, product, models, a):
 
 
 def _default_model(conn, g, product, models):
+    """页面默认看哪个模型：现在的主模型。它一天都还没发布过（刚换了主模型，第一次还没跑）就看最近发布过评级的那个，
+    免得打开是一张空页；都没发布过才退回主模型。"""
     primary = g.open_assignment(conn, product, role="primary")
-    if primary:
-        return primary["model_version"]
-    return models[0] if models else None
+    first = primary["model_version"] if primary else None
+    if first and g.published_days(conn, first, 1):
+        return first
+    latest = [(days[0], m) for m in models if (days := g.published_days(conn, m, 1))]
+    if latest:
+        return max(latest)[1]
+    return first or (models[0] if models else None)
