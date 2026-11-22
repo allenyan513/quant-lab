@@ -29,7 +29,7 @@ def test_real_deps_publish_one_day(settings, connect, monkeypatch):
     app_mod = pytest.importorskip("quantlab.api.app")
 
     # 假数据只有 80 家公司，过不了 validate 里"股票池 1,500–3,500 只"那条。别的检查照常
-    monkeypatch.setattr(job_mod, "validate", lambda body, previous=None: [])
+    monkeypatch.setattr(job_mod, "validate", lambda body, previous=None, **kw: [])
     with connect() as conn:
         for version in ("v5", "v4"):
             admin.add_model(conn, version, "grades", 2, "us_top3000_adv1m", f"集成测试 {version}", None)

@@ -61,7 +61,8 @@ jobs:
       - name: 调服务
         run: |
           set -euo pipefail
-          query="test=$TEST&force=$FORCE"
+          # 两个产品都跑：长期评级，和短期交易信号（grades_short；这一天没有模型有角色时服务会跳过它）
+          query="product=grades,grades_short&test=$TEST&force=$FORCE"
           if [ -n "$AS_OF" ]; then query="$query&as_of=$AS_OF"; fi
           if [ "$TASK" = probe ]; then query="write=true"; fi
           if [ "$TASK" = watchdog ]; then query=""; fi

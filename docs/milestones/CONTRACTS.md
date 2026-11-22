@@ -401,9 +401,10 @@ def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_throu
        纯函数，不碰数据库和文件。返回 schema 2 的内容（dict）。
        symbol 有重复、或股票池为空时抛 GradeError。"""
 
-def validate(body: dict, previous: dict | None = None) -> list[str]:
+def validate(body: dict, previous: dict | None = None, max_changed: float = 0.4) -> list[str]:
     """发布前的检查，返回问题列表（空 = 通过）：档位数量和比例、代码不重复、股票池大小在 1,500–3,500 之间、
-       和 previous（同一模型上一个评级日）相比换档的比例不超过 40%。"""
+       和 previous（同一模型上一个评级日）相比换档的比例不超过 max_changed。
+       各产品的上限在 MAX_DAILY_CHANGED_BY_PRODUCT：grades 40%，grades_short 60%（2026-11-22）；run_model 按产品传。"""
 ```
 
 ### 发布
@@ -926,3 +927,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-21 | **K9：`advisory_lock` 加参数 `keepalive`（默认 60 秒）**。拿着锁的这段时间，后台线程每隔 `keepalive` 秒在这条连接上发一次 `select 1`；`None` 不发。放锁时连接已经断了：不抛异常，打一行 `db.advisory_lock.lost` 的日志，并把连接标成已关 | 2026-11-21 第一次在云上真跑流水线（39 分钟）：拿着流水线锁的连接一直开着事务不做事，Neon 5 分钟后把它掐了（idle-in-transaction timeout）。锁中途就没了；跑完放锁时报错，评级都发布了接口却返回 500 | 只加不改，原来的调用不用动。每日流水线跑完不再返回 500；锁在整个运行期间有效，定时每 30 分钟调一次时不会有两个流水线同时跑 |
 | 2026-11-22 | **K2、K6：因子表加 18 列**（短期交易信号的技术因子，名单见 K2）。`Factor` 加字段 `volume_bars`、`@factor` 加同名参数；`Inputs` 加 `dollar_volume`（最近几天每天的成交额，宽表）。`build_features` 的签名不变，`names=None` 时多算这 18 列 | issue #145 第一项：研究原型（`quantlab/research/tech.py`）里过线的模型要每天出信号，特征得先按因子的规矩每天算出来。原型和正式实现不共用计算，测试里逐个对答案 | 只加不改。每日流水线的因子表从 8 个因子变成 26 个，真实数据上一天多花不到 1 秒；以前写的行这 18 列为空（读的时候按列名对齐）。长期评级只读自己的 3 列，不受影响。`BASE_8` 预设写死了名单，也不变 |
 | 2026-11-22 | **K7：加“训练出来的模型”**。新模块 `quantlab/models/_trained.py`（模型文件的格式、存取、numpy 打分）；第一个这样的模型 `short_v1`（产品 `grades_short`，25 个因子，5 个 LightGBM 取平均）。模型文件在 `<数据目录>/models/<版本>/model.json.gz`，写了就不改，模块里写死 sha256。这类模型的 `score` 会读自己的文件（“纯函数”的例外）。新命令 `ql study short-train <版本>` | issue #145 第二、三项：短期交易信号的模型是训练出来的，原来的契约只能放公式。Allen 2026-11-22 定了存法：放数据目录、一次训练一个版本、先手动每季度一次 | 只加不改。`models.all_versions()` 多了 `short_v1`；`grades_short` 还没有登记模型、没有角色，流水线不会跑它，`/v1/short` 也还没开。云上的桶里还没有模型文件，要等发布通道那个 PR 之前传上去 |
+| 2026-11-22 | **K8：短期交易信号的发布通道**。`validate` 加参数 `max_changed`（默认 0.4，和原来一样），各产品的上限在 `MAX_DAILY_CHANGED_BY_PRODUCT`：`grades_short` 是 60%。每日流水线：不要求有主模型的产品（现在只有 `grades_short`；名单是 `watchdog.PRODUCTS_WITH_PRIMARY` 以外的）没有主模型不再算失败，一个角色都没有就跳过。定时（`daily.yml`）每次两个产品都调 | issue #145：短期信号先以影子角色试跑。真实数据上它每天换档的中位数 26%、最高 45%，40% 的上限偶尔会把它拦下来 | 长期评级的规则和结果不变。`grades_short` 在登记模型、给角色之前什么都不跑。`/v1/short` 仍然没开，网站看不到 |

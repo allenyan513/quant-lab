@@ -133,7 +133,7 @@ def test_validate_compares_with_the_same_models_previous_day(reg, features, smal
     from quantlab.products.grades import daily
     seen = []
     real = daily.validate
-    monkeypatch.setattr(job, "validate", lambda body, previous=None: seen.append(previous) or real(body, previous))
+    monkeypatch.setattr(job, "validate", lambda body, previous=None, **kw: seen.append(previous) or real(body, previous, **kw))
     _run(reg, {"model_version": "v4", "role": "primary"}, features)
     nxt = date(2025, 1, 3)
     job.run_model(reg, P, {"model_version": "v4", "role": "primary"}, nxt, features.assign(date=nxt), THROUGH,
