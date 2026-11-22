@@ -1,12 +1,12 @@
 # region imports
 from AlgorithmImports import *
-from quantlab.contracts import grades as contract  # 输出格式（和网站的约定，契约 K8）
+from quantlab.contracts import grades as contract  # 输出格式（和网站的约定）
 
 # endregion
 
 
 class GradesLong(QCAlgorithm):
-    """长期评级（M3 文档 10.2 节）。每个评级日开盘前，用因子表和模型给股票池打分，分档，存下结果。不下单。
+    """长期评级。每个评级日开盘前，用因子表和模型给股票池打分，分档，存下结果。不下单。
 
     参数：
       model  模型版本（默认 v5，主模型；Allen 2026-11-19 决定 D1），quantlab.models.get(model)
