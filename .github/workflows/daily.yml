@@ -43,7 +43,7 @@ permissions: {}
 
 jobs:
   call:
-    # 定时只在仓库变量 QUANTLAB_SCHEDULE = on 时才真的调（接管线上那天打开，deploy/cutover.md 第 9 步）；手动跑不受限
+    # 定时只在仓库变量 QUANTLAB_SCHEDULE = on 时才真的调（off = 暂停定时）；手动跑不受限
     if: github.event_name == 'workflow_dispatch' || vars.QUANTLAB_SCHEDULE == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 70

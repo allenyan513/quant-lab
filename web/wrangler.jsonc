@@ -1,4 +1,4 @@
-// 后台在 Cloudflare 上的部署（一个 Worker：静态页面 + /api 转发到 Cloud Run）。步骤见 deploy/console.md。
+// 后台在 Cloudflare 上的部署（一个 Worker：静态页面 + /api 转发到 Cloud Run）。说明见 .claude/rules/deploy.md。
 // 构建：pnpm build:cf（产物在 dist/console/，和页面的地址 /console/… 对上）。
 {
   "$schema": "node_modules/wrangler/config-schema.json",

@@ -92,7 +92,7 @@ def run_stage(args, settings) -> int:
     from .stage import stage
     out = stage(settings.data_root, args.target)
     print(f"版本 {out['version']}：{out['files']} 个文件、{out['bytes'] / 1e9:.2f} GB 摆在 {args.target}。"
-          f"接着按 deploy/cutover.md 第 4 步传到桶里", flush=True)
+          f"接着用 gcloud storage rsync 传到桶里，最后才传 CURRENT", flush=True)
     return 0
 
 
@@ -121,5 +121,5 @@ def _probe(args, settings) -> int:
 
 
 def _not_yet(args, settings) -> int:
-    print(f"{args.job_command} 任务是 B 阶段的事，还没有做（docs/milestones/M5-cloud-ops.md 第 9 节）", file=sys.stderr)
+    print(f"{args.job_command} 任务是 B 阶段的事，还没有做", file=sys.stderr)
     return 2
