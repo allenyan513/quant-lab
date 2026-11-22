@@ -1,4 +1,4 @@
-"""短期交易信号的研究流程（PRD 4.2 节）：搭数据集、滚动训练、把分数变成宽表。
+"""短期交易信号的研究流程：搭数据集、滚动训练、把分数变成宽表。
 
     data = build_dataset(store)                        # 每个交易日、股票池里每只一行：特征、fwd、y
     pred = walk_forward(data.d, data.features, data.days)

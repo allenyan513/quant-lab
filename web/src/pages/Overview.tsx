@@ -11,7 +11,7 @@ import { GradeBadge } from "../design/grade-badge";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, cx, Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, PanelLink, Pill, Row, Stack } from "../design/ui";
 import { int, time } from "../lib/format";
-import { GRADES, productState, ROLE_NAME, runState } from "../lib/grades";
+import { GRADES, PRODUCT_NAME, productState, ROLE_NAME, runState } from "../lib/grades";
 import { strategyPath, useProducts } from "../lib/product";
 
 export default function Overview() {
@@ -44,7 +44,7 @@ function Today({ o }: { o: O }) {
   const today = useApi<GradeDay>(lp ? `/grades/${lp.as_of}/${encodeURIComponent(lp.model_version)}` : null);
   const prevDay = today.data?.days.find((d) => d < (lp?.as_of ?? ""));
   const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
-  const runs = useApi<Runs>("/runs?limit=8", { refresh: 60 });
+  const runs = useApi<Runs>("/runs?product=all&limit=8", { refresh: 60 }); // 所有策略和数据、因子
   const models = useApi<Models>("/models"); // 所有策略的模型：格子图要每个模型今天的角色
   const products = useProducts().data?.products ?? [];
   const d = o.data;
@@ -141,7 +141,7 @@ function Today({ o }: { o: O }) {
                   <>
                     {r.runs.map((x) => (
                       <Row key={x.run_id} href={`/daily/${x.run_id}`}>
-                        <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
+                        <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version === "-" ? (PRODUCT_NAME[x.product] ?? x.product) : x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
                         <RunStatus status={x.status} errorKind={x.error_kind} published={x.published_seq !== null} />
                       </Row>
                     ))}

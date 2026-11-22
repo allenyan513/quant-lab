@@ -1,4 +1,4 @@
-"""run_algorithm（契约 K11）：跑一个 QC 写法的策略，写出契约 K12 的运行目录。
+"""run_algorithm：跑一个 QC 写法的策略，写出运行目录。
 
 策略是一个文件夹，入口 main.py，和 QC 的项目布局一样。加载时把文件夹放到 sys.path 最前面，所以同一个文件夹里的
 `import grades` 能用（QC 的规则）；运行结束把这些模块从 sys.modules 清掉，两个策略的同名模块不互相污染。

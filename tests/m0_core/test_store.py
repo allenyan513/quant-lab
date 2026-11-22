@@ -1,4 +1,4 @@
-"""存储内核（契约 K3）：版本、读写、原子提交。"""
+"""存储内核：版本、读写、原子提交。"""
 import json
 from datetime import date
 

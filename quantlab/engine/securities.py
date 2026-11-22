@@ -1,4 +1,4 @@
-"""self.securities：SecurityManager 和 Security（PRD 6.2 节的 securities[symbol].price）。
+"""self.securities：SecurityManager 和 Security。
 
 Security 的价格是当前时刻最后一根可见日线的原始价（日线引擎里，最后一根日线的复权价和原始价相同）。
 取价格走引擎的 DataPortal，按"可见日"缓存，同一天里多次访问不重复读。
@@ -15,7 +15,7 @@ OPEN = time(9, 30)
 
 
 class ExchangeHours:
-    """security.exchange.hours：纽交所的交易时间（契约 K5 的日历）。"""
+    """security.exchange.hours：纽交所的交易时间。"""
 
     def is_date_open(self, d) -> bool:
         d = d.date() if isinstance(d, datetime) else d

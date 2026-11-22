@@ -1,4 +1,4 @@
-"""每日流水线（docs/milestones/M5-cloud-ops.md 第 3 节；架构文档 9.2 节）。
+"""每日流水线。
 
     ① 更新数据（M1 的 update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表（M2）→ ④⑤ 每个产品、
     每个模型算一天并发布（M4 的 plan、run_model，主模型在前）
@@ -33,7 +33,7 @@ from . import alerts
 from .watchdog import PRODUCTS_WITH_PRIMARY
 
 PIPELINE_LOCK = 7_310_002            # 数据库里的一把锁：同一时刻只有一个流水线（也是写数据仓库的锁，维护任务用同一把）
-NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个（契约 K9）
+NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个
 
 
 @dataclass
@@ -90,7 +90,7 @@ class Outcome:
 
 def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grades",),
         models: Sequence[str] | None = None, test: bool = False, force: bool = False) -> Outcome:
-    """跑一次流水线。as_of=None：给下一个交易日评级（契约 K5 的 grading_day）。
+    """跑一次流水线。as_of=None：给下一个交易日评级。
     as_of 是过去的日子：补跑那一天（数据一步会跳过，因子和评级按那天当时可知的数据算）。"""
     started = time.monotonic()
     as_of = as_of or grading_day(deps.now())
@@ -146,8 +146,9 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     except DataCheckFailed as e:                    # 阻断级检查不过：记下检查结果，告警，停在这里
         _save(deps, deps.record_checks, data_day, e.checks, None)
         _finish(deps, run_id, "data_check_failed", e)
-        alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
-                                         f"数据没有提交，评级不会发布。处理办法见 .claude/rules/deploy.md")
+        if not _failed_before(deps, data_day, "data_check_failed"):   # 每 30 分钟重试一次：同一天只告警一次
+            alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
+                                             f"数据没有提交，评级不会发布。处理办法见 .claude/rules/deploy.md")
         _step(steps, "data", "failed", str(e), t0)
         return "failed"
     except Exception as e:  # noqa: BLE001 —— 任何别的错误：记下来，下次触发再试
@@ -233,6 +234,13 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
 
 
 # —— 小工具 ——
+
+def _failed_before(deps, day, kind) -> bool:
+    """这一天的数据更新以前有没有以 kind 失败过（不算刚记下的这一次）。"""
+    with deps.connect() as conn:
+        n = conn.execute("select count(*) as n from job_runs where product = 'data' and as_of = %s and error_kind = %s",
+                         (day, kind)).fetchone()["n"]
+    return n > 1
 
 def _step(steps, name, state, detail, t0, **extra):
     row = {"name": name, "state": state, "detail": detail, "seconds": round(time.monotonic() - t0, 1), **extra}

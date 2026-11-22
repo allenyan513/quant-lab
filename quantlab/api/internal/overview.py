@@ -83,17 +83,19 @@ def build(connect, settings, p):
                                  "last_published": last_published(conn, product)})
                 if state.startswith("failed") or state == "conflict":
                     alerts.append({"level": "block" if state == "conflict" else "warn", "kind": "grades",
-                                   "text": f"{product} {as_of} 主模型 {primary}：{state}", "link": "/runs"})
+                                   "text": f"{product} {as_of} 主模型 {primary}：{state}",
+                                   "link": f"/s/{product}/runs?model={primary}&from={as_of}&to={as_of}"})
             board = []
             for product in BOARD_PRODUCTS:
                 board += [{"product": product, **r} for r in runs.board(conn, product, today - timedelta(days=BOARD_DAYS))]
             for r in board:
                 if r["status"] == "conflict":
-                    alerts.append({"level": "block", "kind": "conflict", "link": f"/runs?model={r['model_version']}",
+                    alerts.append({"level": "block", "kind": "conflict",
+                                   "link": f"/s/{r['product']}/runs?model={r['model_version']}&from={r['as_of']}&to={r['as_of']}",
                                    "text": f"{r['as_of']} {r['model_version']}：重跑得出了和已发布不同的内容"})
             latest_data = max((r for r in board if r["product"] == "data"), key=lambda r: r["as_of"], default=None)
             if latest_data and latest_data["status"] == "failed":
-                alerts.append({"level": "warn", "kind": "data", "link": "/runs?product=data",
+                alerts.append({"level": "warn", "kind": "data", "link": "/daily?product=data",
                                "text": f"最近一次数据更新（{latest_data['as_of']}）失败：{latest_data['error_kind']}"})
             issues = conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"]
             if issues:

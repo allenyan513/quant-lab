@@ -10,7 +10,7 @@ import { Field } from "../design/tool-ui";
 import { Chip, Empty, Panel, PanelHead, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME, runState } from "../lib/grades";
-import { strategyPath, useProducts } from "../lib/product";
+import { strategyPath, useCanLaunch, useProducts } from "../lib/product";
 
 const STATUSES = ["", "running", "succeeded", "failed", "conflict", "duplicate", "closed"];
 
@@ -24,6 +24,7 @@ export default function Runs() {
   const products = useProducts().data?.products ?? [];
   const q = useApi<R>(`/runs${qs({ product, status: f.status, model: f.model, from: f.from, to: f.to, before: f.before, limit: 100 })}`, { refresh: 30 });
   const [dialog, setDialog] = useState<"today" | "day">();
+  const can = useCanLaunch();
   const [job, setJob] = useState<Launched>();
   const set = (k: string, v: string) => {
     const next = { ...f, [k]: v };
@@ -38,8 +39,15 @@ export default function Runs() {
         lede={fixed ? "这个策略每天的评级发布记录；可以重跑或补跑一天" : "每天的数据更新、算因子和各个策略的评级发布；可以重跑或补跑一天"}
         action={
           <span className="cx-inline">
-            <Button onClick={() => setDialog("day")}>补跑某一天</Button>
-            <Button kind="primary" onClick={() => setDialog("today")}>
+            {!can.launch && (
+              <a href={can.actionsUrl} target="_blank" rel="noreferrer" className="ui-meta c-accent-ink">
+                后台还不能发起任务，去 GitHub Actions 跑 →
+              </a>
+            )}
+            <Button disabled={!can.launch} onClick={() => setDialog("day")}>
+              补跑某一天
+            </Button>
+            <Button kind="primary" disabled={!can.launch} onClick={() => setDialog("today")}>
               重跑今天
             </Button>
           </span>
@@ -192,7 +200,7 @@ function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; on
   const [asOf, setAsOf] = useState("");
   const [models, setModels] = useState("");
   const [test, setTest] = useState(false);
-  const [force, setForce] = useState(kind === "today");
+  const [force, setForce] = useState(false); // 默认不勾：已发布的本来就不会改，force 只用来重跑失败过的模型
   const fixed = useParams().product;
   const products = useProducts().data?.products ?? [];
   const [product, setProduct] = useState(fixed ?? "grades");
@@ -225,8 +233,8 @@ function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; on
           <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} style={fieldStyle} />
         </Field>
       )}
-      <Field label="产品">
-        <select value={product} onChange={(e) => setProduct(e.target.value)} style={textStyle}>
+      <Field label="策略">
+        <select value={product} disabled={!!fixed} onChange={(e) => setProduct(e.target.value)} style={textStyle}>
           {products.map((p) => (
             <option key={p.key} value={p.key}>
               {p.title}
@@ -242,7 +250,7 @@ function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; on
           测试模式（版本号加 -test）
         </Chip>
         <Chip pressed={force} onClick={() => setForce((v) => !v)}>
-          已发布的也再算一遍（force）
+          重跑失败过的模型（force；已发布的照样不改）
         </Chip>
       </div>
     </ConfirmDialog>

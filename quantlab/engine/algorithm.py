@@ -1,4 +1,4 @@
-"""QCAlgorithm：策略的基类（M3 文档第 4 节）。属性和方法的名字、参数和 QC 的 Python 接口一致（snake_case）。
+"""QCAlgorithm：策略的基类。属性和方法的名字、参数和 QC 的 Python 接口一致（snake_case）。
 
 只实现第一层（不下单的算法）。第二、三层的名字登记在 unsupported.py，调到就抛 NotSupported。
 引擎（或 QuantBook）通过 _bind(ctx) 把时钟、数据、object_store 等挂上来；算法拿不到 Store。
@@ -249,13 +249,13 @@ class QCAlgorithm:
     # —— 平台自己的扩展（QC 没有；名字不和 QC 的冲突）——
 
     def features(self, symbols=None, names=None, grid=None, only_universe: bool = True) -> pd.DataFrame:
-        """当前时刻可见的最新一个评级日的因子表（契约 K2 的 features），行索引是 Symbol。
+        """当前时刻可见的最新一个评级日的因子表，行索引是 Symbol。
         symbols=None 取整个股票池（in_universe 的行）；给了 symbols 就只要这些（不管在不在池里）。
         grid：M 或 D；不给就取两个网格里可见日期最新的那个（同一天时每日生产用 D、回测用 M）。"""
         return self._ctx.features(symbols, names, grid, only_universe)
 
     def model(self, version: str):
-        """quantlab.models.get(version)（契约 K7）。"""
+        """quantlab.models.get(version)。"""
         return importlib.import_module("quantlab.models").get(version)
 
     @property

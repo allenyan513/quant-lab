@@ -1,4 +1,4 @@
-"""评估器（M2 文档 6.4 节）：一次回测存下的评级 → evaluation.json（契约 K12）。
+"""评估器：一次回测存下的评级 → evaluation.json。
 
 M5 的回测任务、M3 的 `ql backtest --evaluate` 在引擎跑完后调 evaluate_run。
 回测把每个评级日的评级内容存在 run_dir/grades/<日期>.json（schema 2，和发布到网站的格式一样）。

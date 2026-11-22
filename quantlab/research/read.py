@@ -1,4 +1,4 @@
-"""读表接口（M2 文档 6.5 节）：给 notebook 用的最短路径。
+"""读表接口：给 notebook 用的最短路径。
 
     from quantlab.research.read import read, open_store
     f = read("features", columns=["sid", "date", "roic"], first="2020-01-01")

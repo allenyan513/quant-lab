@@ -21,14 +21,14 @@ D = date(2026, 11, 20)
 def test_settings_defaults_and_overrides():
     s = settings.load({})
     assert s.data_root == settings.REPO / "data" and s.database_url is None and s.api_token is None
-    assert (s.fmp_rate, s.fmp_budget_gb, s.gcp_region, s.console) == (120, 10.0, "us-east1", "auto")
+    assert (s.fmp_rate, s.fmp_budget_gb, s.gcp_region) == (120, 10.0, "us-east1")
     assert s.gcp_project is None and s.data_bucket is None and s.code_version
     s = settings.load({"QUANTLAB_DATA": "/data", "QUANTLAB_DATA_BUCKET": "b", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",
                        "QUANTLAB_FMP_BUDGET_GB": "2.5", "QUANTLAB_CODE_VERSION": "abc1234", "CLOUD_RUN_EXECUTION": "e1",
-                       "QUANTLAB_GCP_PROJECT": "p", "QUANTLAB_GCP_REGION": "us-west1", "QUANTLAB_CONSOLE": "legacy"})
+                       "QUANTLAB_GCP_PROJECT": "p", "QUANTLAB_GCP_REGION": "us-west1"})
     assert s == settings.Settings(Path("/data"), "b", "postgres://x", "t", "k", 300, 2.5, "abc1234", "e1", "p",
-                                  "us-west1", "legacy")
+                                  "us-west1")
     assert s.db_url() == "postgres://x"
     with pytest.raises(RuntimeError, match="QCLAB_DATABASE_URL"):
         settings.load({}).db_url()
@@ -295,8 +295,8 @@ def test_tests_never_read_the_env_file():
 
 def test_code_version_on_cloud_run():
     """没配代码版本（或者是镜像的默认值 dev）时，云上用 Cloud Run 的修订版本名；明确配了就用配的。"""
-    assert settings.load({"K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
-    assert settings.load({"QUANTLAB_CODE_VERSION": "dev", "K_REVISION": "api-qc-lab-00003-abc"}).code_version == "api-qc-lab-00003-abc"
+    assert settings.load({"K_REVISION": "api-quant-lab-00003-abc"}).code_version == "api-quant-lab-00003-abc"
+    assert settings.load({"QUANTLAB_CODE_VERSION": "dev", "K_REVISION": "api-quant-lab-00003-abc"}).code_version == "api-quant-lab-00003-abc"
     assert settings.load({"QUANTLAB_CODE_VERSION": "abc1234", "K_REVISION": "r"}).code_version == "abc1234"
 
 

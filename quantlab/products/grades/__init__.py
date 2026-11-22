@@ -1,4 +1,4 @@
-"""评级产品（契约 K8）：长期评级 grades 和短期评级 grades_short 是同一套代码，用 product 区分。
+"""评级产品：长期评级 grades 和短期评级 grades_short 是同一套代码，用 product 区分。
 
     daily.py     grade_day、validate：因子表的一天 → 发布的内容（纯函数）
     publish.py   publish：写进数据库，判重、判冲突

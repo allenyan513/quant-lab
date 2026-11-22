@@ -1,4 +1,4 @@
-"""模型 v4、v5（契约 K7）。"""
+"""模型 v4、v5。"""
 import numpy as np
 import pandas as pd
 import pytest

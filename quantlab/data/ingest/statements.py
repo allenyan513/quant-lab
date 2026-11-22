@@ -1,6 +1,6 @@
 """财务报表：三张表合成一行一期，定"何时可知"，管版本。
 
-时点规则（PRD 5.3 节，从旧 qf/data/fundamentals.py 搬来）：
+时点规则（从旧 qf/data/fundamentals.py 搬来）：
 - 一期财报可知的日子 = 三张表里最晚的 SEC 接收时间（acceptedDate，美东）之后的第一个收盘：
   16:00 以前接收的是当天（当天是交易日的话），16:00 及以后的顺延到下一个交易日。
 - FMP 有 10–20% 的接收时间是占位值（离报告期末不到 10 天，通常就等于期末）。这种用
@@ -142,7 +142,7 @@ def _align(frames: dict[str, pd.DataFrame]) -> list[dict]:
 
 def known_session(accepted_at: datetime) -> date:
     """接收时间（美东）之后的第一个收盘：16:00 以前接收的是当天（当天是交易日的话），之后的顺延到下一个交易日。
-    用纽交所的日历（契约 K5），所以数据范围之外的日子也算得出来。"""
+    用纽交所的日历，所以数据范围之外的日子也算得出来。"""
     day = accepted_at.date()
     if accepted_at.time() >= time(16, 0):
         return cal.next_session(day)

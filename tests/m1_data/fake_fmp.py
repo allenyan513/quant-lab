@@ -3,7 +3,7 @@
 用法：fake = FakeFmp(world, today)；fmp = fake.client()。world 是 make_store 造的数据目录，today 是"今天"：
 假 FMP 只给得出 today 及以前的数据，就像真的 FMP 一样。把 today 往后拨，就是过了几天。
 
-它模拟了真 FMP 的这些脾气（docs/milestones/M0-findings.md）：
+它模拟了真 FMP 的这些脾气：
 - 历史价格的字段名是 adjOpen / adjClose，内容是原始价。
 - 报表只给当前的版本（重述以后给新数字，接收时间不变）；占位的接收时间等于报告期末。
 - 代码改了以后，旧代码查不到，历史挂在新代码下面。

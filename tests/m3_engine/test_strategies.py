@@ -1,4 +1,4 @@
-"""两个策略（M3 文档第 10 节）：legacy_stock_grades（兼容层的验收）和 grades_long（以后每日生产跑的）。"""
+"""两个策略：legacy_stock_grades（兼容层的验收）和 grades_long（以后每日生产跑的）。"""
 import difflib
 import json
 import re

@@ -1,4 +1,4 @@
-"""模型（契约 K7）。一个模型是本包里的一个模块，带 VERSION、PRODUCT、SCHEMA、UNIVERSE、FEATURES、DESCRIPTION
+"""模型。一个模型是本包里的一个模块，带 VERSION、PRODUCT、SCHEMA、UNIVERSE、FEATURES、DESCRIPTION
 和纯函数 score(x) -> (分数, 原因)。
 
     get(version)              按对外的 model_version 找模块；找不到抛 KeyError

@@ -1,4 +1,4 @@
-"""服务 api-qc-lab 上触发任务的接口（Allen 2026-11-19：不用 Cloud Run Job 和 Cloud Scheduler，
+"""服务 api-quant-lab 上触发任务的接口（Allen 2026-11-19：不用 Cloud Run Job 和 Cloud Scheduler，
 由 GitHub Actions 定时调服务，.github/workflows/daily.yml）。都要令牌（和 /v1 同一个）。
 
     POST /tasks/daily?as_of=&product=&models=&test=&force=    跑一遍每日流水线，做完才返回
@@ -9,7 +9,7 @@
 返回值都是 JSON，HTTP 200（参数不对是 400）；里面的 "alerts" 是这次请求发出的告警。调用方（GitHub Actions）
 看到 alerts 不为空、或者截止检查有问题，就把那次运行标成失败，GitHub 发邮件。
 
-这些接口是同步的：流水线跑多久请求就挂多久（服务的请求超时要设成 60 分钟，deploy/README.md"服务的配置"）。
+这些接口是同步的：流水线跑多久请求就挂多久（服务的请求超时要设成 60 分钟）。
 Cloud Run 只在有请求时给 CPU，所以不能先返回再在后台跑。跑不完也没关系：下一次调用接着做没做完的那一步。
 """
 from datetime import date

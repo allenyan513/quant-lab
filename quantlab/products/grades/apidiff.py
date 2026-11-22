@@ -3,10 +3,10 @@
 接管线上时用：旧服务（线上地址）和新版本（Cloud Run 不接流量的 next 地址，或者对着线上库副本起的本地服务）
 各发一遍同样的请求。两边读的是同一个库，所以返回应该一样。只发 GET，不改任何东西。
 
-    ql grades api-diff --old https://api-qc-lab-….run.app --new https://next---api-qc-lab-….run.app
+    ql grades api-diff --old https://api-quant-lab-….run.app --new https://next---api-quant-lab-….run.app
 
 规则：状态码相同；ETag、X-Published-Seq、Content-Type 相同；正文去掉新服务约定新加的字段以后逐字节相同。
-新加的字段（字段只加不减，M4 文档第 6 节）：
+新加的字段（字段只加不减）：
   /v1/models 的每个模型：product、model_file（迁移 010 加的列）
   /v1/runs、/v1/status 里的运行记录：code_version、data_version（迁移 005 加的列）
 """

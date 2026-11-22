@@ -1,4 +1,4 @@
-"""评估器（M2 文档 6.4 节）：make_runs 造的回测目录 → evaluation.json（契约 K12）。"""
+"""评估器：make_runs 造的回测目录 → evaluation.json。"""
 import json
 
 import pandas as pd

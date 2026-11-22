@@ -1,4 +1,4 @@
-"""定时（M3 文档第 8 节）：每种日期规则、时间规则各一个测试；月初遇到假日；半日市的 before_market_close。"""
+"""定时：每种日期规则、时间规则各一个测试；月初遇到假日；半日市的 before_market_close。"""
 from datetime import date, time, timedelta
 
 import pytest

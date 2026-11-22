@@ -1,4 +1,4 @@
-"""错误类型（契约 K16）。"""
+"""错误类型。"""
 
 
 class QuantLabError(Exception):

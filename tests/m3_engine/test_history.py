@@ -1,4 +1,4 @@
-"""history（M3 文档第 6 节）：四种调用方式；行索引和列；拆股在全复权下连续、RAW 下跳变；空结果；时钟拨到拆股前。"""
+"""history：四种调用方式；行索引和列；拆股在全复权下连续、RAW 下跳变；空结果；时钟拨到拆股前。"""
 from datetime import date, datetime, timedelta
 
 import pandas as pd

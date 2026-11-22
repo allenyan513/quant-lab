@@ -1,4 +1,4 @@
-"""消融工具（quantlab/research/lab/；docs/research-ablation.md 第 9 节的验收）。"""
+"""消融工具（quantlab/research/lab/）。"""
 import dataclasses
 from datetime import date
 

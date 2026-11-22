@@ -1,4 +1,4 @@
-"""短期评级的附加规则（M2 文档 6.3 节；PRD 7.2 节最后一行）。从
+"""短期评级的附加规则。从
 legends/qc-lab/quantconnect/00_research/02_grades_short/short_ruler.py 搬，逻辑不变。
 
 短期评级：S = 未来 h 个月最可能跑赢 SPY 的 10%，股票池、答案、分档、主指标、过线规则都和长期评级一样

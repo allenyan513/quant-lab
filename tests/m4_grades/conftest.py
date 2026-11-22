@@ -21,7 +21,7 @@ UNIVERSE = "us_top3000_adv1m"
 
 
 def register(conn, model_version, description, product="grades", model_file=None):
-    """旧测试里的 admin.add_model(c, "v1", "1", 2, "qc", "ROIC")：schema 2，换成契约 K8 的参数。"""
+    """旧测试里的 admin.add_model(c, "v1", "1", 2, "qc", "ROIC")：schema 2，换成现在的参数。"""
     admin.add_model(conn, model_version, product, 2, UNIVERSE, description, model_file)
 
 
@@ -45,7 +45,7 @@ def publish_day(connect, as_of, model_version, role, product="grades", **kw):
 
 
 def fake_model(version="t1", factor="roic", product="grades", features=None, score=None):
-    """一个符合契约 K7 的假模型：按一个因子打分，算不出的记 missing_data。"""
+    """一个假模型：按一个因子打分，算不出的记 missing_data。"""
     def by_factor(x):
         s = x[factor].astype("float64")
         return s, {sid: "missing_data" for sid in s.index[s.isna()]}

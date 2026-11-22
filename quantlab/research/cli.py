@@ -1,4 +1,4 @@
-"""ql study …（契约 K15；M2 文档 6.6 节）。
+"""ql study …。
 
     ql study factor roic --horizon 12            一个因子上尺子，打印结果并登记
     ql study model v5 --horizon 12               一个模型（quantlab/models/）上尺子，登记为 long_model
@@ -40,7 +40,7 @@ def register(subparsers) -> None:
     st = study.add_parser("short-train", help="训练短期信号的正式模型文件")
     st.add_argument("version", help="模型版本，例如 short_v1（quantlab/models/ 里要有这个模块）")
     st.set_defaults(func=_short_train)
-    from .lab import cli as lab_cli                # ql lab：消融工具（docs/research-ablation.md）
+    from .lab import cli as lab_cli                # ql lab：消融工具
     lab_cli.register(subparsers)
 
 

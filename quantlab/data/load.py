@@ -8,7 +8,7 @@
 能中断后接着跑：每批提交以后在 <数据目录>/raw/_load.json 里记下做完了哪些证券，重跑时跳过它们。
 装载的范围往前扩（比如先装 3 年，以后回填到 2006 年）时，换一个 first 就会重新装全部证券。
 
-装载的历史里，报表都是版本 1，known_date 来自 FMP 现在给的接收时间：看不到重述。这是已知的偏差（PRD 5.3 节）。
+装载的历史里，报表都是版本 1，known_date 来自 FMP 现在给的接收时间：看不到重述。这是已知的偏差。
 """
 import json
 from datetime import date, datetime, timedelta

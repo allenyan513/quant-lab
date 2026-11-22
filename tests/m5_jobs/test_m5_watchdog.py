@@ -1,4 +1,4 @@
-"""截止检查和告警的格式（M5 文档第 4 节）。"""
+"""截止检查和告警的格式。"""
 import json
 from datetime import date, datetime
 

@@ -1,6 +1,6 @@
-"""定时：ScheduleManager、DateRules、TimeRules（M3 文档第 8 节）。
+"""定时：ScheduleManager、DateRules、TimeRules。
 
-日期规则回答"这一天要不要触发"，时间规则回答"这一天的哪些时刻触发"。交易日来自纽交所的日历（契约 K5），
+日期规则回答"这一天要不要触发"，时间规则回答"这一天的哪些时刻触发"。交易日来自纽交所的日历，
 所以未来的日期（每日生产的 D）也能算。规则里的 symbol 参数只用来确定"哪个市场"，我们只有美股，接受并忽略。
 """
 from __future__ import annotations

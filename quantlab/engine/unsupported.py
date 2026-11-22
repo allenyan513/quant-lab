@@ -1,4 +1,4 @@
-"""第二、三层接口的名单（PRD 6.2 节）。策略调到这些名字时抛 NotSupported，说清楚是哪个接口、属于哪一层。
+"""第二、三层接口的名单。策略调到这些名字时抛 NotSupported，说清楚是哪个接口、属于哪一层。
 
 QCAlgorithm.__getattr__ 查这张表：名字在表里就抛 NotSupported，不在就是普通的 AttributeError。
 加一个名字就是在下面加一行。

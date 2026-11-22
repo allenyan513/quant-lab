@@ -15,7 +15,7 @@ export default function BacktestNew() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
-  const raw = useApi<Strategies>("/strategies");
+  const raw = useApi<Strategies>("/strategies"); // 算法文件不多，在前端按策略筛就行
   const mine = useProductInfo()?.algorithms;
   const q = { ...raw, data: raw.data && mine ? { strategies: raw.data.strategies.filter((s) => mine.includes(s.name)) } : raw.data };
   const [project, setProject] = useState(sp.get("project") ?? "");

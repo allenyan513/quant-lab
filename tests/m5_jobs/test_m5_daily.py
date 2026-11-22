@@ -1,4 +1,4 @@
-"""每日流水线（M5 文档第 11 节）：顺序、幂等、等数据、检查不过、模型失败、互斥、评级日、补跑。"""
+"""每日流水线：顺序、幂等、等数据、检查不过、模型失败、互斥、评级日、补跑。"""
 import json
 import threading
 from datetime import date, datetime
@@ -75,6 +75,8 @@ def test_blocking_check_stops_and_alerts(deps, world, connect, capsys):
     assert world.checks_saved == [(DATA_DAY, None, ["prices.coverage"])]              # 没提交，所以没有版本
     [rec] = _records(connect, "data")
     assert (rec["status"], rec["error_kind"]) == ("failed", "data_check_failed")
+    daily.run(deps)                                                                   # 30 分钟后再触发：同一天不再告警
+    assert alerts_in(capsys.readouterr().out) == []
 
 
 def test_other_data_errors_are_recorded_without_alert(deps, world, connect, capsys):

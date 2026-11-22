@@ -1,4 +1,4 @@
-"""输出和运行（M3 文档第 9、12 节）：object_store、K12 的运行目录、不支持的接口、隔离、失败、命令行。"""
+"""输出和运行：object_store、K12 的运行目录、不支持的接口、隔离、失败、命令行。"""
 import json
 import re
 from datetime import date
@@ -63,7 +63,7 @@ def test_objectstore_backtest_vs_live(runner, tmp_path):
     assert not (out.run_dir / "grades").exists()
 
 
-# —— 契约 K12 的运行目录 ——
+# —— 运行目录 ——
 
 K12 = """
 class K12(QCAlgorithm):

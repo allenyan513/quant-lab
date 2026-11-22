@@ -53,6 +53,9 @@ def daily_args(body: Daily) -> list[str]:
     return args
 
 
+ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml"
+
+
 def build(connect, settings, p):
     router = APIRouter()
 
@@ -61,10 +64,11 @@ def build(connect, settings, p):
                  first: Annotated[date | None, Query(alias="from")] = None,
                  last: Annotated[date | None, Query(alias="to")] = None,
                  limit: Annotated[int, Query(ge=1, le=1000)] = 100, before: datetime | None = None):
-        if product not in PRODUCTS:
-            raise HTTPException(400, f"product 只能是 {', '.join(PRODUCTS)}")
+        if product not in (*PRODUCTS, "all"):
+            raise HTTPException(400, f"product 只能是 {', '.join(PRODUCTS)} 或 all")
         with connect() as conn:
-            rows = runs.search(conn, product, first, last, model or None, status or None, limit, before)
+            rows = runs.search(conn, None if product == "all" else product, first, last, model or None, status or None,
+                               limit, before)
             models = [r["model_version"] for r in conn.execute(
                 "select distinct model_version from job_runs where product = %s order by 1", (product,)).fetchall()]
         return {"runs": [view(r) for r in rows], "models": models,
@@ -82,8 +86,15 @@ def build(connect, settings, p):
             raise HTTPException(404, "没有这条运行记录")
         return view(row, full=True)
 
+    @router.get("/capabilities")
+    def capabilities():
+        """后台哪些操作能做。不能发起任务时，前端把按钮置灰，告诉去哪做。"""
+        return {"launch": p.can_launch(), "actions_url": ACTIONS_URL}
+
     @router.post("/runs/daily")
     def daily(body: Daily):
+        if not p.can_launch():
+            raise HTTPException(503, f"后台还不能发起任务：重跑、补跑在 GitHub Actions 里手动跑（{ACTIONS_URL}）")
         args = daily_args(body)
         execution = p.launch("daily", args)
         return {"execution": execution, "args": args}

@@ -1,8 +1,8 @@
 """退市（delistings 表，算法看不到，只给评估和模拟用）。
 
-规则（M1 文档 5.6 节）：一只在跟踪的证券连续 5 个交易日没有价格，而且今天的名单里也没有它了：
+规则：一只在跟踪的证券连续 5 个交易日没有价格，而且今天的名单里也没有它了：
 - securities.last_date 写成它最后一个有价格的日子；
-- delistings 加一行：last_date 同上，known_date 也是那一天（架构文档 4.3 节）。
+- delistings 加一行：last_date 同上，known_date 也是那一天。
 kind：FMP 的退市列表（delisted-companies）只有代码和日期，没有原因（被收购的也在里面），所以按旧规则推断：
 退市前的收盘价低于 $1，或者最后 6 个月跌了一半以上，算 delisted；否则算 acquired（被收购的公司最后的价格一般
 稳在收购价上）。价格不到 20 天、判断不了的算 unknown。

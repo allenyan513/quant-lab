@@ -1,4 +1,4 @@
-"""ql web：本地起服务（相当于旧项目的 scripts/dev.sh）。契约 K15。
+"""ql web：本地起服务（相当于旧项目的 scripts/dev.sh）。
 
     ql web [--port 8000] [--reload] [--migrate]
 
@@ -36,8 +36,7 @@ def _web(args, settings) -> int:
     url = settings.db_url()
     local = is_local(url)
     if not local:
-        print("!" * 72 + "\n注意：QCLAB_DATABASE_URL 不是本机的数据库，可能是线上库。控制台是只读的，"
-              "但请确认这是你想要的。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
+        print("!" * 72 + "\n注意：连的是线上库。后台页面上的写操作（换主模型、改复核结论）会直接改线上。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
               + "\n" + "!" * 72, file=sys.stderr)
     migrate = local or args.migrate
     if args.reload:

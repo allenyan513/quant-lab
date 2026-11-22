@@ -1,4 +1,4 @@
-"""给一个模型算一天并发布（契约 K8）：每日流水线（M5）、命令行 ql grades run 调的就是这里的 plan 和 run_model。
+"""给一个模型算一天并发布：每日流水线（M5）、命令行 ql grades run 调的就是这里的 plan 和 run_model。
 
 旧的 legends/qc-lab/qclab/grades/job.py 是一个等 QC 回测的状态机（每小时推进一步）。平台自己算评级以后不用等了，
 只留下"这一天跑哪些模型"（plan）和"算、查、发布、判重、判冲突"（run_model）。
