@@ -7,7 +7,7 @@
 - `/tasks/watchdog`：截止检查。每晚 02:30 UTC 调一次，没发布就让那次运行失败。
 
 数据仓库在桶 `quantlab-data-703253475033`，挂在服务的 `/data`。数据库是 Neon 的 `qclab`。
-接管线上的步骤见 [cutover.md](cutover.md)；短期交易信号上线的步骤见 [short-launch.md](short-launch.md)；资源和费用见 [cloud-checklist.md](cloud-checklist.md)。
+接管线上的步骤见 [cutover.md](cutover.md)；短期交易信号上线的步骤见 [short-launch.md](short-launch.md)；后台（Cloudflare 上的页面和登录）见 [console.md](console.md)；资源和费用见 [cloud-checklist.md](cloud-checklist.md)。
 
 **服务由 Allen 在 Cloud Run 控制台手动管理**（2026-11-21 定）：建服务、改配置、发布新代码都在控制台里操作，仓库里没有自动部署的配置。
 下面"服务的配置"是唯一的清单：控制台里改了什么，回来改这张表，免得下次不知道线上是什么样。

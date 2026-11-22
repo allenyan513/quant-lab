@@ -36,6 +36,8 @@ class Settings:
     gcp_region: str = "us-east1"
     console: str = "auto"            # QUANTLAB_CONSOLE；legacy = 即使有新界面也挂旧控制台（回退用）
     env_file: Path | None = None     # 这次配置读了哪个 .env 文件；没读就是空（2026-11-21 加）
+    admin_email: str | None = None   # QUANTLAB_ADMIN_EMAIL；后台登录的邮箱（2026-11-22 加）
+    admin_password: str | None = None  # QUANTLAB_ADMIN_PASSWORD；后台登录的密码
 
 def load(environ=None) -> Settings: ...
 def read_env_file(path: Path) -> dict[str, str]: ...
@@ -928,3 +930,4 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 | 2026-11-22 | **K2、K6：因子表加 18 列**（短期交易信号的技术因子，名单见 K2）。`Factor` 加字段 `volume_bars`、`@factor` 加同名参数；`Inputs` 加 `dollar_volume`（最近几天每天的成交额，宽表）。`build_features` 的签名不变，`names=None` 时多算这 18 列 | issue #145 第一项：研究原型（`quantlab/research/tech.py`）里过线的模型要每天出信号，特征得先按因子的规矩每天算出来。原型和正式实现不共用计算，测试里逐个对答案 | 只加不改。每日流水线的因子表从 8 个因子变成 26 个，真实数据上一天多花不到 1 秒；以前写的行这 18 列为空（读的时候按列名对齐）。长期评级只读自己的 3 列，不受影响。`BASE_8` 预设写死了名单，也不变 |
 | 2026-11-22 | **K7：加“训练出来的模型”**。新模块 `quantlab/models/_trained.py`（模型文件的格式、存取、numpy 打分）；第一个这样的模型 `short_v1`（产品 `grades_short`，25 个因子，5 个 LightGBM 取平均）。模型文件在 `<数据目录>/models/<版本>/model.json.gz`，写了就不改，模块里写死 sha256。这类模型的 `score` 会读自己的文件（“纯函数”的例外）。新命令 `ql study short-train <版本>` | issue #145 第二、三项：短期交易信号的模型是训练出来的，原来的契约只能放公式。Allen 2026-11-22 定了存法：放数据目录、一次训练一个版本、先手动每季度一次 | 只加不改。`models.all_versions()` 多了 `short_v1`；`grades_short` 还没有登记模型、没有角色，流水线不会跑它，`/v1/short` 也还没开。云上的桶里还没有模型文件，要等发布通道那个 PR 之前传上去 |
 | 2026-11-22 | **K8：短期交易信号的发布通道**。`validate` 加参数 `max_changed`（默认 0.4，和原来一样），各产品的上限在 `MAX_DAILY_CHANGED_BY_PRODUCT`：`grades_short` 是 60%。每日流水线：不要求有主模型的产品（现在只有 `grades_short`；名单是 `watchdog.PRODUCTS_WITH_PRIMARY` 以外的）没有主模型不再算失败，一个角色都没有就跳过。定时（`daily.yml`）每次两个产品都调 | issue #145：短期信号先以影子角色试跑。真实数据上它每天换档的中位数 26%、最高 45%，40% 的上限偶尔会把它拦下来 | 长期评级的规则和结果不变。`grades_short` 在登记模型、给角色之前什么都不跑。`/v1/short` 仍然没开，网站看不到 |
+| 2026-11-22 | **K1、K15：后台改成邮箱加密码登录，页面搬到 Cloudflare**。`Settings` 加 `admin_email`、`admin_password`（`QUANTLAB_ADMIN_EMAIL`、`QUANTLAB_ADMIN_PASSWORD`）。`POST /api/login` 的请求体从 `{token}` 改成 `{email, password}`；连着输错 5 次锁 15 分钟（429）。`/api/*` 仍然接受 `Authorization: Bearer <令牌>`。新增 `web/worker/`、`web/wrangler.jsonc`：一个 Cloudflare Worker 托管页面、把 `/api/*` 转发到 Cloud Run | Allen 2026-11-22：线上也要能看后台，只有他一个人登录；部署照 quant-trading（Cloudflare 在前，Cloud Run 只跑接口），一个 Worker | **改了已有的接口**：`/api/login` 不再接受令牌（只有后台页面在用，页面一起改了）。只配了令牌没配密码时页面登录不了，不会变成不用登录。`/v1`、`/tasks` 不变。本机不配邮箱密码照旧不用登录 |

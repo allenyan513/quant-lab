@@ -25,6 +25,8 @@ from quantlab.core import db as db_mod
 from quantlab.core.settings import Settings
 from quantlab.data.store import Store
 
+SETTINGS_KEYS = ("api_token", "admin_email", "admin_password")
+
 
 @dataclass
 class FakeJobs:
@@ -49,11 +51,11 @@ class World:
     jobs: FakeJobs
 
     def app(self, static: Path | None = None, **changes) -> FastAPI:
-        settings = replace(self.settings, **{k: v for k, v in changes.items() if k in ("api_token",)})
+        settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
         over = {"now": lambda: datetime.combine(self.last_day, time(12), NY), "launch": self.jobs.launch,
                 "job_status": self.jobs.status}
-        over.update({k: v for k, v in changes.items() if k != "api_token"})
+        over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
         app = FastAPI()
         kwargs = {"static": static} if static else {}

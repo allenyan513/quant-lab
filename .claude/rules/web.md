@@ -45,6 +45,7 @@ pnpm --dir web typecheck                                           # 看 web/src
 ./scripts/dev.sh            # API 8010 + 前端 5173（页面 http://localhost:5173/console/），改了代码自动刷新
 pnpm --dir web test         # vitest，含 design-system.test.ts
 pnpm --dir web build        # tsc + 构建，产物写到 quantlab/api/internal/static/
+pnpm --dir web build:cf     # 给 Cloudflare 的构建（dist/console/）；线上的页面在一个 Worker 上，见 deploy/console.md
 ```
 
 页面做完在浏览器里走一遍主要操作并截图，截图附在 PR 里。

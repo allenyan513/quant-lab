@@ -177,10 +177,13 @@ class Unavailable(Exception):
 
 ### 3.4 鉴权
 
-- 登录：`POST /api/login`，请求体 `{token}`。和 `QCLAB_API_TOKEN` 相同就种一个 cookie（`HttpOnly`、`Secure`、`SameSite=Strict`、30 天），值是由令牌派生的（HMAC），不是令牌本身。和旧控制台的做法一样，直接从 `legends/qc-lab/qclab/console/routes.py` 搬。
-- `/api/*` 接受这个 cookie，也接受 `Authorization: Bearer <令牌>`（命令行调试用）。
+- **2026-11-22 改**：登录是一个邮箱加一个密码（只有 Allen 一个人用），写在配置里：`QUANTLAB_ADMIN_EMAIL`、`QUANTLAB_ADMIN_PASSWORD`。没有注册、没有找回密码。
+- 登录：`POST /api/login`，请求体 `{email, password}`。对了就种一个 cookie（`HttpOnly`、`Secure`、`SameSite=Strict`、30 天），值是由密码和邮箱派生的（HMAC），不是密码本身；改了密码旧的登录全部失效。
+- 连着输错 5 次：15 分钟内不能再试（429）。
+- `/api/*` 接受这个 cookie，也接受 `Authorization: Bearer <QCLAB_API_TOKEN>`（命令行调试用）。
 - **写操作**（所有 `POST`）额外要求请求头 `X-QuantLab: 1`。浏览器的跨站表单发不出自定义头，加上 `SameSite=Strict`，足够防跨站请求。
-- 本地没配令牌时不校验（和 `/v1` 一样）。
+- 密码和令牌都没配（本机）时不校验。只配了令牌没配密码：页面登录不了，接口只认令牌。
+- 线上的页面在 Cloudflare 的一个 Worker 上，`/api/*` 由它转发到 Cloud Run（`deploy/console.md`）。
 
 ## 4. 前端
 
