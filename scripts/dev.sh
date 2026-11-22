@@ -4,8 +4,8 @@
 #   ./scripts/dev.sh                            # 页面 http://localhost:5173/console/，API 在 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
-# 数据库：先读 ~/.quantlab/dev.env（指向 Neon 的 dev 分支），没有这个文件就用 .env 里的
-# （.env 由 quantlab/core/settings.py 读；dev.env 里 export 的变量优先于 .env）。
+# 数据库：用 .env 里的（quantlab/core/settings.py 读）。2026-11-22 起只有线上这一个库，不再用 dev 库：
+# 本机的后台看到的就是线上的数据，**在页面上做的写操作（换主模型、重跑）会真的作用到线上**。
 # Ctrl-C 两个一起停。
 # 只用控制台、不改前端的话，`uv run ql web` 一个进程就够了（页面是构建好的版本）。
 set -euo pipefail
@@ -13,7 +13,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 API_PORT="${API_PORT:-8010}"
 WEB_PORT="${WEB_PORT:-5173}"
-DEV_ENV="${DEV_ENV:-$HOME/.quantlab/dev.env}"
 
 for port in "$API_PORT" "$WEB_PORT"; do
   if lsof -ti "tcp:$port" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -22,13 +21,7 @@ for port in "$API_PORT" "$WEB_PORT"; do
   fi
 done
 
-if [[ -f "$DEV_ENV" ]]; then
-  # shellcheck disable=SC1090
-  source "$DEV_ENV"
-  echo "数据库：用 $DEV_ENV 里的设置"
-else
-  echo "没有 $DEV_ENV，数据库用 .env 里的设置"
-fi
+echo "数据库：用 .env 里的设置（线上库）。页面上的写操作会作用到线上"
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 

@@ -7,6 +7,7 @@
     ql admin list [--product grades]
 
     ql grades run --date 2026-11-24 [--product grades] [--models v4,v5] [--test] [--force] [--dry-run]
+    ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades] [--models v5]   回补一段日子（按那一天的角色）
     ql grades status [--date …] [--product grades]
     ql grades compare v2@2026-11-19 v4-test@2026-11-19
     ql grades api-diff --old <旧服务地址> --new <新服务地址>     两个服务对同一批 /v1 请求的返回逐个比（只发 GET）
@@ -68,6 +69,12 @@ def register(subparsers) -> None:
     r.add_argument("--dry-run", action="store_true", help="只生成内容、跑检查、打印各档数量，不碰数据库")
     r.add_argument("--grid", choices=("D", "M"), default="D", help="读因子表的哪个网格（默认每日）")
     r.set_defaults(func=_run)
+    b = g.add_parser("backfill", help="回补：给过去的一段日子补发评级（按那一天的角色；已发布的不改）")
+    b.add_argument("--from", dest="first", required=True, type=date.fromisoformat)
+    b.add_argument("--to", dest="last", required=True, type=date.fromisoformat)
+    b.add_argument("--product", choices=PRODUCTS, default="grades")
+    b.add_argument("--models", default=None, help="逗号分隔；默认是每一天有角色的全部")
+    b.set_defaults(func=_backfill)
     st = g.add_parser("status", help="某一天各模型的运行情况")
     st.add_argument("--date", type=date.fromisoformat, default=None, help="默认是该评的那一天（K5 的 grading_day）")
     st.add_argument("--product", choices=PRODUCTS, default="grades")
@@ -173,6 +180,36 @@ def _run(a, settings) -> int:
                            data_version=data_version, execution=settings.execution, force=a.force) for s in specs]
     _dump([s.__dict__ for s in steps])
     return job.exit_code(steps)
+
+
+def _backfill(a, settings) -> int:
+    from collections import Counter
+    from functools import partial
+
+    from quantlab.core import db
+    from quantlab.data import calendar as cal
+    from quantlab.data.portal import DataPortal
+    from quantlab.data.store import Store
+
+    from . import job
+    store = Store(settings.data_root)
+    last_data = DataPortal(store).at(None).visible_through
+    days = [d for d in cal.sessions_between(a.first, a.last) if d <= cal.next_session(last_data)]
+    if not days:
+        print(f"{a.first} 到 {a.last} 之间没有能算的评级日（数据到 {last_data}）", file=sys.stderr)
+        return 1
+    wanted = [m.strip() for m in (a.models or "").split(",") if m.strip()] or None
+    print(f"回补 {a.product}：{days[0]} 到 {days[-1]}，{len(days)} 个评级日；数据版本 {store.version}")
+
+    def show(day, steps):
+        print(f"  {day}  " + ("  ".join(f"{s.model_version}({s.role}) {s.state}{' ' + s.detail if s.state == 'failed' else ''}"
+                                         for s in steps) or "这一天没有模型有角色，跳过"), flush=True)
+
+    done = job.backfill(partial(db.connect, settings.db_url()), store, a.product, days, wanted,
+                        code_version=settings.code_version, execution=settings.execution, on_day=show)
+    counts = Counter(s.state for _, s in done)
+    print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    return 1 if counts.get("failed") or counts.get("conflict") else 0
 
 
 def _all_versions(product):

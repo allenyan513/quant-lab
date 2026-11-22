@@ -170,3 +170,27 @@ def test_exit_code():
     assert job.exit_code([S("v4", "primary", "skipped"), S("v5", "shadow", "duplicate")]) == 0
     assert job.exit_code([S("v4", "primary", "conflict")]) == 1
     assert job.exit_code([S("v4-test", "test", "failed")]) == 1
+
+
+def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, small_limits):
+    """回补：过去的几天按那一天的角色补发，日期从早到晚、序号跟着走；再跑一遍全是 skipped；没有角色的日子跳过。"""
+    days = [date(2024, 12, 2), date(2024, 12, 3), date(2024, 12, 4)]
+    with connect() as conn:
+        register(conn, "v4", "测试")
+        register(conn, "v5", "测试")
+        admin.set_primary(conn, "v4", days[1], "test")           # 12-03 起才有角色
+        admin.add_shadow(conn, "v5", days[2], "test")
+    seen = []
+    kw = dict(code_version="t", on_day=lambda d, steps: seen.append((d, [s.model_version for s in steps])))
+    out = job.backfill(connect, fresh_store, P, reversed(days), **kw)
+    assert seen == [(days[0], []), (days[1], ["v4"]), (days[2], ["v4", "v5"])]
+    assert [(d, s.model_version, s.role, s.state) for d, s in out] == [
+        (days[1], "v4", "primary", "published"), (days[2], "v4", "primary", "published"), (days[2], "v5", "shadow", "published")]
+    assert [s.seq for _, s in out] == sorted(s.seq for _, s in out)
+    with connect() as conn:
+        run = runs.published(conn, P, days[1], "v4")
+        assert run["data_through"] == date(2024, 12, 2) and run["data_version"] == fresh_store.version   # 只看到前一天为止
+    again = job.backfill(connect, fresh_store, P, days, code_version="t")
+    assert {s.state for _, s in again} == {"skipped"}
+    only = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t")
+    assert [(d, s.model_version) for d, s in only] == [(days[2], "v5")]

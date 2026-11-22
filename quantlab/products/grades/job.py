@@ -127,6 +127,39 @@ def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataF
     return Step(version, role, "failed", f"{kind}: {err}")
 
 
+def backfill(connect, store, product: str, days, models=None, *, code_version: str, execution: str | None = None,
+             on_day=None) -> list[tuple[date, Step]]:
+    """回补：给过去的一串评级日补发评级（ql grades backfill）。每一天当场按时点规则算因子表（不写进数据目录），
+    再走和每天一样的 run_model（检查、发布、判重）。**按日期从早到晚**：发布序号跟着日期走，换档的检查也和前一天比。
+
+    - 这一天要跑哪些模型由那一天的角色定（plan）；models 给了就只跑其中的。这一天没有模型有角色：跳过。
+    - 已经发布过的日子：跳过（skipped），不会改。
+    - 用的是**现在**的数据版本和代码，只是每一天只看当时可知的数据；所以它是"按今天的数据重算的历史"，
+      发布时间是现在，不是当时。
+    返回 [(评级日, Step)]。on_day(评级日, 这一天的 Step 列表)：每做完一天叫一次（打印进度用）。"""
+    from quantlab.data.portal import DataPortal
+    from quantlab.factors.api import build_features
+
+    portal = DataPortal(store)
+    out = []
+    for day in sorted(set(days)):
+        with connect() as conn:
+            specs = plan(conn, product, day)
+        if models:
+            specs = [s for s in specs if s["model_version"] in models]
+        steps = []
+        if specs:
+            names = list(dict.fromkeys(f for s in specs for f in get_model(s["model_version"]).FEATURES))
+            features = build_features(portal, [day], grid="D", names=names).set_index("sid")
+            through = features["known_date"].iloc[0].date()
+            steps = [run_model(connect, product, s, day, features, through, code_version=code_version,
+                               data_version=store.version, execution=execution) for s in specs]
+        out += [(day, s) for s in steps]
+        if on_day:
+            on_day(day, steps)
+    return out
+
+
 def exit_code(steps: list[Step]) -> int:
     """主模型（或测试）没有以 published / duplicate / skipped 结束时是 1。影子失败不算（旧 job.exit_code 的规则）。"""
     ok = ("published", "duplicate", "skipped")
