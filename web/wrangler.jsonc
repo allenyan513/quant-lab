@@ -5,7 +5,10 @@
   "name": "quant-lab-console",
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-17",
-  "workers_dev": true,
+  // 后台的域名（Allen 2026-11-22）。custom_domain：Cloudflare 自己建 DNS 记录和证书
+  "routes": [{ "pattern": "lab.sweetvaluelab.com", "custom_domain": true }],
+  // workers.dev 的地址关掉：只留自己的域名一个入口
+  "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": {
