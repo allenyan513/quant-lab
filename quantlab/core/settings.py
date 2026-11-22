@@ -43,6 +43,8 @@ class Settings:
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
     console: str = "auto"
+    admin_email: str | None = None       # QUANTLAB_ADMIN_EMAIL；后台登录的邮箱（只有 Allen 一个人）
+    admin_password: str | None = None    # QUANTLAB_ADMIN_PASSWORD；后台登录的密码。两个都配了页面才登录得上
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
     def db_url(self) -> str:
@@ -108,6 +110,8 @@ def load(environ=None) -> Settings:
         gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
         gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
         console=env.get("QUANTLAB_CONSOLE") or "auto",
+        admin_email=env.get("QUANTLAB_ADMIN_EMAIL") or None,
+        admin_password=env.get("QUANTLAB_ADMIN_PASSWORD") or None,
         env_file=env_file,
     )
 

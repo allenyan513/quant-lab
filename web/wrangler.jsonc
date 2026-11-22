@@ -1,0 +1,24 @@
+// 后台在 Cloudflare 上的部署（一个 Worker：静态页面 + /api 转发到 Cloud Run）。步骤见 deploy/console.md。
+// 构建：pnpm build:cf（产物在 dist/console/，和页面的地址 /console/… 对上）。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "quant-lab-console",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-09-17",
+  // 后台的域名（Allen 2026-11-22）。custom_domain：Cloudflare 自己建 DNS 记录和证书
+  "routes": [{ "pattern": "lab.sweetvaluelab.com", "custom_domain": true }],
+  // workers.dev 的地址关掉：只留自己的域名一个入口
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": {
+    // Cloud Run 服务的地址（不是密钥）。EDGE_SECRET 是密钥，不写在这里：wrangler secret put EDGE_SECRET
+    "ORIGIN": "https://api-quant-lab-703253475033.us-east1.run.app"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // 每个请求都先过 Worker：/api 要转发，别的路径要在这里挡掉
+    "run_worker_first": true
+  }
+}

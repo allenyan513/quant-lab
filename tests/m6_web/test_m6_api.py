@@ -13,16 +13,22 @@ W = {"X-QuantLab": "1"}
 
 # —— 鉴权 ——
 
+ME = {"admin_email": "allen@example.com", "admin_password": "pw-123", "api_token": "secret"}
+GOOD = {"email": "Allen@Example.com ", "password": "pw-123"}                # 邮箱不分大小写、两头的空格不算
+
+
 def test_auth(world):
-    c = world.client(api_token="secret")
+    c = world.client(**ME)
     assert c.get("/api/overview").status_code == 401
     assert c.get("/api/me").json() == {"signed_in": False, "auth": True}
-    assert c.post("/api/login", json={"token": "wrong"}, headers=W).status_code == 401
-    assert c.post("/api/login", json={"token": "secret"}).status_code == 403          # 没有 X-QuantLab 头
-    r = c.post("/api/login", json={"token": "secret"}, headers=W)
+    assert c.post("/api/login", json={"email": "allen@example.com", "password": "wrong"}, headers=W).status_code == 401
+    assert c.post("/api/login", json={"email": "other@example.com", "password": "pw-123"}, headers=W).status_code == 401
+    assert c.post("/api/login", json=GOOD).status_code == 403                         # 没有 X-QuantLab 头
+    assert c.post("/api/login", json={"token": "secret"}, headers=W).status_code == 422   # 旧的令牌登录没有了
+    r = c.post("/api/login", json=GOOD, headers=W)
     assert r.status_code == 200
     cookie = r.cookies[auth.COOKIE]
-    assert cookie == auth.cookie_value("secret") and "secret" not in cookie
+    assert cookie == auth.cookie_value("allen@example.com", "pw-123") and "pw-123" not in cookie
     assert "samesite=strict" in r.headers["set-cookie"].lower() and "httponly" in r.headers["set-cookie"].lower()
     assert c.get("/api/overview").status_code == 200                                  # cookie 留在 client 里
     assert c.post("/api/runs/daily", json={}).status_code == 403                      # 写操作要 X-QuantLab
@@ -30,9 +36,38 @@ def test_auth(world):
     c.post("/api/logout", headers=W)
     c.cookies.clear()
     assert c.get("/api/overview").status_code == 401
-    bearer = world.client(api_token="secret")
+    changed = world.client(**{**ME, "admin_password": "new-pw"})                      # 改了密码：旧的登录失效
+    changed.cookies.set(auth.COOKIE, cookie)
+    assert changed.get("/api/overview").status_code == 401
+    bearer = world.client(**ME)
     assert bearer.get("/api/overview", headers={"Authorization": "Bearer secret"}).status_code == 200
     assert bearer.get("/api/overview", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_too_many_wrong_passwords_locks_login(world, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(auth.time, "monotonic", lambda: now[0])
+    c = world.client(**ME)
+    bad = {"email": "allen@example.com", "password": "x"}
+    for _ in range(auth.MAX_FAILURES):
+        assert c.post("/api/login", json=bad, headers=W).status_code == 401
+    locked = c.post("/api/login", json=GOOD, headers=W)                               # 这时对的密码也不行
+    assert locked.status_code == 429 and "分钟后再试" in locked.json()["detail"]
+    now[0] += auth.LOCK_SECONDS + 1
+    assert c.post("/api/login", json=GOOD, headers=W).status_code == 200
+
+
+def test_token_without_password_never_opens_the_console(world):
+    """云上只配了令牌、忘了配密码：页面登录不了（说明原因），不会变成谁都能看；令牌照样能用。"""
+    c = world.client(api_token="secret")
+    assert c.get("/api/me").json() == {"signed_in": False, "auth": True}
+    r = c.post("/api/login", json=GOOD, headers=W)
+    assert r.status_code == 401 and "QUANTLAB_ADMIN_PASSWORD" in r.json()["detail"]
+    assert c.get("/api/overview").status_code == 401
+    assert c.get("/api/overview", headers={"Authorization": "Bearer secret"}).status_code == 200
+    only_password = world.client(admin_email="allen@example.com", admin_password="pw-123")
+    assert only_password.get("/api/overview").status_code == 401
+    assert only_password.post("/api/login", json=GOOD, headers=W).status_code == 200
 
 
 def test_no_token_means_no_login_but_header_still_needed(world):
