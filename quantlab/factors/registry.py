@@ -24,6 +24,7 @@ class Factor:
     func: Callable[["Inputs"], pd.Series]     # 返回行索引为 sid 的 Series，越大越好，算不出为空
     quarters: int = 0                         # 需要最近几个季度的报表（0 = 不需要）
     bars: int = 0                             # 需要最近几根日线（0 = 不需要）
+    volume_bars: int = 0                      # 需要最近几天的成交额（0 = 不需要）
     source: str = ""                          # 出处：论文、旧研究的编号
     note: str = ""                            # 和旧定义（Morningstar 口径）的差别
 
@@ -31,12 +32,12 @@ class Factor:
 FACTORS: dict[str, Factor] = {}
 
 
-def factor(name: str, *, quarters: int = 0, bars: int = 0, source: str = "", note: str = ""):
+def factor(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0, source: str = "", note: str = ""):
     """登记一个因子。名字重复就报错。"""
     def wrap(func):
         if name in FACTORS:
             raise ValueError(f"因子 {name} 重复登记")
-        FACTORS[name] = Factor(name, func, quarters, bars, source, note)
+        FACTORS[name] = Factor(name, func, quarters, bars, volume_bars, source, note)
         return func
     return wrap
 
@@ -49,11 +50,13 @@ class Inputs:
     base：universe() 的结果，行索引 sid。因子的结果都对齐到 base.index。
     q：portal.statements(..., "Q", last=N) 的长表，q=0 是可见的最近一期；金额已经换成美元，另有 currency、usd_rate 两列。
        不需要报表时为 None。
-    close：全复权收盘价的宽表，行是日期（升序），列是 sid；不需要日线时为 None。"""
+    close：全复权收盘价的宽表，行是日期（升序），列是 sid；不需要日线时为 None。
+    dollar_volume：每天的成交额（收盘价 × 成交量）的宽表，行列的规矩和 close 相同；不需要时为 None。"""
     on: date
     base: pd.DataFrame
     q: pd.DataFrame | None = None
     close: pd.DataFrame | None = None
+    dollar_volume: pd.DataFrame | None = None
 
     def item(self, name: str, q: int = 0) -> pd.Series:
         """某个科目第 q 期（0 = 最近一期）的值。"""

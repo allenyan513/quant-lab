@@ -1,0 +1,209 @@
+"""短期交易信号用的技术因子（PRD 4.2 节；issue #145 第一项）：近期涨跌、RSI、均线、高低点位置、波动、成交量。
+
+来源是研究原型 quantlab/research/tech.py（notebook research/02_grades_short/5、6）。原型在全历史的宽表上一次算完，
+这里每个评级日只拿最近 253 根日线算最后一天的值；两边不共用计算，测试 test_m2_technical.py 逐个对答案。
+
+和别的因子不同的两点：
+- **不是"越大越好"**：这些是给机器学习模型用的原料，方向由模型自己学。不要单独拿来排名。
+- 原型里的 ret_21d、mom_12_1 没有搬：已有的 reversal_1m（= −ret_21d）和 momentum_12_1 就是它们。
+
+时点：Inputs.close、Inputs.dollar_volume 的最后一行是评级日的前一个交易日（D−1），评级日当天的价格不会进来。
+"""
+import numpy as np
+import pandas as pd
+
+from .registry import factor
+
+YEAR = 252
+BARS = YEAR + 1                    # 一律取 253 根：RSI 是指数平滑，窗口越长越接近用全历史算的值
+
+
+def _nan(x) -> pd.Series:
+    return pd.Series(np.nan, index=x.base.index)
+
+
+def _out(x, values, columns) -> pd.Series:
+    return pd.Series(values, index=columns, dtype="float64").reindex(x.base.index)
+
+
+def _count(a: np.ndarray) -> np.ndarray:
+    return np.isfinite(a).sum(axis=0)
+
+
+def _daily_returns(c: np.ndarray) -> np.ndarray:
+    """每天的收益（比输入少一行）。前后两天有一天没价格：空。"""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return c[1:] / c[:-1] - 1
+
+
+def _ret(n: int):
+    def func(x):
+        c = x.close
+        if c is None or len(c) < n + 1:
+            return _nan(x)
+        return (c.iloc[-1] / c.iloc[-(n + 1)] - 1).reindex(x.base.index)
+    func.__doc__ = f"最近 {n} 个交易日的涨跌幅（到 D−1 收盘）。"
+    return func
+
+
+for _n in (1, 3, 5, 10, 63):
+    factor(f"ret_{_n}d", bars=_n + 1, source="research/tech.py")(_ret(_n))
+
+
+def _rsi(n: int):
+    def func(x):
+        c = x.close
+        if c is None or len(c) < n + 1:
+            return _nan(x)
+        a = c.to_numpy("float64")
+        d = a[1:] - a[:-1]
+        up, down = _wilder(np.clip(d, 0, None), n), _wilder(np.clip(-d, 0, None), n)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return _out(x, 100 * up / (up + down), c.columns)
+    func.__doc__ = f"Wilder 的 RSI（0–100），{n} 天：涨的幅度占涨跌幅度之和的比例。低 = 超卖。"
+    return func
+
+
+def _wilder(v: np.ndarray, n: int) -> np.ndarray:
+    """Wilder 平滑（权重 1/n 的指数平均）走到最后一行的值。至少要 n 个数，否则为空。
+    中间缺了 k 天：旧的平均值多衰减 k 次，再和新值按权重合并（和 pandas 的 ewm(adjust=False) 一致）。"""
+    alpha = 1.0 / n
+    avg = np.full(v.shape[1], np.nan)
+    seen = np.zeros(v.shape[1], dtype=int)
+    gap = np.zeros(v.shape[1], dtype=int)              # 上一个有效值之后空了几天
+    for row in v:
+        ok = np.isfinite(row)
+        first = ok & (seen == 0)
+        later = ok & (seen > 0)
+        old = (1 - alpha) ** (gap + 1)
+        with np.errstate(invalid="ignore"):
+            avg = np.where(later, (old * avg + alpha * row) / (old + alpha), np.where(first, row, avg))
+        seen += ok
+        gap = np.where(ok, 0, gap + (seen > 0))
+    return np.where(seen >= n, avg, np.nan)
+
+
+for _n in (14, 5):
+    factor(f"rsi_{_n}", bars=BARS, source="Wilder 1978；research/tech.py")(_rsi(_n))
+
+
+def _ma(n: int):
+    def func(x):
+        c = x.close
+        if c is None or len(c) < n:
+            return _nan(x)
+        a = c.to_numpy("float64")
+        return _out(x, a[-1] / a[-n:].mean(axis=0) - 1, c.columns)        # n 天里缺一天就为空
+    func.__doc__ = f"D−1 收盘价离 {n} 日均线多远（比例）。这 {n} 天必须都有价格。"
+    return func
+
+
+for _n in (20, 50, 200):
+    factor(f"ma_{_n}", bars=_n, source="research/tech.py")(_ma(_n))
+
+
+@factor("high_52w", bars=YEAR, source="George & Hwang 2004；research/tech.py")
+def high_52w(x):
+    """D−1 收盘价离最近 252 个交易日的最高收盘价多远（≤ 0）。至少要 120 天有价格。"""
+    c = x.close
+    if c is None or len(c) < 1:
+        return _nan(x)
+    a = c.to_numpy("float64")[-YEAR:]
+    top = np.where(_count(a) >= 120, np.nanmax(np.where(np.isfinite(a), a, -np.inf), axis=0), np.nan)
+    return _out(x, a[-1] / top - 1, c.columns)
+
+
+@factor("range_20d", bars=20, source="research/tech.py")
+def range_20d(x):
+    """D−1 收盘价在最近 20 个交易日最低、最高收盘价之间的位置（0 = 最低，1 = 最高）。至少 15 天有价格；高低相同为空。"""
+    c = x.close
+    if c is None or len(c) < 1:
+        return _nan(x)
+    a = c.to_numpy("float64")[-20:]
+    ok = _count(a) >= 15
+    low = np.where(ok, np.nanmin(np.where(np.isfinite(a), a, np.inf), axis=0), np.nan)
+    high = np.where(ok, np.nanmax(np.where(np.isfinite(a), a, -np.inf), axis=0), np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return _out(x, np.where(high > low, (a[-1] - low) / (high - low), np.nan), c.columns)
+
+
+def _vol(n: int, least: int):
+    def func(x):
+        c = x.close
+        if c is None or len(c) < 2:
+            return _nan(x)
+        r = _daily_returns(c.to_numpy("float64"))[-n:]
+        return _out(x, _std(r, least), c.columns)
+    func.__doc__ = f"最近 {n} 个日收益的标准差（没有年化）。至少要 {least} 个。"
+    return func
+
+
+def _std(r: np.ndarray, least: int) -> np.ndarray:
+    k = _count(r)
+    mean = np.where(k > 0, np.nansum(r, axis=0) / np.maximum(k, 1), np.nan)
+    ss = np.nansum((r - mean) ** 2, axis=0)
+    return np.where(k >= max(least, 2), np.sqrt(ss / np.maximum(k - 1, 1)), np.nan)
+
+
+factor("vol_20d", bars=21, source="research/tech.py")(_vol(20, 15))
+factor("vol_60d", bars=61, source="research/tech.py")(_vol(60, 40))
+
+
+def _usual(dv: np.ndarray) -> np.ndarray:
+    """平时的成交额：最近 60 天的中位数（至少 40 天有数）。不大于 0 的算作未知。"""
+    a = dv[-60:]
+    k = _count(a)
+    med = np.full(a.shape[1], np.nan)
+    cols = k >= 40
+    if cols.any():
+        med[cols] = np.nanmedian(a[:, cols], axis=0)
+    return np.where(med > 0, med, np.nan)
+
+
+@factor("volume_1d", volume_bars=60, source="research/tech.py")
+def volume_1d(x):
+    """D−1 的成交额是平时（60 天中位数）的几倍。"""
+    v = x.dollar_volume
+    if v is None or len(v) < 1:
+        return _nan(x)
+    a = v.to_numpy("float64")
+    return _out(x, a[-1] / _usual(a), v.columns)
+
+
+@factor("volume_5d", volume_bars=60, source="research/tech.py")
+def volume_5d(x):
+    """最近 5 天的平均成交额是平时（60 天中位数）的几倍。5 天里至少 3 天有数。"""
+    v = x.dollar_volume
+    if v is None or len(v) < 1:
+        return _nan(x)
+    a = v.to_numpy("float64")
+    five = a[-5:]
+    k = _count(five)
+    mean = np.where(k >= 3, np.nansum(five, axis=0) / np.maximum(k, 1), np.nan)
+    return _out(x, mean / _usual(a), v.columns)
+
+
+@factor("down_volume_10d", bars=11, volume_bars=10, source="research/tech.py")
+def down_volume_10d(x):
+    """最近 10 天的成交额里，下跌日占多少（0–1）。高 = 放量下跌。10 天里至少 7 天有数。"""
+    c, v = x.close, x.dollar_volume
+    if c is None or v is None or len(c) < 2 or len(v) < 1:
+        return _nan(x)
+    cols = c.columns.intersection(v.columns)
+    dv = v[cols].to_numpy("float64")[-10:]
+    r = _daily_returns(c[cols].to_numpy("float64"))[-len(dv):]
+    if len(r) < len(dv):                                      # 日线比成交额少（刚开始有数据）：前面补空，算作"不是下跌日"
+        r = np.vstack([np.full((len(dv) - len(r), len(cols)), np.nan), r])
+    with np.errstate(invalid="ignore"):
+        down = np.where(r < 0, dv, 0.0)
+    total = np.where(_count(dv) >= 7, np.nansum(dv, axis=0), np.nan)
+    part = np.where(_count(down) >= 7, np.nansum(down, axis=0), np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return _out(x, np.where(total > 0, part / total, np.nan), cols)
+
+
+@factor("log_cap", source="research/short_signal.py", note="原型用月度市值按股价推到当天；这里直接用 D−1 的市值")
+def log_cap(x):
+    """市值（D−1）的自然对数。"""
+    cap = x.base["market_cap"].astype("float64")
+    return np.log(cap.where(cap > 0))
