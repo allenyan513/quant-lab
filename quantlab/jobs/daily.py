@@ -147,7 +147,7 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
         _save(deps, deps.record_checks, data_day, e.checks, None)
         _finish(deps, run_id, "data_check_failed", e)
         alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
-                                         f"数据没有提交，评级不会发布。处理办法见 deploy/README.md")
+                                         f"数据没有提交，评级不会发布。处理办法见 .claude/rules/deploy.md")
         _step(steps, "data", "failed", str(e), t0)
         return "failed"
     except Exception as e:  # noqa: BLE001 —— 任何别的错误：记下来，下次触发再试

@@ -8,7 +8,7 @@
  *
  *  配置（wrangler.jsonc 的 vars，或者控制台里的密钥）：
  *    ORIGIN        Cloud Run 服务的地址
- *    EDGE_SECRET   可选。配了就在转发时带上；以后让 Cloud Run 只认带这个头的请求（deploy/console.md 第二步）
+ *    EDGE_SECRET   可选。配了就在转发时带上；以后让 Cloud Run 只认带这个头的请求（.claude/rules/deploy.md“还没做的”）
  */
 export interface Env {
   ORIGIN: string;

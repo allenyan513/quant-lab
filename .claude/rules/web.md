@@ -7,7 +7,7 @@ paths:
 
 # 后台界面：`web/`（Vite + React）和内部接口 `quantlab/api/internal/`
 
-完整的设计在 `docs/milestones/M6-web.md`（接口清单 3.3 节、页面 4.3 节、换成 Terminal 10 节）。
+接口清单看 `quantlab/api/internal/__init__.py` 和各模块开头的说明；登录看 `auth.py`。
 
 ## 页面的结构：按交易策略分两层（Allen 2026-11-22）
 
@@ -60,7 +60,7 @@ pnpm --dir web typecheck                                           # 看 web/src
 ./scripts/dev.sh            # API 8010 + 前端 5173（页面 http://localhost:5173/console/），改了代码自动刷新
 pnpm --dir web test         # vitest，含 design-system.test.ts
 pnpm --dir web build        # tsc + 构建，产物写到 quantlab/api/internal/static/
-pnpm --dir web build:cf     # 给 Cloudflare 的构建（dist/console/）；线上的页面在一个 Worker 上，见 deploy/console.md
+pnpm --dir web build:cf     # 给 Cloudflare 的构建（dist/console/）；线上的页面在一个 Worker 上，见 .claude/rules/deploy.md
 ```
 
 页面做完在浏览器里走一遍主要操作并截图，截图附在 PR 里。

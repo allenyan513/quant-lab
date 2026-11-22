@@ -6,7 +6,7 @@ paths:
 
 # 研究：`research/`（notebook 和脚本）和工具 `quantlab/research/`
 
-目录和已有的研究见 `research/README.md`；工具的设计见 `docs/milestones/M2-factors-research.md`。
+目录和已有的研究见 `research/README.md`；工具怎么用看 `quantlab/research/` 各模块开头的说明。
 
 ## 每个研究都这样写
 

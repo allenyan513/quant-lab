@@ -1,9 +1,9 @@
 [project]
 name = "quantlab"
 version = "0.1.0"
-description = "自己的量化研究平台：FMP 数据、QC 写法的算法、长期和短期评级（docs/PRD.md）"
+description = "自己的量化研究平台：FMP 数据、QC 写法的算法、长期评级和短期交易信号"
 requires-python = ">=3.12,<3.13"
-# 所有里程碑要用的依赖一次写全，免得六个分支都来改这个文件（docs/milestones/README.md 5.2）
+# 所有里程碑要用的依赖一次写全，免得六个分支都来改这个文件
 dependencies = [
     "pandas==2.2.3",              # quantlab/contracts/grades.py（和网站的约定）是在这个版本上测的，不随便升
     "numpy>=2.0",
