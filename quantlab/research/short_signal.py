@@ -1,6 +1,6 @@
-"""短期交易信号的研究流程（PRD 4.2 节）：搭数据集、滚动训练、把分数变成宽表。
+"""短期交易信号的研究流程：搭数据集、滚动训练、把分数变成宽表。
 
-    data = build_dataset(store)                        # 每个交易日、股票池里每只一行：特征、fwd、y
+    data = dataset(store)                              # 每个交易日、股票池里每只一行：特征、fwd、y（读正式的因子表）
     pred = walk_forward(data.d, data.features, data.days)
     table = DY.top_bottom(to_wide(data, pred), data.universe, data.px, None, data.horizon)
 
@@ -48,7 +48,50 @@ class Dataset:
         return self.px.columns
 
 
+DEFAULT_FEATURES = ("ret_1d", "ret_3d", "ret_5d", "ret_10d", "reversal_1m", "ret_63d", "momentum_12_1", "rsi_14", "rsi_5",
+                    "ma_20", "ma_50", "ma_200", "high_52w", "range_20d", "vol_20d", "vol_60d", "volume_1d", "volume_5d",
+                    "down_volume_10d", "roic", "profit_stability", "gross_profitability", "sue", "earnings_yield",
+                    "log_cap")                    # short_v1 用的 25 个
+
+
+def dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, features=DEFAULT_FEATURES) -> Dataset:
+    """短期研究的数据集，**直接读正式的因子表**（features 表的每日网格）：股票池、每个因子都和线上每天打分用的是同一份数。
+    新研究用它（2026-11-22 起）；加特征 = 在 quantlab/factors/ 里加一个因子、回补因子表，不用再在研究里另写一遍。
+
+    每个交易日、当天股票池里每只一行：date、sid、各个特征（float32）、fwd（之后 horizon 个交易日的涨幅，单只截在 ±100%
+    以内的不截，原样）、y（fwd 在当天股票池里的排名，0–1）、dn（第几个交易日）。答案没揭晓的日子（最后 horizon 天）不要。
+    因子表里没有的日子就没有行：先用 ql features build 把每日网格回补到 first。"""
+    portal = DataPortal(store, as_of=None)
+    cols = list(features)
+    have = set(store.sql("select * from features limit 0").columns)
+    missing = [c for c in cols if c not in have]
+    if missing:
+        raise KeyError(f"因子表里没有这些列：{missing}。先在 quantlab/factors/ 登记，再 ql features build 回补")
+    f = portal.table("features", ["date", "sid", "in_universe", *cols], where="grid = 'D' and date >= ?",
+                     params=[pd.Timestamp(first).date()])
+    if f.empty:
+        raise ValueError(f"因子表的每日网格在 {first} 以后没有行：先 ql features build --grid D --from {first}")
+    f["date"] = pd.to_datetime(f["date"])
+    universe = f.pivot(index="date", columns="sid", values="in_universe").fillna(False).astype(bool)
+    close = portal.price_matrix("close", first=f["date"].min().date(), adjust="total")
+    days = close.index.union(universe.index)
+    px = close.reindex(days).ffill()                                         # 退市以后沿用最后一个价
+    universe = universe.reindex(index=days, columns=px.columns.union(universe.columns), fill_value=False)
+    px = px.reindex(columns=universe.columns)
+    fwd = px.shift(-horizon) / px - 1
+    d = f[f["in_universe"].astype(bool)].drop(columns="in_universe").reset_index(drop=True)
+    d[cols] = d[cols].astype("float32")
+    pos = pd.Series(np.arange(len(days)), index=days)
+    d["dn"] = d["date"].map(pos).to_numpy()
+    d["fwd"] = fwd.to_numpy()[d["dn"].to_numpy(), fwd.columns.get_indexer(d["sid"])]
+    d = d[np.isfinite(d["fwd"])].reset_index(drop=True)
+    d["y"] = d.groupby("date")["fwd"].rank(pct=True).astype("float32")
+    return Dataset(d, cols, [], universe, px, horizon)
+
+
 def build_dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, history_from: str = "2006-06-01") -> Dataset:
+    """**原型**（5–7 号 notebook 用，留着让它们能重现）：特征在研究里用 tech.py 的宽表现算，股票池和基本面是月初的值沿用一个月。
+    和线上打分不是同一份数。新研究用 dataset()。"""
     portal = DataPortal(store, as_of=None)
     start = pd.Timestamp(history_from).date()
     close = portal.price_matrix("close", first=start, adjust="total")

@@ -405,6 +405,8 @@ def test_products_registry_and_studies_by_product(world):
     assert long["studies"] and {s["product"] for s in long["studies"]} == {"grades"}
     assert {g["product"] for g in long["groups"]} == {"grades"}
     assert c.get("/api/studies?product=grades_short").json() == {"studies": [], "groups": []}
+    none = c.get("/api/studies?product=-").json()                                  # 没归到任何策略的
+    assert {x["product"] for x in none["studies"]} <= {None}
 
 
 def test_registry_drives_the_rules():

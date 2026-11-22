@@ -136,7 +136,22 @@ def test_cli_build_one_day(fresh_store, capsys):
     x = DataPortal(store).features(on=date(2025, 1, 2), grid="D")
     want = build_features(DataPortal(store), [date(2025, 1, 2)])
     assert len(x) == want["in_universe"].sum()
-    assert "已写入" in capsys.readouterr().out
+    assert "写入 154 行" in capsys.readouterr().out                       # 77 行每日网格 + 月初那天的 77 行月度网格
+    m = DataPortal(store).features(on=date(2025, 1, 2), grid="M", only_universe=False)
+    d = DataPortal(store).features(on=date(2025, 1, 2), grid="D", only_universe=False)
+    pd.testing.assert_frame_equal(m.drop(columns=["grid"]), d.drop(columns=["grid"]))   # 月度网格 = 每日网格的月初那天
+
+
+def test_cli_build_splits_by_year(fresh_store, capsys):
+    """跨年的范围按年分段提交：每段一个数据版本，中途失败前面的年份已经写好。不是月初的日子不写月度网格。"""
+    before = len(Store.versions(fresh_store.root))
+    assert _run(["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02"], fresh_store.root) == 0
+    assert len(Store.versions(fresh_store.root)) == before + 2
+    out = capsys.readouterr().out
+    assert "2024-12-30 到 2024-12-31" in out and "2025-01-02 到 2025-01-02" in out
+    p = DataPortal(Store(fresh_store.root))
+    assert p.features(on=date(2024, 12, 31), grid="M", only_universe=False).empty
+    assert not p.features(on=date(2025, 1, 2), grid="M", only_universe=False).empty
 
 
 def test_cli_only_keeps_other_columns(fresh_store):

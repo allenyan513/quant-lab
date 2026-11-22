@@ -124,7 +124,8 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
     from .. import experiments as E
     params = {"preset": p.to_dict(), "horizon": horizon, "grid": grid, "add": stock, "add_market": mkts,
               "sources": sources}
-    with E.study(NAME, params, store=store, settings=settings, kind="ablation") as rec:
+    # 登记成研究（kind = study）：库里只允许 backtest / study / live，后台的研究页也只列 study。名字 lab_ablate 归长期评级
+    with E.study(NAME, params, store=store, settings=settings) as rec:
         r = run()
         from ..grading import to_evaluation
         rec.save_evaluation(to_evaluation(r.comparison.add_ev, grid))

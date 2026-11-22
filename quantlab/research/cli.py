@@ -180,8 +180,8 @@ def _short_train(args, settings) -> int:
     params = {"version": args.version, "features": model.FEATURES, "horizon_days": model.HORIZON_DAYS,
               "trees": SS.TREES, "rounds": SS.ROUNDS, "train_every": SS.TRAIN_EVERY, "phases": list(short_train.PHASES)}
     with experiments.study("short_train", params, store=store, settings=settings) as run:
-        data = SS.build_dataset(store, horizon=model.HORIZON_DAYS)
-        d = short_train.to_production(data.d)
+        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # 正式的因子表：和线上打分同一份数
+        d = data.d
         content = short_train.train(d, model.FEATURES, args.version,
                                     {"data_version": store.version, "code_version": settings.code_version,
                                      "horizon_days": model.HORIZON_DAYS, "run_id": run.run_id})
