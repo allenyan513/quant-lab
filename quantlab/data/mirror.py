@@ -80,7 +80,8 @@ def upload(settings, path: str | Path, log=_err) -> int:
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     for f in files:
-        remote.write(f.relative_to(root).as_posix(), f.read_bytes())
+        # 模型文件写了就不改（线上打分核对 sha256）：桶里已经有、内容不同就报错，不覆盖
+        remote.write(f.relative_to(root).as_posix(), f.read_bytes(), overwrite=rel.parts[0] != "models")
     log(f"数据：{rel} 已传到 {settings.data_origin}（{len(files)} 个文件）")
     return len(files)
 

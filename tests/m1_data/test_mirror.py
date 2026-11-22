@@ -78,6 +78,18 @@ def test_upload_runs_and_models(tmp_path, origin):
     assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "内容"
     with pytest.raises(QuantLabError, match="只有 runs/ 和 models/"):
         mirror.upload(s, s.data_root / "core")
+    model = s.data_root / "models" / "m1" / "model.json.gz"                         # 模型文件：写了就不改
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"one")
+    assert mirror.upload(s, model.parent, log=lambda *_: None) == 1
+    assert mirror.upload(s, model.parent, log=lambda *_: None) == 1                 # 同样的内容：可以再传
+    model.write_bytes(b"two")
+    with pytest.raises(FileExistsError, match="写了就不改"):
+        mirror.upload(s, model.parent, log=lambda *_: None)
+    assert (origin / "models" / "m1" / "model.json.gz").read_bytes() == b"one"
+    (run / "run.json").write_text('{"x": 1}')                                        # 运行目录：照常覆盖
+    mirror.upload(s, run, log=lambda *_: None)
+    assert (origin / "runs" / run.name / "run.json").read_text() == '{"x": 1}'
 
 
 def test_writing_goes_to_both_under_the_pipeline_lock(tmp_path, origin, connect):
