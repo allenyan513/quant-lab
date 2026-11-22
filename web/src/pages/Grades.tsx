@@ -36,12 +36,13 @@ export default function Grades() {
   const [params] = useSearchParams();
   const product = params.get("product") ?? "grades";
   const nav = useNavigate();
-  const days = useApi<GradeDays>(`/grades/days${qs({ product, model })}`);
+  const picked = model ?? params.get("model") ?? undefined; // 只选了模型、还没选日子时，模型在查询参数里
+  const days = useApi<GradeDays>(`/grades/days${qs({ product, model: picked })}`);
   const short = useApi<GradeDays>("/grades/days?product=grades_short");
-  const m = model ?? days.data?.model ?? null;
+  const m = picked ?? days.data?.model ?? null;
   const d = asOf ?? days.data?.days[0] ?? null;
   const go = (nextDay: string | null, nextModel: string | null, nextProduct = product) =>
-    nav(nextDay && nextModel ? `/grades/${nextDay}/${nextModel}${qs({ product: nextProduct === "grades" ? null : nextProduct })}` : `/grades${qs({ product: nextProduct })}`);
+    nav(nextDay && nextModel ? `/grades/${nextDay}/${nextModel}${qs({ product: nextProduct === "grades" ? null : nextProduct })}` : `/grades${qs({ product: nextProduct === "grades" ? null : nextProduct, model: nextModel })}`);
   const one = useApi<GradeDay>(m && d ? `/grades/${d}/${encodeURIComponent(m)}${qs({ product })}` : null);
   const hasShort = (short.data?.models.length ?? 0) > 0 || product === "grades_short";
 
