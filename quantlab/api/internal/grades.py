@@ -146,14 +146,21 @@ def companies(p, as_of: date) -> dict[str, dict]:
 
 
 def _default_other(conn, g, product, models, a):
-    """对比页没指定 B 时和谁比：先找现在的影子，再找别的还有角色的模型，最后才是排在前面的（多半是停用了的老模型）。"""
+    """对比页没指定 B 时和谁比：先找现在的影子，再找别的还有角色的模型，最后才是排在前面的（多半是停用了的老模型）。
+    **一天都没发布过的不选**（刚给了角色、还没跑过）：和它比是一张空页。都没发布过才退回原来的顺序。"""
+    order = []
     shadow = g.open_assignment(conn, product, role="shadow")
-    if shadow and shadow["model_version"] != a:
-        return shadow["model_version"]
-    for m in models:
-        if m != a and g.open_assignment(conn, product, model_version=m):
-            return m
-    return next((m for m in models if m != a), None)
+    if shadow:
+        order.append(shadow["model_version"])
+    order += [m for m in models if g.open_assignment(conn, product, model_version=m)]
+    order += models
+    order = [m for m in dict.fromkeys(order) if m != a]
+    if a and g.published_days(conn, a, 1):
+        mine = set(g.published_days(conn, a, 100_000))
+        both = [m for m in order if mine & set(g.published_days(conn, m, 100_000))]      # 和 A 有同一天的才比得了
+        if both:
+            return both[0]
+    return order[0] if order else None
 
 
 def _default_model(conn, g, product, models):

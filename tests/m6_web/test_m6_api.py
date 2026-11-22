@@ -107,6 +107,11 @@ def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
     d = c.get("/api/grades/days").json()
     assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
     assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # 明确选了它：照实是空的
+    with fresh.connect() as conn:                                                   # v4 被换下去了；再给一个没发布过的影子
+        admin.add_model(conn, "v8", "grades", 2, "us_top3000_adv1m", "测试：没发布过的影子", "long_v4")
+        admin.add_shadow(conn, "v8", fresh.last_day + timedelta(days=1), "test")
+    cmp = c.get(f"/api/grades/compare?a={d['model']}").json()
+    assert cmp["b"] in ("v4", "v5") and cmp["b"] != d["model"] and cmp["series"]     # 不和没数据的 v8、v9 比
 
 
 def test_shadow_and_end(fresh):
@@ -359,6 +364,9 @@ def test_compare_default_other_prefers_models_with_a_role():
                 if (role is None or r == role) and (model_version is None or m == model_version):
                     return {"model_version": m, "role": r}
             return None
+
+        def published_days(self, conn, model, limit):   # 这个假的里每个模型都发布过同一天
+            return ["2026-11-20"]
 
     models = ["v1", "v2", "v4", "v5"]
     assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v5") == "v4"
