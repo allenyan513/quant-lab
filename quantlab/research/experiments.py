@@ -11,7 +11,13 @@ experiments 表里再记一行，界面的列表和"这是第几次尝试"都靠
         run.save_evaluation(to_evaluation(ev))        # 写 runs/<run_id>/evaluation.json，summary 也取自它
         run.summary = {...}                           # 也可以自己填主要数字
 
-退出时填状态和结束时间；代码块里抛异常记为失败（异常照样往外抛）。
+退出时填状态和结束时间；代码块里抛异常记为失败（异常照样往外抛）。退出时把运行目录传进桶（本机是桶的副本时）。
+
+- 探索、试跑：study(..., register=False)，只写本机的运行目录，不进库、不进桶、后台看不到。定下来再正式跑一次。
+- 库连不上（断网、Neon 唤醒失败）：提醒一句，研究照常做完，只是这次没登记。
+- 退出以后又往运行目录里写了东西（图）：run.upload() 再传一次。
+- 名字决定它在后台归哪个策略（quantlab/products/registry.py 的 studies 前缀，比如 short_ 是短期信号）；
+  对不上的在"因子库"页下面"没归到策略的研究"里。
 
 表的读写函数（契约 K14）：record_start、record_finish、find、get、trials。
 """
@@ -108,6 +114,11 @@ class Run:
     summary: dict | None = None
     statistics: dict = field(default_factory=dict)
     trial: int | None = None                     # 这是同名研究的第几组参数（配了数据库才知道）
+    settings: Settings | None = None
+
+    def upload(self) -> None:
+        """把运行目录再传一次进桶（退出 with 以后又写了图或文件时用）。"""
+        _upload(self.settings, self.run_dir)
 
     def save_evaluation(self, evaluation: dict) -> Path:
         """写 evaluation.json（契约 K12 的格式）；summary 没填的话就用它的 summary。"""
@@ -120,14 +131,17 @@ class Run:
 
 @contextmanager
 def study(name: str, params: dict | None = None, *, store: Store | None = None, settings: Settings | None = None,
-          connect: Callable | None = None, kind: str = "study"):
+          connect: Callable | None = None, kind: str = "study", register: bool = True):
     """一次研究：建运行目录、写 run.json、登记；退出时填状态。见模块说明。
-    connect：() -> 数据库连接的上下文管理器；默认按 settings.database_url，没配就不登记。"""
+    connect：() -> 数据库连接的上下文管理器；默认按 settings.database_url，没配就不登记。
+    register=False：草稿，只写本机的运行目录（不进库、不进桶）。"""
     if settings is None:
         from quantlab.core.settings import load
         settings = load()
     store = store or Store(settings.data_root)
-    if connect is None and settings.database_url:
+    if not register:
+        connect = None
+    elif connect is None and settings.database_url:
         from quantlab.core import db
         url = settings.database_url
 
@@ -141,11 +155,15 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
             "where": "cloud" if settings.execution else "local", "execution": settings.execution,
             "status": "running", "started_at": _now(), "finished_at": None, "statistics": {}, "error": None}
     _write(run_dir, meta)
-    run = Run(run_id, name, meta["params"], store, run_dir)
+    run = Run(run_id, name, meta["params"], store, run_dir, settings=settings if register else None)
     if connect is not None:
-        with connect() as conn:
-            record_start(conn, meta)
-            run.trial = trials(conn, name)
+        try:
+            with connect() as conn:
+                record_start(conn, meta)
+                run.trial = trials(conn, name)
+        except Exception as e:  # noqa: BLE001 —— 库连不上不拦研究：这次不登记，做完照常
+            print(f"研究没登记进库（{type(e).__name__}: {str(e)[:120]}）：照常做完，后台看不到这次")
+            connect = None
     try:
         yield run
     except BaseException as e:
@@ -153,17 +171,26 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
                     summary=_jsonable(run.summary))
         _write(run_dir, meta)
         (run_dir / "log.txt").write_text("".join(traceback.format_exception(e)))
-        if connect is not None:
-            with connect() as conn:
-                record_finish(conn, run_id, "failed", _jsonable(run.summary), repr(e))
-        _upload(settings, run_dir)
+        _finish(connect, run_id, "failed", _jsonable(run.summary), repr(e))
+        if register:
+            _upload(settings, run_dir)
         raise
     meta.update(status="completed", finished_at=_now(), statistics=run.statistics, summary=_jsonable(run.summary))
     _write(run_dir, meta)
-    if connect is not None:
+    _finish(connect, run_id, "completed", _jsonable(run.summary))
+    if register:
+        _upload(settings, run_dir)
+
+
+def _finish(connect, run_id, status, summary, error=None) -> None:
+    """收尾登记。连不上库只提醒，不盖掉研究里真正的异常。"""
+    if connect is None:
+        return
+    try:
         with connect() as conn:
-            record_finish(conn, run_id, "completed", _jsonable(run.summary))
-    _upload(settings, run_dir)
+            record_finish(conn, run_id, status, summary, error)
+    except Exception as e:  # noqa: BLE001
+        print(f"研究的结果没写进库（{type(e).__name__}: {str(e)[:120]}）：后台里它会一直显示在跑")
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
@@ -180,6 +207,8 @@ def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> 
 
 
 def _upload(settings, run_dir: Path) -> None:
+    if settings is None:
+        return
     """本机的数据目录是桶的副本时，把这次运行的文件传进正本（后台的详情页从桶里读）。传不上去只提醒，不算研究失败。"""
     from quantlab.data import mirror
     try:

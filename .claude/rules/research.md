@@ -24,6 +24,19 @@ paths:
 - 量：`quantlab.research.grading`（尺子）。不另写一套指标；尺子缺什么就加到 `quantlab/research/` 里（带测试）。
 - Fama-French 因子：`quantlab.research.ff`，只给研究和评估用，不进评级。
 
+## 登记和数据（2026-11-22）
+
+- **短期研究的数据集用 `short_signal.dataset(store, horizon, first, features)`**：直接读因子表的每日网格，和线上打分同一份数。
+  加特征 = 在 `quantlab/factors/` 登记一个因子，再 `ql features build --grid D --from …` 回补（按年分段写进桶）。
+  `build_dataset`（原型）只留给 5–7 号 notebook 重现用。
+- 月度网格 = 每日网格在月初那天的行，写每日网格时自动带上；不单独建。
+- `study()` 连着线上库：每次都登记、结束时传进桶。**试跑用 `register=False`**，定下来再正式跑。
+  退出 `with` 以后又写了图：`run.upload()`。
+- **名字决定它在后台归哪个策略**：`quantlab/products/registry.py` 里各策略的 `studies` 前缀（`short_` 是短期信号；
+  `single_factor`、`long_model`、`baseline`、`ml_lgbm_`、`lab_` 是长期评级）。新方向起名要带上前缀，对不上的在"因子库"页下面。
+- 消融（`ql lab ablate`）登记成研究，名字 `lab_ablate`；它只支持按月的期限，短期信号（7 个交易日）还没有消融工具。
+- 回测（`ql backtest`）跑完登记进库、传进桶，后台的回测页看得到。
+
 ## 从论文挖因子（`research/03_paper_factors/<作者年份_因子>/`）
 
 论文 → `paper.yaml`（原文的公式、规则、作者报的结果，加上我们的每一处改动）→ 代码（正式实现 + 一套不共用计算的笨办法，

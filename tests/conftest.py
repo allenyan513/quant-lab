@@ -29,6 +29,10 @@ from quantlab.testing.fixtures import make_store
 
 # 测试一律不读 .env：本机的 .env 可能指着线上的数据库。要在任何 settings.load() 之前设好，所以放在模块最上面
 os.environ["QUANTLAB_ENV_FILE"] = ""
+# 终端里 export 过的也清掉（source 过 .env、用了 direnv）：不带参数的 settings.load() 会读它们，连到线上的库和桶
+for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_DATA_BUCKET",
+              "FMP_API_KEY", "QUANTLAB_ADMIN_EMAIL", "QUANTLAB_ADMIN_PASSWORD"):
+    os.environ.pop(_name, None)
 
 
 @pytest.fixture(scope="session")

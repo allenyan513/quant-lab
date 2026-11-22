@@ -65,25 +65,54 @@ def _report(result) -> int:
 
 
 def _backtest(args, settings) -> int:
+    """跑完：登记进库（experiments，kind = backtest，后台的回测页读它）、运行目录传进桶（后台的详情页读它）。
+    没配数据库就只写本机的运行目录。指定了 --run-dir（不在数据目录的 runs/ 下）也不登记、不上传。"""
+    from quantlab.research import experiments as E
+
     from .api import run_algorithm
 
     store = Store(args.data or settings.data_root)
+    register = settings.database_url is not None and args.run_dir is None
+    run_id = E.new_run_id()
+    name = Path(args.project).name
+    if register:
+        params = {"start": args.start, "end": args.end, "params": _params(args.param), "evaluate": args.evaluate}
+        _record(settings, E.record_start, {"run_id": run_id, "kind": "backtest", "name": name, "params": E._jsonable(params),
+                                           "code_version": settings.code_version, "data_version": store.version,
+                                           "where": "cloud" if settings.execution else "local", "status": "running",
+                                           "execution": settings.execution})
     result = run_algorithm(args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
-                           run_dir=args.run_dir, objects_dir=args.objects_dir)
+                           run_dir=args.run_dir, objects_dir=args.objects_dir, run_id=run_id)
     code = _report(result)
+    summary, error = None, result.error
     if args.evaluate and result.status == "completed":
         try:
             from quantlab.research.evaluate import evaluate_run
-        except ImportError:
-            print("评估需要 M2（quantlab.research.evaluate），现在导入不了，跳过")
-            return code
-        try:
             summary = evaluate_run(result.run_dir, store, horizon=args.evaluate)
-        except ValueError as e:
+            print("评估：" + "，".join(f"{k} {v}" for k, v in summary.items() if k != "checks"))
+        except (ImportError, ValueError) as e:
             print(f"评估没做成：{e}")
-            return 1
-        print("评估：" + "，".join(f"{k} {v}" for k, v in summary.items() if k != "checks"))
+            error, code = f"评估没做成：{e}", 1
+    if register:
+        failed = result.status != "completed" or error
+        _record(settings, E.record_finish, run_id, "failed" if failed else "completed", E._jsonable(summary),
+                error or None)
+        from quantlab.data import mirror
+        try:
+            mirror.upload(settings, result.run_dir)
+        except Exception as e:  # noqa: BLE001 —— 传不上去只提醒，回测本身做完了
+            print(f"运行目录没传到正本（{type(e).__name__}: {e}）：后台的详情页看不到图和日志")
     return code
+
+
+def _record(settings, fn, *args) -> None:
+    """登记进库。连不上库只提醒，不让回测失败。"""
+    from quantlab.core import db
+    try:
+        with db.connect(settings.db_url()) as conn:
+            fn(conn, *args)
+    except Exception as e:  # noqa: BLE001
+        print(f"没登记进库（{type(e).__name__}: {e}）：后台的回测页看不到这次回测")
 
 
 def _live(args, settings) -> int:
