@@ -4,7 +4,7 @@
 每天对全部在跟踪的证券重取最近几个交易日，所以 FMP 事后的更正会自动进来，漏跑的日子也会自动补上。
 （当天的报价接口 batch-quote 便宜得多，但盘后它给的可能是盘后的成交价，不是正式收盘价，所以不用它取价格。）
 
-这个接口的坑（docs/milestones/M0-findings.md）：
+这个接口的坑：
 - 返回的字段叫 adjOpen、adjHigh、adjLow、adjClose，名字带 adj，内容却是**不复权**的原始价。成交量也是原始的。
 - 盘中就已经有"今天"这一行，是半截数据。所以调用方只在收盘之后才取当天的（update.py 里把关）。
 - 一次最多 5,000 行；不带 from/to 只给最近 5 年。
@@ -112,7 +112,7 @@ def dividend_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     return out.assign(known_date=out["ex_date"])
 
 
-CALENDAR_START = pd.Timestamp("1960-01-04")      # 纽交所日历（契约 K5）的第一个交易日；更早的公司行为用不上
+CALENDAR_START = pd.Timestamp("1960-01-04")      # 纽交所日历的第一个交易日；更早的公司行为用不上
 
 
 def _to_session(days: pd.Series) -> pd.Series:

@@ -1,5 +1,4 @@
 """内部接口：鉴权、写操作、提供者不可用、策略文件、单页应用、和 M4 的 create_app 的装配。"""
-from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -37,6 +36,10 @@ def test_auth(world):
     c.post("/api/logout", headers=W)
     c.cookies.clear()
     assert c.get("/api/overview").status_code == 401
+    token = {"Authorization": "Bearer secret", **W}                                  # 令牌只能读，写操作要页面登录
+    assert c.get("/api/overview", headers=token).status_code == 200
+    r = c.post("/api/runs/daily", json={}, headers=token)
+    assert r.status_code == 403 and "只能读" in r.json()["detail"]
     changed = world.client(**{**ME, "admin_password": "new-pw"})                      # 改了密码：旧的登录失效
     changed.cookies.set(auth.COOKIE, cookie)
     assert changed.get("/api/overview").status_code == 401
@@ -50,10 +53,16 @@ def test_too_many_wrong_passwords_locks_login(world, monkeypatch):
     monkeypatch.setattr(auth.time, "monotonic", lambda: now[0])
     c = world.client(**ME)
     bad = {"email": "allen@example.com", "password": "x"}
+    attacker = {**W, "x-forwarded-for": "6.6.6.6"}
     for _ in range(auth.MAX_FAILURES):
-        assert c.post("/api/login", json=bad, headers=W).status_code == 401
-    locked = c.post("/api/login", json=GOOD, headers=W)                               # 这时对的密码也不行
+        assert c.post("/api/login", json=bad, headers=attacker).status_code == 401
+    locked = c.post("/api/login", json=GOOD, headers=attacker)                        # 这个来源：对的密码也不行
     assert locked.status_code == 429 and "分钟后再试" in locked.json()["detail"]
+    assert c.post("/api/login", json=GOOD, headers={**W, "x-forwarded-for": "1.2.3.4"}).status_code == 200   # 别的来源不受影响
+    c.cookies.clear()
+    for _ in range(auth.MAX_FAILURES):
+        c.post("/api/login", json=bad, headers=W)
+    assert c.post("/api/login", json=GOOD, headers=W).status_code == 429
     now[0] += auth.LOCK_SECONDS + 1
     assert c.post("/api/login", json=GOOD, headers=W).status_code == 200
 
@@ -107,6 +116,11 @@ def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
     d = c.get("/api/grades/days").json()
     assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
     assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # 明确选了它：照实是空的
+    with fresh.connect() as conn:                                                   # v4 被换下去了；再给一个没发布过的影子
+        admin.add_model(conn, "v8", "grades", 2, "us_top3000_adv1m", "测试：没发布过的影子", "long_v4")
+        admin.add_shadow(conn, "v8", fresh.last_day + timedelta(days=1), "test")
+    cmp = c.get(f"/api/grades/compare?a={d['model']}").json()
+    assert cmp["b"] in ("v4", "v5") and cmp["b"] != d["model"] and cmp["series"]     # 不和没数据的 v8、v9 比
 
 
 def test_shadow_and_end(fresh):
@@ -250,15 +264,12 @@ def test_spa_without_build(world, tmp_path):
     assert r.status_code == 200 and "pnpm build" in r.text
 
 
-# —— 和 M4 的 create_app 的装配（契约 K15）——
+# —— 和 M4 的 create_app 的装配——
 
 def test_create_app_mounts_internal(world):
     c = TestClient(create_app(world.settings, world.connect, migrate=False))
     assert c.get("/api/me").status_code == 200
     assert c.get("/v1/models").status_code == 200
-    legacy = TestClient(create_app(replace(world.settings, console="legacy"), world.connect, migrate=False))
-    assert legacy.get("/api/me").status_code == 404
-    assert legacy.get("/console").status_code == 200
 
 
 # —— 读接口的几个要点 ——
@@ -360,6 +371,9 @@ def test_compare_default_other_prefers_models_with_a_role():
                     return {"model_version": m, "role": r}
             return None
 
+        def published_days(self, conn, model, limit):   # 这个假的里每个模型都发布过同一天
+            return ["2026-11-20"]
+
     models = ["v1", "v2", "v4", "v5"]
     assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v5") == "v4"
     assert _default_other(None, G({"v5": "primary", "v4": "test"}), "grades", models, "v5") == "v4"
@@ -397,6 +411,8 @@ def test_products_registry_and_studies_by_product(world):
     assert long["studies"] and {s["product"] for s in long["studies"]} == {"grades"}
     assert {g["product"] for g in long["groups"]} == {"grades"}
     assert c.get("/api/studies?product=grades_short").json() == {"studies": [], "groups": []}
+    none = c.get("/api/studies?product=-").json()                                  # 没归到任何策略的
+    assert {x["product"] for x in none["studies"]} <= {None}
 
 
 def test_registry_drives_the_rules():
@@ -409,3 +425,32 @@ def test_registry_drives_the_rules():
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
     with pytest.raises(KeyError, match="没有策略"):
         registry.get("nope")
+
+
+def test_edge_secret_only_lets_the_worker_in(world):
+    """配了 QUANTLAB_EDGE_SECRET：后台只认带 x-edge-secret 的请求（Cloudflare 的 Worker 转发时带上）。"""
+    c = world.client(edge_secret="edge-1")
+    assert c.get("/api/me").status_code == 403 and c.get("/console/").status_code == 403
+    assert c.get("/api/me", headers={"x-edge-secret": "wrong"}).status_code == 403
+    assert c.get("/api/me", headers={"x-edge-secret": "edge-1"}).status_code == 200
+    assert world.client().get("/api/me").status_code == 200                       # 没配：照旧
+
+
+def test_cannot_launch_means_no_queued_rows(world, fresh):
+    """后台还不能发起任务：接口说清楚去哪做，不再先登记一行注定失败的回测。"""
+    c = fresh.client(can_launch=lambda: False)
+    assert c.get("/api/capabilities").json()["launch"] is False
+    before = len(c.get("/api/backtests").json()["backtests"])
+    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31"}
+    r = c.post("/api/backtests", json=body, headers=W)
+    assert r.status_code == 503 and "ql backtest" in r.json()["detail"]
+    assert len(c.get("/api/backtests").json()["backtests"]) == before
+    r = c.post("/api/runs/daily", json={}, headers=W)
+    assert r.status_code == 503 and "GitHub Actions" in r.json()["detail"]
+
+
+def test_backtests_filtered_by_product(world):
+    c = world.client()
+    long = c.get("/api/backtests?product=grades").json()
+    assert {b["name"] for b in long["backtests"]} <= {"grades_long", "legacy_stock_grades"}
+    assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []

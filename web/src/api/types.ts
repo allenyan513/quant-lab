@@ -301,3 +301,5 @@ export type Security = {
   statements: (Record<string, string | number | boolean | null> & { period_end: string; version: number; latest: boolean; restated: boolean })[];
 };
 export type Me = { signed_in: boolean; auth: boolean };
+/** 后台哪些操作能做：发起任务的模块还没有时 launch = false。 */
+export type Capabilities = { launch: boolean; actions_url: string };

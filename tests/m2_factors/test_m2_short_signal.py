@@ -60,3 +60,24 @@ def test_build_dataset_on_fixture(store):
     wide = SS.to_wide(data, d["y"])
     row = d.iloc[len(d) // 2]
     assert wide.loc[row["date"], row["sid"]] == pytest.approx(row["y"])
+
+
+def test_dataset_reads_the_production_features(store):
+    """新的数据集直接读因子表的每日网格：行 = 当天股票池，特征和因子表一模一样，fwd 是之后 horizon 天的涨幅。"""
+    from quantlab.data.portal import DataPortal
+    data = SS.dataset(store, horizon=3, first="2024-06-01", features=("roic", "rsi_14"))
+    d = data.d
+    assert list(data.features) == ["roic", "rsi_14"] and len(d) > 0
+    day = d["date"].iloc[len(d) // 2]
+    want = DataPortal(store, as_of=None).features(on=day.date(), grid="D", names=["roic", "rsi_14"])
+    got = d[d["date"] == day].set_index("sid").sort_index()
+    assert list(got.index) == list(want.index)                                   # 当天的股票池，一只不多一只不少
+    np.testing.assert_allclose(got["roic"], want["roic"].astype("float32"), equal_nan=True)
+    sid = got.index[0]
+    px = data.px[sid]
+    i = px.index.get_loc(day)
+    assert got.loc[sid, "fwd"] == pytest.approx(px.iloc[i + 3] / px.iloc[i] - 1)
+    assert d["y"].between(0, 1).all() and d.groupby("date")["y"].max().eq(1.0).all()
+    assert d["date"].max() <= data.days[-4]                                      # 答案没揭晓的最后几天不要
+    with pytest.raises(KeyError, match="没有这些列"):
+        SS.dataset(store, features=("roic", "不存在的因子"))

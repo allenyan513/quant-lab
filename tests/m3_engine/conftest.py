@@ -82,7 +82,7 @@ def _fake_score(x: pd.DataFrame):
 
 @pytest.fixture
 def fake_models(monkeypatch):
-    """往 sys.modules 注入一个假的 quantlab.models：只有一个用 roic 排序的模型 t1（M3 文档 10.2 节）。"""
+    """往 sys.modules 注入一个假的 quantlab.models：只有一个用 roic 排序的模型 t1。"""
     t1 = types.ModuleType("fake_model_t1")
     t1.VERSION, t1.PRODUCT, t1.SCHEMA, t1.UNIVERSE = "t1", "grades", 2, "us_top3000_adv1m"
     t1.FEATURES, t1.DESCRIPTION, t1.score = ["roic"], "测试用：按 roic 排序", _fake_score

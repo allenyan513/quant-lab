@@ -1,4 +1,4 @@
-"""时点读取（契约 K4）：读 core 和 features 层数据的唯一入口。
+"""时点读取：读 core 和 features 层数据的唯一入口。
 
 DataPortal 带着一个"现在是什么时候"（as_of，美东时间）。它返回的每一行都满足 known_date <= visible_through，
 也就是"在所问的时刻已经可知"。因子、模型、算法都通过它取数据，所以想看未来也看不到。
@@ -45,7 +45,7 @@ class DataPortal:
         - datetime：这个时刻。收盘（16:00，半日市 13:00）之前，当天的数据不可见。不带时区的按美东算。
         - date：这一天的 00:00（开盘前），所以当天的数据不可见。
         - None：数据的最后一天收盘之后，全部可见（研究用）。
-        reviews：人工复核的判决（契约 K10 的 Reviews）；给了就在读市值和价格时剔除判为"错"的值。"""
+        reviews：人工复核的判决；给了就在读市值和价格时剔除判为"错"的值。"""
         self.store, self.reviews = store, reviews
         self._shared = _shared or _Shared(store)
         days = self._shared.calendar

@@ -1,4 +1,4 @@
-"""QuantBook（M3 文档第 11 节）：history 和算法里结果相同；set_start_date 之后看不到之后的数据；universe_history。"""
+"""QuantBook：history 和算法里结果相同；set_start_date 之后看不到之后的数据；universe_history。"""
 from datetime import date, datetime
 
 import pandas as pd

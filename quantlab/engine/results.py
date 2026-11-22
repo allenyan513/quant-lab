@@ -1,4 +1,4 @@
-"""一次运行的产物（契约 K12）：run.json、log.txt、charts/<图名>.json、grades/<日期>.json。
+"""一次运行的产物：run.json、log.txt、charts/<图名>.json、grades/<日期>.json。
 
 run.json 开始时写 status: "running"，结束时写 completed 或 failed、统计、用时。
 log.txt 一行一条："2024-03-01 09:00:00 [LOG] ..."，时刻是算法的时钟。
@@ -17,12 +17,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 
-GRADES_KEY = "stock_grades/backtest"      # 评级类算法回测里存评级的约定位置（M3 文档 9.3 节）
+GRADES_KEY = "stock_grades/backtest"      # 评级类算法回测里存评级的约定位置
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}\.json$")
 
 
 def new_run_id(now: datetime | None = None) -> str:
-    """<UTC 时间>-<6 位随机>，例如 20261118T233105-9f3a2c（契约 K12）。"""
+    """<UTC 时间>-<6 位随机>，例如 20261118T233105-9f3a2c。"""
     now = now or datetime.now(UTC)
     return f"{now.astimezone(UTC):%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
 
@@ -42,7 +42,7 @@ def peak_memory_mb() -> float:
 
 @dataclass(frozen=True)
 class RunResult:
-    """契约 K11。"""
+    """运行的结果。"""
     run_id: str
     status: Literal["completed", "failed"]
     statistics: dict[str, str]

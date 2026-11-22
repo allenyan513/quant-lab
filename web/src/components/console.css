@@ -212,6 +212,17 @@ tr.cx-sel > td {
   background: transparent;
   border: 1px dashed var(--border);
 }
+/* 格子图里一组的标题（共用 / 每个策略）：占一整行 */
+.cx-grouprow {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cx-grouprow:first-child {
+  margin-top: 0;
+}
 a.cx-cell:hover {
   outline: 2px solid var(--text);
 }

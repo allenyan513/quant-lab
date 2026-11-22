@@ -72,7 +72,7 @@ def test_old_service_writes_still_work(old_db):
 
 
 def test_switching_primary_the_way_cutover_does(old_db):
-    """接管那天的操作（M5 文档 8.1 第 10 步）：v5 从 11-20 起是主模型，v2 的主模型记录在 11-19 结束。"""
+    """接管那天的操作：v5 从 11-20 起是主模型，v2 的主模型记录在 11-19 结束。"""
     db.migrate(old_db)
     with db.connect(old_db) as c:
         admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "新主模型", "long_v5")

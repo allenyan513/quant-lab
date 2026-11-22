@@ -1,4 +1,4 @@
-"""消融报告的图（docs/research-ablation.md 第 6 节）。样式用 quantlab/research/plots.py（Terminal 设计系统的颜色）。
+"""消融报告的图。样式用 quantlab/research/plots.py（Terminal 设计系统的颜色）。
 
     figures(r) -> {名字: Figure}：
       yearly      每年"加了 − 基准"的主指标

@@ -1,4 +1,4 @@
-"""ql features …（契约 K15）。
+"""ql features …。
 
     ql features build --grid M --from 2008-01-01 --to 2026-11-01     月度网格，整段重建
     ql features build --grid D --date 2026-11-19                     只算一天（每日流水线调的是同一个函数）
@@ -25,24 +25,16 @@ def register(subparsers) -> None:
 
 
 def _build(args, settings) -> int:
-
-
-    if bool(args.date) == bool(args.first or args.last):
-        print("要么给 --date，要么给 --from/--to", file=sys.stderr)
-        return 2
-    from quantlab.data import mirror
-    with mirror.writing(settings) if not args.dry_run else _nothing():   # 本机是桶的副本时：拿流水线的锁，写进正本
-        return _build_locked(args, settings)
-
-
-def _build_locked(args, settings) -> int:
     from quantlab.data import calendar as cal
+    from quantlab.data import mirror
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
 
-    from .api import build_features, merge_existing, month_starts, write_features
-    store = Store(settings.data_root)
-    portal = DataPortal(store)
+    from .api import month_starts
+    if bool(args.date) == bool(args.first or args.last):
+        print("要么给 --date，要么给 --from/--to", file=sys.stderr)
+        return 2
+    portal = DataPortal(Store(settings.data_root))
     if args.date:
         dates = [args.date]
     else:
@@ -53,15 +45,35 @@ def _build_locked(args, settings) -> int:
         print("这个范围里没有评级日", file=sys.stderr)
         return 1
     names = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else None
+    years = sorted({d.year for d in dates})
+    for year in years:                       # 一年一段：每段单独拿锁、单独提交。中途失败，前面的年份已经写好，重跑接着做
+        part = [d for d in dates if d.year == year]
+        with mirror.writing(settings) if not args.dry_run else _nothing():   # 本机是桶的副本时：拿流水线的锁，写进正本
+            _build_part(args, settings, part, names, quiet=len(years) > 1)
+    return 0
+
+
+def _build_part(args, settings, dates, names, quiet: bool) -> None:
+    import time
+
+    from quantlab.data.portal import DataPortal
+    from quantlab.data.store import Store
+
+    from .api import build_features, merge_existing, with_month_rows, write_features
+    t0 = time.monotonic()
+    store = Store(settings.data_root)
+    portal = DataPortal(store)
     df = build_features(portal, dates, grid=args.grid, names=names)
-    _summary(df, names)
+    if not quiet:
+        _summary(df, names)
     if args.dry_run:
-        return 0
+        print(f"{dates[0]} 到 {dates[-1]}：{len(dates)} 天，{len(df):,} 行，用时 {time.monotonic() - t0:.0f} 秒（试算，没写）")
+        return
     if names is not None:
         df = merge_existing(portal, df)
-    version = write_features(store, df)
-    print(f"已写入 features：{len(df):,} 行，数据版本 {version}")
-    return 0
+    df = with_month_rows(portal, df)          # 写每日网格时，月初那天顺带写月度网格
+    version = write_features(store, df, note=f"因子表 {dates[0]}..{dates[-1]}（{args.grid}）")
+    print(f"{dates[0]} 到 {dates[-1]}：写入 {len(df):,} 行，数据版本 {version}，用时 {time.monotonic() - t0:.0f} 秒", flush=True)
 
 
 def _nothing():

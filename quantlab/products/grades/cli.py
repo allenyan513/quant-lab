@@ -1,4 +1,4 @@
-"""命令行：ql admin（模型登记和角色）、ql grades（手动给一天评级、看状态、对比两次发布）。契约 K15。
+"""命令行：ql admin（模型登记和角色）、ql grades（手动给一天评级、看状态、对比两次发布）。
 
     ql admin add-model v5 --product grades --file long_v5 [--schema 2 --universe … --description …]
     ql admin set-primary v5 --from 2026-11-20 [--by allen] [--note "…"]
@@ -20,6 +20,7 @@ import getpass
 import json
 import os
 import sys
+from contextlib import contextmanager
 from datetime import date
 
 from . import PRODUCTS
@@ -171,15 +172,32 @@ def _run(a, settings) -> int:
         _dump(out)
         return 0
     connect = partial(db.connect, settings.db_url())
-    with connect() as conn:
-        specs = job.plan(conn, a.product, a.date, wanted, a.test)
-    if not specs:
-        print(f"{a.date} 没有要跑的模型（{a.product} 这一天没有角色；或者用 --models 和 --test）", file=sys.stderr)
-        return 1
-    steps = [job.run_model(connect, a.product, s, a.date, features, data_through, code_version=settings.code_version,
-                           data_version=data_version, execution=settings.execution, force=a.force) for s in specs]
+    with publishing(settings, connect, test=a.test):
+        with connect() as conn:
+            specs = job.plan(conn, a.product, a.date, wanted, a.test)
+        if not specs:
+            print(f"{a.date} 没有要跑的模型（{a.product} 这一天没有角色；或者用 --models 和 --test）", file=sys.stderr)
+            return 1
+        steps = [job.run_model(connect, a.product, s, a.date, features, data_through, code_version=settings.code_version,
+                               data_version=data_version, execution=settings.execution, force=a.force) for s in specs]
     _dump([s.__dict__ for s in steps])
     return job.exit_code(steps)
+
+
+@contextmanager
+def publishing(settings, connect, test: bool = False):
+    """手动发布正式评级（ql grades run、ql grades backfill）之前的两道关：
+    - 代码有没提交的改动（代码版本带 -dirty）不发布正式评级：发布了就撤不回，得说得清是哪版代码算的。测试角色不管。
+    - 拿每日流水线的那把锁：和定时同时发布时，发布序号的先后可能和提交的先后相反，网站按序号拉会漏一条。
+      拿不到（流水线正在跑）就报错退出。"""
+    from quantlab.core.db import advisory_lock
+    from quantlab.jobs.daily import PIPELINE_LOCK
+    if not test and settings.code_version.endswith("-dirty"):
+        raise SystemExit(f"代码有没提交的改动（{settings.code_version}），不能发布正式评级。先提交，或者用 --test")
+    with connect() as conn, advisory_lock(conn, PIPELINE_LOCK) as got:
+        if not got:
+            raise SystemExit("每日流水线（或另一个发布任务）正在跑，拿不到锁。等它跑完再试")
+        yield
 
 
 def _backfill(a, settings) -> int:
@@ -205,8 +223,10 @@ def _backfill(a, settings) -> int:
         print(f"  {day}  " + ("  ".join(f"{s.model_version}({s.role}) {s.state}{' ' + s.detail if s.state == 'failed' else ''}"
                                          for s in steps) or "这一天没有模型有角色，跳过"), flush=True)
 
-    done = job.backfill(partial(db.connect, settings.db_url()), store, a.product, days, wanted,
-                        code_version=settings.code_version, execution=settings.execution, on_day=show)
+    connect = partial(db.connect, settings.db_url())
+    with publishing(settings, connect):
+        done = job.backfill(connect, store, a.product, days, wanted,
+                            code_version=settings.code_version, execution=settings.execution, on_day=show)
     counts = Counter(s.state for _, s in done)
     print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
     return 1 if counts.get("failed") or counts.get("conflict") else 0

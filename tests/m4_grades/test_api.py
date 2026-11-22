@@ -1,7 +1,7 @@
 """/v1 的路由，用 FastAPI 的 TestClient 对着真的 Postgres。"网站一行不改"的验收：断言不许放松。
 
 从 legends/qc-lab/tests/test_api.py 搬来。改了的只有：导入路径；建数据的辅助函数（publish_day 代替假 QC 的状态机）；
-/tasks/grades 不搬了（M4 文档第 7 节），所以 test_tasks_grades_moves_one_step 换成了 test_job.py 里 run_model 的用例，
+/tasks/grades 不搬了，所以 test_tasks_grades_moves_one_step 换成了 test_job.py 里 run_model 的用例，
 test_token 里对 /tasks/grades 的检查改成"它不存在了"（旧的定时任务停掉之前调到新服务得到 404，没有副作用）。
 """
 from datetime import date

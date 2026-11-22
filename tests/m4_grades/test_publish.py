@@ -1,4 +1,4 @@
-"""发布（契约 K8）：每个"产品 + 日期 + 模型版本"只发布一次。重复发布被拒绝：相同内容记 duplicate，
+"""发布：每个"产品 + 日期 + 模型版本"只发布一次。重复发布被拒绝：相同内容记 duplicate，
 不同内容记 conflict，已发布的不变；两个连接同时发布同一个键时只有一个成功。"""
 import threading
 from datetime import date

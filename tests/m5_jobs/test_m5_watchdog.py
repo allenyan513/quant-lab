@@ -1,4 +1,4 @@
-"""截止检查和告警的格式（M5 文档第 4 节）。"""
+"""截止检查和告警的格式。"""
 import json
 from datetime import date, datetime
 
@@ -65,3 +65,14 @@ def test_alert_line_format(capsys):
 def test_unknown_alert_kind_is_a_bug():
     with pytest.raises(ValueError):
         alerts.fire("something", "x")
+
+
+def test_every_product_with_a_primary_is_checked(deps, world, connect):
+    """试跑中的策略（不要求主模型）：有主模型而没发布要报；没有主模型不报。"""
+    world.roles["grades_short"] = [{"model_version": "short_v1", "role": "primary"}]
+    with connect() as conn:
+        runs.publish(conn, _run(conn, "grades", AS_OF, "v5"), '{}')
+    [problem] = watchdog.check(deps, NOW)
+    assert problem.startswith("grades_short：") and "short_v1 还没发布" in problem
+    world.roles["grades_short"] = []
+    assert watchdog.check(deps, NOW) == []

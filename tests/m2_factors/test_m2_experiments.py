@@ -1,4 +1,4 @@
-"""实验登记（契约 K14）：有数据库和没数据库两种情况；异常时记为失败。"""
+"""实验登记：有数据库和没数据库两种情况；异常时记为失败。"""
 import json
 import re
 
@@ -86,3 +86,21 @@ def test_seed_database_fills_experiments(connect, fresh_store):
         seed_database(conn, fresh_store, days=3)
         rows = E.find(conn, kind="backtest")
     assert len(rows) == 3 and {r["status"] for r in rows} == {"completed", "failed"}
+
+
+def test_draft_and_database_trouble_do_not_block_research(fresh_store, connect, capsys):
+    """草稿（register=False）不进库；库连不上时提醒一句，研究照常做完。"""
+    s = _settings(fresh_store)
+    with E.study("short_draft", {"a": 1}, store=fresh_store, settings=s, connect=connect, register=False) as run:
+        run.summary = {"main": 1.0}
+    with connect() as conn:
+        assert E.find(conn, kind="study") == []
+    assert json.loads((run.run_dir / "run.json").read_text())["status"] == "completed"
+
+    def broken():
+        raise OSError("连不上")
+    with E.study("short_offline", {"a": 2}, store=fresh_store, settings=s, connect=broken) as run:
+        run.summary = {"main": 2.0}
+    assert "没登记进库" in capsys.readouterr().out
+    assert json.loads((run.run_dir / "run.json").read_text())["summary"] == {"main": 2.0}
+

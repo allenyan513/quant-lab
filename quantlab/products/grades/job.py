@@ -1,4 +1,4 @@
-"""给一个模型算一天并发布（契约 K8）：每日流水线（M5）、命令行 ql grades run 调的就是这里的 plan 和 run_model。
+"""给一个模型算一天并发布：每日流水线（M5）、命令行 ql grades run 调的就是这里的 plan 和 run_model。
 
 旧的 legends/qc-lab/qclab/grades/job.py 是一个等 QC 回测的状态机（每小时推进一步）。平台自己算评级以后不用等了，
 只留下"这一天跑哪些模型"（plan）和"算、查、发布、判重、判冲突"（run_model）。
@@ -26,6 +26,7 @@ import pandas as pd
 from quantlab.contracts.errors import GradeError
 from quantlab.core import runs
 from quantlab.core.log import log
+from quantlab.data.calendar import prev_session
 
 from . import PRODUCTS, TEST_SUFFIX, store
 from .daily import MAX_DAILY_CHANGED, MAX_DAILY_CHANGED_BY_PRODUCT, grade_day, validate
@@ -74,10 +75,12 @@ def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> li
 
 
 def previous_body(conn, product: str, model_version: str, as_of: date) -> dict | None:
-    """同一个模型在 as_of 之前最近一次已发布的内容；没有就是 None。validate 比换档用。"""
+    """同一个模型在**前一个交易日**已发布的内容；没有就是 None。validate 比换档用。
+    只和前一个交易日比：漏发了几天以后再和更早的一天比，换档自然多，检查会一直通不过、一直卡住
+    （短期信号一天就换四分之一）。隔了天就不比换档，别的检查照做。"""
     row = conn.execute("select payload::text as payload_text from job_runs where product = %s and model_version = %s "
-                       "and as_of < %s and published_seq is not null order by as_of desc limit 1",
-                       (product, model_version, as_of)).fetchone()
+                       "and as_of = %s and published_seq is not null limit 1",
+                       (product, model_version, prev_session(as_of))).fetchone()
     return None if row is None else json.loads(row["payload_text"])
 
 

@@ -1,4 +1,4 @@
-"""短期评级的附加规则（M2 文档 6.3 节）。"""
+"""短期评级的附加规则。"""
 import numpy as np
 import pandas as pd
 

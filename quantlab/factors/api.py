@@ -1,6 +1,6 @@
-"""股票池和因子表（契约 K6）。
+"""股票池和因子表。
 
-    build_features(portal, dates, grid, names)  算出这些评级日的因子表（列符合契约 K2 的 features）
+    build_features(portal, dates, grid, names)  算出这些评级日的因子表（列符合 features 表的结构）
     write_features(store, df, note)             并入 features 表（按主键合并）并提交
     factor_names()                              全部登记的因子
     month_starts(portal, first, last)           每月第一个交易日（月度网格）
@@ -32,7 +32,7 @@ FX_MAX_AGE_DAYS = 10                  # 汇率最多往前找 10 天（和市值
 NOT_MONEY = {"shares_diluted"}        # 财报里不是金额的科目，不换算
 
 __all__ = ["UNIVERSE_NAME", "build_features", "write_features", "factor_names", "month_starts", "inputs",
-           "merge_existing"]
+           "merge_existing", "with_month_rows"]
 
 
 def factor_names() -> list[str]:
@@ -70,7 +70,7 @@ def _dollar_volume(p: DataPortal, base: pd.DataFrame, bars: int) -> pd.DataFrame
 
 def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M", "D"] = "D",
                    names: Sequence[str] | None = None) -> pd.DataFrame:
-    """算出这些评级日的因子表，列符合契约 K2 的 features。names=None 算全部登记的因子。
+    """算出这些评级日的因子表，列符合 features 表的结构。names=None 算全部登记的因子。
     dates 必须是交易日，而且不能晚于数据最后一天的下一个交易日。"""
     if grid not in ("M", "D"):
         raise ValueError(f"grid={grid!r}：只能是 M 或 D")
@@ -104,6 +104,19 @@ def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M",
     df["date"] = df["date"].astype("datetime64[ns]")
     df["known_date"] = df["known_date"].astype("datetime64[ns]")
     return df[cols]
+
+
+def with_month_rows(portal: DataPortal, df: pd.DataFrame) -> pd.DataFrame:
+    """grid D 的行里，每月第一个交易日的那些再复制一份标成 grid M，拼在后面。
+    月度网格不再单独算（2026-11-22）：同一天算出来的东西完全一样，grid 只是标签。每日流水线和 ql features build
+    写每日网格时都调它，月度网格就跟着每日网格走，不会断。"""
+    d = df[df["grid"] == "D"]
+    if d.empty:
+        return df
+    days = pd.to_datetime(d["date"])
+    starts = {pd.Timestamp(x) for x in month_starts(portal, days.min().date(), days.max().date())}
+    month = d[days.isin(starts)].assign(grid="M")
+    return pd.concat([df, month], ignore_index=True) if len(month) else df
 
 
 def write_features(store: Store, df: pd.DataFrame, note: str = "") -> str:
@@ -148,7 +161,7 @@ def month_starts(portal: DataPortal, first: date, last: date) -> list[date]:
 
 
 def _with_currency(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
-    """给财报的每一期加上报表的币种（currency）。DataPortal.statements 的返回里没有这一列（契约 K4），
+    """给财报的每一期加上报表的币种（currency）。DataPortal.statements 的返回里没有这一列，
     所以按同样的时点规则另外读一次：每个报告期取可见的最新版本的币种。"""
     if q.empty:
         return q.assign(currency=pd.Series(dtype="object"))
@@ -159,7 +172,7 @@ def _with_currency(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
 
 
 def _to_usd(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
-    """把财报的金额科目换成美元（M2 文档 11.1 节）：一律按 D−1 当天或之前最近的汇率（最多往前找 10 天），美元是 1。
+    """把财报的金额科目换成美元：一律按 D−1 当天或之前最近的汇率（最多往前找 10 天），美元是 1。
     同一家公司所有季度乘的是同一个数，所以单一币种公司的比率类因子不变；换过币种的公司换算后才能放在一起算。
     找不到汇率：金额变成空值，基本面因子为空。加一列 usd_rate（用了哪个汇率）。"""
     rates = fx_rates(p)

@@ -1,4 +1,4 @@
-"""QuantBook：研究环境里的 QC 写法（M3 文档第 11 节）。
+"""QuantBook：研究环境里的 QC 写法。
 
     from AlgorithmImports import *
     qb = QuantBook()                                 # 默认打开 Settings.data_root 的当前版本，全部可见

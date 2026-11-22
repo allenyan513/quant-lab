@@ -1,15 +1,15 @@
 """把短期信号的研究模型训练成正式的模型文件（quantlab/models/_trained.py）。
 
-    data = SS.build_dataset(store)
-    d = to_production(data.d)                          # 列名换成正式因子表的名字
+    data = SS.dataset(store, features=FEATURES)        # 正式的因子表（short_v1 当初用的是原型 build_dataset + to_production）
+    d = data.d
     content = train(d, FEATURES, version="short_v1", meta={...})
     file, sha = save(store.root, "short_v1", content)  # sha 写进模型模块的 MODEL_SHA256
 
 和滚动训练（short_signal.walk_forward）的差别：这里用**全部**答案已经揭晓的日子训练，没有留出来的测试年。
 所以这个模型在历史上的成绩不能看（它见过答案）；成绩看滚动训练的结果（7 号 notebook）。
 
-训练数据来自研究原型的宽表（快），线上打分用正式的因子表。两边的价量因子逐个对过答案（test_m2_technical.py）；
-基本面因子有一处不同：原型里是月初的值沿用一个月，线上是每天最新的。7 号 notebook 量了两边分数的差别。
+训练数据：2026-11-22 起用正式的因子表（short_signal.dataset），和线上打分同一份数。
+short_v1 是用原型（build_dataset + to_production）训练的，两边的差别 7 号 notebook 量过；to_production 留着让它能重现。
 """
 import pandas as pd
 

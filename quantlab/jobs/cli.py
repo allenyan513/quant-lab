@@ -1,4 +1,4 @@
-"""任务的命令行（契约 K13）。两个入口用同一套参数和处理函数：
+"""任务的命令行。两个入口用同一套参数和处理函数：
 
     python -m quantlab.jobs <任务> …      命令行入口（B 阶段的 launch 用它起子进程）
     ql job <任务> …                       本地手动跑
@@ -11,9 +11,6 @@
         截止检查：下一个交易日的主模型还没发布就告警。有问题时退出码 1。
     probe [--write] [--days 365]
         在真实的桶上验证读的用时；--write 再验证提交、冲突、回退（quantlab/jobs/probe.py）。不碰正式数据。
-    stage <目标目录>
-        首次装载：把数据目录的当前版本（引用的文件、清单、CURRENT、FMP 流量账本）用硬链接摆到一个空目录，
-        再用 gcloud storage rsync 传到桶里。旧版本留下的文件不传。只读数据目录。
     rollback <版本>
         把数据目录的 CURRENT 指回一个旧版本（和 ql store rollback 一样，但在桶上走存储接口，并且拿着流水线的锁，
         流水线正在跑时不回退）。
@@ -23,7 +20,6 @@ backtest、maintenance 是 B 阶段的事，还没有做。
 import argparse
 import sys
 from datetime import date
-from pathlib import Path
 
 
 def register(subparsers) -> None:
@@ -44,9 +40,6 @@ def add_commands(sub) -> None:
     probe.add_argument("--write", action="store_true", help="在 _probe/ 下建一个小数据目录验证写入（不碰正式数据）")
     probe.add_argument("--days", type=int, default=365, help="读最近多少天的 prices_daily（默认 365）")
     probe.set_defaults(func=_probe)
-    stage = sub.add_parser("stage", help="首次装载：把数据目录的当前版本用硬链接摆到一个空目录，准备传到桶里")
-    stage.add_argument("target", type=Path, help="空的目标目录，和数据目录放在同一块磁盘上（硬链接不占空间）")
-    stage.set_defaults(func=run_stage)
     rollback = sub.add_parser("rollback", help="把数据目录指回一个旧版本（拿着流水线的锁）")
     rollback.add_argument("version")
     rollback.set_defaults(func=run_rollback)
@@ -86,14 +79,6 @@ def _real(settings):
     from .steps import real_deps
     db.migrate(settings.db_url())
     return real_deps(settings)
-
-
-def run_stage(args, settings) -> int:
-    from .stage import stage
-    out = stage(settings.data_root, args.target)
-    print(f"版本 {out['version']}：{out['files']} 个文件、{out['bytes'] / 1e9:.2f} GB 摆在 {args.target}。"
-          f"接着用 gcloud storage rsync 传到桶里，最后才传 CURRENT", flush=True)
-    return 0
 
 
 def run_rollback(args, settings, connect=None) -> int:

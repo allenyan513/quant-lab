@@ -1,4 +1,4 @@
-"""时间线和时点正确性（M3 文档 3.1 节、第 14 节）：事件的顺序、每个事件看得到哪一天、截断测试、单日运行。"""
+"""时间线和时点正确性：事件的顺序、每个事件看得到哪一天、截断测试、单日运行。"""
 import filecmp
 from datetime import date
 from pathlib import Path
@@ -207,7 +207,7 @@ def test_live_day_after_data(runner, store):
 
 
 def test_no_events_day_does_not_touch_data(runner, monkeypatch):
-    """没有事件的日子不碰 DataPortal（性能：M3 文档第 13 节）。"""
+    """没有事件的日子不碰 DataPortal。"""
     from quantlab.data import portal as portal_mod
     calls = []
     real = portal_mod.DataPortal.at

@@ -8,7 +8,7 @@ import { useApi } from "../api/hooks";
 import type { Factor, Factors, Studies } from "../api/types";
 import { DataTable, Load, Pass, RunStatus } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
-import { Kpi, Panel, Pill } from "../design/ui";
+import { Kpi, Panel, PanelHead, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
 
@@ -17,7 +17,17 @@ export default function Research() {
   return (
     <>
       {product ? <PageHead title="研究" lede="这个策略做过的每一次研究：试了什么参数、结果怎样" /> : <PageHead title="因子库" lede="所有策略共用的因子，和每个因子单独上尺子的结果" />}
-      <PageSection pad="bottom">{product ? <StudyList product={product} /> : <FactorList />}</PageSection>
+      <PageSection pad="bottom">
+        {product ? (
+          <StudyList product={product} />
+        ) : (
+          <div className="cx-stack">
+            <FactorList />
+            <PanelHead title="没归到策略的研究" note="名字对不上任何策略的前缀（见 quantlab/products/registry.py 的 studies）" />
+            <StudyList product="-" />
+          </div>
+        )}
+      </PageSection>
     </>
   );
 }
@@ -97,7 +107,7 @@ function StudyList({ product }: { product: string }) {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty="这个策略还没有研究的登记。"
+            empty={product === "-" ? "没有。" : "这个策略还没有研究的登记。"}
             cols={[
               { key: "started_at", title: "开始", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
               { key: "name", title: "名字", render: (s) => <span className="num">{s.name}</span> },

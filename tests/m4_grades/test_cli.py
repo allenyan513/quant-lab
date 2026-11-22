@@ -12,6 +12,7 @@ def env(monkeypatch, store, pg):
     monkeypatch.setenv("QUANTLAB_DATA", str(store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.delenv("QCLAB_API_TOKEN", raising=False)
+    monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")     # 不用工作区的 git 版本：改着代码跑测试时它带 -dirty
     return pg
 
 

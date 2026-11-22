@@ -1,4 +1,4 @@
-"""假数据（契约 K17）。所有里程碑的测试、M6 的本地开发都用它。
+"""假数据。所有里程碑的测试、M6 的本地开发都用它。
 
 make_store 生成一个符合 quantlab/contracts/schemas.py 的数据目录：真实的纽交所日历，几十家随机生成的公司，
 再把 quantlab/testing/cases.py 里列的特殊情况一个个安排进去。同样的参数永远生成同样的数据。
@@ -423,7 +423,7 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
 
 
 def make_runs(store: Store, n: int = 3) -> list[str]:
-    """造几个符合契约 K12 的回测目录（<root>/runs/<run_id>/），返回它们的 run_id。
+    """造几个回测目录（<root>/runs/<run_id>/），返回它们的 run_id。
     前 n-1 个是跑完的，最后一个是失败的。评级内容来自 fake_payload，评估结果的数字是编的。"""
     days = store.sql("select distinct date from features where grid = 'M' order by date")["date"]
     rng = np.random.default_rng(1)

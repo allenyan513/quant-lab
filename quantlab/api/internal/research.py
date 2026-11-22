@@ -51,9 +51,10 @@ def build(connect, settings, p):
                                   "group by name order by max(started_at) desc").fetchall()
         for r in (*rows, *groups):
             r["product"] = registry.of_study(r["name"])
-        if product:
-            rows = [r for r in rows if r["product"] == product][:limit]
-            groups = [g for g in groups if g["product"] == product]
+        if product:                                   # "-"：没归到任何策略的研究
+            want = None if product == "-" else product
+            rows = [r for r in rows if r["product"] == want][:limit]
+            groups = [g for g in groups if g["product"] == want]
         return {"studies": rows, "groups": groups}
 
     @router.get("/studies/{run_id}")

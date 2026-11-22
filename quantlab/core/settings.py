@@ -1,4 +1,4 @@
-"""配置（契约 K1）。平台读的每一个环境变量都在这里，别处不碰 os.environ。
+"""配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
 
     QUANTLAB_DATA            数据目录。默认 <仓库>/data；云上是挂载的存储桶的路径
     QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（M5）
@@ -8,11 +8,10 @@
     QUANTLAB_FMP_RATE        每分钟最多调用 FMP 几次（默认 120）
     QUANTLAB_FMP_BUDGET_GB   FMP 30 天滚动流量的上限，超了就停（默认 10）
     QUANTLAB_CODE_VERSION    代码版本。没配（或者是镜像里的默认值 dev）时：云上取 K_REVISION，本地取 git
-    K_REVISION               Cloud Run 自动设置：这个修订版本的名字（如 api-qc-lab-00003-abc）。在控制台里能查到它用的镜像和提交
+    K_REVISION               Cloud Run 自动设置：这个修订版本的名字（如 api-quant-lab-00003-abc）。在控制台里能查到它用的镜像和提交
     CLOUD_RUN_EXECUTION      Cloud Run Job 自动设置，记在每条运行记录上
     QUANTLAB_GCP_PROJECT     没配 = 本地模式，任务用子进程跑
     QUANTLAB_GCP_REGION      默认 us-east1
-    QUANTLAB_CONSOLE         legacy = 即使有新界面也挂旧控制台（回退用）；默认 auto
     QUANTLAB_ENV_FILE        从哪个文件补环境变量。没设 = <仓库>/.env；设成空 = 不读文件；设成路径 = 读那个文件
 
 **`.env` 文件**（2026-11-21）：load() 不带参数时，先读 `.env`（或 QUANTLAB_ENV_FILE 指的文件），再读真正的环境变量；
@@ -42,9 +41,9 @@ class Settings:
     execution: str | None = None
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
-    console: str = "auto"
     admin_email: str | None = None       # QUANTLAB_ADMIN_EMAIL；后台登录的邮箱（只有 Allen 一个人）
     admin_password: str | None = None    # QUANTLAB_ADMIN_PASSWORD；后台登录的密码。两个都配了页面才登录得上
+    edge_secret: str | None = None       # QUANTLAB_EDGE_SECRET；配了：/api、/console 只认 Cloudflare Worker 转发来的请求
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；本机用：数据的正本在哪（gs://桶），本机的数据目录是它的只读副本
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
@@ -111,9 +110,9 @@ def load(environ=None) -> Settings:
         execution=env.get("CLOUD_RUN_EXECUTION") or None,
         gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
         gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
-        console=env.get("QUANTLAB_CONSOLE") or "auto",
         admin_email=env.get("QUANTLAB_ADMIN_EMAIL") or None,
         admin_password=env.get("QUANTLAB_ADMIN_PASSWORD") or None,
+        edge_secret=env.get("QUANTLAB_EDGE_SECRET") or None,
         env_file=env_file,
     )
 

@@ -1,4 +1,4 @@
-"""和旧服务（legends/qc-lab 的 api-qc-lab）逐字节对照的金样本。
+"""和旧服务（legends/qc-lab 的 api-quant-lab）逐字节对照的金样本。
 
     make_seed.py   造一份"旧库"（只到迁移 004 的表结构）：seed.sql。覆盖切换主模型、影子、测试、失败、重试、重复、
                    冲突、还在跑、休市、别的产品、带点的代码

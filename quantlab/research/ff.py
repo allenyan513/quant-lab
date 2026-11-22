@@ -4,7 +4,7 @@
     f = ff_factors(store)                          # 月度，每个月取最新版本
     r = alpha(monthly_long_short, f, model="ff5")  # {"alpha": …, "t": {...}, "t_nw": {...}, "coef": {...}, "r2": …}
 
-数据是 ff_factors 表（Ken French 数据库，契约 K2）。这张表对算法不可见（visible=False），DataPortal 读不到，
+数据是 ff_factors 表（Ken French 数据库）。这张表对算法不可见（visible=False），DataPortal 读不到，
 所以这里直接用 Store.read。只在研究和评估里用；因子和模型不能用它（CLAUDE.md 规则 1）。
 """
 from datetime import date

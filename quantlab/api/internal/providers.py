@@ -1,4 +1,4 @@
-"""要用到别的里程碑的地方，全部集中在这里（M6 文档 3.2 节）。
+"""要用到别的里程碑的地方，全部集中在这里。
 
 和 M5 的 Deps 同一个思路：别的里程碑的模块在函数内部才导入。模块还没合并进来（或者缺了某个函数）时，
 用到它的接口抛 Unavailable，返回 503 和一句中文说明，页面上显示"暂不可用"，其余功能照常。
@@ -76,9 +76,10 @@ class Providers:
     data_update: Any
     experiments: Any
     factors: Callable[[], list[dict]]
-    runs_root: Path                                     # 运行目录（契约 K12）：<data_root>/runs
+    runs_root: Path                                     # 运行目录：<data_root>/runs
     strategies_root: Path = REPO / "strategies"
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))     # 本地开发把它定在假数据的最后一天
+    can_launch: Callable[[], bool] = field(default=lambda: True)               # 后台能不能发起任务（回测、重跑、补跑）
 
     grade_compare: Any = field(default_factory=lambda: Lazy("quantlab.products.grades.compare", "评级对比（M4）"))
 
@@ -93,7 +94,12 @@ def real_providers(settings, connect) -> Providers:
             return None
         return Store(settings.data_root)
 
-    jobs = Lazy("quantlab.jobs.launch", "启动任务（M5 的 launch，B 阶段）")
+    jobs = Lazy("quantlab.jobs.launch", "在后台发起任务")
+
+    def can_launch():
+        """发起任务的模块（quantlab.jobs.launch）还没有：线上的每日任务在 GitHub Actions 里手动跑，回测在本机 ql backtest。"""
+        import importlib.util
+        return importlib.util.find_spec("quantlab.jobs.launch") is not None
 
     def launch(kind, args):
         return jobs.launch(kind, list(args), settings)
@@ -113,7 +119,7 @@ def real_providers(settings, connect) -> Providers:
                      job_status=job_status, quality=Lazy("quantlab.data.quality", "数据复核（M1）"),
                      data_update=Lazy("quantlab.data.update", "数据更新（M1）"),
                      experiments=Lazy("quantlab.research.experiments", "实验登记（M2）"), factors=factors,
-                     runs_root=settings.data_root / "runs")
+                     runs_root=settings.data_root / "runs", can_launch=can_launch)
 
 
 class Admin:

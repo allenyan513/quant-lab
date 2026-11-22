@@ -1,6 +1,6 @@
 name: daily
 
-# 每日流水线的定时（Allen 2026-11-19：不用 Cloud Scheduler 和 Cloud Run Job，由这里定时调服务 api-qc-lab）。
+# 每日流水线的定时（Allen 2026-11-19：不用 Cloud Scheduler 和 Cloud Run Job，由这里定时调服务 api-quant-lab）。
 #
 # - 每日流水线：美东工作日收盘后每 30 分钟调一次 POST /tasks/daily。做完了的步骤会跳过，所以多调几次没关系；
 #   FMP 还没到齐时返回 waiting，下一次再试。GitHub 的定时常常晚几分钟到半小时，所以排得密一些。

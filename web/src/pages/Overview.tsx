@@ -1,17 +1,17 @@
 /** 总览："今天怎么样"。顶部四个数，下面 8 + 4 的工作台（主模型今天的分布和换档 | 最近的运行和告警），
  *  最后是最近 45 天的格子。每 60 秒刷新。 */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { BoardCell, GradeDay, Models, Overview as O, Runs } from "../api/types";
+import type { BoardCell, GradeDay, Models, Overview as O, ProductInfo, Runs } from "../api/types";
 import { GradeDist, Load, RunStatus } from "../components/console";
 import { StrategyList } from "../components/StrategyList";
 import { GradeBadge } from "../design/grade-badge";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, cx, Empty, KpiCell, KpiStrip, Panel, PanelFoot, PanelHead, PanelLink, Pill, Row, Stack } from "../design/ui";
 import { int, time } from "../lib/format";
-import { GRADES, productState, ROLE_NAME, runState } from "../lib/grades";
+import { GRADES, PRODUCT_NAME, productState, ROLE_NAME, runState } from "../lib/grades";
 import { strategyPath, useProducts } from "../lib/product";
 
 export default function Overview() {
@@ -44,8 +44,8 @@ function Today({ o }: { o: O }) {
   const today = useApi<GradeDay>(lp ? `/grades/${lp.as_of}/${encodeURIComponent(lp.model_version)}` : null);
   const prevDay = today.data?.days.find((d) => d < (lp?.as_of ?? ""));
   const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
-  const runs = useApi<Runs>("/runs?limit=8", { refresh: 60 });
-  const models = useApi<Models>("/models?product=grades");
+  const runs = useApi<Runs>("/runs?product=all&limit=8", { refresh: 60 }); // 所有策略和数据、因子
+  const models = useApi<Models>("/models"); // 所有策略的模型：格子图要每个模型今天的角色
   const products = useProducts().data?.products ?? [];
   const d = o.data;
   const failed = d.checks.block_failed + d.checks.warn_failed;
@@ -128,7 +128,7 @@ function Today({ o }: { o: O }) {
             )}
           </Panel>
           {prevDay && <Changes today={today.data} prev={prev.data} prevDay={prevDay} />}
-          <Board cells={o.board} asOf={o.as_of} roles={models.data} />
+          <Board cells={o.board} asOf={o.as_of} roles={models.data} products={products} />
         </div>
         <div className="cx-aside cx-stack">
           <Panel flush>
@@ -141,7 +141,7 @@ function Today({ o }: { o: O }) {
                   <>
                     {r.runs.map((x) => (
                       <Row key={x.run_id} href={`/daily/${x.run_id}`}>
-                        <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
+                        <Stack grow primary={<span className="num">{`${x.as_of} · ${x.model_version === "-" ? (PRODUCT_NAME[x.product] ?? x.product) : x.model_version}`}</span>} secondary={`${time(x.started_at)} · ${ROLE_NAME[x.role] ?? x.role}`} />
                         <RunStatus status={x.status} errorKind={x.error_kind} published={x.published_seq !== null} />
                       </Row>
                     ))}
@@ -251,34 +251,45 @@ function Legend() {
   );
 }
 
-/** 最近 45 天：行按 数据 / 因子 / 主模型 / 影子 / 其余 排，测试行默认不显示；格子随宽度伸缩，每 5 天标一个日期。 */
-/** 一行的名字和排序：数据、因子在最上；模型写"版本 + 今天的角色"（主模型、影子），没有角色的写"已停用"，测试写"测试"。 */
+/** 最近 45 天。分组：最上面是所有策略共用的两步（数据、因子），下面每个策略一组，组里按 主模型 / 影子 / 已停用 排，
+ *  测试行默认不显示；格子随宽度伸缩，每 5 天标一个日期。 */
+/** 一行的名字和排序：模型写"版本 + 今天的角色"（主模型、影子），今天没有角色的写"已停用"，测试写"测试"。
+ *  角色按"策略 + 版本"找：只按版本找的话，别的策略的模型会被当成停用。 */
 function rowOf(c: BoardCell, roles: Map<string, string | null>): { label: string; rank: number; retired?: boolean } {
   if (c.product === "data") return { label: "数据", rank: 0 };
   if (c.product === "features") return { label: "因子", rank: 1 };
-  const v = `${c.model_version}${c.product === "grades_short" ? "（短期）" : ""}`;
-  if (c.model_version.endsWith("-test")) return { label: `${v} 测试`, rank: 5 };
-  const role = roles.get(c.model_version);
+  const v = c.model_version;
+  if (v.endsWith("-test")) return { label: `${v} 测试`, rank: 5 };
+  const role = roles.get(`${c.product}|${v}`);
   if (role === "primary") return { label: `${v} 主模型`, rank: 2 };
   if (role === "shadow") return { label: `${v} 影子`, rank: 3 };
   return { label: `${v} 已停用`, rank: 4, retired: true };
 }
 
-function Board({ cells, asOf, roles }: { cells: BoardCell[]; asOf: string; roles?: Models }) {
+function Board({ cells, asOf, roles, products }: { cells: BoardCell[]; asOf: string; roles?: Models; products: ProductInfo[] }) {
   const [tests, setTests] = useState(false);
   const shown = cells.filter((c) => tests || !c.model_version.endsWith("-test"));
   const days = window45(asOf, cells);
-  const role = new Map((roles?.models ?? []).map((m) => [m.model_version, m.role]));
+  const role = new Map((roles?.models ?? []).map((m) => [`${m.product}|${m.model_version}`, m.role]));
+  const unique = (list: BoardCell[]) =>
+    [...new Map(list.map((c) => [`${c.product}|${c.model_version}`, c])).values()].sort(
+      (a, b) => rowOf(a, role).rank - rowOf(b, role).rank || a.model_version.localeCompare(b.model_version),
+    );
   // 数据、因子两行总在（没有运行就空着）
   const base: BoardCell[] = (["data", "features"] as const).map((product) => ({ product, model_version: "-" }) as BoardCell);
-  const rows = [...new Map([...base, ...shown].map((c) => [`${c.product}|${c.model_version}`, c])).values()].sort(
-    (a, b) => rowOf(a, role).rank - rowOf(b, role).rank || a.model_version.localeCompare(b.model_version),
-  );
+  const known = new Set(["data", "features", ...products.map((p) => p.key)]);
+  const groups = [
+    { key: "shared", title: "共用（所有策略）", rows: unique([...base, ...shown.filter((c) => c.product === "data" || c.product === "features")]) },
+    ...products.map((p) => ({ key: p.key, title: `${p.title} · ${p.horizon}`, rows: unique(shown.filter((c) => c.product === p.key)) })),
+    // 登记表里没有的产品（不该有）：照样画出来，免得悄悄少一行
+    { key: "other", title: "其他", rows: unique(shown.filter((c) => !known.has(c.product))) },
+  ].filter((g) => g.rows.length > 0);
+  const rows = groups.flatMap((g) => g.rows);
   const at = new Map(cells.map((c) => [`${c.product}|${c.model_version}|${c.as_of}`, c]));
   const hasTests = cells.some((c) => c.model_version.endsWith("-test"));
   return (
     <Panel flush>
-      <PanelHead title="最近 45 天" note="每个模型每天一格；点一格看那天的评级或运行">
+      <PanelHead title="最近 45 天" note="每行每天一格，按策略分组；点一格看那天的评级或运行">
         <Legend />
         {hasTests && (
           <Chip pressed={tests} onClick={() => setTests((v) => !v)}>
@@ -290,8 +301,13 @@ function Board({ cells, asOf, roles }: { cells: BoardCell[]; asOf: string; roles
         <Empty>最近 45 天没有运行记录。</Empty>
       ) : (
         <div className="cx-grid" style={{ gridTemplateColumns: `max-content repeat(${days.length}, minmax(8px, 1fr))` }}>
-          {rows.map((r) => (
-            <BoardRow key={`${r.product}|${r.model_version}`} r={r} days={days} at={at} row={rowOf(r, role)} />
+          {groups.map((g) => (
+            <Fragment key={g.key}>
+              <span className="cx-grouprow">{g.title}</span>
+              {g.rows.map((r) => (
+                <BoardRow key={`${r.product}|${r.model_version}`} r={r} days={days} at={at} row={rowOf(r, role)} />
+              ))}
+            </Fragment>
           ))}
           <span />
           {days.map((d, i) => (

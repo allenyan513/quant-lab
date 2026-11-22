@@ -1,4 +1,4 @@
-"""流水线每一步的真实现：薄薄一层，调别的里程碑的函数（docs/milestones/M5-cloud-ops.md 3.3）。
+"""流水线每一步的真实现：薄薄一层，调别的里程碑的函数。
 
 这是 M5 里唯一导入别的里程碑的文件，而且都在函数内部导入：别的里程碑没合并时，quantlab.jobs 照样能导入，
 测试照样能跑。调用的都是契约里写的函数：
@@ -50,8 +50,9 @@ def real_deps(settings: Settings) -> Deps:
 
     def build_features(store, as_of: date) -> str:
         from quantlab.factors.api import build_features as build  # M2
-        from quantlab.factors.api import write_features
-        df = build(DataPortal(store), [as_of], grid="D")
+        from quantlab.factors.api import with_month_rows, write_features
+        portal = DataPortal(store)
+        df = with_month_rows(portal, build(portal, [as_of], grid="D"))      # 月初那天也写一份月度网格
         return write_features(store, df, note=f"因子表 {as_of}（每日流水线）")
 
     def load_features(store, as_of: date):

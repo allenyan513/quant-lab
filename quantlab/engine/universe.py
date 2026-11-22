@@ -1,4 +1,4 @@
-"""股票池：add_universe、UniverseSettings、SecurityChanges（M3 文档 7.1 节）。
+"""股票池：add_universe、UniverseSettings、SecurityChanges。
 
 选择函数收到当时全部有价格的证券的基本面对象（list[Fundamental]），返回选中的 Symbol 列表。
 返回 Universe.UNCHANGED 表示不变；返回空列表就是一个都不订阅（旧算法自己存下 Symbol，不订阅）。

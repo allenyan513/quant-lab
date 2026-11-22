@@ -1,18 +1,17 @@
-"""HTTP 服务 api-qc-lab 的装配（契约 K15）。启动：uvicorn quantlab.api.app:app
+"""HTTP 服务 api-quant-lab 的装配。启动：uvicorn quantlab.api.app:app
 
     GET  /v1/...          网站读评级（v1.py）
-    GET  /console/...     Allen 的只读页面（旧控制台；有 M6 的 quantlab.api.internal 时由它接管）
+    /api/...、/console    后台的接口和页面（quantlab/api/internal/）。线上的页面在 Cloudflare，这里只在本机托管
     GET  /                跳到 /console
     GET  /health          不要令牌
     POST /tasks/...       每日流水线、截止检查（M5 的 quantlab/jobs/http.py；GitHub Actions 定时调）
 
-除了 /health 和 /console，所有路径都要 `Authorization: Bearer <QCLAB_API_TOKEN>`。启动时把数据库迁移到最新。
+/v1、/tasks 要 `Authorization: Bearer <QCLAB_API_TOKEN>`；后台的登录在 internal/auth.py。启动时把数据库迁移到最新。
 
 从 legends/qc-lab/qclab/api.py 搬来。去掉了 /tasks/grades、/tasks/datasets 和 QC 客户端：那两个是给旧的定时任务
 调的。新的每日流水线是 /tasks/daily（M5）。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
 会得到 404，没有副作用。
 """
-import importlib
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -23,22 +22,11 @@ from quantlab.core import settings as settings_mod
 
 from . import v1
 from .auth import require_token
-from .console import routes as console_routes
 
 
 def short_enabled(settings) -> bool:
     """短期评级的 /v1/short 挂不挂（B 阶段）。A 阶段不挂。"""
     return False
-
-
-def _internal():
-    """M6 的内部接口包；不存在就是 None。包在、但它自己缺了依赖时照常报错。"""
-    try:
-        return importlib.import_module("quantlab.api.internal")
-    except ModuleNotFoundError as e:
-        if e.name != "quantlab.api.internal":
-            raise
-        return None
 
 
 def create_app(settings=None, connect=None, migrate=True):
@@ -67,11 +55,8 @@ def create_app(settings=None, connect=None, migrate=True):
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 
-    internal = _internal()
-    if internal is not None and settings.console != "legacy":
-        internal.mount(app, settings, connect)
-    else:
-        app.include_router(console_routes.build(connect, settings))
+    from . import internal
+    internal.mount(app, settings, connect)
 
     @app.get("/")
     def root():

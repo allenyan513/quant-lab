@@ -1,4 +1,4 @@
-"""尺子（M2 文档 6.2 节）：手造的小面板、Newey-West 的手算例子、随机基准、evaluation.json 的格式，
+"""尺子：手造的小面板、Newey-West 的手算例子、随机基准、evaluation.json 的格式，
 以及和旧代码（legends/）逐个数字对比。"""
 import json
 from pathlib import Path
