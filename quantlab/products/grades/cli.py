@@ -1,4 +1,4 @@
-"""命令行：ql admin（模型登记和角色）、ql grades（手动给一天评级、看状态、对比两次发布）。契约 K15。
+"""命令行：ql admin（模型登记和角色）、ql grades（手动给一天评级、看状态、对比两次发布）。
 
     ql admin add-model v5 --product grades --file long_v5 [--schema 2 --universe … --description …]
     ql admin set-primary v5 --from 2026-11-20 [--by allen] [--note "…"]

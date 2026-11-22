@@ -1,4 +1,4 @@
-"""股票池（M3 文档 7.1 节）：选择的结果决定 securities 和 slice；on_securities_changed；空列表；
+"""股票池：选择的结果决定 securities 和 slice；on_securities_changed；空列表；
 改代码前后是同一个 Symbol；退市后不再出现在基本面对象里。"""
 from datetime import date
 

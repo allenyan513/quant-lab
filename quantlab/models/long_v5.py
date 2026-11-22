@@ -1,5 +1,5 @@
-"""模型 v5：线上旧影子模型 v3 的定义，数据换成 FMP（PRD 4.1 节，决定 D1）。新平台上是主模型（Allen 2026-11-19：
-FMP 数据上 v5 过合格线、v4 没过；M2 文档第 12 节）。
+"""模型 v5：线上旧影子模型 v3 的定义，数据换成 FMP（决定 D1）。新平台上是主模型（Allen 2026-11-19：
+FMP 数据上 v5 过合格线、v4 没过）。
 
 旧定义见 legends/qc-lab/quantconnect/04_stock_grades/model_v3.py：
 - 先算 v4 的分数，按 schema 2 分档：S + A = 前 30%。

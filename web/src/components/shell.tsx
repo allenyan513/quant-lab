@@ -48,15 +48,16 @@ export function sectionOf(pathname: string, all: Group[]): string {
 
 /** 今天主模型的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  const p = o?.products.find((x) => x.product === "grades");
-  if (!p) return "muted";
-  const t = productState(p.state).tone;
-  return t === "up" ? "up" : t === "down" ? "down" : "warn";
+  // 所有有主模型的策略里最差的那个：一个坏了就是红
+  const tones = (o?.products ?? []).filter((x) => x.primary).map((x) => productState(x.state).tone);
+  if (!tones.length) return "muted";
+  if (tones.includes("down")) return "down";
+  return tones.every((t) => t === "up") ? "up" : "warn";
 }
 
 /** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、退出登录。 */
 export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overview?: Overview }) {
-  const p = overview?.products.find((x) => x.product === "grades");
+  const ps = (overview?.products ?? []).filter((x) => x.primary);
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -65,7 +66,7 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
         </Link>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={p ? `${p.as_of} 主模型 ${p.primary ?? "—"}：${productState(p.state).text}` : undefined}>
+          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} 主模型 ${p.primary}：${productState(p.state).text}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
             <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
           </Link>

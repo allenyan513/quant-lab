@@ -1,4 +1,4 @@
-"""面板和答案（M2 文档 6.1 节）。"""
+"""面板和答案。"""
 from datetime import date
 
 import pandas as pd

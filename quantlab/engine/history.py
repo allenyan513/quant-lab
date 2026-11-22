@@ -1,4 +1,4 @@
-"""history() 的各种调用方式 → 表（M3 文档第 6 节）。
+"""history() 的各种调用方式 → 表。
 
     history(symbols, 60, Resolution.DAILY)                 每只证券各自最近 60 根有成交的日线
     history(symbol, 60)                                    单只；频率默认日线

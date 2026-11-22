@@ -1,4 +1,4 @@
-"""尺子（M2 文档 6.2 节；PRD 7.2 节）。从 legends/qc-lab/quantconnect/00_research/grading.py 搬，逻辑不变。
+"""尺子。从 legends/qc-lab/quantconnect/00_research/grading.py 搬，逻辑不变。
 
 规则（2026-10-31 和 Allen 定下，在任何结果出来之前）：
 - 分档：按（−分数，代码）排序，S 10% / A 20% / B 40% / C 20% / D 10%。
@@ -14,7 +14,7 @@
 1. 旧代码的 month（整数月）换成 date（评级日），ticker 换成 symbol；"上个月的档位"换成"上一个评级日的档位"。
 2. evaluate 拆成两层：evaluate（给分数）和 evaluate_grades（给档位，回测的结果用它），共用同一段计算。
    结果里多了一项 n（每个评级日评上级的个数）。
-3. 加了 to_evaluation：把结果变成契约 K12 的 evaluation.json。
+3. 加了 to_evaluation：把结果变成evaluation.json。
 另外，summarise 的过线检查和结论的名字换成中文（数值完全一样）。
 """
 import numpy as np
@@ -29,7 +29,7 @@ MAX_CHANGED = 25.0                   # 护栏：每个评级日换档的公司�
 RANDOM_DRAWS = 1000                  # 200 次时，463,960 行里改 5 行，运气的比例就会在 2.5% 和 5.0% 之间跳（2026-10-31）
 MIN_T_MONTHS = 12                    # 少于 12 个评级日不算 t
 
-CHECKS = ("main>0,t>=2", "两段都>0", "ex_s_t>-2", "changed<25")      # 契约 K12 的 checks 的键
+CHECKS = ("main>0,t>=2", "两段都>0", "ex_s_t>-2", "changed<25")      # evaluation.json 里 checks 的键
 
 
 def _split() -> pd.Timestamp:
@@ -151,7 +151,7 @@ def random_grading(d: pd.DataFrame, draws: int = RANDOM_DRAWS, seed: int = 0, cu
 
 
 def to_evaluation(ev: dict, grid: str = "M") -> dict:
-    """evaluate 的结果 → evaluation.json 的内容（契约 K12：horizon、grid、summary、monthly、yearly）。
+    """evaluate 的结果 → evaluation.json 的内容（horizon、grid、summary、monthly、yearly）。
     百分点保留两位小数，比例保留一位；算不出的是 null。"""
     r, checks = summarise(ev)
     summary = {"main": _num(r["main"]), "main_t": _num(r["main_t"]), "main_2008_2020": _num(r["08-20"]),

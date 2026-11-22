@@ -1,4 +1,4 @@
-"""实验登记（契约 K14 的 experiments 表；K12 的运行目录）。
+"""实验登记（K12 的运行目录）。
 
 每次回测或研究都有一个运行目录 <data_root>/runs/<run_id>/（run.json、evaluation.json…）。配了数据库的话，
 experiments 表里再记一行，界面的列表和"这是第几次尝试"都靠它。没配数据库时只留本地的目录，不报错。
@@ -19,7 +19,7 @@ experiments 表里再记一行，界面的列表和"这是第几次尝试"都靠
 - 名字决定它在后台归哪个策略（quantlab/products/registry.py 的 studies 前缀，比如 short_ 是短期信号）；
   对不上的在"因子库"页下面"没归到策略的研究"里。
 
-表的读写函数（契约 K14）：record_start、record_finish、find、get、trials。
+表的读写函数：record_start、record_finish、find、get、trials。
 """
 import json
 import math
@@ -43,12 +43,12 @@ COLUMNS = ("run_id, kind, name, params, code_version, data_version, place, statu
 
 
 def new_run_id(now: datetime | None = None) -> str:
-    """<UTC 时间>-<6 位随机>，例如 20261118T233105-9f3a2c（契约 K12）。"""
+    """<UTC 时间>-<6 位随机>，例如 20261118T233105-9f3a2c。"""
     now = (now or datetime.now(UTC)).astimezone(UTC)
     return f"{now:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
 
 
-# —— 表的读写（契约 K14）——
+# —— 表的读写——
 
 
 def record_start(conn, run: dict) -> None:
@@ -121,7 +121,7 @@ class Run:
         _upload(self.settings, self.run_dir)
 
     def save_evaluation(self, evaluation: dict) -> Path:
-        """写 evaluation.json（契约 K12 的格式）；summary 没填的话就用它的 summary。"""
+        """写 evaluation.json；summary 没填的话就用它的 summary。"""
         path = self.run_dir / "evaluation.json"
         path.write_text(json.dumps(_jsonable(evaluation), ensure_ascii=False, allow_nan=False))
         if self.summary is None:

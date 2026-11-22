@@ -1,4 +1,4 @@
-"""基本面对象和字段对照表（M3 文档 7.2、7.3 节）。"""
+"""基本面对象和字段对照表。"""
 import math
 import re
 from datetime import date, datetime
@@ -41,7 +41,7 @@ def test_every_row_resolves(qb):
 
 
 def test_legacy_paths_are_mapped():
-    """legacy_stock_grades 里出现的每个 f.… 路径都在对照表里（M3 文档 7.3 节）。"""
+    """legacy_stock_grades 里出现的每个 f.… 路径都在对照表里。"""
     aliases = {"f": "", "fs": "financial_statements.", "sr": "security_reference."}
     paths = set()
     for p in LEGACY.glob("*.py"):

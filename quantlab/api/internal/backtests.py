@@ -1,4 +1,4 @@
-"""回测和策略。列表来自 experiments 表（M2，kind = backtest），详情读运行目录 runs/<run_id>/（契约 K12）。
+"""回测和策略。列表来自 experiments 表（M2，kind = backtest），详情读运行目录 runs/<run_id>/。
 
     GET  /api/backtests?name=&status=&limit=&before=
     POST /api/backtests                       {project, start, end, params, evaluate} → {run_id, execution}
@@ -20,7 +20,23 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
+from quantlab.products import registry
+
 from .common import RUN_ID, read_json, run_dir, run_files
+
+
+def _find_in(conn, names, status, limit, before):
+    """回测登记里名字在 names 里的，新的在前（experiments.find 只能按一个名字筛）。"""
+    if not names:
+        return []
+    from quantlab.research.experiments import COLUMNS
+    where, args = ["kind = 'backtest'", "name = any(%s)"], [list(names)]
+    for cond, value in (("status = %s", status), ("started_at < %s", before)):
+        if value is not None:
+            where.append(cond)
+            args.append(value)
+    return conn.execute(f"select {COLUMNS} from experiments where {' and '.join(where)} order by started_at desc limit %s",
+                        (*args, limit)).fetchall()
 
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 READABLE = (".py", ".json")
@@ -53,11 +69,21 @@ def build(connect, settings, p):
 
     @router.get("/backtests")
     def backtests(name: str | None = None, status: str | None = None,
-                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None):
+                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None,
+                  product: str | None = None):
+        """product 给了：只要这个策略的算法（登记表里的 algorithms）跑的回测。"""
+        mine = list(registry.get(product).algorithms) if product else None
+        if mine is not None and name and name not in mine:
+            mine = []
         with connect() as conn:
-            rows = x.find(conn, "backtest", name or None, status or None, limit, before)
+            if mine is None:
+                rows = x.find(conn, "backtest", name or None, status or None, limit, before)
+            else:
+                rows = _find_in(conn, [name] if name else mine, status or None, limit, before)
             names = [r["name"] for r in conn.execute(
                 "select distinct name from experiments where kind = 'backtest' order by 1").fetchall()]
+        if mine is not None:
+            names = [n for n in names if n in registry.get(product).algorithms]
         for r in rows:                                      # 起止日期只在 run.json 里
             run = read_json(run_dir(p, r["run_id"]) / "run.json") if RUN_ID.match(r["run_id"]) else None
             r["start"], r["end"] = (run or {}).get("start"), (run or {}).get("end")
@@ -70,6 +96,8 @@ def build(connect, settings, p):
             raise HTTPException(400, f"没有这个策略：{body.project}")
         if body.end < body.start:
             raise HTTPException(400, "结束日期在开始日期之前")
+        if not p.can_launch():                    # 先问能不能发起，免得登记一行注定失败的回测
+            raise HTTPException(503, "后台还不能发起回测：在本机用 ql backtest <算法> --start … --end …，跑完会登记进库、后台看得到")
         run_id = x.new_run_id()
         args = backtest_args(run_id, body)
         run = {"run_id": run_id, "kind": "backtest", "name": body.project, "params": body.params,

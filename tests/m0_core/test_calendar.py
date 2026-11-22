@@ -1,4 +1,4 @@
-"""日历（契约 K5）。"""
+"""日历。"""
 from datetime import date, datetime
 
 import pytest

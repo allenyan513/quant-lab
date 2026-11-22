@@ -1,6 +1,6 @@
 """模型登记，对着真的 Postgres（排他约束也在测试范围内）。
 
-从 legends/qc-lab/tests/test_admin.py 搬来，断言不改；只改了导入路径和登记模型的辅助函数（add_model 换成契约 K8 的参数），
+从 legends/qc-lab/tests/test_admin.py 搬来，断言不改；只改了导入路径和登记模型的辅助函数（add_model 换成现在的参数），
 store 的函数多了 product 参数。后面加了产品相关的用例。
 """
 from datetime import date

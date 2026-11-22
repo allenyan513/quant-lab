@@ -1,4 +1,4 @@
-"""grade_day 和 validate（契约 K8），用 M0 的假数据（features 表）和假模型。"""
+"""grade_day 和 validate，用 M0 的假数据（features 表）和假模型。"""
 from datetime import date
 
 import numpy as np

@@ -1,4 +1,4 @@
-"""时点读取（契约 K4）：时钟、每种数据的可见性、复权。"""
+"""时点读取：时钟、每种数据的可见性、复权。"""
 from datetime import UTC, date, datetime
 
 import numpy as np

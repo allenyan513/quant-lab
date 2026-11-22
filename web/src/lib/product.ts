@@ -1,7 +1,7 @@
 /** 当前在看哪个交易策略（产品）。策略里的页面都挂在 /s/<策略>/… 下面，策略的名单来自后端的登记表（GET /api/products）。 */
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { ProductInfo, ProductList } from "../api/types";
+import type { Capabilities, ProductInfo, ProductList } from "../api/types";
 
 export const DEFAULT_PRODUCT = "grades";
 
@@ -28,4 +28,10 @@ export function useProducts() {
 export function useProductInfo(): ProductInfo | undefined {
   const key = useProductKey();
   return useProducts().data?.products.find((p) => p.key === key);
+}
+
+/** 后台能不能发起任务（重跑、补跑、新建回测）。还没取到时当作能（按钮先亮着，点了接口会说清楚）。 */
+export function useCanLaunch(): { launch: boolean; actionsUrl: string } {
+  const c = useApi<Capabilities>("/capabilities").data;
+  return { launch: c?.launch ?? true, actionsUrl: c?.actions_url ?? "" };
 }

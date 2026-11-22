@@ -1,4 +1,4 @@
-"""本地开发用的最小服务：只挂内部接口和新界面，数据全是假的（M6 文档第 5 节）。
+"""本地开发用的最小服务：只挂内部接口和新界面，数据全是假的。
 
     uv run python -m quantlab.api.internal.dev [--data ./data-dev] [--port 8000]
     cd web && pnpm dev                              # 另开一个终端：5173 端口，/api 代理到 8000

@@ -1,4 +1,4 @@
-"""模型登记和角色（契约 K8）。
+"""模型登记和角色。
 
 从 legends/qc-lab/qclab/grades/admin.py 搬来，加了 product：每个模型属于一个产品，"当前的主模型"按产品找。
 一个模型从某一天起有一个角色；什么都不改写，所以谁在哪段时间是主模型永远查得到。
@@ -89,6 +89,6 @@ def describe(conn, product=None):
 
 
 def on_day(conn, product, as_of):
-    """这一天有角色的模型，主模型在前：[{model_version, role, schema_version, universe}]（契约 K8）。"""
+    """这一天有角色的模型，主模型在前：[{model_version, role, schema_version, universe}]。"""
     return [{k: r[k] for k in ("model_version", "role", "schema_version", "universe")}
             for r in store.on_day(conn, product, as_of)]

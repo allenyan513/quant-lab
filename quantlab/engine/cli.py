@@ -1,4 +1,4 @@
-"""命令行：ql backtest、ql live（M3 文档第 12 节）。
+"""命令行：ql backtest、ql live。
 
     ql backtest <策略> --start 2008-01-01 --end 2026-11-01 [--param k=v …] [--evaluate 12]
     ql live <策略> [--date 2026-11-19] [--param k=v …]        单日运行，不发布，结果在运行目录里

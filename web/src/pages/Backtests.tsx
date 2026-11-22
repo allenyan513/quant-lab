@@ -8,7 +8,7 @@ import { Button, DataTable, fieldStyle, InlineField, Load, Pass, RunStatus, Tool
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, Empty, Panel } from "../design/ui";
 import { duration, num, signed, time } from "../lib/format";
-import { useBase, useProductInfo } from "../lib/product";
+import { useBase, useCanLaunch, useProductKey } from "../lib/product";
 
 type Row = B["backtests"][number];
 
@@ -25,23 +25,23 @@ export default function Backtests() {
   const nav = useNavigate();
   const name = sp.get("name") ?? "";
   const status = sp.get("status") ?? "";
-  const raw = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before") })}`, { refresh: 15 });
-  const mine = useProductInfo()?.algorithms; // 这个策略的算法；回测按算法的名字归到策略下面
-  const q = { ...raw, data: raw.data && mine ? { ...raw.data, backtests: raw.data.backtests.filter((r) => mine.includes(r.name)), names: raw.data.names.filter((n) => mine.includes(n)) } : raw.data };
+  const can = useCanLaunch();
+  // 只要这个策略的算法跑的回测：在后端筛（登记表里策略的 algorithms），翻页才对得上
+  const q = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before"), product: useProductKey() })}`, { refresh: 15 });
   const [picked, setPicked] = useState<string[]>([]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <>
       <PageHead
         title="回测"
-        lede="跑过的回测和它们的结论；选几个可以并排比"
+        lede={can.launch ? "跑过的回测和它们的结论；选几个可以并排比" : "跑过的回测和它们的结论；选几个可以并排比。后台还不能发起回测：在本机用 ql backtest <算法> --start … --end …，跑完会出现在这里"}
         action={
           <span className="cx-inline">
             <Button disabled={picked.length < 2} onClick={() => nav(`${base}/backtests/compare?ids=${picked.join(",")}`)}>
               对比勾选的{picked.length ? ` ${picked.length} 个` : ""}
             </Button>
             <Button onClick={() => nav(`${base}/algorithms`)}>算法文件</Button>
-            <Button kind="primary" onClick={() => nav(`${base}/backtests/new`)}>
+            <Button kind="primary" disabled={!can.launch} onClick={() => nav(`${base}/backtests/new`)}>
               新建回测
             </Button>
           </span>

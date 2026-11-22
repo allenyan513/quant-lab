@@ -2,7 +2,7 @@
 
 只管"怎么调"，不管"调什么、怎么解释"：每个数据集调哪个接口、返回的字段怎么变成表，在 quantlab/data/ingest/ 里。
 
-关于套餐（docs/milestones/M0-findings.md）：批量接口（eod-bulk 等）不能用，调了是 402 -> Restricted。
+关于套餐：批量接口（eod-bulk 等）不能用，调了是 402 -> Restricted。
 能一次取多只证券的只有 batch-quote 这一类"当前报价"接口，一次最多约 1,000 个代码（再多网址太长）。
 历史接口每次最多返回 5,000 行，不带 from/to 时只给最近几年，所以调历史接口一定要带日期范围。
 """

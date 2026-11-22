@@ -1,6 +1,6 @@
-"""存储内核（契约 K3）：数据目录的版本、读、写。
+"""存储内核：数据目录的版本、读、写。
 
-数据目录的布局（docs/ARCHITECTURE.md 4.2）：
+数据目录的布局：
 
     <root>/CURRENT                         一行文字：当前生效的清单的名字
     <root>/manifests/<版本>.json           一个版本的清单：每张表由哪些文件组成
@@ -333,7 +333,7 @@ def _quote(text: str) -> str:
 
 
 # 数据目录是挂载的存储桶时，任务启动时由 M5 装上（quantlab.jobs.gcs.install）：写入改走存储接口，
-# 因为桶没有原子改名，CURRENT 的切换还要防并发（docs/milestones/M5-cloud-ops.md 6.1）。None = 本地文件系统。
+# 因为桶没有原子改名，CURRENT 的切换还要防并发。None = 本地文件系统。
 _writer = None
 
 

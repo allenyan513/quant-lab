@@ -1,4 +1,4 @@
-"""命令行（契约 K13）：python -m quantlab.jobs、ql job；以及 Dockerfile 和构建触发器对得上。"""
+"""命令行：python -m quantlab.jobs、ql job；以及 Dockerfile 和构建触发器对得上。"""
 import argparse
 import fnmatch
 import json

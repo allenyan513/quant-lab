@@ -1,4 +1,4 @@
-"""评级内容的规范写法和哈希（契约 K8）。和网站的算法一致，属于和网站的约定。
+"""评级内容的规范写法和哈希。和网站的算法一致，属于和网站的约定。
 
 从 legends/qc-lab/qclab/grades/payload.py 原样搬来的三个函数。_canonical 的写法必须和网站那边
 （quant-trading services/api/src/data/grades/payload.ts 的 canonical()）逐字符一致，两边才会得到同一个哈希。

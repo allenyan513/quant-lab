@@ -50,6 +50,7 @@ paths:
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_BUCKET` | `/data` / `quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600`（套餐上限每分钟 750，留余量） |
 | `QUANTLAB_ADMIN_EMAIL` / `QUANTLAB_ADMIN_PASSWORD` | 后台登录（只有 Allen）。没配时页面登录不了，不会变成不用登录 |
+| `QUANTLAB_EDGE_SECRET` | 和 Cloudflare Worker 的密钥 `EDGE_SECRET` 一样。配了：`/api`、`/console` 只认 Worker 转发来的请求，`run.app` 不再是后台的第二个入口。**先给 Worker 配上（`pnpm --dir web exec wrangler secret put EDGE_SECRET`），再配这里**，反过来后台会打不开 |
 
 ## 定时（`.github/workflows/daily.yml`）
 
@@ -74,7 +75,10 @@ paths:
 - 拿着流水线锁的连接每 60 秒发一次 `select 1`（Neon 会掐掉空闲 5 分钟的事务）。
 - 读写测试：Actions 里选 probe，要看到 `"ok": true` 和 `"mount_sees_new_current": true`。
 
+- 后台的接口令牌只能读：写操作（换主模型、改复核结论）只认页面登录。登录输错按来源计数（5 次锁 15 分钟）。
+
 ## 还没做的
 
-- 让 Cloud Run 的 `/api` 只认 Cloudflare 过来的请求：Worker 配密钥 `EDGE_SECRET`（已经会带 `x-edge-secret`），后端加校验。
+- 后台发起任务（新建回测、重跑、补跑）：`quantlab/jobs/launch.py` 还没有，按钮是灰的。现在补跑在 GitHub Actions 里手动跑，
+  回测在本机 `ql backtest`（跑完登记进库、传进桶，后台看得到）。要做的话：接口去触发 GitHub 的 workflow_dispatch，或者用 Cloud Run Job。
 - 短期信号对外：`quantlab/api/app.py` 的 `short_enabled` 打开（`/v1/short`），登记表里 `needs_primary` 改成 True，网站那边显示。

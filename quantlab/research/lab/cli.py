@@ -1,4 +1,4 @@
-"""ql lab：消融工具的命令行（docs/research-ablation.md 第 2 节）。由 quantlab/research/cli.py 挂上。
+"""ql lab：消融工具的命令行。由 quantlab/research/cli.py 挂上。
 
     ql lab ablate --add sue --horizon 3              # features 表里已有的列
     ql lab ablate --add-file research/cols/x.py      # 文件里用 @column / @market 登记的列

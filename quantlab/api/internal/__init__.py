@@ -1,13 +1,13 @@
-"""M6 的内部接口 /api/* 和新界面 /console（契约 K15）。
+"""M6 的内部接口 /api/* 和新界面 /console。
 
-M4 的 create_app 发现这个包存在、而且 QUANTLAB_CONSOLE 不是 legacy，就调 mount，不再挂旧控制台。
+create_app 调 mount 把它挂上。
 
     /api/login、/api/logout、/api/me     登录（auth.py）
     /api/...                             要登录；写操作要请求头 X-QuantLab: 1
     /console/...                         前端的构建产物（static/，由 M5 的镜像构建复制进来）；单页应用，
                                          找不到的路径都返回 index.html
 
-接口清单见 docs/milestones/M6-web.md 第 3.3 节。别的里程碑的函数都经过 providers.py。
+接口清单就是下面 MODULES 里各模块开头的说明。别的里程碑的函数都经过 providers.py。
 """
 from pathlib import Path
 
@@ -28,6 +28,20 @@ NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 def mount(app, settings, connect, providers: Providers | None = None, static: Path = STATIC) -> None:
     p = providers or real_providers(settings, connect)
     guard = auth.require_session(settings)
+
+    if settings.edge_secret:
+        import hmac
+        want = settings.edge_secret.encode()
+
+        @app.middleware("http")
+        async def only_from_edge(request, call_next):
+            """配了 QUANTLAB_EDGE_SECRET：后台（/api、/console）只认 Cloudflare 的 Worker 转发来的请求（带 x-edge-secret）。
+            /v1（网站）、/tasks（定时）、/health 不受影响。"""
+            path = request.url.path
+            if path.startswith(("/api/", "/console")) and not hmac.compare_digest(
+                    request.headers.get("x-edge-secret", "").encode(), want):
+                return JSONResponse({"detail": "后台只能从 lab.sweetvaluelab.com 访问"}, status_code=403)
+            return await call_next(request)
     app.include_router(auth.build(settings), prefix="/api")
     for module in MODULES:
         app.include_router(module.build(connect, settings, p), prefix="/api", dependencies=[Depends(guard)])

@@ -1,4 +1,4 @@
-"""ql features …（契约 K15）。
+"""ql features …。
 
     ql features build --grid M --from 2008-01-01 --to 2026-11-01     月度网格，整段重建
     ql features build --grid D --date 2026-11-19                     只算一天（每日流水线调的是同一个函数）

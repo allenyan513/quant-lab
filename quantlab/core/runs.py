@@ -1,4 +1,4 @@
-"""job_runs：每个产品的每一次运行（契约 K9；表见 sql/001_init.sql 和 sql/005_job_runs_platform.sql）。
+"""job_runs：每个产品的每一次运行（表见 sql/001_init.sql 和 sql/005_job_runs_platform.sql）。
 
 从 legends/qc-lab/qclab/core/runs.py 搬来。每个函数拿一个打开的连接，执行一条语句。
 和旧版的差别：start 不再要 QC 的项目号，改成记代码版本和数据版本；note 能填的字段换了。
@@ -104,8 +104,8 @@ def feed(conn, product, after, roles, limit):
 
 
 def search(conn, product, first=None, last=None, model_version=None, status=None, limit=100, before=None):
-    """运行记录，新的在前，可以筛选；before = 翻页用的 started_at。"""
-    where, args = ["product = %s"], [product]
+    """运行记录，新的在前，可以筛选；before = 翻页用的 started_at。product=None：全部产品。"""
+    where, args = (["product = %s"], [product]) if product is not None else (["true"], [])
     for cond, value in (("as_of >= %s", first), ("as_of <= %s", last), ("model_version = %s", model_version),
                         ("status = %s", status), ("started_at < %s", before)):
         if value is not None:

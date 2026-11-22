@@ -1,4 +1,4 @@
-"""标识和枚举：Symbol、SecurityIdentifier，以及 Resolution、SecurityType、Market 等（M3 文档第 5 节）。
+"""标识和枚举：Symbol、SecurityIdentifier，以及 Resolution、SecurityType、Market 等。
 
 和 QC 一样：Symbol.value 是"当前时刻"的代码，Symbol.id 是不随代码变的标识（内部就是 sid）。
 相等和哈希只看 sid，所以改过代码的证券在回测前后是同一个 Symbol，.value 随算法的时钟变。

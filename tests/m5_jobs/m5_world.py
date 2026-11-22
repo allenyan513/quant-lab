@@ -16,7 +16,7 @@ DATA_DAY = date(2026, 11, 19)
 
 
 @dataclass
-class FakeStep:                       # 和 M4 的 job.Step 同样的字段（契约 K8）
+class FakeStep:                       # 和 M4 的 job.Step 同样的字段
     model_version: str
     role: str
     state: str

@@ -1,7 +1,7 @@
 """金样本的请求。比较的规则在 quantlab/products/grades/apidiff.py（接管线上时对着真服务也用它）：
 
 状态码相同；ETag、X-Published-Seq、Content-Type 相同；正文去掉新服务约定新加的字段以后逐字节相同。
-新加的字段（字段只加不减，M4 文档第 6 节）：
+新加的字段（字段只加不减）：
   /v1/models 的每个模型：product、model_file（迁移 010 加的列）
   /v1/runs、/v1/status 里的运行记录：code_version、data_version（迁移 005 加的列）
 """

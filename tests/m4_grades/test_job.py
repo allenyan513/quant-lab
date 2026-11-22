@@ -1,4 +1,4 @@
-"""plan 和 run_model（契约 K8），对着真的 Postgres、假数据的因子表、假模型。
+"""plan 和 run_model，对着真的 Postgres、假数据的因子表、假模型。
 
 旧的 legends/qc-lab/tests/test_grades_job.py 测的是等 QC 回测的状态机，按新的 run_model 重写；
 判重和判冲突的用例保留（在这里和 test_publish.py）。

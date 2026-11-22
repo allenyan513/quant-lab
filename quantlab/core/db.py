@@ -1,4 +1,4 @@
-"""Postgres 的连接、迁移和锁（契约 K9）。从 legends/qc-lab/qclab/core/db.py 搬来，加了 advisory_lock。
+"""Postgres 的连接、迁移和锁。从 legends/qc-lab/qclab/core/db.py 搬来，加了 advisory_lock。
 
 连接都是短的：任务每一小步开一个，不在一次长时间的计算期间一直占着（Neon 会关掉空闲的连接，
 也没有什么需要那么长的事务）。查询结果的行是字典。

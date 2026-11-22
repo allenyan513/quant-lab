@@ -1,4 +1,4 @@
-"""告警：打一行约定格式的错误日志（docs/milestones/M5-cloud-ops.md 第 4 节）。
+"""告警：打一行约定格式的错误日志。
 
 通过服务的接口（/tasks/daily、/tasks/watchdog）触发时，这次请求里发出的告警还会放进返回值（capture），
 GitHub Actions 的定时看到有告警就把这次运行标成失败，GitHub 给 Allen 发邮件（.github/workflows/daily.yml）。

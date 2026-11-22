@@ -1,4 +1,4 @@
-"""截止检查（docs/milestones/M5-cloud-ops.md 第 4 节）：到点了该有的东西有没有。
+"""截止检查：到点了该有的东西有没有。
 
 GitHub Actions 每晚 02:30 UTC（冬令时美东 21:30）调一次 /tasks/watchdog（.github/workflows/daily.yml）。网站在
 UTC 03:00 重建页面，所以那时还没发布就要人来看。每个问题打一行告警（alerts.fire("deadline", …)），

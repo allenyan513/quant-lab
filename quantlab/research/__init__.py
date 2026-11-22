@@ -9,5 +9,5 @@
     plots.py        图（要 matplotlib，只在研究环境里用）
     cli.py          ql study …
 
-看未来的读取一律用 DataPortal(store, as_of=None)。因子、模型、算法里不允许这样读（契约 K4）。
+看未来的读取一律用 DataPortal(store, as_of=None)。因子、模型、算法里不允许这样读。
 """

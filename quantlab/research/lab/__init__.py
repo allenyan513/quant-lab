@@ -1,4 +1,4 @@
-"""通用的消融工具：加一列，自动和不加比（docs/research-ablation.md，Allen 2026-11-20 确认）。
+"""通用的消融工具：加一列，自动和不加比（Allen 2026-11-20 确认）。
 
     from quantlab.research import lab
 

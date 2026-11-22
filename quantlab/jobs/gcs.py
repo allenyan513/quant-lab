@@ -1,4 +1,4 @@
-"""在挂载的存储桶上写数据仓库（docs/milestones/M5-cloud-ops.md 6.1）。
+"""在挂载的存储桶上写数据仓库。
 
 Cloud Run 把桶挂成一个目录（Cloud Storage FUSE）。读走挂载的目录没问题；写有两个要注意的地方：
 
@@ -11,7 +11,7 @@ Cloud Run 把桶挂成一个目录（Cloud Storage FUSE）。读走挂载的目�
 一步做到，不用先查。
 
 装上：install(settings)。数据目录是挂载的桶（settings.data_bucket 有值）时，任务启动时调一次，
-之后 quantlab.data.store 的写入都走这里。服务（api-qc-lab）只读，不装。
+之后 quantlab.data.store 的写入都走这里。服务（api-quant-lab）只读，不装。
 """
 from pathlib import Path
 
