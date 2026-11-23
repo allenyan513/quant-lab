@@ -4,7 +4,7 @@ create_app 调 mount 把它挂上。
 
     /api/login、/api/logout、/api/me     登录（auth.py）
     /api/...                             要登录；写操作要请求头 X-QuantLab: 1
-    /console/...                         前端的构建产物（static/，由 M5 的镜像构建复制进来）；单页应用，
+    /console/...                         前端的构建产物（static/，本机 pnpm build 写进来）；单页应用，
                                          找不到的路径都返回 index.html
 
 接口清单就是下面 MODULES 里各模块开头的说明。

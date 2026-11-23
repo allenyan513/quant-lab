@@ -3,7 +3,7 @@
     from quantlab.research.read import read, open_store
     f = read("features", columns=["sid", "date", "roic"], first="2020-01-01")
 
-研究用，全部可见（DataPortal(store, as_of=None)）。只给评估用的表（delistings）读不到，和 K4 一样。
+研究用，全部可见（DataPortal(store, as_of=None)）。只给评估用的表（delistings）读不到，和 DataPortal 一样。
 """
 from collections.abc import Sequence
 from datetime import date

@@ -1,7 +1,7 @@
 """/v1：网站读评级的接口（只读）。v1 之内字段只加不减。
 
 从 legends/qc-lab/qclab/grades/routes.py 原样搬来，只把固定的 PRODUCT 换成参数，好给短期评级挂一份并列的
-（/v1/short，B 阶段）。**网站一行不改**：路径、参数、返回的每个字段、状态码、ETag、内容哈希都和旧服务一样。
+（/v1/short，还没对外）。**网站一行不改**：路径、参数、返回的每个字段、状态码、ETag、内容哈希都和旧服务一样。
 拿不准的地方以旧代码的行为为准。
 
 网站只靠 /v1/feed 同步：记住存过的最后一个 seq，问后面还有什么，再逐个取内容。
@@ -91,7 +91,7 @@ def build(connect, product: str = "grades", prefix: str = "/v1") -> APIRouter:
 
     @router.get("/status")
     def status(as_of: date | None = None):
-        """as_of（默认：纽约的今天，周末退到周五）该有的主模型结果。这个算法照旧，不换成 K5 的 grading_day：
+        """as_of（默认：纽约的今天，周末退到周五）该有的主模型结果。这个算法照旧，不换成 calendar.grading_day：
         网站的健康检查是按旧行为写的。"""
         day = as_of or datetime.now(NY).date()
         while day.weekday() >= 5:

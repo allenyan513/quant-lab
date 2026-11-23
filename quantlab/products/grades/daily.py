@@ -26,7 +26,7 @@ MAX_DAILY_CHANGED_BY_PRODUCT = {p.key: p.max_daily_changed for p in registry.PRO
 
 def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_through: date,
               role: str | None = None, generated_at: datetime | None = None) -> dict:
-    """features：K2 的 features 表里 as_of 这一天的行（行索引 sid，或者有 sid 列；含 symbol 和 in_universe）。
+    """features：features 表里 as_of 这一天的行（行索引 sid，或者有 sid 列；含 symbol 和 in_universe）。
     取 in_universe 的行 → model.score → 把 sid 换成 symbol → contract.assign → contract.payload。
     返回 schema 2 的内容（dict）。股票池为空、代码为空或重复、缺因子列、模型给了约定之外的原因：抛 GradeError。"""
     x = features.set_index("sid") if "sid" in features.columns else features

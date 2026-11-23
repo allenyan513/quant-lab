@@ -1,4 +1,4 @@
-"""研究：因子库和研究的登记（M2，经过提供者）。
+"""研究：因子库和研究的登记。
 
     GET /api/factors                 登记的因子（名字、出处、说明、覆盖率）和每个因子最近一次上尺子的 summary
     GET /api/studies?name=&limit=    研究的登记（experiments 表里 kind = study），按名字分组，带试过几组参数

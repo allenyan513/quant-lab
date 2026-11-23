@@ -3,7 +3,7 @@
     uv run python -m quantlab.api.internal.dev [--data ./data-dev] [--port 8000]
     cd web && pnpm dev                              # 另开一个终端：5173 端口，/api 代理到 8000
 
-- 数据目录：--data 下没有就用 M0 的 make_store 造一份（含几个回测目录）。
+- 数据目录：--data 下没有就用 make_store 造一份（含几个回测目录）。
 - 数据库：QCLAB_DATABASE_URL 是本机的库就用它；没配就在数据目录下 pg/ 里用 initdb 起一个临时的 Postgres
   （停服务时一起停）。**不是本机的库直接拒绝**：这里会往库里造假的模型和评级。
 - 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题。

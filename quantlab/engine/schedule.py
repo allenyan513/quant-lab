@@ -158,7 +158,7 @@ class TimeRules:
                         lambda d: [_shift(d, close_of(d), minutes_after_close)])
 
     def every(self, interval: timedelta) -> TimeRule:
-        """一天之内每隔 interval 一次（从 00:00 起）。间隔小于 30 分钟的按 30 分钟算（日线引擎，见 M3 文档第 8 节）。"""
+        """一天之内每隔 interval 一次（从 00:00 起）。间隔小于 30 分钟的按 30 分钟算（日线引擎）。"""
         if not isinstance(interval, timedelta) or interval <= timedelta(0):
             raise ValueError("time_rules.every 要一个正的 timedelta")
         step = max(interval, MIN_EVERY)

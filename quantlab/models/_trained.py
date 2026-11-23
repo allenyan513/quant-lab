@@ -10,7 +10,7 @@
   而发布出去的评级不能变。
 - 文件不进 git。本机训练（ql study short-train），再传到云上的桶里。
 - 打分不依赖 LightGBM：训练时把树导出成几个数组，这里用 numpy 自己走树。线上的镜像不用装 LightGBM，
-  测试里和 LightGBM 自己的预测逐个对答案（tests/m2_factors/test_m2_trained.py）。
+  测试里和 LightGBM 自己的预测逐个对答案（tests/research/test_trained.py）。
 
 文件内容（JSON）：format、version、features（列的顺序就是训练时的顺序）、boosters（几个模型取平均）、
 meta（训练的参数、数据版本、训练用到哪一天……只是记录，打分不用）、trees（所有树的节点摊平成几个等长的数组）。

@@ -1,11 +1,11 @@
-"""模型和角色（M4 的 admin，经过提供者）。
+"""模型和角色（products.grades.admin）。
 
     GET  /api/models?product=
     POST /api/models/{version}/primary   {effective_from, note, confirm}：confirm 必须等于版本号（防手滑）
     POST /api/models/{version}/shadow    {effective_from, note}
     POST /api/models/{version}/end       {last_day}
 
-设置人记成 console。规则（原来的主模型在前一天结束等）都在 M4 的 admin 里，这里不重复；它拒绝时返回 400。
+设置人记成 console。规则（原来的主模型在前一天结束等）都在 admin 里，这里不重复；它拒绝（AdminError）时返回 400。
 """
 from datetime import date
 

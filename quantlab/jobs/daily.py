@@ -1,10 +1,10 @@
 """每日流水线。
 
-    ① 更新数据（M1 的 update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表（M2）→ ④⑤ 每个产品、
-    每个模型算一天并发布（M4 的 plan、run_model，主模型在前）
+    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → ④⑤ 每个产品、
+    每个模型算一天并发布（products.grades.job 的 plan、run_model，主模型在前）
 
-这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的里程碑的函数，从 Deps 注入进来：
-真实现在 steps.real_deps(settings)，测试里传假的。所以这个文件只导入 M0 的东西。
+这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的模块的函数，从 Deps 注入进来：
+真实现在 steps.real_deps(settings)，测试里传假的。
 
 为什么这样就够了：
 - 幂等：每一步先看是不是已经做完了（数据更新到了、因子表里有 D、这个模型已经发布了），做完了就跳过。
@@ -42,16 +42,16 @@ class Deps:
 
     connect          () -> 数据库连接的上下文管理器（一个事务）
     open_store       () -> 数据目录的当前版本（每次调都重新读 CURRENT）
-    updated_through  (store) -> 数据更新到了哪个交易日（M1）
-    update_data      (store, day) -> UpdateReport（M1 的 update；可能抛 DataNotReady、DataCheckFailed）
-    record_checks    (conn, day, checks, data_version) -> None（M1 的 record_checks，写 data_checks）
-    record_issues    (conn, issues) -> int（M1 的 record_issues，写 data_issues）
+    updated_through  (store) -> 数据更新到了哪个交易日
+    update_data      (store, day) -> UpdateReport（data.update；可能抛 DataNotReady、DataCheckFailed）
+    record_checks    (conn, day, checks, data_version) -> None（写 data_checks）
+    record_issues    (conn, issues) -> int（写 data_issues）
     has_features     (store, as_of) -> 因子表里有没有 as_of 这一天（grid = D）
-    build_features   (store, as_of) -> 新的数据版本（M2 的 build_features + write_features）
+    build_features   (store, as_of) -> 新的数据版本（factors.api 的 build_features + write_features）
     load_features    (store, as_of) -> (因子表的这一天，行索引 sid；data_through)
-    plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]（M4）
-    run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step（M4）
-    on_day           (conn, product, as_of) -> 这一天有角色的模型（M4 的 admin.on_day；截止检查用）
+    plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]
+    run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step
+    on_day           (conn, product, as_of) -> 这一天有角色的模型（admin.on_day；截止检查用）
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -110,7 +110,7 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
             return done("busy")
         log("jobs.daily.start", as_of=as_of, data_day=data_day, products=list(products), test=test, force=force)
 
-        # ① 更新数据（含 ② 检查：M1 的 update 在提交之前自己跑检查）
+        # ① 更新数据（含 ② 检查：update 在提交之前自己跑检查）
         state = _data_step(deps, data_day, steps)
         if state != "done":
             return done(state)
@@ -269,5 +269,5 @@ def _failed_checks(checks) -> str:
 
 
 def _error_kind(e: Exception) -> str:
-    """M1 的 FMP 客户端的错误记成 fmp_error，别的记 internal。按类名判断，免得这里导入 M1。"""
+    """FMP 客户端的错误记成 fmp_error，别的记 internal。按类名判断（测试里的假 FMP 也认得）。"""
     return "fmp_error" if any(k.__name__.startswith("Fmp") for k in type(e).__mro__) else "internal"

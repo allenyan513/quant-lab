@@ -25,6 +25,6 @@
     "src",
     "worker",
     "vite.config.ts",
-    "../tests/m6_web/shapes/*.json"
+    "../tests/web/shapes/*.json"
   ]
 }

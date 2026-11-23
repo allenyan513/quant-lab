@@ -9,7 +9,7 @@
     qb.portal, qb.store                              # 扩展：底下的 DataPortal 和 Store
 
 QuantBook 继承 QCAlgorithm，没有引擎循环。时钟默认在数据最后一天收盘之后。
-研究里更常用的是 M2 的 read 和 load_panel（直接读表，快）；QuantBook 的意义是让熟悉 QC 的写法能直接用。
+研究里更常用的是 research.read 和 load_panel（直接读表，快）；QuantBook 的意义是让熟悉 QC 的写法能直接用。
 """
 from __future__ import annotations
 

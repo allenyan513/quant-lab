@@ -1,5 +1,5 @@
-/** 接口返回值的类型，和 docs/milestones/M6-web.md 3.3 节一一对应。
- *  日期是 YYYY-MM-DD 的字符串，时刻是带时区的 ISO 字符串。后端的样例在 tests/m6_web/shapes/，
+/** 接口返回值的类型。
+ *  日期是 YYYY-MM-DD 的字符串，时刻是带时区的 ISO 字符串。后端的样例在 tests/web/shapes/，
  *  src/api/shapes.check.ts 让 tsc 检查样例符合这里的类型。 */
 
 export type Num = number | null;
@@ -88,7 +88,7 @@ export type Compare = {
   date: string | null;
   series: Agreement[];
   crosstab: { grade_a: Grade | null; grade_b: Grade | null; n: number }[];
-  /** 那一天的对比数字，后端用 M4 的 compare.compare 算（和 ql grades compare 同一份口径）。
+  /** 那一天的对比数字，后端用 compare.compare 算（和 ql grades compare 同一份口径）。
    *  overlap = 两边都有的 ÷ 较小的一边；same_grade、within_one 是两边都评上级的里面的比例。 */
   summary: {
     a: number;

@@ -4,12 +4,12 @@
     /api/...、/console    后台的接口和页面（quantlab/api/internal/）。线上的页面在 Cloudflare，这里只在本机托管
     GET  /                跳到 /console
     GET  /health          不要令牌
-    POST /tasks/...       每日流水线、截止检查（M5 的 quantlab/jobs/http.py；GitHub Actions 定时调）
+    POST /tasks/...       每日流水线、截止检查（quantlab/jobs/http.py；GitHub Actions 定时调）
 
 /v1、/tasks 要 `Authorization: Bearer <QCLAB_API_TOKEN>`；后台的登录在 internal/auth.py。启动时把数据库迁移到最新。
 
 从 legends/qc-lab/qclab/api.py 搬来。去掉了 /tasks/grades、/tasks/datasets 和 QC 客户端：那两个是给旧的定时任务
-调的。新的每日流水线是 /tasks/daily（M5）。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
+调的。新的每日流水线是 /tasks/daily。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
 会得到 404，没有副作用。
 """
 from contextlib import asynccontextmanager
@@ -25,7 +25,7 @@ from .auth import require_token
 
 
 def short_enabled(settings) -> bool:
-    """短期评级的 /v1/short 挂不挂（B 阶段）。A 阶段不挂。"""
+    """短期信号的 /v1/short 挂不挂。还没对外：不挂（.claude/rules/deploy.md 的"还没做的"）。"""
     return False
 
 
@@ -51,7 +51,7 @@ def create_app(settings=None, connect=None, migrate=True):
     if short_enabled(settings):
         app.include_router(v1.build(connect, "grades_short", "/v1/short"), dependencies=[Depends(token)])
 
-    # 每日流水线由 GitHub Actions 定时调这里（M5，quantlab/jobs/http.py）。要令牌
+    # 每日流水线由 GitHub Actions 定时调这里（quantlab/jobs/http.py）。要令牌
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 

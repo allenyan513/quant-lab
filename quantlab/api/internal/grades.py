@@ -1,8 +1,8 @@
-"""评级：某天某个模型的全部评级、两个模型的对比、一只股票的历史。查询都是 M4 store 里现成的（经过提供者）。
+"""评级：某天某个模型的全部评级、两个模型的对比、一只股票的历史。查询都是 products.grades.store 里现成的。
 
     GET /api/grades/days?product=&model=
     GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
-    GET /api/grades/compare?a=&b=&date=&from=&to=      另带 summary：那一天的重合度、同档、差一档以内、名次相关（M4 compare.compare，和 ql grades compare 同一份口径）
+    GET /api/grades/compare?a=&b=&date=&from=&to=      另带 summary：那一天的重合度、同档、差一档以内、名次相关（compare.compare，和 ql grades compare 同一份口径）
     GET /api/tickers/{ticker}?model=&from=&to=          另带 company：最近一个评级日当时的 {name, sector, market_cap}
 
 一天的评级（约 2,700 行）一次给完，不分页，前端自己筛选和排序。
@@ -30,7 +30,7 @@ def build(connect, settings, p):
     agreed: dict[tuple, dict] = {}       # (a, b) → {"done": 算过的日子, "rows": {日子: 那天的一致程度}}
 
     def agreement(conn, a, b, first, last):
-        """两个模型每天的一致程度（M4 的 store.agreement），按日子缓存在这个 app 里，只算没算过的日子。
+        """两个模型每天的一致程度（store.agreement），按日子缓存在这个 app 里，只算没算过的日子。
 
         一年的自连接在 Neon 上要 1 秒多，而发布了的评级不再变（规则 4），算过的日子结果不会变。
         每次先取两边发布过的日子（走 job_runs 的索引，很快），缺哪段补哪段：平时只有新发布的那一天要算。"""
@@ -102,9 +102,9 @@ def build(connect, settings, p):
 
 
 def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
-    """同一天两个模型的对比数字，直接用 M4 的 compare.compare 算（ql grades compare 用的同一个函数），前后端只有一份口径：
+    """同一天两个模型的对比数字，直接用 compare.compare 算（ql grades compare 用的同一个函数），前后端只有一份口径：
     重合度 = 两边都有的 ÷ 较小的一边；同档、差一档以内 = 两边都评上级的里面的比例；名次相关 = 两边都评上的名次的相关系数。
-    M4 的模块不在时是 None（页面上这几个数显示"—"）。"""
+    对比不了（比如有一边那天没发布）时是 None（页面上这几个数显示"—"）。"""
     try:
         r = grade_compare.compare(conn, (day, a), (day, b))
     except ValueError:

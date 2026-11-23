@@ -20,7 +20,7 @@ paths:
 | 040–049 | 云上任务 |
 | 050–059 | 后台界面 |
 
-- 新的领域放不进上面任何一段：在 K14 的表里加一段，和迁移文件在同一个 PR 里。
+- 新的领域放不进上面任何一段：在上面的表里加一段，和迁移文件在同一个 PR 里。
 - 加表、加列在 PR 说明的"风险"里写清楚；改已有列的含义、删列、删表，单独写出来，Allen 看过再合。
-- 网站读的表（`grades_*`）和网站的约定（`quantlab/contracts/grades.py`）对不上会让线上出错：动这些表前先读 K8。
+- 网站读的表（`grades_*`）和网站的约定（`quantlab/contracts/grades.py`）对不上会让线上出错：动这些表前先读 `quantlab/api/v1.py` 和 `tests/grades/test_legacy_golden.py`。
 - 用到数据库的测试：有 `QUANTLAB_TEST_DATABASE_URL` 就用它，没有就用本机的 `initdb` 临时起一个，迁移会全部跑一遍。

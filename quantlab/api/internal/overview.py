@@ -1,6 +1,6 @@
 """GET /api/overview：数据和两个产品今天的状态、最近 45 天的格子图、没处理的告警。
 
-"今天该评哪一天"用 K5 的 grading_day（和旧控制台、每日流水线一样）；某个产品的 state 和 /v1/status 的算法相同：
+"今天该评哪一天"用 calendar.grading_day（和每日流水线一样）；某个产品的 state 和 /v1/status 的算法相同：
 published / not_started / failed:<种类> / running / closed / conflict / duplicate / no_primary。
 """
 from datetime import timedelta

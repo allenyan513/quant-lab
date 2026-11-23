@@ -1,7 +1,7 @@
 """配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
 
     QUANTLAB_DATA            数据目录。默认 <仓库>/data；云上是挂载的存储桶的路径
-    QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（M5）
+    QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（quantlab/jobs/gcs.py）
     QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
     QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
     FMP_API_KEY              FMP 的密钥

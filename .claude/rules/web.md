@@ -2,7 +2,7 @@
 paths:
   - "web/**"
   - "quantlab/api/internal/**"
-  - "tests/m6_web/**"
+  - "tests/web/**"
 ---
 
 # 后台界面：`web/`（Vite + React）和内部接口 `quantlab/api/internal/`
@@ -48,10 +48,10 @@ paths:
 
 ## 改了接口的返回值
 
-接口的结构由一份样例同时管前后端（`tests/m6_web/shapes/`）：
+接口的结构由一份样例同时管前后端（`tests/web/shapes/`）：
 
 ```bash
-M6_UPDATE_SHAPES=1 uv run pytest tests/m6_web/test_m6_shapes.py   # 重写样例
+UPDATE_SHAPES=1 uv run pytest tests/web/test_shapes.py   # 重写样例
 pnpm --dir web typecheck                                           # 看 web/src/api/types.ts 要不要跟着改
 ```
 

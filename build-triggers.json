@@ -1,5 +1,5 @@
 {
-  "$comment": "哪些路径的改动会让镜像变化（Dockerfile 复制的东西）。2026-11-21 起服务由 Allen 在 Cloud Run 控制台手动管理（.claude/rules/deploy.md）：在控制台设\"持续部署\"时，\"包含的文件\"可以照 include 抄，这样只改文档和研究不会重新部署。改这个文件本身不会改控制台里的设置。tests/m5_jobs/test_m5_cli.py：Dockerfile 复制的路径不在 include 里就失败。",
+  "$comment": "哪些路径的改动会让镜像变化（Dockerfile 复制的东西）。2026-11-21 起服务由 Allen 在 Cloud Run 控制台手动管理（.claude/rules/deploy.md）：在控制台设\"持续部署\"时，\"包含的文件\"可以照 include 抄，这样只改文档和研究不会重新部署。改这个文件本身不会改控制台里的设置。tests/jobs/test_cli.py：Dockerfile 复制的路径不在 include 里就失败。",
   "quantlab": {
     "where": "GCP default-allen -> Cloud Run -> api-quant-lab -> 持续部署（它建的触发器在 Cloud Build -> 触发器里）-> 包含的文件 / 忽略的文件",
     "repository": "allenyan513/quant-lab",

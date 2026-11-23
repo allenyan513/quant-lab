@@ -11,7 +11,7 @@
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
 
-检查结果、判决、问题队列是 M1 的表（sql/030）；写判决用 M1 的 set_verdict（经过提供者）。数据目录用
+检查结果、判决、问题队列的表在 sql/030；写判决用 data.quality 的 set_verdict。数据目录用
 DataPortal(store) 读（全部可见），Store 只用到清单信息（info、versions）。
 """
 import bisect

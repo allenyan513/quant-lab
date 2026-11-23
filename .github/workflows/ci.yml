@@ -1,6 +1,6 @@
 name: CI
 
-# 提到 dev 或 main 的 PR 都跑。六个里程碑并行开发、各自合进 dev，接口对不对得上要靠这里把关。
+# 提到 dev 或 main 的 PR 都跑。
 # 没有真实数据、没有任何密钥：测试用假数据（quantlab/testing）和下面这个临时的 Postgres。
 on:
   pull_request:
@@ -37,7 +37,7 @@ jobs:
       - run: uv run ruff check
       - run: uv run pytest -q
 
-  # M6 的前端（web/）：类型检查（含 tests/m6_web/shapes/ 的样例）、vitest、构建
+  # 前端（web/）：类型检查（含 tests/web/shapes/ 的样例）、vitest、构建
   web:
     runs-on: ubuntu-latest
     defaults:

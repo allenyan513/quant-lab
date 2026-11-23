@@ -264,7 +264,7 @@ def _statements_fresh(store: Store, day: date) -> CheckResult:
 
 
 def _fx_coverage(store: Store, day: date) -> CheckResult:
-    """报表里用到的币种（不含美元），最近 FX_STALE_SESSIONS 个交易日里都有汇率。没有就换算不了，M2 的基本面因子会是空的。"""
+    """报表里用到的币种（不含美元），最近 FX_STALE_SESSIONS 个交易日里都有汇率。没有就换算不了，基本面因子会是空的。"""
     used = store.sql("select distinct upper(currency) as c from statements "
                      "where currency is not null and upper(currency) <> 'USD'")["c"].tolist()
     if not used:

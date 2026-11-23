@@ -12,7 +12,7 @@
     ql grades compare v2@2026-11-19 v4-test@2026-11-19
 
 这些命令连的是 QCLAB_DATABASE_URL，**不会自动迁移数据库**（本地的 .env 可能指着线上库）：迁移在服务启动时做。
-ql grades run 是 M4 里唯一碰数据仓库的地方，而且只在这一层：通过 DataPortal 读 features 表的那一天；
+ql grades run 是评级这一层里唯一碰数据仓库的地方，而且只在这一层：通过 DataPortal 读 features 表的那一天；
 grade_day、run_model 本身不碰数据仓库。
 """
 import getpass
@@ -76,7 +76,7 @@ def register(subparsers) -> None:
     b.add_argument("--models", default=None, help="逗号分隔；默认是每一天有角色的全部")
     b.set_defaults(func=_backfill)
     st = g.add_parser("status", help="某一天各模型的运行情况")
-    st.add_argument("--date", type=date.fromisoformat, default=None, help="默认是该评的那一天（K5 的 grading_day）")
+    st.add_argument("--date", type=date.fromisoformat, default=None, help="默认是该评的那一天（calendar.grading_day）")
     st.add_argument("--product", choices=PRODUCTS, default="grades")
     st.set_defaults(func=_status)
     c = g.add_parser("compare", help="两次发布的对比报告：模型版本@日期")

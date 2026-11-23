@@ -1,7 +1,7 @@
 """交易日历：纽交所哪天开市，含未来的日期。
 
 来自 exchange_calendars 的 XNYS 日历，不读数据仓库。数据仓库里另有一张 calendar 表（已经发生的交易日，
-由 M1 从实际有价格的日子生成），两者在重叠的日期上应该一致，M1 有一项检查盯着。
+由数据更新从实际有价格的日子生成），两者在重叠的日期上应该一致，数据检查里有一项盯着。
 """
 from datetime import date, datetime, time
 from functools import cache
