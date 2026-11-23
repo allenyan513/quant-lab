@@ -17,14 +17,15 @@ paths:
 ```
 网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1（网站拉评级）、/tasks/*（每日流水线）、/api（后台的接口）
 浏览器 ──> Cloudflare Worker「quant-lab-console」（lab.sweetvaluelab.com）  /console 页面；/api 转发到 Cloud Run
-数据：桶 quantlab-data-703253475033（挂在服务的 /data）    数据库：Neon 项目 qclab、分支 main、库 qclab
+数据：桶 quantlab-data-703253475033（正本，不挂载）    数据库：Neon 项目 qclab、分支 main、库 qclab
 ```
 
 - **Cloud Run 由 Allen 在控制台手动管理**（2026-11-21）：改配置、回滚都在控制台。仓库里没有部署配置，不从本机部署。
   合到 `main` 后控制台的"持续部署"自己构建新修订版本（哪些路径会触发：`build-triggers.json`，是控制台设置的抄本）。
 - **Cloudflare 的 Worker** 连着仓库，`main` 上 `web/` 有改动就自己构建（构建命令 `pnpm run build:cf`，根目录 `web`）。
   手动：`pnpm --dir web deploy:cf`。镜像里没有前端，直接打开 `run.app/console` 看到"前端还没有构建"是预期的。
-- **数据只有一份**（2026-11-22）：正本在桶里，本机的 `data/` 是自动对齐的只读副本（`quantlab/data/mirror.py`，配置 `QUANTLAB_DATA_ORIGIN`）。
+- **数据只有一份**：正本在桶里。服务和本机一样，`QUANTLAB_DATA` 是本地盘上的目录，当正本的缓存（`quantlab/data/mirror.py`）：
+  读到哪个文件才从桶里下载；写要拿着流水线的锁，提交时先把新文件推进桶、再换桶里的 CURRENT。桶不挂载。
 - **只有线上一个库**（2026-11-22）：本机 `.env` 就连它，没有 dev 库。本机的命令和本机后台的写操作直接作用到线上。
 - 只有 Allen 说可以才把 `dev` 合到 `main`。白天合：定时美东 17:00 开始，要等服务先换成新代码。
 
@@ -36,9 +37,8 @@ paths:
 | 身份验证 | 允许未经身份验证的调用（鉴权由应用自己做） |
 | CPU / 内存 | 2 / 8 GiB |
 | 请求超时 | 3600 秒（`/tasks/daily` 是同步的，默认 300 秒会中途掐断） |
-| 执行环境 / 计费 / 实例下限 | 第二代（挂桶要用）/ 基于请求 / 0 |
-| 卷 | 桶 `quantlab-data-703253475033` 整个挂到 `/data`，可写 |
-| 卷的装载选项 | 元数据缓存 0 秒、统计信息缓存 0 MB、类型缓存 0 MB、隐式目录开。**三个 0 不能省**：服务写走存储接口、读走挂载目录，不关缓存会读到旧版本或报"没有 CURRENT"。`metadata-cache-negative-ttl-secs` Cloud Run 不支持 |
+| 执行环境 / 计费 / 实例下限 | 第二代 / 基于请求 / 0 |
+| 卷 | 不挂。数据目录在实例的本地盘（占内存）上，用到的文件才下载：流水线一天约 1 GB |
 
 环境变量（名字一字不差，说明见 `.env.example`）：
 
@@ -47,7 +47,7 @@ paths:
 | `QCLAB_DATABASE_URL` | Neon 的连接串，**角色必须是 `qclab_writer`**（表的所有者；别的角色启动时迁移会报 `must be owner of table`） |
 | `QCLAB_API_TOKEN` | 唯一的令牌：网站（`/v1`）、GitHub 定时（`/tasks`）、后台（`/api`，页面第一次打开时填，存在浏览器里）都用它。换令牌要改 Cloud Run、GitHub 密钥、网站、本机 `.env.prod`，再在后台重新填一次 |
 | `FMP_API_KEY` | 和 sweetvaluelab 网站共用一把 |
-| `QUANTLAB_DATA` / `QUANTLAB_DATA_BUCKET` | `/data` / `quantlab-data-703253475033` |
+| `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600`（套餐上限每分钟 750，留余量） |
 
 ## 定时（`.github/workflows/daily.yml`）
@@ -71,7 +71,6 @@ paths:
 
 - 运行记录里的 `code_version`：云上记的是 Cloud Run 的修订版本名（控制台的构建不往镜像里写提交号）。
 - 拿着流水线锁的连接每 60 秒发一次 `select 1`（Neon 会掐掉空闲 5 分钟的事务）。
-- 读写测试：Actions 里选 probe，要看到 `"ok": true` 和 `"mount_sees_new_current": true`。
 
 ## 还没做的
 

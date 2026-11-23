@@ -55,6 +55,6 @@ def test_the_real_app_mounts_the_task_routes(tmp_path):
     app = create_app(Settings(data_root=tmp_path, database_url="postgresql:///unused", api_token="x"),
                      connect=lambda: None, migrate=False)
     client = TestClient(app)
-    for path in ("/tasks/daily", "/tasks/watchdog", "/tasks/probe", "/tasks/rollback"):
+    for path in ("/tasks/daily", "/tasks/watchdog", "/tasks/rollback"):
         assert client.post(path).status_code == 401, path          # 路径在，没令牌被挡住
     assert client.post("/tasks/nothing").status_code == 404
