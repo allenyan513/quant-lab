@@ -1,7 +1,7 @@
 /** 后台专用、基于 Terminal：后台的外框。
  *
  * 顶栏照 Terminal 的 PublicPage（quant-trading 的 components/public-chrome.tsx）：56px 的白色 .app-bar，只放字标和
- * 右边的少量信息（数据版本、退出登录）。下面没有页脚——后台是一个人的工作台，不是网站地图上的一页。
+ * 右边的少量信息（数据版本、退出）。下面没有页脚——后台是一个人的工作台，不是网站地图上的一页。
  *
  * 导航在左边（Allen 2026-11-20："我喜欢导航栏放在左边的布局"），照搬 sweetvaluelab 运维后台（/account/admin）的
  * 外框：quant-trading c1f7bab4 的 pages/account/admin/console.tsx 第 228–250 行——
@@ -55,7 +55,7 @@ function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
   return tones.every((t) => t === "up") ? "up" : "warn";
 }
 
-/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、退出登录。 */
+/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、退出（忘掉存着的令牌）。 */
 export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overview?: Overview }) {
   const ps = (overview?.products ?? []).filter((x) => x.primary);
   return (
@@ -73,7 +73,7 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
         )}
         {onSignOut && (
           <button type="button" className="nav-link cx-link" onClick={onSignOut}>
-            退出登录
+            退出
           </button>
         )}
       </PageSection>

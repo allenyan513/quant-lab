@@ -332,7 +332,7 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-# 数据目录是挂载的存储桶时，任务启动时由 M5 装上（quantlab.jobs.gcs.install）：写入改走存储接口，
+# 数据目录是挂载的存储桶时，任务启动时装上（quantlab.jobs.gcs.install）：写入改走存储接口，
 # 因为桶没有原子改名，CURRENT 的切换还要防并发。None = 本地文件系统。
 _writer = None
 

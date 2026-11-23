@@ -1,6 +1,6 @@
 """评估器：一次回测存下的评级 → evaluation.json。
 
-M5 的回测任务、M3 的 `ql backtest --evaluate` 在引擎跑完后调 evaluate_run。
+`ql backtest --evaluate` 在引擎跑完后调 evaluate_run。
 回测把每个评级日的评级内容存在 run_dir/grades/<日期>.json（schema 2，和发布到网站的格式一样）。
 这里把它们读回来：代码按那一天的代码表对回 sid，对上面板（panel.load_panel）里的答案，
 用尺子（grading.evaluate_grades）评估，写 run_dir/evaluation.json。

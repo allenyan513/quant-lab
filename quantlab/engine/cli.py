@@ -3,7 +3,7 @@
     ql backtest <策略> --start 2008-01-01 --end 2026-11-01 [--param k=v …] [--evaluate 12]
     ql live <策略> [--date 2026-11-19] [--param k=v …]        单日运行，不发布，结果在运行目录里
 
---evaluate 在跑完后调 M2 的 evaluate_run（能导入就调，导入不了提示"评估需要 M2"）。
+--evaluate 在跑完后调 research.evaluate 的 evaluate_run。
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def register(subparsers) -> None:
     b.add_argument("--start", type=date.fromisoformat, help="第一天（YYYY-MM-DD）；不给用算法里写的")
     b.add_argument("--end", type=date.fromisoformat, help="最后一天（YYYY-MM-DD）；不给用算法里写的")
     _common(b)
-    b.add_argument("--evaluate", type=int, metavar="月数", help="跑完后用 M2 的尺子评估（例如 12）")
+    b.add_argument("--evaluate", type=int, metavar="月数", help="跑完后用尺子评估（例如 12）")
     b.set_defaults(func=_backtest)
 
     v = subparsers.add_parser("live", help="单日运行（每日生产的那一天），不发布，结果在运行目录里")

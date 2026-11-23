@@ -1,4 +1,4 @@
-"""假数据。所有里程碑的测试、M6 的本地开发都用它。
+"""假数据。所有测试、后台的本地开发（quantlab/api/internal/dev.py）都用它。
 
 make_store 生成一个符合 quantlab/contracts/schemas.py 的数据目录：真实的纽交所日历，几十家随机生成的公司，
 再把 quantlab/testing/cases.py 里列的特殊情况一个个安排进去。同样的参数永远生成同样的数据。
@@ -480,7 +480,7 @@ def seed_database(conn, store: Store | None = None, days: int = 30) -> dict:
     """往一个迁移好的空库里造记录：模型 v4（主）和 v5（影子）、最近 days 个评级日已发布的评级、几条失败的
     运行记录，以及（表存在的话）实验登记。库里已经有模型时不做事。返回 {"days": [...], "runs": n}。
 
-    直接写表，不调别的里程碑的代码。M4 的迁移（010）跑没跑过都能用。store 默认现造一个小的假数据目录。"""
+    直接写表，不调评级发布的代码。迁移 010 跑没跑过都能用。store 默认现造一个小的假数据目录。"""
     if conn.execute("select 1 from grades_models limit 1").fetchone():
         return {"days": [], "runs": 0}
     if store is None:

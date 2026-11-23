@@ -13,8 +13,8 @@ class GradesLong(QCAlgorithm):
       grid   M = 每月第一个交易日（回测的默认）；D = 每天（每日生产的默认）
       role   primary / shadow / test，写进内容里；不给就不写
 
-    和 M4 的 grade_day（因子表 → 模型 → 分档 → 内容）做的是同一件事，只是套在算法的外壳里。
-    因子表是数据的一部分（M2 的 ql features build），引擎不在回测中途现算：表里没有那一天就报错并跳过。
+    和 products.grades.daily 的 grade_day（因子表 → 模型 → 分档 → 内容）做的是同一件事，只是套在算法的外壳里。
+    因子表是数据的一部分（ql features build），引擎不在回测中途现算：表里没有那一天就报错并跳过。
     结果存进 object_store：每日生产 stock_grades/daily/<as_of>.json，回测 stock_grades/backtest/<as_of>.json。
     """
 

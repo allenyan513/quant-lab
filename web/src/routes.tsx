@@ -5,7 +5,6 @@ import { Empty } from "./design/ui";
 import { DEFAULT_PRODUCT, strategyPath } from "./lib/product";
 import BacktestCompare from "./pages/BacktestCompare";
 import BacktestDetail from "./pages/BacktestDetail";
-import BacktestNew from "./pages/BacktestNew";
 import Backtests from "./pages/Backtests";
 import Data from "./pages/Data";
 import DataChecks from "./pages/DataChecks";
@@ -59,7 +58,6 @@ export function AppRoutes() {
         <Route path="models" element={<Models />} />
         <Route path="research" element={<Research />} />
         <Route path="backtests" element={<Backtests />} />
-        <Route path="backtests/new" element={<BacktestNew />} />
         <Route path="backtests/compare" element={<BacktestCompare />} />
         <Route path="backtests/:runId" element={<BacktestDetail />} />
         <Route path="algorithms" element={<Strategies />} />

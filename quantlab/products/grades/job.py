@@ -1,8 +1,8 @@
-"""给一个模型算一天并发布：每日流水线（M5）、命令行 ql grades run 调的就是这里的 plan 和 run_model。
+"""给一个模型算一天并发布：每日流水线、命令行 ql grades run 调的就是这里的 plan 和 run_model。
 
 旧的 legends/qc-lab/qclab/grades/job.py 是一个等 QC 回测的状态机（每小时推进一步）。平台自己算评级以后不用等了，
 只留下"这一天跑哪些模型"（plan）和"算、查、发布、判重、判冲突"（run_model）。
-什么时候跑、失败了要不要重试、同一时刻只有一个流水线在跑，都是 M5 的事；即使两边同时跑，
+什么时候跑、失败了要不要重试、同一时刻只有一个流水线在跑，都是流水线（quantlab/jobs/）的事；即使两边同时跑，
 唯一索引也挡得住重复发布（publish.py）。
 
 一次 run_model 的过程，每一小步一个短事务（connect() 每次开一个）：
@@ -43,7 +43,7 @@ class Step:
 
 
 def get_model(version: str):
-    """按版本号找模型模块（M2 的 quantlab.models.get）。测试里换成假模型。"""
+    """按版本号找模型模块（quantlab.models.get）。测试里换成假模型。"""
     return importlib.import_module("quantlab.models").get(version)
 
 

@@ -1,4 +1,4 @@
-"""引擎（M3）：QC 写法的算法和回测。对外的入口是 run_algorithm和 AlgorithmImports。
+"""引擎：QC 写法的算法和回测。对外的入口是 run_algorithm 和 AlgorithmImports。
 
     api.py         run_algorithm、RunResult
     exports.py     AlgorithmImports 导出的全部名字

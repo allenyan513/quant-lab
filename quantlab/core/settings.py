@@ -1,7 +1,7 @@
 """配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
 
     QUANTLAB_DATA            数据目录。默认 <仓库>/data；云上是挂载的存储桶的路径
-    QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（M5）
+    QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（quantlab/jobs/gcs.py）
     QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
     QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
     FMP_API_KEY              FMP 的密钥
@@ -41,9 +41,6 @@ class Settings:
     execution: str | None = None
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
-    admin_email: str | None = None       # QUANTLAB_ADMIN_EMAIL；后台登录的邮箱（只有 Allen 一个人）
-    admin_password: str | None = None    # QUANTLAB_ADMIN_PASSWORD；后台登录的密码。两个都配了页面才登录得上
-    edge_secret: str | None = None       # QUANTLAB_EDGE_SECRET；配了：/api、/console 只认 Cloudflare Worker 转发来的请求
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；本机用：数据的正本在哪（gs://桶），本机的数据目录是它的只读副本
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
@@ -110,9 +107,6 @@ def load(environ=None) -> Settings:
         execution=env.get("CLOUD_RUN_EXECUTION") or None,
         gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
         gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
-        admin_email=env.get("QUANTLAB_ADMIN_EMAIL") or None,
-        admin_password=env.get("QUANTLAB_ADMIN_PASSWORD") or None,
-        edge_secret=env.get("QUANTLAB_EDGE_SECRET") or None,
         env_file=env_file,
     )
 

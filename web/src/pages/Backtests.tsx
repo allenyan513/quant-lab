@@ -8,7 +8,7 @@ import { Button, DataTable, fieldStyle, InlineField, Load, Pass, RunStatus, Tool
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, Empty, Panel } from "../design/ui";
 import { duration, num, signed, time } from "../lib/format";
-import { useBase, useCanLaunch, useProductKey } from "../lib/product";
+import { useBase, useProductKey } from "../lib/product";
 
 type Row = B["backtests"][number];
 
@@ -25,7 +25,6 @@ export default function Backtests() {
   const nav = useNavigate();
   const name = sp.get("name") ?? "";
   const status = sp.get("status") ?? "";
-  const can = useCanLaunch();
   // 只要这个策略的算法跑的回测：在后端筛（登记表里策略的 algorithms），翻页才对得上
   const q = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before"), product: useProductKey() })}`, { refresh: 15 });
   const [picked, setPicked] = useState<string[]>([]);
@@ -34,16 +33,13 @@ export default function Backtests() {
     <>
       <PageHead
         title="回测"
-        lede={can.launch ? "跑过的回测和它们的结论；选几个可以并排比" : "跑过的回测和它们的结论；选几个可以并排比。后台还不能发起回测：在本机用 ql backtest <算法> --start … --end …，跑完会出现在这里"}
+        lede="跑过的回测和它们的结论；选几个可以并排比。新建回测在本机用 ql backtest <算法> --start … --end …，跑完会出现在这里"
         action={
           <span className="cx-inline">
             <Button disabled={picked.length < 2} onClick={() => nav(`${base}/backtests/compare?ids=${picked.join(",")}`)}>
               对比勾选的{picked.length ? ` ${picked.length} 个` : ""}
             </Button>
             <Button onClick={() => nav(`${base}/algorithms`)}>算法文件</Button>
-            <Button kind="primary" disabled={!can.launch} onClick={() => nav(`${base}/backtests/new`)}>
-              新建回测
-            </Button>
           </span>
         }
       />
@@ -73,12 +69,7 @@ export default function Backtests() {
               !d.backtests.length && !name && !status ? (
                 <Panel flush>
                   <Empty>
-                    还没有回测。
-                    <span className="cx-inline" style={{ justifyContent: "center", marginTop: 12 }}>
-                      <Button kind="primary" onClick={() => nav(`${base}/backtests/new`)}>
-                        新建回测
-                      </Button>
-                    </span>
+                    还没有回测。在本机用 <code className="num">ql backtest &lt;算法&gt; --start … --end …</code>，跑完会出现在这里。
                   </Empty>
                 </Panel>
               ) : (
@@ -86,11 +77,7 @@ export default function Backtests() {
                 rows={d.backtests}
                 rowKey={(r) => r.run_id}
                 fit
-                empty={
-                  <>
-                    还没有回测。<Link to={`${base}/backtests/new`} className="c-accent-ink">新建一个</Link>
-                  </>
-                }
+                empty="没有符合条件的回测。"
                 cols={[
                   {
                     width: 64, key: "pick",

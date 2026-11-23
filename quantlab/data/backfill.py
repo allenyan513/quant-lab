@@ -1,4 +1,4 @@
-"""历史回填和旧缓存的导入（B 阶段）。
+"""历史回填，和补上已经退市的公司。
 
 回填：把首次装载（最近 3 年）之前的历史补到 2006 年（或 FMP 有的最早一年）。
 - 和每日更新、首次装载用同一套接入器，只是日期范围不同。
@@ -7,15 +7,9 @@
 - 按证券分批（默认 200 只），每批一个事务、一次提交。进度记在 <数据目录>/raw/_backfill.json：每张表做完了哪些证券。
   中断了重跑，接着没做完的做。
 - 一次运行的流量有上限（daily_budget_gb），到了就停，下次再跑。
-
-导入旧缓存：legends/quant-lab/data/fmp_cache 是旧框架 2026 年 9–10 月取的 FMP 原始响应（每次调用一个 JSON）。
-报表（季度、年度）、财报公告、评级、拆股、公司资料（行业）可以直接喂给对应接入器的"转"那一半，和从 FMP 取到的走同一条路，
-省下大量调用。旧缓存里的价格是分红复权的，不导入；市值要配原始价才能用，也不导入（回填时重取）。
-导入的报表都按版本 1 处理（旧缓存的抓取日期是 2026 年 9–10 月，比装载的还早，看不到之后的重述）。
 """
 import json
 import re
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -279,113 +273,6 @@ class _BackfillProgress:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"first": self.first.isoformat(), "cutoff": self.cutoff.isoformat(),
                                          "done": {t: sorted(v) for t, v in self._done.items()}}))
-
-
-# —— 导入旧缓存 ——
-
-@dataclass
-class LegacyReport:
-    version: str
-    files: dict[str, int] = field(default_factory=dict)      # 每个接口读了多少个文件
-    rows: dict[str, int] = field(default_factory=dict)       # 每张表写了多少行
-    matched: int = 0                                          # 对上了 sid 的代码数
-    unmatched: int = 0                                        # 缓存里有、数据仓库里没有（或不跟踪）的代码数
-    bad_files: list[str] = field(default_factory=list)       # 读不出来的文件
-
-
-LEGACY = {        # 旧缓存的目录 -> 用来做什么
-    "income-statement": "statements", "balance-sheet-statement": "statements", "cash-flow-statement": "statements",
-    "earnings": "earnings", "grades": "ratings", "splits": "splits", "profile": "sectors",
-}
-_NAME = re.compile(r"(?:^|_)symbol-(?P<symbol>.+?)_[0-9a-f]{8}\.json$")
-_PERIOD = re.compile(r"period-(?P<period>quarter|annual)")
-
-
-def import_legacy(root, cache: Path, *, batch: int = 500, log=print,
-                  read: Callable[[Path], dict] | None = None) -> LegacyReport:
-    """把旧缓存里能用的部分导进数据仓库。只加还没有的行（报告期、公告日、评级日、拆股日），已有的一行都不动。"""
-    cache = Path(cache)
-    if not cache.is_dir():
-        raise QuantLabError(f"没有这个目录：{cache}")
-    read = read or (lambda p: json.loads(p.read_text()))
-    store = Store(root)
-    symbols = tracked_symbols(store.read("securities"), store.read("symbols"))
-    files: dict[str, dict[str, list[Path]]] = {}             # 代码 -> 接口 -> 文件
-    report = LegacyReport(store.version)
-    seen = set()
-    for endpoint in LEGACY:
-        folder = cache / endpoint
-        if not folder.is_dir():
-            continue
-        for p in folder.iterdir():
-            m = _NAME.search(p.name)
-            if not m:
-                continue
-            seen.add(m["symbol"])
-            if m["symbol"] in symbols:
-                files.setdefault(m["symbol"], {}).setdefault(endpoint, []).append(p)
-                report.files[endpoint] = report.files.get(endpoint, 0) + 1
-    report.matched, report.unmatched = len(files), len(seen - set(files))
-    log(f"旧缓存：{len(seen):,} 个代码，其中 {len(files):,} 个是数据仓库里在跟踪的证券")
-    cutoff = date.fromisoformat(store.info("calendar")["min_date"])
-    for i, part in enumerate(chunks(sorted(files), batch), 1):
-        txn = store.begin(f"导入旧缓存：第 {i} 批，{len(part)} 个代码")
-        ctx = Context(store=store, txn=txn, fmp=None, day=cutoff, log=log)        # type: ignore[arg-type]
-        try:
-            _legacy_batch(ctx, {s: symbols[s] for s in part}, files, read, report, cutoff)
-            store = Store(store.root, txn.commit())
-        except BaseException:
-            txn.abort()
-            raise
-        for t, n in ctx.rows.items():
-            report.rows[t] = report.rows.get(t, 0) + n
-        log(f"  第 {i} 批：{len(part)} 个代码，累计写了 {sum(report.rows.values()):,} 行")
-    report.version = store.version
-    return report
-
-
-def _legacy_batch(ctx: Context, symbols: dict[str, int], files: dict, read, report: LegacyReport, cutoff: date) -> None:
-    sec = ctx.read("securities")
-    etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
-    frames: dict[str, list[pd.DataFrame]] = {"statements": [], "earnings": [], "ratings": [], "splits": [], "profiles": []}
-    for symbol, sid in symbols.items():
-        got = {}
-        for endpoint, paths in files[symbol].items():
-            for p in paths:
-                try:
-                    body = read(p)
-                except (ValueError, OSError):
-                    report.bad_files.append(str(p))
-                    continue
-                if body.get("status", 200) != 200 or not isinstance(body.get("data"), list):
-                    continue
-                period = _PERIOD.search(p.name)
-                got.setdefault((endpoint, period["period"] if period else None), []).extend(body["data"])
-        if sid not in etfs:
-            for period, freq in (("quarter", "Q"), ("annual", "A")):
-                parts = [got.get((e, period), []) for e in ("income-statement", "balance-sheet-statement", "cash-flow-statement")]
-                if all(parts):
-                    frames["statements"].append(statements.transform(sid, freq, *parts))
-            if got.get(("earnings", None)):
-                frames["earnings"].append(earnings.earning_rows(sid, got[("earnings", None)]))
-            if got.get(("grades", None)):
-                frames["ratings"].append(ratings.rating_rows(sid, got[("grades", None)]))
-        if got.get(("splits", None)):
-            frames["splits"].append(prices.split_rows(sid, got[("splits", None)]))
-        if got.get(("profile", None)):
-            x = got[("profile", None)][0]
-            frames["profiles"].append(pd.DataFrame([{"sid": sid, "sector": x.get("sector"), "industry": x.get("industry")}]))
-    stack = lambda k: pd.concat([f for f in frames[k] if len(f)], ignore_index=True) if any(len(f) for f in frames[k]) else None  # noqa: E731
-    if (st := stack("statements")) is not None:
-        ctx.write("statements", _new_periods(ctx, st, cutoff))
-    if (e := stack("earnings")) is not None:
-        ctx.write("earnings", _new_keys(ctx, "earnings", _known_by(ctx, e)))
-    if (r := stack("ratings")) is not None:
-        ctx.write("ratings", _new_keys(ctx, "ratings", _known_by(ctx, r)))
-    if (s := stack("splits")) is not None:
-        ctx.write("splits", _new_keys(ctx, "splits", _before(s, "date", cutoff)))
-    if (p := stack("profiles")) is not None:
-        _write_sectors(ctx, p, sec, cutoff)
 
 
 # —— 补上已经退市的公司 ——

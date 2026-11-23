@@ -1,6 +1,6 @@
 """表结构。
 
-写表时用它校验（quantlab/data/store.py 的 Txn.write）。假数据生成器和 M1 的接入器都照着它产出数据。
+写表时用它校验（quantlab/data/store.py 的 Txn.write）。假数据生成器和 FMP 的接入器都照着它产出数据。
 列只能加，不能删、不能改名、不能改含义。
 
 DataFrame 里的约定：

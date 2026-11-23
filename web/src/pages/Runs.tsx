@@ -1,17 +1,17 @@
-/** 任务：运行记录，可筛选；"重跑今天""补跑某一天"启动每日任务，然后跟着它的状态直到结束。 */
-import { Fragment, useEffect, useState } from "react";
+/** 运行记录，可筛选。重跑、补跑在 GitHub Actions 里手动跑（.github/workflows/daily.yml）。 */
+import { Fragment } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { post, qs } from "../api/client";
+import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Job, Launched, Run, Runs as R } from "../api/types";
-import { Button, ConfirmDialog, ErrorBox, fieldStyle, InlineField, Load, RunStatus, textStyle, Tools, useToast } from "../components/console";
+import type { Run, Runs as R } from "../api/types";
+import { fieldStyle, InlineField, Load, RunStatus, textStyle, Tools } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
-import { Field } from "../design/tool-ui";
-import { Chip, Empty, Panel, PanelHead, Td, Th } from "../design/ui";
+import { Chip, Empty, Panel, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { PRODUCT_NAME, ROLE_NAME, runState } from "../lib/grades";
-import { strategyPath, useCanLaunch, useProducts } from "../lib/product";
+import { strategyPath, useProducts } from "../lib/product";
 
+const ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml";
 const STATUSES = ["", "running", "succeeded", "failed", "conflict", "duplicate", "closed"];
 
 export default function Runs() {
@@ -23,9 +23,6 @@ export default function Runs() {
   const here = fixed ? `${strategyPath(fixed)}/runs` : "/daily";
   const products = useProducts().data?.products ?? [];
   const q = useApi<R>(`/runs${qs({ product, status: f.status, model: f.model, from: f.from, to: f.to, before: f.before, limit: 100 })}`, { refresh: 30 });
-  const [dialog, setDialog] = useState<"today" | "day">();
-  const can = useCanLaunch();
-  const [job, setJob] = useState<Launched>();
   const set = (k: string, v: string) => {
     const next = { ...f, [k]: v };
     delete next.before;
@@ -36,26 +33,15 @@ export default function Runs() {
     <>
       <PageHead
         title={fixed ? "运行" : "每日运行"}
-        lede={fixed ? "这个策略每天的评级发布记录；可以重跑或补跑一天" : "每天的数据更新、算因子和各个策略的评级发布；可以重跑或补跑一天"}
+        lede={fixed ? "这个策略每天的评级发布记录" : "每天的数据更新、算因子和各个策略的评级发布"}
         action={
-          <span className="cx-inline">
-            {!can.launch && (
-              <a href={can.actionsUrl} target="_blank" rel="noreferrer" className="ui-meta c-accent-ink">
-                后台还不能发起任务，去 GitHub Actions 跑 →
-              </a>
-            )}
-            <Button disabled={!can.launch} onClick={() => setDialog("day")}>
-              补跑某一天
-            </Button>
-            <Button kind="primary" disabled={!can.launch} onClick={() => setDialog("today")}>
-              重跑今天
-            </Button>
-          </span>
+          <a href={ACTIONS_URL} target="_blank" rel="noreferrer" className="ui-meta c-accent-ink">
+            重跑、补跑去 GitHub Actions →
+          </a>
         }
       />
       <PageSection pad="bottom">
         <div className="cx-stack">
-          {job && <JobWatch job={job} onDone={q.reload} onClose={() => setJob(undefined)} />}
           <Tools>
             {!fixed && (
               <InlineField label="哪一步">
@@ -98,7 +84,6 @@ export default function Runs() {
           </Load>
         </div>
       </PageSection>
-      {dialog && <LaunchDialog kind={dialog} onClose={() => setDialog(undefined)} onLaunched={setJob} />}
     </>
   );
 }
@@ -191,91 +176,6 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
           </Link>
         </div>
       )}
-    </Panel>
-  );
-}
-
-function LaunchDialog({ kind, onClose, onLaunched }: { kind: "today" | "day"; onClose: () => void; onLaunched: (j: Launched) => void }) {
-  const toast = useToast();
-  const [asOf, setAsOf] = useState("");
-  const [models, setModels] = useState("");
-  const [test, setTest] = useState(false);
-  const [force, setForce] = useState(false); // 默认不勾：已发布的本来就不会改，force 只用来重跑失败过的模型
-  const fixed = useParams().product;
-  const products = useProducts().data?.products ?? [];
-  const [product, setProduct] = useState(fixed ?? "grades");
-  return (
-    <ConfirmDialog
-      title={kind === "today" ? "重跑今天的每日任务" : "补跑某一天"}
-      confirm="启动"
-      ready={kind === "today" || !!asOf}
-      onClose={onClose}
-      onConfirm={async () => {
-        const body = {
-          as_of: kind === "day" ? asOf : undefined,
-          product,
-          models: models.split(",").map((m) => m.trim()).filter(Boolean),
-          test,
-          force,
-        };
-        const j = await post<Launched>("/runs/daily", body);
-        toast(`已启动：${j.execution}`);
-        onLaunched(j);
-      }}
-    >
-      <p className="ui-muted">
-        {kind === "today"
-          ? "按“今天该评哪一天”跑一遍：更新数据 → 算因子 → 每个有角色的模型评级、发布。已经发布过的，内容相同记“重复”，不同记“冲突”，都不会改掉已发布的。"
-          : "给指定的一天跑一遍。已经发布的评级不会被改：相同记“重复”，不同记“冲突”。"}
-      </p>
-      {kind === "day" && (
-        <Field label="哪一天">
-          <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} style={fieldStyle} />
-        </Field>
-      )}
-      <Field label="策略">
-        <select value={product} disabled={!!fixed} onChange={(e) => setProduct(e.target.value)} style={textStyle}>
-          {products.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.title}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="只跑这些模型（可选，逗号分开）">
-        <input value={models} onChange={(e) => setModels(e.target.value)} placeholder="例如 v5,v4" style={fieldStyle} />
-      </Field>
-      <div className="chip-row">
-        <Chip pressed={test} onClick={() => setTest((v) => !v)}>
-          测试模式（版本号加 -test）
-        </Chip>
-        <Chip pressed={force} onClick={() => setForce((v) => !v)}>
-          重跑失败过的模型（force；已发布的照样不改）
-        </Chip>
-      </div>
-    </ConfirmDialog>
-  );
-}
-
-/** 启动之后跟着任务的状态，每 3 秒问一次，直到结束。 */
-export function JobWatch({ job, onDone, onClose }: { job: Launched; onDone?: () => void; onClose: () => void }) {
-  const [finished, setFinished] = useState(false);
-  const q = useApi<Job>(`/jobs/${encodeURIComponent(job.execution)}`, { refresh: finished ? 0 : 3 });
-  const status = q.data?.status;
-  useEffect(() => {
-    if (status === "succeeded" || status === "failed") {
-      setFinished(true);
-      onDone?.();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
-  if (q.error) return <ErrorBox error={q.error} />;
-  return (
-    <Panel flush>
-      <PanelHead title={<span className="num">任务 {job.execution}</span>} note={<>参数：<code className="num">{job.args.join(" ") || "（默认）"}</code></>}>
-        {status ? <RunStatus status={status} /> : null}
-        <Chip onClick={onClose}>关掉</Chip>
-      </PanelHead>
     </Panel>
   );
 }

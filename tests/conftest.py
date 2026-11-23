@@ -1,4 +1,4 @@
-"""所有里程碑的测试共用的夹具。这个文件归 M0，别的里程碑不改它。
+"""所有测试共用的夹具。
 
     store        假数据目录，整个测试会话只生成一次，只读（不要往里写）
     fresh_store  每个测试一份可写的副本
@@ -31,7 +31,7 @@ from quantlab.testing.fixtures import make_store
 os.environ["QUANTLAB_ENV_FILE"] = ""
 # 终端里 export 过的也清掉（source 过 .env、用了 direnv）：不带参数的 settings.load() 会读它们，连到线上的库和桶
 for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_DATA_BUCKET",
-              "FMP_API_KEY", "QUANTLAB_ADMIN_EMAIL", "QUANTLAB_ADMIN_PASSWORD"):
+              "FMP_API_KEY"):
     os.environ.pop(_name, None)
 
 

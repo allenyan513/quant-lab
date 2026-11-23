@@ -1,7 +1,7 @@
 """假数据里特意安排的情况。每个常量是一只证券的 sid，在 make_store 生成的任何数据里都固定。
 
 写测试时直接用：from quantlab.testing import cases; cases.SPLIT_4_FOR_1。
-tests/m0_core/test_fixtures.py 逐个断言这些情况确实在数据里。
+tests/core/test_fixtures.py 逐个断言这些情况确实在数据里。
 """
 from datetime import date
 

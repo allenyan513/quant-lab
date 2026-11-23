@@ -53,7 +53,7 @@ financial_statements.balance_sheet.total_equity.value,number,total_equity_q0,
 financial_statements.balance_sheet.stockholders_equity.value,number,total_equity_q0,FMP 的 total_equity
 financial_statements.balance_sheet.minority_interest.value,number,minority_interest_q0,
 financial_statements.balance_sheet.retained_earnings.value,number,retained_earnings_q0,
-financial_statements.balance_sheet.invested_capital.value,number,invested_capital_q0,total_debt（缺失按 0）+ total_equity，和 M2 的 roic 一致；Morningstar 的口径含融资租赁
+financial_statements.balance_sheet.invested_capital.value,number,invested_capital_q0,total_debt（缺失按 0）+ total_equity，和因子 roic 一致；Morningstar 的口径含融资租赁
 financial_statements.cash_flow_statement.operating_cash_flow.twelve_months,number,cfo_ttm,
 financial_statements.cash_flow_statement.capital_expenditure.twelve_months,number,capex_ttm,
 financial_statements.cash_flow_statement.free_cash_flow.twelve_months,number,fcf_ttm,

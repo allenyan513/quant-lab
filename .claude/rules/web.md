@@ -2,12 +2,12 @@
 paths:
   - "web/**"
   - "quantlab/api/internal/**"
-  - "tests/m6_web/**"
+  - "tests/web/**"
 ---
 
 # 后台界面：`web/`（Vite + React）和内部接口 `quantlab/api/internal/`
 
-接口清单看 `quantlab/api/internal/__init__.py` 和各模块开头的说明；登录看 `auth.py`。
+接口清单看 `quantlab/api/internal/__init__.py` 和各模块开头的说明。
 
 ## 页面的结构：按交易策略分两层（Allen 2026-11-22）
 
@@ -41,16 +41,17 @@ paths:
 ## 内部接口
 
 - 一个页面一个模块（`overview.py`、`grades.py`…），每个有 `build(connect, settings, p)`，在 `__init__.py` 的 `MODULES` 登记。
-- 别的模块的函数都经过 `providers.py` 的 `Providers` 取，不在接口文件里直接 import。依赖的东西没有时抛 `Unavailable`（503）。
-- 都要登录；写操作要请求头 `X-QuantLab: 1`。
+- 别的模块（评级查询、模型管理、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
+  要的东西还没有（比如数据目录还没有建）抛 `Unavailable`（503）。
+- 都要令牌：`Authorization: Bearer <QCLAB_API_TOKEN>`，和 `/v1` 同一把（`quantlab/api/auth.py`）。前端存在浏览器里（`api/client.ts`），401 就跳到填令牌的页面。
 - 接口只把已有函数的结果变成 JSON。算法、口径不在接口或前端里再写一遍：缺数就到对应的模块里加（带测试）。
 
 ## 改了接口的返回值
 
-接口的结构由一份样例同时管前后端（`tests/m6_web/shapes/`）：
+接口的结构由一份样例同时管前后端（`tests/web/shapes/`）：
 
 ```bash
-M6_UPDATE_SHAPES=1 uv run pytest tests/m6_web/test_m6_shapes.py   # 重写样例
+UPDATE_SHAPES=1 uv run pytest tests/web/test_shapes.py   # 重写样例
 pnpm --dir web typecheck                                           # 看 web/src/api/types.ts 要不要跟着改
 ```
 

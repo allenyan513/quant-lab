@@ -1,0 +1,33 @@
+{
+ "products": [
+  {
+   "key": "grades",
+   "title": "长期评级",
+   "horizon": "12 个月",
+   "summary": "未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档",
+   "needs_primary": true,
+   "max_daily_changed": 0.4,
+   "v1_prefix": "/v1",
+   "studies": [
+    "single_factor",
+    "long_model"
+   ],
+   "algorithms": [
+    "grades_long"
+   ]
+  },
+  {
+   "key": "grades_short",
+   "title": "短期信号",
+   "horizon": "7 个交易日",
+   "summary": "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
+   "needs_primary": false,
+   "max_daily_changed": 0.6,
+   "v1_prefix": null,
+   "studies": [
+    "short_"
+   ],
+   "algorithms": []
+  }
+ ]
+}

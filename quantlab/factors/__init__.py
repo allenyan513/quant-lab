@@ -1,4 +1,4 @@
-"""因子（M2）：股票池规则、因子的登记、因子表的构建。
+"""因子：股票池规则、因子的登记、因子表的构建。
 
     universe.py     股票池 us_top3000_adv1m
     registry.py     @factor、Factor、Inputs（取数工具：ttm、quarters、age_days）

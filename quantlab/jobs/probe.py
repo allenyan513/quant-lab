@@ -1,4 +1,4 @@
-"""在真实的桶上验证读和写（集成 I1 的验收）：python -m quantlab.jobs probe [--write]
+"""在真实的桶上验证读和写：python -m quantlab.jobs probe [--write]
 
 读：DuckDB 通过挂载的目录读最近 days 天的 prices_daily 的两列，记用时。慢到不能接受（比如超过 30 秒）就换方案：
 DuckDB 用它自己的 GCS 扩展直接读，不走挂载。

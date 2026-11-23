@@ -1,4 +1,4 @@
-"""研究：因子库和研究的登记（M2，经过提供者）。
+"""研究：因子库和研究的登记。
 
     GET /api/factors                 登记的因子（名字、出处、说明、覆盖率）和每个因子最近一次上尺子的 summary
     GET /api/studies?name=&limit=    研究的登记（experiments 表里 kind = study），按名字分组，带试过几组参数
@@ -12,18 +12,26 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.data.portal import DataPortal
+from quantlab.factors.registry import FACTORS
 from quantlab.products import registry
+from quantlab.research import experiments as x
 
 from .common import run_files
 
 
+def factor_list() -> list[dict]:
+    """登记的因子：名字、出处、说明。"""
+    import quantlab.factors.api  # noqa: F401  导入即登记
+    return [{"name": f.name, "source": f.source, "note": f.note, "quarters": f.quarters, "bars": f.bars}
+            for f in FACTORS.values()]
+
+
 def build(connect, settings, p):
     router = APIRouter()
-    x = p.experiments
 
     @router.get("/factors")
     def factors():
-        out = p.factors()
+        out = factor_list()
         coverage, on = {}, None
         store = p.open_store()
         if store is not None and store.has("features"):

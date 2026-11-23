@@ -11,7 +11,7 @@
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
 
-检查结果、判决、问题队列是 M1 的表（sql/030）；写判决用 M1 的 set_verdict（经过提供者）。数据目录用
+检查结果、判决、问题队列的表在 sql/030；写判决用 data.quality 的 set_verdict。数据目录用
 DataPortal(store) 读（全部可见），Store 只用到清单信息（info、versions）。
 """
 import bisect
@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from quantlab.contracts.schemas import TABLES
+from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
@@ -70,7 +71,6 @@ def _created(store):
 
 def build(connect, settings, p):
     router = APIRouter(prefix="/data")
-    q = p.quality
     cache: dict = {}
 
     def portal(store):
