@@ -1,4 +1,4 @@
-"""M6 的内部接口 /api/* 和新界面 /console。
+"""内部接口 /api/* 和后台界面 /console。
 
 create_app 调 mount 把它挂上。
 
@@ -7,15 +7,17 @@ create_app 调 mount 把它挂上。
     /console/...                         前端的构建产物（static/，由 M5 的镜像构建复制进来）；单页应用，
                                          找不到的路径都返回 index.html
 
-接口清单就是下面 MODULES 里各模块开头的说明。别的里程碑的函数都经过 providers.py。
+接口清单就是下面 MODULES 里各模块开头的说明。
 """
 from pathlib import Path
 
 from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
+from quantlab.products.grades.admin import AdminError
+
 from . import auth, backtests, data, grades, models, overview, research, runs
-from .providers import Providers, Rejected, Unavailable, real_providers
+from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
 MODULES = (overview, grades, models, runs, backtests, data, research)
@@ -50,8 +52,9 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
     def unavailable(request, exc):
         return JSONResponse({"detail": str(exc), "unavailable": True}, status_code=503)
 
-    @app.exception_handler(Rejected)
+    @app.exception_handler(AdminError)
     def rejected(request, exc):
+        """模型管理拒绝了（日期和已有的角色冲突……）：请求本身不对，400。"""
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.get("/api/{rest:path}", include_in_schema=False)

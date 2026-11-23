@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from quantlab.products import registry
+from quantlab.research import experiments as x
 
 from .common import RUN_ID, read_json, run_dir, run_files
 
@@ -43,7 +44,6 @@ READABLE = (".py", ".json")
 
 def build(connect, settings, p):
     router = APIRouter()
-    x = p.experiments
 
     @router.get("/backtests")
     def backtests(name: str | None = None, status: str | None = None,

@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from quantlab.contracts.schemas import TABLES
+from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
@@ -70,7 +71,6 @@ def _created(store):
 
 def build(connect, settings, p):
     router = APIRouter(prefix="/data")
-    q = p.quality
     cache: dict = {}
 
     def portal(store):

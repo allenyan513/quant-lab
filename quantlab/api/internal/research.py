@@ -12,18 +12,26 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.data.portal import DataPortal
+from quantlab.factors.registry import FACTORS
 from quantlab.products import registry
+from quantlab.research import experiments as x
 
 from .common import run_files
 
 
+def factor_list() -> list[dict]:
+    """登记的因子：名字、出处、说明。"""
+    import quantlab.factors.api  # noqa: F401  导入即登记
+    return [{"name": f.name, "source": f.source, "note": f.note, "quarters": f.quarters, "bars": f.bars}
+            for f in FACTORS.values()]
+
+
 def build(connect, settings, p):
     router = APIRouter()
-    x = p.experiments
 
     @router.get("/factors")
     def factors():
-        out = p.factors()
+        out = factor_list()
         coverage, on = {}, None
         store = p.open_store()
         if store is not None and store.has("features"):

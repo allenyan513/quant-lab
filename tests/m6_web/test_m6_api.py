@@ -1,4 +1,4 @@
-"""内部接口：鉴权、写操作、提供者不可用、策略文件、单页应用、和 M4 的 create_app 的装配。"""
+"""内部接口：鉴权、写操作、数据目录不在、算法文件、单页应用、和 create_app 的装配。"""
 from datetime import timedelta
 
 import pytest
@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
 from quantlab.api.internal import auth
-from quantlab.api.internal.providers import Lazy
 
 W = {"X-QuantLab": "1"}
 # 一个写操作：过了鉴权会被"确认的版本号不对"拦下（400），什么都不改
@@ -160,15 +159,7 @@ def test_issue_status(fresh):
     assert c.post("/api/data/issues/9999", json={"status": "resolved"}, headers=W).status_code == 404
 
 
-# —— 提供者不可用 ——
-
-def test_unavailable_provider_is_503_and_rest_works(fresh):
-    c = fresh.client(grades=Lazy("quantlab.not_merged_yet", "评级查询（M4）"))
-    r = c.get("/api/grades/days")
-    assert r.status_code == 503 and r.json()["unavailable"] and "评级查询" in r.json()["detail"]
-    assert c.get("/api/runs").status_code == 200
-    assert c.get("/api/backtests").status_code == 200
-
+# —— 数据目录不在 ——
 
 def test_no_data_root(fresh, tmp_path):
     c = TestClient(fresh.app(open_store=lambda: None))

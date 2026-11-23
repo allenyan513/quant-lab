@@ -41,7 +41,8 @@ paths:
 ## 内部接口
 
 - 一个页面一个模块（`overview.py`、`grades.py`…），每个有 `build(connect, settings, p)`，在 `__init__.py` 的 `MODULES` 登记。
-- 别的模块的函数都经过 `providers.py` 的 `Providers` 取，不在接口文件里直接 import。依赖的东西没有时抛 `Unavailable`（503）。
+- 别的模块（评级查询、模型管理、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
+  要的东西还没有（比如数据目录还没有建）抛 `Unavailable`（503）。
 - 都要登录；写操作要请求头 `X-QuantLab: 1`。
 - 接口只把已有函数的结果变成 JSON。算法、口径不在接口或前端里再写一遍：缺数就到对应的模块里加（带测试）。
 

@@ -9,9 +9,9 @@ from fastapi import APIRouter
 
 from quantlab.core import runs
 from quantlab.data import calendar
+from quantlab.data.update import updated_through
 from quantlab.products import registry
-
-from .providers import Unavailable
+from quantlab.products.grades import store as grade_store
 
 PRODUCTS = registry.keys()                     # 策略的登记表（quantlab/products/registry.py）
 BOARD_PRODUCTS = ("data", "features", *PRODUCTS)
@@ -63,10 +63,7 @@ def build(connect, settings, p):
         data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0}}
         if store is not None:
             data["version"] = store.version
-            try:
-                data["updated_through"] = p.data_update.updated_through(store)
-            except Unavailable:
-                pass
+            data["updated_through"] = updated_through(store)
         alerts = []
         with connect() as conn:
             day, checks = latest_checks(conn)
@@ -77,7 +74,7 @@ def build(connect, settings, p):
                         "link": "/data/checks"} for c in failed if c["level"] == "block"]
             products = []
             for product in PRODUCTS:
-                primary, state, run = state_of(conn, p.grades, product, as_of)
+                primary, state, run = state_of(conn, grade_store, product, as_of)
                 products.append({"product": product, "as_of": as_of, "primary": primary, "state": state,
                                  "published_at": run["published_at"] if run and state == "published" else None,
                                  "last_published": last_published(conn, product)})

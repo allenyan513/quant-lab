@@ -16,9 +16,10 @@ from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.core import runs
 from quantlab.data.portal import DataPortal
+from quantlab.products.grades import compare as grade_compare
+from quantlab.products.grades import store as g
 
 from .common import GRADES, plain
-from .providers import Unavailable
 
 HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "universe_size", "counts",
         "schema_version", "payload_hash", "published_seq", "published_at", "code_version", "data_version")
@@ -26,7 +27,6 @@ HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "univ
 
 def build(connect, settings, p):
     router = APIRouter()
-    g = p.grades
     agreed: dict[tuple, dict] = {}       # (a, b) → {"done": 算过的日子, "rows": {日子: 那天的一致程度}}
 
     def agreement(conn, a, b, first, last):
@@ -106,8 +106,8 @@ def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
     重合度 = 两边都有的 ÷ 较小的一边；同档、差一档以内 = 两边都评上级的里面的比例；名次相关 = 两边都评上的名次的相关系数。
     M4 的模块不在时是 None（页面上这几个数显示"—"）。"""
     try:
-        r = p.grade_compare.compare(conn, (day, a), (day, b))
-    except (Unavailable, ValueError):
+        r = grade_compare.compare(conn, (day, a), (day, b))
+    except ValueError:
         return None
     u = r["universe"]
     return {"a": u["a"], "b": u["b"], "both": u["both"], "overlap": u["overlap"], "graded": r["graded"],
