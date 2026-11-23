@@ -12,7 +12,7 @@
   "preview_urls": false,
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "vars": {
-    // Cloud Run 服务的地址（不是密钥）。EDGE_SECRET 是密钥，不写在这里：wrangler secret put EDGE_SECRET
+    // Cloud Run 服务的地址（不是密钥）
     "ORIGIN": "https://api-quant-lab-703253475033.us-east1.run.app"
   },
   "assets": {

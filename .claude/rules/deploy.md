@@ -45,12 +45,10 @@ paths:
 | 名字 | 值 |
 |---|---|
 | `QCLAB_DATABASE_URL` | Neon 的连接串，**角色必须是 `qclab_writer`**（表的所有者；别的角色启动时迁移会报 `must be owner of table`） |
-| `QCLAB_API_TOKEN` | 接口令牌，网站、GitHub、本机的 `.env.prod` 都用它。换令牌要改这四处 |
+| `QCLAB_API_TOKEN` | 唯一的令牌：网站（`/v1`）、GitHub 定时（`/tasks`）、后台（`/api`，页面第一次打开时填，存在浏览器里）都用它。换令牌要改 Cloud Run、GitHub 密钥、网站、本机 `.env.prod`，再在后台重新填一次 |
 | `FMP_API_KEY` | 和 sweetvaluelab 网站共用一把 |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_BUCKET` | `/data` / `quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600`（套餐上限每分钟 750，留余量） |
-| `QUANTLAB_ADMIN_EMAIL` / `QUANTLAB_ADMIN_PASSWORD` | 后台登录（只有 Allen）。没配时页面登录不了，不会变成不用登录 |
-| `QUANTLAB_EDGE_SECRET` | 和 Cloudflare Worker 的密钥 `EDGE_SECRET` 一样。配了：`/api`、`/console` 只认 Worker 转发来的请求，`run.app` 不再是后台的第二个入口。**先给 Worker 配上（`pnpm --dir web exec wrangler secret put EDGE_SECRET`），再配这里**，反过来后台会打不开 |
 
 ## 定时（`.github/workflows/daily.yml`）
 
@@ -74,8 +72,6 @@ paths:
 - 运行记录里的 `code_version`：云上记的是 Cloud Run 的修订版本名（控制台的构建不往镜像里写提交号）。
 - 拿着流水线锁的连接每 60 秒发一次 `select 1`（Neon 会掐掉空闲 5 分钟的事务）。
 - 读写测试：Actions 里选 probe，要看到 `"ok": true` 和 `"mount_sees_new_current": true`。
-
-- 后台的接口令牌只能读：写操作（换主模型、改复核结论）只认页面登录。登录输错按来源计数（5 次锁 15 分钟）。
 
 ## 还没做的
 

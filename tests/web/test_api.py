@@ -5,87 +5,24 @@ import pytest
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
-from quantlab.api.internal import auth
 
-W = {"X-QuantLab": "1"}
 # 一个写操作：过了鉴权会被"确认的版本号不对"拦下（400），什么都不改
 WRITE = "/api/models/v5/primary"
 NOOP = {"effective_from": "2099-01-01", "confirm": "nope"}
 
 
-# —— 鉴权 ——
-
-ME = {"admin_email": "allen@example.com", "admin_password": "pw-123", "api_token": "secret"}
-GOOD = {"email": "Allen@Example.com ", "password": "pw-123"}                # 邮箱不分大小写、两头的空格不算
-
+# —— 鉴权：和 /v1 同一把令牌 ——
 
 def test_auth(world):
-    c = world.client(**ME)
-    assert c.get("/api/overview").status_code == 401
-    assert c.get("/api/me").json() == {"signed_in": False, "auth": True}
-    assert c.post("/api/login", json={"email": "allen@example.com", "password": "wrong"}, headers=W).status_code == 401
-    assert c.post("/api/login", json={"email": "other@example.com", "password": "pw-123"}, headers=W).status_code == 401
-    assert c.post("/api/login", json=GOOD).status_code == 403                         # 没有 X-QuantLab 头
-    assert c.post("/api/login", json={"token": "secret"}, headers=W).status_code == 422   # 旧的令牌登录没有了
-    r = c.post("/api/login", json=GOOD, headers=W)
-    assert r.status_code == 200
-    cookie = r.cookies[auth.COOKIE]
-    assert cookie == auth.cookie_value("allen@example.com", "pw-123") and "pw-123" not in cookie
-    assert "samesite=strict" in r.headers["set-cookie"].lower() and "httponly" in r.headers["set-cookie"].lower()
-    assert c.get("/api/overview").status_code == 200                                  # cookie 留在 client 里
-    assert c.post(WRITE, json=NOOP).status_code == 403                                # 写操作要 X-QuantLab
-    assert c.post(WRITE, json=NOOP, headers=W).status_code == 400                     # 过了鉴权
-    c.post("/api/logout", headers=W)
-    c.cookies.clear()
-    assert c.get("/api/overview").status_code == 401
-    token = {"Authorization": "Bearer secret", **W}                                  # 令牌只能读，写操作要页面登录
-    assert c.get("/api/overview", headers=token).status_code == 200
-    r = c.post(WRITE, json=NOOP, headers=token)
-    assert r.status_code == 403 and "只能读" in r.json()["detail"]
-    changed = world.client(**{**ME, "admin_password": "new-pw"})                      # 改了密码：旧的登录失效
-    changed.cookies.set(auth.COOKIE, cookie)
-    assert changed.get("/api/overview").status_code == 401
-    bearer = world.client(**ME)
-    assert bearer.get("/api/overview", headers={"Authorization": "Bearer secret"}).status_code == 200
-    assert bearer.get("/api/overview", headers={"Authorization": "Bearer nope"}).status_code == 401
-
-
-def test_too_many_wrong_passwords_locks_login(world, monkeypatch):
-    now = [1000.0]
-    monkeypatch.setattr(auth.time, "monotonic", lambda: now[0])
-    c = world.client(**ME)
-    bad = {"email": "allen@example.com", "password": "x"}
-    attacker = {**W, "x-forwarded-for": "6.6.6.6"}
-    for _ in range(auth.MAX_FAILURES):
-        assert c.post("/api/login", json=bad, headers=attacker).status_code == 401
-    locked = c.post("/api/login", json=GOOD, headers=attacker)                        # 这个来源：对的密码也不行
-    assert locked.status_code == 429 and "分钟后再试" in locked.json()["detail"]
-    assert c.post("/api/login", json=GOOD, headers={**W, "x-forwarded-for": "1.2.3.4"}).status_code == 200   # 别的来源不受影响
-    c.cookies.clear()
-    for _ in range(auth.MAX_FAILURES):
-        c.post("/api/login", json=bad, headers=W)
-    assert c.post("/api/login", json=GOOD, headers=W).status_code == 429
-    now[0] += auth.LOCK_SECONDS + 1
-    assert c.post("/api/login", json=GOOD, headers=W).status_code == 200
-
-
-def test_token_without_password_never_opens_the_console(world):
-    """云上只配了令牌、忘了配密码：页面登录不了（说明原因），不会变成谁都能看；令牌照样能用。"""
     c = world.client(api_token="secret")
-    assert c.get("/api/me").json() == {"signed_in": False, "auth": True}
-    r = c.post("/api/login", json=GOOD, headers=W)
-    assert r.status_code == 401 and "QUANTLAB_ADMIN_PASSWORD" in r.json()["detail"]
     assert c.get("/api/overview").status_code == 401
-    assert c.get("/api/overview", headers={"Authorization": "Bearer secret"}).status_code == 200
-    only_password = world.client(admin_email="allen@example.com", admin_password="pw-123")
-    assert only_password.get("/api/overview").status_code == 401
-    assert only_password.post("/api/login", json=GOOD, headers=W).status_code == 200
-
-
-def test_no_token_means_no_login_but_header_still_needed(world):
-    c = world.client()
-    assert c.get("/api/me").json() == {"signed_in": True, "auth": False}
-    assert c.post(WRITE, json=NOOP).status_code == 403
+    assert c.get("/api/overview", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert c.post(WRITE, json=NOOP).status_code == 401
+    ok = {"Authorization": "Bearer secret"}
+    assert c.get("/api/overview", headers=ok).status_code == 200
+    assert c.post(WRITE, json=NOOP, headers=ok).status_code == 400                    # 过了鉴权，被确认的版本号拦下
+    assert c.get("/console/").status_code == 200                                       # 页面本身不要令牌：打开后填令牌
+    assert world.client().get("/api/overview").status_code == 200                     # 本机没配令牌：不校验
 
 
 # —— 写操作 ——
@@ -94,17 +31,17 @@ def test_set_primary_needs_confirm_and_shows_up(fresh):
     c = fresh.client()
     start = fresh.last_day + timedelta(days=1)
     body = {"effective_from": str(start), "note": "测试", "confirm": "v4"}
-    r = c.post("/api/models/v5/primary", json=body, headers=W)
+    r = c.post("/api/models/v5/primary", json=body)
     assert r.status_code == 400 and "v5" in r.json()["detail"]
-    assert c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}, headers=W).status_code == 200
+    assert c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}).status_code == 200
     models = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
     assert models["v5"]["assignments"][-1]["role"] == "primary"
     assert models["v5"]["assignments"][-1]["set_by"] == "console"
     assert models["v4"]["assignments"][-1]["effective_to"] == str(fresh.last_day)
     assert models["v5"]["upcoming"][0]["effective_from"] == str(start)
-    again = c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}, headers=W)       # admin 的 AdminError
+    again = c.post("/api/models/v5/primary", json={**body, "confirm": "v5"})       # admin 的 AdminError
     assert again.status_code == 400 and "已经是主模型" in again.json()["detail"]
-    assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}, headers=W).status_code == 404
+    assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}).status_code == 404
 
 
 def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
@@ -128,8 +65,8 @@ def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
 def test_shadow_and_end(fresh):
     c = fresh.client()
     day = str(fresh.last_day)
-    assert c.post("/api/models/v5/shadow", json={"effective_from": day}, headers=W).status_code == 400   # 已经是影子
-    assert c.post("/api/models/v5/end", json={"last_day": day}, headers=W).status_code == 200
+    assert c.post("/api/models/v5/shadow", json={"effective_from": day}).status_code == 400   # 已经是影子
+    assert c.post("/api/models/v5/end", json={"last_day": day}).status_code == 200
     v5 = next(m for m in c.get("/api/models").json()["models"] if m["model_version"] == "v5")
     assert v5["assignments"][-1]["effective_to"] == day
 
@@ -140,7 +77,7 @@ def test_review_removes_suspect(fresh):
     assert before, "假数据里应该有可疑市值（1 拆 4 那只）"
     s = before[0]
     r = c.post("/api/data/reviews", json={"kind": "cap", "sid": s["sid"], "day": s["date"], "last_day": s["last_date"],
-                                          "verdict": "wrong", "note": "拆股没对上"}, headers=W)
+                                          "verdict": "wrong", "note": "拆股没对上"})
     assert r.status_code == 200 and r.json()["days"] == s["days"]
     after = c.get("/api/data/suspects?kind=cap").json()["suspects"]
     assert (s["sid"], s["date"]) not in {(x["sid"], x["date"]) for x in after}
@@ -152,11 +89,11 @@ def test_review_removes_suspect(fresh):
 def test_issue_status(fresh):
     c = fresh.client()
     issue = c.get("/api/data/issues").json()["issues"][0]
-    assert c.post(f"/api/data/issues/{issue['id']}", json={"status": "ignored", "note": "假的"}, headers=W).status_code == 200
+    assert c.post(f"/api/data/issues/{issue['id']}", json={"status": "ignored", "note": "假的"}).status_code == 200
     assert c.get("/api/data/issues").json()["issues"] == []
     done = c.get("/api/data/issues?status=all").json()["issues"][0]
     assert done["status"] == "ignored" and done["resolved_by"] == "console" and done["detail"]["note"] == "假的"
-    assert c.post("/api/data/issues/9999", json={"status": "resolved"}, headers=W).status_code == 404
+    assert c.post("/api/data/issues/9999", json={"status": "resolved"}).status_code == 404
 
 
 # —— 数据目录不在 ——
@@ -221,7 +158,7 @@ def test_spa_without_build(world, tmp_path):
 
 def test_create_app_mounts_internal(world):
     c = TestClient(create_app(world.settings, world.connect, migrate=False))
-    assert c.get("/api/me").status_code == 200
+    assert c.get("/api/overview").status_code == 200
     assert c.get("/v1/models").status_code == 200
 
 
@@ -378,15 +315,6 @@ def test_registry_drives_the_rules():
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
     with pytest.raises(KeyError, match="没有策略"):
         registry.get("nope")
-
-
-def test_edge_secret_only_lets_the_worker_in(world):
-    """配了 QUANTLAB_EDGE_SECRET：后台只认带 x-edge-secret 的请求（Cloudflare 的 Worker 转发时带上）。"""
-    c = world.client(edge_secret="edge-1")
-    assert c.get("/api/me").status_code == 403 and c.get("/console/").status_code == 403
-    assert c.get("/api/me", headers={"x-edge-secret": "wrong"}).status_code == 403
-    assert c.get("/api/me", headers={"x-edge-secret": "edge-1"}).status_code == 200
-    assert world.client().get("/api/me").status_code == 200                       # 没配：照旧
 
 
 def test_backtests_filtered_by_product(world):

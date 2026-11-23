@@ -19,7 +19,6 @@ def endpoints(w):
     bt = "20250101T120000-000000"                     # make_runs 的第一个（跑完的）
     study = _study_id(w)
     return {
-        "me": "/api/me",
         "overview": "/api/overview",
         "products": "/api/products",
         "grades_days": "/api/grades/days",

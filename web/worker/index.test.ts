@@ -6,7 +6,6 @@ const FILES: Record<string, string> = { "/console/": "<html>首页</html>", "/co
 function env(over: Partial<Env> = {}): Env {
   return {
     ORIGIN: "https://origin.example/",
-    EDGE_SECRET: "edge-123",
     ASSETS: {
       fetch: async (req: Request) => {
         const body = FILES[new URL(req.url).pathname];
@@ -21,37 +20,28 @@ function origin() {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    return new Response('{"ok":true}', { status: 200, headers: { "set-cookie": "quantlab_session=abc; HttpOnly", "content-type": "application/json" } });
+    return new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } });
   }) as unknown as typeof fetch;
   return { calls, fetcher };
 }
 
 describe("后台的 Worker", () => {
-  it("/api 转发到 Cloud Run：路径、查询、cookie、请求体都带过去，加上 x-edge-secret", async () => {
+  it("/api 转发到 Cloud Run：路径、查询、令牌、请求体都带过去", async () => {
     const o = origin();
-    const req = new Request("https://lab.example/api/login?x=1", {
+    const req = new Request("https://lab.example/api/models/v5/primary?x=1", {
       method: "POST",
-      headers: { cookie: "a=b", "x-quantlab": "1", "x-edge-secret": "forged", "cf-connecting-ip": "1.2.3.4", "content-type": "application/json" },
-      body: '{"email":"a"}',
+      headers: { authorization: "Bearer tok", "cf-connecting-ip": "1.2.3.4", "content-type": "application/json" },
+      body: '{"confirm":"v5"}',
     });
     const res = await handle(req, env(), o.fetcher);
-    expect(o.calls[0].url).toBe("https://origin.example/api/login?x=1");
+    expect(o.calls[0].url).toBe("https://origin.example/api/models/v5/primary?x=1");
     const h = new Headers(o.calls[0].init.headers);
-    expect(h.get("x-edge-secret")).toBe("edge-123");
-    expect(h.get("cookie")).toBe("a=b");
-    expect(h.get("x-quantlab")).toBe("1");
-    expect(h.get("x-forwarded-for")).toBe("1.2.3.4");
-    expect(new TextDecoder().decode(o.calls[0].init.body as ArrayBuffer)).toBe('{"email":"a"}');
+    expect(h.get("authorization")).toBe("Bearer tok");
+    expect(h.has("cf-connecting-ip")).toBe(false);
+    expect(new TextDecoder().decode(o.calls[0].init.body as ArrayBuffer)).toBe('{"confirm":"v5"}');
     expect(o.calls[0].init.redirect).toBe("manual");
     expect(res.status).toBe(200);
-    expect(res.headers.get("set-cookie")).toContain("quantlab_session=abc");
     expect(res.headers.get("cache-control")).toBe("no-store");
-  });
-
-  it("没配 EDGE_SECRET 就不带；外面带进来的一律去掉", async () => {
-    const o = origin();
-    await handle(new Request("https://lab.example/api/me", { headers: { "x-edge-secret": "forged" } }), env({ EDGE_SECRET: undefined }), o.fetcher);
-    expect(new Headers(o.calls[0].init.headers).has("x-edge-secret")).toBe(false);
   });
 
   it("后端连不上：503，前端认得出是暂时不可用", async () => {

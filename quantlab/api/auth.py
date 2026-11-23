@@ -1,7 +1,7 @@
-"""鉴权：接口用一个共享的令牌（QCLAB_API_TOKEN），网站、命令行、Web 界面共用。
+"""鉴权：一把共享的令牌（QCLAB_API_TOKEN）。网站（/v1）、GitHub 定时（/tasks）、后台（/api）都用它，
+后台的页面第一次打开时填一次，存在浏览器里。没配令牌（本机）时不校验。
 
-从 legends/qc-lab/qclab/api.py 里单拿出来，比较方式不变（hmac.compare_digest 比整个 "Bearer <令牌>"）。
-内部接口（quantlab/api/internal/）复用 require_token。没配令牌（本地）时不校验。
+比较方式照旧（hmac.compare_digest 比整个 "Bearer <令牌>"）。
 """
 import hmac
 

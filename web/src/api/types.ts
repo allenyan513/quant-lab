@@ -297,4 +297,3 @@ export type Security = {
   market_cap: { date: string; market_cap: Num; shares: Num }[];
   statements: (Record<string, string | number | boolean | null> & { period_end: string; version: number; latest: boolean; restated: boolean })[];
 };
-export type Me = { signed_in: boolean; auth: boolean };

@@ -25,7 +25,7 @@ from quantlab.core import db as db_mod
 from quantlab.core.settings import Settings
 from quantlab.data.store import Store
 
-SETTINGS_KEYS = ("api_token", "admin_email", "admin_password", "edge_secret")
+SETTINGS_KEYS = ("api_token",)
 
 
 @dataclass

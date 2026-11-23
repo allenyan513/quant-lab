@@ -6,7 +6,7 @@
     GET  /health          不要令牌
     POST /tasks/...       每日流水线、截止检查（quantlab/jobs/http.py；GitHub Actions 定时调）
 
-/v1、/tasks 要 `Authorization: Bearer <QCLAB_API_TOKEN>`；后台的登录在 internal/auth.py。启动时把数据库迁移到最新。
+/v1、/tasks、/api 都要 `Authorization: Bearer <QCLAB_API_TOKEN>`（auth.py）。启动时把数据库迁移到最新。
 
 从 legends/qc-lab/qclab/api.py 搬来。去掉了 /tasks/grades、/tasks/datasets 和 QC 客户端：那两个是给旧的定时任务
 调的。新的每日流水线是 /tasks/daily。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
