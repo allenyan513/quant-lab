@@ -1,8 +1,6 @@
 """基本面对象和字段对照表。"""
 import math
-import re
 from datetime import date, datetime
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -11,8 +9,6 @@ from quantlab.data import calendar as cal
 from quantlab.engine import fundamental as fund
 from quantlab.engine.exports import FieldNotMapped, QuantBook, Symbol
 from quantlab.testing import cases as K
-
-LEGACY = Path(__file__).resolve().parents[2] / "strategies" / "legacy_stock_grades"
 
 
 @pytest.fixture
@@ -38,24 +34,6 @@ def test_every_row_resolves(qb):
     for f in qb.fundamentals([qb.symbol("C030"), qb.symbol("SPY")]):
         for path in fm.paths():
             _get(f, path)                                                # 每一行都能取到值，不抛异常
-
-
-def test_legacy_paths_are_mapped():
-    """legacy_stock_grades 里出现的每个 f.… 路径都在对照表里。"""
-    aliases = {"f": "", "fs": "financial_statements.", "sr": "security_reference."}
-    paths = set()
-    for p in LEGACY.glob("*.py"):
-        for m in re.finditer(r"\b(f|fs|sr)\.([a-z_]+(?:\.[a-z_]+)*)", p.read_text()):
-            full = aliases[m.group(1)] + m.group(2)
-            if full.startswith("symbol"):
-                full = "symbol"                                          # .value / .id 是 Symbol 的属性
-            if full in ("drop", "empty"):
-                continue                                                 # main.py 的 _with_features 里 f 是 DataFrame
-            paths.add(full)
-    assert "financial_statements.income_statement.operating_income.twelve_months" in paths
-    fm = fund.field_map()
-    missing = [p for p in sorted(paths) if fm.node(tuple(p.split("."))) is None]
-    assert missing == []
 
 
 def test_twelve_months_by_hand(qb):

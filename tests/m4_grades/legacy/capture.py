@@ -8,7 +8,6 @@
     2. cd legends/qc-lab && PYTHONDONTWRITEBYTECODE=1 QCLAB_DATABASE_URL=<本机库> .venv/bin/uvicorn qclab.api:app --port 8765
     3. 跑本命令
 
-接管线上前也可以对着两个真服务各录一份再比（ql grades api-diff 做的就是这件事）。
 """
 import json
 import sys

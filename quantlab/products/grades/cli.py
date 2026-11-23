@@ -10,7 +10,6 @@
     ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades] [--models v5]   回补一段日子（按那一天的角色）
     ql grades status [--date …] [--product grades]
     ql grades compare v2@2026-11-19 v4-test@2026-11-19
-    ql grades api-diff --old <旧服务地址> --new <新服务地址>     两个服务对同一批 /v1 请求的返回逐个比（只发 GET）
 
 这些命令连的是 QCLAB_DATABASE_URL，**不会自动迁移数据库**（本地的 .env 可能指着线上库）：迁移在服务启动时做。
 ql grades run 是 M4 里唯一碰数据仓库的地方，而且只在这一层：通过 DataPortal 读 features 表的那一天；
@@ -85,10 +84,6 @@ def register(subparsers) -> None:
     c.add_argument("b")
     c.add_argument("--json", action="store_true", help="打印 JSON 而不是文字报告")
     c.set_defaults(func=_compare)
-    d = g.add_parser("api-diff", help="新旧两个服务对同一批 /v1 请求的返回逐个比（只发 GET；令牌用 QCLAB_API_TOKEN）")
-    d.add_argument("--old", required=True, help="旧服务的地址")
-    d.add_argument("--new", required=True, help="新服务的地址")
-    d.set_defaults(func=_api_diff)
 
 
 def _connect(settings):
@@ -265,14 +260,3 @@ def _compare(a, settings) -> int:
     else:
         print(compare.render(report), end="")
     return 0
-
-
-def _api_diff(a, settings) -> int:
-    from . import apidiff
-    result = apidiff.run(a.old, a.new, settings.api_token)
-    for path, diff in result["differences"].items():
-        print(path)
-        for line in diff:
-            print("  " + line)
-    print(f"比了 {result['checked']} 个请求，{len(result['differences'])} 个有差别")
-    return 1 if result["differences"] else 0

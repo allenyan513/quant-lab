@@ -11,12 +11,10 @@ warn（提醒）= 照常提交，在界面上标出来。detail 用中文写，�
 
 判决存在数据库的 data_reviews 表（sql/030）。DbReviews 是给 DataPortal 用的数据库实现，MemoryReviews 是内存实现。
 """
-import csv
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Literal, Protocol
 
 import pandas as pd
@@ -552,62 +550,6 @@ def open_issues(conn) -> int:
 
 
 # —— 旧复核表的导入 ——
-
-@dataclass
-class ImportReport:
-    rows: int = 0                                         # 写了多少条判决（每个交易日一条）
-    matched: list[str] = field(default_factory=list)      # "CIK 代码 -> sid"
-    unmatched: list[str] = field(default_factory=list)    # 对不上 sid 的旧记录
-
-
-def import_legacy_reviews(conn, store: Store, cap_csv: Path, price_csv: Path, today: date,
-                          by: str = "导入旧复核表") -> ImportReport:
-    """把旧系统的 cap_reviews.csv 和 price_reviews.csv 导入 data_reviews。
-
-    旧表的 sid 是 CIK，加一个当时的代码。这里先按 CIK 找证券；同一个 CIK 有几只证券时，用代码（现在的或以前的）挑。
-    市值的判决是按月的范围（最后一个月为空 = 一直到现在），展开成范围里的每个交易日，各记一条；
-    价格的判决是单独一天。对不上的列在报告里，不写。"""
-    report = ImportReport()
-    sec = store.read("securities", ["sid", "cik"])
-    sym = store.read("symbols", ["sid", "symbol_fmp"])
-    for row in _csv_rows(cap_csv):
-        sid = _match_sid(row["sid"], row["ticker"], sec, sym)
-        label = f"{row['ticker']}（CIK {row['sid']}）"
-        if sid is None:
-            report.unmatched.append(f"市值 {label}")
-            continue
-        report.matched.append(f"{label} -> {sid}")
-        lo = pd.Period(row["first"], "M").start_time.date()
-        hi = pd.Period(row["last"], "M").end_time.date() if row["last"] else today
-        note = f"{row['reason']}（旧 cap_reviews.csv：{row['first']} 到 {row['last'] or '现在'}）"
-        report.rows += set_verdict_range(conn, "cap", sid, lo, min(hi, today), row["verdict"], by, note)
-    for row in _csv_rows(price_csv):
-        sid = _match_sid(row["sid"], row["ticker"], sec, sym)
-        label = f"{row['ticker']}（CIK {row['sid']}）"
-        if sid is None:
-            report.unmatched.append(f"价格 {label}")
-            continue
-        report.matched.append(f"{label} -> {sid}")
-        set_verdict(conn, "price", sid, date.fromisoformat(row["date"]), row["verdict"], by,
-                    f"{row['reason']}（旧 price_reviews.csv）")
-        report.rows += 1
-    return report
-
-
-def _csv_rows(path: Path) -> list[dict]:
-    lines = [x for x in Path(path).read_text().splitlines() if x and not x.startswith("#")]
-    return list(csv.DictReader(lines))
-
-
-def _match_sid(cik: str, ticker: str, sec: pd.DataFrame, sym: pd.DataFrame) -> int | None:
-    digits = "".join(ch for ch in str(cik) if ch.isdigit())
-    same = sec[sec["cik"] == digits.zfill(10)]["sid"].astype(int).tolist() if digits else []
-    named = set(sym.loc[sym["symbol_fmp"].isin([ticker, ticker.replace(".", "-")]), "sid"].astype(int))
-    if len(same) == 1:
-        return same[0]
-    hit = [s for s in same if s in named] if same else sorted(named)
-    return hit[0] if len(hit) == 1 else None
-
 
 def describe_suspects(s: pd.DataFrame, kind: Kind) -> str:
     """给命令行打印的一段话。"""

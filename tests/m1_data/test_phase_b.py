@@ -9,7 +9,7 @@ from fake_fmp import FakeFmp
 from test_pipeline import FIRST, evening, loaded, sid_of, world_symbol
 
 from quantlab.data import quality as Q
-from quantlab.data.backfill import backfill, import_legacy
+from quantlab.data.backfill import backfill
 from quantlab.data.ingest import delistings, earnings, estimates, ratings, sectors
 from quantlab.data.store import Store
 from quantlab.data.sync import gc, pull
@@ -204,30 +204,6 @@ def test_verdicts_in_the_database(connect, store, tmp_path):
     assert (row["name"], row["data_version"], row["ok"]) == ("prices.coverage", "v1", True)
 
 
-def test_import_legacy_reviews(connect, store, tmp_path):
-    sec = store.read("securities").set_index("sid")
-    cik_a, cik_one = sec.at[K.CLASS_A, "cik"], sec.at[K.SPLIT_4_FOR_1, "cik"]
-    sym = store.read("symbols", where="end_date is null").set_index("sid")["symbol_fmp"]
-    caps = tmp_path / "caps.csv"
-    caps.write_text("# 说明\nsid,ticker,first,last,verdict,reason\n"
-                    f"{cik_one},{sym[K.SPLIT_4_FOR_1]},2024-11,2024-11,wrong,股本不对\n"
-                    f"{cik_a},XYZ.B,2024-12,,real,两类股票\n"
-                    "0009999999,NOPE,2024-01,2024-01,wrong,对不上\n")
-    prices = tmp_path / "prices.csv"
-    prices.write_text(f"sid,ticker,date,verdict,reason\n{cik_one},{sym[K.SPLIT_4_FOR_1]},2024-10-01,wrong,坏报价\n")
-    with connect() as conn:
-        report = Q.import_legacy_reviews(conn, store, caps, prices, date(2024, 12, 31))
-    assert report.unmatched == ["市值 NOPE（CIK 0009999999）"] and len(report.matched) == 3
-    reviews = Q.DbReviews(connect)
-    cap = reviews.verdicts("cap")
-    assert set(cap.loc[cap["verdict"] == "wrong", "sid"]) == {K.SPLIT_4_FOR_1}
-    assert (cap["verdict"] == "wrong").sum() == 20                       # 2024 年 11 月的 20 个交易日
-    assert set(cap.loc[cap["verdict"] == "real", "sid"]) == {K.CLASS_B}    # 同一个 CIK 两只，用代码挑
-    assert reviews.verdicts("price")["date"].tolist() == [ts("2024-10-01")]
-
-
-# —— 回填 ——
-
 def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     spy = sid_of(got, "SPY")
@@ -288,28 +264,6 @@ class _Request:
         import httpx
         self.url = httpx.URL(f"https://x/stable/{endpoint}", params=q)
 
-
-def test_import_legacy_fills_statements_events_and_sectors(store, tmp_path, settings):
-    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
-    symbols = [world_symbol(store, s) for s in (K.SPLIT_4_FOR_1, K.REVERSE_SPLIT, K.DIVIDEND_PAYER, K.RESTATED)]
-    cache = tmp_path / "cache"
-    _legacy_cache(fake, cache, [*symbols, "ZZZZ"])
-    stmts = got.read("statements")
-    report = import_legacy(got.root, cache, log=lambda m: None)
-    assert report.matched == 4 and report.unmatched == 2 and report.bad_files == []      # ZZZZ、BAD 不在数据仓库里
-    new = Store(got.root, report.version)
-    old = stmts.merge(new.read("statements"), on=["sid", "freq", "period_end", "version"], suffixes=("", "_new"))
-    assert len(old) == len(stmts) and (old["net_income"].fillna(0) == old["net_income_new"].fillna(0)).all()
-    sid = sid_of(new, world_symbol(store, K.REVERSE_SPLIT))
-    assert new.read("splits", where="sid = ?", params=[sid])["date"].tolist() == [ts(K.REVERSE_SPLIT_DATE)]
-    a = new.read("statements", where="sid = ? and freq = 'A'", params=[sid])
-    assert len(a) and (a["known_date"] <= ts("2022-12-30")).all()
-    assert report.rows["earnings"] > 0 and report.rows["sectors"] > 0
-    again = import_legacy(new.root, cache, log=lambda m: None)                 # 再导一次：什么都不多写
-    assert sum(again.rows.values()) == 0
-
-
-# —— 同步和清理 ——
 
 def test_pull_copies_a_version_and_skips_what_is_there(store, tmp_path):
     local = tmp_path / "local"

@@ -74,26 +74,3 @@ def test_new_fields_are_there(client):
     run = client.get("/v1/runs").json()["runs"][0]
     assert list(run)[-2:] == ["code_version", "data_version"] and run["code_version"] is None
 
-
-def test_api_diff_against_itself_and_a_broken_copy(client, empty_pg):
-    """ql grades api-diff 的比较：对着同一个库的两个服务没有差别；新服务的 /v1/models 少了一个字段就报出来。"""
-    import httpx
-
-    from quantlab.products.grades import apidiff
-    other = TestClient(create_app(settings.load({}), connect=partial(db.connect, empty_pg), migrate=False))
-    paths = apidiff.live_requests(client)
-    assert "/v1/grades/2026-11-12/v2" in paths and "/v1/status?as_of=2026-11-12" in paths
-    assert apidiff.compare_clients(client, other) == {"checked": len(paths), "differences": {}}
-
-    class Broken:
-        """新服务的 /v1/models 少了 description。"""
-        def get(self, path, **kw):
-            r = other.get(path, **kw)
-            if path != "/v1/models":
-                return r
-            body = {"models": [{k: v for k, v in m.items() if k != "description"} for m in r.json()["models"]]}
-            return httpx.Response(200, headers={"content-type": "application/json"},
-                                  content=json.dumps(body, separators=(",", ":")).encode())
-
-    result = apidiff.compare_clients(client, Broken())
-    assert list(result["differences"]) == ["/v1/models"]

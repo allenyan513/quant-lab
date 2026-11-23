@@ -219,16 +219,15 @@ def test_launch_module_missing_is_unavailable(fresh):
 def test_strategy_files(world):
     c = world.client()
     names = {s["name"] for s in c.get("/api/strategies").json()["strategies"]}
-    assert {"grades_long", "legacy_stock_grades"} <= names
+    assert "grades_long" in names
     ok = c.get("/api/strategies/grades_long/files/main.py")
     assert ok.status_code == 200 and "class GradesLong" in ok.text
-    assert c.get("/api/strategies/legacy_stock_grades/files/config.json").status_code == 200
     for bad in ("/api/strategies/grades_long/files/..%2F..%2Fpyproject.toml",
-                "/api/strategies/grades_long/files/..%2Flegacy_stock_grades%2Fmain.py",
+                "/api/strategies/grades_long/files/..%2Fruff.toml",
                 "/api/strategies/..%2Fquantlab/files/cli.py",
                 "/api/strategies/grades_long/files/%2Fetc%2Fpasswd"):
         assert c.get(bad).status_code in (400, 404), bad
-    assert c.get("/api/strategies/legacy_stock_grades/files/../../pyproject.toml").status_code in (400, 404)
+    assert c.get("/api/strategies/grades_long/files/../../pyproject.toml").status_code in (400, 404)
     assert c.get("/api/strategies/grades_long/files/nope.py").status_code == 404
     assert c.get("/api/strategies/grades_long/files/README.md").status_code == 400
 
@@ -452,5 +451,5 @@ def test_cannot_launch_means_no_queued_rows(world, fresh):
 def test_backtests_filtered_by_product(world):
     c = world.client()
     long = c.get("/api/backtests?product=grades").json()
-    assert {b["name"] for b in long["backtests"]} <= {"grades_long", "legacy_stock_grades"}
+    assert {b["name"] for b in long["backtests"]} <= {"grades_long"}
     assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []

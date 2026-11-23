@@ -13,8 +13,7 @@
     "long_model"
    ],
    "algorithms": [
-    "grades_long",
-    "legacy_stock_grades"
+    "grades_long"
    ]
   },
   {
