@@ -29,7 +29,6 @@ def endpoints(w):
         "models": "/api/models",
         "runs": "/api/runs?limit=5",
         "run": f"/api/runs/{_run_id(w)}",
-        "job": "/api/jobs/exec-1",
         "backtests": "/api/backtests",
         "backtest": f"/api/backtests/{bt}",
         "evaluation": f"/api/backtests/{bt}/evaluation",
@@ -106,7 +105,6 @@ def same_shape(sample, actual, path="$"):
 
 def test_shapes(world):
     client = world.client()
-    world.jobs.launch("daily", [])                  # 让 exec-1 存在
     update = os.environ.get("M6_UPDATE_SHAPES") == "1"
     SHAPES.mkdir(exist_ok=True)
     for name, path in endpoints(world).items():
@@ -123,5 +121,5 @@ def test_shapes(world):
 
 
 def test_every_sample_is_used(world):
-    names = set(endpoints(world)) | {"launched"}
+    names = set(endpoints(world))
     assert {f.stem for f in SHAPES.glob("*.json")} <= names

@@ -156,9 +156,6 @@ export type Run = {
   data_version: string | null;
 };
 export type Runs = { runs: Run[]; models: string[]; next_before: string | null };
-export type Launched = { execution: string; args: string[] };
-export type JobState = "queued" | "running" | "succeeded" | "failed" | "unknown";
-export type Job = { execution: string; status: JobState };
 
 // —— 回测、研究 ——
 export type Summary = {
@@ -301,5 +298,3 @@ export type Security = {
   statements: (Record<string, string | number | boolean | null> & { period_end: string; version: number; latest: boolean; restated: boolean })[];
 };
 export type Me = { signed_in: boolean; auth: boolean };
-/** 后台哪些操作能做：发起任务的模块还没有时 launch = false。 */
-export type Capabilities = { launch: boolean; actions_url: string };

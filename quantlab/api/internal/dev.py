@@ -8,19 +8,14 @@
   （停服务时一起停）。**不是本机的库直接拒绝**：这里会往库里造假的模型和评级。
 - 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题。
 - "现在"定在假数据的最后一个评级日的中午（假数据是 2024 年的，按真实的今天，总览上什么都没有）。
-- M5 的 launch 还没有（B 阶段），这里换成本地的：回测任务在后台线程里真的跑 M3 的引擎和 M2 的评估器，
-  每日任务是假的（几秒后记一条"重复"的运行记录）。
 """
 import argparse
 import hashlib
-import itertools
 import shutil
 import subprocess
 import sys
-import threading
-import time
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from datetime import time as dtime
 from functools import partial
 from pathlib import Path
@@ -67,8 +62,7 @@ def main(argv=None) -> int:
 
     p = real_providers(settings, connect)
     noon = datetime.combine(last_day, dtime(12, 0), NY)
-    jobs = LocalJobs(settings, connect, store)
-    p = replace(p, now=lambda: noon, launch=jobs.launch, job_status=jobs.status)
+    p = replace(p, now=lambda: noon)
     app = FastAPI(title="quantlab-dev", docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, settings, connect, p)
 
@@ -135,76 +129,6 @@ def seed_studies(settings, connect, store) -> None:
         with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
             d = load_panel(store, horizons=(12,), grid="M", columns=[factor])
             run.save_evaluation(to_evaluation(evaluate(d, d[factor], horizon=12), "M"))
-
-
-class LocalJobs:
-    """本地的 launch / status：回测在后台线程里跑真的引擎和评估器；每日任务是假的。"""
-
-    def __init__(self, settings, connect, store):
-        self.settings, self.connect, self.store = settings, connect, store
-        self.jobs: dict[str, str] = {}
-        self.n = itertools.count(1)
-
-    def status(self, execution):
-        return self.jobs.get(execution, "unknown")
-
-    def launch(self, kind, args):
-        name = f"local-{kind}-{datetime.now(UTC):%H%M%S}-{next(self.n)}"
-        self.jobs[name] = "queued"
-        target = self._backtest if kind == "backtest" else self._daily
-        threading.Thread(target=self._run, args=(name, target, args), daemon=True).start()
-        return name
-
-    def _run(self, name, target, args):
-        time.sleep(1)
-        self.jobs[name] = "running"
-        try:
-            target(args)
-            self.jobs[name] = "succeeded"
-        except Exception as e:                                    # noqa: BLE001  本地开发：打出来就行
-            print(f"{name} 失败：{e!r}", file=sys.stderr)
-            self.jobs[name] = "failed"
-
-    def _daily(self, args):
-        from quantlab.core import runs
-        from quantlab.products.grades import admin
-        time.sleep(3)
-        opt = dict(zip(args[::2], args[1::2], strict=False))
-        with self.connect() as conn:
-            day = date.fromisoformat(opt["--as-of"]) if "--as-of" in opt else \
-                conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
-            for spec in admin.on_day(conn, opt.get("--product", "grades"), day):
-                run_id, _ = runs.start(conn, "grades", day, spec["model_version"], spec["role"],
-                                       code_version="dev", data_version=self.store.version, execution="local")
-                if runs.published(conn, "grades", day, spec["model_version"]):
-                    runs.finish(conn, run_id, "duplicate")
-                else:
-                    runs.finish(conn, run_id, "failed", "data_not_ready", "本地开发：假的每日任务，没有真的跑")
-
-    def _backtest(self, args):
-        from quantlab.engine.api import run_algorithm
-        from quantlab.research import experiments
-        from quantlab.research.evaluate import evaluate_run
-        opt, params = {}, {}
-        for k, v in zip(args[::2], args[1::2], strict=False):
-            if k == "--param":
-                params.update([v.split("=", 1)])
-            else:
-                opt[k] = v
-        run_id = opt["--run-id"]
-        with self.connect() as conn:
-            conn.execute("update experiments set status = 'running', data_version = %s where run_id = %s",
-                         (self.store.version, run_id))
-        result = run_algorithm(opt["--project"], store=self.store, start=date.fromisoformat(opt["--start"]),
-                               end=date.fromisoformat(opt["--end"]), params=params, run_id=run_id)
-        summary, error = None, result.error
-        if result.status == "completed" and opt.get("--evaluate"):
-            try:
-                summary = evaluate_run(result.run_dir, self.store, horizon=int(opt["--evaluate"]))
-            except Exception as e:                                 # noqa: BLE001
-                error = f"评估失败：{e!r}"
-        with self.connect() as conn:
-            experiments.record_finish(conn, run_id, "failed" if error else "completed", summary, error)
 
 
 if __name__ == "__main__":

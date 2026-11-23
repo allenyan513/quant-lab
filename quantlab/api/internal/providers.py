@@ -6,8 +6,6 @@
     grades       M4 products.grades.store 的查询（某天的评级、对比、股票历史）
     grade_compare  M4 products.grades.compare：两次发布的对比报告（和 ql grades compare 同一份口径）
     admin        M4 的模型和角色：describe、set_primary、add_shadow、end_role（AdminError 变成 Rejected）
-    launch       M5 K13 的 launch(kind, args, settings)：启动每日任务或回测任务
-    job_status   M5 K13 的 status(execution, settings)
     quality      M1 data.quality：suspects、set_verdict、set_verdict_range、DbReviews
     data_update  M1 data.update：updated_through
     experiments  M2 research.experiments：find、get、trials、record_start、record_finish、new_run_id
@@ -70,8 +68,6 @@ class Providers:
     open_store: Callable[[], Any]                       # () -> Store；数据目录不存在时给 None
     grades: Any
     admin: Any
-    launch: Callable[[str, list[str]], str]             # (kind, args) -> 执行名
-    job_status: Callable[[str], str]                    # 执行名 -> queued / running / succeeded / failed / unknown
     quality: Any
     data_update: Any
     experiments: Any
@@ -79,7 +75,6 @@ class Providers:
     runs_root: Path                                     # 运行目录：<data_root>/runs
     strategies_root: Path = REPO / "strategies"
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))     # 本地开发把它定在假数据的最后一天
-    can_launch: Callable[[], bool] = field(default=lambda: True)               # 后台能不能发起任务（回测、重跑、补跑）
 
     grade_compare: Any = field(default_factory=lambda: Lazy("quantlab.products.grades.compare", "评级对比（M4）"))
 
@@ -94,19 +89,6 @@ def real_providers(settings, connect) -> Providers:
             return None
         return Store(settings.data_root)
 
-    jobs = Lazy("quantlab.jobs.launch", "在后台发起任务")
-
-    def can_launch():
-        """发起任务的模块（quantlab.jobs.launch）还没有：线上的每日任务在 GitHub Actions 里手动跑，回测在本机 ql backtest。"""
-        import importlib.util
-        return importlib.util.find_spec("quantlab.jobs.launch") is not None
-
-    def launch(kind, args):
-        return jobs.launch(kind, list(args), settings)
-
-    def job_status(execution):
-        return jobs.status(execution, settings)
-
     def factors():
         reg = Lazy("quantlab.factors.api", "因子库（M2）")
         reg.factor_names()                                   # 导入即登记
@@ -115,11 +97,11 @@ def real_providers(settings, connect) -> Providers:
                 for f in FACTORS.values()]
 
     return Providers(open_store=open_store, grades=Lazy("quantlab.products.grades.store", "评级查询（M4）"),
-                     admin=Admin(Lazy("quantlab.products.grades.admin", "模型管理（M4）")), launch=launch,
-                     job_status=job_status, quality=Lazy("quantlab.data.quality", "数据复核（M1）"),
+                     admin=Admin(Lazy("quantlab.products.grades.admin", "模型管理（M4）")),
+                     quality=Lazy("quantlab.data.quality", "数据复核（M1）"),
                      data_update=Lazy("quantlab.data.update", "数据更新（M1）"),
                      experiments=Lazy("quantlab.research.experiments", "实验登记（M2）"), factors=factors,
-                     runs_root=settings.data_root / "runs", can_launch=can_launch)
+                     runs_root=settings.data_root / "runs")
 
 
 class Admin:

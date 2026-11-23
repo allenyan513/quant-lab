@@ -69,12 +69,12 @@ describe("client", () => {
       calls.push([url, init]);
       return new Response(JSON.stringify({ detail: "启动任务（M5）暂不可用", unavailable: true }), { status: 503 });
     });
-    const err = (await post("/runs/daily", { force: true }).catch((e) => e)) as ApiError;
+    const err = (await post("/models/v5/primary", { force: true }).catch((e) => e)) as ApiError;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.unavailable).toBe(true);
     expect(err.message).toBe("启动任务（M5）暂不可用");
     const [url, init] = calls[0];
-    expect(url).toBe("/api/runs/daily");
+    expect(url).toBe("/api/models/v5/primary");
     expect((init.headers as Record<string, string>)["X-QuantLab"]).toBe("1");
     expect(init.body).toBe('{"force":true}');
   });

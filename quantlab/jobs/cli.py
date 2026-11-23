@@ -1,6 +1,6 @@
 """任务的命令行。两个入口用同一套参数和处理函数：
 
-    python -m quantlab.jobs <任务> …      命令行入口（B 阶段的 launch 用它起子进程）
+    python -m quantlab.jobs <任务> …      命令行入口
     ql job <任务> …                       本地手动跑
     云上不走命令行：服务的 /tasks/… 接口调同样的函数（quantlab/jobs/http.py）
 

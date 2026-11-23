@@ -79,6 +79,6 @@ paths:
 
 ## 还没做的
 
-- 后台发起任务（新建回测、重跑、补跑）：`quantlab/jobs/launch.py` 还没有，按钮是灰的。现在补跑在 GitHub Actions 里手动跑，
-  回测在本机 `ql backtest`（跑完登记进库、传进桶，后台看得到）。要做的话：接口去触发 GitHub 的 workflow_dispatch，或者用 Cloud Run Job。
+- 后台不发起任务：重跑、补跑在 GitHub Actions 里手动跑，回测在本机 `ql backtest`
+  （跑完登记进库、传进桶，后台看得到）。真要在后台点按钮时再做：接口去触发 GitHub 的 workflow_dispatch。
 - 短期信号对外：`quantlab/api/app.py` 的 `short_enabled` 打开（`/v1/short`），登记表里 `needs_primary` 改成 True，网站那边显示。

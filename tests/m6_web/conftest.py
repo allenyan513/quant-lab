@@ -4,11 +4,11 @@
     world     整个测试会话共用一份（只读的测试用）
     fresh     每个测试一份（写操作的测试用）
 
-"现在"定在假数据最后一个评级日的中午；launch / job_status 换成记录调用的假函数。
+"现在"定在假数据最后一个评级日的中午。
 """
 import shutil
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from functools import partial
 from pathlib import Path
@@ -29,18 +29,6 @@ SETTINGS_KEYS = ("api_token", "admin_email", "admin_password", "edge_secret")
 
 
 @dataclass
-class FakeJobs:
-    calls: list = field(default_factory=list)
-
-    def launch(self, kind, args):
-        self.calls.append((kind, list(args)))
-        return f"exec-{len(self.calls)}"
-
-    def status(self, execution):
-        return "running" if execution.startswith("exec-") else "unknown"
-
-
-@dataclass
 class World:
     root: Path
     url: str
@@ -48,13 +36,11 @@ class World:
     last_day: date
     connect: object
     settings: Settings
-    jobs: FakeJobs
 
     def app(self, static: Path | None = None, **changes) -> FastAPI:
         settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
-        over = {"now": lambda: datetime.combine(self.last_day, time(12), NY), "launch": self.jobs.launch,
-                "job_status": self.jobs.status, "can_launch": lambda: True}
+        over = {"now": lambda: datetime.combine(self.last_day, time(12), NY)}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
         app = FastAPI()
@@ -101,7 +87,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])
         run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12), "M"))
-    return World(root, url, store, last, connect, settings, FakeJobs())
+    return World(root, url, store, last, connect, settings)
 
 
 @pytest.fixture(scope="session")

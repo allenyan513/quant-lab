@@ -6,9 +6,12 @@ from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
 from quantlab.api.internal import auth
-from quantlab.api.internal.providers import Lazy, missing
+from quantlab.api.internal.providers import Lazy
 
 W = {"X-QuantLab": "1"}
+# 一个写操作：过了鉴权会被"确认的版本号不对"拦下（400），什么都不改
+WRITE = "/api/models/v5/primary"
+NOOP = {"effective_from": "2099-01-01", "confirm": "nope"}
 
 
 # —— 鉴权 ——
@@ -31,14 +34,14 @@ def test_auth(world):
     assert cookie == auth.cookie_value("allen@example.com", "pw-123") and "pw-123" not in cookie
     assert "samesite=strict" in r.headers["set-cookie"].lower() and "httponly" in r.headers["set-cookie"].lower()
     assert c.get("/api/overview").status_code == 200                                  # cookie 留在 client 里
-    assert c.post("/api/runs/daily", json={}).status_code == 403                      # 写操作要 X-QuantLab
-    assert c.post("/api/runs/daily", json={}, headers=W).status_code == 200
+    assert c.post(WRITE, json=NOOP).status_code == 403                                # 写操作要 X-QuantLab
+    assert c.post(WRITE, json=NOOP, headers=W).status_code == 400                     # 过了鉴权
     c.post("/api/logout", headers=W)
     c.cookies.clear()
     assert c.get("/api/overview").status_code == 401
     token = {"Authorization": "Bearer secret", **W}                                  # 令牌只能读，写操作要页面登录
     assert c.get("/api/overview", headers=token).status_code == 200
-    r = c.post("/api/runs/daily", json={}, headers=token)
+    r = c.post(WRITE, json=NOOP, headers=token)
     assert r.status_code == 403 and "只能读" in r.json()["detail"]
     changed = world.client(**{**ME, "admin_password": "new-pw"})                      # 改了密码：旧的登录失效
     changed.cookies.set(auth.COOKIE, cookie)
@@ -83,7 +86,7 @@ def test_token_without_password_never_opens_the_console(world):
 def test_no_token_means_no_login_but_header_still_needed(world):
     c = world.client()
     assert c.get("/api/me").json() == {"signed_in": True, "auth": False}
-    assert c.post("/api/runs/daily", json={}).status_code == 403
+    assert c.post(WRITE, json=NOOP).status_code == 403
 
 
 # —— 写操作 ——
@@ -157,46 +160,14 @@ def test_issue_status(fresh):
     assert c.post("/api/data/issues/9999", json={"status": "resolved"}, headers=W).status_code == 404
 
 
-def test_daily_launch_passes_k13_args(fresh):
-    c = fresh.client()
-    r = c.post("/api/runs/daily", json={"as_of": "2024-12-31", "product": "grades", "models": ["v5", " "],
-                                        "test": True, "force": True}, headers=W)
-    assert r.status_code == 200
-    assert fresh.jobs.calls[-1] == ("daily", ["--as-of", "2024-12-31", "--product", "grades", "--models", "v5",
-                                              "--test", "--force"])
-    assert c.get(f"/api/jobs/{r.json()['execution']}").json()["status"] == "running"
-    assert c.post("/api/runs/daily", json={"product": "data"}, headers=W).status_code == 400
-
-
-def test_backtest_launch(fresh):
-    c = fresh.client()
-    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31", "params": {"model": "v4"}, "evaluate": 12}
-    r = c.post("/api/backtests", json=body, headers=W)
-    assert r.status_code == 200
-    run_id = r.json()["run_id"]
-    kind, args = fresh.jobs.calls[-1]
-    assert kind == "backtest" and args == ["--run-id", run_id, "--project", "grades_long", "--start", "2020-01-01",
-                                           "--end", "2024-12-31", "--param", "model=v4", "--evaluate", "12"]
-    row = c.get(f"/api/backtests/{run_id}").json()["experiment"]
-    assert row["status"] == "queued" and row["execution"] == r.json()["execution"]
-    assert c.post("/api/backtests", json={**body, "project": "../etc"}, headers=W).status_code == 400
-    assert c.post("/api/backtests", json={**body, "end": "2019-01-01"}, headers=W).status_code == 400
-
-
 # —— 提供者不可用 ——
 
 def test_unavailable_provider_is_503_and_rest_works(fresh):
-    c = fresh.client(grades=Lazy("quantlab.not_merged_yet", "评级查询（M4）"), launch=missing("启动任务（M5）"))
+    c = fresh.client(grades=Lazy("quantlab.not_merged_yet", "评级查询（M4）"))
     r = c.get("/api/grades/days")
     assert r.status_code == 503 and r.json()["unavailable"] and "评级查询" in r.json()["detail"]
     assert c.get("/api/runs").status_code == 200
     assert c.get("/api/backtests").status_code == 200
-    r = c.post("/api/runs/daily", json={}, headers=W)
-    assert r.status_code == 503 and "启动任务" in r.json()["detail"]
-    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31"}
-    assert c.post("/api/backtests", json=body, headers=W).status_code == 503
-    failed = c.get("/api/backtests?status=failed").json()["backtests"]
-    assert any((x["error"] or "").startswith("启动失败") for x in failed)          # 没有留下一条永远 queued 的
 
 
 def test_no_data_root(fresh, tmp_path):
@@ -204,14 +175,6 @@ def test_no_data_root(fresh, tmp_path):
     r = c.get("/api/data/tables")
     assert r.status_code == 503 and "数据目录" in r.json()["detail"]
     assert c.get("/api/overview").json()["data"]["version"] is None
-
-
-def test_launch_module_missing_is_unavailable(fresh):
-    from quantlab.api.internal.providers import real_providers
-    p = real_providers(fresh.settings, fresh.connect)
-    c = TestClient(fresh.app(launch=p.launch))
-    r = c.post("/api/runs/daily", json={}, headers=W)
-    assert r.status_code == 503                                                     # M5 的 launch 是 B 阶段
 
 
 # —— 策略文件 ——
@@ -433,19 +396,6 @@ def test_edge_secret_only_lets_the_worker_in(world):
     assert c.get("/api/me", headers={"x-edge-secret": "wrong"}).status_code == 403
     assert c.get("/api/me", headers={"x-edge-secret": "edge-1"}).status_code == 200
     assert world.client().get("/api/me").status_code == 200                       # 没配：照旧
-
-
-def test_cannot_launch_means_no_queued_rows(world, fresh):
-    """后台还不能发起任务：接口说清楚去哪做，不再先登记一行注定失败的回测。"""
-    c = fresh.client(can_launch=lambda: False)
-    assert c.get("/api/capabilities").json()["launch"] is False
-    before = len(c.get("/api/backtests").json()["backtests"])
-    body = {"project": "grades_long", "start": "2020-01-01", "end": "2024-12-31"}
-    r = c.post("/api/backtests", json=body, headers=W)
-    assert r.status_code == 503 and "ql backtest" in r.json()["detail"]
-    assert len(c.get("/api/backtests").json()["backtests"]) == before
-    r = c.post("/api/runs/daily", json={}, headers=W)
-    assert r.status_code == 503 and "GitHub Actions" in r.json()["detail"]
 
 
 def test_backtests_filtered_by_product(world):
