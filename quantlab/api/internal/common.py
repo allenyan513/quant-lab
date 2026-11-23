@@ -49,9 +49,22 @@ def need_store(p):
 
 
 def run_dir(p, run_id: str) -> Path:
+    """一个运行目录（日志、图、每天的评级都要用时）。有正本、本地没有：整个目录先从正本下载。"""
+    _check(run_id)
+    from quantlab.data.mirror import local_dir
+    return local_dir(p.runs_root.parent, f"{p.runs_root.name}/{run_id}")
+
+
+def run_file(p, run_id: str, name: str) -> Path:
+    """运行目录里的一个文件（列表页只要 run.json）。有正本、本地没有：只下载这一个。"""
+    _check(run_id)
+    from quantlab.data.mirror import local_file
+    return local_file(p.runs_root.parent, f"{p.runs_root.name}/{run_id}/{name}")
+
+
+def _check(run_id: str) -> None:
     if not RUN_ID.match(run_id):
         raise HTTPException(400, "run_id 的写法不对")
-    return p.runs_root / run_id
 
 
 def read_json(path: Path):
@@ -65,8 +78,7 @@ def read_json(path: Path):
 
 def run_files(p, run_id: str) -> dict:
     """一个运行目录的 run.json 和 evaluation.json（没有就是 None）。"""
-    d = run_dir(p, run_id)
-    return {"run": read_json(d / "run.json"), "evaluation": read_json(d / "evaluation.json")}
+    return {"run": read_json(run_file(p, run_id, "run.json")), "evaluation": read_json(run_file(p, run_id, "evaluation.json"))}
 
 
 def to_date(text: str | None, name: str) -> date | None:

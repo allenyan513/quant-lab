@@ -3,7 +3,6 @@
 
     POST /tasks/daily?as_of=&product=&models=&test=&force=    跑一遍每日流水线，做完才返回
     POST /tasks/watchdog                                      截止检查
-    POST /tasks/probe?write=                                  在真实的桶上验证读写（quantlab/jobs/probe.py）
     POST /tasks/rollback?version=                             把数据目录指回一个旧版本（拿着流水线的锁）
 
 返回值都是 JSON，HTTP 200（参数不对是 400）；里面的 "alerts" 是这次请求发出的告警。调用方（GitHub Actions）
@@ -50,18 +49,13 @@ def build(settings, deps_factory=None) -> APIRouter:
             problems = check(deps())
         return {"problems": problems, "alerts": fired}
 
-    @router.post("/probe")
-    def probe(write: bool = False, days: int = 365):
-        from .probe import run
-        return run(settings, write=write, days=days)
-
     @router.post("/rollback")
     def rollback(version: str):
         from .cli import run_rollback
         d = deps()
         code = run_rollback(SimpleNamespace(version=version), settings, connect=d.connect)
         if code != 0:
-            raise HTTPException(409, "流水线正在跑（锁被占着），等它跑完再回退")
+            raise HTTPException(409, "没有回退：流水线正在跑，或者没有这个版本（详情在服务的日志里）")
         return {"version": version}
 
     return router

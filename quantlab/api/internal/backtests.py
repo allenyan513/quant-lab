@@ -22,7 +22,7 @@ from fastapi.responses import PlainTextResponse
 from quantlab.products import registry
 from quantlab.research import experiments as x
 
-from .common import RUN_ID, read_json, run_dir, run_files
+from .common import RUN_ID, read_json, run_dir, run_file, run_files
 
 
 def _find_in(conn, names, status, limit, before):
@@ -63,7 +63,7 @@ def build(connect, settings, p):
         if mine is not None:
             names = [n for n in names if n in registry.get(product).algorithms]
         for r in rows:                                      # 起止日期只在 run.json 里
-            run = read_json(run_dir(p, r["run_id"]) / "run.json") if RUN_ID.match(r["run_id"]) else None
+            run = read_json(run_file(p, r["run_id"], "run.json")) if RUN_ID.match(r["run_id"]) else None
             r["start"], r["end"] = (run or {}).get("start"), (run or {}).get("end")
         return {"backtests": rows, "names": names,
                 "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
@@ -95,7 +95,7 @@ def build(connect, settings, p):
 
     @router.get("/backtests/{run_id}/evaluation")
     def evaluation(run_id: str):
-        ev = read_json(run_dir(p, run_id) / "evaluation.json")
+        ev = read_json(run_file(p, run_id, "evaluation.json"))
         if ev is None:
             raise HTTPException(404, "这次运行没有评估结果")
         return ev

@@ -10,7 +10,7 @@ class StoreConflict(QuantLabError):
 
 
 class StoreReadOnly(QuantLabError):
-    """这个数据目录是正本的只读副本（quantlab/data/mirror.py），不能往里写。"""
+    """这个数据目录是正本的缓存（quantlab/data/mirror.py），平时只读：要拿着流水线的锁才能写。"""
 
 
 class SchemaError(QuantLabError):

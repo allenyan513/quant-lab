@@ -1,7 +1,7 @@
 """配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
 
-    QUANTLAB_DATA            数据目录。默认 <仓库>/data；云上是挂载的存储桶的路径
-    QUANTLAB_DATA_BUCKET     有值 = 数据目录是挂载的存储桶，写入走存储接口（quantlab/jobs/gcs.py）
+    QUANTLAB_DATA            数据目录（本地盘）。默认 <仓库>/data；云上是 /tmp/quantlab-data
+    QUANTLAB_DATA_ORIGIN     数据的正本（gs://桶）。配了，数据目录就是它的缓存（quantlab/data/mirror.py）。本机和云上都配
     QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
     QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
     FMP_API_KEY              FMP 的密钥
@@ -31,7 +31,6 @@ REPO = Path(__file__).resolve().parents[2]
 @dataclass(frozen=True)
 class Settings:
     data_root: Path
-    data_bucket: str | None = None
     database_url: str | None = None
     api_token: str | None = None
     fmp_api_key: str | None = None
@@ -41,7 +40,7 @@ class Settings:
     execution: str | None = None
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
-    data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；本机用：数据的正本在哪（gs://桶），本机的数据目录是它的只读副本
+    data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；数据的正本在哪（gs://桶），数据目录是它的缓存
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
 
     def db_url(self) -> str:
@@ -97,7 +96,6 @@ def load(environ=None) -> Settings:
     return Settings(
         data_root=Path(env.get("QUANTLAB_DATA") or REPO / "data"),
         data_origin=env.get("QUANTLAB_DATA_ORIGIN") or None,
-        data_bucket=env.get("QUANTLAB_DATA_BUCKET") or None,
         database_url=env.get("QCLAB_DATABASE_URL") or None,
         api_token=env.get("QCLAB_API_TOKEN") or None,
         fmp_api_key=env.get("FMP_API_KEY") or None,
