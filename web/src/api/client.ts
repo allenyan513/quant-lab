@@ -1,4 +1,4 @@
-/** fetch 的薄封装：带 cookie、写操作加请求头 X-QuantLab、401 跳登录、错误变成中文提示。 */
+/** fetch 的薄封装：带上令牌（Authorization: Bearer）、401 跳到填令牌的页面、错误变成中文提示。 */
 
 export class ApiError extends Error {
   status: number;
@@ -15,7 +15,7 @@ export class ApiError extends Error {
 export function errorText(status: number, detail: unknown): string {
   const said = describe(detail);
   if (status === 0) return "连不上服务：检查后端有没有在跑";
-  if (status === 401) return said || "没有登录";
+  if (status === 401) return "令牌不对，或者还没填";
   if (status === 403) return said || "没有权限";
   if (status === 404) return said || "没有找到";
   if (status === 422) return said ? `参数不对：${said}` : "参数不对";
@@ -36,17 +36,40 @@ function describe(detail: unknown): string {
 
 export const LOGIN = "/console/login";
 
+/** 令牌（QCLAB_API_TOKEN）存在这个浏览器里，填一次就行。本机的服务没配令牌时不用填。 */
+const TOKEN_KEY = "quantlab_token";
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* 浏览器不让存：每次打开都要重新填 */
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  const headers: Record<string, string> = {};
-  if (method !== "GET") headers["X-QuantLab"] = "1";
+  const headers = authHeaders();
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
       headers,
-      credentials: "same-origin",
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch {
@@ -61,7 +84,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   if (!res.ok) {
     const detail = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : data;
-    if (res.status === 401 && !path.startsWith("/login") && typeof window !== "undefined" && !location.pathname.startsWith(LOGIN)) {
+    if (res.status === 401 && typeof window !== "undefined" && !location.pathname.startsWith(LOGIN)) {
       location.assign(`${LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`);
     }
     throw new ApiError(res.status, errorText(res.status, detail), res.status === 503);
@@ -82,7 +105,7 @@ export function qs(params: Record<string, string | number | boolean | null | und
 
 /** 只取纯文本（策略文件）。 */
 export async function getText(path: string): Promise<string> {
-  const res = await fetch(`/api${path}`, { credentials: "same-origin" });
+  const res = await fetch(`/api${path}`, { headers: authHeaders() });
   const text = await res.text();
   if (!res.ok) {
     let detail: unknown = text;

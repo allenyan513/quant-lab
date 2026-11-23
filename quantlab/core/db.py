@@ -83,8 +83,8 @@ def migrate(url, sql_dir=SQL_DIR):
     """执行 schema_migrations 里还没有记录的迁移。全部在一个事务里、在一把锁下面做，所以服务和任务都可以在
     启动时调它：后到的等前一个做完，然后发现没有要做的了。
 
-    按"哪些编号还没执行过"来判断，不是按"最大的编号"。所以几个里程碑各用各的号段、先后合并进来都没有问题：
-    后合并进来的小编号照样会被执行。返回这次执行了的编号。"""
+    按"哪些编号还没执行过"来判断，不是按"最大的编号"：两个分支先后合并进来、小号后到，照样会执行。
+    返回这次执行了的编号。"""
     with connect(url) as conn:
         conn.execute("select pg_advisory_xact_lock(%s)", (MIGRATE_LOCK,))
         conn.execute("create table if not exists schema_migrations "

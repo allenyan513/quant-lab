@@ -5,7 +5,7 @@
   revenueEstimated。还没公告的（将来的日子）实际值是空的，不要。
 - earnings-calendar：一段日子里全市场的公告（每日更新用，一次调用）。字段同上。
 
-FMP 没有"盘前还是盘后"（M0-findings 第 5 条），所以 when 留空，报告期末也没有，period_end 留空。
+FMP 没有"盘前还是盘后"，所以 when 留空，报告期末也没有，period_end 留空。
 可知日期统一按"公告日后第 2 个交易日"：不管盘前盘后，到那天收盘一定已经公开了。
 """
 from datetime import date

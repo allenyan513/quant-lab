@@ -1,7 +1,7 @@
-"""回测和策略。列表来自 experiments 表（M2，kind = backtest），详情读运行目录 runs/<run_id>/。
+"""回测和算法。列表来自 experiments 表（kind = backtest），详情读运行目录 runs/<run_id>/。
+新建回测在本机：ql backtest <算法> --start … --end …（跑完登记进库、传进桶）。
 
     GET  /api/backtests?name=&status=&limit=&before=
-    POST /api/backtests                       {project, start, end, params, evaluate} → {run_id, execution}
     GET  /api/backtests/compare?ids=a,b,c
     GET  /api/backtests/{run_id}              run.json 加 evaluation.json 的 summary、有评级内容的日子
     GET  /api/backtests/{run_id}/evaluation   整个 evaluation.json
@@ -18,9 +18,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
 
 from quantlab.products import registry
+from quantlab.research import experiments as x
 
 from .common import RUN_ID, read_json, run_dir, run_files
 
@@ -42,30 +42,8 @@ NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 READABLE = (".py", ".json")
 
 
-class NewBacktest(BaseModel):
-    project: str
-    start: date
-    end: date
-    params: dict[str, str] = {}
-    evaluate: int | None = 12
-
-
-def backtest_args(run_id: str, body: NewBacktest) -> list[str]:
-    """K13 的回测任务命令行。"""
-    args = ["--run-id", run_id, "--project", body.project, "--start", body.start.isoformat(),
-            "--end", body.end.isoformat()]
-    for k, v in body.params.items():
-        if not NAME.match(k) or "=" in k:
-            raise HTTPException(400, f"参数名 {k!r} 不对")
-        args += ["--param", f"{k}={v}"]
-    if body.evaluate:
-        args += ["--evaluate", str(body.evaluate)]
-    return args
-
-
 def build(connect, settings, p):
     router = APIRouter()
-    x = p.experiments
 
     @router.get("/backtests")
     def backtests(name: str | None = None, status: str | None = None,
@@ -89,31 +67,6 @@ def build(connect, settings, p):
             r["start"], r["end"] = (run or {}).get("start"), (run or {}).get("end")
         return {"backtests": rows, "names": names,
                 "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
-
-    @router.post("/backtests")
-    def new(body: NewBacktest):
-        if not NAME.match(body.project) or not (p.strategies_root / body.project / "main.py").is_file():
-            raise HTTPException(400, f"没有这个策略：{body.project}")
-        if body.end < body.start:
-            raise HTTPException(400, "结束日期在开始日期之前")
-        if not p.can_launch():                    # 先问能不能发起，免得登记一行注定失败的回测
-            raise HTTPException(503, "后台还不能发起回测：在本机用 ql backtest <算法> --start … --end …，跑完会登记进库、后台看得到")
-        run_id = x.new_run_id()
-        args = backtest_args(run_id, body)
-        run = {"run_id": run_id, "kind": "backtest", "name": body.project, "params": body.params,
-               "code_version": settings.code_version, "data_version": None,
-               "where": "cloud" if settings.gcp_project else "local", "status": "queued"}
-        with connect() as conn:
-            x.record_start(conn, run)
-        try:
-            execution = p.launch("backtest", args)
-        except Exception as e:
-            with connect() as conn:
-                x.record_finish(conn, run_id, "failed", error=f"启动失败：{e}")
-            raise
-        with connect() as conn:
-            conn.execute("update experiments set execution = %s where run_id = %s", (execution, run_id))
-        return {"run_id": run_id, "execution": execution, "args": args}
 
     @router.get("/backtests/compare")
     def compare(ids: str):

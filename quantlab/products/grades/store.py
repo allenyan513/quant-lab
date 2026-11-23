@@ -1,7 +1,7 @@
 """grades_ 开头的几张表（sql/001_init.sql、sql/010_grades_products.sql）：模型登记、角色记录、已发布的评级行。
 
 从 legends/qc-lab/qclab/grades/store.py 搬来。每个函数拿一个打开的连接，执行一条语句；规则在 admin.py 和 job.py。
-和旧版的差别：模型和角色有了 product（长期 grades、短期 grades_short），按产品查询；add_model 的参数换成契约 K8 的。
+和旧版的差别：模型和角色有了 product（长期 grades、短期 grades_short），按产品查询；add_model 的参数多了 product、model_file。
 grades_rows 没有 product 列：模型版本号在两个产品之间不重复（admin.add_model 检查），按版本号就能分开。
 """
 

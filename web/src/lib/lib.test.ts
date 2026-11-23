@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, errorText, post, qs } from "../api/client";
+import { api, ApiError, errorText, getToken, post, qs, setToken } from "../api/client";
 import { toCsv } from "./csv";
 import { day, duration, int, money, num, pct, signed, time } from "./format";
 import { GRADE_LINE, productState, runState } from "./grades";
@@ -63,25 +63,34 @@ describe("client", () => {
     expect(errorText(404, null)).toBe("没有找到");
   });
 
-  it("写操作带 X-QuantLab 头，503 标成暂不可用", async () => {
+  it("存了令牌就带 Authorization，503 标成暂不可用", async () => {
+    const store: Record<string, string> = {};
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => (store[k] = v),
+      removeItem: (k: string) => delete store[k],
+    });
+    setToken("tok-1");
     const calls: [string, RequestInit][] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       calls.push([url, init]);
-      return new Response(JSON.stringify({ detail: "启动任务（M5）暂不可用", unavailable: true }), { status: 503 });
+      return new Response(JSON.stringify({ detail: "数据目录暂不可用", unavailable: true }), { status: 503 });
     });
-    const err = (await post("/runs/daily", { force: true }).catch((e) => e)) as ApiError;
+    const err = (await post("/models/v5/primary", { force: true }).catch((e) => e)) as ApiError;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.unavailable).toBe(true);
-    expect(err.message).toBe("启动任务（M5）暂不可用");
+    expect(err.message).toBe("数据目录暂不可用");
     const [url, init] = calls[0];
-    expect(url).toBe("/api/runs/daily");
-    expect((init.headers as Record<string, string>)["X-QuantLab"]).toBe("1");
+    expect(url).toBe("/api/models/v5/primary");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok-1");
     expect(init.body).toBe('{"force":true}');
+    setToken(null);
+    expect(getToken()).toBeNull();
   });
 
-  it("读操作不带写的头，连不上时给中文", async () => {
+  it("没存令牌就不带，连不上时给中文", async () => {
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      expect((init.headers as Record<string, string>)["X-QuantLab"]).toBeUndefined();
+      expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
       throw new TypeError("Failed to fetch");
     });
     const err = (await api("/overview").catch((e) => e)) as ApiError;

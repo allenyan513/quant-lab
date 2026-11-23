@@ -5,10 +5,8 @@
     ql data status                    数据更新到哪天了，每张表多少行
     ql data check [--date D]          对当前的数据跑一遍检查
     ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
-    ql data import-legacy PATH        导入旧框架的 FMP 缓存（报表、公告、评级、拆股、行业）
     ql data suspects --kind cap|price [--from D] [--to D]       列出还没判过的可疑市值或价格
     ql data review --kind K --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
-    ql data import-reviews            把旧的 cap_reviews.csv、price_reviews.csv 导入 data_reviews
     ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
     ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
@@ -48,9 +46,6 @@ def register(subparsers) -> None:
     bf.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
     bf.add_argument("--batch", type=int, default=200)
     bf.set_defaults(func=_backfill)
-    legacy = data.add_parser("import-legacy", help="导入旧框架的 FMP 缓存")
-    legacy.add_argument("path", type=Path, nargs="?", default=Path("legends/quant-lab/data/fmp_cache"))
-    legacy.set_defaults(func=_import_legacy)
     sus = data.add_parser("suspects", help="还没判过的可疑市值或价格")
     sus.add_argument("--kind", choices=["cap", "price"], required=True)
     sus.add_argument("--from", dest="first", type=date.fromisoformat)
@@ -65,10 +60,6 @@ def register(subparsers) -> None:
     rv.add_argument("--by", required=True)
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
-    ir = data.add_parser("import-reviews", help="导入旧的两张复核表")
-    ir.add_argument("--caps", type=Path, default=Path("legends/quant-lab/qf/data/cap_reviews.csv"))
-    ir.add_argument("--prices", type=Path, default=Path("legends/quant-lab/qf/data/price_reviews.csv"))
-    ir.set_defaults(func=_import_reviews)
     pl = data.add_parser("pull", help="把远端的一个版本拉到本地")
     pl.add_argument("remote", help="gs://<桶名>[/<前缀>]，或一个数据目录")
     pl.add_argument("--version")
@@ -199,19 +190,6 @@ def _backfill(args, settings) -> int:
     return 0
 
 
-def _import_legacy(args, settings) -> int:
-    from quantlab.data.backfill import import_legacy
-    report = import_legacy(settings.data_root, args.path, log=lambda m: print(m, flush=True))
-    print(f"数据版本 {report.version}；对上 {report.matched:,} 个代码，缓存里另有 {report.unmatched:,} 个代码数据仓库里没有或不跟踪")
-    for endpoint, n in sorted(report.files.items()):
-        print(f"  读了 {endpoint:<24} {n:>7,} 个文件")
-    for table, n in sorted(report.rows.items()):
-        print(f"  写了 {table:<24} {n:>7,} 行")
-    if report.bad_files:
-        print(f"  读不出来的文件 {len(report.bad_files)} 个：{', '.join(report.bad_files[:5])}")
-    return 0
-
-
 def _suspects(args, settings) -> int:
     from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects
     from quantlab.data.store import Store
@@ -242,22 +220,6 @@ def _review(args, settings) -> int:
     with db.connect(settings.database_url) as conn:
         n = set_verdict_range(conn, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol}（sid {sid}）记了 {n} 个交易日的判决：{args.verdict}")
-    return 0
-
-
-def _import_reviews(args, settings) -> int:
-    from quantlab.core import db
-    from quantlab.data.load import last_settled_session
-    from quantlab.data.quality import import_legacy_reviews
-    from quantlab.data.store import Store
-    if not settings.database_url:
-        print("没有配数据库（QCLAB_DATABASE_URL）", file=sys.stderr)
-        return 1
-    with db.connect(settings.database_url) as conn:
-        report = import_legacy_reviews(conn, Store(settings.data_root), args.caps, args.prices, last_settled_session())
-    print(f"写了 {report.rows:,} 条判决（每个交易日一条）；对上 {len(report.matched)} 条旧记录，对不上 {len(report.unmatched)} 条")
-    for x in report.unmatched:
-        print(f"  对不上：{x}")
     return 0
 
 

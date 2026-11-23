@@ -1,11 +1,11 @@
-/** 一个策略：文件列表和代码（只读，带行号）、它的回测、"用它新建回测"。 */
+/** 一个算法：文件列表和代码（只读，带行号）、它的回测。 */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Backtests as B, Strategies } from "../api/types";
 import { CodeLines, DataTable, ErrorBox, Load, Pass, RunStatus } from "../components/console";
-import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
+import { PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
@@ -21,7 +21,7 @@ export default function StrategyDetail() {
   const code = useApi<string>(s ? `/strategies/${encodeURIComponent(name)}/files/${file}` : null, { text: true });
   return (
     <>
-      <PageHead title={`算法 · ${name}`} lede={s?.description || s?.doc} action={<HeadAction href={`${base}/backtests/new?project=${name}`}>用它新建回测</HeadAction>} />
+      <PageHead title={`算法 · ${name}`} lede={s?.description || s?.doc} />
       <PageSection pad="bottom">
         <Load q={all} what="策略">
           {() =>
@@ -60,7 +60,7 @@ export default function StrategyDetail() {
                       rowKey={(r) => r.run_id}
                       empty={
                         <>
-                          还没有回测。<Link to={`${base}/backtests/new?project=${name}`} className="c-accent-ink">新建一个</Link>
+                          还没有回测。在本机用 <code className="num">ql backtest {name} --start … --end …</code>
                         </>
                       }
                       cols={[

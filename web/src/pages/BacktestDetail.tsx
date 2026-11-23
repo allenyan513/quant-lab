@@ -7,16 +7,14 @@ import { Lines } from "../charts";
 import { CodeLines, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
 import { Conclusion, EvaluationCharts } from "../components/Conclusion";
 import { GradeCounts, GradesTable } from "../components/GradesTable";
-import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
+import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, Facts, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { params } from "./Backtests";
-import { useBase } from "../lib/product";
 
 const DONE = ["completed", "failed"];
 
 export default function BacktestDetail() {
-  const base = useBase();
   const { runId } = useParams();
   const [done, setDone] = useState(false);
   const q = useApi<Backtest>(`/backtests/${runId}`, { refresh: done ? 0 : 5 });
@@ -28,7 +26,7 @@ export default function BacktestDetail() {
         const name = b.run?.name ?? b.experiment?.name;
         return (
           <>
-            <PageHead title={`回测 · ${name}`} lede={<span className="num">{b.run_id}</span>} action={<HeadAction href={`${base}/backtests/new?project=${name}`}>用同一个策略再建一个</HeadAction>} />
+            <PageHead title={`回测 · ${name}`} lede={<span className="num">{b.run_id}</span>} />
             <PageSection pad="bottom">
               <div className="cx-stack">
                 <Head b={b} />

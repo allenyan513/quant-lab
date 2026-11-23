@@ -368,7 +368,7 @@ a.cx-cell:hover {
   white-space: nowrap;
 }
 
-/* ===== 视觉重设计第一轮（docs/milestones/m6-terminal/redesign.md）===== */
+/* ===== 视觉重设计第一轮 ===== */
 
 /* —— A1 竖向节奏：页头 → 20px → 页内分页 → 24px → 内容；内容区块之间一律 --gap —— */
 .ops .pane > header.ps + .ps-flush {

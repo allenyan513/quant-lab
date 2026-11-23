@@ -2,7 +2,7 @@
 
     daily.py     grade_day、validate：因子表的一天 → 发布的内容（纯函数）
     publish.py   publish：写进数据库，判重、判冲突
-    job.py       plan、run_model：给一个模型算一天并发布（流水线 M5 调的就是它）
+    job.py       plan、run_model：给一个模型算一天并发布（每日流水线调的就是它）
     admin.py     模型登记和角色
     store.py     grades_ 开头的几张表
     compare.py   两次发布的对比报告（接管线上时用）

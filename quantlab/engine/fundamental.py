@@ -24,7 +24,7 @@ from quantlab.data.portal import DataPortal
 
 FIELDS_CSV = Path(__file__).with_name("fields.csv")
 KINDS = ("number", "bool", "string", "date", "special")
-QUARTER_GAP_DAYS = (80, 100)          # 和 M2 的 Inputs.consecutive 一样：相邻两期的期末相隔 80–100 天才算连续
+QUARTER_GAP_DAYS = (80, 100)          # 和因子的 Inputs.consecutive 一样：相邻两期的期末相隔 80–100 天才算连续
 FX_MAX_AGE_DAYS = 10                  # 汇率最多往前找 10 天
 
 FLOW_ITEMS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax",
@@ -109,7 +109,7 @@ def cross_section(portal: DataPortal) -> pd.DataFrame:
     """行索引 sid：当时最后一个可见交易日有收盘价的全部证券。
     列：证券属性、最后一天的原始价和成交额、市值、最近四个连续季度各科目之和（<科目>_ttm）、
     最近一期各科目（<科目>_q0）、最近一期的接收日期和报告期末、几个比率。
-    财报金额按最后一个可见交易日（最多往前 10 天）的汇率换成美元，和 M2 的因子一致。"""
+    财报金额按最后一个可见交易日（最多往前 10 天）的汇率换成美元，和因子一致。"""
     vt = portal.visible_through
     if vt.year < 1900:
         return pd.DataFrame(index=pd.Index([], name="sid", dtype="int32"))

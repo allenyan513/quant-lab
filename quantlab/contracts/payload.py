@@ -2,7 +2,7 @@
 
 从 legends/qc-lab/qclab/grades/payload.py 原样搬来的三个函数。_canonical 的写法必须和网站那边
 （quant-trading services/api/src/data/grades/payload.ts 的 canonical()）逐字符一致，两边才会得到同一个哈希。
-tests/m0_core/test_grades_contract.py 里有一个用 node 跑网站那份算法的对照测试。
+tests/core/test_grades_contract.py 里有一个用 node 跑网站那份算法的对照测试。
 """
 import hashlib
 import json

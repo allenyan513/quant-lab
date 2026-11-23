@@ -1,6 +1,6 @@
 """任务的命令行。两个入口用同一套参数和处理函数：
 
-    python -m quantlab.jobs <任务> …      命令行入口（B 阶段的 launch 用它起子进程）
+    python -m quantlab.jobs <任务> …      命令行入口
     ql job <任务> …                       本地手动跑
     云上不走命令行：服务的 /tasks/… 接口调同样的函数（quantlab/jobs/http.py）
 
@@ -14,10 +14,7 @@
     rollback <版本>
         把数据目录的 CURRENT 指回一个旧版本（和 ql store rollback 一样，但在桶上走存储接口，并且拿着流水线的锁，
         流水线正在跑时不回退）。
-
-backtest、maintenance 是 B 阶段的事，还没有做。
 """
-import argparse
 import sys
 from datetime import date
 
@@ -43,10 +40,6 @@ def add_commands(sub) -> None:
     rollback = sub.add_parser("rollback", help="把数据目录指回一个旧版本（拿着流水线的锁）")
     rollback.add_argument("version")
     rollback.set_defaults(func=run_rollback)
-    for name in ("backtest", "maintenance"):
-        p = sub.add_parser(name, help="（B 阶段，还没有做）")
-        p.add_argument("rest", nargs=argparse.REMAINDER)
-        p.set_defaults(func=_not_yet)
 
 
 def _split(text):
@@ -104,7 +97,3 @@ def _probe(args, settings) -> int:
     from .probe import main
     return main(args, settings)
 
-
-def _not_yet(args, settings) -> int:
-    print(f"{args.job_command} 任务是 B 阶段的事，还没有做", file=sys.stderr)
-    return 2

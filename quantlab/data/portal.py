@@ -3,7 +3,7 @@
 DataPortal 带着一个"现在是什么时候"（as_of，美东时间）。它返回的每一行都满足 known_date <= visible_through，
 也就是"在所问的时刻已经可知"。因子、模型、算法都通过它取数据，所以想看未来也看不到。
 
-除了写数据的一方（M1）和 Store 自己的测试，任何代码都不直接用 Store.read。
+除了写数据的一方（quantlab/data/ 的接入和更新）和 Store 自己的测试，任何代码都不直接用 Store.read。
 评估和模拟要看未来时用 DataPortal(store, as_of=None)，这种代码只能出现在 quantlab/research/ 和引擎的评估部分。
 
 约定：

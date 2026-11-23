@@ -1,4 +1,4 @@
-"""python -m quantlab.jobs <daily|watchdog|backtest|maintenance> …：任务的命令行入口。
+"""python -m quantlab.jobs <daily|watchdog|probe|rollback> …：任务的命令行入口。
 
 参数见 quantlab/jobs/cli.py。和 `ql job …` 是同一套处理函数。
 """

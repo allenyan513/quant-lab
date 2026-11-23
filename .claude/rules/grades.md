@@ -4,7 +4,7 @@ paths:
   - "quantlab/models/**"
   - "quantlab/contracts/**"
   - "quantlab/api/v1.py"
-  - "tests/m4_grades/**"
+  - "tests/grades/**"
 ---
 
 # 策略、模型、评级的发布
