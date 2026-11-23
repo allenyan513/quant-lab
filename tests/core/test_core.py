@@ -83,7 +83,7 @@ def test_error_messages_are_chinese_and_specific():
 # —— 迁移和锁 ——
 
 def test_migrate_from_scratch_then_nothing_left(empty_pg):
-    # 各个领域在自己的号段加迁移（.claude/rules/sql.md），所以不写死全部编号：
+    # 以后还会加迁移，所以不写死全部编号：
     # 空库上执行的是 sql/ 里全部的迁移，001–005 排在最前面
     applied = db.migrate(empty_pg)
     assert applied == [v for v, _ in db.migrations()] and applied[:5] == [1, 2, 3, 4, 5]
@@ -95,7 +95,7 @@ def test_migrate_from_scratch_then_nothing_left(empty_pg):
 
 
 def test_migrate_applies_a_lower_number_that_arrives_later(empty_pg, tmp_path):
-    """各个领域各用各的号段。先合并了大号，后合并进来的小号照样要执行。"""
+    """两个分支先后合并：先合并了大号，后合并进来的小号照样要执行。"""
     (tmp_path / "010_a.sql").write_text("create table a (x int);")
     assert db.migrate(empty_pg, tmp_path) == [10]
     (tmp_path / "005_b.sql").write_text("create table b (x int);")
