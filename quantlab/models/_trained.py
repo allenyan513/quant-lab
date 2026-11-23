@@ -154,7 +154,9 @@ def load(version: str, expect_sha256: str, root: Path | str | None = None) -> Mo
     if root is None:
         from quantlab.core.settings import load as settings
         root = settings().data_root
-    return _load(str(path(root, version)), expect_sha256)
+    from quantlab.data.mirror import local_file  # 有正本、本地没有：先从正本下载
+    file = local_file(root, path(root, version).relative_to(root).as_posix())
+    return _load(str(file), expect_sha256)
 
 
 def score(x: pd.DataFrame, version: str, features: list[str], expect_sha256: str,

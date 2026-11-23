@@ -1,50 +1,47 @@
-"""本机的数据目录是桶的只读副本（Allen 2026-11-22）。
+"""本地数据目录和正本（桶）：线上和本机同一套（Allen 2026-11-22）。
 
-数据只有一份，正本在桶里（配置 QUANTLAB_DATA_ORIGIN，例如 gs://quantlab-data-703253475033）。每日更新只在线上跑。
-本机的 data/ 是它的副本：
+数据只有一份，正本在桶里（配置 QUANTLAB_DATA_ORIGIN，例如 gs://quantlab-data-703253475033）。线上的服务和本机
+都一样：QUANTLAB_DATA 是本地盘上的一个目录，当正本的缓存用。
 
-    ensure_fresh(settings)      打开数据前调：桶里有新版本就下载新增的文件再切过去。一小时内对齐过就不再问桶。
-                                命令行（quantlab/cli.py）和 notebook（research.read.open_store）都会调。
-    只读                         对齐时在数据目录里放一个 MIRROR 标记；有这个标记的目录，Store.begin() 直接报错。
-    upload(settings, path)      本机产生的文件（runs/<运行>/、models/<版本>/）传进桶。
-    writing(settings)           本机往正本里写表（只有研究用的因子表这一种情况）：拿每日流水线的那把锁，
-                                先对齐，写的每个文件同时进桶和本机，结束时放锁。拿不到锁就报错，不硬写。
+    ensure_fresh(settings)      打开数据前调：正本有新版本就把新的清单拿下来、切过去。数据文件不在这里下载，
+                                Store 读到哪张表（哪个分区）才下载哪个文件。FRESH_SECONDS 内问过正本就不再问。
+    写                           有正本的数据目录默认只读。写要拿着流水线的锁：writing(settings)；
+                                每日流水线自己拿着锁，用 Store(root, writable=True)。提交时 Store 自己推正本（store.py）。
+    rollback(settings, version) 把正本的 CURRENT 指回一个旧版本（拿着锁）。
+    upload(settings, path)      本机产生、不归清单管的文件（runs/<运行>/、models/<版本>/）传进正本。
+    local_file / local_dir      反过来：runs/、models/ 下的东西本地没有就从正本下载（后台看回测、线上读模型文件）。
 
-云上（QUANTLAB_DATA_BUCKET 有值：数据目录就是挂载的桶）和没配正本的地方（测试、假数据）这些都不做。
-正本也可以写成一个目录的路径（测试用）。
+没配正本的地方（测试、假数据）这些都不做，数据目录就是普通的本地目录。正本也可以写成一个目录的路径（测试用）。
 """
-import os
+import json
 import sys
-import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict
+from quantlab.contracts.errors import QuantLabError
 
+from . import store as store_mod
 from . import sync
 
-MARK = "MIRROR"                    # 数据目录里的标记文件：这个目录是副本，内容是正本的地址
-STAMP = ".synced"                  # 上一次问桶的时间（文件的修改时间）
-FRESH_SECONDS = 3600
+MARK = store_mod.MARK              # 数据目录里的标记文件：内容是正本的地址
+STAMP = ".synced"                  # 上一次问正本的时间（文件的修改时间）
+FRESH_SECONDS = 60                 # 问一次正本只是读一个小文件；线上流水线提交以后，后台一分钟内就能看到
 
 
 def _err(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-def is_mirror(root: str | Path) -> bool:
-    return (Path(root) / MARK).exists()
-
-
 def enabled(settings) -> bool:
-    """这台机器的数据目录是不是副本：配了正本，而且数据目录不是挂载的桶本身。"""
-    return bool(getattr(settings, "data_origin", None)) and not settings.data_bucket
+    """这台机器的数据目录有没有正本。"""
+    return bool(getattr(settings, "data_origin", None))
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
-    """让本机的数据目录和正本一致，返回本机现在的版本（没配正本返回 None，什么都不做）。
-    连不上正本：打一行提醒，接着用本机已有的版本。"""
+    """让本地的 CURRENT 和正本一致，返回本地现在的版本（没配正本返回 None，什么都不做）。
+    正本有本地没有的清单都拿下来（数据检查要看最近几份清单，后台要列版本）。
+    连不上正本：打一行提醒，接着用本地已有的版本。"""
     if not enabled(settings):
         return None
     root, origin = Path(settings.data_root), settings.data_origin
@@ -59,18 +56,111 @@ def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
         remote = sync.remote_of(origin)
         latest = remote.read("CURRENT").decode().strip()
         if latest != local:
-            report = sync.pull(remote, root, log=lambda *_: None)
-            log(f"数据：从 {origin} 对齐到 {latest}（下载 {report.downloaded:,} 个文件，{report.bytes / 1e6:,.1f} MB）")
+            got = _manifests(remote, root)
+            sync._put(current, latest.encode())                  # 清单都在了才切
+            log(f"数据：和 {origin} 对齐到 {latest}（新拿了 {got} 份清单；数据文件用到时才下载）")
             local = latest
         stamp.touch()
     except Exception as e:  # noqa: BLE001 —— 断网、没登录 gcloud：不拦着干活，说清楚用的是哪一版
-        log(f"数据：没连上正本 {origin}（{type(e).__name__}: {str(e)[:120]}），用本机的版本 {local or '（还没有）'}")
+        log(f"数据：没连上正本 {origin}（{type(e).__name__}: {str(e)[:120]}），用本地的版本 {local or '（还没有）'}")
     return local
+
+
+def _manifests(remote, root: Path) -> int:
+    """正本有、本地没有的清单拿下来。返回拿了几份。"""
+    have = {p.name for p in (root / "manifests").glob("*.json")} if (root / "manifests").exists() else set()
+    got = 0
+    for rel in remote.names("manifests/"):
+        if rel.endswith(".json") and Path(rel).name not in have:
+            sync._put(root / rel, remote.read(rel))
+            got += 1
+    return got
+
+
+@contextmanager
+def writing(settings, connect=None):
+    """拿着流水线的锁往正本里写表：先和正本对齐，块里打开的 Store 可以 begin / commit，提交时推正本。
+    没配正本：什么都不做（就是普通的本地写）。拿不到锁就报错，不硬写。
+    connect：() -> 数据库连接的上下文管理器，默认按 settings 连；测试里传自己的。"""
+    if not enabled(settings):
+        yield
+        return
+    if store_mod._write_ok:
+        raise QuantLabError("已经有一个写入在进行")
+    with _locked(settings, connect):
+        ensure_fresh(settings, force=True)
+        store_mod._write_ok = True
+        try:
+            yield
+        finally:
+            store_mod._write_ok = False
+
+
+def rollback(settings, version: str, connect=None) -> None:
+    """把正本的 CURRENT 指回一个旧版本（拿着锁），再让本地对齐。文件都还在，所以只是改指针。"""
+    with _locked(settings, connect):
+        remote = sync.remote_of(settings.data_origin)
+        try:
+            json.loads(remote.read(f"manifests/{version}.json"))
+        except FileNotFoundError:
+            raise QuantLabError(f"正本里没有版本 {version}") from None
+        now = remote.read("CURRENT").decode().strip()
+        remote.swap("CURRENT", version.encode(), expect=now)
+        ensure_fresh(settings, force=True)
+
+
+@contextmanager
+def _locked(settings, connect=None):
+    from quantlab.core import db
+    from quantlab.jobs.daily import PIPELINE_LOCK  # 写数据仓库和每日流水线用同一把锁
+
+    if connect is None:
+        url = settings.db_url()
+
+        def connect():
+            return db.connect(url)
+    with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
+        if not got:
+            raise QuantLabError("每日流水线（或另一个写数据的任务）正在跑，拿不到写数据的锁。等它跑完再试")
+        yield
+
+
+def _origin_of(root: Path):
+    mark = Path(root) / MARK
+    return sync.remote_of(mark.read_text().strip()) if mark.exists() else None
+
+
+def local_file(root: str | Path, rel: str) -> Path:
+    """数据目录 root 下的一个文件（比如 models/short_v1/model.json.gz）。本地没有、有正本：先下载。
+    正本里也没有：返回本地路径，由调用方报"文件不在"。"""
+    path = Path(root) / rel
+    remote = None if path.exists() else _origin_of(root)
+    if remote is not None:
+        try:
+            sync._put(path, remote.read(rel))
+        except FileNotFoundError:
+            pass
+    return path
+
+
+def local_dir(root: str | Path, rel: str) -> Path:
+    """数据目录 root 下的一个目录（比如 runs/<运行>/）。有正本、还没下载过：把它下面的文件都下载下来。
+    下载完放一个 .fetched，以后不再问正本（运行目录传进正本以后就不再变）。"""
+    path = Path(root) / rel
+    remote = None if (path / ".fetched").exists() else _origin_of(root)
+    if remote is not None:
+        names = remote.names(rel.rstrip("/") + "/")
+        for name in names:
+            if not (Path(root) / name).exists():
+                sync._put(Path(root) / name, remote.read(name))
+        if names:
+            (path / ".fetched").touch()
+    return path
 
 
 def upload(settings, path: str | Path, log=_err) -> int:
     """把数据目录下的一个文件或目录传进正本（同样的相对路径）。返回传了几个文件。没配正本返回 0。
-    只给 runs/、models/ 这类"本机产生、不在清单里"的东西用；表的数据走 writing。"""
+    只给 runs/、models/ 这类"本机产生、不在清单里"的东西用；表的数据由 Store 提交时推。"""
     if not enabled(settings):
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
@@ -84,85 +174,3 @@ def upload(settings, path: str | Path, log=_err) -> int:
         remote.write(f.relative_to(root).as_posix(), f.read_bytes(), overwrite=rel.parts[0] != "models")
     log(f"数据：{rel} 已传到 {settings.data_origin}（{len(files)} 个文件）")
     return len(files)
-
-
-class _DirTarget:
-    """正本是一个目录时的写法（测试用）：和 jobs.gcs.BucketWriter 一样的 put / swap。"""
-
-    def __init__(self, root: Path, other: Path):
-        self.root, self.other = Path(root).absolute(), Path(other)
-
-    def _at(self, path) -> Path:
-        return self.other / Path(path).absolute().relative_to(self.root)
-
-    def put(self, path, data: bytes, overwrite: bool = False) -> None:
-        _local_put(self._at(path), data, overwrite)
-
-    def swap(self, path, data: bytes, expect: str) -> None:
-        at = self._at(path)
-        now = at.read_text().strip()
-        if now != expect:
-            raise StoreConflict(f"打开时的版本是 {expect}，现在正本的 CURRENT 是 {now}")
-        _local_put(at, data, overwrite=True)
-
-
-class MirrorWriter:
-    """写的每个文件先进正本、再进本机，所以写完本机就是对齐的。先正本后本机：正本没写成，本机也不会多出东西。"""
-
-    def __init__(self, root: Path, target):
-        self.root, self.target = Path(root), target
-
-    def put(self, path, data: bytes, overwrite: bool = False) -> None:
-        self.target.put(path, data, overwrite)
-        _local_put(Path(path), data, overwrite)
-
-    def swap(self, path, data: bytes, expect: str) -> None:
-        self.target.swap(path, data, expect)
-        _local_put(Path(path), data, overwrite=True)
-
-
-def _local_put(path: Path, data: bytes, overwrite: bool) -> None:
-    if path.exists() and not overwrite:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp{os.getpid()}-{threading.get_ident()}")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
-
-
-def _target(settings):
-    origin, root = settings.data_origin, Path(settings.data_root)
-    if not origin.startswith("gs://"):
-        return _DirTarget(root, Path(origin.removeprefix("file://")))
-    from quantlab.jobs.gcs import BucketWriter  # 只有真的往桶里写时才导入
-    name, _, prefix = origin.removeprefix("gs://").partition("/")
-    return BucketWriter(root, sync.gcs_client(settings.gcp_project).bucket(name), prefix)
-
-
-@contextmanager
-def writing(settings, connect=None):
-    """本机往正本里写表。没配正本：什么都不做（就是普通的本地写）。
-    connect：() -> 数据库连接的上下文管理器，默认按 settings 连；测试里传自己的。"""
-    if not enabled(settings):
-        yield
-        return
-    from quantlab.core import db
-    from quantlab.data import store as store_mod
-    from quantlab.jobs.daily import PIPELINE_LOCK  # 写数据仓库和每日流水线用同一把锁
-
-    if connect is None:
-        url = settings.db_url()
-
-        def connect():
-            return db.connect(url)
-    with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
-        if not got:
-            raise QuantLabError("每日流水线（或另一个写数据的任务）正在跑，拿不到写数据的锁。等它跑完再试")
-        if store_mod._writer is not None:
-            raise QuantLabError("已经有一个写入在进行")
-        ensure_fresh(settings, force=True)
-        store_mod._writer = MirrorWriter(Path(settings.data_root), _target(settings))
-        try:
-            yield
-        finally:
-            store_mod._writer = None

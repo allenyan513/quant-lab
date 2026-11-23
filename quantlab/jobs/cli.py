@@ -9,11 +9,8 @@
         结束时打印一行 JSON（jobs.daily.outcome）。退出码：主模型失败是 1，其余（含"FMP 还没到齐""上一次还在跑"）是 0。
     watchdog
         截止检查：下一个交易日的主模型还没发布就告警。有问题时退出码 1。
-    probe [--write] [--days 365]
-        在真实的桶上验证读的用时；--write 再验证提交、冲突、回退（quantlab/jobs/probe.py）。不碰正式数据。
     rollback <版本>
-        把数据目录的 CURRENT 指回一个旧版本（和 ql store rollback 一样，但在桶上走存储接口，并且拿着流水线的锁，
-        流水线正在跑时不回退）。
+        把数据的 CURRENT 指回一个旧版本（有正本时改的是正本），拿着流水线的锁：流水线正在跑时不回退。
 """
 import sys
 from datetime import date
@@ -33,10 +30,6 @@ def add_commands(sub) -> None:
     daily.add_argument("--force", action="store_true", help="重跑失败过的模型（已发布的照样不改）")
     daily.set_defaults(func=run_daily)
     sub.add_parser("watchdog", help="截止检查：该发布的没发布就告警").set_defaults(func=run_watchdog)
-    probe = sub.add_parser("probe", help="在真实的桶上验证：读的用时；--write 再验证提交、冲突、回退")
-    probe.add_argument("--write", action="store_true", help="在 _probe/ 下建一个小数据目录验证写入（不碰正式数据）")
-    probe.add_argument("--days", type=int, default=365, help="读最近多少天的 prices_daily（默认 365）")
-    probe.set_defaults(func=_probe)
     rollback = sub.add_parser("rollback", help="把数据目录指回一个旧版本（拿着流水线的锁）")
     rollback.add_argument("version")
     rollback.set_defaults(func=run_rollback)
@@ -77,23 +70,26 @@ def _real(settings):
 def run_rollback(args, settings, connect=None) -> int:
     from functools import partial
 
+    from quantlab.contracts.errors import QuantLabError
     from quantlab.core import db
+    from quantlab.data import mirror
     from quantlab.data.store import Store
 
-    from . import gcs
     from .daily import PIPELINE_LOCK
-    gcs.install(settings)
     connect = connect or partial(db.connect, settings.db_url())
-    with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
-        if not got:
-            print("流水线正在跑（锁被占着），等它跑完再回退", file=sys.stderr)
+    if mirror.enabled(settings):                     # 有正本：改正本的 CURRENT
+        try:
+            mirror.rollback(settings, args.version, connect)
+        except QuantLabError as e:
+            print(str(e), file=sys.stderr)
             return 1
-        Store.rollback(settings.data_root, args.version)
+    else:
+        with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
+            if not got:
+                print("流水线正在跑（锁被占着），等它跑完再回退", file=sys.stderr)
+                return 1
+            Store.rollback(settings.data_root, args.version)
     print(f"数据目录 {settings.data_root} 的当前版本已指回 {args.version}", flush=True)
     return 0
 
-
-def _probe(args, settings) -> int:
-    from .probe import main
-    return main(args, settings)
 

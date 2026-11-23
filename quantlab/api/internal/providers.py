@@ -35,7 +35,9 @@ class Providers:
 
 def real_providers(settings, connect) -> Providers:
     def open_store():
+        from quantlab.data import mirror
         from quantlab.data.store import Store
+        mirror.ensure_fresh(settings)              # 有正本：一分钟内没看过就看一眼它的 CURRENT（数据文件用到才下载）
         if not (settings.data_root / "CURRENT").exists():
             return None
         return Store(settings.data_root)

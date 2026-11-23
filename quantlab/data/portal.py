@@ -325,14 +325,18 @@ class DataPortal:
         in_universe、stmt_age_days、date、grid、known_date）总是返回。那一天不在表里（或还不可见）：返回空表。
         names 里有表里没有的因子：KeyError。"""
         vt = self.visible_through
-        if on is None:
-            latest = self.store.sql("select max(date) as d from features where grid = ? and known_date <= ?",
-                                    [grid, vt])["d"].iloc[0]
-            if pd.isna(latest):
+        if on is None:                         # 从最新的年份往前找，找到就停：只读（有正本时只下载）用到的那一年
+            # 评级日可以比可知日期晚一年（1 月第一个评级日的行，前一年 12 月底就可知），所以从 vt 的下一年找起
+            for year in sorted((p for p in self.store.partitions("features") if int(p) <= vt.year + 1), reverse=True):
+                d = self.store.read("features", ["date"], "grid = ? and known_date <= ?", [grid, vt], partitions=[year])
+                if not d.empty:
+                    on = d["date"].max().date()
+                    break
+            if on is None:
                 return TABLES["features"].empty().set_index("sid")
-            on = latest.date()
         where = "date = ? and grid = ? and known_date <= ?" + (" and in_universe" if only_universe else "")
-        f = self.store.read("features", where=where + " order by sid", params=[on, grid, vt]).set_index("sid")
+        f = self.store.read("features", where=where + " order by sid", params=[on, grid, vt],
+                            partitions=[str(on.year)]).set_index("sid")
         if names is not None:
             missing = [n for n in names if n not in f.columns]
             if missing:

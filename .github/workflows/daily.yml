@@ -25,7 +25,7 @@ on:
       task:
         description: "任务"
         type: choice
-        options: [daily, watchdog, probe]
+        options: [daily, watchdog]
         default: daily
       as_of:
         description: "评级日 YYYY-MM-DD（只对 daily；空 = 下一个交易日）"
@@ -64,7 +64,6 @@ jobs:
           # 两个产品都跑：长期评级，和短期交易信号（grades_short；这一天没有模型有角色时服务会跳过它）
           query="product=grades,grades_short&test=$TEST&force=$FORCE"
           if [ -n "$AS_OF" ]; then query="$query&as_of=$AS_OF"; fi
-          if [ "$TASK" = probe ]; then query="write=true"; fi
           if [ "$TASK" = watchdog ]; then query=""; fi
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 4200 -X POST \
                    -H "Authorization: Bearer $QCLAB_API_TOKEN" "$QCLAB_API_URL/tasks/$TASK?$query" || echo 000)
@@ -82,7 +81,7 @@ jobs:
               print(f"评级日 {body['as_of']}：{body['state']}，用时 {body['seconds']} 秒")
               for s in body["steps"]:
                   print(f"  {s['name']}: {s['state']} {s['detail']}")
-          bad = body.get("alerts") or body.get("problems") or (task == "probe" and not body.get("ok"))
+          bad = body.get("alerts") or body.get("problems")
           for a in body.get("alerts") or []:
               print(f"::error::{a['alert']}: {a['message']}")
           sys.exit(1 if bad else 0)

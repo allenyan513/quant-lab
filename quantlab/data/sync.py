@@ -1,14 +1,15 @@
-"""本地同步（ql data pull）和清理旧版本（ql data gc）。
-
-同步：读远端的 CURRENT（或指定的版本）和清单，只下载本地没有的数据文件，最后才写本地的清单和 CURRENT。
-文件名里带内容的哈希，同名就是同样的内容，所以本地有的不用再下；中断了重跑即可。下载后核对 sha256。
-raw 层不同步（大，研究用不到）。本地不往远端写。
+"""正本（桶）和本机数据目录之间搬文件：按需下载一个文件、推新文件、换 CURRENT；整版拉（ql data pull）；清理旧版本（ql data gc）。
 
 远端的写法：gs://<桶名>[/<前缀>] 是存储桶；别的当作一个本地目录（测试和"从另一台机器拷过来的目录"用）。
+数据文件和清单的名字里带内容的哈希，同名就是同样的内容：写了就不改，本地有的不用再下。
+远端唯一会被改写的是 CURRENT，用 swap 改：它现在还是 expect 才换，否则 StoreConflict。
+
+整版拉：读远端的 CURRENT（或指定的版本）和清单，只下载本地没有的数据文件，最后才写本地的清单和 CURRENT。
+raw 层不同步（大，研究用不到）。
 
 清理：保留最近 keep_days 天的全部清单，再往前每个月留最后一份，CURRENT 指的那份总是留。没被保留的清单删掉；
 core/ 和 features/ 下没被任何保留的清单引用、而且超过 min_age_days 天的文件删掉（新的可能是正在进行的更新刚写的）。
-先列出要删什么，yes=True 才真删。
+先列出要删什么，yes=True 才真删。只清本地目录。
 """
 import hashlib
 import json
@@ -18,18 +19,29 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.contracts.errors import QuantLabError, StoreConflict
+
+CHUNK = 8 * 1024 * 1024              # 大于 8 MB 的文件分块上传（网络慢也不会整块超时，断了按块重试）
+UPLOAD_TIMEOUT = 600                 # 每一次请求（一块）最多等 10 分钟
 
 
 class Remote:
-    """远端数据目录：按相对路径读文件。"""
+    """远端数据目录：按相对路径读、写文件，列出一个目录下的文件，换 CURRENT。"""
 
     def read(self, rel: str) -> bytes:
+        """读一个文件。没有：FileNotFoundError。"""
         raise NotImplementedError
-
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
         """写一个文件。overwrite=False：已经有了、内容相同就不动，内容不同就抛 FileExistsError（写了就不改的东西用）。"""
+        raise NotImplementedError
+
+    def names(self, prefix: str) -> list[str]:
+        """prefix 下的文件名（相对路径），排好序。"""
+        raise NotImplementedError
+
+    def swap(self, rel: str, data: bytes, expect: str) -> None:
+        """改写 rel（CURRENT）：它现在的内容还是 expect 才写，否则抛 StoreConflict，什么都不改。"""
         raise NotImplementedError
 
 
@@ -72,35 +84,80 @@ class LocalRemote(Remote):
             raise FileNotFoundError(f"远端没有 {rel}")
         return path.read_bytes()
 
+    def names(self, prefix: str) -> list[str]:
+        base = self.root / prefix
+        return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file()) if base.exists() else []
+
+    def swap(self, rel: str, data: bytes, expect: str) -> None:
+        now = self.read(rel).decode().strip()
+        if now != expect:
+            raise StoreConflict(f"打开时的版本是 {expect}，现在正本的 CURRENT 是 {now}")
+        _put(self.root / rel, data)
+
 
 class GcsRemote(Remote):
-    def __init__(self, url: str):
-        bucket, _, prefix = url.removeprefix("gs://").partition("/")
-        self._bucket = gcs_client().bucket(bucket)
-        self._prefix = prefix.strip("/")
+    """bucket：google.cloud.storage.Bucket；测试里传假的（只用到 blob、get_blob、list_blobs）。"""
+
+    def __init__(self, url: str, bucket=None):
+        name, _, prefix = url.removeprefix("gs://").partition("/")
+        self._bucket = bucket if bucket is not None else gcs_client().bucket(name)
+        self._prefix = prefix.strip("/") + "/" if prefix.strip("/") else ""
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
         from google.api_core.exceptions import PreconditionFailed
-        blob = self._bucket.blob(f"{self._prefix}/{rel}" if self._prefix else rel)
+        blob = self._bucket.blob(self._prefix + rel)
+        if len(data) > CHUNK:
+            blob.chunk_size = CHUNK
         if overwrite:
-            blob.upload_from_string(data)
+            blob.upload_from_string(data, timeout=UPLOAD_TIMEOUT)
             return
         try:
-            blob.upload_from_string(data, if_generation_match=0)        # 只在对象不存在时写
+            blob.upload_from_string(data, if_generation_match=0, timeout=UPLOAD_TIMEOUT)    # 只在对象不存在时写
         except PreconditionFailed:
             if blob.download_as_bytes() != data:
                 raise FileExistsError(f"桶里已经有 {blob.name}，而且内容不同：写了就不改") from None
 
     def read(self, rel: str) -> bytes:
-        name = f"{self._prefix}/{rel}" if self._prefix else rel
-        blob = self._bucket.blob(name)
-        if not blob.exists():
-            raise FileNotFoundError(f"远端没有 {name}")
+        blob = self._bucket.get_blob(self._prefix + rel)
+        if blob is None:
+            raise FileNotFoundError(f"远端没有 {self._prefix + rel}")
         return blob.download_as_bytes()
+
+    def names(self, prefix: str) -> list[str]:
+        cut = len(self._prefix)
+        return sorted(b.name[cut:] for b in self._bucket.list_blobs(prefix=self._prefix + prefix))
+
+    def swap(self, rel: str, data: bytes, expect: str) -> None:
+        """读出 CURRENT 的内容和代数（generation），内容还是 expect 才写，而且写的时候带条件"代数没变"。"""
+        from google.api_core.exceptions import NotFound, PreconditionFailed
+        name = self._prefix + rel
+        blob = self._bucket.get_blob(name)
+        if blob is None:
+            raise StoreConflict(f"桶里没有 {name}：数据目录还没有初始化，或者被删了")
+        generation = blob.generation
+        try:
+            now = blob.download_as_bytes(if_generation_match=generation).decode().strip()
+        except (PreconditionFailed, NotFound):
+            raise StoreConflict(f"{name} 在读的时候被别人改了") from None
+        if now != expect:
+            raise StoreConflict(f"打开时的版本是 {expect}，现在正本的 CURRENT 是 {now}")
+        try:
+            self._bucket.blob(name).upload_from_string(data, if_generation_match=generation)
+        except PreconditionFailed:
+            raise StoreConflict(f"切换 {name} 时它被别人改了（代数不再是 {generation}）") from None
 
 
 def remote_of(spec: str) -> Remote:
     return GcsRemote(spec) if spec.startswith("gs://") else LocalRemote(Path(spec.removeprefix("file://")))
+
+
+def fetch(remote: Remote, local: Path, entry: dict) -> int:
+    """把清单里的一个数据文件下载到本地数据目录 local（同样的相对路径），核对 sha256。返回字节数。"""
+    data = remote.read(entry["path"])
+    if entry.get("sha256") and hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise QuantLabError(f"{entry['path']} 下载下来的内容和清单里的校验和对不上")
+    _put(Path(local) / entry["path"], data)
+    return len(data)
 
 
 @dataclass
@@ -133,12 +190,8 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
             if path.exists():
                 report.skipped += 1
                 continue
-            data = src.read(entry["path"])
-            if entry.get("sha256") and hashlib.sha256(data).hexdigest() != entry["sha256"]:
-                raise QuantLabError(f"{entry['path']} 下载下来的内容和清单里的校验和对不上")
-            _put(path, data)
+            report.bytes += fetch(src, local, entry)
             report.downloaded += 1
-            report.bytes += len(data)
         log(f"  {name}：{len(t['partitions'])} 个文件")
     _put(local / "manifests" / f"{version}.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
     _put(local / "CURRENT", version.encode())               # 最后一步：文件都到了才切换

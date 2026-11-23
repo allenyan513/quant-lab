@@ -7,7 +7,7 @@ from functools import partial
 from quantlab.contracts.errors import QuantLabError
 from quantlab.core import db
 from quantlab.core.settings import Settings
-from quantlab.data import quality
+from quantlab.data import mirror, quality
 from quantlab.data import update as data_update
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
@@ -15,17 +15,16 @@ from quantlab.factors import api as factors
 from quantlab.products.grades import admin
 from quantlab.products.grades import job as grades_job
 
-from . import gcs
 from .daily import Deps
 
 
 def real_deps(settings: Settings) -> Deps:
     connect = partial(db.connect, settings.db_url())
-    writer = gcs.install(settings)                 # 在桶上：写入走存储接口；本地：None
 
     def open_store():
-        # 在桶上时 CURRENT 从存储接口读：刚提交的新版本，挂载的目录可能过几秒才看得见
-        return Store(settings.data_root, writer.current() if writer else None)
+        # 有正本时先看一眼正本的 CURRENT（数据文件用到才下载）。流水线自己拿着锁，所以可以写：提交时推正本
+        mirror.ensure_fresh(settings, force=True)
+        return Store(settings.data_root, writable=True)
 
     def update_data(store, day: date):
         return data_update.update(store, day, settings, quality.DbReviews(connect))
