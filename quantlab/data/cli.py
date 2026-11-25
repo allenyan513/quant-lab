@@ -6,7 +6,7 @@
     ql data check [--date D]          对当前的数据跑一遍检查
     ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
     ql data suspects --kind cap|price [--from D] [--to D]       列出还没判过的可疑市值或价格
-    ql data review --kind K --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
+    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
     ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
     ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
@@ -52,7 +52,7 @@ def register(subparsers) -> None:
     sus.add_argument("--to", dest="last", type=date.fromisoformat)
     sus.set_defaults(func=_suspects)
     rv = data.add_parser("review", help="记一条（或一段日子的）判决")
-    rv.add_argument("--kind", choices=["cap", "price"], required=True)
+    rv.add_argument("--kind", choices=["cap", "price", "split"], required=True, help="split：对不上的拆股，--from 填拆股日")
     rv.add_argument("--symbol", required=True)
     rv.add_argument("--from", dest="first", type=date.fromisoformat, required=True)
     rv.add_argument("--to", dest="last", type=date.fromisoformat)
