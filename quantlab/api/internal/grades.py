@@ -11,15 +11,14 @@ from collections import OrderedDict
 from datetime import date
 from typing import Annotated
 
-import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.core import runs
-from quantlab.data.portal import DataPortal
+from quantlab.products.grades import companies as company_info
 from quantlab.products.grades import compare as grade_compare
 from quantlab.products.grades import store as g
 
-from .common import GRADES, plain
+from .common import GRADES
 
 HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "universe_size", "counts",
         "schema_version", "payload_hash", "published_seq", "published_at", "code_version", "data_version")
@@ -28,6 +27,7 @@ HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "univ
 def build(connect, settings, p):
     router = APIRouter()
     agreed: dict[tuple, dict] = {}       # (a, b) → {"done": 算过的日子, "rows": {日子: 那天的一致程度}}
+    company_cache: OrderedDict = OrderedDict()           # 评级日 → companies 的结果
 
     def agreement(conn, a, b, first, last):
         """两个模型每天的一致程度（store.agreement），按日子缓存在这个 app 里，只算没算过的日子。
@@ -82,7 +82,7 @@ def build(connect, settings, p):
             rows = [r for r in rows if r["ticker"].startswith(q.strip().upper())]
         head = {k: run[k] for k in HEAD}
         head["run_id"] = str(run["run_id"])
-        info = companies(p, as_of)
+        info = companies(p, connect, as_of, company_cache)
         blank = {"name": None, "sector": None, "market_cap": None}
         rows = [{**r, **info.get(r["ticker"], blank)} for r in rows]
         return {"head": head, "rows": rows, "days": days}
@@ -95,7 +95,7 @@ def build(connect, settings, p):
         with connect() as conn:
             rows = g.ticker_history(conn, t, first, last, model or None, 20000, product=product)
         latest = max((r["as_of"] for r in rows), default=None)
-        company = companies(p, latest).get(t) if latest else None
+        company = companies(p, connect, latest, company_cache).get(t) if latest else None
         return {"ticker": t, "models": sorted({r["model_version"] for r in rows}), "rows": rows, "company": company}
 
     return router
@@ -114,34 +114,25 @@ def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
             "same_grade": r["same_grade"], "within_one": r["within_one"], "rank_corr": r["rank_corr"]}
 
 
-_CACHE: OrderedDict = OrderedDict()
-
-
-def companies(p, as_of: date) -> dict[str, dict]:
-    """代码 → {name, sector, market_cap}：评级日 as_of 开盘前（也就是数据截止那天收盘后）能看到的公司名、行业和市值。
-    DataPortal(store, as_of=评级日) 正好只看到评级用的那些数据。数据目录不在就是空的（这三列显示"—"）。
-    按（数据版本, 评级日）缓存最近的 8 个：一天的评级表会被反复打开。"""
-    store = p.open_store()
-    if store is None:
-        return {}
-    key = (store.version, as_of)
-    if key in _CACHE:
-        _CACHE.move_to_end(key)
-        return _CACHE[key]
-    pt = DataPortal(store, as_of=as_of)
-    sec = pt.securities()
-    # 同一个代码可能先后属于两只证券（老的退市了、代码给了新的）：还在交易的放后面，覆盖退市的
-    sec = sec[sec["symbol_pub"].notna()]
-    sec = sec.assign(_dead=sec["last_date"].notna()).sort_values("_dead", ascending=False, kind="stable")
-    sectors = pt.sectors(sec.index)["sector"] if store.has("sectors") else pd.Series(dtype=object)
-    caps = pt.market_cap(sec.index)["market_cap"] if store.has("market_cap") else pd.Series(dtype=float)
-    out = {}
-    for sid, row in sec.iterrows():
-        out[row["symbol_pub"]] = {"name": plain(row.get("name")), "sector": plain(sectors.get(sid)),
-                                  "market_cap": plain(caps.get(sid))}
-    _CACHE[key] = out
-    while len(_CACHE) > 8:
-        _CACHE.popitem(last=False)
+def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
+    """代码 → {name, sector, market_cap}：评级日 as_of 当时的值（products.grades.companies）。
+    先读库里每日流水线存好的（company_snapshots）；没有（以前的日子）才现算一次、存回去。
+    现算要读市值表，冷的实例会先下载它的全部年份，所以只在没有存的时候算。cache：这个 app 的，留最近的 8 天。"""
+    if as_of in cache:
+        cache.move_to_end(as_of)
+        return cache[as_of]
+    with connect() as conn:
+        out = company_info.load(conn, as_of)
+    if out is None:
+        store = p.open_store()
+        if store is None:
+            return {}                                      # 数据目录不在：这三列显示"—"
+        out = company_info.compute(store, as_of)
+        with connect() as conn:
+            company_info.save(conn, as_of, out)
+    cache[as_of] = out
+    while len(cache) > 8:
+        cache.popitem(last=False)
     return out
 
 

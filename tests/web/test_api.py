@@ -306,6 +306,19 @@ def test_grades_day_without_data_root_still_works(fresh):
     assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
 
 
+def test_grades_day_reads_company_info_the_pipeline_saved(fresh):
+    """流水线把公司信息存进 company_snapshots：评级日页直接读，碰都不碰数据目录（冷的实例不用下载市值表）。"""
+    from quantlab.products.grades import companies
+    with fresh.connect() as conn:
+        assert companies.precompute(conn, fresh.store, fresh.last_day) > 0
+        assert companies.precompute(conn, fresh.store, fresh.last_day) == 0          # 已经存了：跳过
+    c = TestClient(fresh.app(open_store=lambda: None))
+    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
+    want = companies.compute(fresh.store, fresh.last_day)
+    assert rows and all(r["name"] == want[r["ticker"]]["name"] for r in rows)
+    assert any(r["market_cap"] for r in rows)
+
+
 def test_compare_and_ticker(world):
     c = world.client()
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()

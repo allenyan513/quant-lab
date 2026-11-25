@@ -53,6 +53,7 @@ class Deps:
     run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step
     on_day           (conn, product, as_of) -> 这一天有角色的模型（admin.on_day；截止检查用）
     record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
+    record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -69,6 +70,7 @@ class Deps:
     on_day: Callable[..., list[dict]]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
     record_flags: Callable[..., dict] | None = None
+    record_companies: Callable[..., int] | None = None
 
 
 @dataclass
@@ -121,6 +123,7 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
         # ③ 因子
         if not _features_step(deps, as_of, steps):
             return done("failed")
+        _companies_step(deps, as_of, steps)
 
         # ④⑤ 评级和发布
         return done("failed" if _grade_steps(deps, as_of, products, models, test, force, steps) else "done")
@@ -190,6 +193,23 @@ def _flags_step(deps: Deps, steps: list[dict]) -> None:
         return
     detail = "，".join(f"{k} {n} 行" for k, n in got.items())
     _step(steps, "suspects", "done" if got else "skipped", f"复核页的可疑值算好了：{detail}" if got else "这份数据已经算过", t0)
+
+
+def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
+    """评级表旁边的公司名、行业、市值先算好存进库（company_snapshots），后台评级日页直接读。
+    算不了只记一行日志：后台会自己现算，不影响评级。"""
+    if deps.record_companies is None:
+        return
+    t0 = time.monotonic()
+    try:
+        store = deps.open_store()
+        with deps.connect() as conn:
+            n = deps.record_companies(conn, store, as_of)
+    except Exception as e:  # noqa: BLE001
+        log("jobs.daily.companies_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
+        _step(steps, "companies", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
+        return
+    _step(steps, "companies", "done" if n else "skipped", f"评级表的公司信息算好了：{n} 只" if n else "这一天已经算过", t0)
 
 
 def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
