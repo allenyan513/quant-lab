@@ -53,6 +53,8 @@ paths:
   （和 sweetvaluelab 共用的账号，谷歌登录）而且是实验室成员（`lab_members`，第一次填邀请码加入）。
   **会改数据的接口加 `dependencies=[Depends(require_admin)]`**，记"谁改的"用 `data.by(request)`（登录的人记邮箱）。
   本机没配主令牌也没配 Neon Auth 时不校验。
+  前端：`lib/auth.ts`（问 Neon 要 JWT；谷歌登录回来先拿地址栏上的 `neon_auth_session_verifier` 换会话）、`pages/Login.tsx`
+  （谷歌登录 → 填邀请码；主令牌入口收在下面）。`api/client.ts` 存着主令牌就带主令牌，否则带 JWT。
 - 接口只把已有函数的结果变成 JSON。算法、口径不在接口或前端里再写一遍：缺数就到对应的模块里加（带测试）。
 
 ## 改了接口的返回值

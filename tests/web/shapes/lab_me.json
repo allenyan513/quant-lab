@@ -1,0 +1,9 @@
+{
+ "kind": "local",
+ "role": "admin",
+ "user_id": null,
+ "email": null,
+ "name": null,
+ "member": true,
+ "disabled": false
+}

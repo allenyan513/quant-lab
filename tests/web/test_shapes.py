@@ -50,6 +50,7 @@ def endpoints(w):
         "data_reviews": "/api/data/reviews",
         "data_issues": "/api/data/issues",
         "security": "/api/data/securities/SPY",
+        "lab_me": "/api/lab/me",
     }
 
 

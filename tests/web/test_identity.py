@@ -101,7 +101,8 @@ def test_machine_token_and_local_mode_still_work(lab, fresh):
     assert lab.get("/api/overview", headers=ok).status_code == 200
     assert lab.post(WRITE, json={}, headers=ok).status_code == 422                     # 主令牌当作 admin
     assert lab.get("/api/lab/me", headers=ok).json() == {"kind": "machine", "role": "admin", "user_id": None,
-                                                          "email": None, "name": None, "member": True}
+                                                          "email": None, "name": None, "member": True,
+                                                          "disabled": False}
     local = fresh.client()                                                             # 本机：什么都没配，不校验
     assert local.get("/api/overview").status_code == 200 and local.post(WRITE, json={}).status_code == 422
     assert local.get("/api/lab/me").json()["kind"] == "local"
