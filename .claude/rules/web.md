@@ -13,7 +13,7 @@ paths:
 
 ```
 /                      总览：策略列表和今天的状态
-/s/<策略>/…            一个策略：概况、评级（含 tickers）、版本、研究、回测（含 algorithms）、运行
+/s/<策略>/…            一个策略：概况、评级（含 tickers）、成绩、研究、回测（含 algorithms）、运行
 /data  /factors  /daily   所有策略共用：数据、因子库、每日运行（整条流水线）
 ```
 
@@ -43,10 +43,11 @@ paths:
 - **后台只读 Neon，不读数据目录里的大表**（Allen 2026-11-25）：价格 `prices_daily`、市值 `market_cap`、因子表 `features`、
   财报 `statements`。冷的实例第一次碰到一张表会把它全部年份的文件从桶里下载下来（几百 MB），页面要等几十秒。
   要用这些表算出来的数，由每日流水线算好存进 Neon，接口直接读；库里没有（以前的日子、数据又变了）才现算一次、存回去。
-  现在存的：`data_flags`（复核页的可疑值）、`company_snapshots`（评级表旁边的公司信息）、`factor_coverage`（因子覆盖率）。
+  现在存的：`data_flags`（复核页的可疑值）、`company_snapshots`（评级表旁边的公司信息）、`factor_coverage`（因子覆盖率）、
+  `version_scores`（版本的成绩）。
   `tests/web/test_no_heavy_reads.py` 会查；例外只有一只证券的明细（`/api/data/window`、`/api/data/securities/…`）。
 - 一个页面一个模块（`overview.py`、`grades.py`…），每个有 `build(connect, settings, p)`，在 `__init__.py` 的 `MODULES` 登记。
-- 别的模块（评级查询、版本发布、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
+- 别的模块（评级查询、版本和成绩、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
   要的东西还没有（比如数据目录还没有建）抛 `Unavailable`（503）。
 - 都要令牌：`Authorization: Bearer <QCLAB_API_TOKEN>`，和 `/v1` 同一把（`quantlab/api/auth.py`）。前端存在浏览器里（`api/client.ts`），401 就跳到填令牌的页面。
 - 接口只把已有函数的结果变成 JSON。算法、口径不在接口或前端里再写一遍：缺数就到对应的模块里加（带测试）。

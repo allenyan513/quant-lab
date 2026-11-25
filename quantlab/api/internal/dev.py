@@ -6,7 +6,8 @@
 - 数据目录：--data 下没有就用 make_store 造一份（含几个回测目录）。
 - 数据库：QCLAB_DATABASE_URL 是本机的库就用它；没配就在数据目录下 pg/ 里用 initdb 起一个临时的 Postgres
   （停服务时一起停）。**不是本机的库直接拒绝**：这里会往库里造假的模型和评级。
-- 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题。
+- 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题；
+  再把答案已经揭晓的假评级对一遍答案（版本的成绩）。
 - "现在"定在假数据的最后一个评级日的中午（假数据是 2024 年的，按真实的今天，总览上什么都没有）。
 """
 import argparse
@@ -59,6 +60,9 @@ def main(argv=None) -> int:
     connect = partial(db.connect, url)
     last_day = seed(connect, store)
     seed_studies(settings, connect, store)
+    from quantlab.research import live
+    with connect() as conn:                       # 版本的成绩：假评级里答案已经揭晓的那些
+        live.precompute(conn, store)
 
     p = real_providers(settings, connect)
     noon = datetime.combine(last_day, dtime(12, 0), NY)

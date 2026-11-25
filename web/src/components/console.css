@@ -587,58 +587,6 @@ tr.cx-group > td {
   color: var(--text-2);
 }
 
-/* —— 版本页：一个版本一行，右边一条"什么时候是当前版本"的时间线 —— */
-.cx-model {
-  display: grid;
-  /* 按钮列定宽：每一行是自己的网格，按钮多少不一样时时间线也要上下对齐 */
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 196px;
-  gap: 16px;
-  align-items: center;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border-2);
-}
-.cx-model:last-child {
-  border-bottom: 0;
-}
-.cx-model > :last-child {
-  justify-content: flex-end;
-}
-@media (max-width: 1023px) {
-  .cx-model {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.cx-track {
-  position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--panel-3);
-  overflow: hidden;
-}
-.cx-track > span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-}
-.cx-role-primary {
-  background: var(--up);
-}
-.cx-role-shadow {
-  /* 2026-11-25 以前的影子：只是历史，画得淡 */
-  background: var(--muted-2);
-}
-.cx-role-test {
-  background: var(--muted-2);
-}
-.cx-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
 /* —— 一行说明横幅（空状态放在表格上方）—— */
 .cx-banner {
   display: flex;

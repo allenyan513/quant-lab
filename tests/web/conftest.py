@@ -83,6 +83,12 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                                           quality.CheckResult("caps.suspects", "warn", False, "有 2 段可疑市值")],
                               store.version)
         quality.record_issues(conn, [{"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO"}}])
+        for i, d in enumerate(conn.execute("select distinct as_of from job_runs where product = 'grades' "
+                                           "order by as_of").fetchall()):   # 版本的成绩：几行假的（答案还没揭晓）
+            conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, rank_ic, "
+                         "grade_ret, beat, spy_ret) values ('grades', 'v4', %s, 21, %s, false, 60, %s, "
+                         "'{\"S\": 0.03, \"D\": -0.01, \"all\": 0.01}', '{\"S\": 0.6, \"all\": 0.5}', 0.01)",
+                         (d["as_of"], i % 2 == 0, 0.01 * i))
     params = {"factor": "roic", "horizon": 12, "grid": "M", "negate": False}
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])

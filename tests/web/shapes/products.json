@@ -14,7 +14,12 @@
    ],
    "algorithms": [
     "grades_long"
-   ]
+   ],
+   "score_horizons": [
+    252,
+    21
+   ],
+   "main_metric": "beat"
   },
   {
    "key": "grades_short",
@@ -27,7 +32,11 @@
    "studies": [
     "short_"
    ],
-   "algorithms": []
+   "algorithms": [],
+   "score_horizons": [
+    7
+   ],
+   "main_metric": "spread"
   }
  ]
 }

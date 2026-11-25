@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from quantlab.api.app import create_app
 
 # 一个写操作：过了鉴权会被"确认的版本号不对"拦下（400），什么都不改
-WRITE = "/api/models/v5/release"
-NOOP = {"effective_from": "2099-01-01", "confirm": "nope"}
+WRITE = "/api/data/reviews"
+NOOP = {}
 
 
 # —— 鉴权：和 /v1 同一把令牌 ——
@@ -20,30 +20,17 @@ def test_auth(world):
     assert c.post(WRITE, json=NOOP).status_code == 401
     ok = {"Authorization": "Bearer secret"}
     assert c.get("/api/overview", headers=ok).status_code == 200
-    assert c.post(WRITE, json=NOOP, headers=ok).status_code == 400                    # 过了鉴权，被确认的版本号拦下
+    assert c.post(WRITE, json=NOOP, headers=ok).status_code == 422                    # 过了鉴权，被请求体的校验拦下
     assert c.get("/console/").status_code == 200                                       # 页面本身不要令牌：打开后填令牌
     assert world.client().get("/api/overview").status_code == 200                     # 本机没配令牌：不校验
 
 
 # —— 写操作 ——
 
-def test_release_needs_confirm_and_shows_up(fresh):
-    c = fresh.client()
-    start = fresh.last_day + timedelta(days=1)
-    body = {"effective_from": str(start), "note": "测试", "confirm": "v4"}
-    r = c.post("/api/models/v5/release", json=body)
-    assert r.status_code == 400 and "v5" in r.json()["detail"]
-    before = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
-    assert before["v5"]["history_days"] > 0 and before["v5"]["role"] is None          # 补过的历史
-    assert c.post("/api/models/v5/release", json={**body, "confirm": "v5"}).status_code == 200
-    models = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
-    assert models["v5"]["assignments"][-1]["role"] == "primary"
-    assert models["v5"]["assignments"][-1]["set_by"] == "console"
-    assert models["v4"]["assignments"][-1]["effective_to"] == str(fresh.last_day)
-    assert models["v5"]["upcoming"][0]["effective_from"] == str(start)
-    again = c.post("/api/models/v5/release", json={**body, "confirm": "v5"})       # admin 的 AdminError
-    assert again.status_code == 400 and "已经是当前版本" in again.json()["detail"]
-    assert c.post("/api/models/nope/release", json={**body, "confirm": "nope"}).status_code == 404
+def test_console_cannot_release(fresh):
+    """后台只看不改：换版本只在本机用 ql versions release（要先补一年历史）。"""
+    body = {"effective_from": str(fresh.last_day + timedelta(days=1)), "confirm": "v5"}
+    assert fresh.client().post("/api/models/v5/release", json=body).status_code in (404, 405)
 
 
 def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
@@ -447,3 +434,33 @@ def test_backtests_filtered_by_product(world):
     long = c.get("/api/backtests?product=grades").json()
     assert {b["name"] for b in long["backtests"]} <= {"grades_long"}
     assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []
+
+
+def test_scores_pick_a_horizon_with_enough_days(fresh):
+    """版本的成绩（v5；共用的假世界里 v4 已经有几行）：12 个月的答案还没揭晓时默认看 1 个月；关键数来自 research.live.summary。"""
+    import json
+    from datetime import date as d
+    from datetime import timedelta as td
+    with fresh.connect() as conn:
+        for i in range(30):
+            for h, ic in ((21, 0.05), (63, 0.02)):
+                if h == 63 and i >= 5:
+                    continue
+                conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, "
+                             "rank_ic, grade_ret, beat, spy_ret) values ('grades', 'v5', %s, %s, %s, false, 100, %s, "
+                             "%s::jsonb, %s::jsonb, 0.01)",
+                             (d(2024, 1, 1) + td(days=i), h, i >= 25, ic,
+                              json.dumps({"S": 0.03, "D": -0.01, "all": 0.01}), json.dumps({"S": 0.6, "all": 0.5})))
+    c = fresh.client()
+    brief = c.get("/api/scores?product=grades").json()
+    assert brief["main_metric"] == "beat" and brief["by_version"]["v5"]["horizon"] == 21
+    assert brief["by_version"]["v5"]["days"] == 30 and brief["by_version"]["v5"]["ic_mean"] == pytest.approx(0.05)
+    s = c.get("/api/scores/v5").json()
+    assert s["horizon"] == 21 and [h["horizon"] for h in s["horizons"]] == [252, 21, 63]
+    assert {h["horizon"]: (h["days"], h["live_days"]) for h in s["horizons"]} == {252: (0, 0), 21: (30, 5), 63: (5, 0)}
+    assert s["beat"] == pytest.approx(0.1) and s["spread"] == pytest.approx(0.04) and len(s["points"]) == 30
+    assert c.get("/api/scores/v5?horizon=63&segment=history").json()["days"] == 5
+    assert c.get("/api/scores/v5?segment=live").json()["days"] == 5
+    assert c.get("/api/scores/v5?horizon=5").status_code == 400
+    assert c.get("/api/scores/nope").status_code == 404
+    assert c.get("/api/scores?product=nope").status_code == 404

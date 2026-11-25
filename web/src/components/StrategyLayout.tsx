@@ -1,14 +1,16 @@
-/** 一个交易策略的外框：顶上是"策略 / 名字"和这个策略的分页，下面是分页的内容（各个页面自己的页头和内容）。
+/** 一个交易策略的外框：顶上是"策略 / 名字 · 周期 · 当前版本"和这个策略的分页，下面是分页的内容（各个页面自己的页头和内容）。
  *  策略的名单来自后端的登记表；地址里的策略不在名单里时说明一下，不显示内容。 */
 import { Outlet, useLocation } from "react-router-dom";
 import { Breadcrumbs, PageSection, TabStrip } from "../design/public-chrome";
 import { Empty, Panel } from "../design/ui";
+import { useApi } from "../api/hooks";
+import type { Overview } from "../api/types";
 import { useBase, useProductKey, useProducts } from "../lib/product";
 
 const TABS = [
   { key: "home", path: "", label: "概况" },
   { key: "grades", path: "/grades", label: "评级", also: ["/tickers"] },
-  { key: "versions", path: "/versions", label: "版本", also: ["/models"] },
+  { key: "scores", path: "/scores", label: "成绩" },
   { key: "research", path: "/research", label: "研究" },
   { key: "backtests", path: "/backtests", label: "回测", also: ["/algorithms"] },
   { key: "runs", path: "/runs", label: "运行" },
@@ -19,6 +21,7 @@ export function StrategyLayout() {
   const base = useBase();
   const products = useProducts();
   const info = products.data?.products.find((p) => p.key === key);
+  const current = useApi<Overview>("/overview").data?.products.find((p) => p.product === key)?.primary; // 当前版本只是个标签
   const rest = useLocation().pathname.slice(base.length);
   const on = (t: (typeof TABS)[number]) => (t.path === "" ? rest === "" || rest === "/" : [t.path, ...(t.also ?? [])].some((p) => rest === p || rest.startsWith(`${p}/`)));
   if (products.data && !info) {
@@ -33,7 +36,7 @@ export function StrategyLayout() {
   return (
     <>
       <PageSection pad="flush">
-        <Breadcrumbs items={[{ href: "/", label: "策略" }, { label: info ? `${info.title} · ${info.horizon}` : key }]} />
+        <Breadcrumbs items={[{ href: "/", label: "策略" }, { label: info ? `${info.title} · ${info.horizon}${current ? ` · ${current}` : ""}` : key }]} />
         <TabStrip items={TABS.map((t) => ({ key: t.key, href: `${base}${t.path}`, label: t.label, on: on(t) }))} />
       </PageSection>
       <Outlet />

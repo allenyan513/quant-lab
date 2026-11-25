@@ -1,7 +1,8 @@
 /** 一个策略的概况：它评的是什么、现在用哪个版本、最近一次发布、有没有对外。 */
 import { useApi } from "../api/hooks";
-import type { GradeDays, Models, Overview } from "../api/types";
+import type { GradeDays, Models, Overview, Scores } from "../api/types";
 import { Load } from "../components/console";
+import { ScoreLine } from "../components/VersionScores";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Facts, KpiCell, KpiStrip, Panel, PanelHead, PanelLink } from "../design/ui";
 import { num, time } from "../lib/format";
@@ -15,6 +16,7 @@ export default function StrategyHome() {
   const o = useApi<Overview>("/overview", { refresh: 60 });
   const models = useApi<Models>(`/models?product=${encodeURIComponent(key)}`);
   const days = useApi<GradeDays>(`/grades/days?product=${encodeURIComponent(key)}`);
+  const scores = useApi<Scores>(`/scores?product=${encodeURIComponent(key)}`);
   return (
     <>
       <PageHead title={info?.title ?? key} lede={info?.summary} />
@@ -30,7 +32,7 @@ export default function StrategyHome() {
               <div className="cx-stack">
                 <KpiStrip columns={4}>
                   <KpiCell label={`今天 · ${ov.as_of}`} value={state?.text ?? "—"} tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined} sub={s?.primary ? `当前版本 ${s.primary}` : "还没有发布过版本"} />
-                  <KpiCell label="当前版本" value={role("primary").join("、") || "—"} sub={`一共 ${models.data?.models.length ?? 0} 个版本`} />
+                  <KpiCell label="当前版本" value={role("primary").join("、") || "—"} sub={role("primary")[0] ? <ScoreLine b={scores.data?.by_version[role("primary")[0]]} recent /> : `一共 ${models.data?.models.length ?? 0} 个版本`} />
                   <KpiCell label="最近一次发布" value={lp?.as_of ?? latest ?? "—"} sub={lp ? `${lp.model_version} · 第 ${lp.seq} 号 · ${time(lp.published_at, false)}` : latest ? `${days.data?.model}（不是当前版本）` : "还没有发布过"} />
                   <KpiCell label="对外" value={info?.v1_prefix ? "已对外" : "未对外"} tone={info?.v1_prefix ? undefined : "muted"} sub={info?.v1_prefix ? <span className="num">{info.v1_prefix}</span> : "网站还看不到"} />
                 </KpiStrip>
