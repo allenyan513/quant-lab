@@ -456,3 +456,62 @@ def test_a_stuck_split_waits_in_the_review_queue(connect):
         assert Q.pending_splits(conn, Q.DbReviews(connect))["sid"].tolist() == [7]
         Q.record_checks(conn, date(2026, 11, 25), [Q.CheckResult("splits.consistent", "block", True, "放行了")])
         assert Q.pending_splits(conn, Q.DbReviews(connect)).empty
+
+
+def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
+    """卡住了：最近一次检查有阻断级没过、又没提交。说清是哪天、没提交几次、哪几项、怎么放行、哪几条还没判；提交了就不算卡住。"""
+    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
+           "prev_close": 0.16, "move": 0.047}
+    with connect() as conn:
+        assert Q.blocked(conn) is None
+        Q.record_checks(conn, date(2026, 11, 20), [Q.CheckResult("prices.coverage", "block", True, "都有")], "v1")
+    with connect() as conn:
+        assert Q.blocked(conn) is None                                   # 提交了
+    for _ in range(2):                                                    # 每 30 分钟重试一次，每次一个事务
+        with connect() as conn:
+            Q.record_checks(conn, date(2026, 11, 24), [
+                Q.CheckResult("splits.consistent", "block", False, "1 次拆股的价格没有按比例跳变", (sos,)),
+                Q.CheckResult("prices.coverage", "block", False, "少了一半"),
+                Q.CheckResult("caps.suspects", "warn", False, "有可疑市值")])
+    with connect() as conn:
+        b = Q.blocked(conn)
+    assert (b["day"], b["attempts"], b["pending"]) == (date(2026, 11, 24), 2, 1)
+    assert [(c["name"], c["fix"]) for c in b["checks"]] == [("splits.consistent", "review"), ("prices.coverage", "wait")]
+    assert b["checks"][0]["items"][0]["verdict"] is None and "没判" in Q.describe_blocked(b)
+    with connect() as conn:
+        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
+    with connect() as conn:
+        b = Q.blocked(conn)
+        assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
+        assert "已判：是真的" in Q.describe_blocked(b)
+        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "判过了")], "v2")
+    with connect() as conn:
+        assert Q.blocked(conn) is None
+    assert "没有卡住" in Q.describe_blocked(None)
+
+
+def test_the_same_open_issue_is_recorded_once(connect):
+    """流水线每 30 分钟重试、拆股待定每天重取都会再报一遍：一模一样的没处理问题只记一条；处理了以后再出现就再记。"""
+    pending = {"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19", "ratio": 0.05}}
+    with connect() as conn:
+        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 2
+        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 0
+        assert Q.record_issues(conn, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # 详情不同
+        conn.execute("update data_issues set status = 'resolved' where kind = 'fx_missing'")
+        assert Q.record_issues(conn, [{"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 1
+        assert Q.open_issues(conn) == 3
+
+
+def test_blocked_shows_open_issues_of_the_same_security(connect):
+    """卡住的拆股旁边带上同一只证券还没处理的问题（比如几天前记下的拆股待定），发现 → 判 → 放行串在一起。"""
+    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
+           "prev_close": 0.16, "move": 0.047}
+    with connect() as conn:
+        Q.record_issues(conn, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
+                               {"kind": "new_security", "sid": 9, "detail": {"symbol": "NEWCO"}}])
+        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "卡住了", (sos,))])
+    with connect() as conn:
+        b = Q.blocked(conn)
+    [item] = b["checks"][0]["items"]
+    assert [x["kind"] for x in item["issues"]] == ["split_pending"]
+    assert "split_pending" in Q.describe_blocked(b)

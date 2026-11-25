@@ -4,6 +4,7 @@
     ql data update [--date D] [--no-discover]   把数据更新到 D 的收盘（默认：最后一个已经收盘的交易日）
     ql data status                    数据更新到哪天了，每张表多少行
     ql data check [--date D]          对当前的数据跑一遍检查
+    ql data blocked                   数据更新卡没卡住、卡在哪、怎么放行（读数据库里最近一次检查）
     ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
     ql data suspects --kind cap|price|split [--from D] [--to D] 列出还没判过的可疑市值、价格，或者卡住更新的拆股
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
@@ -46,6 +47,8 @@ def register(subparsers) -> None:
     bf.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
     bf.add_argument("--batch", type=int, default=200)
     bf.set_defaults(func=_backfill)
+    bl = data.add_parser("blocked", help="数据更新卡没卡住、卡在哪、怎么放行")
+    bl.set_defaults(func=_blocked)
     sus = data.add_parser("suspects", help="还没判过的可疑市值、价格，或者卡住更新的拆股")
     sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
                      help="split：最近一次拆股检查卡住、还没判过的拆股（要数据库）")
@@ -214,6 +217,25 @@ def _suspects(args, settings) -> int:
     s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
     print(describe_suspects(s, args.kind))
     return 0
+
+
+def _blocked(args, settings) -> int:
+    from quantlab.core import db
+    from quantlab.data.quality import blocked, describe_blocked
+    if not settings.database_url:
+        print("没有配数据库（QCLAB_DATABASE_URL）", file=sys.stderr)
+        return 1
+    from datetime import datetime
+
+    from quantlab.core import NY
+    from quantlab.jobs.schedule import describe_release, release_plan
+    with db.connect(settings.database_url) as conn:
+        b = blocked(conn)
+        plan = None if b is None else release_plan(conn, datetime.now(NY))
+    print(describe_blocked(b))
+    if plan is not None:
+        print(describe_release(plan, b["pending"], any(c["fix"] == "code" for c in b["checks"])))
+    return 0 if b is None else 2
 
 
 def _review(args, settings) -> int:

@@ -65,7 +65,8 @@ def test_fmp_not_ready_waits_quietly_then_finishes(deps, world, connect, capsys)
 
 def test_blocking_check_stops_and_alerts(deps, world, connect, capsys):
     bad = type("C", (), {"name": "prices.coverage", "level": "block", "ok": False, "detail": "只有 61% 的证券有价格"})()
-    world.update_error = DataCheckFailed([bad])
+    found = [{"kind": "split_redated", "sid": 7, "detail": {"fmp_date": "2026-11-19", "date": "2026-11-20"}}]
+    world.update_error = DataCheckFailed([bad], found)
     out = daily.run(deps)
     assert (out.state, out.exit_code()) == ("failed", 1)
     assert world.calls == [f"update:{DATA_DAY}"]                                       # 因子、评级都没跑
@@ -73,6 +74,7 @@ def test_blocking_check_stops_and_alerts(deps, world, connect, capsys):
     line = json.loads(alert)
     assert line["alert"] == "data_check_failed" and "只有 61% 的证券有价格" in line["message"]
     assert world.checks_saved == [(DATA_DAY, None, ["prices.coverage"])]              # 没提交，所以没有版本
+    assert world.issues_saved == found                                                 # 没提交也记下发现的问题
     [rec] = _records(connect, "data")
     assert (rec["status"], rec["error_kind"]) == ("failed", "data_check_failed")
     daily.run(deps)                                                                   # 30 分钟后再触发：同一天不再告警

@@ -26,10 +26,12 @@ class DataNotReady(QuantLabError):
 
 
 class DataCheckFailed(QuantLabError):
-    """阻断级的数据检查没有通过。checks 是全部检查的结果。"""
+    """阻断级的数据检查没有通过。checks 是全部检查的结果；issues 是这次更新里发现的、要人看的问题
+    （和 UpdateReport.issues 一样），数据没提交也要记下来。"""
 
-    def __init__(self, checks):
+    def __init__(self, checks, issues=()):
         self.checks = list(checks)
+        self.issues = list(issues)
         failed = [c for c in self.checks if getattr(c, "level", "") == "block" and not getattr(c, "ok", True)]
         first = getattr(failed[0], "detail", "") if failed else ""
         super().__init__(f"{len(failed)} 项阻断级检查没有通过" + (f"：{first}" if first else ""))

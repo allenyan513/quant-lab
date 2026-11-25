@@ -7,6 +7,7 @@ import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
 import backtestGrades from "../../../tests/web/shapes/backtest_grades.json";
 import backtests from "../../../tests/web/shapes/backtests.json";
 import charts from "../../../tests/web/shapes/charts.json";
+import dataBlocked from "../../../tests/web/shapes/data_blocked.json";
 import dataChecks from "../../../tests/web/shapes/data_checks.json";
 import dataIssues from "../../../tests/web/shapes/data_issues.json";
 import dataReviews from "../../../tests/web/shapes/data_reviews.json";
@@ -52,6 +53,7 @@ check<T.BacktestCompare>(backtestCompare);
 check<T.Payload>(backtestGrades);
 check<T.Backtests>(backtests);
 check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
+check<T.Blocked>(dataBlocked);
 check<T.Checks>(dataChecks);
 check<T.Issues>(dataIssues);
 check<T.Reviews>(dataReviews);

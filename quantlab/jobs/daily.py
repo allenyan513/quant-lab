@@ -145,6 +145,8 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
         return "waiting"
     except DataCheckFailed as e:                    # 阻断级检查不过：记下检查结果，告警，停在这里
         _save(deps, deps.record_checks, data_day, e.checks, None)
+        if getattr(e, "issues", None):                # 没提交也记下发现的问题（同样的没处理问题不重复记）
+            _save(deps, deps.record_issues, e.issues)
         _finish(deps, run_id, "data_check_failed", e)
         if not _failed_before(deps, data_day, "data_check_failed"):   # 每 30 分钟重试一次：同一天只告警一次
             alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
