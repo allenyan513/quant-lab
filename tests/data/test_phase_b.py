@@ -185,12 +185,14 @@ def test_verdicts_in_the_database(connect, store, tmp_path):
         Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "wrong", "allen", "坏报价")
         Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "real", "allen", "改主意了")       # 覆盖
         assert Q.set_verdict_range(conn, "cap", 9, date(2024, 7, 1), date(2024, 7, 8), "wrong", "allen") == 5
+        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen", "FMP 改了拆股日")   # 拆股：day 是拆股日
         with pytest.raises(ValueError):
             Q.set_verdict(conn, "cap", 9, date(2024, 7, 1), "maybe", "allen")
     reviews = Q.DbReviews(connect)
     p = reviews.verdicts("price")
     assert p[["sid", "verdict"]].values.tolist() == [[7, "real"]] and p["date"].iloc[0] == ts("2024-07-02")
     assert len(reviews.verdicts("cap")) == 5
+    assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[4625, "real"]]
 
     from quantlab.data.portal import DataPortal
     mcap = DataPortal(store, date(2024, 7, 9), reviews=reviews).market_cap([9])

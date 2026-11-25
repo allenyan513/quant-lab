@@ -349,6 +349,20 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
 
 
+def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
+    """FMP 的拆股和价格对不上、人看过记了判决（kind = split，day = 拆股日）：splits.consistent 放行，别的种类的判决不算。"""
+    from quantlab.data.quality import MemoryReviews
+    wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
+    day = date(2022, 6, 3)
+    when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
+    reviews = MemoryReviews()
+    reviews.set("cap", K.SPLIT_4_FOR_1, when.date(), "real")
+    assert [c.name for c in blocking_failures(run_checks(wrong_split, day, reviews=reviews))] == ["splits.consistent"]
+    reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
+    check = {c.name: c for c in run_checks(wrong_split, day, reviews=reviews)}["splits.consistent"]
+    assert check.ok and "人已经判过" in check.detail
+
+
 def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     """FMP 有时三张表给同一期写了不同的期末（MSTR 2026 年三季度：利润表 10-25，另两张 09-30）。按财年和季度对上，
     期末取多数的那个；三个都不一样取资产负债表的；相差太远的不算同一期。"""
