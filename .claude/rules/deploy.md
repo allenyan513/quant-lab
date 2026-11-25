@@ -24,6 +24,9 @@ paths:
   合到 `main` 后控制台的"持续部署"自己构建新修订版本（哪些路径会触发：`build-triggers.json`，是控制台设置的抄本）。
 - **Cloudflare 的 Worker** 连着仓库，`main` 上 `web/` 有改动就自己构建（构建命令 `pnpm run build:cf`，根目录 `web`）。
   手动：`pnpm --dir web deploy:cf`。镜像里没有前端，直接打开 `run.app/console` 看到"前端还没有构建"是预期的。
+  Worker 对 `/api` 的处理（`web/worker/index.ts`）：没带 `Authorization: Bearer` 的在边缘回 401；
+  名单 `EDGE_CACHE` 里的 GET（某天的评级、对比、一只股票、因子库）按"地址 + 令牌的哈希"在边缘存 5 分钟，
+  响应头 `x-edge-cache: HIT|MISS`。往名单里加接口前先确认它只在流水线跑完才变。
 - **数据只有一份**：正本在桶里。服务和本机一样，`QUANTLAB_DATA` 是本地盘上的目录，当正本的缓存（`quantlab/data/mirror.py`）：
   读到哪个文件才从桶里下载；写要拿着流水线的锁，提交时先把新文件推进桶、再换桶里的 CURRENT。桶不挂载。
 - **只有线上一个库**（2026-11-22）：本机 `.env` 就连它，没有 dev 库。本机的命令和本机后台的写操作直接作用到线上。
