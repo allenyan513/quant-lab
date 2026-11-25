@@ -8,6 +8,7 @@ warn（提醒）= 照常提交，在界面上标出来。detail 用中文写，�
 - 可疑市值：市值超过"报表股本 × 收盘价"的 3 倍、而且换手率低于 1%；或者市值比前一天跳了 1.5 倍以上、价格却没跳。
 - 可疑价格：一天涨跌超过 50%，第二天又回到原来的 20% 以内。
 两种都只看市值 $10 亿以上的。人判过的（不论真假）不再列出；判为"错"的值，DataPortal 读的时候剔除。
+拆股（kind = split，day 是拆股日）：价格没按比例跳变的拆股会拦住整个更新；人看过、判过（不论真假）就放行，数据本身不改。
 
 判决存在数据库的 data_reviews 表（sql/030）。DbReviews 是给 DataPortal 用的数据库实现，MemoryReviews 是内存实现。
 """
@@ -41,7 +42,8 @@ FRESH_MIN = 0.9                # 前几天公告了的公司，至少这个比�
 FX_STALE_SESSIONS = 5          # 用到的币种，最近这么多个交易日里要有汇率
 FX_JUMP = 0.15                 # 汇率一天变动超过 15% 要人看
 
-Kind = Literal["cap", "price"]
+Kind = Literal["cap", "price"]                     # 可疑值的种类
+ReviewKind = Literal["cap", "price", "split"]       # 判决的种类：可疑值，加上对不上的拆股
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,7 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
         _fetch_failures(failed, tracked),
         _keys_unique(store),
         _known_dates(store),
-        _splits(store, day),
+        _splits(store, day, reviews),
         _caps(store, day),
         _rows_jump(store),
         CheckResult("prices.restated", "warn", restated == 0,
@@ -167,8 +169,10 @@ def _known_dates(store: Store) -> CheckResult:
     return CheckResult("known.not_null", "block", not bad, "；".join(bad) if bad else "known_date 都有值，而且都是交易日")
 
 
-def _splits(store: Store, day: date) -> CheckResult:
-    """最近 10 天的拆股：拆股日的原始价应该按比例跳变。对不上说明拆股记错了，或者价格其实已经复权了。"""
+def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
+    """最近 10 天的拆股：拆股日的原始价应该按比例跳变。对不上说明拆股记错了，或者价格其实已经复权了。
+    人判过的拆股（data_reviews 里 kind = split、day = 拆股日）不再拦：FMP 自己前后不一致、又改不对的时候用
+    （2026-11-24 的 SOS：拆股日从 11-19 改到 11-20，重取的原始价格也变了）。"""
     since = day - timedelta(days=10)
     rows = store.sql("""
         select s.sid, s.date, s.ratio, p.close, q.close as prev_close
@@ -180,9 +184,24 @@ def _splits(store: Store, day: date) -> CheckResult:
         return CheckResult("splits.consistent", "block", True, "最近 10 天没有拆股")
     move = rows["close"] * rows["ratio"] / rows["prev_close"]
     bad = rows[(move < SPLIT_RANGE[0]) | (move > SPLIT_RANGE[1])]
-    detail = (f"最近 10 天的 {len(rows)} 次拆股，价格都按比例跳变了" if bad.empty else
-              f"{len(bad)} 次拆股的价格没有按比例跳变：sid {', '.join(str(int(s)) for s in bad['sid'][:8])}")
-    return CheckResult("splits.consistent", "block", bad.empty, detail)
+    seen = _reviewed(bad, (reviews or MemoryReviews()).verdicts("split"))
+    passed = f"（{int(seen.sum())} 次对不上、人已经判过）" if seen.any() else ""
+    bad = bad[~seen]
+    if bad.empty:
+        return CheckResult("splits.consistent", "block", True, f"最近 10 天的 {len(rows)} 次拆股，价格都按比例跳变了{passed}")
+    items = ", ".join(f"sid {int(r.sid)} {r.date:%Y-%m-%d}" for r in bad.head(8).itertuples())
+    return CheckResult("splits.consistent", "block", False,
+                       f"{len(bad)} 次拆股的价格没有按比例跳变：{items}{passed}。"
+                       f"核对过就记判决放行：ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>")
+
+
+def _reviewed(rows: pd.DataFrame, seen: pd.DataFrame) -> pd.Series:
+    """rows 的每一行（sid、date）有没有判决。"""
+    if rows.empty or seen.empty:
+        return pd.Series(False, index=rows.index)
+    done = pd.MultiIndex.from_frame(seen[["sid", "date"]].astype({"sid": "int64"}).assign(date=lambda d: pd.to_datetime(d["date"])))
+    key = pd.MultiIndex.from_frame(rows[["sid", "date"]].astype({"sid": "int64"}).assign(date=lambda d: pd.to_datetime(d["date"])))
+    return pd.Series(key.isin(done), index=rows.index)
 
 
 def _caps(store: Store, day: date) -> CheckResult:
@@ -339,7 +358,7 @@ def compare_adjusted(own: pd.DataFrame, fmp: pd.DataFrame, sampled: int) -> Chec
 class Reviews(Protocol):
     """人工复核的判决。verdicts 返回列 sid、date、verdict（"real" / "wrong"）。"""
 
-    def verdicts(self, kind: Kind) -> pd.DataFrame: ...
+    def verdicts(self, kind: ReviewKind) -> pd.DataFrame: ...
 
 
 @dataclass
@@ -347,12 +366,12 @@ class MemoryReviews:
     """内存里的判决。rows：列 kind、sid、date、verdict。测试和没有数据库时用。"""
     rows: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["kind", "sid", "date", "verdict"]))
 
-    def verdicts(self, kind: Kind) -> pd.DataFrame:
+    def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
         r = self.rows[self.rows["kind"] == kind]
         return pd.DataFrame({"sid": r["sid"].astype("int64"), "date": pd.to_datetime(r["date"]),
                              "verdict": r["verdict"]}).reset_index(drop=True)
 
-    def set(self, kind: Kind, sid: int, day: date, verdict: str) -> None:
+    def set(self, kind: ReviewKind, sid: int, day: date, verdict: str) -> None:
         keep = ~((self.rows["kind"] == kind) & (self.rows["sid"] == sid) & (pd.to_datetime(self.rows["date"]) == pd.Timestamp(day)))
         new = pd.DataFrame([{"kind": kind, "sid": sid, "date": pd.Timestamp(day), "verdict": verdict}])
         self.rows = pd.concat([self.rows[keep], new], ignore_index=True) if keep.any() else new
@@ -366,7 +385,7 @@ class DbReviews:
         self._connect = connect
         self._cache: dict[str, pd.DataFrame] = {}
 
-    def verdicts(self, kind: Kind) -> pd.DataFrame:
+    def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
         if kind not in self._cache:
             with self._connect() as conn:
                 rows = conn.execute("select sid, day, verdict from data_reviews where kind = %s order by sid, day",
@@ -504,10 +523,12 @@ def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFr
 
 # —— 判决、检查结果、问题：写数据库 ——
 
-def set_verdict(conn, kind: Kind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str, note: str = "") -> None:
-    """记一条判决（同一天再判一次就覆盖）。conn：一个打开的数据库连接（core.db.connect）。"""
-    if kind not in ("cap", "price"):
-        raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
+def set_verdict(conn, kind: ReviewKind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str,
+                note: str = "") -> None:
+    """记一条判决（同一天再判一次就覆盖）。conn：一个打开的数据库连接（core.db.connect）。
+    kind = split 时 day 是拆股日。"""
+    if kind not in ("cap", "price", "split"):
+        raise ValueError(f"kind 只能是 cap、price 或 split，不是 {kind!r}")
     if verdict not in ("real", "wrong"):
         raise ValueError(f"verdict 只能是 real 或 wrong，不是 {verdict!r}")
     if not by:
@@ -519,7 +540,7 @@ def set_verdict(conn, kind: Kind, sid: int, day: date, verdict: Literal["real", 
                  (kind, int(sid), day, verdict, by, note))
 
 
-def set_verdict_range(conn, kind: Kind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],
+def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],
                       by: str, note: str = "") -> int:
     """给一段日子里的每个交易日都记同一个判决（一段连着的可疑市值常常要一起判）。返回记了几天。"""
     days = cal.sessions_between(first, last)
