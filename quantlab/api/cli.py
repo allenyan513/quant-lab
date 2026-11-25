@@ -36,7 +36,7 @@ def _web(args, settings) -> int:
     url = settings.db_url()
     local = is_local(url)
     if not local:
-        print("!" * 72 + "\n注意：连的是线上库。后台页面上的写操作（换主模型、改复核结论）会直接改线上。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
+        print("!" * 72 + "\n注意：连的是线上库。后台页面上的写操作（发布版本、改复核结论）会直接改线上。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
               + "\n" + "!" * 72, file=sys.stderr)
     migrate = local or args.migrate
     if args.reload:

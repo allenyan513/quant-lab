@@ -5,7 +5,7 @@ GitHub Actions 的定时看到有告警就把这次运行标成失败，GitHub �
 
 只有三种告警，都是"需要人介入"的事。普通的失败不告警：流水线每 30 分钟会自己重试，到点还没发布由截止检查告警。
 
-    deadline            到点了主模型还没发布（watchdog）
+    deadline            到点了当前版本还没发布（watchdog）
     data_check_failed   阻断级的数据检查没通过，流水线停在数据这一步
     conflict            重跑得出了和已发布不同的内容（已发布的不改，要人查原因）
 """

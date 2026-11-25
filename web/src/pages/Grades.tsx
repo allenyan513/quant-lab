@@ -1,4 +1,4 @@
-/** 评级（某一天）：选模型、日期 → 那一天的全部评级。模型和日期在分页那一行的右边。看的是地址里那个策略（/s/<策略>/grades）。 */
+/** 评级（某一天）：选版本、日期 → 那一天的全部评级。版本和日期在分页那一行的右边。看的是地址里那个策略（/s/<策略>/grades）。 */
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -12,7 +12,7 @@ import { int, time } from "../lib/format";
 import { ROLE_NAME } from "../lib/grades";
 import { useBase, useProductKey } from "../lib/product";
 
-/** 评级的三个分页：某一天 / 两个模型对比 / 一只股票。right：同一行右边的工具（A2）。 */
+/** 评级的三个分页：某一天 / 两个版本对比 / 一只股票。right：同一行右边的工具（A2）。 */
 export function GradeTabs({ right }: { right?: ReactNode }) {
   const { pathname } = useLocation();
   const base = useBase();
@@ -23,7 +23,7 @@ export function GradeTabs({ right }: { right?: ReactNode }) {
         <TabStrip
           items={[
             { key: "day", href: `${base}/grades`, label: "某一天", on: on === "day" },
-            { key: "compare", href: `${base}/grades/compare`, label: "两个模型对比", on: on === "compare" },
+            { key: "compare", href: `${base}/grades/compare`, label: "两个版本对比", on: on === "compare" },
             { key: "ticker", href: `${base}/tickers`, label: "一只股票", on: on === "ticker" },
           ]}
         />
@@ -39,7 +39,7 @@ export default function Grades() {
   const product = useProductKey();
   const base = useBase();
   const nav = useNavigate();
-  const picked = model ?? params.get("model") ?? undefined; // 只选了模型、还没选日子时，模型在查询参数里
+  const picked = model ?? params.get("model") ?? undefined; // 只选了版本、还没选日子时，版本在查询参数里
   const days = useApi<GradeDays>(`/grades/days${qs({ product, model: picked })}`);
   const m = picked ?? days.data?.model ?? null;
   const d = asOf ?? days.data?.days[0] ?? null;
@@ -49,7 +49,7 @@ export default function Grades() {
 
   const tools = (
     <>
-      <InlineField label="模型">
+      <InlineField label="版本">
         <select value={m ?? ""} onChange={(e) => go(null, e.target.value)} style={fieldStyle}>
           {(days.data?.models ?? []).map((v) => (
             <option key={v}>{v}</option>
@@ -68,14 +68,14 @@ export default function Grades() {
 
   return (
     <>
-      <PageHead title="评级" lede="每天发布的评级，按模型和日期查看" />
+      <PageHead title="评级" lede="每天发布的评级，按版本和日期查看" />
       <GradeTabs right={tools} />
       <PageSection pad="bottom">
         <Load q={days}>
           {(ds) =>
             !ds.models.length ? (
               <Panel flush>
-                <Empty>这个策略还没有登记模型。去"模型"页看看。</Empty>
+                <Empty>这个策略还没有登记版本。去"版本"页看看。</Empty>
               </Panel>
             ) : !ds.days.length || !m || !d ? (
               <Panel flush>

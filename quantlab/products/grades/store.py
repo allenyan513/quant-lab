@@ -1,4 +1,4 @@
-"""grades_ 开头的几张表（sql/001_init.sql、sql/010_grades_products.sql）：模型登记、角色记录、已发布的评级行。
+"""grades_ 开头的几张表（sql/001_init.sql、sql/010_grades_products.sql）：版本登记、发布记录（角色表）、已发布的评级行。
 
 从 legends/qc-lab/qclab/grades/store.py 搬来。每个函数拿一个打开的连接，执行一条语句；规则在 admin.py 和 job.py。
 和旧版的差别：模型和角色有了 product（长期 grades、短期 grades_short），按产品查询；add_model 的参数多了 product、model_file。
@@ -42,6 +42,18 @@ def open_assignment(conn, product, role=None, model_version=None):
                         "order by effective_from desc limit 1", args).fetchone()
 
 
+def open_assignments(conn, product):
+    """一个策略里全部还在生效的记录（当前版本，加上 2026-11-25 以前留下的影子）。"""
+    return conn.execute("select * from grades_role_assignments where product = %s and effective_to is null "
+                        "order by effective_from, id", (product,)).fetchall()
+
+
+def published_count(conn, model_version, since):
+    """model_version 从 since 起发布过几天（任何角色）。发布前看它有没有一年的历史：网站个股页只画当前版本的。"""
+    return conn.execute("select count(*)::int as n from job_runs where model_version = %s and as_of >= %s "
+                        "and published_seq is not null", (model_version, since)).fetchone()["n"]
+
+
 def close_assignment(conn, assignment_id, effective_to):
     conn.execute("update grades_role_assignments set effective_to = %s where id = %s", (effective_to, assignment_id))
 
@@ -52,7 +64,7 @@ def add_assignment(conn, product, role, model_version, effective_from, set_by, n
 
 
 def on_day(conn, product, as_of):
-    """这个产品在 as_of 这一天有角色的模型，主模型在前：
+    """这个策略在 as_of 这一天有记录的版本，当前版本在前（老数据里还有影子）：
     [{model_version, role, schema_version, universe, model_file, qc_model}]。"""
     return conn.execute(
         "select a.model_version, a.role, m.schema_version, m.universe, m.model_file, m.qc_model "

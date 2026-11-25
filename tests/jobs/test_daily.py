@@ -20,9 +20,9 @@ def test_runs_every_step_in_order(deps, world, connect, capsys):
     out = daily.run(deps)
     assert (out.as_of, out.data_day, out.state, out.exit_code()) == (AS_OF, DATA_DAY, "done", 0)
     assert world.calls == [f"update:{DATA_DAY}", f"features:{AS_OF}", f"load:{AS_OF}", "plan:grades",
-                           "model:v5", "model:v4"]                                  # 主模型在前
+                           "model:v5"]                                              # 当前版本
     assert [(s["name"], s["state"]) for s in out.steps] == [
-        ("data", "done"), ("features", "done"), ("grades:v5", "published"), ("grades:v4", "published")]
+        ("data", "done"), ("features", "done"), ("grades:v5", "published")]
     assert "FMP 42 次调用" in out.steps[0]["detail"] and out.steps[0]["fmp_calls"] == 42
     # 运行记录：数据和因子各一条，都成功，记了代码版本、数据版本、执行名
     [data] = _records(connect, "data")
@@ -42,8 +42,8 @@ def test_second_run_skips_everything(deps, world, connect):
     world.calls.clear()
     out = daily.run(deps)
     assert out.state == "done"
-    assert [s["state"] for s in out.steps] == ["skipped", "skipped", "skipped", "skipped"]
-    assert world.calls == [f"load:{AS_OF}", "plan:grades", "model:v5", "model:v4"]   # 数据和因子都没再调
+    assert [s["state"] for s in out.steps] == ["skipped", "skipped", "skipped"]
+    assert world.calls == [f"load:{AS_OF}", "plan:grades", "model:v5"]   # 数据和因子都没再调
     assert len(_records(connect, "data")) == 1 and len(_records(connect, "features")) == 1
 
 
@@ -102,18 +102,10 @@ def test_features_failure_stops_before_grading(deps, world, connect):
     assert (rec["status"], rec["error_kind"]) == ("failed", "internal") and "StoreConflict" in rec["error"]
 
 
-def test_shadow_failure_does_not_fail_the_run(deps, world):
-    world.results["v4"] = "failed"
-    out = daily.run(deps)
-    assert (out.state, out.exit_code()) == ("done", 0)
-    assert ("grades", AS_OF, "v5") in world.published
-
-
 def test_primary_failure_fails_the_run(deps, world):
     world.results["v5"] = "failed"
     out = daily.run(deps)
     assert (out.state, out.exit_code()) == ("failed", 1)
-    assert world.calls[-1] == "model:v4"                                               # 影子照样跑了
 
 
 def test_conflict_alerts_and_fails_for_primary(deps, world, capsys):
@@ -124,49 +116,34 @@ def test_conflict_alerts_and_fails_for_primary(deps, world, capsys):
     assert json.loads(alert)["alert"] == "conflict" and "v5" in alert
 
 
-def test_no_primary_model_fails(deps, world):
-    world.roles["grades"] = [{"model_version": "v4", "role": "shadow"}]
+def test_no_current_version_fails(deps, world):
+    world.roles["grades"] = []
     out = daily.run(deps)
     assert out.state == "failed"
     assert ("grades:plan", "failed") in [(s["name"], s["state"]) for s in out.steps]
-    assert ("grades:v4", "published") in [(s["name"], s["state"]) for s in out.steps]  # 影子照样发布
 
 
 def test_short_product_without_roles_fails_once_launched(deps, world):
-    """短期信号 2026-11-25 对外（needs_primary）：这一天没有主模型就算失败，长期评级照常发布。"""
+    """短期信号 2026-11-25 对外（needs_primary）：这一天没有当前版本就算失败，长期评级照常发布。"""
     out = daily.run(deps, products=["grades", "grades_short"])
     names = [(s["name"], s["state"]) for s in out.steps]
     assert out.state == "failed" and ("grades_short:plan", "failed") in names and ("grades:v5", "published") in names
 
 
 def test_trial_product_without_roles_is_skipped(deps, world, monkeypatch):
-    """还没上线的策略（不要求主模型）没有模型有角色：跳过，不算失败；长期评级照常。"""
+    """还没上线的策略（不要求按时发布）还没有发布过版本：跳过，不算失败；长期评级照常。"""
     monkeypatch.setattr(daily, "PRODUCTS_WITH_PRIMARY", ("grades",))
     out = daily.run(deps, products=["grades", "grades_short"])
     names = [(s["name"], s["state"]) for s in out.steps]
     assert out.state == "done" and ("grades_short:plan", "skipped") in names and ("grades:v5", "published") in names
 
 
-def test_trial_product_runs_with_only_a_shadow(deps, world, monkeypatch):
-    """试跑阶段的策略只有影子、没有主模型：照样算、照样发布，失败了也不拖累整次运行。"""
-    monkeypatch.setattr(daily, "PRODUCTS_WITH_PRIMARY", ("grades",))
-    world.roles["grades_short"] = [{"model_version": "short_v1", "role": "shadow"}]
-    out = daily.run(deps, products=["grades", "grades_short"])
-    names = [(s["name"], s["state"]) for s in out.steps]
-    assert out.state == "done" and ("grades_short:short_v1", "published") in names
-    assert not [n for n, _ in names if n == "grades_short:plan"]
-    assert ("grades_short", AS_OF, "short_v1") in world.published
-    world.published.clear()
-    world.results["short_v1"] = "failed"
-    assert daily.run(deps, products=["grades", "grades_short"], force=True).state == "done"
-
-
 def test_test_mode_runs_test_roles(deps, world):
     out = daily.run(deps, test=True, models=["v5"])
     assert out.state == "done"
     assert [s["name"] for s in out.steps[2:]] == ["grades:v5-test"]
-    world.results["v4-test"] = "failed"
-    assert daily.run(deps, test=True).state == "failed"                               # 测试角色失败也算失败
+    world.results["v5-test"] = "failed"
+    assert daily.run(deps, test=True, force=True).state == "failed"                               # 测试角色失败也算失败
 
 
 def test_only_one_pipeline_at_a_time(world, connect):

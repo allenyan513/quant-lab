@@ -19,7 +19,7 @@ BOARD_DAYS = 45
 
 
 def state_of(conn, grades, product, day):
-    """一个产品在 day 这一天主模型的状态（/v1/status 的算法）。返回 (主模型版本或 None, state, 那次运行)。"""
+    """一个产品在 day 这一天当前版本的状态（/v1/status 的算法）。返回 (当前版本或 None, state, 那次运行)。"""
     primary = grades.primary_on(conn, product, day)
     if primary is None:
         return None, "no_primary", None
@@ -80,7 +80,7 @@ def build(connect, settings, p):
                                  "last_published": last_published(conn, product)})
                 if state.startswith("failed") or state == "conflict":
                     alerts.append({"level": "block" if state == "conflict" else "warn", "kind": "grades",
-                                   "text": f"{product} {as_of} 主模型 {primary}：{state}",
+                                   "text": f"{product} {as_of} 当前版本 {primary}：{state}",
                                    "link": f"/s/{product}/runs?model={primary}&from={as_of}&to={as_of}"})
             board = []
             for product in BOARD_PRODUCTS:

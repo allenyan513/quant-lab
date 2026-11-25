@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from quantlab.api.app import create_app
 from quantlab.core import runs, settings
 from quantlab.data.portal import DataPortal
-from quantlab.products.grades import admin, job
+from quantlab.products.grades import admin, job, store
 
 from .conftest import fake_model, register
 
@@ -46,8 +46,7 @@ def reg(connect, models):
     with connect() as c:
         for v in ("v4", "v5", "boom"):
             register(c, v, f"假模型 {v}")
-        admin.set_primary(c, "v4", date(2024, 12, 1), "allen")
-        admin.add_shadow(c, "v5", date(2024, 12, 1), "allen")
+        admin.release(c, "v4", date(2024, 12, 1), "allen")
     return connect
 
 
@@ -56,20 +55,19 @@ def _run(connect, spec, features, **kw):
                          **kw)
 
 
-def test_plan_primary_first(reg):
+def test_plan_is_the_current_version(reg):
     with reg() as c:
-        assert [(s["model_version"], s["role"]) for s in job.plan(c, P, DAY)] == [("v4", "primary"), ("v5", "shadow")]
-        assert [(s["model_version"], s["role"]) for s in job.plan(c, P, DAY, test=True)] == [
-            ("v4-test", "test"), ("v5-test", "test")]
-        assert [s["model_version"] for s in job.plan(c, P, DAY, ["v5", "v4"])] == ["v4", "v5"]
+        assert [(s["model_version"], s["role"]) for s in job.plan(c, P, DAY)] == [("v4", "primary")]
+        assert [(s["model_version"], s["role"]) for s in job.plan(c, P, DAY, test=True)] == [("v4-test", "test")]
+        assert [(s["model_version"], s["role"]) for s in job.plan(c, P, DAY, ["v5"], test=True)] == [("v5-test", "test")]
         assert job.plan(c, P, DAY, ["boom"], test=True) == [
             {"model_version": "boom-test", "role": "test", "schema_version": 2, "universe": "us_top3000_adv1m"}]
         assert job.plan(c, P, date(2024, 11, 29)) == []
-        with pytest.raises(ValueError, match="没有角色"):
-            job.plan(c, P, DAY, ["boom"])
+        with pytest.raises(ValueError, match="不是当前版本"):
+            job.plan(c, P, DAY, ["v5"])
         with pytest.raises(ValueError, match="还没有登记"):
             job.plan(c, P, DAY, ["v9"], test=True)
-        with pytest.raises(ValueError, match="属于产品"):
+        with pytest.raises(ValueError, match="属于策略"):
             job.plan(c, "grades_short", DAY, ["v4"], test=True)
 
 
@@ -170,26 +168,26 @@ def test_wrong_product_model_is_model_error(reg, features, small_limits):
 
 def test_exit_code():
     S = job.Step
-    assert job.exit_code([S("v4", "primary", "published"), S("v5", "shadow", "failed")]) == 0
-    assert job.exit_code([S("v4", "primary", "skipped"), S("v5", "shadow", "duplicate")]) == 0
+    assert job.exit_code([S("v4", "primary", "published"), S("v5", "shadow", "duplicate")]) == 0
+    assert job.exit_code([S("v4", "primary", "skipped"), S("v5", "shadow", "failed")]) == 1   # 补历史失败也算
     assert job.exit_code([S("v4", "primary", "conflict")]) == 1
     assert job.exit_code([S("v4-test", "test", "failed")]) == 1
 
 
 def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, small_limits):
-    """回补：过去的几天按那一天的角色补发，日期从早到晚、序号跟着走；再跑一遍全是 skipped；没有角色的日子跳过。"""
+    """回补：过去的几天按那一天的当前版本补发，日期从早到晚、序号跟着走；再跑一遍全是 skipped；没有当前版本的日子跳过。"""
     days = [date(2024, 12, 2), date(2024, 12, 3), date(2024, 12, 4)]
     with connect() as conn:
         register(conn, "v4", "测试")
         register(conn, "v5", "测试")
-        admin.set_primary(conn, "v4", days[1], "test")           # 12-03 起才有角色
-        admin.add_shadow(conn, "v5", days[2], "test")
+        admin.release(conn, "v4", days[1], "test")               # 12-03 起才有当前版本
+        admin.release(conn, "v5", days[2], "test")
     seen = []
     kw = dict(code_version="t", on_day=lambda d, steps: seen.append((d, [s.model_version for s in steps])))
     out = job.backfill(connect, fresh_store, P, reversed(days), **kw)
-    assert seen == [(days[0], []), (days[1], ["v4"]), (days[2], ["v4", "v5"])]
+    assert seen == [(days[0], []), (days[1], ["v4"]), (days[2], ["v5"])]
     assert [(d, s.model_version, s.role, s.state) for d, s in out] == [
-        (days[1], "v4", "primary", "published"), (days[2], "v4", "primary", "published"), (days[2], "v5", "shadow", "published")]
+        (days[1], "v4", "primary", "published"), (days[2], "v5", "primary", "published")]
     assert [s.seq for _, s in out] == sorted(s.seq for _, s in out)
     with connect() as conn:
         run = runs.published(conn, P, days[1], "v4")
@@ -198,6 +196,23 @@ def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, sma
     assert {s.state for _, s in again} == {"skipped"}
     only = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t")
     assert [(d, s.model_version) for d, s in only] == [(days[2], "v5")]
+
+
+def test_backfill_history_publishes_every_day_as_history(fresh_store, connect, models, small_limits):
+    """补历史（发布新版本之前）：每一天都跑这个版本，role 是 HISTORY_ROLE，不管那天的当前版本是谁；
+    已经发布过的日子不算因子表，直接 skipped。"""
+    days = [date(2024, 12, 2), date(2024, 12, 3)]
+    with connect() as conn:
+        register(conn, "v4", "测试")
+        register(conn, "v5", "测试")
+        admin.release(conn, "v4", days[0], "test")
+    out = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t", history=True)
+    assert [(d, s.model_version, s.role, s.state) for d, s in out] == [
+        (days[0], "v5", job.HISTORY_ROLE, "published"), (days[1], "v5", job.HISTORY_ROLE, "published")]
+    with connect() as conn:
+        assert store.primary_on(conn, P, days[1])["model_version"] == "v4"          # 当前版本没变
+    again = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t", history=True)
+    assert [s.state for _, s in again] == ["skipped", "skipped"]
 
 
 def test_manual_publishing_needs_clean_code_and_the_lock(connect):

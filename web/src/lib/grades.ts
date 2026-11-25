@@ -16,7 +16,8 @@ export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
 };
 
 export const REASONS: Record<string, string> = { not_found: "找不到", missing_data: "数据不全" };
-export const ROLE_NAME: Record<string, string> = { primary: "主模型", shadow: "影子", test: "测试" };
+/** 运行记录的 role 怎么叫。shadow = 那天不是当前版本的发布（发布新版本前补的历史；2026-11-25 以前还有每天并排跑的影子）。 */
+export const ROLE_NAME: Record<string, string> = { primary: "当前版本", shadow: "非当前", test: "测试" };
 export const PRODUCT_NAME: Record<string, string> = {
   grades: "长期评级",
   grades_short: "短期信号",
@@ -71,7 +72,7 @@ export function runState(status: string, errorKind?: string | null, published?: 
 export function productState(state: string): State {
   if (state === "published") return { text: "已发布", tone: "up" };
   if (state === "not_started") return { text: "还没开始", tone: "warn" };
-  if (state === "no_primary") return { text: "没有主模型", tone: "muted" };
+  if (state === "no_primary") return { text: "没有当前版本", tone: "muted" };
   if (state.startsWith("failed")) return runState("failed", state.split(":")[1]);
   return runState(state);
 }

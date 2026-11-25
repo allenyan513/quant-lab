@@ -28,13 +28,13 @@ function origin() {
 describe("后台的 Worker", () => {
   it("/api 转发到 Cloud Run：路径、查询、令牌、请求体都带过去", async () => {
     const o = origin();
-    const req = new Request("https://lab.example/api/models/v5/primary?x=1", {
+    const req = new Request("https://lab.example/api/models/v5/release?x=1", {
       method: "POST",
       headers: { authorization: "Bearer tok", "cf-connecting-ip": "1.2.3.4", "content-type": "application/json" },
       body: '{"confirm":"v5"}',
     });
     const res = await handle(req, env(), o.fetcher);
-    expect(o.calls[0].url).toBe("https://origin.example/api/models/v5/primary?x=1");
+    expect(o.calls[0].url).toBe("https://origin.example/api/models/v5/release?x=1");
     const h = new Headers(o.calls[0].init.headers);
     expect(h.get("authorization")).toBe("Bearer tok");
     expect(h.has("cf-connecting-ip")).toBe(false);

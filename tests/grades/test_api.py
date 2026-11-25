@@ -21,11 +21,10 @@ def client(connect):
     with connect() as c:
         register(c, "v1", "ROIC")
         register(c, "v2", "ROIC + earnings yield")
-        admin.set_primary(c, "v1", date(2026, 10, 30), "allen")
-        admin.add_shadow(c, "v2", date(2026, 10, 30), "allen")
+        admin.release(c, "v1", date(2026, 10, 30), "allen")
     for d in (D0, D):
         publish_day(connect, d, "v1", "primary")
-        publish_day(connect, d, "v2", "shadow")
+        publish_day(connect, d, "v2", "shadow")        # v2 的历史（发布它之前补的）：接口上的 role 是 shadow
     return TestClient(create_app(settings.load({}), connect=connect, migrate=False))
 
 
@@ -70,7 +69,7 @@ def test_payload_by_key_with_etag(client):
 
 def test_models_runs_tickers_status(client):
     models = client.get("/v1/models").json()["models"]
-    assert [(m["model_version"], m["assignments"][0]["role"]) for m in models] == [("v1", "primary"), ("v2", "shadow")]
+    assert [(m["model_version"], [a["role"] for a in m["assignments"]]) for m in models] == [("v1", ["primary"]), ("v2", [])]
     runs = client.get("/v1/runs", params={"from": "2026-11-03"}).json()["runs"]
     assert {r["model_version"] for r in runs} == {"v1", "v2"} and all("payload" not in r for r in runs)
     hist = client.get("/v1/tickers/t001", params={"model_version": "v1"}).json()
