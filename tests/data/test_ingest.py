@@ -363,6 +363,18 @@ def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
     assert check.ok and "人已经判过" in check.detail
 
 
+def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
+    """卡住的拆股逐条放进 items（后台照着列出来让人判）：sid、代码、拆股日、比例、两天的收盘、折算后的倍数。"""
+    wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
+    when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
+    check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
+    [item] = check.items
+    assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
+    assert item["symbol"] and item["symbol"] in check.detail and "后台" in check.detail
+    assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
+    assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # 通过的不给
+
+
 def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     """FMP 有时三张表给同一期写了不同的期末（MSTR 2026 年三季度：利润表 10-25，另两张 09-30）。按财年和季度对上，
     期末取多数的那个；三个都不一样取资产负债表的；相差太远的不算同一期。"""

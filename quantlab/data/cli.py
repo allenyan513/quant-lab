@@ -5,7 +5,7 @@
     ql data status                    数据更新到哪天了，每张表多少行
     ql data check [--date D]          对当前的数据跑一遍检查
     ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
-    ql data suspects --kind cap|price [--from D] [--to D]       列出还没判过的可疑市值或价格
+    ql data suspects --kind cap|price|split [--from D] [--to D] 列出还没判过的可疑市值、价格，或者卡住更新的拆股
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
     ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
@@ -46,8 +46,9 @@ def register(subparsers) -> None:
     bf.add_argument("--symbols", help="只补这些代码，逗号分隔。试跑用")
     bf.add_argument("--batch", type=int, default=200)
     bf.set_defaults(func=_backfill)
-    sus = data.add_parser("suspects", help="还没判过的可疑市值或价格")
-    sus.add_argument("--kind", choices=["cap", "price"], required=True)
+    sus = data.add_parser("suspects", help="还没判过的可疑市值、价格，或者卡住更新的拆股")
+    sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
+                     help="split：最近一次拆股检查卡住、还没判过的拆股（要数据库）")
     sus.add_argument("--from", dest="first", type=date.fromisoformat)
     sus.add_argument("--to", dest="last", type=date.fromisoformat)
     sus.set_defaults(func=_suspects)
@@ -201,6 +202,15 @@ def _suspects(args, settings) -> int:
         reviews = DbReviews(partial(db.connect, settings.database_url))
     else:
         print("（没有配数据库，判过的也会列出来）", file=sys.stderr)
+    if args.kind == "split":
+        if not settings.database_url:
+            print("卡住的拆股记在数据库里（data_checks），要配 QCLAB_DATABASE_URL", file=sys.stderr)
+            return 1
+        from quantlab.core import db
+        from quantlab.data.quality import pending_splits
+        with db.connect(settings.database_url) as conn:
+            print(describe_suspects(pending_splits(conn, reviews), "split"))
+        return 0
     s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
     print(describe_suspects(s, args.kind))
     return 0

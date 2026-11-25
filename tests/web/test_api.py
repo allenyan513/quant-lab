@@ -86,6 +86,23 @@ def test_review_removes_suspect(fresh):
     assert reviews[0]["symbol"] == s["symbol"]
 
 
+def test_judge_a_stuck_split(fresh):
+    """拆股检查卡住：复核页的拆股队列列出来，判了就从队列里拿掉，已判的里能查到。"""
+    from quantlab.data import quality as q
+    item = {"kind": "split", "sid": 5, "symbol": "SOS", "day": "2024-12-30", "ratio": 0.05, "close": 0.15,
+            "prev_close": 0.16, "move": 0.047}
+    with fresh.connect() as conn:
+        q.record_checks(conn, fresh.last_day, [q.CheckResult("splits.consistent", "block", False, "卡住了", (item,))])
+    c = fresh.client()
+    [s] = c.get("/api/data/suspects?kind=split").json()["suspects"]
+    assert (s["sid"], s["date"], s["last_date"], s["days"]) == (5, "2024-12-30", "2024-12-30", 1)
+    assert c.get("/api/data/window?kind=split&sid=5&day=2024-12-30").json()["series"]
+    r = c.post("/api/data/reviews", json={"kind": "split", "sid": 5, "day": "2024-12-30", "verdict": "real"})
+    assert r.status_code == 200 and r.json()["days"] == 1
+    assert c.get("/api/data/suspects?kind=split").json()["suspects"] == []
+    assert [x["kind"] for x in c.get("/api/data/reviews?kind=split").json()["reviews"]] == ["split"]
+
+
 def test_issue_status(fresh):
     c = fresh.client()
     issue = c.get("/api/data/issues").json()["issues"][0]

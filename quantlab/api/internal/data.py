@@ -3,9 +3,9 @@
     GET  /api/data/tables
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
-    GET  /api/data/suspects?kind=cap
+    GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
-    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判
+    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
     GET  /api/data/reviews?kind=
     GET  /api/data/issues?status=open
     POST /api/data/issues/{id}  {status, note}
@@ -36,8 +36,11 @@ WINDOW = 30
 HISTORY_VERSIONS = 60           # 算"每张表最后一次改动"时最多往回看几个版本
 
 
+ReviewKind = Literal["cap", "price", "split"]
+
+
 class Review(BaseModel):
-    kind: Literal["cap", "price"]
+    kind: ReviewKind
     sid: int
     day: date
     last_day: date | None = None
@@ -110,13 +113,16 @@ def build(connect, settings, p):
         return {"day": day, "days": days, "checks": rows}
 
     @router.get("/suspects")
-    def suspects(kind: Literal["cap", "price"] = "cap"):
-        store = need_store(p)
-        s = q.suspects(store, kind, q.DbReviews(connect))
+    def suspects(kind: ReviewKind = "cap"):
+        if kind == "split":
+            with connect() as conn:
+                s = q.pending_splits(conn, q.DbReviews(connect))
+        else:
+            s = q.suspects(need_store(p), kind, q.DbReviews(connect))
         return {"kind": kind, "suspects": records(s)}
 
     @router.get("/window")
-    def window(kind: Literal["cap", "price"], sid: int, day: date, last_day: date | None = None):
+    def window(kind: ReviewKind, sid: int, day: date, last_day: date | None = None):
         store = need_store(p)
         pt = portal(store)
         sessions = pt.sessions()
@@ -142,7 +148,7 @@ def build(connect, settings, p):
         return {"ok": True, "days": n}
 
     @router.get("/reviews")
-    def reviews(kind: Literal["cap", "price"] | None = None, limit: Annotated[int, Query(ge=1, le=20000)] = 2000):
+    def reviews(kind: ReviewKind | None = None, limit: Annotated[int, Query(ge=1, le=20000)] = 2000):
         where, args = ("where kind = %s", [kind]) if kind else ("", [])
         with connect() as conn:
             rows = conn.execute(f"select kind, sid, day, verdict, set_by, note, set_at from data_reviews {where} "

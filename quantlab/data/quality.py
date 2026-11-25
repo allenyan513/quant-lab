@@ -48,10 +48,13 @@ ReviewKind = Literal["cap", "price", "split"]       # 判决的种类：可疑�
 
 @dataclass(frozen=True)
 class CheckResult:
+    """items：卡住的具体东西（每条一个能写成 JSON 的 dict），后台照着列出来让人判；
+    放进 data_checks.items（sql/032）。只有能逐条判的检查才给，现在是 splits.consistent。"""
     name: str
     level: Literal["block", "warn"]
     ok: bool
     detail: str
+    items: tuple[dict, ...] = ()
 
 
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
@@ -189,10 +192,21 @@ def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckR
     bad = bad[~seen]
     if bad.empty:
         return CheckResult("splits.consistent", "block", True, f"最近 10 天的 {len(rows)} 次拆股，价格都按比例跳变了{passed}")
-    items = ", ".join(f"sid {int(r.sid)} {r.date:%Y-%m-%d}" for r in bad.head(8).itertuples())
+    names = _current_symbols(store)
+    items = tuple({"kind": "split", "sid": int(r.sid), "symbol": _plain_symbol(names.get(int(r.sid))),
+                   "day": f"{r.date:%Y-%m-%d}", "ratio": float(r.ratio), "close": float(r.close),
+                   "prev_close": float(r.prev_close), "move": float(r.close * r.ratio / r.prev_close)}
+                  for r in bad.itertuples())
+    listed = ", ".join(f"{x['symbol'] or '?'}（sid {x['sid']}）{x['day']}" for x in items[:8])
     return CheckResult("splits.consistent", "block", False,
-                       f"{len(bad)} 次拆股的价格没有按比例跳变：{items}{passed}。"
-                       f"核对过就记判决放行：ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>")
+                       f"{len(bad)} 次拆股的价格没有按比例跳变：{listed}{passed}。"
+                       f"核对过就记判决放行：后台 数据 → 复核 → 对不上的拆股，"
+                       f"或者 ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>",
+                       items)
+
+
+def _plain_symbol(x) -> str | None:
+    return None if x is None or (isinstance(x, float) and pd.isna(x)) else str(x)
 
 
 def _reviewed(rows: pd.DataFrame, seen: pd.DataFrame) -> pd.Series:
@@ -550,10 +564,37 @@ def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date,
 
 
 def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:
-    """把一次更新的检查结果写进 data_checks。data_version：提交成功才有。"""
+    """把一次更新的检查结果写进 data_checks。data_version：提交成功才有。items 没有就写空。"""
     for c in checks:
-        conn.execute("insert into data_checks (day, data_version, name, level, ok, detail) values (%s, %s, %s, %s, %s, %s)",
-                     (day, data_version, c.name, c.level, c.ok, c.detail))
+        items = getattr(c, "items", ())
+        conn.execute("insert into data_checks (day, data_version, name, level, ok, detail, items) "
+                     "values (%s, %s, %s, %s, %s, %s, %s::jsonb)",
+                     (day, data_version, c.name, c.level, c.ok, c.detail,
+                      json.dumps(list(items), ensure_ascii=False, default=str) if items else None))
+
+
+SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days", "ratio", "close", "prev_close", "move"]
+
+
+def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
+    """最近一次拆股检查卡住、还没判过的拆股，列和 suspects 一样（sid、symbol、date、value、reason、last_date、days），
+    外加 ratio、close、prev_close、move。value 是比例，date = last_date = 拆股日。
+    从 data_checks.items 读：卡住的拆股可能只在那次没提交的数据里，从数据目录算不出来。
+    最近一次检查通过了就是空的。"""
+    row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
+                       "order by checked_at desc, id desc limit 1").fetchone()
+    if row is None or row["ok"] or not row["items"]:
+        return pd.DataFrame(columns=SPLIT_COLUMNS)
+    x = pd.DataFrame([i for i in row["items"] if i.get("kind") == "split"])
+    if x.empty:
+        return pd.DataFrame(columns=SPLIT_COLUMNS)
+    x = x.assign(date=pd.to_datetime(x["day"]), sid=x["sid"].astype("int64"))
+    x = x[~_reviewed(x, reviews.verdicts("split"))]
+    lo, hi = SPLIT_RANGE
+    reason = [f"比例 {r.ratio:g}：拆股日收盘 {r.close:,.2f}，前一天 {r.prev_close:,.2f}，"
+              f"按比例折算后是前一天的 {r.move:.2f} 倍（应该在 {lo:g}–{hi:g} 倍之间）" for r in x.itertuples()]
+    x = x.assign(value=x["ratio"], reason=reason, last_date=x["date"], days=1)
+    return x[SPLIT_COLUMNS].reset_index(drop=True)
 
 
 def record_issues(conn, issues: Iterable[dict]) -> int:
@@ -572,9 +613,9 @@ def open_issues(conn) -> int:
 
 # —— 旧复核表的导入 ——
 
-def describe_suspects(s: pd.DataFrame, kind: Kind) -> str:
+def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
     """给命令行打印的一段话。"""
-    what = "市值" if kind == "cap" else "价格"
+    what = {"cap": "市值", "price": "价格", "split": "拆股（卡住更新的）"}[kind]
     if s.empty:
         return f"没有没判过的可疑{what}"
     lines = [f"{len(s)} 段可疑{what}等人看（ql data review 记判决）："]
