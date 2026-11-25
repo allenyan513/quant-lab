@@ -48,7 +48,7 @@ describe("后台的 Worker", () => {
     const down = (async () => {
       throw new Error("连不上");
     }) as unknown as typeof fetch;
-    const res = await handle(new Request("https://lab.example/api/me"), env(), down);
+    const res = await handle(new Request("https://lab.example/api/me", { headers: { authorization: "Bearer tok" } }), env(), down);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ unavailable: true });
   });
@@ -73,5 +73,45 @@ describe("后台的 Worker", () => {
       expect((await handle(new Request(`https://lab.example${p}`, { method: "POST" }), env(), o.fetcher)).status).toBe(404);
     }
     expect(o.calls).toHaveLength(0);
+  });
+
+  it("没带令牌的 /api：边缘回 401，不去叫醒 Cloud Run", async () => {
+    const o = origin();
+    const variants: HeadersInit[] = [{}, { authorization: "Basic x" }, { authorization: "Bearer " }];
+    for (const h of variants) {
+      const res = await handle(new Request("https://lab.example/api/.env", { headers: h }), env(), o.fetcher);
+      expect(res.status).toBe(401);
+    }
+    expect(o.calls).toHaveLength(0);
+  });
+
+  it("只在流水线后才变的 GET 在边缘缓存：同一把令牌第二次不去 Cloud Run；别的令牌、别的接口、出错的都不缓存", async () => {
+    const o = origin();
+    const store = new Map<string, Response>();
+    const cache = {
+      match: async (k: Request) => store.get(k.url)?.clone(),
+      put: async (k: Request, r: Response) => void store.set(k.url, r),
+    };
+    const get = (path: string, token = "tok") =>
+      handle(new Request(`https://lab.example${path}`, { headers: { authorization: `Bearer ${token}` } }), env(), o.fetcher, cache);
+
+    const first = await get("/api/grades/2026-11-24/v5");
+    expect(first.headers.get("x-edge-cache")).toBe("MISS");
+    const again = await get("/api/grades/2026-11-24/v5");
+    expect(again.headers.get("x-edge-cache")).toBe("HIT");
+    expect(await again.json()).toEqual({ ok: true });
+    expect(again.headers.get("cache-control")).toBe("no-store");         // 浏览器那边照样不存
+    expect(o.calls).toHaveLength(1);
+
+    expect((await get("/api/grades/2026-11-24/v5", "other")).headers.get("x-edge-cache")).toBe("MISS"); // 令牌不同：键不同
+    expect([...store.keys()].every((k) => /^[0-9a-f]{64}$/.test(new URL(k).searchParams.get("__token") ?? ""))).toBe(true); // 键里只有令牌的哈希
+    await get("/api/overview");
+    await get("/api/overview");
+    expect(o.calls.filter((c) => c.url.endsWith("/api/overview"))).toHaveLength(2);                     // 不在名单里：不缓存
+
+    const failing = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+    const bad = () => handle(new Request("https://lab.example/api/factors", { headers: { authorization: "Bearer bad" } }), env(), failing, cache);
+    await bad();
+    expect((await bad()).headers.get("x-edge-cache")).toBe("MISS");                                       // 401 不缓存
   });
 });

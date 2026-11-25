@@ -12,7 +12,8 @@ from quantlab.data import update as data_update
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.factors import api as factors
-from quantlab.products.grades import admin
+from quantlab.factors import coverage
+from quantlab.products.grades import admin, companies
 from quantlab.products.grades import job as grades_job
 
 from .daily import Deps
@@ -47,4 +48,5 @@ def real_deps(settings: Settings) -> Deps:
                 update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,
                 has_features=has_features, build_features=build_features, load_features=load_features,
                 plan=grades_job.plan, run_model=grades_job.run_model, on_day=admin.on_day,
-                record_flags=quality.precompute_flags)
+                record_flags=quality.precompute_flags, record_companies=companies.precompute,
+                record_coverage=coverage.precompute)

@@ -306,6 +306,19 @@ def test_grades_day_without_data_root_still_works(fresh):
     assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
 
 
+def test_grades_day_reads_company_info_the_pipeline_saved(fresh):
+    """流水线把公司信息存进 company_snapshots：评级日页直接读，碰都不碰数据目录（冷的实例不用下载市值表）。"""
+    from quantlab.products.grades import companies
+    with fresh.connect() as conn:
+        assert companies.precompute(conn, fresh.store, fresh.last_day) > 0
+        assert companies.precompute(conn, fresh.store, fresh.last_day) == 0          # 已经存了：跳过
+    c = TestClient(fresh.app(open_store=lambda: None))
+    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
+    want = companies.compute(fresh.store, fresh.last_day)
+    assert rows and all(r["name"] == want[r["ticker"]]["name"] for r in rows)
+    assert any(r["market_cap"] for r in rows)
+
+
 def test_compare_and_ticker(world):
     c = world.client()
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
@@ -335,6 +348,18 @@ def test_backtest_detail_files(world):
     assert c.get("/api/backtests/20250103T120000-000002/evaluation").status_code == 404
     listed = c.get("/api/backtests").json()["backtests"]
     assert all(x["start"] for x in listed)
+
+
+def test_factors_read_coverage_the_pipeline_saved(fresh):
+    """流水线把覆盖率存进 factor_coverage：因子库页直接读，碰都不碰数据目录（冷的实例不用下载一整年的因子表）。"""
+    from quantlab.factors import coverage
+    with fresh.connect() as conn:
+        assert coverage.precompute(conn, fresh.store) > 0
+        assert coverage.precompute(conn, fresh.store) == 0                          # 同样的结果：跳过
+    on, want = coverage.compute(fresh.store)
+    got = TestClient(fresh.app(open_store=lambda: None)).get("/api/factors").json()
+    assert got["on"] == str(on) and got["factors"]
+    assert all(x["coverage"] == want.get(x["name"]) for x in got["factors"])
 
 
 def test_factors_and_studies(world):
