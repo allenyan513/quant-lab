@@ -54,6 +54,7 @@ class Deps:
     on_day           (conn, product, as_of) -> 这一天有角色的模型（admin.on_day；截止检查用）
     record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
     record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
+    record_coverage  (conn, store, as_of) -> 因子数（factors.coverage.precompute：因子库页的覆盖率）；None = 不算
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -71,6 +72,7 @@ class Deps:
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
     record_flags: Callable[..., dict] | None = None
     record_companies: Callable[..., int] | None = None
+    record_coverage: Callable[..., int] | None = None
 
 
 @dataclass
@@ -124,6 +126,7 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
         if not _features_step(deps, as_of, steps):
             return done("failed")
         _companies_step(deps, as_of, steps)
+        _coverage_step(deps, as_of, steps)
 
         # ④⑤ 评级和发布
         return done("failed" if _grade_steps(deps, as_of, products, models, test, force, steps) else "done")
@@ -210,6 +213,22 @@ def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
         _step(steps, "companies", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
         return
     _step(steps, "companies", "done" if n else "skipped", f"评级表的公司信息算好了：{n} 只" if n else "这一天已经算过", t0)
+
+
+def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
+    """因子库页的覆盖率先算好存进库（factor_coverage）。算不了只记一行日志：后台会自己现算，不影响评级。"""
+    if deps.record_coverage is None:
+        return
+    t0 = time.monotonic()
+    try:
+        store = deps.open_store()
+        with deps.connect() as conn:
+            n = deps.record_coverage(conn, store, as_of)
+    except Exception as e:  # noqa: BLE001
+        log("jobs.daily.coverage_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
+        _step(steps, "coverage", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
+        return
+    _step(steps, "coverage", "done" if n else "skipped", f"因子覆盖率算好了：{n} 个因子" if n else "因子表还没有", t0)
 
 
 def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
