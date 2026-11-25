@@ -435,3 +435,24 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     assert not Q.blocking_failures(Q.run_checks(new, date(2023, 12, 29)))
     from quantlab.data.update import tracked_symbols
     assert gone not in tracked_symbols(new.read("securities"), new.read("symbols"))    # 每日更新不再取它
+
+
+def test_a_stuck_split_waits_in_the_review_queue(connect):
+    """拆股检查卡住时存下的拆股（data_checks.items）进复核队列；判过了、或者最近一次检查通过了，就不在队列里。"""
+    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
+           "prev_close": 0.16, "move": 0.047}
+    other = {**sos, "sid": 7, "symbol": "X"}
+    stuck = Q.CheckResult("splits.consistent", "block", False, "2 次拆股的价格没有按比例跳变", (sos, other))
+    with connect() as conn:
+        Q.record_checks(conn, date(2026, 11, 24), [stuck, Q.CheckResult("prices.coverage", "block", True, "都有")])
+        row = conn.execute("select items from data_checks where name = 'prices.coverage'").fetchone()
+        assert row["items"] is None                                    # 没有 items 的写空
+        q = Q.pending_splits(conn, Q.DbReviews(connect))
+        assert q[["sid", "symbol", "value", "days"]].values.tolist() == [[4625, "SOS", 0.05, 1], [7, "X", 0.05, 1]]
+        assert q["date"].iloc[0] == q["last_date"].iloc[0] == ts("2026-11-19") and "0.05" in q["reason"].iloc[0]
+    with connect() as conn:
+        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
+    with connect() as conn:
+        assert Q.pending_splits(conn, Q.DbReviews(connect))["sid"].tolist() == [7]
+        Q.record_checks(conn, date(2026, 11, 25), [Q.CheckResult("splits.consistent", "block", True, "放行了")])
+        assert Q.pending_splits(conn, Q.DbReviews(connect)).empty
