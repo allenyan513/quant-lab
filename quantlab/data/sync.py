@@ -14,6 +14,7 @@ core/ 和 features/ 下没被任何保留的清单引用、而且超过 min_age_
 import hashlib
 import json
 import os
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -253,7 +254,9 @@ def _when(text: str) -> datetime:
 
 
 def _put(path: Path, data: bytes) -> None:
+    """写临时文件再改名。临时文件名带上进程和线程：服务里几个请求同时下载同一个文件时各写各的，
+    不会一个改名后另一个找不到自己的临时文件（2026-11-25 线上后台报过 FileNotFoundError）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp{os.getpid()}")
+    tmp = path.with_name(f"{path.name}.tmp{os.getpid()}-{threading.get_ident()}")
     tmp.write_bytes(data)
     os.replace(tmp, path)
