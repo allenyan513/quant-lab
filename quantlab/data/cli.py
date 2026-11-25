@@ -8,7 +8,7 @@
     ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
     ql data suspects --kind cap|price|split [--from D] [--to D] 列出还没判过的可疑市值、价格，或者卡住更新的拆股
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
-    ql data pull REMOTE [--version V] [--tables ...]            把远端（gs://桶 或目录）的一个版本拉到本地
+    ql data pull [REMOTE] [--version V] [--tables ...]          把远端的一个版本拉到本地；不给 REMOTE 用配置的正本
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
     ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
     ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
@@ -65,7 +65,8 @@ def register(subparsers) -> None:
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
     pl = data.add_parser("pull", help="把远端的一个版本拉到本地")
-    pl.add_argument("remote", help="gs://<桶名>[/<前缀>]，或一个数据目录")
+    pl.add_argument("remote", nargs="?", help="gs://<桶名>[/<前缀>]、线上服务的地址 https://…，或一个数据目录；"
+                    "不给用 QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version")
     pl.add_argument("--tables", help="只拉这几张表，逗号分隔")
     pl.set_defaults(func=_pull)
@@ -256,8 +257,15 @@ def _review(args, settings) -> int:
 
 
 def _pull(args, settings) -> int:
+    from quantlab.data import mirror
     from quantlab.data.sync import pull
-    report = pull(args.remote, settings.data_root, args.version, _split(args.tables))
+    remote = args.remote or settings.data_origin
+    if not remote:
+        print("没有远端：给一个 REMOTE，或者在 .env 里配 QUANTLAB_DATA_ORIGIN", file=sys.stderr)
+        return 2
+    report = pull(remote, settings.data_root, args.version, _split(args.tables))
+    if remote == settings.data_origin:          # 拉的就是正本：记下来，以后用到别的文件（模型、运行目录）也从它下载
+        (Path(settings.data_root) / mirror.MARK).write_text(remote + "\n")
     print(f"拉到版本 {report.version}：下载 {report.downloaded:,} 个文件（{report.bytes / 1e6:,.1f} MB），"
           f"本地已有 {report.skipped:,} 个")
     return 0

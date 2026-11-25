@@ -15,7 +15,8 @@ paths:
 # 线上：怎么部署、配了什么、出了事怎么办
 
 ```
-网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）
+网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）、
+                                                     /files（只读的数据入口：队员的机器从这里下载正本，quantlab/api/files.py）
 浏览器 ──> Cloudflare Worker「quant-lab-console」（lab.sweetvaluelab.com）  /console 页面；/api 转发到 Cloud Run
 数据：桶 quantlab-data-703253475033（正本，不挂载）    数据库：Neon 项目 qclab、分支 main、库 qclab
 ```
@@ -29,7 +30,9 @@ paths:
   响应头 `x-edge-cache: HIT|MISS`。往名单里加接口前先确认它只在流水线跑完才变。
 - **数据只有一份**：正本在桶里。服务和本机一样，`QUANTLAB_DATA` 是本地盘上的目录，当正本的缓存（`quantlab/data/mirror.py`）：
   读到哪个文件才从桶里下载；写要拿着流水线的锁，提交时先把新文件推进桶、再换桶里的 CURRENT。桶不挂载。
-- **只有线上一个库**（2026-11-22）：本机 `.env` 就连它，没有 dev 库。本机的命令和本机后台的写操作直接作用到线上。
+- **本机连开发库**（2026-11-25）：`.env.dev` 里是 Neon 的 `dev` 分支，本机的命令和本机后台的写操作只改它。线上库（`main` 分支）
+  只有 Cloud Run 连；Allen 应急要连线上用 `.env.prod`。镜像里没有任何 `.env*`（`.dockerignore` 是白名单），
+  所以 Cloud Run 上没配的变量不会从 `.env.dev` 补上，库必须在控制台配。
 - 只有 Allen 说可以才把 `dev` 合到 `main`。白天合：定时美东 17:00 开始，要等服务先换成新代码。
 
 ## Cloud Run 服务的配置（控制台里改了，回来改这张表）
@@ -49,6 +52,7 @@ paths:
 |---|---|
 | `QCLAB_DATABASE_URL` | Neon 的连接串，**角色必须是 `qclab_writer`**（表的所有者；别的角色启动时迁移会报 `must be owner of table`） |
 | `QCLAB_API_TOKEN` | 唯一的令牌：网站（`/v1`）、GitHub 定时（`/tasks`）、后台（`/api`，页面第一次打开时填，存在浏览器里）都用它。换令牌要改 Cloud Run、GitHub 密钥、网站、本机 `.env.prod`，再在后台重新填一次 |
+| `QCLAB_READ_TOKEN` | 只读令牌：只能调 `/files`（下载数据），发给队员。不配 = `/files` 只认 `QCLAB_API_TOKEN`。换了要重新发给队员 |
 | `FMP_API_KEY` | 和 sweetvaluelab 网站共用一把 |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600`（套餐上限每分钟 750，留余量） |

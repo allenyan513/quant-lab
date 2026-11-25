@@ -2,6 +2,8 @@
 后台的页面第一次打开时填一次，存在浏览器里。没配令牌（本机）时不校验。
 
 比较方式照旧（hmac.compare_digest 比整个 "Bearer <令牌>"）。
+
+只读数据入口 /files（files.py）另有一把只读令牌 QCLAB_READ_TOKEN：发给队员，只能下载数据，不能调别的接口。
 """
 import hmac
 
@@ -10,12 +12,22 @@ from fastapi import Header, HTTPException
 
 def require_token(settings):
     """FastAPI 的依赖：请求头 Authorization 必须是 "Bearer <QCLAB_API_TOKEN>"，否则 401。"""
+    return _require(settings.api_token)
+
+
+def require_reader(settings):
+    """只读数据入口的依赖：QCLAB_READ_TOKEN 或 QCLAB_API_TOKEN 都行。两样都没配（本机）时不校验。"""
+    return _require(settings.read_token, settings.api_token)
+
+
+def _require(*tokens: str | None):
+    wants = [f"Bearer {t}".encode() for t in tokens if t]
 
     def token(authorization: str | None = Header(None)):
-        if settings.api_token is None:          # 只有本地：没配令牌就不校验
+        if not wants:                           # 只有本地：没配令牌就不校验
             return
-        want = f"Bearer {settings.api_token}"
-        if authorization is None or not hmac.compare_digest(authorization.encode(), want.encode()):
+        got = (authorization or "").encode()
+        if not any(hmac.compare_digest(got, want) for want in wants):
             raise HTTPException(401, "missing or wrong token")
 
     return token

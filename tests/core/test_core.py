@@ -263,6 +263,7 @@ def test_env_file(tmp_path, monkeypatch):
                                          "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
     for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "没有.env.dev")      # 这个测试只看第二层
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
     s = settings.load()
@@ -277,6 +278,43 @@ def test_env_file(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="不存在"):
         settings.load()
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # 传字典：不读文件
+
+
+def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
+    """.env.dev 打底，.env（或 QUANTLAB_ENV_FILE 指的文件）盖过它，文件里的空值不盖；连的是 .env.dev 的库才算开发库。"""
+    dev, mine = tmp_path / ".env.dev", tmp_path / ".env"
+    dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
+    mine.write_text("FMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
+    for name in ("QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "FMP_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(settings, "DEV_FILE", dev)
+    monkeypatch.setattr(settings, "REPO", tmp_path)
+    monkeypatch.delenv("QUANTLAB_ENV_FILE")
+    s = settings.load()
+    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key) == ("postgres://dev", "https://svc", "r", "k")
+    assert s.dev_database and s.env_file == mine
+    mine.unlink()
+    assert settings.load().env_file == dev                                # 只有 .env.dev
+    prod = tmp_path / ".env.prod"
+    prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\n")
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # 应急：明确地切到线上
+    s = settings.load()
+    assert (s.database_url, s.data_origin, s.read_token) == ("postgres://prod", "gs://b", "r") and not s.dev_database
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
+    assert settings.load().database_url is None                           # 设成空：两层都不读
+    monkeypatch.delenv("QUANTLAB_ENV_FILE")
+    monkeypatch.setenv("QCLAB_DATABASE_URL", "postgres://other")
+    assert not settings.load().dev_database                               # 终端里换了库：不是开发库
+
+
+def test_repo_env_dev_holds_only_low_privilege_values():
+    """进 git 的 .env.dev 只能有开发库和只读的数据入口；镜像里没有任何 .env*（.dockerignore 是白名单）。"""
+    values = settings.read_env_file(settings.REPO / ".env.dev")
+    assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN"}
+    assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # 只读的入口，不是 gs://
+    ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
+    assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"
+    assert not any(ln.strip().startswith("!") and ".env" in ln for ln in ignore)
 
 
 def test_tests_never_read_the_env_file():
