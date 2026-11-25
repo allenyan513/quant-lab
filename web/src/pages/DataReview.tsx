@@ -71,7 +71,7 @@ function Queue({ kind }: { kind: Kind }) {
               ? !d.suspects.length
                 ? "没有等着判的拆股（判过的在“已判的”里）。"
                 : `最近一次数据更新被 ${d.suspects.length} 次拆股卡住（拆股日的原始价没有按比例跳变）。点一行看前后 30 天；判过（不论真假）下一次更新就放行。`
-              : `没判过的 ${d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。`}
+              : `${d.since ? `${d.since} 以来` : ""}没判过的 ${d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。更早的用命令行 ql data suspects --from <日期>。`}
           </p>
           <DataTable
             rows={d.suspects}
