@@ -279,6 +279,13 @@ export type Tables = { version: string; created_at: string | null; tables: Table
 export type Versions = { versions: { version: string; created_at: string; note: string; parent: string | null; current: boolean }[] };
 export type Check = { name: string; level: "block" | "warn"; ok: boolean; detail: string; checked_at: string; data_version: string | null };
 export type Checks = { day: string | null; days: string[]; checks: Check[] };
+/** 卡住更新的一条（现在只有拆股）。verdict：没判是 null。 */
+export type BlockedItem = { kind: string; sid: number; symbol: string | null; day: string; ratio: number; close: number; prev_close: number; move: number; verdict: "real" | "wrong" | null };
+/** fix：review = 在复核页逐条判；wait = 等 FMP、下一次定时重试；code = 要修代码。 */
+export type BlockedCheck = { name: string; detail: string; fix: "review" | "wait" | "code"; how: string; items: BlockedItem[] };
+export type Blocked = {
+  blocked: { day: string; attempts: number; first_failed_at: string; last_failed_at: string; checks: BlockedCheck[]; pending: number } | null;
+};
 export type Suspect = { sid: number; symbol: string | null; date: string; value: Num; reason: string; last_date: string; days: number };
 export type ReviewKind = "cap" | "price" | "split";
 export type Suspects = { kind: ReviewKind; suspects: Suspect[] };

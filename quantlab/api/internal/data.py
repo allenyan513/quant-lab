@@ -3,6 +3,7 @@
     GET  /api/data/tables
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
+    GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）
     GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
     POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
@@ -111,6 +112,11 @@ def build(connect, settings, p):
                                     "from data_checks where day = %s order by name, checked_at desc", (day,)).fetchall()
         rows = sorted(rows, key=lambda r: (r["ok"], r["level"] != "block", r["name"]))
         return {"day": day, "days": days, "checks": rows}
+
+    @router.get("/blocked")
+    def blocked():
+        with connect() as conn:
+            return {"blocked": q.blocked(conn)}
 
     @router.get("/suspects")
     def suspects(kind: ReviewKind = "cap"):

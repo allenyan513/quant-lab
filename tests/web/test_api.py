@@ -103,6 +103,21 @@ def test_judge_a_stuck_split(fresh):
     assert [x["kind"] for x in c.get("/api/data/reviews?kind=split").json()["reviews"]] == ["split"]
 
 
+def test_blocked_card(fresh):
+    """数据更新卡住了：接口说卡在哪一项、哪只证券、怎么放行；没卡住是 null。"""
+    from quantlab.data import quality as q
+    c = fresh.client()
+    assert c.get("/api/data/blocked").json() == {"blocked": None}
+    item = {"kind": "split", "sid": 5, "symbol": "SOS", "day": "2024-12-30", "ratio": 0.05, "close": 0.15,
+            "prev_close": 0.16, "move": 0.047}
+    with fresh.connect() as conn:
+        q.record_checks(conn, fresh.last_day, [q.CheckResult("splits.consistent", "block", False, "卡住了", (item,))])
+    b = c.get("/api/data/blocked").json()["blocked"]
+    assert b["attempts"] == 1 and b["pending"] == 1
+    [check] = b["checks"]
+    assert check["fix"] == "review" and check["items"][0]["symbol"] == "SOS" and check["items"][0]["verdict"] is None
+
+
 def test_issue_status(fresh):
     c = fresh.client()
     issue = c.get("/api/data/issues").json()["issues"][0]
