@@ -281,7 +281,8 @@ export type Check = { name: string; level: "block" | "warn"; ok: boolean; detail
 export type Checks = { day: string | null; days: string[]; checks: Check[] };
 export type Suspect = { sid: number; symbol: string | null; date: string; value: Num; reason: string; last_date: string; days: number };
 export type ReviewKind = "cap" | "price" | "split";
-export type Suspects = { kind: ReviewKind; suspects: Suspect[] };
+/** since：cap、price 只看这一天以后的（后台只扫最近一年，更早的用 ql data suspects --from）；split 是 null。 */
+export type Suspects = { kind: ReviewKind; since: string | null; suspects: Suspect[] };
 export type Window = { sid: number; symbol: string | null; first: string; last: string; series: { date: string; close: Num; market_cap?: Num; shares?: Num }[] };
 export type Review = { kind: ReviewKind; sid: number; day: string; verdict: "real" | "wrong"; set_by: string; note: string; set_at: string; symbol?: string | null };
 export type Reviews = { reviews: Review[] };
