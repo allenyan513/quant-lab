@@ -1,32 +1,20 @@
-"""版本（products.grades.admin）。
+"""版本和成绩。
 
-    GET  /api/models?product=
-    POST /api/models/{version}/release   {effective_from, note, confirm}：confirm 必须等于版本号（防手滑）
+    GET  /api/models?product=            版本和发布记录（products.grades.admin）
     GET  /api/scores?product=            每个版本一行简要的成绩（默认期限、全部算数的日子和最近 60 天）
     GET  /api/scores/{version}?horizon=&segment=   一个版本的成绩：关键数、累计 IC、各档收益（research.live.summary）
 
-后台的发布只换版本，不补历史（补历史要在本机算，ql versions release）。所以每个版本带上 history_days：
-发布日之前一年里发布过几天，后台在它不够时提醒"网站个股页的一年走势会断"。
-设置人记成 console。规则都在 admin 里，这里不重复；它拒绝（AdminError）时返回 400。
+后台只看不改：换版本只在本机用 ql versions release（要先补一年历史，后台做不了），Allen 2026-11-25。
 """
-from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
 
 from quantlab.products import registry
 from quantlab.products.grades import admin, store
 from quantlab.research import live
 
-SET_BY = "console"
 ENOUGH_DAYS = 20      # 默认看哪个期限：第一个有这么多算数日子的（长期的 12 个月答案没揭晓时，先看 1 个月）
 RECENT_DAYS = 60
-
-
-class Release(BaseModel):
-    effective_from: date
-    note: str = ""
-    confirm: str = ""
 
 
 def current_role(model, today):
@@ -49,19 +37,8 @@ def build(connect, settings, p):
             for m in rows:
                 m = {k: v for k, v in m.items() if k != "qc_model"}
                 upcoming = [a for a in m["assignments"] if a["effective_from"] > today]
-                out.append({**m, "role": current_role(m, today), "upcoming": upcoming,
-                            "history_days": store.published_count(conn, m["model_version"], today - timedelta(days=365))})
+                out.append({**m, "role": current_role(m, today), "upcoming": upcoming})
         return {"today": today, "models": out}
-
-    @router.post("/models/{version}/release")
-    def release(version: str, body: Release):
-        if body.confirm.strip() != version:
-            raise HTTPException(400, f"确认的版本号不对：要手打一遍 {version}")
-        with connect() as conn:
-            if store.model(conn, version) is None:
-                raise HTTPException(404, f"没有登记过 {version}")
-            admin.release(conn, version, body.effective_from, SET_BY, body.note)
-        return {"ok": True}
 
     def _horizons(product, rows):
         """这个策略的每个期限各有几个算数的日子（上线以后 / 补的历史），和默认看哪个。"""

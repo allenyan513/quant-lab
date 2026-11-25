@@ -48,12 +48,6 @@ def open_assignments(conn, product):
                         "order by effective_from, id", (product,)).fetchall()
 
 
-def published_count(conn, model_version, since):
-    """model_version 从 since 起发布过几天（任何角色）。发布前看它有没有一年的历史：网站个股页只画当前版本的。"""
-    return conn.execute("select count(*)::int as n from job_runs where model_version = %s and as_of >= %s "
-                        "and published_seq is not null", (model_version, since)).fetchone()["n"]
-
-
 def close_assignment(conn, assignment_id, effective_to):
     conn.execute("update grades_role_assignments set effective_to = %s where id = %s", (effective_to, assignment_id))
 

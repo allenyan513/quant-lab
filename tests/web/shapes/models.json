@@ -20,8 +20,7 @@
     }
    ],
    "role": "primary",
-   "upcoming": [],
-   "history_days": 6
+   "upcoming": []
   },
   {
    "model_version": "v5",
@@ -33,8 +32,7 @@
    "model_file": null,
    "assignments": [],
    "role": null,
-   "upcoming": [],
-   "history_days": 6
+   "upcoming": []
   }
  ]
 }

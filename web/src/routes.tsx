@@ -12,7 +12,7 @@ import DataReview from "./pages/DataReview";
 import Grades from "./pages/Grades";
 import GradesCompare from "./pages/GradesCompare";
 import Login from "./pages/Login";
-import Versions from "./pages/Versions";
+import Scores from "./pages/Scores";
 import Overview from "./pages/Overview";
 import Research from "./pages/Research";
 import RunDetail from "./pages/RunDetail";
@@ -40,7 +40,7 @@ function Old({ to }: { to: string }) {
 
 /** 地址的结构（Allen 2026-11-22）：
  *    /                    总览：策略列表和今天的状态
- *    /s/<策略>/…          一个策略：概况、评级、版本、研究、回测（和算法）、运行
+ *    /s/<策略>/…          一个策略：概况、评级、成绩、研究、回测（和算法）、运行
  *    /data、/factors、/daily   所有策略共用：数据、因子库、每日运行 */
 export function AppRoutes() {
   return (
@@ -55,8 +55,9 @@ export function AppRoutes() {
         <Route path="grades/:asOf/:model" element={<Grades />} />
         <Route path="tickers" element={<Ticker />} />
         <Route path="tickers/:ticker" element={<Ticker />} />
-        <Route path="versions" element={<Versions />} />
-        <Route path="models" element={<Navigate to="../versions" replace />} />
+        <Route path="scores" element={<Scores />} />
+        <Route path="versions" element={<Navigate to="../scores" replace />} />
+        <Route path="models" element={<Navigate to="../scores" replace />} />
         <Route path="research" element={<Research />} />
         <Route path="backtests" element={<Backtests />} />
         <Route path="backtests/compare" element={<BacktestCompare />} />
@@ -80,7 +81,7 @@ export function AppRoutes() {
       <Route path="/overview" element={<Navigate to="/" replace />} />
       <Route path="/grades/*" element={<Old to="grades" />} />
       <Route path="/tickers/*" element={<Old to="tickers" />} />
-      <Route path="/models" element={<Old to="versions" />} />
+      <Route path="/models" element={<Old to="scores" />} />
       <Route path="/backtests/*" element={<Old to="backtests" />} />
       <Route path="/strategies/*" element={<Old to="algorithms" />} />
       <Route path="/research/studies/*" element={<Old to="/studies" />} />

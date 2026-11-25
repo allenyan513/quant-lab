@@ -122,8 +122,6 @@ export type Model = {
   assignments: Assignment[];
   role: string | null;
   upcoming: Assignment[];
-  /** 近一年发布过几天（任何身份）。网站个股页只画当前版本的一年，不够就会断。 */
-  history_days: number;
 };
 export type Models = { today: string; models: Model[] };
 
