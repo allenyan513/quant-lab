@@ -2,8 +2,8 @@
 
     ql web [--port 8000] [--reload] [--migrate]
 
-连的是 QCLAB_DATABASE_URL（.env 里的那个）。**如果它不是本机的库，启动时打印一行醒目的提示**，而且默认不迁移：
-本地起服务不该顺手改线上库的表结构。要迁移就加 --migrate（本机的库总是迁移）。
+连的是 QCLAB_DATABASE_URL（默认是 .env.dev 里的开发库）。本机的库和开发库启动时总是迁移：开发库随便改。
+**别的库（线上库）启动时打印一行醒目的提示**，而且默认不迁移：本地起服务不该顺手改线上库的表结构。要迁移就加 --migrate。
 """
 import sys
 from urllib.parse import urlsplit
@@ -34,7 +34,9 @@ def _web(args, settings) -> int:
 
     from .app import create_app
     url = settings.db_url()
-    local = is_local(url)
+    local = is_local(url) or settings.dev_database
+    if settings.dev_database:
+        print("数据库：开发库（Neon 的 dev 分支，.env.dev）。随便改，不影响线上", file=sys.stderr)
     if not local:
         print("!" * 72 + "\n注意：连的是线上库。后台页面上的写操作（改复核结论）会直接改线上。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
               + "\n" + "!" * 72, file=sys.stderr)

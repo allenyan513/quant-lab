@@ -32,7 +32,8 @@ paths:
   再 `ql features push data/stage/features` 一次性传上去（拿流水线的锁、一个数据版本；避开美东 17:00–22:30）。几天的小范围直接 `--date`。
   `build_dataset`（原型）只留给 5–7 号 notebook 重现用。
 - 月度网格 = 每日网格在月初那天的行，写每日网格时自动带上；不单独建。
-- `study()` 连着线上库：每次都登记、结束时传进桶。**试跑用 `register=False`**，定下来再正式跑。
+- `study()` 连着本机配置的库（默认开发库）：每次都登记；运行目录正本是只读入口时只留在本机，直连桶时传进桶。
+  **试跑用 `register=False`**，定下来再正式跑。
   退出 `with` 以后又写了图：`run.upload()`。
 - **名字决定它在后台归哪个策略**：`quantlab/products/registry.py` 里各策略的 `studies` 前缀（`short_` 是短期信号；
   `single_factor`、`long_model`、`baseline`、`ml_lgbm_`、`lab_` 是长期评级）。新方向起名要带上前缀，对不上的在"因子库"页下面。
