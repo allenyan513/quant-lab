@@ -15,7 +15,8 @@ paths:
 # 线上：怎么部署、配了什么、出了事怎么办
 
 ```
-网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）
+网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）、
+                                                     /files（只读的数据入口：队员的机器从这里下载正本，quantlab/api/files.py）
 浏览器 ──> Cloudflare Worker「quant-lab-console」（lab.sweetvaluelab.com）  /console 页面；/api 转发到 Cloud Run
 数据：桶 quantlab-data-703253475033（正本，不挂载）    数据库：Neon 项目 qclab、分支 main、库 qclab
 ```
@@ -49,6 +50,7 @@ paths:
 |---|---|
 | `QCLAB_DATABASE_URL` | Neon 的连接串，**角色必须是 `qclab_writer`**（表的所有者；别的角色启动时迁移会报 `must be owner of table`） |
 | `QCLAB_API_TOKEN` | 唯一的令牌：网站（`/v1`）、GitHub 定时（`/tasks`）、后台（`/api`，页面第一次打开时填，存在浏览器里）都用它。换令牌要改 Cloud Run、GitHub 密钥、网站、本机 `.env.prod`，再在后台重新填一次 |
+| `QCLAB_READ_TOKEN` | 只读令牌：只能调 `/files`（下载数据），发给队员。不配 = `/files` 只认 `QCLAB_API_TOKEN`。换了要重新发给队员 |
 | `FMP_API_KEY` | 和 sweetvaluelab 网站共用一把 |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600`（套餐上限每分钟 750，留余量） |

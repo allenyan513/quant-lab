@@ -1,5 +1,6 @@
 """本地数据目录和正本（quantlab/data/mirror.py、store.py 里有正本的那部分）。正本用一个目录代替桶；
 GcsRemote 用一个假的存储客户端测条件写。"""
+import io
 import os
 import shutil
 import time
@@ -233,6 +234,10 @@ class FakeBlob:
             raise PreconditionFailed(self.name)
         return self.bucket.objects[self.name]
 
+    def open(self, mode="rb", chunk_size=None):
+        assert mode == "rb"
+        return io.BytesIO(self.bucket.objects[self.name])
+
 
 class FakeBucket:
     def __init__(self):
@@ -296,3 +301,14 @@ def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatc
         t.join()
     assert errors == [] and (tmp_path / "core" / "t" / "f.parquet").read_bytes() == data
     assert [p.name for p in (tmp_path / "core" / "t").iterdir()] == ["f.parquet"]      # 没有留下临时文件
+
+
+def test_gcs_remote_streams_in_chunks(monkeypatch):
+    """线上的数据入口（/files）从桶里一块一块地读，不整个放进内存。"""
+    monkeypatch.setattr(sync, "CHUNK", 4)
+    bucket = FakeBucket()
+    r = sync.GcsRemote("gs://b/prod", bucket=bucket)
+    r.write("core/a.parquet", b"0123456789")
+    assert list(r.stream("core/a.parquet")) == [b"0123", b"4567", b"89"]
+    with pytest.raises(FileNotFoundError):
+        next(r.stream("core/没有.parquet"))

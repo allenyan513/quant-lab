@@ -12,6 +12,9 @@
     local_file / local_dir      反过来：runs/、models/ 下的东西本地没有就从正本下载（后台看回测、线上读模型文件）。
 
 没配正本的地方（测试、假数据）这些都不做，数据目录就是普通的本地目录。正本也可以写成一个目录的路径（测试用）。
+
+**只读的正本**（2026-11-25）：正本配成线上服务的地址（https://…，只读的数据入口 /files）的机器只能读。
+writing、rollback 直接拒绝；upload 不传，东西只留在本机。队员的机器都这样配，改不了线上的数据。
 """
 import json
 import sys
@@ -19,7 +22,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.contracts.errors import QuantLabError, StoreReadOnly
 
 from . import store as store_mod
 from . import sync
@@ -36,6 +39,17 @@ def _err(text: str) -> None:
 def enabled(settings) -> bool:
     """这台机器的数据目录有没有正本。"""
     return bool(getattr(settings, "data_origin", None))
+
+
+def read_only(settings) -> bool:
+    """这台机器的正本是不是只读的数据入口。"""
+    return enabled(settings) and sync.read_only(settings.data_origin)
+
+
+def _refuse_write(settings, what: str) -> None:
+    if read_only(settings):
+        raise StoreReadOnly(f"本机的数据是 {settings.data_origin} 的只读副本，不能{what}：写正本只能由线上程序做"
+                            "（代码合进 main 以后在云上跑）")
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
@@ -85,6 +99,7 @@ def writing(settings, connect=None):
     if not enabled(settings):
         yield
         return
+    _refuse_write(settings, "往正本里写表")
     if store_mod._write_ok:
         raise QuantLabError("已经有一个写入在进行")
     with _locked(settings, connect):
@@ -98,6 +113,7 @@ def writing(settings, connect=None):
 
 def rollback(settings, version: str, connect=None) -> None:
     """把正本的 CURRENT 指回一个旧版本（拿着锁），再让本地对齐。文件都还在，所以只是改指针。"""
+    _refuse_write(settings, "回退正本")
     with _locked(settings, connect):
         remote = sync.remote_of(settings.data_origin)
         try:
@@ -165,6 +181,9 @@ def upload(settings, path: str | Path, log=_err) -> int:
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
     rel = path.relative_to(root)
+    if read_only(settings):
+        log(f"数据：{rel} 只留在本机（正本 {settings.data_origin} 是只读的数据入口，不往上传）")
+        return 0
     if rel.parts[0] not in ("runs", "models"):
         raise QuantLabError(f"{rel} 不能这样传：只有 runs/ 和 models/ 下的东西可以")
     remote = sync.remote_of(settings.data_origin)

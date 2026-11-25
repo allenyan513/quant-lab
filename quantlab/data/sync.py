@@ -1,6 +1,7 @@
 """正本（桶）和本机数据目录之间搬文件：按需下载一个文件、推新文件、换 CURRENT；整版拉（ql data pull）；清理旧版本（ql data gc）。
 
-远端的写法：gs://<桶名>[/<前缀>] 是存储桶；别的当作一个本地目录（测试和"从另一台机器拷过来的目录"用）。
+远端的写法：gs://<桶名>[/<前缀>] 是存储桶；http(s)://<服务地址> 是线上服务的只读数据入口（/files，quantlab/api/files.py：
+没有谷歌云账号的机器用它，只能读，不能写）；别的当作一个本地目录（测试和"从另一台机器拷过来的目录"用）。
 数据文件和清单的名字里带内容的哈希，同名就是同样的内容：写了就不改，本地有的不用再下。
 远端唯一会被改写的是 CURRENT，用 swap 改：它现在还是 expect 才换，否则 StoreConflict。
 
@@ -15,23 +16,30 @@ import hashlib
 import json
 import os
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict
+from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
 
 CHUNK = 8 * 1024 * 1024              # 大于 8 MB 的文件分块上传（网络慢也不会整块超时，断了按块重试）
 UPLOAD_TIMEOUT = 600                 # 每一次请求（一块）最多等 10 分钟
+HTTP_READ_TIMEOUT = 600              # 从数据入口下载：两次收到数据之间最多等 10 分钟
 
 
 class Remote:
     """远端数据目录：按相对路径读、写文件，列出一个目录下的文件，换 CURRENT。"""
 
+    read_only = False                # True：只能读（HttpRemote），write / swap 抛 StoreReadOnly
+
     def read(self, rel: str) -> bytes:
         """读一个文件。没有：FileNotFoundError。"""
         raise NotImplementedError
+
+    def stream(self, rel: str) -> Iterator[bytes]:
+        """一块一块地读一个文件（线上的数据入口转发大文件用，不整个放进内存）。没有：第一次取的时候 FileNotFoundError。"""
+        yield self.read(rel)
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
         """写一个文件。overwrite=False：已经有了、内容相同就不动，内容不同就抛 FileExistsError（写了就不改的东西用）。"""
@@ -85,6 +93,14 @@ class LocalRemote(Remote):
             raise FileNotFoundError(f"远端没有 {rel}")
         return path.read_bytes()
 
+    def stream(self, rel: str) -> Iterator[bytes]:
+        path = self.root / rel
+        if not path.is_file():
+            raise FileNotFoundError(f"远端没有 {rel}")
+        with path.open("rb") as f:
+            while chunk := f.read(CHUNK):
+                yield chunk
+
     def names(self, prefix: str) -> list[str]:
         base = self.root / prefix
         return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file()) if base.exists() else []
@@ -124,6 +140,14 @@ class GcsRemote(Remote):
             raise FileNotFoundError(f"远端没有 {self._prefix + rel}")
         return blob.download_as_bytes()
 
+    def stream(self, rel: str) -> Iterator[bytes]:
+        blob = self._bucket.get_blob(self._prefix + rel)
+        if blob is None:
+            raise FileNotFoundError(f"远端没有 {self._prefix + rel}")
+        with blob.open("rb", chunk_size=CHUNK) as f:
+            while chunk := f.read(CHUNK):
+                yield chunk
+
     def names(self, prefix: str) -> list[str]:
         cut = len(self._prefix)
         return sorted(b.name[cut:] for b in self._bucket.list_blobs(prefix=self._prefix + prefix))
@@ -148,8 +172,62 @@ class GcsRemote(Remote):
             raise StoreConflict(f"切换 {name} 时它被别人改了（代数不再是 {generation}）") from None
 
 
+class HttpRemote(Remote):
+    """线上服务的只读数据入口：GET <服务>/files/<路径> 下载一个文件，GET <服务>/files?prefix= 列文件
+    （quantlab/api/files.py）。队员的机器没有谷歌云账号，拿一把只读令牌就能读正本；写不了。
+    token 不给：用配置里的 QCLAB_READ_TOKEN，没有再用 QCLAB_API_TOKEN。client：测试里传 FastAPI 的 TestClient。"""
+
+    read_only = True
+
+    def __init__(self, url: str, token: str | None = None, client=None):
+        import httpx
+        self.base = url.rstrip("/")
+        if token is None:
+            from quantlab.core import settings as settings_mod
+            s = settings_mod.load()
+            token = s.read_token or s.api_token
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self._client = client or httpx.Client(timeout=httpx.Timeout(30, read=HTTP_READ_TIMEOUT), follow_redirects=True)
+        self._headers = headers
+
+    def _get(self, path: str, **params):
+        r = self._client.get(f"{self.base}{path}", params=params or None, headers=self._headers)
+        if r.status_code == 401:
+            raise QuantLabError(f"数据入口 {self.base} 不认这把令牌：检查 .env 里的 QCLAB_READ_TOKEN")
+        return r
+
+    def read(self, rel: str) -> bytes:
+        r = self._get(f"/files/{rel}")
+        if r.status_code == 404:
+            raise FileNotFoundError(f"远端没有 {rel}")
+        if r.status_code != 200:
+            raise QuantLabError(f"从 {self.base} 下载 {rel} 失败：HTTP {r.status_code} {r.text[:200]}")
+        return r.content
+
+    def names(self, prefix: str) -> list[str]:
+        r = self._get("/files", prefix=prefix)
+        if r.status_code != 200:
+            raise QuantLabError(f"从 {self.base} 列 {prefix} 失败：HTTP {r.status_code} {r.text[:200]}")
+        return r.json()["names"]
+
+    def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
+        raise StoreReadOnly(f"{self.base} 是只读的数据入口，写不了 {rel}：写正本只能由线上程序做")
+
+    def swap(self, rel: str, data: bytes, expect: str) -> None:
+        raise StoreReadOnly(f"{self.base} 是只读的数据入口，改不了 {rel}：写正本只能由线上程序做")
+
+
+def read_only(spec: str | None) -> bool:
+    """这个远端是不是只读的数据入口（不用真的连上去就能判断）。"""
+    return bool(spec) and spec.startswith(("http://", "https://"))
+
+
 def remote_of(spec: str) -> Remote:
-    return GcsRemote(spec) if spec.startswith("gs://") else LocalRemote(Path(spec.removeprefix("file://")))
+    if spec.startswith("gs://"):
+        return GcsRemote(spec)
+    if read_only(spec):
+        return HttpRemote(spec)
+    return LocalRemote(Path(spec.removeprefix("file://")))
 
 
 def fetch(remote: Remote, local: Path, entry: dict) -> int:
