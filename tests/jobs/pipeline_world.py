@@ -34,7 +34,7 @@ class World:
         self.update_gate: threading.Event | None = None  # 设了就等它（测互斥）
         self.entered = threading.Event()
         self.build_error: Exception | None = None
-        self.roles = {"grades": [{"model_version": "v5", "role": "primary"}, {"model_version": "v4", "role": "shadow"}]}
+        self.roles = {"grades": [{"model_version": "v5", "role": "primary"}]}     # 每个策略这一天的当前版本
         self.results: dict[str, str] = {}                # 模型版本 -> run_model 返回的状态（默认 published）
         self.published: set[tuple] = set()
         self.checks_saved: list[tuple] = []

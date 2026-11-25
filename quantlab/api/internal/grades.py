@@ -1,4 +1,4 @@
-"""评级：某天某个模型的全部评级、两个模型的对比、一只股票的历史。查询都是 products.grades.store 里现成的。
+"""评级：某天某个版本的全部评级、两个版本的对比、一只股票的历史。查询都是 products.grades.store 里现成的。
 
     GET /api/grades/days?product=&model=
     GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
@@ -137,14 +137,12 @@ def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
 
 
 def _default_other(conn, g, product, models, a):
-    """对比页没指定 B 时和谁比：先找现在的影子，再找别的还有角色的模型，最后才是排在前面的（多半是停用了的老模型）。
-    **一天都没发布过的不选**（刚给了角色、还没跑过）：和它比是一张空页。都没发布过才退回原来的顺序。"""
-    order = []
-    shadow = g.open_assignment(conn, product, role="shadow")
-    if shadow:
-        order.append(shadow["model_version"])
-    order += [m for m in models if g.open_assignment(conn, product, model_version=m)]
-    order += models
+    """对比页没指定 B 时和谁比：A 不是当前版本就和当前版本比；A 是当前版本就和上一个当前版本（刚换下来的）比；
+    再往后按版本从新到旧。**一天都没发布过的不选**（刚登记、还没跑过）：和它比是一张空页。都没发布过才退回原来的顺序。"""
+    current = g.open_assignment(conn, product, role="primary")
+    ended = sorted((x for x in g.assignments(conn) if x["product"] == product and x["role"] == "primary"
+                    and x["effective_to"] is not None), key=lambda x: x["effective_to"], reverse=True)
+    order = ([current["model_version"]] if current else []) + [x["model_version"] for x in ended] + list(reversed(models))
     order = [m for m in dict.fromkeys(order) if m != a]
     if a and g.published_days(conn, a, 1):
         mine = set(g.published_days(conn, a, 100_000))
@@ -155,8 +153,8 @@ def _default_other(conn, g, product, models, a):
 
 
 def _default_model(conn, g, product, models):
-    """页面默认看哪个模型：现在的主模型。它一天都还没发布过（刚换了主模型，第一次还没跑）就看最近发布过评级的那个，
-    免得打开是一张空页；都没发布过才退回主模型。"""
+    """页面默认看哪个版本：当前版本。它一天都还没发布过（刚换了版本，第一次还没跑）就看最近发布过评级的那个，
+    免得打开是一张空页；都没发布过才退回当前版本。"""
     primary = g.open_assignment(conn, product, role="primary")
     first = primary["model_version"] if primary else None
     if first and g.published_days(conn, first, 1):

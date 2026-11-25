@@ -220,7 +220,7 @@ def test_seed_database(db, fresh_store):
     assert len(out["days"]) == 5 and out["runs"] == 12
     assert db.execute("select count(*) as n from job_runs where published_seq is not null").fetchone()["n"] == 10
     roles = {r["model_version"]: r["role"] for r in db.execute("select * from grades_role_assignments")}
-    assert roles == {"v4": "primary", "v5": "shadow"}
+    assert roles == {"v4": "primary"}
     n = db.execute("select count(*) as n from grades_rows where as_of = %s and model_version = 'v4'",
                    (out["days"][-1],)).fetchone()["n"]
     assert n >= 60

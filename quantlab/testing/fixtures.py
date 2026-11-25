@@ -477,7 +477,7 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
 
 
 def seed_database(conn, store: Store | None = None, days: int = 30) -> dict:
-    """往一个迁移好的空库里造记录：模型 v4（主）和 v5（影子）、最近 days 个评级日已发布的评级、几条失败的
+    """往一个迁移好的空库里造记录：版本 v4（当前版本）和 v5（补了历史、还没发布成当前版本的）、最近 days 个评级日已发布的评级、几条失败的
     运行记录，以及（表存在的话）实验登记。库里已经有模型时不做事。返回 {"days": [...], "runs": n}。
 
     直接写表，不调评级发布的代码。迁移 010 跑没跑过都能用。store 默认现造一个小的假数据目录。"""
@@ -493,12 +493,11 @@ def seed_database(conn, store: Store | None = None, days: int = 30) -> dict:
         cols = "model_version, qc_model, schema_version, universe, description" + (", product" if has_product else "")
         conn.execute(f"insert into grades_models ({cols}) values (%s, %s, 2, %s, %s{', %s' if has_product else ''})",
                      (version, version, UNIVERSE, text, *(("grades",) if has_product else ())))
-    for role, version in (("primary", "v4"), ("shadow", "v5")):
-        conn.execute("insert into grades_role_assignments (role, model_version, effective_from, set_by, note) "
-                     "values (%s, %s, %s, 'fixture', '假数据')", (role, version, grid[0]))
+    conn.execute("insert into grades_role_assignments (role, model_version, effective_from, set_by, note) "
+                 "values ('primary', 'v4', %s, 'fixture', '假数据')", (grid[0],))
     runs = 0
     for d in grid:
-        for version, role, factor in (("v4", "primary", "roic"), ("v5", "shadow", "earnings_yield")):
+        for version, role, factor in (("v4", "primary", "roic"), ("v5", "shadow", "earnings_yield")):   # v5 = 补的历史
             body = fake_payload(store, d, version, role=role, factor=factor)
             run_id = _insert_run(conn, "grades", d, version, role, store.version)
             conn.execute(

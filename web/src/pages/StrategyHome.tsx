@@ -1,4 +1,4 @@
-/** 一个策略的概况：它评的是什么、现在用哪个模型、最近一次发布、有没有对外。 */
+/** 一个策略的概况：它评的是什么、现在用哪个版本、最近一次发布、有没有对外。 */
 import { useApi } from "../api/hooks";
 import type { GradeDays, Models, Overview } from "../api/types";
 import { Load } from "../components/console";
@@ -29,9 +29,9 @@ export default function StrategyHome() {
             return (
               <div className="cx-stack">
                 <KpiStrip columns={4}>
-                  <KpiCell label={`今天 · ${ov.as_of}`} value={state?.text ?? "—"} tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined} sub={s?.primary ? `主模型 ${s.primary}` : "还没有主模型"} />
-                  <KpiCell label="主模型" value={role("primary").join("、") || "—"} sub={`影子 ${role("shadow").join("、") || "没有"}`} />
-                  <KpiCell label="最近一次发布" value={lp?.as_of ?? latest ?? "—"} sub={lp ? `${lp.model_version} · 第 ${lp.seq} 号 · ${time(lp.published_at, false)}` : latest ? `${days.data?.model}（不是主模型）` : "还没有发布过"} />
+                  <KpiCell label={`今天 · ${ov.as_of}`} value={state?.text ?? "—"} tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined} sub={s?.primary ? `当前版本 ${s.primary}` : "还没有发布过版本"} />
+                  <KpiCell label="当前版本" value={role("primary").join("、") || "—"} sub={`一共 ${models.data?.models.length ?? 0} 个版本`} />
+                  <KpiCell label="最近一次发布" value={lp?.as_of ?? latest ?? "—"} sub={lp ? `${lp.model_version} · 第 ${lp.seq} 号 · ${time(lp.published_at, false)}` : latest ? `${days.data?.model}（不是当前版本）` : "还没有发布过"} />
                   <KpiCell label="对外" value={info?.v1_prefix ? "已对外" : "未对外"} tone={info?.v1_prefix ? undefined : "muted"} sub={info?.v1_prefix ? <span className="num">{info.v1_prefix}</span> : "网站还看不到"} />
                 </KpiStrip>
                 <Panel flush>
@@ -41,7 +41,7 @@ export default function StrategyHome() {
                       { label: "评的是什么", value: info?.summary ?? "—" },
                       { label: "周期", value: info?.horizon ?? "—" },
                       { label: "每天换档的上限", value: info ? `${num(info.max_daily_changed * 100, 0)}%（超过就不发布）` : "—" },
-                      { label: "是否要求每天有主模型", value: info?.needs_primary ? "是：没按时发布会告警" : "否：还在试跑" },
+                      { label: "是否要求每天按时发布", value: info?.needs_primary ? "是：没按时发布会告警" : "否：还在试跑" },
                       { label: "研究的名字", value: <span className="num">{info?.studies.join("、") || "—"}</span> },
                       { label: "算法文件", value: <span className="num">{info?.algorithms.join("、") || "还没有"}</span> },
                     ]}

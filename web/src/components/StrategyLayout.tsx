@@ -8,7 +8,7 @@ import { useBase, useProductKey, useProducts } from "../lib/product";
 const TABS = [
   { key: "home", path: "", label: "概况" },
   { key: "grades", path: "/grades", label: "评级", also: ["/tickers"] },
-  { key: "models", path: "/models", label: "模型" },
+  { key: "versions", path: "/versions", label: "版本", also: ["/models"] },
   { key: "research", path: "/research", label: "研究" },
   { key: "backtests", path: "/backtests", label: "回测", also: ["/algorithms"] },
   { key: "runs", path: "/runs", label: "运行" },

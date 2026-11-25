@@ -1,4 +1,4 @@
-"""命令行：ql admin、ql grades、ql web 的判断。用假数据目录和临时 Postgres。"""
+"""命令行：ql versions、ql grades、ql web 的判断。用假数据目录和临时 Postgres。"""
 import json
 
 import pytest
@@ -33,37 +33,41 @@ def test_missing_day_says_build_features_first(env):
         main(["grades", "run", "--date", "2025-01-03", "--dry-run"])
 
 
-def test_admin_then_run_then_status_and_compare(env, capsys, monkeypatch):
+def test_release_then_run_then_status_and_compare(env, capsys, monkeypatch):
     from quantlab.products.grades import daily
     monkeypatch.setattr(daily, "MIN_UNIVERSE", 1)
-    assert main(["admin", "add-model", "v4"]) == 0                         # 其余从模型文件里取
-    assert main(["admin", "add-model", "v5", "--file", "long_v5"]) == 0
-    assert main(["admin", "set-primary", "v5", "--from", "2024-12-01", "--by", "allen"]) == 0
-    assert main(["admin", "add-shadow", "v4", "--from", "2024-12-01", "--by", "allen"]) == 0
+    assert main(["versions", "release", "v5", "--from", "2024-12-01", "--no-history", "--by", "allen"]) == 0  # 自动登记
+    assert main(["versions", "release", "v5", "--from", "2024-12-05", "--no-history"]) == 2      # 已经是当前版本：退出码 2
     capsys.readouterr()
-    assert main(["admin", "list", "--product", "grades"]) == 0
-    listed = _json(capsys.readouterr().out)
-    assert [(m["model_version"], m["model_file"], m["assignments"][0]["role"]) for m in listed] == [
-        ("v4", "long_v4", "shadow"), ("v5", "long_v5", "primary")]
-    assert main(["admin", "add-shadow", "v4", "--from", "2024-12-05"]) == 2        # AdminError：退出码 2
 
     assert main(["grades", "run", "--date", "2025-01-02"]) == 0
     steps = _json(capsys.readouterr().out)
-    assert [(s["model_version"], s["state"]) for s in steps] == [("v5", "published"), ("v4", "published")]
-    assert main(["grades", "run", "--date", "2025-01-02", "--test", "--models", "v4"]) == 0
-    assert _json(capsys.readouterr().out)[0]["model_version"] == "v4-test"
-
+    assert [(s["model_version"], s["role"], s["state"]) for s in steps] == [("v5", "primary", "published")]
     assert main(["grades", "status", "--date", "2025-01-02"]) == 0
     status = _json(capsys.readouterr().out)
-    assert [(m["model_version"], m["last_status"]) for m in status["models"]] == [("v5", "succeeded"), ("v4", "succeeded")]
+    assert [(m["model_version"], m["last_status"]) for m in status["models"]] == [("v5", "succeeded")]
+
+    # 换成 v4：先补 2025-01-02 的历史（v4 那天按 shadow 发布），再从 01-03 起是当前版本
+    assert main(["versions", "release", "v4", "--from", "2025-01-03", "--history-from", "2025-01-02"]) == 0
+    capsys.readouterr()
+    assert main(["versions", "list", "--product", "grades"]) == 0
+    listed = _json(capsys.readouterr().out)
+    assert [(m["model_version"], m["model_file"], [(str(a["effective_from"]), a["effective_to"] and str(a["effective_to"]))
+                                                   for a in m["assignments"]]) for m in listed] == [
+        ("v4", "long_v4", [("2025-01-03", None)]), ("v5", "long_v5", [("2024-12-01", "2025-01-02")])]
+    assert main(["grades", "status", "--date", "2025-01-02"]) == 0
+    assert [m["model_version"] for m in _json(capsys.readouterr().out)["models"]] == ["v5"]
+
+    assert main(["grades", "run", "--date", "2025-01-02", "--test", "--models", "v4"]) == 0
+    assert _json(capsys.readouterr().out)[0]["model_version"] == "v4-test"
 
     assert main(["grades", "compare", "v4@2025-01-02", "v4-test@2025-01-02"]) == 0
     text = capsys.readouterr().out
     assert "同档 100.0%" in text and "名次相关 1.000" in text
 
 
-def test_add_model_without_a_model_file_needs_the_fields(env, capsys):
-    assert main(["admin", "add-model", "v99"]) == 2
+def test_release_without_a_model_file_needs_the_fields(env, capsys):
+    assert main(["versions", "release", "v99", "--from", "2025-01-02", "--no-history"]) == 2
     assert "--schema" in capsys.readouterr().err
 
 

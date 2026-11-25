@@ -6,7 +6,7 @@
    "schema_version": 2,
    "universe": "us_top3000_adv1m",
    "description": "假数据：按 roic 打分",
-   "created_at": "2026-11-22T11:16:52.463321-04:00",
+   "created_at": "2026-11-25T11:51:12.217573-04:00",
    "product": "grades",
    "model_file": null,
    "assignments": [
@@ -14,34 +14,27 @@
      "role": "primary",
      "effective_from": "2024-12-24",
      "effective_to": null,
-     "set_at": "2026-11-22T11:16:52.463321-04:00",
+     "set_at": "2026-11-25T11:51:12.217573-04:00",
      "set_by": "fixture",
      "note": "假数据"
     }
    ],
    "role": "primary",
-   "upcoming": []
+   "upcoming": [],
+   "history_days": 6
   },
   {
    "model_version": "v5",
    "schema_version": 2,
    "universe": "us_top3000_adv1m",
    "description": "假数据：按 earnings_yield 打分",
-   "created_at": "2026-11-22T11:16:52.463321-04:00",
+   "created_at": "2026-11-25T11:51:12.217573-04:00",
    "product": "grades",
    "model_file": null,
-   "assignments": [
-    {
-     "role": "shadow",
-     "effective_from": "2024-12-24",
-     "effective_to": null,
-     "set_at": "2026-11-22T11:16:52.463321-04:00",
-     "set_by": "fixture",
-     "note": "假数据"
-    }
-   ],
-   "role": "shadow",
-   "upcoming": []
+   "assignments": [],
+   "role": null,
+   "upcoming": [],
+   "history_days": 6
   }
  ]
 }

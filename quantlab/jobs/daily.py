@@ -1,18 +1,18 @@
 """每日流水线。
 
-    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → ④⑤ 每个产品、
-    每个模型算一天并发布（products.grades.job 的 plan、run_model，主模型在前）
+    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → ④⑤ 每个策略的
+    当前版本算一天并发布（products.grades.job 的 plan、run_model）
 
 这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的模块的函数，从 Deps 注入进来：
 真实现在 steps.real_deps(settings)，测试里传假的。
 
 为什么这样就够了：
-- 幂等：每一步先看是不是已经做完了（数据更新到了、因子表里有 D、这个模型已经发布了），做完了就跳过。
+- 幂等：每一步先看是不是已经做完了（数据更新到了、因子表里有 D、这个版本已经发布了），做完了就跳过。
   所以流水线可以随便重复触发。
 - 重试：没有专门的重试逻辑。定时每 30 分钟触发一次，每次只做还没成功的那一步。
 - 互斥：数据库里的一把锁。抢不到（上一次还在跑）就直接退出，状态 busy。
-- 一个模型失败不影响别的模型：run_model 不抛异常。
-- 主模型失败：这次的状态是 failed，下一次触发再试。到点还没发布，由截止检查（watchdog.py）告警。
+- 一个策略失败不影响别的策略：run_model 不抛异常。
+- 当前版本失败：这次的状态是 failed，下一次触发再试。到点还没发布，由截止检查（watchdog.py）告警。
 """
 import json
 import time
@@ -51,7 +51,7 @@ class Deps:
     load_features    (store, as_of) -> (因子表的这一天，行索引 sid；data_through)
     plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]
     run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step
-    on_day           (conn, product, as_of) -> 这一天有角色的模型（admin.on_day；截止检查用）
+    on_day           (conn, product, as_of) -> 这一天的当前版本（admin.on_day；截止检查用）
     record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
     record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
     record_coverage  (conn, store, as_of) -> 因子数（factors.coverage.precompute：因子库页的覆盖率）；None = 不算
@@ -256,7 +256,7 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
 
 
 def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
-    """每个产品、每个模型算一天并发布。返回"主模型（或测试）有没有失败"。"""
+    """每个策略的当前版本（或测试）算一天并发布。返回"有没有失败"。"""
     t0 = time.monotonic()
     try:
         store = deps.open_store()
@@ -277,10 +277,10 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
             continue
         if not test and not any(spec["role"] == "primary" for spec in todo):
             if product in PRODUCTS_WITH_PRIMARY:
-                _step(steps, f"{product}:plan", "failed", f"{as_of} 没有主模型（ql admin set-primary）", t0)
+                _step(steps, f"{product}:plan", "failed", f"{as_of} 没有当前版本（ql versions release）", t0)
                 failed_primary = True
-            elif not todo:                             # 还没上线的产品（短期信号试跑之前）：没有角色就什么都不做
-                _step(steps, f"{product}:plan", "skipped", f"{as_of} 没有模型有角色", t0)
+            elif not todo:                             # 还没上线的策略：没有当前版本就什么都不做
+                _step(steps, f"{product}:plan", "skipped", f"{as_of} 还没有发布过版本", t0)
         for spec in todo:
             t0 = time.monotonic()
             step = deps.run_model(deps.connect, product, spec, as_of, features, data_through,
@@ -289,8 +289,8 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
             _step(steps, f"{product}:{step.model_version}", step.state, step.detail, t0, role=step.role, seq=step.seq)
             if step.state == "conflict":
                 alerts.fire("conflict", f"{product} {as_of} {step.model_version}（{step.role}）重跑得出了和已发布不同的"
-                                        f"内容，没有发布。已发布的不改；查原因，需要更正就用新的模型版本号")
-            if step.state in ("failed", "conflict") and spec["role"] in ("primary", "test"):
+                                        f"内容，没有发布。已发布的不改；查原因，需要更正就发布新的版本号")
+            if step.state in ("failed", "conflict"):
                 failed_primary = True
     return failed_primary
 

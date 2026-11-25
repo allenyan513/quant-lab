@@ -63,7 +63,7 @@ export function Button({
 export const fieldStyle: CSSProperties = { ...inputStyle, height: 32 };
 export const textStyle: CSSProperties = { ...fieldStyle, fontFamily: "var(--font-sans)" };
 
-/** 标签和控件在同一行（工具栏里用，A2）："模型 [v5 ▾]"。 */
+/** 标签和控件在同一行（工具栏里用，A2）："版本 [v5 ▾]"。 */
 export function InlineField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="cx-ifield">

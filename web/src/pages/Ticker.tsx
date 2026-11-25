@@ -1,4 +1,4 @@
-/** 一只股票：Terminal 的 EntityHead（代码、公司、行业、当前主模型的档位和名次），代码输入和模型切换在工具栏，
+/** 一只股票：Terminal 的 EntityHead（代码、公司、行业、当前版本的档位和名次），代码输入和版本切换在工具栏，
  *  百分位图（y 轴 0–100、分档淡色带），明细表按日期倒序。 */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -17,7 +17,7 @@ import { GradeTabs } from "./Grades";
 
 const tabs = (base: string) => [
   { key: "day", href: `${base}/grades`, label: "某一天", on: false },
-  { key: "compare", href: `${base}/grades/compare`, label: "两个模型对比", on: false },
+  { key: "compare", href: `${base}/grades/compare`, label: "两个版本对比", on: false },
   { key: "ticker", href: `${base}/tickers`, label: "一只股票", on: true },
 ];
 
@@ -28,7 +28,7 @@ export default function Ticker() {
   if (!ticker) {
     return (
       <>
-        <PageHead title="评级" lede="一只股票在各个模型下的评级历史" />
+        <PageHead title="评级" lede="一只股票在各个版本下的评级历史" />
         <GradeTabs right={<CodeInput />} />
         <PageSection pad="bottom">
           <Panel flush>
@@ -66,7 +66,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
   const role = useMemo(() => new Map((roles?.models ?? []).map((m) => [m.model_version, m.role])), [roles]);
   const real = h.models.filter((m) => !m.endsWith("-test"));
   const tests = h.models.filter((m) => m.endsWith("-test"));
-  const active = real.filter((m) => role.get(m) === "primary" || role.get(m) === "shadow");
+  const active = real.filter((m) => role.get(m) === "primary");
   const [shown, setShown] = useState<string[]>([]);
   const [showTests, setShowTests] = useState(false);
   useEffect(() => setShown(active.length ? active : real), [h.ticker, roles]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,7 +76,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
   const label = (m: string) => {
     if (m.endsWith("-test")) return `${m} 测试`;
     const r = role.get(m);
-    return r ? `${m} ${ROLE_NAME[r]}` : `${m} 已停用`;
+    return r === "primary" ? `${m} ${ROLE_NAME[r]}` : `${m} 历史版本`;
   };
   const rows = h.rows.filter((r) => shown.includes(r.model_version));
   const anyReason = rows.some((r) => r.reason);
@@ -141,7 +141,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
                 fit={!anyReason}
                 cols={[
                   { key: "as_of", title: "日期", width: 110, render: (r) => <span className="num">{r.as_of}</span> },
-                  { key: "model_version", title: "模型", width: 120, render: (r) => label(r.model_version) },
+                  { key: "model_version", title: "版本", width: 120, render: (r) => label(r.model_version) },
                   { key: "grade", title: "档位", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={h.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
                   { key: "rank", title: "名次", num: true, width: 80, render: (r) => int(r.rank) },
                   { key: "percentile", title: "百分位", num: true, width: 80, render: (r) => num(r.percentile, 1) },

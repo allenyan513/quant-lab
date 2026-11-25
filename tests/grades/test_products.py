@@ -17,8 +17,8 @@ def test_short_publications_stay_out_of_v1(connect):
     with connect() as c:
         register(c, "v1", "长期")
         register(c, "s1", "短期", product="grades_short")
-        admin.set_primary(c, "v1", date(2026, 10, 30), "allen")
-        admin.set_primary(c, "s1", date(2026, 10, 30), "allen")
+        admin.release(c, "v1", date(2026, 10, 30), "allen")
+        admin.release(c, "s1", date(2026, 10, 30), "allen")
     publish_day(connect, D, "v1", "primary")
     publish_day(connect, D, "s1", "primary", product="grades_short")
 

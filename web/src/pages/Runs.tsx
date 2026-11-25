@@ -63,7 +63,7 @@ export default function Runs() {
                 ))}
               </select>
             </InlineField>
-            <InlineField label="模型">
+            <InlineField label="版本">
               <select value={f.model ?? ""} onChange={(e) => set("model", e.target.value)} style={fieldStyle}>
                 <option value="">全部</option>
                 {(q.data?.models ?? []).map((m) => (
@@ -114,7 +114,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
           <thead>
             <tr>
               <Th width={80}>开始</Th>
-              <Th width={150}>模型 · 角色</Th>
+              <Th width={150}>版本 · 身份</Th>
               <Th width={180}>状态</Th>
               <Th align="right" width={110}>
                 用时

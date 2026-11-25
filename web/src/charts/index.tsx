@@ -196,7 +196,7 @@ const BANDS: { y1: number; y2: number; token: string; opacity: number }[] = [
   { y1: 0, y2: 10, token: "--down", opacity: 0.1 },
 ];
 
-/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个模型叠在一起。
+/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个版本叠在一起。
  *  y 轴固定 0–100，背景是分档的淡色带。 */
 export function TickerChart({ h, models }: { h: TickerHistory; models: string[] }) {
   const t = useTokens();
@@ -209,7 +209,7 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
     byDay.set(r.as_of, row);
   }
   const data = [...byDay.values()];
-  // 天数多时每天一个点会连成一片，盖住线的颜色（两个模型都是 S、A 时两条线都成了绿的，分不清）：只在点少时画
+  // 天数多时每天一个点会连成一片，盖住线的颜色（两个版本都是 S、A 时两条线都成了绿的，分不清）：只在点少时画
   const dots = data.length <= 60;
   const dot = (model: string) =>
     function GradeDot(props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) {
@@ -221,7 +221,7 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
   return (
     <ChartFrame
       title="名次百分位"
-      note={dots ? "越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" : "越高越好；背景是分档线 10 / 30 / 70 / 90，每个模型一种颜色"}
+      note={dots ? "越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" : "越高越好；背景是分档线 10 / 30 / 70 / 90，每个版本一种颜色"}
       size="lg"
     >
       <LineChart data={data}>

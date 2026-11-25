@@ -6,9 +6,9 @@
 
     daily [--as-of YYYY-MM-DD] [--product grades] [--models v4,v5] [--test] [--force]
         每日流水线。不带参数：给下一个交易日评级（定时触发的就是这个）。--as-of：补跑过去的某一天。
-        结束时打印一行 JSON（jobs.daily.outcome）。退出码：主模型失败是 1，其余（含"FMP 还没到齐""上一次还在跑"）是 0。
+        结束时打印一行 JSON（jobs.daily.outcome）。退出码：当前版本失败是 1，其余（含"FMP 还没到齐""上一次还在跑"）是 0。
     watchdog
-        截止检查：下一个交易日的主模型还没发布就告警。有问题时退出码 1。
+        截止检查：下一个交易日的当前版本还没发布就告警。有问题时退出码 1。
     rollback <版本>
         把数据的 CURRENT 指回一个旧版本（有正本时改的是正本），拿着流水线的锁：流水线正在跑时不回退。
 """
@@ -25,7 +25,7 @@ def add_commands(sub) -> None:
     daily = sub.add_parser("daily", help="每日流水线：更新数据 → 因子 → 评级 → 发布")
     daily.add_argument("--as-of", type=date.fromisoformat, help="评级日（默认：下一个交易日）")
     daily.add_argument("--product", default="grades", help="产品，逗号分开（默认 grades）")
-    daily.add_argument("--models", help="只跑这几个模型，逗号分开（默认：这一天有角色的全部）")
+    daily.add_argument("--models", help="只跑这几个版本，逗号分开（默认：这一天的当前版本；别的版本要加 --test）")
     daily.add_argument("--test", action="store_true", help="以测试角色跑：版本号加 -test，不进网站的拉取列表")
     daily.add_argument("--force", action="store_true", help="重跑失败过的模型（已发布的照样不改）")
     daily.set_defaults(func=run_daily)
