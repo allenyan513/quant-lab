@@ -72,8 +72,8 @@ def test_shadow_and_end(fresh):
 
 
 def test_review_removes_suspect(fresh, monkeypatch):
-    from quantlab.api.internal import data as data_api
-    monkeypatch.setattr(data_api, "REVIEW_DAYS", 10_000)         # 假数据的可疑市值在 2022 年，默认的一年看不到
+    from quantlab.data import quality as q
+    monkeypatch.setattr(q, "REVIEW_DAYS", 10_000)         # 假数据的可疑市值在 2022 年，默认的一年看不到
     c = fresh.client()
     before = c.get("/api/data/suspects?kind=cap").json()["suspects"]
     assert before, "假数据里应该有可疑市值（1 拆 4 那只）"
@@ -145,7 +145,6 @@ def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):
     import time as clock
     from datetime import date, timedelta
 
-    from quantlab.api.internal import data as data_api
     from quantlab.data import quality as q
     calls = []
     real = q.flags
@@ -158,7 +157,7 @@ def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):
     monkeypatch.setattr(q, "flags", slow)
     c = fresh.client()
     through = date.fromisoformat(fresh.store.info("calendar")["max_date"])
-    since = str(through - timedelta(days=data_api.REVIEW_DAYS))
+    since = str(through - timedelta(days=q.REVIEW_DAYS))
     got = []
     threads = [threading.Thread(target=lambda: got.append(c.get("/api/data/suspects?kind=cap").json())) for _ in range(4)]
     for t in threads:
@@ -166,10 +165,33 @@ def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):
     for t in threads:
         t.join()
     assert [g["since"] for g in got] == [since] * 4
-    assert calls == [("cap", through - timedelta(days=data_api.REVIEW_DAYS))]        # 不是 None（全部历史），而且只算了一次
+    assert calls == [("cap", through - timedelta(days=q.REVIEW_DAYS))]        # 不是 None（全部历史），而且只算了一次
     c.get("/api/data/suspects?kind=price")
     c.get("/api/data/suspects?kind=cap")
     assert [k for k, _ in calls] == ["cap", "price"]                                  # 种类各算一次，缓存着
+
+
+def test_suspects_read_what_the_pipeline_precomputed(fresh, monkeypatch):
+    """流水线把可疑值算好存进 data_flags：复核页直接读，不在冷的实例上现算；数据变了（指纹对不上）才现算一次、存回去。"""
+    from quantlab.data import quality as q
+    monkeypatch.setattr(q, "REVIEW_DAYS", 10_000)
+    with fresh.connect() as conn:
+        assert q.precompute_flags(conn, fresh.store) == {"cap": len(q.flags(fresh.store, "cap", first=q.review_since(fresh.store))),
+                                                         "price": len(q.flags(fresh.store, "price", first=q.review_since(fresh.store)))}
+        assert q.precompute_flags(conn, fresh.store) == {}                     # 同一份数据：跳过
+    want = q.suspects(fresh.store, "cap", q.MemoryReviews(), first=q.review_since(fresh.store))
+    calls, real = [], q.flags
+    monkeypatch.setattr(q, "flags", lambda store, kind, **kw: calls.append(kind) or real(store, kind, **kw))
+    got = fresh.client().get("/api/data/suspects?kind=cap").json()["suspects"]
+    assert got and calls == []                                                 # 读的是存好的，一次都没现算
+    assert [(s["sid"], s["date"][:10]) for s in got] == [(int(r.sid), str(r.date.date())) for r in want.itertuples()]
+
+    with fresh.connect() as conn:                                              # 存的是别的数据的：当没算过
+        conn.execute("update data_flags set data_key = 'old'")
+    fresh.client().get("/api/data/suspects?kind=cap")
+    assert calls == ["cap"]
+    with fresh.connect() as conn:
+        assert conn.execute("select data_key from data_flags where kind = 'cap'").fetchone()["data_key"] == q.flags_key(fresh.store)
 
 
 def test_issue_status(fresh):
@@ -377,8 +399,8 @@ def test_products_registry_and_studies_by_product(world):
     from quantlab.products import registry
     c = world.client()
     ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
-    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and not ps["grades_short"]["needs_primary"]
-    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] is None
+    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and ps["grades_short"]["needs_primary"]
+    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] == "/v1/short"
     assert registry.of_study("short_ml_signal") == "grades_short" and registry.of_study("single_factor") == "grades"
     assert registry.of_study("something_else") is None
     everything = c.get("/api/studies").json()
@@ -397,7 +419,7 @@ def test_registry_drives_the_rules():
     from quantlab.products.grades import PRODUCTS
     from quantlab.products.grades.daily import MAX_DAILY_CHANGED_BY_PRODUCT
     assert PRODUCTS == ("grades", "grades_short") == registry.keys()
-    assert PRODUCTS_WITH_PRIMARY == ("grades",)
+    assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # 短期 2026-11-25 对外，也要按时发布
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
     with pytest.raises(KeyError, match="没有策略"):
         registry.get("nope")

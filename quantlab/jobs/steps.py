@@ -46,4 +46,5 @@ def real_deps(settings: Settings) -> Deps:
     return Deps(settings=settings, connect=connect, open_store=open_store, updated_through=data_update.updated_through,
                 update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,
                 has_features=has_features, build_features=build_features, load_features=load_features,
-                plan=grades_job.plan, run_model=grades_job.run_model, on_day=admin.on_day)
+                plan=grades_job.plan, run_model=grades_job.run_model, on_day=admin.on_day,
+                record_flags=quality.precompute_flags)

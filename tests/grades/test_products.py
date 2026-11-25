@@ -1,5 +1,5 @@
 """两个产品：短期评级的发布不出现在 /v1/feed；/v1/short/feed 只有短期的。
-还没对外：create_app 不挂 /v1/short（short_enabled），这里直接用 v1.build 挂一份来测通道本身。"""
+先用 v1.build 直接挂两份测通道本身，再测 create_app 按登记表把两份都挂上（2026-11-25 短期对外）。"""
 from datetime import date
 
 from fastapi import FastAPI
@@ -39,7 +39,9 @@ def test_short_publications_stay_out_of_v1(connect):
     assert {r["model_version"] for r in c.get("/v1/runs").json()["runs"]} == {"v1"}
 
     served = TestClient(create_app(settings.load({}), connect=connect, migrate=False))
-    assert served.get("/v1/short/feed").status_code == 404                  # 还没对外：不挂
+    assert [i["model_version"] for i in served.get("/v1/short/feed").json()["items"]] == ["s1"]   # 按登记表挂上了
+    assert [i["model_version"] for i in served.get("/v1/feed").json()["items"]] == ["v1"]
+    assert served.get("/v1/short/grades/2026-11-03/s1").json()["model_version"] == "s1"
 
 
 def test_unregistered_versions_still_show_in_ticker_history(connect):

@@ -6,7 +6,8 @@
     GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）；
                                 卡住时带 release：下一次定时、没发布的评级日、哪几天要手动补跑（jobs.schedule.release_plan）
     GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股。
-                                cap、price 只扫最近 REVIEW_DAYS 天（since），按数据版本缓存，同一种同一时刻只算一次
+                                cap、price 只看最近 q.REVIEW_DAYS 天（since）。先读流水线算好存在 data_flags 里的，
+                                没有（或者不是这份数据的）才现算、存回去；同一种同一时刻只算一次，算好的留在内存里
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
     POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
     GET  /api/data/reviews?kind=
@@ -19,7 +20,7 @@ DataPortal(store) 读（全部可见），Store 只用到清单信息（info、v
 """
 import bisect
 import threading
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated, Literal
 
 import pandas as pd
@@ -31,7 +32,6 @@ from quantlab.contracts.schemas import TABLES
 from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-from quantlab.data.update import updated_through
 from quantlab.jobs import schedule
 
 from .common import need_store, plain, records
@@ -42,7 +42,6 @@ WINDOW = 30
 HISTORY_VERSIONS = 60           # 算"每张表最后一次改动"时最多往回看几个版本
 # 复核页的可疑市值、价格只扫最近这么多天。扫全部历史峰值要 5 GB 内存，2026-11-25 几个请求一起把 8 GiB 的线上实例撑爆了
 # （一年约 0.7 GB，两年约 1.4 GB）。更早的用命令行在本机看：ql data suspects --kind cap --from <日期>
-REVIEW_DAYS = 365
 
 
 ReviewKind = Literal["cap", "price", "split"]
@@ -84,17 +83,24 @@ def _created(store):
 def build(connect, settings, p):
     router = APIRouter(prefix="/data")
     cache: dict = {}
-    flagged: dict = {}                                       # (数据版本, 种类, 起点) -> q.flags 的结果；只留当前版本的
+    flagged: dict = {}                                       # (数据指纹, 种类, 起点) -> q.flags 的结果；每种只留最新的
     locks = {"cap": threading.Lock(), "price": threading.Lock()}
 
     def flags_of(store, kind, since):
-        """同一种可疑值同一时刻只算一次：后来的请求等着，拿前一个算好的。"""
-        key = (store.version, kind, since)
+        """内存里有就用；没有先读库里流水线算好的（data_flags）；都没有才现算（新实例要先下载约 530 MB），存回库里。
+        同一种同一时刻只算一次：后来的请求等着，拿前一个算好的。"""
+        key = (q.flags_key(store), kind, since)
         with locks[kind]:
             if key not in flagged:
-                for k in [k for k in flagged if k[0] != store.version or k[1] == kind]:
+                for k in [k for k in flagged if k[1] == kind]:
                     del flagged[k]
-                flagged[key] = q.flags(store, kind, first=since)
+                with connect() as conn:
+                    got = q.load_flags(conn, store, kind, since)
+                if got is None:
+                    got = q.flags(store, kind, first=since)
+                    with connect() as conn:
+                        q.save_flags(conn, store, kind, since, got)
+                flagged[key] = got
             return flagged[key]
 
     def portal(store):
@@ -148,8 +154,7 @@ def build(connect, settings, p):
                 s = q.pending_splits(conn, q.DbReviews(connect))
             return {"kind": kind, "since": None, "suspects": records(s)}
         store = need_store(p)
-        through = updated_through(store)
-        since = None if through is None else through - timedelta(days=REVIEW_DAYS)
+        since = q.review_since(store)
         s = q.suspects(store, kind, q.DbReviews(connect), first=since, flagged=flags_of(store, kind, since))
         return {"kind": kind, "since": since, "suspects": records(s)}
 

@@ -12,6 +12,7 @@ warn（提醒）= 照常提交，在界面上标出来。detail 用中文写，�
 
 判决存在数据库的 data_reviews 表（sql/030）。DbReviews 是给 DataPortal 用的数据库实现，MemoryReviews 是内存实现。
 """
+import hashlib
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -37,6 +38,9 @@ JUMP_X = 1.5                   # 市值比前一天跳的倍数，比价格的�
 SPIKE = 0.5                    # 一天涨跌超过 50%……
 COME_BACK = 0.2                # ……第二天回到前一天收盘的 20% 以内
 SUSPECT_SESSIONS = 10          # 每日检查只看最近这么多个交易日的可疑值
+REVIEW_DAYS = 365              # 后台复核页看最近这么多天的可疑值（流水线算好存进 data_flags）
+FLAG_TABLES = ("prices_daily", "market_cap", "splits", "statements")    # 可疑值只取决于这几张表
+FLAG_COLUMNS = ["sid", "date", "rn", "value", "reason", "_size"]         # suspects 要用的 flags 的列
 ADJUST_TOLERANCE = 0.005       # 自己推的全复权日收益和 FMP 的差超过 0.5% 算对不上
 ADJUST_MAX_BAD = 0.02          # 对不上的证券最多占抽样的这个比例
 FRESH_MIN = 0.9                # 前几天公告了的公司，至少这个比例已经有了那一期的报表
@@ -422,6 +426,20 @@ def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | N
     raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
 
 
+def flags_key(store: Store) -> str:
+    """可疑值用到的几张表（FLAG_TABLES）的文件指纹：文件没变，flags 算出来就一样。
+    不用数据版本：每天写因子表也会换一个版本，可疑值却没变。"""
+    parts = {t: sorted(p["sha256"] for p in store.manifest["tables"].get(t, {}).get("partitions", {}).values())
+             for t in FLAG_TABLES}
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:32]
+
+
+def review_since(store: Store) -> date | None:
+    """后台复核页从哪天看起：数据更新到的那天往前 REVIEW_DAYS 天。数据目录是空的返回 None。"""
+    last = store.info("calendar")["max_date"]
+    return None if not last else date.fromisoformat(last) - timedelta(days=REVIEW_DAYS)
+
+
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
              last: date | None = None, flagged: pd.DataFrame | None = None) -> pd.DataFrame:
     """还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days。
@@ -571,6 +589,45 @@ def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date,
     for d in days:
         set_verdict(conn, kind, sid, d, verdict, by, note)
     return len(days)
+
+
+def save_flags(conn, store: Store, kind: Kind, since: date | None, flagged: pd.DataFrame) -> None:
+    """把算好的 flags（判决之前的）存进 data_flags，覆盖这一种原来的。"""
+    f = flagged[FLAG_COLUMNS]
+    rows = [{"sid": int(sid), "date": pd.Timestamp(day).date().isoformat(), "rn": int(rn),
+             "value": None if pd.isna(value) else float(value), "reason": str(reason),
+             "size": None if pd.isna(size) else float(size)}
+            for sid, day, rn, value, reason, size in f.itertuples(index=False, name=None)]
+    conn.execute("""
+        insert into data_flags (kind, data_key, since, flags) values (%s, %s, %s, %s::jsonb)
+        on conflict (kind) do update
+        set data_key = excluded.data_key, since = excluded.since, flags = excluded.flags, computed_at = now()""",
+                 (kind, flags_key(store), since, json.dumps(rows, ensure_ascii=False)))
+
+
+def load_flags(conn, store: Store, kind: Kind, since: date | None) -> pd.DataFrame | None:
+    """data_flags 里存着的 flags。不是这份数据（指纹对不上）、或者起点不同：返回 None，当没算过。"""
+    r = conn.execute("select data_key, since, flags from data_flags where kind = %s", (kind,)).fetchone()
+    if r is None or r["data_key"] != flags_key(store) or r["since"] != since:
+        return None
+    d = pd.DataFrame(r["flags"], columns=["sid", "date", "rn", "value", "reason", "size"])
+    return pd.DataFrame({"sid": d["sid"].astype("int64"), "date": pd.to_datetime(d["date"]), "rn": d["rn"].astype("int64"),
+                         "value": d["value"].astype(float), "reason": d["reason"].astype(object),
+                         "_size": d["size"].astype(float)})
+
+
+def precompute_flags(conn, store: Store) -> dict[str, int]:
+    """每日流水线更新完数据后调：把后台复核页要看的可疑值（最近 REVIEW_DAYS 天）算好存起来。
+    已经存着这份数据的就跳过。返回这次算了的种类和行数。"""
+    since, done = review_since(store), {}
+    for kind in ("cap", "price"):
+        r = conn.execute("select data_key, since from data_flags where kind = %s", (kind,)).fetchone()
+        if r is not None and r["data_key"] == flags_key(store) and r["since"] == since:
+            continue
+        f = flags(store, kind, first=since)
+        save_flags(conn, store, kind, since, f)
+        done[kind] = len(f)
+    return done
 
 
 def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:

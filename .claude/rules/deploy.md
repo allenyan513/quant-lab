@@ -15,7 +15,7 @@ paths:
 # 线上：怎么部署、配了什么、出了事怎么办
 
 ```
-网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1（网站拉评级）、/tasks/*（每日流水线）、/api（后台的接口）
+网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）
 浏览器 ──> Cloudflare Worker「quant-lab-console」（lab.sweetvaluelab.com）  /console 页面；/api 转发到 Cloud Run
 数据：桶 quantlab-data-703253475033（正本，不挂载）    数据库：Neon 项目 qclab、分支 main、库 qclab
 ```
@@ -76,4 +76,4 @@ paths:
 
 - 后台不发起任务：重跑、补跑在 GitHub Actions 里手动跑，回测在本机 `ql backtest`
   （跑完登记进库、传进桶，后台看得到）。真要在后台点按钮时再做：接口去触发 GitHub 的 workflow_dispatch。
-- 短期信号对外：`quantlab/api/app.py` 的 `short_enabled` 打开（`/v1/short`），登记表里 `needs_primary` 改成 True，网站那边显示。
+- 网站显示短期信号：`/v1/short` 已经对外（2026-11-25），网站那边还要接（同步、页面）。

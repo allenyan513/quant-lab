@@ -27,9 +27,10 @@ PRODUCTS: dict[str, Product] = {p.key: p for p in (
             max_daily_changed=0.4, v1_prefix="/v1",
             studies=("single_factor", "long_model", "baseline", "ml_lgbm_", "lab_"),
             algorithms=("grades_long",)),
-    # 短期换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以上限是 60%
+    # 短期换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以上限是 60%。
+    # 2026-11-25 对外：网站从 /v1/short 拉；要求每天有主模型按时发布，没发布截止检查会报
     Product("grades_short", "短期信号", "7 个交易日", "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
-            needs_primary=False, max_daily_changed=0.6, v1_prefix=None, studies=("short_",)),
+            needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",)),
 )}
 
 

@@ -44,7 +44,9 @@ def test_daily_bad_day_is_400(deps):
     assert r.status_code == 400 and "不是交易日" in r.json()["detail"]
 
 
-def test_watchdog_reports_problems(deps):
+def test_watchdog_reports_problems(deps, monkeypatch):
+    from quantlab.jobs import watchdog
+    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))       # 只看长期的一条
     client, auth = _client(deps)
     body = client.post("/tasks/watchdog", headers=auth).json()
     assert len(body["problems"]) == 1 and body["alerts"][0]["alert"] == "deadline"
