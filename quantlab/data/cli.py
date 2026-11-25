@@ -225,9 +225,16 @@ def _blocked(args, settings) -> int:
     if not settings.database_url:
         print("没有配数据库（QCLAB_DATABASE_URL）", file=sys.stderr)
         return 1
+    from datetime import datetime
+
+    from quantlab.core import NY
+    from quantlab.jobs.schedule import describe_release, release_plan
     with db.connect(settings.database_url) as conn:
         b = blocked(conn)
+        plan = None if b is None else release_plan(conn, datetime.now(NY))
     print(describe_blocked(b))
+    if plan is not None:
+        print(describe_release(plan, b["pending"], any(c["fix"] == "code" for c in b["checks"])))
     return 0 if b is None else 2
 
 

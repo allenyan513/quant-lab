@@ -283,8 +283,10 @@ export type Checks = { day: string | null; days: string[]; checks: Check[] };
 export type BlockedItem = { kind: string; sid: number; symbol: string | null; day: string; ratio: number; close: number; prev_close: number; move: number; verdict: "real" | "wrong" | null };
 /** fix：review = 在复核页逐条判；wait = 等 FMP、下一次定时重试；code = 要修代码。 */
 export type BlockedCheck = { name: string; detail: string; fix: "review" | "wait" | "code"; how: string; items: BlockedItem[] };
+/** 卡住以后的安排。manual：定时不会补、要手动补跑的评级日，已经按补跑的顺序（从晚到早）排好。 */
+export type Release = { next_run: string; next_as_of: string; missed: string[]; manual: string[]; actions_url: string };
 export type Blocked = {
-  blocked: { day: string; attempts: number; first_failed_at: string; last_failed_at: string; checks: BlockedCheck[]; pending: number } | null;
+  blocked: { day: string; attempts: number; first_failed_at: string; last_failed_at: string; checks: BlockedCheck[]; pending: number; release: Release } | null;
 };
 export type Suspect = { sid: number; symbol: string | null; date: string; value: Num; reason: string; last_date: string; days: number };
 export type ReviewKind = "cap" | "price" | "split";

@@ -2,7 +2,7 @@
  *  没卡住什么都不显示。总览和数据的各个分页顶上都放一张（GET /api/data/blocked）。 */
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Blocked, BlockedCheck } from "../api/types";
+import type { Blocked, BlockedCheck, Release } from "../api/types";
 import { Panel, PanelHead, Pill } from "../design/ui";
 import { num, time } from "../lib/format";
 
@@ -57,7 +57,37 @@ export function BlockedCard() {
             )}
           </div>
         ))}
+        <When release={b.release} pending={b.pending} needsCode={b.checks.some((c) => c.fix === "code")} />
       </div>
     </Panel>
+  );
+}
+
+/** 判完什么时候生效、哪几天要手动补跑（按什么顺序）。时刻是美东时间。 */
+function When({ release: r, pending, needsCode }: { release: Release; pending: number; needsCode: boolean }) {
+  const run = r.next_run.slice(5, 16).replace("T", " ");
+  return (
+    <div className="cx-stack-sm">
+      <div className="cx-inline">
+        <Pill tone="muted">什么时候生效</Pill>
+      </div>
+      <p>
+        {needsCode
+          ? "有一项要改代码：修好合到 main 以后，下一次定时才会放行。"
+          : pending
+            ? `还有 ${pending} 条没判。判完以后，下一次定时（约 ${run}，美东）重试数据更新，放行后评 ${r.next_as_of}。`
+            : `下一次定时约 ${run}（美东）重试数据更新，放行后评 ${r.next_as_of}。GitHub 的定时常常晚几分钟到半小时。`}
+      </p>
+      {r.manual.length > 0 && (
+        <p>
+          这几天的评级定时不会补，放行后要手动补跑：
+          <a href={r.actions_url} target="_blank" rel="noreferrer" className="c-accent-ink">
+            Actions → daily → Run workflow
+          </a>
+          ，一次填一个评级日，按这个顺序：<span className="num">{r.manual.join(" → ")}</span>。
+          最晚那天先跑，数据一次取齐，前面几天跳过取数据。不想等定时，也可以现在就从最晚那天开始。
+        </p>
+      )}
+    </div>
   );
 }

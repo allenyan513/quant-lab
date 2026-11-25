@@ -3,7 +3,8 @@
     GET  /api/data/tables
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
-    GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）
+    GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）；
+                                卡住时带 release：下一次定时、没发布的评级日、哪几天要手动补跑（jobs.schedule.release_plan）
     GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
     POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
@@ -28,6 +29,7 @@ from quantlab.contracts.schemas import TABLES
 from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
+from quantlab.jobs import schedule
 
 from .common import need_store, plain, records
 from .overview import latest_checks
@@ -116,7 +118,10 @@ def build(connect, settings, p):
     @router.get("/blocked")
     def blocked():
         with connect() as conn:
-            return {"blocked": q.blocked(conn)}
+            b = q.blocked(conn)
+            if b is not None:
+                b["release"] = schedule.release_plan(conn, p.now())
+        return {"blocked": b}
 
     @router.get("/suspects")
     def suspects(kind: ReviewKind = "cap"):

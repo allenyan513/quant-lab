@@ -118,6 +118,24 @@ def test_blocked_card(fresh):
     assert check["fix"] == "review" and check["items"][0]["symbol"] == "SOS" and check["items"][0]["verdict"] is None
 
 
+def test_blocked_card_says_when_it_takes_effect(fresh):
+    """卡住两个交易日以后看：下一次定时评哪天，前面没发布的评级日要手动补跑，按从晚到早的顺序。"""
+    from datetime import datetime, time
+
+    from quantlab.core import NY
+    from quantlab.data import calendar as cal
+    from quantlab.data import quality as q
+    d1 = cal.next_session(fresh.last_day)                     # 假数据最后发布到 last_day
+    d2 = cal.next_session(d1)
+    with fresh.connect() as conn:
+        q.record_checks(conn, d1, [q.CheckResult("prices.coverage", "block", False, "少了一半")])
+    c = fresh.client(now=lambda: datetime.combine(d2, time(12), NY))
+    r = c.get("/api/data/blocked").json()["blocked"]["release"]
+    assert r["missed"] == [str(d2), str(d1)] and r["manual"] == [str(d2), str(d1)]   # 中午：定时评下一个交易日
+    assert r["next_run"].startswith(str(d2)) and r["next_as_of"] == str(cal.next_session(d2))
+    assert "actions/workflows/daily.yml" in r["actions_url"]
+
+
 def test_issue_status(fresh):
     c = fresh.client()
     issue = c.get("/api/data/issues").json()["issues"][0]
