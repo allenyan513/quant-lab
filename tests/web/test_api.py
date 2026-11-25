@@ -350,6 +350,18 @@ def test_backtest_detail_files(world):
     assert all(x["start"] for x in listed)
 
 
+def test_factors_read_coverage_the_pipeline_saved(fresh):
+    """流水线把覆盖率存进 factor_coverage：因子库页直接读，碰都不碰数据目录（冷的实例不用下载一整年的因子表）。"""
+    from quantlab.factors import coverage
+    with fresh.connect() as conn:
+        assert coverage.precompute(conn, fresh.store) > 0
+        assert coverage.precompute(conn, fresh.store) == 0                          # 同样的结果：跳过
+    on, want = coverage.compute(fresh.store)
+    got = TestClient(fresh.app(open_store=lambda: None)).get("/api/factors").json()
+    assert got["on"] == str(on) and got["factors"]
+    assert all(x["coverage"] == want.get(x["name"]) for x in got["factors"])
+
+
 def test_factors_and_studies(world):
     c = world.client()
     f = {x["name"]: x for x in c.get("/api/factors").json()["factors"]}
