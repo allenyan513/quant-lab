@@ -14,14 +14,14 @@ from quantlab.products import registry
 
 from . import alerts
 
-# 已经上线、要有主模型按时发布的策略（登记表里 needs_primary = True 的）：没有主模型也要报
+# 已经上线、要求每天按时发布的策略（登记表里 needs_primary = True 的）：没有当前版本也要报
 PRODUCTS_WITH_PRIMARY = tuple(p.key for p in registry.PRODUCTS.values() if p.needs_primary)
 
 
 def check(deps, now: datetime | None = None, products: Sequence[str] | None = None) -> list[str]:
     """返回问题列表（空 = 正常），每个问题同时触发一次告警。查登记表里的全部策略：
-    这一天**有主模型**的，主模型没发布就报（试跑中的策略也一样：主模型停了要有人知道）；
-    这一天没有主模型的，只对要求有主模型的策略（PRODUCTS_WITH_PRIMARY）报。"""
+    这一天**有当前版本**的，当前版本没发布就报（试跑中的策略也一样：停了要有人知道）；
+    这一天没有当前版本的，只对要求按时发布的策略（PRODUCTS_WITH_PRIMARY）报。"""
     products = registry.keys() if products is None else products
     now = now or deps.now()
     as_of = grading_day(now)
@@ -31,7 +31,7 @@ def check(deps, now: datetime | None = None, products: Sequence[str] | None = No
             primary = [m for m in deps.on_day(conn, product, as_of) if m["role"] == "primary"]
             if not primary:
                 if product in PRODUCTS_WITH_PRIMARY:
-                    problems.append(f"{product}：{as_of} 没有主模型（ql admin set-primary）")
+                    problems.append(f"{product}：{as_of} 没有当前版本（ql versions release）")
                 continue
             version = primary[0]["model_version"]
             if runs.published(conn, product, as_of, version):
@@ -39,7 +39,7 @@ def check(deps, now: datetime | None = None, products: Sequence[str] | None = No
             last = runs.last_run(conn, product, as_of, version)
             why = (f"最近一次：{last['status']} {last['error_kind'] or ''} {last['error'] or ''}".rstrip()
                    if last else _upstream(conn, as_of))
-            problems.append(f"{product}：{as_of} 的主模型 {version} 还没发布。{why}")
+            problems.append(f"{product}：{as_of} 的当前版本 {version} 还没发布。{why}")
     for p in problems:
         alerts.fire("deadline", p)
     log("jobs.watchdog.done", severity="ERROR" if problems else "INFO", as_of=as_of, problems=problems)
@@ -47,7 +47,7 @@ def check(deps, now: datetime | None = None, products: Sequence[str] | None = No
 
 
 def _upstream(conn, as_of) -> str:
-    """主模型一次都没跑过：多半是卡在前面的数据或因子那一步，把那一步最近的状态带上。"""
+    """当前版本一次都没跑过：多半是卡在前面的数据或因子那一步，把那一步最近的状态带上。"""
     for product, day, what in (("data", prev_session(as_of), "数据更新"), ("features", as_of, "因子表")):
         last = runs.last_run(conn, product, day, "-")     # 没有记录：可能是手动做的或者跳过了，看下一步
         if last is not None and last["status"] != "succeeded":

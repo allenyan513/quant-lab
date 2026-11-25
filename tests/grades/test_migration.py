@@ -71,17 +71,14 @@ def test_old_service_writes_still_work(old_db):
         assert store.model(c, "v9")["product"] == "grades"
 
 
-def test_switching_primary_the_way_cutover_does(old_db):
-    """接管那天的操作：v5 从 11-20 起是主模型，v2 的主模型记录在 11-19 结束。"""
+def test_036_closes_open_shadows_then_release(old_db):
+    """036：还开着的影子在迁移那天的前一天结束（老记录留着）；之后发布 v5，原来的当前版本 v2 在前一天结束。"""
     db.migrate(old_db)
     with db.connect(old_db) as c:
-        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "新主模型", "long_v5")
-        admin.add_model(c, "v4", "grades", 2, "us_top3000_adv1m", "新影子", "long_v4")
-        admin.set_primary(c, "v5", date(2026, 11, 20), "allen")
-        admin.add_shadow(c, "v4", date(2026, 11, 20), "allen")
-        for v in ("v1", "v3"):
-            admin.end_role(c, v, date(2026, 11, 19))
-        assert [(r["model_version"], r["role"]) for r in store.on_day(c, "grades", date(2026, 11, 19))] == [
-            ("v2", "primary"), ("v1", "shadow"), ("v3", "shadow")]
-        assert [(r["model_version"], r["role"]) for r in store.on_day(c, "grades", date(2026, 11, 20))] == [
-            ("v5", "primary"), ("v4", "shadow")]
+        assert [(a["model_version"], a["role"]) for a in store.open_assignments(c, "grades")] == [("v2", "primary")]
+        closed = [a for a in store.assignments(c) if a["role"] == "shadow"]
+        assert len(closed) == 2 and all(a["effective_to"] >= a["effective_from"] for a in closed)
+        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "新版本", "long_v5")
+        admin.release(c, "v5", date(2026, 11, 20), "allen")
+        assert store.primary_on(c, "grades", date(2026, 11, 19))["model_version"] == "v2"
+        assert store.primary_on(c, "grades", date(2026, 11, 20))["model_version"] == "v5"

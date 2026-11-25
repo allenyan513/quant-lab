@@ -109,7 +109,7 @@ export type TickerHistory = {
   rows: { as_of: string; model_version: string; grade: Grade | null; rank: number | null; percentile: Num; reason: string | null }[];
 };
 
-// —— 模型 ——
+// —— 版本（接口路径还叫 /models） ——
 export type Assignment = { role: string; effective_from: string; effective_to: string | null; set_at: string; set_by: string; note: string };
 export type Model = {
   model_version: string;
@@ -122,6 +122,8 @@ export type Model = {
   assignments: Assignment[];
   role: string | null;
   upcoming: Assignment[];
+  /** 近一年发布过几天（任何身份）。网站个股页只画当前版本的一年，不够就会断。 */
+  history_days: number;
 };
 export type Models = { today: string; models: Model[] };
 

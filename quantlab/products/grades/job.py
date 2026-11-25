@@ -1,4 +1,4 @@
-"""给一个模型算一天并发布：每日流水线、命令行 ql grades run 调的就是这里的 plan 和 run_model。
+"""给一个版本算一天并发布：每日流水线、命令行 ql grades run 调的就是这里的 plan 和 run_model。
 
 旧的 legends/qc-lab/qclab/grades/job.py 是一个等 QC 回测的状态机（每小时推进一步）。平台自己算评级以后不用等了，
 只留下"这一天跑哪些模型"（plan）和"算、查、发布、判重、判冲突"（run_model）。
@@ -47,31 +47,48 @@ def get_model(version: str):
     return importlib.import_module("quantlab.models").get(version)
 
 
+HISTORY_ROLE = "shadow"        # 接口上给"补的历史"的 role：网站存下来，但不当成当前版本（contracts/grades.py 不改）
+
+
 def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> list[dict]:
-    """这一天要跑哪些模型，主模型在前：[{"model_version", "role", "schema_version", "universe"}]。
-    models：只跑这几个（必须已经登记在这个产品下；不是测试时还必须这一天有角色）；默认是这一天有角色的全部。
+    """这一天要跑什么：[{"model_version", "role", "schema_version", "universe"}]。平时就是这一天的当前版本一个。
+    models：只跑这几个（必须已经登记在这个策略下；不是测试时还必须是这一天的当前版本）；默认是当前版本。
     test=True：角色都记成 test，版本号加 -test 后缀（不进网站的拉取列表，不占正式版本的位置）。
-    测试可以跑任何已登记的模型，不需要角色。"""
+    测试可以跑任何已登记的版本。补历史不走这里（history_specs）。"""
     if product not in PRODUCTS:
-        raise ValueError(f"产品 {product!r} 不对，只能是 {PRODUCTS}")
-    assigned = store.on_day(conn, product, as_of)
+        raise ValueError(f"策略 {product!r} 不对，只能是 {PRODUCTS}")
+    current = [a for a in store.on_day(conn, product, as_of) if a["role"] == "primary"]
     if not models:
-        chosen = assigned
+        chosen = current
     else:
-        by_version = {a["model_version"]: a for a in assigned}
+        by_version = {a["model_version"]: a for a in current}
         chosen = []
         for mv in models:
-            m = store.model(conn, mv)
-            if m is None:
-                raise ValueError(f"{mv} 还没有登记")
-            if m["product"] != product:
-                raise ValueError(f"{mv} 属于产品 {m['product']}，不是 {product}")
+            m = _registered(conn, product, mv)
             if mv not in by_version and not test:
-                raise ValueError(f"{mv} 在 {as_of} 没有角色：用 --test 跑，或者先给它一个角色（ql admin add-shadow）")
+                raise ValueError(f"{mv} 在 {as_of} 不是当前版本：用 --test 跑；要补它的历史用 ql versions release")
             chosen.append(by_version.get(mv) or {**m, "role": "test"})
-    out = [{"model_version": c["model_version"] + (TEST_SUFFIX if test else ""), "role": "test" if test else c["role"],
-            "schema_version": c["schema_version"], "universe": c["universe"]} for c in chosen]
-    return sorted(out, key=lambda s: s["role"] != "primary")
+    return [{"model_version": c["model_version"] + (TEST_SUFFIX if test else ""), "role": "test" if test else c["role"],
+             "schema_version": c["schema_version"], "universe": c["universe"]} for c in chosen]
+
+
+def _registered(conn, product, mv):
+    m = store.model(conn, mv)
+    if m is None:
+        raise ValueError(f"{mv} 还没有登记")
+    if m["product"] != product:
+        raise ValueError(f"{mv} 属于策略 {m['product']}，不是 {product}")
+    return m
+
+
+def history_specs(conn, product: str, models) -> list[dict]:
+    """补历史（发布一个新版本之前）：这几个版本按 HISTORY_ROLE 跑，不管那一天谁是当前版本。"""
+    out = []
+    for mv in models:
+        m = _registered(conn, product, mv)
+        out.append({"model_version": mv, "role": HISTORY_ROLE, "schema_version": m["schema_version"],
+                    "universe": m["universe"]})
+    return out
 
 
 def previous_body(conn, product: str, model_version: str, as_of: date) -> dict | None:
@@ -131,11 +148,12 @@ def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataF
 
 
 def backfill(connect, store, product: str, days, models=None, *, code_version: str, execution: str | None = None,
-             on_day=None) -> list[tuple[date, Step]]:
+             on_day=None, history: bool = False) -> list[tuple[date, Step]]:
     """回补：给过去的一串评级日补发评级（ql grades backfill）。每一天当场按时点规则算因子表（不写进数据目录），
     再走和每天一样的 run_model（检查、发布、判重）。**按日期从早到晚**：发布序号跟着日期走，换档的检查也和前一天比。
 
-    - 这一天要跑哪些模型由那一天的角色定（plan）；models 给了就只跑其中的。这一天没有模型有角色：跳过。
+    - 这一天跑哪个版本由那一天的当前版本定（plan）；models 给了就只跑其中的。这一天没有当前版本：跳过。
+    - history=True（发布新版本之前补历史，ql versions release）：每一天都跑 models 里的版本，role 记成 HISTORY_ROLE。
     - 已经发布过的日子：跳过（skipped），不会改。
     - 用的是**现在**的数据版本和代码，只是每一天只看当时可知的数据；所以它是"按今天的数据重算的历史"，
       发布时间是现在，不是当时。
@@ -147,16 +165,19 @@ def backfill(connect, store, product: str, days, models=None, *, code_version: s
     out = []
     for day in sorted(set(days)):
         with connect() as conn:
-            specs = plan(conn, product, day)
-        if models:
+            specs = history_specs(conn, product, models) if history else plan(conn, product, day)
+        if models and not history:
             specs = [s for s in specs if s["model_version"] in models]
-        steps = []
-        if specs:
-            names = list(dict.fromkeys(f for s in specs for f in get_model(s["model_version"]).FEATURES))
+        with connect() as conn:                 # 已经发布过的先挑出来：不用为它们算因子表（换回历史版本时多半都发过了）
+            done = [s for s in specs if runs.published(conn, product, day, s["model_version"])]
+        steps = [Step(s["model_version"], s["role"], "skipped", "已经发布过") for s in done]
+        todo = [s for s in specs if s not in done]
+        if todo:
+            names = list(dict.fromkeys(f for s in todo for f in get_model(s["model_version"]).FEATURES))
             features = build_features(portal, [day], grid="D", names=names).set_index("sid")
             through = features["known_date"].iloc[0].date()
-            steps = [run_model(connect, product, s, day, features, through, code_version=code_version,
-                               data_version=store.version, execution=execution) for s in specs]
+            steps += [run_model(connect, product, s, day, features, through, code_version=code_version,
+                                data_version=store.version, execution=execution) for s in todo]
         out += [(day, s) for s in steps]
         if on_day:
             on_day(day, steps)
@@ -164,6 +185,6 @@ def backfill(connect, store, product: str, days, models=None, *, code_version: s
 
 
 def exit_code(steps: list[Step]) -> int:
-    """主模型（或测试）没有以 published / duplicate / skipped 结束时是 1。影子失败不算（旧 job.exit_code 的规则）。"""
+    """有一步没有以 published / duplicate / skipped 结束时是 1。"""
     ok = ("published", "duplicate", "skipped")
-    return 1 if any(s.state not in ok and s.role != "shadow" for s in steps) else 0
+    return 1 if any(s.state not in ok for s in steps) else 0

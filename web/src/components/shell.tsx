@@ -8,7 +8,7 @@
  *   <div class="ops"> … <div class="shell"> <nav class="side"> 按组列出（每组一个 group-label 加若干链接，
  *   当前页 aria-current="page"） <div class="pane">
  * 样式在 src/design/side-nav.css（原样搬的 admin.css 那几条）。手机宽时侧栏变成一行可横向滚动的分组。
- * 子页面（评级的"两个模型对比 / 一只股票"、数据的各个分页）仍是页内的 TabStrip，不进侧栏。
+ * 子页面（评级的"两个版本对比 / 一只股票"、数据的各个分页）仍是页内的 TabStrip，不进侧栏。
  * 一个策略里面的各部分也是分页（components/StrategyLayout.tsx）。
  */
 import type { ReactNode } from "react";
@@ -24,7 +24,7 @@ import "../design/side-nav.css";
 type Group = { label: string; items: { to: string; label: string }[] };
 
 /** 侧栏的三组（Allen 2026-11-22）：总览；每个交易策略一项（名单来自后端的登记表，加策略不用改这里）；
- *  所有策略共用的数据、因子库和每日运行。策略里面的评级、模型、研究、回测、运行是策略页顶上的分页，不进侧栏。 */
+ *  所有策略共用的数据、因子库和每日运行。策略里面的评级、版本、研究、回测、运行是策略页顶上的分页，不进侧栏。 */
 export function groups(products: ProductInfo[]): Group[] {
   return [
     { label: "今天", items: [{ to: "/", label: "总览" }] },
@@ -46,9 +46,9 @@ export function sectionOf(pathname: string, all: Group[]): string {
   return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
-/** 今天主模型的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
+/** 今天当前版本的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  // 所有有主模型的策略里最差的那个：一个坏了就是红
+  // 所有有当前版本的策略里最差的那个：一个坏了就是红
   const tones = (o?.products ?? []).filter((x) => x.primary).map((x) => productState(x.state).tone);
   if (!tones.length) return "muted";
   if (tones.includes("down")) return "down";
@@ -66,7 +66,7 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
         </Link>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} 主模型 ${p.primary}：${productState(p.state).text}`).join("\n") || undefined}>
+          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} 当前版本 ${p.primary}：${productState(p.state).text}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
             <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
           </Link>

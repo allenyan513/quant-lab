@@ -26,7 +26,7 @@ def test_daily_runs_the_pipeline(deps, world):
     client, auth = _client(deps)
     body = client.post("/tasks/daily", headers=auth).json()
     assert body["state"] == "done" and body["as_of"] == "2026-11-20" and body["alerts"] == []
-    assert [s["name"] for s in body["steps"]] == ["data", "features", "grades:v5", "grades:v4"]
+    assert [s["name"] for s in body["steps"]] == ["data", "features", "grades:v5"]
     again = client.post("/tasks/daily", params={"as_of": "2026-11-20", "test": True, "models": "v5"}, headers=auth).json()
     assert [s["name"] for s in again["steps"]][-1] == "grades:v5-test"
 

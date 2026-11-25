@@ -52,7 +52,7 @@ def _field(spec: str, v: int) -> bool:
 
 
 def unpublished(conn, now: datetime, products=PRODUCTS_WITH_PRIMARY) -> list[date]:
-    """到 grading_day(now) 为止，要求按时发布的策略里，有主模型却还没发布的评级日（从晚到早）。
+    """到 grading_day(now) 为止，要求按时发布的策略里，有当前版本却还没发布的评级日（从晚到早）。
     从最近一次发布的下一个交易日开始找，最多往回 LOOKBACK_DAYS 天。"""
     last = grading_day(now)
     out: set[date] = set()

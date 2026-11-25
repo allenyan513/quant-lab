@@ -1,4 +1,4 @@
-/** 总览："今天怎么样"。顶部四个数，下面 8 + 4 的工作台（主模型今天的分布和换档 | 最近的运行和告警），
+/** 总览："今天怎么样"。顶部四个数，下面 8 + 4 的工作台（当前版本今天的分布和换档 | 最近的运行和告警），
  *  最后是最近 45 天的格子。每 60 秒刷新。 */
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -46,7 +46,7 @@ function Today({ o }: { o: O }) {
   const prevDay = today.data?.days.find((d) => d < (lp?.as_of ?? ""));
   const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
   const runs = useApi<Runs>("/runs?product=all&limit=8", { refresh: 60 }); // 所有策略和数据、因子
-  const models = useApi<Models>("/models"); // 所有策略的模型：格子图要每个模型今天的角色
+  const models = useApi<Models>("/models"); // 所有策略的版本：格子图要知道今天谁是当前版本
   const products = useProducts().data?.products ?? [];
   const d = o.data;
   const failed = d.checks.block_failed + d.checks.warn_failed;
@@ -77,7 +77,7 @@ function Today({ o }: { o: O }) {
         />
         <KpiCell
           label={`长期评级 · ${o.as_of}`}
-          value={p?.primary ? `${p.primary} ${state?.text ?? ""}` : "没有主模型"}
+          value={p?.primary ? `${p.primary} ${state?.text ?? ""}` : "没有当前版本"}
           tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined}
           sub={p?.state === "published" && lp ? `第 ${lp.seq} 号 · ${time(p.published_at, false)} 发布` : lp ? `最近一次：${lp.as_of} 第 ${lp.seq} 号` : "还没有发布过"}
         />
@@ -97,7 +97,7 @@ function Today({ o }: { o: O }) {
       <div className="cx-workbench grid-main-aside">
         <div className="cx-main cx-stack">
           <Panel flush>
-            <PanelHead title={lp ? `${lp.model_version} · ${lp.as_of} 的分布` : "主模型的分布"} note={size !== null ? `${int(size - (counts.ungraded ?? 0))} 只评上级` : undefined}>
+            <PanelHead title={lp ? `${lp.model_version} · ${lp.as_of} 的分布` : "当前版本的分布"} note={size !== null ? `${int(size - (counts.ungraded ?? 0))} 只评上级` : undefined}>
               {lp && <PanelLinkInline to={`${strategyPath("grades")}/grades/${lp.as_of}/${lp.model_version}`}>看全部评级</PanelLinkInline>}
             </PanelHead>
             {!lp ? (
@@ -253,19 +253,18 @@ function Legend() {
   );
 }
 
-/** 最近 45 天。分组：最上面是所有策略共用的两步（数据、因子），下面每个策略一组，组里按 主模型 / 影子 / 已停用 排，
+/** 最近 45 天。分组：最上面是所有策略共用的两步（数据、因子），下面每个策略一组，组里按 当前版本 / 历史版本 排，
  *  测试行默认不显示；格子随宽度伸缩，每 5 天标一个日期。 */
-/** 一行的名字和排序：模型写"版本 + 今天的角色"（主模型、影子），今天没有角色的写"已停用"，测试写"测试"。
- *  角色按"策略 + 版本"找：只按版本找的话，别的策略的模型会被当成停用。 */
+/** 一行的名字和排序：今天的当前版本写"版本 当前"，别的写"版本 历史"，测试写"测试"。
+ *  按"策略 + 版本"找：只按版本找的话，别的策略的当前版本会被当成历史版本。 */
 function rowOf(c: BoardCell, roles: Map<string, string | null>): { label: string; rank: number; retired?: boolean } {
   if (c.product === "data") return { label: "数据", rank: 0 };
   if (c.product === "features") return { label: "因子", rank: 1 };
   const v = c.model_version;
   if (v.endsWith("-test")) return { label: `${v} 测试`, rank: 5 };
   const role = roles.get(`${c.product}|${v}`);
-  if (role === "primary") return { label: `${v} 主模型`, rank: 2 };
-  if (role === "shadow") return { label: `${v} 影子`, rank: 3 };
-  return { label: `${v} 已停用`, rank: 4, retired: true };
+  if (role === "primary") return { label: `${v} 当前`, rank: 2 };
+  return { label: `${v} 历史`, rank: 4, retired: true };
 }
 
 function Board({ cells, asOf, roles, products }: { cells: BoardCell[]; asOf: string; roles?: Models; products: ProductInfo[] }) {

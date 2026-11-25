@@ -1,13 +1,13 @@
-"""命令行：ql admin（模型登记和角色）、ql grades（手动给一天评级、看状态、对比两次发布）。
+"""命令行：ql versions（策略的版本：发布、列出）、ql grades（手动给一天评级、看状态、对比两次发布）。
 
-    ql admin add-model v5 --product grades --file long_v5 [--schema 2 --universe … --description …]
-    ql admin set-primary v5 --from 2026-11-20 [--by allen] [--note "…"]
-    ql admin add-shadow v4 --from 2026-11-20
-    ql admin end-role v2 --last-day 2026-11-19
-    ql admin list [--product grades]
+    ql versions list [--product grades]
+    ql versions release v6 --from 2026-12-01 [--history-from 2025-12-01 | --no-history] [--by allen] [--note "…"]
+        发布 = 从某一天起换成这个版本（没登记的从 quantlab/models/ 的模块里取信息自动登记）。
+        换之前先补它的历史（默认一年，按 HISTORY_ROLE 发布：网站存下来但不显示），网站个股页的一年走势才不会断。
+        补历史有失败或冲突就不换。
 
     ql grades run --date 2026-11-24 [--product grades] [--models v4,v5] [--test] [--force] [--dry-run]
-    ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades] [--models v5]   回补一段日子（按那一天的角色）
+    ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades]   回补一段日子（按那一天的当前版本）
     ql grades status [--date …] [--product grades]
     ql grades compare v2@2026-11-19 v4-test@2026-11-19
 
@@ -34,52 +34,46 @@ def _dump(obj):
 
 
 def register(subparsers) -> None:
-    ad = subparsers.add_parser("admin", help="评级模型的登记和角色").add_subparsers(dest="admin_command", required=True)
-    m = ad.add_parser("add-model", help="登记一个模型；--schema、--universe、--description 不给就从模型文件里取")
-    m.add_argument("model_version")
-    m.add_argument("--product", choices=PRODUCTS, default=None, help="默认取模型文件里的 PRODUCT")
-    m.add_argument("--file", dest="model_file", default=None, help="quantlab/models/ 下的模块名，例如 long_v5")
-    m.add_argument("--schema", type=int, default=None)
-    m.add_argument("--universe", default=None)
-    m.add_argument("--description", default=None)
-    m.set_defaults(func=_admin)
-    for name, what in (("set-primary", "从某一天起设为主模型"), ("add-shadow", "从某一天起加为影子")):
-        s = ad.add_parser(name, help=what)
-        s.add_argument("model_version")
-        s.add_argument("--from", dest="first", required=True, type=date.fromisoformat)
-        s.add_argument("--by", default=None, help="谁改的（默认 $USER）")
-        s.add_argument("--note", default="")
-        s.set_defaults(func=_admin)
-    e = ad.add_parser("end-role", help="角色保持到某一天（含），之后没有角色")
-    e.add_argument("model_version")
-    e.add_argument("--last-day", dest="last", required=True, type=date.fromisoformat)
-    e.set_defaults(func=_admin)
-    ls = ad.add_parser("list", help="列出模型和角色记录")
+    vs = subparsers.add_parser("versions", help="策略的版本：发布、列出").add_subparsers(dest="versions_command",
+                                                                                     required=True)
+    rel = vs.add_parser("release", help="从某一天起换成这个版本（先补一年历史）")
+    rel.add_argument("model_version")
+    rel.add_argument("--from", dest="first", required=True, type=date.fromisoformat, help="哪个评级日起是当前版本")
+    rel.add_argument("--history-from", dest="history_from", type=date.fromisoformat, default=None,
+                     help="补历史从哪天起（默认 --from 的一年前）")
+    rel.add_argument("--no-history", action="store_true", help="不补历史（新策略的第一个版本、或者历史已经有了）")
+    rel.add_argument("--by", default=None, help="谁发布的（默认 $USER）")
+    rel.add_argument("--note", default="")
+    rel.add_argument("--product", choices=PRODUCTS, default=None, help="没登记、也没有模型文件时要手填")
+    rel.add_argument("--schema", type=int, default=None)
+    rel.add_argument("--universe", default=None)
+    rel.add_argument("--description", default=None)
+    rel.set_defaults(func=_release, model_file=None)
+    ls = vs.add_parser("list", help="列出版本和发布记录")
     ls.add_argument("--product", choices=PRODUCTS, default=None)
-    ls.set_defaults(func=_admin)
+    ls.set_defaults(func=_list)
 
     g = subparsers.add_parser("grades", help="评级：手动跑一天、看状态、对比").add_subparsers(dest="grades_command",
                                                                                           required=True)
     r = g.add_parser("run", help="手动给一天评级（读数据仓库里那一天的因子表）")
     r.add_argument("--date", required=True, type=date.fromisoformat)
     r.add_argument("--product", choices=PRODUCTS, default="grades")
-    r.add_argument("--models", default=None, help="逗号分隔；默认是这一天有角色的全部")
+    r.add_argument("--models", default=None, help="逗号分隔；默认是这一天的当前版本（别的版本要加 --test）")
     r.add_argument("--test", action="store_true", help="角色记成 test、版本号加 -test，不进网站的拉取列表")
     r.add_argument("--force", action="store_true", help="已经发布过也再跑一遍（结果只会是 duplicate 或 conflict）")
     r.add_argument("--dry-run", action="store_true", help="只生成内容、跑检查、打印各档数量，不碰数据库")
     r.add_argument("--grid", choices=("D", "M"), default="D", help="读因子表的哪个网格（默认每日）")
     r.set_defaults(func=_run)
-    b = g.add_parser("backfill", help="回补：给过去的一段日子补发评级（按那一天的角色；已发布的不改）")
+    b = g.add_parser("backfill", help="回补：给过去的一段日子补发评级（按那一天的当前版本；已发布的不改）")
     b.add_argument("--from", dest="first", required=True, type=date.fromisoformat)
     b.add_argument("--to", dest="last", required=True, type=date.fromisoformat)
     b.add_argument("--product", choices=PRODUCTS, default="grades")
-    b.add_argument("--models", default=None, help="逗号分隔；默认是每一天有角色的全部")
-    b.set_defaults(func=_backfill)
-    st = g.add_parser("status", help="某一天各模型的运行情况")
+    b.set_defaults(func=_backfill, models=None)
+    st = g.add_parser("status", help="某一天当前版本的运行情况")
     st.add_argument("--date", type=date.fromisoformat, default=None, help="默认是该评的那一天（calendar.grading_day）")
     st.add_argument("--product", choices=PRODUCTS, default="grades")
     st.set_defaults(func=_status)
-    c = g.add_parser("compare", help="两次发布的对比报告：模型版本@日期")
+    c = g.add_parser("compare", help="两次发布的对比报告：版本@日期")
     c.add_argument("a")
     c.add_argument("b")
     c.add_argument("--json", action="store_true", help="打印 JSON 而不是文字报告")
@@ -91,30 +85,86 @@ def _connect(settings):
     return db.connect(settings.db_url())
 
 
-def _admin(a, settings) -> int:
+def _list(a, settings) -> int:
     from . import admin
-    try:
-        with _connect(settings) as conn:
-            cmd = a.admin_command
-            if cmd == "add-model":
-                info = _model_info(a)
-                admin.add_model(conn, a.model_version, info["product"], info["schema"], info["universe"],
-                                info["description"], info["model_file"])
-            elif cmd in ("set-primary", "add-shadow"):
-                by = a.by or os.environ.get("USER") or getpass.getuser()
-                fn = admin.set_primary if cmd == "set-primary" else admin.add_shadow
-                fn(conn, a.model_version, a.first, by, a.note)
-            elif cmd == "end-role":
-                admin.end_role(conn, a.model_version, a.last)
-            _dump(admin.describe(conn, getattr(a, "product", None) if cmd == "list" else None))
-    except admin.AdminError as e:
-        print(f"admin：{e}", file=sys.stderr)
-        return 2
+    with _connect(settings) as conn:
+        _dump(admin.describe(conn, a.product))
     return 0
 
 
+def _release(a, settings) -> int:
+    """登记（没登记过的）→ 补历史 → 换成当前版本。补历史有失败或冲突就停在换之前。"""
+    from datetime import timedelta
+    from functools import partial
+
+    from quantlab.core import db
+
+    from . import admin, store
+    connect = partial(db.connect, settings.db_url())
+    try:
+        with connect() as conn:
+            m = store.model(conn, a.model_version)
+            if m is None:
+                info = _model_info(a)
+                admin.add_model(conn, a.model_version, info["product"], info["schema"], info["universe"],
+                                info["description"], info["model_file"])
+                print(f"登记了 {a.model_version}（{info['product']}）")
+            product = (m or store.model(conn, a.model_version))["product"]
+        if not a.no_history:
+            first = a.history_from or a.first - timedelta(days=365)
+            if not _history(a, settings, connect, product, first):
+                return 1
+        by = a.by or os.environ.get("USER") or getpass.getuser()
+        with connect() as conn:
+            admin.release(conn, a.model_version, a.first, by, a.note)
+            _dump(admin.describe(conn, product))
+    except admin.AdminError as e:
+        print(f"versions：{e}", file=sys.stderr)
+        return 2
+    print(f"{product} 从 {a.first} 起是 {a.model_version}")
+    return 0
+
+
+def _history(a, settings, connect, product, first) -> bool:
+    """补 a.model_version 在 [first, --from 的前一个评级日] 的历史。返回能不能接着换版本。"""
+    from collections import Counter
+
+    from quantlab.data import calendar as cal
+    from quantlab.data.store import Store
+
+    from . import job
+    store = Store(settings.data_root)
+    days = _days(store, first, cal.prev_session(a.first))
+    print(f"补 {a.model_version} 的历史：{days[0] if days else first} 到 {days[-1] if days else '—'}，{len(days)} 个评级日；"
+          f"数据版本 {store.version}")
+    if not days:
+        return True
+    with publishing(settings, connect):
+        done = job.backfill(connect, store, product, days, [a.model_version], code_version=settings.code_version,
+                            execution=settings.execution, on_day=_show, history=True)
+    counts = Counter(s.state for _, s in done)
+    print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    if counts.get("failed") or counts.get("conflict"):
+        print("补历史有失败或冲突，没有换版本。查清楚再跑一遍（发过的日子会跳过）", file=sys.stderr)
+        return False
+    return True
+
+
+def _days(store, first, last):
+    """first 到 last 之间、数据够得着的评级日。"""
+    from quantlab.data import calendar as cal
+    from quantlab.data.portal import DataPortal
+    last_data = DataPortal(store).at(None).visible_through
+    return [d for d in cal.sessions_between(first, last) if d <= cal.next_session(last_data)]
+
+
+def _show(day, steps):
+    print(f"  {day}  " + ("  ".join(f"{s.model_version}({s.role}) {s.state}{' ' + s.detail if s.state == 'failed' else ''}"
+                                     for s in steps) or "这一天没有当前版本，跳过"), flush=True)
+
+
 def _model_info(a) -> dict:
-    """add-model 的各项：命令行给了就用命令行的，没给的从模型文件（quantlab.models.get）里取。"""
+    """登记一个版本要的各项：命令行给了就用命令行的，没给的从模型文件（quantlab.models.get）里取。"""
     from .job import get_model
     module = None
     try:
@@ -171,7 +221,7 @@ def _run(a, settings) -> int:
         with connect() as conn:
             specs = job.plan(conn, a.product, a.date, wanted, a.test)
         if not specs:
-            print(f"{a.date} 没有要跑的模型（{a.product} 这一天没有角色；或者用 --models 和 --test）", file=sys.stderr)
+            print(f"{a.date} 没有要跑的（{a.product} 这一天没有当前版本；或者用 --models 和 --test）", file=sys.stderr)
             return 1
         steps = [job.run_model(connect, a.product, s, a.date, features, data_through, code_version=settings.code_version,
                                data_version=data_version, execution=settings.execution, force=a.force) for s in specs]
@@ -200,28 +250,19 @@ def _backfill(a, settings) -> int:
     from functools import partial
 
     from quantlab.core import db
-    from quantlab.data import calendar as cal
-    from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
 
     from . import job
     store = Store(settings.data_root)
-    last_data = DataPortal(store).at(None).visible_through
-    days = [d for d in cal.sessions_between(a.first, a.last) if d <= cal.next_session(last_data)]
+    days = _days(store, a.first, a.last)
     if not days:
-        print(f"{a.first} 到 {a.last} 之间没有能算的评级日（数据到 {last_data}）", file=sys.stderr)
+        print(f"{a.first} 到 {a.last} 之间没有能算的评级日", file=sys.stderr)
         return 1
-    wanted = [m.strip() for m in (a.models or "").split(",") if m.strip()] or None
     print(f"回补 {a.product}：{days[0]} 到 {days[-1]}，{len(days)} 个评级日；数据版本 {store.version}")
-
-    def show(day, steps):
-        print(f"  {day}  " + ("  ".join(f"{s.model_version}({s.role}) {s.state}{' ' + s.detail if s.state == 'failed' else ''}"
-                                         for s in steps) or "这一天没有模型有角色，跳过"), flush=True)
-
     connect = partial(db.connect, settings.db_url())
     with publishing(settings, connect):
-        done = job.backfill(connect, store, a.product, days, wanted,
-                            code_version=settings.code_version, execution=settings.execution, on_day=show)
+        done = job.backfill(connect, store, a.product, days, code_version=settings.code_version,
+                            execution=settings.execution, on_day=_show)
     counts = Counter(s.state for _, s in done)
     print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
     return 1 if counts.get("failed") or counts.get("conflict") else 0
@@ -240,7 +281,7 @@ def _status(a, settings) -> int:
     day = a.date or calendar.grading_day()
     out = {"as_of": day, "product": a.product, "models": []}
     with _connect(settings) as conn:
-        for m in store.on_day(conn, a.product, day):
+        for m in [m for m in store.on_day(conn, a.product, day) if m["role"] == "primary"]:
             done = runs.published(conn, a.product, day, m["model_version"])
             last = runs.last_run(conn, a.product, day, m["model_version"])
             out["models"].append({"model_version": m["model_version"], "role": m["role"],

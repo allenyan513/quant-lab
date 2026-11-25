@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from quantlab.api.app import create_app
 
 # 一个写操作：过了鉴权会被"确认的版本号不对"拦下（400），什么都不改
-WRITE = "/api/models/v5/primary"
+WRITE = "/api/models/v5/release"
 NOOP = {"effective_from": "2099-01-01", "confirm": "nope"}
 
 
@@ -27,48 +27,38 @@ def test_auth(world):
 
 # —— 写操作 ——
 
-def test_set_primary_needs_confirm_and_shows_up(fresh):
+def test_release_needs_confirm_and_shows_up(fresh):
     c = fresh.client()
     start = fresh.last_day + timedelta(days=1)
     body = {"effective_from": str(start), "note": "测试", "confirm": "v4"}
-    r = c.post("/api/models/v5/primary", json=body)
+    r = c.post("/api/models/v5/release", json=body)
     assert r.status_code == 400 and "v5" in r.json()["detail"]
-    assert c.post("/api/models/v5/primary", json={**body, "confirm": "v5"}).status_code == 200
+    before = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
+    assert before["v5"]["history_days"] > 0 and before["v5"]["role"] is None          # 补过的历史
+    assert c.post("/api/models/v5/release", json={**body, "confirm": "v5"}).status_code == 200
     models = {m["model_version"]: m for m in c.get("/api/models").json()["models"]}
     assert models["v5"]["assignments"][-1]["role"] == "primary"
     assert models["v5"]["assignments"][-1]["set_by"] == "console"
     assert models["v4"]["assignments"][-1]["effective_to"] == str(fresh.last_day)
     assert models["v5"]["upcoming"][0]["effective_from"] == str(start)
-    again = c.post("/api/models/v5/primary", json={**body, "confirm": "v5"})       # admin 的 AdminError
-    assert again.status_code == 400 and "已经是主模型" in again.json()["detail"]
-    assert c.post("/api/models/nope/primary", json={**body, "confirm": "nope"}).status_code == 404
+    again = c.post("/api/models/v5/release", json={**body, "confirm": "v5"})       # admin 的 AdminError
+    assert again.status_code == 400 and "已经是当前版本" in again.json()["detail"]
+    assert c.post("/api/models/nope/release", json={**body, "confirm": "nope"}).status_code == 404
 
 
 def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
-    """刚换了主模型、它一天都还没发布：评级页默认看最近发布过的那个模型，不是一张空页（2026-11-22 线上遇到的）。"""
+    """刚换了版本、它一天都还没发布：评级页默认看最近发布过的那个版本，不是一张空页（2026-11-22 线上遇到的）。"""
     from quantlab.products.grades import admin
     c = fresh.client()
-    assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：主模型
+    assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：当前版本
     with fresh.connect() as conn:
         admin.add_model(conn, "v9", "grades", 2, "us_top3000_adv1m", "测试：还没发布过", "long_v5")
-        admin.set_primary(conn, "v9", fresh.last_day + timedelta(days=1), "test")
+        admin.release(conn, "v9", fresh.last_day + timedelta(days=1), "test")
     d = c.get("/api/grades/days").json()
     assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
     assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # 明确选了它：照实是空的
-    with fresh.connect() as conn:                                                   # v4 被换下去了；再给一个没发布过的影子
-        admin.add_model(conn, "v8", "grades", 2, "us_top3000_adv1m", "测试：没发布过的影子", "long_v4")
-        admin.add_shadow(conn, "v8", fresh.last_day + timedelta(days=1), "test")
     cmp = c.get(f"/api/grades/compare?a={d['model']}").json()
-    assert cmp["b"] in ("v4", "v5") and cmp["b"] != d["model"] and cmp["series"]     # 不和没数据的 v8、v9 比
-
-
-def test_shadow_and_end(fresh):
-    c = fresh.client()
-    day = str(fresh.last_day)
-    assert c.post("/api/models/v5/shadow", json={"effective_from": day}).status_code == 400   # 已经是影子
-    assert c.post("/api/models/v5/end", json={"last_day": day}).status_code == 200
-    v5 = next(m for m in c.get("/api/models").json()["models"] if m["model_version"] == "v5")
-    assert v5["assignments"][-1]["effective_to"] == day
+    assert cmp["b"] in ("v4", "v5") and cmp["b"] != d["model"] and cmp["series"]     # 不和没数据的 v9 比
 
 
 def test_review_removes_suspect(fresh, monkeypatch):
@@ -380,28 +370,30 @@ def test_security(world):
     assert c.get("/api/data/securities/NOPE").status_code == 404
 
 
-def test_compare_default_other_prefers_models_with_a_role():
-    """对比页没指定 B：先选影子，再选还有角色的，最后才是排在前面的停用模型（以前默认成了停用的 v1）。"""
+def test_compare_default_other_prefers_current_then_previous():
+    """对比页没指定 B：A 不是当前版本就和当前版本比；A 是当前版本就和刚换下来的那个比；再按版本从新到旧。"""
+    from datetime import date as d
+
     from quantlab.api.internal.grades import _default_other
 
     class G:
-        def __init__(self, roles):
-            self.roles = roles          # 模型 → 现在的角色
+        def __init__(self, current, ended):
+            self.current, self.ended = current, ended        # 当前版本；换下来的 [(版本, 最后一天)]
 
         def open_assignment(self, conn, product, role=None, model_version=None):
-            for m, r in self.roles.items():
-                if (role is None or r == role) and (model_version is None or m == model_version):
-                    return {"model_version": m, "role": r}
-            return None
+            return {"model_version": self.current} if self.current else None
 
-        def published_days(self, conn, model, limit):   # 这个假的里每个模型都发布过同一天
+        def assignments(self, conn):
+            return [{"product": "grades", "role": "primary", "model_version": m, "effective_to": t} for m, t in self.ended]
+
+        def published_days(self, conn, model, limit):   # 这个假的里每个版本都发布过同一天
             return ["2026-11-20"]
 
     models = ["v1", "v2", "v4", "v5"]
-    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v5") == "v4"
-    assert _default_other(None, G({"v5": "primary", "v4": "test"}), "grades", models, "v5") == "v4"
-    assert _default_other(None, G({"v5": "primary"}), "grades", models, "v5") == "v1"
-    assert _default_other(None, G({"v5": "primary", "v4": "shadow"}), "grades", models, "v4") == "v5"
+    g = G("v5", [("v1", d(2026, 11, 2)), ("v2", d(2026, 11, 23))])
+    assert _default_other(None, g, "grades", models, "v5") == "v2"           # 刚换下来的
+    assert _default_other(None, g, "grades", models, "v1") == "v5"           # 历史版本和当前版本比
+    assert _default_other(None, G("v5", []), "grades", models, "v5") == "v4"  # 没有换过：版本从新到旧
 
 
 def test_compare_series_cached_matches_store(world):

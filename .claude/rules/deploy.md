@@ -55,9 +55,9 @@ paths:
 
 ## 定时（`.github/workflows/daily.yml`）
 
-- 美东工作日 17:00 起每 30 分钟调一次 `POST /tasks/daily?product=<全部策略>`：更新数据 → 检查 → 因子 → 每个有角色的模型评级、发布。
+- 美东工作日 17:00 起每 30 分钟调一次 `POST /tasks/daily?product=<全部策略>`：更新数据 → 检查 → 因子 → 每个策略的当前版本评级、发布。
   做完的步骤跳过，所以多调没关系；FMP 没到齐返回 waiting，下次再试。
-- 每晚 02:30 UTC 调 `/tasks/watchdog`：要求按时发布的策略（登记表里 `needs_primary`）主模型还没发布就让这次运行失败，GitHub 发邮件。
+- 每晚 02:30 UTC 调 `/tasks/watchdog`：要求按时发布的策略（登记表里 `needs_primary`）当前版本还没发布就让这次运行失败，GitHub 发邮件。
 - 仓库密钥 `QCLAB_API_URL`、`QCLAB_API_TOKEN`；仓库变量 `QUANTLAB_SCHEDULE = on` 才真的调（`off` = 暂停定时）。
 - 手动跑、补跑：Actions → daily → Run workflow（选任务、填日期、勾 test）。
 - 一次流水线约 40 分钟，大头是数据：价格和市值都是每只证券调一次 FMP（约 5,000 只）。
@@ -66,9 +66,9 @@ paths:
 
 | 现象 | 怎么办 |
 |---|---|
-| 截止检查失败（主模型到点没发布） | 看那次 Actions 的输出卡在哪一步。FMP 没到齐就等；别的修好合到 `main` 再手动跑 |
+| 截止检查失败（当前版本到点没发布） | 看那次 Actions 的输出卡在哪一步。FMP 没到齐就等；别的修好合到 `main` 再手动跑 |
 | `data_check_failed` | 数据没有提交，评级不发布。后台总览顶上的"数据卡住了"卡片（命令行 `ql data blocked`）写着卡在哪一项、哪只证券、怎么放行、哪几天要手动补跑和顺序；对不上的拆股在 数据 → 复核 里判。结果在库里的 `data_checks` 表。数据提交了才发现错：`POST /tasks/rollback?version=<版本>` |
-| `conflict`（重跑和已发布的不同） | 已发布的不改。比两条运行记录的 `data_version`、`code_version`；要更正就登记新的模型版本号 |
+| `conflict`（重跑和已发布的不同） | 已发布的不改。比两条运行记录的 `data_version`、`code_version`；要更正就发布新的版本号 |
 | 服务没有正常返回 | 看 Cloud Run 的日志 |
 | 要撤掉一次发布的代码 | 控制台 → 修订版本 → 管理流量，切回上一个 |
 

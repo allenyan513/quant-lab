@@ -22,6 +22,7 @@ HERE = Path(__file__).parent / "legacy"
 
 # 有意的差别：旧服务有、新服务按设计去掉了的
 KNOWN = {"/tasks/grades": "旧服务的定时任务入口（POST），新服务不再有：旧的返回 405，新的返回 404"}
+NOT_FORMAT = ("036_",)       # 只改数据的迁移：跑了 /v1/models 里影子的 effective_to 就不是 null 了，这是有意的
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +41,12 @@ def client(empty_pg, tmp_path):
     db.migrate(empty_pg, old)
     with db.connect(empty_pg) as c:
         c.execute((HERE / "seed.sql").read_text())
-    applied = db.migrate(empty_pg)
+    full = tmp_path / "sql_full"                # 036 只改数据（把还开着的影子结束掉），不改格式：对照时不跑它
+    full.mkdir()
+    for p in sorted(db.SQL_DIR.glob("*.sql")):
+        if not p.name.startswith(NOT_FORMAT):
+            shutil.copy(p, full / p.name)
+    applied = db.migrate(empty_pg, full)
     assert 5 in applied and 10 in applied
     return TestClient(create_app(settings.load({}), connect=partial(db.connect, empty_pg), migrate=False))
 

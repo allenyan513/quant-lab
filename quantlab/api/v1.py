@@ -5,7 +5,7 @@
 拿不准的地方以旧代码的行为为准。
 
 网站只靠 /v1/feed 同步：记住存过的最后一个 seq，问后面还有什么，再逐个取内容。
-/v1/status 说今天主模型的结果到了没有，没到是为什么。
+/v1/status 说今天当前版本（接口里叫 primary）的结果到了没有，没到是为什么。
 """
 from datetime import date, datetime, timedelta
 from typing import Annotated
@@ -91,7 +91,7 @@ def build(connect, product: str = "grades", prefix: str = "/v1") -> APIRouter:
 
     @router.get("/status")
     def status(as_of: date | None = None):
-        """as_of（默认：纽约的今天，周末退到周五）该有的主模型结果。这个算法照旧，不换成 calendar.grading_day：
+        """as_of（默认：纽约的今天，周末退到周五）该有的当前版本的结果。这个算法照旧，不换成 calendar.grading_day：
         网站的健康检查是按旧行为写的。"""
         day = as_of or datetime.now(NY).date()
         while day.weekday() >= 5:

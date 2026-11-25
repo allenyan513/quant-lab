@@ -15,7 +15,7 @@ class Product:
     title: str                            # 后台里显示的名字
     horizon: str                          # 这个策略的周期，一句话
     summary: str                          # 一句话说它评的是什么
-    needs_primary: bool                   # True = 已经上线：每天必须有主模型按时发布（没有就告警、流水线算失败）
+    needs_primary: bool                   # True = 已经上线：每天必须有当前版本按时发布（没有就告警、流水线算失败）
     max_daily_changed: float              # 发布前的检查：和上一个评级日相比换档的比例上限
     v1_prefix: str | None = None          # 给网站的接口挂在哪；None = 还没对外
     studies: tuple[str, ...] = ()         # 研究登记的名字以这些开头的，算这个策略的研究
@@ -28,7 +28,7 @@ PRODUCTS: dict[str, Product] = {p.key: p for p in (
             studies=("single_factor", "long_model", "baseline", "ml_lgbm_", "lab_"),
             algorithms=("grades_long",)),
     # 短期换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以上限是 60%。
-    # 2026-11-25 对外：网站从 /v1/short 拉；要求每天有主模型按时发布，没发布截止检查会报
+    # 2026-11-25 对外：网站从 /v1/short 拉；要求每天按时发布，没发布截止检查会报
     Product("grades_short", "短期信号", "7 个交易日", "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
             needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",)),
 )}

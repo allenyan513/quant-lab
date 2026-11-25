@@ -1,5 +1,5 @@
-/** 两个模型的对比：四个关键数，交叉表（按数量深浅着色，对角线加粗，带合计），换档最多的股票，每天的一致程度。
- *  模型 A、B 和日期在分页那一行的右边。 */
+/** 两个版本的对比：四个关键数，交叉表（按数量深浅着色，对角线加粗，带合计），换档最多的股票，每天的一致程度。
+ *  版本 A、B 和日期在分页那一行的右边。 */
 import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -39,7 +39,7 @@ export default function GradesCompare() {
   const tools = c && (
     <>
       {(["a", "b"] as const).map((k) => (
-        <InlineField key={k} label={`模型 ${k.toUpperCase()}`}>
+        <InlineField key={k} label={`版本 ${k.toUpperCase()}`}>
           <select value={c[k] ?? ""} onChange={(e) => set(k, e.target.value)} style={fieldStyle}>
             {c.models.map((m) => (
               <option key={m}>{m}</option>
@@ -58,14 +58,14 @@ export default function GradesCompare() {
   );
   return (
     <>
-      <PageHead title="评级" lede="两个模型在同一天的评级差多少" />
+      <PageHead title="评级" lede="两个版本在同一天的评级差多少" />
       <GradeTabs right={tools} />
       <PageSection pad="bottom">
         <Load q={q}>
           {(c) =>
             !c.series.length ? (
               <Panel flush>
-                <Empty>{c.a && c.b && c.a !== c.b ? `${c.a} 和 ${c.b} 没有同一天都发布过的评级。` : "选两个不同的模型。"}</Empty>
+                <Empty>{c.a && c.b && c.a !== c.b ? `${c.a} 和 ${c.b} 没有同一天都发布过的评级。` : "选两个不同的版本。"}</Empty>
               </Panel>
             ) : (
               <Body c={c} A={dayA.data} B={dayB.data} />
