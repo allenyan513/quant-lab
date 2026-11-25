@@ -21,9 +21,9 @@
    "title": "短期信号",
    "horizon": "7 个交易日",
    "summary": "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
-   "needs_primary": false,
+   "needs_primary": true,
    "max_daily_changed": 0.6,
-   "v1_prefix": null,
+   "v1_prefix": "/v1/short",
    "studies": [
     "short_"
    ],

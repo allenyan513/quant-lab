@@ -132,15 +132,24 @@ def test_no_primary_model_fails(deps, world):
     assert ("grades:v4", "published") in [(s["name"], s["state"]) for s in out.steps]  # 影子照样发布
 
 
-def test_short_product_without_roles_is_skipped(deps, world):
-    """定时每天两个产品都调。短期信号还没有模型有角色：跳过，不算失败；长期评级照常。"""
+def test_short_product_without_roles_fails_once_launched(deps, world):
+    """短期信号 2026-11-25 对外（needs_primary）：这一天没有主模型就算失败，长期评级照常发布。"""
+    out = daily.run(deps, products=["grades", "grades_short"])
+    names = [(s["name"], s["state"]) for s in out.steps]
+    assert out.state == "failed" and ("grades_short:plan", "failed") in names and ("grades:v5", "published") in names
+
+
+def test_trial_product_without_roles_is_skipped(deps, world, monkeypatch):
+    """还没上线的策略（不要求主模型）没有模型有角色：跳过，不算失败；长期评级照常。"""
+    monkeypatch.setattr(daily, "PRODUCTS_WITH_PRIMARY", ("grades",))
     out = daily.run(deps, products=["grades", "grades_short"])
     names = [(s["name"], s["state"]) for s in out.steps]
     assert out.state == "done" and ("grades_short:plan", "skipped") in names and ("grades:v5", "published") in names
 
 
-def test_short_product_runs_with_only_a_shadow(deps, world):
-    """试跑阶段短期信号只有影子、没有主模型：照样算、照样发布，失败了也不拖累整次运行。"""
+def test_trial_product_runs_with_only_a_shadow(deps, world, monkeypatch):
+    """试跑阶段的策略只有影子、没有主模型：照样算、照样发布，失败了也不拖累整次运行。"""
+    monkeypatch.setattr(daily, "PRODUCTS_WITH_PRIMARY", ("grades",))
     world.roles["grades_short"] = [{"model_version": "short_v1", "role": "shadow"}]
     out = daily.run(deps, products=["grades", "grades_short"])
     names = [(s["name"], s["state"]) for s in out.steps]

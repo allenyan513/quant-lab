@@ -399,8 +399,8 @@ def test_products_registry_and_studies_by_product(world):
     from quantlab.products import registry
     c = world.client()
     ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
-    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and not ps["grades_short"]["needs_primary"]
-    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] is None
+    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and ps["grades_short"]["needs_primary"]
+    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] == "/v1/short"
     assert registry.of_study("short_ml_signal") == "grades_short" and registry.of_study("single_factor") == "grades"
     assert registry.of_study("something_else") is None
     everything = c.get("/api/studies").json()
@@ -419,7 +419,7 @@ def test_registry_drives_the_rules():
     from quantlab.products.grades import PRODUCTS
     from quantlab.products.grades.daily import MAX_DAILY_CHANGED_BY_PRODUCT
     assert PRODUCTS == ("grades", "grades_short") == registry.keys()
-    assert PRODUCTS_WITH_PRIMARY == ("grades",)
+    assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # 短期 2026-11-25 对外，也要按时发布
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
     with pytest.raises(KeyError, match="没有策略"):
         registry.get("nope")

@@ -19,14 +19,10 @@ from fastapi.responses import RedirectResponse
 
 from quantlab.core import db
 from quantlab.core import settings as settings_mod
+from quantlab.products import registry
 
 from . import v1
 from .auth import require_token
-
-
-def short_enabled(settings) -> bool:
-    """短期信号的 /v1/short 挂不挂。还没对外：不挂（.claude/rules/deploy.md 的"还没做的"）。"""
-    return False
 
 
 def create_app(settings=None, connect=None, migrate=True):
@@ -47,9 +43,10 @@ def create_app(settings=None, connect=None, migrate=True):
             pool.close()
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    app.include_router(v1.build(connect, "grades", "/v1"), dependencies=[Depends(token)])
-    if short_enabled(settings):
-        app.include_router(v1.build(connect, "grades_short", "/v1/short"), dependencies=[Depends(token)])
+    # 给网站的接口：登记表里写了 v1_prefix 的策略才挂（长期 /v1，短期 /v1/short，2026-11-25 起对外）
+    for p in registry.PRODUCTS.values():
+        if p.v1_prefix:
+            app.include_router(v1.build(connect, p.key, p.v1_prefix), dependencies=[Depends(token)])
 
     # 每日流水线由 GitHub Actions 定时调这里（quantlab/jobs/http.py）。要令牌
     from quantlab.jobs import http as jobs_http
