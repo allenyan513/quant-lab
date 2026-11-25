@@ -1,9 +1,12 @@
 """配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
 
     QUANTLAB_DATA            数据目录（本地盘）。默认 <仓库>/data；云上是 /tmp/quantlab-data
-    QUANTLAB_DATA_ORIGIN     数据的正本（gs://桶）。配了，数据目录就是它的缓存（quantlab/data/mirror.py）。本机和云上都配
+    QUANTLAB_DATA_ORIGIN     数据的正本。配了，数据目录就是它的缓存（quantlab/data/mirror.py）。云上是 gs://桶（能写）；
+                             本机可以是 gs://桶，也可以是线上服务的地址 https://…（只读的数据入口，不要谷歌云账号）
     QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
     QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
+    QCLAB_READ_TOKEN         只读数据入口 /files 的令牌（quantlab/api/files.py）。线上服务配了就认它（也认 QCLAB_API_TOKEN）；
+                             本机的正本是 https:// 的数据入口时，用它去下载
     FMP_API_KEY              FMP 的密钥
     QUANTLAB_FMP_RATE        每分钟最多调用 FMP 几次（默认 120）
     QUANTLAB_FMP_BUDGET_GB   FMP 30 天滚动流量的上限，超了就停（默认 10）
@@ -42,6 +45,7 @@ class Settings:
     gcp_region: str = "us-east1"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；数据的正本在哪（gs://桶），数据目录是它的缓存
     env_file: Path | None = None             # 这次配置读了哪个 .env 文件；没读就是空
+    read_token: str | None = None            # QCLAB_READ_TOKEN：只能读数据（/files），不能调别的接口（加在最后：不改位置参数）
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -98,6 +102,7 @@ def load(environ=None) -> Settings:
         data_origin=env.get("QUANTLAB_DATA_ORIGIN") or None,
         database_url=env.get("QCLAB_DATABASE_URL") or None,
         api_token=env.get("QCLAB_API_TOKEN") or None,
+        read_token=env.get("QCLAB_READ_TOKEN") or None,
         fmp_api_key=env.get("FMP_API_KEY") or None,
         fmp_rate=int(env.get("QUANTLAB_FMP_RATE") or 120),
         fmp_budget_gb=float(env.get("QUANTLAB_FMP_BUDGET_GB") or 10.0),

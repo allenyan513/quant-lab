@@ -4,6 +4,7 @@
     /api/...、/console    后台的接口和页面（quantlab/api/internal/）。线上的页面在 Cloudflare，这里只在本机托管
     GET  /                跳到 /console
     GET  /health          不要令牌
+    GET  /files/...       只读的数据入口（files.py）：队员的机器从这里读正本。要只读令牌 QCLAB_READ_TOKEN（或主令牌）
     POST /tasks/...       每日流水线、截止检查（quantlab/jobs/http.py；GitHub Actions 定时调）
 
 /v1、/tasks、/api 都要 `Authorization: Bearer <QCLAB_API_TOKEN>`（auth.py）。启动时把数据库迁移到最新。
@@ -22,7 +23,7 @@ from quantlab.core import settings as settings_mod
 from quantlab.products import registry
 
 from . import v1
-from .auth import require_token
+from .auth import require_reader, require_token
 
 
 def create_app(settings=None, connect=None, migrate=True):
@@ -51,6 +52,10 @@ def create_app(settings=None, connect=None, migrate=True):
     # 每日流水线由 GitHub Actions 定时调这里（quantlab/jobs/http.py）。要令牌
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
+
+    # 只读的数据入口（不要数据库）
+    from . import files
+    app.include_router(files.build(settings), dependencies=[Depends(require_reader(settings))])
 
     from . import internal
     internal.mount(app, settings, connect)
