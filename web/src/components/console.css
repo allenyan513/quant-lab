@@ -630,6 +630,13 @@ tr.cx-group > td {
 .cx-role-test {
   background: var(--muted-2);
 }
+/* 版本页：每个版本下面的成绩 */
+.cx-scores {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+  border-bottom: 1px solid var(--border-2);
+}
 .cx-axis {
   display: flex;
   justify-content: space-between;

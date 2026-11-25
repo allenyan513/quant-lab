@@ -12,7 +12,7 @@ import pytest
 
 SHAPES = Path(__file__).parent / "shapes"
 # 值是"名字 → 值"的映射（键随数据变），只比值的类型，不比键
-MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security"}
+MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security", "by_version"}
 
 
 def endpoints(w):
@@ -26,6 +26,8 @@ def endpoints(w):
         "grades_compare": "/api/grades/compare",
         "ticker": f"/api/tickers/{_ticker(w)}",
         "models": "/api/models",
+        "scores": "/api/scores?product=grades",
+        "version_scores": "/api/scores/v4",
         "runs": "/api/runs?limit=5",
         "run": f"/api/runs/{_run_id(w)}",
         "backtests": "/api/backtests",

@@ -1,0 +1,19 @@
+{
+ "product": "grades",
+ "main_metric": "beat",
+ "by_version": {
+  "v4": {
+   "horizon": 21,
+   "days": 6,
+   "ic_mean": 0.025000000000000005,
+   "ic_t": null,
+   "spread": 0.04,
+   "beat": 0.09999999999999998,
+   "recent": {
+    "days": 6,
+    "ic_mean": 0.025000000000000005,
+    "ic_t": null
+   }
+  }
+ }
+}

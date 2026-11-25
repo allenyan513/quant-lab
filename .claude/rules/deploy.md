@@ -55,7 +55,7 @@ paths:
 
 ## 定时（`.github/workflows/daily.yml`）
 
-- 美东工作日 17:00 起每 30 分钟调一次 `POST /tasks/daily?product=<全部策略>`：更新数据 → 检查 → 因子 → 每个策略的当前版本评级、发布。
+- 美东工作日 17:00 起每 30 分钟调一次 `POST /tasks/daily?product=<全部策略>`：更新数据 → 检查 → 因子 → 每个策略的当前版本评级、发布 → 算刚揭晓的版本成绩。
   做完的步骤跳过，所以多调没关系；FMP 没到齐返回 waiting，下次再试。
 - 每晚 02:30 UTC 调 `/tasks/watchdog`：要求按时发布的策略（登记表里 `needs_primary`）当前版本还没发布就让这次运行失败，GitHub 发邮件。
 - 仓库密钥 `QCLAB_API_URL`、`QCLAB_API_TOKEN`；仓库变量 `QUANTLAB_SCHEDULE = on` 才真的调（`off` = 暂停定时）。

@@ -18,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { Evaluation, Grade, TickerHistory } from "../api/types";
+import type { Evaluation, Grade, ScorePoint, TickerHistory } from "../api/types";
 import { cx, Panel, PanelHead } from "../design/ui";
 import { num } from "../lib/format";
 import { GRADES, GRADE_LINE } from "../lib/grades";
@@ -140,6 +140,48 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
         <ReferenceLine y={0} stroke={t.muted} />
         <Bar dataKey="main" name="主指标" fill={t.series[0]} isAnimationActive={false} />
         <Bar dataKey="s_d" name="S 减 D" fill={t.series[1]} isAnimationActive={false} />
+      </ComposedChart>
+    </ChartFrame>
+  );
+}
+
+/** 版本的成绩：累计 Rank IC。训练见过的日子（不算数）是灰色虚线，之后是实线；一直往上走 = 一直有效。 */
+export function CumulativeIC({ points, note }: { points: ScorePoint[]; note?: ReactNode }) {
+  const t = useTokens();
+  const lastIn = points.reduce((k, p, i) => (p.in_sample ? i : k), -1);
+  const data = points.map((p, i) => ({
+    x: p.as_of,
+    seen: i <= lastIn ? p.cum : null,
+    counted: i >= lastIn ? p.cum : null, // 接上灰线的最后一点，两段连起来
+  }));
+  return (
+    <ChartFrame title="累计 Rank IC" note={note ?? "一直往上走 = 一直有效；走平 = 失效了"}>
+      <LineChart data={data}>
+        {axes(t, (v) => num(v, 1))}
+        <ReferenceLine y={0} stroke={t.muted} />
+        {lastIn >= 0 && <Line dataKey="seen" name="训练见过（不算）" stroke={t.muted2} strokeDasharray="5 4" dot={false} strokeWidth={1.6} isAnimationActive={false} />}
+        <Line dataKey="counted" name="算数的" stroke={t.accent} dot={false} strokeWidth={2} isAnimationActive={false} />
+      </LineChart>
+    </ChartFrame>
+  );
+}
+
+/** 版本的成绩：各档的平均收益（%）。从 S 到 D 一档比一档低 = 分档有效；虚线是全部评上级的平均。 */
+export function GradeReturns({ grades, note }: { grades: Record<string, number | null>; note?: ReactNode }) {
+  const t = useTokens();
+  const data = GRADES.map((g) => ({ x: g, v: grades[g] === null || grades[g] === undefined ? null : (grades[g] as number) * 100 }));
+  const all = grades.all;
+  return (
+    <ChartFrame title="各档的平均收益" note={note ?? "%；从 S 到 D 一档比一档低 = 分档有效"}>
+      <ComposedChart data={data}>
+        {axes(t, (v) => num(v, 1))}
+        <ReferenceLine y={0} stroke={t.muted} />
+        {all !== null && all !== undefined && <ReferenceLine y={all * 100} stroke={t.muted2} strokeDasharray="2 3" />}
+        <Bar dataKey="v" name="平均收益 %" isAnimationActive={false} maxBarSize={28}>
+          {data.map((d) => (
+            <Cell key={d.x} fill={token(GRADE_LINE[d.x as Grade].token)} />
+          ))}
+        </Bar>
       </ComposedChart>
     </ChartFrame>
   );
