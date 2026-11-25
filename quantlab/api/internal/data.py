@@ -24,7 +24,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
@@ -34,10 +34,17 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.jobs import schedule
 
+from ..identity import require_admin
 from .common import need_store, plain, records
 from .overview import latest_checks
 
-SET_BY = "console"
+SET_BY = "console"           # 本机和主令牌改的；登录的人改的记他的邮箱（by()）
+
+
+def by(request: Request) -> str:
+    """谁改的：登录的人记邮箱，别的（本机、主令牌）记 console。"""
+    c = getattr(request.state, "caller", None)
+    return (c.email or c.user_id) if c is not None and c.kind == "member" else SET_BY
 WINDOW = 30
 HISTORY_VERSIONS = 60           # 算"每张表最后一次改动"时最多往回看几个版本
 # 复核页的可疑市值、价格只扫最近这么多天。扫全部历史峰值要 5 GB 内存，2026-11-25 几个请求一起把 8 GiB 的线上实例撑爆了
@@ -171,16 +178,17 @@ def build(connect, settings, p):
         return {"sid": sid, "symbol": plain(pt.symbols([sid]).iloc[0]), "first": first, "last": last,
                 "series": records(merged)}
 
-    @router.post("/reviews")
-    def review(body: Review):
+    @router.post("/reviews", dependencies=[Depends(require_admin)])
+    def review(body: Review, request: Request):
+        who = by(request)
         with connect() as conn:
             if body.last_day and body.last_day != body.day:
                 if body.last_day < body.day:
                     raise HTTPException(400, "最后一天在第一天之前")
-                n = q.set_verdict_range(conn, body.kind, body.sid, body.day, body.last_day, body.verdict, SET_BY,
+                n = q.set_verdict_range(conn, body.kind, body.sid, body.day, body.last_day, body.verdict, who,
                                         body.note)
             else:
-                q.set_verdict(conn, body.kind, body.sid, body.day, body.verdict, SET_BY, body.note)
+                q.set_verdict(conn, body.kind, body.sid, body.day, body.verdict, who, body.note)
                 n = 1
         return {"ok": True, "days": n}
 
@@ -215,8 +223,8 @@ def build(connect, settings, p):
         _add_symbols(rows)
         return {"issues": rows}
 
-    @router.post("/issues/{issue_id}")
-    def set_issue(issue_id: int, body: Issue):
+    @router.post("/issues/{issue_id}", dependencies=[Depends(require_admin)])
+    def set_issue(issue_id: int, body: Issue, request: Request):
         with connect() as conn:
             row = conn.execute("select detail from data_issues where id = %s", (issue_id,)).fetchone()
             if row is None:
@@ -227,7 +235,7 @@ def build(connect, settings, p):
             done = body.status != "open"
             conn.execute("update data_issues set status = %s, detail = %s, resolved_at = case when %s then now() end, "
                          "resolved_by = case when %s then %s end where id = %s",
-                         (body.status, Jsonb(detail), done, done, SET_BY, issue_id))
+                         (body.status, Jsonb(detail), done, done, by(request), issue_id))
         return {"ok": True}
 
     @router.get("/securities/{symbol}")

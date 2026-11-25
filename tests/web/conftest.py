@@ -25,7 +25,7 @@ from quantlab.core import db as db_mod
 from quantlab.core.settings import Settings
 from quantlab.data.store import Store
 
-SETTINGS_KEYS = ("api_token",)
+SETTINGS_KEYS = ("api_token", "neon_auth_url", "invite_code", "admin_emails")
 
 
 @dataclass
@@ -40,12 +40,13 @@ class World:
     def app(self, static: Path | None = None, **changes) -> FastAPI:
         settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
+        verifier = changes.pop("verifier", None)             # JWT 核对器（identity.NeonVerifier），不连 Neon
         over = {"now": lambda: datetime.combine(self.last_day, time(12), NY)}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
         app = FastAPI()
         kwargs = {"static": static} if static else {}
-        mount(app, settings, self.connect, p, **kwargs)
+        mount(app, settings, self.connect, p, verifier=verifier, **kwargs)
         return app
 
     def client(self, **changes) -> TestClient:
