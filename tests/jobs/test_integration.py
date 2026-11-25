@@ -42,10 +42,13 @@ def test_real_deps_publish_one_day(settings, connect, monkeypatch):
     out = daily.run(deps, as_of=AS_OF)
     assert out.state == "done", out.steps
     assert [(s["name"], s["state"]) for s in out.steps] == [
-        ("data", "skipped"), ("features", "done"), ("grades:v5", "published"), ("grades:v4", "published")]
+        ("data", "skipped"), ("suspects", "done"), ("features", "done"), ("grades:v5", "published"),
+        ("grades:v4", "published")]
+    with connect() as conn:                                                   # 复核页的可疑值算好存进了库
+        assert {r["kind"] for r in conn.execute("select kind from data_flags").fetchall()} == {"cap", "price"}
 
-    again = daily.run(deps, as_of=AS_OF)                                     # 幂等：第二次全部跳过
-    assert [s["state"] for s in again.steps] == ["skipped", "skipped", "skipped", "skipped"]
+    again = daily.run(deps, as_of=AS_OF)                                     # 幂等：第二次全部跳过（因子表换了版本，可疑值不用重算）
+    assert [s["state"] for s in again.steps] == ["skipped"] * 5
 
     if settings.data_origin:                                                  # 因子表那一步的提交推进了正本
         from quantlab.data.store import Store

@@ -52,6 +52,7 @@ class Deps:
     plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]
     run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step
     on_day           (conn, product, as_of) -> 这一天有角色的模型（admin.on_day；截止检查用）
+    record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -67,6 +68,7 @@ class Deps:
     run_model: Callable[..., Any]
     on_day: Callable[..., list[dict]]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
+    record_flags: Callable[..., dict] | None = None
 
 
 @dataclass
@@ -114,6 +116,7 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
         state = _data_step(deps, data_day, steps)
         if state != "done":
             return done(state)
+        _flags_step(deps, steps)
 
         # ③ 因子
         if not _features_step(deps, as_of, steps):
@@ -169,6 +172,24 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
                                  f"{len(getattr(report, 'issues', []) or [])} 个待复核问题", t0,
           fmp_calls=report.fmp_calls, fmp_bytes=report.fmp_bytes)
     return "done"
+
+
+def _flags_step(deps: Deps, steps: list[dict]) -> None:
+    """后台复核页的可疑值先算好存进库（data_flags），页面直接读，不用在冷的实例上现下载、现算。
+    算不了只记一行日志：页面会自己现算，不影响评级。"""
+    if deps.record_flags is None:
+        return
+    t0 = time.monotonic()
+    try:
+        store = deps.open_store()
+        with deps.connect() as conn:
+            got = deps.record_flags(conn, store)
+    except Exception as e:  # noqa: BLE001
+        log("jobs.daily.flags_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
+        _step(steps, "suspects", "failed", f"{type(e).__name__}: {e}（不影响评级，复核页会自己现算）", t0)
+        return
+    detail = "，".join(f"{k} {n} 行" for k, n in got.items())
+    _step(steps, "suspects", "done" if got else "skipped", f"复核页的可疑值算好了：{detail}" if got else "这份数据已经算过", t0)
 
 
 def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
