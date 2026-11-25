@@ -30,7 +30,7 @@ paths:
 - 角色：`primary` / `shadow` / `test`。库里的约束：每个策略每天只有一个主模型；一个模型的角色时间段不重叠。
   命令 `ql admin add-model / set-primary / add-shadow / end-role / list`。test 运行的版本号带 `-test`，不进网站的拉取列表。
 - 发布前的检查（`daily.validate`）：股票池大小、各档数量、和上一个评级日相比换档的比例（上限在登记表：长期 40%，短期 60%）。
-- **网站怎么读**（sweetvaluelab）：按发布序号拉 `/v1/feed`（主模型和影子都拉），页面显示"最新一天的主模型"。
+- **网站怎么读**（sweetvaluelab）：按发布序号拉 `/v1/feed`（长期）和 `/v1/short/feed`（短期，2026-11-25 起）——每个策略挂在登记表的 `v1_prefix` 下，主模型和影子都拉，页面显示"最新一天的主模型"。
   所以发布到主模型或影子的东西网站都会收到，撤不回。
 - 回补过去的日子：`ql grades backfill --from --to [--product] [--models]`，按那一天的角色、日期从早到晚发布。
   它是"按今天的数据版本重算的历史"：每天只看当时可知的数据，发布时间是现在。
