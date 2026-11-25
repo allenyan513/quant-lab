@@ -4,14 +4,15 @@
 import { useState } from "react";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Model, Models as M, Product } from "../api/types";
+import type { Model, Models as M, Product, Scores } from "../api/types";
 import { ConfirmDialog, fieldStyle, Load, textStyle, useToast } from "../components/console";
+import { ScoreLine, VersionScores } from "../components/VersionScores";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
 import { Chip, Panel, PanelHead, Pill, Stack } from "../design/ui";
 import { day } from "../lib/format";
 import { PRODUCT_NAME } from "../lib/grades";
-import { useProductKey } from "../lib/product";
+import { useProductInfo, useProductKey } from "../lib/product";
 
 /** 网站个股页画一年的每日评级：近一年发布过的天数少于这个就提醒（一年约 250 个评级日）。 */
 const FULL_YEAR = 240;
@@ -48,8 +49,13 @@ export default function Versions() {
   );
 }
 
-/** 顶上一行"现在 · v5（11-24 起）"，下面一个版本一行：当前版本在最上面，其余按版本号从新到旧。 */
+/** 顶上一行"现在 · v5（11-24 起）"，下面一个版本一行：当前版本在最上面，其余按版本号从新到旧。
+ *  每个版本下面是它的成绩：当前版本展开，别的折叠成一行，点"看成绩"展开。 */
 function ProductVersions({ product, versions, today, onRelease }: { product: Product; versions: Model[]; today: string; onRelease: (m: Model) => void }) {
+  const scores = useApi<Scores>(`/scores?product=${encodeURIComponent(product)}`);
+  const info = useProductInfo();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (v: string) => setOpen((s) => new Set(s.has(v) ? [...s].filter((x) => x !== v) : [...s, v]));
   const current = versions.find(isCurrent);
   const since = current && terms(current).at(-1)?.effective_from;
   const first = versions.flatMap((m) => m.assignments.map((a) => a.effective_from)).sort()[0] ?? today;
@@ -65,9 +71,23 @@ function ProductVersions({ product, versions, today, onRelease }: { product: Pro
           <span>一共 {versions.length} 个版本</span>
         </span>
       </PanelHead>
-      {sorted.map((m) => (
-        <VersionRow key={m.model_version} m={m} first={first} today={today} onRelease={() => onRelease(m)} />
-      ))}
+      {sorted.map((m) => {
+        const shown = isCurrent(m) || open.has(m.model_version);
+        return (
+          <div key={m.model_version}>
+            <VersionRow m={m} first={first} today={today} onRelease={() => onRelease(m)} />
+            <div className="cx-scores">
+              <div className="cx-inline">
+                <span className="ui-meta">
+                  成绩 · <ScoreLine b={scores.data?.by_version[m.model_version]} />
+                </span>
+                {!isCurrent(m) && <Chip onClick={() => toggle(m.model_version)}>{shown ? "收起" : "看成绩"}</Chip>}
+              </div>
+              {shown && <VersionScores version={m.model_version} info={info} />}
+            </div>
+          </div>
+        );
+      })}
     </Panel>
   );
 }

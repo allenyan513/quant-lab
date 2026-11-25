@@ -20,17 +20,22 @@ class Product:
     v1_prefix: str | None = None          # 给网站的接口挂在哪；None = 还没对外
     studies: tuple[str, ...] = ()         # 研究登记的名字以这些开头的，算这个策略的研究
     algorithms: tuple[str, ...] = ()      # strategies/ 下属于这个策略的算法（回测用）
+    # 版本的成绩（research/live.py）：对答案的期限，交易日数，第一个是正式的；后面的是答案揭晓前的早期参考
+    score_horizons: tuple[int, ...] = (7,)
+    # 主指标：beat = S 档跑赢 SPY 的比例 − 全部（长期评级对网站的承诺）；spread = S 档 − D 档的平均收益
+    main_metric: str = "spread"
 
 
 PRODUCTS: dict[str, Product] = {p.key: p for p in (
     Product("grades", "长期评级", "12 个月", "未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档", needs_primary=True,
             max_daily_changed=0.4, v1_prefix="/v1",
             studies=("single_factor", "long_model", "baseline", "ml_lgbm_", "lab_"),
-            algorithms=("grades_long",)),
+            algorithms=("grades_long",), score_horizons=(252, 21, 63), main_metric="beat"),
     # 短期换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以上限是 60%。
     # 2026-11-25 对外：网站从 /v1/short 拉；要求每天按时发布，没发布截止检查会报
     Product("grades_short", "短期信号", "7 个交易日", "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
-            needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",)),
+            needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",),
+            score_horizons=(7,), main_metric="spread"),
 )}
 
 
@@ -47,7 +52,8 @@ def keys() -> tuple[str, ...]:
 
 def describe() -> list[dict]:
     """给后台的列表：每个策略一项（字段同 Product）。"""
-    return [{**asdict(p), "studies": list(p.studies), "algorithms": list(p.algorithms)} for p in PRODUCTS.values()]
+    return [{**asdict(p), "studies": list(p.studies), "algorithms": list(p.algorithms),
+             "score_horizons": list(p.score_horizons)} for p in PRODUCTS.values()]
 
 
 def of_study(name: str) -> str | None:

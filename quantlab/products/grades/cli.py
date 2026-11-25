@@ -1,6 +1,7 @@
 """命令行：ql versions（策略的版本：发布、列出）、ql grades（手动给一天评级、看状态、对比两次发布）。
 
     ql versions list [--product grades]
+    ql versions score [--product grades]     版本的成绩：把答案已经揭晓、还没算过的都算好存进库（一次性补齐用；平时流水线会算）
     ql versions release v6 --from 2026-12-01 [--history-from 2025-12-01 | --no-history] [--by allen] [--note "…"]
         发布 = 从某一天起换成这个版本（没登记的从 quantlab/models/ 的模块里取信息自动登记）。
         换之前先补它的历史（默认一年，按 HISTORY_ROLE 发布：网站存下来但不显示），网站个股页的一年走势才不会断。
@@ -52,6 +53,9 @@ def register(subparsers) -> None:
     ls = vs.add_parser("list", help="列出版本和发布记录")
     ls.add_argument("--product", choices=PRODUCTS, default=None)
     ls.set_defaults(func=_list)
+    sc = vs.add_parser("score", help="版本的成绩：答案揭晓了的都算好存进库（读本机的数据目录）")
+    sc.add_argument("--product", choices=PRODUCTS, default=None)
+    sc.set_defaults(func=_score)
 
     g = subparsers.add_parser("grades", help="评级：手动跑一天、看状态、对比").add_subparsers(dest="grades_command",
                                                                                           required=True)
@@ -89,6 +93,15 @@ def _list(a, settings) -> int:
     from . import admin
     with _connect(settings) as conn:
         _dump(admin.describe(conn, a.product))
+    return 0
+
+
+def _score(a, settings) -> int:
+    from quantlab.data.store import Store
+    from quantlab.research import live
+    with _connect(settings) as conn:
+        n = live.precompute(conn, Store(settings.data_root), [a.product] if a.product else None)
+    print(f"版本的成绩：新算了 {n} 行")
     return 0
 
 

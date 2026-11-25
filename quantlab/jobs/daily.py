@@ -55,6 +55,7 @@ class Deps:
     record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
     record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
     record_coverage  (conn, store, as_of) -> 因子数（factors.coverage.precompute：因子库页的覆盖率）；None = 不算
+    record_scores    (conn, store) -> 行数（research.live.precompute：答案刚揭晓的版本成绩）；None = 不算
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -73,6 +74,7 @@ class Deps:
     record_flags: Callable[..., dict] | None = None
     record_companies: Callable[..., int] | None = None
     record_coverage: Callable[..., int] | None = None
+    record_scores: Callable[..., int] | None = None
 
 
 @dataclass
@@ -128,8 +130,11 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
         _companies_step(deps, as_of, steps)
         _coverage_step(deps, as_of, steps)
 
-        # ④⑤ 评级和发布
-        return done("failed" if _grade_steps(deps, as_of, products, models, test, force, steps) else "done")
+        # ④⑤ 评级和发布；⑥ 版本的成绩（放在最后：算不了也不耽误发布）
+        failed = _grade_steps(deps, as_of, products, models, test, force, steps)
+        if not test:
+            _scores_step(deps, steps)
+        return done("failed" if failed else "done")
 
 
 # —— 每一步 ——
@@ -213,6 +218,22 @@ def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
         _step(steps, "companies", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
         return
     _step(steps, "companies", "done" if n else "skipped", f"评级表的公司信息算好了：{n} 只" if n else "这一天已经算过", t0)
+
+
+def _scores_step(deps: Deps, steps: list[dict]) -> None:
+    """答案刚揭晓的评级和真实涨跌对一遍，存进 version_scores（后台版本页的成绩）。算不了只记一行日志：明天接着算。"""
+    if deps.record_scores is None:
+        return
+    t0 = time.monotonic()
+    try:
+        store = deps.open_store()
+        with deps.connect() as conn:
+            n = deps.record_scores(conn, store)
+    except Exception as e:  # noqa: BLE001
+        log("jobs.daily.scores_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
+        _step(steps, "scores", "failed", f"{type(e).__name__}: {e}（不影响评级，明天接着算）", t0)
+        return
+    _step(steps, "scores", "done" if n else "skipped", f"版本的成绩：新算了 {n} 行" if n else "没有刚揭晓的答案", t0)
 
 
 def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:

@@ -447,3 +447,33 @@ def test_backtests_filtered_by_product(world):
     long = c.get("/api/backtests?product=grades").json()
     assert {b["name"] for b in long["backtests"]} <= {"grades_long"}
     assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []
+
+
+def test_scores_pick_a_horizon_with_enough_days(fresh):
+    """版本的成绩（v5；共用的假世界里 v4 已经有几行）：12 个月的答案还没揭晓时默认看 1 个月；关键数来自 research.live.summary。"""
+    import json
+    from datetime import date as d
+    from datetime import timedelta as td
+    with fresh.connect() as conn:
+        for i in range(30):
+            for h, ic in ((21, 0.05), (63, 0.02)):
+                if h == 63 and i >= 5:
+                    continue
+                conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, "
+                             "rank_ic, grade_ret, beat, spy_ret) values ('grades', 'v5', %s, %s, %s, false, 100, %s, "
+                             "%s::jsonb, %s::jsonb, 0.01)",
+                             (d(2024, 1, 1) + td(days=i), h, i >= 25, ic,
+                              json.dumps({"S": 0.03, "D": -0.01, "all": 0.01}), json.dumps({"S": 0.6, "all": 0.5})))
+    c = fresh.client()
+    brief = c.get("/api/scores?product=grades").json()
+    assert brief["main_metric"] == "beat" and brief["by_version"]["v5"]["horizon"] == 21
+    assert brief["by_version"]["v5"]["days"] == 30 and brief["by_version"]["v5"]["ic_mean"] == pytest.approx(0.05)
+    s = c.get("/api/scores/v5").json()
+    assert s["horizon"] == 21 and [h["horizon"] for h in s["horizons"]] == [252, 21, 63]
+    assert {h["horizon"]: (h["days"], h["live_days"]) for h in s["horizons"]} == {252: (0, 0), 21: (30, 5), 63: (5, 0)}
+    assert s["beat"] == pytest.approx(0.1) and s["spread"] == pytest.approx(0.04) and len(s["points"]) == 30
+    assert c.get("/api/scores/v5?horizon=63&segment=history").json()["days"] == 5
+    assert c.get("/api/scores/v5?segment=live").json()["days"] == 5
+    assert c.get("/api/scores/v5?horizon=5").status_code == 400
+    assert c.get("/api/scores/nope").status_code == 404
+    assert c.get("/api/scores?product=nope").status_code == 404

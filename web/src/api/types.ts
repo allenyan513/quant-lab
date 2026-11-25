@@ -127,6 +127,41 @@ export type Model = {
 };
 export type Models = { today: string; models: Model[] };
 
+// —— 版本的成绩（research/live.py）——
+export type ScoreBrief = {
+  horizon: number;
+  days: number;
+  ic_mean: Num;
+  ic_t: Num;
+  spread: Num;
+  beat: Num;
+  recent: { days: number; ic_mean: Num; ic_t: Num };
+};
+export type Scores = { product: Product; main_metric: string; by_version: Record<string, ScoreBrief> };
+export type ScorePoint = { as_of: string; ic: number; cum: number; in_sample: boolean; live: boolean };
+export type VersionScores = {
+  model_version: string;
+  product: Product;
+  main_metric: string;
+  horizons: { horizon: number; days: number; live_days: number }[];
+  trained_through: string | null;
+  horizon: number;
+  segment: string;
+  days: number;
+  in_sample_days: number;
+  first: string | null;
+  last: string | null;
+  ic_mean: Num;
+  ic_t: Num;
+  ic_positive: Num;
+  spread: Num;
+  spread_t: Num;
+  beat: Num;
+  beat_t: Num;
+  grades: Record<string, Num>;
+  points: ScorePoint[];
+};
+
 // —— 任务 ——
 export type Run = {
   run_id: string;
@@ -267,6 +302,10 @@ export type ProductInfo = {
   v1_prefix: string | null;
   studies: string[];
   algorithms: string[];
+  /** 版本的成绩对答案的期限（交易日），第一个是正式的。 */
+  score_horizons: number[];
+  /** beat = S 档跑赢 SPY 的比例 − 全部；spread = S 档 − D 档的平均收益。 */
+  main_metric: string;
 };
 export type ProductList = { products: ProductInfo[] };
 export type Studies = {

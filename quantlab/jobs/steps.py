@@ -15,6 +15,7 @@ from quantlab.factors import api as factors
 from quantlab.factors import coverage
 from quantlab.products.grades import admin, companies
 from quantlab.products.grades import job as grades_job
+from quantlab.research import live
 
 from .daily import Deps
 
@@ -49,4 +50,4 @@ def real_deps(settings: Settings) -> Deps:
                 has_features=has_features, build_features=build_features, load_features=load_features,
                 plan=grades_job.plan, run_model=grades_job.run_model, on_day=admin.on_day,
                 record_flags=quality.precompute_flags, record_companies=companies.precompute,
-                record_coverage=coverage.precompute)
+                record_coverage=coverage.precompute, record_scores=live.precompute)
