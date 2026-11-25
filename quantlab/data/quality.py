@@ -599,11 +599,16 @@ def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
 
 
 def record_issues(conn, issues: Iterable[dict]) -> int:
-    """把更新报告里的问题（UpdateReport.issues）写进 data_issues。返回写了几条。"""
+    """把更新报告里的问题（UpdateReport.issues，或者 DataCheckFailed.issues）写进 data_issues。返回写了几条。
+    已经有一条一模一样（种类、sid、详情都相同）还没处理的，不再写：流水线每 30 分钟重试一次，
+    拆股待定这种每天重取都会再报一遍。"""
     n = 0
     for x in issues:
-        conn.execute("insert into data_issues (kind, sid, detail) values (%s, %s, %s)",
-                     (x["kind"], x.get("sid"), json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)))
+        detail = json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)
+        if conn.execute("select 1 from data_issues where status = 'open' and kind = %s and sid is not distinct from %s "
+                        "and detail = %s::jsonb limit 1", (x["kind"], x.get("sid"), detail)).fetchone():
+            continue
+        conn.execute("insert into data_issues (kind, sid, detail) values (%s, %s, %s)", (x["kind"], x.get("sid"), detail))
         n += 1
     return n
 
@@ -633,7 +638,8 @@ def blocked(conn) -> dict | None:
     """数据更新现在卡没卡住、卡在哪；没卡住返回 None。
     看最近一次写进 data_checks 的检查（一次更新的检查在一个事务里写，checked_at 一样）：有阻断级没过、而且没提交，就是卡住了。
     返回 day（数据要更新到的交易日）、attempts（这一天没提交的次数）、first_failed_at、last_failed_at、
-    checks（没过的阻断级：name、detail、fix、how、items，items 每条带上 verdict，没判是 None）、pending（还没判的条数）。"""
+    checks（没过的阻断级：name、detail、fix、how、items，items 每条带上 verdict（没判是 None）和 issues
+    （同一只证券还没处理的问题，比如之前记下的拆股待定））、pending（还没判的条数）。"""
     last = conn.execute("select max(checked_at) as t from data_checks").fetchone()["t"]
     if last is None:
         return None
@@ -647,10 +653,16 @@ def blocked(conn) -> dict | None:
                          "where day = %s and data_version is null and level = 'block' and not ok", (day,)).fetchone()
     seen = {(r["kind"], r["sid"], r["day"]): r["verdict"] for r in conn.execute(
         "select kind, sid, day, verdict from data_reviews where kind = 'split'").fetchall()}
+    sids = sorted({i["sid"] for r in bad for i in (r["items"] or [])})
+    related: dict[int, list[dict]] = {}
+    for x in conn.execute("select id, kind, sid, detail, created_at from data_issues where status = 'open' "
+                          "and sid = any(%s) order by created_at, id", (sids,)).fetchall() if sids else []:
+        related.setdefault(x["sid"], []).append(x)
     checks = []
     for r in bad:
         fix, how = RELEASE.get(r["name"], ("code", "没有现成的放行办法：看说明，查清原因再处理"))
-        items = [{**i, "verdict": seen.get((i.get("kind"), i.get("sid"), date.fromisoformat(i["day"])))}
+        items = [{**i, "verdict": seen.get((i.get("kind"), i.get("sid"), date.fromisoformat(i["day"]))),
+                  "issues": related.get(i["sid"], [])}
                  for i in (r["items"] or [])]
         checks.append({"name": r["name"], "detail": r["detail"], "fix": fix, "how": how, "items": items})
     pending = sum(1 for c in checks for i in c["items"] if i["verdict"] is None)
@@ -670,6 +682,8 @@ def describe_blocked(b: dict | None) -> str:
         for i in c["items"]:
             state = {"real": "已判：是真的", "wrong": "已判：是错的"}.get(i["verdict"], "没判")
             lines.append(f"    - {i.get('symbol') or '?'}（sid {i['sid']}）{i['day']} 比例 {i['ratio']:g}：{state}")
+            for x in i.get("issues", []):
+                lines.append(f"      同一只证券没处理的问题 #{x['id']} {x['kind']}（{x['created_at']:%Y-%m-%d}）：{x['detail']}")
     if b["pending"]:
         lines.append(f"还有 {b['pending']} 条没判：后台 数据 → 复核 → 对不上的拆股，"
                      f"或者 ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>")

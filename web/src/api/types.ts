@@ -280,7 +280,11 @@ export type Versions = { versions: { version: string; created_at: string; note: 
 export type Check = { name: string; level: "block" | "warn"; ok: boolean; detail: string; checked_at: string; data_version: string | null };
 export type Checks = { day: string | null; days: string[]; checks: Check[] };
 /** 卡住更新的一条（现在只有拆股）。verdict：没判是 null。 */
-export type BlockedItem = { kind: string; sid: number; symbol: string | null; day: string; ratio: number; close: number; prev_close: number; move: number; verdict: "real" | "wrong" | null };
+export type BlockedItem = {
+  kind: string; sid: number; symbol: string | null; day: string; ratio: number; close: number; prev_close: number; move: number;
+  verdict: "real" | "wrong" | null;
+  issues: { id: number; kind: string; sid: number; detail: Record<string, unknown>; created_at: string }[]; // 同一只证券还没处理的问题
+};
 /** fix：review = 在复核页逐条判；wait = 等 FMP、下一次定时重试；code = 要修代码。 */
 export type BlockedCheck = { name: string; detail: string; fix: "review" | "wait" | "code"; how: string; items: BlockedItem[] };
 /** 卡住以后的安排。manual：定时不会补、要手动补跑的评级日，已经按补跑的顺序（从晚到早）排好。 */
@@ -294,7 +298,7 @@ export type Suspects = { kind: ReviewKind; suspects: Suspect[] };
 export type Window = { sid: number; symbol: string | null; first: string; last: string; series: { date: string; close: Num; market_cap?: Num; shares?: Num }[] };
 export type Review = { kind: ReviewKind; sid: number; day: string; verdict: "real" | "wrong"; set_by: string; note: string; set_at: string; symbol?: string | null };
 export type Reviews = { reviews: Review[] };
-export type Issue = { id: number; kind: string; sid: number | null; detail: Record<string, unknown>; status: "open" | "resolved" | "ignored"; created_at: string; resolved_at: string | null; resolved_by: string | null };
+export type Issue = { id: number; kind: string; sid: number | null; detail: Record<string, unknown>; status: "open" | "resolved" | "ignored"; created_at: string; resolved_at: string | null; resolved_by: string | null; symbol: string | null };
 export type Issues = { issues: Issue[] };
 export type Security = {
   sid: number;

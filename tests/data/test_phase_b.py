@@ -488,3 +488,30 @@ def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
     with connect() as conn:
         assert Q.blocked(conn) is None
     assert "没有卡住" in Q.describe_blocked(None)
+
+
+def test_the_same_open_issue_is_recorded_once(connect):
+    """流水线每 30 分钟重试、拆股待定每天重取都会再报一遍：一模一样的没处理问题只记一条；处理了以后再出现就再记。"""
+    pending = {"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19", "ratio": 0.05}}
+    with connect() as conn:
+        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 2
+        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 0
+        assert Q.record_issues(conn, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # 详情不同
+        conn.execute("update data_issues set status = 'resolved' where kind = 'fx_missing'")
+        assert Q.record_issues(conn, [{"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 1
+        assert Q.open_issues(conn) == 3
+
+
+def test_blocked_shows_open_issues_of_the_same_security(connect):
+    """卡住的拆股旁边带上同一只证券还没处理的问题（比如几天前记下的拆股待定），发现 → 判 → 放行串在一起。"""
+    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
+           "prev_close": 0.16, "move": 0.047}
+    with connect() as conn:
+        Q.record_issues(conn, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
+                               {"kind": "new_security", "sid": 9, "detail": {"symbol": "NEWCO"}}])
+        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "卡住了", (sos,))])
+    with connect() as conn:
+        b = Q.blocked(conn)
+    [item] = b["checks"][0]["items"]
+    assert [x["kind"] for x in item["issues"]] == ["split_pending"]
+    assert "split_pending" in Q.describe_blocked(b)

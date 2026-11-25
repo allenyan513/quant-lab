@@ -1,4 +1,4 @@
-"""数据：数据集目录、检查、版本、可疑值的复核、证券对照的问题队列、单只证券的原始数据。
+"""数据：数据集目录、检查、版本、可疑值的复核、数据问题的队列、单只证券的原始数据。
 
     GET  /api/data/tables
     GET  /api/data/versions?limit=
@@ -9,7 +9,7 @@
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
     POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
     GET  /api/data/reviews?kind=
-    GET  /api/data/issues?status=open
+    GET  /api/data/issues?status=open   每行带 symbol（sid 现在的代码）
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
 
@@ -164,13 +164,19 @@ def build(connect, settings, p):
         with connect() as conn:
             rows = conn.execute(f"select kind, sid, day, verdict, set_by, note, set_at from data_reviews {where} "
                                 "order by set_at desc, sid, day limit %s", (*args, limit)).fetchall()
-        store = p.open_store()
-        if store is not None and rows:
-            names = portal(store).symbols([r["sid"] for r in rows])
-            names = names[~names.index.duplicated()]
-            for r in rows:
-                r["symbol"] = plain(names.get(r["sid"]))
+        _add_symbols(rows)
         return {"reviews": rows}
+
+    def _add_symbols(rows):
+        """每行加上 symbol（sid 现在的代码；没有 sid 或数据目录还没建是 None）。"""
+        store = p.open_store()
+        sids = [r["sid"] for r in rows if r["sid"] is not None]
+        names = pd.Series(dtype=object)
+        if store is not None and sids:
+            names = portal(store).symbols(sids)
+            names = names[~names.index.duplicated()]
+        for r in rows:
+            r["symbol"] = plain(names.get(r["sid"])) if r["sid"] is not None else None
 
     @router.get("/issues")
     def issues(status: Literal["open", "resolved", "ignored", "all"] = "open",
@@ -180,6 +186,7 @@ def build(connect, settings, p):
             rows = conn.execute(f"select id, kind, sid, detail, status, created_at, resolved_at, resolved_by "
                                 f"from data_issues {where} order by created_at desc, id desc limit %s",
                                 (*args, limit)).fetchall()
+        _add_symbols(rows)
         return {"issues": rows}
 
     @router.post("/issues/{issue_id}")

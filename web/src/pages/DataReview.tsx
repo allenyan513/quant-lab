@@ -1,5 +1,5 @@
 /** 复核：可疑市值、可疑价格、对不上的拆股三个队列（判"是真的"或"是错的"，连着几天的一段一起判）；
- *  已判的可以查、可以改；证券对照的问题队列（新证券、推断出来的代码变更），标记已处理或忽略。
+ *  已判的可以查、可以改；数据问题的队列（新证券、推断出来的代码变更、拆股待定、缺汇率……），标记已处理或忽略。
  *  对不上的拆股会卡住整个数据更新：判过（不论真假）下一次更新就放行，数据本身不改。 */
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -12,6 +12,7 @@ import { PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
 import { Chip, Pill, Segmented } from "../design/ui";
 import { money, num, time } from "../lib/format";
+import { issueDetail, issueKind } from "../lib/issues";
 import { DataHead } from "./Data";
 
 type Kind = ReviewKind;
@@ -41,7 +42,7 @@ export default function DataReview() {
               options={[
                 { key: "queue", label: "待复核" },
                 { key: "done", label: "已判的" },
-                { key: "issues", label: "证券对照的问题" },
+                { key: "issues", label: "数据问题" },
               ]}
             />
             {view !== "issues" && (
@@ -218,7 +219,6 @@ function Done({ kind }: { kind: Kind }) {
   );
 }
 
-const ISSUE_KIND: Record<string, string> = { new_security: "新证券", symbol_change_inferred: "推断的代码变更", symbol_change: "代码变更", cik_conflict: "CIK 冲突", delisted: "退市" };
 const ISSUE_STATUS = { open: "没处理", resolved: "已处理", ignored: "忽略" } as const;
 
 function IssueQueue() {
@@ -247,9 +247,20 @@ function IssueQueue() {
             empty="没有要处理的问题。"
             cols={[
               { key: "id", title: "#", num: true },
-              { key: "kind", title: "种类", render: (x) => ISSUE_KIND[x.kind] ?? x.kind },
-              { key: "sid", title: "sid", num: true, render: (x) => x.sid ?? "—" },
-              { key: "detail", title: "详情", sort: false, wrap: true, render: (x) => <span className="num">{Object.entries(x.detail).map(([k, v]) => `${k}: ${v}`).join(" · ")}</span> },
+              { key: "kind", title: "种类", render: (x) => issueKind(x.kind) },
+              {
+                key: "symbol",
+                title: "证券",
+                render: (x) =>
+                  x.sid == null ? (
+                    "—"
+                  ) : (
+                    <Link to={`/data/securities/${x.symbol ?? x.sid}`} className="num c-accent-ink">
+                      {x.symbol ?? `sid ${x.sid}`}
+                    </Link>
+                  ),
+              },
+              { key: "detail", title: "详情", sort: false, wrap: true, render: (x) => <span className="num">{issueDetail(x.detail)}</span> },
               { key: "status", title: "状态", render: (x) => <Pill tone={x.status === "open" ? "warn" : "muted"}>{ISSUE_STATUS[x.status]}</Pill> },
               { key: "created_at", title: "发现于", num: true, render: (x) => time(x.created_at) },
               {

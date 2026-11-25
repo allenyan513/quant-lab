@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Blocked, BlockedCheck, Release } from "../api/types";
 import { Panel, PanelHead, Pill } from "../design/ui";
-import { num, time } from "../lib/format";
+import { day, num, time } from "../lib/format";
+import { issueDetail, issueKind } from "../lib/issues";
 
 const FIX: Record<BlockedCheck["fix"], { label: string; tone: "accent" | "warn" | "down" }> = {
   review: { label: "要人判", tone: "accent" },
@@ -42,15 +43,22 @@ export function BlockedCard() {
             {c.items.length > 0 && (
               <div className="cx-stack-sm">
                 {c.items.map((i) => (
-                  <div key={`${i.kind}|${i.sid}|${i.day}`} className="cx-inline">
-                    <Link to={`/data/securities/${i.symbol ?? i.sid}`} className="num c-accent-ink">
-                      {i.symbol ?? `sid ${i.sid}`}
-                    </Link>
-                    <span className="num">{i.day}</span>
-                    <span className="ui-meta">
-                      比例 <span className="num">{num(i.ratio)}</span>，折算后是前一天的 <span className="num">{num(i.move)}</span> 倍
-                    </span>
-                    <Pill tone={i.verdict ? "up" : "warn"}>{i.verdict ? VERDICT[i.verdict] : "没判"}</Pill>
+                  <div key={`${i.kind}|${i.sid}|${i.day}`} className="cx-stack-sm">
+                    <div className="cx-inline">
+                      <Link to={`/data/securities/${i.symbol ?? i.sid}`} className="num c-accent-ink">
+                        {i.symbol ?? `sid ${i.sid}`}
+                      </Link>
+                      <span className="num">{i.day}</span>
+                      <span className="ui-meta">
+                        比例 <span className="num">{num(i.ratio)}</span>，折算后是前一天的 <span className="num">{num(i.move)}</span> 倍
+                      </span>
+                      <Pill tone={i.verdict ? "up" : "warn"}>{i.verdict ? VERDICT[i.verdict] : "没判"}</Pill>
+                    </div>
+                    {i.issues.map((x) => (
+                      <Link key={x.id} to="/data/review?view=issues" className="ui-meta">
+                        同一只证券没处理的问题 #{x.id}：{issueKind(x.kind)}（<span className="num">{day(x.created_at)}</span>）{issueDetail(x.detail)} →
+                      </Link>
+                    ))}
                   </div>
                 ))}
               </div>

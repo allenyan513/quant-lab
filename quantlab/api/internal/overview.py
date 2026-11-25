@@ -96,8 +96,8 @@ def build(connect, settings, p):
                                "text": f"最近一次数据更新（{latest_data['as_of']}）失败：{latest_data['error_kind']}"})
             issues = conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"]
             if issues:
-                alerts.append({"level": "warn", "kind": "issues", "link": "/data/review",
-                               "text": f"有 {issues} 条证券对照的问题等复核"})
+                alerts.append({"level": "warn", "kind": "issues", "link": "/data/review?view=issues",
+                               "text": f"有 {issues} 条数据问题没处理"})
         for r in board:
             r.pop("error", None)
         return {"as_of": as_of, "now": now, "data": data, "products": products, "board": board,
