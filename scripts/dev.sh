@@ -4,8 +4,7 @@
 #   ./scripts/dev.sh                            # 页面 http://localhost:5173/console/，API 在 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
-# 数据库：用 .env 里的（quantlab/core/settings.py 读）。2026-11-22 起只有线上这一个库，不再用 dev 库：
-# 本机的后台看到的就是线上的数据，**在页面上做的写操作（改复核结论）会真的作用到线上**。
+# 数据库：默认是 .env.dev 里的开发库（quantlab/core/settings.py 读；.env 可以盖过它）。开发库随便改，不影响线上。
 # Ctrl-C 两个一起停。
 # 只用控制台、不改前端的话，`uv run ql web` 一个进程就够了（页面是构建好的版本）。
 set -euo pipefail
@@ -21,7 +20,7 @@ for port in "$API_PORT" "$WEB_PORT"; do
   fi
 done
 
-echo "数据库：用 .env 里的设置（线上库）。页面上的写操作会作用到线上"
+echo "数据库：.env.dev / .env 里的设置（默认是开发库）"
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 
