@@ -210,7 +210,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust)
         if blocking_failures(checks):
-            raise DataCheckFailed(checks)
+            raise DataCheckFailed(checks, ctx.issues)
         recorder.flush(txn)
         version = txn.commit()
     except BaseException:

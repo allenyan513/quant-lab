@@ -266,3 +266,33 @@ def test_gcs_remote_writes_lists_and_swaps():
     big = b"x" * (sync.CHUNK + 1)
     r.write("core/big.parquet", big, overwrite=False)
     assert bucket.objects["prod/core/big.parquet"] == big
+
+
+def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatch):
+    """服务里几个请求同时读到同一个还没下载的文件：各自写各自的临时文件，都成功，内容完整。"""
+    import threading
+
+    from quantlab.data import sync
+    data = b"x" * 1_000_000
+    start = threading.Barrier(8)
+    real_replace, errors = os.replace, []
+
+    def slow_replace(a, b):                   # 让大家都写完临时文件、再一起改名，把撞车的窗口撑大
+        start.wait(timeout=5)
+        real_replace(a, b)
+
+    monkeypatch.setattr(sync.os, "replace", slow_replace)
+
+    def put():
+        try:
+            sync._put(tmp_path / "core" / "t" / "f.parquet", data)
+        except Exception as e:               # noqa: BLE001
+            errors.append(e)
+
+    threads = [threading.Thread(target=put) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and (tmp_path / "core" / "t" / "f.parquet").read_bytes() == data
+    assert [p.name for p in (tmp_path / "core" / "t").iterdir()] == ["f.parquet"]      # 没有留下临时文件

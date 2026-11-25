@@ -64,7 +64,7 @@ paths:
 | 现象 | 怎么办 |
 |---|---|
 | 截止检查失败（主模型到点没发布） | 看那次 Actions 的输出卡在哪一步。FMP 没到齐就等；别的修好合到 `main` 再手动跑 |
-| `data_check_failed` | 数据没有提交，评级不发布。结果在库里的 `data_checks` 表。数据提交了才发现错：`POST /tasks/rollback?version=<版本>` |
+| `data_check_failed` | 数据没有提交，评级不发布。后台总览顶上的"数据卡住了"卡片（命令行 `ql data blocked`）写着卡在哪一项、哪只证券、怎么放行、哪几天要手动补跑和顺序；对不上的拆股在 数据 → 复核 里判。结果在库里的 `data_checks` 表。数据提交了才发现错：`POST /tasks/rollback?version=<版本>` |
 | `conflict`（重跑和已发布的不同） | 已发布的不改。比两条运行记录的 `data_version`、`code_version`；要更正就登记新的模型版本号 |
 | 服务没有正常返回 | 看 Cloud Run 的日志 |
 | 要撤掉一次发布的代码 | 控制台 → 修订版本 → 管理流量，切回上一个 |

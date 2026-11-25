@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { BoardCell, GradeDay, Models, Overview as O, ProductInfo, Runs } from "../api/types";
+import { BlockedCard } from "../components/BlockedCard";
 import { GradeDist, Load, RunStatus } from "../components/console";
 import { StrategyList } from "../components/StrategyList";
 import { GradeBadge } from "../design/grade-badge";
@@ -55,6 +56,7 @@ function Today({ o }: { o: O }) {
   const waiting = p?.state === "failed:data_not_ready" || p?.state === "not_started";
   return (
     <div className="cx-stack">
+      <BlockedCard />
       <StrategyList products={products} overview={o} />
       <KpiStrip columns={4}>
         <KpiCell

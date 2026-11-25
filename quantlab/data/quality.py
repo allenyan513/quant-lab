@@ -21,6 +21,7 @@ from typing import Literal, Protocol
 import pandas as pd
 
 from quantlab.contracts.schemas import TABLES
+from quantlab.core import NY
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
@@ -48,10 +49,13 @@ ReviewKind = Literal["cap", "price", "split"]       # 判决的种类：可疑�
 
 @dataclass(frozen=True)
 class CheckResult:
+    """items：卡住的具体东西（每条一个能写成 JSON 的 dict），后台照着列出来让人判；
+    放进 data_checks.items（sql/032）。只有能逐条判的检查才给，现在是 splits.consistent。"""
     name: str
     level: Literal["block", "warn"]
     ok: bool
     detail: str
+    items: tuple[dict, ...] = ()
 
 
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
@@ -189,10 +193,21 @@ def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckR
     bad = bad[~seen]
     if bad.empty:
         return CheckResult("splits.consistent", "block", True, f"最近 10 天的 {len(rows)} 次拆股，价格都按比例跳变了{passed}")
-    items = ", ".join(f"sid {int(r.sid)} {r.date:%Y-%m-%d}" for r in bad.head(8).itertuples())
+    names = _current_symbols(store)
+    items = tuple({"kind": "split", "sid": int(r.sid), "symbol": _plain_symbol(names.get(int(r.sid))),
+                   "day": f"{r.date:%Y-%m-%d}", "ratio": float(r.ratio), "close": float(r.close),
+                   "prev_close": float(r.prev_close), "move": float(r.close * r.ratio / r.prev_close)}
+                  for r in bad.itertuples())
+    listed = ", ".join(f"{x['symbol'] or '?'}（sid {x['sid']}）{x['day']}" for x in items[:8])
     return CheckResult("splits.consistent", "block", False,
-                       f"{len(bad)} 次拆股的价格没有按比例跳变：{items}{passed}。"
-                       f"核对过就记判决放行：ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>")
+                       f"{len(bad)} 次拆股的价格没有按比例跳变：{listed}{passed}。"
+                       f"核对过就记判决放行：后台 数据 → 复核 → 对不上的拆股，"
+                       f"或者 ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>",
+                       items)
+
+
+def _plain_symbol(x) -> str | None:
+    return None if x is None or (isinstance(x, float) and pd.isna(x)) else str(x)
 
 
 def _reviewed(rows: pd.DataFrame, seen: pd.DataFrame) -> pd.Series:
@@ -396,17 +411,26 @@ class DbReviews:
         return self._cache[kind]
 
 
+def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | None = None) -> pd.DataFrame:
+    """按规则找出来的可疑值，不管判没判过，一天一行。这是重的那一步：要扫这段日子的全部价格和市值，
+    全部历史（2026-11 约各 2,000 万行）峰值要 5 GB 内存，所以后台只扫最近一段、按数据版本缓存它（api/internal/data.py）。
+    结果只取决于数据版本和 first / last，判决由 suspects 在它之外再过滤。"""
+    if kind == "cap":
+        return _cap_flags(store, first, last)
+    if kind == "price":
+        return _price_flags(store, first, last)
+    raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
+
+
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
-             last: date | None = None) -> pd.DataFrame:
+             last: date | None = None, flagged: pd.DataFrame | None = None) -> pd.DataFrame:
     """还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days。
     连着几个交易日都可疑的算一段，只出一行：date 是这一段的第一天，last_date 是最后一天，days 是天数，
-    value 是第一天的值。判过的日子不算在段里。first / last：只看这段日子（默认全部）。按市值从大到小排。"""
-    if kind == "cap":
-        flagged = _cap_flags(store, first, last)
-    elif kind == "price":
-        flagged = _price_flags(store, first, last)
-    else:
+    value 是第一天的值。判过的日子不算在段里。first / last：只看这段日子（默认全部）。按市值从大到小排。
+    flagged：已经算好的 flags(store, kind, first=, last=)（缓存的），给了就不再算。"""
+    if kind not in ("cap", "price"):
         raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
+    flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
     seen = reviews.verdicts(kind)
     if len(flagged) and len(seen):
         done = pd.MultiIndex.from_frame(seen[["sid", "date"]].assign(sid=seen["sid"].astype("int64"),
@@ -550,18 +574,50 @@ def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date,
 
 
 def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:
-    """把一次更新的检查结果写进 data_checks。data_version：提交成功才有。"""
+    """把一次更新的检查结果写进 data_checks。data_version：提交成功才有。items 没有就写空。"""
     for c in checks:
-        conn.execute("insert into data_checks (day, data_version, name, level, ok, detail) values (%s, %s, %s, %s, %s, %s)",
-                     (day, data_version, c.name, c.level, c.ok, c.detail))
+        items = getattr(c, "items", ())
+        conn.execute("insert into data_checks (day, data_version, name, level, ok, detail, items) "
+                     "values (%s, %s, %s, %s, %s, %s, %s::jsonb)",
+                     (day, data_version, c.name, c.level, c.ok, c.detail,
+                      json.dumps(list(items), ensure_ascii=False, default=str) if items else None))
+
+
+SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days", "ratio", "close", "prev_close", "move"]
+
+
+def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
+    """最近一次拆股检查卡住、还没判过的拆股，列和 suspects 一样（sid、symbol、date、value、reason、last_date、days），
+    外加 ratio、close、prev_close、move。value 是比例，date = last_date = 拆股日。
+    从 data_checks.items 读：卡住的拆股可能只在那次没提交的数据里，从数据目录算不出来。
+    最近一次检查通过了就是空的。"""
+    row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
+                       "order by checked_at desc, id desc limit 1").fetchone()
+    if row is None or row["ok"] or not row["items"]:
+        return pd.DataFrame(columns=SPLIT_COLUMNS)
+    x = pd.DataFrame([i for i in row["items"] if i.get("kind") == "split"])
+    if x.empty:
+        return pd.DataFrame(columns=SPLIT_COLUMNS)
+    x = x.assign(date=pd.to_datetime(x["day"]), sid=x["sid"].astype("int64"))
+    x = x[~_reviewed(x, reviews.verdicts("split"))]
+    lo, hi = SPLIT_RANGE
+    reason = [f"比例 {r.ratio:g}：拆股日收盘 {r.close:,.2f}，前一天 {r.prev_close:,.2f}，"
+              f"按比例折算后是前一天的 {r.move:.2f} 倍（应该在 {lo:g}–{hi:g} 倍之间）" for r in x.itertuples()]
+    x = x.assign(value=x["ratio"], reason=reason, last_date=x["date"], days=1)
+    return x[SPLIT_COLUMNS].reset_index(drop=True)
 
 
 def record_issues(conn, issues: Iterable[dict]) -> int:
-    """把更新报告里的问题（UpdateReport.issues）写进 data_issues。返回写了几条。"""
+    """把更新报告里的问题（UpdateReport.issues，或者 DataCheckFailed.issues）写进 data_issues。返回写了几条。
+    已经有一条一模一样（种类、sid、详情都相同）还没处理的，不再写：流水线每 30 分钟重试一次，
+    拆股待定这种每天重取都会再报一遍。"""
     n = 0
     for x in issues:
-        conn.execute("insert into data_issues (kind, sid, detail) values (%s, %s, %s)",
-                     (x["kind"], x.get("sid"), json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)))
+        detail = json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)
+        if conn.execute("select 1 from data_issues where status = 'open' and kind = %s and sid is not distinct from %s "
+                        "and detail = %s::jsonb limit 1", (x["kind"], x.get("sid"), detail)).fetchone():
+            continue
+        conn.execute("insert into data_issues (kind, sid, detail) values (%s, %s, %s)", (x["kind"], x.get("sid"), detail))
         n += 1
     return n
 
@@ -570,11 +626,84 @@ def open_issues(conn) -> int:
     return int(conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"])
 
 
+# —— 卡住了：后台的卡片和 ql data blocked ——
+
+# 每项阻断级检查没过时怎么放行。fix：review = 在复核页逐条判；wait = 多半是 FMP 还没到齐，等下一次定时重试；
+# code = 数据或代码本身有问题，要查清、修好合到 main 再跑。
+RELEASE: dict[str, tuple[str, str]] = {
+    "calendar.matches_exchange": ("wait", "数据里的交易日和纽交所的日历对不上。FMP 漏了一天就等它补上，下一次定时会重试；"
+                                          "一直不好多半是日历库过时了，要升级 exchange_calendars、合到 main"),
+    "prices.has_day": ("wait", "SPY 还没有这一天的价格，多半是 FMP 还没到齐，等下一次定时重试"),
+    "prices.coverage": ("wait", "有价格的证券比前一天少了一成以上，多半是 FMP 还没到齐，等下一次定时重试；一直不好就看 FMP 的状态"),
+    "prices.fetch_failures": ("wait", "取不到的证券太多，多半是 FMP 出错或者限流，等下一次定时重试"),
+    "caps.coverage": ("wait", "有价格的证券里缺市值的太多，多半是 FMP 的市值还没到齐，等下一次定时重试"),
+    "keys.unique": ("code", "表里的主键有重复，是写数据的代码有问题：查清哪张表、修好合到 main 再跑"),
+    "known.not_null": ("code", "known_date 有空值或者不是交易日，是写数据的代码有问题：修好合到 main 再跑"),
+    "splits.consistent": ("review", "拆股日的原始价没有按比例跳变。逐条看价格图，判是真的还是错的；全部判过，下一次定时就放行（数据本身不改）"),
+}
+
+
+def blocked(conn) -> dict | None:
+    """数据更新现在卡没卡住、卡在哪；没卡住返回 None。
+    看最近一次写进 data_checks 的检查（一次更新的检查在一个事务里写，checked_at 一样）：有阻断级没过、而且没提交，就是卡住了。
+    返回 day（数据要更新到的交易日）、attempts（这一天没提交的次数）、first_failed_at、last_failed_at、
+    checks（没过的阻断级：name、detail、fix、how、items，items 每条带上 verdict（没判是 None）和 issues
+    （同一只证券还没处理的问题，比如之前记下的拆股待定））、pending（还没判的条数）。"""
+    last = conn.execute("select max(checked_at) as t from data_checks").fetchone()["t"]
+    if last is None:
+        return None
+    rows = conn.execute("select day, name, level, ok, detail, items, data_version from data_checks "
+                        "where checked_at = %s order by id", (last,)).fetchall()
+    bad = [r for r in rows if r["level"] == "block" and not r["ok"]]
+    if not bad or any(r["data_version"] for r in rows):
+        return None
+    day = rows[0]["day"]
+    tries = conn.execute("select count(distinct checked_at) as n, min(checked_at) as first from data_checks "
+                         "where day = %s and data_version is null and level = 'block' and not ok", (day,)).fetchone()
+    seen = {(r["kind"], r["sid"], r["day"]): r["verdict"] for r in conn.execute(
+        "select kind, sid, day, verdict from data_reviews where kind = 'split'").fetchall()}
+    sids = sorted({i["sid"] for r in bad for i in (r["items"] or [])})
+    related: dict[int, list[dict]] = {}
+    for x in conn.execute("select id, kind, sid, detail, created_at from data_issues where status = 'open' "
+                          "and sid = any(%s) order by created_at, id", (sids,)).fetchall() if sids else []:
+        related.setdefault(x["sid"], []).append(x)
+    checks = []
+    for r in bad:
+        fix, how = RELEASE.get(r["name"], ("code", "没有现成的放行办法：看说明，查清原因再处理"))
+        items = [{**i, "verdict": seen.get((i.get("kind"), i.get("sid"), date.fromisoformat(i["day"]))),
+                  "issues": related.get(i["sid"], [])}
+                 for i in (r["items"] or [])]
+        checks.append({"name": r["name"], "detail": r["detail"], "fix": fix, "how": how, "items": items})
+    pending = sum(1 for c in checks for i in c["items"] if i["verdict"] is None)
+    return {"day": day, "attempts": int(tries["n"]), "first_failed_at": tries["first"], "last_failed_at": last,
+            "checks": checks, "pending": pending}
+
+
+def describe_blocked(b: dict | None) -> str:
+    """给命令行打印的一段话。"""
+    if b is None:
+        return "数据更新没有卡住（最近一次检查没有阻断级失败，或者已经提交了）"
+    when = lambda t: t.astimezone(NY).strftime("%m-%d %H:%M")          # noqa: E731
+    lines = [f"{b['day']} 的数据更新卡住了：没提交 {b['attempts']} 次（第一次 {when(b['first_failed_at'])}，"
+             f"最近一次 {when(b['last_failed_at'])}，美东）。数据没提交，评级不会发布。"]
+    for c in b["checks"]:
+        lines += [f"  ✗ {c['name']}：{c['detail']}", f"    怎么放行：{c['how']}"]
+        for i in c["items"]:
+            state = {"real": "已判：是真的", "wrong": "已判：是错的"}.get(i["verdict"], "没判")
+            lines.append(f"    - {i.get('symbol') or '?'}（sid {i['sid']}）{i['day']} 比例 {i['ratio']:g}：{state}")
+            for x in i.get("issues", []):
+                lines.append(f"      同一只证券没处理的问题 #{x['id']} {x['kind']}（{x['created_at']:%Y-%m-%d}）：{x['detail']}")
+    if b["pending"]:
+        lines.append(f"还有 {b['pending']} 条没判：后台 数据 → 复核 → 对不上的拆股，"
+                     f"或者 ql data review --kind split --symbol <代码> --from <拆股日> --verdict real|wrong --by <名字>")
+    return "\n".join(lines)
+
+
 # —— 旧复核表的导入 ——
 
-def describe_suspects(s: pd.DataFrame, kind: Kind) -> str:
+def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
     """给命令行打印的一段话。"""
-    what = "市值" if kind == "cap" else "价格"
+    what = {"cap": "市值", "price": "价格", "split": "拆股（卡住更新的）"}[kind]
     if s.empty:
         return f"没有没判过的可疑{what}"
     lines = [f"{len(s)} 段可疑{what}等人看（ql data review 记判决）："]

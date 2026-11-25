@@ -2,6 +2,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Checks, Tables, Versions } from "../api/types";
+import { BlockedCard } from "../components/BlockedCard";
 import { DataTable, Load } from "../components/console";
 import { PageHead, PageSection, TabStrip } from "../design/public-chrome";
 import { KpiCell, KpiStrip, Pill } from "../design/ui";
@@ -29,6 +30,9 @@ export function DataHead({ lede }: { lede: string }) {
     <>
       <PageHead title="数据" lede={lede} />
       <DataTabs />
+      <PageSection pad="flush">
+        <BlockedCard />
+      </PageSection>
     </>
   );
 }

@@ -1,13 +1,16 @@
-"""数据：数据集目录、检查、版本、可疑值的复核、证券对照的问题队列、单只证券的原始数据。
+"""数据：数据集目录、检查、版本、可疑值的复核、数据问题的队列、单只证券的原始数据。
 
     GET  /api/data/tables
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
-    GET  /api/data/suspects?kind=cap
+    GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）；
+                                卡住时带 release：下一次定时、没发布的评级日、哪几天要手动补跑（jobs.schedule.release_plan）
+    GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股。
+                                cap、price 只扫最近 REVIEW_DAYS 天（since），按数据版本缓存，同一种同一时刻只算一次
     GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
-    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判
+    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
     GET  /api/data/reviews?kind=
-    GET  /api/data/issues?status=open
+    GET  /api/data/issues?status=open   每行带 symbol（sid 现在的代码）
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
 
@@ -15,7 +18,8 @@
 DataPortal(store) 读（全部可见），Store 只用到清单信息（info、versions）。
 """
 import bisect
-from datetime import date
+import threading
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 import pandas as pd
@@ -27,6 +31,8 @@ from quantlab.contracts.schemas import TABLES
 from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
+from quantlab.data.update import updated_through
+from quantlab.jobs import schedule
 
 from .common import need_store, plain, records
 from .overview import latest_checks
@@ -34,10 +40,16 @@ from .overview import latest_checks
 SET_BY = "console"
 WINDOW = 30
 HISTORY_VERSIONS = 60           # 算"每张表最后一次改动"时最多往回看几个版本
+# 复核页的可疑市值、价格只扫最近这么多天。扫全部历史峰值要 5 GB 内存，2026-11-25 几个请求一起把 8 GiB 的线上实例撑爆了
+# （一年约 0.7 GB，两年约 1.4 GB）。更早的用命令行在本机看：ql data suspects --kind cap --from <日期>
+REVIEW_DAYS = 365
+
+
+ReviewKind = Literal["cap", "price", "split"]
 
 
 class Review(BaseModel):
-    kind: Literal["cap", "price"]
+    kind: ReviewKind
     sid: int
     day: date
     last_day: date | None = None
@@ -72,6 +84,18 @@ def _created(store):
 def build(connect, settings, p):
     router = APIRouter(prefix="/data")
     cache: dict = {}
+    flagged: dict = {}                                       # (数据版本, 种类, 起点) -> q.flags 的结果；只留当前版本的
+    locks = {"cap": threading.Lock(), "price": threading.Lock()}
+
+    def flags_of(store, kind, since):
+        """同一种可疑值同一时刻只算一次：后来的请求等着，拿前一个算好的。"""
+        key = (store.version, kind, since)
+        with locks[kind]:
+            if key not in flagged:
+                for k in [k for k in flagged if k[0] != store.version or k[1] == kind]:
+                    del flagged[k]
+                flagged[key] = q.flags(store, kind, first=since)
+            return flagged[key]
 
     def portal(store):
         key = ("portal", store.version)
@@ -109,14 +133,28 @@ def build(connect, settings, p):
         rows = sorted(rows, key=lambda r: (r["ok"], r["level"] != "block", r["name"]))
         return {"day": day, "days": days, "checks": rows}
 
+    @router.get("/blocked")
+    def blocked():
+        with connect() as conn:
+            b = q.blocked(conn)
+            if b is not None:
+                b["release"] = schedule.release_plan(conn, p.now())
+        return {"blocked": b}
+
     @router.get("/suspects")
-    def suspects(kind: Literal["cap", "price"] = "cap"):
+    def suspects(kind: ReviewKind = "cap"):
+        if kind == "split":
+            with connect() as conn:
+                s = q.pending_splits(conn, q.DbReviews(connect))
+            return {"kind": kind, "since": None, "suspects": records(s)}
         store = need_store(p)
-        s = q.suspects(store, kind, q.DbReviews(connect))
-        return {"kind": kind, "suspects": records(s)}
+        through = updated_through(store)
+        since = None if through is None else through - timedelta(days=REVIEW_DAYS)
+        s = q.suspects(store, kind, q.DbReviews(connect), first=since, flagged=flags_of(store, kind, since))
+        return {"kind": kind, "since": since, "suspects": records(s)}
 
     @router.get("/window")
-    def window(kind: Literal["cap", "price"], sid: int, day: date, last_day: date | None = None):
+    def window(kind: ReviewKind, sid: int, day: date, last_day: date | None = None):
         store = need_store(p)
         pt = portal(store)
         sessions = pt.sessions()
@@ -142,18 +180,24 @@ def build(connect, settings, p):
         return {"ok": True, "days": n}
 
     @router.get("/reviews")
-    def reviews(kind: Literal["cap", "price"] | None = None, limit: Annotated[int, Query(ge=1, le=20000)] = 2000):
+    def reviews(kind: ReviewKind | None = None, limit: Annotated[int, Query(ge=1, le=20000)] = 2000):
         where, args = ("where kind = %s", [kind]) if kind else ("", [])
         with connect() as conn:
             rows = conn.execute(f"select kind, sid, day, verdict, set_by, note, set_at from data_reviews {where} "
                                 "order by set_at desc, sid, day limit %s", (*args, limit)).fetchall()
-        store = p.open_store()
-        if store is not None and rows:
-            names = portal(store).symbols([r["sid"] for r in rows])
-            names = names[~names.index.duplicated()]
-            for r in rows:
-                r["symbol"] = plain(names.get(r["sid"]))
+        _add_symbols(rows)
         return {"reviews": rows}
+
+    def _add_symbols(rows):
+        """每行加上 symbol（sid 现在的代码；没有 sid 或数据目录还没建是 None）。"""
+        store = p.open_store()
+        sids = [r["sid"] for r in rows if r["sid"] is not None]
+        names = pd.Series(dtype=object)
+        if store is not None and sids:
+            names = portal(store).symbols(sids)
+            names = names[~names.index.duplicated()]
+        for r in rows:
+            r["symbol"] = plain(names.get(r["sid"])) if r["sid"] is not None else None
 
     @router.get("/issues")
     def issues(status: Literal["open", "resolved", "ignored", "all"] = "open",
@@ -163,6 +207,7 @@ def build(connect, settings, p):
             rows = conn.execute(f"select id, kind, sid, detail, status, created_at, resolved_at, resolved_by "
                                 f"from data_issues {where} order by created_at desc, id desc limit %s",
                                 (*args, limit)).fetchall()
+        _add_symbols(rows)
         return {"issues": rows}
 
     @router.post("/issues/{issue_id}")

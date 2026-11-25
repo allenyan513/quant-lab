@@ -1,48 +1,52 @@
-/** 复核：可疑市值和可疑价格两个队列（判"是真的"或"是错的"，连着几天的一段一起判）；已判的可以查、可以改；
- *  证券对照的问题队列（新证券、推断出来的代码变更），标记已处理或忽略。 */
+/** 复核：可疑市值、可疑价格、对不上的拆股三个队列（判"是真的"或"是错的"，连着几天的一段一起判）；
+ *  已判的可以查、可以改；数据问题的队列（新证券、推断出来的代码变更、拆股待定、缺汇率……），标记已处理或忽略。
+ *  对不上的拆股会卡住整个数据更新：判过（不论真假）下一次更新就放行，数据本身不改。 */
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Issue, Issues, Reviews, Suspect, Suspects, Window } from "../api/types";
+import type { Issue, Issues, ReviewKind, Reviews, Suspect, Suspects, Window } from "../api/types";
 import { Lines } from "../charts";
 import { ConfirmDialog, DataTable, Load, textStyle, Tools, useToast } from "../components/console";
 import { PageSection } from "../design/public-chrome";
 import { Field } from "../design/tool-ui";
 import { Chip, Pill, Segmented } from "../design/ui";
 import { money, num, time } from "../lib/format";
+import { issueDetail, issueKind } from "../lib/issues";
 import { DataHead } from "./Data";
 
-type Kind = "cap" | "price";
+type Kind = ReviewKind;
+type View = "queue" | "done" | "issues";
+const KINDS: { key: Kind; label: string }[] = [
+  { key: "cap", label: "可疑市值" },
+  { key: "price", label: "可疑价格" },
+  { key: "split", label: "对不上的拆股" },
+];
 type Verdict = { kind: Kind; sid: number; symbol: string | null; day: string; last_day?: string; verdict: "real" | "wrong" };
 
 export default function DataReview() {
-  const [kind, setKind] = useState<Kind>("cap");
-  const [view, setView] = useState<"queue" | "done" | "issues">("queue");
+  // 地址里带上 kind、view，别的页面（卡住了的卡片、问题队列）可以直接链到某个队列
+  const [sp, setSp] = useSearchParams();
+  const kind = (KINDS.some((k) => k.key === sp.get("kind")) ? sp.get("kind") : "cap") as Kind;
+  const view = (["queue", "done", "issues"].includes(sp.get("view") ?? "") ? sp.get("view") : "queue") as View;
+  const go = (next: { kind?: Kind; view?: View }) => setSp({ kind: next.kind ?? kind, view: next.view ?? view }, { replace: true });
   return (
     <>
-      <DataHead lede="看一眼可疑的市值和价格，判是真的还是错的；判为错的不再参与评级" />
+      <DataHead lede="看一眼可疑的市值、价格和对不上的拆股，判是真的还是错的；判为错的市值和价格不再参与评级，判过的拆股不再卡住更新" />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <Tools>
             <Segmented
               value={view}
-              onChange={setView}
+              onChange={(v) => go({ view: v })}
               options={[
                 { key: "queue", label: "待复核" },
                 { key: "done", label: "已判的" },
-                { key: "issues", label: "证券对照的问题" },
+                { key: "issues", label: "数据问题" },
               ]}
             />
             {view !== "issues" && (
-              <Segmented
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { key: "cap", label: "可疑市值" },
-                  { key: "price", label: "可疑价格" },
-                ]}
-              />
+              <Segmented value={kind} onChange={(k) => go({ kind: k })} options={KINDS} />
             )}
           </Tools>
           {view === "queue" && <Queue kind={kind} />}
@@ -62,14 +66,20 @@ function Queue({ kind }: { kind: Kind }) {
     <Load q={q} what="可疑值">
       {(d) => (
         <div className="cx-stack">
-          <p className="ui-meta">没判过的 {d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。</p>
+          <p className="ui-meta">
+            {kind === "split"
+              ? !d.suspects.length
+                ? "没有等着判的拆股（判过的在“已判的”里）。"
+                : `最近一次数据更新被 ${d.suspects.length} 次拆股卡住（拆股日的原始价没有按比例跳变）。点一行看前后 30 天；判过（不论真假）下一次更新就放行。`
+              : `${d.since ? `${d.since} 以来` : ""}没判过的 ${d.suspects.length} 段（连着几个交易日都可疑的算一段）。点一行看前后 30 天。更早的用命令行 ql data suspects --from <日期>。`}
+          </p>
           <DataTable
             rows={d.suspects}
             rowKey={(s) => `${s.sid}|${s.date}`}
             onRowClick={setOpen}
             selected={(s) => s === open}
             limit={200}
-            empty="没有待复核的可疑值。"
+            empty={kind === "split" ? "最近一次拆股检查没有卡住的拆股。" : "没有待复核的可疑值。"}
             cols={[
               {
                 key: "symbol",
@@ -80,10 +90,10 @@ function Queue({ kind }: { kind: Kind }) {
                   </Link>
                 ),
               },
-              { key: "date", title: "日期", width: 220, render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
-              { key: "days", title: "天数", num: true, width: 64 },
-              { key: "value", title: kind === "cap" ? "市值" : "价格", num: true, width: 110, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
-              { key: "reason", title: "为什么可疑", sort: false, wrap: true },
+              { key: "date", title: kind === "split" ? "拆股日" : "日期", width: 220, render: (s) => <span className="num">{s.date}{s.days > 1 && ` → ${s.last_date}`}</span> },
+              ...(kind === "split" ? [] : [{ key: "days" as const, title: "天数", num: true, width: 64 }]),
+              { key: "value", title: { cap: "市值", price: "价格", split: "比例" }[kind], num: true, width: 110, render: (s) => (kind === "cap" ? money(s.value) : num(s.value)) },
+              { key: "reason", title: kind === "split" ? "哪里对不上" : "为什么可疑", sort: false, wrap: true },
               {
                 key: "act",
                 title: "",
@@ -156,9 +166,13 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
       }}
     >
       <p className="ui-muted">
-        {v.verdict === "wrong"
-          ? "判为“错”：这段日子的这个值以后读数据时会被剔除（因子和评级都看不到它）。"
-          : "判为“真”：这个值是对的（比如真的发生了大事），以后不再提醒。"}
+        {v.kind === "split"
+          ? v.verdict === "wrong"
+            ? "判为“错”：FMP 记错了这次拆股。拆股检查不再拦它，下一次数据更新放行；数据本身不改，要修得另外处理。"
+            : "判为“真”：拆股确实发生了，只是 FMP 的日子或价格没对齐。拆股检查不再拦它，下一次数据更新放行；数据本身不改。"
+          : v.verdict === "wrong"
+            ? "判为“错”：这段日子的这个值以后读数据时会被剔除（因子和评级都看不到它）。"
+            : "判为“真”：这个值是对的（比如真的发生了大事），以后不再提醒。"}
         {v.last_day && v.last_day !== v.day && " 这一段里的每个交易日都记同一个判决。"}
       </p>
       <Field label="备注（可选）">
@@ -205,7 +219,6 @@ function Done({ kind }: { kind: Kind }) {
   );
 }
 
-const ISSUE_KIND: Record<string, string> = { new_security: "新证券", symbol_change_inferred: "推断的代码变更", symbol_change: "代码变更", cik_conflict: "CIK 冲突", delisted: "退市" };
 const ISSUE_STATUS = { open: "没处理", resolved: "已处理", ignored: "忽略" } as const;
 
 function IssueQueue() {
@@ -234,9 +247,20 @@ function IssueQueue() {
             empty="没有要处理的问题。"
             cols={[
               { key: "id", title: "#", num: true },
-              { key: "kind", title: "种类", render: (x) => ISSUE_KIND[x.kind] ?? x.kind },
-              { key: "sid", title: "sid", num: true, render: (x) => x.sid ?? "—" },
-              { key: "detail", title: "详情", sort: false, wrap: true, render: (x) => <span className="num">{Object.entries(x.detail).map(([k, v]) => `${k}: ${v}`).join(" · ")}</span> },
+              { key: "kind", title: "种类", render: (x) => issueKind(x.kind) },
+              {
+                key: "symbol",
+                title: "证券",
+                render: (x) =>
+                  x.sid == null ? (
+                    "—"
+                  ) : (
+                    <Link to={`/data/securities/${x.symbol ?? x.sid}`} className="num c-accent-ink">
+                      {x.symbol ?? `sid ${x.sid}`}
+                    </Link>
+                  ),
+              },
+              { key: "detail", title: "详情", sort: false, wrap: true, render: (x) => <span className="num">{issueDetail(x.detail)}</span> },
               { key: "status", title: "状态", render: (x) => <Pill tone={x.status === "open" ? "warn" : "muted"}>{ISSUE_STATUS[x.status]}</Pill> },
               { key: "created_at", title: "发现于", num: true, render: (x) => time(x.created_at) },
               {
