@@ -40,6 +40,11 @@ paths:
 
 ## 内部接口
 
+- **后台只读 Neon，不读数据目录里的大表**（Allen 2026-11-25）：价格 `prices_daily`、市值 `market_cap`、因子表 `features`、
+  财报 `statements`。冷的实例第一次碰到一张表会把它全部年份的文件从桶里下载下来（几百 MB），页面要等几十秒。
+  要用这些表算出来的数，由每日流水线算好存进 Neon，接口直接读；库里没有（以前的日子、数据又变了）才现算一次、存回去。
+  现在存的：`data_flags`（复核页的可疑值）、`company_snapshots`（评级表旁边的公司信息）、`factor_coverage`（因子覆盖率）。
+  `tests/web/test_no_heavy_reads.py` 会查；例外只有一只证券的明细（`/api/data/window`、`/api/data/securities/…`）。
 - 一个页面一个模块（`overview.py`、`grades.py`…），每个有 `build(connect, settings, p)`，在 `__init__.py` 的 `MODULES` 登记。
 - 别的模块（评级查询、模型管理、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
   要的东西还没有（比如数据目录还没有建）抛 `Unavailable`（503）。
