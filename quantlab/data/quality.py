@@ -410,17 +410,26 @@ class DbReviews:
         return self._cache[kind]
 
 
+def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | None = None) -> pd.DataFrame:
+    """按规则找出来的可疑值，不管判没判过，一天一行。这是重的那一步：要扫这段日子的全部价格和市值，
+    全部历史（2026-11 约各 2,000 万行）峰值要 5 GB 内存，所以后台只扫最近一段、按数据版本缓存它（api/internal/data.py）。
+    结果只取决于数据版本和 first / last，判决由 suspects 在它之外再过滤。"""
+    if kind == "cap":
+        return _cap_flags(store, first, last)
+    if kind == "price":
+        return _price_flags(store, first, last)
+    raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
+
+
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
-             last: date | None = None) -> pd.DataFrame:
+             last: date | None = None, flagged: pd.DataFrame | None = None) -> pd.DataFrame:
     """还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days。
     连着几个交易日都可疑的算一段，只出一行：date 是这一段的第一天，last_date 是最后一天，days 是天数，
-    value 是第一天的值。判过的日子不算在段里。first / last：只看这段日子（默认全部）。按市值从大到小排。"""
-    if kind == "cap":
-        flagged = _cap_flags(store, first, last)
-    elif kind == "price":
-        flagged = _price_flags(store, first, last)
-    else:
+    value 是第一天的值。判过的日子不算在段里。first / last：只看这段日子（默认全部）。按市值从大到小排。
+    flagged：已经算好的 flags(store, kind, first=, last=)（缓存的），给了就不再算。"""
+    if kind not in ("cap", "price"):
         raise ValueError(f"kind 只能是 cap 或 price，不是 {kind!r}")
+    flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
     seen = reviews.verdicts(kind)
     if len(flagged) and len(seen):
         done = pd.MultiIndex.from_frame(seen[["sid", "date"]].assign(sid=seen["sid"].astype("int64"),

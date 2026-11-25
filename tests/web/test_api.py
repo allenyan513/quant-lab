@@ -71,7 +71,9 @@ def test_shadow_and_end(fresh):
     assert v5["assignments"][-1]["effective_to"] == day
 
 
-def test_review_removes_suspect(fresh):
+def test_review_removes_suspect(fresh, monkeypatch):
+    from quantlab.api.internal import data as data_api
+    monkeypatch.setattr(data_api, "REVIEW_DAYS", 10_000)         # 假数据的可疑市值在 2022 年，默认的一年看不到
     c = fresh.client()
     before = c.get("/api/data/suspects?kind=cap").json()["suspects"]
     assert before, "假数据里应该有可疑市值（1 拆 4 那只）"
@@ -101,6 +103,40 @@ def test_judge_a_stuck_split(fresh):
     assert r.status_code == 200 and r.json()["days"] == 1
     assert c.get("/api/data/suspects?kind=split").json()["suspects"] == []
     assert [x["kind"] for x in c.get("/api/data/reviews?kind=split").json()["reviews"]] == ["split"]
+
+
+def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):
+    """复核页的可疑值不默认扫全部历史（2026-11-25 扫全部历史把线上实例撑爆了）；同一个数据版本只算一次，
+    几个请求同时来也只算一次，判决在缓存之外过滤。"""
+    import threading
+    import time as clock
+    from datetime import date, timedelta
+
+    from quantlab.api.internal import data as data_api
+    from quantlab.data import quality as q
+    calls = []
+    real = q.flags
+
+    def slow(store, kind, *, first=None, last=None):
+        calls.append((kind, first))
+        clock.sleep(0.3)
+        return real(store, kind, first=first, last=last)
+
+    monkeypatch.setattr(q, "flags", slow)
+    c = fresh.client()
+    through = date.fromisoformat(fresh.store.info("calendar")["max_date"])
+    since = str(through - timedelta(days=data_api.REVIEW_DAYS))
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(c.get("/api/data/suspects?kind=cap").json())) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert [g["since"] for g in got] == [since] * 4
+    assert calls == [("cap", through - timedelta(days=data_api.REVIEW_DAYS))]        # 不是 None（全部历史），而且只算了一次
+    c.get("/api/data/suspects?kind=price")
+    c.get("/api/data/suspects?kind=cap")
+    assert [k for k, _ in calls] == ["cap", "price"]                                  # 种类各算一次，缓存着
 
 
 def test_issue_status(fresh):
