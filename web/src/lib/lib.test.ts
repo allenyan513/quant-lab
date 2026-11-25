@@ -76,12 +76,12 @@ describe("client", () => {
       calls.push([url, init]);
       return new Response(JSON.stringify({ detail: "数据目录暂不可用", unavailable: true }), { status: 503 });
     });
-    const err = (await post("/models/v5/release", { force: true }).catch((e) => e)) as ApiError;
+    const err = (await post("/data/reviews", { force: true }).catch((e) => e)) as ApiError;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.unavailable).toBe(true);
     expect(err.message).toBe("数据目录暂不可用");
     const [url, init] = calls[0];
-    expect(url).toBe("/api/models/v5/release");
+    expect(url).toBe("/api/data/reviews");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok-1");
     expect(init.body).toBe('{"force":true}');
     setToken(null);
