@@ -19,6 +19,13 @@ paths:
   `quantlab/engine/evaluate*` 里，用来算"之后的收益"这类评估。
 - 收益用 `adjust="total"` 的价格；只比拆股前后的价格用 `"split"`。
 
+## 交易（`quantlab/engine/brokerage.py`）
+
+- 成交规则只有一套，回测和以后的纸面交易共用：t 时刻下的单在 t 之后的第一个开盘按原始开盘价成交，加滑点和手续费；
+  开盘先处理当天的拆股和分红，收盘按收盘价记净值；持仓连续 5 个交易日没有价格当作退市清掉。改规则就是改这一个文件，带测试。
+- 券商模拟用 `engine.market_portal(day)`（当天收盘时刻的 portal）取开盘价和公司行为，**只给券商用，不给算法**。
+- 不下单的算法（评级）不写交易的产物（`equity.csv`、`trades.csv`、交易统计），也不碰多余的数据。
+
 ## 写一个因子（`quantlab/factors/`）
 
 ```python
