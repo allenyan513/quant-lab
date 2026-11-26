@@ -12,10 +12,10 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
-    assert main(["backtest", "grades_long", "--start", "2024-11-01", "--end", "2024-12-02"]) == 0
+    assert main(["backtest", "long_12m", "--start", "2024-11-01", "--end", "2024-12-02"]) == 0
     with connect() as conn:
         [row] = E.find(conn, kind="backtest")
-    assert row["name"] == "grades_long" and row["status"] == "completed" and row["code_version"] == "test123"
+    assert row["name"] == "long_12m" and row["status"] == "completed" and row["code_version"] == "test123"
     assert row["params"]["start"] == "2024-11-01" and row["data_version"] == fresh_store.version
     assert (fresh_store.root / "runs" / row["run_id"] / "run.json").exists()
     assert (origin / "runs" / row["run_id"] / "run.json").exists()

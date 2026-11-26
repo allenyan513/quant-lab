@@ -4,7 +4,7 @@
 import type * as T from "./types";
 import backtest from "../../../tests/web/shapes/backtest.json";
 import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
-import backtestGrades from "../../../tests/web/shapes/backtest_grades.json";
+import backtestInsights from "../../../tests/web/shapes/backtest_insights.json";
 import backtests from "../../../tests/web/shapes/backtests.json";
 import charts from "../../../tests/web/shapes/charts.json";
 import dataBlocked from "../../../tests/web/shapes/data_blocked.json";
@@ -56,7 +56,7 @@ function check<X>(sample: Widen<X>): void {
 
 check<T.Backtest>(backtest);
 check<T.BacktestCompare>(backtestCompare);
-check<T.Payload>(backtestGrades);
+check<T.InsightDay>(backtestInsights);
 check<T.Backtests>(backtests);
 check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
 check<T.Blocked>(dataBlocked);

@@ -209,7 +209,7 @@ def test_make_runs_writes_the_run_layout(fresh_store):
     ev = json.loads((done / "evaluation.json").read_text())
     assert set(ev) == {"horizon", "grid", "summary", "monthly", "yearly"}
     assert {"main", "main_t", "s_d", "changed", "coverage", "passed", "checks"} <= set(ev["summary"])
-    assert len(list((done / "grades").glob("*.json"))) == len(ev["monthly"]) > 50
+    assert len(list((done / "insights").glob("*.json"))) == len(ev["monthly"]) > 50
     assert (done / "log.txt").read_text().count("[LOG]") == len(ev["monthly"])
     assert json.loads((failed / "run.json").read_text())["status"] == "failed"
     assert not (failed / "evaluation.json").exists()

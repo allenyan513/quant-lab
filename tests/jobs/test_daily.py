@@ -194,3 +194,26 @@ def test_outcome_json_is_one_line(deps):
     assert "\n" not in text
     body = json.loads(text)
     assert body["message"] == "jobs.daily.outcome" and body["state"] == "done" and body["as_of"] == "2026-11-20"
+
+
+def test_daily_results_run_before_grading_and_one_failure_does_not_stop_the_rest(deps, world):
+    """每日结果：每个上线的策略跑这一天；一个失败了这次算失败（下次触发再试），别的策略和后面的评级照常。"""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    def produce(store, strategy, as_of):
+        world.calls.append(f"results:{strategy.id}")
+        if strategy.id == "bad":
+            raise RuntimeError("算法坏了")
+        return "done", f"results/{strategy.id}/{as_of}.json"
+    d = replace(deps, live_strategies=lambda: [SimpleNamespace(id="bad"), SimpleNamespace(id="good")],
+                produce=produce)
+    out = daily.run(d)
+    assert out.state == "failed"
+    assert [(s["name"], s["state"]) for s in out.steps] == [
+        ("data", "done"), ("features", "done"), ("results:bad", "failed"), ("results:good", "done"),
+        ("grades:v5", "published")]
+    assert world.calls.index("results:good") < world.calls.index("plan:grades")
+    assert daily.run(replace(d, live_strategies=lambda: [SimpleNamespace(id="good")])).state == "done"
+    test = daily.run(d, test=True)                                     # 试跑版本：不出每日结果
+    assert not any(s["name"].startswith("results") for s in test.steps)

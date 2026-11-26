@@ -128,11 +128,8 @@ def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_
             extra.update(engine.trading_report())
         except Exception as e:  # noqa: BLE001 —— 统计算不出来不该让一次跑完的回测变成失败
             engine.log("ERROR", f"引擎：交易统计没算出来：{e!r}")
-    if not live_mode:
-        n = results.collect_grades(objects._write)
-        extra["评级日"] = str(n)
-    elif engine is not None:
-        extra["评级日"] = str(engine.grade_days())
+    if results.insight_days:
+        extra["出看法的日子"] = str(len(results.insight_days))
     if error is not None and engine is not None:
         engine.log("ERROR", f"引擎：运行失败：{error}")
     return results.finish(status, error=error, extra=extra)

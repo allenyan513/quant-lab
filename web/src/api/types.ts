@@ -254,8 +254,21 @@ export type Backtest = {
   summary: Partial<Summary> | null;
   has_evaluation: boolean;
   has_log: boolean;
-  grade_days: string[];
+  insight_days: string[];
 };
+// 引擎记下的一天的看法（运行目录的 insights/<日期>.json；quantlab/engine/results.py）
+export type InsightRow = {
+  symbol: string;
+  sid: number | null;
+  direction: "up" | "down" | "flat";
+  period_days: number;
+  magnitude: Num;
+  confidence: Num;
+  weight: Num;
+  tag: string | null;
+  source_model: string | null;
+};
+export type InsightDay = { as_of: string; data_through: string | null; insights: InsightRow[] };
 export type Log = { total: number; lines: string[] };
 export type Charts = { charts: Record<string, Record<string, [string, number | null][]>> };
 export type BacktestCompare = {

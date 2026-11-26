@@ -1,7 +1,8 @@
 """每日流水线。
 
-    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → ④⑤ 每个策略的
-    当前版本算一天并发布（products.grades.job 的 plan、run_model）
+    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → 每日结果：每个上线的策略
+    （strategies/*/config.json 里 live = true）跑这一天，结果写进桶里的 results/<策略ID>/<日期>.json（quantlab/outputs.py）
+    → ④⑤ 每个评级产品的当前版本算一天并发布（products.grades.job 的 plan、run_model）
 
 这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的模块的函数，从 Deps 注入进来：
 真实现在 steps.real_deps(settings)，测试里传假的。
@@ -56,6 +57,8 @@ class Deps:
     record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
     record_coverage  (conn, store, as_of) -> 因子数（factors.coverage.precompute：因子库页的覆盖率）；None = 不算
     record_scores    (conn, store) -> 行数（research.live.precompute：答案刚揭晓的版本成绩）；None = 不算
+    live_strategies  () -> 上线的策略（outputs.live_strategies）；None = 不出每日结果
+    produce          (store, strategy, as_of) -> (state, 说明)（outputs.produce：跑一天、写结果文件）
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -75,6 +78,8 @@ class Deps:
     record_companies: Callable[..., int] | None = None
     record_coverage: Callable[..., int] | None = None
     record_scores: Callable[..., int] | None = None
+    live_strategies: Callable[[], list] | None = None
+    produce: Callable[..., tuple[str, str]] | None = None
 
 
 @dataclass
@@ -130,8 +135,11 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
         _companies_step(deps, as_of, steps)
         _coverage_step(deps, as_of, steps)
 
+        # 每日结果（平台的出口）：每个上线的策略跑这一天。失败了这次算失败，下次触发再试；不挡后面的评级
+        failed = False if test else _results_step(deps, as_of, steps)
+
         # ④⑤ 评级和发布；⑥ 版本的成绩（放在最后：算不了也不耽误发布）
-        failed = _grade_steps(deps, as_of, products, models, test, force, steps)
+        failed = _grade_steps(deps, as_of, products, models, test, force, steps) or failed
         if not test:
             _scores_step(deps, steps)
         return done("failed" if failed else "done")
@@ -250,6 +258,29 @@ def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
         _step(steps, "coverage", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
         return
     _step(steps, "coverage", "done" if n else "skipped", f"因子覆盖率算好了：{n} 个因子" if n else "因子表还没有", t0)
+
+
+def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
+    """每个上线的策略跑这一天、写结果文件（已经有了就跳过）。返回"有没有失败"。"""
+    if deps.live_strategies is None or deps.produce is None:
+        return False
+    t0 = time.monotonic()
+    try:
+        todo = deps.live_strategies()
+        store = deps.open_store()
+    except Exception as e:  # noqa: BLE001
+        _step(steps, "results", "failed", f"{type(e).__name__}: {e}", t0)
+        return True
+    failed = False
+    for strategy in todo:
+        t0 = time.monotonic()
+        try:
+            state, detail = deps.produce(store, strategy, as_of)
+        except Exception as e:  # noqa: BLE001 —— 一个策略失败不影响别的策略
+            state, detail = "failed", f"{type(e).__name__}: {e}"
+            failed = True
+        _step(steps, f"results:{strategy.id}", state, detail, t0)
+    return failed
 
 
 def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:

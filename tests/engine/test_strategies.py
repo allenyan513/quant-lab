@@ -1,85 +1,90 @@
-"""算法 grades_long：回测、单日运行、角色和每日网格。"""
+"""上线的两个策略 long_12m、short_7d：回测、单日运行、每天的看法（insights/<日期>.json）。"""
 import json
 from datetime import date
 
 import pytest
 
-from quantlab.contracts import grades as contract
 from quantlab.data import calendar as cal
 
 
-def check_payload(body: dict, as_of: str) -> None:
-    """一天的评级内容符合输出格式（contract，schema 2）。"""
-    assert body["schema_version"] == 2 and body["as_of"] == as_of
-    assert body["grade_cuts"] == list(contract.GRADE_CUTS)
-    rows = body["grades"]
-    tickers = [r["ticker"] for r in rows]
-    assert len(tickers) == len(set(tickers)) == body["universe"]["size"]
-    graded = sorted((r for r in rows if r["grade"]), key=lambda r: r["rank"])
-    n = len(graded)
-    assert [r["rank"] for r in graded] == list(range(1, n + 1))
-    for i, r in enumerate(graded):
-        assert r["grade"] == contract.GRADES[contract.grade_index(i, n, 2)]
-    for r in rows:
-        if not r["grade"]:
-            assert r["reason"] in contract.REASONS
-    counts = {g: sum(r["grade"] == g for r in rows) for g in contract.GRADES}
-    assert body["counts"] == {**counts, "ungraded": len(rows) - n}
+def check_insights(body: dict, as_of: str, version: str) -> list[dict]:
+    """一天的看法：每只股票一条，打上分的 up（magnitude 是分数），没打上分的 flat（tag 是原因）。返回 up 的那些。"""
+    assert body["as_of"] == as_of
     assert date.fromisoformat(body["data_through"]) == cal.prev_session(date.fromisoformat(as_of))
+    rows = body["insights"]
+    sids = [r["sid"] for r in rows]
+    assert len(sids) == len(set(sids)) and all(isinstance(s, int) for s in sids)
+    up = [r for r in rows if r["direction"] == "up"]
+    assert up and all(r["magnitude"] is not None and r["tag"] is None for r in up)
+    assert all(r["magnitude"] is None and r["tag"] for r in rows if r["direction"] == "flat")
+    assert {r["direction"] for r in rows} <= {"up", "flat"}
+    assert {r["source_model"] for r in rows} == {version}
+    return up
 
 
-def test_grades_long_backtest_and_live(runner, fake_models, tmp_path):
-    pub = tmp_path / "pub"
-    r, out = runner.run("grades_long", date(2024, 10, 1), date(2025, 1, 2), params={"model": "t1"},
-                        objects_dir=pub, tag="gl-bt")
+def test_long_12m_backtest_and_live(runner, fake_models, tmp_path):
+    r, out = runner.run("long_12m", date(2024, 10, 1), date(2025, 1, 2), params={"version": "t1"}, tag="l-bt")
     assert r.status == "completed", r.error
     days = ["2024-10-01", "2024-11-01", "2024-12-02", "2025-01-02"]
-    assert sorted(p.stem for p in (out.run_dir / "grades").iterdir()) == days
+    assert sorted(p.stem for p in (out.run_dir / "insights").iterdir()) == days
     for d in days:
-        body = json.loads((out.run_dir / "grades" / f"{d}.json").read_text())
-        check_payload(body, d)
-        assert body["model_version"] == "t1" and "role" not in body
-    assert r.statistics["评级日"] == "4" and r.statistics["最近评级日"] == "2025-01-02"
-    chart = json.loads((out.run_dir / "charts" / "评级数量.json").read_text())
-    assert [p[0] for p in chart["series"]["已评级"]] == days
+        check_insights(json.loads((out.run_dir / "insights" / f"{d}.json").read_text()), d, "t1")
+    assert r.statistics["出看法的日子"] == "4" and r.statistics["最近一天"] == "2025-01-02"
+    assert not (out.run_dir / "equity.csv").exists()                 # 不下单：没有交易的产物
+    chart = json.loads((out.run_dir / "charts" / "看法数量.json").read_text())
+    assert [p[0] for p in chart["series"]["打上分的"]] == days
 
-    live, lout = runner.run("grades_long", date(2025, 1, 2), date(2025, 1, 2), params={"model": "t1"},
-                            live_mode=True, objects_dir=pub, tag="gl-live")
+    live, lout = runner.run("long_12m", date(2025, 1, 2), date(2025, 1, 2), params={"version": "t1"},
+                            live_mode=True, tag="l-live")
     assert live.status == "completed", live.error
-    a = json.loads((out.run_dir / "grades" / "2025-01-02.json").read_text())
-    b = json.loads((pub / "stock_grades" / "daily" / "2025-01-02.json").read_text())
-    a.pop("generated_at"), b.pop("generated_at")
-    assert a == b                                                   # 单日运行和回测里同一天：除 generated_at 外相同
+    a = json.loads((out.run_dir / "insights" / "2025-01-02.json").read_text())
+    b = json.loads((lout.run_dir / "insights" / "2025-01-02.json").read_text())
+    assert a == b                                     # 单日运行（每天的网格）和回测（月度网格）的同一天一样
 
 
-def test_grades_long_missing_day_is_error_not_crash(runner, fake_models):
-    r, out = runner.run("grades_long", date(2019, 6, 3), date(2019, 7, 1), params={"model": "t1"}, tag="gl-none")
+def test_long_12m_scores_are_the_model(runner, fake_models, store):
+    """magnitude 就是模型的分数（假模型 t1 = roic）。"""
+    r, out = runner.run("long_12m", date(2024, 12, 2), date(2024, 12, 2), params={"version": "t1"}, tag="l-sc")
+    assert r.status == "completed", r.error
+    up = check_insights(json.loads((out.run_dir / "insights" / "2024-12-02.json").read_text()), "2024-12-02", "t1")
+    f = store.read("features", where="date = ? and grid = 'M' and in_universe", params=[date(2024, 12, 2)])
+    roic = dict(zip(f["sid"].astype(int), f["roic"], strict=True))
+    assert {r["sid"]: r["magnitude"] for r in up} == {s: v for s, v in roic.items() if v == v}
+
+
+def test_long_12m_missing_day_is_error_not_crash(runner, fake_models):
+    r, out = runner.run("long_12m", date(2019, 6, 3), date(2019, 7, 1), params={"version": "t1"}, tag="l-none")
     assert r.status == "completed", r.error
     assert "因子表（grid=M）里没有这一天" in out.log()
-    assert not (out.run_dir / "grades").exists()
+    assert not (out.run_dir / "insights").exists()
 
 
-def test_grades_long_role_and_daily_grid(runner, fake_models):
-    r, out = runner.run("grades_long", date(2024, 12, 27), date(2024, 12, 31),
-                        params={"model": "t1", "grid": "D", "role": "shadow"}, tag="gl-d")
+def test_long_12m_daily_grid(runner, fake_models):
+    r, out = runner.run("long_12m", date(2024, 12, 27), date(2024, 12, 31), params={"version": "t1", "grid": "D"},
+                        tag="l-d")
     assert r.status == "completed", r.error
-    files = sorted(p.stem for p in (out.run_dir / "grades").iterdir())
-    assert files == ["2024-12-27", "2024-12-30", "2024-12-31"]
-    assert json.loads((out.run_dir / "grades" / "2024-12-30.json").read_text())["role"] == "shadow"
+    assert sorted(p.stem for p in (out.run_dir / "insights").iterdir()) == ["2024-12-27", "2024-12-30", "2024-12-31"]
 
 
-@pytest.mark.parametrize(("params", "version"), [({"model": "v4"}, "v4"), ({"model": "v5"}, "v5"), ({}, "v5")])
-def test_grades_long_with_real_model(runner, params, version):
-    """用真模型 v4、v5 跑一次。
-    不给 model 时用 v5（主模型，Allen 2026-11-19 决定 D1）。"""
+def test_short_7d_every_day(runner, fake_models):
+    r, out = runner.run("short_7d", date(2024, 12, 27), date(2024, 12, 31), params={"version": "t1"}, tag="s-d")
+    assert r.status == "completed", r.error
+    days = ["2024-12-27", "2024-12-30", "2024-12-31"]
+    assert sorted(p.stem for p in (out.run_dir / "insights").iterdir()) == days
+    body = json.loads((out.run_dir / "insights" / "2024-12-30.json").read_text())
+    up = check_insights(body, "2024-12-30", "t1")
+    assert {r["period_days"] for r in up} == {10.0}
+
+
+@pytest.mark.parametrize(("params", "version"), [({"version": "v4"}, "v4"), ({"version": "v5"}, "v5"), ({}, "v5")])
+def test_long_12m_with_real_model(runner, params, version):
+    """用真模型 v4、v5 跑一次。不给 version 时用 config.json 里的（当前 v5）。"""
     models = pytest.importorskip("quantlab.models")
     try:
         models.get(version)
     except KeyError:
         pytest.skip(f"没有 {version}")
-    r, out = runner.run("grades_long", date(2024, 11, 1), date(2024, 12, 2), params=params,
-                        tag=f"gl-{version}-{len(params)}")
+    r, out = runner.run("long_12m", date(2024, 11, 1), date(2024, 12, 2), params=params,
+                        tag=f"l-{version}-{len(params)}")
     assert r.status == "completed", r.error
-    body = json.loads((out.run_dir / "grades" / "2024-12-02.json").read_text())
-    check_payload(body, "2024-12-02")
-    assert body["model_version"] == version
+    check_insights(json.loads((out.run_dir / "insights" / "2024-12-02.json").read_text()), "2024-12-02", version)

@@ -1,10 +1,10 @@
-"""评估器：make_runs 造的回测目录 → evaluation.json。"""
+"""评估器：make_runs 造的回测目录（insights/<日期>.json）→ evaluation.json。"""
 import json
 
 import pandas as pd
 import pytest
 
-from quantlab.research.evaluate import evaluate_run, read_grades
+from quantlab.research.evaluate import evaluate_run, read_scores
 from quantlab.research.grading import evaluate, to_evaluation
 from quantlab.research.panel import load_panel
 from quantlab.testing.fixtures import make_runs
@@ -30,7 +30,7 @@ def test_evaluate_run_writes_k12(runs):
 
 
 def test_same_as_research_path(runs):
-    """回测的评级（和网站约定的整数分档）和研究里直接给分数分档，结果一样：两条路径对得上。"""
+    """回测发出的看法（magnitude 当分数）和研究里直接给分数分档，结果一样：两条路径对得上。"""
     store, ids = runs
     summary = evaluate_run(store.root / "runs" / ids[0], store)  # 第一个假回测按 roic 打分
     d = load_panel(store)
@@ -38,13 +38,12 @@ def test_same_as_research_path(runs):
     assert summary == want
 
 
-def test_read_grades_maps_symbols(runs):
+def test_read_scores_only_takes_up_with_magnitude(runs):
     store, ids = runs
-    g = read_grades(store.root / "runs" / ids[0], store)
-    assert g["sid"].dtype == "int32" and g["grade"].dropna().isin([0, 1, 2, 3, 4]).all()
-    one = g[g["date"] == g["date"].min()]
-    assert (one["grade"] == 0).sum() / one["grade"].notna().sum() == pytest.approx(0.1, abs=0.02)   # S 是 10%
-    assert pd.api.types.is_datetime64_any_dtype(g["date"])
+    s = read_scores(store.root / "runs" / ids[0])
+    assert s["sid"].dtype == "int32" and s["score"].notna().all()
+    assert pd.api.types.is_datetime64_any_dtype(s["date"])
+    assert not s.duplicated(["date", "sid"]).any()
 
 
 def test_failed_run_with_few_days(runs):
@@ -54,6 +53,6 @@ def test_failed_run_with_few_days(runs):
 
 
 def test_empty_run_dir(tmp_path, store):
-    (tmp_path / "grades").mkdir()
+    (tmp_path / "insights").mkdir()
     with pytest.raises(ValueError):
         evaluate_run(tmp_path, store)

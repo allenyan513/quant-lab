@@ -36,7 +36,7 @@ def endpoints(w):
         "evaluation": f"/api/backtests/{bt}/evaluation",
         "log": f"/api/backtests/{bt}/log?tail=3",
         "charts": f"/api/backtests/{bt}/charts",
-        "backtest_grades": f"/api/backtests/{bt}/grades/{_grade_day(w, bt)}",
+        "backtest_insights": f"/api/backtests/{bt}/insights/{_insight_day(w, bt)}",
         "backtest_compare": f"/api/backtests/compare?ids={bt},20250102T120000-000001",
         "strategies": "/api/strategies",
         "factors": "/api/factors",
@@ -73,8 +73,8 @@ def _study_id(w):
         return conn.execute("select run_id from experiments where kind = 'study' limit 1").fetchone()["run_id"]
 
 
-def _grade_day(w, bt):
-    return sorted((w.root / "runs" / bt / "grades").glob("*.json"))[-1].stem
+def _insight_day(w, bt):
+    return sorted((w.root / "runs" / bt / "insights").glob("*.json"))[-1].stem
 
 
 def trim(v):

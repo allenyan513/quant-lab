@@ -6,7 +6,8 @@
 要 `Authorization: Bearer <QCLAB_READ_TOKEN>`（或 QCLAB_API_TOKEN）。只能读：这里没有任何写的接口，
 本机的 HttpRemote（quantlab/data/sync.py）也一律拒绝写。所以把正本配成这个入口的机器，怎么跑命令都改不了线上的数据。
 
-能读的只有 CURRENT 和 manifests/、core/、features/、models/、runs/ 下的文件；raw/（FMP 的原始响应，大，研究用不到）不给。
+能读的只有 CURRENT 和 manifests/、core/、features/、models/、runs/、results/ 下的文件；raw/（FMP 的原始响应，大，研究用不到）不给。
+results/ 是策略每天的结果（quantlab/outputs.py）：外面的项目（sweetvaluelab）也用只读令牌从这里读。
 正本：服务配了 QUANTLAB_DATA_ORIGIN（线上是 gs://桶）就读它；没配（本机开发）读本地的数据目录。
 """
 from pathlib import Path, PurePosixPath
@@ -16,7 +17,7 @@ from fastapi.responses import StreamingResponse
 
 from quantlab.data import sync
 
-PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/")
+PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/", "results/")
 
 
 def allowed(rel: str) -> bool:

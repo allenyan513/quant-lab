@@ -422,9 +422,25 @@ def fake_payload(store: Store, as_of: date, model_version: str = "v4", role: str
                             generated_at=datetime(2025, 1, 1, 0, 0), schema=2, role=role)
 
 
+def fake_insights(store: Store, as_of: date, factor: str = "roic", grid: str = "D", version: str = "t1") -> dict:
+    """用假数据的 features 表造一天的看法文件（引擎写的 insights/<日期>.json 的格式）：按一个因子打分，
+    有分数的看多（magnitude = 分数），没分数的 flat。features 里没有这一天时抛 KeyError。"""
+    x = store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
+    if x.empty:
+        raise KeyError(f"假数据的 features 表里没有 {as_of}（grid={grid}）")
+    rows = []
+    for sid, symbol, v in zip(x["sid"], x["symbol"], x[factor], strict=True):
+        up = pd.notna(v)
+        rows.append({"symbol": symbol, "sid": int(sid), "direction": "up" if up else "flat", "period_days": 365.0,
+                     "magnitude": float(v) if up else None, "confidence": None, "weight": None,
+                     "tag": None if up else "missing_data", "source_model": version})
+    return {"as_of": as_of.isoformat(), "data_through": pd.Timestamp(x["known_date"].iloc[0]).date().isoformat(),
+            "insights": rows}
+
+
 def make_runs(store: Store, n: int = 3) -> list[str]:
     """造几个回测目录（<root>/runs/<run_id>/），返回它们的 run_id。
-    前 n-1 个是跑完的，最后一个是失败的。评级内容来自 fake_payload，评估结果的数字是编的。"""
+    前 n-1 个是跑完的，最后一个是失败的。看法来自 fake_insights，评估结果的数字是编的。"""
     days = store.sql("select distinct date from features where grid = 'M' order by date")["date"]
     rng = np.random.default_rng(1)
     out = []
@@ -432,31 +448,32 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
         run_id = f"2025010{k + 1}T120000-{k:06x}"
         failed = n > 1 and k == n - 1
         run_dir = store.root / "runs" / run_id
-        (run_dir / "grades").mkdir(parents=True, exist_ok=True)
+        (run_dir / "insights").mkdir(parents=True, exist_ok=True)
         (run_dir / "charts").mkdir(exist_ok=True)
         factor = ["roic", "earnings_yield", "profit_stability"][k % 3]
         used = days if not failed else days[:5]
         monthly = []
         for d in used:
-            body = fake_payload(store, d.date(), f"t{k + 1}", factor=factor, grid="M")
-            (run_dir / "grades" / f"{d.date()}.json").write_text(to_text(body))
+            body = fake_insights(store, d.date(), factor=factor, grid="M", version=f"t{k + 1}")
+            (run_dir / "insights" / f"{d.date()}.json").write_text(json.dumps(body, ensure_ascii=False))
+            scored = sum(i["direction"] == "up" for i in body["insights"])
             base = float(rng.uniform(38, 50))
             hit = {g: base + float(rng.normal(3 - 1.5 * i, 2.0)) for i, g in enumerate("SABCD")}
             monthly.append({"date": str(d.date()), "base": round(base, 2), **{g: round(v, 2) for g, v in hit.items()},
                             "main": round(hit["S"] - base, 2), "s_d": round(hit["S"] - hit["D"], 2),
-                            "n": sum(body["counts"][g] for g in "SABCD"), "changed": round(float(rng.uniform(5, 15)), 1)})
+                            "n": scored, "changed": round(float(rng.uniform(5, 15)), 1)})
         m = pd.DataFrame(monthly)
-        run = {"run_id": run_id, "kind": "backtest", "name": "grades_long", "params": {"model": f"t{k + 1}"},
+        run = {"run_id": run_id, "kind": "backtest", "name": "long_12m", "params": {"version": f"t{k + 1}"},
                "start": str(used.iloc[0].date()), "end": str(used.iloc[-1].date()), "code_version": "fixture",
                "data_version": store.version, "where": "local", "status": "failed" if failed else "completed",
                "started_at": f"2025-01-0{k + 1}T12:00:00Z", "finished_at": f"2025-01-0{k + 1}T12:03:20Z",
-               "statistics": {"评级日": str(len(used)), "用时": "200 秒"},
+               "statistics": {"出看法的日子": str(len(used)), "用时": "200 秒"},
                "error": "RuntimeError('假数据：这次回测是故意失败的')" if failed else None}
         (run_dir / "run.json").write_text(json.dumps(run, ensure_ascii=False, indent=1))
-        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] 评级 {d.date()}\n" for d in used)
+        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] 看法 {d.date()}\n" for d in used)
                                          + ("2020-05-01 09:00:00 [ERROR] 假数据：这次回测是故意失败的\n" if failed else ""))
-        (run_dir / "charts" / "评级数量.json").write_text(json.dumps(
-            {"series": {"已评级": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
+        (run_dir / "charts" / "看法数量.json").write_text(json.dumps(
+            {"series": {"打上分的": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
         if not failed:
             years = pd.to_datetime(m["date"]).dt.year
             main, t = float(m["main"].mean()), float(m["main"].mean() / (m["main"].std(ddof=1) / np.sqrt(len(m))))

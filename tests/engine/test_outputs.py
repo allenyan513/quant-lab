@@ -38,8 +38,6 @@ class Keys(QCAlgorithm):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
         self.object_store.save("shared/out.txt", "live" if self.live_mode else "backtest")
-        self.object_store.save("stock_grades/%s/%s.json" % ("daily" if self.live_mode else "backtest",
-                               self.time.date()), "{}")
         self.object_store.save("seen.txt", self.object_store.read("shared/in.txt"))
 """
 
@@ -54,13 +52,9 @@ def test_objectstore_backtest_vs_live(runner, tmp_path):
     assert (out.run_dir / "objects" / "shared" / "out.txt").read_text() == "backtest"
     assert (out.run_dir / "objects" / "seen.txt").read_text() == "公共的输入"     # 读：运行目录优先，再找公共目录
     assert not (pub / "shared" / "out.txt").exists()                              # 回测不弄脏公共目录
-    assert (out.run_dir / "grades" / "2024-03-01.json").exists()                  # 评级收进 grades/
     r, out = runner.run(project, date(2024, 3, 4), date(2024, 3, 4), objects_dir=pub, live_mode=True)
     assert r.status == "completed", r.error
     assert (pub / "shared" / "out.txt").read_text() == "live"                     # live_mode 直接写公共目录
-    assert (pub / "stock_grades" / "daily" / "2024-03-04.json").exists()
-    assert r.statistics["评级日"] == "1"
-    assert not (out.run_dir / "grades").exists()
 
 
 # —— 运行目录 ——
@@ -90,7 +84,7 @@ def test_run_dir_matches_k12(runner):
     assert run["status"] == "completed" and run["kind"] == "backtest" and run["params"] == {"x": "1"}
     assert run["start"] == "2024-01-01" and run["end"] == "2024-03-31" and run["where"] == "local"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", run["finished_at"])
-    assert run["statistics"]["最后"] == "2024-03-01" and "用时" in run["statistics"] and "评级日" in run["statistics"]
+    assert run["statistics"]["最后"] == "2024-03-01" and "用时" in run["statistics"]
     assert r.statistics == run["statistics"]
     log = out.log().splitlines()
     assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[(LOG|DEBUG|ERROR)\] .*", ln) for ln in log)
@@ -217,16 +211,16 @@ class C(QCAlgorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
-        self.object_store.save(f"stock_grades/{'daily' if self.live_mode else 'backtest'}/{self.time.date()}.json", "{}")
+        self.emit_insights(Insight.price("SPY", 7, InsightDirection.UP, magnitude=1.0))
 """
     project = runner.project(code)
     base = ["--data", str(store.root), "--objects-dir", str(tmp_path / "pub")]
     assert cli.main(["backtest", str(project), "--start", "2024-03-01", "--end", "2024-03-05",
                      "--run-dir", str(tmp_path / "bt"), *base]) == 0
-    assert sorted(p.name for p in (tmp_path / "bt" / "grades").iterdir()) == [
+    assert sorted(p.name for p in (tmp_path / "bt" / "insights").iterdir()) == [
         "2024-03-01.json", "2024-03-04.json", "2024-03-05.json"]
     assert cli.main(["live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0
-    assert (tmp_path / "pub" / "stock_grades" / "daily" / "2024-03-06.json").exists()
+    assert (tmp_path / "lv" / "insights" / "2024-03-06.json").exists()
     assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # 星期六
     out = capsys.readouterr().out
     assert "completed" in out and "不是交易日" in out

@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 import traceback
 from datetime import date, datetime, time
 
@@ -31,8 +30,6 @@ from .schedule import MIN_EVERY
 from .slice import Slice, TradeBar
 from .symbol import Symbol, set_resolver
 from .universe import UNCHANGED, SecurityChanges
-
-GRADE_KEY = re.compile(r"^stock_grades/(daily|backtest)/\d{4}-\d{2}-\d{2}\.json$")
 
 
 class AlgorithmError(QuantLabError):
@@ -127,14 +124,19 @@ class Engine(Context):
             self.sessions = cal.sessions_between(self.start, self.end)
             if not self.sessions:
                 self.log("LOG", f"引擎：{self.start} 到 {self.end} 之间没有交易日")
+            day = None
             try:
                 for day in self.sessions:
                     self._day_events(day)
+                    self._save_insights(day)
             except StopAlgorithm:
                 self.log("LOG", "引擎：算法调了 quit()，提前结束")
+            if day is not None:
+                self._save_insights(day)                       # quit() 之前那一天发的
             last = self.sessions[-1] if self.sessions else self.end
             self.set_time(datetime.combine(last, clock.END_OF_DAY))
             self._run_event("on_end_of_algorithm", algo.on_end_of_algorithm)
+            self._save_insights(last)
         finally:
             set_resolver(old)
 
@@ -152,6 +154,13 @@ class Engine(Context):
                 self._market_open(day)
             self.set_time(datetime.combine(day, clock.END_OF_DAY))
             self.broker.market_close(day)
+
+    def _save_insights(self, day: date) -> None:
+        """这一天新发的看法记进运行目录（insights/<日期>.json）。"""
+        fw = self.algo._framework
+        if fw.emitted:
+            self.results.save_insights(day, fw.emitted)
+            fw.emitted = []
 
     def _market_open(self, day: date) -> None:
         self.set_time(datetime.combine(day, OPEN_TIME))
@@ -303,6 +312,3 @@ class Engine(Context):
         if px.empty:
             return None
         return px["close"].droplevel("sid")
-
-    def grade_days(self) -> int:
-        return sum(1 for k in self.objects.saved if GRADE_KEY.match(k))

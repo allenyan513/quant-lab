@@ -30,11 +30,11 @@ PRODUCTS: dict[str, Product] = {p.key: p for p in (
     Product("grades", "长期评级", "12 个月", "未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档", needs_primary=True,
             max_daily_changed=0.4, v1_prefix="/v1",
             studies=("single_factor", "long_model", "baseline", "ml_lgbm_", "lab_"),
-            algorithms=("grades_long",), score_horizons=(252, 21, 63), main_metric="beat"),
+            algorithms=("long_12m",), score_horizons=(252, 21, 63), main_metric="beat"),
     # 短期换得快：真实数据上最近一年每天换档的中位数 26%、最高 45%（2026-11-22 量的），所以上限是 60%。
     # 2026-11-25 对外：网站从 /v1/short 拉；要求每天按时发布，没发布截止检查会报
     Product("grades_short", "短期信号", "7 个交易日", "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
-            needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",),
+            needs_primary=True, max_daily_changed=0.6, v1_prefix="/v1/short", studies=("short_",), algorithms=("short_7d",),
             score_horizons=(7,), main_metric="spread"),
 )}
 

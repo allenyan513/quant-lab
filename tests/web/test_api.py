@@ -195,17 +195,17 @@ def test_no_data_root(fresh, tmp_path):
 def test_strategy_files(world):
     c = world.client()
     names = {s["name"] for s in c.get("/api/strategies").json()["strategies"]}
-    assert "grades_long" in names
-    ok = c.get("/api/strategies/grades_long/files/main.py")
-    assert ok.status_code == 200 and "class GradesLong" in ok.text
-    for bad in ("/api/strategies/grades_long/files/..%2F..%2Fpyproject.toml",
-                "/api/strategies/grades_long/files/..%2Fruff.toml",
+    assert {"long_12m", "short_7d"} <= names
+    ok = c.get("/api/strategies/long_12m/files/main.py")
+    assert ok.status_code == 200 and "class Long12m" in ok.text
+    for bad in ("/api/strategies/long_12m/files/..%2F..%2Fpyproject.toml",
+                "/api/strategies/long_12m/files/..%2Fruff.toml",
                 "/api/strategies/..%2Fquantlab/files/cli.py",
-                "/api/strategies/grades_long/files/%2Fetc%2Fpasswd"):
+                "/api/strategies/long_12m/files/%2Fetc%2Fpasswd"):
         assert c.get(bad).status_code in (400, 404), bad
-    assert c.get("/api/strategies/grades_long/files/../../pyproject.toml").status_code in (400, 404)
-    assert c.get("/api/strategies/grades_long/files/nope.py").status_code == 404
-    assert c.get("/api/strategies/grades_long/files/README.md").status_code == 400
+    assert c.get("/api/strategies/long_12m/files/../../pyproject.toml").status_code in (400, 404)
+    assert c.get("/api/strategies/long_12m/files/nope.py").status_code == 404
+    assert c.get("/api/strategies/long_12m/files/README.md").status_code == 400
 
 
 def test_run_ids_are_checked(world):
@@ -317,7 +317,10 @@ def test_backtest_detail_files(world):
     c = world.client()
     bt = "20250101T120000-000000"
     d = c.get(f"/api/backtests/{bt}").json()
-    assert d["summary"]["main"] is not None and d["has_evaluation"] and d["grade_days"]
+    assert d["summary"]["main"] is not None and d["has_evaluation"] and d["insight_days"]
+    day = c.get(f"/api/backtests/{bt}/insights/{d['insight_days'][-1]}").json()
+    assert day["as_of"] == d["insight_days"][-1] and day["insights"]
+    assert c.get(f"/api/backtests/{bt}/insights/2001-01-02").status_code == 404
     log = c.get(f"/api/backtests/{bt}/log?tail=2").json()
     assert len(log["lines"]) == 2 and log["total"] > 2
     failed = c.get("/api/backtests/20250103T120000-000002").json()
@@ -432,7 +435,7 @@ def test_registry_drives_the_rules():
 def test_backtests_filtered_by_product(world):
     c = world.client()
     long = c.get("/api/backtests?product=grades").json()
-    assert {b["name"] for b in long["backtests"]} <= {"grades_long"}
+    assert {b["name"] for b in long["backtests"]} <= {"long_12m"}
     assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []
 
 

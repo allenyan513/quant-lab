@@ -2,14 +2,13 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Backtest, Charts, Evaluation, Log, Payload } from "../api/types";
+import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log } from "../api/types";
 import { Lines } from "../charts";
-import { CodeLines, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
+import { CodeLines, DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
 import { Conclusion, EvaluationCharts } from "../components/Conclusion";
-import { GradeCounts, GradesTable } from "../components/GradesTable";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Chip, Facts, Loading, Panel, PanelHead, Pill } from "../design/ui";
-import { duration, time } from "../lib/format";
+import { duration, int, num, time } from "../lib/format";
 import { params } from "./Backtests";
 
 const DONE = ["completed", "failed"];
@@ -33,7 +32,7 @@ export default function BacktestDetail() {
                 {done && <Conclusion s={b.summary} trials={b.trials} />}
                 {done && b.has_evaluation && <Evals runId={b.run_id} />}
                 {done && <AlgoCharts runId={b.run_id} />}
-                {b.grade_days.length > 0 && <GradeDay runId={b.run_id} days={b.grade_days} />}
+                {b.insight_days.length > 0 && <InsightDayPanel runId={b.run_id} days={b.insight_days} />}
                 {b.has_log && <LogPanel runId={b.run_id} live={!done} />}
               </div>
             </PageSection>
@@ -95,13 +94,20 @@ function AlgoCharts({ runId }: { runId: string }) {
   );
 }
 
-function GradeDay({ runId, days }: { runId: string; days: string[] }) {
+const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "down" | "muted" }> = {
+  up: { label: "看多", tone: "up" },
+  down: { label: "看空", tone: "down" },
+  flat: { label: "不动", tone: "muted" },
+};
+
+/** 某一天发出的看法（引擎记的 insights/<日期>.json）：排名类的策略按分数（magnitude）从高到低。 */
+function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   const [d, setD] = useState(days[days.length - 1]);
-  const q = useApi<Payload>(`/backtests/${runId}/grades/${d}`);
+  const q = useApi<InsightDay>(`/backtests/${runId}/insights/${d}`);
   return (
     <div className="cx-stack">
       <Panel flush>
-        <PanelHead title="评级日的评级" note={`${days.length} 个评级日`}>
+        <PanelHead title="每天的看法" note={`${days.length} 天发出过看法`}>
           <select value={d} onChange={(e) => setD(e.target.value)} style={fieldStyle}>
             {[...days].reverse().map((x) => (
               <option key={x}>{x}</option>
@@ -109,12 +115,22 @@ function GradeDay({ runId, days }: { runId: string; days: string[] }) {
           </select>
         </PanelHead>
       </Panel>
-      <Load q={q} what="评级">
+      <Load q={q} what="看法">
         {(p) => (
-          <>
-            <GradeCounts rows={p.grades} />
-            <GradesTable rows={p.grades} csvName={`backtest-${runId}-${d}`} linkTickers={false} />
-          </>
+          <DataTable
+            rows={p.insights}
+            rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
+            sort={{ key: "magnitude", desc: true }}
+            scroll
+            head={<span className="num">数据到 {p.data_through ?? "—"} · {int(p.insights.length)} 条</span>}
+            cols={[
+              { key: "symbol", title: "代码", render: (r) => <span className="num">{r.symbol}</span> },
+              { key: "direction", title: "看法", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
+              { key: "magnitude", title: "分数", num: true, render: (r) => num(r.magnitude, 4) },
+              { key: "period_days", title: "有效天数", num: true, render: (r) => num(r.period_days, 0) },
+              { key: "tag", title: "备注", render: (r) => r.tag ?? "" },
+            ]}
+          />
         )}
       </Load>
     </div>

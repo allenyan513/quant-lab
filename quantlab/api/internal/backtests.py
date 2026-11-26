@@ -3,11 +3,11 @@
 
     GET  /api/backtests?name=&status=&limit=&before=
     GET  /api/backtests/compare?ids=a,b,c
-    GET  /api/backtests/{run_id}              run.json 加 evaluation.json 的 summary、有评级内容的日子
+    GET  /api/backtests/{run_id}              run.json 加 evaluation.json 的 summary、有看法的日子（insight_days）
     GET  /api/backtests/{run_id}/evaluation   整个 evaluation.json
     GET  /api/backtests/{run_id}/log?tail=500
     GET  /api/backtests/{run_id}/charts
-    GET  /api/backtests/{run_id}/grades/{date}
+    GET  /api/backtests/{run_id}/insights/{date}  那一天发出的看法（引擎的 insights/<日期>.json）
     GET  /api/strategies
     GET  /api/strategies/{name}/files/{path}  只读；只允许 strategies/<name>/ 下的 .py 和 .json
 """
@@ -93,7 +93,7 @@ def build(connect, settings, p):
         return {"run_id": run_id, "run": f["run"], "experiment": row, "trials": trials,
                 "summary": ev.get("summary") if ev else (row or {}).get("summary"),
                 "has_evaluation": ev is not None, "has_log": (d / "log.txt").is_file(),
-                "grade_days": sorted(g.stem for g in (d / "grades").glob("*.json")) if (d / "grades").is_dir() else []}
+                "insight_days": _days(d / "insights")}
 
     @router.get("/backtests/{run_id}/evaluation")
     def evaluation(run_id: str):
@@ -122,11 +122,11 @@ def build(connect, settings, p):
             out[path.stem] = (read_json(path) or {}).get("series", {})
         return {"charts": out}
 
-    @router.get("/backtests/{run_id}/grades/{day}")
-    def grades(run_id: str, day: date):
-        body = read_json(run_dir(p, run_id) / "grades" / f"{day.isoformat()}.json")
+    @router.get("/backtests/{run_id}/insights/{day}")
+    def insights(run_id: str, day: date):
+        body = read_json(run_dir(p, run_id) / "insights" / f"{day.isoformat()}.json")
         if body is None:
-            raise HTTPException(404, f"这次回测在 {day} 没有评级")
+            raise HTTPException(404, f"这次回测在 {day} 没有发出看法")
         return body
 
     @router.get("/strategies")
@@ -162,6 +162,10 @@ def build(connect, settings, p):
         return PlainTextResponse(f.read_text(encoding="utf-8", errors="replace"))
 
     return router
+
+
+def _days(d) -> list[str]:
+    return sorted(g.stem for g in d.glob("*.json")) if d.is_dir() else []
 
 
 def _files(d):
