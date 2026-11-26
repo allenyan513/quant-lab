@@ -6,6 +6,9 @@
 每日生产（单日运行）：start == end == D，D 是下一个交易日，数据里还没有 D。规则：数据的最后一天早于 D 时
 跳过第 5–7 步（on_data、收盘后的定时事件照常排，但 on_data 和 on_end_of_day 不调），并在日志里写一行说明。
 评级算法的工作都在第 1–3 步，不受影响。
+
+交易（brokerage.py，2026-11-26）：每个有日线的交易日，在第一个 09:30 及以后的事件之前"开盘"（公司行为、成交挂着的单），
+全部事件之后"收盘"（按收盘价记净值）。没有日线的日子（每日生产的那一天）不开盘也不收盘，单子留到下一次。
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from quantlab.data.store import Store
 
 from . import clock
 from .algorithm import QCAlgorithm, StopAlgorithm
+from .brokerage import OPEN_TIME, Broker, OrderEvent
 from .context import Context
 from .objectstore import ObjectStore
 from .results import Results
@@ -57,6 +61,7 @@ class Engine(Context):
         self._kind = "initialize"
         self._said: set[str] = set()                  # 只说一次的日志
         self.sessions: list[date] = []
+        self.broker = Broker(self)
 
     # —— Context 要的 ——
 
@@ -73,6 +78,24 @@ class Engine(Context):
 
     def plot(self, chart: str, series: str, day: date, value) -> None:
         self.results.plot(chart, series, day, value)
+
+    # —— 交易要的（brokerage.Broker 调）——
+
+    def market_portal(self, day: date):
+        """"市场"看到的 DataPortal：day 收盘时刻（开盘价、收盘价、当天的拆股和分红都可见）。只给券商模拟用，不给算法。"""
+        return self.base.at(datetime.combine(day, cal.close_time(day)))
+
+    def security_of(self, symbol: Symbol):
+        return dict.get(self.algo.securities, symbol)
+
+    def order_event(self, ev: OrderEvent) -> None:
+        if _overrides(self.algo, "on_order_event"):
+            kind = self._kind
+            self._kind = "on_order_event"
+            try:
+                self.algo.on_order_event(ev)
+            finally:
+                self._kind = kind
 
     def on_set_date(self, which: str, d: date) -> None:
         fixed = self._fixed[which]
@@ -103,9 +126,7 @@ class Engine(Context):
                 self.log("LOG", f"引擎：{self.start} 到 {self.end} 之间没有交易日")
             try:
                 for day in self.sessions:
-                    for ev in self._timeline(day):
-                        self.set_time(ev.at)
-                        self._run_event(ev.kind, ev.call)
+                    self._day_events(day)
             except StopAlgorithm:
                 self.log("LOG", "引擎：算法调了 quit()，提前结束")
             last = self.sessions[-1] if self.sessions else self.end
@@ -113,6 +134,26 @@ class Engine(Context):
             self._run_event("on_end_of_algorithm", algo.on_end_of_algorithm)
         finally:
             set_resolver(old)
+
+    def _day_events(self, day: date) -> None:
+        trading = self.data_last_day is not None and day <= self.data_last_day
+        opened = False
+        for ev in self._timeline(day):
+            if trading and not opened and ev.at.time() >= OPEN_TIME:
+                self._market_open(day)
+                opened = True
+            self.set_time(ev.at)
+            self._run_event(ev.kind, ev.call)
+        if trading:
+            if not opened:
+                self._market_open(day)
+            self.set_time(datetime.combine(day, clock.END_OF_DAY))
+            self.broker.market_close(day)
+
+    def _market_open(self, day: date) -> None:
+        self.set_time(datetime.combine(day, OPEN_TIME))
+        self._kind = "开盘成交"
+        self.broker.market_open(day)
 
     def _run_event(self, kind: str, call) -> None:
         self._kind = kind
@@ -207,6 +248,49 @@ class Engine(Context):
             algo.on_end_of_day()
 
     # —— 结束 ——
+
+    def trading_report(self) -> dict[str, str]:
+        """下过单的运行：把每天的账户写成 equity.csv、成交写成 trades.csv，算统计和图（statistics.py）。
+        没下过单（评级类的算法）什么都不写，返回空。"""
+        b = self.broker
+        if not b.orders:
+            return {}
+        import pandas as pd
+
+        from .statistics import summarize
+        run_dir = self.results.run_dir
+        eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity"])
+        bench = self._benchmark_prices([d.day for d in b.days])
+        if bench is not None:
+            eq["benchmark"] = eq["day"].map(lambda d: bench.get(pd.Timestamp(d)))
+        eq.to_csv(run_dir / "equity.csv", index=False)
+        pd.DataFrame([vars(f) for f in b.fills],
+                     columns=["day", "order_id", "symbol", "sid", "quantity", "price", "fee", "tag"]
+                     ).to_csv(run_dir / "trades.csv", index=False)
+        if eq.empty:
+            return {"成交笔数": str(len(b.fills))}
+        stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
+                                  None if bench is None else bench.set_axis([t.date() for t in bench.index]),
+                                  traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
+                                  fills=sum(1 for f in b.fills if f.order_id))
+        for chart, series in charts.items():
+            self.results.charts.setdefault(chart, {}).update(series)
+        return stats
+
+    def _benchmark_prices(self, days: list[date]):
+        """基准（set_benchmark 设的，默认 SPY）的全收益价格：从第一天前一个交易日到最后一天。"""
+        if not days:
+            return None
+        bench = self.algo.benchmark or self.symbol("SPY")
+        sid = getattr(getattr(bench, "id", None), "sid", None)
+        if sid is None:
+            return None
+        portal = self.market_portal(days[-1])
+        first = portal.session_offset(days[0], -1)
+        px = portal.prices([sid], ("close",), first=first, last=days[-1], adjust="total")
+        if px.empty:
+            return None
+        return px["close"].droplevel("sid")
 
     def grade_days(self) -> int:
         return sum(1 for k in self.objects.saved if GRADE_KEY.match(k))

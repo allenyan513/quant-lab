@@ -123,6 +123,11 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
 def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_mode: bool, status: str,
             error: str | None = None) -> RunResult:
     extra = {}
+    if engine is not None:
+        try:
+            extra.update(engine.trading_report())
+        except Exception as e:  # noqa: BLE001 —— 统计算不出来不该让一次跑完的回测变成失败
+            engine.log("ERROR", f"引擎：交易统计没算出来：{e!r}")
     if not live_mode:
         n = results.collect_grades(objects._write)
         extra["评级日"] = str(n)

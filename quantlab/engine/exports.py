@@ -13,6 +13,20 @@ import pandas as pd  # noqa: F401
 from quantlab.contracts.errors import NotSupported  # noqa: F401
 
 from .algorithm import QCAlgorithm  # noqa: F401
+from .brokerage import (  # noqa: F401
+    ConstantFeeModel,
+    ConstantSlippageModel,
+    InteractiveBrokersFeeModel,
+    NullSlippageModel,
+    OrderDirection,
+    OrderEvent,
+    OrderStatus,
+    OrderTicket,
+    OrderType,
+    PortfolioTarget,
+    SecurityHolding,
+    SecurityPortfolioManager,
+)
 from .fundamental import FieldNotMapped, Fundamental  # noqa: F401
 from .quantbook import QuantBook  # noqa: F401
 from .schedule import DateRules, ScheduledEvent, TimeRules  # noqa: F401
@@ -35,5 +49,7 @@ __all__ = [
     "NotSupported", "QCAlgorithm", "FieldNotMapped", "Fundamental", "QuantBook", "DateRules", "ScheduledEvent",
     "TimeRules", "Security", "SecurityManager", "Slice", "TradeBar", "DataNormalizationMode", "DayOfWeek", "Market",
     "Resolution", "SecurityIdentifier", "SecurityType", "Symbol", "TimeZones", "SecurityChanges", "Universe",
-    "UniverseSettings",
+    "UniverseSettings", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",
+    "OrderDirection", "OrderEvent", "OrderStatus", "OrderTicket", "OrderType", "PortfolioTarget", "SecurityHolding",
+    "SecurityPortfolioManager",
 ]

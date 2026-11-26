@@ -1,6 +1,7 @@
 """QCAlgorithm：策略的基类。属性和方法的名字、参数和 QC 的 Python 接口一致（snake_case）。
 
-只实现第一层（不下单的算法）。第二、三层的名字登记在 unsupported.py，调到就抛 NotSupported。
+第一层（不下单的算法）全部实现；第二层实现了账户和市价单（brokerage.py，2026-11-26）。
+其余第二、三层的名字登记在 unsupported.py，调到就抛 NotSupported。
 引擎（或 QuantBook）通过 _bind(ctx) 把时钟、数据、object_store 等挂上来；算法拿不到 Store。
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ import pandas as pd
 
 from quantlab.contracts.errors import NotSupported
 
+from . import brokerage as _brokerage
 from . import history as _history
 from . import unsupported
 from .notify import Notify
@@ -64,6 +66,9 @@ class QCAlgorithm:
     def on_warmup_finished(self):
         pass
 
+    def on_order_event(self, order_event):
+        """每笔成交、取消、无效的单回调一次（brokerage.OrderEvent）。"""
+
     # —— 引擎挂上来 ——
 
     def _bind(self, ctx, params: dict[str, str] | None = None) -> None:
@@ -81,6 +86,8 @@ class QCAlgorithm:
         self._start: date | None = None
         self._end: date | None = None
         self._cash = 100_000.0
+        self._broker = getattr(ctx, "broker", None)               # 研究环境（QuantBook）没有：不能下单
+        self._security_initializer = None
         self._benchmark = None
         self._statistics: dict[str, str] = {}
 
@@ -133,8 +140,10 @@ class QCAlgorithm:
         self._ctx.on_set_date("end", self._end)
 
     def set_cash(self, *args) -> None:
-        """记下来；第一层用不到。set_cash(金额) 或 set_cash(币种, 金额)。"""
+        """初始资金（默认 10 万美元）。set_cash(金额) 或 set_cash(币种, 金额)。"""
         self._cash = float(args[-1])
+        if self._broker is not None:
+            self._broker.set_cash(self._cash)
 
     def set_benchmark(self, symbol) -> None:
         self._benchmark = self.symbol(symbol) if isinstance(symbol, str) else symbol
@@ -176,8 +185,18 @@ class QCAlgorithm:
         if sym in self.securities:
             return self.securities[sym]
         sec = Security(sym, self._ctx, resolution)
+        if self._broker is not None:
+            sec.holdings = self._broker.portfolio[sym]
+        if self._security_initializer is not None:
+            self._security_initializer(sec)
         dict.__setitem__(self.securities, sym, sec)
         return sec
+
+    def set_security_initializer(self, initializer) -> None:
+        """每只新加的证券先过一遍这个函数（QC 的写法：设手续费、滑点）。已经加了的也补上。"""
+        self._security_initializer = initializer
+        for sec in self.securities.values():
+            initializer(sec)
 
     def remove_security(self, symbol) -> bool:
         sym = self.symbol(symbol) if isinstance(symbol, str) else symbol
@@ -203,6 +222,75 @@ class QCAlgorithm:
 
     def symbol(self, ticker) -> Symbol:
         return self._ctx.symbol(ticker)
+
+    # —— 账户和下单（brokerage.py）——
+
+    def _need_broker(self) -> _brokerage.Broker:
+        if self._broker is None:
+            raise NotSupported("研究环境（QuantBook）里不能下单：下单要在回测里", 2)
+        return self._broker
+
+    @property
+    def portfolio(self) -> _brokerage.SecurityPortfolioManager:
+        return self._need_broker().portfolio
+
+    @property
+    def transactions(self) -> _brokerage.SecurityTransactionManager:
+        return self._need_broker().transactions
+
+    def _sym(self, symbol) -> Symbol:
+        return self.symbol(symbol) if isinstance(symbol, str) else getattr(symbol, "symbol", symbol)
+
+    def market_order(self, symbol, quantity, asynchronous: bool = False, tag: str = "", order_properties=None):
+        """市价单：在下一个开盘按开盘价成交（见 brokerage.py 的成交规则）。返回 OrderTicket。"""
+        return self._need_broker().submit(self._sym(symbol), quantity, _brokerage.OrderType.MARKET, tag)
+
+    def market_on_open_order(self, symbol, quantity, asynchronous: bool = False, tag: str = "", order_properties=None):
+        """开盘市价单。日线引擎里市价单本来就在开盘成交，所以和 market_order 一样。"""
+        return self._need_broker().submit(self._sym(symbol), quantity, _brokerage.OrderType.MARKET_ON_OPEN, tag)
+
+    def order(self, symbol, quantity, asynchronous: bool = False, tag: str = "", order_properties=None):
+        return self.market_order(symbol, quantity, asynchronous, tag)
+
+    def calculate_order_quantity(self, symbol, target: float) -> float:
+        """调到占总资产 target 的比例，还要买卖多少股（扣掉已经挂着的单）。"""
+        return self._need_broker().quantity_for(self._sym(symbol), target)
+
+    def set_holdings(self, symbol, percentage=None, liquidate_existing_holdings: bool = False, tag: str = "",
+                     order_properties=None):
+        """set_holdings(symbol, 比例) 或 set_holdings([PortfolioTarget(symbol, 比例), …])。
+        liquidate_existing_holdings=True：不在这次目标里的持仓全部清掉。返回下了的单（OrderTicket 的列表）。"""
+        broker = self._need_broker()
+        if isinstance(symbol, list | tuple):
+            targets = [(self._sym(t.symbol), float(t.quantity), t.tag or tag) for t in symbol]
+            if percentage is not None and isinstance(percentage, bool):
+                liquidate_existing_holdings = percentage
+        else:
+            targets = [(self._sym(symbol), float(percentage), tag)]
+        tickets = []
+        if liquidate_existing_holdings:
+            keep = {s for s, _, _ in targets}
+            for s in list(broker.portfolio.holdings()):
+                if s not in keep:
+                    tickets += self.liquidate(s, tag=tag or "set_holdings 清掉不在目标里的")
+        # 先减仓后加仓：卖出的钱先算进去（成交时也是先卖后买）
+        orders = [(s, self.calculate_order_quantity(s, pct), t) for s, pct, t in targets]
+        for s, q, t in sorted(orders, key=lambda x: x[1] > 0):
+            if q != 0:
+                tickets.append(broker.submit(s, q, _brokerage.OrderType.MARKET, t))
+        return tickets
+
+    def liquidate(self, symbol=None, asynchronous: bool = False, tag: str = "Liquidated", order_properties=None):
+        """清仓并取消挂着的单。不给 symbol：全部。返回下了的单。"""
+        broker = self._need_broker()
+        syms = [self._sym(symbol)] if symbol is not None else list(broker.portfolio.keys())
+        tickets = []
+        for s in syms:
+            broker.transactions.cancel_open_orders(s, "清仓时取消")
+            q = broker.portfolio[s].quantity
+            if q:
+                tickets.append(broker.submit(s, -q, _brokerage.OrderType.MARKET, tag))
+        return tickets
 
     # —— 数据 ——
 
