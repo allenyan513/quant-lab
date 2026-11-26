@@ -62,9 +62,11 @@ def build(connect, settings, p):
                 "select distinct name from experiments where kind = 'backtest' order by 1").fetchall()]
         if mine is not None:
             names = [n for n in names if n in registry.get(product).algorithms]
-        for r in rows:                                      # 起止日期只在 run.json 里
+        for r in rows:                                      # 起止日期在 run.json 里；没有运行目录（队员本机跑的）用登记时的参数
             run = read_json(run_file(p, r["run_id"], "run.json")) if RUN_ID.match(r["run_id"]) else None
-            r["start"], r["end"] = (run or {}).get("start"), (run or {}).get("end")
+            asked = r.get("params") or {}
+            r["start"] = (run or {}).get("start") or asked.get("start")
+            r["end"] = (run or {}).get("end") or asked.get("end")
         return {"backtests": rows, "names": names,
                 "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
 

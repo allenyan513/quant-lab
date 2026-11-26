@@ -12,6 +12,7 @@ import DataReview from "./pages/DataReview";
 import Grades from "./pages/Grades";
 import GradesCompare from "./pages/GradesCompare";
 import Login from "./pages/Login";
+import TeamStrategy from "./pages/TeamStrategy";
 import Scores from "./pages/Scores";
 import Overview from "./pages/Overview";
 import Research from "./pages/Research";
@@ -41,6 +42,7 @@ function Old({ to }: { to: string }) {
 /** 地址的结构（Allen 2026-11-22）：
  *    /                    总览：策略列表和今天的状态
  *    /s/<策略>/…          一个策略：概况、评级、成绩、研究、回测（和算法）、运行
+ *    /strategy/<名字>      一个登记的策略（ql new 登记）：作者、说明、每一次回测
  *    /data、/factors、/daily   所有策略共用：数据、因子库、每日运行 */
 export function AppRoutes() {
   return (
@@ -67,6 +69,7 @@ export function AppRoutes() {
         <Route path="runs" element={<Runs />} />
       </Route>
 
+      <Route path="/strategy/:name" element={<TeamStrategy />} />
       <Route path="/data" element={<Data />} />
       <Route path="/data/versions" element={<Data />} />
       <Route path="/data/checks" element={<DataChecks />} />

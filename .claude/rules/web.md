@@ -17,7 +17,9 @@ paths:
 /data  /factors  /daily   所有策略共用：数据、因子库、每日运行（整条流水线）
 ```
 
-- 策略的名单在后端的登记表 `quantlab/products/registry.py`（`GET /api/products`）。**加一个策略只改登记表**，导航和页面自己多出一项；
+- 左边"策略"一组：先是评级产品（后端的登记表 `quantlab/products/registry.py`，`GET /api/products`），再是所有人用
+  `ql new` 登记的策略（库里的 `strategy_registry`，`GET /api/team/strategies`，页面 `/strategy/<名字>`）。
+- 评级产品的名单在后端的登记表 `quantlab/products/registry.py`（`GET /api/products`）。**加一个策略只改登记表**，导航和页面自己多出一项；
   前端不写死 `grades`、`grades_short`。
 - 策略里的页面用 `lib/product.ts`：`useProductKey()` 取当前策略，`useBase()` 拼站内链接（`${base}/grades`），接口带上 `product`。
   外框和分页在 `components/StrategyLayout.tsx`，地址在 `routes.tsx`（旧地址在那里跳转）。

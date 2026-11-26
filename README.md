@@ -30,6 +30,17 @@ uv run ql backtest momentum_top20 --start 2015-01-01    # 跑示例策略，一�
 什么都不用配：仓库里的 `.env.dev` 已经写好了数据入口和数据库账号。数据是只读的，数据库账号只能读、只能写研究和回测的结果，
 所以本机怎么折腾都碰不到线上的数据和网站。
 
+### 写一个策略：先注册
+
+```bash
+uv run ql new news_sentiment "新闻情绪选股" --description "盘后新闻情绪最正面的 30 只"
+uv run ql backtest news_sentiment --start 2015-01-01
+```
+
+`ql new` 做两件事：在共用的数据库里登记（作者取 `git config user.name`），线上和本机后台的左边马上多出这个策略，所有人都看得到；
+在本机生成 `strategies/news_sentiment/`：`main.py` 照量化的四步（选股、组合、风控、执行）写好了骨架，能直接跑，改你想研究的那一步就行。
+每次 `ql backtest` 跑完自动登记，策略页能看到每一次的年化、夏普、最大回撤。
+
 ### 你自己的数据：`data/mine/`
 
 `data/` 下别的东西是从线上下载的，程序管，不要动；**`data/mine/` 是你自己的地盘**（新闻、社交媒体、别的 API 拉下来的东西，

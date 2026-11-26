@@ -40,7 +40,8 @@
 - 对队员也用中文，也是先说结论、带核心代码。他们学 ML，讲 ML 照样配图和白话。
 - 队员的机器：数据只读（线上的只读入口）、数据库是队员账号 `qclab_member`（只能读、只能写研究和回测结果）。
   写不进去是设计如此，**不要想办法绕过去**（不要找别的连接串、不要直连桶）。
-- 队员自己的数据放 `data/mine/`（`quantlab/data/mine.py`）；策略放 `strategies/<名字>/`。
+- 队员自己的数据放 `data/mine/`（`quantlab/data/mine.py`）；策略先 `ql new <名字> "<显示名>"` 登记（`quantlab/engine/registry.py`），
+  代码在 `strategies/<名字>/`，每次 `ql backtest` 自动登记进库，后台的策略页能看到。
 - 队员开分支、PR 提到 `dev`，不推 `dev`、`main`；改 `quantlab/` 核心的大改动先开 issue。合并只有 Allen 做。
 - 入门步骤在 README 的"队员入门"。
 

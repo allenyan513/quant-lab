@@ -363,3 +363,38 @@ export interface LabMe {
   email: string | null;
   name: string | null;
 }
+
+/** 登记的策略（quantlab/engine/registry.py，ql new 登记）。 */
+export interface TeamStrategy {
+  name: string;
+  title: string;
+  description: string;
+  owner: string;
+  owner_email: string | null;
+  created_at: string;
+}
+
+/** GET /api/team/strategies */
+export interface TeamStrategies {
+  strategies: (TeamStrategy & { backtests: number; latest: string | null })[];
+}
+
+/** 一次回测（experiments 的一行）。summary.statistics：回测的统计，键是中文（年化收益、夏普、最大回撤……），值是字符串。 */
+export interface TeamBacktest {
+  run_id: string;
+  status: string;
+  params: Record<string, unknown>;
+  code_version: string;
+  data_version: string | null;
+  place: string;
+  summary: { statistics?: Partial<Record<string, string>> } | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+/** GET /api/team/strategies/{name} */
+export interface TeamStrategyDetail {
+  strategy: TeamStrategy;
+  backtests: TeamBacktest[];
+}

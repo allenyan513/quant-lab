@@ -50,3 +50,15 @@ def test_computed_results_are_returned_even_if_they_cannot_be_saved(fresh, membe
     assert r.status_code == 200 and r.json()["suspects"] and saved == [1]      # 试着存过，被拒，照样返回
     with fresh.connect() as conn:
         assert conn.execute("select count(*) n from data_flags").fetchone()["n"] == 0
+
+
+def test_migration_lets_members_register_strategies(empty_pg):
+    """迁移 039：库里有 qclab_member 时，它能往 strategy_registry 里加，不能改、不能删。"""
+    with psycopg.connect(empty_pg, autocommit=True) as c:
+        c.execute("do $$ begin if not exists (select from pg_roles where rolname = 'qclab_member') "
+                  "then create role qclab_member login; end if; end $$")
+    db_mod.migrate(empty_pg)
+    with psycopg.connect(empty_pg) as c:
+        can = {p: c.execute("select has_table_privilege('qclab_member', 'strategy_registry', %s)", (p,)).fetchone()[0]
+               for p in ("insert", "update", "delete")}
+    assert can == {"insert": True, "update": False, "delete": False}
