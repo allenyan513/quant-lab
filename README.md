@@ -39,7 +39,8 @@ uv run ql backtest news_sentiment --start 2015-01-01
 
 `ql new` 做两件事：在共用的数据库里登记（作者取 `git config user.name`），线上和本机后台的左边马上多出这个策略，所有人都看得到；
 在本机生成 `strategies/news_sentiment/`：`main.py` 照量化的四步（选股、组合、风控、执行）写好了骨架，能直接跑，改你想研究的那一步就行。
-每次 `ql backtest` 跑完自动登记，策略页能看到每一次的年化、夏普、最大回撤。
+每次 `ql backtest` 跑完自动登记、传上净值曲线：策略页能看到每一次的年化、夏普、最大回撤，勾几次叠在一张图上比。
+引擎的成交规则或统计（`quantlab/engine/brokerage.py`、`statistics.py`）改过的回测会标"引擎改过"，有没提交的改动的标出来：不拦你，只是让大家知道它和别人的不可比。
 
 ### 你自己的数据：`data/mine/`
 

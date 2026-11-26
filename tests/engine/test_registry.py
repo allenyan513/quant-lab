@@ -1,4 +1,6 @@
 """策略登记（quantlab/engine/registry.py）：ql new 登记进库、生成能直接跑的策略文件夹；ql backtest 把统计存进登记。"""
+from pathlib import Path
+
 import pytest
 
 from quantlab.cli import main
@@ -52,6 +54,10 @@ def test_ql_new_registers_scaffolds_and_the_template_runs(fresh_store, pg, conne
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
     assert reg["owner"] == "队员乙" and reg["backtests"] == 1
     assert run["status"] == "completed" and "夏普" in run["summary"]["statistics"]
+    assert run["summary"]["engine"] == registry.engine_fingerprint()                 # 引擎指纹
+    with connect() as conn:
+        [c] = registry.curves(conn, [run["run_id"]])                                 # 净值曲线自动传上去了
+    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 300
 
 
 def test_register_only_needs_an_existing_folder(pg, connect, strategies_dir, monkeypatch):
@@ -62,3 +68,30 @@ def test_register_only_needs_an_existing_folder(pg, connect, strategies_dir, mon
     assert main(["new", "old_algo", "旧的", "--register-only"]) == 0
     with connect() as conn:
         assert registry.get(conn, "old_algo")["title"] == "旧的"
+
+
+def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):
+    import json
+    days = [f"2020-01-{i:04d}" for i in range(4000)]
+    (tmp_path / "charts").mkdir()
+    (tmp_path / "charts" / "净值.json").write_text(json.dumps({"series": {
+        "策略": [[d, 1 + i / 1e4] for i, d in enumerate(days)], "基准": [[d, 1.0] for d in days]}}))
+    c = registry.curve_of(tmp_path)
+    assert len(c["dates"]) == registry.MAX_POINTS and c["dates"][0] == days[0] and c["dates"][-1] == days[-1]
+    assert c["strategy"][-1] == 1 + 3999 / 1e4 and set(c["benchmark"]) == {1.0}
+    assert registry.curve_of(tmp_path / "没有") is None
+
+
+def test_engine_fingerprint_changes_with_the_rules(monkeypatch, tmp_path):
+    """成交规则的文件改了，指纹就变（线上据此标"引擎改过"）。"""
+    import shutil
+
+    from quantlab.engine import registry as R
+    fake = tmp_path / "engine"
+    fake.mkdir()
+    for f in R.ENGINE_FILES:
+        shutil.copy(Path(R.__file__).parent / f, fake / f)
+    monkeypatch.setattr(R, "__file__", str(fake / "registry.py"))
+    same = R.engine_fingerprint()
+    (fake / "brokerage.py").write_text((fake / "brokerage.py").read_text() + "\nDEFAULT_SLIPPAGE = 0.0\n")
+    assert same != R.engine_fingerprint()

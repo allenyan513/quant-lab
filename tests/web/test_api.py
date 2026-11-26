@@ -464,3 +464,17 @@ def test_scores_pick_a_horizon_with_enough_days(fresh):
     assert c.get("/api/scores/v5?horizon=5").status_code == 400
     assert c.get("/api/scores/nope").status_code == 404
     assert c.get("/api/scores?product=nope").status_code == 404
+
+
+
+def test_team_strategy_flags_and_curves(world):
+    """登记的策略：引擎指纹和这台服务器一样的是标准的，不一样的标出来；取曲线只给这个策略自己的回测。"""
+    c = world.client()
+    d = c.get("/api/team/strategies/news_test").json()
+    by = {b["status"]: b for b in d["backtests"]}
+    assert by["completed"]["engine_standard"] is True and by["completed"]["has_curve"] is True
+    assert by["failed"]["engine_standard"] is False and by["failed"]["has_curve"] is False
+    ok = by["completed"]["run_id"]
+    assert [x["run_id"] for x in c.get(f"/api/team/strategies/news_test/curves?ids={ok}").json()["curves"]] == [ok]
+    assert c.get(f"/api/team/strategies/grades_long/curves?ids={ok}").json()["curves"] == []      # 别的策略拿不到
+    assert c.get("/api/team/strategies/no_such").status_code == 404
