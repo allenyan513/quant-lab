@@ -33,6 +33,8 @@ paths:
   先补这个版本 `--from` 之前一年的历史（`--history-from` 改起点，`--no-history` 不补），补的历史有失败或冲突就不换；
   再从 `--from` 起换成它，原来的当前版本在前一天结束。换回历史版本也是发布一次。`ql versions list` 看全部版本和发布记录。
   **后台不能发布**（Allen 2026-11-25）：版本在后台只是个标签（策略页顶上"长期评级 · 12 个月 · v5"），换版本只用这个命令。
+  **交接完成之前，平台每天的结果也要一起换**：`ql results history` 补历史、改 `strategies/<ID>/config.json` 的 `version`
+  （步骤在 `.claude/rules/point-in-time.md`），两边的版本要一致。
 - 发布记录存在 `grades_role_assignments`（`role = primary` 的就是）；库里的约束：每个策略每天只有一个当前版本。
   `role = shadow` 的是 2026-11-25 以前的影子，只是历史（sql/036 把还开着的结束了），代码不再写。
 - 每日流水线每个策略只跑当前版本。`ql grades run --models X --test` 可以试跑任何已登记的版本（版本号带 `-test`，不进网站的拉取列表）。

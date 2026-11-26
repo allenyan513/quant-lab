@@ -16,6 +16,7 @@ SUBCOMMANDS = [
     "quantlab.factors.cli",           # ql features
     "quantlab.research.cli",          # ql study、ql lab
     "quantlab.engine.cli",            # ql backtest、ql live
+    "quantlab.outputs",               # ql results
     "quantlab.sweetvaluelab.cli",   # ql grades、ql versions
     "quantlab.api.cli",               # ql web
     "quantlab.jobs.cli",              # ql job

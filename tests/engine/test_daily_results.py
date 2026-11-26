@@ -83,3 +83,65 @@ def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     with pytest.raises(outputs.OutputError, match="运行失败"):
         outputs.produce(settings, fresh_store, bad, DAY)
     assert not (fresh_store.root / "results" / "long_12m").exists()
+
+
+# —— 换版本之前补的历史（results/<ID>/history/<版本>/）——
+
+def test_history_writes_a_range_once_and_matches_the_daily_result(fresh_store, fake_models, long_t1):
+    settings = Settings(data_root=fresh_store.root, code_version="test")
+    rep = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2024, 12, 31), now=NOW)
+    days = [date(2024, 12, 23), date(2024, 12, 24), date(2024, 12, 26), date(2024, 12, 27), date(2024, 12, 30),
+            date(2024, 12, 31)]
+    assert rep.written == days and rep.skipped == [] and rep.missing == []
+    base = fresh_store.root / "results" / "long_12m" / "history" / "t1"
+    index = json.loads((base / "index.json").read_text())
+    assert index == {"strategy": "long_12m", "version": "t1", "days": [d.isoformat() for d in days],
+                     "first": "2024-12-23", "last": "2024-12-31"}
+    hist = json.loads((base / "2024-12-31.json").read_text())
+    assert hist["history"] is True and hist["version"] == "t1" and hist["as_of"] == "2024-12-31"
+    assert hist["data_through"] == "2024-12-30" and hist["insights"]
+
+    # 同一个版本、同一天：历史（一段回测）和每天的结果（单日 live）的看法一样
+    outputs.produce(settings, fresh_store, long_t1, date(2024, 12, 31), now=NOW)
+    daily = outputs.read(fresh_store.root, "long_12m", date(2024, 12, 31))
+    assert daily["insights"] == hist["insights"] and daily["data_through"] == hist["data_through"]
+    assert "history" not in daily
+
+    again = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2025, 1, 2))
+    assert again.skipped == days and again.written == [date(2025, 1, 2)]               # 已经有的跳过：写了不改
+    assert json.loads((base / "index.json").read_text())["last"] == "2025-01-02"
+
+
+def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, long_t1):
+    """因子表的每日网格只有最后 30 个交易日：更早的日子算法发不出看法，记在 missing 里，别的照写。"""
+    settings = Settings(data_root=fresh_store.root)
+    rep = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 10, 1), date(2024, 12, 31))
+    assert rep.missing and rep.missing[0] == date(2024, 10, 1) and rep.written
+    assert max(rep.missing) < min(rep.written)
+    on_disk = {p.stem for p in (fresh_store.root / "results" / "long_12m" / "history" / "t1").glob("2*.json")}
+    assert on_disk == {d.isoformat() for d in rep.written}
+
+
+def test_history_refuses_a_read_only_origin(fresh_store, long_t1):
+    settings = Settings(data_root=fresh_store.root, data_origin="https://api.example.invalid")
+    with pytest.raises(outputs.OutputError, match="只读"):
+        outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2024, 12, 31))
+
+
+def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, monkeypatch, capsys):
+    import shutil
+
+    from quantlab.cli import main
+    origin = tmp_path / "origin"
+    shutil.copytree(fresh_store.root, origin)
+    monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
+    args = ["results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
+    assert main(args) == 0
+    assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # 传进了正本
+    assert main(["results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
+                 "2024-10-02"]) == 1                                                           # 因子表里没有：失败
+    assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # 星期六
+    out = capsys.readouterr().out
+    assert "新写 2 天" in out and "没发出看法的 2 天" in out and "不是交易日" in out
+    assert main(["results", "list"]) == 0 and "long_12m  版本 v5" in capsys.readouterr().out
