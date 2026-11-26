@@ -204,15 +204,16 @@ def router(identity: Identity) -> APIRouter:
     def me(authorization: str | None = Header(None)):
         """我是谁。没登录 401；登录了但不是成员：member=false（页面据此让填邀请码）。"""
         if identity.open:
-            return {**asdict(LOCAL), "member": True}
+            return {**asdict(LOCAL), "member": True, "disabled": False}
         token = _bearer(authorization)
         if identity.machine(token):
-            return {**asdict(MACHINE), "member": True}
+            return {**asdict(MACHINE), "member": True, "disabled": False}
         who = identity.person(token)
         if who is None:
             raise HTTPException(401, "没有登录，或者登录过期了")
         m = identity.member(who["user_id"])
         ok = m is not None and not m["disabled"]
+        # 三种情况的键都一样（tests/web/shapes/lab_me.json 只有一份样例）
         return {"kind": "member", "member": ok, "disabled": bool(m and m["disabled"]), "role": m["role"] if ok else None,
                 "user_id": who["user_id"], "email": (m and m["email"]) or who["email"],
                 "name": (m and m["name"]) or who["name"]}

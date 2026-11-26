@@ -351,3 +351,15 @@ export type Security = {
   market_cap: { date: string; market_cap: Num; shares: Num }[];
   statements: (Record<string, string | number | boolean | null> & { period_end: string; version: number; latest: boolean; restated: boolean })[];
 };
+
+/** GET /api/lab/me：我是谁（quantlab/api/identity.py）。kind：local（本机不校验）/ machine（主令牌）/ member（登录的人）。
+ *  member=false：登录了但还不是实验室成员（要填邀请码），或者被停用了（disabled）。 */
+export interface LabMe {
+  kind: string;
+  member: boolean;
+  disabled: boolean;
+  role: "admin" | "member" | null;
+  user_id: string | null;
+  email: string | null;
+  name: string | null;
+}

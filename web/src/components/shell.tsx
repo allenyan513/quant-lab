@@ -14,8 +14,9 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Overview, ProductInfo } from "../api/types";
+import type { LabMe, Overview, ProductInfo } from "../api/types";
 import { PageSection } from "../design/public-chrome";
+import { Pill } from "../design/ui";
 import { productState } from "../lib/grades";
 import { strategyPath, useProducts } from "../lib/product";
 import { StatusDot } from "./console";
@@ -55,8 +56,8 @@ function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
   return tones.every((t) => t === "up") ? "up" : "warn";
 }
 
-/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、退出（忘掉存着的令牌）。 */
-export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overview?: Overview }) {
+/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、谁登录的、退出。 */
+export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
   const ps = (overview?.products ?? []).filter((x) => x.primary);
   return (
     <header className="app-bar">
@@ -71,6 +72,7 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
             <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
           </Link>
         )}
+        {me && me.kind !== "local" && <Who me={me} />}
         {onSignOut && (
           <button type="button" className="nav-link cx-link" onClick={onSignOut}>
             退出
@@ -78,6 +80,17 @@ export function AppBar({ onSignOut, overview }: { onSignOut?: () => void; overvi
         )}
       </PageSection>
     </header>
+  );
+}
+
+/** 谁登录的：登录的人显示邮箱（admin 加一个标记）；主令牌显示"主令牌"。 */
+function Who({ me }: { me: LabMe }) {
+  const text = me.kind === "machine" ? "主令牌" : (me.email ?? me.name ?? me.user_id ?? "");
+  return (
+    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "管理员：能改数据" : "成员：只能看") : "用主令牌进来的"}>
+      <span className="num ui-meta">{text}</span>
+      {me.role === "admin" && <Pill tone="accent">管理员</Pill>}
+    </span>
   );
 }
 
@@ -101,11 +114,11 @@ export function SideNav() {
 }
 
 /** 顶栏 + 左侧导航 + 页面。没有页脚。 */
-export function ConsolePage({ children, onSignOut }: { children: ReactNode; onSignOut?: () => void }) {
+export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; onSignOut?: () => void; me?: LabMe }) {
   const o = useApi<Overview>("/overview", { refresh: 60 });
   return (
     <>
-      <AppBar onSignOut={onSignOut} overview={o.data} />
+      <AppBar onSignOut={onSignOut} overview={o.data} me={me} />
       <main className="app-main">
         <PageSection pad="page" className="ops">
           <div className="shell">
