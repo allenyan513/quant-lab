@@ -175,6 +175,33 @@ def test_suspects_find_the_damage_and_verdicts_silence_it(store, tmp_path):
     assert checks["prices.suspects"].ok
 
 
+def test_multi_day_excursion_is_one_suspect_run(store, tmp_path):
+    """价格跳到十分之一、停了 3 天才回来（USDE 那样）：3 天连成一段，只出一行；回来的那天不算。"""
+    root = tmp_path / "whipsaw"
+    shutil.copytree(store.root, root)
+    s = Store(root)
+    caps = s.read("market_cap", where="date = '2024-03-01'")
+    big = int(caps.sort_values("market_cap").iloc[-1]["sid"])
+    px = s.read("prices_daily", where="date >= '2024-01-01'")
+    bad = (px["sid"] == big) & px["date"].between(ts("2024-03-04"), ts("2024-03-06"))
+    px.loc[bad, ["open", "high", "low", "close"]] *= 0.1
+    txn = s.begin("弄坏")
+    txn.write("prices_daily", px)
+    s = Store(root, txn.commit())
+    got = Q.suspects(s, "price", Q.MemoryReviews(), first=date(2024, 2, 1), last=date(2024, 4, 30))
+    mine = got[got["sid"] == big]
+    assert len(mine) == 1 and mine.iloc[0]["days"] == 3
+    assert mine.iloc[0]["date"] == ts("2024-03-04") and mine.iloc[0]["last_date"] == ts("2024-03-06")
+    assert "3 个交易日后" in mine.iloc[0]["reason"]
+
+
+def test_splits_are_not_jumps(store, monkeypatch):
+    """一拆四、十合一当天的原始价格跳变不算可疑：比较用的是拆股调整过的价格。（市值门槛调成 0，小公司也看）"""
+    monkeypatch.setattr(Q, "LARGE", 0)
+    flagged = Q.flags(store, "price", first=date(2021, 1, 1), last=date(2022, 12, 31))
+    assert not set(flagged["sid"]) & {K.SPLIT_4_FOR_1, K.REVERSE_SPLIT}
+
+
 def test_suspects_on_clean_data_are_empty(store):
     assert Q.suspects(store, "cap", Q.MemoryReviews(), first=date(2024, 1, 1)).empty
     assert Q.suspects(store, "price", Q.MemoryReviews(), first=date(2024, 1, 1)).empty
