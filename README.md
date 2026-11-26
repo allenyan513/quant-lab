@@ -78,4 +78,3 @@ the rows known at that time. `uv run ql data mine` lists your tables.
 - Work on a branch (`feature/<topic>`) and open the PR against `dev` (`gh pr create --base dev`).
   **Never push to `dev` or `main` directly.**
 - Strategies live in `strategies/<name>/`. Big changes to the core in `quantlab/` (engine, data) start with an issue.
-- Everything in the repo is written in English.
