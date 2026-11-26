@@ -24,14 +24,14 @@ def test_register_rules(connect):
     with connect() as conn:
         row = registry.register(conn, "news_one", "新闻一号", "用新闻", "队员甲", None)
         assert row["owner"] == "队员甲" and row["created_at"]
-        with pytest.raises(QuantLabError, match="已经被 队员甲 登记了"):
+        with pytest.raises(QuantLabError, match="already registered by 队员甲"):
             registry.register(conn, "news_one", "别的", "", "队员乙", None)
         for bad in ("News", "1abc", "a-b", ""):
-            with pytest.raises(QuantLabError, match="名字"):
+            with pytest.raises(QuantLabError, match="is not allowed"):
                 registry.register(conn, bad, "x", "", "队员乙", None)
-        with pytest.raises(QuantLabError, match="评级产品"):
+        with pytest.raises(QuantLabError, match="grades product"):
             registry.register(conn, "grades", "x", "", "队员乙", None)
-        with pytest.raises(QuantLabError, match="显示名"):
+        with pytest.raises(QuantLabError, match="display name"):
             registry.register(conn, "news_two", "  ", "", "队员乙", None)
         assert [r["name"] for r in registry.all_strategies(conn)] == ["news_one"]
 
@@ -42,7 +42,7 @@ def test_ql_new_registers_scaffolds_and_the_template_runs(fresh_store, pg, conne
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "RSI 加成交量", "--description", "超卖又放量的买"]) == 0
     out = capsys.readouterr().out
-    assert "登记好了" in out and "ql backtest rsi_volume" in out
+    assert "Registered:" in out and "ql backtest rsi_volume" in out
     d = strategies_dir / "rsi_volume"
     assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
@@ -53,7 +53,7 @@ def test_ql_new_registers_scaffolds_and_the_template_runs(fresh_store, pg, conne
         [reg] = registry.all_strategies(conn)
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
     assert reg["owner"] == "队员乙" and reg["backtests"] == 1
-    assert run["status"] == "completed" and "夏普" in run["summary"]["statistics"]
+    assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"]
     assert run["summary"]["engine"] == registry.engine_fingerprint()                 # 引擎指纹
     with connect() as conn:
         [c] = registry.curves(conn, [run["run_id"]])                                 # 净值曲线自动传上去了
@@ -74,8 +74,8 @@ def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):
     import json
     days = [f"2020-01-{i:04d}" for i in range(4000)]
     (tmp_path / "charts").mkdir()
-    (tmp_path / "charts" / "净值.json").write_text(json.dumps({"series": {
-        "策略": [[d, 1 + i / 1e4] for i, d in enumerate(days)], "基准": [[d, 1.0] for d in days]}}))
+    (tmp_path / "charts" / "Equity.json").write_text(json.dumps({"series": {
+        "Strategy": [[d, 1 + i / 1e4] for i, d in enumerate(days)], "Benchmark": [[d, 1.0] for d in days]}}))
     c = registry.curve_of(tmp_path)
     assert len(c["dates"]) == registry.MAX_POINTS and c["dates"][0] == days[0] and c["dates"][-1] == days[-1]
     assert c["strategy"][-1] == 1 + 3999 / 1e4 and set(c["benchmark"]) == {1.0}

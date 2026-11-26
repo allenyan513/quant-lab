@@ -30,7 +30,7 @@ def next_daily_run(now: datetime) -> datetime:
         if any(_matches(c, t) for c in DAILY_CRONS):
             return t.astimezone(NY)
         t += timedelta(minutes=1)
-    raise ValueError("8 天里没有一次定时：DAILY_CRONS 写错了？")
+    raise ValueError("no scheduled run within 8 days: is DAILY_CRONS wrong?")
 
 
 def _matches(cron: str, t: datetime) -> bool:
@@ -78,15 +78,15 @@ def release_plan(conn, now: datetime) -> dict:
 
 def describe_release(plan: dict, pending: int = 0, needs_code: bool = False) -> str:
     """给命令行打印的一段话。pending：还没判的条数；needs_code：有要改代码才能放行的检查。"""
-    run = f"{plan['next_run']:%m-%d %H:%M}（美东）"
+    run = f"{plan['next_run']:%m-%d %H:%M} (New York)"
     if needs_code:
-        lines = ["什么时候生效：有一项要改代码，修好合到 main 以后，下一次定时才会放行。"]
+        lines = ["When it takes effect: one check needs a code fix; once it is merged into main, the next scheduled run lets it through."]
     elif pending:
-        lines = [f"什么时候生效：还有 {pending} 条没判，判完以后下一次定时（约 {run}）放行，评 {plan['next_as_of']}。"]
+        lines = [f"When it takes effect: {pending} item(s) still need a verdict; after that the next scheduled run (about {run}) lets it through and grades {plan['next_as_of']}."]
     else:
-        lines = [f"什么时候生效：下一次定时约 {run} 重试，放行后评 {plan['next_as_of']}（GitHub 的定时常晚几分钟到半小时）。"]
+        lines = [f"When it takes effect: the next scheduled run retries at about {run} and then grades {plan['next_as_of']} (GitHub schedules often run minutes to half an hour late)."]
     if plan["manual"]:
-        order = " → ".join(str(d) for d in plan["manual"])
-        lines.append(f"这几天的评级定时不会补，放行后手动补跑（Actions → daily → Run workflow，一次填一个评级日，"
-                     f"按这个顺序）：{order}。最晚那天先跑，数据一次取齐，前面几天跳过取数据。{plan['actions_url']}")
+        order = " -> ".join(str(d) for d in plan["manual"])
+        lines.append(f"The schedule will not backfill these grading days; once released, rerun them by hand (Actions -> daily -> Run workflow, one grading day at a time, "
+                     f"in this order): {order}. The latest day runs first and fetches all the data; the earlier days skip the data step. {plan['actions_url']}")
     return "\n".join(lines)

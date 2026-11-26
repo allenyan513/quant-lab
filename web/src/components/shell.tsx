@@ -29,20 +29,20 @@ type Group = { label: string; items: { to: string; label: string }[] };
  *  （2026-11-26，名单在库里，按登记时间排）。加策略都不用改这里。产品里面的评级、版本、研究、回测、运行是产品页顶上的分页。 */
 export function groups(products: ProductInfo[], team: TeamStrategies["strategies"] = []): Group[] {
   return [
-    { label: "今天", items: [{ to: "/", label: "总览" }] },
+    { label: "Today", items: [{ to: "/", label: "Overview" }] },
     {
-      label: "策略",
+      label: "Strategies",
       items: [
         ...products.map((p) => ({ to: strategyPath(p.key), label: p.title })),
         ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title })),
       ],
     },
     {
-      label: "共用",
+      label: "Shared",
       items: [
-        { to: "/data", label: "数据" },
-        { to: "/factors", label: "因子库" },
-        { to: "/daily", label: "每日运行" },
+        { to: "/data", label: "Data" },
+        { to: "/factors", label: "Factors" },
+        { to: "/daily", label: "Daily runs" },
       ],
     },
   ];
@@ -74,15 +74,15 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
         </Link>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} 当前版本 ${p.primary}：${productState(p.state).text}`).join("\n") || undefined}>
+          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} current version ${p.primary}: ${productState(p.state).text}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
-            <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
+            <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>
         )}
         {me && me.kind !== "local" && <Who me={me} />}
         {onSignOut && (
           <button type="button" className="nav-link cx-link" onClick={onSignOut}>
-            退出
+            Sign out
           </button>
         )}
       </PageSection>
@@ -92,11 +92,11 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
 
 /** 谁登录的：登录的人显示邮箱（admin 加一个标记）；主令牌显示"主令牌"。 */
 function Who({ me }: { me: LabMe }) {
-  const text = me.kind === "machine" ? "主令牌" : (me.email ?? me.name ?? me.user_id ?? "");
+  const text = me.kind === "machine" ? "Master token" : (me.email ?? me.name ?? me.user_id ?? "");
   return (
-    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "管理员：能改数据" : "成员：只能看") : "用主令牌进来的"}>
+    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "Admin: can change data" : "Member: read-only") : "Signed in with the master token"}>
       <span className="num ui-meta">{text}</span>
-      {me.role === "admin" && <Pill tone="accent">管理员</Pill>}
+      {me.role === "admin" && <Pill tone="accent">Admin</Pill>}
     </span>
   );
 }
@@ -106,7 +106,7 @@ export function SideNav() {
   const all = groups(useProducts().data?.products ?? [], team);
   const active = sectionOf(useLocation().pathname, all);
   return (
-    <nav className="side" aria-label="后台的各部分">
+    <nav className="side" aria-label="Console sections">
       {all.map((g) => (
         <div key={g.label} className="group">
           <span className="group-label">{g.label}</span>

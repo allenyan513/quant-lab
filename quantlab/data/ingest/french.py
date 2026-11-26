@@ -78,10 +78,10 @@ def parse(text: str) -> pd.DataFrame:
             continue
         cells = [c.strip() for c in line.split(",")]
         if len(cells) - 1 != len(header):
-            raise ValueError(f"French 的 CSV 这一行和表头对不上：{line.strip()!r}")
+            raise ValueError(f"French CSV row does not match the header: {line.strip()!r}")
         rows.append([cells[0], *[float(c) for c in cells[1:]]])
     if not rows:
-        raise ValueError("French 的 CSV 里没有一行数据")
+        raise ValueError("French CSV has no data rows")
     d = pd.DataFrame(rows, columns=["raw", *header])
     monthly = d["raw"].str.len() == 6
     when = pd.to_datetime(d["raw"], format="%Y%m%d", errors="coerce")
@@ -130,15 +130,15 @@ def ingest(ctx: Context, get: Fetcher = download) -> None:
     existing = preview.read("ff_factors") if preview.has("ff_factors") else pd.DataFrame(columns=COLUMNS)
     rows, changed = new_versions(existing, fresh, ctx.day)
     if rows.empty:
-        ctx.log(f"Fama-French：没有变化（月度到 {_last(fresh, 'M')}，日度到 {_last(fresh, 'D')}）")
+        ctx.log(f"Fama-French: no change (monthly to {_last(fresh, 'M')}, daily to {_last(fresh, 'D')})")
         return
     ctx.txn.raw("ken-french", [{"file": f, "text": t} for f, t in texts.items()], source="french")
     ctx.write("ff_factors", rows)
     old = existing.drop_duplicates(["freq", "date"]).shape[0]
     if old and changed / old > REVISED_SHARE:
         ctx.issue("ff_revised", None, rows=changed, share=round(changed / old, 3))
-    ctx.log(f"Fama-French：写入 {len(rows):,} 行（其中改写 {changed:,} 行）；月度到 {_last(fresh, 'M')}，"
-            f"日度到 {_last(fresh, 'D')}")
+    ctx.log(f"Fama-French: wrote {len(rows):,} rows ({changed:,} rewritten); monthly to {_last(fresh, 'M')}, "
+            f"daily to {_last(fresh, 'D')}")
 
 
 def due(day: date, prev_session: date, has_table: bool) -> bool:

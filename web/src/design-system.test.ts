@@ -62,15 +62,15 @@ function hits(test: (text: string) => RegExpMatchArray | null | boolean, files =
   );
 }
 
-describe("扫的范围", () => {
-  it("包括页面、后台专用的组件、图表、lib 和 css，不包括 design/", () => {
+describe("what is scanned", () => {
+  it("pages, console components, charts, lib and css; not design/", () => {
     for (const rel of ["pages/Overview.tsx", "components/console.tsx", "components/console.css", "components/shell.tsx", "charts/index.tsx", "lib/grades.ts", "App.tsx"]) {
       expect(SCANNED, rel).toContain(rel);
     }
     expect(SCANNED.filter((rel) => rel.startsWith("design/"))).toEqual([]);
   });
 
-  it("匹配器认得出要抓的写法", () => {
+  it("the matchers catch what they should", () => {
     expect(HEX.test('color: "#1c5cab"')).toBe(true);
     expect(HEX.test("background: #fff;")).toBe(true);
     expect(HEX.test('color: "var(--up)"')).toBe(false);
@@ -82,54 +82,54 @@ describe("扫的范围", () => {
   });
 });
 
-describe("后台的界面只用 Terminal", () => {
-  it("只有浅色：没有深色主题", () => {
+describe("the console uses Terminal only", () => {
+  it("light only: no dark theme", () => {
     const found = hits((l) => /prefers-color-scheme\s*:\s*dark/.test(l), [...SCANNED, "design/terminal.css"]);
-    expect(found, `Terminal 只有浅色，不要加深色主题：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Terminal is light only; don't add a dark theme:\n${found.join("\n")}`).toEqual([]);
     const bg = /--bg:\s*#([0-9a-f]{6})/i.exec(read("design/terminal.css"))?.[1] ?? "";
     expect(parseInt(bg.slice(0, 2), 16)).toBeGreaterThan(0xc0);
   });
 
-  it("页面里不写十六进制颜色，只用 token", () => {
+  it("no hex colors in pages, tokens only", () => {
     const found = hits((l) => HEX.test(l));
-    expect(found, `颜色用 var(--…)（src/design/terminal.css 的 token）：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use var(--…) for colors (tokens in src/design/terminal.css):\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("不手写居中容器，用 <PageSection>", () => {
+  it("no hand-written centered containers; use <PageSection>", () => {
     const found = SCANNED.flatMap((rel) =>
       objectsOf(read(rel))
         .filter((o) => isCentredContainer(o.own))
         .map((o) => `${rel}:L${o.line}`),
     );
-    expect(found, `用 <PageSection> 代替写死宽度的居中容器：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use <PageSection> instead of a fixed-width centered container:\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("不写 clamp()", () => {
+  it("no clamp()", () => {
     const found = hits((l) => /clamp\(/.test(l));
-    expect(found, `页边距用 var(--page-gutter)，字号用 --fs-*：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use var(--page-gutter) for margins and --fs-* for font sizes:\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("design/ 之外不定义 token", () => {
+  it("no tokens defined outside design/", () => {
     const found = hits((l) => TOKEN_DEF.test(l), SCANNED.filter((rel) => rel.endsWith(".css")));
-    expect(found, `token 只在 src/design/terminal.css 的 :root 里：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Tokens live only in :root of src/design/terminal.css:\n${found.join("\n")}`).toEqual([]);
   });
 });
 
-describe("Terminal 的 token", () => {
+describe("Terminal tokens", () => {
   const css = read("design/terminal.css");
 
-  it.each(["--w-page", "--w-measure", "--page-gutter", "--page-top", "--page-bottom", "--fs-h1", "--fs-h2", "--fs-body", "--fs-meta", "--appbar-h"])("terminal.css 定义了 %s", (t) => {
+  it.each(["--w-page", "--w-measure", "--page-gutter", "--page-top", "--page-bottom", "--fs-h1", "--fs-h2", "--fs-body", "--fs-meta", "--appbar-h"])("terminal.css defines %s", (t) => {
     expect(css).toContain(`${t}:`);
   });
 
-  it("只有两个宽度，桌面全宽、正文有一个阅读宽度", () => {
+  it("only two widths: full width on desktop, one reading width for text", () => {
     expect([...css.matchAll(/--w-[a-z-]+:/g)].map((m) => m[0]).sort()).toEqual(["--w-measure:", "--w-page:"]);
     const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(css)?.[1]);
     expect(px("--w-page")).toBeGreaterThanOrEqual(1440);
     expect(px("--w-measure")).toBeLessThanOrEqual(800);
   });
 
-  it("design/ 的每个文件头都写了来源和 quant-trading 的提交号", () => {
+  it("every file in design/ names its source and quant-trading commit in its header", () => {
     for (const rel of ["design/terminal.css", "design/side-nav.css", "design/ui.tsx", "design/public-chrome.tsx", "design/tool-ui.tsx", "design/grade-badge.tsx"]) {
       const head = read(rel).slice(0, 400);
       expect(head, rel).toContain("quant-trading");

@@ -202,7 +202,7 @@ def test_live_day_after_data(runner, store):
     assert r.status == "completed", r.error
     seen = out.json("seen.json")
     assert seen == {"time": f"{d} 09:00:00", "live": True, "last": "2024-12-31 16:00:00"}
-    assert "跳过 on_data 和 on_end_of_day" in out.log()
+    assert "on_data and on_end_of_day are skipped" in out.log()
     assert out.run_json()["kind"] == "live"
 
 

@@ -32,7 +32,7 @@ def build(connect, settings, p):
                  last: Annotated[date | None, Query(alias="to")] = None,
                  limit: Annotated[int, Query(ge=1, le=1000)] = 100, before: datetime | None = None):
         if product not in (*PRODUCTS, "all"):
-            raise HTTPException(400, f"product 只能是 {', '.join(PRODUCTS)} 或 all")
+            raise HTTPException(400, f"product must be one of {', '.join(PRODUCTS)} or all")
         with connect() as conn:
             rows = runs.search(conn, None if product == "all" else product, first, last, model or None, status or None,
                                limit, before)
@@ -46,11 +46,11 @@ def build(connect, settings, p):
         try:
             key = UUID(run_id)
         except ValueError:
-            raise HTTPException(400, "run_id 不是 UUID") from None
+            raise HTTPException(400, "run_id is not a UUID") from None
         with connect() as conn:
             row = conn.execute(f"select {runs.COLUMNS} from job_runs where run_id = %s", (key,)).fetchone()
         if row is None:
-            raise HTTPException(404, "没有这条运行记录")
+            raise HTTPException(404, "No such run")
         return view(row, full=True)
 
     return router

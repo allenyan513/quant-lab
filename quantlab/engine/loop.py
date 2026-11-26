@@ -37,7 +37,7 @@ class AlgorithmError(QuantLabError):
 
     def __init__(self, kind: str, at: datetime, cause: BaseException):
         self.kind, self.at, self.cause = kind, at, cause
-        super().__init__(f"{kind}（{at:%Y-%m-%d %H:%M:%S}）抛出异常：{cause!r}")
+        super().__init__(f"{kind} ({at:%Y-%m-%d %H:%M:%S}) raised: {cause!r}")
 
 
 def _overrides(algo, name: str) -> bool:
@@ -96,11 +96,11 @@ class Engine(Context):
 
     def on_set_date(self, which: str, d: date) -> None:
         fixed = self._fixed[which]
-        label = "开始日期" if which == "start" else "结束日期"
+        label = "start date" if which == "start" else "end date"
         if fixed is None:
             setattr(self, which, d)
         elif fixed != d:
-            self.log("LOG", f"引擎：算法里设的{label} {d} 不用，用传进来的 {fixed}")
+            self.log("LOG", f"Engine: ignoring the {label} {d} set in the algorithm; using {fixed} as passed in")
 
     # —— 主循环 ——
 
@@ -114,23 +114,23 @@ class Engine(Context):
             self._run_event("initialize", algo.initialize)
             if self.end is None and self.start is not None and self.data_last_day is not None:
                 self.end = self.data_last_day                 # 没写结束日期：跑到数据的最后一天（QC 默认跑到今天）
-                self.log("LOG", f"引擎：没有结束日期，跑到数据的最后一天 {self.end}")
+                self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
             if self.start is None or self.end is None:
-                raise ValueError("没有起止日期：run_algorithm 没传，算法里也没有 set_start_date / set_end_date")
+                raise ValueError("no start or end date: run_algorithm was not given them and the algorithm does not call set_start_date / set_end_date")
             if self._fixed["start"] is None or self._fixed["end"] is None:
                 self.results.update_dates(self.start, self.end)
             if self.end < self.start:
-                raise ValueError(f"结束日期 {self.end} 早于开始日期 {self.start}")
+                raise ValueError(f"end date {self.end} is before start date {self.start}")
             self.sessions = cal.sessions_between(self.start, self.end)
             if not self.sessions:
-                self.log("LOG", f"引擎：{self.start} 到 {self.end} 之间没有交易日")
+                self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
             day = None
             try:
                 for day in self.sessions:
                     self._day_events(day)
                     self._save_insights(day)
             except StopAlgorithm:
-                self.log("LOG", "引擎：算法调了 quit()，提前结束")
+                self.log("LOG", "Engine: the algorithm called quit(); stopping early")
             if day is not None:
                 self._save_insights(day)                       # quit() 之前那一天发的
             last = self.sessions[-1] if self.sessions else self.end
@@ -164,7 +164,7 @@ class Engine(Context):
 
     def _market_open(self, day: date) -> None:
         self.set_time(datetime.combine(day, OPEN_TIME))
-        self._kind = "开盘成交"
+        self._kind = "fills at the open"
         self.broker.market_open(day)
 
     def _run_event(self, kind: str, call) -> None:
@@ -177,7 +177,7 @@ class Engine(Context):
             raise
         except Exception as e:
             kind = self._kind
-            self.log("ERROR", f"{kind} 抛出异常：{e!r}")
+            self.log("ERROR", f"{kind} raised: {e!r}")
             tb = traceback.format_exception(type(e), e, e.__traceback__)
             self.log("ERROR", "".join(tb[-3:]).rstrip())
             raise AlgorithmError(kind, self.algo_time, e) from e
@@ -190,11 +190,11 @@ class Engine(Context):
         last = self.data_last_day
         has_bar = last is not None and day <= last
         if not has_bar:
-            self._once("no-bar", f"引擎：数据只到 {last}，{day} 及以后没有日线，跳过 on_data 和 on_end_of_day")
+            self._once("no-bar", f"Engine: data ends on {last}; no daily bars on or after {day}, so on_data and on_end_of_day are skipped")
         for ev in algo.schedule.events:
             if ev.time_rule.every is not None and ev.time_rule.every < MIN_EVERY:
-                self._once(f"every-{ev.seq}", f"引擎：定时事件 {ev.name} 的间隔 {ev.time_rule.every} 小于 30 分钟，"
-                                              "日线引擎里按 30 分钟算")
+                self._once(f"every-{ev.seq}", f"Engine: scheduled event {ev.name} repeats every {ev.time_rule.every}, under 30 minutes; "
+                                              "the daily engine uses 30 minutes")
         wants = _overrides(algo, "on_data") or algo._framework.used          # 用四步框架的：每天收盘跑一遍
         on_data = (lambda: self._on_data(day)) if has_bar and wants else None
         eod = self._end_of_day if has_bar and _overrides(algo, "on_end_of_day") else None
@@ -215,7 +215,7 @@ class Engine(Context):
             for s in result or []:
                 s = self.symbol(s) if isinstance(s, str) else getattr(s, "symbol", s)
                 if not isinstance(s, Symbol):
-                    raise TypeError(f"选择函数要返回 Symbol 的列表，里面有 {type(s).__name__}")
+                    raise TypeError(f"the selection function must return a list of Symbols; got a {type(s).__name__} in it")
                 new.add(s)
             if new != u.members:
                 u.members = new
@@ -231,7 +231,7 @@ class Engine(Context):
             self._kind = "on_securities_changed"
             algo.on_securities_changed(changes)
         if changes and algo._framework.used:
-            self._kind = "四步框架：股票池变了"
+            self._kind = "framework: universe changed"
             algo._framework.on_securities_changed(changes)
 
     # —— 日线 ——
@@ -253,7 +253,7 @@ class Engine(Context):
         if _overrides(algo, "on_data"):
             algo.on_data(data)
         if algo._framework.used:
-            self._kind = "四步框架"
+            self._kind = "framework"
             algo._framework.step(data)
 
     def _end_of_day(self) -> None:
@@ -289,7 +289,7 @@ class Engine(Context):
                      columns=["day", "order_id", "symbol", "sid", "quantity", "price", "fee", "tag"]
                      ).to_csv(run_dir / "trades.csv", index=False)
         if eq.empty:
-            return {"成交笔数": str(len(b.fills))}
+            return {"Fills": str(len(b.fills))}
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,

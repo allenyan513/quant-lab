@@ -2,9 +2,9 @@
  "products": [
   {
    "key": "grades",
-   "title": "长期评级",
-   "horizon": "12 个月",
-   "summary": "未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档",
+   "title": "Long-term grades",
+   "horizon": "12 months",
+   "summary": "Grades S/A/B/C/D by how likely a stock is to beat SPY over the next 12 months",
    "needs_primary": true,
    "max_daily_changed": 0.4,
    "v1_prefix": "/v1",
@@ -13,7 +13,7 @@
     "long_model"
    ],
    "algorithms": [
-    "grades_long"
+    "long_12m"
    ],
    "score_horizons": [
     252,
@@ -23,16 +23,18 @@
   },
   {
    "key": "grades_short",
-   "title": "短期信号",
-   "horizon": "7 个交易日",
-   "summary": "未来 7 个交易日的涨幅在全部股票里排第几，分五档",
+   "title": "Short-term signal",
+   "horizon": "7 trading days",
+   "summary": "Five buckets by where a stock's return over the next 7 trading days ranks among all stocks",
    "needs_primary": true,
    "max_daily_changed": 0.6,
    "v1_prefix": "/v1/short",
    "studies": [
     "short_"
    ],
-   "algorithms": [],
+   "algorithms": [
+    "short_7d"
+   ],
    "score_horizons": [
     7
    ],

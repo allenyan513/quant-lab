@@ -55,10 +55,10 @@ def record_start(conn, run: dict) -> None:
     """登记一次运行。run 是 run.json 的内容（至少有 run_id、kind、name、code_version、where、status）。
     同一个 run_id 再登记一次时更新状态和参数（回测从 queued 变成 running 时会这样）。"""
     if run["kind"] not in KINDS:
-        raise ValueError(f"kind={run['kind']!r}：只能是 {KINDS}")
+        raise ValueError(f"kind={run['kind']!r}: must be one of {KINDS}")
     status = run.get("status") or "running"
     if status not in STATUSES:
-        raise ValueError(f"status={status!r}：只能是 {STATUSES}")
+        raise ValueError(f"status={status!r}: must be one of {STATUSES}")
     conn.execute(
         "insert into experiments (run_id, kind, name, params, code_version, data_version, place, status, execution, "
         "started_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s::timestamptz, now())) "
@@ -72,7 +72,7 @@ def record_start(conn, run: dict) -> None:
 def record_finish(conn, run_id: str, status: str, summary: dict | None = None, error: str | None = None) -> None:
     """一次运行结束：completed 或 failed，带上主要数字或错误。"""
     if status not in ("completed", "failed"):
-        raise ValueError(f"status={status!r}：结束时只能是 completed 或 failed")
+        raise ValueError(f"status={status!r}: a finished run must be completed or failed")
     conn.execute("update experiments set status = %s, summary = %s, error = %s, finished_at = now() where run_id = %s",
                  (status, None if summary is None else Jsonb(summary), None if error is None else str(error)[:4000],
                   run_id))
@@ -162,7 +162,7 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
                 record_start(conn, meta)
                 run.trial = trials(conn, name)
         except Exception as e:  # noqa: BLE001 —— 库连不上不拦研究：这次不登记，做完照常
-            print(f"研究没登记进库（{type(e).__name__}: {str(e)[:120]}）：照常做完，后台看不到这次")
+            print(f"Study not registered in the database ({type(e).__name__}: {str(e)[:120]}): it still runs, but the console will not show it")
             connect = None
     try:
         yield run
@@ -190,7 +190,7 @@ def _finish(connect, run_id, status, summary, error=None) -> None:
         with connect() as conn:
             record_finish(conn, run_id, status, summary, error)
     except Exception as e:  # noqa: BLE001
-        print(f"研究的结果没写进库（{type(e).__name__}: {str(e)[:120]}）：后台里它会一直显示在跑")
+        print(f"Study result not saved to the database ({type(e).__name__}: {str(e)[:120]}): the console will keep showing it as running")
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
@@ -214,7 +214,7 @@ def _upload(settings, run_dir: Path) -> None:
     try:
         mirror.upload(settings, run_dir, log=lambda *_: None)
     except Exception as e:  # noqa: BLE001
-        print(f"研究的文件没传到正本（{type(e).__name__}: {e}）。之后可以重跑这次研究，或者手动传 {run_dir}")
+        print(f"Study files not uploaded to the source of truth ({type(e).__name__}: {e}). Rerun the study later, or upload {run_dir} by hand")
 
 
 def _write(run_dir: Path, meta: dict) -> None:

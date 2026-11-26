@@ -65,7 +65,7 @@ class NeonVerifier:
         for k in self._set.keys:
             if kid is None or k.key_id == kid:
                 return k.key
-        raise jwt.InvalidKeyError(f"没有 kid={kid} 的公钥")
+        raise jwt.InvalidKeyError(f"no public key with kid={kid}")
 
     def claims(self, token: str) -> dict | None:
         """签名、iss、过期都对：返回 JWT 里的内容；不对返回 None。"""
@@ -74,10 +74,10 @@ class NeonVerifier:
                               options={"verify_aud": False, "require": ["exp"]})
         except jwt.PyJWKClientConnectionError as e:
             # 取不到公钥是我们这边的事：所有人都会被拒，要在日志里看得见
-            log.warning("取不到 Neon Auth 的公钥：%s", e)
+            log.warning("cannot fetch Neon Auth public keys: %s", e)
             return None
         except jwt.PyJWTError as e:          # 过期、被改过、别处发的：正常的请求，不吵
-            log.debug("JWT 不对：%s", e)
+            log.debug("invalid JWT: %s", e)
             return None
 
 
@@ -144,12 +144,12 @@ class Identity:
             return MACHINE
         who = self.person(token)
         if who is None:
-            raise HTTPException(401, "没有登录，或者登录过期了")
+            raise HTTPException(401, "Not signed in, or the session expired")
         m = self.member(who["user_id"])
         if m is None:
-            raise HTTPException(403, "还不是实验室成员：填邀请码加入")
+            raise HTTPException(403, "Not a lab member yet: enter an invite code to join")
         if m["disabled"]:
-            raise HTTPException(403, "这个账号在实验室里停用了")
+            raise HTTPException(403, "This account is disabled in the lab")
         self.seen(who["user_id"])
         return Caller("member", m["role"], who["user_id"], m["email"] or who["email"], m["name"] or who["name"])
 
@@ -157,21 +157,21 @@ class Identity:
         """加入实验室。已经是成员：照旧返回（邀请码换了也不影响老成员）。"""
         who = self.person(_bearer(authorization))
         if who is None:
-            raise HTTPException(401, "先用谷歌登录")
+            raise HTTPException(401, "Sign in with Google first")
         m = self.member(who["user_id"])
         if m is not None:
             if m["disabled"]:
-                raise HTTPException(403, "这个账号在实验室里停用了")
+                raise HTTPException(403, "This account is disabled in the lab")
             return dict(m)
         want = self.settings.invite_code
         if not want or not hmac.compare_digest(invite_code.strip().encode(), want.encode()):
-            raise HTTPException(403, "邀请码不对")
+            raise HTTPException(403, "Wrong invite code")
         email = (who["email"] or "").lower()
         role = "admin" if email and email in self.settings.admin_emails else "member"
         with self.connect() as conn:
             conn.execute("insert into lab_members (user_id, email, name, role, last_seen_at) values (%s, %s, %s, %s, now()) "
                          "on conflict (user_id) do nothing", (who["user_id"], who["email"], who["name"], role))
-        log.info("实验室加了一位成员：%s（%s）", who["email"] or who["user_id"], role)
+        log.info("new lab member: %s (%s)", who["email"] or who["user_id"], role)
         return dict(self.member(who["user_id"]))
 
 
@@ -190,7 +190,7 @@ def require_admin(request: Request) -> None:
     """会改数据的接口再加这一道：只有 admin（本机、主令牌、成员表里是 admin 的人）。要排在 guard 后面。"""
     c = getattr(request.state, "caller", None)
     if c is None or c.role != "admin":
-        raise HTTPException(403, "只有管理员能做这件事")
+        raise HTTPException(403, "Admins only")
 
 
 class JoinBody(BaseModel):
@@ -210,7 +210,7 @@ def router(identity: Identity) -> APIRouter:
             return {**asdict(MACHINE), "member": True, "disabled": False}
         who = identity.person(token)
         if who is None:
-            raise HTTPException(401, "没有登录，或者登录过期了")
+            raise HTTPException(401, "Not signed in, or the session expired")
         m = identity.member(who["user_id"])
         ok = m is not None and not m["disabled"]
         # 三种情况的键都一样（tests/web/shapes/lab_me.json 只有一份样例）

@@ -16,14 +16,14 @@ export class ApiError extends Error {
 /** 一个失败的请求 → 一句中文。detail 是后端给的说明（FastAPI 的 detail：字符串，或者校验错误的列表）。 */
 export function errorText(status: number, detail: unknown): string {
   const said = describe(detail);
-  if (status === 0) return "连不上服务：检查后端有没有在跑";
-  if (status === 401) return "还没有登录，或者登录过期了";
-  if (status === 403) return said || "没有权限";
-  if (status === 404) return said || "没有找到";
-  if (status === 422) return said ? `参数不对：${said}` : "参数不对";
-  if (status === 503) return said || "这个功能暂不可用";
-  if (status >= 500) return `服务出错了（${status}）${said ? "：" + said : ""}`;
-  return said || `请求失败（${status}）`;
+  if (status === 0) return "Can't reach the server: check that the backend is running";
+  if (status === 401) return "Not signed in, or the session expired";
+  if (status === 403) return said || "Not allowed";
+  if (status === 404) return said || "Not found";
+  if (status === 422) return said ? `Bad request: ${said}` : "Bad request";
+  if (status === 503) return said || "This feature is unavailable right now";
+  if (status >= 500) return `Server error (${status})${said ? ": " + said : ""}`;
+  return said || `Request failed (${status})`;
 }
 
 function describe(detail: unknown): string {
@@ -31,7 +31,7 @@ function describe(detail: unknown): string {
   if (Array.isArray(detail)) {
     return detail
       .map((d) => (d && typeof d === "object" && "msg" in d ? `${(d.loc ?? []).slice(1).join(".")} ${d.msg}` : String(d)))
-      .join("；");
+      .join("; ");
   }
   return "";
 }

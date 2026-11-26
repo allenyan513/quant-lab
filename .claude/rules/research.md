@@ -12,7 +12,7 @@ paths:
 
 - **结论放在最上面**：notebook 的第一格（脚本是 README 的第一段），一句话说成了没有，再给两三个关键数字。
   失败也写，失败的研究照样留着（例子：`03_paper_factors/li2025_intan/`）。
-- 文字用中文、用白话。Allen 刚接触 ML：每一步之前放一张图，再用一小段话讲它在做什么，比如模型看到了什么、
+- Write in plain English (2026-11-26; older notebooks are still Chinese). Allen 刚接触 ML：每一步之前放一张图，再用一小段话讲它在做什么，比如模型看到了什么、
   训练怎么避免看到未来、学到了什么、为什么赢或输。
 - **notebook 的输出要提交**，打开就能看到图。图存在 `plots/` 的不进 git，要给人看的图放进 notebook 或 `out/`。
 - 用 `quantlab.research.experiments.study(name, params)` 登记每一次研究。参数在跑之前定好，一次一个配置。

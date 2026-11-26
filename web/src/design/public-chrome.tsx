@@ -71,7 +71,7 @@ export function HeadAction({ href, children, onClick }: { href: string; children
 
 export function Breadcrumbs({ items }: { items: { href?: string; label: ReactNode }[] }) {
   return (
-    <nav aria-label="位置" className="crumbs">
+    <nav aria-label="Breadcrumb" className="crumbs">
       {items.map((it, i) => (
         <span key={i}>
           {i > 0 && <span aria-hidden>/</span>}
@@ -125,7 +125,7 @@ export function HeadFigure({ label, value, sub, subTone, valueColor, live }: { l
 /** The tab strip under an entity head. Plain anchors: a crawler follows them. */
 export function TabStrip({ items }: { items: { href: string; label: ReactNode; count?: number | null; on: boolean; key: string; /** A tab with something featured behind it: a small badge beside the label, this text its tooltip. */ featured?: string }[] }) {
   return (
-    <nav aria-label="分页" className="x-scroll tab-nav">
+    <nav aria-label="Tabs" className="x-scroll tab-nav">
       <ul className="tab-strip">
         {items.map((it) => (
           <li key={it.key}>

@@ -392,7 +392,7 @@ export interface TeamStrategies {
   strategies: (TeamStrategy & { backtests: number; latest: string | null })[];
 }
 
-/** 一次回测（experiments 的一行）。summary.statistics：回测的统计，键是中文（年化收益、夏普、最大回撤……），值是字符串。 */
+/** 一次回测（experiments 的一行）。summary.statistics：回测的统计，键是英文（Annual Return、Sharpe Ratio、Max Drawdown……），值是字符串。 */
 export interface TeamBacktest {
   run_id: string;
   status: string;

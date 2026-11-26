@@ -39,7 +39,7 @@ def evaluate_run(run_dir: Path, store: Store, horizon: int = 12, grid: str = "M"
     run_dir = Path(run_dir)
     scores = read_scores(run_dir)
     if scores.empty:
-        raise ValueError(f"{run_dir}/insights 里没有带分数（magnitude）的看多")
+        raise ValueError(f"No UP insights with a score (magnitude) in {run_dir}/insights")
     panel = load_panel(store, horizons=(horizon,), grid=grid, first=scores["date"].min().date(),
                        last=scores["date"].max().date())
     d = panel.merge(scores, on=["date", "sid"], how="left")

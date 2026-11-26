@@ -132,7 +132,7 @@ def _old_grading():
     return ns
 
 
-@pytest.mark.skipif(not LEGENDS.exists(), reason="没有 legends/（CI 里没有），跳过和旧代码的对比")
+@pytest.mark.skipif(not LEGENDS.exists(), reason="No legends/ (not in CI): skip the comparison with the old code")
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")            # 旧代码在只有一段时取空切片的均值
 def test_same_numbers_as_old_code():
     old = _old_grading()

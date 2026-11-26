@@ -28,9 +28,9 @@ RESERVED = ("grades", "grades_short")      # 评级产品的名字（quantlab/sw
 
 def check_name(name: str) -> None:
     if not NAME.match(name or ""):
-        raise QuantLabError(f"名字 {name!r} 不行：小写字母开头，只有小写字母、数字、下划线（比如 news_sentiment）")
+        raise QuantLabError(f"name {name!r} is not allowed: start with a lowercase letter, then only lowercase letters, digits and underscores (e.g. news_sentiment)")
     if name in RESERVED:
-        raise QuantLabError(f"{name} 是评级产品的名字，换一个")
+        raise QuantLabError(f"{name} is the name of a grades product; pick another name")
 
 
 def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
@@ -44,7 +44,7 @@ def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
         return out.stdout.strip() or None
     name, email = get("user.name"), get("user.email")
     if not name:
-        raise QuantLabError("git 里还没配名字：先 git config --global user.name \"你的名字\"（登记策略时记作者用）")
+        raise QuantLabError("git has no user name yet: run git config --global user.name \"Your Name\" first (it is recorded as the strategy's author)")
     return name, email
 
 
@@ -52,10 +52,10 @@ def register(conn, name: str, title: str, description: str, owner: str, owner_em
     """登记一个策略。名字已经被人登记了就报错（登记了就不改）。"""
     check_name(name)
     if not title.strip():
-        raise QuantLabError("要一个显示名（后台里显示，中文可以）")
+        raise QuantLabError("a display name is required (shown in the console)")
     got = conn.execute("select owner from strategy_registry where name = %s", (name,)).fetchone()
     if got:
-        raise QuantLabError(f"{name} 已经被 {got['owner']} 登记了，换一个名字")
+        raise QuantLabError(f"{name} is already registered by {got['owner']}; pick another name")
     return conn.execute(f"insert into strategy_registry (name, title, description, owner, owner_email) "
                         f"values (%s, %s, %s, %s, %s) returning {COLUMNS}",
                         (name, title.strip(), description.strip(), owner, owner_email)).fetchone()
@@ -93,14 +93,14 @@ def engine_fingerprint() -> str:
 def curve_of(run_dir: Path) -> dict | None:
     """运行目录里的净值图（charts/净值.json，statistics.py 画的）→ {"dates", "strategy", "benchmark"}，点多了均匀抽到 MAX_POINTS 个
     （最后一天总留着）。没下过单的回测没有这张图，返回 None。"""
-    f = Path(run_dir) / "charts" / "净值.json"
+    f = Path(run_dir) / "charts" / "Equity.json"
     if not f.is_file():
         return None
     series = json.loads(f.read_text(encoding="utf-8")).get("series", {})
-    mine = series.get("策略") or []
+    mine = series.get("Strategy") or []
     if not mine:
         return None
-    bench = dict((d, v) for d, v in series.get("基准") or [])
+    bench = dict((d, v) for d, v in series.get("Benchmark") or [])
     keep = range(len(mine)) if len(mine) <= MAX_POINTS else sorted(
         {round(i * (len(mine) - 1) / (MAX_POINTS - 1)) for i in range(MAX_POINTS)})
     pts = [mine[i] for i in keep]
@@ -125,12 +125,12 @@ def scaffold(name: str, title: str, description: str, owner: str, root: Path | N
     root 默认 STRATEGIES（调用时再取，测试能换掉）。"""
     d = Path(root or STRATEGIES) / name
     if d.exists():
-        raise QuantLabError(f"{d} 已经有了。只想登记已有的文件夹：加 --register-only")
+        raise QuantLabError(f"{d} already exists. To register an existing folder only, add --register-only")
     d.mkdir(parents=True)
     cls = "".join(p.capitalize() for p in name.split("_")) or "Strategy"
-    (d / "main.py").write_text(MAIN.format(cls=cls, title=title, description=description or "（还没写）"), encoding="utf-8")
+    (d / "main.py").write_text(MAIN.format(cls=cls, name=name, title=title, description=description or "(not written yet)"), encoding="utf-8")
     (d / "README.md").write_text(README.format(name=name, title=title, owner=owner,
-                                               description=description or "（一句话：这个策略想赚什么钱）"),
+                                               description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
     (d / "config.json").write_text(json.dumps({"description": title, "parameters": {"top": "20", "max_weight": "0.1"}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -144,11 +144,13 @@ from AlgorithmImports import *
 
 
 class {cls}Alpha(AlphaModel):
-    """1. 选股：每月第一个交易日收盘，挑动量（过去 12 个月、去掉最近 1 个月）最强的 top 只，看多；
-    上个月挑了、这个月没挑的，看法改成"不动"（组合模型会把它卖掉）。
+    """Step 1, alpha: on the first trading day of each month, pick the `top` stocks with the strongest momentum
+    (the last 12 months, skipping the most recent month) and emit an UP insight for each. Stocks picked last month
+    but not this month get a FLAT insight, so portfolio construction sells them.
 
-    改这里换成你的信号：因子库 algorithm.features、自己的数据 algorithm.mine（data/mine/ 里的表）、
-    价格历史 algorithm.history。只看得到当时已经知道的数据，不用担心偷看未来。"""
+    Replace this with your own signal. You can read the factor library (algorithm.features), your own data
+    (algorithm.mine, the tables in data/mine/) and price history (algorithm.history). You only ever see data
+    that was known at that point in time, so you cannot peek into the future by accident."""
 
     def __init__(self, top: int = 20):
         self.top = top
@@ -157,7 +159,7 @@ class {cls}Alpha(AlphaModel):
 
     def update(self, algorithm, data):
         if algorithm.time.month == self.month:
-            return []                                  # 一个月只出一次看法
+            return []                                  # emit insights once a month
         self.month = algorithm.time.month
         f = algorithm.features(names=["momentum_12_1"], grid="M")
         if f.empty:
@@ -170,19 +172,27 @@ class {cls}Alpha(AlphaModel):
 
 
 class {cls}(QCAlgorithm):
-    """{title}：{description}
+    """{title}: {description}
 
-    照 QuantConnect 的四步框架写（quantlab/engine/framework.py），每一步一个部件，换你想研究的那一块就行：
-      1. 选股  {cls}Alpha（上面）                  出看法：看多哪些、多久有效
-      2. 组合  EqualWeightingPortfolioConstructionModel   看法变成目标仓位：等权
-      3. 风控  MaximumSecurityWeight、MaximumDrawdownPercentPerSecurity   单只不超过 max_weight、单只亏 25% 卖掉
-      4. 执行  ImmediateExecutionModel              目标一次调到位（下单后第一个开盘按开盘价成交）
-    框架每天收盘跑一遍。现成的部件还有：InsightWeighting / ConfidenceWeighting（按看法的 weight、confidence 分仓）、
-    MaximumDrawdownPercentPortfolio（整体回撤清仓）、MaximumUnrealizedProfitPercentPerSecurity（止盈）……
-    写自己的就继承 AlphaModel、PortfolioConstructionModel、RiskManagementModel、ExecutionModel。
+    Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
+    so you only swap the piece you want to study:
+      1. Alpha                    {cls}Alpha (above)
+                                  emits insights: which stocks to be long, and for how long
+      2. Portfolio construction   EqualWeightingPortfolioConstructionModel
+                                  turns insights into target weights: equal weight
+      3. Risk management          MaximumSecurityWeight, MaximumDrawdownPercentPerSecurity
+                                  caps each stock at max_weight; sells a stock that is down 25%
+      4. Execution                ImmediateExecutionModel
+                                  trades to the targets at once (orders fill at the next open)
+    The framework runs once a day after the close. Other ready-made components: InsightWeighting /
+    ConfidenceWeighting (size by the insight's weight or confidence), MaximumDrawdownPercentPortfolio
+    (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
+    To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
 
-    跑：uv run ql backtest <名字> --start 2015-01-01
-    参数（config.json 里有默认值，命令行 --param top=30 改）：top 挑几只，max_weight 单只上限。
+    Run it:  uv run ql backtest {name} --start 2015-01-01
+    Parameters (defaults in config.json; override on the command line with --param top=30):
+      top          how many stocks to pick
+      max_weight   the largest weight one stock may have
     """
 
     def initialize(self):
@@ -192,33 +202,36 @@ class {cls}(QCAlgorithm):
         self.add_equity("SPY")
         top = self.get_parameter("top", 20)
         max_weight = self.get_parameter("max_weight", 0.1)
-        self.set_alpha({cls}Alpha(top))                                         # 1. 选股
-        self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. 组合
-        self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. 风控
+        self.set_alpha({cls}Alpha(top))                                         # 1. alpha
+        self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. portfolio construction
+        self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. risk management
         self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.25))
-        self.set_execution(ImmediateExecutionModel())                            # 4. 执行
+        self.set_execution(ImmediateExecutionModel())                            # 4. execution
 '''
 
-README = '''# {title}（`{name}`）
+README = '''# {title} (`{name}`)
 
-作者：{owner}
+Author: {owner}
 
-**结论**：（放最上面：成了没有，再给两三个关键数字——年化、夏普、最大回撤、对 SPY 的超额。没成也写。）
+**Conclusion**: (Put this at the top: did it work? Give two or three key numbers: annual return, Sharpe ratio,
+max drawdown, excess return over SPY. Write it even if it did not work.)
 
-## 想赚什么钱
+## How it makes money
 
 {description}
 
-## 怎么做
+## How it works
 
-（四步各做了什么：选股用了什么信号和数据，组合怎么分仓，风控怎么限制，执行怎么下单。用了自己的数据就写清楚
-`data/mine/` 里哪张表、从哪来、`known_date` 怎么定的。）
+(What each of the four steps does: which signal and data the alpha uses, how portfolio construction sizes positions,
+what risk management limits, how execution places orders. If you use your own data, say which table in `data/mine/`,
+where it comes from, and how its `known_date` is set.)
 
-## 结果
+## Results
 
 ```bash
 uv run ql backtest {name} --start 2015-01-01
 ```
 
-（每次回测自动登记，后台这个策略的页面能看到。这里写你的解读：哪段赚、哪段亏、为什么。）
+(Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading
+of the results here: which periods made money, which lost, and why.)
 '''

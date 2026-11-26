@@ -33,7 +33,7 @@ def build(connect, settings, p):
         with connect() as conn:
             row = registry.get(conn, name)
             if row is None:
-                raise HTTPException(404, f"没有登记过 {name}（ql new 登记）")
+                raise HTTPException(404, f"{name} is not registered (register it with ql new)")
             cols = ", ".join(f"e.{c.strip()}" for c in COLUMNS.split(","))
             runs = conn.execute(f"select {cols}, (c.run_id is not null) as has_curve from experiments e "
                                 "left join backtest_curves c on c.run_id = e.run_id "

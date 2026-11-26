@@ -57,7 +57,7 @@ function check<X>(sample: Widen<X>): void {
 check<T.Backtest>(backtest);
 check<T.BacktestCompare>(backtestCompare);
 check<T.InsightDay>(backtestInsights);
-check<T.Backtests>(backtests);
+check<T.Backtests>(backtests as unknown as Widen<T.Backtests>);          // params differ per strategy: JSON infers a union with `top?: undefined`
 check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
 check<T.Blocked>(dataBlocked);
 check<T.Checks>(dataChecks);
@@ -84,7 +84,7 @@ check<T.Runs>(runs);
 check<T.Scores>(scores);
 check<T.VersionScores>(versionScores);
 check<T.Security>(security);
-check<T.Strategies>(strategies);
+check<T.Strategies>(strategies as unknown as Widen<T.Strategies>);       // same: params differ per strategy
 check<T.Studies>(studies);
 check<T.ProductList>(products);
 check<T.Study>(study);

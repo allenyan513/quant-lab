@@ -42,18 +42,18 @@ def build(settings, remote: sync.Remote | None = None) -> APIRouter:
     @router.get("/files")
     def names(prefix: str = Query(...)):
         if not allowed(prefix):
-            raise HTTPException(404, f"不能列 {prefix}")
+            raise HTTPException(404, f"cannot list {prefix}")
         return {"names": origin().names(prefix)}
 
     @router.get("/files/{rel:path}")
     def read(rel: str):
         if not allowed(rel):
-            raise HTTPException(404, f"没有 {rel}")
+            raise HTTPException(404, f"not found: {rel}")
         chunks = origin().stream(rel)
         try:
             first = next(chunks)               # 先取第一块：文件不存在要回 404，不能等响应已经开始了才发现
         except FileNotFoundError:
-            raise HTTPException(404, f"没有 {rel}") from None
+            raise HTTPException(404, f"not found: {rel}") from None
         except StopIteration:
             first = b""
 

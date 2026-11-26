@@ -39,10 +39,10 @@ def read(*args, columns: Sequence[str] | None = None, first: str | date | None =
     if args and not isinstance(args[0], str):
         args = args[1:]
     if len(args) != 1:
-        raise TypeError("用法：read(表名, columns=…, first=…, last=…)")
+        raise TypeError("Usage: read(table, columns=…, first=…, last=…)")
     name = args[0]
     if name not in TABLES:
-        raise KeyError(f"没有这张表：{name}；有的是 {sorted(TABLES)}")
+        raise KeyError(f"No table {name}; available: {sorted(TABLES)}")
     store = store or _DEFAULT.get("store") or open_store()
     col = TABLES[name].date_col
     conds, values = [], []
@@ -53,7 +53,7 @@ def read(*args, columns: Sequence[str] | None = None, first: str | date | None =
         if v is None:
             continue
         if col is None:
-            raise ValueError(f"{name} 没有日期列，不能用 first/last")
+            raise ValueError(f"{name} has no date column: first/last do not apply")
         conds.append(f"{col} {op} ?")
         values.append(pd.Timestamp(v).date())
     order = ", ".join(c for c in TABLES[name].key)

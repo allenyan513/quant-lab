@@ -84,12 +84,12 @@ def test_run_dir_matches_k12(runner):
     assert run["status"] == "completed" and run["kind"] == "backtest" and run["params"] == {"x": "1"}
     assert run["start"] == "2024-01-01" and run["end"] == "2024-03-31" and run["where"] == "local"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", run["finished_at"])
-    assert run["statistics"]["最后"] == "2024-03-01" and "用时" in run["statistics"]
+    assert run["statistics"]["最后"] == "2024-03-01" and "Elapsed" in run["statistics"]
     assert r.statistics == run["statistics"]
     log = out.log().splitlines()
     assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[(LOG|DEBUG|ERROR)\] .*", ln) for ln in log)
     assert "2024-01-02 09:00:00 [LOG] 开始" in log and "2024-01-02 09:00:00 [DEBUG] 调试" in log
-    assert any("开始日期 2001-01-01 不用" in ln for ln in log)
+    assert any("ignoring the start date 2001-01-01" in ln for ln in log)
     assert not any("机密" in ln for ln in log) and any("notify.web" in ln for ln in log)
     chart = json.loads((out.run_dir / "charts" / "图一.json").read_text())
     assert list(chart) == ["series"] and set(chart["series"]) == {"价格", "常数"}
@@ -128,22 +128,22 @@ class Boom(QCAlgorithm):
             raise ValueError("故意的")
 """
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 8))
-    assert r.status == "failed" and "故意的" in r.error and "定时事件 go" in r.error
+    assert r.status == "failed" and "故意的" in r.error and "scheduled event go" in r.error
     assert out.run_json()["status"] == "failed" and "故意的" in out.run_json()["error"]
     log = out.log()
-    assert log.count("到这里") == 2 and "[ERROR] 定时事件 go 抛出异常" in log
+    assert log.count("到这里") == 2 and "[ERROR] scheduled event go raised" in log
 
 
 # —— 不支持的接口 ——
 
 
 @pytest.mark.parametrize("line, name, tier", [
-    ('self.limit_order("SPY", 10, 400.0)', "limit_order", "第二层"),      # 账户和市价单 2026-11-26 实现了
-    ('self.set_fill_model(None)', "set_fill_model", "第二层"),
-    ('self.sma("SPY", 20)', "sma", "第二层"),
-    ('self.add_option("SPY")', "add_option", "第三层"),
-    ('self.add_equity("SPY", Resolution.MINUTE)', "MINUTE", "第三层"),
-    ('self.history(self.symbol("SPY"), 5, Resolution.HOUR)', "HOUR", "第三层"),
+    ('self.limit_order("SPY", 10, 400.0)', "limit_order", "tier-2"),      # 账户和市价单 2026-11-26 实现了
+    ('self.set_fill_model(None)', "set_fill_model", "tier-2"),
+    ('self.sma("SPY", 20)', "sma", "tier-2"),
+    ('self.add_option("SPY")', "add_option", "tier-3"),
+    ('self.add_equity("SPY", Resolution.MINUTE)', "MINUTE", "tier-3"),
+    ('self.history(self.symbol("SPY"), 5, Resolution.HOUR)', "HOUR", "tier-3"),
 ])
 def test_unsupported(runner, line, name, tier):
     code = f"""
@@ -153,7 +153,7 @@ class U(QCAlgorithm):
 """
     with pytest.raises(NotSupported) as e:
         runner(code, date(2024, 3, 1), date(2024, 3, 1))
-    assert name in str(e.value) and tier in str(e.value) and "还没有实现" in str(e.value)
+    assert name in str(e.value) and tier in str(e.value) and "not implemented yet" in str(e.value)
     runs = sorted((runner.tmp / "runs").iterdir())
     assert json.loads((runs[-1] / "run.json").read_text())["status"] == "failed"
 
@@ -223,7 +223,7 @@ class C(QCAlgorithm):
     assert (tmp_path / "lv" / "insights" / "2024-03-06.json").exists()
     assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # 星期六
     out = capsys.readouterr().out
-    assert "completed" in out and "不是交易日" in out
+    assert "completed" in out and "not a trading day" in out
 
 
 # —— 设置类的接口 ——

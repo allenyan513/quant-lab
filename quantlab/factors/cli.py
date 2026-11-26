@@ -15,22 +15,23 @@ from pathlib import Path
 
 
 def register(subparsers) -> None:
-    features = subparsers.add_parser("features", help="股票池和因子表").add_subparsers(
+    features = subparsers.add_parser("features", help="Universe and features").add_subparsers(
         dest="features_command", required=True)
-    build = features.add_parser("build", help="算因子表并写入数据目录")
-    build.add_argument("--grid", choices=["M", "D"], default="D", help="M = 每月第一个交易日；D = 每天")
-    build.add_argument("--date", type=date.fromisoformat, help="只算这一天")
-    build.add_argument("--from", dest="first", type=date.fromisoformat, help="起始日（含）")
-    build.add_argument("--to", dest="last", type=date.fromisoformat, help="结束日（含）")
-    build.add_argument("--only", help="只算这几个因子，逗号分隔")
-    build.add_argument("--dry-run", action="store_true", help="只算不写")
-    build.add_argument("--stage", type=Path, help="大范围回补：算好的结果每年存一个文件到这个目录，不写数据目录、不碰桶；"
-                                                  "已经存好的年份跳过（中断了重跑接着算）。算完用 ql features push 一次性传上去")
-    push = features.add_parser("push", help="把 --stage 存下的结果一次性写进数据目录（本机是桶的副本时写进桶），一个数据版本")
-    push.add_argument("stage", type=Path, help="ql features build --stage 用的目录")
+    build = features.add_parser("build", help="Build features and write them into the data directory")
+    build.add_argument("--grid", choices=["M", "D"], default="D", help="M = first trading day of each month; D = every day")
+    build.add_argument("--date", type=date.fromisoformat, help="Build this one day only")
+    build.add_argument("--from", dest="first", type=date.fromisoformat, help="First day (inclusive)")
+    build.add_argument("--to", dest="last", type=date.fromisoformat, help="Last day (inclusive)")
+    build.add_argument("--only", help="Build only these factors, comma-separated")
+    build.add_argument("--dry-run", action="store_true", help="Build without writing")
+    build.add_argument("--stage", type=Path, help="Large backfill: save one file per year into this directory, without writing the data "
+                                                  "directory or the bucket; years already saved are skipped (rerun to resume). "
+                                                  "Then upload them all at once with ql features push")
+    push = features.add_parser("push", help="Write the files saved by --stage into the data directory (into the bucket when the local copy mirrors it), as one data version")
+    push.add_argument("stage", type=Path, help="The directory used by ql features build --stage")
     push.set_defaults(func=_push)
     build.set_defaults(func=_build)
-    features.add_parser("list", help="登记的因子和说明").set_defaults(func=_list)
+    features.add_parser("list", help="Registered factors and their descriptions").set_defaults(func=_list)
 
 
 def _build(args, settings) -> int:
@@ -41,7 +42,7 @@ def _build(args, settings) -> int:
 
     from .api import month_starts
     if bool(args.date) == bool(args.first or args.last):
-        print("要么给 --date，要么给 --from/--to", file=sys.stderr)
+        print("Give either --date or --from/--to", file=sys.stderr)
         return 2
     portal = DataPortal(Store(settings.data_root))
     if args.date:
@@ -51,7 +52,7 @@ def _build(args, settings) -> int:
         last = args.last or portal.session_offset(portal.visible_through, 1)
         dates = month_starts(portal, first, last) if args.grid == "M" else cal.sessions_between(first, last)
     if not dates:
-        print("这个范围里没有评级日", file=sys.stderr)
+        print("No grading days in this range", file=sys.stderr)
         return 1
     names = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else None
     years = sorted({d.year for d in dates})
@@ -78,13 +79,13 @@ def _build_part(args, settings, dates, names, quiet: bool) -> None:
     if not quiet:
         _summary(df, names)
     if args.dry_run:
-        print(f"{dates[0]} 到 {dates[-1]}：{len(dates)} 天，{len(df):,} 行，用时 {time.monotonic() - t0:.0f} 秒（试算，没写）")
+        print(f"{dates[0]} to {dates[-1]}: {len(dates)} days, {len(df):,} rows, {time.monotonic() - t0:.0f} s (dry run, nothing written)")
         return
     if names is not None:
         df = merge_existing(portal, df)
     df = with_month_rows(portal, df)          # 写每日网格时，月初那天顺带写月度网格
-    version = write_features(store, df, note=f"因子表 {dates[0]}..{dates[-1]}（{args.grid}）")
-    print(f"{dates[0]} 到 {dates[-1]}：写入 {len(df):,} 行，数据版本 {version}，用时 {time.monotonic() - t0:.0f} 秒", flush=True)
+    version = write_features(store, df, note=f"features {dates[0]}..{dates[-1]} ({args.grid})")
+    print(f"{dates[0]} to {dates[-1]}: wrote {len(df):,} rows, data version {version}, {time.monotonic() - t0:.0f} s", flush=True)
 
 
 def _stage(args, settings, dates, names, years) -> int:
@@ -101,7 +102,7 @@ def _stage(args, settings, dates, names, years) -> int:
     for year in years:
         out = args.stage / f"{args.grid}-{year}.parquet"
         if out.exists():
-            print(f"{year}：已经算过，跳过（{out}）")
+            print(f"{year}: already built, skipped ({out})")
             continue
         t0 = time.monotonic()
         part = [d for d in dates if d.year == year]
@@ -112,9 +113,9 @@ def _stage(args, settings, dates, names, years) -> int:
         tmp = out.with_suffix(".tmp")
         df.to_parquet(tmp, index=False)
         tmp.rename(out)                                    # 写完才改名：中断了不会留下半个文件
-        print(f"{year}：{len(part)} 天，{len(df):,} 行，{out.stat().st_size / 1e6:,.0f} MB，"
-              f"用时 {time.monotonic() - t0:.0f} 秒（数据版本 {store.version}）", flush=True)
-    print(f"都算好了。传上去：ql features push {args.stage}")
+        print(f"{year}: {len(part)} days, {len(df):,} rows, {out.stat().st_size / 1e6:,.0f} MB, "
+              f"{time.monotonic() - t0:.0f} s (data version {store.version})", flush=True)
+    print(f"All built. Upload with: ql features push {args.stage}")
     return 0
 
 
@@ -129,21 +130,21 @@ def _push(args, settings) -> int:
     from quantlab.data.store import Store
     files = sorted(args.stage.glob("*.parquet"))
     if not files:
-        print(f"{args.stage} 里没有算好的文件", file=sys.stderr)
+        print(f"No built files in {args.stage}", file=sys.stderr)
         return 1
     t0 = time.monotonic()
     with mirror.writing(settings):
         store = Store(settings.data_root)
-        txn = store.begin(f"回补因子表：{files[0].stem} … {files[-1].stem}（本机算，一次推上去）")
+        txn = store.begin(f"features backfill: {files[0].stem} … {files[-1].stem} (built locally, pushed at once)")
         try:
             for f in files:
                 txn.append("features", pd.read_parquet(f))
-                print(f"  {f.stem}：已写入", flush=True)
+                print(f"  {f.stem}: written", flush=True)
             version = txn.commit()
         except BaseException:
             txn.abort()
             raise
-    print(f"推上去了：{len(files)} 个文件，数据版本 {version}，用时 {time.monotonic() - t0:.0f} 秒")
+    print(f"Pushed: {len(files)} files, data version {version}, {time.monotonic() - t0:.0f} s")
     return 0
 
 
@@ -158,7 +159,7 @@ def _summary(df, names) -> None:
     for on, g in df.groupby("date"):
         u = g[g["in_universe"]]
         cover = "  ".join(f"{n} {u[n].notna().mean():.0%}" for n in names) if len(u) else ""
-        print(f"{on.date() if hasattr(on, 'date') else on}  候选 {len(g):>5}  股票池 {len(u):>5}  {cover}")
+        print(f"{on.date() if hasattr(on, 'date') else on}  candidates {len(g):>5}  universe {len(u):>5}  {cover}")
 
 
 def _list(args, settings) -> int:
@@ -166,11 +167,11 @@ def _list(args, settings) -> int:
     from .registry import FACTORS
     for n in factor_names():
         f = FACTORS[n]
-        need = "，".join(s for s in (f"{f.quarters} 个季度" if f.quarters else "", f"{f.bars} 根日线" if f.bars else "") if s)
-        print(f"{n:<20} 需要 {need or '-'}  出处：{f.source or '-'}")
+        need = ", ".join(s for s in (f"{f.quarters} quarters" if f.quarters else "", f"{f.bars} daily bars" if f.bars else "") if s)
+        print(f"{n:<20} needs {need or '-'}  source: {f.source or '-'}")
         doc = (f.func.__doc__ or "").strip().splitlines()
         if doc:
             print(f"{'':<20} {doc[0]}")
         if f.note:
-            print(f"{'':<20} 和旧定义的差别：{f.note}")
+            print(f"{'':<20} differs from the old definition: {f.note}")
     return 0

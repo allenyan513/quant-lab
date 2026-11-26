@@ -5,15 +5,19 @@ from AlgorithmImports import *
 
 
 class Short7d(QCAlgorithm):
-    """短期：未来 7 个交易日的涨幅在股票池里排第几。每个交易日开盘前用因子表和训练出来的模型打分，发出看法，不下单。
+    """Short term: how each stock's return over the next 7 trading days ranks within the universe. On each trading
+    day, before the open, a trained model scores the universe from the features table and emits insights.
+    It places no orders.
 
-    看法（emit_insights）：打上分的每只一个 UP，magnitude = 模型的分数（越大越可能排在前面，只比大小）；
-    没打上分的一个 FLAT，tag = 原因。看法有效 10 天（约 7 个交易日）。
-    每日生产（config.json 里 live = true）把每天的看法发到桶里的 results/short_7d/<日期>.json（quantlab/outputs.py）。
+    Insights (emit_insights): one UP per scored stock, with magnitude = the model's score (higher means more likely
+    to rank near the top; only the order matters); one FLAT per unscored stock, with tag = the reason.
+    Insights last 10 days (about 7 trading days).
+    Daily production (live = true in config.json) publishes each day's insights to results/short_7d/<date>.json
+    in the bucket (quantlab/outputs.py).
 
-    参数（config.json 有默认值）：
-      version  模型版本，quantlab.models.get(version)；当前 short_v1（树在 <数据目录>/models/short_v1/）
-      grid     D = 每个交易日（默认）；M = 只在每月第一个交易日（回测想快一点时用）
+    Parameters (defaults in config.json):
+      version  model version, quantlab.models.get(version); currently short_v1 (trees in <data dir>/models/short_v1/)
+      grid     D = every trading day (default); M = only the first trading day of each month (for faster backtests)
     """
 
     PERIOD = timedelta(days=10)
@@ -24,16 +28,16 @@ class Short7d(QCAlgorithm):
         self._model = self.model(self.get_parameter("version", "short_v1"))
         self._grid = self.get_parameter("grid", "D")
         if self._grid not in ("M", "D"):
-            raise ValueError(f"参数 grid 只能是 M 或 D，收到 {self._grid!r}")
+            raise ValueError(f"parameter grid must be M or D, got {self._grid!r}")
         spy = self.add_equity("SPY", Resolution.DAILY).symbol
         days = self.date_rules.every_day(spy) if self._grid == "D" else self.date_rules.month_start(spy)
         self.schedule.on(days, self.time_rules.at(9, 0), self.rank)
 
     def rank(self):
         as_of = self.time.date()
-        x = self.features(names=self._model.FEATURES, grid=self._grid)   # 行索引 Symbol；只有股票池里的
+        x = self.features(names=self._model.FEATURES, grid=self._grid)   # indexed by Symbol; only stocks in the universe
         if x.empty or x["date"].iloc[0].date() != as_of:
-            self.error(f"{as_of}：因子表（grid={self._grid}）里没有这一天，今天不出看法")
+            self.error(f"{as_of}: the features table (grid={self._grid}) has no row for this day; no insights today")
             return
         symbols = {s.id.sid: s for s in x.index}
         scores, reasons = self._model.score(x.set_axis(list(symbols)))
@@ -45,6 +49,6 @@ class Short7d(QCAlgorithm):
                                    tag=reasons.get(sid) or "no_score")
                      for sid, s in symbols.items() if sid not in scores.index]
         self.emit_insights(insights)
-        self.set_runtime_statistic("最近一天", str(as_of))
-        self.plot("看法数量", "打上分的", len(scores))
-        self.log(f"{as_of} {version}：股票池 {len(symbols)}，打上分的 {len(scores)}")
+        self.set_runtime_statistic("Last Day", str(as_of))
+        self.plot("Insight Count", "Scored", len(scores))
+        self.log(f"{as_of} {version}: universe {len(symbols)}, scored {len(scores)}")

@@ -87,7 +87,7 @@ def check_resolution(resolution, where: str) -> None:
     """只支持日线。日线以下的频率抛 NotSupported（第三层）。"""
     if resolution is None or resolution == Resolution.DAILY:
         return
-    raise NotSupported(f"{where} 的 Resolution.{Resolution(resolution).name}", 3)
+    raise NotSupported(f"Resolution.{Resolution(resolution).name} in {where}", 3)
 
 
 # —— 当前时刻的代码解析器：引擎运行时登记 ——
@@ -186,7 +186,7 @@ class Symbol:
     def create(ticker: str, security_type: SecurityType = SecurityType.EQUITY, market: str = Market.USA) -> Symbol:
         """按当前时刻的代码表找 sid。找不到（或没有引擎在跑）给一个 sid 为空的 Symbol。"""
         if security_type != SecurityType.EQUITY:
-            raise NotSupported(f"Symbol.create 的 SecurityType.{SecurityType(security_type).name}", 3)
+            raise NotSupported(f"SecurityType.{SecurityType(security_type).name} in Symbol.create", 3)
         ticker = str(ticker).upper()
         sid = _resolver.sid(ticker) if _resolver is not None else None
         return Symbol(sid, ticker)

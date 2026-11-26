@@ -79,7 +79,7 @@ class DateRules:
         return DateRule(f"on({','.join(str(d) for d in sorted(wanted))})", lambda d: d in wanted)
 
     def today(self) -> DateRule:
-        raise NotImplementedError("date_rules.today 只在实盘有意义，当前版本没有实现")
+        raise NotImplementedError("date_rules.today only makes sense in live trading and is not implemented yet")
 
     def week_start(self, symbol=None, days_offset: int = 0) -> DateRule:
         return DateRule(f"week_start({days_offset})",
@@ -117,7 +117,7 @@ class TimeRule:
 def _shift(d: date, t: time, minutes: float) -> time:
     out = datetime.combine(d, t) + timedelta(minutes=minutes)
     if out.date() != d:
-        raise ValueError(f"时刻超出了当天：{t} 偏移 {minutes} 分钟")
+        raise ValueError(f"time falls outside the day: {t} offset by {minutes} minutes")
     return out.time()
 
 
@@ -127,7 +127,7 @@ class TimeRules:
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
             from quantlab.contracts.errors import NotSupported
-            raise NotSupported(f"time_rules.at 的时区 {time_zone}", 3)
+            raise NotSupported(f"time zone {time_zone} in time_rules.at", 3)
         t = time(hour, minute, second)
         return TimeRule(f"at({t:%H:%M:%S})", lambda d: [t])
 
@@ -141,7 +141,7 @@ class TimeRules:
 
     @property
     def now(self) -> TimeRule:
-        raise NotImplementedError("time_rules.now 只在实盘有意义，当前版本没有实现")
+        raise NotImplementedError("time_rules.now only makes sense in live trading and is not implemented yet")
 
     def before_market_open(self, symbol=None, minutes_before_open: float = 0, extended_market_open: bool = False) -> TimeRule:
         return TimeRule(f"before_market_open({minutes_before_open})", lambda d: [_shift(d, OPEN, -minutes_before_open)])
@@ -160,7 +160,7 @@ class TimeRules:
     def every(self, interval: timedelta) -> TimeRule:
         """一天之内每隔 interval 一次（从 00:00 起）。间隔小于 30 分钟的按 30 分钟算（日线引擎）。"""
         if not isinstance(interval, timedelta) or interval <= timedelta(0):
-            raise ValueError("time_rules.every 要一个正的 timedelta")
+            raise ValueError("time_rules.every needs a positive timedelta")
         step = max(interval, MIN_EVERY)
 
         def times(d: date) -> list[time]:
@@ -205,11 +205,11 @@ class ScheduleManager:
             date_rule, time_rule, callback = args
             name = getattr(callback, "__name__", "event")
         else:
-            raise TypeError("schedule.on 的参数是 (date_rule, time_rule, callback)，或前面再加一个名字")
+            raise TypeError("schedule.on takes (date_rule, time_rule, callback), optionally preceded by a name")
         if not isinstance(date_rule, DateRule) or not isinstance(time_rule, TimeRule):
-            raise TypeError("schedule.on：前两个参数要用 self.date_rules 和 self.time_rules 造")
+            raise TypeError("schedule.on: the first two arguments must come from self.date_rules and self.time_rules")
         if not callable(callback):
-            raise TypeError("schedule.on：第三个参数要能调用")
+            raise TypeError("schedule.on: the third argument must be callable")
         ev = ScheduledEvent(str(name), date_rule, time_rule, callback, len(self.events))
         self.events.append(ev)
         return ev

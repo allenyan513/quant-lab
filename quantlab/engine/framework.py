@@ -101,7 +101,7 @@ class FundamentalUniverseSelectionModel(UniverseSelectionModel):
 
     def select(self, algorithm, fundamental):
         if self._selector is None:
-            raise NotImplementedError("FundamentalUniverseSelectionModel 要给一个选择函数，或者继承了写 select")
+            raise NotImplementedError("FundamentalUniverseSelectionModel needs a selection function, or a subclass that implements select")
         return self._selector(fundamental)
 
 
@@ -296,7 +296,7 @@ class ImmediateExecutionModel(ExecutionModel):
             pending = sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
             q = math.trunc(t.quantity) - algorithm.portfolio[s].quantity - pending
             if q:
-                algorithm.market_order(s, q, tag=t.tag or "框架")
+                algorithm.market_order(s, q, tag=t.tag or "framework")
 
 
 # —— 把五块串起来（引擎每天收盘调 step）——

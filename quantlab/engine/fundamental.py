@@ -48,7 +48,7 @@ class FieldNotMapped(QuantLabError, AttributeError):
 
     def __init__(self, path: str):
         self.path = path
-        super().__init__(f"基本面字段 {path} 不在对照表 quantlab/engine/fields.csv 里。要用它就在表里加一行")
+        super().__init__(f"fundamental field {path} is not in the mapping table quantlab/engine/fields.csv. To use it, add a row there")
 
 
 # —— 对照表 ——
@@ -79,9 +79,9 @@ class FieldMap:
             for i, p in enumerate(parts):
                 node = node.children.setdefault(p, Node(parts[:i + 1]))
             if r["kind"] not in KINDS:
-                raise ValueError(f"fields.csv：{r['path']} 的 kind {r['kind']!r} 不是 {KINDS} 之一")
+                raise ValueError(f"fields.csv: kind {r['kind']!r} of {r['path']} is not one of {KINDS}")
             if node.is_leaf:
-                raise ValueError(f"fields.csv：{r['path']} 出现了两次")
+                raise ValueError(f"fields.csv: {r['path']} appears twice")
             node.kind, node.source, node.note = r["kind"], r["source"], r.get("note") or ""
 
     def node(self, path: tuple[str, ...]) -> Node | None:
@@ -292,7 +292,7 @@ def _special(source: str, f: Fundamental):
         return SECTOR_CODES.get(s, float("nan")) if not _missing(s) else float("nan")
     if source == "industry_code":
         return float("nan")
-    raise KeyError(f"fields.csv 里 special 的来源 {source!r} 没有登记")
+    raise KeyError(f"the special source {source!r} in fields.csv is not registered")
 
 
 SPECIALS = ("symbol", "security_type", "sector_code", "industry_code")

@@ -149,7 +149,7 @@ class SecurityManager(dict):
             for s in self:
                 if s.value == key.upper():
                     return s
-            raise KeyError(f"securities 里没有 {key}（先 add_equity 或在股票池里选上它）")
+            raise KeyError(f"securities has no {key} (add_equity it first, or select it in the universe)")
         raise KeyError(key)
 
     def __getitem__(self, key) -> Security:
@@ -157,7 +157,7 @@ class SecurityManager(dict):
         try:
             return dict.__getitem__(self, k)
         except KeyError:
-            raise KeyError(f"securities 里没有 {k}（先 add_equity 或在股票池里选上它）") from None
+            raise KeyError(f"securities has no {k} (add_equity it first, or select it in the universe)") from None
 
     def __contains__(self, key) -> bool:
         try:

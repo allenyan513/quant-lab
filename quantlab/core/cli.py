@@ -11,19 +11,19 @@ from pathlib import Path
 
 
 def register(subparsers) -> None:
-    store = subparsers.add_parser("store", help="数据目录的版本").add_subparsers(dest="store_command", required=True)
-    store.add_parser("versions", help="列出数据版本").set_defaults(func=_versions)
-    store.add_parser("info", help="每张表的行数和日期范围").set_defaults(func=_info)
-    rollback = store.add_parser("rollback", help="把当前版本指回一个旧版本")
+    store = subparsers.add_parser("store", help="Data directory versions").add_subparsers(dest="store_command", required=True)
+    store.add_parser("versions", help="List data versions").set_defaults(func=_versions)
+    store.add_parser("info", help="Rows and date range of each table").set_defaults(func=_info)
+    rollback = store.add_parser("rollback", help="Point the current version back to an older one")
     rollback.add_argument("version")
     rollback.set_defaults(func=_rollback)
 
-    fixtures = subparsers.add_parser("fixtures", help="假数据").add_subparsers(dest="fixtures_command", required=True)
-    make = fixtures.add_parser("make", help="造一个假的数据目录")
+    fixtures = subparsers.add_parser("fixtures", help="Fake data").add_subparsers(dest="fixtures_command", required=True)
+    make = fixtures.add_parser("make", help="Make a fake data directory")
     make.add_argument("root", type=Path)
     make.add_argument("--companies", type=int, default=80)
     make.set_defaults(func=_make)
-    seed = fixtures.add_parser("seed", help="往数据库里造假记录")
+    seed = fixtures.add_parser("seed", help="Seed the database with fake records")
     seed.add_argument("--days", type=int, default=30)
     seed.set_defaults(func=_seed)
 
@@ -38,29 +38,29 @@ def _versions(args, settings) -> int:
 def _info(args, settings) -> int:
     from quantlab.data.store import Store
     store = Store(settings.data_root)
-    print(f"数据目录 {store.root}，版本 {store.version}")
+    print(f"Data directory {store.root}, version {store.version}")
     for name in store.tables():
         i = store.info(name)
         span = f"{i['min_date']} .. {i['max_date']}" if i["min_date"] else ""
-        print(f"  {name:<14} {i['rows']:>12,} 行  {i['files']:>3} 个文件  {span}")
+        print(f"  {name:<14} {i['rows']:>12,} rows  {i['files']:>3} files  {span}")
     return 0
 
 
 def _rollback(args, settings) -> int:
     from quantlab.data.store import Store
     Store.rollback(settings.data_root, args.version)
-    print(f"当前版本已指回 {args.version}")
+    print(f"Current version now points back to {args.version}")
     return 0
 
 
 def _make(args, settings) -> int:
     from quantlab.testing.fixtures import make_runs, make_store
     if (args.root / "CURRENT").exists():
-        print(f"{args.root} 已经是一个数据目录，不覆盖", file=sys.stderr)
+        print(f"{args.root} is already a data directory; not overwriting", file=sys.stderr)
         return 1
     store = make_store(args.root, companies=args.companies)
     runs = make_runs(store)
-    print(f"假数据在 {store.root}（版本 {store.version}），{len(runs)} 个假的回测目录")
+    print(f"Fake data in {store.root} (version {store.version}), {len(runs)} fake backtest directories")
     return 0
 
 
@@ -72,5 +72,5 @@ def _seed(args, settings) -> int:
     store = Store(settings.data_root) if (settings.data_root / "CURRENT").exists() else None
     with db.connect(settings.db_url()) as conn:
         out = seed_database(conn, store, days=args.days)
-    print(f"造了 {out['runs']} 条运行记录，{len(out['days'])} 个评级日" if out["runs"] else "库里已经有模型，没有动")
+    print(f"Created {out['runs']} run records over {len(out['days'])} grading days" if out["runs"] else "The database already has models; left it alone")
     return 0

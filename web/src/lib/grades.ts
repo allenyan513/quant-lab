@@ -15,54 +15,54 @@ export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
   D: { token: "--down" },
 };
 
-export const REASONS: Record<string, string> = { not_found: "找不到", missing_data: "数据不全" };
+export const REASONS: Record<string, string> = { not_found: "Not found", missing_data: "Missing data" };
 /** 运行记录的 role 怎么叫。shadow = 那天不是当前版本的发布（发布新版本前补的历史；2026-11-25 以前还有每天并排跑的影子）。 */
-export const ROLE_NAME: Record<string, string> = { primary: "当前版本", shadow: "非当前", test: "测试" };
+export const ROLE_NAME: Record<string, string> = { primary: "current version", shadow: "not current", test: "test" };
 export const PRODUCT_NAME: Record<string, string> = {
-  grades: "长期评级",
-  grades_short: "短期信号",
-  data: "数据更新",
-  features: "算因子",
+  grades: "Long-term grades",
+  grades_short: "Short-term signal",
+  data: "Data update",
+  features: "Build features",
 };
 
 export const ERROR_KIND: Record<string, string> = {
-  fmp_error: "FMP 出错",
-  data_not_ready: "数据还没到",
-  data_check_failed: "数据检查不过",
-  model_error: "模型出错",
-  validate_failed: "校验不过",
-  timeout: "超时",
-  internal: "内部错误",
-  compile: "编译",
-  node_busy: "节点忙",
-  backtest_error: "回测出错",
-  log_incomplete: "日志不全",
-  verify_mismatch: "核对不符",
+  fmp_error: "FMP error",
+  data_not_ready: "data not ready",
+  data_check_failed: "data check failed",
+  model_error: "model error",
+  validate_failed: "validation failed",
+  timeout: "timeout",
+  internal: "internal error",
+  compile: "compile",
+  node_busy: "node busy",
+  backtest_error: "backtest error",
+  log_incomplete: "log incomplete",
+  verify_mismatch: "verify mismatch",
 };
 
 export type State = { text: string; tone: PillTone };
 
 /** 运行状态 → 中文和 Terminal 的颜色：绿 = 好，橙红 = 坏，蓝 = 进行中，琥珀 = 该有还没有，其余灰。 */
 export function runState(status: string, errorKind?: string | null, published?: boolean): State {
-  if (published) return { text: "已发布", tone: "up" };
+  if (published) return { text: "Published", tone: "up" };
   switch (status) {
     case "succeeded":
     case "completed":
-      return { text: "成功", tone: "up" };
+      return { text: "Succeeded", tone: "up" };
     case "failed":
-      return { text: errorKind ? `失败：${ERROR_KIND[errorKind] ?? errorKind}` : "失败", tone: "down" };
+      return { text: errorKind ? `Failed: ${ERROR_KIND[errorKind] ?? errorKind}` : "Failed", tone: "down" };
     case "running":
-      return { text: "运行中", tone: "accent" };
+      return { text: "Running", tone: "accent" };
     case "queued":
-      return { text: "排队中", tone: "accent" };
+      return { text: "Queued", tone: "accent" };
     case "conflict":
-      return { text: "冲突", tone: "down" };
+      return { text: "Conflict", tone: "down" };
     case "duplicate":
-      return { text: "重复", tone: "muted" };
+      return { text: "Duplicate", tone: "muted" };
     case "closed":
-      return { text: "休市", tone: "muted" };
+      return { text: "Market closed", tone: "muted" };
     case "unknown":
-      return { text: "不知道", tone: "warn" };
+      return { text: "Unknown", tone: "warn" };
     default:
       return { text: status, tone: "muted" };
   }
@@ -70,9 +70,9 @@ export function runState(status: string, errorKind?: string | null, published?: 
 
 /** /v1/status 的 state → 中文和颜色。 */
 export function productState(state: string): State {
-  if (state === "published") return { text: "已发布", tone: "up" };
-  if (state === "not_started") return { text: "还没开始", tone: "warn" };
-  if (state === "no_primary") return { text: "没有当前版本", tone: "muted" };
+  if (state === "published") return { text: "Published", tone: "up" };
+  if (state === "not_started") return { text: "Not started", tone: "warn" };
+  if (state === "no_primary") return { text: "No current version", tone: "muted" };
   if (state.startsWith("failed")) return runState("failed", state.split(":")[1]);
   return runState(state);
 }

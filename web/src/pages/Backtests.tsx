@@ -14,7 +14,7 @@ type Row = B["backtests"][number];
 
 export function params(p: Record<string, unknown>): string {
   const s = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ");
-  return s || "（默认）";
+  return s || "(defaults)";
 }
 
 const tone = (v: number | null | undefined) => (v == null ? undefined : v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : undefined);
@@ -32,44 +32,44 @@ export default function Backtests() {
   return (
     <>
       <PageHead
-        title="回测"
-        lede="跑过的回测和它们的结论；选几个可以并排比。新建回测在本机用 ql backtest <算法> --start … --end …，跑完会出现在这里"
+        title="Backtests"
+        lede="Backtests that have run and their conclusions; pick a few to compare side by side. To start one, run ql backtest <algorithm> --start … --end … on your machine; it shows up here when done."
         action={
           <span className="cx-inline">
             <Button disabled={picked.length < 2} onClick={() => nav(`${base}/backtests/compare?ids=${picked.join(",")}`)}>
-              对比勾选的{picked.length ? ` ${picked.length} 个` : ""}
+              Compare selected{picked.length ? ` (${picked.length})` : ""}
             </Button>
-            <Button onClick={() => nav(`${base}/algorithms`)}>算法文件</Button>
+            <Button onClick={() => nav(`${base}/algorithms`)}>Algorithm files</Button>
           </span>
         }
       />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <Tools>
-            <InlineField label="名字">
+            <InlineField label="Name">
               <select value={name} onChange={(e) => nav(`${base}/backtests${qs({ name: e.target.value, status })}`)} style={fieldStyle}>
-                <option value="">全部</option>
+                <option value="">All</option>
                 {(q.data?.names ?? []).map((n) => (
                   <option key={n}>{n}</option>
                 ))}
               </select>
             </InlineField>
-            <InlineField label="状态">
+            <InlineField label="Status">
               <select value={status} onChange={(e) => nav(`${base}/backtests${qs({ name, status: e.target.value })}`)} style={fieldStyle}>
                 {["", "queued", "running", "completed", "failed"].map((s) => (
                   <option key={s} value={s}>
-                    {s || "全部"}
+                    {s || "All"}
                   </option>
                 ))}
               </select>
             </InlineField>
           </Tools>
-          <Load q={q} what="回测">
+          <Load q={q} what="backtests">
             {(d) =>
               !d.backtests.length && !name && !status ? (
                 <Panel flush>
                   <Empty>
-                    还没有回测。在本机用 <code className="num">ql backtest &lt;算法&gt; --start … --end …</code>，跑完会出现在这里。
+                    No backtests yet. Run <code className="num">ql backtest &lt;algorithm&gt; --start … --end …</code> on your machine; it shows up here when done.
                   </Empty>
                 </Panel>
               ) : (
@@ -77,32 +77,32 @@ export default function Backtests() {
                 rows={d.backtests}
                 rowKey={(r) => r.run_id}
                 fit
-                empty="没有符合条件的回测。"
+                empty="No backtests match these filters."
                 cols={[
                   {
                     width: 64, key: "pick",
-                    title: "对比",
+                    title: "Compare",
                     sort: false,
                     render: (r) =>
                       r.summary ? (
                         <Chip pressed={picked.includes(r.run_id)} onClick={() => toggle(r.run_id)}>
-                          {picked.includes(r.run_id) ? "已选" : "选"}
+                          {picked.includes(r.run_id) ? "Selected" : "Select"}
                         </Chip>
                       ) : null,
                   },
-                  { width: 140, key: "name", title: "名字", render: (r) => <Link to={`${base}/backtests/${r.run_id}`} className="c-accent-ink">{r.name}</Link> },
-                  { width: 140, key: "params", title: "参数", render: (r) => <span className="num">{params(r.params)}</span>, sort: false },
-                  { width: 220, key: "start", title: "起止", render: (r) => <span className="num">{r.start ?? "—"} → {r.end ?? "—"}</span> },
-                  { width: 90, key: "status", title: "状态", render: (r) => <RunStatus status={r.status} /> },
-                  { width: 80, key: "main", title: "主指标", num: true, render: (r) => <span style={{ color: tone(r.summary?.main) }}>{signed(r.summary?.main)}</span>, sort: (r) => r.summary?.main },
+                  { width: 140, key: "name", title: "Name", render: (r) => <Link to={`${base}/backtests/${r.run_id}`} className="c-accent-ink">{r.name}</Link> },
+                  { width: 140, key: "params", title: "Parameters", render: (r) => <span className="num">{params(r.params)}</span>, sort: false },
+                  { width: 220, key: "start", title: "Period", render: (r) => <span className="num">{r.start ?? "—"} → {r.end ?? "—"}</span> },
+                  { width: 90, key: "status", title: "Status", render: (r) => <RunStatus status={r.status} /> },
+                  { width: 80, key: "main", title: "Main metric", num: true, render: (r) => <span style={{ color: tone(r.summary?.main) }}>{signed(r.summary?.main)}</span>, sort: (r) => r.summary?.main },
                   { width: 64, key: "main_t", title: "t", num: true, render: (r) => num(r.summary?.main_t), sort: (r) => r.summary?.main_t },
-                  { width: 72, key: "passed", title: "过线", render: (r) => (r.summary ? <Pass ok={r.summary.passed} /> : "—"), sort: (r) => r.summary?.passed },
-                  { width: 80, key: "s_d", title: "S 减 D", num: true, render: (r) => signed(r.summary?.s_d), sort: (r) => r.summary?.s_d },
-                  { width: 80, key: "changed", title: "换档 %", num: true, render: (r) => num(r.summary?.changed, 1), sort: (r) => r.summary?.changed },
-                  { width: 100, key: "dur", title: "用时", num: true, render: (r) => duration(r.started_at, r.finished_at), sort: false },
-                  { width: 150, key: "started_at", title: "开始（美东）", render: (r) => <span className="num">{time(r.started_at)}</span> },
+                  { width: 72, key: "passed", title: "Passed", render: (r) => (r.summary ? <Pass ok={r.summary.passed} /> : "—"), sort: (r) => r.summary?.passed },
+                  { width: 80, key: "s_d", title: "S minus D", num: true, render: (r) => signed(r.summary?.s_d), sort: (r) => r.summary?.s_d },
+                  { width: 80, key: "changed", title: "Grade change %", num: true, render: (r) => num(r.summary?.changed, 1), sort: (r) => r.summary?.changed },
+                  { width: 100, key: "dur", title: "Elapsed", num: true, render: (r) => duration(r.started_at, r.finished_at), sort: false },
+                  { width: 150, key: "started_at", title: "Started (ET)", render: (r) => <span className="num">{time(r.started_at)}</span> },
                 ]}
-                foot={d.next_before && <Link to={`${base}/backtests${qs({ name, status, before: d.next_before })}`} className="c-accent-ink">更早的 →</Link>}
+                foot={d.next_before && <Link to={`${base}/backtests${qs({ name, status, before: d.next_before })}`} className="c-accent-ink">Older →</Link>}
               />
               )
             }

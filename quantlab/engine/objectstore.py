@@ -23,10 +23,10 @@ class ObjectStore:
     @staticmethod
     def _norm(key: str) -> str:
         if not isinstance(key, str) or not key.strip():
-            raise ValueError("object_store 的键不能为空")
+            raise ValueError("an object_store key cannot be empty")
         p = PurePosixPath(key.replace("\\", "/"))
         if p.is_absolute() or ".." in p.parts:
-            raise ValueError(f"object_store 的键不能是绝对路径，也不能有 ..：{key!r}")
+            raise ValueError(f"an object_store key cannot be an absolute path or contain ..: {key!r}")
         return str(p)
 
     def _find(self, key: str) -> Path | None:
@@ -52,7 +52,7 @@ class ObjectStore:
         elif isinstance(value, bytes | bytearray):
             p.write_bytes(bytes(value))
         else:
-            raise TypeError(f"object_store.save 只接受 str 或 bytes，收到 {type(value).__name__}（JSON 用 save_json）")
+            raise TypeError(f"object_store.save only accepts str or bytes, got {type(value).__name__} (use save_json for JSON)")
         self._hidden.discard(k)
         return True
 
@@ -68,7 +68,7 @@ class ObjectStore:
     def read(self, key: str) -> str:
         p = self._find(key)
         if p is None:
-            raise KeyError(f"object_store 里没有键 {key!r}")
+            raise KeyError(f"object_store has no key {key!r}")
         return p.read_text(encoding="utf-8")
 
     read_string = read
@@ -76,7 +76,7 @@ class ObjectStore:
     def read_bytes(self, key: str) -> bytes:
         p = self._find(key)
         if p is None:
-            raise KeyError(f"object_store 里没有键 {key!r}")
+            raise KeyError(f"object_store has no key {key!r}")
         return p.read_bytes()
 
     def read_json(self, key: str):

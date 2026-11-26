@@ -45,15 +45,15 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     tables：要补哪几样（TABLES 的子集）。only：只补这些代码（试跑用）。"""
     bad = set(tables) - set(TABLES)
     if bad:
-        raise QuantLabError(f"不认识的表：{sorted(bad)}；可以选 {', '.join(TABLES)}")
+        raise QuantLabError(f"Unknown tables: {sorted(bad)}; choose from {', '.join(TABLES)}")
     store = Store(root)
     start = store.info("calendar")["min_date"]
     if start is None:
-        raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
     progress = _BackfillProgress(store.root / "raw" / "_backfill.json", first, date.fromisoformat(start))
     cutoff = progress.cutoff                                 # 装载的起点：比它早的才归回填管。第一次回填时定下来
     if first >= cutoff:
-        raise QuantLabError(f"回填的起点 {first} 不早于已有数据的第一天 {cutoff}，没有要补的")
+        raise QuantLabError(f"Backfill start {first} is not before the first day of existing data {cutoff}, nothing to fill")
     symbols = tracked_symbols(store.read("securities"), store.read("symbols"))
     if only is not None:
         symbols = {s: sid for s, sid in symbols.items() if s in set(only) or s == "SPY"}
@@ -69,18 +69,18 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
                 store = _backfill_fx(store, fmp, first, progress, report, log)
                 continue
             todo = [s for s in order if symbols[s] not in progress.done(table)]
-            log(f"回填 {table}：{first} 到 {cutoff - timedelta(days=1)}，{len(todo):,} 只证券要做")
+            log(f"Backfill {table}: {first} to {cutoff - timedelta(days=1)}, {len(todo):,} securities to do")
             for part in chunks(todo, batch):
                 if budget is not None and fmp.bytes >= budget:
-                    report.stopped = f"这次的流量已经用了 {fmp.bytes / 1e9:.2f} GB，到了上限 {budget_gb} GB"
+                    report.stopped = f"This run has used {fmp.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
                     break
                 store, rows, failed = _batch(store, fmp, table, {s: symbols[s] for s in part}, first, cutoff, log)
                 progress.add(table, [symbols[s] for s in part if s not in failed])
                 report.done[table] = report.done.get(table, 0) + len(part) - len(failed)
                 report.rows[table] = report.rows.get(table, 0) + rows
                 report.failed += failed
-                log(f"  {table}：{len(part)} 只，写了 {rows:,} 行，累计 {fmp.calls:,} 次调用、{fmp.bytes / 1e6:,.0f} MB"
-                    + (f"；取不到 {len(failed)} 只" if failed else ""))
+                log(f"  {table}: {len(part)} securities, wrote {rows:,} rows, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
+                    + (f"; {len(failed)} could not be fetched" if failed else ""))
             if report.stopped:
                 break
         if "prices" in tables:
@@ -98,7 +98,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
 def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], first: date, cutoff: date,
            log) -> tuple[Store, int, list[str]]:
     """补一批证券的一样东西，提交。返回 (新版本的 Store, 写了几行, 取不到的代码)。"""
-    txn = store.begin(f"回填 {table}：{len(symbols)} 只证券，{first} 起")
+    txn = store.begin(f"Backfill {table}: {len(symbols)} securities from {first}")
     recorder = Recorder()
     fmp.set_recorder(recorder)
     ctx = Context(store=store, txn=txn, fmp=fmp, day=cutoff, log=log)
@@ -155,7 +155,7 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
     """报表里用到的币种，first 到已有数据的最后一天的汇率。汇率表是新加的，所以不限于装载起点以前；只加还没有的行。"""
     used = fx.used_currencies(store.read("statements", ["currency"]))
     todo = [c for c in used if c not in progress.done("fx")]
-    log(f"回填 fx：{len(used)} 种外币，{len(todo)} 种要做")
+    log(f"Backfill fx: {len(used)} foreign currencies, {len(todo)} to do")
     if not todo:
         return store
     last = date.fromisoformat(store.info("calendar")["max_date"])
@@ -165,14 +165,14 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
         if len(have):
             hit = pd.MultiIndex.from_frame(rows[["currency", "date"]]).isin(pd.MultiIndex.from_frame(have))
             rows = rows[~hit]
-    txn = store.begin(f"回填 fx：{len(todo)} 种外币，{first} 起")
+    txn = store.begin(f"Backfill fx: {len(todo)} foreign currencies from {first}")
     if len(rows):
         txn.append("fx_daily", rows)
     store = Store(store.root, txn.commit())
     progress.add("fx", [c for c in todo if c not in failed])
     report.done["fx"], report.rows["fx"] = len(todo) - len(failed), len(rows)
-    report.failed += [f"汇率 {c}" for c in failed]
-    log(f"  fx：写了 {len(rows):,} 行，累计 {fmp.calls:,} 次调用" + (f"；取不到 {', '.join(failed)}" if failed else ""))
+    report.failed += [f"FX {c}" for c in failed]
+    log(f"  fx: wrote {len(rows):,} rows, {fmp.calls:,} calls so far" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
     return store
 
 
@@ -246,7 +246,7 @@ def _extend_calendar(store: Store, first: date, cutoff: date) -> Store:
                      "where y.symbol_fmp = 'SPY' and p.date >= ? and p.date < ? order by 1", [first, cutoff])["date"]
     if days.empty:
         return store
-    txn = store.begin(f"回填：交易日历 {days.iloc[0].date()} 到 {days.iloc[-1].date()}")
+    txn = store.begin(f"Backfill: trading calendar {days.iloc[0].date()} to {days.iloc[-1].date()}")
     txn.append("calendar", pd.DataFrame({"date": days, "is_half_day": [cal.is_half_day(d.date()) for d in days]}))
     return Store(store.root, txn.commit())
 
@@ -307,17 +307,17 @@ def candidates(delisted: list[dict], current: set[str], today: date) -> tuple[li
         try:
             d = date.fromisoformat(when)
         except ValueError:
-            skipped["没有退市日期"] = skipped.get("没有退市日期", 0) + 1
+            skipped["no delisting date"] = skipped.get("no delisting date", 0) + 1
             continue
         if d > today:
-            skipped["退市日在将来"] = skipped.get("退市日在将来", 0) + 1
+            skipped["delisting date in the future"] = skipped.get("delisting date in the future", 0) + 1
             continue
         if sym not in latest or d > latest[sym]["_date"]:
             latest[sym] = {**x, "_date": d}
     out = []
     for sym, x in sorted(latest.items()):
         if sym in current:
-            skipped["代码现在被别的证券用着"] = skipped.get("代码现在被别的证券用着", 0) + 1
+            skipped["symbol now used by another security"] = skipped.get("symbol now used by another security", 0) + 1
             continue
         out.append(x)
     return out, skipped
@@ -364,7 +364,7 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     store = Store(root)
     last_day = store.info("calendar")["max_date"]
     if last_day is None:
-        raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
@@ -383,19 +383,19 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
         cand, report.skipped = candidates(listing, current, today)
         if only is not None:
             cand = [x for x in cand if x["symbol"] in set(only)]
-        report.listed = len(cand) + report.skipped.get("代码现在被别的证券用着", 0)
+        report.listed = len(cand) + report.skipped.get("symbol now used by another security", 0)
         todo = [x for x in cand if x["symbol"] not in done]
-        log(f"退市名单：{len(listing):,} 条，美国三大交易所的候选 {len(cand):,} 只，还没做的 {len(todo):,} 只")
+        log(f"Delisted list: {len(listing):,} entries, {len(cand):,} candidates on the three US exchanges, {len(todo):,} not done yet")
         for part in chunks(todo, batch):
             if budget_gb is not None and fmp.bytes >= budget_gb * 1e9:
-                report.stopped = f"这次的流量已经用了 {fmp.bytes / 1e9:.2f} GB，到了上限 {budget_gb} GB"
+                report.stopped = f"This run has used {fmp.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
                 break
             store, failed = _delisted_batch(store, fmp, part, first, report, log)
             done |= {x["symbol"] for x in part} - set(failed)
             progress_path.parent.mkdir(parents=True, exist_ok=True)
             progress_path.write_text(json.dumps({"done": sorted(done)}))
-            log(f"  {len(part)} 只：累计补了 {report.added:,} 只，{fmp.calls:,} 次调用、{fmp.bytes / 1e6:,.0f} MB"
-                + (f"；取不到 {len(failed)} 只" if failed else ""))
+            log(f"  {len(part)} securities: {report.added:,} added so far, {fmp.calls:,} calls, {fmp.bytes / 1e6:,.0f} MB"
+                + (f"; {len(failed)} could not be fetched" if failed else ""))
         report.left = len([x for x in cand if x["symbol"] not in done])
     finally:
         if own:
@@ -417,11 +417,11 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
         is_etf = bool(p["is_etf"]) if p is not None else False
         is_fund = bool(p["is_fund"]) if p is not None else False
         if is_etf or is_fund or _FUND_NAME.search(name or ""):
-            skip("ETF 或基金")
+            skip("ETF or fund")
             continue
         kind, adr, _ = securities.classify(sym, name, False, False, bool(p["is_adr"]) if p is not None else False)
         if kind != "common" or adr:
-            skip("ADR、优先股、权证、单位")
+            skip("ADR, preferred, warrant or unit")
             continue
         rows.append({"symbol": sym, "name": name, "exchange": (p["exchange"] if p is not None else None) or x.get("exchange"),
                      "cik": p["cik"] if p is not None else None, "is_adr": False, "is_etf": False, "is_fund": False,
@@ -438,7 +438,7 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     px, failed = prices.fetch_prices(fmp, temp, first, last)
     px, matched = match_prices(px, delisted_on)
     no_price = [s for s in cand["symbol"] if temp[s] not in matched and s not in failed]
-    skip("对不上身份（退市前 30 天没有价格，或者 FMP 没有价格）", len(no_price))
+    skip("identity not confirmed (no price in the 30 days before delisting, or FMP has no prices)", len(no_price))
     cand = cand[cand["symbol"].map(temp).isin(matched)]
     if cand.empty:
         return store, failed
@@ -456,7 +456,7 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
         theirs = pd.DataFrame(columns=["sid", "company_id", "first", "last"])
     dup = not_really_gone(mine, theirs)
     if dup:
-        skip("其实没退市（同一家公司另有普通股在交易：改了代码、另一类股票、票据）", len(dup))
+        skip("not really delisted (the same company has another common stock trading: renamed symbol, another share class, notes)", len(dup))
         cand = cand[~cand["symbol"].map(temp).isin(dup)]
         px = px[~px["sid"].isin(dup)]
         if cand.empty:
@@ -472,7 +472,7 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     sym = sym.assign(start_date=sym["sid"].map(span["min"]), known_date=sym["sid"].map(span["min"]),
                      end_date=sym["sid"].map(span["max"]))
     symbols = dict(sid_of)
-    txn = store.begin(f"补退市公司：{len(symbols)} 只")
+    txn = store.begin(f"Add delisted companies: {len(symbols)}")
     recorder = Recorder()
     fmp.set_recorder(recorder)
     ctx = Context(store=store, txn=txn, fmp=fmp, day=date.fromisoformat(store.info("calendar")["max_date"]), log=log)
@@ -508,5 +508,5 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     for t, n in ctx.rows.items():
         report.rows[t] = report.rows.get(t, 0) + n
     if len(report.examples) < 12:
-        report.examples += [f"{s}（{span.at[sid_of[s], 'max'].date()}）" for s in list(symbols)[:3]]
+        report.examples += [f"{s} ({span.at[sid_of[s], 'max'].date()})" for s in list(symbols)[:3]]
     return Store(store.root, version), failed

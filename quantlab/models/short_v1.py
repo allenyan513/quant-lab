@@ -23,7 +23,7 @@ HORIZON_DAYS = 7
 FEATURES = ["ret_1d", "ret_3d", "ret_5d", "ret_10d", "reversal_1m", "ret_63d", "momentum_12_1", "rsi_14", "rsi_5",
             "ma_20", "ma_50", "ma_200", "high_52w", "range_20d", "vol_20d", "vol_60d", "volume_1d", "volume_5d",
             "down_volume_10d", "roic", "profit_stability", "gross_profitability", "sue", "earnings_yield", "log_cap"]
-DESCRIPTION = "LightGBM（5 个模型取平均）用 25 个价量和基本面因子，学未来 7 个交易日的涨幅在股票池里的排名"
+DESCRIPTION = "LightGBM (average of 5 models) on 25 price, volume and fundamental factors, trained on the rank of the next 7 trading days' return within the universe"
 MODEL_SHA256 = "d88946f8f881a2750bb954957bc07e03119a85b918aa685e5b8a5ab2586ae411"   # 2026-11-22 训练，数据到 2026-11-10
 TRAINED_THROUGH = date(2026, 11, 10)      # 训练见过这天及以前的评级日：这些日子的成绩不算数（quantlab/sweetvaluelab/scores.py）
 

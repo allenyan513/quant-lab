@@ -240,7 +240,7 @@ def test_update_refuses_before_the_close_has_settled(store, tmp_path, settings):
 def test_update_waits_when_fmp_has_no_data_for_the_day(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)                                   # 假 FMP 还停在 12-30：没有 1-3 的数据
-    with pytest.raises(DataNotReady, match="SPY 没有"):
+    with pytest.raises(DataNotReady, match="SPY missing"):
         update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
     assert Store(got.root).version == got.version
 
@@ -250,7 +250,7 @@ def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
     day = date(2023, 1, 3)
     fake.today = day
     fake.fail_symbols = {"C030", "C031", "C032", "C033"}     # 82 只里 4 只取不到：超过 2%
-    with pytest.raises(DataCheckFailed, match="取不到 4 只") as e:
+    with pytest.raises(DataCheckFailed, match="4 of .* could not be fetched") as e:
         update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
     assert [c.name for c in e.value.checks if not c.ok] == ["prices.fetch_failures"]
     assert Store(got.root).version == got.version            # 没有提交
@@ -258,13 +258,13 @@ def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
 
 def test_update_needs_a_loaded_store_and_a_session(tmp_path, settings):
     empty = Store.init(tmp_path / "data")
-    with pytest.raises(QuantLabError, match="首次装载"):
+    with pytest.raises(QuantLabError, match="first load"):
         update(empty, date(2023, 1, 3), settings, fmp=object())
 
 
 def test_update_rejects_a_holiday(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
-    with pytest.raises(QuantLabError, match="不是交易日"):
+    with pytest.raises(QuantLabError, match="not a trading day"):
         update(got, date(2023, 1, 2), settings, fmp=fake.client(), now=evening(date(2023, 1, 2)))
 
 
@@ -385,7 +385,7 @@ def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, set
     messages = []
     version = load(tmp_path / "data", settings, date(2021, 1, 12), date(2021, 4, 9), fmp=later.client(), batch=20,
                    log=messages.append)
-    assert any("接着上次的装载" in m and "2021-01-04 到 2021-03-31" in m for m in messages)
+    assert any("Resuming the last load" in m and "2021-01-04 to 2021-03-31" in m for m in messages)
     got = Store(tmp_path / "data", version)
     per_sid = got.sql("select sid, min(date) as lo, max(date) as hi from prices_daily group by sid")
     assert (per_sid["lo"] == ts("2021-01-04")).all() and (per_sid["hi"] == ts("2021-03-31")).all()     # 每只都是同一段

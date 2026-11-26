@@ -76,11 +76,11 @@ def test_produce_uploads_to_the_origin_and_never_rewrites(fresh_store, fake_mode
 
 def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     settings = Settings(data_root=fresh_store.root)
-    with pytest.raises(outputs.OutputError, match="没有发出看法"):
+    with pytest.raises(outputs.OutputError, match="emitted no insights"):
         outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # 因子表里没有这一天
     bad = replace(long_t1, params={"version": "nope"})
     (long_t1.dir / "config.json").write_text(json.dumps({"live": True, "parameters": bad.params}))
-    with pytest.raises(outputs.OutputError, match="运行失败"):
+    with pytest.raises(outputs.OutputError, match="run failed"):
         outputs.produce(settings, fresh_store, bad, DAY)
     assert not (fresh_store.root / "results" / "long_12m").exists()
 
@@ -124,7 +124,7 @@ def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, 
 
 def test_history_refuses_a_read_only_origin(fresh_store, long_t1):
     settings = Settings(data_root=fresh_store.root, data_origin="https://api.example.invalid")
-    with pytest.raises(outputs.OutputError, match="只读"):
+    with pytest.raises(outputs.OutputError, match="read-only"):
         outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2024, 12, 31))
 
 
@@ -143,5 +143,5 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
                  "2024-10-02"]) == 1                                                           # 因子表里没有：失败
     assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # 星期六
     out = capsys.readouterr().out
-    assert "新写 2 天" in out and "没发出看法的 2 天" in out and "不是交易日" in out
-    assert main(["results", "list"]) == 0 and "long_12m  版本 v5" in capsys.readouterr().out
+    assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
+    assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out

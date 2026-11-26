@@ -57,7 +57,7 @@ def test_arrow_accepts_the_usual_python_types():
 
 
 @pytest.mark.parametrize("change, why", [
-    (lambda d: d.assign(sid=[1, None]), "主键列 sid 有空值"),
+    (lambda d: d.assign(sid=[1, None]), "primary key column sid has nulls"),
     (lambda d: d.assign(sid=[1.5, 2]), "sid"),
     (lambda d: d.assign(date=["不是日期", "2024-01-03"]), "date"),
 ])
@@ -69,15 +69,15 @@ def test_arrow_refuses_bad_values(change, why):
 
 
 def test_error_messages_are_chinese_and_specific():
-    assert "set_holdings 属于第二层接口（下单和组合）" in str(NotSupported("set_holdings", 2))
-    assert "第三层" in str(NotSupported("add_option", 3))
+    assert "set_holdings is part of the tier-2 API (orders and portfolio)" in str(NotSupported("set_holdings", 2))
+    assert "tier-3" in str(NotSupported("add_option", 3))
 
     class Check:
         def __init__(self, level, ok, detail):
             self.level, self.ok, self.detail = level, ok, detail
 
-    e = DataCheckFailed([Check("warn", False, "提醒"), Check("block", False, "SPY 没有今天的价格"), Check("block", True, "")])
-    assert str(e) == "1 项阻断级检查没有通过：SPY 没有今天的价格" and len(e.checks) == 3
+    e = DataCheckFailed([Check("warn", False, "warning"), Check("block", False, "SPY has no price today"), Check("block", True, "")])
+    assert str(e) == "1 blocking check(s) failed: SPY has no price today" and len(e.checks) == 3
 
 
 # —— 迁移和锁 ——
@@ -106,7 +106,7 @@ def test_migrate_applies_a_lower_number_that_arrives_later(empty_pg, tmp_path):
 def test_migration_file_names_are_checked(tmp_path):
     (tmp_path / "001_a.sql").write_text("select 1")
     (tmp_path / "1_b.sql").write_text("select 1")
-    with pytest.raises(ValueError, match="同一个编号"):
+    with pytest.raises(ValueError, match="share a number"):
         db.migrations(tmp_path)
     (tmp_path / "1_b.sql").rename(tmp_path / "x_b.sql")
     with pytest.raises(ValueError, match="NNN_name.sql"):
@@ -179,23 +179,23 @@ def test_run_failures_and_attempts(db):
     runs.finish(db, first, "failed", "model_error", "x" * 5000)
     second, attempt = runs.start(db, "grades", D, "v4", "primary", code_version="c")
     assert attempt == 2
-    runs.finish(db, second, "failed", "data_not_ready", "还没到")
+    runs.finish(db, second, "failed", "data_not_ready", "not here yet")
     last = runs.last_run(db, "grades", D, "v4")
-    assert last["run_id"] == second and last["error"] == "还没到"
-    assert sorted(len(r["error"]) for r in runs.search(db, "grades", status="failed")) == [3, 4000]    # 截到 4000 字
+    assert last["run_id"] == second and last["error"] == "not here yet"
+    assert sorted(len(r["error"]) for r in runs.search(db, "grades", status="failed")) == [12, 4000]    # 截到 4000 字
     assert runs.failed_attempts(db, "grades", D, "v4") == 2
     assert runs.failed_attempts(db, "grades", D, "v4", not_counted=["data_not_ready"]) == 1
     assert runs.published(db, "grades", D, "v4") is None
     with pytest.raises(ValueError):
         runs.finish(db, second, "succeeded")
-    with pytest.raises(ValueError, match="不是 job_runs 能填的字段"):
+    with pytest.raises(ValueError, match="not job_runs fields"):
         runs.note(db, second, backtest_id="x")
 
 
 def test_new_error_kinds_and_products(db):
     for kind in ("fmp_error", "data_check_failed", "model_error", "validate_failed", "timeout", "internal", "data_not_ready"):
         run_id, _ = runs.start(db, "data", D, "-", "primary", code_version="c")
-        runs.finish(db, run_id, "failed", kind, "原因")
+        runs.finish(db, run_id, "failed", kind, "reason")
     run_id, _ = runs.start(db, "features", D, "-", "primary", code_version="c")
     runs.succeed(db, run_id)
     assert runs.last_run(db, "features", D, "-")["status"] == "succeeded"
@@ -232,7 +232,7 @@ def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     assert cli.main(["fixtures", "make", str(root)]) == 1           # 已经有了：不覆盖
     assert cli.main(["store", "info"]) == 0 and cli.main(["store", "versions"]) == 0
     out = capsys.readouterr().out
-    assert "prices_daily" in out and "假数据：因子表" in out
+    assert "prices_daily" in out and "Fake data: features" in out
     first = Store.versions(root)[-1]["version"]
     assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
 
@@ -275,7 +275,7 @@ def test_env_file(tmp_path, monkeypatch):
     s = settings.load()
     assert s.database_url is None and s.env_file is None
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
-    with pytest.raises(RuntimeError, match="不存在"):
+    with pytest.raises(RuntimeError, match="does not exist"):
         settings.load()
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # 传字典：不读文件
 

@@ -155,7 +155,7 @@ def test_cli_french(tmp_path, capsys, store):
     assert cli._french(None, settings, get=zipped(TEXTS)) == 0
     got = Store(root).read("ff_factors", where="known_date = '2024-12-31' and date < '2000-01-01'")
     assert len(got) == 4                                               # 假数据自带的版本之外，新写的 1963 年那几行
-    assert "写了" in capsys.readouterr().out
+    assert "wrote" in capsys.readouterr().out
 
 
 def test_freshness_check(fresh_store):

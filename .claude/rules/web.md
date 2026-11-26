@@ -38,7 +38,7 @@ paths:
 - `web/src/design-system.test.ts` 会查（`design/` 之外）：只有浅色；不写十六进制颜色；不手写居中容器（用 `PageSection`）；
   不写 `clamp()`；不定义 token；宽度只用 `--w-page`、`--w-measure`。说明文字里要提到 `#123` 这种写法，放在注释里。
 - 档位用 `GradeBadge`，状态用 `Pill`（tone：up / down / accent / warn / muted）。数字、代码、日期加 `className="num"`（等宽字）。
-- 界面文字全部中文，日期一律 `YYYY-MM-DD`。桌面优先，窄屏能看（表格横向滚动）。
+- UI text is all English (2026-11-26); dates are always `YYYY-MM-DD`. 桌面优先，窄屏能看（表格横向滚动）。
 
 ## 内部接口
 

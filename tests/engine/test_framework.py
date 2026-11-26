@@ -169,7 +169,7 @@ def test_example_strategies_run(runner, name):
     from quantlab.engine.api import STRATEGIES
     r, out = runner.run(STRATEGIES / name, date(2023, 1, 1), date(2024, 6, 28), tag=f"ex-{name}")
     assert r.status == "completed", r.error
-    assert int(r.statistics["成交笔数"]) > 0
+    assert int(r.statistics["Fills"]) > 0
 
 
 def test_expiring_flat_insight_does_not_rebalance(runner):

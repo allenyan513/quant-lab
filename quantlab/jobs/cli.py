@@ -17,20 +17,20 @@ from datetime import date
 
 
 def register(subparsers) -> None:
-    job = subparsers.add_parser("job", help="每日流水线、截止检查（和云上的任务是同一套代码）")
+    job = subparsers.add_parser("job", help="Daily pipeline and deadline check (same code as the cloud jobs)")
     add_commands(job.add_subparsers(dest="job_command", required=True))
 
 
 def add_commands(sub) -> None:
-    daily = sub.add_parser("daily", help="每日流水线：更新数据 → 因子 → 评级 → 发布")
-    daily.add_argument("--as-of", type=date.fromisoformat, help="评级日（默认：下一个交易日）")
-    daily.add_argument("--product", default="grades", help="产品，逗号分开（默认 grades）")
-    daily.add_argument("--models", help="只跑这几个版本，逗号分开（默认：这一天的当前版本；别的版本要加 --test）")
-    daily.add_argument("--test", action="store_true", help="以测试角色跑：版本号加 -test，不进网站的拉取列表")
-    daily.add_argument("--force", action="store_true", help="重跑失败过的模型（已发布的照样不改）")
+    daily = sub.add_parser("daily", help="Daily pipeline: update data -> features -> grades -> publish")
+    daily.add_argument("--as-of", type=date.fromisoformat, help="Grading day (default: the next trading day)")
+    daily.add_argument("--product", default="grades", help="Products, comma-separated (default: grades)")
+    daily.add_argument("--models", help="Only run these versions, comma-separated (default: the current version for the day; others need --test)")
+    daily.add_argument("--test", action="store_true", help="Run in the test role: version gets a -test suffix and stays out of the website's pull list")
+    daily.add_argument("--force", action="store_true", help="Rerun models that failed (published ones still never change)")
     daily.set_defaults(func=run_daily)
-    sub.add_parser("watchdog", help="截止检查：该发布的没发布就告警").set_defaults(func=run_watchdog)
-    rollback = sub.add_parser("rollback", help="把数据目录指回一个旧版本（拿着流水线的锁）")
+    sub.add_parser("watchdog", help="Deadline check: alert when something due is not published").set_defaults(func=run_watchdog)
+    rollback = sub.add_parser("rollback", help="Point the data directory back to an older version (holds the pipeline lock)")
     rollback.add_argument("version")
     rollback.set_defaults(func=run_rollback)
 
@@ -46,7 +46,7 @@ def run_daily(args, settings, deps=None) -> int:
         outcome = run(deps, as_of=args.as_of, products=_split(args.product) or ["grades"], models=_split(args.models),
                       test=args.test, force=args.force)
     except ValueError as e:                     # 参数不对：比如 --as-of 不是交易日
-        print(f"参数不对：{e}", file=sys.stderr)
+        print(f"Bad arguments: {e}", file=sys.stderr)
         return 2
     print(outcome.to_json(), flush=True)
     return outcome.exit_code()
@@ -86,10 +86,10 @@ def run_rollback(args, settings, connect=None) -> int:
     else:
         with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
             if not got:
-                print("流水线正在跑（锁被占着），等它跑完再回退", file=sys.stderr)
+                print("The pipeline is running (lock held); roll back after it finishes", file=sys.stderr)
                 return 1
             Store.rollback(settings.data_root, args.version)
-    print(f"数据目录 {settings.data_root} 的当前版本已指回 {args.version}", flush=True)
+    print(f"Data directory {settings.data_root} now points back to version {args.version}", flush=True)
     return 0
 
 

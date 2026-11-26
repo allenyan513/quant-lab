@@ -1,11 +1,11 @@
 {
  "strategy": {
   "name": "news_test",
-  "title": "新闻情绪（测试）",
-  "description": "用新闻情绪选股",
-  "owner": "队员甲",
+  "title": "News sentiment (test)",
+  "description": "Picks stocks by news sentiment",
+  "owner": "Member A",
   "owner_email": "a@example.com",
-  "created_at": "2026-11-26T12:36:32.219297-04:00"
+  "created_at": "2026-11-26T17:05:24.082938-04:00"
  },
  "backtests": [
   {
@@ -27,9 +27,9 @@
     "engine": "0ld0ld0ld0ld",
     "statistics": {}
    },
-   "error": "ValueError('故意的')",
+   "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-26T12:36:32.219297-04:00",
+   "finished_at": "2026-11-26T17:05:24.082938-04:00",
    "has_curve": false,
    "engine_standard": false
   },
@@ -49,16 +49,16 @@
    "status": "completed",
    "execution": null,
    "summary": {
-    "engine": "76cadc10c7b7",
+    "engine": "23aef1b8d211",
     "statistics": {
-     "夏普": "0.80",
-     "年化收益": "8.10%",
-     "最大回撤": "-20.00%"
+     "Max Drawdown": "-20.00%",
+     "Sharpe Ratio": "0.80",
+     "Annual Return": "8.10%"
     }
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-26T12:36:32.219297-04:00",
+   "finished_at": "2026-11-26T17:05:24.082938-04:00",
    "has_curve": true,
    "engine_standard": true
   }

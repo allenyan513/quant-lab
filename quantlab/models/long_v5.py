@@ -18,7 +18,7 @@ PRODUCT = "grades"
 SCHEMA = 2
 UNIVERSE = "us_top3000_adv1m"
 FEATURES = ["roic", "earnings_yield", "profit_stability"]
-DESCRIPTION = "v4 的前 30%（S 和 A）按利润稳定性重排；B、C、D 和 v4 完全一样。v3 的定义，数据换成 FMP"
+DESCRIPTION = "The top 30% of v4 (S and A) re-ranked by profit stability; B, C and D are exactly v4. The v3 definition on FMP data"
 TOP_TENTHS = 3                     # 前 30%：schema 2 的 S（10%）加 A（20%）
 
 

@@ -23,12 +23,12 @@ export default function Scores() {
   const current = versions.find(isCurrent);
   const picked = params.get("version") ?? current?.model_version ?? versions[0]?.model_version;
   const pick = (
-    <InlineField label="版本">
+    <InlineField label="Version">
       <select value={picked ?? ""} onChange={(e) => setParams(e.target.value === current?.model_version ? {} : { version: e.target.value })} style={fieldStyle}>
         {versions.map((m) => (
           <option key={m.model_version} value={m.model_version}>
             {m.model_version}
-            {isCurrent(m) ? "（当前）" : ""}
+            {isCurrent(m) ? " (current)" : ""}
           </option>
         ))}
       </select>
@@ -36,13 +36,13 @@ export default function Scores() {
   );
   return (
     <>
-      <PageHead title="成绩" lede="发布出去的评级，等答案揭晓以后和真实的涨跌对一遍" action={versions.length > 1 ? pick : undefined} />
+      <PageHead title="Scores" lede="Published grades, checked against actual returns once the answer is known" action={versions.length > 1 ? pick : undefined} />
       <PageSection pad="bottom">
-        <Load q={q} what="版本">
+        <Load q={q} what="versions">
           {() =>
             !picked ? (
               <Panel flush>
-                <Empty>这个策略还没有发布过版本。</Empty>
+                <Empty>This strategy has not published any version yet.</Empty>
               </Panel>
             ) : (
               <div className="cx-stack">
@@ -67,10 +67,10 @@ function History({ versions }: { versions: Model[] }) {
   return (
     <p className="ui-meta">
       <span className="num">
-        {now.v} 从 {now.effective_from} 起{now.effective_to && `到 ${now.effective_to}`}
-        {before.length > 0 && `；之前：${before.map((t) => `${t.v}（${t.effective_from} 到 ${t.effective_to}）`).join("、")}`}
+        {now.v} since {now.effective_from}{now.effective_to && ` until ${now.effective_to}`}
+        {before.length > 0 && `; before: ${before.map((t) => `${t.v} (${t.effective_from} to ${t.effective_to})`).join(", ")}`}
       </span>
-      。换版本在本机用 <code className="num">ql versions release</code>（会先补一年历史）。
+      . To switch versions, run <code className="num">ql versions release</code> on your machine (it backfills a year of history first).
     </p>
   );
 }

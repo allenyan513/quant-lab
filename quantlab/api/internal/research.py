@@ -74,7 +74,7 @@ def build(connect, settings, p):
             row = x.get(conn, run_id)
             trials = x.trials(conn, row["name"]) if row else None
         if f["run"] is None and row is None:
-            raise HTTPException(404, f"没有这次研究：{run_id}")
+            raise HTTPException(404, f"No such research run: {run_id}")
         return {"run_id": run_id, **f, "experiment": row, "trials": trials}
 
     return router

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handle, type Env } from "./index";
 
-const FILES: Record<string, string> = { "/console/": "<html>首页</html>", "/console/assets/app.js": "js" };
+const FILES: Record<string, string> = { "/console/": "<html>home</html>", "/console/assets/app.js": "js" };
 
 function env(over: Partial<Env> = {}): Env {
   return {
@@ -25,8 +25,8 @@ function origin() {
   return { calls, fetcher };
 }
 
-describe("后台的 Worker", () => {
-  it("/api 转发到 Cloud Run：路径、查询、令牌、请求体都带过去", async () => {
+describe("console Worker", () => {
+  it("forwards /api to Cloud Run with path, query, token and body", async () => {
     const o = origin();
     const req = new Request("https://lab.example/api/models/v5/release?x=1", {
       method: "POST",
@@ -44,27 +44,27 @@ describe("后台的 Worker", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("后端连不上：503，前端认得出是暂时不可用", async () => {
+  it("backend unreachable: 503 that the front end reads as temporarily unavailable", async () => {
     const down = (async () => {
-      throw new Error("连不上");
+      throw new Error("unreachable");
     }) as unknown as typeof fetch;
     const res = await handle(new Request("https://lab.example/api/me", { headers: { authorization: "Bearer tok" } }), env(), down);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ unavailable: true });
   });
 
-  it("页面：有文件就给文件；单页应用的路径给首页；带哈希的文件不存在是 404", async () => {
+  it("pages: serves files that exist, the index for SPA paths, 404 for missing hashed files", async () => {
     const o = origin();
     expect(await (await handle(new Request("https://lab.example/console/assets/app.js"), env(), o.fetcher)).text()).toBe("js");
     const deep = await handle(new Request("https://lab.example/console/grades/2026-11-24"), env(), o.fetcher);
     expect(deep.status).toBe(200);
-    expect(await deep.text()).toContain("首页");
+    expect(await deep.text()).toContain("home");
     expect(deep.headers.get("cache-control")).toBe("no-cache");
     expect((await handle(new Request("https://lab.example/console/assets/old.js"), env(), o.fetcher)).status).toBe(404);
     expect(o.calls).toHaveLength(0);
   });
 
-  it("/ 跳到 /console/；别的路径（/v1、/tasks、扫描器）在边缘就是 404，到不了后端", async () => {
+  it("/ redirects to /console/; other paths (/v1, /tasks, scanners) are 404 at the edge and never reach the backend", async () => {
     const o = origin();
     const root = await handle(new Request("https://lab.example/"), env(), o.fetcher);
     expect(root.status).toBe(302);
@@ -75,7 +75,7 @@ describe("后台的 Worker", () => {
     expect(o.calls).toHaveLength(0);
   });
 
-  it("没带令牌的 /api：边缘回 401，不去叫醒 Cloud Run", async () => {
+  it("/api without a token: 401 at the edge, without waking Cloud Run", async () => {
     const o = origin();
     const variants: HeadersInit[] = [{}, { authorization: "Basic x" }, { authorization: "Bearer " }];
     for (const h of variants) {
@@ -85,7 +85,7 @@ describe("后台的 Worker", () => {
     expect(o.calls).toHaveLength(0);
   });
 
-  it("只在流水线后才变的 GET 在边缘缓存：同一把令牌第二次不去 Cloud Run；别的令牌、别的接口、出错的都不缓存", async () => {
+  it("GETs that only change after the pipeline are cached at the edge: same token skips Cloud Run the second time; other tokens, other endpoints and errors are not cached", async () => {
     const o = origin();
     const store = new Map<string, Response>();
     const cache = {

@@ -33,7 +33,7 @@ def _symbols(ctx, arg) -> list[Symbol]:
     if isinstance(arg, Symbol | str):
         arg = [arg]
     if isinstance(arg, type):
-        raise NotSupported(f"history({arg.__name__}, ...)（按数据类型取历史）", 2)
+        raise NotSupported(f"history({arg.__name__}, ...) (history by data type)", 2)
     out = []
     for s in arg:
         if isinstance(s, str):
@@ -41,7 +41,7 @@ def _symbols(ctx, arg) -> list[Symbol]:
         elif not isinstance(s, Symbol):
             s = getattr(s, "symbol", s)               # Security、Fundamental 也行
             if not isinstance(s, Symbol):
-                raise TypeError(f"history 的第一个参数要是 Symbol、代码或它们的列表，收到 {type(s).__name__}")
+                raise TypeError(f"the first argument of history must be a Symbol, a ticker, or a list of them, got {type(s).__name__}")
         out.append(s)
     return out
 
@@ -53,12 +53,12 @@ def _as_datetime(x) -> datetime:
         return datetime.combine(x, time(0, 0))
     if isinstance(x, pd.Timestamp):
         return x.to_pydatetime().replace(tzinfo=None)
-    raise TypeError(f"history 的起止时间要是 datetime 或 date，收到 {type(x).__name__}")
+    raise TypeError(f"history start and end must be a datetime or date, got {type(x).__name__}")
 
 
 def history(ctx, *args, **kwargs) -> pd.DataFrame:
     if not args:
-        raise TypeError("history 至少要一个参数：证券")
+        raise TypeError("history needs at least one argument: the securities")
     symbols = _symbols(ctx, args[0])
     rest = list(args[1:])
     resolution = kwargs.pop("resolution", None)
@@ -67,10 +67,10 @@ def history(ctx, *args, **kwargs) -> pd.DataFrame:
               "flatten"):
         kwargs.pop(k, None)
     if kwargs:
-        raise TypeError(f"history 不认识这些参数：{sorted(kwargs)}")
+        raise TypeError(f"history does not know these arguments: {sorted(kwargs)}")
 
     if not rest:
-        raise TypeError("history 要给根数、时间跨度或起止时间")
+        raise TypeError("history needs a bar count, a time span, or a start and end")
     first = rest.pop(0)
     if isinstance(first, int) and not isinstance(first, bool):
         how, n = "bars", first
@@ -78,10 +78,10 @@ def history(ctx, *args, **kwargs) -> pd.DataFrame:
         how, span = "span", first
     elif isinstance(first, datetime | date | pd.Timestamp):
         if not rest or not isinstance(rest[0], datetime | date | pd.Timestamp):
-            raise TypeError("history 给了开始时间，也要给结束时间")
+            raise TypeError("history was given a start, so it also needs an end")
         how, lo, hi = "range", _as_datetime(first), _as_datetime(rest.pop(0))
     else:
-        raise TypeError(f"history 的第二个参数要是根数、timedelta 或开始时间，收到 {type(first).__name__}")
+        raise TypeError(f"the second argument of history must be a bar count, a timedelta or a start time, got {type(first).__name__}")
     if rest:
         resolution = rest.pop(0)
     if rest:

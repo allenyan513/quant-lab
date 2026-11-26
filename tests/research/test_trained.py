@@ -29,15 +29,15 @@ def test_predict_equals_lightgbm(extra, tmp_path):
     params = {"objective": "regression", "learning_rate": 0.1, "num_leaves": 15, "min_data_in_leaf": 20, "verbose": -1,
               "num_threads": 1, "feature_fraction": 0.8, "lambda_l2": 1.0, **extra}
     boosters = [lgb.train({**params, "seed": s}, lgb.Dataset(x.iloc[s::2], y[s::2]), 40) for s in (0, 1)]
-    file, sha = TR.save(tmp_path, "t1", TR.pack("t1", names, [b.dump_model() for b in boosters], {"note": "测试"}))
+    file, sha = TR.save(tmp_path, "t1", TR.pack("t1", names, [b.dump_model() for b in boosters], {"note": "test"}))
     model = TR.read(file, sha)
     fresh, _, _ = _data(seed=1)
     want = np.mean([b.predict(fresh) for b in boosters], axis=0)
     np.testing.assert_allclose(model.predict(fresh.to_numpy()), want, rtol=1e-9, atol=1e-12)
-    assert model.boosters == 2 and model.meta["note"] == "测试" and len(model.roots) == 80 and (model.feature >= 0).sum() == (40 if extra.get('num_leaves') == 2 else (model.feature >= 0).sum()) * (2 if extra.get('num_leaves') == 2 else 1)
+    assert model.boosters == 2 and model.meta["note"] == "test" and len(model.roots) == 80 and (model.feature >= 0).sum() == (40 if extra.get('num_leaves') == 2 else (model.feature >= 0).sum()) * (2 if extra.get('num_leaves') == 2 else 1)
     s, reasons = TR.score(fresh.set_axis(range(100, 100 + len(fresh))), "t1", names, sha, root=tmp_path)
     assert reasons == {} and s.notna().all() and s.index[0] == 100 and np.allclose(s, want)
-    with pytest.raises(GradeError, match="特征"):
+    with pytest.raises(GradeError, match="features"):
         TR.score(fresh, "t1", names[::-1], sha, root=tmp_path)
 
 
@@ -55,15 +55,15 @@ def test_hand_example_and_file_rules(tmp_path):
     m = TR.read(file, sha)
     assert list(m.predict(np.array([[0.0], [0.5], [0.6], [np.nan]]))) == [-0.75, -0.75, 1.25, -0.75]   # 缺失走默认的左边
     assert TR.save(tmp_path, "t2", content) == (file, sha)                       # 同样的内容再写：不动
-    with pytest.raises(FileExistsError, match="只写一次"):
+    with pytest.raises(FileExistsError, match="written only once"):
         TR.save(tmp_path, "t2", TR.pack("t2", ["a"], [_tiny(2.0)]))
-    with pytest.raises(GradeError, match="被换过"):
+    with pytest.raises(GradeError, match="was replaced"):
         TR.read(file, "0" * 64)
-    with pytest.raises(GradeError, match="不在"):
-        TR.load("没有这个版本", sha, root=tmp_path)
+    with pytest.raises(GradeError, match="not found"):
+        TR.load("no_such_version", sha, root=tmp_path)
     bad = _tiny()
     bad["tree_info"][0]["tree_structure"]["decision_type"] = "=="
-    with pytest.raises(ValueError, match="不支持"):
+    with pytest.raises(ValueError, match="Unsupported"):
         TR.pack("t3", ["a"], [bad])
 
 
@@ -83,7 +83,7 @@ def test_train_on_fixture(store, tmp_path, monkeypatch):
     from quantlab.research import short_signal as SS
     from quantlab.research import short_train as ST
     if not store.has("features"):
-        pytest.skip("假数据里没有 features 表")
+        pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
     d = ST.to_production(data.d)
     assert (d["reversal_1m"].dropna() == -d["ret_21d"].dropna()).all()

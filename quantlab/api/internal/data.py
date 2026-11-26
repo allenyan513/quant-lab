@@ -183,7 +183,7 @@ def build(connect, settings, p):
         with connect() as conn:
             if body.last_day and body.last_day != body.day:
                 if body.last_day < body.day:
-                    raise HTTPException(400, "最后一天在第一天之前")
+                    raise HTTPException(400, "The last day is before the first day")
                 n = q.set_verdict_range(conn, body.kind, body.sid, body.day, body.last_day, body.verdict, who,
                                         body.note)
             else:
@@ -227,7 +227,7 @@ def build(connect, settings, p):
         with connect() as conn:
             row = conn.execute("select detail from data_issues where id = %s", (issue_id,)).fetchone()
             if row is None:
-                raise HTTPException(404, "没有这条问题")
+                raise HTTPException(404, "No such issue")
             detail = dict(row["detail"] or {})
             if body.note:
                 detail["note"] = body.note
@@ -244,7 +244,7 @@ def build(connect, settings, p):
         symbol = symbol.strip().upper()
         sid = _find_sid(pt, symbol)
         if sid is None:
-            raise HTTPException(404, f"找不到代码 {symbol}（现在的或者用过的）")
+            raise HTTPException(404, f"Symbol {symbol} not found (current or past)")
         sec = pt.securities().loc[sid]
         last = pt.visible_through
         sessions = pt.sessions(None, last)

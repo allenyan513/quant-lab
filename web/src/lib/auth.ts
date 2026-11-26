@@ -107,9 +107,9 @@ export function forgetJwt(): void {
 }
 
 export const JWT_FAILURE: Record<Exclude<JwtResult, { token: string }>["failure"], string> = {
-  unauthenticated: "还没有登录",
-  unreachable: "连不上登录服务，过一会儿再试",
-  unexpected_shape: "登录服务返回的东西不对，这是我们这边的问题",
+  unauthenticated: "Not signed in",
+  unreachable: "Can't reach the sign-in service; try again in a moment",
+  unexpected_shape: "The sign-in service sent an unexpected reply; this is a problem on our side",
 };
 
 interface SocialAuth {
@@ -134,7 +134,7 @@ async function attempt(run: () => Promise<unknown>): Promise<string | null> {
     const res = (await run()) as { error?: { message?: unknown } | null } | null;
     const err = res && typeof res === "object" ? res.error : null;
     if (!err) return null;
-    return typeof err === "object" && typeof err.message === "string" ? err.message : "没有成功";
+    return typeof err === "object" && typeof err.message === "string" ? err.message : "Sign-in failed";
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
@@ -143,7 +143,7 @@ async function attempt(run: () => Promise<unknown>): Promise<string | null> {
 /** 用谷歌登录：页面会跳到谷歌，登录完回到 callbackURL。 */
 export async function signInWithGoogle(callbackURL: string): Promise<string | null> {
   const fn = (await sdk()).signIn?.social;
-  if (!fn) return "这个版本没有谷歌登录";
+  if (!fn) return "Google sign-in is not available in this build";
   return attempt(() => fn({ provider: "google", callbackURL }));
 }
 

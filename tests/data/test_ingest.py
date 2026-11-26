@@ -309,12 +309,12 @@ def test_checks_pass_on_good_data(store):
                                         "caps.coverage", "rows.jump", "prices.restated", "statements.fresh",
                                         "fx.coverage", "fx.jumps", "caps.suspects", "prices.suspects", "ff.fresh"]
     assert all(c.ok for c in checks) and not blocking_failures(checks)
-    assert "1,510 个交易日" in checks[0].detail and "83" in checks[2].detail
+    assert "1,510 trading days" in checks[0].detail and "83" in checks[2].detail
 
 
 def test_split_check_sees_the_recent_split(store):
     checks = {c.name: c for c in run_checks(store, date(2022, 6, 3))}
-    assert checks["splits.consistent"].ok and "1 次拆股" in checks["splits.consistent"].detail
+    assert checks["splits.consistent"].ok and "Splits in the last 10 days: 1," in checks["splits.consistent"].detail
 
 
 def broken(store, tmp_path, table, change):
@@ -346,7 +346,7 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     bad = blocking_failures(run_checks(wrong_split, date(2022, 6, 3)))
     assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
-    assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
+    assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 closing prices" in warn[0].detail
 
 
 def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
@@ -360,7 +360,7 @@ def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
     assert [c.name for c in blocking_failures(run_checks(wrong_split, day, reviews=reviews))] == ["splits.consistent"]
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
     check = {c.name: c for c in run_checks(wrong_split, day, reviews=reviews)}["splits.consistent"]
-    assert check.ok and "人已经判过" in check.detail
+    assert check.ok and "already reviewed" in check.detail
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
@@ -370,7 +370,7 @@ def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
     [item] = check.items
     assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
-    assert item["symbol"] and item["symbol"] in check.detail and "后台" in check.detail
+    assert item["symbol"] and item["symbol"] in check.detail and "console" in check.detail
     assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
     assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # 通过的不给
 

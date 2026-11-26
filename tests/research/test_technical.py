@@ -106,7 +106,7 @@ def test_no_lookahead_and_split(fresh_store):
     px = fresh_store.read("prices_daily", where="date >= ?", params=[on])
     px[["open", "high", "low", "close"]] *= 3.0
     px["volume"] *= 7.0
-    txn = fresh_store.begin("测试：改掉评级日及以后的价格")
+    txn = fresh_store.begin("test: change prices from the grading day on")
     txn.append("prices_daily", px)
     txn.commit()
     after = build_features(DataPortal(Store(fresh_store.root)), [on], names=NAMES)

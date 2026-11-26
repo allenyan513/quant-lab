@@ -29,10 +29,10 @@ def test_long_12m_backtest_and_live(runner, fake_models, tmp_path):
     assert sorted(p.stem for p in (out.run_dir / "insights").iterdir()) == days
     for d in days:
         check_insights(json.loads((out.run_dir / "insights" / f"{d}.json").read_text()), d, "t1")
-    assert r.statistics["出看法的日子"] == "4" and r.statistics["最近一天"] == "2025-01-02"
+    assert r.statistics["Insight Days"] == "4" and r.statistics["Last Day"] == "2025-01-02"
     assert not (out.run_dir / "equity.csv").exists()                 # 不下单：没有交易的产物
-    chart = json.loads((out.run_dir / "charts" / "看法数量.json").read_text())
-    assert [p[0] for p in chart["series"]["打上分的"]] == days
+    chart = json.loads((out.run_dir / "charts" / "Insight Count.json").read_text())
+    assert [p[0] for p in chart["series"]["Scored"]] == days
 
     live, lout = runner.run("long_12m", date(2025, 1, 2), date(2025, 1, 2), params={"version": "t1"},
                             live_mode=True, tag="l-live")
@@ -55,7 +55,7 @@ def test_long_12m_scores_are_the_model(runner, fake_models, store):
 def test_long_12m_missing_day_is_error_not_crash(runner, fake_models):
     r, out = runner.run("long_12m", date(2019, 6, 3), date(2019, 7, 1), params={"version": "t1"}, tag="l-none")
     assert r.status == "completed", r.error
-    assert "因子表（grid=M）里没有这一天" in out.log()
+    assert "the features table (grid=M) has no row for this day" in out.log()
     assert not (out.run_dir / "insights").exists()
 
 

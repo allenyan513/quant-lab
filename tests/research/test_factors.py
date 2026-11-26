@@ -76,13 +76,13 @@ def test_inf_becomes_null(portal):
 
 
 def test_duplicate_name_rejected():
-    with pytest.raises(ValueError, match="重复登记"):
+    with pytest.raises(ValueError, match="registered twice"):
         factor("roic")(lambda x: None)
 
 
 def _row(df, sid, on):
     r = df[(df["sid"] == sid) & (df["date"] == pd.Timestamp(on))]
-    assert len(r) == 1, f"{sid} 在 {on} 没有一行"
+    assert len(r) == 1, f"{sid} has no row on {on}"
     return r.iloc[0]
 
 
@@ -194,7 +194,7 @@ def test_missing_fx_gives_nan(fresh_store):
     on, names = date(2024, 6, 3), ["roic", "earnings_yield", "profit_stability"]
     before = build_features(DataPortal(fresh_store), [on], names=names).set_index("sid")
     fx = fresh_store.read("fx_daily", where="currency <> 'CAD'")
-    txn = fresh_store.begin("测试：删掉加元的汇率")
+    txn = fresh_store.begin("test: drop the CAD rates")
     txn.write("fx_daily", fx)
     txn.commit()
     after = build_features(DataPortal(Store(fresh_store.root)), [on], names=names).set_index("sid")
@@ -207,7 +207,7 @@ def test_stale_fx_is_not_used(fresh_store):
     from quantlab.data.store import Store
     from quantlab.factors.api import fx_rates
     fx = fresh_store.read("fx_daily", where="date <= ?", params=[date(2024, 5, 1)])
-    txn = fresh_store.begin("测试：汇率只到 5 月 1 日")
+    txn = fresh_store.begin("test: rates only through May 1")
     txn.write("fx_daily", fx)
     txn.commit()
     p = DataPortal(Store(fresh_store.root))
@@ -224,7 +224,7 @@ def test_non_usd_company_in_store(fresh_store):
     before = build_features(DataPortal(fresh_store), [on], names=["roic", "earnings_yield"])
     st = fresh_store.read("statements", where="sid = ?", params=[sid])
     st["currency"] = "CAD"                                       # 全部改成加元：每一期乘同一个汇率
-    txn = fresh_store.begin("测试：改成加元")
+    txn = fresh_store.begin("test: switch to CAD")
     txn.append("statements", st)
     txn.commit()
     p = DataPortal(Store(fresh_store.root))

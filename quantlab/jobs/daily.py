@@ -108,7 +108,7 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
     started = time.monotonic()
     as_of = as_of or grading_day(deps.now())
     if not is_session(as_of):
-        raise ValueError(f"{as_of} 不是交易日")
+        raise ValueError(f"{as_of} is not a trading day")
     data_day = prev_session(as_of)
     steps: list[dict] = []
 
@@ -152,7 +152,7 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     store = deps.open_store()
     through = deps.updated_through(store)
     if through is not None and through >= data_day:
-        _step(steps, "data", "skipped", f"已经更新到 {through}", t0)
+        _step(steps, "data", "skipped", f"already updated through {through}", t0)
         return "done"
     s = deps.settings
     with deps.connect() as conn:
@@ -171,8 +171,8 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
             _save(deps, deps.record_issues, e.issues)
         _finish(deps, run_id, "data_check_failed", e)
         if not _failed_before(deps, data_day, "data_check_failed"):   # 每 30 分钟重试一次：同一天只告警一次
-            alerts.fire("data_check_failed", f"{data_day} 的数据检查没通过：{_failed_checks(e.checks)}。"
-                                             f"数据没有提交，评级不会发布。处理办法见 .claude/rules/deploy.md")
+            alerts.fire("data_check_failed", f"Data checks for {data_day} failed: {_failed_checks(e.checks)}. "
+                                             f"Data was not committed and grades will not be published. See .claude/rules/deploy.md")
         _step(steps, "data", "failed", str(e), t0)
         return "failed"
     except Exception as e:  # noqa: BLE001 —— 任何别的错误：记下来，下次触发再试
@@ -186,9 +186,9 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
         runs.note(conn, run_id, data_version=report.version, data_through=report.day)
         runs.succeed(conn, run_id)
     warn = sum(1 for c in report.checks if not c.ok)
-    _step(steps, "data", "done", f"版本 {report.version}；FMP {report.fmp_calls} 次调用、"
-                                 f"{report.fmp_bytes / 1e6:.1f} MB；{warn} 项检查有提醒；"
-                                 f"{len(getattr(report, 'issues', []) or [])} 个待复核问题", t0,
+    _step(steps, "data", "done", f"version {report.version}; FMP {report.fmp_calls} calls, "
+                                 f"{report.fmp_bytes / 1e6:.1f} MB; {warn} check(s) with warnings; "
+                                 f"{len(getattr(report, 'issues', []) or [])} issue(s) to review", t0,
           fmp_calls=report.fmp_calls, fmp_bytes=report.fmp_bytes)
     return "done"
 
@@ -205,10 +205,10 @@ def _flags_step(deps: Deps, steps: list[dict]) -> None:
             got = deps.record_flags(conn, store)
     except Exception as e:  # noqa: BLE001
         log("jobs.daily.flags_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "suspects", "failed", f"{type(e).__name__}: {e}（不影响评级，复核页会自己现算）", t0)
+        _step(steps, "suspects", "failed", f"{type(e).__name__}: {e} (grades not affected; the review page computes it on demand)", t0)
         return
-    detail = "，".join(f"{k} {n} 行" for k, n in got.items())
-    _step(steps, "suspects", "done" if got else "skipped", f"复核页的可疑值算好了：{detail}" if got else "这份数据已经算过", t0)
+    detail = ", ".join(f"{k} {n} rows" for k, n in got.items())
+    _step(steps, "suspects", "done" if got else "skipped", f"suspect values for the review page computed: {detail}" if got else "already computed for this data", t0)
 
 
 def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
@@ -223,9 +223,9 @@ def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
             n = deps.record_companies(conn, store, as_of)
     except Exception as e:  # noqa: BLE001
         log("jobs.daily.companies_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "companies", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
+        _step(steps, "companies", "failed", f"{type(e).__name__}: {e} (grades not affected; the console computes it on demand)", t0)
         return
-    _step(steps, "companies", "done" if n else "skipped", f"评级表的公司信息算好了：{n} 只" if n else "这一天已经算过", t0)
+    _step(steps, "companies", "done" if n else "skipped", f"company info for the grades table computed: {n} stocks" if n else "already computed for this day", t0)
 
 
 def _scores_step(deps: Deps, steps: list[dict]) -> None:
@@ -239,9 +239,9 @@ def _scores_step(deps: Deps, steps: list[dict]) -> None:
             n = deps.record_scores(conn, store)
     except Exception as e:  # noqa: BLE001
         log("jobs.daily.scores_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "scores", "failed", f"{type(e).__name__}: {e}（不影响评级，明天接着算）", t0)
+        _step(steps, "scores", "failed", f"{type(e).__name__}: {e} (grades not affected; continues tomorrow)", t0)
         return
-    _step(steps, "scores", "done" if n else "skipped", f"版本的成绩：新算了 {n} 行" if n else "没有刚揭晓的答案", t0)
+    _step(steps, "scores", "done" if n else "skipped", f"version scores: {n} new rows" if n else "no newly revealed outcomes", t0)
 
 
 def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
@@ -255,9 +255,9 @@ def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
             n = deps.record_coverage(conn, store, as_of)
     except Exception as e:  # noqa: BLE001
         log("jobs.daily.coverage_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "coverage", "failed", f"{type(e).__name__}: {e}（不影响评级，后台会自己现算）", t0)
+        _step(steps, "coverage", "failed", f"{type(e).__name__}: {e} (grades not affected; the console computes it on demand)", t0)
         return
-    _step(steps, "coverage", "done" if n else "skipped", f"因子覆盖率算好了：{n} 个因子" if n else "因子表还没有", t0)
+    _step(steps, "coverage", "done" if n else "skipped", f"factor coverage computed: {n} factors" if n else "no features yet", t0)
 
 
 def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
@@ -287,7 +287,7 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
     t0 = time.monotonic()
     store = deps.open_store()
     if deps.has_features(store, as_of):
-        _step(steps, "features", "skipped", f"因子表里已经有 {as_of}", t0)
+        _step(steps, "features", "skipped", f"features already have {as_of}", t0)
         return True
     s = deps.settings
     with deps.connect() as conn:
@@ -303,7 +303,7 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
     with deps.connect() as conn:
         runs.note(conn, run_id, data_version=version)
         runs.succeed(conn, run_id)
-    _step(steps, "features", "done", f"版本 {version}", t0)
+    _step(steps, "features", "done", f"version {version}", t0)
     return True
 
 
@@ -329,10 +329,10 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
             continue
         if not test and not any(spec["role"] == "primary" for spec in todo):
             if product in PRODUCTS_WITH_PRIMARY:
-                _step(steps, f"{product}:plan", "failed", f"{as_of} 没有当前版本（ql versions release）", t0)
+                _step(steps, f"{product}:plan", "failed", f"no current version for {as_of} (ql versions release)", t0)
                 failed_primary = True
             elif not todo:                             # 还没上线的策略：没有当前版本就什么都不做
-                _step(steps, f"{product}:plan", "skipped", f"{as_of} 还没有发布过版本", t0)
+                _step(steps, f"{product}:plan", "skipped", f"no version released yet for {as_of}", t0)
         for spec in todo:
             t0 = time.monotonic()
             step = deps.run_model(deps.connect, product, spec, as_of, features, data_through,
@@ -340,8 +340,8 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
                                   execution=s.execution, force=force)
             _step(steps, f"{product}:{step.model_version}", step.state, step.detail, t0, role=step.role, seq=step.seq)
             if step.state == "conflict":
-                alerts.fire("conflict", f"{product} {as_of} {step.model_version}（{step.role}）重跑得出了和已发布不同的"
-                                        f"内容，没有发布。已发布的不改；查原因，需要更正就发布新的版本号")
+                alerts.fire("conflict", f"{product} {as_of} {step.model_version} ({step.role}): the rerun differs from what was published; "
+                                        f"not published. Published results never change; find the cause and publish a new version if a correction is needed")
             if step.state in ("failed", "conflict"):
                 failed_primary = True
     return failed_primary
@@ -379,7 +379,7 @@ def _save(deps, fn, *args):
 
 def _failed_checks(checks) -> str:
     bad = [c for c in checks if getattr(c, "level", "") == "block" and not getattr(c, "ok", True)]
-    return "；".join(f"{c.name}（{c.detail}）" for c in bad) or "（没有具体的检查项）"
+    return "; ".join(f"{c.name} ({c.detail})" for c in bad) or "(no specific check)"
 
 
 def _error_kind(e: Exception) -> str:

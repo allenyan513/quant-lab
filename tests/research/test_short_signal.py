@@ -51,7 +51,7 @@ def test_random_baseline_is_centred_on_zero():
 def test_build_dataset_on_fixture(store):
     """假数据上能搭出数据集：特征只来自 tech 和月度因子表，y 是当天的排名。没有因子表的假数据就跳过。"""
     if not store.has("features"):
-        pytest.skip("假数据里没有 features 表")
+        pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
     d = data.d
     assert len(d) and set(data.features) & {"rsi_14", "volume_5d", "ey_own_pct", "roic"} == {"rsi_14", "volume_5d", "ey_own_pct", "roic"}
@@ -79,5 +79,5 @@ def test_dataset_reads_the_production_features(store):
     assert got.loc[sid, "fwd"] == pytest.approx(px.iloc[i + 3] / px.iloc[i] - 1)
     assert d["y"].between(0, 1).all() and d.groupby("date")["y"].max().eq(1.0).all()
     assert d["date"].max() <= data.days[-4]                                      # 答案没揭晓的最后几天不要
-    with pytest.raises(KeyError, match="没有这些列"):
-        SS.dataset(store, features=("roic", "不存在的因子"))
+    with pytest.raises(KeyError, match="has no columns"):
+        SS.dataset(store, features=("roic", "no_such_factor"))

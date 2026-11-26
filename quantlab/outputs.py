@@ -95,7 +95,7 @@ def read(root: str | Path, strategy_id: str, day: date) -> dict:
     from quantlab.data import mirror
     f = mirror.local_file(root, path(strategy_id, day))
     if not f.is_file():
-        raise FileNotFoundError(f"{strategy_id} 在 {day} 没有结果（{path(strategy_id, day)}）")
+        raise FileNotFoundError(f"{strategy_id} has no result for {day} ({path(strategy_id, day)})")
     return json.loads(f.read_text(encoding="utf-8"))
 
 
@@ -108,14 +108,14 @@ def produce(settings, store, strategy: LiveStrategy, day: date, now: datetime | 
     rel = path(strategy.id, day)
     target = mirror.local_file(root, rel)                   # 本地没有、桶里有：先下载下来
     if target.is_file():
-        return "skipped", f"{rel} 已经有了"
+        return "skipped", f"{rel} already exists"
     body = _run(settings, store, strategy, day, day, now, live=True)[day]
     _write(target, body)
     index = _update_index(root, strategy.id, body)
     mirror.upload(settings, target)
     mirror.upload(settings, index)
     up = sum(i["direction"] == "up" for i in body["insights"])
-    return "done", f"{rel}：{len(body['insights'])} 条看法（up {up}），版本 {body['version']}"
+    return "done", f"{rel}: {len(body['insights'])} insights (up {up}), version {body['version']}"
 
 
 @dataclass
@@ -135,9 +135,9 @@ def produce_history(settings, store, strategy: LiveStrategy, version: str, first
     from quantlab.data import mirror
 
     if mirror.read_only(settings):
-        raise OutputError(f"正本 {settings.data_origin} 是只读的数据入口，历史写不进桶：用 .env.prod 跑")
+        raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with .env.prod")
     if last < first:
-        raise OutputError(f"结束日 {last} 早于开始日 {first}")
+        raise OutputError(f"end day {last} is before start day {first}")
     root = Path(store.root)
     report = HistoryReport()
     todo = []
@@ -184,11 +184,11 @@ def _run(settings, store, strategy: LiveStrategy, first: date, last: date, now: 
                           run_dir=run_dir, objects_dir=Path(tmp) / "objects")
         span = f"{first}" if first == last else f"{first}..{last}"
         if r.status != "completed":
-            raise OutputError(f"{strategy.id} {span} 运行失败：{r.error}；日志最后几行：{_tail(run_dir)}")
+            raise OutputError(f"{strategy.id} {span} run failed: {r.error}; last lines of the log: {_tail(run_dir)}")
         got = {date.fromisoformat(f.stem): json.loads(f.read_text(encoding="utf-8"))
                for f in sorted((run_dir / "insights").glob("*.json"))}
         if live and first not in got:
-            raise OutputError(f"{strategy.id} {first} 没有发出看法；日志最后几行：{_tail(run_dir)}")
+            raise OutputError(f"{strategy.id} {first} emitted no insights; last lines of the log: {_tail(run_dir)}")
         used = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))["params"]
     stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {day: {"format": FORMAT, "strategy": strategy.id, "version": used.get("version"), "as_of": day.isoformat(),
@@ -226,39 +226,39 @@ def _update_index(root: Path, strategy_id: str, body: dict) -> Path:
 def _tail(run_dir: Path, n: int = 5) -> str:
     log = run_dir / "log.txt"
     if not log.is_file():
-        return "（没有日志）"
+        return "(no log)"
     return " | ".join(log.read_text(encoding="utf-8").splitlines()[-n:])
 
 
 # —— 命令行：ql results ——
 
 def register(subparsers) -> None:
-    r = subparsers.add_parser("results", help="每天的结果：上线的策略、补一天、换版本前补历史").add_subparsers(
+    r = subparsers.add_parser("results", help="daily results: live strategies, fill in a day, backfill history before a version change").add_subparsers(
         dest="results_command", required=True)
-    r.add_parser("list", help="上线的策略（config.json 里 live = true）和当前版本").set_defaults(func=_list)
-    p = r.add_parser("produce", help="补一天的结果（每日流水线做的就是这个；已经有了就跳过）")
-    p.add_argument("strategy", help="策略 ID，比如 long_12m")
-    p.add_argument("--date", type=date.fromisoformat, help="哪一天（YYYY-MM-DD）；默认是下一个该出结果的交易日")
+    r.add_parser("list", help="live strategies (live = true in config.json) and their current versions").set_defaults(func=_list)
+    p = r.add_parser("produce", help="produce one day's result (what the daily pipeline does; skipped if it already exists)")
+    p.add_argument("strategy", help="strategy ID, e.g. long_12m")
+    p.add_argument("--date", type=date.fromisoformat, help="the day (YYYY-MM-DD); defaults to the next trading day that is due a result")
     p.set_defaults(func=_produce)
-    h = r.add_parser("history", help="换版本之前：补这个版本过去一段的结果（results/<ID>/history/<版本>/）")
-    h.add_argument("strategy", help="策略 ID，比如 long_12m")
-    h.add_argument("--version", required=True, help="模型版本，比如 v6")
-    h.add_argument("--from", dest="first", type=date.fromisoformat, required=True, help="第一天（含）")
-    h.add_argument("--to", dest="last", type=date.fromisoformat, required=True, help="最后一天（含），一般是切换日的前一天")
+    h = r.add_parser("history", help="before a version change: backfill this version's results over a past period (results/<ID>/history/<version>/)")
+    h.add_argument("strategy", help="strategy ID, e.g. long_12m")
+    h.add_argument("--version", required=True, help="model version, e.g. v6")
+    h.add_argument("--from", dest="first", type=date.fromisoformat, required=True, help="first day (inclusive)")
+    h.add_argument("--to", dest="last", type=date.fromisoformat, required=True, help="last day (inclusive), usually the day before the switch")
     h.set_defaults(func=_history)
 
 
 def _strategy(strategy_id: str) -> LiveStrategy:
     found = {s.id: s for s in live_strategies()}
     if strategy_id not in found:
-        raise SystemExit(f"{strategy_id} 不是上线的策略（strategies/<ID>/config.json 里要有 \"live\": true）。"
-                         f"上线的有：{sorted(found)}")
+        raise SystemExit(f"{strategy_id} is not a live strategy (strategies/<ID>/config.json needs \"live\": true). "
+                         f"Live strategies: {sorted(found)}")
     return found[strategy_id]
 
 
 def _list(args, settings) -> int:
     for s in live_strategies():
-        print(f"{s.id}  版本 {s.version}  {s.horizon}  {s.description}")
+        print(f"{s.id}  version {s.version}  {s.horizon}  {s.description}")
     return 0
 
 
@@ -267,21 +267,22 @@ def _produce(args, settings) -> int:
     from quantlab.data.store import Store
     day = args.date or cal.grading_day()
     if not cal.is_session(day):
-        print(f"{day} 不是交易日")
+        print(f"{day} is not a trading day")
         return 1
     state, detail = produce(settings, Store(settings.data_root), _strategy(args.strategy), day)
-    print(f"{state}：{detail}")
+    print(f"{state}: {detail}")
     return 0
 
 
 def _history(args, settings) -> int:
     from quantlab.data.store import Store
     s = _strategy(args.strategy)
-    print(f"补 {s.id} 的 {args.version} 在 {args.first}..{args.last} 的结果（引擎回测一遍，每日网格）……")
+    print(f"Backfilling {s.id} {args.version} results for {args.first}..{args.last} (one engine backtest on the daily grid)...")
     rep = produce_history(settings, Store(settings.data_root), s, args.version, args.first, args.last)
-    print(f"新写 {len(rep.written)} 天，已经有的 {len(rep.skipped)} 天")
+    print(f"Wrote {len(rep.written)} days; {len(rep.skipped)} days already existed")
     if rep.missing:
-        shown = "、".join(str(d) for d in rep.missing[:10]) + ("……" if len(rep.missing) > 10 else "")
-        print(f"没发出看法的 {len(rep.missing)} 天：{shown}。多半是因子表的每日网格里没有：先 ql features build --grid D 回补")
+        shown = ", ".join(str(d) for d in rep.missing[:10]) + ("..." if len(rep.missing) > 10 else "")
+        print(f"No insights on {len(rep.missing)} days: {shown}. Most likely the daily grid of the features table lacks them: "
+              "backfill with ql features build --grid D first")
         return 1
     return 0

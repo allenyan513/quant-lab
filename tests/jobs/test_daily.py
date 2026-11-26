@@ -23,7 +23,7 @@ def test_runs_every_step_in_order(deps, world, connect, capsys):
                            "model:v5"]                                              # 当前版本
     assert [(s["name"], s["state"]) for s in out.steps] == [
         ("data", "done"), ("features", "done"), ("grades:v5", "published")]
-    assert "FMP 42 次调用" in out.steps[0]["detail"] and out.steps[0]["fmp_calls"] == 42
+    assert "FMP 42 calls" in out.steps[0]["detail"] and out.steps[0]["fmp_calls"] == 42
     # 运行记录：数据和因子各一条，都成功，记了代码版本、数据版本、执行名
     [data] = _records(connect, "data")
     assert (data["as_of"], data["model_version"], data["status"], data["data_version"]) == (
@@ -184,7 +184,7 @@ def test_backfill_a_past_day_skips_data(world, connect):
 
 
 def test_rejects_a_non_trading_day(deps):
-    with pytest.raises(ValueError, match="不是交易日"):
+    with pytest.raises(ValueError, match="not a trading day"):
         daily.run(deps, as_of=date(2026, 11, 26))
 
 

@@ -4,8 +4,8 @@ import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.sweetvaluelab.contracts import grades as contract
 from quantlab.models import long_v4, long_v5
+from quantlab.sweetvaluelab.contracts import grades as contract
 
 
 @pytest.fixture(scope="module")

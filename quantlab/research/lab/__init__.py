@@ -55,13 +55,13 @@ class Ablation:
 
     def headline(self) -> str:
         c = self.comparison
-        verdict = "有用" if c.useful else "没用"
+        verdict = "useful" if c.useful else "not useful"
         failed = [k for k, ok in c.rules.items() if not ok]
-        trial = f"；这个预设下第 {self.trial} 次消融，次数越多，t 2 越要打折扣" if self.trial else ""
-        return (f"加 {', '.join(self.added)}（{self.horizon} 个月，预设 {self.preset.name}）：{verdict}。"
-                f"主指标 {c.base['main']:+.2f} → {c.add['main']:+.2f}，差值 {c.diff_mean:+.2f}（t {c.diff_t:.2f}），"
-                f"两段 {c.diff_old:+.2f} / {c.diff_new:+.2f}，换档 {c.add['changed']:.0f}%"
-                + (f"；没满足：{'、'.join(failed)}" if failed else "") + trial)
+        trial = f"; ablation #{self.trial} under this preset: the more tries, the less a t of 2 means" if self.trial else ""
+        return (f"Add {', '.join(self.added)} ({self.horizon} months, preset {self.preset.name}): {verdict}. "
+                f"Main metric {c.base['main']:+.2f} → {c.add['main']:+.2f}, difference {c.diff_mean:+.2f} (t {c.diff_t:.2f}), "
+                f"two periods {c.diff_old:+.2f} / {c.diff_new:+.2f}, grade changes {c.add['changed']:.0f}%"
+                + (f"; failed: {', '.join(failed)}" if failed else "") + trial)
 
     def summary(self) -> pd.DataFrame:
         return self.comparison.table()
@@ -97,7 +97,7 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
         elif name in C.COLUMNS:
             sources[name] = f"column:{C.source_hash(C.COLUMNS[name])}"
         else:
-            raise KeyError(f"{name} 既不是 features 表的列，也没有用 @column 登记")
+            raise KeyError(f"{name} is neither a column of the features table nor registered with @column")
         stock.append(name)
     for name in stock:
         if sources.get(name) != "features":
@@ -105,13 +105,13 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
             sources[name] = f"column:{C.source_hash(C.COLUMNS[name])}"
     for name in mkts:
         if name not in C.MARKETS:
-            raise KeyError(f"市场序列 {name} 没有用 @market 登记")
+            raise KeyError(f"Market series {name} is not registered with @market")
         panel[name] = C.compute_market(store, name, panel, cache_dir)
         sources[name] = f"market:{C.source_hash(C.MARKETS[name])}"
     stock = list(dict.fromkeys(stock))
     clash = [n for n in stock + mkts if n in p.features]
     if clash:
-        raise ValueError(f"{clash} 已经在预设 {p.name} 的基准特征里了，加了等于没加")
+        raise ValueError(f"{clash} are already baseline features of preset {p.name}: adding them changes nothing")
 
     def run():
         r = ablate_panel(panel, p, horizon, stock, mkts, cache_dir=cache_dir,

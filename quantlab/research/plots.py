@@ -59,7 +59,7 @@ STYLE = {
 
 
 def _months(h: int) -> str:
-    return f"{h} 个月"
+    return f"{h} months"
 
 
 def _fmt(v: float, digits: int = 1, sign: bool = False) -> str:
@@ -113,7 +113,7 @@ def _grade_bars(ax, values, labels=True, baseline=None) -> None:
     ax.tick_params(axis="x", length=0)
 
 
-def plot_base_rate(base: pd.Series, title: str = "股票池跑赢 SPY 的比例", horizon: int = 12):
+def plot_base_rate(base: pd.Series, title: str = "Share of the universe beating SPY", horizon: int = 12):
     """整个股票池每个评级日跑赢 SPY 的比例：随机分档时每一档都是这个数。
     细线是每个评级日，粗线是 12 个评级日的移动平均；虚线是全期平均；2021 年起的一段加浅灰底。"""
     x = pd.to_datetime(base.index)
@@ -126,18 +126,18 @@ def plot_base_rate(base: pd.Series, title: str = "股票池跑赢 SPY 的比例"
         sns.lineplot(x=x, y=roll.to_numpy(), ax=ax, color=ACCENT, lw=2.2)
         ax.axhline(50, color=BORDER, lw=1)
         ax.axhline(s.mean(), color=TEXT, lw=1, ls=(0, (4, 3)))
-        ax.annotate(f"全期平均 {s.mean():.1f}%", (x[-1], s.mean()), xytext=(6, 3), textcoords="offset points",
+        ax.annotate(f"Full-period mean {s.mean():.1f}%", (x[-1], s.mean()), xytext=(6, 3), textcoords="offset points",
                     fontsize=8.5, color=TEXT_2, va="bottom")
         ax.set_xlim(right=x[-1] + (x[-1] - x[0]) * 0.1)
-        for when, label in ((s.idxmin(), "最低"), (s.idxmax(), "最高")):
+        for when, label in ((s.idxmin(), "Low"), (s.idxmax(), "High")):
             ax.scatter([when], [s[when]], s=30, color=ACCENT, edgecolor=PANEL, linewidth=1.5, zorder=4)
-            ax.annotate(f"{label} {s[when]:.1f}%（{when:%Y-%m}）", (when, s[when]), xytext=(6, -3 if label == "最低" else 3),
-                        textcoords="offset points", fontsize=8, color=TEXT_2, va="top" if label == "最低" else "bottom")
+            ax.annotate(f"{label} {s[when]:.1f}% ({when:%Y-%m})", (when, s[when]), xytext=(6, -3 if label == "Low" else 3),
+                        textcoords="offset points", fontsize=8, color=TEXT_2, va="top" if label == "Low" else "bottom")
         ax.set_title(title)
-        ax.set_ylabel(f"{_months(horizon)}内跑赢 SPY 的比例（%）")
+        ax.set_ylabel(f"Share beating SPY over {_months(horizon)} (%)")
         ax.set_xlabel("")
         ax.set_ylim(max(0, s.min() - 8), min(100, s.max() + 8))
-        _note(fig, "细线：每个评级日；粗线：12 个评级日的移动平均；浅灰底：2021 年起（尺子的第二段）")
+        _note(fig, "Thin line: each grading day; thick line: 12-grading-day moving average; light grey: 2021 onward (second period of the evaluation)")
         fig.tight_layout()
     return _done(fig)
 
@@ -154,27 +154,27 @@ def plot_random(rand: pd.DataFrame, grades: pd.DataFrame, horizon: int = 12):
         ax1.axvspan(lo, hi, color=SHADE, zorder=0, lw=0)
         for v in (lo, hi):
             ax1.axvline(v, color=TEXT, lw=1, ls=(0, (4, 3)))
-        ax1.set_title(f"主指标：{len(rand):,} 次随机分档")
-        ax1.text(0.98, 0.95, f"95% 范围\n{lo:+.2f} … {hi:+.2f}", transform=ax1.transAxes, ha="right", va="top",
+        ax1.set_title(f"Main metric: {len(rand):,} random gradings")
+        ax1.text(0.98, 0.95, f"95% range\n{lo:+.2f} … {hi:+.2f}", transform=ax1.transAxes, ha="right", va="top",
                  fontsize=8.5, color=TEXT_2)
-        ax1.set_xlabel("S 档跑赢的比例 − 股票池的（百分点）")
-        ax1.set_ylabel("次数")
+        ax1.set_xlabel("S-grade share beating − universe share (pp)")
+        ax1.set_ylabel("Count")
         t = rand["main_t"]
         sns.histplot(t, bins=40, ax=ax2, color=MUTED_2, alpha=0.85, edgecolor=PANEL, linewidth=0.6)
         sns.histplot(t[t >= 2], bins=np.histogram_bin_edges(t, 40), ax=ax2, color=ACCENT, edgecolor=PANEL,
                      linewidth=0.6)
         ax2.axvline(2, color=TEXT, lw=1, ls=(0, (4, 3)))
-        ax2.text(2, ax2.get_ylim()[1] * 0.95, f"  t ≥ 2：{pass_t:.1f}%", fontsize=8.5, color=TEXT_2, va="top")
-        ax2.set_title("主指标的 Newey-West t")
+        ax2.text(2, ax2.get_ylim()[1] * 0.95, f"  t ≥ 2: {pass_t:.1f}%", fontsize=8.5, color=TEXT_2, va="top")
+        ax2.set_title("Newey-West t of the main metric")
         ax2.set_xlabel("t")
         ax2.set_ylabel("")
-        _suptitle(fig, f"随机分档的成绩：每一档跑赢 SPY 的比例都约 {avg:.1f}%，主指标在 0 附近")
+        _suptitle(fig, f"Random gradings: every grade beats SPY about {avg:.1f}% of the time, main metric near 0")
         fig.tight_layout()
     return _done(fig)
 
 
 def _label(name: str, r: dict) -> str:
-    return f"{name}  {r['main']:+.1f}（t {r['main_t']:.1f}）"
+    return f"{name}  {r['main']:+.1f} (t {r['main_t']:.1f})"
 
 
 def plot_models(rows: dict, base: float, horizon: int = 12):
@@ -189,21 +189,21 @@ def plot_models(rows: dict, base: float, horizon: int = 12):
         fig, ax = _figure(figsize=(7.5, 0.5 * len(order) + 1.6))
         sns.heatmap(diff, ax=ax, cmap=GRADE_CMAP, center=0, vmin=-lim, vmax=lim, annot=_annot(hit, 1), fmt="",
                     annot_kws={"fontsize": 8.5}, linewidths=2, linecolor=PANEL,
-                    cbar_kws={"label": "比股票池高 / 低（百分点）", "shrink": 0.8})
+                    cbar_kws={"label": "Above / below the universe (pp)", "shrink": 0.8})
         ax.set_xlabel("")
         ax.set_ylabel("")
         ax.tick_params(axis="both", length=0)
         ax.xaxis.tick_top()
         ax.set_yticklabels(ax.get_yticklabels(), rotation=0, color=TEXT)
         ax.grid(False)
-        ax.set_title(f"各档在 {horizon} 个月内跑赢 SPY 的比例（%）；股票池 {base:.1f}%", pad=24)
-        _note(fig, "行名：主指标（S 档 − 股票池，百分点）和 t；按主指标从高到低排")
+        ax.set_title(f"Share beating SPY over {horizon} months by grade (%); universe {base:.1f}%", pad=24)
+        _note(fig, "Row labels: main metric (S grade − universe, pp) and t; sorted by main metric, high to low")
         fig.tight_layout()
     return _done(fig)
 
 
 def plot_forest(rows: dict, noise: tuple[float, float] | None = None,
-                title: str = "主指标和 95% 区间（S 档跑赢 SPY 的比例 − 股票池的）"):
+                title: str = "Main metric with 95% interval (S-grade share beating SPY − universe share)"):
     """每个模型（或因子）一行：点是主指标，横线是 ±1.96 个 Newey-West 标准误（main / t）；实心点 = 过线。
     noise：随机分档主指标的 95% 范围，画成灰带。rows：{名字: summarise 的数字}。"""
     order = sorted(rows, key=lambda k: float(rows[k]["main"]))
@@ -217,21 +217,21 @@ def plot_forest(rows: dict, noise: tuple[float, float] | None = None,
             ax.axvspan(noise[0], noise[1], color=SHADE, zorder=0, lw=0)
         ax.axvline(0, color=BORDER, lw=1)
         ax.hlines(y, main - 1.96 * se, main + 1.96 * se, color=ACCENT, lw=2, zorder=2)
-        ax.scatter(main[passed], y[passed], s=64, color=ACCENT, edgecolor=PANEL, linewidth=1.5, zorder=3, label="过线")
+        ax.scatter(main[passed], y[passed], s=64, color=ACCENT, edgecolor=PANEL, linewidth=1.5, zorder=3, label="Passes")
         ax.scatter(main[~passed], y[~passed], s=64, color=PANEL, edgecolor=ACCENT, linewidth=1.8, zorder=3,
-                   label="没过线")
+                   label="Does not pass")
         for yi, m, s, k in zip(y, main, se, order, strict=True):
-            ax.text(m + 1.96 * s, yi, f"  {m:+.1f}（t {rows[k]['main_t']:.1f}）", va="center", fontsize=8, color=TEXT_2)
+            ax.text(m + 1.96 * s, yi, f"  {m:+.1f} (t {rows[k]['main_t']:.1f})", va="center", fontsize=8, color=TEXT_2)
         ax.set_yticks(y, order, color=TEXT)
         ax.tick_params(axis="y", length=0)
-        ax.set_xlabel("百分点")
+        ax.set_xlabel("Percentage points")
         ax.set_title(title)
         ax.legend(loc="lower right", ncol=2)
         right = float(np.nanmax(main + 1.96 * se))
         ax.set_xlim(right=right + (right - float(np.nanmin(main - 1.96 * se))) * 0.25)
         if noise is not None:
-            _note(fig, f"灰带：随机分档的 95% 范围（{noise[0]:+.2f} … {noise[1]:+.2f}）；横线：±1.96 个标准误；"
-                       "过线还要求两段都 > 0")
+            _note(fig, f"Grey band: 95% range of random gradings ({noise[0]:+.2f} … {noise[1]:+.2f}); bars: ±1.96 standard errors; "
+                       "passing also requires both periods > 0")
         fig.tight_layout()
     return _done(fig)
 
@@ -252,16 +252,16 @@ def plot_yearly_main(evs: dict):
                         fontsize=7.5, color=TEXT_2)
             ax.set_xticks(y.index, [str(v) for v in y.index], rotation=0)
             ax.tick_params(axis="x", length=0)
-            ax.set_ylabel("百分点")
-            ax.set_title(f"{name}：主指标按评级年份（S 档跑赢 SPY 的比例 − 股票池的）")
-            _note(fig, "浅灰底：2021 年起（尺子的第二段）")
+            ax.set_ylabel("Percentage points")
+            ax.set_title(f"{name}: main metric by grading year (S-grade share beating SPY − universe share)")
+            _note(fig, "Light grey: 2021 onward (second period of the evaluation)")
         else:
             table = pd.DataFrame(years).T
             lim = max(2.0, float(np.nanpercentile(np.abs(table.to_numpy()), 95)))
             fig, ax = _figure(figsize=(11, 0.45 * len(table) + 1.6))
             sns.heatmap(table, ax=ax, cmap=GRADE_CMAP, center=0, vmin=-lim, vmax=lim, annot=_annot(table, 0, sign=True), fmt="",
                         annot_kws={"fontsize": 7.5}, linewidths=1.5, linecolor=PANEL,
-                        cbar_kws={"label": "百分点", "shrink": 0.8})
+                        cbar_kws={"label": "Percentage points", "shrink": 0.8})
             ax.set_xlabel("")
             ax.set_ylabel("")
             ax.tick_params(axis="both", length=0)
@@ -270,13 +270,13 @@ def plot_yearly_main(evs: dict):
             ax.grid(False)
             ax.axvline(list(table.columns).index(SPLIT.year) if SPLIT.year in table.columns else len(table.columns),
                        color=TEXT, lw=1.2)
-            ax.set_title("主指标按评级年份（S 档跑赢 SPY 的比例 − 股票池的，百分点）")
-            _note(fig, "竖线左边是 2008–2020，右边是 2021 年起（尺子的两段）")
+            ax.set_title("Main metric by grading year (S-grade share beating SPY − universe share, pp)")
+            _note(fig, "Left of the vertical line: 2008–2020; right: 2021 onward (the two periods of the evaluation)")
         fig.tight_layout()
     return _done(fig)
 
 
-def plot_grade_returns(table: pd.DataFrame, title: str = "各档 12 个月相对 SPY 的超额收益"):
+def plot_grade_returns(table: pd.DataFrame, title: str = "12-month excess return over SPY by grade"):
     """各档的收益，按时段分开画：一行一种量（列的第二层，比如"超额 %""超额中位数 %"），一列一个时段（列的第一层）。
     table：行是 S … D，列是 (时段, 量) 两层。"""
     periods = list(dict.fromkeys(table.columns.get_level_values(0)))
@@ -288,7 +288,7 @@ def plot_grade_returns(table: pd.DataFrame, title: str = "各档 12 个月相对
             for j, p in enumerate(periods):
                 ax = axes[i, j]
                 _grade_bars(ax, table[(p, m)].reindex(GRADES).to_numpy())
-                ax.set_title(f"{p}：{m}", fontsize=9.5)
+                ax.set_title(f"{p}: {m}", fontsize=9.5)
             axes[i, 0].set_ylabel(m)
             lo, hi = axes[i, 0].get_ylim()
             pad = (hi - lo) * 0.08
@@ -298,7 +298,7 @@ def plot_grade_returns(table: pd.DataFrame, title: str = "各档 12 个月相对
     return _done(fig)
 
 
-def plot_tilt(share: pd.DataFrame, pool: pd.DataFrame, title: str = "S 档相对股票池的行业超配（百分点）"):
+def plot_tilt(share: pd.DataFrame, pool: pd.DataFrame, title: str = "S-grade sector overweight vs. the universe (pp)"):
     """S 档里各行业的占比减去股票池里的占比，画成"行业 × 年份"的热力图：蓝 = 超配，玫红 = 低配。
     share、pool：行是年份，列是行业，值是占比（%）。行业按全期平均超配从高到低排。"""
     tilt = (share - pool.reindex(columns=share.columns).fillna(0)).T
@@ -308,7 +308,7 @@ def plot_tilt(share: pd.DataFrame, pool: pd.DataFrame, title: str = "S 档相对
         fig, ax = _figure(figsize=(11, 0.42 * len(tilt) + 1.6))
         sns.heatmap(tilt, ax=ax, cmap=TILT_CMAP, center=0, vmin=-lim, vmax=lim, annot=_annot(tilt, 0, sign=True), fmt="",
                     annot_kws={"fontsize": 7.5}, linewidths=1.5, linecolor=PANEL,
-                    cbar_kws={"label": "百分点", "shrink": 0.8})
+                    cbar_kws={"label": "Percentage points", "shrink": 0.8})
         ax.set_xlabel("")
         ax.set_ylabel("")
         ax.tick_params(axis="both", length=0)
@@ -316,7 +316,7 @@ def plot_tilt(share: pd.DataFrame, pool: pd.DataFrame, title: str = "S 档相对
         ax.set_xticklabels(ax.get_xticklabels(), rotation=0)
         ax.grid(False)
         ax.set_title(title)
-        _note(fig, "每格 = 那一年 S 档里这个行业的占比 − 股票池里的占比；行业按全期平均超配从高到低排")
+        _note(fig, "Each cell = the sector's share in the S grade that year − its share in the universe; sectors sorted by full-period overweight")
         fig.tight_layout()
     return _done(fig)
 
@@ -350,7 +350,7 @@ def plot_lines(series: dict, title: str, ylabel: str, note: str | None = None):
 
 
 def plot_decay(curve: pd.DataFrame, noise: dict | None = None,
-               title: str = "主指标随 horizon 的变化（S 档跑赢 SPY 的比例 − 股票池的）"):
+               title: str = "Main metric by horizon (S-grade share beating SPY − universe share)"):
     """因子的衰减曲线：每个因子一张小图，横轴是 horizon。curve：每行 factor、horizon、main、main_t、passed。
     竖线 = ±1.96 个 Newey-West 标准误（main / t），离开 0 大约就是 t ≥ 2；实心点 = 过线。
     noise：{horizon: (lo, hi)}，随机分档的 95% 范围，画成灰带。"""
@@ -377,14 +377,14 @@ def plot_decay(curve: pd.DataFrame, noise: dict | None = None,
             for xi, yi, ti in zip(x, y, c["main_t"].to_numpy(float), strict=True):
                 ax.annotate(f"t {ti:+.1f}", (xi, yi), xytext=(5, 4), textcoords="offset points", fontsize=7.5,
                             color=TEXT_2)
-            ax.set_xticks(range(len(hs)), [f"{h}个月" for h in hs])
+            ax.set_xticks(range(len(hs)), [f"{h}m" for h in hs])
             ax.set_title(name, fontsize=9.5)
         for ax in axes.ravel()[len(names):]:
             ax.axis("off")
         for r in range(rows_n):
-            axes[r, 0].set_ylabel("S 减股票池（百分点）")
+            axes[r, 0].set_ylabel("S minus universe (pp)")
         _suptitle(fig, title)
-        _note(fig, "竖线：±1.96 个标准误；实心点：过线；灰带：随机分档的 95% 范围")
+        _note(fig, "Bars: ±1.96 standard errors; filled dots: passes; grey band: 95% range of random gradings")
         fig.tight_layout()
     return _done(fig)
 

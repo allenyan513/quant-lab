@@ -22,7 +22,7 @@ _captured: ContextVar[list | None] = ContextVar("quantlab_alerts", default=None)
 def fire(kind: str, message: str) -> None:
     """打一行 JSON 到标准输出：{"severity": "ERROR", "message": "QUANTLAB_ALERT <kind>: <说明>", "alert": kind}。"""
     if kind not in KINDS:
-        raise ValueError(f"告警种类 {kind!r} 不对，只能是 {KINDS}")
+        raise ValueError(f"unknown alert kind {kind!r}, must be one of {KINDS}")
     line = {"severity": "ERROR", "message": f"{MARKER} {kind}: {message}", "alert": kind}
     print(json.dumps(line, ensure_ascii=False), file=sys.stdout, flush=True)
     bucket = _captured.get()

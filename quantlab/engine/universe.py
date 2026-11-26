@@ -27,7 +27,7 @@ class UniverseSchedule:
 
     def on(self, date_rule: DateRule) -> None:
         if not isinstance(date_rule, DateRule):
-            raise TypeError("universe_settings.schedule.on 要一个 self.date_rules 造的日期规则")
+            raise TypeError("universe_settings.schedule.on needs a date rule made by self.date_rules")
         self.rule = date_rule
 
     def fires_on(self, d) -> bool:
@@ -72,4 +72,4 @@ class SecurityChanges:
         return self.count > 0
 
     def __repr__(self) -> str:
-        return (f"SecurityChanges(加入 {len(self.added_securities)}，移除 {len(self.removed_securities)})")
+        return (f"SecurityChanges(added {len(self.added_securities)}, removed {len(self.removed_securities)})")

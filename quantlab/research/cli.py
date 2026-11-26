@@ -12,35 +12,38 @@
 import json
 import sys
 
+_YES_NO = {"是": "yes", "否": "no"}            # grading.summarise 的值（notebook 在用，不改）→ 显示用
+_GUARD = {"正常": "ok", "破了": "broken"}
+
 
 def register(subparsers) -> None:
-    study = subparsers.add_parser("study", help="研究：尺子、随机基准、实验登记").add_subparsers(
+    study = subparsers.add_parser("study", help="Research: evaluation, random baseline, experiment registry").add_subparsers(
         dest="study_command", required=True)
-    f = study.add_parser("factor", help="一个因子上尺子")
+    f = study.add_parser("factor", help="Evaluate one factor")
     f.add_argument("factor")
-    f.add_argument("--horizon", type=int, default=12, help="几个月（默认 12）")
+    f.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
     f.add_argument("--grid", choices=["M", "D"], default="M")
-    f.add_argument("--negate", action="store_true", help="分数取负号（越小越好的因子）")
+    f.add_argument("--negate", action="store_true", help="Negate the score (for factors where smaller is better)")
     f.set_defaults(func=_factor)
-    m = study.add_parser("model", help="一个模型上尺子")
-    m.add_argument("version", help="模型版本，例如 v5")
-    m.add_argument("--horizon", type=int, default=12, help="几个月（默认 12）")
+    m = study.add_parser("model", help="Evaluate one model")
+    m.add_argument("version", help="Model version, e.g. v5")
+    m.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
     m.add_argument("--grid", choices=["M", "D"], default="M")
     m.set_defaults(func=_model)
-    b = study.add_parser("baseline", help="随机基准")
+    b = study.add_parser("baseline", help="Random baseline")
     b.add_argument("--draws", type=int, default=1000)
     b.add_argument("--horizon", type=int, default=12)
     b.add_argument("--grid", choices=["M", "D"], default="M")
     b.add_argument("--seed", type=int, default=0)
     b.set_defaults(func=_baseline)
-    ls = study.add_parser("list", help="查登记")
+    ls = study.add_parser("list", help="List registered studies")
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
-    st = study.add_parser("short-train", help="训练短期信号的正式模型文件")
-    st.add_argument("version", help="模型版本，例如 short_v1（quantlab/models/ 里要有这个模块）")
+    st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
+    st.add_argument("version", help="Model version, e.g. short_v1 (the module must exist in quantlab/models/)")
     st.set_defaults(func=_short_train)
-    from .lab import cli as lab_cli                # ql lab：消融工具
+    from .lab import cli as lab_cli  # ql lab：消融工具
     lab_cli.register(subparsers)
 
 
@@ -55,20 +58,20 @@ def _factor(args, settings) -> int:
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
     if args.factor not in have:
-        print(f"features 表里没有因子 {args.factor}。先跑 ql features build --grid {args.grid} …", file=sys.stderr)
+        print(f"Factor {args.factor} is not in the features table. Run ql features build --grid {args.grid} … first", file=sys.stderr)
         return 1
     params = {"factor": args.factor, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
     with experiments.study("single_factor", params, store=store, settings=settings) as run:
         d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=[args.factor])
         if d.empty:
-            print("面板是空的：没有评级日有答案", file=sys.stderr)
+            print("The panel is empty: no grading day has an answer yet", file=sys.stderr)
             raise SystemExit(1)
         score = -d[args.factor] if args.negate else d[args.factor]
         ev = evaluate(d, score, horizon=args.horizon)
         run.save_evaluation(to_evaluation(ev, args.grid))
         r, checks = summarise(ev)
-        run.statistics = {"评级日": str(ev["base"].size), "行数": str(len(d))}
-    _print_summary(f"{args.factor}（{args.horizon} 个月）", r, checks, run)
+        run.statistics = {"Grading Days": str(ev["base"].size), "Rows": str(len(d))}
+    _print_summary(f"{args.factor} ({args.horizon} months)", r, checks, run)
     return 0
 
 
@@ -83,20 +86,20 @@ def _model(args, settings) -> int:
     try:
         m = models.get(args.version)
     except KeyError as e:
-        print(f"没有模型 {args.version}：{e}", file=sys.stderr)
+        print(f"No model {args.version}: {e}", file=sys.stderr)
         return 1
     store = Store(settings.data_root)
     params = {"model": args.version, "horizon": args.horizon, "grid": args.grid}
     with experiments.study("long_model", params, store=store, settings=settings) as run:
         d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=list(m.FEATURES))
         if d.empty:
-            print("面板是空的：没有评级日有答案", file=sys.stderr)
+            print("The panel is empty: no grading day has an answer yet", file=sys.stderr)
             raise SystemExit(1)
         ev = evaluate(d, model_scores(d, args.version), horizon=args.horizon)
         run.save_evaluation(to_evaluation(ev, args.grid))
         r, checks = summarise(ev)
-        run.statistics = {"评级日": str(ev["base"].size), "行数": str(len(d))}
-    _print_summary(f"模型 {args.version}（{args.horizon} 个月）", r, checks, run)
+        run.statistics = {"Grading Days": str(ev["base"].size), "Rows": str(len(d))}
+    _print_summary(f"Model {args.version} ({args.horizon} months)", r, checks, run)
     return 0
 
 
@@ -120,10 +123,10 @@ def _baseline(args, settings) -> int:
         (run.run_dir / "random.json").write_text(json.dumps(
             {"main": rand["main"].round(4).tolist(), "main_t": rand["main_t"].round(3).tolist()}))
     s = run.summary
-    print(f"随机基准：{args.draws} 次，{args.horizon} 个月")
-    print(f"  主指标的 95% 范围 {s['main_lo']:+.2f} .. {s['main_hi']:+.2f} 个百分点（平均 {s['main_mean']:+.3f}）")
-    print(f"  靠运气过线的比例 {s['lucky_pass']:.1f}%")
-    print(f"  登记为 {run.run_id}")
+    print(f"Random baseline: {args.draws} draws, {args.horizon} months")
+    print(f"  95% range of the main metric {s['main_lo']:+.2f} .. {s['main_hi']:+.2f} pp (mean {s['main_mean']:+.3f})")
+    print(f"  Share passing by luck {s['lucky_pass']:.1f}%")
+    print(f"  Registered as {run.run_id}")
     return 0
 
 
@@ -135,15 +138,15 @@ def _list(args, settings) -> int:
             rows = experiments.find(conn, kind="study", name=args.name, limit=args.limit)
     else:
         rows = experiments.local_runs(settings.data_root, name=args.name, kind="study")[:args.limit]
-        print("（没有配置数据库，下面是本地运行目录里的记录）")
+        print("(No database configured: these are the records in the local runs directory)")
     if not rows:
-        print("没有登记")
+        print("Nothing registered")
         return 0
     for r in rows:
         summary = r.get("summary") or _local_summary(settings, r["run_id"]) or {}
         main = summary.get("main")
         main_t = summary.get("main_t")
-        nums = f"主指标 {main:+.2f} t {main_t:+.2f}" if main is not None and main_t is not None else ""
+        nums = f"main {main:+.2f} t {main_t:+.2f}" if main is not None and main_t is not None else ""
         print(f"{r['run_id']}  {r['name']:<14} {r['status']:<9} {json.dumps(r.get('params') or {}, ensure_ascii=False)}  "
               f"{nums}")
     return 0
@@ -159,13 +162,13 @@ def _local_summary(settings, run_id):
 
 def _print_summary(title, r, checks, run) -> None:
     print(title)
-    print(f"  主指标 {r['main']:+.2f} 个百分点，t {r['main_t']:+.2f}；2008–2020 {r['08-20']:+.2f}，2021 起 {r['21+']:+.2f}")
-    print("  各档跑赢 SPY 的比例 " + "  ".join(f"{g} {r[g]:.1f}" for g in "SABCD") + f"  股票池 {r['base']:.1f}")
-    print(f"  S 减 D {r['S-D']:+.2f}；换档 {r['changed']:.1f}%；覆盖 {r['coverage']:.1f}%")
-    print("  检查 " + "  ".join(f"{k} {'✓' if v else '✗'}" for k, v in checks.items()))
-    print(f"  过线：{r['过线']}；护栏：{r['护栏']}")
-    trial = f"，这是第 {run.trial} 组参数" if run.trial else ""
-    print(f"  登记为 {run.run_id}{trial}")
+    print(f"  Main metric {r['main']:+.2f} pp, t {r['main_t']:+.2f}; 2008–2020 {r['08-20']:+.2f}, 2021 onward {r['21+']:+.2f}")
+    print("  Share beating SPY by grade " + "  ".join(f"{g} {r[g]:.1f}" for g in "SABCD") + f"  universe {r['base']:.1f}")
+    print(f"  S minus D {r['S-D']:+.2f}; grade changes {r['changed']:.1f}%; coverage {r['coverage']:.1f}%")
+    print("  Checks " + "  ".join(f"{k} {'✓' if v else '✗'}" for k, v in checks.items()))
+    print(f"  Passes: {_YES_NO.get(r['过线'], r['过线'])}; guardrails: {_GUARD.get(r['护栏'], r['护栏'])}")
+    trial = f", parameter set #{run.trial}" if run.trial else ""
+    print(f"  Registered as {run.run_id}{trial}")
 
 
 def _short_train(args, settings) -> int:
@@ -189,7 +192,7 @@ def _short_train(args, settings) -> int:
         from quantlab.data import mirror
         mirror.upload(settings, file.parent)       # 本机是桶的副本时，模型文件直接进正本（线上打分从桶里读）
         run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
-    print(f"模型文件：{file}\nsha256：{sha}\n训练用到 {content['meta']['last_date']}，{content['meta']['rows']:,} 行")
+    print(f"Model file: {file}\nsha256: {sha}\nTrained through {content['meta']['last_date']}, {content['meta']['rows']:,} rows")
     if sha != getattr(model, "MODEL_SHA256", None):
-        print(f"把 quantlab/models/{model.__name__.rsplit('.', 1)[-1]}.py 里的 MODEL_SHA256 改成上面这个值", file=sys.stderr)
+        print(f"Set MODEL_SHA256 in quantlab/models/{model.__name__.rsplit('.', 1)[-1]}.py to the value above", file=sys.stderr)
     return 0

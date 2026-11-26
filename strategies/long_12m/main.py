@@ -5,18 +5,21 @@ from AlgorithmImports import *
 
 
 class Long12m(QCAlgorithm):
-    """长期：未来 12 个月哪些股票最可能跑赢 SPY。每个评级日开盘前用因子表和模型给股票池打分，发出看法，不下单。
+    """Long term: which stocks are most likely to beat SPY over the next 12 months. On each run day, before the
+    open, the model scores the universe from the features table and emits insights. It places no orders.
 
-    看法（emit_insights）：打上分的每只一个 UP，magnitude = 模型的分数（越大越看好，只比大小）；
-    没打上分的一个 FLAT，tag = 原因（missing_data……）。看法有效 365 天。
-    引擎把每天的看法记进运行目录 insights/<日期>.json；每日生产（config.json 里 live = true）把它发到
-    桶里的 results/long_12m/<日期>.json，谁要用谁去读（quantlab/outputs.py）。分档、跑赢 SPY 的承诺都是读的人的事。
+    Insights (emit_insights): one UP per scored stock, with magnitude = the model's score (higher is better; only
+    the order matters); one FLAT per unscored stock, with tag = the reason (missing_data, ...). Insights last 365 days.
+    The engine writes each day's insights to insights/<date>.json in the run directory. Daily production
+    (live = true in config.json) publishes them to results/long_12m/<date>.json in the bucket, for anyone to read
+    (quantlab/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
 
-    参数（config.json 有默认值）：
-      version  模型版本，quantlab.models.get(version)；当前 v5
-      grid     M = 每月第一个交易日（回测的默认）；D = 每天（每日生产的默认）
+    Parameters (defaults in config.json):
+      version  model version, quantlab.models.get(version); currently v5
+      grid     M = first trading day of each month (backtest default); D = every day (daily production default)
 
-    因子表是数据的一部分（ql features build），引擎不在回测中途现算：表里没有那一天就报错并跳过。
+    The features table is part of the data (ql features build); the engine does not compute it mid-backtest.
+    If the table has no row for a day, that day logs an error and is skipped.
     """
 
     PERIOD = timedelta(days=365)
@@ -27,16 +30,16 @@ class Long12m(QCAlgorithm):
         self._model = self.model(self.get_parameter("version", "v5"))
         self._grid = self.get_parameter("grid", "D" if self.live_mode else "M")
         if self._grid not in ("M", "D"):
-            raise ValueError(f"参数 grid 只能是 M 或 D，收到 {self._grid!r}")
+            raise ValueError(f"parameter grid must be M or D, got {self._grid!r}")
         spy = self.add_equity("SPY", Resolution.DAILY).symbol
         days = self.date_rules.every_day(spy) if self._grid == "D" else self.date_rules.month_start(spy)
         self.schedule.on(days, self.time_rules.at(9, 0), self.rank)
 
     def rank(self):
         as_of = self.time.date()
-        x = self.features(names=self._model.FEATURES, grid=self._grid)   # 行索引 Symbol；只有股票池里的
+        x = self.features(names=self._model.FEATURES, grid=self._grid)   # indexed by Symbol; only stocks in the universe
         if x.empty or x["date"].iloc[0].date() != as_of:
-            self.error(f"{as_of}：因子表（grid={self._grid}）里没有这一天，今天不出看法")
+            self.error(f"{as_of}: the features table (grid={self._grid}) has no row for this day; no insights today")
             return
         symbols = {s.id.sid: s for s in x.index}
         scores, reasons = self._model.score(x.set_axis(list(symbols)))
@@ -48,6 +51,6 @@ class Long12m(QCAlgorithm):
                                    tag=reasons.get(sid) or "no_score")
                      for sid, s in symbols.items() if sid not in scores.index]
         self.emit_insights(insights)
-        self.set_runtime_statistic("最近一天", str(as_of))
-        self.plot("看法数量", "打上分的", len(scores))
-        self.log(f"{as_of} {version}：股票池 {len(symbols)}，打上分的 {len(scores)}")
+        self.set_runtime_statistic("Last Day", str(as_of))
+        self.plot("Insight Count", "Scored", len(scores))
+        self.log(f"{as_of} {version}: universe {len(symbols)}, scored {len(scores)}")

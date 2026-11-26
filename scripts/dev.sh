@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# 本地开发：一条命令同时起 API（ql web）和前端（Vite，改了代码页面会自动刷新）。
+# Local development: one command starts the API (ql web) and the frontend (Vite, reloads on code changes).
 #
-#   ./scripts/dev.sh                            # 页面 http://localhost:5173/console/，API 在 8010
+#   ./scripts/dev.sh                            # page http://localhost:5173/console/, API on 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
-# 数据库：默认是 .env.dev 里线上库的队员账号（quantlab/core/settings.py 读；.env 可以盖过它）。页面能看，写操作会被拒绝。
-# Ctrl-C 两个一起停。
-# 只用控制台、不改前端的话，`uv run ql web` 一个进程就够了（页面是构建好的版本）。
+# Database: by default the member account on the production DB from .env.dev (read by quantlab/core/settings.py;
+# .env overrides it). Pages work; write operations are refused.
+# Ctrl-C stops both.
+# If you only use the console and don't change the frontend, `uv run ql web` alone is enough (it serves the built pages).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,12 +16,12 @@ WEB_PORT="${WEB_PORT:-5173}"
 
 for port in "$API_PORT" "$WEB_PORT"; do
   if lsof -ti "tcp:$port" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "端口 $port 已经被占用，先停掉占用它的进程，或者换一个端口（API_PORT / WEB_PORT）" >&2
+    echo "Port $port is already in use: stop the process using it, or pick another port (API_PORT / WEB_PORT)" >&2
     exit 1
   fi
 done
 
-echo "数据库：.env.dev / .env 里的设置（默认是线上库的队员账号）"
+echo "Database: settings from .env.dev / .env (by default the member account on the production DB)"
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 
@@ -29,15 +30,15 @@ api=$!
 trap 'kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true' EXIT
 trap 'exit 130' INT TERM
 
-# 等 API 起来再起前端；API 起不来就直接停
+# Wait for the API before starting the frontend; stop if the API doesn't come up
 for _ in $(seq 60); do
   if ! kill -0 "$api" 2>/dev/null; then
-    echo "API 没起来，看上面的报错" >&2
+    echo "The API did not start; see the error above" >&2
     exit 1
   fi
   curl -sf "http://127.0.0.1:$API_PORT/health" >/dev/null && break
   sleep 0.5
 done
 
-echo "页面：http://localhost:$WEB_PORT/console/    API：http://localhost:$API_PORT"
+echo "Page: http://localhost:$WEB_PORT/console/    API: http://localhost:$API_PORT"
 QUANTLAB_API_PORT="$API_PORT" pnpm --dir web dev --port "$WEB_PORT" --strictPort

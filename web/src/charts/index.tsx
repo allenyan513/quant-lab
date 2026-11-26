@@ -87,16 +87,16 @@ export function MonthlyMain({ ev }: { ev: Evaluation }) {
     return { x: m.date.slice(0, 7), main: m.main, ma: i >= 11 && win.length ? win.reduce((a, b) => a + b, 0) / win.length : null };
   });
   return (
-    <ChartFrame title="主指标按月" note="S 档跑赢 SPY 的比例 − 全部的比例，百分点；线是 12 期移动平均">
+    <ChartFrame title="Main metric by month" note="Share of S beating SPY minus share of all, pp; the line is a 12-period moving average">
       <ComposedChart data={data}>
         {axes(t)}
         <ReferenceLine y={0} stroke={t.muted} />
-        <Bar dataKey="main" name="主指标" isAnimationActive={false}>
+        <Bar dataKey="main" name="Main metric" isAnimationActive={false}>
           {data.map((d, i) => (
             <Cell key={i} fill={(d.main ?? 0) >= 0 ? t.accent : t.down} />
           ))}
         </Bar>
-        <Line dataKey="ma" name="12 期平均" stroke={t.text} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
+        <Line dataKey="ma" name="12-period avg" stroke={t.text} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
       </ComposedChart>
     </ChartFrame>
   );
@@ -107,7 +107,7 @@ export function GradeLines({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.monthly.map((m) => ({ x: m.date.slice(0, 7), ...Object.fromEntries(GRADES.map((g) => [g, m[g]])), base: m.base }));
   return (
-    <ChartFrame title="各档跑赢 SPY 的比例" note="%；灰色虚线是股票池整体">
+    <ChartFrame title="Share beating SPY by grade" note="%; the grey dashed line is the whole universe">
       <LineChart data={data}>
         {axes(t)}
         {legend}
@@ -123,7 +123,7 @@ export function GradeLines({ ev }: { ev: Evaluation }) {
             isAnimationActive={false}
           />
         ))}
-        <Line dataKey="base" name="全部" stroke={t.muted2} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
+        <Line dataKey="base" name="All" stroke={t.muted2} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
       </LineChart>
     </ChartFrame>
   );
@@ -133,13 +133,13 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.yearly.map((y) => ({ x: String(y.year), main: y.main, s_d: y.s_d }));
   return (
-    <ChartFrame title="分年度" note="主指标和 S 减 D，百分点">
+    <ChartFrame title="By year" note="Main metric and S minus D, pp">
       <ComposedChart data={data}>
         {axes(t)}
         {legend}
         <ReferenceLine y={0} stroke={t.muted} />
-        <Bar dataKey="main" name="主指标" fill={t.series[0]} isAnimationActive={false} />
-        <Bar dataKey="s_d" name="S 减 D" fill={t.series[1]} isAnimationActive={false} />
+        <Bar dataKey="main" name="Main metric" fill={t.series[0]} isAnimationActive={false} />
+        <Bar dataKey="s_d" name="S minus D" fill={t.series[1]} isAnimationActive={false} />
       </ComposedChart>
     </ChartFrame>
   );
@@ -155,12 +155,12 @@ export function CumulativeIC({ points, note }: { points: ScorePoint[]; note?: Re
     counted: i >= lastIn ? p.cum : null, // 接上灰线的最后一点，两段连起来
   }));
   return (
-    <ChartFrame title="累计 Rank IC" note={note ?? "一直往上走 = 一直有效；走平 = 失效了"}>
+    <ChartFrame title="Cumulative Rank IC" note={note ?? "Rising = still working; flat = stopped working"}>
       <LineChart data={data}>
         {axes(t, (v) => num(v, 1))}
         <ReferenceLine y={0} stroke={t.muted} />
-        {lastIn >= 0 && <Line dataKey="seen" name="训练见过（不算）" stroke={t.muted2} strokeDasharray="5 4" dot={false} strokeWidth={1.6} isAnimationActive={false} />}
-        <Line dataKey="counted" name="算数的" stroke={t.accent} dot={false} strokeWidth={2} isAnimationActive={false} />
+        {lastIn >= 0 && <Line dataKey="seen" name="Seen in training (not counted)" stroke={t.muted2} strokeDasharray="5 4" dot={false} strokeWidth={1.6} isAnimationActive={false} />}
+        <Line dataKey="counted" name="Counted" stroke={t.accent} dot={false} strokeWidth={2} isAnimationActive={false} />
       </LineChart>
     </ChartFrame>
   );
@@ -172,12 +172,12 @@ export function GradeReturns({ grades, note }: { grades: Record<string, number |
   const data = GRADES.map((g) => ({ x: g, v: grades[g] === null || grades[g] === undefined ? null : (grades[g] as number) * 100 }));
   const all = grades.all;
   return (
-    <ChartFrame title="各档的平均收益" note={note ?? "%；从 S 到 D 一档比一档低 = 分档有效"}>
+    <ChartFrame title="Average return by grade" note={note ?? "%; falling from S to D = the grades work"}>
       <ComposedChart data={data}>
         {axes(t, (v) => num(v, 1))}
         <ReferenceLine y={0} stroke={t.muted} />
         {all !== null && all !== undefined && <ReferenceLine y={all * 100} stroke={t.muted2} strokeDasharray="2 3" />}
-        <Bar dataKey="v" name="平均收益 %" isAnimationActive={false} maxBarSize={28}>
+        <Bar dataKey="v" name="Avg return %" isAnimationActive={false} maxBarSize={28}>
           {data.map((d) => (
             <Cell key={d.x} fill={token(GRADE_LINE[d.x as Grade].token)} />
           ))}
@@ -262,8 +262,8 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
     };
   return (
     <ChartFrame
-      title="名次百分位"
-      note={dots ? "越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" : "越高越好；背景是分档线 10 / 30 / 70 / 90，每个版本一种颜色"}
+      title="Rank percentile"
+      note={dots ? "Higher is better; background lines are the grade cutoffs 10 / 30 / 70 / 90, dot color is that day's grade" : "Higher is better; background lines are the grade cutoffs 10 / 30 / 70 / 90, one color per version"}
       size="lg"
     >
       <LineChart data={data}>

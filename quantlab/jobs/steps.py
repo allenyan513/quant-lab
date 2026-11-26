@@ -38,12 +38,12 @@ def real_deps(settings: Settings) -> Deps:
     def build_features(store, as_of: date) -> str:
         portal = DataPortal(store)
         df = factors.with_month_rows(portal, factors.build_features(portal, [as_of], grid="D"))   # 月初那天也写一份月度网格
-        return factors.write_features(store, df, note=f"因子表 {as_of}（每日流水线）")
+        return factors.write_features(store, df, note=f"features {as_of} (daily pipeline)")
 
     def load_features(store, as_of: date):
         df = DataPortal(store, as_of).features(on=as_of, grid="D", only_universe=False)
         if df.empty:
-            raise QuantLabError(f"因子表里没有 {as_of}（grid = D）")
+            raise QuantLabError(f"features have no row for {as_of} (grid = D)")
         return df, df["known_date"].iloc[0].date()
 
     return Deps(settings=settings, connect=connect, open_store=open_store, updated_through=data_update.updated_through,

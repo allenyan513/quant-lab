@@ -39,11 +39,11 @@ def test_ql_study(fresh_store, capsys):
     root = fresh_store.root
     assert _run(["study", "factor", "roic"], root) == 0
     out = capsys.readouterr().out
-    assert "主指标" in out and "过线" in out
+    assert "Main metric" in out and "Passes" in out
     assert _run(["study", "factor", "not_a_factor"], root) == 1     # 因子表里没有这一列
     assert "ql features build" in capsys.readouterr().err
     assert _run(["study", "baseline", "--draws", "30"], root) == 0
-    assert "95% 范围" in capsys.readouterr().out
+    assert "95% range" in capsys.readouterr().out
     assert _run(["study", "list"], root) == 0
     out = capsys.readouterr().out
     assert "single_factor" in out and "baseline" in out
@@ -55,7 +55,7 @@ def test_ql_study(fresh_store, capsys):
 
 def test_ql_study_with_database(fresh_store, pg, capsys):
     assert _run(["study", "factor", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
-    assert "第 1 组参数" in capsys.readouterr().out
+    assert "parameter set #1" in capsys.readouterr().out
     assert _run(["study", "list", "--name", "single_factor"], fresh_store.root, pg) == 0
     assert '"horizon": 1' in capsys.readouterr().out
 
@@ -76,14 +76,14 @@ def test_plots(store):
             P.plot_yearly_main({"roic": ev}), P.plot_decay(curve, noise={1: (-1, 1), 12: (-2, 2)})]
     ev2 = G.evaluate(d, d["earnings_yield"])
     r2, _ = G.summarise(ev2)
-    table = pd.DataFrame({("全期", "跑赢 %"): [r[g] for g in "SABCD"], ("全期", "超额 %"): [0.5, -0.0, 1, 2, 3]},
+    table = pd.DataFrame({("Full period", "Beat %"): [r[g] for g in "SABCD"], ("Full period", "Excess %"): [0.5, -0.0, 1, 2, 3]},
                          index=list("SABCD"))
-    share = pd.DataFrame({"银行": [20.0, 25.0], "科技": [10.0, 5.0]}, index=[2020, 2021])
+    share = pd.DataFrame({"Banks": [20.0, 25.0], "Tech": [10.0, 5.0]}, index=[2020, 2021])
     figs += [P.plot_models({"roic": r, "earnings_yield": r2}, r["base"]),
              P.plot_yearly_main({"roic": ev, "earnings_yield": ev2}),
              P.plot_forest({"roic": r, "earnings_yield": r2}, noise=(-0.4, 0.4)),
              P.plot_grade_returns(table), P.plot_tilt(share, share * 0 + 10),
-             P.plot_lines({"S 档": share["银行"], "股票池": share["科技"]}, title="t", ylabel="%")]
+             P.plot_lines({"S grade": share["Banks"], "Universe": share["Tech"]}, title="t", ylabel="%")]
     assert all(len(f.axes) >= 1 for f in figs)
     texts = [t.get_text() for f in figs for ax in f.axes for t in ax.texts]
     assert not [t for t in texts if re.fullmatch(r"[−-]0(\.0+)?", t.strip())]      # 不出现"−0.0"
@@ -100,7 +100,7 @@ def test_plot_fonts_survive_after_context(store, recwarn):
     matplotlib.use("Agg")
     from quantlab.research import plots as P
     if len(P.FONTS) == 1:
-        pytest.skip("本机没有中文字体")
+        pytest.skip("No CJK font on this machine")
     base = pd.Series([40.0, 45.0], index=pd.to_datetime(["2020-01-02", "2020-02-03"]))
     fig = P.plot_base_rate(base)
     with warnings.catch_warnings(record=True) as w:
@@ -118,7 +118,7 @@ def test_ql_study_model(fresh_store, capsys):
     from quantlab.research.panel import load_panel, model_scores
     root = fresh_store.root
     assert _run(["study", "model", "v5"], root) == 0
-    assert "模型 v5" in capsys.readouterr().out
+    assert "Model v5" in capsys.readouterr().out
     assert _run(["study", "model", "v9"], root) == 1
     run = [r for r in sorted((root / "runs").iterdir()) if json.loads((r / "run.json").read_text()).get("name") == "long_model"]
     assert len(run) == 1

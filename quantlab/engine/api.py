@@ -32,7 +32,7 @@ def resolve_project(project: str | Path) -> Path:
     for cand in (p, STRATEGIES / str(project)):
         if (cand / "main.py").is_file():
             return cand.resolve()
-    raise FileNotFoundError(f"找不到策略 {project}：既不是带 main.py 的文件夹，也不在 {STRATEGIES} 下")
+    raise FileNotFoundError(f"cannot find strategy {project}: it is neither a folder with a main.py nor a name under {STRATEGIES}")
 
 
 def _config_params(project_dir: Path) -> dict[str, str]:
@@ -67,10 +67,10 @@ class _Loaded:
         found = [c for _, c in inspect.getmembers(main, inspect.isclass)
                  if issubclass(c, QCAlgorithm) and c is not QCAlgorithm and c.__module__ == main.__name__]
         if not found:
-            raise TypeError(f"{self.dir / 'main.py'} 里没有 QCAlgorithm 的子类")
+            raise TypeError(f"{self.dir / 'main.py'} has no subclass of QCAlgorithm")
         if len(found) > 1:
-            raise TypeError(f"{self.dir / 'main.py'} 里有 {len(found)} 个 QCAlgorithm 的子类："
-                            f"{[c.__name__ for c in found]}，只能有一个")
+            raise TypeError(f"{self.dir / 'main.py'} has {len(found)} subclasses of QCAlgorithm: "
+                            f"{[c.__name__ for c in found]}; there must be exactly one")
         return found[0]
 
     def __exit__(self, *exc) -> None:
@@ -127,9 +127,9 @@ def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_
         try:
             extra.update(engine.trading_report())
         except Exception as e:  # noqa: BLE001 —— 统计算不出来不该让一次跑完的回测变成失败
-            engine.log("ERROR", f"引擎：交易统计没算出来：{e!r}")
+            engine.log("ERROR", f"Engine: could not compute the trading statistics: {e!r}")
     if results.insight_days:
-        extra["出看法的日子"] = str(len(results.insight_days))
+        extra["Insight Days"] = str(len(results.insight_days))
     if error is not None and engine is not None:
-        engine.log("ERROR", f"引擎：运行失败：{error}")
+        engine.log("ERROR", f"Engine: run failed: {error}")
     return results.finish(status, error=error, extra=extra)

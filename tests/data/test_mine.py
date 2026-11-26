@@ -48,13 +48,13 @@ def test_without_known_date_rows_count_as_known_after_that_close(root):
 def test_save_checks_the_conventions(root):
     with pytest.raises(QuantLabError, match="date"):
         mine.save("t", pd.DataFrame({"x": [1]}), root)
-    with pytest.raises(QuantLabError, match="表名"):
+    with pytest.raises(QuantLabError, match="Table name"):
         mine.save("Bad-Name", pd.DataFrame({"date": ["2024-01-02"]}), root)
     with pytest.raises(QuantLabError, match="sid"):
         mine.save("t", pd.DataFrame({"date": ["2024-01-02"], "sid": [None]}), root)
     with pytest.raises(QuantLabError, match="known_date"):
         mine.save("t", pd.DataFrame({"date": ["2024-01-02"], "known_date": [None]}), root)
-    with pytest.raises(FileNotFoundError, match="没有 nope"):
+    with pytest.raises(FileNotFoundError, match="has no nope"):
         DataPortal(Store(root)).mine("nope")
 
 

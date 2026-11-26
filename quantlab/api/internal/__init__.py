@@ -27,8 +27,8 @@ STATIC = Path(__file__).parent / "static"
 MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades、models 是评级的（quantlab/sweetvaluelab/console/）
 
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
-<p style="font:14px system-ui;margin:40px">前端还没有构建：<code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
-（产物会写到 quantlab/api/internal/static/）。本地开发也可以直接开 <code>pnpm dev</code> 的 5173 端口。</p>"""
+<p style="font:14px system-ui;margin:40px">The frontend is not built yet: <code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
+(output goes to quantlab/api/internal/static/). For local development you can also open <code>pnpm dev</code> on port 5173.</p>"""
 
 
 def mount(app, settings, connect, providers: Providers | None = None, static: Path = STATIC,
@@ -48,7 +48,7 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
     @app.exception_handler(psycopg.errors.InsufficientPrivilege)
     def not_allowed(request, exc):
         """库拒绝了写操作：连的是队员账号（qclab_member，只能写研究和回测结果）。"""
-        return JSONResponse({"detail": "这个数据库账号没有权限做这件事（队员账号只能读，和写研究、回测结果）"},
+        return JSONResponse({"detail": "This database account is not allowed to do that (the member account can only read, and write research and backtest results)"},
                             status_code=403)
 
     @app.exception_handler(AdminError)
@@ -58,7 +58,7 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
 
     @app.get("/api/{rest:path}", include_in_schema=False)
     def no_such_api(rest: str):
-        raise HTTPException(404, f"没有这个接口：/api/{rest}")
+        raise HTTPException(404, f"No such endpoint: /api/{rest}")
 
     root = static.resolve()
 
@@ -71,7 +71,7 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
             if f.is_relative_to(root) and f.is_file():
                 return FileResponse(f)
             if path.startswith("assets/"):            # 带哈希的文件不存在：真的 404，别返回 index.html
-                raise HTTPException(404, "没有这个文件")
+                raise HTTPException(404, "No such file")
         if not index.is_file():
             return HTMLResponse(NOT_BUILT)
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

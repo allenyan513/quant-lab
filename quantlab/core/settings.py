@@ -58,7 +58,7 @@ class Settings:
 
     def db_url(self) -> str:
         if not self.database_url:
-            raise RuntimeError("没有配置 QCLAB_DATABASE_URL")
+            raise RuntimeError("QCLAB_DATABASE_URL is not set")
         return self.database_url
 
 
@@ -98,7 +98,7 @@ def _env_files(environ) -> list[Path]:
         path = Path(chosen).expanduser()
         path = path if path.is_absolute() else REPO / path
         if not path.is_file():
-            raise RuntimeError(f"{ENV_FILE_VAR} 指的文件不存在：{path}")
+            raise RuntimeError(f"the file {ENV_FILE_VAR} points to does not exist: {path}")
     return files + ([path] if path != DEV_FILE else [])
 
 
