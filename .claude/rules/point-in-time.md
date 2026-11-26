@@ -19,6 +19,12 @@ paths:
   `quantlab/engine/evaluate*` 里，用来算"之后的收益"这类评估。
 - 收益用 `adjust="total"` 的价格；只比拆股前后的价格用 `"split"`。
 
+## 自己的数据（`data/mine/`，`quantlab/data/mine.py`）
+
+- 队员自己的表放在 `data/mine/<名字>.parquet`，程序不同步、不清理。也只通过 DataPortal 读：`portal.mine(name)`、算法里 `self.mine(name)`。
+- 约定：`date` 必须有；`known_date` 可选（没有就当 `date` 当天收盘后才知道）；`sid` 按证券的数据要有。读的时候按 `known_date`（或 `date`）`<= visible_through` 过滤。
+- 帮队员写数据时把 `known_date` 想清楚（新闻发布的时刻、财报公布的日子），写错了回测就偷看未来。
+
 ## 交易（`quantlab/engine/brokerage.py`）
 
 - 成交规则只有一套，回测和以后的纸面交易共用：t 时刻下的单在 t 之后的第一个开盘按原始开盘价成交，加滑点和手续费；

@@ -239,3 +239,17 @@ class T(QCAlgorithm):
     r, out = runner(code, date(2024, 3, 1), date(2024, 3, 5))
     assert r.status == "completed", r.error
     assert rows(out, "trades.csv") == [] and "数据可能有问题，订单取消" in out.log()
+
+
+def test_no_end_date_runs_to_the_last_data_day(runner, store):
+    """只给开始日期（命令行只写 --start、算法里只写 set_start_date）：跑到数据的最后一天。入门走查时撞到的（2026-11-26）。"""
+    code = """
+class T(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2024, 12, 2)
+        self.add_equity("SPY")
+"""
+    r, out = runner(code, None, None)
+    assert r.status == "completed", r.error
+    last = DataPortal(store).sessions()[-1]
+    assert out.run_json()["end"] == last.isoformat() and "跑到数据的最后一天" in out.log()

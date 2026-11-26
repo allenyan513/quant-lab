@@ -342,6 +342,19 @@ class QCAlgorithm:
         grid：M 或 D；不给就取两个网格里可见日期最新的那个（同一天时每日生产用 D、回测用 M）。"""
         return self._ctx.features(symbols, names, grid, only_universe)
 
+    def mine(self, name: str, columns=None, symbols=None) -> pd.DataFrame:
+        """扩展：自己放在 data/mine/<name>.parquet 的表（quantlab/data/mine.py），只有当时已经知道的行。
+        表里有 sid 列时多一列 symbol（Symbol），symbols 可以只要这几只。"""
+        sids = None
+        if symbols is not None:
+            symbols = [symbols] if isinstance(symbols, Symbol | str) else symbols
+            sids = [s.id.sid if isinstance(s, Symbol) else self._ctx.sid(s) for s in symbols]
+            sids = [s for s in sids if s is not None]
+        df = self._ctx.portal.mine(name, columns, sids)
+        if "sid" in df.columns:
+            df = df.assign(symbol=[self._ctx.symbol_of(s) for s in df["sid"]])
+        return df
+
     def model(self, version: str):
         """quantlab.models.get(version)。"""
         return importlib.import_module("quantlab.models").get(version)
