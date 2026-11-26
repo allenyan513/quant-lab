@@ -35,7 +35,7 @@ from quantlab.data.store import Store
 from quantlab.jobs import schedule
 
 from ..identity import require_admin
-from .common import need_store, plain, records
+from .common import need_store, plain, records, save_if_allowed
 from .overview import latest_checks
 
 SET_BY = "console"           # 本机和主令牌改的；登录的人改的记他的邮箱（by()）
@@ -105,8 +105,7 @@ def build(connect, settings, p):
                     got = q.load_flags(conn, store, kind, since)
                 if got is None:
                     got = q.flags(store, kind, first=since)
-                    with connect() as conn:
-                        q.save_flags(conn, store, kind, since, got)
+                    save_if_allowed(connect, lambda conn: q.save_flags(conn, store, kind, since, got))
                 flagged[key] = got
             return flagged[key]
 

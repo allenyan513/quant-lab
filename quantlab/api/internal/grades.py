@@ -18,7 +18,7 @@ from quantlab.products.grades import companies as company_info
 from quantlab.products.grades import compare as grade_compare
 from quantlab.products.grades import store as g
 
-from .common import GRADES
+from .common import GRADES, save_if_allowed
 
 HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "universe_size", "counts",
         "schema_version", "payload_hash", "published_seq", "published_at", "code_version", "data_version")
@@ -128,8 +128,7 @@ def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
         if store is None:
             return {}                                      # 数据目录不在：这三列显示"—"
         out = company_info.compute(store, as_of)
-        with connect() as conn:
-            company_info.save(conn, as_of, out)
+        save_if_allowed(connect, lambda conn: company_info.save(conn, as_of, out))
     cache[as_of] = out
     while len(cache) > 8:
         cache.popitem(last=False)

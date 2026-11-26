@@ -17,7 +17,7 @@ from quantlab.factors.registry import FACTORS
 from quantlab.products import registry
 from quantlab.research import experiments as x
 
-from .common import run_files
+from .common import run_files, save_if_allowed
 
 
 def factor_list() -> list[dict]:
@@ -39,8 +39,7 @@ def build(connect, settings, p):
             store = p.open_store()
             got = (None, {}) if store is None else coverage.compute(store)
             if got[0] is not None:
-                with connect() as conn:
-                    coverage.save(conn, *got)
+                save_if_allowed(connect, lambda conn: coverage.save(conn, *got))
         on, cov = got
         with connect() as conn:
             studies = conn.execute(

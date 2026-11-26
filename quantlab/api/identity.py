@@ -7,7 +7,7 @@
     Neon Auth 的 JWT         浏览器登录以后拿到的（15 分钟有效）。用 Neon Auth 的公钥（JWKS）核对签名和 iss，
                              取出用户 id（sub）和邮箱，再查 lab_members：是成员、没停用才放行
 
-本机没配主令牌、也没配 Neon Auth（QCLAB_NEON_AUTH_URL）：不校验（本机开发连的是开发库），当作 admin。
+本机没配主令牌、也没配 Neon Auth（QCLAB_NEON_AUTH_URL）：不校验（本机开发），当作 admin。
 
     GET  /api/lab/me                    我是谁：{kind, member, role, email, name}。不是成员也能调（页面据此让填邀请码）
     POST /api/lab/join {invite_code}    JWT 有效、邀请码对：加进 lab_members。邮箱在 QCLAB_ADMIN_EMAILS 里就是 admin

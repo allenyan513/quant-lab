@@ -4,7 +4,7 @@
 #   ./scripts/dev.sh                            # 页面 http://localhost:5173/console/，API 在 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
-# 数据库：默认是 .env.dev 里的开发库（quantlab/core/settings.py 读；.env 可以盖过它）。开发库随便改，不影响线上。
+# 数据库：默认是 .env.dev 里线上库的队员账号（quantlab/core/settings.py 读；.env 可以盖过它）。页面能看，写操作会被拒绝。
 # Ctrl-C 两个一起停。
 # 只用控制台、不改前端的话，`uv run ql web` 一个进程就够了（页面是构建好的版本）。
 set -euo pipefail
@@ -20,7 +20,7 @@ for port in "$API_PORT" "$WEB_PORT"; do
   fi
 done
 
-echo "数据库：.env.dev / .env 里的设置（默认是开发库）"
+echo "数据库：.env.dev / .env 里的设置（默认是线上库的队员账号）"
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 
