@@ -35,7 +35,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
   `qclab_member` (teammates, written in `.env.dev`: can read all tables except the member list, and can only insert into and update `experiments`;
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
-- `dev` goes into `main` only when Allen says so (CLAUDE.md, People). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
+- `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
 

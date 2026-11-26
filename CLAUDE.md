@@ -1,28 +1,15 @@
 # quant-lab
 
-Our own quant platform: FMP data only, strategies written the QuantConnect way; engine, factors and research are general-purpose.
-It does no business: its one output is a daily result per live strategy (`quantlab/outputs.py` → `results/<strategy>/<date>.json` in the bucket,
-read from `/files/results/…` with the read-only token). Live now: `long_12m` (most likely to beat SPY over 12 months), `short_7d` (7-trading-day return rank).
-`quantlab/sweetvaluelab/` (sweetvaluelab.com grades, `/v1`) is to be handed to the quant-trading project and deleted; the platform touches it only at
-`WIRING` in `tests/test_boundary.py`, don't add more.
+A quant research and backtesting platform on FMP data, with strategies written the QuantConnect way. What it is and how teammates
+use it: [README.md](README.md). Per-directory rules are in `.claude/rules/` and load automatically.
 
-## People
+Each live strategy (`"live": true` in `strategies/*/config.json`) writes one result file per day (`quantlab/outputs.py`); that is the platform's only output.
 
-- **Owner: Allen.** Only he merges PRs, decides when `dev` goes into `main`, releases the service, and holds `.env.prod`
-  (`qclab_writer`, writable bucket; emergencies only). "Risk" items in a PR wait for his review.
-- **Teammates** (an ML course project; not professional programmers): read-only data and the database account `qclab_member`.
-  Not being able to write is by design: **don't work around it**. Own data in `data/mine/`; a strategy starts with
-  `ql new <name> "<display name>"`, code in `strategies/<name>/`. PRs go to `dev`; big changes to `quantlab/` start with an issue. Start: README "Getting started".
-- Reply in the language the person writes in. Reports on changes include the few lines of core code that carry the logic.
-  Explain each ML step with a figure and plain words.
+## Who can do what
 
-## Docs and language
-
-- Code-first: the code, tests, this file and `.claude/rules/*.md` (loaded per directory) are the docs. No design docs: small changes → PR description,
-  discussions → issue, lasting rules → `.claude/rules/` (current state, not history). Old design docs are closed issues labelled `文档存档`;
-  comments citing `docs/…` or "contract K7" point there, the code wins, drop such references when you touch them.
-- Everything written in the repo is English. Chinese remains only in stored or published data (`grades.py`, `sql/` migrations, `horizon` values,
-  `/v1` error texts, `grading.py` summary keys like `过线`): keep it byte-exact, and grep before translating any Chinese literal.
+- Allen is the owner: only he merges PRs, moves `dev` into `main`, releases the service, and holds `.env.prod` (full database and bucket access).
+  "Risk" items in a PR wait for his review.
+- Everyone else works with read-only data and the database account `qclab_member`. That is by design: **don't try to get around it**.
 
 ## Rules
 
@@ -30,7 +17,7 @@ read from `/files/results/…` with the read-only token). Live now: `long_12m` (
    models or algorithms (only the writers in `quantlab/data/`). `DataPortal(store, as_of=None)` (sees the future) only in `quantlab/research/`,
    the engine's evaluation and `quantlab/sweetvaluelab/scores.py`.
 2. **One copy of the data, in the bucket; only production code writes it.** Local `data/` is a read-only cache through `/files` (`quantlab/data/mirror.py`):
-   to change production data, change the code and merge to `main`. One database (qclab); locally you are `qclab_member`. Details: `.claude/rules/deploy.md`.
+   to change production data, change the code and merge to `main`. One database (qclab). Details: `.claude/rules/deploy.md`.
 3. **Explain interface changes in the PR.** Changing a signature, deleting something, changing what a column means or anything agreed with the website:
    write it under "Risk" for Allen's review. Pure additions (table, column, optional parameter): just do it.
 4. **One thing per PR, in order** (table → data → factors/research → UI). Migrations only add new files, numbered on; existing ones never change.
@@ -43,7 +30,7 @@ read from `/files/results/…` with the read-only token). Live now: `long_12m` (
 ```
 quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
            factors/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, /console, /files)  jobs/ (pipeline)
-           sweetvaluelab/ (grades, to be handed over)
+           sweetvaluelab/ (grades for sweetvaluelab.com, to be handed over)
 strategies/  research/  web/  sql/  tests/  scripts/
 ```
 

@@ -12,7 +12,7 @@ For the layout and existing studies see `research/README.md`; for how to use the
 
 - **Conclusion at the top**: the notebook's first cell (for scripts, the first paragraph of the README): one sentence on whether it worked, then two or three key numbers.
   Failures are written up too, and failed studies are kept (example: `03_paper_factors/li2025_intan/`).
-- Write in plain English. Readers are learning ML: before each step put a figure, then a short paragraph on what it does, e.g. what the model saw,
+- Write plainly. Readers are learning ML: before each step put a figure, then a short paragraph on what it does, e.g. what the model saw,
   how training avoids seeing the future, what it learned, why it won or lost.
 - **Commit notebook outputs**, so the figures show on opening. Figures saved in `plots/` don't go in git; figures meant for people go in the notebook or `out/`.
 - Register every study with `quantlab.research.experiments.study(name, params)`. Parameters are fixed before running, one configuration per run.

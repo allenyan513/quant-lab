@@ -38,7 +38,7 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);
   no `clamp()`; no token definitions; widths only via `--w-page`, `--w-measure`. If explanatory text needs to mention something like `#123`, put it in a comment.
 - Tiers use `GradeBadge`, statuses use `Pill` (tone: up / down / accent / warn / muted). Numbers, code and dates get `className="num"` (monospace).
-- UI text is all English; dates are always `YYYY-MM-DD`. Desktop first, readable on narrow screens (tables scroll horizontally).
+- Dates are always `YYYY-MM-DD`. Desktop first, readable on narrow screens (tables scroll horizontally).
 
 ## Internal API
 
