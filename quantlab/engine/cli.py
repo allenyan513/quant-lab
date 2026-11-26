@@ -1,4 +1,6 @@
-"""命令行：ql backtest、ql live。
+"""命令行：ql new、ql backtest、ql live。
+
+    ql new <名字> "<显示名>" [--description …] [--register-only]   登记一个策略、生成 strategies/<名字>/（registry.py）
 
     ql backtest <策略> --start 2008-01-01 --end 2026-11-01 [--param k=v …] [--evaluate 12]
     ql live <策略> [--date 2026-11-19] [--param k=v …]        单日运行，不发布，结果在运行目录里
@@ -8,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -16,6 +19,13 @@ from quantlab.data.store import Store
 
 
 def register(subparsers) -> None:
+    n = subparsers.add_parser("new", help="新建一个策略：登记进库（后台左边能看到）、生成 strategies/<名字>/")
+    n.add_argument("name", help="英文名：小写字母开头，只有小写字母、数字、下划线，比如 news_sentiment")
+    n.add_argument("title", help="后台里显示的名字，中文可以，比如 \"新闻情绪选股\"")
+    n.add_argument("--description", default="", help="一句话：这个策略想赚什么钱")
+    n.add_argument("--register-only", action="store_true", help="strategies/<名字>/ 已经有了，只登记")
+    n.set_defaults(func=_new)
+
     b = subparsers.add_parser("backtest", help="回测一个 QC 写法的策略（strategies/ 下的名字或文件夹）")
     b.add_argument("project", help="策略：strategies/ 下的名字，或带 main.py 的文件夹")
     b.add_argument("--start", type=date.fromisoformat, help="第一天（YYYY-MM-DD）；不给用算法里写的")
@@ -64,6 +74,32 @@ def _report(result) -> int:
     return 0 if result.status == "completed" else 1
 
 
+def _new(args, settings) -> int:
+    from quantlab.core import db
+
+    from . import registry
+    registry.check_name(args.name)
+    folder = registry.STRATEGIES / args.name
+    if args.register_only and not (folder / "main.py").is_file():
+        print(f"{folder} 里没有 main.py：去掉 --register-only，让它生成", file=sys.stderr)
+        return 2
+    if not args.register_only and folder.exists():
+        print(f"{folder} 已经有了。只想登记它：加 --register-only", file=sys.stderr)
+        return 2
+    owner, email = registry.git_author()
+    if settings.database_url is None:
+        print("没有配数据库（QCLAB_DATABASE_URL），登记不了。仓库里的 .env.dev 本来就配好了：别把它盖掉", file=sys.stderr)
+        return 2
+    with db.connect(settings.db_url()) as conn:
+        row = registry.register(conn, args.name, args.title, args.description, owner, email)
+    print(f"登记好了：{row['title']}（{row['name']}），作者 {row['owner']}。线上和本机后台的左边都能看到")
+    if not args.register_only:
+        d = registry.scaffold(args.name, args.title, args.description, owner)
+        print(f"生成了 {d}：main.py（量化的四步）、README.md、config.json")
+        print(f"先跑一次：uv run ql backtest {args.name} --start 2015-01-01")
+    return 0
+
+
 def _backtest(args, settings) -> int:
     """跑完：登记进库（experiments，kind = backtest，后台的回测页读它）、运行目录传进桶（后台的详情页读它）。
     没配数据库就只写本机的运行目录。指定了 --run-dir（不在数据目录的 runs/ 下）也不登记、不上传。"""
@@ -95,6 +131,8 @@ def _backtest(args, settings) -> int:
             error, code = f"评估没做成：{e}", 1
     if register:
         failed = result.status != "completed" or error
+        # 回测的统计（年化、夏普、最大回撤……）也存进去：后台策略页直接读（2026-11-26）
+        summary = {**(summary or {}), "statistics": dict(result.statistics)}
         _record(settings, E.record_finish, run_id, "failed" if failed else "completed", E._jsonable(summary),
                 error or None)
         from quantlab.data import mirror

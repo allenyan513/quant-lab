@@ -117,7 +117,30 @@ def seed(connect, store) -> date:
                                                                    "exchange": "NASDAQ"}},
                 {"kind": "symbol_change_inferred", "sid": 40, "detail": {"old": "OLDX", "new": "NEWX",
                                                                          "why": "假数据：同一个 CIK 换了代码"}}])
+        seed_team(conn)
     return last
+
+
+def seed_team(conn) -> None:
+    """登记的策略（ql new）和它们的几次回测：后台左边、策略页要有东西看。"""
+    from quantlab.engine import registry
+    from quantlab.research import experiments
+    if conn.execute("select 1 from strategy_registry limit 1").fetchone():
+        return
+    for name, title, desc, owner, runs in (
+            ("news_sentiment", "新闻情绪选股", "假数据：盘后新闻情绪最正面的 30 只", "队员甲",
+             [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
+            ("rsi_volume", "RSI 加成交量", "假数据：超卖又放量的买", "队员乙", [("11.20%", "3.10%", "0.83", "-19.70%")])):
+        registry.register(conn, name, title, desc, owner, None)
+        for k, (annual, excess, sharpe, dd) in enumerate(runs):
+            run_id = f"20250301T12000{k}-{name[:6]}"
+            experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name,
+                                            "params": {"start": "2015-01-01", "end": None, "params": {"top": str(20 + 10 * k)}},
+                                            "code_version": f"abc12{k}d", "where": "local", "status": "running",
+                                            "started_at": f"2025-03-0{k + 1}T12:00:00Z"})
+            experiments.record_finish(conn, run_id, "completed", {"statistics": {
+                "年化收益": annual, "超额年化": excess, "夏普": sharpe, "最大回撤": dd, "年化波动": "18.00%",
+                "换手率（年化）": "240.00%"}})
 
 
 def seed_studies(settings, connect, store) -> None:

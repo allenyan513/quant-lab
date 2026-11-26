@@ -12,7 +12,8 @@ import pytest
 
 SHAPES = Path(__file__).parent / "shapes"
 # 值是"名字 → 值"的映射（键随数据变），只比值的类型，不比键
-MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security", "by_version"}
+# summary：实验登记的主要数字，研究、评估、回测统计各放各的键（2026-11-26 登记的策略的回测是 {"statistics": …}）
+MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security", "by_version", "summary"}
 
 
 def endpoints(w):
@@ -51,6 +52,8 @@ def endpoints(w):
         "data_issues": "/api/data/issues",
         "security": "/api/data/securities/SPY",
         "lab_me": "/api/lab/me",
+        "team_strategies": "/api/team/strategies",
+        "team_strategy": "/api/team/strategies/news_test",
     }
 
 
