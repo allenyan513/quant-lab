@@ -1,6 +1,6 @@
-/** 版本的成绩（版本页每个版本下面）：发布出去的评级等答案揭晓以后和真实的涨跌对一遍（后端 quantlab/sweetvaluelab/scores.py）。
- *  顶上是期限和"全部 / 补的历史 / 上线以后"，四个关键数（每个下面写随机是多少），一行说明算了哪几天，
- *  下面两张图：累计 Rank IC、各档的平均收益。 */
+/** Version scores (under each version on the versions page): published grades are checked against real price moves once the answers are known (backend quantlab/sweetvaluelab/scores.py).
+ * On top are the horizon and "all / backfilled history / since launch", four key numbers (each with the random value below it), one line saying which days were counted,
+ * and two charts below: cumulative Rank IC and mean return per grade. */
 import { useState } from "react";
 import { useApi } from "../api/hooks";
 import type { ProductInfo, ScoreBrief, VersionScores as S } from "../api/types";
@@ -9,12 +9,12 @@ import { Load } from "./console";
 import { Grid, KpiCell, KpiStrip, Segmented } from "../design/ui";
 import { num, pct } from "../lib/format";
 
-/** 期限（交易日）怎么叫：21 的倍数叫"N 个月"，别的叫"N 个交易日"。 */
+/** How a horizon (trading days) is named: a multiple of 21 is "N months", otherwise "N trading days". */
 export function horizonName(h: number): string {
   return h % 21 === 0 ? `${h / 21} ${h === 21 ? "month" : "months"}` : `${h} trading days`;
 }
 
-/** 上线以后够这么多天就默认看上线以后，不够就看全部。 */
+/** With this many days since launch, show "since launch" by default; otherwise show all. */
 const LIVE_ENOUGH = 20;
 
 const SEGMENTS = [
@@ -84,7 +84,7 @@ function Body({ s, info, segment, onSegment, onHorizon }: { s: S; info?: Product
   );
 }
 
-/** 一行简要的成绩（历史版本折叠时、策略概况页）："1 个月 · IC 0.025 · t 2.1 · 30 天"。 */
+/** A brief one-line score (when a past version is collapsed, and on the strategy summary page): "1 month · IC 0.025 · t 2.1 · 30 days". */
 export function ScoreLine({ b, recent }: { b?: ScoreBrief; recent?: boolean }) {
   if (!b || !b.days) return <span>No scores yet</span>;
   const x = recent ? b.recent : b;

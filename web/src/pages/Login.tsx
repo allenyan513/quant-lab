@@ -7,17 +7,17 @@ import { Field } from "../design/tool-ui";
 import { Panel, PanelFoot, PanelHead, Pill } from "../design/ui";
 import { getJwt, JWT_FAILURE, signInWithGoogle, signOutNeon } from "../lib/auth";
 
-/** 只跳站内的 /console 地址：next 来自地址栏，照着绝对地址跳就成了开放跳转。 */
+/** Only redirect to in-site /console addresses: next comes from the address bar, and following an absolute address would be an open redirect. */
 export function safeNext(next: string | null): string {
   return next && next.startsWith("/console") && !next.startsWith("//") ? next : "/console";
 }
 
 type Step = "checking" | "signin" | "join" | "disabled";
 
-/** 登录（2026-11-25）：用 sweetvaluelab 的账号（谷歌）登录；第一次进实验室填邀请码。
- *  先问一次"我是谁"（/api/lab/me：浏览器里有主令牌就带主令牌，否则带 Neon 的 JWT）：
- *    是成员 → 回到要去的页面；登录了但还不是成员 → 填邀请码；停用了 → 说清楚；没登录 → 谷歌登录。
- *  主令牌（QCLAB_API_TOKEN）的入口收在下面，只给 Allen 应急用。 */
+/** Sign-in (2026-11-25): sign in with the sweetvaluelab account (Google); on first entry to the lab, enter an invite code.
+ * First ask "who am I" once (/api/lab/me: send the master token if the browser has one, otherwise the Neon JWT):
+ *   member -> go back to the page we were heading to; signed in but not yet a member -> enter an invite code; disabled -> say so clearly; not signed in -> Google sign-in.
+ * The master token (QCLAB_API_TOKEN) entry is tucked at the bottom, for Allen's emergencies only. */
 export default function Login() {
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -37,7 +37,7 @@ export default function Login() {
         setStep(m.disabled ? "disabled" : "join");
       } catch {
         if (!live) return;
-        if (getToken()) setToken(null); // 存着的主令牌不对：忘掉它，走谷歌登录
+        if (getToken()) setToken(null); // the stored master token is wrong: forget it, use Google sign-in
         const jwt = await getJwt();
         if (live && "failure" in jwt && jwt.failure !== "unauthenticated") setError(JWT_FAILURE[jwt.failure]);
         if (live) setStep("signin");
@@ -51,7 +51,7 @@ export default function Login() {
   const google = async () => {
     setBusy(true);
     setError(undefined);
-    // 谷歌登录完回到这一页，再问一次"我是谁"
+    // after Google sign-in we come back to this page; ask "who am I" again
     const err = await signInWithGoogle(`${location.origin}/console/login?next=${encodeURIComponent(next)}`);
     if (err) {
       setError(err);
@@ -114,7 +114,7 @@ export default function Login() {
   );
 }
 
-/** 登录了、还不是实验室成员：填邀请码。 */
+/** Signed in but not yet a lab member: enter an invite code. */
 function Join({ me, next, onSwitch, busy }: { me: LabMe; next: string; onSwitch: () => void; busy: boolean }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
@@ -155,7 +155,7 @@ function Join({ me, next, onSwitch, busy }: { me: LabMe; next: string; onSwitch:
   );
 }
 
-/** 主令牌的入口：就是 QCLAB_API_TOKEN（和网站、GitHub 用的同一把），只给 Allen 应急。存在这个浏览器里。 */
+/** Master token entry: it is QCLAB_API_TOKEN (the same one the website and GitHub use), for Allen's emergencies only. Stored in this browser. */
 function TokenEntry({ next }: { next: string }) {
   const [open, setOpen] = useState(false);
   const [token, setValue] = useState("");
@@ -167,7 +167,7 @@ function TokenEntry({ next }: { next: string }) {
     setError(undefined);
     setToken(token.trim());
     try {
-      await get("/products"); // 试一下这把令牌对不对
+      await get("/products"); // check whether this token is valid
       location.assign(next);
     } catch (err) {
       setToken(null);

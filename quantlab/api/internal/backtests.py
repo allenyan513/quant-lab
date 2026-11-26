@@ -1,15 +1,15 @@
-"""回测和算法。列表来自 experiments 表（kind = backtest），详情读运行目录 runs/<run_id>/。
-新建回测在本机：ql backtest <算法> --start … --end …（跑完登记进库、传进桶）。
+"""Backtests and algorithms. The list comes from the experiments table (kind = backtest), details read the run directory runs/<run_id>/.
+New backtests are made on the local machine: ql backtest <algorithm> --start ... --end ... (registered in the database and uploaded to the bucket when done).
 
     GET  /api/backtests?name=&status=&limit=&before=
     GET  /api/backtests/compare?ids=a,b,c
-    GET  /api/backtests/{run_id}              run.json 加 evaluation.json 的 summary、有看法的日子（insight_days）
-    GET  /api/backtests/{run_id}/evaluation   整个 evaluation.json
+    GET  /api/backtests/{run_id}              run.json plus the summary of evaluation.json, and the days that have views (insight_days)
+    GET  /api/backtests/{run_id}/evaluation   the whole evaluation.json
     GET  /api/backtests/{run_id}/log?tail=500
     GET  /api/backtests/{run_id}/charts
-    GET  /api/backtests/{run_id}/insights/{date}  那一天发出的看法（引擎的 insights/<日期>.json）
+    GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
     GET  /api/strategies
-    GET  /api/strategies/{name}/files/{path}  只读；只允许 strategies/<name>/ 下的 .py 和 .json
+    GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
 import re
 from collections import deque
@@ -26,7 +26,7 @@ from .common import RUN_ID, read_json, run_dir, run_file, run_files
 
 
 def _find_in(conn, names, status, limit, before):
-    """回测登记里名字在 names 里的，新的在前（experiments.find 只能按一个名字筛）。"""
+    """Backtests whose registered name is in names, newest first (experiments.find can only filter by one name)."""
     if not names:
         return []
     from quantlab.research.experiments import COLUMNS
@@ -49,7 +49,7 @@ def build(connect, settings, p):
     def backtests(name: str | None = None, status: str | None = None,
                   limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None,
                   product: str | None = None):
-        """product 给了：只要这个策略的算法（登记表里的 algorithms）跑的回测。"""
+        """product given: only backtests run by the algorithms of this strategy (algorithms in the registry table)."""
         mine = list(registry.get(product).algorithms) if product else None
         if mine is not None and name and name not in mine:
             mine = []
@@ -62,7 +62,7 @@ def build(connect, settings, p):
                 "select distinct name from experiments where kind = 'backtest' order by 1").fetchall()]
         if mine is not None:
             names = [n for n in names if n in registry.get(product).algorithms]
-        for r in rows:                                      # 起止日期在 run.json 里；没有运行目录（队员本机跑的）用登记时的参数
+        for r in rows:                                      # start and end dates are in run.json; with no run directory (run on a teammate's machine) use the parameters from registration
             run = read_json(run_file(p, r["run_id"], "run.json")) if RUN_ID.match(r["run_id"]) else None
             asked = r.get("params") or {}
             r["start"] = (run or {}).get("start") or asked.get("start")
@@ -174,7 +174,7 @@ def _files(d):
 
 
 def _docstring(path):
-    """main.py 里第一个类的说明的第一段（列表里显示一句）。"""
+    """The first paragraph of the description of the first class in main.py (one sentence shown in the list)."""
     text = path.read_text(encoding="utf-8", errors="replace")
     m = re.search(r'class \w+\(.*?\):\s*\n\s*"""(.*?)(?:\n\s*\n|""")', text, re.S)
     return " ".join(m.group(1).split()) if m else ""

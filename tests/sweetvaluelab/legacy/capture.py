@@ -1,12 +1,13 @@
-"""对着一个正在跑的服务录下 REQUESTS 的返回值：
+"""Records the responses to REQUESTS from a running service:
 
     uv run python -m tests.grades.legacy.capture http://127.0.0.1:8765 > tests/grades/legacy/responses.json
 
-录金样本时对着的是旧服务（legends/qc-lab，迁移到 004、装了 seed.sql 的本机库，不配令牌），做法：
+The golden sample was recorded against the old service (legends/qc-lab, on a local database migrated to 004 with
+seed.sql loaded, no token). Steps:
 
-    1. 本机临时 Postgres 里建库，用旧项目的 sql/001–004 迁移，再 psql -f seed.sql
-    2. cd legends/qc-lab && PYTHONDONTWRITEBYTECODE=1 QCLAB_DATABASE_URL=<本机库> .venv/bin/uvicorn qclab.api:app --port 8765
-    3. 跑本命令
+    1. create a database in a temporary local Postgres, apply the old project's sql/001-004, then psql -f seed.sql
+    2. cd legends/qc-lab && PYTHONDONTWRITEBYTECODE=1 QCLAB_DATABASE_URL=<local db> .venv/bin/uvicorn qclab.api:app --port 8765
+    3. run this command
 
 """
 import json

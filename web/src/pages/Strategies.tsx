@@ -1,4 +1,4 @@
-/** 策略：strategies/ 下每个文件夹，只读。 */
+/** Strategies: every folder under strategies/, read only. */
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Strategies as S } from "../api/types";

@@ -1,4 +1,4 @@
-"""契约：表结构、错误类型、和网站约定的输出格式。
+"""Contracts: table schemas, error types, and the output format agreed with the website.
 
-改这里的东西（改列的含义、删东西、改和网站的约定）要在 PR 的"风险"里单独写出来，Allen 看过再合（CLAUDE.md 规则 3）。
+Changes here (changing the meaning of a column, deleting something, changing the agreement with the website) must be written up under "Risk" in the PR, and Allen reviews before merging (CLAUDE.md rule 3).
 """

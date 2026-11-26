@@ -1,13 +1,17 @@
-"""分析师评级变动（ratings 表）：每一条升级、降级、首次覆盖、维持，带日期和机构。
+"""Analyst rating changes (ratings table): each upgrade, downgrade, initiation and reiteration, with date and firm.
 
-来源：
-- grades：逐只证券，全部历史（AAPL 从 2012 年起 1,800 多条）。装载和回填用。字段 date、gradingCompany、
-  previousGrade、newGrade、action。
-- grades-latest-news：全市场最新的评级新闻，按时间倒序翻页。每日更新用：翻到比上次更早的就停。
-  字段 publishedDate（UTC 时刻）、gradingCompany、previousGrade、newGrade、action。
+Sources:
+- grades: per security, full history (AAPL has 1,800+ entries since 2012). For loading and backfill. Fields date,
+  gradingCompany,
+  previousGrade, newGrade, action.
+- grades-latest-news: the latest rating news of the whole market, paged in reverse time order. For the daily update:
+  stop once a page is older than last time.
+  Fields publishedDate (UTC time), gradingCompany, previousGrade, newGrade, action.
 
-可知日期：评级当天收盘就公开了，所以是当天（不是交易日就顺延到下一个交易日）。latest-news 有发布时刻，
-美东 16:00 以后发的算下一个交易日。同一家机构同一天对同一只证券有几条的，留最后一条。
+Known date: a rating is public at that day's close, so it is that day (if not a trading day, rolled to the next trading
+day). latest-news has the publication time,
+and anything published after 16:00 Eastern counts as the next trading day. If one firm has several entries for the same
+security on the same day, keep the last one.
 """
 from datetime import date, datetime, time
 
@@ -24,7 +28,8 @@ MAX_PAGES = 30
 
 
 def fetch_history(fmp: FmpClient, symbols: dict[str, int]) -> tuple[pd.DataFrame, list[str]]:
-    """每只证券的全部评级历史。返回 (ratings 的行, 取不到的代码)。每只证券一次调用。"""
+    """The full rating history of each security. Returns (rows of ratings, codes that could not be fetched). One call
+    per security."""
     frames, failed = [], []
     for p, got in fmp.get_many("grades", [{"symbol": s} for s in symbols]):
         if got is None:
@@ -35,7 +40,8 @@ def fetch_history(fmp: FmpClient, symbols: dict[str, int]) -> tuple[pd.DataFrame
 
 
 def fetch_latest(fmp: FmpClient, symbols: dict[str, int], since: date) -> pd.DataFrame:
-    """全市场 since（含）以来的评级新闻，只留在跟踪的证券。一页 100 条，翻到比 since 早的就停。"""
+    """Rating news of the whole market since since (inclusive), keeping only tracked securities. 100 per page; stop once
+    a page is older than since."""
     by_symbol: dict[str, list[dict]] = {}
     for page in range(MAX_PAGES):
         got = fmp.get("grades-latest-news", page=str(page), limit=str(NEWS_PAGE))
@@ -55,8 +61,9 @@ def fetch_latest(fmp: FmpClient, symbols: dict[str, int], since: date) -> pd.Dat
 
 
 def rating_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """一只证券的评级记录 -> ratings 表的行。纯函数。
-    date 优先用 publishedDate（换成美东，16:00 以后发的可知日顺延），没有就用 date。没有机构名的不要。"""
+    """One security's rating records -> rows of the ratings table. Pure function.
+    date prefers publishedDate (converted to Eastern; if published after 16:00 the known date rolls forward), otherwise
+    date. Rows with no firm name are dropped."""
     out = []
     for x in rows:
         firm = (x.get("gradingCompany") or "").strip()

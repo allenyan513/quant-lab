@@ -1,4 +1,4 @@
-"""短期评级的附加规则。"""
+"""Extra rules for the short-term grades."""
 import numpy as np
 import pandas as pd
 
@@ -40,15 +40,15 @@ def test_candidates_and_choose():
         {"factor": "b", "horizon": 1, "main": 3.0, "main_t": 4.0, "passed": True, "changed": 10.0},
         {"factor": "b", "horizon": 3, "main": -0.5, "main_t": -0.3, "passed": False, "changed": 10.0},
         {"factor": "c", "horizon": 1, "main": 2.0, "main_t": 2.2, "passed": True, "changed": 10.0},
-        {"factor": "c", "horizon": 3, "main": 1.0, "main_t": 2.1, "passed": True, "changed": 40.0},   # 换档 > 100/3
-        {"factor": "a", "horizon": 12, "main": 9.0, "main_t": 9.0, "passed": True, "changed": 1.0},   # 长期的不算
+        {"factor": "c", "horizon": 3, "main": 1.0, "main_t": 2.1, "passed": True, "changed": 40.0},   # grade change > 100/3
+        {"factor": "a", "horizon": 12, "main": 9.0, "main_t": 9.0, "passed": True, "changed": 1.0},   # long-term ones do not count
     ])
     overlap = pd.DataFrame({"rank_corr": [0.2, 0.1, 0.9], "S_in_v4_S": [10.0, 5.0, 20.0]}, index=["a", "b", "c"])
     cand = S.candidates(res, overlap)
     assert len(cand) == 6
     got = cand.set_index(["factor", "horizon"])["candidate"]
     assert got[("a", 1)] and got[("a", 3)]
-    assert not got[("b", 1)]                                     # 另一个 h 上 ≤ 0
-    assert not got[("c", 1)]                                     # 和 v4 太像
+    assert not got[("b", 1)]                                     # at another h it is <= 0
+    assert not got[("c", 1)]                                     # too similar to v4
     assert list(S.choose(cand)[["factor", "horizon"]].itertuples(index=False, name=None)) == [("a", 3), ("a", 1)]
     assert S.max_changed(1) == 100 and S.max_changed(3) == 100 / 3

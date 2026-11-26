@@ -1,12 +1,16 @@
-"""版本：一个策略一串版本，同一天只有一个当前版本（Allen 2026-11-25：不要"模型、主模型、影子、停用"这几个概念）。
+"""Versions: each strategy has a chain of versions, with exactly one current version per day (Allen 2026-11-25: no
+more "model, primary model, shadow, retired" concepts).
 
-- **版本** = grades_models 的一行（策略 + 版本号，代码在 quantlab/models/ 下一个版本一个模块）。
-- **发布**（release）= 从某一天起换成这个版本：原来的当前版本在前一天结束。像 git 把 HEAD 指到一个新提交上，
-  谁在哪段时间是当前版本永远查得到（grades_role_assignments 里 role = primary 的记录就是发布记录）。
-- 不是当前版本的就是历史版本，不用另外起名字。
-- 角色表里 role = shadow 的老记录（2026-11-25 以前的影子）留着当历史，不再新加：sql/036 把还开着的结束了。
+- **Version** = one row of grades_models (strategy + version number; code in quantlab/models/, one module per version).
+- **Release** = switch to this version from a given day: the previous current version ends the day before. Like git
+  pointing HEAD at a new commit; who was current over which period can always be looked up (the role = primary records
+  in grades_role_assignments are the release records).
+- A version that is not current is a past version; it needs no other name.
+- Old role = shadow records in the role table (shadows from before 2026-11-25) stay as history and are no longer
+  added: sql/036 ended the ones still open.
 
-"每个策略每天只有一个当前版本"数据库也会挡（排他约束，sql/010）。命令行（ql versions ...）和后台调的是同一组函数。
+The database also enforces "one current version per strategy per day" (an exclusion constraint, sql/010). The CLI
+(ql versions ...) and the console call the same functions.
 """
 from datetime import timedelta
 
@@ -18,41 +22,45 @@ class AdminError(Exception):
 
 
 def add_model(conn, model_version, product, schema_version, universe, description, model_file):
-    """登记一个版本。版本号全局唯一（两个策略之间也不能重复：grades_rows 只按版本号区分）。"""
+    """Register a version. Version numbers are globally unique (not repeated across strategies either: grades_rows
+    tells them apart only by version)."""
     if product not in PRODUCTS:
-        raise AdminError(f"策略 {product!r} 不对，只能是 {PRODUCTS}")
+        raise AdminError(f"bad strategy {product!r}, must be one of {PRODUCTS}")
     if model_version.endswith(TEST_SUFFIX):
-        raise AdminError(f"{model_version}：{TEST_SUFFIX} 后缀留给测试运行，不能用作版本号")
+        raise AdminError(f"{model_version}: the {TEST_SUFFIX} suffix is reserved for test runs, not for version numbers")
     existing = store.model(conn, model_version)
     if existing:
-        raise AdminError(f"{model_version} 已经登记过了（策略 {existing['product']}）")
+        raise AdminError(f"{model_version} is already registered (strategy {existing['product']})")
     store.add_model(conn, model_version, product, schema_version, universe, description, model_file)
 
 
 def _require_model(conn, model_version):
     m = store.model(conn, model_version)
     if not m:
-        raise AdminError(f"{model_version} 还没有登记（ql versions release 会自动登记）")
+        raise AdminError(f"{model_version} is not registered (ql versions release registers it automatically)")
     return m
 
 
 def release(conn, model_version, effective_from, set_by, note=""):
-    """model_version 从 effective_from 起是它所在策略的当前版本。原来的当前版本、还开着的老影子记录都在前一天结束。
+    """model_version is its strategy's current version from effective_from on. The previous current version and any
+    old shadow records still open end the day before.
 
-    换回一个历史版本也是这样发布一次（一个版本可以有好几段"当前"）。
-    原来的当前版本从 effective_from 当天或之后才开始的，不能这样结束（那等于改写一个还没生效的发布）：拒绝。"""
+    Switching back to a past version is also one release like this (a version can be current for several periods).
+    If the previous current version starts on or after effective_from, it cannot be ended this way (that would rewrite
+    a release not yet in effect): rejected."""
     product = _require_model(conn, model_version)["product"]
     current = store.open_assignment(conn, product, role="primary")
     if current and current["model_version"] == model_version:
-        raise AdminError(f"{model_version} 已经是当前版本了（从 {current['effective_from']} 起）")
-    # 要在前一天结束的：还开着的记录，加上这个版本自己盖过 effective_from 的老影子记录（sql/036 结束在迁移那天的）
+        raise AdminError(f"{model_version} is already the current version (since {current['effective_from']})")
+    # to end the day before: records still open, plus this version's own old shadow records that reach past
+    # effective_from (sql/036 ended them on the migration day)
     ending = {a["id"]: a for a in store.open_assignments(conn, product)}
     ending |= {a["id"]: a for a in store.assignments(conn, model_version)
                if a["role"] == "shadow" and (a["effective_to"] is None or a["effective_to"] >= effective_from)}
     for a in ending.values():
         if a["effective_from"] >= effective_from:
-            raise AdminError(f"{a['model_version']} 从 {a['effective_from']} 起是 {a['role']}，"
-                             f"不能在 {effective_from} 之前结束")
+            raise AdminError(f"{a['model_version']} is {a['role']} since {a['effective_from']}, "
+                             f"cannot end before {effective_from}")
     for a in ending.values():
         store.close_assignment(conn, a["id"], effective_from - timedelta(days=1))
     store.add_assignment(conn, product, "primary", model_version, effective_from, set_by, note)
@@ -62,8 +70,8 @@ ASSIGNMENT_FIELDS = ("role", "effective_from", "effective_to", "set_at", "set_by
 
 
 def describe(conn, product=None):
-    """[{版本的各列..., assignments: [...]}]，命令行和 /v1/models 用。product 为 None 时是全部策略。
-    assignments 是这个版本做过当前版本的时间段（老数据里还有 shadow 的段）。"""
+    """[{the version's columns..., assignments: [...]}], for the CLI and /v1/models. product None: all strategies.
+    assignments are the periods this version was current (old data also has shadow periods)."""
     out = []
     for m in store.models(conn, product):
         out.append({**m, "assignments": [{k: a[k] for k in ASSIGNMENT_FIELDS}
@@ -72,6 +80,6 @@ def describe(conn, product=None):
 
 
 def on_day(conn, product, as_of):
-    """这一天的当前版本：[{model_version, role, schema_version, universe}]，没有就是空表。"""
+    """This day's current version: [{model_version, role, schema_version, universe}], empty if none."""
     return [{k: r[k] for k in ("model_version", "role", "schema_version", "universe")}
             for r in store.on_day(conn, product, as_of) if r["role"] == "primary"]

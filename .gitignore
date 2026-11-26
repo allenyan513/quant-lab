@@ -1,21 +1,21 @@
-# 旧项目，只在本地作参考
+# Old projects, kept locally for reference only
 /legends/
 
-# 数据仓库的本地副本、运行产物
+# Local copy of the data store, run outputs
 /data/
 /data-dev/
 /runs/
 
-# 兜底：数据文件不管放在哪都不进 git。测试要用的样本用 JSON，别用这些格式
+# Catch-all: data files never go in git, wherever they are. Samples for tests use JSON, not these formats
 *.parquet
 *.duckdb
 *.duckdb.wal
 
-# 研究的产出
+# Research outputs
 .ipynb_checkpoints/
 **/plots/
 
-# 密钥
+# Secrets
 .env
 .env.prod
 
@@ -26,18 +26,18 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# 前端
+# Frontend
 node_modules/
 /web/dist/
 /quantlab/api/internal/static/
 
-# 本机
+# Local machine
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
 .claude/launch.json
 
-# 研究里生成的报告（HTML，几 MB 一份）
+# Reports generated in research (HTML, several MB each)
 research/**/reports/
 /web/.wrangler/
 /web/.dev.vars

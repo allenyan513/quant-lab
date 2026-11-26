@@ -1,12 +1,17 @@
-"""因子的登记和取数工具。
+"""Factor registration and data-access helpers.
 
-一个因子 = 一个只做算术的函数：输入是框架按时点规则取好的 Inputs，输出是行索引为 sid 的 Series，
-越大越好，算不出为空。用 @factor 登记，名字就是 features 表里的列名。
+A factor = a function that only does arithmetic: the input is the Inputs the framework fetched under the point-in-time
+rules, the output is a Series indexed by sid,
+larger is better, empty when it cannot be computed. Register with @factor; the name is the column name in the features
+table.
 
-**和旧系统在"晚报财报"上的差别**（重要）：旧系统的数据是"每月一张快照"，财报在评级日之后才公布的那一期
-被标成 late_filing，基本面因子整个作废。新系统的数据是时点正确的，评级日看不到还没公布的财报，自然就用
-**上一期**。所以不再有 late_filing，换成 stmt_age_days 和 200 天的新鲜度规则（fresh）。这会让一小部分股票
-（约 2%）从"不评级"变成"用上一期的数评级"。
+**Difference from the old system on "late statements"** (important): the old data was "one snapshot per month", and a
+statement published after the rating date
+was marked late_filing and the fundamental factors were voided entirely. The new data is point-in-time correct: on a
+rating date an unpublished statement is not visible, so it naturally uses
+**the previous period**. So late_filing is gone, replaced by stmt_age_days and a 200-day freshness rule (fresh). This
+turns a small share of stocks
+(about 2%) from "not rated" into "rated on the previous period's numbers".
 """
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,26 +19,26 @@ from datetime import date
 
 import pandas as pd
 
-MAX_STMT_AGE = 200                  # 最近一期财报的期末超过 200 天：基本面因子算作未知（沿用旧规则）
-QUARTER_GAP_DAYS = (80, 100)        # 相邻两个季度的期末相隔多少天才算"连续"
+MAX_STMT_AGE = 200                  # period end of the latest statement is over 200 days old: fundamental factors count as unknown (old rule kept)
+QUARTER_GAP_DAYS = (80, 100)        # how many days apart the period ends of adjacent quarters may be to count as "consecutive"
 
 
 @dataclass(frozen=True)
 class Factor:
     name: str
-    func: Callable[["Inputs"], pd.Series]     # 返回行索引为 sid 的 Series，越大越好，算不出为空
-    quarters: int = 0                         # 需要最近几个季度的报表（0 = 不需要）
-    bars: int = 0                             # 需要最近几根日线（0 = 不需要）
-    volume_bars: int = 0                      # 需要最近几天的成交额（0 = 不需要）
-    source: str = ""                          # 出处：论文、旧研究的编号
-    note: str = ""                            # 和旧定义（Morningstar 口径）的差别
+    func: Callable[["Inputs"], pd.Series]     # returns a Series indexed by sid, larger is better, empty when it cannot be computed
+    quarters: int = 0                         # how many recent quarterly statements are needed (0 = none)
+    bars: int = 0                             # how many recent daily bars are needed (0 = none)
+    volume_bars: int = 0                      # how many recent days of turnover are needed (0 = none)
+    source: str = ""                          # source: paper, id of an old study
+    note: str = ""                            # difference from the old definition (Morningstar basis)
 
 
 FACTORS: dict[str, Factor] = {}
 
 
 def factor(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0, source: str = "", note: str = ""):
-    """登记一个因子。名字重复就报错。"""
+    """Register a factor. A duplicate name is an error."""
     def wrap(func):
         if name in FACTORS:
             raise ValueError(f"Factor {name} is registered twice")
@@ -44,14 +49,18 @@ def factor(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0,
 
 @dataclass
 class Inputs:
-    """一个评级日的输入。框架按时点规则取好，因子函数只做算术。
+    """The inputs for one rating date. The framework fetches them under the point-in-time rules; factor functions only
+    do arithmetic.
 
-    on：评级日 D。
-    base：universe() 的结果，行索引 sid。因子的结果都对齐到 base.index。
-    q：portal.statements(..., "Q", last=N) 的长表，q=0 是可见的最近一期；金额已经换成美元，另有 currency、usd_rate 两列。
-       不需要报表时为 None。
-    close：全复权收盘价的宽表，行是日期（升序），列是 sid；不需要日线时为 None。
-    dollar_volume：每天的成交额（收盘价 × 成交量）的宽表，行列的规矩和 close 相同；不需要时为 None。"""
+    on: the rating date D.
+    base: the result of universe(), indexed by sid. Factor results are all aligned to base.index.
+    q: long table of portal.statements(..., "Q", last=N), q=0 is the latest visible period; amounts are already in USD,
+    with extra columns currency and usd_rate.
+          None when no statements are needed.
+    close: wide table of fully adjusted close prices, rows are dates (ascending), columns are sid; None when no daily
+    bars are needed.
+    dollar_volume: wide table of daily turnover (close x volume), same row/column rules as close; None when not
+    needed."""
     on: date
     base: pd.DataFrame
     q: pd.DataFrame | None = None
@@ -59,18 +68,20 @@ class Inputs:
     dollar_volume: pd.DataFrame | None = None
 
     def item(self, name: str, q: int = 0) -> pd.Series:
-        """某个科目第 q 期（0 = 最近一期）的值。"""
+        """Value of an item for period q (0 = the latest)."""
         d = self.q[self.q["q"] == q].set_index("sid")[name]
         return d.reindex(self.base.index).astype("float64")
 
     def quarters(self, name: str, n: int) -> pd.DataFrame:
-        """最近 n 期，宽表：行索引 sid，列 0..n-1（0 是最近）。没有的期为空。"""
+        """The latest n periods as a wide table: row index sid, columns 0..n-1 (0 is the latest). Missing periods are
+        empty."""
         d = self.q[self.q["q"] < n]
         wide = d.pivot(index="sid", columns="q", values=name) if len(d) else pd.DataFrame()
         return wide.reindex(index=self.base.index, columns=range(n)).astype("float64")
 
     def consecutive(self, n: int) -> pd.Series:
-        """最近 n 期都在、而且相邻两期的期末相隔 80–100 天。行索引 sid，布尔。"""
+        """The latest n periods all exist and the period ends of adjacent periods are 80-100 days apart. Row index sid,
+        boolean."""
         d = self.q[self.q["q"] < n]
         if d.empty:
             return pd.Series(False, index=self.base.index)
@@ -83,17 +94,18 @@ class Inputs:
         return ok.reindex(self.base.index, fill_value=False).astype(bool)
 
     def ttm(self, name: str) -> pd.Series:
-        """最近四个季度之和。四期必须都有值、而且连续（相邻两期的期末相隔 80–100 天），否则为空。"""
+        """Sum of the latest four quarters. All four must have values and be consecutive (adjacent period ends 80-100
+        days apart), otherwise empty."""
         four = self.quarters(name, 4)
         s = four.sum(axis=1, min_count=4)
         return s.where(self.consecutive(4))
 
     def age_days(self) -> pd.Series:
-        """最近一期的报告期末距离评级日多少天。没有财报为空。"""
+        """Days from the period end of the latest statement to the rating date. Empty when there is no statement."""
         end = pd.to_datetime(self.q[self.q["q"] == 0].set_index("sid")["period_end"])
         return (pd.Timestamp(self.on) - end).dt.days.reindex(self.base.index)
 
 
 def fresh(x: Inputs, s: pd.Series) -> pd.Series:
-    """最近一期财报的期末超过 200 天的，基本面因子算作未知。"""
+    """If the period end of the latest statement is over 200 days old, fundamental factors count as unknown."""
     return s.where(x.age_days() <= MAX_STMT_AGE)

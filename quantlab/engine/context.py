@@ -1,9 +1,9 @@
-"""算法运行时的"环境"：时钟、DataPortal、代码解析、横截面和最后一根日线的缓存、日志。
+"""The algorithm's runtime "environment": clock, DataPortal, ticker resolution, caches of the cross-section and the last daily bar, log.
 
-引擎（loop.Engine）和研究环境（quantbook.QuantBook）各有一个，算法只通过它取数据。
-**算法拿不到 Store**：一切读取都经过 self.portal，而 self.portal 永远是 base.at(当前时刻)。
+The engine (loop.Engine) and the research environment (quantbook.QuantBook) each have one, and the algorithm gets data only through it.
+**The algorithm cannot reach the Store**: every read goes through self.portal, and self.portal is always base.at(current time).
 
-缓存都按"最后一个可见交易日"（visible_through）分：同一个可见日里，时刻变了数据也不变。
+Caches are keyed by "the last visible trading day" (visible_through): within the same visible day the data does not change when the time changes.
 """
 from __future__ import annotations
 
@@ -24,13 +24,13 @@ class Context(Resolver):
 
     def __init__(self, store: Store, now: datetime | None = None):
         self.store = store
-        self.base = DataPortal(store)                 # as_of=None：全部可见。只用来派生 at()，不直接给算法
+        self.base = DataPortal(store)                 # as_of=None: everything visible. Used only to derive at(), not handed to the algorithm directly
         self._now = self.base.as_of if now is None else _aware(now)
         self._portal: DataPortal | None = None
         self._day_cache: dict[date, dict] = {}
         self._symbols: dict[int, Symbol] = {}
 
-    # —— 时钟 ——
+    # -- Clock --
 
     @property
     def now(self) -> datetime:
@@ -38,7 +38,7 @@ class Context(Resolver):
 
     @property
     def algo_time(self) -> datetime:
-        """算法看到的时刻：美东，不带时区（和 QC 一样）。"""
+        """The time the algorithm sees: US Eastern, without a timezone (same as QC)."""
         return self._now.replace(tzinfo=None)
 
     @property
@@ -49,7 +49,7 @@ class Context(Resolver):
         at = _aware(at)
         if at != self._now:
             self._now = at
-            self._portal = None                       # 用到时才 at()：没有事件的时刻不碰数据
+            self._portal = None                       # at() only when needed: moments with no events do not touch data
 
     @property
     def portal(self) -> DataPortal:
@@ -65,7 +65,7 @@ class Context(Resolver):
         vt = self.visible_through
         c = self._day_cache.get(vt)
         if c is None:
-            self._day_cache = {vt: {}}                # 只留当前可见日的
+            self._day_cache = {vt: {}}                # keep only the current visible day's
             c = self._day_cache[vt]
         return c
 
@@ -74,7 +74,7 @@ class Context(Resolver):
         days = self.base.sessions()
         return days[-1] if days else None
 
-    # —— 代码 ——（symbol.Resolver）
+    # -- Tickers -- (symbol.Resolver)
 
     def _tickers(self) -> dict[int, str]:
         c = self._day()
@@ -108,7 +108,7 @@ class Context(Resolver):
         sid = self.sid(ticker)
         return self.symbol_of(sid) if sid is not None else Symbol(None, str(ticker).upper())
 
-    # —— 横截面和基本面对象 ——
+    # -- Cross-section and fundamental objects --
 
     def section(self) -> fund.Section:
         c = self._day()
@@ -125,7 +125,7 @@ class Context(Resolver):
             out.append(fund.Fundamental(sec, sid) if sid is not None and sid in sec.pos else None)
         return out
 
-    # —— 最后一根日线 ——
+    # -- Last daily bar --
 
     def last_bar(self, symbol: Symbol) -> dict | None:
         sid = symbol.id.sid
@@ -143,7 +143,7 @@ class Context(Resolver):
         return c[sid]
 
     def prefetch_bars(self, sids) -> None:
-        """一次把这些证券最后一根可见日线查好放进缓存（last_bar 一只一只查太慢：风控每天看全部持仓）。"""
+        """Look up the last visible daily bar of these securities in one go and cache it (last_bar one by one is too slow: risk management looks at all holdings every day)."""
         c = self._day().setdefault("bars", {})
         need = sorted({int(s) for s in sids if s is not None and int(s) not in c})
         if not need:
@@ -158,13 +158,13 @@ class Context(Resolver):
                 c[int(sid)] = {"date": d.date(), **{k: float(r[k]) for k in px.columns}}
 
     def bars_on(self, sids: list[int], day: date) -> pd.DataFrame:
-        """这些证券在 day 这天的日线（原始价）。day 必须已经可见。"""
+        """The daily bars (raw prices) of these securities on day. day must already be visible."""
         if not sids:
             return pd.DataFrame()
         return self.portal.prices(sids, ("open", "high", "low", "close", "volume"), first=day, last=day,
                                   adjust="raw").dropna(subset=["close"])
 
-    # —— 因子表（平台的扩展）——
+    # -- Factor table (platform extension) --
 
     def features(self, symbols=None, names=None, grid=None, only_universe: bool = True) -> pd.DataFrame:
         p = self.portal
@@ -192,7 +192,7 @@ class Context(Resolver):
         f.index = pd.Index([self.symbol_of(s) for s in f.index], name="symbol")
         return f
 
-    # —— 日志：子类实现 ——
+    # -- Log: implemented by subclasses --
 
     def log(self, level: str, message) -> None:
         print(f"{self.algo_time:%Y-%m-%d %H:%M:%S} [{level}] {message}")

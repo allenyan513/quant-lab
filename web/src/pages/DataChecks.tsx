@@ -1,4 +1,4 @@
-/** 检查：选日期 → 每项检查的结果和说明。阻断级不通过的置顶（后端已经排好）。 */
+/** Checks: pick a date -> result and explanation of each check. Failed blocking checks are on top (the backend already sorts them). */
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";

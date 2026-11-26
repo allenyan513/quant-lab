@@ -1,5 +1,5 @@
-"""流水线每一步的真实现：薄薄一层，把数据更新、因子表、评级发布的函数装进 Deps（daily.py）。
-测试里传假的 Deps，不用这个文件。
+"""The real implementation of each pipeline step: a thin layer that puts the data update, feature table and grade publishing functions into Deps (daily.py).
+Tests pass a fake Deps and do not use this file.
 """
 from datetime import date
 from functools import partial
@@ -25,7 +25,7 @@ def real_deps(settings: Settings) -> Deps:
     connect = partial(db.connect, settings.db_url())
 
     def open_store():
-        # 有正本时先看一眼正本的 CURRENT（数据文件用到才下载）。流水线自己拿着锁，所以可以写：提交时推正本
+        # when there is a source of truth, first look at its CURRENT (data files are downloaded only when used). The pipeline holds the lock itself, so it may write: on commit it pushes to the source of truth
         mirror.ensure_fresh(settings, force=True)
         return Store(settings.data_root, writable=True)
 
@@ -37,7 +37,7 @@ def real_deps(settings: Settings) -> Deps:
 
     def build_features(store, as_of: date) -> str:
         portal = DataPortal(store)
-        df = factors.with_month_rows(portal, factors.build_features(portal, [as_of], grid="D"))   # 月初那天也写一份月度网格
+        df = factors.with_month_rows(portal, factors.build_features(portal, [as_of], grid="D"))   # also write a monthly grid for the first day of the month
         return factors.write_features(store, df, note=f"features {as_of} (daily pipeline)")
 
     def load_features(store, as_of: date):

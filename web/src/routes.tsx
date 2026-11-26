@@ -25,8 +25,8 @@ import StrategyHome from "./pages/StrategyHome";
 import StudyDetail from "./pages/StudyDetail";
 import Ticker from "./pages/Ticker";
 
-/** 旧地址（2026-11-22 以前页面按功能分，没有策略这一层）跳到新地址。to 以 / 开头：共用的页面；否则是策略里的一段。
- *  旧地址里的 ?product= 决定去哪个策略，没有就是长期评级。 */
+/** Old addresses (before 2026-11-22 pages were organised by function, with no strategy level) redirect to the new ones. `to` starting with / means a shared page; otherwise it is a section inside a strategy.
+ * The ?product= in the old address decides which strategy to go to; with none, it is the long-term grades. */
 function Old({ to }: { to: string }) {
   const rest = useParams()["*"];
   const { search } = useLocation();
@@ -39,11 +39,11 @@ function Old({ to }: { to: string }) {
   return <Navigate to={`${strategyPath(product)}/${to}${tail}${left ? `?${left}` : ""}`} replace />;
 }
 
-/** 地址的结构（Allen 2026-11-22）：
- *    /                    总览：策略列表和今天的状态
- *    /s/<策略>/…          一个策略：概况、评级、成绩、研究、回测（和算法）、运行
- *    /strategy/<名字>      一个登记的策略（ql new 登记）：作者、说明、每一次回测
- *    /data、/factors、/daily   所有策略共用：数据、因子库、每日运行 */
+/** Address structure (Allen 2026-11-22):
+ *    /                    Overview: strategy list and today's status
+ *    /s/<strategy>/...    One strategy: summary, grades, scores, research, backtests (and algorithm), runs
+ *    /strategy/<name>     One registered strategy (registered with `ql new`): author, description, every backtest
+ *    /data, /factors, /daily   Shared by all strategies: data, factor library, daily runs */
 export function AppRoutes() {
   return (
     <Routes>

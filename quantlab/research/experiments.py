@@ -1,25 +1,31 @@
-"""实验登记和运行目录。
+"""Experiment registry and run directories.
 
-每次回测或研究都有一个运行目录 <data_root>/runs/<run_id>/（run.json、evaluation.json…）。配了数据库的话，
-experiments 表里再记一行，界面的列表和"这是第几次尝试"都靠它。没配数据库时只留本地的目录，不报错。
+Every backtest or study has a run directory <data_root>/runs/<run_id>/ (run.json, evaluation.json...). With a database
+configured,
+one more row goes into the experiments table; the console list and "which attempt is this" both rely on it. Without a
+database only the local directory is kept, no error.
 
-研究里的用法：
+Usage in research:
 
     with experiments.study("single_factor", params={"factor": "roic", "horizon": 12}) as run:
         d = load_panel(run.store, horizons=(12,))
         ev = evaluate(d, d["roic"])
-        run.save_evaluation(to_evaluation(ev))        # 写 runs/<run_id>/evaluation.json，summary 也取自它
-        run.summary = {...}                           # 也可以自己填主要数字
+        run.save_evaluation(to_evaluation(ev))        # writes runs/<run_id>/evaluation.json, and summary is taken from it
+        run.summary = {...}                           # you can also fill in the main numbers yourself
 
-退出时填状态和结束时间；代码块里抛异常记为失败（异常照样往外抛）。退出时把运行目录传进桶（本机是桶的副本时）。
+On exit it fills in the status and end time; an exception raised in the block is recorded as a failure (and still
+propagates). On exit it uploads the run directory to the bucket (when this machine holds a copy of the bucket).
 
-- 探索、试跑：study(..., register=False)，只写本机的运行目录，不进库、不进桶、后台看不到。定下来再正式跑一次。
-- 库连不上（断网、Neon 唤醒失败）：提醒一句，研究照常做完，只是这次没登记。
-- 退出以后又往运行目录里写了东西（图）：run.upload() 再传一次。
-- 名字决定它在后台归哪个策略（quantlab/sweetvaluelab/products.py 的 studies 前缀，比如 short_ 是短期信号）；
-  对不上的在"因子库"页下面"没归到策略的研究"里。
+- Exploring, trial runs: study(..., register=False) only writes the local run directory; nothing goes into the database
+  or the bucket, and the console cannot see it. Run it once for real when settled.
+- Database unreachable (offline, Neon wake-up failed): one warning, the study finishes as usual, it is just not
+  registered this time.
+- If you write more into the run directory after exit (charts): run.upload() uploads again.
+- The name decides which strategy it belongs to in the console (the studies prefixes in
+  quantlab/sweetvaluelab/products.py, e.g. short_ is the short-term signal);
+    studies that do not match are listed under "Studies not assigned to a strategy" on the Factor library page.
 
-表的读写函数：record_start、record_finish、find、get、trials。
+Table read/write functions: record_start, record_finish, find, get, trials.
 """
 import json
 import math
@@ -43,17 +49,18 @@ COLUMNS = ("run_id, kind, name, params, code_version, data_version, place, statu
 
 
 def new_run_id(now: datetime | None = None) -> str:
-    """<UTC 时间>-<6 位随机>，例如 20261118T233105-9f3a2c。"""
+    """<UTC time>-<6 random characters>, e.g. 20261118T233105-9f3a2c."""
     now = (now or datetime.now(UTC)).astimezone(UTC)
     return f"{now:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
 
 
-# —— 表的读写——
+# -- table read/write --
 
 
 def record_start(conn, run: dict) -> None:
-    """登记一次运行。run 是 run.json 的内容（至少有 run_id、kind、name、code_version、where、status）。
-    同一个 run_id 再登记一次时更新状态和参数（回测从 queued 变成 running 时会这样）。"""
+    """Register a run. run is the content of run.json (at least run_id, kind, name, code_version, where, status).
+    Registering the same run_id again updates the status and parameters (this happens when a backtest goes from queued
+    to running)."""
     if run["kind"] not in KINDS:
         raise ValueError(f"kind={run['kind']!r}: must be one of {KINDS}")
     status = run.get("status") or "running"
@@ -70,7 +77,7 @@ def record_start(conn, run: dict) -> None:
 
 
 def record_finish(conn, run_id: str, status: str, summary: dict | None = None, error: str | None = None) -> None:
-    """一次运行结束：completed 或 failed，带上主要数字或错误。"""
+    """A run is finished: completed or failed, with the main numbers or the error."""
     if status not in ("completed", "failed"):
         raise ValueError(f"status={status!r}: a finished run must be completed or failed")
     conn.execute("update experiments set status = %s, summary = %s, error = %s, finished_at = now() where run_id = %s",
@@ -80,7 +87,7 @@ def record_finish(conn, run_id: str, status: str, summary: dict | None = None, e
 
 def find(conn, kind: str | None = None, name: str | None = None, status: str | None = None, limit: int = 100,
          before: datetime | None = None) -> list[dict]:
-    """登记，新的在前，可以筛选；before = 翻页用的 started_at。"""
+    """Registered runs, newest first, filterable; before = the started_at used for paging."""
     where, args = [], []
     for cond, value in (("kind = %s", kind), ("name = %s", name), ("status = %s", status), ("started_at < %s", before)):
         if value is not None:
@@ -97,11 +104,12 @@ def get(conn, run_id: str) -> dict | None:
 
 
 def trials(conn, name: str) -> int:
-    """这个名字一共试过多少个不同的参数组合（多重检验：试得越多，偶然过线的机会越大）。"""
+    """How many different parameter combinations this name has tried (multiple testing: the more tried, the greater the
+    chance of passing by luck)."""
     return conn.execute("select count(distinct params) as n from experiments where name = %s", (name,)).fetchone()["n"]
 
 
-# —— 一次研究 ——
+# -- one study --
 
 
 @dataclass
@@ -113,15 +121,16 @@ class Run:
     run_dir: Path
     summary: dict | None = None
     statistics: dict = field(default_factory=dict)
-    trial: int | None = None                     # 这是同名研究的第几组参数（配了数据库才知道）
+    trial: int | None = None                     # which parameter set of the same-named study this is (known only with a database configured)
     settings: Settings | None = None
 
     def upload(self) -> None:
-        """把运行目录再传一次进桶（退出 with 以后又写了图或文件时用）。"""
+        """Upload the run directory to the bucket again (use when charts or files were written after leaving the with
+        block)."""
         _upload(self.settings, self.run_dir)
 
     def save_evaluation(self, evaluation: dict) -> Path:
-        """写 evaluation.json；summary 没填的话就用它的 summary。"""
+        """Write evaluation.json; if summary is not filled in, use its summary."""
         path = self.run_dir / "evaluation.json"
         path.write_text(json.dumps(_jsonable(evaluation), ensure_ascii=False, allow_nan=False))
         if self.summary is None:
@@ -132,9 +141,11 @@ class Run:
 @contextmanager
 def study(name: str, params: dict | None = None, *, store: Store | None = None, settings: Settings | None = None,
           connect: Callable | None = None, kind: str = "study", register: bool = True):
-    """一次研究：建运行目录、写 run.json、登记；退出时填状态。见模块说明。
-    connect：() -> 数据库连接的上下文管理器；默认按 settings.database_url，没配就不登记。
-    register=False：草稿，只写本机的运行目录（不进库、不进桶）。"""
+    """One study: create the run directory, write run.json, register; on exit fill in the status. See the module
+    docstring.
+    connect: () -> a context manager for the database connection; by default from settings.database_url, no registration
+    if not set.
+    register=False: draft, only writes the local run directory (not the database, not the bucket)."""
     if settings is None:
         from quantlab.core.settings import load
         settings = load()
@@ -161,7 +172,7 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
             with connect() as conn:
                 record_start(conn, meta)
                 run.trial = trials(conn, name)
-        except Exception as e:  # noqa: BLE001 —— 库连不上不拦研究：这次不登记，做完照常
+        except Exception as e:  # noqa: BLE001 -- an unreachable database does not block research: not registered this time, finishes as usual
             print(f"Study not registered in the database ({type(e).__name__}: {str(e)[:120]}): it still runs, but the console will not show it")
             connect = None
     try:
@@ -183,7 +194,8 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
 
 
 def _finish(connect, run_id, status, summary, error=None) -> None:
-    """收尾登记。连不上库只提醒，不盖掉研究里真正的异常。"""
+    """Final registration. If the database is unreachable only warn, and never mask the real exception from the
+    study."""
     if connect is None:
         return
     try:
@@ -194,7 +206,8 @@ def _finish(connect, run_id, status, summary, error=None) -> None:
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
-    """本地运行目录里的 run.json，新的在前。没配数据库时 ql study list 用它。"""
+    """run.json files in the local run directory, newest first. ql study list uses this when no database is
+    configured."""
     out = []
     for path in sorted((Path(root) / "runs").glob("*/run.json"), reverse=True):
         try:
@@ -209,7 +222,8 @@ def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> 
 def _upload(settings, run_dir: Path) -> None:
     if settings is None:
         return
-    """本机的数据目录是桶的副本时，把这次运行的文件传进正本（后台的详情页从桶里读）。传不上去只提醒，不算研究失败。"""
+    """When this machine's data directory is a copy of the bucket, upload this run's files to the master copy (the
+    console detail page reads from the bucket). If the upload fails only warn, it is not a study failure."""
     from quantlab.data import mirror
     try:
         mirror.upload(settings, run_dir, log=lambda *_: None)
@@ -226,7 +240,7 @@ def _now() -> str:
 
 
 def _jsonable(v):
-    """能放进 JSON 的样子：numpy 的数变成 Python 的数，空值和无穷变成 None。"""
+    """What can go into JSON: numpy numbers become Python numbers, missing values and infinities become None."""
     if isinstance(v, dict):
         return {str(k): _jsonable(x) for k, x in v.items()}
     if isinstance(v, list | tuple):

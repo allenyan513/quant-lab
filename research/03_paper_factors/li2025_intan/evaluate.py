@@ -1,11 +1,11 @@
-"""第 6、7 步：回测和压力测试。读 build.py 算好的 INTAN，配上平台的答案（load_panel），量三样东西：
+"""Steps 6 and 7: backtest and stress tests. Reads the INTAN computed by build.py, joins the platform's answers (load_panel), and measures three things:
 
-1. 论文的交易规则：每月按 INTAN 五分组，等权，高组 − 低组，扣手续费和滑点（单边 10bp）。
-2. 平台的尺子：12 个月 S/A/B/C/D 分档，S 档跑赢 SPY 的比例 − 股票池的比例（长期评级的过线标准）。
-3. 压力测试：手续费翻倍、市值加权、只看大盘 / 小盘、去掉科技和医疗、按年调仓（论文的做法）、
-   三分组 / 十分组、两个简化公式（不做回归、只用研发）。
+1. The paper's trading rule: monthly INTAN quintiles, equal weight, top - bottom, minus commission and slippage (10bp one-way).
+2. The platform's ruler: 12-month S/A/B/C/D tiers, share of the S tier beating SPY - share of the universe (the pass bar for long-term grades).
+3. Stress tests: double costs, value weighting, large / small caps only, excluding tech and healthcare, annual rebalancing (the paper's way),
+   terciles / deciles, two simplified formulas (no regression, R&D only).
 
-时段：2008–2022 和论文样本重叠；2023 起是论文样本以外；2025-06 起是论文公开以后（只有 1 个月的答案够长）。
+Periods: 2008–2022 overlaps the paper's sample; 2023 on is outside the paper's sample; 2025-06 on is after the paper was published (only the 1-month answers are long enough).
 
     QUANTLAB_DATA=~/Github/quant-lab/data uv run python research/03_paper_factors/li2025_intan/evaluate.py INTAN.parquet OUTDIR
 """
@@ -26,17 +26,17 @@ from quantlab.research.grading import evaluate, newey_west_t, summarise  # noqa:
 from quantlab.research.panel import load_panel  # noqa: E402
 from quantlab.research.plots import STYLE  # noqa: E402
 
-PAPER_END = pd.Timestamp("2023-01-01")          # 论文样本到 2022-12
+PAPER_END = pd.Timestamp("2023-01-01")          # paper sample ends 2022-12
 PUBLISHED = pd.Timestamp("2025-06-01")          # arXiv 2025-05-22
-COST = 0.0010                                   # 单边 10bp：佣金 + 滑点
+COST = 0.0010                                   # 10bp one-way: commission + slippage
 OTHERS = ["gross_profitability", "roic", "earnings_yield", "low_volatility", "momentum_12_1"]
 
 
 def periods(s: pd.Series) -> dict:
-    """一个按月的序列在三个时段的均值和 t。"""
+    """Mean and t of a monthly series over the three periods."""
     out = {}
-    for name, m in {"全部": slice(None), "2008–2022（和论文重叠）": s.index < PAPER_END,
-                    "2023 起（论文样本外）": s.index >= PAPER_END, "2025-06 起（公开后）": s.index >= PUBLISHED}.items():
+    for name, m in {"all": slice(None), "2008–2022 (overlaps the paper)": s.index < PAPER_END,
+                    "2023 on (outside the paper's sample)": s.index >= PAPER_END, "2025-06 on (after publication)": s.index >= PUBLISHED}.items():
         x = s[m].dropna()
         out[name] = {"mean": float(x.mean()) if len(x) else None, "t": _f(newey_west_t(x, 3)), "n": int(len(x))}
     return out
@@ -48,7 +48,7 @@ def _f(v):
 
 def long_short(d: pd.DataFrame, col: str, groups: int = 5, weight: str = "ew", cost: float = COST,
                annual: bool = False) -> pd.Series:
-    """每月按 col 分 groups 组，最高组 − 最低组的月收益，扣掉换手 × 单边成本。annual=True：每年 1 月分组，持有 12 个月。"""
+    """Each month split by col into groups; monthly return of top group - bottom group, minus turnover x one-way cost. annual=True: form groups each January, hold 12 months."""
     x = d.dropna(subset=[col, "ret_1m"]).copy()
     x["g"] = x.groupby("date")[col].transform(lambda v: pd.qcut(v.rank(method="first"), groups, labels=False))
     if annual:
@@ -69,7 +69,7 @@ def long_short(d: pd.DataFrame, col: str, groups: int = 5, weight: str = "ew", c
             prev[leg] = w
         rows.append((date, r - cost * turn, turn))
     s = pd.DataFrame(rows, columns=["date", "ret", "turn"]).set_index("date")
-    s = s.iloc[1:]                                    # 第一个月是建仓，换手不算
+    s = s.iloc[1:]                                    # the first month builds the position; its turnover doesn't count
     s.attrs["turnover"] = float(s["turn"].mean())
     return s["ret"]
 
@@ -80,7 +80,7 @@ def ruler(d: pd.DataFrame, col: str) -> dict:
     main = ev["main"]
     main.index = pd.to_datetime(main.index)
     return {"main": _f(r["main"]), "main_t": _f(r["main_t"]), "S-D": _f(r["S-D"]), "S-D_t": _f(r["S-D_t"]),
-            "过线": r["过线"], "护栏": r["护栏"], "coverage": _f(r["coverage"]), "changed": _f(r["changed"]),
+            "passed": r["过线"], "guardrails": r["护栏"], "coverage": _f(r["coverage"]), "changed": _f(r["changed"]),
             "by_period": {k: v for k, v in periods(main).items() if not k.startswith("2025")},
             "hit": {g: _f(r[g]) for g in "SABCD"}, "base": _f(r["base"])}, main
 
@@ -95,15 +95,15 @@ def main(src: str, outdir: str) -> int:
     d["date"] = pd.to_datetime(d["date"])
     d = d.merge(fac[["date", "sid", "intan", "intan_raw", "rd_only", "sga_invest", "group", "sector"]],
                 on=["date", "sid"], how="left")
-    print(f"面板 {len(d)} 行，{d['date'].nunique()} 个评级日；INTAN 覆盖 {d['intan'].notna().mean():.1%}")
+    print(f"Panel {len(d)} rows, {d['date'].nunique()} grade dates; INTAN coverage {d['intan'].notna().mean():.1%}")
     res: dict = {"coverage": float(d["intan"].notna().mean()),
                  "coverage_by_sector": d.groupby("sector")["intan"].apply(lambda v: v.notna().mean()).round(3).to_dict()}
 
-    # 和已有因子的相关性（每个评级日的秩相关，再平均）
+    # correlation with existing factors (rank correlation per grade date, then averaged)
     res["rank_corr"] = {c: float(d.groupby("date")[["intan", c]].apply(
         lambda g: g.corr(method="spearman").iloc[0, 1]).mean()) for c in OTHERS}
 
-    # 1. 论文的规则
+    # 1. The paper's rule
     base = long_short(d, "intan")
     res["paper_rule"] = {"turnover_per_month": base.attrs["turnover"], "periods": periods(base)}
     gross = long_short(d, "intan", cost=0.0)
@@ -114,27 +114,27 @@ def main(src: str, outdir: str) -> int:
         name: (q[m].groupby(["date", "g"])["ret_1m"].mean().groupby("g").mean() * 100).round(3).tolist()
         for name, m in {"2008–2022": q["date"] < PAPER_END, "2023+": q["date"] >= PAPER_END}.items()}
 
-    # 2. 平台的尺子
+    # 2. The platform's ruler
     res["ruler"], main_series = ruler(d, "intan")
 
-    # 3. 压力测试
+    # 3. Stress tests
     big = d["universe_rank"] <= 1000
     no_tech = ~d["sector"].isin(["Technology", "Healthcare"])
     stress = {
-        "基准：五分组 等权 单边10bp": base,
-        "手续费翻倍（单边20bp）": long_short(d, "intan", cost=2 * COST),
-        "手续费四倍（单边40bp）": long_short(d, "intan", cost=4 * COST),
-        "市值加权": long_short(d, "intan", weight="vw"),
-        "只看大盘（前1000）": long_short(d[big], "intan"),
-        "只看小盘（1001–3000）": long_short(d[~big], "intan"),
-        "去掉科技和医疗": long_short(d[no_tech], "intan"),
-        "只看科技和医疗": long_short(d[~no_tech], "intan"),
-        "按年调仓（论文的做法）": long_short(d, "intan", annual=True),
-        "三分组": long_short(d, "intan", groups=3),
-        "十分组": long_short(d, "intan", groups=10),
-        "不做回归：(研发+全部SG&A)/资产": long_short(d, "intan_raw"),
-        "只用研发/资产": long_short(d, "rd_only"),
-        "只用SG&A投资部分（回归残差）": long_short(d, "sga_invest"),
+        "baseline: quintiles, equal weight, 10bp one-way": base,
+        "double costs (20bp one-way)": long_short(d, "intan", cost=2 * COST),
+        "4x costs (40bp one-way)": long_short(d, "intan", cost=4 * COST),
+        "value-weighted": long_short(d, "intan", weight="vw"),
+        "large caps only (top 1000)": long_short(d[big], "intan"),
+        "small caps only (1001–3000)": long_short(d[~big], "intan"),
+        "excluding tech and healthcare": long_short(d[no_tech], "intan"),
+        "tech and healthcare only": long_short(d[~no_tech], "intan"),
+        "annual rebalance (the paper's way)": long_short(d, "intan", annual=True),
+        "terciles": long_short(d, "intan", groups=3),
+        "deciles": long_short(d, "intan", groups=10),
+        "no regression: (R&D + all SG&A) / assets": long_short(d, "intan_raw"),
+        "R&D / assets only": long_short(d, "rd_only"),
+        "SG&A investment part only (regression residual)": long_short(d, "sga_invest"),
     }
     res["stress"] = {k: periods(v) for k, v in stress.items()}
     res["ruler_variants"] = {c: ruler(d, c)[0] for c in ["intan_raw", "rd_only"]}
@@ -148,21 +148,21 @@ def main(src: str, outdir: str) -> int:
 def _plot(net: pd.Series, gross: pd.Series, main: pd.Series, path: Path) -> None:
     with plt.rc_context(STYLE):
         fig, (a, b) = plt.subplots(2, 1, figsize=(8, 6.4), sharex=True)
-        for s, label, ls in ((gross, "不扣成本", "--"), (net, "扣成本（单边 10bp）", "-")):
+        for s, label, ls in ((gross, "before costs", "--"), (net, "after costs (10bp one-way)", "-")):
             a.plot((1 + s).cumprod(), ls, lw=1.4, label=label)
         a.axhline(1, color="0.6", lw=0.8)
-        a.set_title("论文的规则：每月按 INTAN 五分组，高组 − 低组（等权），1 元的累计")
+        a.set_title("The paper's rule: monthly INTAN quintiles, top - bottom (equal weight), growth of $1")
         a.legend(loc="upper left", frameon=False)
         yearly = main.groupby(main.index.year).mean()
         b.bar(pd.to_datetime([f"{y}-07-01" for y in yearly.index]), yearly.values, width=250,
               color=["#2f7d4f" if v > 0 else "#b4453a" for v in yearly.values])
         b.axhline(0, color="0.6", lw=0.8)
-        b.set_title("平台的尺子：S 档一年后跑赢 SPY 的比例 − 股票池的比例（百分点，按评级年份平均）")
+        b.set_title("The platform's ruler: share of S tier beating SPY after a year - share of the universe (pp, averaged by grade year)")
         for ax in (a, b):
             ax.axvline(PAPER_END, color="0.3", lw=0.8, ls=":")
             ax.axvline(PUBLISHED, color="0.3", lw=0.8, ls=":")
-        a.text(PAPER_END, a.get_ylim()[1], " 论文样本结束", va="top", fontsize=8)
-        a.text(PUBLISHED, a.get_ylim()[0], " 论文公开", va="bottom", fontsize=8)
+        a.text(PAPER_END, a.get_ylim()[1], " paper sample ends", va="top", fontsize=8)
+        a.text(PUBLISHED, a.get_ylim()[0], " paper published", va="bottom", fontsize=8)
         fig.tight_layout()
         fig.savefig(path)
         plt.close(fig)
@@ -170,23 +170,23 @@ def _plot(net: pd.Series, gross: pd.Series, main: pd.Series, path: Path) -> None
 
 def _print(res: dict) -> None:
     def line(name, p):
-        cells = [f"{v['mean'] * 100:+.2f}% (t {v['t']:+.1f}, {v['n']}月)" if v["mean"] is not None and v["t"] is not None
+        cells = [f"{v['mean'] * 100:+.2f}% (t {v['t']:+.1f}, {v['n']}mo)" if v["mean"] is not None and v["t"] is not None
                  else "—" for v in p.values()]
         print(f"  {name:<28}" + "  ".join(f"{c:<24}" for c in cells))
-    print("\n多空月收益（高 − 低）：" + "  ".join(res["paper_rule"]["periods"]))
-    line("不扣成本", res["paper_rule_gross"])
+    print("\nLong-short monthly return (high - low): " + "  ".join(res["paper_rule"]["periods"]))
+    line("before costs", res["paper_rule_gross"])
     for k, v in res["stress"].items():
         line(k, v)
-    print(f"  每月换手（两条腿合计）{res['paper_rule']['turnover_per_month']:.2f}")
-    print(f"五组平均月收益（低→高）：{res['quintile_mean_ret']}")
+    print(f"  monthly turnover (both legs) {res['paper_rule']['turnover_per_month']:.2f}")
+    print(f"Mean monthly return by quintile (low -> high): {res['quintile_mean_ret']}")
     r = res["ruler"]
-    print(f"\n平台尺子（12 个月）：主指标 {r['main']:+.2f}（t {r['main_t']:+.2f}），S−D {r['S-D']:+.2f}（t {r['S-D_t']:+.2f}），"
-          f"过线 {r['过线']}，护栏 {r['护栏']}，覆盖 {r['coverage']:.0f}%")
+    print(f"\nPlatform ruler (12 months): main {r['main']:+.2f} (t {r['main_t']:+.2f}), S-D {r['S-D']:+.2f} (t {r['S-D_t']:+.2f}), "
+          f"passed {r['passed']}, guardrails {r['guardrails']}, coverage {r['coverage']:.0f}%")
     for k, v in r["by_period"].items():
-        print(f"  {k}: {v['mean']:+.2f}（t {_t(v['t'])}，{v['n']} 个评级日）")
+        print(f"  {k}: {v['mean']:+.2f} (t {_t(v['t'])}, {v['n']} grade dates)")
     for c, v in res["ruler_variants"].items():
-        print(f"  变体 {c}：主指标 {v['main']:+.2f}（t {v['main_t']:+.2f}），过线 {v['过线']}")
-    print(f"\n和已有因子的秩相关：{ {k: round(v, 2) for k, v in res['rank_corr'].items()} }")
+        print(f"  variant {c}: main {v['main']:+.2f} (t {v['main_t']:+.2f}), passed {v['passed']}")
+    print(f"\nRank correlation with existing factors: { {k: round(v, 2) for k, v in res['rank_corr'].items()} }")
 
 
 def _t(v):

@@ -1,17 +1,17 @@
-"""HTTP 服务 api-quant-lab 的装配。启动：uvicorn quantlab.api.app:app
+"""Assembly of the HTTP service api-quant-lab. Start: uvicorn quantlab.api.app:app
 
-    GET  /v1/...          网站读评级（v1.py）
-    /api/...、/console    后台的接口和页面（quantlab/api/internal/）。线上的页面在 Cloudflare，这里只在本机托管
-    GET  /                跳到 /console
-    GET  /health          不要令牌
-    GET  /files/...       只读的数据入口（files.py）：队员的机器从这里读正本。要只读令牌 QCLAB_READ_TOKEN（或主令牌）
-    POST /tasks/...       每日流水线、截止检查（quantlab/jobs/http.py；GitHub Actions 定时调）
+    GET  /v1/...          the website reads grades (v1.py)
+    /api/..., /console    console API and pages (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
+    GET  /                redirect to /console
+    GET  /health          no token needed
+    GET  /files/...       read-only data entry point (files.py): teammates' machines read the source of truth from here. Needs the read token QCLAB_READ_TOKEN (or the master token)
+    POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by GitHub Actions)
 
-/v1、/tasks、/api 都要 `Authorization: Bearer <QCLAB_API_TOKEN>`（auth.py）。启动时把数据库迁移到最新。
+/v1, /tasks and /api all need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py). Database migrations run to the latest at startup.
 
-从 legends/qc-lab/qclab/api.py 搬来。去掉了 /tasks/grades、/tasks/datasets 和 QC 客户端：那两个是给旧的定时任务
-调的。新的每日流水线是 /tasks/daily。旧的两个定时任务停掉之前调到新服务的 /tasks/grades、/tasks/datasets
-会得到 404，没有副作用。
+Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
+to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
+get a 404, with no side effects.
 """
 from contextlib import asynccontextmanager
 
@@ -27,9 +27,9 @@ from .auth import require_reader, require_token
 
 
 def create_app(settings=None, connect=None, migrate=True):
-    """settings：core.settings.Settings（默认从环境变量读）。connect：() -> 数据库连接的上下文管理器
-    （默认是 core.db.Pool 绑上 QCLAB_DATABASE_URL：连接池，免得每个请求都新连一次数据库）。
-    测试传自己的，并且 migrate=False。"""
+    """settings: core.settings.Settings (by default read from environment variables). connect: () -> context manager for a database connection
+    (default is core.db.Pool bound to QCLAB_DATABASE_URL: a connection pool, so each request does not open a new database connection).
+    Tests pass their own, and migrate=False."""
     settings = settings or settings_mod.load()
     pool = None if connect else db.Pool(settings.db_url())
     connect = connect or pool
@@ -44,16 +44,16 @@ def create_app(settings=None, connect=None, migrate=True):
             pool.close()
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    # 给网站的接口：登记表里写了 v1_prefix 的策略才挂（长期 /v1，短期 /v1/short，2026-11-25 起对外）
+    # endpoints for the website: mounted only for strategies with v1_prefix in the registry (long-term /v1, short-term /v1/short, public since 2026-11-25)
     for p in registry.PRODUCTS.values():
         if p.v1_prefix:
             app.include_router(v1.build(connect, p.key, p.v1_prefix), dependencies=[Depends(token)])
 
-    # 每日流水线由 GitHub Actions 定时调这里（quantlab/jobs/http.py）。要令牌
+    # the daily pipeline is called here on a schedule by GitHub Actions (quantlab/jobs/http.py). Needs a token
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 
-    # 只读的数据入口（不要数据库）
+    # read-only data entry point (no database needed)
     from . import files
     app.include_router(files.build(settings), dependencies=[Depends(require_reader(settings))])
 
@@ -72,7 +72,7 @@ def create_app(settings=None, connect=None, migrate=True):
 
 
 def __getattr__(name):
-    # `uvicorn quantlab.api.app:app` 第一次访问时才建 app，所以只是导入这个模块（测试）不需要环境变量
+    # `uvicorn quantlab.api.app:app` builds the app on first access, so merely importing this module (tests) needs no environment variables
     if name == "app":
         globals()["app"] = create_app()
         return globals()["app"]

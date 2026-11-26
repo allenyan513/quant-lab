@@ -1,4 +1,4 @@
-/** 单只证券的原始数据：属性、代码历史、价格（原始 / 复权可切换，拆股和分红标在图上）、市值、财报（每期各版本）。 */
+/** Raw data of one security: attributes, ticker history, prices (raw / adjusted switch, splits and dividends marked on the chart), market cap, earnings (every version of each period). */
 import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";

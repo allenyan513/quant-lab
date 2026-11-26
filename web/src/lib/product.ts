@@ -1,21 +1,21 @@
-/** 当前在看哪个交易策略（产品）。策略里的页面都挂在 /s/<策略>/… 下面，策略的名单来自后端的登记表（GET /api/products）。 */
+/** Which trading strategy (product) is being viewed. Pages inside a strategy hang under /s/<strategy>/...; the strategy list comes from the backend registry (GET /api/products). */
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { ProductInfo, ProductList } from "../api/types";
 
 export const DEFAULT_PRODUCT = "grades";
 
-/** 一个策略里某一页的地址：strategyPath("grades_short", "/grades") → /s/grades_short/grades。 */
+/** Address of a page inside a strategy: strategyPath("grades_short", "/grades") -> /s/grades_short/grades. */
 export function strategyPath(key: string, rest = ""): string {
   return `/s/${encodeURIComponent(key)}${rest}`;
 }
 
-/** 当前地址里的策略；不在策略里的页面（共用的页面）是长期评级。 */
+/** The strategy in the current address; a page outside a strategy (a shared page) means the long-term grades. */
 export function useProductKey(): string {
   return useParams().product ?? DEFAULT_PRODUCT;
 }
 
-/** 当前策略的地址前缀，拼站内链接用：`${base}/grades`。 */
+/** Address prefix of the current strategy, for building in-site links: `${base}/grades`. */
 export function useBase(): string {
   return strategyPath(useProductKey());
 }
@@ -24,7 +24,7 @@ export function useProducts() {
   return useApi<ProductList>("/products");
 }
 
-/** 当前策略的登记信息；名单还没取到时是 undefined。 */
+/** Registry info of the current strategy; undefined while the list has not been fetched yet. */
 export function useProductInfo(): ProductInfo | undefined {
   const key = useProductKey();
   return useProducts().data?.products.find((p) => p.key === key);

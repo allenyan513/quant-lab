@@ -1,4 +1,4 @@
-"""每天的结果（quantlab/outputs.py）：上线的策略跑一天 → results/<策略ID>/<日期>.json，写了不改；传到正本。"""
+"""Daily results (quantlab/outputs.py): a live strategy runs for a day -> results/<strategy ID>/<date>.json, never changed once written; uploaded to the canonical copy (bucket)."""
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -27,7 +27,7 @@ def _t1(strategy_id: str) -> outputs.LiveStrategy:
 
 @pytest.fixture
 def long_t1(tmp_path):
-    """long_12m 的副本，config 里的版本换成假模型 t1。"""
+    """A copy of long_12m, with the version in the config replaced by the fake model t1."""
     src = _t1("long_12m")
     d = tmp_path / "strategies" / "long_12m"
     d.mkdir(parents=True)
@@ -53,10 +53,10 @@ def test_produce_writes_once_and_keeps_an_index(fresh_store, fake_models, long_t
     assert index == {"strategy": "long_12m", "days": ["2025-01-02"], "latest": "2025-01-02", "version": "t1"}
 
     before = (fresh_store.root / outputs.path("long_12m", DAY)).read_text()
-    assert outputs.produce(settings, fresh_store, long_t1, DAY)[0] == "skipped"       # 写了不改
+    assert outputs.produce(settings, fresh_store, long_t1, DAY)[0] == "skipped"       # written, so never changed
     assert (fresh_store.root / outputs.path("long_12m", DAY)).read_text() == before
 
-    outputs.produce(settings, fresh_store, long_t1, date(2024, 12, 31), now=NOW)      # 补一天以前的：latest 不动
+    outputs.produce(settings, fresh_store, long_t1, date(2024, 12, 31), now=NOW)      # back-fill an earlier day: latest does not move
     index = json.loads((fresh_store.root / "results" / "long_12m" / "index.json").read_text())
     assert index["days"] == ["2024-12-31", "2025-01-02"] and index["latest"] == "2025-01-02"
 
@@ -68,7 +68,7 @@ def test_produce_uploads_to_the_origin_and_never_rewrites(fresh_store, fake_mode
     assert outputs.produce(settings, fresh_store, long_t1, DAY, now=NOW)[0] == "done"
     assert (origin / "results" / "long_12m" / "2025-01-02.json").is_file()
     assert (origin / "results" / "long_12m" / "index.json").is_file()
-    # 换一台机器（本地没有这个文件，正本里有）：先下载下来，不重算、不覆盖
+    # switch machines (the file is not local, but the canonical copy has it): download it first, do not recompute or overwrite
     (fresh_store.root / outputs.path("long_12m", DAY)).unlink()
     (fresh_store.root / mirror.MARK).write_text(str(origin))
     assert outputs.produce(settings, fresh_store, long_t1, DAY)[0] == "skipped"
@@ -77,7 +77,7 @@ def test_produce_uploads_to_the_origin_and_never_rewrites(fresh_store, fake_mode
 def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     settings = Settings(data_root=fresh_store.root)
     with pytest.raises(outputs.OutputError, match="emitted no insights"):
-        outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # 因子表里没有这一天
+        outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # the factor table does not have this day
     bad = replace(long_t1, params={"version": "nope"})
     (long_t1.dir / "config.json").write_text(json.dumps({"live": True, "parameters": bad.params}))
     with pytest.raises(outputs.OutputError, match="run failed"):
@@ -85,7 +85,7 @@ def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     assert not (fresh_store.root / "results" / "long_12m").exists()
 
 
-# —— 换版本之前补的历史（results/<ID>/history/<版本>/）——
+# -- History back-filled before a version switch (results/<ID>/history/<version>/) --
 
 def test_history_writes_a_range_once_and_matches_the_daily_result(fresh_store, fake_models, long_t1):
     settings = Settings(data_root=fresh_store.root, code_version="test")
@@ -101,19 +101,19 @@ def test_history_writes_a_range_once_and_matches_the_daily_result(fresh_store, f
     assert hist["history"] is True and hist["version"] == "t1" and hist["as_of"] == "2024-12-31"
     assert hist["data_through"] == "2024-12-30" and hist["insights"]
 
-    # 同一个版本、同一天：历史（一段回测）和每天的结果（单日 live）的看法一样
+    # same version, same day: the insights of the history (a backtest) and of the daily result (single-day live) are the same
     outputs.produce(settings, fresh_store, long_t1, date(2024, 12, 31), now=NOW)
     daily = outputs.read(fresh_store.root, "long_12m", date(2024, 12, 31))
     assert daily["insights"] == hist["insights"] and daily["data_through"] == hist["data_through"]
     assert "history" not in daily
 
     again = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2025, 1, 2))
-    assert again.skipped == days and again.written == [date(2025, 1, 2)]               # 已经有的跳过：写了不改
+    assert again.skipped == days and again.written == [date(2025, 1, 2)]               # already there are skipped: written, so never changed
     assert json.loads((base / "index.json").read_text())["last"] == "2025-01-02"
 
 
 def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, long_t1):
-    """因子表的每日网格只有最后 30 个交易日：更早的日子算法发不出看法，记在 missing 里，别的照写。"""
+    """The factor table's daily grid has only the last 30 trading days: for earlier days the algorithm cannot issue insights; they are recorded in missing, the others are written as usual."""
     settings = Settings(data_root=fresh_store.root)
     rep = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 10, 1), date(2024, 12, 31))
     assert rep.missing and rep.missing[0] == date(2024, 10, 1) and rep.written
@@ -138,10 +138,10 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     args = ["results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
     assert main(args) == 0
-    assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # 传进了正本
+    assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # uploaded to the canonical copy
     assert main(["results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
-                 "2024-10-02"]) == 1                                                           # 因子表里没有：失败
-    assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # 星期六
+                 "2024-10-02"]) == 1                                                           # not in the factor table: failure
+    assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
     assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out

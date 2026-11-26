@@ -1,17 +1,24 @@
-"""版本的成绩：发布出去的评级，等答案揭晓以后和真实的涨跌对一遍（Allen 2026-11-25：后台要看得到每个版本准不准）。
+"""Version scores: once the answer is known, published grades are checked against real price moves (Allen 2026-11-25:
+the console must show how accurate each version is).
 
-    precompute(conn, store)   每日流水线和 ql versions score 调：把答案刚揭晓的算好存进 version_scores（sql/037）
-    summary(rows, horizon)    后台的版本页调：一段日子的关键数、累计 IC、各档收益
+    precompute(conn, store)   called by the daily pipeline and ql versions score: compute the newly known answers and
+                              store them in version_scores (sql/037)
+    summary(rows, horizon)    called by the console's version page: key numbers over a period, cumulative IC, returns
+                              per grade
 
-一行 = 一个版本、一个评级日、一个期限 h（交易日数，登记表的 score_horizons）：
-- 答案：评级日收盘到 h 个交易日后收盘的总收益（全复权，退市后沿用最后一个价），和研究的面板（panel.py）同一个口径。
-- rank_ic：名次和真实涨幅的秩相关（Spearman）。1 = 完全一致，0 = 和随机一样，负数 = 反着来。
-- grade_ret / beat：各档的平均收益、跑赢 SPY 的比例，外加 all（全部评上级的）。
-- live：评级日当天（美东）或之前就发布了，是实时的；false = 事后补的历史（ql versions release、ql grades backfill）。
-- in_sample：训练见过的日子（模型模块的 TRAINED_THROUGH），成绩不算数，图上画灰。
+One row = one version, one grading day, one horizon h (trading days, the registry's score_horizons):
+- answer: total return from the close on the grading day to the close h trading days later (fully adjusted, last price
+  carried after delisting), same definition as the research panel (panel.py).
+- rank_ic: rank correlation (Spearman) between rank and the real return. 1 = perfect, 0 = like random, negative =
+  backwards.
+- grade_ret / beat: mean return and share beating SPY per grade, plus all (everything graded).
+- live: published on or before the grading day (US Eastern), i.e. real time; false = history backfilled afterwards
+  (ql versions release, ql grades backfill).
+- in_sample: days the training saw (the model module's TRAINED_THROUGH); those scores don't count and are drawn grey.
 
-这是允许看未来的地方之一（规则 1）：答案要用评级日之后的价格，所以用 DataPortal(store, as_of=None)。
-发布出去的评级不会变，价格也只往后加，所以算过的不再算。
+This is one of the places allowed to look ahead (rule 1): the answer needs prices after the grading day, so it uses
+DataPortal(store, as_of=None). Published grades never change and prices are only appended, so nothing computed is
+computed again.
 """
 import bisect
 import json
@@ -28,11 +35,11 @@ from quantlab.research.panel import BENCHMARK, DAYS_PER_MONTH, MONTHLY_CAP
 from quantlab.sweetvaluelab import products as registry
 
 GRADES = ("S", "A", "B", "C", "D")
-SEGMENTS = ("all", "history", "live")         # 全部 / 补的历史 / 上线以后
+SEGMENTS = ("all", "history", "live")         # everything / backfilled history / since going live
 
 
 def trained_through(version: str) -> date | None:
-    """模型模块里的 TRAINED_THROUGH；QC 时期的老版本（没有模块）和规则模型是 None。"""
+    """TRAINED_THROUGH from the model module; None for old QC-era versions (no module) and rule-based models."""
     from quantlab import models
     try:
         return getattr(models.get(version), "TRAINED_THROUGH", None)
@@ -41,14 +48,16 @@ def trained_through(version: str) -> date | None:
 
 
 def _ahead(days: list[date], d: date, h: int) -> date | None:
-    """数据里 d 之后第 h 个交易日；数据还没到那天（答案没揭晓）是 None。
-    只看数据里有的交易日，不往后推日历：12 个月的期限推出去会超过交易所日历的范围。"""
+    """The h-th trading day after d in the data; None if the data has not reached it (answer not known yet).
+    Uses only trading days in the data, not the calendar ahead: a 12-month horizon would run past the exchange
+    calendar's range."""
     i = bisect.bisect_right(days, d) + h - 1
     return days[i] if i < len(days) else None
 
 
 def due(conn, portal: DataPortal, products=None) -> list[dict]:
-    """要算的：登记表里的策略、已经发布了的正式运行（不是测试），每个期限里还没算过、答案已经揭晓的。"""
+    """What to compute: for strategies in the registry, published real runs (not tests), per horizon, not computed yet
+    and with the answer known."""
     products = list(products or registry.keys())
     days = portal.sessions()
     runs = conn.execute("select product, model_version, as_of, published_at from job_runs where published_seq is not null "
@@ -66,14 +75,14 @@ def due(conn, portal: DataPortal, products=None) -> list[dict]:
 
 
 def compute(store: Store, todo: list[dict], rows_of) -> list[dict]:
-    """todo（due 的结果）→ 要存的行。rows_of(as_of, version) -> {代码: {grade, rank}}（发布出去的评级）。"""
+    """todo (from due) -> rows to store. rows_of(as_of, version) -> {ticker: {grade, rank}} (the published grades)."""
     if not todo:
         return []
     portal = DataPortal(store, as_of=None)
     graded = {}
     for key in dict.fromkeys((t["as_of"], t["model_version"]) for t in todo):
         rows = rows_of(*key)
-        sids = portal.at(key[0]).sids(list(rows))                  # 评级日那天的代码表（和 evaluate.read_grades 一样）
+        sids = portal.at(key[0]).sids(list(rows))                  # the ticker map on the grading day (as in evaluate.read_grades)
         graded[key] = pd.DataFrame([{"sid": sids[t], "grade": r["grade"], "rank": r["rank"]}
                                     for t, r in rows.items() if t in sids.index and r["grade"]],
                                    columns=["sid", "grade", "rank"])
@@ -103,7 +112,7 @@ def compute(store: Store, todo: list[dict], rows_of) -> list[dict]:
 
 
 def _measure(d: pd.DataFrame, spy_ret: float) -> dict:
-    """一个评级日：n、rank_ic、各档的平均收益和跑赢 SPY 的比例。d：sid、grade、rank、ret。"""
+    """One grading day: n, rank_ic, mean return and share beating SPY per grade. d: sid, grade, rank, ret."""
     if len(d) < 2:
         return {"n": len(d), "rank_ic": None, "grade_ret": {}, "beat": {}}
     ic = (-d["rank"].astype(float)).corr(d["ret"], method="spearman")
@@ -126,7 +135,7 @@ def save(conn, rows: list[dict]) -> int:
 
 
 def precompute(conn, store: Store, products=None) -> int:
-    """把答案刚揭晓的都算好存进去。返回存了几行。"""
+    """Compute and store everything whose answer just became known. Returns the number of rows stored."""
     from quantlab.sweetvaluelab import store as grade_store
     todo = due(conn, DataPortal(store, as_of=None), products)
     return save(conn, compute(store, todo, lambda as_of, v: grade_store.rows_of(conn, as_of, v)))
@@ -141,10 +150,11 @@ def load(conn, product: str, version: str | None = None) -> list[dict]:
                         f"from version_scores where {' and '.join(where)} order by as_of", args).fetchall()
 
 
-# —— 汇总（后台用）——
+# -- summaries (for the console) --
 
 def _t(x: pd.Series, horizon: int) -> float | None:
-    """均值的 Newey-West t。相邻评级日的答案窗口重叠 h−1 天，滞后取 h−1，但不超过样本数的四分之一。"""
+    """Newey-West t of the mean. Answer windows of adjacent grading days overlap by h-1 days, so lags = h-1, but no
+    more than a quarter of the sample size."""
     x = x.dropna()
     t = newey_west_t(x, lags=max(1, min(horizon - 1, len(x) // 4))) if len(x) else np.nan
     return None if np.isnan(t) else float(t)
@@ -155,11 +165,12 @@ def _num(v) -> float | None:
 
 
 def summary(rows: list[dict], horizon: int, segment: str = "all", recent: int | None = None) -> dict:
-    """一个版本、一个期限的成绩。rows：load 的结果（只要这个版本的）。
-    segment：all / history（补的历史）/ live（上线以后）。recent：只看最近几个算数的评级日。
-    算数的 = 不是训练见过的日子；累计 IC 的线里训练见过的也画（标 in_sample），但不进关键数。"""
+    """Scores of one version at one horizon. rows: from load (this version only).
+    segment: all / history (backfilled history) / live (since going live). recent: only the last few counted grading
+    days. Counted = not a day the training saw; the cumulative IC line also draws those (marked in_sample), but they are
+    left out of the key numbers."""
     if segment not in SEGMENTS:
-        raise ValueError(f"segment 只能是 {SEGMENTS}")
+        raise ValueError(f"segment must be one of {SEGMENTS}")
     rows = [r for r in rows if r["horizon"] == horizon and r["rank_ic"] is not None
             and (segment == "all" or r["live"] == (segment == "live"))]
     counted = [r for r in rows if not r["in_sample"]]

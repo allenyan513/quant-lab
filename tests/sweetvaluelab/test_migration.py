@@ -1,6 +1,7 @@
-"""迁移 010：在一个只跑到 004（线上旧库的样子）、里面有旧的模型和角色记录的库上，跑 005 以后的全部迁移。
-旧记录还在，product 都是 grades；同一产品同一天两个主模型被拒绝；不同产品各一个主模型可以；
-不认识 product 列的旧写法照样能写。"""
+"""Migration 010: on a database migrated only to 004 (what the old production database looked like) holding old model
+and role records, run every migration from 005 on. Old records survive with product grades; two primary models for
+the same product on the same day are refused; one primary per different product is fine; old writes that don't know
+the product column still work."""
 import shutil
 from datetime import date
 
@@ -13,7 +14,8 @@ from quantlab.sweetvaluelab import admin, store
 
 @pytest.fixture
 def old_db(empty_pg, tmp_path):
-    """迁移到 004 为止，再按旧服务的写法写进线上那样的记录（v1 主到 11-04，v2 主从 11-05 起，v3 影子）。"""
+    """Migrate up to 004, then write production-like records the old service's way (v1 primary until 11-04, v2
+    primary from 11-05, v3 shadow)."""
     old = tmp_path / "sql"
     old.mkdir()
     for p in sorted(db.SQL_DIR.glob("00[1-4]_*.sql")):
@@ -22,7 +24,7 @@ def old_db(empty_pg, tmp_path):
     with db.connect(empty_pg) as c:
         for v, qc in (("v1", "1"), ("v2", "2"), ("v3", "3")):
             c.execute("insert into grades_models (model_version, qc_model, schema_version, universe, description) "
-                      "values (%s, %s, 2, 'qc', %s)", (v, qc, f"QC 时期的 {v}"))
+                      "values (%s, %s, 2, 'qc', %s)", (v, qc, f"QC-era {v}"))
         for role, v, first, last in (("primary", "v1", "2026-10-30", "2026-11-04"), ("primary", "v2", "2026-11-05", None),
                                      ("shadow", "v1", "2026-11-05", None), ("shadow", "v3", "2026-11-10", None)):
             c.execute("insert into grades_role_assignments (role, model_version, effective_from, effective_to, set_by) "
@@ -49,36 +51,38 @@ def test_old_records_survive(old_db):
 
 def test_new_constraints(old_db):
     db.migrate(old_db)
-    with pytest.raises(psycopg.errors.ExclusionViolation), db.connect(old_db) as c:     # 同一产品两个主模型
-        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "新主模型", "long_v5")
+    with pytest.raises(psycopg.errors.ExclusionViolation), db.connect(old_db) as c:     # two primary models for one product
+        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "new primary model", "long_v5")
         store.add_assignment(c, "grades", "primary", "v5", date(2026, 11, 20), "allen", "")
-    with db.connect(old_db) as c:                                                       # 不同产品：可以
-        admin.add_model(c, "s1", "grades_short", 2, "us_top3000_adv1m", "短期占位", None)
+    with db.connect(old_db) as c:                                                       # different products: fine
+        admin.add_model(c, "s1", "grades_short", 2, "us_top3000_adv1m", "short placeholder", None)
         store.add_assignment(c, "grades_short", "primary", "s1", date(2026, 11, 20), "allen", "")
         assert store.primary_on(c, "grades_short", date(2026, 11, 20))["model_version"] == "s1"
-    with pytest.raises(psycopg.errors.ExclusionViolation), db.connect(old_db) as c:     # 一个模型一天一个角色
+    with pytest.raises(psycopg.errors.ExclusionViolation), db.connect(old_db) as c:     # one role per model per day
         store.add_assignment(c, "grades", "shadow", "v2", date(2026, 11, 20), "allen", "")
 
 
 def test_old_service_writes_still_work(old_db):
-    """接管线上时如果把流量切回旧版本：旧代码不写 product、写 qc_model 的那两条 insert 照样成功。"""
+    """If traffic is switched back to the old version during takeover: the old code's two inserts that write
+    qc_model and not product still succeed."""
     db.migrate(old_db)
     with db.connect(old_db) as c:
         c.execute("insert into grades_models (model_version, qc_model, schema_version, universe, description) "
-                  "values ('v9', '9', 2, 'qc', '旧写法')")
+                  "values ('v9', '9', 2, 'qc', 'old style')")
         c.execute("insert into grades_role_assignments (role, model_version, effective_from, set_by, note) "
                   "values ('shadow', 'v9', '2026-12-01', 'allen', '')")
         assert store.model(c, "v9")["product"] == "grades"
 
 
 def test_036_closes_open_shadows_then_release(old_db):
-    """036：还开着的影子在迁移那天的前一天结束（老记录留着）；之后发布 v5，原来的当前版本 v2 在前一天结束。"""
+    """036: shadows still open end the day before the migration day (old records stay); then releasing v5 ends the
+    previous current version v2 the day before."""
     db.migrate(old_db)
     with db.connect(old_db) as c:
         assert [(a["model_version"], a["role"]) for a in store.open_assignments(c, "grades")] == [("v2", "primary")]
         closed = [a for a in store.assignments(c) if a["role"] == "shadow"]
         assert len(closed) == 2 and all(a["effective_to"] >= a["effective_from"] for a in closed)
-        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "新版本", "long_v5")
+        admin.add_model(c, "v5", "grades", 2, "us_top3000_adv1m", "new version", "long_v5")
         admin.release(c, "v5", date(2026, 11, 20), "allen")
         assert store.primary_on(c, "grades", date(2026, 11, 19))["model_version"] == "v2"
         assert store.primary_on(c, "grades", date(2026, 11, 20))["model_version"] == "v5"

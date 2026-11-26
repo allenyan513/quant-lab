@@ -1,14 +1,14 @@
-/* sweetvaluelab 的 "Terminal" 设计系统的外框：页面的内容带（PageSection）、页头（PageHead）、实体页头（EntityHead）、
- * 标签条（TabStrip）。
- * 来源：quant-trading 提交 c1f7bab4 的 services/web/components/public-chrome.tsx，它只是把
- * components/chrome/page-section.tsx 和 components/chrome/page-head.tsx 再导出；这里把这两个文件的内容合在一个文件里。
- * 不要在这里改：在 quant-trading 改，再搬过来。
- * 和原文的差别（只有这些）：
- *   1. 不搬 PublicPage、AppBar、PublicFooter、ProsePage：网站的顶栏有大菜单、站内搜索、登录，页脚是网站地图，
- *      后台都用不上。后台的外框在 src/console/shell.tsx，用的是这里和 terminal.css 的同一套 class。
- *   2. 去掉 PageHead 的分享按钮（share、ShareButton）和所有点击埋点（trackAttrs、TabStrip 的 track 参数）。
- *   3. 网站的 Link（href）换成 react-router 的 Link（to）。
- *   4. 两处给读屏用的 aria-label 换成中文。
+/* The frame of sweetvaluelab's "Terminal" design system: the page content band (PageSection), page head (PageHead), entity head (EntityHead),
+ * and tab strip (TabStrip).
+ * Source: services/web/components/public-chrome.tsx at quant-trading commit c1f7bab4, which only re-exports
+ * components/chrome/page-section.tsx and components/chrome/page-head.tsx; here the content of those two files is merged into one file.
+ * Do not edit here: change it in quant-trading, then copy it over.
+ * Differences from the original (only these):
+ *   1. PublicPage, AppBar, PublicFooter and ProsePage are not copied: the site's top bar has big menus, in-site search and login, the footer is a site map,
+ *      and the console needs none of them. The console frame is in src/console/shell.tsx and uses the same classes as here and terminal.css.
+ *   2. PageHead's share button (share, ShareButton) and all click tracking (trackAttrs, TabStrip's track parameter) are removed.
+ *   3. The site's Link (href) is replaced with react-router's Link (to).
+ *   4. Two aria-labels for screen readers are set to English text (Breadcrumb, Tabs).
  */
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";

@@ -100,18 +100,18 @@ describe("console Worker", () => {
     const again = await get("/api/grades/2026-11-24/v5");
     expect(again.headers.get("x-edge-cache")).toBe("HIT");
     expect(await again.json()).toEqual({ ok: true });
-    expect(again.headers.get("cache-control")).toBe("no-store");         // 浏览器那边照样不存
+    expect(again.headers.get("cache-control")).toBe("no-store");         // the browser still does not store it
     expect(o.calls).toHaveLength(1);
 
-    expect((await get("/api/grades/2026-11-24/v5", "other")).headers.get("x-edge-cache")).toBe("MISS"); // 令牌不同：键不同
-    expect([...store.keys()].every((k) => /^[0-9a-f]{64}$/.test(new URL(k).searchParams.get("__token") ?? ""))).toBe(true); // 键里只有令牌的哈希
+    expect((await get("/api/grades/2026-11-24/v5", "other")).headers.get("x-edge-cache")).toBe("MISS"); // different token: different key
+    expect([...store.keys()].every((k) => /^[0-9a-f]{64}$/.test(new URL(k).searchParams.get("__token") ?? ""))).toBe(true); // the key holds only the hash of the token
     await get("/api/overview");
     await get("/api/overview");
-    expect(o.calls.filter((c) => c.url.endsWith("/api/overview"))).toHaveLength(2);                     // 不在名单里：不缓存
+    expect(o.calls.filter((c) => c.url.endsWith("/api/overview"))).toHaveLength(2);                     // not in the list: not cached
 
     const failing = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
     const bad = () => handle(new Request("https://lab.example/api/factors", { headers: { authorization: "Bearer bad" } }), env(), failing, cache);
     await bad();
-    expect((await bad()).headers.get("x-edge-cache")).toBe("MISS");                                       // 401 不缓存
+    expect((await bad()).headers.get("x-edge-cache")).toBe("MISS");                                       // a 401 is not cached
   });
 });

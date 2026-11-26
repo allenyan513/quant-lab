@@ -1,11 +1,11 @@
-"""命令行：ql new、ql backtest、ql live。
+"""Command line: ql new, ql backtest, ql live.
 
-    ql new <名字> "<显示名>" [--description …] [--register-only]   登记一个策略、生成 strategies/<名字>/（registry.py）
+    ql new <name> "<display name>" [--description ...] [--register-only]   register a strategy, generate strategies/<name>/ (registry.py)
 
-    ql backtest <策略> --start 2008-01-01 --end 2026-11-01 [--param k=v …] [--evaluate 12]
-    ql live <策略> [--date 2026-11-19] [--param k=v …]        单日运行，不发布，结果在运行目录里
+    ql backtest <strategy> --start 2008-01-01 --end 2026-11-01 [--param k=v ...] [--evaluate 12]
+    ql live <strategy> [--date 2026-11-19] [--param k=v ...]        single-day run, not published, results in the run directory
 
---evaluate 在跑完后调 research.evaluate 的 evaluate_run。
+--evaluate calls evaluate_run of research.evaluate after the run.
 """
 from __future__ import annotations
 
@@ -101,8 +101,8 @@ def _new(args, settings) -> int:
 
 
 def _backtest(args, settings) -> int:
-    """跑完：登记进库（experiments，kind = backtest，后台的回测页读它）、运行目录传进桶（后台的详情页读它）。
-    没配数据库就只写本机的运行目录。指定了 --run-dir（不在数据目录的 runs/ 下）也不登记、不上传。"""
+    """After the run: register in the database (experiments, kind = backtest; the console's backtest page reads it) and upload the run directory to the bucket (the console's detail page reads it).
+    With no database configured, only the local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
     from quantlab.research import experiments as E
 
     from .api import run_algorithm
@@ -131,7 +131,7 @@ def _backtest(args, settings) -> int:
             error, code = f"Evaluation failed: {e}", 1
     if register:
         failed = result.status != "completed" or error
-        # 回测的统计（年化、夏普、最大回撤……）和引擎指纹也存进去，净值曲线另存一张表：后台策略页直接读（2026-11-26）
+        # the backtest's statistics (annual return, Sharpe, max drawdown ...) and the engine fingerprint are saved too, and the equity curve goes into a separate table: the console's strategy page reads it directly (2026-11-26)
         from . import registry
         summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint()}
         _record(settings, E.record_finish, run_id, "failed" if failed else "completed", E._jsonable(summary),
@@ -142,13 +142,13 @@ def _backtest(args, settings) -> int:
         from quantlab.data import mirror
         try:
             mirror.upload(settings, result.run_dir)
-        except Exception as e:  # noqa: BLE001 —— 传不上去只提醒，回测本身做完了
+        except Exception as e:  # noqa: BLE001 -- a failed upload only warns; the backtest itself is done
             print(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): the console's run page will not show its charts and log")
     return code
 
 
 def _record(settings, fn, *args) -> None:
-    """登记进库。连不上库只提醒，不让回测失败。"""
+    """Register in the database. If the database is unreachable, only warn; do not fail the backtest."""
     from quantlab.core import db
     try:
         with db.connect(settings.db_url()) as conn:

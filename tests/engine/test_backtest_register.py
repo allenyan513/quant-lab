@@ -1,4 +1,4 @@
-"""ql backtest 跑完：登记进库（后台的回测页读它）、运行目录传进正本（后台的详情页读它）。"""
+"""After ql backtest: registered in the database (the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
 import shutil
 
 from quantlab.cli import main
@@ -22,7 +22,7 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
 
 
 def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
-    """消融连着库登记：以前 kind = ablation，库的约束不认，一开头就失败。现在登记成研究，后台的研究页看得到。"""
+    """Ablation linked to the database registration: before, kind = ablation was not accepted by the database constraint and failed right at the start. Now it is registered as research and the console's research page shows it."""
     import dataclasses
 
     import pytest

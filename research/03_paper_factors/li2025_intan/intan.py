@@ -1,13 +1,13 @@
-"""Li (2025) 的无形投资强度 INTAN（公式见同目录的 paper.yaml）。
+"""Li (2025) intangible investment intensity INTAN (formula in paper.yaml in this directory).
 
-    INTAN = (研发 + SG&A 里"投资"的部分) / 平均总资产
-    SG&A 里"投资"的部分 = SGA/avgTA 对 [1, Revenue/avgTA, 收入下降, 亏损] 按行业回归的残差
+    INTAN = (R&D + the "investment" part of SG&A) / average total assets
+    the "investment" part of SG&A = residual of SGA/avgTA regressed by industry on [1, Revenue/avgTA, revenue decline, loss]
 
-两套实现：
-- compute_items + intan_from_items：向量化，正式用。
-- reference：逐家公司、逐个行业循环的笨办法，只用来对答案（check_formula.py）。两套代码不共用任何计算。
+Two implementations:
+- compute_items + intan_from_items: vectorised, the real one.
+- reference: a dumb loop over companies and industries, used only to check answers (check_formula.py). The two share no computation.
 
-读数据只通过 DataPortal（compute）。这里不碰未来：每个评级日用 portal.at(D)，只看 D−1 收盘为止可见的报表。
+Data is read only through DataPortal (compute). No peeking at the future: each grade date uses portal.at(D) and sees only statements visible up to the D-1 close.
 """
 from datetime import date
 
@@ -19,20 +19,20 @@ from quantlab.factors.registry import MAX_STMT_AGE, QUARTER_GAP_DAYS, Inputs
 from quantlab.factors.universe import universe
 
 ITEMS = ["rd_expense", "sga_expense", "revenue", "net_income", "total_assets"]
-N_QUARTERS = 8          # 收入同比要前后两个 TTM，四个季度前的总资产也要用
-MIN_GROUP = 15          # 一个行业至少几家公司才单独回归；不够退到 sector
+N_QUARTERS = 8          # revenue YoY needs two TTMs, and total assets from four quarters ago are used too
+MIN_GROUP = 15          # minimum companies for an industry to get its own regression; fewer falls back to sector
 WINSOR = (0.01, 0.99)
 RATIOS = ["sga_ta", "rev_ta", "rd_ta"]
 
 
 def compute_items(x: Inputs) -> pd.DataFrame:
-    """每家公司的原始科目（TTM）。行索引 sid（对齐 x.base）。8 个季度不连续、或财报太旧的整行为空。"""
+    """Raw items per company (TTM). Row index sid (aligned with x.base). Rows whose 8 quarters aren't consecutive, or whose statements are too old, are empty."""
     ok = x.consecutive(N_QUARTERS) & (x.age_days() <= MAX_STMT_AGE)
-    rd = x.quarters("rd_expense", N_QUARTERS).fillna(0.0)               # 研发缺失按 0（论文）
+    rd = x.quarters("rd_expense", N_QUARTERS).fillna(0.0)               # missing R&D counts as 0 (paper)
     rev = x.quarters("revenue", N_QUARTERS)
     out = pd.DataFrame({
         "rd": rd[[0, 1, 2, 3]].sum(axis=1),
-        "sga": x.quarters("sga_expense", 4).sum(axis=1, min_count=4),   # SG&A 缺一期就算不出（论文：删掉）
+        "sga": x.quarters("sga_expense", 4).sum(axis=1, min_count=4),   # one missing SG&A quarter = can't compute (paper: dropped)
         "rev": rev[[0, 1, 2, 3]].sum(axis=1, min_count=4),
         "rev_prev": rev[[4, 5, 6, 7]].sum(axis=1, min_count=4),
         "ni": x.quarters("net_income", 4).sum(axis=1, min_count=4),
@@ -43,8 +43,8 @@ def compute_items(x: Inputs) -> pd.DataFrame:
 
 
 def intan_from_items(items: pd.DataFrame, industry: pd.Series, sector: pd.Series) -> pd.DataFrame:
-    """由原始科目算 INTAN 和两个简化版。返回列：intan、intan_raw（不做回归：(研发 + 全部 SG&A)/平均总资产）、
-    rd_only（研发/平均总资产）、sga_invest（回归残差）、group（用的是哪个回归：industry / sector）。"""
+    """INTAN and two simplified versions from the raw items. Columns returned: intan, intan_raw (no regression: (R&D + all SG&A) / avg total assets),
+    rd_only (R&D / avg total assets), sga_invest (regression residual), group (which regression was used: industry / sector)."""
     d = items.copy()
     d["avg_ta"] = (d["ta0"] + d["ta4"]) / 2
     d = d[(d["avg_ta"] > 0) & d[["sga", "rev", "rev_prev", "ni"]].notna().all(axis=1)].copy()
@@ -65,7 +65,7 @@ def intan_from_items(items: pd.DataFrame, industry: pd.Series, sector: pd.Series
         resid[g.index] = _ols_resid(g)
         group[g.index] = "industry"
     left = resid.isna() & d["sector"].notna()
-    for _name, g in d[d["sector"].notna()].groupby("sector"):            # sector 回归用这个 sector 的全部公司
+    for _name, g in d[d["sector"].notna()].groupby("sector"):            # the sector regression uses all companies in that sector
         need = g.index[left[g.index]]
         if len(need) and len(g) >= MIN_GROUP:
             resid[need] = _ols_resid(g, need)
@@ -81,7 +81,7 @@ def intan_from_items(items: pd.DataFrame, industry: pd.Series, sector: pd.Series
 
 
 def _ols_resid(g: pd.DataFrame, only=None) -> pd.Series:
-    """g 上做最小二乘，返回 only 这些行（默认全部）的残差。"""
+    """Least squares on g; returns residuals for the rows in only (default: all)."""
     X = np.column_stack([np.ones(len(g)), g["rev_ta"], g["dec"], g["loss"]])
     beta, *_ = np.linalg.lstsq(X, g["sga_ta"].to_numpy(), rcond=None)
     r = pd.Series(g["sga_ta"].to_numpy() - X @ beta, index=g.index)
@@ -89,7 +89,7 @@ def _ols_resid(g: pd.DataFrame, only=None) -> pd.Series:
 
 
 def compute(portal: DataPortal, on: date) -> pd.DataFrame:
-    """评级日 on 的 INTAN：universe() 的全部候选，加上 intan、intan_raw、rd_only、sga_invest、group、sector。"""
+    """INTAN on grade date on: all candidates from universe(), plus intan, intan_raw, rd_only, sga_invest, group, sector."""
     p = portal.at(on)
     base = universe(p, on)
     q = p.statements(base.index, "Q", last=N_QUARTERS, columns=ITEMS)
@@ -103,11 +103,11 @@ def compute(portal: DataPortal, on: date) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------------------------------------
-# 笨办法：只用来对答案
+# The dumb method: only for checking answers
 
 
 def reference(q_long: pd.DataFrame, on: date, sids, industry: dict, sector: dict) -> dict:
-    """逐家公司算原始科目，逐个行业解正规方程。q_long 是 statements() 那样的长表。返回 {sid: intan}。"""
+    """Raw items company by company, normal equations industry by industry. q_long is a long table like statements() returns. Returns {sid: intan}."""
     rows = {}
     for sid in sids:
         f = q_long[q_long["sid"] == sid].sort_values("q")
@@ -132,7 +132,7 @@ def reference(q_long: pd.DataFrame, on: date, sids, industry: dict, sector: dict
         rows[sid] = {"sga_ta": sum(v["sga_expense"][:4]) / avg, "rev_ta": rev / avg, "rd_ta": rd / avg,
                      "dec": 1.0 if rev < sum(v["revenue"][4:8]) else 0.0,
                      "loss": 1.0 if sum(v["net_income"][:4]) < 0 else 0.0}
-    for c in RATIOS:                                                   # 截尾：线性插值的分位数
+    for c in RATIOS:                                                   # winsorise: linearly interpolated quantiles
         vals = np.array([r[c] for r in rows.values()])
         lo, hi = np.percentile(vals, 100 * WINSOR[0]), np.percentile(vals, 100 * WINSOR[1])
         for r in rows.values():
@@ -141,7 +141,7 @@ def reference(q_long: pd.DataFrame, on: date, sids, industry: dict, sector: dict
     def fit(members):
         X = np.array([[1.0, rows[s]["rev_ta"], rows[s]["dec"], rows[s]["loss"]] for s in members])
         y = np.array([rows[s]["sga_ta"] for s in members])
-        beta = np.linalg.solve(X.T @ X, X.T @ y)                          # 正规方程（和 lstsq 不同的解法）
+        beta = np.linalg.solve(X.T @ X, X.T @ y)                          # normal equations (a different solver from lstsq)
         return {s: rows[s]["sga_ta"] - X[i] @ beta for i, s in enumerate(members)}
 
     out = {}

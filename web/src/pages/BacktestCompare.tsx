@@ -1,4 +1,4 @@
-/** 几个回测并排：结论一张表，月度主指标的累计值叠在一张图上。 */
+/** Several backtests side by side: one table of conclusions, and the cumulative value of the main monthly metric overlaid on one chart. */
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";

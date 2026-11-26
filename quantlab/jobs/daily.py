@@ -1,19 +1,19 @@
-"""每日流水线。
+"""The daily pipeline.
 
-    ① 更新数据（data.update；② 检查在它提交之前自己跑）→ ③ 算评级日 D 的因子表 → 每日结果：每个上线的策略
-    （strategies/*/config.json 里 live = true）跑这一天，结果写进桶里的 results/<策略ID>/<日期>.json（quantlab/outputs.py）
-    → ④⑤ 每个评级产品的当前版本算一天并发布（products.grades.job 的 plan、run_model）
+    (1) update data (data.update; (2) the checks run inside it, before it commits) -> (3) build the feature table for rating day D -> daily results: each live strategy
+    (live = true in strategies/*/config.json) runs for that day; the result goes to results/<strategy id>/<date>.json in the bucket (quantlab/outputs.py)
+    -> (4)(5) each grade product's current version computes one day and publishes (plan and run_model of products.grades.job)
 
-这里只管"按什么顺序调、失败了怎么办、记到哪"。每一步具体干什么是别的模块的函数，从 Deps 注入进来：
-真实现在 steps.real_deps(settings)，测试里传假的。
+This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
+another module, injected through Deps: the real ones in steps.real_deps(settings), fakes in tests.
 
-为什么这样就够了：
-- 幂等：每一步先看是不是已经做完了（数据更新到了、因子表里有 D、这个版本已经发布了），做完了就跳过。
-  所以流水线可以随便重复触发。
-- 重试：没有专门的重试逻辑。定时每 30 分钟触发一次，每次只做还没成功的那一步。
-- 互斥：数据库里的一把锁。抢不到（上一次还在跑）就直接退出，状态 busy。
-- 一个策略失败不影响别的策略：run_model 不抛异常。
-- 当前版本失败：这次的状态是 failed，下一次触发再试。到点还没发布，由截止检查（watchdog.py）告警。
+Why this is enough:
+- Idempotent: each step first checks whether it is already done (data updated, D in the feature table, this version published) and skips if so.
+  So the pipeline can be triggered as often as you like.
+- Retry: there is no retry logic. The schedule fires every 30 minutes and each run only does the steps that have not succeeded yet.
+- Mutual exclusion: one database lock. If it cannot be taken (the previous run is still going) exit at once with state busy.
+- One strategy failing does not affect the others: run_model does not raise.
+- Current version failed: the state of this run is failed and the next trigger retries. If it is still unpublished at the deadline, the watchdog (watchdog.py) alerts.
 """
 import json
 import time
@@ -33,32 +33,32 @@ from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
 
 from . import alerts
 
-PIPELINE_LOCK = 7_310_002            # 数据库里的一把锁：同一时刻只有一个流水线（也是写数据仓库的锁，维护任务用同一把）
-NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个
+PIPELINE_LOCK = 7_310_002            # one database lock: only one pipeline at a time (also the lock for writing the data warehouse; maintenance jobs use the same one)
+NO_MODEL = "-"                       # model_version value in the run records of data update and feature build
 
 
 @dataclass
 class Deps:
-    """流水线用到的一切。真实现在 steps.real_deps(settings)；测试里传假的。
+    """Everything the pipeline uses. Real ones in steps.real_deps(settings); fakes in tests.
 
-    connect          () -> 数据库连接的上下文管理器（一个事务）
-    open_store       () -> 数据目录的当前版本（每次调都重新读 CURRENT）
-    updated_through  (store) -> 数据更新到了哪个交易日
-    update_data      (store, day) -> UpdateReport（data.update；可能抛 DataNotReady、DataCheckFailed）
-    record_checks    (conn, day, checks, data_version) -> None（写 data_checks）
-    record_issues    (conn, issues) -> int（写 data_issues）
-    has_features     (store, as_of) -> 因子表里有没有 as_of 这一天（grid = D）
-    build_features   (store, as_of) -> 新的数据版本（factors.api 的 build_features + write_features）
-    load_features    (store, as_of) -> (因子表的这一天，行索引 sid；data_through)
+    connect          () -> context manager for a database connection (one transaction)
+    open_store       () -> current version of the data directory (re-reads CURRENT on every call)
+    updated_through  (store) -> the trading day the data is updated through
+    update_data      (store, day) -> UpdateReport (data.update; may raise DataNotReady, DataCheckFailed)
+    record_checks    (conn, day, checks, data_version) -> None (writes data_checks)
+    record_issues    (conn, issues) -> int (writes data_issues)
+    has_features     (store, as_of) -> whether the feature table has the day as_of (grid = D)
+    build_features   (store, as_of) -> new data version (build_features + write_features of factors.api)
+    load_features    (store, as_of) -> (that day of the feature table, row index sid; data_through)
     plan             (conn, product, as_of, models, test) -> [{"model_version", "role", ...}]
     run_model        (connect, product, spec, as_of, features, data_through, *, ...) -> Step
-    on_day           (conn, product, as_of) -> 这一天的当前版本（admin.on_day；截止检查用）
-    record_flags     (conn, store) -> {种类: 行数}（quality.precompute_flags：后台复核页的可疑值先算好）；None = 不算
-    record_companies (conn, store, as_of) -> 存了几只（grades.companies.precompute：评级表旁边的公司信息）；None = 不算
-    record_coverage  (conn, store, as_of) -> 因子数（factors.coverage.precompute：因子库页的覆盖率）；None = 不算
-    record_scores    (conn, store) -> 行数（research.live.precompute：答案刚揭晓的版本成绩）；None = 不算
-    live_strategies  () -> 上线的策略（outputs.live_strategies）；None = 不出每日结果
-    produce          (store, strategy, as_of) -> (state, 说明)（outputs.produce：跑一天、写结果文件）
+    on_day           (conn, product, as_of) -> current version for that day (admin.on_day; used by the deadline check)
+    record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values of the admin review page); None = skip
+    record_companies (conn, store, as_of) -> how many were stored (grades.companies.precompute: company info next to the grade table); None = skip
+    record_coverage  (conn, store, as_of) -> number of factors (factors.coverage.precompute: coverage on the factor library page); None = skip
+    record_scores    (conn, store) -> row count (research.live.precompute: scores of versions whose answers were just revealed); None = skip
+    live_strategies  () -> live strategies (outputs.live_strategies); None = no daily results
+    produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -84,18 +84,18 @@ class Deps:
 
 @dataclass
 class Outcome:
-    as_of: date                      # 评级日 D
-    data_day: date                   # 用到哪一天的收盘（D 的前一个交易日）
+    as_of: date                      # rating day D
+    data_day: date                   # whose close is used (the trading day before D)
     state: Literal["done", "waiting", "failed", "busy"]
-    steps: list[dict]                # 每一步：{"name", "state", "detail", "seconds"}
+    steps: list[dict]                # each step: {"name", "state", "detail", "seconds"}
     seconds: float = 0.0
 
     def exit_code(self) -> int:
-        """done、waiting、busy = 0；failed = 1。"""
+        """done, waiting, busy = 0; failed = 1."""
         return 1 if self.state == "failed" else 0
 
     def to_json(self) -> str:
-        """结束时打印的一行（方便在 Cloud Run 的日志里搜 jobs.daily.outcome）。"""
+        """One line printed at the end (easy to search for jobs.daily.outcome in Cloud Run logs)."""
         body = {"severity": "ERROR" if self.state == "failed" else "INFO", "message": "jobs.daily.outcome",
                 **asdict(self)}
         return json.dumps(body, ensure_ascii=False, default=str)
@@ -103,8 +103,8 @@ class Outcome:
 
 def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grades",),
         models: Sequence[str] | None = None, test: bool = False, force: bool = False) -> Outcome:
-    """跑一次流水线。as_of=None：给下一个交易日评级。
-    as_of 是过去的日子：补跑那一天（数据一步会跳过，因子和评级按那天当时可知的数据算）。"""
+    """Run the pipeline once. as_of=None: rate the next trading day.
+    as_of is a past day: backfill that day (the data step is skipped; features and grades are computed from the data known at that time)."""
     started = time.monotonic()
     as_of = as_of or grading_day(deps.now())
     if not is_session(as_of):
@@ -123,29 +123,29 @@ def run(deps: Deps, as_of: date | None = None, products: Sequence[str] = ("grade
             return done("busy")
         log("jobs.daily.start", as_of=as_of, data_day=data_day, products=list(products), test=test, force=force)
 
-        # ① 更新数据（含 ② 检查：update 在提交之前自己跑检查）
+        # (1) update data (including (2) checks: update runs the checks itself before committing)
         state = _data_step(deps, data_day, steps)
         if state != "done":
             return done(state)
         _flags_step(deps, steps)
 
-        # ③ 因子
+        # (3) features
         if not _features_step(deps, as_of, steps):
             return done("failed")
         _companies_step(deps, as_of, steps)
         _coverage_step(deps, as_of, steps)
 
-        # 每日结果（平台的出口）：每个上线的策略跑这一天。失败了这次算失败，下次触发再试；不挡后面的评级
+        # daily results (the platform's output): every live strategy runs this day. On failure this run counts as failed and the next trigger retries; it does not block the grades below
         failed = False if test else _results_step(deps, as_of, steps)
 
-        # ④⑤ 评级和发布；⑥ 版本的成绩（放在最后：算不了也不耽误发布）
+        # (4)(5) grades and publishing; (6) version scores (last: failing to compute them must not delay publishing)
         failed = _grade_steps(deps, as_of, products, models, test, force, steps) or failed
         if not test:
             _scores_step(deps, steps)
         return done("failed" if failed else "done")
 
 
-# —— 每一步 ——
+# -- each step --
 
 def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done", "waiting", "failed"]:
     t0 = time.monotonic()
@@ -161,21 +161,21 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     log("jobs.daily.data.start", day=data_day, attempt=attempt, base=store.version)
     try:
         report = deps.update_data(store, data_day)
-    except DataNotReady as e:                       # FMP 还没到齐：不算失败，不告警，下次触发再试
+    except DataNotReady as e:                       # FMP is not complete yet: not a failure, no alert, the next trigger retries
         _finish(deps, run_id, "data_not_ready", e)
         _step(steps, "data", "waiting", str(e), t0)
         return "waiting"
-    except DataCheckFailed as e:                    # 阻断级检查不过：记下检查结果，告警，停在这里
+    except DataCheckFailed as e:                    # blocking check failed: record the results, alert, stop here
         _save(deps, deps.record_checks, data_day, e.checks, None)
-        if getattr(e, "issues", None):                # 没提交也记下发现的问题（同样的没处理问题不重复记）
+        if getattr(e, "issues", None):                # record the issues found even though nothing was committed (the same unhandled issue is not recorded twice)
             _save(deps, deps.record_issues, e.issues)
         _finish(deps, run_id, "data_check_failed", e)
-        if not _failed_before(deps, data_day, "data_check_failed"):   # 每 30 分钟重试一次：同一天只告警一次
+        if not _failed_before(deps, data_day, "data_check_failed"):   # retries every 30 minutes: alert only once per day
             alerts.fire("data_check_failed", f"Data checks for {data_day} failed: {_failed_checks(e.checks)}. "
                                              f"Data was not committed and grades will not be published. See .claude/rules/deploy.md")
         _step(steps, "data", "failed", str(e), t0)
         return "failed"
-    except Exception as e:  # noqa: BLE001 —— 任何别的错误：记下来，下次触发再试
+    except Exception as e:  # noqa: BLE001 -- any other error: record it, the next trigger retries
         _finish(deps, run_id, _error_kind(e), e)
         _step(steps, "data", "failed", f"{type(e).__name__}: {e}", t0)
         return "failed"
@@ -194,8 +194,8 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
 
 
 def _flags_step(deps: Deps, steps: list[dict]) -> None:
-    """后台复核页的可疑值先算好存进库（data_flags），页面直接读，不用在冷的实例上现下载、现算。
-    算不了只记一行日志：页面会自己现算，不影响评级。"""
+    """Precompute the suspicious values of the admin review page into the database (data_flags) so the page just reads them, instead of downloading and computing on a cold instance.
+    If it cannot be computed, only one log line is written: the page computes them itself and grading is not affected."""
     if deps.record_flags is None:
         return
     t0 = time.monotonic()
@@ -212,8 +212,8 @@ def _flags_step(deps: Deps, steps: list[dict]) -> None:
 
 
 def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
-    """评级表旁边的公司名、行业、市值先算好存进库（company_snapshots），后台评级日页直接读。
-    算不了只记一行日志：后台会自己现算，不影响评级。"""
+    """Precompute the company name, industry and market cap next to the grade table into the database (company_snapshots) so the admin grade-day page reads them directly.
+    If it cannot be computed, only one log line is written: the admin computes them itself and grading is not affected."""
     if deps.record_companies is None:
         return
     t0 = time.monotonic()
@@ -229,7 +229,7 @@ def _companies_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
 
 
 def _scores_step(deps: Deps, steps: list[dict]) -> None:
-    """答案刚揭晓的评级和真实涨跌对一遍，存进 version_scores（后台版本页的成绩）。算不了只记一行日志：明天接着算。"""
+    """Compare the grades whose answers were just revealed with the real returns and store them in version_scores (scores on the admin version page). If it cannot be computed, only one log line is written: it is computed tomorrow."""
     if deps.record_scores is None:
         return
     t0 = time.monotonic()
@@ -245,7 +245,7 @@ def _scores_step(deps: Deps, steps: list[dict]) -> None:
 
 
 def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
-    """因子库页的覆盖率先算好存进库（factor_coverage）。算不了只记一行日志：后台会自己现算，不影响评级。"""
+    """Precompute the coverage of the factor library page into the database (factor_coverage). If it cannot be computed, only one log line is written: the admin computes it itself and grading is not affected."""
     if deps.record_coverage is None:
         return
     t0 = time.monotonic()
@@ -261,7 +261,7 @@ def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
 
 
 def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
-    """每个上线的策略跑这一天、写结果文件（已经有了就跳过）。返回"有没有失败"。"""
+    """Run every live strategy for this day and write the result files (skip if already there). Returns "whether anything failed"."""
     if deps.live_strategies is None or deps.produce is None:
         return False
     t0 = time.monotonic()
@@ -276,7 +276,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
         t0 = time.monotonic()
         try:
             state, detail = deps.produce(store, strategy, as_of)
-        except Exception as e:  # noqa: BLE001 —— 一个策略失败不影响别的策略
+        except Exception as e:  # noqa: BLE001 -- one strategy failing does not affect the others
             state, detail = "failed", f"{type(e).__name__}: {e}"
             failed = True
         _step(steps, f"results:{strategy.id}", state, detail, t0)
@@ -308,7 +308,7 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
 
 
 def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
-    """每个策略的当前版本（或测试）算一天并发布。返回"有没有失败"。"""
+    """Compute and publish one day for each strategy's current version (or the test one). Returns "whether anything failed"."""
     t0 = time.monotonic()
     try:
         store = deps.open_store()
@@ -323,7 +323,7 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
         try:
             with deps.connect() as conn:
                 todo = deps.plan(conn, product, as_of, models, test)
-        except Exception as e:  # noqa: BLE001 —— 比如 --models 里有没登记的版本
+        except Exception as e:  # noqa: BLE001 -- e.g. a version in --models that is not registered
             _step(steps, f"{product}:plan", "failed", f"{type(e).__name__}: {e}", t0)
             failed_primary = True
             continue
@@ -331,7 +331,7 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
             if product in PRODUCTS_WITH_PRIMARY:
                 _step(steps, f"{product}:plan", "failed", f"no current version for {as_of} (ql versions release)", t0)
                 failed_primary = True
-            elif not todo:                             # 还没上线的策略：没有当前版本就什么都不做
+            elif not todo:                             # strategy not live yet: with no current version do nothing
                 _step(steps, f"{product}:plan", "skipped", f"no version released yet for {as_of}", t0)
         for spec in todo:
             t0 = time.monotonic()
@@ -347,10 +347,10 @@ def _grade_steps(deps, as_of, products, models, test, force, steps) -> bool:
     return failed_primary
 
 
-# —— 小工具 ——
+# -- small helpers --
 
 def _failed_before(deps, day, kind) -> bool:
-    """这一天的数据更新以前有没有以 kind 失败过（不算刚记下的这一次）。"""
+    """Whether the data update for this day has failed with this kind before (not counting the one just recorded)."""
     with deps.connect() as conn:
         n = conn.execute("select count(*) as n from job_runs where product = 'data' and as_of = %s and error_kind = %s",
                          (day, kind)).fetchone()["n"]
@@ -368,7 +368,7 @@ def _finish(deps, run_id, kind, error):
 
 
 def _save(deps, fn, *args):
-    """写检查结果、待复核问题。写不进去（比如表还不存在）只记一行日志，不影响流水线。"""
+    """Write the check results and issues to review. If it cannot be written (e.g. the table does not exist yet) only one log line is written; the pipeline is not affected."""
     try:
         with deps.connect() as conn:
             fn(conn, *args)
@@ -383,5 +383,5 @@ def _failed_checks(checks) -> str:
 
 
 def _error_kind(e: Exception) -> str:
-    """FMP 客户端的错误记成 fmp_error，别的记 internal。按类名判断（测试里的假 FMP 也认得）。"""
+    """FMP client errors are recorded as fmp_error, anything else as internal. Decided by class name (the fake FMP in tests is recognised too)."""
     return "fmp_error" if any(k.__name__.startswith("Fmp") for k in type(e).__mro__) else "internal"

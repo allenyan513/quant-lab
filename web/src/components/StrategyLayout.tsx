@@ -1,5 +1,5 @@
-/** 一个交易策略的外框：顶上是"策略 / 名字 · 周期 · 当前版本"和这个策略的分页，下面是分页的内容（各个页面自己的页头和内容）。
- *  策略的名单来自后端的登记表；地址里的策略不在名单里时说明一下，不显示内容。 */
+/** Frame of one trading strategy: on top "Strategy / name · horizon · current version" and this strategy's tabs, below the tab content (each page's own header and content).
+ * The strategy list comes from the backend registry; if the strategy in the address is not in the list, say so and show no content. */
 import { Outlet, useLocation } from "react-router-dom";
 import { Breadcrumbs, PageSection, TabStrip } from "../design/public-chrome";
 import { Empty, Panel } from "../design/ui";
@@ -21,7 +21,7 @@ export function StrategyLayout() {
   const base = useBase();
   const products = useProducts();
   const info = products.data?.products.find((p) => p.key === key);
-  const current = useApi<Overview>("/overview").data?.products.find((p) => p.product === key)?.primary; // 当前版本只是个标签
+  const current = useApi<Overview>("/overview").data?.products.find((p) => p.product === key)?.primary; // the current version is just a label
   const rest = useLocation().pathname.slice(base.length);
   const on = (t: (typeof TABS)[number]) => (t.path === "" ? rest === "" || rest === "/" : [t.path, ...(t.also ?? [])].some((p) => rest === p || rest.startsWith(`${p}/`)));
   if (products.data && !info) {

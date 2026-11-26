@@ -1,11 +1,15 @@
-"""短期信号用的特征：技术指标、成交量、估值相对自己历史的位置（短周期研究用，宽表）。
+"""Features for the short-term signal: technical indicators, volume, and the position of valuation relative to its own
+history (for short-horizon research, wide tables).
 
-    feats = technical(close, dollar_volume)          # {名字: 宽表}，行 = 交易日，列 = sid
+    feats = technical(close, dollar_volume)          # {name: wide table}, rows = trading days, columns = sid
 
-**时点**：每张表的第 D 行只用到 D−1 收盘为止的数据（算完统一 shift(1)）。评级日 D 当天的价格不会进特征。
-test_tech.py 里有一条测试专门查这件事：把某一天以后的价格全改掉，那天及以前的特征一个数都不变。
+**Point-in-time**: row D of every table only uses data up to the D-1 close (shift(1) applied at the end). The price of
+rating date D itself never enters the features.
+There is a test in test_tech.py for exactly this: change every price after a given day and the features of that day and
+earlier do not change at all.
 
-这些是研究用的原型。哪个有用、要进评级，再按因子的规矩加进 quantlab/factors/。
+These are research prototypes. Whichever turns out useful and should go into the ratings is added to quantlab/factors/
+following the factor rules.
 """
 import numpy as np
 import pandas as pd
@@ -16,7 +20,8 @@ YEAR = 252
 
 
 def rsi(close: pd.DataFrame, n: int = 14) -> pd.DataFrame:
-    """Wilder 的 RSI（0–100）：最近 n 天里，涨的幅度占"涨 + 跌"的比例（指数平滑）。低 = 超卖。没有 shift。"""
+    """Wilder's RSI (0-100): over the last n days, the share of the size of up moves in "up + down" (exponential
+    smoothing). Low = oversold. No shift."""
     d = close.diff()
     up = d.clip(lower=0).ewm(alpha=1 / n, min_periods=n, adjust=False).mean()
     down = (-d.clip(upper=0)).ewm(alpha=1 / n, min_periods=n, adjust=False).mean()
@@ -24,41 +29,45 @@ def rsi(close: pd.DataFrame, n: int = 14) -> pd.DataFrame:
 
 
 def technical(close: pd.DataFrame, dollar_volume: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """close：全复权收盘价（没有价格的日子为空，不要先 ffill）；dollar_volume：当天成交额。行列相同。
-    返回的每张表都已经 shift(1)。"""
+    """close: fully adjusted close (days without a price are empty, do not ffill first); dollar_volume: turnover of the
+    day. Same rows and columns.
+    Every returned table has already had shift(1)."""
     ret = close.pct_change(fill_method=None)
     f = {f"ret_{n}d": close / close.shift(n) - 1 for n in RETURN_WINDOWS}
     f["mom_12_1"] = close.shift(21) / close.shift(YEAR) - 1
     f["rsi_14"], f["rsi_5"] = rsi(close, 14), rsi(close, 5)
     for n in MA_WINDOWS:
-        f[f"ma_{n}"] = close / close.rolling(n, min_periods=n).mean() - 1            # 离 n 日均线多远
-    f["high_52w"] = close / close.rolling(YEAR, min_periods=120).max() - 1          # 离一年最高价多远（≤ 0）
+        f[f"ma_{n}"] = close / close.rolling(n, min_periods=n).mean() - 1            # how far from the n-day moving average
+    f["high_52w"] = close / close.rolling(YEAR, min_periods=120).max() - 1          # how far from the one-year high (<= 0)
     low, high = close.rolling(20, min_periods=15).min(), close.rolling(20, min_periods=15).max()
-    f["range_20d"] = (close - low) / (high - low).where(high > low)                  # 在 20 天高低点之间的位置（0–1）
+    f["range_20d"] = (close - low) / (high - low).where(high > low)                  # position between the 20-day high and low (0-1)
     f["vol_20d"] = ret.rolling(20, min_periods=15).std()
     f["vol_60d"] = ret.rolling(60, min_periods=40).std()
     usual = dollar_volume.rolling(60, min_periods=40).median()
-    f["volume_1d"] = dollar_volume / usual.where(usual > 0)                          # 昨天的成交额是平时的几倍
+    f["volume_1d"] = dollar_volume / usual.where(usual > 0)                          # yesterday's turnover as a multiple of the usual
     f["volume_5d"] = dollar_volume.rolling(5, min_periods=3).mean() / usual.where(usual > 0)
     down_days = dollar_volume.where(ret < 0, 0.0).rolling(10, min_periods=7).sum()
-    f["down_volume_10d"] = down_days / dollar_volume.rolling(10, min_periods=7).sum().where(lambda t: t > 0)  # 10 天里下跌日成交占比
+    f["down_volume_10d"] = down_days / dollar_volume.rolling(10, min_periods=7).sum().where(lambda t: t > 0)  # share of turnover on down days over 10 days
     return {k: v.shift(1) for k, v in f.items()}
 
 
 def own_history_percentile(x: pd.DataFrame, window: int = 3 * YEAR, min_periods: int = YEAR) -> pd.DataFrame:
-    """每只证券：今天的值在它自己过去 window 天里排第几（0–1，1 = 最高）。没有 shift，调用方保证 x 已经是时点正确的。"""
+    """For each security: where today's value ranks within its own past `window` days (0-1, 1 = highest). No shift; the
+    caller guarantees x is already point-in-time correct."""
     return x.rolling(window, min_periods=min_periods).rank(pct=True)
 
 
 def carry_forward(monthly: pd.DataFrame, value: str, days: pd.DatetimeIndex, columns, limit: int = 25) -> pd.DataFrame:
-    """月度因子表（有 date、sid 和 value 列）→ 每天的宽表：每个交易日用最近一个月度评级日的值，最多沿用 limit 天。
-    月度评级日 D 的因子本来就只用到 D−1，所以从 D 当天起可用。"""
+    """Monthly factor table (with columns date, sid and value) -> daily wide table: each trading day uses the value of
+    the latest monthly rating date, carried forward at most `limit` days.
+    The factor of monthly rating date D only uses data up to D-1, so it is usable from day D itself."""
     wide = monthly.pivot(index="date", columns="sid", values=value)
     return wide.reindex(days).ffill(limit=limit).reindex(columns=columns)
 
 
 def stack(features: dict[str, pd.DataFrame], universe: pd.DataFrame, every: int = 1, first=None) -> pd.DataFrame:
-    """宽表 → 长表（每个评级日、股票池里每只证券一行，列 = date、sid 和各个特征）。every=5：每 5 个交易日取一天。"""
+    """Wide table -> long table (one row per security in the pool on each rating date, columns = date, sid and the
+    features). every=5: take one day out of every 5 trading days."""
     days = universe.index[universe.index >= pd.Timestamp(first)] if first is not None else universe.index
     days = days[::every]
     mask = universe.reindex(days).to_numpy(bool)

@@ -1,14 +1,18 @@
-"""首次装载和历史回填：把一段历史一次性装进数据仓库。
+"""First load and history backfill: load a stretch of history into the store in one go.
 
-和每日更新用同一套接入器，只是按证券分批、范围是一段历史：
-  1. 证券：取今天的名单，给还没有的代码发编号（每个代码一次 profile）
-  2. 分批（默认 200 只一批），每批一个事务、一次提交：价格、拆股和分红、市值、季度报表
-  3. 交易日历：SPY 有价格的日子
+It uses the same ingesters as the daily update, only batched by securities and with a range of history:
+  1. Securities: take today's list and issue ids to codes not yet there (one profile per code)
+  2. Batches (200 at a time by default), one transaction and one commit per batch: prices, splits and dividends, market
+  cap, quarterly statements
+  3. Trading calendar: the days SPY has prices
 
-能中断后接着跑：每批提交以后在 <数据目录>/raw/_load.json 里记下做完了哪些证券，重跑时跳过它们。
-装载的范围往前扩（比如先装 3 年，以后回填到 2006 年）时，换一个 first 就会重新装全部证券。
+It can resume after an interruption: after each batch commits, the securities finished are recorded in <data
+dir>/raw/_load.json, and a rerun skips them.
+When the load range is extended backwards (e.g. load 3 years first, backfill to 2006 later), changing first reloads all
+securities.
 
-装载的历史里，报表都是版本 1，known_date 来自 FMP 现在给的接收时间：看不到重述。这是已知的偏差。
+In the loaded history, all statements are version 1 and known_date comes from the receipt time FMP gives now:
+restatements cannot be seen. This is a known bias.
 """
 import json
 from datetime import date, datetime, timedelta
@@ -25,12 +29,16 @@ from quantlab.data.store import Store
 from quantlab.data.update import SETTLE, Recorder, tracked_symbols
 
 BATCH = 200
-EXTRA_QUARTERS = 12              # 利润稳定性要 8 个季度、SUE 要 12 个：装载范围的起点之前也要有财报
-MAX_BATCH_FAILURES = 0.2         # 一批里取不到的超过这个比例：不是个别代码的问题，停下来
+# EXTRA_QUARTERS = 12              # earnings stability needs 8 quarters and SUE needs 12: statements are needed before
+# the start of the load range too
+EXTRA_QUARTERS = 12
+# MAX_BATCH_FAILURES = 0.2         # more than this share of a batch cannot be fetched: not a problem of individual
+# codes, stop
+MAX_BATCH_FAILURES = 0.2
 
 
 def last_settled_session(now: datetime | None = None) -> date:
-    """现在能放心取到收盘数据的最后一个交易日。"""
+    """The last trading day for which closing data can safely be fetched now."""
     now = (now or datetime.now(NY)).astimezone(NY)
     d = now.date()
     if cal.is_session(d) and now >= datetime.combine(d, cal.close_time(d), NY) + SETTLE:
@@ -40,8 +48,10 @@ def last_settled_session(now: datetime | None = None) -> date:
 
 def load(root, settings: Settings, first: date, last: date | None = None, only: list[str] | None = None, *,
          fmp: FmpClient | None = None, now: datetime | None = None, batch: int = BATCH, log=print) -> str:
-    """把 first..last 的历史装进 root 下的数据仓库（没有就新建）。返回装完以后的数据版本。
-    last 默认是最后一个已经收盘的交易日。only：只装这些代码（FMP 的写法），试跑用；基准 ETF 总是会装。"""
+    """Load the history first..last into the store under root (created if missing). Returns the data version after
+    loading.
+    last defaults to the last trading day that has closed. only: load only these codes (FMP spelling), for trial runs;
+    benchmark ETFs are always loaded."""
     last = last or last_settled_session(now)
     if first > last:
         raise QuantLabError(f"Load range is empty: {first} to {last}")
@@ -61,13 +71,16 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
             log(f"Resuming the last load: same range {first} to {last}, {len(progress.done):,} securities already loaded")
         todo = [s for s in symbols if symbols[s] not in progress.done]
         log(f"Load {first} to {last}: {len(symbols):,} securities, {len(todo):,} not loaded yet")
-        quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # 范围里的季度数，再往前多取 3 年
+        # quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # quarters in the range, plus 3 more years back
+        quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS
         for i, part in enumerate(chunks(todo, batch), 1):
             store, failed = _load_batch(store, fmp, {s: symbols[s] for s in part}, first, last, quarters, log)
             if len(failed) > max(2, MAX_BATCH_FAILURES * len(part)):
                 raise FmpError("load", f"Batch {i}: {len(failed)} of {len(part)} securities could not be fetched, stopping. "
                                        f"What is already loaded is kept; find the cause and rerun to continue")
-            progress.add([symbols[s] for s in part if s not in failed])      # 取不到的不记，重跑时再试
+            # progress.add([symbols[s] for s in part if s not in failed])      # those not fetched are not recorded, and
+            # are tried again on a rerun
+            progress.add([symbols[s] for s in part if s not in failed])
             log(f"  Batch {i} ({len(part)} securities) done, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
                 + (f"; {len(failed)} could not be fetched: {', '.join(sorted(failed)[:8])}" if failed else ""))
         store = _load_calendar(store, first, last)
@@ -102,7 +115,7 @@ def _load_securities(store: Store, fmp: FmpClient, day: date, only: list[str] | 
 
 def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: date, last: date, quarters: int,
                 log) -> tuple[Store, set[str]]:
-    """装一批证券，提交。返回 (新版本的 Store, 取不到的代码)。"""
+    """Load a batch of securities and commit. Returns (the new version's Store, codes that could not be fetched)."""
     txn = store.begin(f"Load: {len(symbols)} securities, {first} to {last}")
     recorder = Recorder()
     fmp.set_recorder(recorder)
@@ -124,13 +137,18 @@ def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: da
         if companies:
             fresh, failed_statements = statements.fetch(fmp, companies, "Q", quarters)
             failed |= set(failed_statements)
-            fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]        # 还没到可知日子的不要
+            # fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]        # drop those whose known date has not
+            # arrived
+            fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))",
                                 params=[list(companies.values())])
             add = statements.merge_versions(existing, fresh, last)
-            ctx.write("statements", add[add["version"] == 1])        # 装载历史不产生"重述"：已有的报告期不动
+            # ctx.write("statements", add[add["version"] == 1])        # loading history produces no "restatements":
+            # existing report periods are left alone
+            ctx.write("statements", add[add["version"] == 1])
 
-        if len(px):                                           # 证券从第一个有价格的日子起就"存在"
+        # if len(px):                                           # a security "exists" from its first day with a price
+        if len(px):
             first_price = px.groupby("sid")["date"].min()
             sec_fix, sym_fix = securities.set_first_dates(sec, ctx.read("symbols"), first_price)
             ctx.write("securities", sec_fix)
@@ -144,7 +162,7 @@ def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: da
 
 
 def _load_calendar(store: Store, first: date, last: date) -> Store:
-    """交易日历 = SPY 有价格的日子。"""
+    """Trading calendar = the days SPY has prices."""
     days = store.sql("select distinct p.date from prices_daily p join symbols y on y.sid = p.sid "
                      "where y.symbol_fmp = 'SPY' and p.date >= ? and p.date <= ? order by 1", [first, last])["date"]
     if days.empty:
@@ -155,7 +173,8 @@ def _load_calendar(store: Store, first: date, last: date) -> Store:
 
 
 def _load_fx(store: Store, fmp: FmpClient, first: date, last: date, log) -> Store:
-    """报表里出现过的币种（不含美元），first..last 的汇率。已经有的币种不重取（续跑时）。"""
+    """Currencies seen in the statements (excluding USD), FX rates for first..last. Currencies already there are not
+    refetched (when resuming)."""
     used = fx.used_currencies(store.read("statements", ["currency"]))
     todo = [c for c in used if c not in set(store.read("fx_daily", ["currency"])["currency"])]
     if not todo:
@@ -172,11 +191,14 @@ def _load_fx(store: Store, fmp: FmpClient, first: date, last: date, log) -> Stor
 
 
 class _Progress:
-    """装到哪了：{"first": 装载范围的起点, "last": 终点, "done": [装完的 sid]}。
+    """How far loading got: {"first": start of the load range, "last": end, "done": [sids finished]}.
 
-    接着上次装的条件：上次的起点不晚于这次要的起点（上次装的范围盖得住这次要的）。
-    所以隔了几天再续跑、默认的起点往后挪了几天，照样接得上；起点往前扩（回填更早的历史）才从头来。
-    接上的时候沿用上次的起点和终点，这样每只证券装的是同一段。之后的日子由每日更新补。"""
+    Condition for continuing the last load: the last start is not later than the start wanted now (the range loaded last
+    time covers this one).
+    So resuming after a few days, when the default start has moved a few days later, still joins up; only when the start
+    moves earlier (backfilling earlier history) do we start over.
+    When joining up, the last start and end are reused, so every security is loaded over the same stretch. The days
+    after that are filled by the daily update."""
 
     def __init__(self, path, first: date, last: date):
         self.path, self.first, self.last = path, first, last

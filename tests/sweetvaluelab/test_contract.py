@@ -1,7 +1,9 @@
-"""和网站的约定：评级的输出格式（quantlab/sweetvaluelab/contracts/grades.py）和内容哈希（quantlab/sweetvaluelab/contracts/payload.py）。
+"""The contract with the website: grade output format (quantlab/sweetvaluelab/contracts/grades.py) and content hash
+(quantlab/sweetvaluelab/contracts/payload.py).
 
-这两个文件是和网站对齐的，不许改。这里的断言都来自约定本身（legends/qc-lab/docs/sweetvaluelab_grades_schema_2.md）
-和旧项目的测试，改代码让测试通过之前先想清楚是不是在改约定。
+Both files are aligned with the website and must not change. The assertions here come from the contract itself
+(legends/qc-lab/docs/sweetvaluelab_grades_schema_2.md) and the old project's tests; before changing code to make a
+test pass, think hard about whether you are changing the contract.
 """
 import json
 import shutil
@@ -29,9 +31,10 @@ def body(n=250, role="primary"):
 
 
 def test_the_copy_is_identical_to_the_original():
-    """legends/ 在的时候：除了文件头加的说明，和旧项目的文件逐字节相同。"""
+    """When legends/ is present: byte for byte the same as the old project's file, apart from the added header
+    note."""
     if not LEGACY.exists():
-        pytest.skip("没有 legends/（只在本地有）")
+        pytest.skip("no legends/ (only available locally)")
     ours = Path(contract.__file__).read_text()
     assert ours.endswith(LEGACY.read_text())
     head = ours[: -len(LEGACY.read_text())]
@@ -52,7 +55,7 @@ def test_constants():
     (1, [1, 0, 0, 0, 0]),
 ])
 def test_schema_2_grade_rule(n, counts):
-    """第 i 名（从 0 起）共 n 只：档位 = (10i >= n) + (10i >= 3n) + (10i >= 7n) + (10i >= 9n)。"""
+    """Rank i (from 0) of n: grade = (10i >= n) + (10i >= 3n) + (10i >= 7n) + (10i >= 9n)."""
     grades = [contract.grade_index(i, n, 2) for i in range(n)]
     assert [grades.count(g) for g in range(5)] == counts
     assert grades == sorted(grades)
@@ -106,9 +109,10 @@ def test_to_text_is_compact_and_keeps_key_order():
 
 
 def test_hash_equals_the_sites_algorithm():
-    """和网站那边（quant-trading services/api/src/data/grades/payload.ts）同样的 canonical() 和 sha256，用 node 跑。"""
+    """The same canonical() and sha256 as the website's (quant-trading services/api/src/data/grades/payload.ts),
+    run with node."""
     if not shutil.which("node"):
-        pytest.skip("没有 node")
+        pytest.skip("no node")
     js = r"""
 const { createHash } = require("crypto");
 const isRec = (v) => typeof v === "object" && v !== null && !Array.isArray(v);

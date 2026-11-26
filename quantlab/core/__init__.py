@@ -1,4 +1,4 @@
-"""各层共用的基础：配置、数据库、运行记录、日志。"""
+"""Foundations shared by all layers: configuration, database, run records, logging."""
 from zoneinfo import ZoneInfo
 
-NY = ZoneInfo("America/New_York")    # 评级日和截止时间都是美东的日期和时间
+NY = ZoneInfo("America/New_York")    # the rating day and the deadline are both US Eastern dates and times

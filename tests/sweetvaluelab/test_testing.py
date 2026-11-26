@@ -1,4 +1,4 @@
-"""假的评级内容和数据库记录（quantlab/sweetvaluelab/testing.py）。"""
+"""Fake grade content and database records (quantlab/sweetvaluelab/testing.py)."""
 from datetime import date
 
 from quantlab.sweetvaluelab.contracts import grades as contract
@@ -24,4 +24,4 @@ def test_seed_database(db, fresh_store):
     n = db.execute("select count(*) as n from grades_rows where as_of = %s and model_version = 'v4'",
                    (out["days"][-1],)).fetchone()["n"]
     assert n >= 60
-    assert seed_database(db, fresh_store) == {"days": [], "runs": 0}       # 库里已经有模型：不重复造
+    assert seed_database(db, fresh_store) == {"days": [], "runs": 0}       # models already in the database: don't build again

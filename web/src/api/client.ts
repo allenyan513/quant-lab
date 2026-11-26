@@ -1,10 +1,10 @@
-/** fetch 的薄封装：带上凭证（Authorization: Bearer）、401 跳到登录页、错误变成中文提示。
- *  凭证：浏览器里存着主令牌就用它（应急、机器）；否则用 Neon Auth 的 JWT（lib/auth.ts，和 sweetvaluelab 共用的账号）。 */
+/** Thin wrapper around fetch: adds credentials (Authorization: Bearer), redirects to the sign-in page on 401, turns errors into readable messages.
+ * Credentials: use the master token if the browser has one (emergency, machines); otherwise the Neon Auth JWT (lib/auth.ts, the account shared with sweetvaluelab). */
 import { getJwt } from "../lib/auth";
 
 export class ApiError extends Error {
   status: number;
-  /** 503：这个功能依赖的模块还没有（提供者给的说明在 message 里）。 */
+  /** 503: a module this feature depends on is not there yet (the provider's explanation is in message). */
   unavailable: boolean;
   constructor(status: number, message: string, unavailable = false) {
     super(message);
@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-/** 一个失败的请求 → 一句中文。detail 是后端给的说明（FastAPI 的 detail：字符串，或者校验错误的列表）。 */
+/** A failed request -> one sentence. detail is the explanation from the backend (FastAPI detail: a string, or a list of validation errors). */
 export function errorText(status: number, detail: unknown): string {
   const said = describe(detail);
   if (status === 0) return "Can't reach the server: check that the backend is running";
@@ -38,7 +38,7 @@ function describe(detail: unknown): string {
 
 export const LOGIN = "/console/login";
 
-/** 主令牌（QCLAB_API_TOKEN）存在这个浏览器里，填一次就行：只给 Allen 应急用，平时用谷歌登录。本机的服务不校验，不用填。 */
+/** The master token (QCLAB_API_TOKEN) is stored in this browser, enter it once: for Allen's emergencies only, normally use Google sign-in. A local server does no check, so no need to enter it. */
 const TOKEN_KEY = "quantlab_token";
 
 export function getToken(): string | null {
@@ -54,7 +54,7 @@ export function setToken(token: string | null): void {
     if (token) localStorage.setItem(TOKEN_KEY, token);
     else localStorage.removeItem(TOKEN_KEY);
   } catch {
-    /* 浏览器不让存：每次打开都要重新填 */
+    /* the browser will not let us store it: it has to be entered again on every open */
   }
 }
 
@@ -99,7 +99,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export const get = <T>(path: string) => api<T>(path);
 export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: "POST", body });
 
-/** 拼查询串：空值不带。 */
+/** Build the query string: empty values are left out. */
 export function qs(params: Record<string, string | number | boolean | null | undefined>): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
@@ -107,7 +107,7 @@ export function qs(params: Record<string, string | number | boolean | null | und
   return s ? `?${s}` : "";
 }
 
-/** 只取纯文本（策略文件）。 */
+/** Fetch plain text only (strategy files). */
 export async function getText(path: string): Promise<string> {
   const res = await fetch(`/api${path}`, { headers: await authHeaders() });
   const text = await res.text();
@@ -116,7 +116,7 @@ export async function getText(path: string): Promise<string> {
     try {
       detail = JSON.parse(text).detail;
     } catch {
-      /* 不是 JSON */
+      /* not JSON */
     }
     throw new ApiError(res.status, errorText(res.status, detail), res.status === 503);
   }

@@ -1,16 +1,24 @@
-"""正本（桶）和本机数据目录之间搬文件：按需下载一个文件、推新文件、换 CURRENT；整版拉（ql data pull）；清理旧版本（ql data gc）。
+"""Moving files between the master copy (the bucket) and the local data directory: download one file on demand, push new
+files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql data gc).
 
-远端的写法：gs://<桶名>[/<前缀>] 是存储桶；http(s)://<服务地址> 是线上服务的只读数据入口（/files，quantlab/api/files.py：
-没有谷歌云账号的机器用它，只能读，不能写）；别的当作一个本地目录（测试和"从另一台机器拷过来的目录"用）。
-数据文件和清单的名字里带内容的哈希，同名就是同样的内容：写了就不改，本地有的不用再下。
-远端唯一会被改写的是 CURRENT，用 swap 改：它现在还是 expect 才换，否则 StoreConflict。
+Remote spellings: gs://<bucket>[/<prefix>] is a storage bucket; http(s)://<service address> is the online service's
+read-only data entry (/files, quantlab/api/files.py:
+used by machines without a Google Cloud account; read only, no writes); anything else is treated as a local directory
+(used by tests and "a directory copied from another machine").
+Names of data files and manifests contain a content hash, so the same name means the same content: never changed once
+written, and what is already local need not be downloaded again.
+The only thing on the remote that gets rewritten is CURRENT, changed with swap: it is swapped only if it is still
+expect, otherwise StoreConflict.
 
-整版拉：读远端的 CURRENT（或指定的版本）和清单，只下载本地没有的数据文件，最后才写本地的清单和 CURRENT。
-raw 层不同步（大，研究用不到）。
+Pulling a whole version: read the remote CURRENT (or the given version) and the manifest, download only the data files
+not present locally, and write the local manifest and CURRENT last.
+The raw layer is not synced (large, and research does not need it).
 
-清理：保留最近 keep_days 天的全部清单，再往前每个月留最后一份，CURRENT 指的那份总是留。没被保留的清单删掉；
-core/ 和 features/ 下没被任何保留的清单引用、而且超过 min_age_days 天的文件删掉（新的可能是正在进行的更新刚写的）。
-先列出要删什么，yes=True 才真删。只清本地目录。
+Cleanup: keep all manifests of the last keep_days days, then keep the last one of each month further back, and always
+keep the one CURRENT points to. Manifests not kept are deleted;
+files under core/ and features/ that no kept manifest references and are older than min_age_days days are deleted (new
+ones may have just been written by an update in progress).
+It first lists what would be deleted, and deletes for real only with yes=True. Cleans the local directory only.
 """
 import hashlib
 import json
@@ -23,43 +31,49 @@ from pathlib import Path
 
 from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
 
-CHUNK = 8 * 1024 * 1024              # 大于 8 MB 的文件分块上传（网络慢也不会整块超时，断了按块重试）
-UPLOAD_TIMEOUT = 600                 # 每一次请求（一块）最多等 10 分钟
-HTTP_READ_TIMEOUT = 600              # 从数据入口下载：两次收到数据之间最多等 10 分钟
+# files larger than 8 MB are uploaded in chunks (a slow network will not time out on the whole file, and a drop retries
+# by chunk)
+CHUNK = 8 * 1024 * 1024
+UPLOAD_TIMEOUT = 600                 # each request (one chunk) waits at most 10 minutes
+HTTP_READ_TIMEOUT = 600              # downloading from the data entry: at most 10 minutes between two receipts of data
 
 
 class Remote:
-    """远端数据目录：按相对路径读、写文件，列出一个目录下的文件，换 CURRENT。"""
+    """Remote data directory: read and write files by relative path, list the files under a directory, swap CURRENT."""
 
-    read_only = False                # True：只能读（HttpRemote），write / swap 抛 StoreReadOnly
+    read_only = False                # True: read only (HttpRemote); write / swap raise StoreReadOnly
 
     def read(self, rel: str) -> bytes:
-        """读一个文件。没有：FileNotFoundError。"""
+        """Read a file. If missing: FileNotFoundError."""
         raise NotImplementedError
 
     def stream(self, rel: str) -> Iterator[bytes]:
-        """一块一块地读一个文件（线上的数据入口转发大文件用，不整个放进内存）。没有：第一次取的时候 FileNotFoundError。"""
+        """Read a file chunk by chunk (used by the online data entry to forward large files, without holding the whole
+        thing in memory). If missing: FileNotFoundError on the first fetch."""
         yield self.read(rel)
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
-        """写一个文件。overwrite=False：已经有了、内容相同就不动，内容不同就抛 FileExistsError（写了就不改的东西用）。"""
+        """Write a file. overwrite=False: if it is already there with the same content, leave it; if the content differs
+        raise FileExistsError (for things that are never changed once written)."""
         raise NotImplementedError
 
     def names(self, prefix: str) -> list[str]:
-        """prefix 下的文件名（相对路径），排好序。"""
+        """File names under prefix (relative paths), sorted."""
         raise NotImplementedError
 
     def swap(self, rel: str, data: bytes, expect: str) -> None:
-        """改写 rel（CURRENT）：它现在的内容还是 expect 才写，否则抛 StoreConflict，什么都不改。"""
+        """Rewrite rel (CURRENT): write only if its current content is still expect, otherwise raise StoreConflict and
+        change nothing."""
         raise NotImplementedError
 
 
 def gcs_client(project: str | None = None):
-    """存储桶的客户端。云上用服务自带的凭据；本机没有那种凭据时，借 gcloud 命令行已经登录的账号
-    （gcloud auth print-access-token，一小时有效，够一条命令用）。"""
+    """Storage bucket client. In the cloud it uses the service's own credentials; where a machine does not have those,
+    it borrows the account already logged in to the gcloud command line
+    (gcloud auth print-access-token, valid for one hour, enough for one command)."""
     import google.auth
     from google.auth.exceptions import DefaultCredentialsError
-    from google.cloud import storage  # 只有真的用到存储桶时才导入
+    from google.cloud import storage  # imported only when a bucket is really used
     try:
         creds, found = google.auth.default()
         return storage.Client(project=project or found or "quantlab", credentials=creds)
@@ -113,7 +127,7 @@ class LocalRemote(Remote):
 
 
 class GcsRemote(Remote):
-    """bucket：google.cloud.storage.Bucket；测试里传假的（只用到 blob、get_blob、list_blobs）。"""
+    """bucket: google.cloud.storage.Bucket; tests pass a fake (only blob, get_blob, list_blobs are used)."""
 
     def __init__(self, url: str, bucket=None):
         name, _, prefix = url.removeprefix("gs://").partition("/")
@@ -129,7 +143,8 @@ class GcsRemote(Remote):
             blob.upload_from_string(data, timeout=UPLOAD_TIMEOUT)
             return
         try:
-            blob.upload_from_string(data, if_generation_match=0, timeout=UPLOAD_TIMEOUT)    # 只在对象不存在时写
+            # write only when the object does not exist
+            blob.upload_from_string(data, if_generation_match=0, timeout=UPLOAD_TIMEOUT)
         except PreconditionFailed:
             if blob.download_as_bytes() != data:
                 raise FileExistsError(f"The bucket already has {blob.name} with different content: written files never change") from None
@@ -153,7 +168,8 @@ class GcsRemote(Remote):
         return sorted(b.name[cut:] for b in self._bucket.list_blobs(prefix=self._prefix + prefix))
 
     def swap(self, rel: str, data: bytes, expect: str) -> None:
-        """读出 CURRENT 的内容和代数（generation），内容还是 expect 才写，而且写的时候带条件"代数没变"。"""
+        """Read the content and generation of CURRENT, and write only if the content is still expect, with the condition
+        "generation unchanged" on the write."""
         from google.api_core.exceptions import NotFound, PreconditionFailed
         name = self._prefix + rel
         blob = self._bucket.get_blob(name)
@@ -173,9 +189,12 @@ class GcsRemote(Remote):
 
 
 class HttpRemote(Remote):
-    """线上服务的只读数据入口：GET <服务>/files/<路径> 下载一个文件，GET <服务>/files?prefix= 列文件
-    （quantlab/api/files.py）。队员的机器没有谷歌云账号，拿一把只读令牌就能读正本；写不了。
-    token 不给：用配置里的 QCLAB_READ_TOKEN，没有再用 QCLAB_API_TOKEN。client：测试里传 FastAPI 的 TestClient。"""
+    """The online service's read-only data entry: GET <service>/files/<path> downloads a file, GET
+    <service>/files?prefix= lists files
+    (quantlab/api/files.py). Teammates' machines have no Google Cloud account; with a read-only token they can read the
+    master copy, but cannot write.
+    token not given: use QCLAB_READ_TOKEN from the config, otherwise QCLAB_API_TOKEN. client: tests pass FastAPI's
+    TestClient."""
 
     read_only = True
 
@@ -218,7 +237,7 @@ class HttpRemote(Remote):
 
 
 def read_only(spec: str | None) -> bool:
-    """这个远端是不是只读的数据入口（不用真的连上去就能判断）。"""
+    """Whether this remote is a read-only data entry (can be judged without actually connecting)."""
     return bool(spec) and spec.startswith(("http://", "https://"))
 
 
@@ -231,7 +250,8 @@ def remote_of(spec: str) -> Remote:
 
 
 def fetch(remote: Remote, local: Path, entry: dict) -> int:
-    """把清单里的一个数据文件下载到本地数据目录 local（同样的相对路径），核对 sha256。返回字节数。"""
+    """Download one data file from the manifest into the local data directory local (same relative path), and verify
+    sha256. Returns the number of bytes."""
     data = remote.read(entry["path"])
     if entry.get("sha256") and hashlib.sha256(data).hexdigest() != entry["sha256"]:
         raise QuantLabError(f"Downloaded {entry['path']} does not match the checksum in the manifest")
@@ -250,8 +270,9 @@ class PullReport:
 
 def pull(remote: str | Remote, local: Path, version: str | None = None, tables: Sequence[str] | None = None,
          log=print) -> PullReport:
-    """把远端的一个版本拉到本地 local。返回报告，report.version 和远端的版本名一样。
-    tables：只拉这几张表；这时本地的清单里只有这几张表（别的表在本地读不到）。"""
+    """Pull a version from the remote into local. Returns a report; report.version equals the remote version name.
+    tables: pull only these tables; the local manifest then holds only these tables (other tables cannot be read
+    locally)."""
     src = remote if isinstance(remote, Remote) else remote_of(remote)
     local = Path(local)
     version = version or src.read("CURRENT").decode().strip()
@@ -273,22 +294,22 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
             report.downloaded += 1
         log(f"  {name}: {len(t['partitions'])} files")
     _put(local / "manifests" / f"{version}.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
-    _put(local / "CURRENT", version.encode())               # 最后一步：文件都到了才切换
+    _put(local / "CURRENT", version.encode())               # last step: switch only when all files have arrived
     return report
 
 
 @dataclass
 class GcReport:
-    keep: list[str] = field(default_factory=list)            # 保留的清单
-    drop_manifests: list[str] = field(default_factory=list)  # 要删的清单
-    drop_files: list[str] = field(default_factory=list)      # 要删的数据文件（相对路径）
+    keep: list[str] = field(default_factory=list)            # manifests kept
+    drop_manifests: list[str] = field(default_factory=list)  # manifests to delete
+    drop_files: list[str] = field(default_factory=list)      # data files to delete (relative paths)
     bytes: int = 0
     deleted: bool = False
 
 
 def gc(root: Path, keep_days: int = 30, min_age_days: int = 7, yes: bool = False,
        now: datetime | None = None) -> GcReport:
-    """清理旧版本。先列出要删什么；yes=True 才真删。"""
+    """Clean up old versions. First list what would be deleted; delete for real only with yes=True."""
     root = Path(root)
     now = now or datetime.now(UTC)
     current = (root / "CURRENT").read_text().strip()
@@ -332,8 +353,10 @@ def _when(text: str) -> datetime:
 
 
 def _put(path: Path, data: bytes) -> None:
-    """写临时文件再改名。临时文件名带上进程和线程：服务里几个请求同时下载同一个文件时各写各的，
-    不会一个改名后另一个找不到自己的临时文件（2026-11-25 线上后台报过 FileNotFoundError）。"""
+    """Write a temp file then rename. The temp file name carries the process and thread: when several requests in the
+    service download the same file at once, each writes its own,
+    and one renaming first will not leave another unable to find its own temp file (the online console reported
+    FileNotFoundError on 2026-11-25)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.tmp{os.getpid()}-{threading.get_ident()}")
     tmp.write_bytes(data)

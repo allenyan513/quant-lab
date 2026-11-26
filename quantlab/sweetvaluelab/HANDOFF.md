@@ -1,35 +1,35 @@
-# 交接：sweetvaluelab 的评级交给 quant-trading
+# Handover: sweetvaluelab grades move to quant-trading
 
-2026-11-26，Allen 定的。讨论在 quant-trading 的 issue：https://github.com/allenyan513/quant-trading/issues/1130 ，
-这份文件和那个 issue 内容一样（这里多一节"quant-lab 自己交接完要删的"）；
-交接做完，这份文件连同整个 `quantlab/sweetvaluelab/` 一起删掉。
+Decided by Allen, 2026-11-26. Discussion is in the quant-trading issue https://github.com/allenyan513/quant-trading/issues/1130 ;
+this file matches that issue (plus one extra section, "What quant-lab deletes after the handover");
+once the handover is done, this file is deleted together with all of `quantlab/sweetvaluelab/`.
 
-## 一句话
+## In one sentence
 
-quant-lab 以后是通用的量化平台，**不做业务**：每个上线的策略每天出一份结果文件，谁要用谁读。
-分 S/A/B/C/D 五档、发布、"发布出去不再变"、给网站的接口——这些是网站的业务，归 quant-trading。
-quant-lab 这边相关的代码都在 `quantlab/sweetvaluelab/`，交接前照常运行，网站现在什么都不用动。
+From now on quant-lab is a general quant platform that **does no business**: each live strategy writes one results file per day, and whoever needs it reads it.
+Splitting into five grades S/A/B/C/D, publishing, "published never changes", the API for the website: that is the website's business and belongs to quant-trading.
+All the related code in quant-lab is in `quantlab/sweetvaluelab/`; it keeps running until the handover, and the website doesn't need to change anything yet.
 
-## quant-lab 给什么
+## What quant-lab provides
 
-每个交易日，每个上线的策略一份结果，在线上服务的只读数据入口：
+Every trading day, one result per live strategy, at the production service's read-only data endpoint:
 
 ```text
-GET https://api-quant-lab-703253475033.us-east1.run.app/files/results/<策略ID>/index.json
-GET https://api-quant-lab-703253475033.us-east1.run.app/files/results/<策略ID>/<日期>.json
-Authorization: Bearer <QCLAB_READ_TOKEN>      # 只读令牌：只能读 /files，比现在用的主令牌安全
+GET https://api-quant-lab-703253475033.us-east1.run.app/files/results/<strategy ID>/index.json
+GET https://api-quant-lab-703253475033.us-east1.run.app/files/results/<strategy ID>/<date>.json
+Authorization: Bearer <QCLAB_READ_TOKEN>      # read-only token: can only read /files, safer than the master token used today
 ```
 
-| 网站的评级 | quant-lab 的策略 ID | 当前版本 |
+| Website grade | quant-lab strategy ID | Current version |
 |---|---|---|
-| Long-term grade（`product = 'long'`，现在读 `/v1`） | `long_12m` | `v5` |
-| Short-term grade（`product = 'short'`，现在读 `/v1/short`） | `short_7d` | `short_v1` |
+| Long-term grade (`product = 'long'`, reads `/v1` today) | `long_12m` | `v5` |
+| Short-term grade (`product = 'short'`, reads `/v1/short` today) | `short_7d` | `short_v1` |
 
-- **什么时候有**：每日流水线（美东工作日 17:00 起每 30 分钟一次）在因子表之后、评级发布之前写。
-  也就是说，`/v1` 上能读到某一天的评级时，同一天的结果文件已经在了。
-- **写了不改**：一天一份，写了就不再变。`index.json` 每天更新：`{"strategy", "latest", "version", "days": [...]}`。
-  看 `latest` 就知道有没有新的一天。
-- **格式（format 1）**，代码是 `quantlab/outputs.py`：
+- **When it is there**: the daily pipeline (US Eastern weekdays, every 30 minutes from 17:00) writes it after the feature table and before grades are published.
+  So whenever a day's grades can be read on `/v1`, that day's results file is already there.
+- **Never changed once written**: one file per day, never changed after it is written. `index.json` is updated daily: `{"strategy", "latest", "version", "days": [...]}`.
+  Look at `latest` to see whether there is a new day.
+- **Format (format 1)**, code in `quantlab/outputs.py`:
 
 ```json
 {"format": 1, "strategy": "long_12m", "version": "v5", "as_of": "2026-11-27", "data_through": "2026-11-26",
@@ -43,36 +43,36 @@ Authorization: Bearer <QCLAB_READ_TOKEN>      # 只读令牌：只能读 /files�
  ]}
 ```
 
-  - 股票池（`us_top3000_adv1m`）里每只一条。`up` 是打上了分，`magnitude` 是分数：越大越看好，只比大小，没有别的含义；
-    `flat` 是没打上分，`tag` 是原因（`not_found`、`missing_data`，个别是 `no_score`）。
-  - `symbol` 是那一天的代码，写法和现在 `/v1` 里的 `ticker` 一样（`BRK.B` 这种；网站自己的 `toSiteTicker` 照用）。
-  - 分数、名次是方法的一部分：和现在一样，网站只公开档位。
+  - One entry per stock in the universe (`us_top3000_adv1m`). `up` means it got a score, and `magnitude` is the score: bigger is more favoured; only the order matters, it has no other meaning;
+    `flat` means no score, and `tag` is the reason (`not_found`, `missing_data`, occasionally `no_score`).
+  - `symbol` is that day's ticker, written the same way as `ticker` in `/v1` today (like `BRK.B`; the website's own `toSiteTicker` still applies).
+  - Scores and ranks are part of the method: as today, the website only shows grades publicly.
 
-## 网站要做什么
+## What the website has to do
 
-只改"从哪读"。读到以后转成和现在一模一样的 schema 2 内容，交给现有的 `ingestGrades`：入库、判重、页面、KV 都不动。
+Only change "where it reads from". After reading, convert to exactly the same schema 2 content as today and hand it to the existing `ingestGrades`: storage, dedup, pages and KV don't change.
 
-1. **新的读法**（代替 `services/api/src/data/grades/qclab.ts` 的 `feed`、`grades`）：
-   读 `index.json`，从上次读到的那天之后的每一天逐个读结果文件。游标从 `seq` 换成日期；`GRADE_FEEDS` 改成上面那张表的映射。
-2. **结果 → schema 2**：把 quant-lab 的 `contracts/grades.py` 的 `assign` 和 `payload` 搬成 TypeScript，大约 40 行：
+1. **New reader** (replaces `feed` and `grades` in `services/api/src/data/grades/qclab.ts`):
+   read `index.json`, then each results file for every day after the last one read. The cursor changes from `seq` to a date; `GRADE_FEEDS` becomes the mapping in the table above.
+2. **Result -> schema 2**: port `assign` and `payload` from quant-lab's `contracts/grades.py` to TypeScript, about 40 lines:
 
 ```ts
 const CUT_TENTHS = [1, 3, 7, 9];                          // S 10 / A 20 / B 40 / C 20 / D 10
 const GRADES = ["S", "A", "B", "C", "D"] as const;
-const gradeIndex = (i: number, n: number) => CUT_TENTHS.filter((c) => 10 * i >= c * n).length;  // 全是整数，没有浮点的边界问题
+const gradeIndex = (i: number, n: number) => CUT_TENTHS.filter((c) => 10 * i >= c * n).length;  // all integers, no floating-point edge cases
 
 function toPayload(r: ResultFile) {
   const up = r.insights.filter((x) => x.direction === "up" && x.magnitude !== null);
-  // 分数从高到低；同分按代码字母序（和 quant-lab 一样，所以同样的分数永远是同样的名次）
+  // score high to low; ties alphabetically by ticker (as in quant-lab, so equal scores always get the same rank)
   up.sort((a, b) => b.magnitude! - a.magnitude! || (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
   const n = up.length;
   const graded = new Map(up.map((x, i) => [x.symbol, {
     rank: i + 1, grade: GRADES[gradeIndex(i, n)],
-    percentile: n === 1 ? 100 : roundHalfEven1((100 * (n - 1 - i)) / (n - 1)),   // 见下面的注意
+    percentile: n === 1 ? 100 : roundHalfEven1((100 * (n - 1 - i)) / (n - 1)),   // see the note below
   }]));
   const rows = r.insights.map((x) => x.symbol).sort().map((t) => graded.has(t)
     ? { ticker: t, ...graded.get(t)! }
-    : { ticker: t, grade: null, rank: null, percentile: null, reason: reasonOf(t) });  // not_found / missing_data，别的都算 missing_data
+    : { ticker: t, grade: null, rank: null, percentile: null, reason: reasonOf(t) });  // not_found / missing_data; anything else counts as missing_data
   return {
     schema_version: 2, as_of: r.as_of, data_through: r.data_through, generated_at: r.generated_at,
     model_version: r.version, role: "primary",
@@ -82,74 +82,74 @@ function toPayload(r: ResultFile) {
 }
 ```
 
-   - **percentile 的舍入**：quant-lab 用的是 Python 的 `round(x, 1)`，按二进制的精确值舍入，正好在一半时取偶数。
-     JS 的 `toFixed(1)` 在正好一半时取大的那个。只在 `n - 1` 碰巧能让值落在 `.x5` 上时才不同（比如 `n - 1 = 2000`），
-     下面第 4 步的对账会把它抓出来。
-   - quant-lab 有对应的测试：从结果文件分档，和现在 `/v1` 发布的逐只一样（名次、档位、原因）。
-     见 `tests/sweetvaluelab/test_from_results.py`。
-3. **健康检查**（`data/health/probes/grades.ts`）：现在的 `GET /v1/status` 换成看 `index.json` 的 `latest`。
-   quant-lab 自己的流水线失败会在 GitHub Actions 报错。网站这边只要知道"那一天的结果文件有没有"。
-4. **并行对账，再切换**：新读法先只算不存，每天把转出来的内容和 `/v1` 上同一天的比一遍（`payloadHash`，
-   `generated_at` 除外）。连续 5 个交易日两边都一样，再切过去。
-5. **令牌**：切过去以后网站只需要只读令牌 `QCLAB_READ_TOKEN`（找 Allen 要），不再用主令牌 `QCLAB_API_TOKEN`。
-6. `services/api/scripts/gen-qclab-universe.ts` 现在从 `/v1` 拿股票池名单，可以改读结果文件里的 `symbol`。
+   - **Rounding of percentile**: quant-lab uses Python's `round(x, 1)`, which rounds the exact binary value and takes the even side on an exact half.
+     JS `toFixed(1)` takes the larger side on an exact half. They differ only when `n - 1` happens to put a value on `.x5` (e.g. `n - 1 = 2000`);
+     the reconciliation in step 4 below will catch it.
+   - quant-lab has a matching test: grading from the results files matches what `/v1` publishes today, stock by stock (rank, grade, reason).
+     See `tests/sweetvaluelab/test_from_results.py`.
+3. **Health check** (`data/health/probes/grades.ts`): replace today's `GET /v1/status` with a look at `latest` in `index.json`.
+   quant-lab's own pipeline failures are reported in GitHub Actions. The website only needs to know "is that day's results file there".
+4. **Reconcile in parallel, then switch**: at first the new reader only computes and doesn't store; each day compare the converted content with the same day on `/v1` (`payloadHash`,
+   excluding `generated_at`). Once both sides match for 5 trading days in a row, switch over.
+5. **Token**: after the switch the website only needs the read-only token `QCLAB_READ_TOKEN` (ask Allen), no longer the master token `QCLAB_API_TOKEN`.
+6. `services/api/scripts/gen-qclab-universe.ts` gets the universe list from `/v1` today; it can read `symbol` from the results files instead.
 
-### 可以不搬的
+### What doesn't need porting
 
-quant-lab 的 `quantlab/sweetvaluelab/` 里，下面这些是因为"quant-lab 往外发布"才有的。网站直接读结果文件以后用不着：
+In quant-lab's `quantlab/sweetvaluelab/`, the following exist only because "quant-lab publishes outward". Once the website reads the results files directly they aren't needed:
 
-| quant-lab 的 | 做什么的 | 网站那边 |
+| In quant-lab | What it does | On the website side |
 |---|---|---|
-| `v1.py`、`publish.py`、`store.py`、表 `grades_*`、`job_runs` 的发布列 | 发布、发布序号、`/v1` 接口 | 不要了：网站读文件、自己入库 |
-| `job.py`、`daily.py` 的 `grade_day` | 每天算一遍评级 | 换成上面的 `toPayload` |
-| `daily.py` 的 `validate` | 发布前检查：股票池 1,500–3,500、至少 60% 评上级、换档不超过 40%（短期 60%） | 想要就搬进 `ingestGrades` 的检查（建议搬） |
-| `admin.py`、`cli.py`（`ql versions release`、`ql grades backfill`） | 换当前版本、补历史 | 版本跟着结果文件的 `version` 走，历史在 `history/`（见下面） |
-| `scores.py`、表 `version_scores` | 版本的成绩：答案揭晓以后对一遍 Rank IC、各档收益 | 网站的"评级记录复盘"（#1078）要的话自己算；quant-lab 的平台会有通用的成绩 |
-| `watchdog.py` | 当前版本到点没发布就告警 | 换成网站自己的健康检查（第 3 步） |
-| `console/`、后台的评级、成绩页 | quant-lab 后台看评级 | 不要了：网站有自己的后台 |
+| `v1.py`, `publish.py`, `store.py`, the `grades_*` tables, the publish columns of `job_runs` | publishing, sequence numbers, the `/v1` API | not needed: the website reads files and stores them itself |
+| `job.py`, `grade_day` in `daily.py` | computing the grades every day | replaced by `toPayload` above |
+| `validate` in `daily.py` | pre-publish checks: universe 1,500-3,500, at least 60% graded, grade changes at most 40% (short 60%) | port into `ingestGrades`' checks if wanted (recommended) |
+| `admin.py`, `cli.py` (`ql versions release`, `ql grades backfill`) | switching the current version, backfilling history | the version follows `version` in the results files; history is under `history/` (see below) |
+| `scores.py`, the `version_scores` table | version scores: Rank IC and returns per grade once the answer is known | if the website's "grade track record review" (#1078) wants it, compute it there; the quant-lab platform will have generic scores |
+| `watchdog.py` | alert when the current version hasn't published in time | replaced by the website's own health check (step 3) |
+| `console/`, the grades and scores pages of the console | viewing grades in the quant-lab console | not needed: the website has its own admin |
 
-**已经发布过的历史不用搬**：网站一直在拉 `/v1`，每一条都已经存在网站自己的库里（`data_stock_grade_*`）。
+**Already published history needn't move**: the website has been pulling `/v1` all along, and every entry is already in the website's own database (`data_stock_grade_*`).
 
-## 换版本时的历史（2026-11-26 定）
+## History when switching versions (decided 2026-11-26)
 
-以前 quant-lab 换当前版本（比如 v5 → v6），会先把新版本过去一年的评级补发出去（`role = shadow`），网站个股页的走势是连着的。
-现在同样的事放在结果文件里：
+Until now, when quant-lab switched the current version (say v5 -> v6), it first published the new version's grades for the past year (`role = shadow`), so the chart on the website's stock page stayed continuous.
+The same now happens in the results files:
 
 ```text
-GET /files/results/<策略ID>/history/<版本>/index.json     {"strategy", "version", "days": [...], "first", "last"}
-GET /files/results/<策略ID>/history/<版本>/<日期>.json    格式和每天的结果一样，多一个 "history": true
+GET /files/results/<strategy ID>/history/<version>/index.json     {"strategy", "version", "days": [...], "first", "last"}
+GET /files/results/<strategy ID>/history/<version>/<date>.json    same format as the daily results, plus "history": true
 ```
 
-- quant-lab 换版本的顺序：先补历史（`ql results history <ID> --version v6 --from … --to <切换日前一天>`），
-  再改策略的版本。所以网站读到第一天 `version` 是 v6 的结果时，v6 的历史已经在了。
-- **网站要做的**：读到某一天结果的 `version` 和前一天的不一样时，读这个版本的 `history/<版本>/index.json`，
-  把里面每一天转成 schema 2（同一个 `toPayload`），用 `role: "shadow"` 交给 `ingestGrades`。和现在从 `/v1` 收到补发的 shadow 一样：
-  存下来，不显示。历史还没有（404）就下次再读。
-- 同一个版本、同一天，历史和每天的结果里的看法一样（quant-lab 有测试：`tests/engine/test_daily_results.py`）。
-- 写了也不改；切换比预想的晚了几天，quant-lab 会把历史补到切换前一天（`index.json` 的 `last` 会变）。
+- quant-lab's order when switching versions: backfill history first (`ql results history <ID> --version v6 --from ... --to <day before the switch>`),
+  then change the strategy's version. So when the website reads the first result whose `version` is v6, v6's history is already there.
+- **What the website does**: when a day's result has a different `version` from the day before, read that version's `history/<version>/index.json`,
+  convert each day in it to schema 2 (the same `toPayload`) and hand it to `ingestGrades` with `role: "shadow"`. Same as receiving backfilled shadows from `/v1` today:
+  store them, don't show them. If the history isn't there yet (404), read again next time.
+- For the same version and day, the history and the daily results say the same thing (quant-lab has a test: `tests/engine/test_daily_results.py`).
+- Never changed once written; if the switch happens a few days later than planned, quant-lab extends the history to the day before the switch (`last` in `index.json` changes).
 
-## 还没定的
+## Still open
 
-- **网站要不要继续用 `product = long/short` 这两个名字**：只是网站自己的事，quant-lab 不在乎，映射在上面那张表。
+- **Whether the website keeps the names `product = long/short`**: purely the website's own business; quant-lab doesn't care, and the mapping is in the table above.
 
-## 顺序
+## Order
 
-| 步骤 | 谁 | 线上变什么 |
+| Step | Who | What changes in production |
 |---|---|---|
-| 1. quant-lab 每天写结果文件 | quant-lab（已合进 `dev`，等 Allen 发布到 `main`） | 桶里多了 `results/` |
-| 2. 新读法 + 对账 5 个交易日 | quant-trading | 不变：还在用 `/v1` |
-| 3. 切换到结果文件，换只读令牌 | quant-trading | 网站不再调 `/v1` |
-| 4. 在 quant-trading#1130 里说一声"切完了" | quant-trading | — |
-| 5. 删掉 `quantlab/sweetvaluelab/`、`/v1`、评级的表、接线点 | quant-lab | `/v1` 下线 |
+| 1. quant-lab writes results files daily | quant-lab (merged into `dev`, waiting for Allen to release to `main`) | `results/` appears in the bucket |
+| 2. New reader + 5 trading days of reconciliation | quant-trading | nothing: `/v1` still in use |
+| 3. Switch to the results files and the read-only token | quant-trading | the website stops calling `/v1` |
+| 4. Say "switched" in quant-trading#1130 | quant-trading | — |
+| 5. Delete `quantlab/sweetvaluelab/`, `/v1`, the grade tables and the wiring points | quant-lab | `/v1` goes offline |
 
-第 4 步之前 quant-lab 不动 `/v1`，网站随时可以切回去。
+Until step 4 quant-lab doesn't touch `/v1`, and the website can switch back at any time.
 
-## quant-lab 自己交接完要删的（第 5 步，留着备查）
+## What quant-lab deletes after the handover (step 5, kept for reference)
 
-- 整个 `quantlab/sweetvaluelab/` 和 `tests/sweetvaluelab/`。
-- `tests/test_boundary.py` 的 `WIRING` 里列的 14 个接线点，每一处旁边写了它接的是什么。删完 `WIRING` 是空的。
-- 后台：总览的评级卡片、`/s/<策略>/` 下的评级、成绩页（`web/src/pages/Grades*.tsx`、`Scores.tsx`、`StrategyLayout`）。
-- 表：`grades_models`、`grades_role_assignments`、`grades_rows`、`version_scores`、`job_runs` 里评级的行（新的迁移文件）。
-- `.github/workflows/daily.yml` 的 `product=grades,grades_short` 参数、`/tasks/watchdog`。
-- 模型模块里的 `PRODUCT`、`SCHEMA` 字段；`quantlab/engine/registry.py` 的 `RESERVED`。
-- `CLAUDE.md`、`.claude/rules/grades.md`、`deploy.md` 里讲 `/v1` 的部分。
+- All of `quantlab/sweetvaluelab/` and `tests/sweetvaluelab/`.
+- The 14 wiring points listed in `WIRING` in `tests/test_boundary.py`; each has a note on what it connects. After deleting, `WIRING` is empty.
+- Console: the grades card on the overview, the grades and scores pages under `/s/<strategy>/` (`web/src/pages/Grades*.tsx`, `Scores.tsx`, `StrategyLayout`).
+- Tables: `grades_models`, `grades_role_assignments`, `grades_rows`, `version_scores`, the grade rows in `job_runs` (a new migration file).
+- The `product=grades,grades_short` parameter in `.github/workflows/daily.yml`, and `/tasks/watchdog`.
+- The `PRODUCT` and `SCHEMA` fields in the model modules; `RESERVED` in `quantlab/engine/registry.py`.
+- The parts about `/v1` in `CLAUDE.md`, `.claude/rules/grades.md` and `deploy.md`.

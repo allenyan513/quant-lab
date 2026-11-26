@@ -1,6 +1,6 @@
-/** 复核：可疑市值、可疑价格、对不上的拆股三个队列（判"是真的"或"是错的"，连着几天的一段一起判）；
- *  已判的可以查、可以改；数据问题的队列（新证券、推断出来的代码变更、拆股待定、缺汇率……），标记已处理或忽略。
- *  对不上的拆股会卡住整个数据更新：判过（不论真假）下一次更新就放行，数据本身不改。 */
+/** Review: three queues of suspicious market caps, suspicious prices and unmatched splits (judge "real" or "wrong", a run of consecutive days is judged together);
+ * judged ones can be looked up and changed; the queue of data issues (new securities, inferred ticker changes, pending splits, missing FX rates...) is marked handled or ignored.
+ * An unmatched split blocks the whole data update: once judged (real or not) the next update lets it through; the data itself is not changed. */
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { post } from "../api/client";
@@ -25,7 +25,7 @@ const KINDS: { key: Kind; label: string }[] = [
 type Verdict = { kind: Kind; sid: number; symbol: string | null; day: string; last_day?: string; verdict: "real" | "wrong" };
 
 export default function DataReview() {
-  // 地址里带上 kind、view，别的页面（卡住了的卡片、问题队列）可以直接链到某个队列
+  // kind and view go in the address, so other pages (the blocked card, the issue queue) can link straight to a queue
   const [sp, setSp] = useSearchParams();
   const kind = (KINDS.some((k) => k.key === sp.get("kind")) ? sp.get("kind") : "cap") as Kind;
   const view = (["queue", "done", "issues"].includes(sp.get("view") ?? "") ? sp.get("view") : "queue") as View;

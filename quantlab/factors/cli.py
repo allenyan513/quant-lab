@@ -1,13 +1,14 @@
-"""ql features …。
+"""ql features ...
 
-    ql features build --grid M --from 2008-01-01 --to 2026-11-01     月度网格，整段重建
-    ql features build --grid D --date 2026-11-19                     只算一天（每日流水线调的是同一个函数）
-    ql features build ... --only roic,earnings_yield                 只算这几个因子，表里已有的其他因子列保留
-    ql features build ... --dry-run                                  只算、打印概况，不写表
+        ql features build --grid M --from 2008-01-01 --to 2026-11-01     monthly grid, rebuild the whole span
+        ql features build --grid D --date 2026-11-19                     compute one day only (the daily pipeline calls the same function)
+        ql features build ... --only roic,earnings_yield                 compute only these factors, other factor columns already in the table are kept
+        ql features build ... --dry-run                                  compute and print an overview, do not write the table
     ql features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
-                                                                     大范围回补：先在本机算完，每年存一个文件
-    ql features push data/stage/features                             再一次性传上去（拿锁，一个数据版本）
-    ql features list                                                 登记的因子和说明
+                                                                     large backfill: compute locally first, one file per
+                                                                     year
+    ql features push data/stage/features                             then upload in one go (takes the lock, one data version)
+    ql features list                                                 registered factors and descriptions
 """
 import sys
 from datetime import date
@@ -58,9 +59,9 @@ def _build(args, settings) -> int:
     years = sorted({d.year for d in dates})
     if args.stage:
         return _stage(args, settings, dates, names, years)
-    for year in years:                       # 一年一段：每段单独拿锁、单独提交。中途失败，前面的年份已经写好，重跑接着做
+    for year in years:                       # one segment per year: each takes the lock and commits on its own. If one fails midway, the earlier years are already written; rerun to continue
         part = [d for d in dates if d.year == year]
-        with mirror.writing(settings) if not args.dry_run else _nothing():   # 本机是桶的副本时：拿流水线的锁，写进正本
+        with mirror.writing(settings) if not args.dry_run else _nothing():   # when this machine holds a copy of the bucket: take the pipeline lock and write into the master copy
             _build_part(args, settings, part, names, quiet=len(years) > 1)
     return 0
 
@@ -83,13 +84,14 @@ def _build_part(args, settings, dates, names, quiet: bool) -> None:
         return
     if names is not None:
         df = merge_existing(portal, df)
-    df = with_month_rows(portal, df)          # 写每日网格时，月初那天顺带写月度网格
+    df = with_month_rows(portal, df)          # when writing the daily grid, also write the monthly grid on the first day of the month
     version = write_features(store, df, note=f"features {dates[0]}..{dates[-1]} ({args.grid})")
     print(f"{dates[0]} to {dates[-1]}: wrote {len(df):,} rows, data version {version}, {time.monotonic() - t0:.0f} s", flush=True)
 
 
 def _stage(args, settings, dates, names, years) -> int:
-    """先在本机算完：每年一个 parquet 文件（每日网格，加上月初那天的月度网格）。只读数据，不拿锁、不碰桶。"""
+    """Compute locally first: one parquet file per year (the daily grid, plus the monthly grid on the first day of each
+    month). Reads data only, takes no lock, does not touch the bucket."""
     import time
 
     from quantlab.data.portal import DataPortal
@@ -112,7 +114,7 @@ def _stage(args, settings, dates, names, years) -> int:
         df = with_month_rows(portal, df)
         tmp = out.with_suffix(".tmp")
         df.to_parquet(tmp, index=False)
-        tmp.rename(out)                                    # 写完才改名：中断了不会留下半个文件
+        tmp.rename(out)                                    # rename only after the write finishes: an interruption never leaves half a file
         print(f"{year}: {len(part)} days, {len(df):,} rows, {out.stat().st_size / 1e6:,.0f} MB, "
               f"{time.monotonic() - t0:.0f} s (data version {store.version})", flush=True)
     print(f"All built. Upload with: ql features push {args.stage}")
@@ -120,8 +122,10 @@ def _stage(args, settings, dates, names, years) -> int:
 
 
 def _push(args, settings) -> int:
-    """把暂存的结果一次性写进去：拿流水线的锁、和正本对齐，每年的结果按主键并进因子表（新的覆盖旧的），最后只提交一次。
-    本机是桶的副本时，每个文件先传进桶（分块上传）再写本机。流水线正在跑就报错，等它跑完再推。"""
+    """Write the staged results in one go: take the pipeline lock, align with the master copy, merge each year's result
+    into the factor table by primary key (new overwrites old), and commit only once at the end.
+    When this machine holds a copy of the bucket, each file is first uploaded to the bucket (chunked upload) and then
+    written locally. If the pipeline is running, it errors; push again after it finishes."""
     import time
 
     import pandas as pd

@@ -1,13 +1,18 @@
-"""日线价格、公司行为（拆股、分红）、市值。
+"""Daily price bars, corporate actions (splits, dividends), market cap.
 
-价格只有一条路：历史接口 historical-price-eod/non-split-adjusted，每只证券一次调用，带日期范围。
-每天对全部在跟踪的证券重取最近几个交易日，所以 FMP 事后的更正会自动进来，漏跑的日子也会自动补上。
-（当天的报价接口 batch-quote 便宜得多，但盘后它给的可能是盘后的成交价，不是正式收盘价，所以不用它取价格。）
+Prices have only one path: the history endpoint historical-price-eod/non-split-adjusted, one call per security, with a
+date range.
+Every day it refetches the last few trading days for all tracked securities, so FMP's later corrections come in
+automatically and missed days are filled automatically.
+(The same-day quote endpoint batch-quote is much cheaper, but after hours it may give the after-hours trade price rather
+than the official close, so it is not used for prices.)
 
-这个接口的坑：
-- 返回的字段叫 adjOpen、adjHigh、adjLow、adjClose，名字带 adj，内容却是**不复权**的原始价。成交量也是原始的。
-- 盘中就已经有"今天"这一行，是半截数据。所以调用方只在收盘之后才取当天的（update.py 里把关）。
-- 一次最多 5,000 行；不带 from/to 只给最近 5 年。
+Pitfalls of this endpoint:
+- The fields are called adjOpen, adjHigh, adjLow, adjClose, with adj in the name, but the content is the **unadjusted**
+  raw price. Volume is raw too.
+- During the session there is already a row for "today", which is partial data. So the caller fetches the current day
+  only after the close (guarded in update.py).
+- At most 5,000 rows at a time; without from/to it gives only the last 5 years.
 """
 from datetime import date
 
@@ -19,13 +24,14 @@ from quantlab.data.fmp import FmpClient, date_windows
 
 PRICE_COLUMNS = ["sid", "date", "open", "high", "low", "close", "volume", "known_date"]
 CAP_COLUMNS = ["sid", "date", "market_cap", "shares", "known_date"]
-BAD_RETURN = (-0.9, 3.0)        # 没有拆股却一天跌九成以上或涨三倍以上：当作坏数据
+BAD_RETURN = (-0.9, 3.0)        # a fall of more than 90% or a rise of 3x in one day with no split: treated as bad data
 
 
-# —— 价格 ——
+# -- Prices --
 
 def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, list[str]]:
-    """每只证券 first..last 的原始日线。symbols：FMP 的代码 -> sid。返回 (prices_daily 的行, 取不到的代码)。"""
+    """Raw daily bars of each security for first..last. symbols: FMP code -> sid. Returns (rows of prices_daily, codes
+    that could not be fetched)."""
     frames, failed = [], []
     for lo, hi in date_windows(first, last):
         params = [{"symbol": s, "from": lo.isoformat(), "to": hi.isoformat()} for s in symbols]
@@ -39,9 +45,11 @@ def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: dat
 
 
 def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """一只证券的历史接口返回 -> prices_daily 的行。纯函数。
-    没有收盘价、收盘价不是正数的行不要；不是交易日的行不要（FMP 给 USDE 混进了一串周末和节假日的报价，
-    像是同名加密货币的）。开高低缺了的用收盘价补（FMP 偶尔只给收盘）。"""
+    """The history endpoint's response for one security -> rows of prices_daily. Pure function.
+    Drop rows with no close or a non-positive close; drop rows that are not trading days (FMP mixed a run of weekend and
+    holiday quotes into USDE,
+    which looked like they belonged to a same-named cryptocurrency). Missing open/high/low are filled with the close
+    (FMP occasionally gives only the close)."""
     if not rows:
         return pd.DataFrame(columns=PRICE_COLUMNS)
     d = pd.DataFrame(rows)
@@ -60,17 +68,18 @@ def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
 
 
 def restated(old: pd.DataFrame, new: pd.DataFrame, tolerance: float = 1e-6) -> int:
-    """重取的行里，有多少行的收盘价和已存的不一样（FMP 事后改过）。"""
+    """Among refetched rows, how many have a close different from the stored one (FMP changed it after the fact)."""
     if old.empty or new.empty:
         return 0
     both = old.merge(new, on=["sid", "date"], suffixes=("_old", "_new"))
     return int(((both["close_old"] - both["close_new"]).abs() > tolerance * both["close_old"].abs()).sum())
 
 
-# —— 拆股和分红 ——
+# -- Splits and dividends --
 
 def fetch_actions(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """每只证券的全部拆股和分红，只留 first..last 之间的。每只证券两次调用。装载历史用。"""
+    """All splits and dividends of each security, keeping only first..last. Two calls per security. Used when loading
+    history."""
     splits = [split_rows(symbols[p["symbol"]], got) for p, got in
               fmp.get_many("splits", [{"symbol": s} for s in symbols]) if got]
     dividends = [dividend_rows(symbols[p["symbol"]], got) for p, got in
@@ -80,7 +89,8 @@ def fetch_actions(fmp: FmpClient, symbols: dict[str, int], first: date, last: da
 
 
 def fetch_recent_actions(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """first..last 之间全市场的拆股和分红（日历接口，各一次调用）。每日更新用。"""
+    """Splits and dividends of the whole market between first..last (calendar endpoints, one call each). Used by the
+    daily update."""
     span = {"from": first.isoformat(), "to": last.isoformat()}
     s = [x for x in fmp.get("splits-calendar", **span) if x.get("symbol") in symbols]
     d = [x for x in fmp.get("dividends-calendar", **span) if x.get("symbol") in symbols]
@@ -91,7 +101,8 @@ def fetch_recent_actions(fmp: FmpClient, symbols: dict[str, int], first: date, l
 
 
 def split_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """ratio = 拆股后股数 ÷ 拆股前股数 = numerator ÷ denominator（1 拆 4 是 4.0，10 合 1 是 0.1）。纯函数。"""
+    """ratio = shares after the split / shares before = numerator / denominator (a 1-for-4 split is 4.0, a 10-for-1
+    reverse split is 0.1). Pure function."""
     d = pd.DataFrame(rows)
     num, den = pd.to_numeric(d.get("numerator"), errors="coerce"), pd.to_numeric(d.get("denominator"), errors="coerce")
     out = pd.DataFrame({"sid": sid, "date": pd.to_datetime(d["date"], errors="coerce"), "ratio": num / den})
@@ -101,8 +112,9 @@ def split_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
 
 
 def dividend_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """amount 用 dividend 字段：除息日当时的每股金额（原始的）。adjDividend 是按后来的拆股调过的，不用。
-    同一天有几笔分红的加在一起。纯函数。"""
+    """amount uses the dividend field: the per-share amount at the time of the ex-date (raw). adjDividend is adjusted
+    for later splits and is not used.
+    Several dividends on the same day are added together. Pure function."""
     d = pd.DataFrame(rows)
     out = pd.DataFrame({"sid": sid, "ex_date": pd.to_datetime(d["date"], errors="coerce"),
                         "amount": pd.to_numeric(d.get("dividend"), errors="coerce")})
@@ -112,12 +124,14 @@ def dividend_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
     return out.assign(known_date=out["ex_date"])
 
 
-CALENDAR_START = pd.Timestamp("1960-01-04")      # 纽交所日历的第一个交易日；更早的公司行为用不上
+# first trading day of the NYSE calendar; earlier corporate actions are not needed
+CALENDAR_START = pd.Timestamp("1960-01-04")
 
 
 def _to_session(days: pd.Series) -> pd.Series:
-    """不是交易日的日子顺延到下一个交易日（FMP 偶尔把拆股记在休市的日子上，比如 2001-09-12）。
-    日历开始以前的日子（FMP 有 1954 年的拆股）变成空值，调用方丢掉。"""
+    """A non-trading day is rolled to the next trading day (FMP occasionally records a split on a closed day, e.g.
+    2001-09-12).
+    Days before the calendar starts (FMP has splits from 1954) become null, and the caller drops them."""
     def one(d):
         if pd.isna(d) or d < CALENDAR_START:
             return pd.NaT
@@ -139,10 +153,11 @@ def _between(frames: list[pd.DataFrame], col: str, first: date, last: date, colu
     return out[(out[col] >= pd.Timestamp(first)) & (out[col] <= pd.Timestamp(last))][columns].reset_index(drop=True)
 
 
-# —— 市值 ——
+# -- Market cap --
 
 def fetch_cap_history(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> pd.DataFrame:
-    """每只证券 first..last 每天的市值：列 sid、date、market_cap。每只证券一次调用（每段日期一次）。装载历史用。"""
+    """Market cap of each security on each day for first..last: columns sid, date, market_cap. One call per security
+    (one per date segment). Used when loading history."""
     frames = []
     for lo, hi in date_windows(first, last):
         params = [{"symbol": s, "from": lo.isoformat(), "to": hi.isoformat()} for s in symbols]
@@ -155,20 +170,22 @@ def fetch_cap_history(fmp: FmpClient, symbols: dict[str, int], first: date, last
 
 
 def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, last_known: pd.DataFrame) -> pd.DataFrame:
-    """把市值对上价格，得到 market_cap 表的行。纯函数。
+    """Match market cap to prices to get the rows of the market_cap table. Pure function.
 
-    caps：FMP 给的 (sid, date, market_cap)，可以不全。prices：这些日子的原始收盘价 (sid, date, close)。
-    splits：(sid, date, ratio)。last_known：每只证券此前最后一次已知的 (sid, date, shares)。
-    规则：
-    - FMP 给了市值的日子：用它，股本 = 市值 ÷ 收盘价。
-    - 没给的日子（有价格）：股本沿用前一个已知的值，遇到拆股乘上拆股比例；市值 = 股本 × 收盘价。
-    - 既没有市值、此前也没有已知股本的：不出这一行。
-    只出有价格的日子。"""
+    caps: (sid, date, market_cap) from FMP, may be incomplete. prices: raw closes for these days (sid, date, close).
+    splits: (sid, date, ratio). last_known: the last known (sid, date, shares) of each security before this.
+    Rules:
+    - Days FMP gave a market cap: use it, shares = market cap / close.
+    - Days it did not (with a price): shares carry over the previous known value, multiplied by the split ratio at a
+      split; market cap = shares x close.
+    - With neither a market cap nor an earlier known share count: no row.
+    Only days with a price are produced."""
     if prices.empty:
         return pd.DataFrame(columns=CAP_COLUMNS)
     px = prices[["sid", "date", "close"]].merge(caps, on=["sid", "date"], how="left")
     px["shares"] = (px["market_cap"] / px["close"]).where(px["market_cap"] > 0)
-    # 三种行按 (sid, 日期, 先后) 排在一起：拆股事件、此前已知的股本、有价格的日子。同一天拆股排最前。
+    # The three kinds of rows are sorted together by (sid, date, order): split events, earlier known share counts, days
+    # with a price. A split on the same day goes first.
     cols = ["sid", "date", "ratio", "close", "market_cap", "shares", "_k"]
     parts = [px.assign(_k=2, ratio=1.0)[cols]]
     if len(splits):
@@ -180,7 +197,8 @@ def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, las
     x = pd.concat(parts, ignore_index=True)
     x["date"] = pd.to_datetime(x["date"])
     x = x.sort_values(["sid", "date", "_k"], kind="stable")
-    # 股本往后沿用：已知的股本 ÷ 到那天为止的累计拆股比例，是一个不随拆股变的量；把它往后填，再乘回累计比例
+    # Shares carry forward: known shares / cumulative split ratio up to that day is a quantity that does not change with
+    # splits; fill it forward, then multiply the cumulative ratio back
     cum = x.groupby("sid")["ratio"].cumprod()
     base = (x["shares"] / cum).groupby(x["sid"]).ffill()
     x["shares"] = x["shares"].fillna(base * cum)

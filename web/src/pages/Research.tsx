@@ -1,6 +1,6 @@
-/** 因子库和研究的登记，同一个文件两个页面：
- *  /factors              因子库（所有策略共用）：每个因子最近一次上尺子的结果
- *  /s/<策略>/research     这个策略的研究：按名字分组，试过几组参数 */
+/** Factor library and research registry, two pages in one file:
+ * /factors              factor library (shared by all strategies): the latest ruler result of each factor
+ * /s/<strategy>/research     this strategy's research: grouped by name, how many parameter sets were tried */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { qs } from "../api/client";

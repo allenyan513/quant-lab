@@ -1,9 +1,9 @@
-"""第 5 步：拿大量随机数据，对比正式实现（向量化）和笨办法（逐家公司循环 + 正规方程），抄错的当场能看出来。
+"""Step 5: compare the real implementation (vectorised) with the dumb method (loop over companies + normal equations) on lots of random data, so copying mistakes show up right away.
 
     uv run python research/03_paper_factors/li2025_intan/check_formula.py
 
-随机数据里特意放进：研发缺失、SG&A 缺失、季度断档、财报太旧、负资产、亏损、收入下降、小行业（退到 sector）、
-没有行业的公司。另外加一个手算的例子：SG&A 正好是收入的线性函数时，残差为 0，INTAN = 研发 / 平均总资产。
+The random data deliberately includes: missing R&D, missing SG&A, gaps between quarters, statements too old, negative assets, losses, revenue declines, small industries (falling back to sector),
+companies with no industry. Plus one hand-computed example: when SG&A is exactly a linear function of revenue, the residual is 0 and INTAN = R&D / average total assets.
 """
 import sys
 from datetime import date
@@ -32,7 +32,7 @@ def fake(seed: int, n: int = 300):
         last_end = pd.Timestamp(ON) - pd.Timedelta(int(rng.choice([40, 70, 100, 250])), unit="D")
         size = np.exp(rng.normal(8, 2))
         for q in range(nq):
-            gap = 91 if rng.random() > 0.02 else 120                      # 偶尔断档
+            gap = 91 if rng.random() > 0.02 else 120                      # occasional gap
             end = last_end - pd.Timedelta(int(q * 91 + (gap - 91) * (q > 3)), unit="D")
             rev = size * rng.lognormal(-1.5, 0.5)
             rows.append({
@@ -62,18 +62,18 @@ def main() -> int:
         a = vectorized(q, base, ind, sec)
         b = pd.Series(reference(q, ON, list(base.index), ind, sec), dtype=float)
         if set(a.index) != set(b.index):
-            print(f"种子 {seed}：算得出的公司不一样。只在正式实现里：{sorted(set(a.index) - set(b.index))[:10]}；"
-                  f"只在笨办法里：{sorted(set(b.index) - set(a.index))[:10]}")
+            print(f"Seed {seed}: different companies computed. Only in the real implementation: {sorted(set(a.index) - set(b.index))[:10]}; "
+                  f"only in the dumb method: {sorted(set(b.index) - set(a.index))[:10]}")
             return 1
         diff = (a - b.reindex(a.index)).abs().max() if len(a) else 0.0
         worst = max(worst, diff)
         n_firms += len(a)
-    print(f"随机数据：{len(seeds)} 组 × 300 家公司，共比对 {n_firms} 个 INTAN，最大差 {worst:.2e}")
+    print(f"Random data: {len(seeds)} sets x 300 companies, {n_firms} INTAN values compared, max difference {worst:.2e}")
     if worst > 1e-9:
-        print("对不上")
+        print("Mismatch")
         return 1
 
-    # 手算的例子：SG&A = 0.2 × 收入 + 常数，研发 = 10/季度，总资产 1000 → INTAN = 40 / 1000 = 0.04
+    # Hand-computed example: SG&A = 0.2 x revenue + constant, R&D = 10/quarter, total assets 1000 -> INTAN = 40 / 1000 = 0.04
     rows = []
     for s in range(1, 21):
         for k in range(8):
@@ -86,7 +86,7 @@ def main() -> int:
     base = pd.DataFrame(index=pd.Index(range(1, 21), name="sid"))
     got = vectorized(q, base, {s: "ind" for s in range(1, 21)}, {s: "sec" for s in range(1, 21)})
     assert np.allclose(got, 0.04), got.describe()
-    print("手算的例子：SG&A 全是'正常经营'，INTAN = 研发 / 总资产 = 0.04，对上了")
+    print("Hand-computed example: all SG&A is 'normal operations', INTAN = R&D / total assets = 0.04, matches")
     return 0
 
 

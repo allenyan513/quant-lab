@@ -3,8 +3,8 @@ import { ApiError, get, getText } from "./client";
 
 export type Loaded<T> = { data?: T; error?: ApiError; loading: boolean; reload: () => void };
 
-/** 看过的页面的数据，按请求路径存最近的 CACHE_SIZE 个。切回一个看过的页面时先显示上次的数据，同时在后台重新取，
- * 取回来再换上（loading 在这期间是 true）。数据只在这个浏览器标签页的内存里，刷新页面就没了。 */
+/** Data of pages already seen, keeping the latest CACHE_SIZE by request path. When switching back to a page seen before, show the last data first and refetch in the background,
+ * then swap in the result (loading is true meanwhile). The data lives only in this browser tab's memory and is gone on refresh. */
 const CACHE_SIZE = 40;
 const cache = new Map<string, unknown>();
 
@@ -14,13 +14,13 @@ function remember(path: string, data: unknown) {
   while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
 }
 
-/** 测试用：清掉缓存。 */
+/** For tests: clear the cache. */
 export function clearApiCache() {
   cache.clear();
 }
 
-/** 取数、加载中、出错、定时刷新。path 为 null 时不取。刷新时保留已经显示的数据（不闪）。
- * 看过的路径先用缓存里的数据顶上，再在后台刷新（见上面的 cache）。 */
+/** Fetch data, loading state, errors, periodic refresh. Nothing is fetched when path is null. A refresh keeps the data already shown (no flicker).
+ * Paths seen before first use the cached data and then refresh in the background (see cache above). */
 export function useApi<T>(path: string | null, opts: { refresh?: number; text?: boolean } = {}): Loaded<T> {
   const [state, setState] = useState<{ data?: T; error?: ApiError; loading: boolean; path?: string | null }>(() => ({
     loading: path !== null,
@@ -55,7 +55,7 @@ export function useApi<T>(path: string | null, opts: { refresh?: number; text?: 
     return () => clearInterval(t);
   }, [opts.refresh, path, reload]);
 
-  // path 刚变、effect 还没跑的那一次渲染：直接用缓存里的（没有就是 undefined），不显示上一个路径的数据
+  // the render right after path changed but before the effect ran: use the cached data directly (undefined if none), do not show the previous path's data
   const data = state.path === path ? state.data : path === null ? undefined : (cache.get(path) as T | undefined);
   return { data, error: state.path === path ? state.error : undefined, loading: state.path === path ? state.loading : path !== null, reload };
 }

@@ -1,4 +1,4 @@
-"""每行一个 JSON 对象打到标准输出：Cloud Logging 认 `severity` 和 `message`，其余的当作字段留着。"""
+"""One JSON object per line to stdout: Cloud Logging recognizes `severity` and `message` and keeps the rest as fields."""
 import json
 import sys
 from datetime import date, datetime

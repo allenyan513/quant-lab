@@ -1,12 +1,15 @@
-"""历史回填，和补上已经退市的公司。
+"""History backfill, and adding companies that have since been delisted.
 
-回填：把首次装载（最近 3 年）之前的历史补到 2006 年（或 FMP 有的最早一年）。
-- 和每日更新、首次装载用同一套接入器，只是日期范围不同。
-- 只写比已有数据**更早**的东西：价格、市值、拆股、分红只写"装载起点"（calendar 的第一天）以前的日子；
-  报表、公告、评级只加还没有的（报告期、公告日、评级日），已有的一行都不动。所以不会碰到每日更新写的部分。
-- 按证券分批（默认 200 只），每批一个事务、一次提交。进度记在 <数据目录>/raw/_backfill.json：每张表做完了哪些证券。
-  中断了重跑，接着没做完的做。
-- 一次运行的流量有上限（daily_budget_gb），到了就停，下次再跑。
+Backfill: fill the history before the first load (the last 3 years) back to 2006 (or the earliest year FMP has).
+- Uses the same ingesters as the daily update and the first load, only with a different date range.
+- Writes only things **earlier** than the existing data: prices, market cap, splits and dividends are written only for
+  days before the "load start" (the first day of calendar);
+  statements, announcements and ratings add only what is missing (report periods, announcement dates, rating dates) and
+  never touch an existing row. So it never touches what the daily update wrote.
+- Batched by securities (200 by default), one transaction and one commit per batch. Progress is recorded in <data
+  dir>/raw/_backfill.json: which securities are done for each table.
+  If interrupted, rerun and it continues with what is not done.
+- One run has a traffic limit (daily_budget_gb); it stops when reached and the next run continues.
 """
 import json
 import re
@@ -25,24 +28,27 @@ from quantlab.data.store import Store
 from quantlab.data.update import Recorder, tracked_symbols
 
 TABLES = ("prices", "actions", "caps", "statements", "annual", "earnings", "ratings", "sectors", "fx")
-QUARTERS = 100                   # 季度报表一次要多少期：25 年
+QUARTERS = 100                   # how many quarterly statement periods per request: 25 years
 YEARS = 25
 
 
 @dataclass
 class BackfillReport:
     version: str
-    done: dict[str, int] = field(default_factory=dict)        # 每张表这次做完了多少只证券
-    rows: dict[str, int] = field(default_factory=dict)        # 每张表这次写了多少行
-    left: dict[str, int] = field(default_factory=dict)        # 每张表还剩多少只证券没做
-    stopped: str = ""                                         # 为什么停了（流量到了上限）；做完了是空的
+    # how many securities were finished for each table this time
+    done: dict[str, int] = field(default_factory=dict)
+    rows: dict[str, int] = field(default_factory=dict)        # how many rows were written to each table this time
+    left: dict[str, int] = field(default_factory=dict)        # how many securities are left undone for each table
+    # why it stopped (traffic limit reached); empty if finished
+    stopped: str = ""
     failed: list[str] = field(default_factory=list)
 
 
 def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TABLES, *, fmp: FmpClient | None = None,
              batch: int = 200, budget_gb: float | None = None, only: list[str] | None = None, log=print) -> BackfillReport:
-    """把 first 以来、装载起点以前的历史补进数据仓库。返回报告；没做完（流量到了上限）时 stopped 写着原因，重跑接着做。
-    tables：要补哪几样（TABLES 的子集）。only：只补这些代码（试跑用）。"""
+    """Fill the history since first and before the load start into the store. Returns a report; if not finished (traffic
+    limit reached), stopped says why, and a rerun continues.
+    tables: which ones to fill (a subset of TABLES). only: fill only these codes (for trial runs)."""
     bad = set(tables) - set(TABLES)
     if bad:
         raise QuantLabError(f"Unknown tables: {sorted(bad)}; choose from {', '.join(TABLES)}")
@@ -51,7 +57,8 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     if start is None:
         raise QuantLabError("The data store is empty. Do the first load first: ql data load")
     progress = _BackfillProgress(store.root / "raw" / "_backfill.json", first, date.fromisoformat(start))
-    cutoff = progress.cutoff                                 # 装载的起点：比它早的才归回填管。第一次回填时定下来
+    # load start: only what is earlier belongs to backfill. Fixed at the first backfill
+    cutoff = progress.cutoff
     if first >= cutoff:
         raise QuantLabError(f"Backfill start {first} is not before the first day of existing data {cutoff}, nothing to fill")
     symbols = tracked_symbols(store.read("securities"), store.read("symbols"))
@@ -63,9 +70,10 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     budget = None if budget_gb is None else budget_gb * 1e9
     report = BackfillReport(store.version)
     try:
-        order = sorted(symbols, key=lambda s: (s != "SPY", symbols[s]))     # SPY 最先：交易日历靠它
+        # SPY first: the trading calendar depends on it
+        order = sorted(symbols, key=lambda s: (s != "SPY", symbols[s]))
         for table in tables:
-            if table == "fx":                                # 汇率按货币做，不按证券
+            if table == "fx":                                # FX goes by currency, not by security
                 store = _backfill_fx(store, fmp, first, progress, report, log)
                 continue
             todo = [s for s in order if symbols[s] not in progress.done(table)]
@@ -97,7 +105,8 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
 
 def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], first: date, cutoff: date,
            log) -> tuple[Store, int, list[str]]:
-    """补一批证券的一样东西，提交。返回 (新版本的 Store, 写了几行, 取不到的代码)。"""
+    """Fill one thing for a batch of securities and commit. Returns (the new version's Store, rows written, codes that
+    could not be fetched)."""
     txn = store.begin(f"Backfill {table}: {len(symbols)} securities from {first}")
     recorder = Recorder()
     fmp.set_recorder(recorder)
@@ -152,7 +161,8 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
 
 def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_BackfillProgress", report: BackfillReport,
                  log) -> Store:
-    """报表里用到的币种，first 到已有数据的最后一天的汇率。汇率表是新加的，所以不限于装载起点以前；只加还没有的行。"""
+    """Currencies used in statements; FX rates from first to the last day of existing data. The FX table is new, so it
+    is not limited to before the load start; only rows not yet present are added."""
     used = fx.used_currencies(store.read("statements", ["currency"]))
     todo = [c for c in used if c not in progress.done("fx")]
     log(f"Backfill fx: {len(used)} foreign currencies, {len(todo)} to do")
@@ -181,13 +191,14 @@ def _before(df: pd.DataFrame, col: str, cutoff: date) -> pd.DataFrame:
 
 
 def _known_by(ctx: Context, df: pd.DataFrame) -> pd.DataFrame:
-    """只要已有数据的最后一天以前就可知的行：更晚的归每日更新管。"""
+    """Keep only rows knowable before the last day of existing data: later ones belong to the daily update."""
     last = ctx.store.info("calendar")["max_date"]
     return df[pd.to_datetime(df["known_date"]) <= pd.Timestamp(last)] if len(df) and last else df
 
 
 def _move_first_sector(ctx: Context, old: pd.DataFrame, moved: pd.DataFrame) -> None:
-    """证券的 first_date 往前挪了：它的第一行行业（当时按旧的 first_date 记的）跟着挪。sectors 表小，整张替换。"""
+    """A security's first_date moved earlier: its first sector row (recorded under the old first_date) moves with it.
+    The sectors table is small, so it is replaced whole."""
     if moved.empty:
         return
     table = ctx.read("sectors")
@@ -203,7 +214,7 @@ def _move_first_sector(ctx: Context, old: pd.DataFrame, moved: pd.DataFrame) -> 
 
 
 def _new_keys(ctx: Context, table: str, df: pd.DataFrame) -> pd.DataFrame:
-    """只留表里还没有的主键：回填不改已有的行。"""
+    """Keep only primary keys not yet in the table: backfill does not change existing rows."""
     if df.empty:
         return df
     from quantlab.contracts.schemas import TABLES as SPECS
@@ -220,7 +231,8 @@ def _new_keys(ctx: Context, table: str, df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _new_periods(ctx: Context, fresh: pd.DataFrame, cutoff: date) -> pd.DataFrame:
-    """报表只加还没有的报告期（版本 1），而且可知日期要在装载起点以前或者就是已有数据范围里的：已有的报告期不动。"""
+    """Statements add only report periods not yet present (version 1), and whose known date is before the load start or
+    within the existing data range: existing report periods are left alone."""
     if fresh.empty:
         return fresh
     existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))",
@@ -237,11 +249,12 @@ def _write_sectors(ctx: Context, profiles: pd.DataFrame, sec: pd.DataFrame, day:
     existing = ctx.read("sectors", where="sid in (select unnest(?::integer[]))", params=[sorted(set(profiles["sid"]))])
     first = pd.to_datetime(sec.set_index("sid")["first_date"])
     rows = sectors.sector_rows(profiles, existing, first, day)
-    ctx.write("sectors", rows[~rows["sid"].isin(set(existing["sid"]))])      # 回填只补第一次看到的那行
+    # backfill only adds the row seen for the first time
+    ctx.write("sectors", rows[~rows["sid"].isin(set(existing["sid"]))])
 
 
 def _extend_calendar(store: Store, first: date, cutoff: date) -> Store:
-    """交易日历往前延：SPY 在 first..cutoff 之间有价格的日子。"""
+    """Extend the trading calendar backwards: the days SPY has prices between first..cutoff."""
     days = store.sql("select distinct p.date from prices_daily p join symbols y on y.sid = p.sid "
                      "where y.symbol_fmp = 'SPY' and p.date >= ? and p.date < ? order by 1", [first, cutoff])["date"]
     if days.empty:
@@ -252,8 +265,9 @@ def _extend_calendar(store: Store, first: date, cutoff: date) -> Store:
 
 
 class _BackfillProgress:
-    """回填做到哪了：{"first": 起点, "cutoff": 装载的起点, "done": {表: [sid]}}。
-    cutoff 第一次回填时定下来（回填会把日历往前延，不能每次重新看日历的第一天）。起点往前改了就从头来。"""
+    """How far backfill has got: {"first": start, "cutoff": the load start, "done": {table: [sid]}}.
+    cutoff is fixed at the first backfill (backfill extends the calendar backwards, so the first day of the calendar
+    cannot be looked at afresh each time). If the start moved earlier, start over."""
 
     def __init__(self, path: Path, first: date, cutoff: date):
         self.path, self.first, self.cutoff = path, first, cutoff
@@ -275,20 +289,23 @@ class _BackfillProgress:
                                          "done": {t: sorted(v) for t, v in self._done.items()}}))
 
 
-# —— 补上已经退市的公司 ——
+# -- Adding companies that have been delisted --
 
 US = ("NASDAQ", "NYSE", "AMEX")
 _FUND_NAME = re.compile(r"\bETF\b|\bETN\b|\bFund\b|\bFunds\b|iShares|ProShares|Direxion|SPDR|Invesco .*Shares", re.I)
-MATCH_DAYS = 30                  # 退市日前这么多天里要有价格，才算是同一家公司（代码会被重用）
-OVERLAP_DAYS = 30                # 和同一家公司的另一只普通股价格重叠超过这么多天：其实没退市
+# there must be prices in this many days before the delisting date to count as the same company (codes get reused)
+MATCH_DAYS = 30
+# price overlap of more than this many days with another common stock of the same company: it was not actually delisted
+OVERLAP_DAYS = 30
 
 
 @dataclass
 class DelistedReport:
     version: str
-    listed: int = 0                                           # 退市名单里美国三大交易所的（去重后）
-    skipped: dict[str, int] = field(default_factory=dict)    # 没收的，按原因
-    added: int = 0                                            # 登记并取了数据的
+    # on the three US exchanges in the delisted list (after deduplication)
+    listed: int = 0
+    skipped: dict[str, int] = field(default_factory=dict)    # not taken, by reason
+    added: int = 0                                            # registered and data fetched
     rows: dict[str, int] = field(default_factory=dict)
     left: int = 0
     stopped: str = ""
@@ -296,8 +313,10 @@ class DelistedReport:
 
 
 def candidates(delisted: list[dict], current: set[str], today: date) -> tuple[list[dict], dict[str, int]]:
-    """退市名单 -> 要补的候选。纯函数。美国三大交易所；退市日不晚于 today；同一个代码只留最近一次退市；
-    代码现在被名单上的证券用着的不要（FMP 按代码给数据，取到的会是现在那家）。返回 (候选, 没收的按原因计数)。"""
+    """Delisted list -> candidates to add. Pure function. The three US exchanges; delisting date not after today; keep
+    only the most recent delisting for a code;
+    drop codes now used by a security on the list (FMP gives data by code, and what comes back would be the current
+    company). Returns (candidates, counts of those not taken by reason)."""
     skipped: dict[str, int] = {}
     latest: dict[str, dict] = {}
     for x in delisted:
@@ -324,8 +343,9 @@ def candidates(delisted: list[dict], current: set[str], today: date) -> tuple[li
 
 
 def match_prices(px: pd.DataFrame, delisted_on: dict[int, date]) -> tuple[pd.DataFrame, set[int]]:
-    """对身份：退市日前 MATCH_DAYS 天里有价格的才算同一家公司；退市日以后的价格截掉。纯函数。
-    返回 (留下的价格, 对上的 sid)。"""
+    """Match identity: only those with prices in the MATCH_DAYS days before the delisting date count as the same
+    company; prices after the delisting date are cut off. Pure function.
+    Returns (prices kept, matched sids)."""
     if px.empty:
         return px, set()
     end = px["sid"].map(lambda s: pd.Timestamp(delisted_on[int(s)]))
@@ -336,13 +356,18 @@ def match_prices(px: pd.DataFrame, delisted_on: dict[int, date]) -> tuple[pd.Dat
 
 
 def not_really_gone(cand: pd.DataFrame, others: pd.DataFrame) -> set[int]:
-    """其实没退市的候选。纯函数。cand、others 的列：sid、company_id、first、last（价格的头尾两天）。
+    """Candidates that were not actually delisted. Pure function. Columns of cand, others: sid, company_id, first, last
+    (first and last day of prices).
 
-    FMP 的退市名单里混着改了代码的（MMC 改成 MRSH）、并掉的另一类股票（UHALB）、同一家公司的票据，
-    旧代码下还能取到全部历史，补进来就是同一家公司算两遍。认法：同一个 company_id（CIK）另有一只普通股，
-    价格日期和它重叠超过 OVERLAP_DAYS 天。others（已经在库里的）总是赢；cand 之间互相重叠的只留退市最晚的
-    （一样晚留 sid 小的）。没有 CIK 的（company_id 以 S 开头）不比。先后接上、不重叠的（改代码时 FMP 把历史拆开了）
-    不算重复，留着。"""
+    FMP's delisted list is mixed with code changes (MMC became MRSH), merged other share classes (UHALB), and notes of
+    the same company,
+    and under the old code the whole history can still be fetched, so adding it would count the same company twice. How
+    we tell: the same company_id (CIK) has another common stock,
+    and the price dates overlap it by more than OVERLAP_DAYS days. others (already in the store) always win; among cand
+    that overlap each other keep only the one delisted latest
+    (if equally late, the smaller sid). Those without a CIK (company_id starting with S) are not compared. Those that
+    follow one after another without overlapping (FMP split the history when the code changed)
+    are not duplicates and are kept."""
     a = cand[~cand["company_id"].str.startswith("S")]
     if a.empty:
         return set()
@@ -358,9 +383,12 @@ def not_really_gone(cand: pd.DataFrame, others: pd.DataFrame) -> set[int]:
 def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fmp: FmpClient | None = None,
                  batch: int = 200, budget_gb: float | None = None, only: list[str] | None = None, today: date | None = None,
                  log=print) -> DelistedReport:
-    """把 FMP 退市名单里美国三大交易所的公司补进数据仓库：登记成证券（last_date 是最后一个有价格的日子），
-    取 first 起到退市为止的价格、拆股分红、市值、季报年报、公告、评级、行业，并写 delistings。
-    普通股（不含 ADR）才收；ETF、基金、优先股、权证不收。进度记在 raw/_delisted.json，能续跑。"""
+    """Add to the store the companies on FMP's delisted list on the three US exchanges: register them as securities
+    (last_date is the last day with a price),
+    fetch prices from first up to the delisting, splits and dividends, market cap, quarterly and annual statements,
+    announcements, ratings, sectors, and write delistings.
+    Only common stock (excluding ADRs) is taken; ETFs, funds, preferred and warrants are not. Progress is recorded in
+    raw/_delisted.json, so it can resume."""
     store = Store(root)
     last_day = store.info("calendar")["max_date"]
     if last_day is None:
@@ -406,7 +434,8 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
 
 def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date, report: DelistedReport,
                     log) -> tuple[Store, list[str]]:
-    """补一批退市公司，提交。返回 (新版本的 Store, 取不到价格的代码：下次再试)。"""
+    """Add a batch of delisted companies and commit. Returns (the new version's Store, codes whose prices could not be
+    fetched: try again next time)."""
     skip = lambda why, n=1: report.skipped.__setitem__(why, report.skipped.get(why, 0) + n)     # noqa: E731
     by_symbol = {x["symbol"]: x for x in part}
     prof = securities.fetch_profiles(fmp, list(by_symbol)).set_index("symbol")
@@ -432,7 +461,8 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     cand = pd.DataFrame(rows)
     existing = store.read("securities", ["sid"])
     next_sid = int(existing["sid"].max()) + 1 if len(existing) else 1
-    temp = {s: next_sid + i for i, s in enumerate(cand["symbol"])}                   # 先给个临时编号取价格
+    # give temporary ids first to fetch prices
+    temp = {s: next_sid + i for i, s in enumerate(cand["symbol"])}
     delisted_on = {temp[s]: d for s, d in zip(cand["symbol"], cand["_delisted"], strict=True)}
     last = max(delisted_on.values())
     px, failed = prices.fetch_prices(fmp, temp, first, last)
@@ -442,7 +472,8 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
     cand = cand[cand["symbol"].map(temp).isin(matched)]
     if cand.empty:
         return store, failed
-    # 其实没退市的（改了代码、另一类股票、票据）：和库里同一家公司的普通股比价格日期
+    # not actually delisted (changed code, other share class, notes): compare price dates with common stock of the same
+    # company in the store
     ends = px.groupby("sid")["date"].agg(first="min", last="max")
     mine = pd.DataFrame({"sid": cand["symbol"].map(temp).to_numpy(),
                          "company_id": [securities.company_id(c, temp[s]) for c, s in zip(cand["cik"], cand["symbol"], strict=True)]})
@@ -461,7 +492,7 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
         px = px[~px["sid"].isin(dup)]
         if cand.empty:
             return store, failed
-    # 正式发编号：按代码排序，连续的
+    # issue the real ids: sorted by code, consecutive
     sec, sym = securities.new_rows(cand.drop(columns=["_delisted"]), next_sid, date.fromisoformat(store.info("calendar")["max_date"]))
     sid_of = dict(zip(sym["symbol_fmp"], sym["sid"], strict=True))
     remap = {temp[s]: sid_of[s] for s in cand["symbol"]}

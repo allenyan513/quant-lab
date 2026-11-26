@@ -1,10 +1,10 @@
-"""模型。一个模型是本包里的一个模块，带 VERSION、PRODUCT、SCHEMA、UNIVERSE、FEATURES、DESCRIPTION
-和纯函数 score(x) -> (分数, 原因)。
+"""Models. A model is a module in this package, with VERSION, PRODUCT, SCHEMA, UNIVERSE, FEATURES, DESCRIPTION
+and a pure function score(x) -> (score, reason).
 
-    get(version)              按对外的 model_version 找模块；找不到抛 KeyError
-    all_versions(product)     全部版本（可以只看一个产品）
+    get(version)              find the module by the external model_version; raises KeyError if not found
+    all_versions(product)     all versions (optionally for one product only)
 
-模型只管打分：分档、发布在 quantlab/sweetvaluelab/。加模型 = 在本包里加一个模块，不用改这里。
+Models only score: grading and publishing are in quantlab/sweetvaluelab/. Adding a model = adding a module in this package; nothing here needs to change.
 """
 import importlib
 import pkgutil
@@ -22,7 +22,7 @@ def _index() -> dict[str, ModuleType]:
             continue
         module = importlib.import_module(f"{__name__}.{info.name}")
         if not hasattr(module, "VERSION"):
-            continue                                    # 不是模型（比如共用的工具模块）
+            continue                                    # not a model (e.g. a shared utility module)
         missing = [a for a in REQUIRED if not hasattr(module, a)]
         if missing:
             raise ValueError(f"Model {module.__name__} is missing {missing}")
@@ -33,7 +33,7 @@ def _index() -> dict[str, ModuleType]:
 
 
 def get(version: str) -> ModuleType:
-    """按版本号找模型模块。找不到抛 KeyError。"""
+    """Find the model module by version. Raises KeyError if not found."""
     try:
         return _index()[version]
     except KeyError:
@@ -41,5 +41,5 @@ def get(version: str) -> ModuleType:
 
 
 def all_versions(product: str | None = None) -> list[str]:
-    """全部模型版本，按版本号排序。product 给了就只要这个产品（grades 或 grades_short）的。"""
+    """All model versions, sorted by version. If product is given, only that product's (grades or grades_short)."""
     return sorted(v for v, m in _index().items() if product is None or m.PRODUCT == product)

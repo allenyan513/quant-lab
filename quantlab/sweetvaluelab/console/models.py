@@ -1,10 +1,13 @@
-"""版本和成绩。
+"""Versions and scores.
 
-    GET  /api/models?product=            版本和发布记录（products.grades.admin）
-    GET  /api/scores?product=            每个版本一行简要的成绩（默认期限、全部算数的日子和最近 60 天）
-    GET  /api/scores/{version}?horizon=&segment=   一个版本的成绩：关键数、累计 IC、各档收益（research.live.summary）
+    GET  /api/models?product=            versions and release records (admin.py)
+    GET  /api/scores?product=            one short score line per version (default horizon, all counted days and the
+                                         last 60 days)
+    GET  /api/scores/{version}?horizon=&segment=   one version's scores: key numbers, cumulative IC, returns per grade
+                                                   (scores.summary)
 
-后台只看不改：换版本只在本机用 ql versions release（要先补一年历史，后台做不了），Allen 2026-11-25。
+The console only reads: switching versions is done locally with ql versions release only (it must backfill a year of
+history first, which the console can't do), Allen 2026-11-25.
 """
 
 from fastapi import APIRouter, HTTPException
@@ -13,12 +16,13 @@ from quantlab.sweetvaluelab import admin, store
 from quantlab.sweetvaluelab import products as registry
 from quantlab.sweetvaluelab import scores as live
 
-ENOUGH_DAYS = 20      # 默认看哪个期限：第一个有这么多算数日子的（长期的 12 个月答案没揭晓时，先看 1 个月）
+ENOUGH_DAYS = 20      # default horizon: the first with this many counted days (while the long 12-month answers are
+                      # not known yet, show 1 month first)
 RECENT_DAYS = 60
 
 
 def current_role(model, today):
-    """今天生效的角色（primary = 当前版本）；没有就是 None。"""
+    """The role in effect today (primary = current version); None if none."""
     for a in reversed(model["assignments"]):
         if a["effective_from"] <= today and (a["effective_to"] is None or a["effective_to"] >= today):
             return a["role"]
@@ -41,7 +45,8 @@ def build(connect, settings, p):
         return {"today": today, "models": out}
 
     def _horizons(product, rows):
-        """这个策略的每个期限各有几个算数的日子（上线以后 / 补的历史），和默认看哪个。"""
+        """How many counted days each of this strategy's horizons has (since going live / backfilled history), and
+        which one to show by default."""
         out = []
         for h in registry.get(product).score_horizons:
             mine = [r for r in rows if r["horizon"] == h and not r["in_sample"] and r["rank_ic"] is not None]

@@ -1,18 +1,23 @@
-"""短期评级的附加规则。从
-legends/qc-lab/quantconnect/00_research/02_grades_short/short_ruler.py 搬，逻辑不变。
+"""Extra rules for the short-term grades. Moved from
+legends/qc-lab/quantconnect/00_research/02_grades_short/short_ruler.py, logic unchanged.
 
-短期评级：S = 未来 h 个月最可能跑赢 SPY 的 10%，股票池、答案、分档、主指标、过线规则都和长期评级一样
-（grading.py，evaluate(..., horizon=h)）。短期自己的是"选 h"的规则，在任何结果出来之前定下（2026-11-13）。
-一个因子（或模型）在 h 上是候选，要同时满足：
-1. 在 h 上过线：主指标 > 0、Newey-West t ≥ 2（滞后 = h）、两段都 > 0；
-2. 曲线说得通：在另一个 h 上主指标也 > 0（不是孤零零的一个尖）；
-3. 不是长期评级换个名字：和长期主模型分数的秩相关（按评级日平均）≤ 0.5，并且它的 S 里至多 1/3 也在长期主模型的 S 里；
-4. 一个档位至少要撑得住它承诺的时间：每个评级日换档的比例 ≤ 100 / h %（1 个月时不起作用）；
-5. 有几个候选时：h 最长的优先，再比 t。
-没有候选：就不出短期评级。
+Short-term grade: S = the 10% most likely to beat SPY over the next h months. The stock pool, answers, grading, main
+metric and pass rule are all the same as the long-term grade
+(grading.py, evaluate(..., horizon=h)). What is specific to the short term is the rule for "choosing h", fixed before
+any result came out (2026-11-13).
+A factor (or model) is a candidate at h only if it meets all of these:
+1. Passes at h: main metric > 0, Newey-West t >= 2 (lag = h), both segments > 0;
+2. The curve makes sense: the main metric is also > 0 at another h (not a lone spike);
+3. Not the long-term grade under another name: rank correlation with the long-term main model score (averaged over
+  rating dates) <= 0.5, and at most 1/3 of its S is also in the long-term main model's S;
+4. A grade must last as long as it promises: share changing grade on each rating date <= 100 / h % (no effect at 1
+  month);
+5. With several candidates: the longest h wins, then compare t.
+No candidate: no short-term grade is issued.
 
-h 只量 1 个月和 3 个月（Allen，2026-11-13）。
-和旧代码的差别：长期主模型从 v2 换成 v4（定义相同，数据换成 FMP）；month 换成 date，ticker 换成 symbol。
+h is measured only at 1 month and 3 months (Allen, 2026-11-13).
+Differences from the old code: the long-term main model changed from v2 to v4 (same definition, data changed to FMP);
+month became date, ticker became symbol.
 """
 import pandas as pd
 
@@ -20,26 +25,29 @@ from .grading import assign_grades
 
 HORIZONS = (1, 3)
 MAX_SHORT = 3
-MAX_RANK_CORR = 0.5               # 规则 3
-MAX_S_IN_V4_S = 100 / 3           # 规则 3：它的 S 里也在 v4 的 S 里的比例（%）
+MAX_RANK_CORR = 0.5               # rule 3
+MAX_S_IN_V4_S = 100 / 3           # rule 3: share of its S that is also in the S of v4 (%)
 
 
 def max_changed(h: int) -> float:
-    """规则 4：h 个月时，每个评级日最多可以有多少公司（%）换档。"""
+    """Rule 4: at h months, the most companies (%) that may change grade on each rating date."""
     return 100 / h
 
 
 def v4_score(u: pd.DataFrame) -> pd.Series:
-    """面板上的 v4 分数（quantlab/models/long_v4.py 的定义，按评级日分组算）：ROIC 和盈利收益率在当天的
-    百分位取平均；没有 ROIC 的不评级。"""
+    """The v4 score on the panel (definition in quantlab/models/long_v4.py, computed per rating date): the average of
+    the day's
+    percentiles of ROIC and earnings yield; those without ROIC are not rated."""
     pct = u[["roic", "earnings_yield"]].groupby(u["date"]).rank(pct=True)
     return pct.mean(axis=1).where(u["roic"].notna())
 
 
 def closeness_to_v4(u: pd.DataFrame, f: pd.DataFrame) -> pd.DataFrame:
-    """规则 3 要的数，f 的每一列（和 u 的行对齐的分数）一行，按评级日平均：
-    rank_corr = 和 v4 分数的 Spearman 相关；S_in_v4_S = 它的 S 里也在 v4 的 S 里的比例（%，随机分档是 10）；
-    S_in_v4_SA = 也在 v4 的 S 或 A 里的比例（随机是 30）。这是分数本身的性质，和 h 无关。"""
+    """Numbers rule 3 needs, one row per column of f (scores aligned to the rows of u), averaged over rating dates:
+    rank_corr = Spearman correlation with the v4 score; S_in_v4_S = share of its S that is also in the S of v4 (%, 10
+    under random grading);
+    S_in_v4_SA = share also in S or A of v4 (30 under random). This is a property of the score itself, independent of
+    h."""
     v4 = v4_score(u)
     g_v4 = assign_grades(u, v4)
     out = {}
@@ -47,7 +55,7 @@ def closeness_to_v4(u: pd.DataFrame, f: pd.DataFrame) -> pd.DataFrame:
         g = assign_grades(u, f[name])
         x = pd.DataFrame({"date": u["date"], "a": f[name], "b": v4, "g": g, "g2": g_v4})
         both = x.dropna(subset=["a", "b"])
-        r = both[["a", "b"]].groupby(both["date"]).rank()                    # Spearman = 秩上的 Pearson
+        r = both[["a", "b"]].groupby(both["date"]).rank()                    # Spearman = Pearson on ranks
         rc = r.groupby(both["date"]).apply(lambda t: t["a"].corr(t["b"]))
         s = x[x["g"] == 0]
         out[name] = {"rank_corr": rc.mean(),
@@ -57,8 +65,9 @@ def closeness_to_v4(u: pd.DataFrame, f: pd.DataFrame) -> pd.DataFrame:
 
 
 def candidates(res: pd.DataFrame, overlap: pd.DataFrame, horizons=HORIZONS) -> pd.DataFrame:
-    """规则 1–4，每个因子 × 每个 h ≤ 3 一行。res：每个因子、每个 h 一行，有 summarise 的列，加上 factor、horizon、
-    passed（布尔）；overlap：closeness_to_v4 的结果。返回按因子排序的表。"""
+    """Rules 1-4, one row per factor x per h <= 3. res: one row per factor and h, with the summarise columns plus
+    factor, horizon,
+    passed (boolean); overlap: the result of closeness_to_v4. Returns a table sorted by factor."""
     horizons = tuple(horizons)
     main_grid = res.pivot(index="factor", columns="horizon", values="main")
     rows = []
@@ -77,5 +86,5 @@ def candidates(res: pd.DataFrame, overlap: pd.DataFrame, horizons=HORIZONS) -> p
 
 
 def choose(cand: pd.DataFrame) -> pd.DataFrame:
-    """规则 5：候选按好坏排（h 长的在前，再比 t）；空表 = 没有短期评级。"""
+    """Rule 5: rank the candidates (longer h first, then t); empty table = no short-term grade."""
     return cand[cand["candidate"]].sort_values(["horizon", "t"], ascending=[False, False])

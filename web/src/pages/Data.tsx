@@ -1,4 +1,4 @@
-/** 数据：数据集目录和数据版本。检查、复核、单只证券在各自的页里（同一组分页）。 */
+/** Data: dataset catalog and data versions. Checks, review and single security are on their own pages (same set of tabs). */
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Checks, Tables, Versions } from "../api/types";
@@ -8,7 +8,7 @@ import { PageHead, PageSection, TabStrip } from "../design/public-chrome";
 import { KpiCell, KpiStrip, Pill } from "../design/ui";
 import { day, int, time } from "../lib/format";
 
-/** 数据的五个分页。 */
+/** The five tabs of data. */
 export function DataTabs() {
   const { pathname } = useLocation();
   const items = [
@@ -47,9 +47,9 @@ export default function Data() {
   );
 }
 
-/** 每个交易日都该有一行的表："到"比最近交易日旧就是落后了，标琥珀。 */
+/** Tables that should have a row every trading day: if "to" is older than the latest trading day it is behind, shown in amber. */
 const DAILY = new Set(["calendar", "prices_daily", "market_cap", "fx_daily"]);
-/** 其余的表按事件记录（财报、代码变更、拆股……）："到"是最近一次事件的日子，旧一点是正常的。 */
+/** Other tables are recorded by event (earnings, ticker changes, splits...): "to" is the day of the latest event, and being a bit old is normal. */
 const NOTES: Record<string, string> = {
   estimates: "Snapshot of analyst estimates: replaced whole on every update, latest day only",
   features: "Features table: grade days (monthly grid plus the recent daily grid)",

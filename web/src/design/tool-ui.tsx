@@ -1,6 +1,6 @@
-/* sweetvaluelab 的 "Terminal" 设计系统里工具页用的原子（样式对象的写法：输入框、按钮、表格、FAQ）。
- * 来源：quant-trading 提交 c1f7bab4 的 services/web/components/tool-ui.tsx。不要在这里改：在 quant-trading 改，再搬过来。
- * 和原文的差别：FaqEntry 的类型原来从 @/lib/seo 导入，这里就地定义成 [问题, 回答]；ui 的导入路径改成相对路径。
+/* Atoms of sweetvaluelab's "Terminal" design system used by tool pages (the style-object way: inputs, buttons, tables, FAQ).
+ * Source: services/web/components/tool-ui.tsx at quant-trading commit c1f7bab4. Do not edit here: change it in quant-trading, then copy it over.
+ * Differences from the original: FaqEntry's type was imported from @/lib/seo, here it is defined in place as [question, answer]; the import path of ui is changed to a relative path.
  */
 /**
  * Presentation atoms shared by the public `/tools/*` pages: the results panel,
@@ -11,7 +11,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Kpi as KpiAtom, cx } from "./ui";
 
-/** 网站里是 @/lib/seo 的类型：[问题, 回答]。 */
+/** On the site this is the type from @/lib/seo: [question, answer]. */
 type FaqEntry = readonly [string, string];
 
 export const panel: CSSProperties = {

@@ -1,6 +1,6 @@
-/** 一天的评级：各档数量（KpiStrip，每档带占比）和分布条；评级表（按档位筛选的 Chip 带数量、按代码搜、排序、导出 CSV）。
- *  评级页和回测详情共用。档位用 Terminal 的 GradeBadge，表格是 console 的 DataTable。
- *  评级页的行带公司名、行业、市值（接口按评级日从数据目录里拼上的）；回测存下的评级内容里没有，就不显示这三列。 */
+/** One day's grades: count per grade (KpiStrip, each grade with its share) and a distribution bar; the grades table (Chip filter by grade with counts, search by ticker, sort, export CSV).
+ * Shared by the grades page and the backtest detail. Grades use Terminal's GradeBadge, the table is the console's DataTable.
+ * Rows on the grades page carry company name, industry and market cap (the API joins them from the data directory by grade date); the grades stored by a backtest lack them, so those three columns are hidden. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { GradeRow } from "../api/types";
@@ -20,7 +20,7 @@ function countsOf(rows: GradeRow[]): Record<string, number> {
   return out;
 }
 
-/** 各档数量：KpiStrip 七格（五档带占比；未评级和共用 muted 小一号），下面一条分布条。 */
+/** Count per grade: a seven-cell KpiStrip (five grades with share; ungraded and shared in muted, one size smaller), with a distribution bar below. */
 export function GradeCounts({ rows }: { rows: GradeRow[] }) {
   const n = countsOf(rows);
   const graded = GRADES.reduce((s, g) => s + (n[g] ?? 0), 0);

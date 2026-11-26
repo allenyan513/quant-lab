@@ -1,16 +1,16 @@
-"""组合分析：回测（以后还有纸面交易）的净值曲线和统计（2026-11-26）。
+"""Portfolio analysis: equity curve and statistics of a backtest (paper trading later too) (2026-11-26).
 
-输入是每个交易日收盘后的总资产（brokerage.DayRecord）和基准的全收益价格（拆股、分红都调过），输出：
+Input is the total assets after each trading day's close (brokerage.DayRecord) and the benchmark's total-return price (adjusted for splits and dividends). Output:
 
-    统计（run.json 的 statistics，都是字符串）
-        总收益、年化收益、年化波动、夏普（无风险利率按 0）、最大回撤、
-        基准收益、基准年化、超额年化（年化收益 − 基准年化）、
-        换手率（年化：成交额 ÷ 平均总资产 ÷ 年数）、成交笔数、手续费、分红收入、期末总资产
-    图（charts/）
-        净值：策略、基准，都从 1 开始
-        回撤：策略
+    statistics (run.json "statistics", all strings)
+        total return, annual return, annual volatility, Sharpe (risk-free rate 0), max drawdown,
+        benchmark return, benchmark annual return, excess annual return (annual return - benchmark annual),
+        turnover (annualized: traded value / average total assets / years), number of fills, fees, dividend income, end equity
+    charts (charts/)
+        Equity: strategy and benchmark, both starting from 1
+        Drawdown: strategy
 
-一年按 252 个交易日算。第一天的收益相对于初始资金（第一天开盘前的账户），基准相对于开始前一个交易日的收盘。
+A year is 252 trading days. The first day's return is relative to the starting cash (the account before the first day's open); the benchmark is relative to the close of the trading day before the start.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ YEAR = 252
 
 def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = None, *, traded: float = 0.0,
               fees: float = 0.0, dividends: float = 0.0, fills: int = 0) -> tuple[dict[str, str], dict[str, dict]]:
-    """equity：行索引是日期，值是收盘后的总资产。bench：基准的全收益价格，索引是日期，
-    第一个值是开始前一个交易日的收盘（没有就从第一天算）。返回 (统计, 图)。"""
+    """equity: row index is the date, value is the total assets after the close. bench: the benchmark's total-return price, indexed by date,
+    the first value is the close of the trading day before the start (if missing, count from the first day). Returns (statistics, charts)."""
     equity = equity.astype(float)
     n = len(equity)
     if n == 0 or start_cash <= 0:
@@ -38,7 +38,7 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
     annual = _annual(nav.iloc[-1], years)
     vol = rets.std(ddof=1) * math.sqrt(YEAR) if n > 1 else float("nan")
     sharpe = rets.mean() / rets.std(ddof=1) * math.sqrt(YEAR) if n > 1 and rets.std(ddof=1) > 0 else float("nan")
-    drawdown = nav / nav.cummax().clip(lower=1.0) - 1          # 从 1（初始资金）开始算高点
+    drawdown = nav / nav.cummax().clip(lower=1.0) - 1          # the high is counted from 1 (the starting cash)
     stats = {
         "Total Return": _pct(total),
         "Annual Return": _pct(annual),

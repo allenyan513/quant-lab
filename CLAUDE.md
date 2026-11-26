@@ -1,118 +1,123 @@
 # quant-lab
 
-自己的量化平台（2026-11-18 从零重做）：只用 FMP 数据，策略照 QuantConnect 的写法写，回测和交易引擎、因子、研究都是通用的。
+Our own quant platform (rebuilt from scratch on 2026-11-18): FMP data only, strategies written the QuantConnect way; the backtest and trading engine, factors and research are all general-purpose.
 
-**平台不做业务**（Allen 2026-11-26）：对外只出一样东西，每个上线的策略每天一份结果（`quantlab/outputs.py`，
-桶里的 `results/<策略ID>/<日期>.json`，用只读令牌从 `/files/results/…` 读）。谁要用谁按策略 ID 读，自己做业务。
-现在上线的两个策略：`long_12m`（未来 12 个月最可能跑赢 SPY 的排名）、`short_7d`（未来 7 个交易日的涨幅排名）。
+**The platform does no business** (Allen 2026-11-26): it puts out only one thing, one result per live strategy per day (`quantlab/outputs.py`,
+`results/<strategy ID>/<date>.json` in the bucket, read with the read-only token from `/files/results/…`). Whoever needs it reads it by strategy ID and does their own business.
+The two strategies live now: `long_12m` (ranking of the stocks most likely to beat SPY over the next 12 months) and `short_7d` (ranking by return over the next 7 trading days).
 
-sweetvaluelab.com 的评级（分 S/A/B/C/D 五档、发布、`/v1`、和网站的约定）还在 `quantlab/sweetvaluelab/` 里照常运行，
-**要整个交给 quant-trading 项目**，交接完删掉。平台只在几个接线点碰它（`tests/test_boundary.py` 的 `WIRING`），不要再加。
+The sweetvaluelab.com grades (five tiers S/A/B/C/D, publishing, `/v1`, the contract with the website) still run as usual in `quantlab/sweetvaluelab/`,
+**and are to be handed over whole to the quant-trading project**, then deleted here. The platform touches it only at a few wiring points (`WIRING` in `tests/test_boundary.py`); don't add more.
 
-## 先读什么
+## What to read first
 
-**仓库以代码为主**（Allen 2026-11-22）：代码、测试和下面这几份规则就是全部的说明，不另外维护设计文档。
+**The repo is code-first** (Allen 2026-11-22): the code, the tests and the rules below are the whole documentation; no separate design docs are maintained.
 
-| 在哪 | 讲什么 |
+| Where | What it covers |
 |---|---|
-| 这个文件 | 最重要的几条规则、目录、怎么跑 |
-| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`deploy.md`（线上怎么部署、配了什么、出了事怎么办）、`grades.md`（评级：版本和发布，要交出去的那部分）、`web.md`（后台界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
-| 代码的模块说明和测试 | 接口怎么用、为什么这样做 |
-| GitHub issue | 要做的事、设计的讨论。项目早期的设计文档（PRD、架构、契约、各里程碑的方案、上线清单）已经存档成关闭的 issue，标签是"文档存档"：`gh issue list --state closed --label 文档存档` |
+| This file | The most important rules, the layout, how to run things |
+| `.claude/rules/*.md` | Per-directory details, loaded automatically when you touch the matching files: `deploy.md` (how production is deployed, what is configured, what to do when something breaks), `grades.md` (grades: versions and publishing, the part to be handed over), `web.md` (console UI and internal API), `sql.md` (migrations), `point-in-time.md` (factors, models, engine, strategies), `research.md` (research) |
+| Module docstrings and tests | How to use an interface, why it is done this way |
+| GitHub issues | Work to do, design discussions. The early design docs (PRD, architecture, contracts, per-milestone plans, launch checklist) are archived as closed issues labelled "文档存档" (docs archive): `gh issue list --state closed --label 文档存档` |
 
-- **不要新建设计文档**。小改动写在 PR 说明里；要讨论的开 issue；以后还要遵守的规矩写进 `.claude/rules/`（只写规矩和现状，不写经过）。
-- 代码注释里提到的 `docs/…`、`deploy/….md`、"M2 文档 4.1 节"、"契约 K7"指的都是那批存档的旧文档。它们不再更新，和代码不一致时以代码为准；
-  改到那段代码时顺手把这种引用删掉或换成一句话的说明。
+- **Don't create new design docs.** Small changes go in the PR description; things to discuss go in an issue; rules to keep following go in `.claude/rules/` (rules and current state only, not history).
+- `docs/…`, `deploy/….md`, "M2 doc section 4.1", "contract K7" mentioned in code comments all refer to those archived old docs. They are no longer updated; where they disagree with the code, the code wins.
+  When you change that code, drop such a reference or replace it with a one-sentence explanation.
 
 ## Language (Allen, 2026-11-26; replaces the 11-18 "all Chinese" rule)
 
 - Talk to Allen and teammates in **Chinese** (unless they write in English).
 - **Everything written in the repo is English** from now on: UI text, CLI output, logs and error messages,
   comments and docstrings, docs, commit messages, PRs and issues.
-- Migration in progress: user-visible text is English (PR `chore/english-ui`); many comments, docstrings, tests
-  and research notes are still Chinese. When you edit a file, translate the comments you touch; don't open
-  translation-only churn in files you aren't otherwise changing.
+- The repo has been translated: user-visible text (PR `chore/english-ui`), then comments, docstrings, tests, research
+  notes and these rules. The only Chinese left on purpose is data that is already stored or published:
+  `quantlab/sweetvaluelab/contracts/grades.py` (byte-exact contract); the existing `sql/` migrations (never edited);
+  published values (`horizon` in `strategies/*/config.json`, the grade job's error texts that `/v1/runs` returns, the
+  legacy golden samples); the research summary keys and values from `quantlab/research/grading.py` (`过线`, `护栏`,
+  `两段都>0`, `是`/`否`, `正常`/`破了`), which saved evaluations and notebooks use as keys; `每日更新` in
+  `quantlab/data/quality.py` (matches old manifests); and the GitHub label "文档存档". Images in notebooks keep their
+  old Chinese labels until they are re-run. New code and text are English.
 - Exception: `quantlab/sweetvaluelab/contracts/grades.py` is copied verbatim from the old project and is the contract
   with the website: never change a byte. `/v1` output and the published daily results files don't change either.
 
-## 和 Allen 协作
+## Working with Allen
 
-- **汇报先说结论**，再用几条白话讲清楚，只留要紧的数字。细节和注意事项等他问了再说（2026-11-19）。
-- **汇报改动时带上核心代码**：从改动里摘几行承载逻辑的代码，代码太长就写伪代码，每段配一句它管什么。Allen 要监督代码（2026-11-19）。
-- **先把框架搭起来，再慢慢优化**。验收差一点、原因已经查清的，记一笔接着做；只有影响框架方向、接口或线上正确性的事才停下来问（2026-11-20）。
-- Allen 刚接触 ML：讲 ML 的每一步配一张图和一段白话（2026-11-20）。
+- **Reports lead with the conclusion**, then a few plain points; keep only the numbers that matter. Details and caveats wait until he asks (2026-11-19).
+- **Reports on changes include the core code**: pull a few lines that carry the logic from the change (pseudocode if the code is too long), each with one sentence on what it does. Allen supervises the code (2026-11-19).
+- **Build the framework first, optimize later.** If acceptance falls a little short and the cause is understood, note it and keep going; stop to ask only about things that affect the framework's direction, interfaces or production correctness (2026-11-20).
+- Allen is new to ML: explain every ML step with a figure and a paragraph of plain words (2026-11-20).
 
-## 队员（2026-11-26）
+## Teammates (2026-11-26)
 
-这个仓库也是 Allen 机器学习课的团队项目，队员（不是专业程序员）用 Claude 在这里写策略、改引擎。和你说话的可能是队员，不是 Allen：
+This repo is also the team project for Allen's machine learning course. Teammates (not professional programmers) use Claude here to write strategies and change the engine. The person talking to you may be a teammate, not Allen:
 
-- 对队员也用中文，也是先说结论、带核心代码。他们学 ML，讲 ML 照样配图和白话。
-- 队员的机器：数据只读（线上的只读入口）、数据库是队员账号 `qclab_member`（只能读、只能写研究和回测结果）。
-  写不进去是设计如此，**不要想办法绕过去**（不要找别的连接串、不要直连桶）。
-- 队员自己的数据放 `data/mine/`（`quantlab/data/mine.py`）；策略先 `ql new <名字> "<显示名>"` 登记（`quantlab/engine/registry.py`），
-  代码在 `strategies/<名字>/`，每次 `ql backtest` 自动登记进库，后台的策略页能看到。
-- 队员开分支、PR 提到 `dev`，不推 `dev`、`main`；改 `quantlab/` 核心的大改动先开 issue。合并只有 Allen 做。
-- 入门步骤在 README 的"队员入门"。
+- Use Chinese with teammates too, and also lead with the conclusion and include the core code. They are learning ML, so explain ML with figures and plain words as well.
+- Teammates' machines: data is read-only (production's read-only entry point), and the database is the teammate account `qclab_member` (read only, plus writes to research and backtest results).
+  Not being able to write is by design: **don't try to get around it** (don't look for other connection strings, don't connect to the bucket directly).
+- A teammate's own data goes in `data/mine/` (`quantlab/data/mine.py`); register a strategy first with `ql new <name> "<display name>"` (`quantlab/engine/registry.py`),
+  its code lives in `strategies/<name>/`, every `ql backtest` registers it in the database automatically, and it shows up on the console's strategy page.
+- Teammates open branches and send PRs to `dev`; they don't push to `dev` or `main`; big changes to the `quantlab/` core start with an issue. Only Allen merges.
+- The getting-started steps are in the README section "Getting started (new teammates, read this first)".
 
-## 最重要的几条规则
+## The most important rules
 
-1. **读数据只通过 `DataPortal`**（`quantlab/data/portal.py`）。它带着"现在是什么时候"，只返回当时已经可知的行。
-   因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（`quantlab/data/` 的接入和更新）。
-   评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/`、引擎的评估部分和评级的成绩（`quantlab/sweetvaluelab/scores.py`）。
-2. **数据只有一份，正本在桶里；只有线上程序写它**（2026-11-25）。本机和线上的 `data/` 都是正本的缓存：打开时看一眼 CURRENT，
-   读到哪个文件才下载（`quantlab/data/mirror.py`）。本机默认（`.env.dev`）通过线上服务的只读入口 `/files` 读，不要谷歌云账号，
-   也写不了：建因子表、回退被拒绝，研究的运行目录、回测、模型只留在本机。要改线上的数据，就改代码、合进 `main`，让线上程序去做。
-   本机直连桶（`gs://`，能写）只有 Allen 应急时用 `.env.prod`。
-   **库只有一个**（线上的 qclab）：本机默认用队员账号 `qclab_member`（能读，只能写研究和回测结果，碰不到评级）；
-   最高权限的 `qclab_writer` 只有 Cloud Run 和 Allen 的 `.env.prod` 有。
-3. **改接口要在 PR 里说清楚**。没有单独的接口说明书，代码和测试就是说明。改已有的函数签名、删东西、改一列的含义、
-   改和网站约定的东西，在 PR 说明的"风险"里单独写出来，Allen 看过再合。只加不改的（加表、加列、加可选参数）直接做。
-4. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
-   编号接着最大的往下排，已有的迁移文件不改。
-5. **发布出去的不再变**：评级每个"日期 + 版本"只发布一次，要更正就用新的版本号；每天的结果文件写了也不改。
-6. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
-7. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
-   要新组件先看 Terminal 有没有，没有再用它的 token 和原子拼（Allen，2026-11-20）。`web/src/design-system.test.ts` 会查。
+1. **Read data only through `DataPortal`** (`quantlab/data/portal.py`). It carries "what time it is now" and returns only rows that were knowable then.
+   Factors, models and algorithms must not call `Store.read` directly, nor open Parquet files themselves. The only exception is the side that writes data (ingest and updates in `quantlab/data/`).
+   When an evaluation needs to see the future, use `DataPortal(store, as_of=None)`; such code may live only in `quantlab/research/`, the engine's evaluation part, and the grades' scores (`quantlab/sweetvaluelab/scores.py`).
+2. **There is one copy of the data, the master is in the bucket, and only production code writes it** (2026-11-25). Local and production `data/` are both caches of the master: on open they check CURRENT,
+   and a file is downloaded only when it is read (`quantlab/data/mirror.py`). Locally the default (`.env.dev`) reads through the production service's read-only entry point `/files`; no Google Cloud account is needed,
+   and nothing can be written: building factor tables and rollbacks are refused; research run directories, backtests and models stay on the local machine. To change production data, change the code, merge it into `main`, and let production code do it.
+   Connecting the local machine directly to the bucket (`gs://`, writable) is only for Allen in emergencies, with `.env.prod`.
+   **There is only one database** (production qclab): locally the default is the teammate account `qclab_member` (can read, can write only research and backtest results, can't touch grades);
+   only Cloud Run and Allen's `.env.prod` have the full-privilege `qclab_writer`.
+3. **Explain interface changes in the PR.** There is no separate interface spec; the code and tests are the spec. Changing an existing function signature, deleting something, changing what a column means,
+   or changing anything agreed with the website: write it out separately under "Risk" in the PR description, and Allen reviews it before merging. Additions only (new table, new column, new optional parameter): just do it.
+4. **One thing per PR, done in order** (table → data → factors and research → UI); no more per-milestone directories. Database migrations only add new files,
+   numbered on from the current highest; existing migration files are never changed.
+5. **What is published never changes**: grades are published once per "date + version"; a correction uses a new version number. Daily results files are never changed once written either.
+6. **`legends/` is read-only**: old projects, reference only; don't change it, don't `import` it, don't put it in git.
+7. **UI uses only `web/src/design/`** (sweetvaluelab's Terminal design system, from quant-trading); don't invent another design spec.
+   For a new component, first check whether Terminal has it; if not, build it from Terminal's tokens and atoms (Allen, 2026-11-20). `web/src/design-system.test.ts` checks this.
 
-## 目录
+## Layout
 
 ```
-quantlab/contracts/   契约：表结构、错误类型、和网站约定的输出格式
-quantlab/core/        配置、数据库、运行记录
-quantlab/data/        存储内核、时点读取、日历；FMP 接入、每日更新、检查
-quantlab/testing/     假数据。所有测试都用它；因子表用真的 build_features 建
-quantlab/factors/ models/ research/   因子、模型、尺子
-quantlab/engine/      QC 写法的算法、回测和交易
-quantlab/outputs.py   每天的结果：上线的策略（strategies/*/config.json 里 live = true）每天一份，平台唯一的出口
-quantlab/sweetvaluelab/  网站的评级：分档、发布、/v1、和网站的约定（要交给 quant-trading，交接完删掉）
-quantlab/api/         内部接口 /api、后台 /console、只读的数据入口 /files
-quantlab/jobs/        每日流水线、云上任务
+quantlab/contracts/   contracts: table schemas, error types, output formats agreed with the website
+quantlab/core/        settings, database, run records
+quantlab/data/        storage kernel, point-in-time reads, calendar; FMP ingest, daily updates, checks
+quantlab/testing/     fake data. All tests use it; factor tables are built with the real build_features
+quantlab/factors/ models/ research/   factors, models, rulers
+quantlab/engine/      QC-style algorithms, backtesting and trading
+quantlab/outputs.py   daily results: one per day per live strategy (live = true in strategies/*/config.json), the platform's only output
+quantlab/sweetvaluelab/  the website's grades: tiers, publishing, /v1, the contract with the website (to be handed to quant-trading, then deleted)
+quantlab/api/         internal API /api, console /console, read-only data entry point /files
+quantlab/jobs/        daily pipeline, cloud tasks
 strategies/  research/  web/  sql/  tests/  scripts/
 ```
 
-## 跑起来
+## Running
 
 ```bash
-uv sync                                  # 装依赖（Python 3.12）
-uv run ruff check && uv run pytest       # 提 PR 前必须都过
-uv run ql --help                         # 命令行；各模块挂自己的子命令
-uv run ql fixtures make ./data-dev       # 造一份假的数据目录看看
-./scripts/dev.sh                         # 本地后台：API + 前端，页面 http://localhost:5173/console/
-pnpm --dir web test                      # 前端测试（动了 web/ 要过，含设计规则的检查）
+uv sync                                  # install dependencies (Python 3.12)
+uv run ruff check && uv run pytest       # both must pass before a PR
+uv run ql --help                         # CLI; each module mounts its own subcommands
+uv run ql fixtures make ./data-dev       # make a fake data directory to look at
+./scripts/dev.sh                         # local console: API + frontend, page at http://localhost:5173/console/
+pnpm --dir web test                      # frontend tests (must pass if you touched web/; includes the design-rule checks)
 ```
 
-- 测试不依赖真实数据、真实的 FMP、真实的云服务。数据用 `tests/conftest.py` 的夹具（`store`、`fresh_store`、`portal`、
-  `db`…），里面特意安排的情况见 `quantlab/testing/cases.py`。
-- 用到数据库的测试：有环境变量 `QUANTLAB_TEST_DATABASE_URL` 就用它，没有就用本机的 `initdb` 临时起一个 Postgres；
-  两样都没有时这些测试跳过。
-- 配置两层：`.env.dev`（进 git，数据库的队员账号和只读的数据入口，拉下项目就能用）打底，`.env`（不进 git，自己的值）盖过它，
-  终端里的环境变量又盖过文件（有哪些变量见 `.env.example`）。读环境变量和这些文件只在 `quantlab/core/settings.py`；
-  测试从不读；第二层换文件用 `QUANTLAB_ENV_FILE`。线上库的连接串、主令牌、FMP 的密钥不进 `.env.dev`。
+- Tests don't depend on real data, the real FMP, or real cloud services. Data comes from the fixtures in `tests/conftest.py` (`store`, `fresh_store`, `portal`,
+  `db`…); the cases deliberately set up in them are in `quantlab/testing/cases.py`.
+- Tests that use the database: if the environment variable `QUANTLAB_TEST_DATABASE_URL` is set they use it, otherwise they start a temporary Postgres with the local `initdb`;
+  with neither, those tests are skipped.
+- Settings come in two layers: `.env.dev` (in git: the database's teammate account and the read-only data entry point, so the project works right after cloning) is the base, `.env` (not in git, your own values) overrides it,
+  and environment variables in the terminal override the files (see `.env.example` for the variables). Environment variables and these files are read only in `quantlab/core/settings.py`;
+  tests never read them; to swap the second-layer file use `QUANTLAB_ENV_FILE`. The production database connection string, the master token and the FMP key never go in `.env.dev`.
 
 ## Git
 
-- `feature|fix|chore/<主题>` → `dev` → `main`。`main` 是要上线的代码；**服务由 Allen 在 Cloud Run 控制台手动管理和发布**
-  （2026-11-21，`.claude/rules/deploy.md`），仓库里没有自动部署的配置。不从本地部署。
-- 一件事一个分支，从 `dev` 开，PR 提到 `dev`（`gh pr create --base dev`：默认分支是 `main`，不写就提到线上去了）。
-- PR 说明第一节写"风险"：改了什么、影响哪些结果或线上的什么、怎么检查的、怎么撤回。
-- 只有 Allen 说可以，才把 `dev` 合到 `main`。
+- `feature|fix|chore/<topic>` → `dev` → `main`. `main` is the code to go live; **the service is managed and released by Allen by hand in the Cloud Run console**
+  (2026-11-21, `.claude/rules/deploy.md`); the repo has no automatic deployment config. Don't deploy from a local machine.
+- One branch per thing, cut from `dev`, PR to `dev` (`gh pr create --base dev`: the default branch is `main`, so leaving it out sends the PR to production).
+- The first section of a PR description is "Risk": what changed, which results or what in production it affects, how it was checked, how to roll it back.
+- Merge `dev` into `main` only when Allen says so.

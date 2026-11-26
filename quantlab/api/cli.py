@@ -1,10 +1,10 @@
-"""ql web：本地起服务（相当于旧项目的 scripts/dev.sh）。
+"""ql web: start the service locally (equivalent to scripts/dev.sh of the old project).
 
     ql web [--port 8000] [--reload] [--migrate]
 
-连的是 QCLAB_DATABASE_URL（默认是 .env.dev 里线上库的队员账号 qclab_member）。本机的库启动时总是迁移。
-**线上库**默认不迁移：本地起服务不该顺手改线上库的表结构（队员账号也改不了）；要迁移就加 --migrate（要最高权限的账号）。
-用队员账号时页面能看，写操作（复核数据）会被库拒绝，页面上说清楚。
+It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is always migrated at startup.
+The **online database** is not migrated by default: starting a service locally should not change the online table structure (the member account cannot anyway); to migrate add --migrate (needs the highest-privilege account).
+With the member account the pages can be viewed, and write operations (data review) are refused by the database, which the page says clearly.
 """
 import sys
 from urllib.parse import urlsplit
@@ -13,7 +13,7 @@ LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
 
 
 def is_local(url: str) -> bool:
-    """数据库地址指的是不是本机（含 Unix 套接字：host 是一个路径）。只看主机名，不打印地址。"""
+    """Whether the database address points to this machine (including Unix sockets: host is a path). Only the host name is looked at, the address is not printed."""
     parts = urlsplit(url)
     host = parts.hostname or ""
     if "host=/" in (parts.query or ""):
@@ -22,7 +22,7 @@ def is_local(url: str) -> bool:
 
 
 def member(url: str) -> bool:
-    """连的是不是队员账号（qclab_member：能读，只能写研究和回测结果）。"""
+    """Whether it is connected as the member account (qclab_member: can read, can only write research and backtest results)."""
     return urlsplit(url).username == "qclab_member"
 
 
@@ -48,7 +48,7 @@ def _web(args, settings) -> int:
               + ("It will be migrated on start (--migrate)." if args.migrate else "It will not be migrated on start.") + "\n" + "!" * 72, file=sys.stderr)
     migrate = local or args.migrate
     if args.reload:
-        # --reload 要用导入路径，那条路径上的 app 启动时总会迁移：只给本机的库（或明确 --migrate）用
+        # --reload needs an import path, and the app on that path always migrates at startup: only for a local database (or an explicit --migrate)
         if not migrate:
             print("--reload migrates the database on start; with a non-local database also pass --migrate", file=sys.stderr)
             return 2

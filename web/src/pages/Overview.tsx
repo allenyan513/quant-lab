@@ -1,5 +1,5 @@
-/** 总览："今天怎么样"。顶部四个数，下面 8 + 4 的工作台（当前版本今天的分布和换档 | 最近的运行和告警），
- *  最后是最近 45 天的格子。每 60 秒刷新。 */
+/** Overview: "how are we doing today". Four numbers on top, then an 8 + 4 workbench (today's distribution and grade changes for the current version | recent runs and alerts),
+ * and the last 45 days grid at the bottom. Refreshes every 60 seconds. */
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { qs } from "../api/client";
@@ -29,7 +29,7 @@ export default function Overview() {
 
 const pct = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
 
-/** 某一天之后的下一个工作日（不管假日：只是给人看的"下一次"）。 */
+/** The working day after a given day (holidays ignored: it is only a "next one" shown to people). */
 function nextWeekday(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   do d.setUTCDate(d.getUTCDate() + 1);
@@ -45,8 +45,8 @@ function Today({ o }: { o: O }) {
   const today = useApi<GradeDay>(lp ? `/grades/${lp.as_of}/${encodeURIComponent(lp.model_version)}` : null);
   const prevDay = today.data?.days.find((d) => d < (lp?.as_of ?? ""));
   const prev = useApi<GradeDay>(prevDay && lp ? `/grades/${prevDay}/${encodeURIComponent(lp.model_version)}` : null);
-  const runs = useApi<Runs>("/runs?product=all&limit=8", { refresh: 60 }); // 所有策略和数据、因子
-  const models = useApi<Models>("/models"); // 所有策略的版本：格子图要知道今天谁是当前版本
+  const runs = useApi<Runs>("/runs?product=all&limit=8", { refresh: 60 }); // all strategies, plus data and factors
+  const models = useApi<Models>("/models"); // versions of all strategies: the grid needs to know which one is current today
   const products = useProducts().data?.products ?? [];
   const d = o.data;
   const failed = d.checks.block_failed + d.checks.warn_failed;
@@ -173,7 +173,7 @@ function Today({ o }: { o: O }) {
   );
 }
 
-/** PanelHead 右边的一个文字链接（PanelLink 是面板底部的整行，这里要一个小的）。 */
+/** A text link on the right of PanelHead (PanelLink is the full row at the bottom of a panel; this one is a small link). */
 function PanelLinkInline({ to, children }: { to: string; children: string }) {
   return (
     <Link to={to} className="c-accent-ink ui-meta">
@@ -182,7 +182,7 @@ function PanelLinkInline({ to, children }: { to: string; children: string }) {
   );
 }
 
-/** 和上一个评级日比：升档、降档的数量和前几只。 */
+/** Compared with the previous grade date: number of upgrades and downgrades and the first few tickers. */
 function Changes({ today, prev, prevDay }: { today?: GradeDay; prev?: GradeDay; prevDay?: string }) {
   const diff = useMemo(() => {
     if (!today || !prev) return null;
@@ -253,10 +253,10 @@ function Legend() {
   );
 }
 
-/** 最近 45 天。分组：最上面是所有策略共用的两步（数据、因子），下面每个策略一组，组里按 当前版本 / 历史版本 排，
- *  测试行默认不显示；格子随宽度伸缩，每 5 天标一个日期。 */
-/** 一行的名字和排序：今天的当前版本写"版本 当前"，别的写"版本 历史"，测试写"测试"。
- *  按"策略 + 版本"找：只按版本找的话，别的策略的当前版本会被当成历史版本。 */
+/** Last 45 days. Groups: at the top the two steps shared by all strategies (data, factors), then one group per strategy, ordered current version / past versions inside a group,
+ * test rows are hidden by default; cells stretch with the width, one date label every 5 days. */
+/** A row's name and order: today's current version reads "version current", other versions "version past", tests "test".
+ * Look up by "strategy + version": looking up by version alone would treat another strategy's current version as a past one. */
 function rowOf(c: BoardCell, roles: Map<string, string | null>): { label: string; rank: number; retired?: boolean } {
   if (c.product === "data") return { label: "Data", rank: 0 };
   if (c.product === "features") return { label: "Factors", rank: 1 };
@@ -276,13 +276,13 @@ function Board({ cells, asOf, roles, products }: { cells: BoardCell[]; asOf: str
     [...new Map(list.map((c) => [`${c.product}|${c.model_version}`, c])).values()].sort(
       (a, b) => rowOf(a, role).rank - rowOf(b, role).rank || a.model_version.localeCompare(b.model_version),
     );
-  // 数据、因子两行总在（没有运行就空着）
+  // the data and factor rows are always there (empty if there is no run)
   const base: BoardCell[] = (["data", "features"] as const).map((product) => ({ product, model_version: "-" }) as BoardCell);
   const known = new Set(["data", "features", ...products.map((p) => p.key)]);
   const groups = [
     { key: "shared", title: "Shared (all strategies)", rows: unique([...base, ...shown.filter((c) => c.product === "data" || c.product === "features")]) },
     ...products.map((p) => ({ key: p.key, title: `${p.title} · ${p.horizon}`, rows: unique(shown.filter((c) => c.product === p.key)) })),
-    // 登记表里没有的产品（不该有）：照样画出来，免得悄悄少一行
+    // a product missing from the registry (should not happen): draw it anyway so a row does not silently disappear
     { key: "other", title: "Other", rows: unique(shown.filter((c) => !known.has(c.product))) },
   ].filter((g) => g.rows.length > 0);
   const rows = groups.flatMap((g) => g.rows);
@@ -322,7 +322,7 @@ function Board({ cells, asOf, roles, products }: { cells: BoardCell[]; asOf: str
   );
 }
 
-/** 格子的列：45 天里的每个工作日（没有运行的日子也占一列，空着），加上数据里有、但落在周末的日子。 */
+/** The grid columns: every working day in the 45 days (days with no run still take a column, left empty), plus days in the data that fall on a weekend. */
 function window45(asOf: string, cells: BoardCell[]): string[] {
   const out = new Set(cells.map((c) => c.as_of));
   const d = new Date(`${asOf}T12:00:00Z`);

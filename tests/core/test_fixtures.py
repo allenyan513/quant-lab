@@ -1,6 +1,6 @@
-"""假数据：每一种特意安排的情况都确实在数据里。以后改生成器时，这些测试防止把哪一种弄丢。
+"""Fake data: every deliberately arranged case is really in the data. When the generator is changed later, these tests keep any of them from being lost.
 
-这里直接用 Store.read（不经过 DataPortal）：要检查的是磁盘上的数据本身。
+This reads with Store.read directly (not through DataPortal): what is checked is the data on disk itself.
 """
 import json
 
@@ -24,7 +24,7 @@ def test_every_contract_table_is_there_and_valid(store):
         assert store.has(name), name
         frame = store.read(name)
         assert len(frame) > 0, name
-        spec.arrow(frame)                                  # 读出来再校验一遍：符合表结构
+        spec.arrow(frame)                                  # validate again after reading back: it matches the table schema
 
 
 def test_same_arguments_give_the_same_data(tmp_path, store):
@@ -53,9 +53,9 @@ def test_split_4_for_1(store):
     assert s["ratio"].tolist() == [4.0] and s["date"].iloc[0] == ts(K.SPLIT_DATE)
     c = close(store, K.SPLIT_4_FOR_1)
     i = c.index.get_loc(ts(K.SPLIT_DATE))
-    assert 0.2 < c.iloc[i] / c.iloc[i - 1] < 0.3          # 原始价在拆股日掉到四分之一左右
+    assert 0.2 < c.iloc[i] / c.iloc[i - 1] < 0.3          # the raw price drops to about a quarter on the split day
     cap = store.read("market_cap", where="sid = ? order by date", params=[K.SPLIT_4_FOR_1])
-    assert 0.9 < cap["market_cap"].iloc[i] / cap["market_cap"].iloc[i - 1] < 1.1      # 市值是连续的
+    assert 0.9 < cap["market_cap"].iloc[i] / cap["market_cap"].iloc[i - 1] < 1.1      # market cap is continuous
     assert 3.9 < cap["shares"].iloc[i] / cap["shares"].iloc[i - 1] < 4.1
 
 
@@ -112,7 +112,7 @@ def test_late_filer(store):
     row = store.read("statements", where="sid = ? and freq = 'Q' and period_end = ?",
                      params=[K.LATE_FILER, K.LATE_PERIOD]).iloc[0]
     assert row["known_date"] == ts(K.LATE_KNOWN)
-    assert row["known_date"] > ts("2023-04-03")            # 2023 年 4 月第一个交易日还看不到它
+    assert row["known_date"] > ts("2023-04-03")            # not yet visible on the first trading day of April 2023
 
 
 def test_restated_has_two_versions(store):
@@ -149,18 +149,18 @@ def test_non_usd_statements_and_fx(store):
     fx = store.read("fx_daily")
     days = store.read("calendar")["date"]
     assert sorted(fx["currency"].unique()) == sorted(K.FX_CURRENCIES)
-    for _cur, g in fx.groupby("currency"):                  # 每个交易日一个数，当天收盘可知
+    for _cur, g in fx.groupby("currency"):                  # one number per trading day, known at that day's close
         assert list(g.sort_values("date")["date"]) == list(days)
         assert (g["known_date"] == g["date"]).all() and (g["usd_per_unit"] > 0).all()
     assert fx.loc[fx["currency"] == "CAD", "usd_per_unit"].between(0.4, 1.2).all()
-    assert "USD" not in set(fx["currency"])                  # 美元固定是 1，不存
+    assert "USD" not in set(fx["currency"])                  # USD is fixed at 1 and not stored
 
 
 def test_statements_known_dates_follow_the_acceptance_rule(store):
-    """16:00 以前接收：当天或之后的第一个交易日。16:00 及以后：之后的第一个交易日（不含当天）。"""
+    """Received before 16:00: that day or the first trading day after. Received at 16:00 or later: the first trading day after (not that day)."""
     from quantlab.data import calendar as cal
     st = store.read("statements", ["accepted_at", "known_date"], "version = 1 and not known_imputed")
-    assert all(cal.is_session(d.date()) for d in st["known_date"].unique())     # 早年的财报落在数据开始之前的交易日
+    assert all(cal.is_session(d.date()) for d in st["known_date"].unique())     # statements of early years fall on trading days before the data starts
     assert (st["known_date"] < ts("2019-01-02")).any()
     after_close = st["accepted_at"].dt.hour >= 16
     assert (st.loc[after_close, "known_date"] > st.loc[after_close, "accepted_at"].dt.normalize()).all()
@@ -169,13 +169,13 @@ def test_statements_known_dates_follow_the_acceptance_rule(store):
 
 
 def test_features_built_by_real_factor_code(store):
-    """假数据的 features 表是用真的 build_features 建的：两个网格、全部登记的因子。"""
+    """The fake data's features table is built with the real build_features: two grids, all registered factors."""
     from quantlab.factors.api import factor_names
     f = store.read("features")
     assert set(f["grid"]) == {"M", "D"}
     assert set(factor_names()) <= set(f.columns)
     last = f[(f["grid"] == "D") & (f["date"] == f["date"].max())].set_index("sid")
-    assert f["date"].max() == ts("2025-01-02")             # 数据最后一天之后的下一个交易日："给明天评级"有因子可读
+    assert f["date"].max() == ts("2025-01-02")             # the next trading day after the last data day: "rate tomorrow" has features to read
     assert (last["known_date"] == ts("2024-12-31")).all()
     for absent in (K.SPY, K.ADR, K.DELISTED, K.CLASS_A):
         assert absent not in last.index

@@ -1,9 +1,9 @@
-/** 后台专用、基于 Terminal。
+/** Console only, built on Terminal.
  *
- * Terminal（src/design/）没有、后台又确实需要的几样东西：运行状态和过线与否的标签、按钮、输入框、可以排序的表格、
- * 确认对话框、写操作成功的提示、取数时的三种状态（取数中 / 出错 / 暂不可用）。全部用 Terminal 的原子
- * （Panel、PanelHead、Pill、Chip、Th、Td、Loading、Empty）和 token 拼出来，样式在 ./console.css。
- * 要加新组件：先看 src/design/ 有没有；没有再加在这里，只用 Terminal 的 token 和原子。
+ * Things Terminal (src/design/) lacks and the console really needs: run status and pass/fail labels, buttons, inputs, sortable tables,
+ * confirm dialog, success notice after a write, the three states while fetching (loading / error / unavailable). All assembled from Terminal's atoms
+ * (Panel, PanelHead, Pill, Chip, Th, Td, Loading, Empty) and tokens; styles are in ./console.css.
+ * To add a new component: first check whether src/design/ has it; if not, add it here, using only Terminal's tokens and atoms.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApiError } from "../api/client";
@@ -13,9 +13,9 @@ import { Chip, cx, Empty, Loading, Panel, PanelHead, Pill, Td, Th, type PillTone
 import { productState, runState } from "../lib/grades";
 import "./console.css";
 
-/* ------------------------------------------------------------------ 标签 */
+/* ------------------------------------------------------------------ Labels */
 
-/** 一次运行的状态：Terminal 的 Pill，颜色按含义（绿 = 好、橙红 = 坏、蓝 = 进行中、琥珀 = 该有还没有）。 */
+/** Status of a run: Terminal's Pill, color by meaning (green = good, orange-red = bad, blue = in progress, amber = expected but missing). */
 export function RunStatus({ status, errorKind, published }: { status: string; errorKind?: string | null; published?: boolean }) {
   const s = runState(status, errorKind, published);
   return <Pill tone={s.tone}>{s.text}</Pill>;
@@ -37,7 +37,7 @@ export function Pass({ ok, children }: { ok: boolean | null | undefined; childre
 
 export type { PillTone };
 
-/* ------------------------------------------------------------------ 按钮和输入 */
+/* ------------------------------------------------------------------ Buttons and inputs */
 
 export function Button({
   kind = "default",
@@ -59,11 +59,11 @@ export function Button({
   );
 }
 
-/** 输入框和下拉框都用 tool-ui 的 input 样式（36px 高、等宽字体）。 */
+/** Inputs and dropdowns both use the input style of tool-ui (36px high, monospace). */
 export const fieldStyle: CSSProperties = { ...inputStyle, height: 32 };
 export const textStyle: CSSProperties = { ...fieldStyle, fontFamily: "var(--font-sans)" };
 
-/** 标签和控件在同一行（工具栏里用，A2）："版本 [v5 ▾]"。 */
+/** Label and control on the same row (used in toolbars, A2): "Version [v5 v]". */
 export function InlineField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="cx-ifield">
@@ -73,17 +73,17 @@ export function InlineField({ label, children }: { label: string; children: Reac
   );
 }
 
-/** 一条工具栏：控件 32px 高、同一行。 */
+/** A toolbar: controls 32px high, on one row. */
 export function Tools({ children }: { children: ReactNode }) {
   return <div className="cx-tools">{children}</div>;
 }
 
-/** 状态点：绿 = 好，琥珀 = 该有还没有，橙红 = 坏。 */
+/** Status dot: green = good, amber = expected but missing, orange-red = bad. */
 export function StatusDot({ tone }: { tone: "up" | "warn" | "down" | "muted" }) {
   return <span className={cx("cx-dot", tone !== "muted" && `cx-dot-${tone}`)} aria-hidden />;
 }
 
-/** 五档的分布：一条横向堆叠的条，颜色是 Terminal 的 .grade-S … .grade-D。 */
+/** Distribution of the five grades: one horizontal stacked bar, colors are Terminal's .grade-S ... .grade-D. */
 export function GradeDist({ counts }: { counts: Record<string, number> }) {
   const total = GRADE_LETTERS.reduce((s, g) => s + (counts[g] ?? 0), 0);
   return (
@@ -96,7 +96,7 @@ export function GradeDist({ counts }: { counts: Record<string, number> }) {
 }
 const GRADE_LETTERS = ["S", "A", "B", "C", "D"];
 
-/* ------------------------------------------------------------------ 三种状态 */
+/* ------------------------------------------------------------------ Three states */
 
 export function ErrorBox({ error, retry }: { error: ApiError | Error; retry?: () => void }) {
   const unavailable = "unavailable" in error && error.unavailable;
@@ -112,7 +112,7 @@ export function ErrorBox({ error, retry }: { error: ApiError | Error; retry?: ()
   );
 }
 
-/** 有数据就渲染 children(data)；还在取就是 Terminal 的 Loading；出错就 ErrorBox。 */
+/** Render children(data) when there is data; Terminal's Loading while still fetching; ErrorBox on error. */
 export function Load<T>({ q, what, children }: { q: Loaded<T>; what?: string; children: (data: T) => ReactNode }) {
   if (q.data !== undefined) return <>{children(q.data)}</>;
   if (q.error) return <ErrorBox error={q.error} retry={q.reload} />;
@@ -121,23 +121,23 @@ export function Load<T>({ q, what, children }: { q: Loaded<T>; what?: string; ch
 
 export { Empty };
 
-/* ------------------------------------------------------------------ 表格 */
+/* ------------------------------------------------------------------ Table */
 
 export type Col<T> = {
   key: string;
   title: ReactNode;
   num?: boolean;
   render?: (row: T) => ReactNode;
-  /** 排序用的值；不给就用 row[key]。false：这一列不能排序。 */
+  /** Value used for sorting; row[key] if not given. false: this column cannot be sorted. */
   sort?: ((row: T) => string | number | boolean | null | undefined) | false;
-  /** 长文字的列：换行。 */
+  /** Long-text column: wraps. */
   wrap?: boolean;
   color?: string;
-  /** 固定宽（px）：数字列 80–120，紧挨着它的标签列。 */
+  /** Fixed width (px): number columns 80-120, with their label column right next to them. */
   width?: number;
 };
 
-/** 可以按列排序的表格：Terminal 的 Th / Td，外面是 flush 的 Panel 和 x-scroll。行太多先显示一部分。 */
+/** A table sortable by column: Terminal's Th / Td, wrapped in a flush Panel with x-scroll. With too many rows only part is shown first. */
 export function DataTable<T>({
   rows,
   cols,
@@ -162,9 +162,9 @@ export function DataTable<T>({
   empty?: ReactNode;
   foot?: ReactNode;
   head?: ReactNode;
-  /** 列都是固定宽：数字列紧挨着标签列，最后加一个空列吃掉多出来的宽度（表格和面板一样宽）。 */
+  /** All columns have fixed width: number columns sit next to the label column, and a final empty column absorbs the extra width (the table is as wide as the panel). */
   fit?: boolean;
-  /** 表格自己滚动（最高 70vh），表头 sticky。行多的表用。 */
+  /** The table scrolls by itself (max 70vh) with a sticky header. For tables with many rows. */
   scroll?: boolean;
 }) {
   const [by, setBy] = useState(sort);
@@ -177,7 +177,7 @@ export function DataTable<T>({
       const x = val(a);
       const y = val(b);
       if (x === y) return 0;
-      if (x === null || x === undefined) return 1; // 空值总在最后
+      if (x === null || x === undefined) return 1; // empty values always go last
       if (y === null || y === undefined) return -1;
       const c = x < y ? -1 : 1;
       return by.desc ? -c : c;
@@ -242,9 +242,9 @@ export function DataTable<T>({
   );
 }
 
-/* ------------------------------------------------------------------ 对话框和提示 */
+/* ------------------------------------------------------------------ Dialogs and notices */
 
-/** 确认对话框：写操作都走它。确认之前不发请求；失败时对话框不关，错误显示在里面。 */
+/** Confirm dialog: every write goes through it. No request is sent before confirming; on failure the dialog stays open and shows the error inside. */
 export function ConfirmDialog({
   title,
   children,
@@ -332,7 +332,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const useToast = () => useContext(ToastCtx);
 
-/* ------------------------------------------------------------------ 只读的代码和日志 */
+/* ------------------------------------------------------------------ Read-only code and logs */
 
 export function CodeLines({ lines, first = 1, error }: { lines: string[]; first?: number; error?: (line: string) => boolean }) {
   return (

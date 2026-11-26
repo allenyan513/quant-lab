@@ -1,13 +1,13 @@
-"""一个假的 FMP：拿假数据（quantlab/testing/fixtures.py）当"世界"，按 FMP 的接口和字段名把它吐出来。
+"""A fake FMP: takes the fake data (quantlab/testing/fixtures.py) as the "world" and serves it using FMP's endpoints and field names.
 
-用法：fake = FakeFmp(world, today)；fmp = fake.client()。world 是 make_store 造的数据目录，today 是"今天"：
-假 FMP 只给得出 today 及以前的数据，就像真的 FMP 一样。把 today 往后拨，就是过了几天。
+Usage: fake = FakeFmp(world, today); fmp = fake.client(). world is the data directory made by make_store, today is "today":
+the fake FMP can only give data up to and including today, like the real FMP. Moving today forward means a few days have passed.
 
-它模拟了真 FMP 的这些脾气：
-- 历史价格的字段名是 adjOpen / adjClose，内容是原始价。
-- 报表只给当前的版本（重述以后给新数字，接收时间不变）；占位的接收时间等于报告期末。
-- 代码改了以后，旧代码查不到，历史挂在新代码下面。
-- 批量接口返回 402。
+It imitates these quirks of the real FMP:
+- The historical price fields are called adjOpen / adjClose, but hold raw prices.
+- Statements give only the current version (after a restatement the new numbers are served, the received time unchanged); the placeholder received time equals the period end.
+- After a ticker change the old ticker cannot be looked up, and the history hangs under the new ticker.
+- Batch endpoints return 402.
 """
 import json
 from datetime import date
@@ -25,9 +25,9 @@ class FakeFmp:
     def __init__(self, world, today: date):
         self.today = today
         self.calls: list[tuple[str, dict]] = []
-        self.fail_symbols: set[str] = set()         # 这些代码的历史价格接口返回 500
-        self.fail_after: int | None = None          # 第 N 次调用之后全部返回 500（模拟中途断掉）
-        self.hide_from_screener: set[str] = set()   # 筛选器漏掉这些代码（像真 FMP 漏掉 GOOGL）
+        self.fail_symbols: set[str] = set()         # the history price endpoint returns 500 for these tickers
+        self.fail_after: int | None = None          # after the Nth call everything returns 500 (simulates a cut-off midway)
+        self.hide_from_screener: set[str] = set()   # the screener misses these tickers (like the real FMP missing GOOGL)
         r = world.read
         self.sec = r("securities").set_index("sid")
         self.sym = r("symbols")
@@ -41,28 +41,28 @@ class FakeFmp:
         self.fx = r("fx_daily")
 
     def client(self, **kw) -> FmpClient:
-        return FmpClient("假密钥", rate=10 ** 9, transport=httpx.MockTransport(self._handle), sleep=lambda s: None, **kw)
+        return FmpClient("fake-key", rate=10 ** 9, transport=httpx.MockTransport(self._handle), sleep=lambda s: None, **kw)
 
-    # —— 世界在 today 的样子 ——
+    # -- The world as of today --
 
     def _ts(self):
         return pd.Timestamp(self.today)
 
     def _listed(self) -> pd.DataFrame:
-        """today 这天在交易的证券和它们当时的代码。"""
+        """Securities trading on today, and their tickers at that time."""
         t = self._ts()
         y = self.sym[(self.sym["start_date"] <= t) & (self.sym["end_date"].isna() | (self.sym["end_date"] >= t))]
         s = self.sec[(self.sec["first_date"] <= t) & (self.sec["last_date"].isna() | (self.sec["last_date"] >= t))]
         return s.join(y.set_index("sid")[["symbol_fmp"]], how="inner")
 
     def _sid(self, symbol: str):
-        """FMP 只认现在的代码。退市的证券用它最后的代码还查得到。"""
+        """FMP only knows current tickers. A delisted security can still be looked up by its last ticker."""
         t = self._ts()
         y = self.sym[(self.sym["symbol_fmp"] == symbol) & (self.sym["start_date"] <= t)
                      & (self.sym["end_date"].isna() | (self.sym["end_date"] >= t))]
         return int(y["sid"].iloc[0]) if len(y) else None
 
-    # —— 接口 ——
+    # -- Endpoints --
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         endpoint = request.url.path.removeprefix("/stable/")
@@ -114,7 +114,7 @@ class FakeFmp:
                                                             p["volume"], strict=True)]
 
     def _historical_price_eod__light(self, q):
-        """外汇日线：只认 USD×××（1 美元换多少 ×××）。真 FMP 的外汇周末也有行，这里每个周五后面加一行周六。"""
+        """FX daily bars: only USDxxx (how much xxx per 1 USD). The real FMP's FX has weekend rows too, so here a Saturday row is added after every Friday."""
         sym = q["symbol"]
         if not sym.startswith("USD") or len(sym) != 6:
             return []
@@ -175,14 +175,14 @@ class FakeFmp:
         sid = self._sid(q["symbol"])
         freq = "Q" if q["period"] == "quarter" else "A"
         s = self.st[(self.st["sid"] == sid) & (self.st["freq"] == freq) & (self.st["known_date"] <= self._ts())]
-        first_known = s.sort_values("version").drop_duplicates("period_end")          # 接收时间是第一版的
-        s = s.sort_values("version").drop_duplicates("period_end", keep="last")       # 数字是现在的版本
+        first_known = s.sort_values("version").drop_duplicates("period_end")          # the received time is the first version's
+        s = s.sort_values("version").drop_duplicates("period_end", keep="last")       # the numbers are the current version's
         s = s.sort_values("period_end", ascending=False).head(int(q["limit"]))
         accepted = first_known.set_index("period_end")
         out = []
         for r in s.to_dict("records"):
             first = accepted.loc[r["period_end"]]
-            when = r["period_end"] if first["known_imputed"] else first["accepted_at"]      # 占位值：等于报告期末
+            when = r["period_end"] if first["known_imputed"] else first["accepted_at"]      # placeholder value: equal to the period end
             row = {"date": str(r["period_end"].date()), "symbol": q["symbol"], "reportedCurrency": r["currency"],
                    "cik": "", "filingDate": str(pd.Timestamp(when).date()),
                    "acceptedDate": pd.Timestamp(when).strftime("%Y-%m-%d %H:%M:%S"),
@@ -222,7 +222,7 @@ class FakeFmp:
         return [self._grade(q["symbol"], r) for r in g.sort_values("date", ascending=False).itertuples()]
 
     def _grades_latest_news(self, q):
-        """全市场的评级新闻，新的在前，按页给。发布时刻是那天美东 10:00（UTC 14:00 或 15:00）。"""
+        """Market-wide grade news, newest first, paged. The publish time is 10:00 US Eastern that day (14:00 or 15:00 UTC)."""
         symbol = self._listed()["symbol_fmp"]
         g = self.ratings[(self.ratings["date"] <= self._ts()) & self.ratings["sid"].isin(symbol.index)]
         g = g.sort_values(["date", "sid"], ascending=False)
@@ -240,7 +240,7 @@ class FakeFmp:
                 "newGrade": r.to_grade, "action": r.action}
 
     def _analyst_estimates(self, q):
-        """每个报告期一行"现在的"一致预期：世界里 today 以前最近的一份快照。报告期末倒序。"""
+        """One row per period of the "current" consensus: the latest snapshot in the world on or before today. Period-end descending."""
         freq = "Q" if q["period"] == "quarter" else "A"
         e = self.estimates[(self.estimates["sid"] == self._sid(q["symbol"])) & (self.estimates["freq"] == freq)
                            & (self.estimates["date"] <= self._ts())]
@@ -258,7 +258,7 @@ class FakeFmp:
                  "delistedDate": str(r.last_date.date())} for r in d.itertuples()]
 
     def _historical_price_eod__dividend_adjusted(self, q):
-        """分红复权价：日收益 = (收盘 + 当天除息的分红) × 当天的拆股比例 ÷ 前一天收盘 − 1，最后一天的复权价等于收盘价。"""
+        """Dividend-adjusted price: daily return = (close + dividend going ex that day) x that day's split ratio / previous close - 1, and the last day's adjusted price equals its close."""
         sid = self._sid(q["symbol"])
         p = self.px[(self.px["sid"] == sid) & (self.px["date"] <= self._ts())].sort_values("date").set_index("date")
         if p.empty:

@@ -1,13 +1,13 @@
-"""每日流水线什么时候跑、数据卡住以后哪几天要手动补跑。后台"数据卡住了"的卡片和 ql data blocked 用。
+"""When the daily pipeline runs, and which days need a manual rerun after the data is stuck. Used by the console's "data stuck" card and ql data blocked.
 
-定时在 GitHub Actions（.github/workflows/daily.yml），这里抄了一份 cron（测试会和那个文件对一遍）：
-美东工作日 17:00 起每 30 分钟一次，冬令时到 22:30、夏令时到 23:30。每次评 grading_day(那一刻)，也就是下一个交易日。
+The schedule lives in GitHub Actions (.github/workflows/daily.yml); a copy of the cron is here (a test checks it against that file):
+every 30 minutes from 17:00 US Eastern on weekdays, until 22:30 in winter time and 23:30 in summer time. Each run rates grading_day(that moment), i.e. the next trading day.
 
-卡住以后：
-- 放行了（判完、FMP 到齐）下一次定时就重试数据更新，评那时的下一个交易日。
-- 在它之前没发布的评级日，定时不会补，要手动补跑（Actions → daily → Run workflow，填评级日）。
-  按从晚到早的顺序：最晚那天先跑，数据一次更新到它要的那天；前面几天的数据那一步就跳过了，不会重复取 FMP。
-  不想等定时，也可以现在就从最晚那天开始手动跑。
+After it is stuck:
+- Once released (judged, FMP complete) the next scheduled run retries the data update and rates the next trading day at that time.
+- Rating days before it that were not published are not backfilled by the schedule and need a manual rerun (Actions -> daily -> Run workflow, enter the rating day).
+  Go from latest to earliest: run the latest day first and the data is updated once to the day it needs; the data step is skipped for the earlier days, so FMP is not fetched twice.
+  If you do not want to wait for the schedule, you can also start the manual runs now, from the latest day.
 """
 from datetime import UTC, date, datetime, timedelta
 
@@ -16,17 +16,17 @@ from quantlab.data.calendar import grading_day, next_session, sessions_between
 from quantlab.sweetvaluelab import store as grade_store
 from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
 
-DAILY_CRONS = ("0,30 22,23 * * 1-5", "0,30 0-3 * * 2-6")     # UTC，和 .github/workflows/daily.yml 一致
+DAILY_CRONS = ("0,30 22,23 * * 1-5", "0,30 0-3 * * 2-6")     # UTC, same as .github/workflows/daily.yml
 ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml"
-LOOKBACK_DAYS = 30                                             # 没发布的评级日最多往回找这么多天
+LOOKBACK_DAYS = 30                                             # look back at most this many days for unpublished rating days
 
 
 def next_daily_run(now: datetime) -> datetime:
-    """now 以后（含 now 这一分钟）下一次定时调 /tasks/daily 的时刻，美东时间。GitHub 的定时常常晚几分钟到半小时。"""
+    """The time of the next scheduled call to /tasks/daily after now (including the minute of now), in US Eastern. GitHub's schedule is often late by a few minutes up to half an hour."""
     t = now.astimezone(UTC).replace(second=0, microsecond=0)
     if t < now:
         t += timedelta(minutes=1)
-    for _ in range(8 * 24 * 60):                               # 最多找 8 天
+    for _ in range(8 * 24 * 60):                               # look at most 8 days ahead
         if any(_matches(c, t) for c in DAILY_CRONS):
             return t.astimezone(NY)
         t += timedelta(minutes=1)
@@ -34,7 +34,7 @@ def next_daily_run(now: datetime) -> datetime:
 
 
 def _matches(cron: str, t: datetime) -> bool:
-    """只认 daily.yml 里用到的写法：*、a,b、a-b。星期 0 = 周日。"""
+    """Only understands the forms used in daily.yml: *, a,b, a-b. Day of week 0 = Sunday."""
     minute, hour, dom, month, dow = cron.split()
     return all(_field(spec, v) for spec, v in ((minute, t.minute), (hour, t.hour), (dom, t.day), (month, t.month),
                                                (dow, (t.weekday() + 1) % 7)))
@@ -51,8 +51,8 @@ def _field(spec: str, v: int) -> bool:
 
 
 def unpublished(conn, now: datetime, products=PRODUCTS_WITH_PRIMARY) -> list[date]:
-    """到 grading_day(now) 为止，要求按时发布的策略里，有当前版本却还没发布的评级日（从晚到早）。
-    从最近一次发布的下一个交易日开始找，最多往回 LOOKBACK_DAYS 天。"""
+    """Up to grading_day(now), among strategies required to publish on time, the rating days that have a current version but are not yet published (latest to earliest).
+    Starts from the trading day after the latest publication and looks back at most LOOKBACK_DAYS days."""
     last = grading_day(now)
     out: set[date] = set()
     for product in products:
@@ -67,8 +67,8 @@ def unpublished(conn, now: datetime, products=PRODUCTS_WITH_PRIMARY) -> list[dat
 
 
 def release_plan(conn, now: datetime) -> dict:
-    """卡住以后的安排：next_run（下一次定时，美东）、next_as_of（它评哪一天）、
-    missed（没发布的评级日，从晚到早）、manual（其中定时不会补、要手动补跑的，从晚到早，也就是补跑的顺序）、actions_url。"""
+    """The plan after being stuck: next_run (next scheduled run, US Eastern), next_as_of (which day it rates),
+    missed (unpublished rating days, latest to earliest), manual (those the schedule will not backfill and need a manual rerun, latest to earliest, which is the order to rerun them),  actions_url."""
     run = next_daily_run(now)
     nxt = grading_day(run)
     missed = unpublished(conn, now)
@@ -77,7 +77,7 @@ def release_plan(conn, now: datetime) -> dict:
 
 
 def describe_release(plan: dict, pending: int = 0, needs_code: bool = False) -> str:
-    """给命令行打印的一段话。pending：还没判的条数；needs_code：有要改代码才能放行的检查。"""
+    """A paragraph for the command line to print. pending: number not yet judged; needs_code: checks that need a code change to release."""
     run = f"{plan['next_run']:%m-%d %H:%M} (New York)"
     if needs_code:
         lines = ["When it takes effect: one check needs a code fix; once it is merged into main, the next scheduled run lets it through."]

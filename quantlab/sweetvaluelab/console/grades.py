@@ -1,11 +1,16 @@
-"""评级：某天某个版本的全部评级、两个版本的对比、一只股票的历史。查询都是 products.grades.store 里现成的。
+"""Grades: all grades of one version on one day, comparison of two versions, one stock's history. The queries are all
+ready-made in the grades store module (store.py).
 
     GET /api/grades/days?product=&model=
-    GET /api/grades/{as_of}/{model}?grade=&q=&limit=   每行另带 name、sector、market_cap（评级日当时的值）
-    GET /api/grades/compare?a=&b=&date=&from=&to=      另带 summary：那一天的重合度、同档、差一档以内、名次相关（compare.compare，和 ql grades compare 同一份口径）
-    GET /api/tickers/{ticker}?model=&from=&to=          另带 company：最近一个评级日当时的 {name, sector, market_cap}
+    GET /api/grades/{as_of}/{model}?grade=&q=&limit=   each row also has name, sector, market_cap (values as of the
+                                                       grading day)
+    GET /api/grades/compare?a=&b=&date=&from=&to=      also has summary: that day's overlap, same grade, within one
+                                                       grade, rank correlation (compare.compare, same definitions as
+                                                       ql grades compare)
+    GET /api/tickers/{ticker}?model=&from=&to=          also has company: {name, sector, market_cap} as of the latest
+                                                       grading day
 
-一天的评级（约 2,700 行）一次给完，不分页，前端自己筛选和排序。
+One day of grades (about 2,700 rows) is sent at once, not paged; the frontend filters and sorts.
 """
 from collections import OrderedDict
 from datetime import date
@@ -25,14 +30,15 @@ HEAD = ("as_of", "model_version", "role", "data_through", "universe_name", "univ
 
 def build(connect, settings, p):
     router = APIRouter()
-    agreed: dict[tuple, dict] = {}       # (a, b) → {"done": 算过的日子, "rows": {日子: 那天的一致程度}}
-    company_cache: OrderedDict = OrderedDict()           # 评级日 → companies 的结果
+    agreed: dict[tuple, dict] = {}       # (a, b) -> {"done": days computed, "rows": {day: that day's agreement}}
+    company_cache: OrderedDict = OrderedDict()           # grading day -> companies result
 
     def agreement(conn, a, b, first, last):
-        """两个模型每天的一致程度（store.agreement），按日子缓存在这个 app 里，只算没算过的日子。
+        """Daily agreement of two models (store.agreement), cached per day in this app; only uncomputed days are computed.
 
-        一年的自连接在 Neon 上要 1 秒多，而发布了的评级不再变（规则 4），算过的日子结果不会变。
-        每次先取两边发布过的日子（走 job_runs 的索引，很快），缺哪段补哪段：平时只有新发布的那一天要算。"""
+        A year of self-join takes over a second on Neon, and published grades never change, so a computed day's result
+        never changes. Each call first gets the days both sides published (via the job_runs index, fast) and fills in
+        whatever range is missing: normally only the newly published day."""
         both = sorted(set(g.published_days(conn, a, 100_000)) & set(g.published_days(conn, b, 100_000)))
         c = agreed.setdefault((a, b), {"done": set(), "rows": {}})
         missing = [d for d in both if d not in c["done"]]
@@ -101,9 +107,10 @@ def build(connect, settings, p):
 
 
 def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
-    """同一天两个模型的对比数字，直接用 compare.compare 算（ql grades compare 用的同一个函数），前后端只有一份口径：
-    重合度 = 两边都有的 ÷ 较小的一边；同档、差一档以内 = 两边都评上级的里面的比例；名次相关 = 两边都评上的名次的相关系数。
-    对比不了（比如有一边那天没发布）时是 None（页面上这几个数显示"—"）。"""
+    """Comparison numbers of two models on the same day, computed with compare.compare (the same function as
+    ql grades compare), so frontend and backend share one definition: overlap = in both / the smaller side; same grade,
+    within one grade = shares among those graded on both; rank correlation = correlation of ranks among those graded on
+    both. None when no comparison is possible (e.g. one side did not publish that day; the page shows "—")."""
     try:
         r = grade_compare.compare(conn, (day, a), (day, b))
     except ValueError:
@@ -114,9 +121,10 @@ def compare_summary(conn, p, day: date, a: str, b: str) -> dict | None:
 
 
 def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
-    """代码 → {name, sector, market_cap}：评级日 as_of 当时的值（products.grades.companies）。
-    先读库里每日流水线存好的（company_snapshots）；没有（以前的日子）才现算一次、存回去。
-    现算要读市值表，冷的实例会先下载它的全部年份，所以只在没有存的时候算。cache：这个 app 的，留最近的 8 天。"""
+    """ticker -> {name, sector, market_cap}: values as of grading day as_of (companies.py).
+    First reads what the daily pipeline stored in the database (company_snapshots); only if missing (older days) is it
+    computed once and stored back. Computing reads the market cap table, which a cold instance first downloads for
+    every year, so it is computed only when not stored. cache: this app's, keeps the latest 8 days."""
     if as_of in cache:
         cache.move_to_end(as_of)
         return cache[as_of]
@@ -125,7 +133,7 @@ def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
     if out is None:
         store = p.open_store()
         if store is None:
-            return {}                                      # 数据目录不在：这三列显示"—"
+            return {}                                      # no data directory: these three columns show "—"
         out = company_info.compute(store, as_of)
         save_if_allowed(connect, lambda conn: company_info.save(conn, as_of, out))
     cache[as_of] = out
@@ -135,8 +143,10 @@ def companies(p, connect, as_of: date, cache: OrderedDict) -> dict[str, dict]:
 
 
 def _default_other(conn, g, product, models, a):
-    """对比页没指定 B 时和谁比：A 不是当前版本就和当前版本比；A 是当前版本就和上一个当前版本（刚换下来的）比；
-    再往后按版本从新到旧。**一天都没发布过的不选**（刚登记、还没跑过）：和它比是一张空页。都没发布过才退回原来的顺序。"""
+    """What to compare with when the compare page gives no B: if A is not current, the current version; if A is
+    current, the previous current version (just switched out); after that, versions newest to oldest. **Never one that
+    has not published a single day** (just registered, never run): comparing with it is an empty page. Falls back to
+    that order only if none have published."""
     current = g.open_assignment(conn, product, role="primary")
     ended = sorted((x for x in g.assignments(conn) if x["product"] == product and x["role"] == "primary"
                     and x["effective_to"] is not None), key=lambda x: x["effective_to"], reverse=True)
@@ -144,15 +154,16 @@ def _default_other(conn, g, product, models, a):
     order = [m for m in dict.fromkeys(order) if m != a]
     if a and g.published_days(conn, a, 1):
         mine = set(g.published_days(conn, a, 100_000))
-        both = [m for m in order if mine & set(g.published_days(conn, m, 100_000))]      # 和 A 有同一天的才比得了
+        both = [m for m in order if mine & set(g.published_days(conn, m, 100_000))]      # comparable only if it shares a day with A
         if both:
             return both[0]
     return order[0] if order else None
 
 
 def _default_model(conn, g, product, models):
-    """页面默认看哪个版本：当前版本。它一天都还没发布过（刚换了版本，第一次还没跑）就看最近发布过评级的那个，
-    免得打开是一张空页；都没发布过才退回当前版本。"""
+    """Which version the page shows by default: the current version. If it has not published a single day yet (just
+    switched, first run not done), the one that published grades most recently, so the page doesn't open empty; falls
+    back to the current version only if none have published."""
     primary = g.open_assignment(conn, product, role="primary")
     first = primary["model_version"] if primary else None
     if first and g.published_days(conn, first, 1):

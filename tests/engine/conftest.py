@@ -1,7 +1,7 @@
-"""引擎的测试工具：把一段策略代码写成策略文件夹再跑；假模型；运行产物的读取。
+"""Engine test tools: write a piece of strategy code into a strategy folder and run it; fake model; reading run products.
 
-全部用假数据（tests/conftest.py 的 store，只读）。运行目录和 object_store 一律放在 tmp_path 里，
-不往共用的假数据目录里写。
+All use fake data (the store in tests/conftest.py, read-only). The run directory and object_store always go in tmp_path,
+nothing is written to the shared fake data directory.
 """
 import json
 import sys
@@ -31,7 +31,7 @@ def write_project(root: Path, name: str, code: str, files: dict[str, str] | None
 
 
 class Runner:
-    """runner(code, start, end, **kw)：写一个策略、跑一次，返回 (RunResult, 读产物的帮手)。"""
+    """runner(code, start, end, **kw): write a strategy, run it once, return (RunResult, helper to read the products)."""
 
     def __init__(self, store, tmp_path: Path):
         self.store, self.tmp = store, tmp_path
@@ -82,10 +82,10 @@ def _fake_score(x: pd.DataFrame):
 
 @pytest.fixture
 def fake_models(monkeypatch):
-    """往 sys.modules 注入一个假的 quantlab.models：只有一个用 roic 排序的模型 t1。"""
+    """Inject a fake quantlab.models into sys.modules: only one model, t1, which sorts by roic."""
     t1 = types.ModuleType("fake_model_t1")
     t1.VERSION, t1.PRODUCT, t1.SCHEMA, t1.UNIVERSE = "t1", "grades", 2, "us_top3000_adv1m"
-    t1.FEATURES, t1.DESCRIPTION, t1.score = ["roic"], "测试用：按 roic 排序", _fake_score
+    t1.FEATURES, t1.DESCRIPTION, t1.score = ["roic"], "test only: sorted by roic", _fake_score
     mod = types.ModuleType("quantlab.models")
 
     def get(version):

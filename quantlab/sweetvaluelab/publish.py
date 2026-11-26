@@ -1,13 +1,16 @@
-"""发布一天的评级：写内容原文、每只股票的评级行，取下一个发布序号；判重、判冲突。
+"""Publish one day of grades: write the content text and each stock's grade row, take the next published sequence
+number; detect duplicates and conflicts.
 
-**每个"产品 + 日期 + 模型版本"只发布一次**，这是对网站的承诺：发布出去的评级不再变，要更正就用新的版本号。
-守这一条的是两层：
-  1. 这里先查有没有发布过：有就比较内容哈希，相同记 duplicate，不同记 conflict，都不再发布；
-  2. 数据库的唯一索引 job_runs_one_published（sql/001）：检查和写入之间被别人抢先发布时，写入被拒绝，
-     这里接住 UniqueViolation 再按第 1 条判。
-判重和判冲突的逻辑照旧 legends/qc-lab/qclab/grades/job.py 的 _finish_backtest 搬来。
+**Each "product + date + model version" is published once**, a promise to the website: published grades never change;
+corrections use a new version number. Two layers guard this:
+  1. first check here whether it was published: if so compare content hashes, same -> duplicate, different ->
+     conflict, and neither publishes;
+  2. the database unique index job_runs_one_published (sql/001): if someone else publishes between the check and the
+     write, the write is rejected; we catch the UniqueViolation and decide as in 1.
+The duplicate/conflict logic is carried over from _finish_backtest in legends/qc-lab/qclab/grades/job.py.
 
-内容哈希和规范写法在 quantlab/sweetvaluelab/contracts/payload.py（和网站的约定），这里只导入，不复制。
+The content hash and canonical form live in quantlab/sweetvaluelab/contracts/payload.py (the contract with the
+website); imported here, not copied.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -26,12 +29,12 @@ from . import store
 @dataclass(frozen=True)
 class Published:
     state: Literal["published", "duplicate", "conflict"]
-    seq: int | None                  # 发布序号；只有 published 有
+    seq: int | None                  # published sequence number; only for published
     payload_hash: str
 
 
 def publish(conn, product: str, body: dict, run_id: UUID) -> Published:
-    """在调用方的事务里发布 body，并把 run_id 这一行运行记录改成对应的状态。"""
+    """Publish body inside the caller's transaction and set the run_id run record to the matching state."""
     text, digest = to_text(body), payload_hash(body)
     as_of, version = date.fromisoformat(body["as_of"]), body["model_version"]
     runs.note(conn, run_id, data_through=date.fromisoformat(body["data_through"]),
@@ -40,15 +43,15 @@ def publish(conn, product: str, body: dict, run_id: UUID) -> Published:
     existing = runs.published(conn, product, as_of, version)
     if existing is None:
         try:
-            with conn.transaction():                     # 保存点：唯一索引冲突时只回滚这一小段
+            with conn.transaction():                     # savepoint: a unique-index clash rolls back only this part
                 seq = runs.publish(conn, run_id, text)
                 store.write_rows(conn, body)
             log("grades.published", product=product, as_of=as_of, model_version=version, seq=seq,
                 counts=body["counts"])
             return Published("published", seq, digest)
-        except psycopg.errors.UniqueViolation:           # 检查和写入之间被别人抢先发布了
+        except psycopg.errors.UniqueViolation:           # someone else published between the check and the write
             existing = runs.published(conn, product, as_of, version)
-            if existing is None:                         # 不是同一个键的冲突（不该发生）：原样抛出
+            if existing is None:                         # a clash on some other key (should not happen): re-raise
                 raise
     same = existing["payload_hash"] == digest
     runs.finish(conn, run_id, "duplicate" if same else "conflict",

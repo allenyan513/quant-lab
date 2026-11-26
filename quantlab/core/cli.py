@@ -1,10 +1,10 @@
-"""ql store、ql fixtures：看和管数据目录的版本，造假数据。
+"""ql store, ql fixtures: look at and manage the versions of the data directory, make fake data.
 
-    ql store versions                 列出数据版本
-    ql store info                     每张表的行数和日期范围
-    ql store rollback <版本>          把当前版本指回一个旧版本
-    ql fixtures make <目录>           造一个假的数据目录，带几个假的回测目录
-    ql fixtures seed [--days 30]      往数据库里造假记录（只在库里还没有模型时）
+    ql store versions                 list the data versions
+    ql store info                     rows and date range of each table
+    ql store rollback <version>       point the current version back to an old one
+    ql fixtures make <dir>            make a fake data directory with a few fake backtest directories
+    ql fixtures seed [--days 30]      make fake records in the database (only when it has no models yet)
 """
 import sys
 from pathlib import Path

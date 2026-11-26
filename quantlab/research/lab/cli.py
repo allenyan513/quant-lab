@@ -1,10 +1,11 @@
-"""ql lab：消融工具的命令行。由 quantlab/research/cli.py 挂上。
+"""ql lab: the command line of the ablation tool. Mounted by quantlab/research/cli.py.
 
-    ql lab ablate --add sue --horizon 3              # features 表里已有的列
-    ql lab ablate --add-file research/cols/x.py      # 文件里用 @column / @market 登记的列
-    ql lab presets                                   # 有哪些预设
+    ql lab ablate --add sue --horizon 3              # a column already in the features table
+    ql lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
+    ql lab presets                                   # which presets exist
 
-图存在这次运行的目录里（data/runs/<运行编号>/figures/）。lightgbm、matplotlib 是开发依赖，用到时才导入。
+Charts are stored in the directory of this run (data/runs/<run id>/figures/). lightgbm and matplotlib are dev
+dependencies, imported only when used.
 """
 import sys
 

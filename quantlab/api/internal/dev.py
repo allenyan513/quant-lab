@@ -1,14 +1,14 @@
-"""本地开发用的最小服务：只挂内部接口和新界面，数据全是假的。
+"""A minimal service for local development: only mounts the internal API and the new UI, all data is fake.
 
     uv run python -m quantlab.api.internal.dev [--data ./data-dev] [--port 8000]
-    cd web && pnpm dev                              # 另开一个终端：5173 端口，/api 代理到 8000
+    cd web && pnpm dev                              # in another terminal: port 5173, /api proxied to 8000
 
-- 数据目录：--data 下没有就用 make_store 造一份（含几个回测目录）。
-- 数据库：QCLAB_DATABASE_URL 是本机的库就用它；没配就在数据目录下 pg/ 里用 initdb 起一个临时的 Postgres
-  （停服务时一起停）。**不是本机的库直接拒绝**：这里会往库里造假的模型和评级。
-- 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题；
-  再把答案已经揭晓的假评级对一遍答案（版本的成绩）。
-- "现在"定在假数据的最后一个评级日的中午（假数据是 2024 年的，按真实的今天，总览上什么都没有）。
+- Data directory: if there is none under --data, make one with make_store (including a few backtest directories).
+- Database: if QCLAB_DATABASE_URL is a local database, use it; if not set, start a temporary Postgres with initdb under pg/ in the data directory
+  (stopped together with the service). **A non-local database is refused outright**: this makes fake models and grades in the database.
+- Migrate to the latest, use seed_database to make models, 30 days of grades, run records and experiment registrations; then make a few check results and security-mapping issues;
+  then score the fake grades whose answers are already revealed (version scores).
+- "Now" is set to noon of the last rating day of the fake data (the fake data is from 2024; with the real today, the overview would show nothing).
 """
 import argparse
 import hashlib
@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     last_day = seed(connect, store)
     seed_studies(settings, connect, store)
     from quantlab.sweetvaluelab import scores as live
-    with connect() as conn:                       # 版本的成绩：假评级里答案已经揭晓的那些
+    with connect() as conn:                       # version scores: the fake grades whose answers are already revealed
         live.precompute(conn, store)
 
     p = real_providers(settings, connect)
@@ -84,10 +84,10 @@ def main(argv=None) -> int:
 
 
 def start_postgres(data: Path):
-    """在 data 下起一个只听 Unix 套接字的 Postgres（第一次先 initdb）。返回 (地址, 停的函数)。"""
+    """Start a Postgres under data that listens only on a Unix socket (initdb first time). Returns (address, stop function)."""
     if not shutil.which("initdb"):
         raise SystemExit("No QCLAB_DATABASE_URL and no initdb: install Postgres, or configure a local database")
-    sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # 套接字路径有长度上限
+    sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # socket paths have a length limit
     sock.mkdir(exist_ok=True)
     env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
     if not (data / "PG_VERSION").exists():
@@ -102,7 +102,7 @@ def start_postgres(data: Path):
 
 
 def seed(connect, store) -> date:
-    """造假的数据库记录（已经有了就不动）。返回假数据最后一个评级日。"""
+    """Make fake database records (leave them alone if they exist). Returns the last rating day of the fake data."""
     from quantlab.data import quality
     from quantlab.sweetvaluelab.testing import seed_database
     with connect() as conn:
@@ -122,7 +122,7 @@ def seed(connect, store) -> date:
 
 
 def seed_team(conn) -> None:
-    """登记的策略（ql new）和它们的几次回测：后台左边、策略页要有东西看。"""
+    """Registered strategies (ql new) and a few of their backtests: the console's left side and strategy page need something to show."""
     import numpy as np
 
     from quantlab.engine import registry
@@ -152,7 +152,7 @@ def seed_team(conn) -> None:
 
 
 def seed_studies(settings, connect, store) -> None:
-    """研究页要有东西看：没有研究的登记时，让两个因子上一次尺子（和 ql study factor 做的一样）。"""
+    """The research page needs something to show: when no studies are registered, run the ruler once on two factors (same as ql study factor does)."""
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel

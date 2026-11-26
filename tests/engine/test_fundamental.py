@@ -1,4 +1,4 @@
-"""基本面对象和字段对照表。"""
+"""Fundamental objects and the field mapping table."""
 import math
 from datetime import date, datetime
 
@@ -28,16 +28,16 @@ def test_every_row_resolves(qb):
     cs = qb._ctx.section().frame
     for r in fm.rows:
         if r["kind"] != "special":
-            assert r["source"] in cs.columns, f"fields.csv 的 {r['path']}：来源 {r['source']} 不是横截面的列"
+            assert r["source"] in cs.columns, f"fields.csv {r['path']}: source {r['source']} is not a column of the cross-section"
         else:
             assert r["source"] in fund.SPECIALS, r["path"]
     for f in qb.fundamentals([qb.symbol("C030"), qb.symbol("SPY")]):
         for path in fm.paths():
-            _get(f, path)                                                # 每一行都能取到值，不抛异常
+            _get(f, path)                                                # every row can fetch a value without raising
 
 
 def test_twelve_months_by_hand(qb):
-    """手算两家公司：最近四个季度之和、最近一期的值。"""
+    """Two companies computed by hand: the sum of the latest four quarters, the value of the latest period."""
     portal = qb.portal
     for sid in (K.FIRST_ORDINARY, K.FIRST_ORDINARY + 1):
         st = portal.statements([sid], "Q", last=4, columns=["net_income", "operating_income", "total_debt",
@@ -76,7 +76,7 @@ def test_unmapped_field_names_full_path(qb):
         _ = f.financial_statements.income_statement.foo_bar.twelve_months
     with pytest.raises(FieldNotMapped, match="not_a_field"):
         _ = f.not_a_field
-    assert not hasattr(f, "not_a_field")                     # 也是 AttributeError：hasattr 照常工作
+    assert not hasattr(f, "not_a_field")                     # also AttributeError: hasattr works as usual
 
 
 def test_primary_share_and_security_type(qb):
@@ -99,12 +99,12 @@ def test_missing_is_nan(qb):
     assert f.financial_statements.file_date is None
     assert math.isnan(f.operation_ratios.roic.one_year)
     neg = qb.fundamentals(Symbol(K.NEGATIVE_CAPITAL, "n"))
-    assert math.isnan(neg.operation_ratios.roic.one_year)       # 投入资本 ≤ 0：没有 ROIC
+    assert math.isnan(neg.operation_ratios.roic.one_year)       # invested capital <= 0: no ROIC
 
 
 def test_matches_feature_table(store):
-    """同一个评级日，基本面对象算的 ROIC、盈利收益率和因子表一致。
-    外币报表（FOREIGN、CURRENCY_SWITCH）也一样：财报金额都按 D−1 的汇率换成美元。"""
+    """For the same rating day, the fundamental object's ROIC, earnings yield and the factor table agree.
+    The same for foreign-currency statements (FOREIGN, CURRENCY_SWITCH): statement amounts are all converted to USD at D-1's exchange rate."""
     d = date(2024, 6, 3)
     qb = QuantBook(store, as_of=datetime.combine(d, datetime.min.time()))
     x = qb.portal.features(names=["roic", "earnings_yield"], on=d, grid="M", only_universe=False)

@@ -1,6 +1,6 @@
-/** 让 tsc 检查后端的样例（tests/web/shapes/，后端测试保证接口的返回和它一致）符合 types.ts 里的类型。
- *  不进打包（没有地方 import 它），只在 `tsc --noEmit` 时检查。
- *  JSON 导入后字符串都是 string，所以先把类型里的字面量（"S"、"failed"……）放宽成 string 再比。 */
+/** Makes tsc check that the backend samples (tests/web/shapes/; backend tests guarantee the API output matches them) fit the types in types.ts.
+ * Not part of the bundle (nothing imports it), only checked by `tsc --noEmit`.
+ * After JSON import strings are all plain string, so first widen the literals in the types ("S", "failed"...) to string and then compare. */
 import type * as T from "./types";
 import backtest from "../../../tests/web/shapes/backtest.json";
 import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
@@ -58,7 +58,7 @@ check<T.Backtest>(backtest);
 check<T.BacktestCompare>(backtestCompare);
 check<T.InsightDay>(backtestInsights);
 check<T.Backtests>(backtests as unknown as Widen<T.Backtests>);          // params differ per strategy: JSON infers a union with `top?: undefined`
-check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
+check<T.Charts>(charts as unknown as Widen<T.Charts>);              // pairs of [date, value]; JSON cannot infer a tuple
 check<T.Blocked>(dataBlocked);
 check<T.Checks>(dataChecks);
 check<T.Issues>(dataIssues);

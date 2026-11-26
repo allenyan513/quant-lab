@@ -1,14 +1,14 @@
-"""策略登记（2026-11-26，#235）：写策略先注册，后台左边列出所有人的策略。
+"""Strategy registry (2026-11-26, #235): register a strategy before writing it; the console sidebar lists everyone's strategies.
 
-    ql new <名字> "<显示名>" [--description "一句话"]     登记进库（strategy_registry），再生成 strategies/<名字>/
-    ql new <名字> "<显示名>" --register-only              文件夹已经有了（比如 momentum_top20），只登记
+    ql new <name> "<display name>" [--description "one line"]     register in the database (strategy_registry), then generate strategies/<name>/
+    ql new <name> "<display name>" --register-only                 the folder already exists (e.g. momentum_top20): only register
 
-登记放在库里，不放在代码里：策略的代码在各人的分支上、不一定合进 main，但注册完线上和本机的后台马上都看得到。
-作者取 git 里配的名字和邮箱（git config user.name / user.email）。这个策略的每一次回测在 experiments 里
-（kind = 'backtest'，name = 策略名），ql backtest 跑完自动登记。
+The registry lives in the database, not in code: a strategy's code is on each person's branch and may not be merged into main, but once registered it shows up at once in the console both online and locally.
+The author is taken from the name and email configured in git (git config user.name / user.email). Every backtest of this strategy is in experiments
+(kind = 'backtest', name = strategy name); ql backtest registers it automatically when it finishes.
 
-和"评级产品"（quantlab/sweetvaluelab/products.py：给网站供数的长期评级、短期信号）不是一回事；后台里两边并列，
-所以名字不能和它们重（RESERVED；评级交接给 sweetvaluelab 以后删掉）。
+This is not the same thing as the "rating products" (quantlab/sweetvaluelab/products.py: long-term ratings and short-term signals that feed the website); the console lists the two side by side,
+so names must not collide with theirs (RESERVED; deleted once the ratings are handed over to sweetvaluelab).
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from quantlab.core import settings as settings_mod
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
 COLUMNS = "name, title, description, owner, owner_email, created_at"
-RESERVED = ("grades", "grades_short")      # 评级产品的名字（quantlab/sweetvaluelab/products.py；tests/test_boundary.py 核对）
+RESERVED = ("grades", "grades_short")      # names of the rating products (quantlab/sweetvaluelab/products.py; checked by tests/test_boundary.py)
 
 
 def check_name(name: str) -> None:
@@ -34,7 +34,7 @@ def check_name(name: str) -> None:
 
 
 def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
-    """git 里配的名字和邮箱。没配名字就报错，说清楚怎么配。"""
+    """The name and email configured in git. Without a name it is an error that explains how to set one."""
     def get(key):
         try:
             out = subprocess.run(["git", "config", key], cwd=cwd or settings_mod.REPO, capture_output=True, text=True,
@@ -49,7 +49,7 @@ def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
 
 
 def register(conn, name: str, title: str, description: str, owner: str, owner_email: str | None) -> dict:
-    """登记一个策略。名字已经被人登记了就报错（登记了就不改）。"""
+    """Register a strategy. If the name is already registered it is an error (a registration is never changed)."""
     check_name(name)
     if not title.strip():
         raise QuantLabError("a display name is required (shown in the console)")
@@ -62,7 +62,7 @@ def register(conn, name: str, title: str, description: str, owner: str, owner_em
 
 
 def all_strategies(conn) -> list[dict]:
-    """全部登记的策略，带回测次数和最近一次的时间。按登记时间排。"""
+    """All registered strategies, with the number of backtests and the time of the latest one. Ordered by registration time."""
     return conn.execute(f"""
         select r.{COLUMNS.replace(', ', ', r.')}, coalesce(b.n, 0)::int as backtests, b.latest
         from strategy_registry r
@@ -75,14 +75,14 @@ def get(conn, name: str) -> dict | None:
     return conn.execute(f"select {COLUMNS} from strategy_registry where name = %s", (name,)).fetchone()
 
 
-# —— 回测的净值曲线和引擎指纹（2026-11-26）——
+# -- Backtest equity curve and engine fingerprint (2026-11-26) --
 
 MAX_POINTS = 1500
-ENGINE_FILES = ("brokerage.py", "statistics.py")     # 成交规则、手续费、滑点、统计：改了它们，回测就和别人的不可比
+ENGINE_FILES = ("brokerage.py", "statistics.py")     # fill rules, fees, slippage, statistics: if they change, backtests are no longer comparable with others'
 
 
 def engine_fingerprint() -> str:
-    """成交规则和统计这两个文件的指纹。回测记下它；线上的服务（跑的是 main）拿自己的比，对不上就是引擎改过。"""
+    """Fingerprint of the two files for fill rules and statistics. A backtest records it; the online service (running main) compares with its own, and a mismatch means the engine changed."""
     import hashlib
     h = hashlib.sha256()
     for name in ENGINE_FILES:
@@ -91,8 +91,8 @@ def engine_fingerprint() -> str:
 
 
 def curve_of(run_dir: Path) -> dict | None:
-    """运行目录里的净值图（charts/净值.json，statistics.py 画的）→ {"dates", "strategy", "benchmark"}，点多了均匀抽到 MAX_POINTS 个
-    （最后一天总留着）。没下过单的回测没有这张图，返回 None。"""
+    """The equity chart in the run directory (charts/Equity.json, drawn by statistics.py) -> {"dates", "strategy", "benchmark"}; when there are many points, sample evenly down to MAX_POINTS
+    (always keeping the last day). A backtest that placed no orders has no such chart and returns None."""
     f = Path(run_dir) / "charts" / "Equity.json"
     if not f.is_file():
         return None
@@ -118,11 +118,11 @@ def curves(conn, run_ids: list[str]) -> list[dict]:
     return [{"run_id": r["run_id"], **r["curve"]} for r in rows]
 
 
-# —— 生成策略文件夹 ——
+# -- Generate the strategy folder --
 
 def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None) -> Path:
-    """生成 strategies/<名字>/：main.py（照 QC 的四步框架写好的骨架，能直接跑）、README.md、config.json。
-    root 默认 STRATEGIES（调用时再取，测试能换掉）。"""
+    """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), README.md, config.json.
+    root defaults to STRATEGIES (looked up at call time so tests can replace it)."""
     d = Path(root or STRATEGIES) / name
     if d.exists():
         raise QuantLabError(f"{d} already exists. To register an existing folder only, add --register-only")

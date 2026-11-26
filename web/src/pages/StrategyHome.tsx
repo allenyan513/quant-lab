@@ -1,4 +1,4 @@
-/** 一个策略的概况：它评的是什么、现在用哪个版本、最近一次发布、有没有对外。 */
+/** Summary of one strategy: what it grades, which version is current, the latest release, whether it is published externally. */
 import { useApi } from "../api/hooks";
 import type { GradeDays, Models, Overview, Scores } from "../api/types";
 import { Load } from "../components/console";

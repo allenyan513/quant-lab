@@ -1,9 +1,9 @@
-"""从 quant-trading 的 globals.css 里取出后台要用的 Terminal 部分（按行号段 + 去掉网站专属的选择器）。
+"""Extract the Terminal part the console needs from quant-trading's globals.css (by line ranges, dropping site-specific selectors).
 
     python3 web/scripts/extract-terminal-css.py ~/Github/quant-trading/services/web/src/globals.css /tmp/terminal.body.css
 
-输出的是 web/src/design/terminal.css 文件头注释以下的部分。行号段是 quant-trading 提交 c1f7bab4 的；
-那边的 globals.css 变了，先核对 RANGES 再跑。
+The output is the part of web/src/design/terminal.css below the file header comment. The line ranges are from quant-trading commit c1f7bab4;
+if globals.css there has changed, check RANGES before running.
 """
 import re
 import sys
@@ -12,17 +12,17 @@ SRC = sys.argv[1]
 OUT = sys.argv[2]
 lines = open(SRC).read().split("\n")
 
-# (起, 止) 都是 1 起的行号，含两端
+# (start, end) are 1-based line numbers, both inclusive
 RANGES = [
-    (1, 219),      # 字体、:root token、基础样式
-    (220, 319),    # App chrome（顶栏的桌面导航、手机菜单）
-    (608, 693),    # 导航链接、标签条
-    (851, 1112),   # 响应式网格、x-scroll、chip-row、cards-grid
-    (1365, 1715),  # 原子（components/ui.tsx、tool-ui.tsx）
-    (1716, 2095),  # 页面容器和外框（public-chrome.tsx、chrome/*）
-    (2096, 2302),  # 从重复标记里移出来的静态样式（只留通用的）
-    (2671, 2812),  # 评级档位（grade-tile、gbadge）
-    (2813, len(lines)),  # 工具类（必须在最后）
+    (1, 219),      # fonts, :root tokens, base styles
+    (220, 319),    # App chrome (desktop nav of the top bar, mobile menu)
+    (608, 693),    # nav links, tab strip
+    (851, 1112),   # responsive grids, x-scroll, chip-row, cards-grid
+    (1365, 1715),  # atoms (components/ui.tsx, tool-ui.tsx)
+    (1716, 2095),  # page container and frame (public-chrome.tsx, chrome/*)
+    (2096, 2302),  # static styles moved out of the repeated markers (only the generic ones kept)
+    (2671, 2812),  # grade tiers (grade-tile, gbadge)
+    (2813, len(lines)),  # utility classes (must be last)
 ]
 
 DROP = re.compile(
@@ -33,7 +33,7 @@ DROP = re.compile(
 
 
 def chunks(text):
-    """顶层的块：(前面的注释和空行, 块本身)。块是一条规则或一个 @ 规则。"""
+    """Top-level blocks: (comments and blank lines before, the block itself). A block is a rule or an @ rule."""
     out, i, n, pre = [], 0, len(text), ""
     while i < n:
         if text.startswith("/*", i):
@@ -82,7 +82,7 @@ def keep(block):
         return None
     if len(kept) == len(parts):
         return block
-    # 选择器列表里有网站专属的：只去掉那几个，规则留下
+    # the selector list has site-specific ones: drop only those, keep the rule
     return ",".join(kept).rstrip() + " {" + rest
 
 
@@ -93,7 +93,7 @@ for a, b in RANGES:
     for pre, block in blocks:
         k = keep(block)
         if k is None:
-            # 留下段落标题（/* ===== … */），丢掉只说明被删规则的注释
+            # keep section titles (/* ===== ... */), drop comments that only explain deleted rules
             heads = re.findall(r"/\* =====.*?\*/", pre, re.S)
             pieces.append("\n".join(heads) + ("\n" if heads else ""))
             continue

@@ -1,20 +1,20 @@
 [project]
 name = "quantlab"
 version = "0.1.0"
-description = "自己的量化研究平台：FMP 数据、QC 写法的算法、长期评级和短期交易信号"
+description = "Our own quant research platform: FMP data, QC-style algorithms, long-term grades and a short-term trading signal"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "pandas==2.2.3",              # quantlab/sweetvaluelab/contracts/grades.py（和网站的约定）是在这个版本上测的，不随便升
+    "pandas==2.2.3",              # quantlab/sweetvaluelab/contracts/grades.py (the contract with the website) was tested on this version; don't upgrade lightly
     "numpy>=2.0",
     "pyarrow>=18",
     "duckdb>=1.1",
-    "httpx>=0.27",                # FMP 客户端
-    "exchange-calendars>=4.5",    # 未来的交易日
+    "httpx>=0.27",                # FMP client
+    "exchange-calendars>=4.5",    # future trading days
     "fastapi>=0.115",
     "uvicorn>=0.32",
     "psycopg[binary,pool]>=3.2",
-    "google-cloud-storage>=2.18", # 写存储桶
-    "pyjwt[crypto]>=2.9",         # 核对 Neon Auth 发的 JWT（和 sweetvaluelab 共用的账号，quantlab/api/identity.py）
+    "google-cloud-storage>=2.18", # writes the storage bucket
+    "pyjwt[crypto]>=2.9",         # verifies JWTs issued by Neon Auth (accounts shared with sweetvaluelab, quantlab/api/identity.py)
 ]
 
 [project.scripts]
@@ -37,7 +37,7 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["AlgorithmImports"]          # QC 写法的入口；内容在 quantlab/engine/exports.py
+py-modules = ["AlgorithmImports"]          # entry point for the QC style; contents in quantlab/engine/exports.py
 
 [tool.setuptools.packages.find]
 include = ["quantlab*"]
@@ -45,9 +45,9 @@ include = ["quantlab*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
-markers = ["integration: 用真的模块把整条流水线串起来跑的集成测试"]
+markers = ["integration: integration tests that run the whole pipeline end to end with the real modules"]
 filterwarnings = [
-    # pandas 2.2 配 numpy 2.x 时 pd.Timedelta 内部触发的弃用提示，和我们的代码无关
+    # deprecation warning raised inside pd.Timedelta with pandas 2.2 on numpy 2.x; unrelated to our code
     "ignore:The 'generic' unit for NumPy timedelta:DeprecationWarning",
 ]
 
@@ -58,7 +58,7 @@ extend-exclude = ["legends", "research"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]                          # 行宽交给格式化；带中文的行按字符数算会误报
+ignore = ["E501"]                          # line width is left to formatting; lines with Chinese give false positives when counted by characters
 
 [tool.ruff.lint.per-file-ignores]
-"quantlab/sweetvaluelab/contracts/grades.py" = ["ALL"]   # 从旧项目原样复制，是和网站的约定，一个字不改
+"quantlab/sweetvaluelab/contracts/grades.py" = ["ALL"]   # copied verbatim from the old project; the contract with the website; never change a byte

@@ -1,5 +1,5 @@
-"""股票池：选择的结果决定 securities 和 slice；on_securities_changed；空列表；
-改代码前后是同一个 Symbol；退市后不再出现在基本面对象里。"""
+"""Universe: the selection result decides securities and slice; on_securities_changed; empty list;
+the same Symbol before and after a ticker change; after delisting it no longer appears in the fundamental objects."""
 from datetime import date
 
 from quantlab.testing import cases as K
@@ -41,7 +41,7 @@ def test_selection_drives_securities_and_slice(runner):
     by_day = dict((d, s) for d, s in rec["slices"])
     assert by_day["2024-01-02"] == ["C030", "C031", "SPY"]
     assert by_day["2024-02-01"] == ["C031", "C032", "SPY"]
-    assert by_day["2024-03-01"] == ["SPY"]                          # 返回空列表：只剩 add_equity 加的
+    assert by_day["2024-03-01"] == ["SPY"]                          # returns an empty list: only what add_equity added is left
     for (_, s), sec in zip(rec["slices"], rec["securities"], strict=True):
         assert s == sec
 
@@ -98,11 +98,11 @@ def test_renamed_is_same_symbol_and_delisted_disappears(runner):
     assert r.status == "completed", r.error
     rec = {d: rest for d, *rest in out.json("rec.json")}
     assert rec["2021-05-03"][:2] == [K.OLD_SYMBOL, f"QL{K.RENAMED}"]
-    assert rec["2021-07-01"][:2] == ["NEWN", f"QL{K.RENAMED}"]            # 6 月 1 日起改代码：值变了，标识没变
-    assert all(v[2] and v[3] for v in rec.values())                      # 和第一次见到的 Symbol 相等、哈希相同
-    assert rec["2023-06-01"][4] is True                                  # 退市前还在
-    assert rec["2023-07-03"][4] is True                                  # 7 月 3 日 00:00 看到的是 6 月 30 日（最后交易日）
-    assert rec["2023-08-01"][4] is False                                 # 退市后不再出现
+    assert rec["2021-07-01"][:2] == ["NEWN", f"QL{K.RENAMED}"]            # ticker changes from June 1: the value changed, the identifier did not
+    assert all(v[2] and v[3] for v in rec.values())                      # equal to the Symbol seen the first time, same hash
+    assert rec["2023-06-01"][4] is True                                  # still there before delisting
+    assert rec["2023-07-03"][4] is True                                  # on July 3 at 00:00 it sees June 30 (the last trading day)
+    assert rec["2023-08-01"][4] is False                                 # no longer appears after delisting
 
 
 def test_symbol_create_and_fundamentals_lookup(runner):

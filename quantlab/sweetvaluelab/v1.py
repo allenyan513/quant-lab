@@ -1,11 +1,13 @@
-"""/v1：网站读评级的接口（只读）。v1 之内字段只加不减。
+"""/v1: the API the website reads grades from (read-only). Within v1, fields are only added, never removed.
 
-从 legends/qc-lab/qclab/grades/routes.py 原样搬来，只把固定的 PRODUCT 换成参数，好给短期评级挂一份并列的
-（/v1/short，2026-11-25 起对外）。**网站一行不改**：路径、参数、返回的每个字段、状态码、ETag、内容哈希都和旧服务一样。
-拿不准的地方以旧代码的行为为准。
+Moved verbatim from legends/qc-lab/qclab/grades/routes.py; only the fixed PRODUCT became a parameter, so a parallel
+copy can be mounted for the short grades (/v1/short, public since 2026-11-25). **The website changes not a line**:
+paths, parameters, every returned field, status codes, ETags and content hashes are the same as the old service.
+When in doubt, the old code's behaviour wins.
 
-网站只靠 /v1/feed 同步：记住存过的最后一个 seq，问后面还有什么，再逐个取内容。
-/v1/status 说今天当前版本（接口里叫 primary）的结果到了没有，没到是为什么。
+The website syncs only through /v1/feed: it remembers the last seq it stored, asks what comes after, then fetches each
+content. /v1/status says whether today's result for the current version (called primary in the API) has arrived, and
+if not, why.
 """
 from datetime import date, datetime, timedelta
 from typing import Annotated
@@ -42,8 +44,8 @@ def _payload_response(request, row):
 
 
 def build(connect, product: str = "grades", prefix: str = "/v1") -> APIRouter:
-    """路由。connect：() -> 数据库连接的上下文管理器。product：哪个产品；prefix：挂在哪个路径下。
-    报错信息（HTTPException 的 detail）保持旧服务的英文原文：网站可能按它判断，不翻译。"""
+    """Routes. connect: () -> a database connection context manager. product: which product; prefix: the mount path.
+    Error messages (HTTPException detail) keep the old service's English text verbatim: the website may rely on them."""
     router = APIRouter(prefix=prefix)
 
     @router.get("/feed")
@@ -91,8 +93,9 @@ def build(connect, product: str = "grades", prefix: str = "/v1") -> APIRouter:
 
     @router.get("/status")
     def status(as_of: date | None = None):
-        """as_of（默认：纽约的今天，周末退到周五）该有的当前版本的结果。这个算法照旧，不换成 calendar.grading_day：
-        网站的健康检查是按旧行为写的。"""
+        """The current version's result due for as_of (default: today in New York, weekends back to Friday). This
+        algorithm stays as it was, not calendar.grading_day: the website's health check was written against the old
+        behaviour."""
         day = as_of or datetime.now(NY).date()
         while day.weekday() >= 5:
             day -= timedelta(days=1)

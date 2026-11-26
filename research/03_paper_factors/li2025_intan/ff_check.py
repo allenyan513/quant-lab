@@ -1,16 +1,16 @@
-"""论文的回归部分：照论文 2.2 节搭 INTANFT，对 Fama-French 五因子（加动量）回归，看截距（alpha）。
+"""The paper's regression part: build INTANFT as in section 2.2 of the paper, regress it on the Fama-French five factors (plus momentum), look at the intercept (alpha).
 
-论文（1993–2022）：INTANFT = 0.006 + 0.118·MKTRF + 0.221·SMB − 0.647·HML − 0.633·RMW − 0.004·CMA，
-截距 t = 15.17，R² = 0.806。也就是扣掉 FF5 以后每月还有 0.6% 的超额收益。
+Paper (1993–2022): INTANFT = 0.006 + 0.118·MKTRF + 0.221·SMB - 0.647·HML - 0.633·RMW - 0.004·CMA,
+intercept t = 15.17, R² = 0.806. That is, 0.6% excess return per month left after FF5.
 
-搭法（论文）：每年 6 月，按 NYSE 市值中位数分大小两组，再按 INTAN 分低 / 中 / 高三组；
-INTANFT = (小高 + 大高)/2 − (小低 + 大低)/2，每月一个收益。
-我们：每年 7 月第一个交易日分组（用当时可见的 INTAN，D−1 收盘的市值），持有到次年 6 月；
-NYSE 中位数用股票池里交易所是 NYSE 的公司（交易所是现在的，不是当时的）；INTAN 按 30% / 70% 分三组；
-组内市值加权（FF 的做法），每月按月初市值重新加权。只用平台的股票池（前 3000），论文用的是全部股票。
+Construction (paper): each June, split into big and small by the NYSE market-cap median, then into low / middle / high by INTAN;
+INTANFT = (small high + big high)/2 - (small low + big low)/2, one return per month.
+Ours: form groups on the first trading day of each July (INTAN visible at the time, market cap at the D-1 close), hold until the next June;
+the NYSE median uses universe companies whose exchange is NYSE (today's exchange, not the historical one); INTAN split into three groups at 30% / 70%;
+value-weighted within groups (the FF way), reweighted monthly by start-of-month market cap. Only the platform's universe (top 3000); the paper uses all stocks.
 
-Fama-French 因子：平台的 ff_factors 表（Ken French 数据库，quantlab.research.ff）。第一次跑的时候（2026-11-20）
-这张表还没有，读的是旧项目下载的 legends/quant-lab/data/reference/french_monthly.parquet；换成表以后结论不变。
+Fama-French factors: the platform's ff_factors table (Ken French data library, quantlab.research.ff). On the first run (2026-11-20)
+the table didn't exist yet, so the file downloaded by the old project, legends/quant-lab/data/reference/french_monthly.parquet, was read; the conclusion is unchanged with the table.
 
     QUANTLAB_DATA=~/Github/quant-lab/data uv run python research/03_paper_factors/li2025_intan/ff_check.py \\
         INTAN.parquet OUTDIR
@@ -34,7 +34,7 @@ PAPER = {"alpha": 0.006, "mkt_rf": 0.118, "smb": 0.221, "hml": -0.647, "rmw": -0
 
 
 def intanft(d: pd.DataFrame, nyse: set, weight: str = "vw") -> pd.Series:
-    """2×3 分组的 INTANFT 月收益，索引是月份（Period M）。"""
+    """Monthly INTANFT return from the 2x3 sort, indexed by month (Period M)."""
     form = d[(d["date"].dt.month == 7) & d["intan"].notna()].copy()
     rows = []
     for date, g in form.groupby("date"):
@@ -46,7 +46,7 @@ def intanft(d: pd.DataFrame, nyse: set, weight: str = "vw") -> pd.Series:
         rows.append(g[["sid", "year", "size", "level"]])
     members = pd.concat(rows)
     x = d.dropna(subset=["ret_1m"]).copy()
-    x["year"] = np.where(x["date"].dt.month >= 7, x["date"].dt.year, x["date"].dt.year - 1)    # 7 月到次年 6 月
+    x["year"] = np.where(x["date"].dt.month >= 7, x["date"].dt.year, x["date"].dt.year - 1)    # July to the next June
     x = x.merge(members, on=["sid", "year"])
     x["w"] = x["market_cap"] if weight == "vw" else 1.0
     port = x.groupby(["date", "size", "level"]).apply(
@@ -74,8 +74,8 @@ def main(src: str, outdir: str) -> int:
         f = intanft(d, nyse, weight)
         f.index = f.index.to_timestamp()
         res = {}
-        for name, m in {"全部": slice(None), "2008–2022（和论文重叠）": f.index < PAPER_END,
-                        "2023 起（论文样本外）": f.index >= PAPER_END}.items():
+        for name, m in {"all": slice(None), "2008–2022 (overlaps the paper)": f.index < PAPER_END,
+                        "2023 on (outside the paper's sample)": f.index >= PAPER_END}.items():
             ff5, mom = alpha(f[m], ff, "ff5"), alpha(f[m], ff, "ff5_mom")
             res[name] = {"FF5": ff5, "FF5+Mom": mom, "mean": float(f[m].mean())}
         out[weight] = res
@@ -85,15 +85,15 @@ def main(src: str, outdir: str) -> int:
 
 
 def _print(weight: str, res: dict) -> None:
-    print(f"\nINTANFT（组内{'市值' if weight == 'vw' else '等'}权）对 FF5 回归。论文 1993–2022：截距 +0.60%/月（t 15.2），"
-          f"HML −0.65，RMW −0.63，R² 0.81")
+    print(f"\nINTANFT ({'value' if weight == 'vw' else 'equal'}-weighted within groups) regressed on FF5. Paper 1993–2022: intercept +0.60%/month (t 15.2), "
+          f"HML -0.65, RMW -0.63, R² 0.81")
     for name, r in res.items():
         a, b = r["FF5"], r["FF5+Mom"]
         c, t, tn = a["coef"], a["t"], a["t_nw"]
-        print(f"  {name}（{a['first']}..{a['last']}，{a['n']} 个月）：平均 {r['mean'] * 100:+.2f}%/月；"
-              f"截距 {c['alpha'] * 100:+.2f}%（t {t['alpha']:+.1f}，NW {tn['alpha']:+.1f}）；"
-              f"HML {c['hml']:+.2f}，RMW {c['rmw']:+.2f}，SMB {c['smb']:+.2f}，CMA {c['cma']:+.2f}，R² {a['r2']:.2f}；"
-              f"加动量后截距 {b['alpha'] * 100:+.2f}%（NW t {b['t_nw']['alpha']:+.1f}）")
+        print(f"  {name} ({a['first']}..{a['last']}, {a['n']} months): mean {r['mean'] * 100:+.2f}%/month; "
+              f"intercept {c['alpha'] * 100:+.2f}% (t {t['alpha']:+.1f}, NW {tn['alpha']:+.1f}); "
+              f"HML {c['hml']:+.2f}, RMW {c['rmw']:+.2f}, SMB {c['smb']:+.2f}, CMA {c['cma']:+.2f}, R² {a['r2']:.2f}; "
+              f"intercept with momentum {b['alpha'] * 100:+.2f}% (NW t {b['t_nw']['alpha']:+.1f})")
 
 
 if __name__ == "__main__":

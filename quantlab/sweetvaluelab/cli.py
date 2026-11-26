@@ -1,20 +1,25 @@
-"""命令行：ql versions（策略的版本：发布、列出）、ql grades（手动给一天评级、看状态、对比两次发布）。
+"""CLI: ql versions (strategy versions: release, list), ql grades (grade a day by hand, status, compare two
+publications).
 
     ql versions list [--product grades]
-    ql versions score [--product grades]     版本的成绩：把答案已经揭晓、还没算过的都算好存进库（一次性补齐用；平时流水线会算）
-    ql versions release v6 --from 2026-12-01 [--history-from 2025-12-01 | --no-history] [--by allen] [--note "…"]
-        发布 = 从某一天起换成这个版本（没登记的从 quantlab/models/ 的模块里取信息自动登记）。
-        换之前先补它的历史（默认一年，按 HISTORY_ROLE 发布：网站存下来但不显示），网站个股页的一年走势才不会断。
-        补历史有失败或冲突就不换。
+    ql versions score [--product grades]     version scores: compute and store every answer that is known but not yet
+                                             computed (for a one-off catch-up; the pipeline does it normally)
+    ql versions release v6 --from 2026-12-01 [--history-from 2025-12-01 | --no-history] [--by allen] [--note "..."]
+        release = switch to this version from a given day (if not registered, it is registered automatically from the
+        module in quantlab/models/). Before switching, its history is backfilled (a year by default, published as
+        HISTORY_ROLE: the website stores it but doesn't show it), so the one-year chart on the website's stock page
+        doesn't break. No switch if the history backfill has failures or conflicts.
 
     ql grades run --date 2026-11-24 [--product grades] [--models v4,v5] [--test] [--force] [--dry-run]
-    ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades]   回补一段日子（按那一天的当前版本）
-    ql grades status [--date …] [--product grades]
+    ql grades backfill --from 2025-11-24 --to 2026-11-23 [--product grades]   backfill a range (each day's current
+                                                                               version)
+    ql grades status [--date ...] [--product grades]
     ql grades compare v2@2026-11-19 v4-test@2026-11-19
 
-这些命令连的是 QCLAB_DATABASE_URL，**不会自动迁移数据库**（本地的 .env 可能指着线上库）：迁移在服务启动时做。
-ql grades run 是评级这一层里唯一碰数据仓库的地方，而且只在这一层：通过 DataPortal 读 features 表的那一天；
-grade_day、run_model 本身不碰数据仓库。
+These commands connect to QCLAB_DATABASE_URL and **do not migrate the database** (a local .env may point at
+production): migrations run at service start-up.
+ql grades run is the only place in the grades layer that touches the data store, and only here: it reads that day of
+the features table through DataPortal; grade_day and run_model themselves never touch the data store.
 """
 import getpass
 import json
@@ -101,12 +106,13 @@ def _score(a, settings) -> int:
     from quantlab.sweetvaluelab import scores as live
     with _connect(settings) as conn:
         n = live.precompute(conn, Store(settings.data_root), [a.product] if a.product else None)
-    print(f"版本的成绩：新算了 {n} 行")
+    print(f"version scores: computed {n} new rows")
     return 0
 
 
 def _release(a, settings) -> int:
-    """登记（没登记过的）→ 补历史 → 换成当前版本。补历史有失败或冲突就停在换之前。"""
+    """Register (if not registered) -> backfill history -> switch to the current version. Stops before switching if
+    the history backfill has failures or conflicts."""
     from datetime import timedelta
     from functools import partial
 
@@ -121,7 +127,7 @@ def _release(a, settings) -> int:
                 info = _model_info(a)
                 admin.add_model(conn, a.model_version, info["product"], info["schema"], info["universe"],
                                 info["description"], info["model_file"])
-                print(f"登记了 {a.model_version}（{info['product']}）")
+                print(f"registered {a.model_version} ({info['product']})")
             product = (m or store.model(conn, a.model_version))["product"]
         if not a.no_history:
             first = a.history_from or a.first - timedelta(days=365)
@@ -132,14 +138,15 @@ def _release(a, settings) -> int:
             admin.release(conn, a.model_version, a.first, by, a.note)
             _dump(admin.describe(conn, product))
     except admin.AdminError as e:
-        print(f"versions：{e}", file=sys.stderr)
+        print(f"versions: {e}", file=sys.stderr)
         return 2
-    print(f"{product} 从 {a.first} 起是 {a.model_version}")
+    print(f"{product} is {a.model_version} from {a.first}")
     return 0
 
 
 def _history(a, settings, connect, product, first) -> bool:
-    """补 a.model_version 在 [first, --from 的前一个评级日] 的历史。返回能不能接着换版本。"""
+    """Backfill a.model_version's history over [first, the grading day before --from]. Returns whether the switch can
+    go ahead."""
     from collections import Counter
 
     from quantlab.data import calendar as cal
@@ -148,23 +155,24 @@ def _history(a, settings, connect, product, first) -> bool:
     from . import job
     store = Store(settings.data_root)
     days = _days(store, first, cal.prev_session(a.first))
-    print(f"补 {a.model_version} 的历史：{days[0] if days else first} 到 {days[-1] if days else '—'}，{len(days)} 个评级日；"
-          f"数据版本 {store.version}")
+    print(f"backfilling {a.model_version} history: {days[0] if days else first} to {days[-1] if days else '—'}, "
+          f"{len(days)} grading days; data version {store.version}")
     if not days:
         return True
     with publishing(settings, connect):
         done = job.backfill(connect, store, product, days, [a.model_version], code_version=settings.code_version,
                             execution=settings.execution, on_day=_show, history=True)
     counts = Counter(s.state for _, s in done)
-    print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    print("total: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     if counts.get("failed") or counts.get("conflict"):
-        print("补历史有失败或冲突，没有换版本。查清楚再跑一遍（发过的日子会跳过）", file=sys.stderr)
+        print("the history backfill had failures or conflicts; version not switched. Find out why and run again "
+              "(published days are skipped)", file=sys.stderr)
         return False
     return True
 
 
 def _days(store, first, last):
-    """first 到 last 之间、数据够得着的评级日。"""
+    """Grading days between first and last that the data reaches."""
     from quantlab.data import calendar as cal
     from quantlab.data.portal import DataPortal
     last_data = DataPortal(store).at(None).visible_through
@@ -173,11 +181,12 @@ def _days(store, first, last):
 
 def _show(day, steps):
     print(f"  {day}  " + ("  ".join(f"{s.model_version}({s.role}) {s.state}{' ' + s.detail if s.state == 'failed' else ''}"
-                                     for s in steps) or "这一天没有当前版本，跳过"), flush=True)
+                                     for s in steps) or "no current version this day, skipped"), flush=True)
 
 
 def _model_info(a) -> dict:
-    """登记一个版本要的各项：命令行给了就用命令行的，没给的从模型文件（quantlab.models.get）里取。"""
+    """The fields needed to register a version: from the command line if given, else from the model file
+    (quantlab.models.get)."""
     from .job import get_model
     module = None
     try:
@@ -192,13 +201,14 @@ def _model_info(a) -> dict:
     missing = [k for k in ("product", "schema", "universe", "description") if not info[k]]
     if missing:
         from .admin import AdminError
-        raise AdminError(f"找不到模型文件 {a.model_version}，要手填：{', '.join('--' + k for k in missing)}")
+        raise AdminError(f"no model file for {a.model_version}; fill in by hand: {', '.join('--' + k for k in missing)}")
     return info
 
 
 def load_features(settings, as_of: date, grid: str = "D"):
-    """数据仓库里 as_of 这一天的因子表（全部行，含不在股票池里的），和它用到的数据截至哪天。
-    通过 DataPortal 读：as_of 当天 00:00 的视角，只看得到 D−1 收盘为止的数据。"""
+    """The feature table for as_of from the data store (all rows, including those outside the universe), and the date
+    its data runs through. Read through DataPortal: the view at 00:00 on as_of, which sees data up to the close of
+    D-1."""
     import pandas as pd
 
     from quantlab.data.portal import DataPortal
@@ -206,7 +216,7 @@ def load_features(settings, as_of: date, grid: str = "D"):
     store = Store(settings.data_root)
     features = DataPortal(store, as_of=as_of).features(on=as_of, grid=grid, only_universe=False)
     if features.empty:
-        raise SystemExit(f"因子表里没有 {as_of}（grid={grid}）：先 ql features build")
+        raise SystemExit(f"{as_of} is not in the feature table (grid={grid}): run ql features build first")
     data_through = pd.Timestamp(features["known_date"].max()).date()
     return features, data_through, store.version
 
@@ -234,7 +244,8 @@ def _run(a, settings) -> int:
         with connect() as conn:
             specs = job.plan(conn, a.product, a.date, wanted, a.test)
         if not specs:
-            print(f"{a.date} 没有要跑的（{a.product} 这一天没有当前版本；或者用 --models 和 --test）", file=sys.stderr)
+            print(f"nothing to run on {a.date} ({a.product} has no current version this day; or use --models and "
+                  "--test)", file=sys.stderr)
             return 1
         steps = [job.run_model(connect, a.product, s, a.date, features, data_through, code_version=settings.code_version,
                                data_version=data_version, execution=settings.execution, force=a.force) for s in specs]
@@ -244,17 +255,20 @@ def _run(a, settings) -> int:
 
 @contextmanager
 def publishing(settings, connect, test: bool = False):
-    """手动发布正式评级（ql grades run、ql grades backfill）之前的两道关：
-    - 代码有没提交的改动（代码版本带 -dirty）不发布正式评级：发布了就撤不回，得说得清是哪版代码算的。测试角色不管。
-    - 拿每日流水线的那把锁：和定时同时发布时，发布序号的先后可能和提交的先后相反，网站按序号拉会漏一条。
-      拿不到（流水线正在跑）就报错退出。"""
+    """Two gates before publishing real grades by hand (ql grades run, ql grades backfill):
+    - code with uncommitted changes (code version ending in -dirty) does not publish real grades: once published it
+      can't be taken back, and it must be clear which code computed it. The test role is exempt.
+    - take the daily pipeline's lock: when publishing alongside the scheduled run, sequence numbers may come out in the
+      opposite order to commits, and the website, pulling by sequence number, would miss one.
+      If the lock can't be taken (the pipeline is running), exit with an error."""
     from quantlab.core.db import advisory_lock
     from quantlab.jobs.daily import PIPELINE_LOCK
     if not test and settings.code_version.endswith("-dirty"):
-        raise SystemExit(f"代码有没提交的改动（{settings.code_version}），不能发布正式评级。先提交，或者用 --test")
+        raise SystemExit(f"the code has uncommitted changes ({settings.code_version}); can't publish real grades. "
+                         "Commit first, or use --test")
     with connect() as conn, advisory_lock(conn, PIPELINE_LOCK) as got:
         if not got:
-            raise SystemExit("每日流水线（或另一个发布任务）正在跑，拿不到锁。等它跑完再试")
+            raise SystemExit("the daily pipeline (or another publishing job) is running; couldn't take the lock. Try again when it finishes")
         yield
 
 
@@ -269,15 +283,15 @@ def _backfill(a, settings) -> int:
     store = Store(settings.data_root)
     days = _days(store, a.first, a.last)
     if not days:
-        print(f"{a.first} 到 {a.last} 之间没有能算的评级日", file=sys.stderr)
+        print(f"no grading days that can be computed between {a.first} and {a.last}", file=sys.stderr)
         return 1
-    print(f"回补 {a.product}：{days[0]} 到 {days[-1]}，{len(days)} 个评级日；数据版本 {store.version}")
+    print(f"backfilling {a.product}: {days[0]} to {days[-1]}, {len(days)} grading days; data version {store.version}")
     connect = partial(db.connect, settings.db_url())
     with publishing(settings, connect):
         done = job.backfill(connect, store, a.product, days, code_version=settings.code_version,
                             execution=settings.execution, on_day=_show)
     counts = Counter(s.state for _, s in done)
-    print("合计：" + "，".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    print("total: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     return 1 if counts.get("failed") or counts.get("conflict") else 0
 
 

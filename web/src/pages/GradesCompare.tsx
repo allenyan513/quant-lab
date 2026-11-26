@@ -1,5 +1,5 @@
-/** 两个版本的对比：四个关键数，交叉表（按数量深浅着色，对角线加粗，带Total），换档最多的股票，每天的一致程度。
- *  版本 A、B 和日期在分页那一行的右边。 */
+/** Comparison of two versions: four key numbers, a cross table (shaded by count, diagonal in bold, with Total), the stocks whose grade changed most, and daily agreement.
+ * Versions A, B and the date are on the right of the tab row. */
 import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -80,7 +80,7 @@ export default function GradesCompare() {
 type Mover = { t: string; name: string | null; a: Grade; b: Grade; steps: number };
 
 function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
-  // 换档最多的股票：前端拿两边当天的评级算（要公司名）。四个关键数用后端的 summary，和命令行同一份口径。
+  // stocks whose grade changed most: the frontend computes it from both sides' grades that day (needs company names). The four key numbers use the backend summary, same definition as the command line.
   const movers = useMemo(() => {
     if (!A || !B) return null;
     const gb = new Map(B.rows.map((r) => [r.ticker, r]));
@@ -88,7 +88,7 @@ function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
     for (const ra of A.rows) {
       const rb = gb.get(ra.ticker);
       if (!rb || !ra.grade || !rb.grade) continue;
-      const d = GRADES.indexOf(ra.grade) - GRADES.indexOf(rb.grade); // 正 = 在 B 里档位更好
+      const d = GRADES.indexOf(ra.grade) - GRADES.indexOf(rb.grade); // positive = a better grade in B
       if (d !== 0) out.push({ t: ra.ticker, name: rb.name ?? ra.name ?? null, a: ra.grade, b: rb.grade, steps: d });
     }
     return {

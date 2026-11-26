@@ -1,4 +1,4 @@
-"""面板和答案。"""
+"""Panel and answers."""
 from datetime import date
 
 import pandas as pd
@@ -33,7 +33,7 @@ def test_answer_matches_prices(panel, store):
 
 
 def test_split_is_continuous(panel, store):
-    """SPLIT_4_FOR_1 跨过 2022-06-01 的一拆四：答案用全复权价，不会是 −75%。"""
+    """SPLIT_4_FOR_1 splits 4-for-1 across 2022-06-01: the answer uses fully adjusted prices, so it is not -75%."""
     row = panel[(panel["sid"] == K.SPLIT_4_FOR_1) & (panel["date"] == pd.Timestamp(2022, 5, 2))].iloc[0]
     raw = DataPortal(store).prices([K.SPLIT_4_FOR_1], ("close",), first=date(2022, 5, 2), last=date(2022, 6, 1),
                                    adjust="raw")["close"]
@@ -42,7 +42,7 @@ def test_split_is_continuous(panel, store):
 
 
 def test_delisted_uses_last_close(panel, store):
-    """DELISTED 2023-06-30 之后没有价格：之前的评级日的答案按最后一个收盘价算，不记 −100%。"""
+    """DELISTED has no price after 2023-06-30: the answers of earlier rating dates use the last close, no -100%."""
     row = panel[(panel["sid"] == K.DELISTED) & (panel["date"] == pd.Timestamp(2023, 3, 1))].iloc[0]
     p = DataPortal(store)
     want = _ret(p, K.DELISTED, date(2023, 3, 1), K.DELIST_DATE)
@@ -52,7 +52,7 @@ def test_delisted_uses_last_close(panel, store):
 
 def test_last_months_have_no_answer(panel):
     last = panel["date"].max()
-    assert last == pd.Timestamp(2024, 11, 1)     # 数据到 2024-12-31：12-02 的一个月后（2025-01-02）没有价格，整行不留
+    assert last == pd.Timestamp(2024, 11, 1)     # data ends 2024-12-31: one month after 12-02 (2025-01-02) has no price, so the whole row is dropped
     assert panel.loc[panel["date"] == last, "ret_12m"].isna().all()
     assert panel.loc[panel["date"] == last, "ret_1m"].notna().all()
     with_12 = panel.dropna(subset=["ret_12m"])
@@ -72,7 +72,8 @@ def test_monthly_cap():
 
 
 def test_daily_grid(store):
-    """每天的网格：h 个月 = 21 × h 个交易日之后。假数据的每日网格是最后 30 个交易日，只有前面几天有答案。"""
+    """Daily grid: h months = 21 x h trading days later. The fake data's daily grid is the last 30 trading days, and
+    only the first few days have answers."""
     p = DataPortal(store)
     d = load_panel(store, horizons=(1,), grid="D", first=date(2024, 1, 1))
     assert len(d) and d["date"].max() == pd.Timestamp(p.session_offset(date(2024, 12, 31), -21))
@@ -82,8 +83,10 @@ def test_daily_grid(store):
 
 
 def test_horizon_beyond_exchange_calendar(store):
-    """h 个月后的那个月超出纽交所日历的范围（它只往后排一年左右）时不报错，答案未知。
-    真实数据上最近一年的评级日就是这种情况。假数据到 2024-12-31，2024 年的评级日 48 个月后是 2028 年。"""
+    """When the month h months later falls outside the NYSE calendar (which only runs about a year ahead) there is no
+    error and the answer is unknown.
+    This is the situation for the most recent year of rating dates on real data. The fake data ends 2024-12-31, and a
+    2024 rating date plus 48 months is 2028."""
     d = load_panel(store, horizons=(48,))
-    assert d["date"].max() == pd.Timestamp(2020, 12, 1)         # 2020-12 的 48 个月后是 2024-12，还在数据里
+    assert d["date"].max() == pd.Timestamp(2020, 12, 1)         # 48 months after 2020-12 is 2024-12, still within the data
     assert d["beat_48m"].notna().all()

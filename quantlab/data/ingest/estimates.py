@@ -1,12 +1,16 @@
-"""分析师一致预期（estimates 表）：每天存一份快照。
+"""Analyst consensus estimates (estimates table): one snapshot saved every day.
 
-analyst-estimates 没有历史维度：每个报告期只有一行"现在的"一致预期，过去的报告期给的是
-最后的值。所以历史部分不入库，只从上线那天起每天存我们看到的那一份：date = 抓取的那天，known_date = 同一天。
-这样存下来的才是时点正确的，以后能研究"预期怎么修正"。
+analyst-estimates has no history dimension: each report period has only one row of the "current" consensus, and past
+periods give
+their final value. So the history is not stored, and starting from the go-live day we save the one we see each day: date
+= the day fetched, known_date = the same day.
+Only what is saved this way is point-in-time correct, and later we can study "how estimates get revised".
 
-调用量：逐只证券、季度和年度各一次。全市场每天都取太多，所以轮着取：每个交易日取 1/GROUPS 的证券，
-GROUPS 个交易日轮一遍。DataPortal.estimates(on=D) 给的是 D 那天可见的最新一份。
-只存报告期末在抓取日前 120 天以后的期（刚结束的一期和将来的），更早的期是"最后的值"，不是预期。
+Call volume: one call per security, one each for quarterly and annual. Fetching the whole market every day is too much,
+so it rotates: each trading day fetches 1/GROUPS of the securities,
+one full pass every GROUPS trading days. DataPortal.estimates(on=D) gives the latest snapshot visible on day D.
+Only periods whose period end is later than 120 days before the fetch day are stored (the one that just ended and future
+ones); earlier periods hold "final values", not estimates.
 """
 from datetime import date, timedelta
 
@@ -16,14 +20,17 @@ from quantlab.contracts.schemas import TABLES
 from quantlab.data.fmp import FmpClient
 
 COLUMNS = list(TABLES["estimates"].columns)
-GROUPS = 10                      # 每只证券两个星期取一次
-LIMIT = {"Q": 16, "A": 6}        # 接口按报告期末倒序给：先是最远的将来。要覆盖到最近的一期，得多要几行
+GROUPS = 10                      # each security is fetched once every two weeks
+# the endpoint returns by period end in descending order: the farthest future first. To reach the latest period, ask for
+# a few more rows
+LIMIT = {"Q": 16, "A": 6}
 PERIOD = {"Q": "quarter", "A": "annual"}
 KEEP_PAST_DAYS = 120
 
 
 def fetch(fmp: FmpClient, symbols: dict[str, int], day: date) -> tuple[pd.DataFrame, list[str]]:
-    """这些证券今天的一致预期快照（季度和年度）。返回 (estimates 的行, 取不到的代码)。每只证券两次调用。"""
+    """Today's consensus snapshots for these securities (quarterly and annual). Returns (rows of estimates, codes that
+    could not be fetched). Two calls per security."""
     frames, failed = [], set()
     for freq in ("Q", "A"):
         params = [{"symbol": s, "period": PERIOD[freq], "limit": str(LIMIT[freq])} for s in symbols]
@@ -38,7 +45,8 @@ def fetch(fmp: FmpClient, symbols: dict[str, int], day: date) -> tuple[pd.DataFr
 
 
 def estimate_rows(sid: int, freq: str, rows: list[dict], day: date) -> pd.DataFrame:
-    """一只证券一种频率的预期 -> estimates 表的行（date 和 known_date 都是 day）。纯函数。"""
+    """One security's estimates of one frequency -> rows of the estimates table (date and known_date are both day). Pure
+    function."""
     d = pd.DataFrame(rows)
     if d.empty or "date" not in d:
         return pd.DataFrame(columns=COLUMNS)
@@ -54,5 +62,5 @@ def estimate_rows(sid: int, freq: str, rows: list[dict], day: date) -> pd.DataFr
 
 
 def due(sids: list[int], turn: int) -> list[int]:
-    """今天轮到哪些证券：sid % GROUPS == turn % GROUPS。"""
+    """Which securities are up today: sid % GROUPS == turn % GROUPS."""
     return [s for s in sids if s % GROUPS == turn % GROUPS]

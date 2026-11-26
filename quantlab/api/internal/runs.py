@@ -1,4 +1,4 @@
-"""运行记录（core.runs）。重跑、补跑不在后台发起：在 GitHub Actions 里手动跑（.github/workflows/daily.yml）。
+"""Run records (core.runs). Reruns and backfills are not started from the console: run them manually in GitHub Actions (.github/workflows/daily.yml).
 
     GET  /api/runs?product=&status=&model=&from=&to=&limit=&before=
     GET  /api/runs/{run_id}

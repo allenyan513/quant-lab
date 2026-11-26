@@ -1,9 +1,9 @@
-"""鉴权：一把共享的令牌（QCLAB_API_TOKEN）。网站（/v1）、GitHub 定时（/tasks）用它。
-后台（/api）除了它，还认登录的人（Neon Auth 的 JWT + 实验室成员表）：见 identity.py。没配令牌（本机）时不校验。
+"""Authentication: one shared token (QCLAB_API_TOKEN). The website (/v1) and the GitHub schedule (/tasks) use it.
+The console (/api) accepts it plus signed-in people (Neon Auth JWT + the lab member table): see identity.py. With no token configured (local) there is no check.
 
-比较方式照旧（hmac.compare_digest 比整个 "Bearer <令牌>"）。
+The comparison is unchanged (hmac.compare_digest on the whole "Bearer <token>").
 
-只读数据入口 /files（files.py）另有一把只读令牌 QCLAB_READ_TOKEN：发给队员，只能下载数据，不能调别的接口。
+The read-only data entry point /files (files.py) has its own read-only token QCLAB_READ_TOKEN: given to teammates, it can only download data and cannot call other endpoints.
 """
 import hmac
 
@@ -11,12 +11,12 @@ from fastapi import Header, HTTPException
 
 
 def require_token(settings):
-    """FastAPI 的依赖：请求头 Authorization 必须是 "Bearer <QCLAB_API_TOKEN>"，否则 401。"""
+    """FastAPI dependency: the request header Authorization must be "Bearer <QCLAB_API_TOKEN>", otherwise 401."""
     return _require(settings.api_token)
 
 
 def require_reader(settings):
-    """只读数据入口的依赖：QCLAB_READ_TOKEN 或 QCLAB_API_TOKEN 都行。两样都没配（本机）时不校验。"""
+    """Dependency of the read-only data entry point: either QCLAB_READ_TOKEN or QCLAB_API_TOKEN works. With neither configured (local) there is no check."""
     return _require(settings.read_token, settings.api_token)
 
 
@@ -24,7 +24,7 @@ def _require(*tokens: str | None):
     wants = [f"Bearer {t}".encode() for t in tokens if t]
 
     def token(authorization: str | None = Header(None)):
-        if not wants:                           # 只有本地：没配令牌就不校验
+        if not wants:                           # local only: with no token configured there is no check
             return
         got = (authorization or "").encode()
         if not any(hmac.compare_digest(got, want) for want in wants):

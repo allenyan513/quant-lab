@@ -1,1 +1,1 @@
-"""quant-lab：自己的量化研究平台。从仓库根目录的 CLAUDE.md 看起。"""
+"""quant-lab: our own quantitative research platform. Start with CLAUDE.md in the repo root."""

@@ -1,4 +1,4 @@
-"""每天评、持有几天的量法（quantlab/research/daily.py）。"""
+"""How to measure signals rated daily and held a few days (quantlab/research/daily.py)."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -17,7 +17,8 @@ def _data(days=40, names=60, seed=0):
 
 
 def test_matches_the_slow_way():
-    """和逐日用 pandas 算的一样：前 10% / 后 10% 跑赢的比例、平均超额，各减去股票池的。"""
+    """Same as computing day by day with pandas: share of the top 10% / bottom 10% beating, the mean excess, each minus
+    the stock pool's."""
     signal, universe, px, bench = _data()
     h = 3
     got = DY.top_bottom(signal, universe, px, bench, h, min_names=20)
@@ -37,7 +38,8 @@ def test_matches_the_slow_way():
 
 
 def test_perfect_signal_and_missing():
-    """信号就是未来的收益：S 全跑赢、D 全跑输。没有分数的不参加；股票太少的日子跳过。"""
+    """The signal is the future return: S all beat, D all lose. Those without a score do not take part; days with too
+    few stocks are skipped."""
     signal, universe, px, bench = _data()
     h = 2
     future = px.shift(-h) / px - 1
@@ -49,7 +51,8 @@ def test_perfect_signal_and_missing():
 
 
 def test_against_the_pool():
-    """bench=None：和当天股票池的中位数比。S 里超过中位数的比例 − 全部的（全部的约等于 50%）。"""
+    """bench=None: compare with the median of that day's stock pool. Share of S above the median - the share of all (the
+    share of all is about 50%)."""
     signal, universe, px, _ = _data()
     h = 3
     got = DY.top_bottom(signal, universe, px, None, h, min_names=20)
