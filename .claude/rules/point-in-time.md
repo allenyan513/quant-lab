@@ -41,6 +41,12 @@ paths:
   把那一天的看法包一层写到桶里的 `results/<ID>/<日期>.json`（写了不改）和 `results/<ID>/index.json`。
   外面（sweetvaluelab）用只读令牌从 `/files/results/…` 读，分档、发布这些业务是读的人自己的事。
 - 排名类的策略：打上分的发 `UP`、`magnitude` 放分数（越大越看好）；没打上分的发 `FLAT`、`tag` 写原因。
+- **换上线策略的版本**（比如 v5 → v6），顺序不能反：
+  1. 新版本用到的因子先回补进每日网格（`ql features build --grid D …`）；
+  2. `ql results history <ID> --version v6 --from <切换日前一年> --to <切换日前一天>`（要能写桶：`.env.prod`），
+     写进 `results/<ID>/history/v6/`。读的人看到 version 变了就去读它，个股页的走势才连得上；
+  3. 改 `strategies/<ID>/config.json` 的 `version`，合进 `main`；切换比预想的晚了，同样的命令把 `--to` 改到切换前一天再跑一次。
+- 漏了某一天的结果：`ql results produce <ID> --date <日期>`（已经有了就跳过）。
 - 改结果文件的格式（`outputs.FORMAT`）是改对外的接口：PR 的"风险"里写清楚，并通知读的人。
 
 ## 写一个因子（`quantlab/factors/`）

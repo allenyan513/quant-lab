@@ -103,20 +103,34 @@ quant-lab 的 `quantlab/sweetvaluelab/` 里，下面这些是因为"quant-lab �
 | `v1.py`、`publish.py`、`store.py`、表 `grades_*`、`job_runs` 的发布列 | 发布、发布序号、`/v1` 接口 | 不要了：网站读文件、自己入库 |
 | `job.py`、`daily.py` 的 `grade_day` | 每天算一遍评级 | 换成上面的 `toPayload` |
 | `daily.py` 的 `validate` | 发布前检查：股票池 1,500–3,500、至少 60% 评上级、换档不超过 40%（短期 60%） | 想要就搬进 `ingestGrades` 的检查（建议搬） |
-| `admin.py`、`cli.py`（`ql versions release`、`ql grades backfill`） | 换当前版本、补历史 | 版本跟着结果文件的 `version` 走（见下面"还没定的"） |
+| `admin.py`、`cli.py`（`ql versions release`、`ql grades backfill`） | 换当前版本、补历史 | 版本跟着结果文件的 `version` 走，历史在 `history/`（见下面） |
 | `scores.py`、表 `version_scores` | 版本的成绩：答案揭晓以后对一遍 Rank IC、各档收益 | 网站的"评级记录复盘"（#1078）要的话自己算；quant-lab 的平台会有通用的成绩 |
 | `watchdog.py` | 当前版本到点没发布就告警 | 换成网站自己的健康检查（第 3 步） |
 | `console/`、后台的评级、成绩页 | quant-lab 后台看评级 | 不要了：网站有自己的后台 |
 
 **已经发布过的历史不用搬**：网站一直在拉 `/v1`，每一条都已经存在网站自己的库里（`data_stock_grade_*`）。
 
+## 换版本时的历史（2026-11-26 定）
+
+以前 quant-lab 换当前版本（比如 v5 → v6），会先把新版本过去一年的评级补发出去（`role = shadow`），网站个股页的走势是连着的。
+现在同样的事放在结果文件里：
+
+```text
+GET /files/results/<策略ID>/history/<版本>/index.json     {"strategy", "version", "days": [...], "first", "last"}
+GET /files/results/<策略ID>/history/<版本>/<日期>.json    格式和每天的结果一样，多一个 "history": true
+```
+
+- quant-lab 换版本的顺序：先补历史（`ql results history <ID> --version v6 --from … --to <切换日前一天>`），
+  再改策略的版本。所以网站读到第一天 `version` 是 v6 的结果时，v6 的历史已经在了。
+- **网站要做的**：读到某一天结果的 `version` 和前一天的不一样时，读这个版本的 `history/<版本>/index.json`，
+  把里面每一天转成 schema 2（同一个 `toPayload`），用 `role: "shadow"` 交给 `ingestGrades`。和现在从 `/v1` 收到补发的 shadow 一样：
+  存下来，不显示。历史还没有（404）就下次再读。
+- 同一个版本、同一天，历史和每天的结果里的看法一样（quant-lab 有测试：`tests/engine/test_daily_results.py`）。
+- 写了也不改；切换比预想的晚了几天，quant-lab 会把历史补到切换前一天（`index.json` 的 `last` 会变）。
+
 ## 还没定的
 
-1. **换版本时的历史**。以前 quant-lab 换当前版本（比如 v5 → v6），会先把新版本过去一年的评级补发出去（`role = shadow`），
-   这样网站个股页的走势是连着的。结果文件一天一份、写了不改，现在没有"新版本的历史"放的地方。
-   近期没有换版本的计划；要换之前，quant-lab 先加一个放历史的地方（比如 `results/<策略ID>/history/<版本>/<日期>.json`），
-   到时候在这个 issue 里约好格式再做。
-2. **网站要不要继续用 `product = long/short` 这两个名字**：只是网站自己的事，quant-lab 不在乎，映射在上面那张表。
+- **网站要不要继续用 `product = long/short` 这两个名字**：只是网站自己的事，quant-lab 不在乎，映射在上面那张表。
 
 ## 顺序
 
