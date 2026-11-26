@@ -1,4 +1,4 @@
-"""评估器：make_runs 造的回测目录（insights/<日期>.json）→ evaluation.json。"""
+"""Evaluator: backtest directories made by make_runs (insights/<date>.json) -> evaluation.json."""
 import json
 
 import pandas as pd
@@ -18,7 +18,7 @@ def runs(fresh_store):
 def test_evaluate_run_writes_k12(runs):
     store, ids = runs
     run_dir = store.root / "runs" / ids[0]
-    (run_dir / "evaluation.json").unlink()                       # 假数据自带一个编的，删掉重算
+    (run_dir / "evaluation.json").unlink()                       # the fake data ships with a made-up one; delete it and recompute
     summary = evaluate_run(run_dir, store)
     out = json.loads((run_dir / "evaluation.json").read_text())
     assert out["summary"] == summary
@@ -30,9 +30,10 @@ def test_evaluate_run_writes_k12(runs):
 
 
 def test_same_as_research_path(runs):
-    """回测发出的看法（magnitude 当分数）和研究里直接给分数分档，结果一样：两条路径对得上。"""
+    """The views emitted by a backtest (magnitude as the score) and grading scores directly in research give the same
+    result: the two paths match."""
     store, ids = runs
-    summary = evaluate_run(store.root / "runs" / ids[0], store)  # 第一个假回测按 roic 打分
+    summary = evaluate_run(store.root / "runs" / ids[0], store)  # the first fake backtest scores by roic
     d = load_panel(store)
     want = to_evaluation(evaluate(d, d["roic"]))["summary"]
     assert summary == want
@@ -48,7 +49,7 @@ def test_read_scores_only_takes_up_with_magnitude(runs):
 
 def test_failed_run_with_few_days(runs):
     store, ids = runs
-    summary = evaluate_run(store.root / "runs" / ids[-1], store)   # 最后一个只有 5 个评级日
+    summary = evaluate_run(store.root / "runs" / ids[-1], store)   # the last one has only 5 rating dates
     assert summary["main_t"] is None and summary["passed"] is False
 
 

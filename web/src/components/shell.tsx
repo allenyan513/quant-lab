@@ -1,15 +1,15 @@
-/** 后台专用、基于 Terminal：后台的外框。
+/** Console only, built on Terminal: the console frame.
  *
- * 顶栏照 Terminal 的 PublicPage（quant-trading 的 components/public-chrome.tsx）：56px 的白色 .app-bar，只放字标和
- * 右边的少量信息（数据版本、退出）。下面没有页脚——后台是一个人的工作台，不是网站地图上的一页。
+ * The top bar follows Terminal's PublicPage (quant-trading components/public-chrome.tsx): a 56px white .app-bar holding only the wordmark and
+ * a little info on the right (data version, sign out). No footer below: the console is one person's workbench, not a page on a site map.
  *
- * 导航在左边（Allen 2026-11-20："我喜欢导航栏放在左边的布局"），照搬 sweetvaluelab 运维后台（/account/admin）的
- * 外框：quant-trading c1f7bab4 的 pages/account/admin/console.tsx 第 228–250 行——
- *   <div class="ops"> … <div class="shell"> <nav class="side"> 按组列出（每组一个 group-label 加若干链接，
- *   当前页 aria-current="page"） <div class="pane">
- * 样式在 src/design/side-nav.css（原样搬的 admin.css 那几条）。手机宽时侧栏变成一行可横向滚动的分组。
- * 子页面（评级的"两个版本对比 / 一只股票"、数据的各个分页）仍是页内的 TabStrip，不进侧栏。
- * 一个策略里面的各部分也是分页（components/StrategyLayout.tsx）。
+ * Navigation is on the left (Allen 2026-11-20: "I like the layout with the nav bar on the left"), copied from the frame of the sweetvaluelab ops console (/account/admin):
+ * quant-trading c1f7bab4, pages/account/admin/console.tsx lines 228-250 --
+ *   <div class="ops"> ... <div class="shell"> <nav class="side"> listed by group (each group a group-label plus some links,
+ *   the current page has aria-current="page") <div class="pane">
+ * Styles are in src/design/side-nav.css (those few admin.css rules, copied as is). At phone width the sidebar becomes one row of groups that scrolls horizontally.
+ * Sub-pages (grades "two-version comparison / one stock", the data tabs) stay as in-page TabStrips, not in the sidebar.
+ * The parts inside one strategy are also tabs (components/StrategyLayout.tsx).
  */
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -24,9 +24,9 @@ import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** 侧栏的三组（Allen 2026-11-22）：总览；策略；所有策略共用的数据、因子库和每日运行。
- *  策略一组先是评级产品（长期、短期，名单来自后端的 products 登记表），再是所有人用 ql new 登记的策略
- *  （2026-11-26，名单在库里，按登记时间排）。加策略都不用改这里。产品里面的评级、版本、研究、回测、运行是产品页顶上的分页。 */
+/** The three sidebar groups (Allen 2026-11-22): overview; strategies; data, factor library and daily runs shared by all strategies.
+ * The strategy group first lists the grade products (long-term, short-term; the list comes from the backend products registry), then the strategies everyone registered with `ql new`
+ * (2026-11-26; the list is in the database, ordered by registration time). Adding a strategy never needs a change here. Inside a product, grades, versions, research, backtests and runs are tabs at the top of the product page. */
 export function groups(products: ProductInfo[], team: TeamStrategies["strategies"] = []): Group[] {
   return [
     { label: "Today", items: [{ to: "/", label: "Overview" }] },
@@ -48,22 +48,22 @@ export function groups(products: ProductInfo[], team: TeamStrategies["strategies
   ];
 }
 
-/** 一个路径属于侧栏的哪一项：最长的前缀。 */
+/** Which sidebar item a path belongs to: the longest prefix. */
 export function sectionOf(pathname: string, all: Group[]): string {
   const items = all.flatMap((g) => g.items).filter((n) => n.to !== "/" && (pathname === n.to || pathname.startsWith(`${n.to}/`)));
   return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
-/** 今天当前版本的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
+/** Status of today's current version -> color of the top bar dot: published = green, failed or conflict = orange-red, the rest (waiting, not started) = amber. */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  // 所有有当前版本的策略里最差的那个：一个坏了就是红
+  // the worst among all strategies that have a current version: one bad one makes it red
   const tones = (o?.products ?? []).filter((x) => x.primary).map((x) => productState(x.state).tone);
   if (!tones.length) return "muted";
   if (tones.includes("down")) return "down";
   return tones.every((t) => t === "up") ? "up" : "warn";
 }
 
-/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、谁登录的、退出。 */
+/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), who is signed in, sign out. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
   const ps = (overview?.products ?? []).filter((x) => x.primary);
   return (
@@ -90,7 +90,7 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
   );
 }
 
-/** 谁登录的：登录的人显示邮箱（admin 加一个标记）；主令牌显示"主令牌"。 */
+/** Who is signed in: a signed-in person shows their email (admin gets a marker); the master token shows "master token". */
 function Who({ me }: { me: LabMe }) {
   const text = me.kind === "machine" ? "Master token" : (me.email ?? me.name ?? me.user_id ?? "");
   return (
@@ -121,7 +121,7 @@ export function SideNav() {
   );
 }
 
-/** 顶栏 + 左侧导航 + 页面。没有页脚。 */
+/** Top bar + left nav + page. No footer. */
 export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; onSignOut?: () => void; me?: LabMe }) {
   const o = useApi<Overview>("/overview", { refresh: 60 });
   return (

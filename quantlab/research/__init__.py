@@ -1,13 +1,14 @@
-"""研究：尺子、评估器、读表接口、实验登记。
+"""Research: the ruler, the evaluator, the table-reading interface, the experiment registry.
 
-    panel.py        面板和答案（load_panel）。这里是平台里少数允许"看未来"的地方：答案要用评级日之后的价格
-    grading.py      尺子：分档、主指标、过线规则、随机基准、evaluation.json
-    short.py        短期评级的附加规则
-    evaluate.py     评估器：一次回测的评级 → evaluation.json
-    read.py         给 notebook 用的读表接口
-    experiments.py  实验登记（experiments 表、runs/<run_id>/）
-    plots.py        图（要 matplotlib，只在研究环境里用）
+        panel.py        panel and answers (load_panel). One of the few places in the platform allowed to "look at the future": the answers need prices after the rating date
+        grading.py      the ruler: grading, main metric, pass rule, random baseline, evaluation.json
+        short.py        extra rules for the short-term grades
+        evaluate.py     evaluator: the ratings of one backtest -> evaluation.json
+        read.py         table-reading interface for notebooks
+        experiments.py  experiment registry (experiments table, runs/<run_id>/)
+        plots.py        charts (needs matplotlib, only used in the research environment)
     cli.py          ql study …
 
-看未来的读取一律用 DataPortal(store, as_of=None)。因子、模型、算法里不允许这样读。
+Reads that look at the future always use DataPortal(store, as_of=None). Factors, models and algorithms must not read
+this way.
 """

@@ -1,4 +1,4 @@
-"""存储内核：版本、读写、原子提交。"""
+"""Storage kernel: versions, reads and writes, atomic commit."""
 import json
 from datetime import date
 
@@ -11,7 +11,7 @@ from quantlab.data.store import Store
 
 
 def prices(rows):
-    """[(sid, 日期, 收盘价)] -> prices_daily 的表。"""
+    """[(sid, date, close)] -> a prices_daily table."""
     return pd.DataFrame([{"sid": s, "date": d, "open": c, "high": c, "low": c, "close": c, "volume": 100.0,
                           "known_date": d} for s, d, c in rows])
 
@@ -30,7 +30,7 @@ def test_init_makes_an_empty_store_and_is_idempotent(root):
     s = Store(root)
     assert s.tables() == [] and not s.has("prices_daily")
     assert Store.init(root).version == s.version
-    assert s.read("prices_daily").empty                       # schemas 里有、还没有数据的表：空表，列是齐的
+    assert s.read("prices_daily").empty                       # a table in schemas with no data yet: an empty table, columns complete
     assert list(s.read("calendar").columns) == ["date", "is_half_day"]
     assert s.info("prices_daily") == {"rows": 0, "min_date": None, "max_date": None, "files": 0}
 
@@ -42,7 +42,7 @@ def test_not_a_store(tmp_path):
 
 def test_write_commit_read_back(root):
     s = Store(root)
-    txn = s.begin("第一次")
+    txn = s.begin("first")
     txn.write("prices_daily", prices([(1, "2023-12-29", 10.0), (1, "2024-01-02", 11.0), (2, date(2024, 1, 2), 5.0)]))
     version = txn.commit()
     assert version != s.version
@@ -53,18 +53,18 @@ def test_write_commit_read_back(root):
     assert got["date"].dtype == "datetime64[ns]"
     assert new.info("prices_daily") == {"rows": 3, "min_date": "2023-12-29", "max_date": "2024-01-02", "files": 2}
     assert sorted(new.manifest["tables"]["prices_daily"]["partitions"]) == ["2023", "2024"]
-    assert new.manifest["parent"] == s.version and new.manifest["note"] == "第一次"
+    assert new.manifest["parent"] == s.version and new.manifest["note"] == "first"
 
 
 def test_nothing_is_visible_before_commit_and_old_objects_keep_their_version(root):
     old = Store(root)
     txn = old.begin()
     txn.write("calendar", calendar(["2024-01-02"]))
-    assert Store(root).read("calendar").empty                 # 没提交：别人看不到
-    assert len(txn.preview().read("calendar")) == 1           # 预览看得到
+    assert Store(root).read("calendar").empty                 # not committed: others cannot see it
+    assert len(txn.preview().read("calendar")) == 1           # the preview can see it
     txn.commit()
     assert len(Store(root).read("calendar")) == 1
-    assert old.read("calendar").empty                         # 旧对象还是旧版本
+    assert old.read("calendar").empty                         # the old object is still the old version
     assert len(Store(root, version=old.version).read("calendar")) == 0
 
 
@@ -91,7 +91,7 @@ def test_schema_errors_change_nothing(root, bad, why):
     txn = s.begin()
     with pytest.raises(SchemaError, match=why):
         txn.write("prices_daily", bad(prices([(1, "2024-01-02", 10.0)])))
-    assert txn.commit() == s.version                          # 什么都没写成：不产生新版本
+    assert txn.commit() == s.version                          # nothing was written: no new version
     assert Store(root).version == s.version
 
 
@@ -106,7 +106,7 @@ def test_same_content_gives_the_same_file(root):
     t1.write("prices_daily", prices(rows))
     t1.commit()
     t2 = Store(root).begin()
-    t2.write("prices_daily", prices(list(reversed(rows))))    # 行序不同，内容相同
+    t2.write("prices_daily", prices(list(reversed(rows))))    # different row order, same content
     v2 = t2.commit()
     m1, m2 = Store(root).manifest, Store(root, v2).manifest
     assert m1["tables"]["prices_daily"]["partitions"] == m2["tables"]["prices_daily"]["partitions"]
@@ -118,7 +118,7 @@ def test_append_merges_by_key_and_rewrites_only_touched_partitions(root):
     t.commit()
     before = Store(root).manifest["tables"]["prices_daily"]["partitions"]
     t = Store(root).begin()
-    t.append("prices_daily", prices([(1, "2024-01-02", 11.5), (1, "2024-01-03", 12.0)]))   # 改一行，加一行
+    t.append("prices_daily", prices([(1, "2024-01-02", 11.5), (1, "2024-01-03", 12.0)]))   # change one row, add one row
     t.commit()
     after = Store(root)
     assert after.read("prices_daily", ["close"], "true order by date")["close"].tolist() == [10.0, 11.5, 12.0]
@@ -158,7 +158,7 @@ def test_crash_before_the_switch_leaves_the_old_version(root, monkeypatch):
 
     def put(path, data, overwrite=False):
         if path.name == "CURRENT":
-            raise OSError("断电了")
+            raise OSError("power cut")
         real(path, data, overwrite)
 
     monkeypatch.setattr(store_mod, "_put", put)
@@ -170,16 +170,16 @@ def test_crash_before_the_switch_leaves_the_old_version(root, monkeypatch):
 
 def test_versions_and_rollback(root):
     first = Store(root).version
-    t = Store(root).begin("加日历")
+    t = Store(root).begin("add calendar")
     t.write("calendar", calendar(["2024-01-02"]))
     second = t.commit()
     listed = Store.versions(root)
     assert [v["version"] for v in listed] == [second, first]
-    assert listed[0]["current"] and listed[0]["note"] == "加日历" and listed[0]["parent"] == first
+    assert listed[0]["current"] and listed[0]["note"] == "add calendar" and listed[0]["parent"] == first
     Store.rollback(root, first)
     assert Store(root).version == first and Store(root).read("calendar").empty
     with pytest.raises(FileNotFoundError):
-        Store.rollback(root, "没有这个版本")
+        Store.rollback(root, "no such version")
 
 
 def test_raw_is_recorded_and_abort_removes_it(root):
@@ -208,7 +208,7 @@ def test_closed_transaction_refuses_more_work(root):
 
 
 def test_open_columns_union_across_partitions(root):
-    """features 可以带因子列；不同分区的因子列不一样时，读出来按列名对齐。"""
+    """features may carry factor columns; when different partitions have different factor columns they are aligned by column name on read."""
     base = {"sid": 1, "grid": "M", "symbol": "A", "company_id": "c", "price": 1.0, "market_cap": 1.0, "adv_60d": 1.0,
             "universe_rank": 1, "in_universe": True, "stmt_age_days": None}
     t = Store(root).begin()

@@ -1,4 +1,4 @@
-"""自己的数据 data/mine/（quantlab/data/mine.py、DataPortal.mine、算法里的 self.mine）。"""
+"""Our own data in data/mine/ (quantlab/data/mine.py, DataPortal.mine, self.mine in algorithms)."""
 import shutil
 from datetime import date, datetime, time
 
@@ -21,7 +21,7 @@ def root(store, tmp_path):
 
 
 def news():
-    """一条新闻 2024-03-04（周一）盘后发的；一份"财报"期末 2024-03-29、2024-04-10 才公布。"""
+    """One news item published after the close on 2024-03-04 (Monday); one "earnings report" with period end 2024-03-29 that is only announced on 2024-04-10."""
     return pd.DataFrame({"sid": [K.SPY, K.DIVIDEND_PAYER], "date": ["2024-03-04", "2024-03-29"],
                          "known_date": ["2024-03-04", "2024-04-10"], "score": [0.8, -0.3]})
 
@@ -29,10 +29,10 @@ def news():
 def test_only_known_rows_are_visible(root):
     mine.save("news", news(), root)
     p = DataPortal(Store(root))
-    assert len(p.at(date(2024, 3, 4)).mine("news")) == 0                                   # 周一开盘前：还没发
-    assert len(p.at(datetime.combine(date(2024, 3, 4), time(15, 0), NY)).mine("news")) == 0  # 盘中也看不到
-    assert p.at(date(2024, 3, 5)).mine("news")["score"].tolist() == [0.8]                  # 第二天能看到
-    assert len(p.at(date(2024, 4, 10)).mine("news")) == 1                                   # 期末早就过了，但还没公布
+    assert len(p.at(date(2024, 3, 4)).mine("news")) == 0                                   # before the open on Monday: not published yet
+    assert len(p.at(datetime.combine(date(2024, 3, 4), time(15, 0), NY)).mine("news")) == 0  # not visible during the session either
+    assert p.at(date(2024, 3, 5)).mine("news")["score"].tolist() == [0.8]                  # visible the next day
+    assert len(p.at(date(2024, 4, 10)).mine("news")) == 1                                   # the period end has long passed, but it is not announced yet
     assert len(p.at(date(2024, 4, 11)).mine("news")) == 2
     got = p.at(date(2024, 4, 11)).mine("news", columns=["score"], sids=[K.DIVIDEND_PAYER])
     assert list(got.columns) == ["date", "sid", "known_date", "score"] and got["sid"].tolist() == [K.DIVIDEND_PAYER]
@@ -66,7 +66,7 @@ def test_changed_file_is_reread_and_listed(root):
     import time as _t
     _t.sleep(0.01)
     mine.save("t", pd.DataFrame({"date": ["2024-01-02", "2024-01-03"], "v": [1, 2]}), root)
-    os.utime(mine.path("t", root), (_t.time() + 5, _t.time() + 5))                       # 保证修改时间变了
+    os.utime(mine.path("t", root), (_t.time() + 5, _t.time() + 5))                       # make sure the modification time changed
     assert p.mine("t")["v"].tolist() == [1, 2]
     assert [(t["name"], t["rows"]) for t in mine.names(root)] == [("t", 2)]
 
@@ -89,10 +89,10 @@ class N(QCAlgorithm):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.look)
     def look(self):
         df = self.mine("news")
-        self.log(f"看到 {len(df)} 条 {[s.value for s in df['symbol']]}")
+        self.log(f"saw {len(df)} rows {[s.value for s in df['symbol']]}")
 ''', encoding="utf-8")
     r = run_algorithm(proj, store=Store(root), start=date(2024, 3, 4), end=date(2024, 3, 5),
                       run_dir=tmp_path / "run", objects_dir=tmp_path / "obj")
     assert r.status == "completed", r.error
     log = (tmp_path / "run" / "log.txt").read_text(encoding="utf-8")
-    assert "2024-03-04 09:00:00 [LOG] 看到 0 条" in log and "2024-03-05 09:00:00 [LOG] 看到 1 条 ['SPY']" in log
+    assert "2024-03-04 09:00:00 [LOG] saw 0 rows" in log and "2024-03-05 09:00:00 [LOG] saw 1 rows ['SPY']" in log

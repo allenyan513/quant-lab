@@ -1,4 +1,5 @@
-"""短期信号的技术因子（quantlab/factors/technical.py）：和研究原型（quantlab/research/tech.py）逐个对答案。"""
+"""Technical factors of the short-term signal (quantlab/factors/technical.py): checked one by one against the research
+prototype (quantlab/research/tech.py)."""
 from datetime import date
 
 import numpy as np
@@ -27,20 +28,21 @@ def _random(days=400, names=8, seed=0, holes=True):
     close = pd.DataFrame(50 * np.exp(rng.normal(0, 0.02, (days, names)).cumsum(axis=0)), index=idx)
     volume = pd.DataFrame(rng.uniform(1e6, 5e6, (days, names)), index=idx)
     if holes:
-        close.iloc[:330, 1] = np.nan                    # 上市不久：只有 70 天
-        close.iloc[380:384, 2] = np.nan                 # 中间停牌 4 天
+        close.iloc[:330, 1] = np.nan                    # newly listed: only 70 days
+        close.iloc[380:384, 2] = np.nan                 # suspended for 4 days in the middle
         volume.iloc[380:384, 2] = np.nan
-        volume.iloc[390:, 3] = 0.0                      # 最近 10 天没有成交
-        close.iloc[350:, 4] = 7.0                       # 价格一直不动
-        close.iloc[:260, 5] = np.nan                    # 140 天：不够 200 日均线，够一年最高价的最少天数
+        volume.iloc[390:, 3] = 0.0                      # no trades in the last 10 days
+        close.iloc[350:, 4] = 7.0                       # price never moves
+        close.iloc[:260, 5] = np.nan                    # 140 days: not enough for the 200-day moving average, enough for the minimum days of the one-year high
     return close, volume
 
 
 @pytest.mark.parametrize("day", [399, 395, 388, 383])
 def test_matches_research_prototype(day):
-    """原型在全部历史上一次算完再取一行；因子只拿最近 253 根算最后一天。两边一个数一个数地对。"""
+    """The prototype computes everything on the full history and then takes one row; the factor takes only the latest
+    253 bars to compute the last day. The two sides are checked number by number."""
     close, volume = _random()
-    want = T.technical(close, volume)                   # 第 day+1 行用到第 day 行为止的数据
+    want = T.technical(close, volume)                   # row day+1 uses data up to row day
     x = Inputs(ON, _base(close.columns), None, close.iloc[: day + 1].iloc[-253:], volume.iloc[: day + 1].iloc[-60:])
     for name in NAMES:
         got = FACTORS[name].func(x)
@@ -50,7 +52,8 @@ def test_matches_research_prototype(day):
 
 
 def _next_row(close, volume, name):
-    """最后一天之后的那一行：给两张表各接一行空的，原型 shift(1) 之后这一行就是"用到最后一天为止"的值。"""
+    """The row after the last day: append an empty row to both tables, and after the prototype's shift(1) this row is
+    the value "using data up to the last day"."""
     nxt = close.index[-1] + pd.offsets.BDay(1)
     c = pd.concat([close, pd.DataFrame(np.nan, index=[nxt], columns=close.columns)])
     v = pd.concat([volume, pd.DataFrame(np.nan, index=[nxt], columns=volume.columns)])
@@ -61,16 +64,16 @@ def test_special_cases():
     close, volume = _random()
     x = Inputs(ON, _base(close.columns), None, close.iloc[-253:], volume.iloc[-60:])
     f = {n: FACTORS[n].func(x) for n in NAMES}
-    assert pd.isna(f["ma_200"][1]) and pd.notna(f["ma_50"][1]) and pd.isna(f["high_52w"][1])     # 只有 70 天
-    assert pd.isna(f["ma_200"][5]) and pd.notna(f["high_52w"][5])                                # 140 天
-    assert f["volume_1d"][3] == 0.0 and pd.isna(f["down_volume_10d"][3])                         # 10 天没成交：占比算不出
-    assert pd.isna(f["range_20d"][4]) and f["vol_20d"][4] == 0.0 and 0 < f["rsi_14"][4] < 100    # 价格不动（RSI 还留着之前的涨跌）
+    assert pd.isna(f["ma_200"][1]) and pd.notna(f["ma_50"][1]) and pd.isna(f["high_52w"][1])     # only 70 days
+    assert pd.isna(f["ma_200"][5]) and pd.notna(f["high_52w"][5])                                # 140 days
+    assert f["volume_1d"][3] == 0.0 and pd.isna(f["down_volume_10d"][3])                         # no trades for 10 days: the share cannot be computed
+    assert pd.isna(f["range_20d"][4]) and f["vol_20d"][4] == 0.0 and 0 < f["rsi_14"][4] < 100    # price does not move (RSI still keeps the earlier ups and downs)
     assert f["ret_1d"][4] == 0.0
     ok = [0, 6, 7]
     assert ((f["rsi_14"][ok] > 0) & (f["rsi_14"][ok] < 100)).all()
     assert ((f["range_20d"][ok] >= 0) & (f["range_20d"][ok] <= 1)).all() and (f["high_52w"][ok] <= 0).all()
     assert ((f["down_volume_10d"][ok] >= 0) & (f["down_volume_10d"][ok] <= 1)).all()
-    short = Inputs(ON, _base(close.columns), None, close.iloc[-3:], volume.iloc[-3:])            # 数据刚开始：不报错
+    short = Inputs(ON, _base(close.columns), None, close.iloc[-3:], volume.iloc[-3:])            # data just started: no error
     for n in NAMES:
         assert len(FACTORS[n].func(short)) == len(close.columns), n
     cap = FACTORS["log_cap"].func(Inputs(ON, pd.DataFrame({"market_cap": [np.e, 0.0, np.nan]}, index=[1, 2, 3])))
@@ -78,7 +81,8 @@ def test_special_cases():
 
 
 def test_on_fixture_matches_prototype(store):
-    """假数据上走真的取数（时点、复权、成交额）：build_features 的结果和原型在全历史宽表上算的一致。"""
+    """Go through real data access on the fake data (point-in-time, adjustment, turnover): the result of build_features
+    matches the prototype computed on the full-history wide tables."""
     portal = DataPortal(store)
     df = build_features(portal, [ON], names=[*NAMES, "log_cap"]).set_index("sid")
     p = portal.at(None)
@@ -97,9 +101,10 @@ def test_on_fixture_matches_prototype(store):
 
 
 def test_no_lookahead_and_split(fresh_store):
-    """评级日当天和之后的价格改掉，因子不变；拆股当天不会出现 −75% 的假跌幅，成交额也不跳。"""
+    """Change prices on the rating date and after: factors do not change; there is no fake -75% drop on the split day,
+    and turnover does not jump either."""
     from quantlab.data.store import Store
-    on = date(2022, 6, 3)                                # SPLIT_4_FOR_1 在 2022-06-01 一拆四
+    on = date(2022, 6, 3)                                # SPLIT_4_FOR_1 splits 4-for-1 on 2022-06-01
     before = build_features(DataPortal(fresh_store), [on], names=NAMES)
     row = before.set_index("sid").loc[K.SPLIT_4_FOR_1]
     assert abs(row["ret_3d"]) < 0.3 and abs(row["ma_20"]) < 0.3 and row["volume_1d"] < 4

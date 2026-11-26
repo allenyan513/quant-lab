@@ -1,10 +1,10 @@
-"""后台接口的测试夹具：假数据目录（make_store 的副本）+ 迁移好的临时 Postgres + seed_database，
-外加检查结果、证券对照的问题、一次研究，然后把内部接口挂到一个 FastAPI 上。
+"""Fixtures of the console API tests: a fake data directory (a copy of make_store) + a migrated temporary Postgres + seed_database,
+plus check results, security-mapping issues and one study, then the internal API is mounted on a FastAPI app.
 
-    world     整个测试会话共用一份（只读的测试用）
-    fresh     每个测试一份（写操作的测试用）
+    world     one shared for the whole test session (for read-only tests)
+    fresh     one per test (for tests that write)
 
-"现在"定在假数据最后一个评级日的中午。
+"Now" is set to noon of the last rating day of the fake data.
 """
 import shutil
 import uuid
@@ -40,7 +40,7 @@ class World:
     def app(self, static: Path | None = None, **changes) -> FastAPI:
         settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
-        verifier = changes.pop("verifier", None)             # JWT 核对器（identity.NeonVerifier），不连 Neon
+        verifier = changes.pop("verifier", None)             # JWT verifier (identity.NeonVerifier), no connection to Neon
         over = {"now": lambda: datetime.combine(self.last_day, time(12), NY)}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
@@ -85,12 +85,12 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                               store.version)
         quality.record_issues(conn, [{"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO"}}])
         for i, d in enumerate(conn.execute("select distinct as_of from job_runs where product = 'grades' "
-                                           "order by as_of").fetchall()):   # 版本的成绩：几行假的（答案还没揭晓）
+                                           "order by as_of").fetchall()):   # version scores: a few fake rows (answers not revealed yet)
             conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, rank_ic, "
                          "grade_ret, beat, spy_ret) values ('grades', 'v4', %s, 21, %s, false, 60, %s, "
                          "'{\"S\": 0.03, \"D\": -0.01, \"all\": 0.01}', '{\"S\": 0.6, \"all\": 0.5}', 0.01)",
                          (d["as_of"], i % 2 == 0, 0.01 * i))
-        from quantlab.engine import registry  # 一个登记的策略和它的两次回测
+        from quantlab.engine import registry  # a registered strategy and its two backtests
         registry.register(conn, "news_test", "News sentiment (test)", "Picks stocks by news sentiment", "Member A", "a@example.com")
         for k, (status, annual) in enumerate((("completed", "8.10%"), ("failed", None))):
             experiments.record_start(conn, {"run_id": f"20250201T12000{k}-news{k:02d}", "kind": "backtest",

@@ -1,32 +1,32 @@
-"""配置。平台读的每一个环境变量都在这里，别处不碰 os.environ。
+"""Configuration. Every environment variable the platform reads is here; nothing else touches os.environ.
 
-    QUANTLAB_DATA            数据目录（本地盘）。默认 <仓库>/data；云上是 /tmp/quantlab-data
-    QUANTLAB_DATA_ORIGIN     数据的正本。配了，数据目录就是它的缓存（quantlab/data/mirror.py）。云上是 gs://桶（能写）；
-                             本机可以是 gs://桶，也可以是线上服务的地址 https://…（只读的数据入口，不要谷歌云账号）
-    QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
-    QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
-    QCLAB_NEON_AUTH_URL      Neon Auth 的地址（和 sweetvaluelab.com 共用的账号）。配了，后台认它发的 JWT（quantlab/api/identity.py）
-    QCLAB_INVITE_CODE        邀请码：第一次进实验室后台要填。没配 = 谁都加入不了（已经是成员的照常）
-    QCLAB_ADMIN_EMAILS       这些邮箱加入时是 admin（逗号分隔），别人是 member
-    QCLAB_READ_TOKEN         只读数据入口 /files 的令牌（quantlab/api/files.py）。线上服务配了就认它（也认 QCLAB_API_TOKEN）；
-                             本机的正本是 https:// 的数据入口时，用它去下载
-    FMP_API_KEY              FMP 的密钥
-    QUANTLAB_FMP_RATE        每分钟最多调用 FMP 几次（默认 120）
-    QUANTLAB_FMP_BUDGET_GB   FMP 30 天滚动流量的上限，超了就停（默认 10）
-    QUANTLAB_CODE_VERSION    代码版本。没配（或者是镜像里的默认值 dev）时：云上取 K_REVISION，本地取 git
-    K_REVISION               Cloud Run 自动设置：这个修订版本的名字（如 api-quant-lab-00003-abc）。在控制台里能查到它用的镜像和提交
-    CLOUD_RUN_EXECUTION      Cloud Run Job 自动设置，记在每条运行记录上
-    QUANTLAB_GCP_PROJECT     没配 = 本地模式，任务用子进程跑
-    QUANTLAB_GCP_REGION      默认 us-east1
-    QUANTLAB_ENV_FILE        从哪个文件补环境变量。没设 = <仓库>/.env；设成空 = 不读文件；设成路径 = 读那个文件
+    QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data
+    QUANTLAB_DATA_ORIGIN     the source of truth for the data. If set, the data directory is its cache (quantlab/data/mirror.py). In the cloud it is gs://bucket (writable);
+                             locally it can be gs://bucket or the address of the online service https://... (the read-only data entry point, no Google Cloud account needed)
+    QCLAB_DATABASE_URL       Postgres (the qclab database on Neon). Keeps the variable name already configured on the online service
+    QCLAB_API_TOKEN          API token (shared by the website, the CLI and the web UI). Not set = no check locally
+    QCLAB_NEON_AUTH_URL      address of Neon Auth (accounts shared with sweetvaluelab.com). If set, the console trusts the JWTs it issues (quantlab/api/identity.py)
+    QCLAB_INVITE_CODE        invite code: required the first time someone enters the lab console. Not set = nobody can join (existing members work as usual)
+    QCLAB_ADMIN_EMAILS       these emails are admin when they join (comma separated); everyone else is member
+    QCLAB_READ_TOKEN         token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QCLAB_API_TOKEN is too);
+                             when the local source of truth is the https:// data entry point, it is used to download
+    FMP_API_KEY              the FMP key
+    QUANTLAB_FMP_RATE        maximum FMP calls per minute (default 120)
+    QUANTLAB_FMP_BUDGET_GB   cap on FMP's rolling 30-day traffic; stop when exceeded (default 10)
+    QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
+    K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
+    CLOUD_RUN_EXECUTION      set automatically by Cloud Run Jobs, recorded on every run record
+    QUANTLAB_GCP_PROJECT     not set = local mode, jobs run as subprocesses
+    QUANTLAB_GCP_REGION      default us-east1
+    QUANTLAB_ENV_FILE        which file to fill in environment variables from. Not set = <repo>/.env; set to empty = read no file; set to a path = read that file
 
-**`.env` 文件**（2026-11-21，2026-11-25 改成两层）：load() 不带参数时依次读
-    1. `.env.dev`：进 git，只放低权限的值——数据库的队员账号（qclab_member）、只读的数据入口和它的令牌。拉下项目就能用
-    2. `.env`（或 QUANTLAB_ENV_FILE 指的文件，例如 .env.prod）：不进 git，个人的值，盖过 `.env.dev`
-    3. 真正的环境变量：盖过文件（它不是空的话）
-文件只在本机有：镜像里没有（.dockerignore 是白名单），云上全靠服务的环境变量；
-测试里一律不读（tests/conftest.py 把 QUANTLAB_ENV_FILE 设成空：两层都不读），所以测试碰不到线上库。
-文件的写法见仓库根目录的 `.env.example`。
+**`.env` files** (2026-11-21; made two layers on 2026-11-25): with no argument load() reads, in order
+    1. `.env.dev`: in git, only low-privilege values: the database member account (qclab_member), the read-only data entry point and its token. Works right after cloning
+    2. `.env` (or the file QUANTLAB_ENV_FILE points to, e.g. .env.prod): not in git, personal values, overrides `.env.dev`
+    3. real environment variables: override the files (if not empty)
+Files exist only on the local machine: not in the image (.dockerignore is a whitelist), in the cloud everything comes from the service's environment variables;
+tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: neither layer is read), so tests cannot touch the online database.
+See `.env.example` in the repo root for the file format.
 """
 import os
 import subprocess
@@ -49,12 +49,12 @@ class Settings:
     execution: str | None = None
     gcp_project: str | None = None
     gcp_region: str = "us-east1"
-    data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN；数据的正本在哪（gs://桶），数据目录是它的缓存
-    env_file: Path | None = None             # 这次配置读的、优先级最高的那个文件（.env、.env.prod…；只读了 .env.dev 就是它）；没读就是空
-    read_token: str | None = None            # QCLAB_READ_TOKEN：只能读数据（/files），不能调别的接口（加在最后：不改位置参数）
-    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL：后台登录用的 Neon Auth（和 sweetvaluelab 共用）
-    invite_code: str | None = None           # QCLAB_INVITE_CODE：加入实验室要填的邀请码
-    admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS：加入时就是 admin 的邮箱（小写）
+    data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
+    env_file: Path | None = None             # the highest-priority file this config read (.env, .env.prod...; if only .env.dev was read, that one); empty if none was read
+    read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
+    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: Neon Auth used for console login (shared with sweetvaluelab)
+    invite_code: str | None = None           # QCLAB_INVITE_CODE: the invite code needed to join the lab
+    admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin when joining (lowercase)
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -63,12 +63,12 @@ class Settings:
 
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
-DEV_FILE = REPO / ".env.dev"             # 进 git 的那一层：数据库的队员账号、只读的数据入口
+DEV_FILE = REPO / ".env.dev"             # the layer in git: database member account, read-only data entry point
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """读一个 .env 文件：每行 `名字=值`。空行和 # 开头的行跳过；行首的 `export ` 去掉；值两边成对的引号去掉。
-    不做变量替换，不认行尾的注释（值里可以有 #）。"""
+    """Read one .env file: each line is `name=value`. Blank lines and lines starting with # are skipped; a leading `export ` is dropped; a matching pair of quotes around the value is dropped.
+    No variable substitution, and no trailing comments (a value may contain #)."""
     out: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -83,9 +83,9 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 
 def _env_files(environ) -> list[Path]:
-    """这次依次读哪些文件（后面的盖过前面的）。QUANTLAB_ENV_FILE 设成空：一个都不读。
-    没设：.env.dev，再 .env（哪个不存在就跳过）。设成路径：.env.dev，再它（相对路径从仓库根目录算），
-    它不在就报错，免得以为读到了。"""
+    """Which files to read this time, in order (later ones override earlier ones). QUANTLAB_ENV_FILE set to empty: read none.
+    Not set: .env.dev, then .env (skipped if missing). Set to a path: .env.dev, then that file (a relative path is from the repo root),
+    and if it is missing, raise, so you don't think it was read."""
     chosen = environ.get(ENV_FILE_VAR)
     if chosen is not None and not chosen.strip():
         return []
@@ -103,16 +103,16 @@ def _env_files(environ) -> list[Path]:
 
 
 def load(environ=None) -> Settings:
-    """读配置。environ 默认是 os.environ，这时先用 .env 文件垫底（见模块说明）；测试里传一个字典，只用字典、不读文件。"""
+    """Read the configuration. environ defaults to os.environ, in which case the .env files are used as the base (see the module docstring); in tests pass a dict, which is used alone and no file is read."""
     env_file = None
     if environ is None:
         files = _env_files(os.environ)
         base: dict[str, str] = {}
         for f in files:
             layer = read_env_file(f)
-            base.update({k: v for k, v in layer.items() if v != ""})         # 文件里写了空值的不盖下面一层
+            base.update({k: v for k, v in layer.items() if v != ""})         # an empty value in a file does not override the layer below
         env_file = files[-1] if files else None
-        env = {**base, **{k: v for k, v in os.environ.items() if v != ""}}     # 真正的环境变量优先
+        env = {**base, **{k: v for k, v in os.environ.items() if v != ""}}     # real environment variables win
     else:
         env = environ
     return Settings(
@@ -136,8 +136,8 @@ def load(environ=None) -> Settings:
 
 
 def _code_version(env) -> str:
-    """每条运行记录上记的代码版本。明确配了 QUANTLAB_CODE_VERSION 就用它；否则云上用 Cloud Run 的修订版本名
-    （服务是在控制台手动部署的，构建时不传提交号；修订版本名在控制台里对得上镜像和提交），本地用 git。"""
+    """The code version recorded on every run record. If QUANTLAB_CODE_VERSION is set use it; otherwise in the cloud use the Cloud Run revision name
+    (the service is deployed manually in the console and the build does not pass a commit; the revision name matches the image and commit in the console), locally use git."""
     given = env.get("QUANTLAB_CODE_VERSION")
     if given and given != "dev":
         return given
@@ -146,7 +146,7 @@ def _code_version(env) -> str:
 
 @cache
 def git_version() -> str:
-    """当前的 git 提交号（7 位）。工作区有没提交的改动就加上 -dirty。不在 git 里或没有 git：dev。"""
+    """The current git commit (7 chars). Append -dirty if the working tree has uncommitted changes. Not in git or no git: dev."""
     try:
         head = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=REPO, capture_output=True, text=True,
                               timeout=5, check=True).stdout.strip()

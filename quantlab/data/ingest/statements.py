@@ -1,12 +1,18 @@
-"""财务报表：三张表合成一行一期，定"何时可知"，管版本。
+"""Financial statements: merge the three tables into one row per period, decide "when it became knowable", manage
+versions.
 
-时点规则（从旧 qf/data/fundamentals.py 搬来）：
-- 一期财报可知的日子 = 三张表里最晚的 SEC 接收时间（acceptedDate，美东）之后的第一个收盘：
-  16:00 以前接收的是当天（当天是交易日的话），16:00 及以后的顺延到下一个交易日。
-- FMP 有 10–20% 的接收时间是占位值（离报告期末不到 10 天，通常就等于期末）。这种用
-  "报告期末 + 45 天（季报）或 + 90 天（年报）"代替，并标记 known_imputed。
-- 版本：同一个报告期第一次入库是版本 1。之后 FMP 的数字变了，追加一行版本 +1，known_date 是我们发现变化的那天。
-  旧版本永不删改。装载历史时所有报表都是版本 1：回填的历史里看不到重述，这是已知的偏差。
+Point-in-time rules (moved from the old qf/data/fundamentals.py):
+- A period's statements become knowable on the first close after the latest SEC receipt time (acceptedDate, US Eastern)
+  of the three tables:
+  received before 16:00 means that day (if it is a trading day), received at 16:00 or later rolls to the next trading
+  day.
+- 10-20% of FMP's receipt times are placeholders (less than 10 days after the period end, usually equal to the period
+  end). For these we use
+  "period end + 45 days (quarterly) or + 90 days (annual)" instead, and mark known_imputed.
+- Versions: the first time a period enters the store it is version 1. If FMP's numbers later change, append a row with
+  version + 1, and known_date is the day we noticed the change.
+  Old versions are never deleted or changed. When loading history all statements are version 1: restatements cannot be
+  seen in the backfilled history, a known bias.
 """
 from datetime import date, datetime, time, timedelta
 
@@ -17,13 +23,16 @@ from quantlab.contracts.schemas import STATEMENT_ITEMS, TABLES
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
 
-PLACEHOLDER_DAYS = 10                    # 接收时间离报告期末不到 10 天 = 占位值
+# PLACEHOLDER_DAYS = 10                    # receipt time less than 10 days after the period end = placeholder
+PLACEHOLDER_DAYS = 10
 IMPUTE_DAYS = {"Q": 45, "A": 90}
 PERIOD = {"Q": "quarter", "A": "annual"}
 ENDPOINTS = {"income": "income-statement", "balance": "balance-sheet-statement", "cashflow": "cash-flow-statement"}
 COLUMNS = list(TABLES["statements"].columns)
 
-FIELD_MAP = {                            # 我们的列名 <- (哪张表, FMP 的字段名)。2026-11-18 对着真实返回核对过
+# FIELD_MAP = {                            # our column name <- (which table, FMP field name). Checked against real
+# responses on 2026-11-18
+FIELD_MAP = {
     "revenue": ("income", "revenue"), "cost_of_revenue": ("income", "costOfRevenue"),
     "gross_profit": ("income", "grossProfit"), "operating_income": ("income", "operatingIncome"),
     "pretax_income": ("income", "incomeBeforeTax"), "income_tax": ("income", "incomeTaxExpense"),
@@ -48,8 +57,9 @@ assert set(FIELD_MAP) == set(STATEMENT_ITEMS)
 
 
 def fetch(fmp: FmpClient, symbols: dict[str, int], freq: str = "Q", limit: int = 16) -> tuple[pd.DataFrame, list[str]]:
-    """每只证券最近 limit 期的三张表，合成 statements 的行（版本都先记 1）。每只证券三次调用。
-    返回 (行, 取不到的代码)。"""
+    """The three tables of each security for the last limit periods, merged into rows of statements (versions all start
+    at 1). Three calls per security.
+    Returns (rows, codes that could not be fetched)."""
     raw: dict[str, dict[str, list]] = {s: {} for s in symbols}
     failed = set()
     for kind, endpoint in ENDPOINTS.items():
@@ -67,12 +77,16 @@ def fetch(fmp: FmpClient, symbols: dict[str, int], freq: str = "Q", limit: int =
 
 
 def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) -> pd.DataFrame:
-    """三张表对齐，合成一行一期。只有三张表都有的期才要。纯函数。
+    """Align the three tables and merge into one row per period. Only periods present in all three tables are kept. Pure
+    function.
 
-    先按报告期末（date）对齐。对不上的，再按财年和季度（fiscalYear、period）对齐：FMP 有时三张表给同一期写了
-    不同的期末（MSTR 2026 年三季度：利润表写 10-25，另两张写 09-30；ACM：利润表 09-30，另两张 10-02），
-    只按日期对齐会把整期丢掉。这种期的报告期末取三张表里多数的那个日子，三个都不一样时取资产负债表的；
-    三个日子相差超过 MAX_SPREAD_DAYS 的不算同一期。"""
+    First align by period end (date). For those that do not match, align by fiscal year and quarter (fiscalYear,
+    period): FMP sometimes writes
+    different period ends for the same period in the three tables (MSTR Q3 2026: the income statement says 10-25, the
+    other two say 09-30; ACM: income statement 09-30, the other two 10-02),
+    and aligning by date alone would drop the whole period. For such a period the period end is the date the majority of
+    the three tables agree on, and if all three differ, the balance sheet's;
+    if the three dates are more than MAX_SPREAD_DAYS apart they are not the same period."""
     frames = {}
     for kind, rows in (("income", income), ("balance", balance), ("cashflow", cashflow)):
         if not rows:
@@ -85,7 +99,8 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
         return pd.DataFrame(columns=COLUMNS)
     groups.sort(key=lambda g: g["period_end"])
     ends = [g["period_end"] for g in groups]
-    pick = {kind: [g[kind] for g in groups] for kind in frames}             # 每一期在每张表里是哪一行
+    # pick = {kind: [g[kind] for g in groups] for kind in frames}             # which row of each table each period is
+    pick = {kind: [g[kind] for g in groups] for kind in frames}
     out = pd.DataFrame({"period_end": pd.to_datetime(ends)})
     for col, (kind, field) in FIELD_MAP.items():
         f = frames[kind].reindex(pick[kind])
@@ -97,7 +112,9 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
 
     accepted = pd.concat([pd.to_datetime(frames[k].reindex(pick[k]).get("acceptedDate"), errors="coerce",
                                          format="ISO8601").reset_index(drop=True) for k in frames], axis=1).max(axis=1)
-    gap = (accepted.dt.normalize() - out["period_end"]).dt.days                # 三张表里最晚的接收时间
+    # gap = (accepted.dt.normalize() - out["period_end"]).dt.days                # latest receipt time of the three
+    # tables
+    gap = (accepted.dt.normalize() - out["period_end"]).dt.days
     imputed = accepted.isna() | (gap < PLACEHOLDER_DAYS)
     accepted = accepted.where(~imputed, out["period_end"] + pd.Timedelta(days=IMPUTE_DAYS[freq]))
     out["accepted_at"] = accepted
@@ -111,7 +128,8 @@ MAX_SPREAD_DAYS = 45
 
 
 def _align(frames: dict[str, pd.DataFrame]) -> list[dict]:
-    """三张表里哪几行是同一期：[{"period_end", "income": 日期, "balance": 日期, "cashflow": 日期}]。"""
+    """Which rows of the three tables are the same period: [{"period_end", "income": date, "balance": date, "cashflow":
+    date}]."""
     kinds = list(frames)
     same = set(frames[kinds[0]].index)
     for k in kinds[1:]:
@@ -141,8 +159,9 @@ def _align(frames: dict[str, pd.DataFrame]) -> list[dict]:
 
 
 def known_session(accepted_at: datetime) -> date:
-    """接收时间（美东）之后的第一个收盘：16:00 以前接收的是当天（当天是交易日的话），之后的顺延到下一个交易日。
-    用纽交所的日历，所以数据范围之外的日子也算得出来。"""
+    """The first close after the receipt time (US Eastern): if received before 16:00 it is that day (if a trading day),
+    otherwise rolled to the next trading day.
+    Uses the NYSE calendar, so days outside the data range can be computed too."""
     day = accepted_at.date()
     if accepted_at.time() >= time(16, 0):
         return cal.next_session(day)
@@ -150,13 +169,15 @@ def known_session(accepted_at: datetime) -> date:
 
 
 def merge_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date, tolerance: float = 1e-6) -> pd.DataFrame:
-    """把新取到的报表并进已有的，返回要追加的行。纯函数。
+    """Merge newly fetched statements into the existing ones, returning the rows to append. Pure function.
 
-    existing：statements 表里这些证券已有的行（所有版本）。fresh：transform 的结果（版本都是 1）。
-    - 新的报告期：版本 1，known_date 用 transform 算出来的。
-    - 已有的报告期，任何一个科目和已存的最新版本相差超过 tolerance（相对值），或者一边有值一边为空：
-      追加一行，版本 +1，known_date = day（我们发现它变了的那天），其余照新取到的。
-    - 没变：不写。"""
+    existing: the rows already in the statements table for these securities (all versions). fresh: the result of
+    transform (versions all 1).
+    - New period: version 1, known_date as computed by transform.
+    - Existing period, where any line item differs from the stored latest version by more than tolerance (relative), or
+      one side has a value and the other is null:
+      append a row with version + 1, known_date = day (the day we noticed it changed), the rest as newly fetched.
+    - Unchanged: not written."""
     if fresh.empty:
         return fresh
     key = ["sid", "freq", "period_end"]
@@ -180,7 +201,8 @@ def merge_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date, toler
 
 
 def overdue(statements: pd.DataFrame, sids: list[int], day: date, days: int = 100) -> list[int]:
-    """哪些证券该有新财报了：最新一期的报告期末已经过去 days 天以上，或者一份财报都没有。"""
+    """Which securities should have new statements: the latest period end is more than days days ago, or there is no
+    statement at all."""
     latest = pd.to_datetime(statements[statements["freq"] == "Q"].groupby("sid")["period_end"].max())
     cut = pd.Timestamp(day) - timedelta(days=days)
     return [s for s in sids if s not in latest.index or latest[s] < cut]

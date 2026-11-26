@@ -2,4 +2,4 @@ allowBuilds:
   esbuild: true
   workerd: true
   sharp: false
-  core-js: false             # Neon Auth 的 SDK 带进来的；它的安装脚本只打印一句话，不用跑
+  core-js: false             # pulled in by the Neon Auth SDK; its install script only prints a line, no need to run it

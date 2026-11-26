@@ -1,4 +1,4 @@
-/** 日期和数字的格式化。日期一律 YYYY-MM-DD；时刻按美东显示。 */
+/** Date and number formatting. Dates are always YYYY-MM-DD; timestamps are shown in US Eastern time. */
 
 const NY = "America/New_York";
 
@@ -6,7 +6,7 @@ export function day(v: string | null | undefined): string {
   return v ? v.slice(0, 10) : "—";
 }
 
-/** 时刻 → 美东的 "YYYY-MM-DD HH:MM"。 */
+/** Timestamp -> US Eastern "YYYY-MM-DD HH:MM". */
 export function time(v: string | null | undefined, withDate = true): string {
   if (!v) return "—";
   const d = new Date(v);
@@ -38,19 +38,19 @@ export function int(v: number | null | undefined): string {
   return Math.round(v).toLocaleString("en-US");
 }
 
-/** 带符号的数：+1.23 / -0.50。 */
+/** Signed number: +1.23 / -0.50. */
 export function signed(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return (v > 0 ? "+" : "") + num(v, digits);
 }
 
-/** 0–1 的比例 → 百分数。 */
+/** A 0-1 ratio -> percent. */
 export function pct(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return `${num(v * 100, digits)}%`;
 }
 
-/** 大金额：$1.2B / $350M。 */
+/** Large amounts: $1.2B / $350M. */
 export function money(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   const a = Math.abs(v);
@@ -60,7 +60,7 @@ export function money(v: number | null | undefined): string {
   return `$${num(v, 2)}`;
 }
 
-/** 两个时刻之间的用时："3 分 20 秒"。 */
+/** Elapsed time between two timestamps: "3 min 20 s". */
 export function duration(from: string | null | undefined, to: string | null | undefined): string {
   if (!from || !to) return "—";
   const s = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000);

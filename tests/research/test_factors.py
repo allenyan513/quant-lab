@@ -1,4 +1,4 @@
-"""三个基本面因子：手算的例子，加上假数据里特意安排的情况。"""
+"""The three fundamental factors: hand-computed examples, plus the cases deliberately arranged in the fake data."""
 from datetime import date
 
 import numpy as np
@@ -14,7 +14,8 @@ ON = date(2024, 11, 15)
 
 
 def _q(rows):
-    """rows：(sid, 期末, 营业利润, 净利润, 债务, 权益) 的列表，同一个 sid 按期末从新到旧给。"""
+    """rows: a list of (sid, period end, operating profit, net income, debt, equity); the same sid is given from newest
+    to oldest period end."""
     df = pd.DataFrame(rows, columns=["sid", "period_end", "operating_income", "net_income", "total_debt", "total_equity"])
     df["period_end"] = pd.to_datetime(df["period_end"])
     df["q"] = df.groupby("sid").cumcount()
@@ -31,17 +32,19 @@ QUARTERS = ["2024-09-30", "2024-06-30", "2024-03-31", "2023-12-31"]
 
 def test_hand_example():
     rows = []
-    # 1：四期连续。营业利润 10+20+30+40=100，投入资本 200+300=500 → ROIC 0.2；净利润 4×5=20，市值 400 → 0.05
+    # 1: four consecutive periods. Operating profit 10+20+30+40=100, invested capital 200+300=500 -> ROIC 0.2; net
+    # income 4x5=20, market cap 400 -> 0.05
     rows += [(1, d, op, 5.0, 200.0, 300.0) for d, op in zip(QUARTERS, (10.0, 20.0, 30.0, 40.0), strict=True)]
-    # 2：缺了 2024-03-31 那一期：四期不连续，TTM 为空
+    # 2: the 2024-03-31 period is missing: four periods not consecutive, TTM is empty
     rows += [(2, d, 10.0, 5.0, 100.0, 100.0) for d in ("2024-09-30", "2024-06-30", "2023-12-31", "2023-09-30")]
-    # 3：最近一期 2024-03-31，到 11-15 是 229 天 > 200：算作未知
+    # 3: latest period 2024-03-31, 229 days to 11-15 > 200: counts as unknown
     rows += [(3, d, 10.0, 5.0, 100.0, 100.0) for d in ("2024-03-31", "2023-12-31", "2023-09-30", "2023-06-30")]
-    # 4：债务缺失（按 0）、权益为负：投入资本 ≤ 0，ROIC 为空；盈利收益率照算
+    # 4: debt missing (taken as 0), equity negative: invested capital <= 0, ROIC empty; earnings yield is still computed
     rows += [(4, d, 10.0, 1.0, np.nan, -50.0) for d in QUARTERS]
-    # 5：一期净利润缺失：净利润的 TTM 为空；营业利润四期齐全，ROIC = 40 / 20
+    # 5: one period of net income missing: TTM of net income is empty; operating profit complete for four periods, ROIC
+    # = 40 / 20
     rows += [(5, d, 10.0, ni, 10.0, 10.0) for d, ni in zip(QUARTERS, (1.0, np.nan, 1.0, 1.0), strict=True)]
-    x = _x(rows, {1: 400.0, 2: 100.0, 3: 100.0, 4: 80.0, 5: 100.0, 6: 100.0})     # 6：没有财报
+    x = _x(rows, {1: 400.0, 2: 100.0, 3: 100.0, 4: 80.0, 5: 100.0, 6: 100.0})     # 6: no statements
     roic = FACTORS["roic"].func(x)
     ey = FACTORS["earnings_yield"].func(x)
     assert roic[1] == pytest.approx(0.2) and ey[1] == pytest.approx(0.05)
@@ -59,8 +62,8 @@ def test_profit_stability_hand_example():
     rows += [(3, d, 1.0, ni, 1.0, 1.0) for d, ni in zip(ends, (-1.0, 1.0) * 4, strict=True)]
     x = _x(rows, {1: 1.0, 2: 1.0, 3: 1.0})
     s = FACTORS["profit_stability"].func(x)
-    assert s[1] == pytest.approx(-np.sqrt(2) / 10)               # 均值 10，偏差平方和 10，样本方差 2
-    assert pd.isna(s[2])                                         # 只有 5 个季度
+    assert s[1] == pytest.approx(-np.sqrt(2) / 10)               # mean 10, sum of squared deviations 10, sample variance 2
+    assert pd.isna(s[2])                                         # only 5 quarters
     assert s[3] == pytest.approx(-np.std([-1.0, 1.0] * 4, ddof=1))
 
 
@@ -100,22 +103,22 @@ def test_no_statements(monthly):
 
 
 def test_late_filer_uses_previous_period(monthly, portal):
-    before = _row(monthly, K.LATE_FILER, date(2023, 4, 3))       # 晚报的那一期 4 月 6 日才可知
+    before = _row(monthly, K.LATE_FILER, date(2023, 4, 3))       # the late filer's period only became known on April 6
     assert before["stmt_age_days"] == (date(2023, 4, 3) - date(2022, 9, 30)).days
     assert pd.notna(before["roic"]) and pd.notna(before["earnings_yield"])
-    after = portal.at(None).session_offset(K.LATE_KNOWN, 1)      # 可知之后的第一个评级日
+    after = portal.at(None).session_offset(K.LATE_KNOWN, 1)      # the first rating date after it became known
     df = build_features(portal, [after], grid="D")
     assert _row(df, K.LATE_FILER, after)["stmt_age_days"] == (after - K.LATE_PERIOD).days
 
 
 def test_restated_changes_after_known(portal):
-    before_day = K.RESTATED_KNOWN                                # 当天 00:00：版本 2 还看不到
+    before_day = K.RESTATED_KNOWN                                # 00:00 of that day: version 2 is not visible yet
     after_day = portal.at(None).session_offset(K.RESTATED_KNOWN, 1)
     xb, xa = inputs(portal, before_day), inputs(portal, after_day)
     qb = xb.q[(xb.q["sid"] == K.RESTATED) & (xb.q["period_end"] == pd.Timestamp(K.RESTATED_PERIOD))].iloc[0]
     qa = xa.q[(xa.q["sid"] == K.RESTATED) & (xa.q["period_end"] == pd.Timestamp(K.RESTATED_PERIOD))].iloc[0]
     assert (qb["version"], qa["version"]) == (1, 2)
-    assert qb["q"] < 4 and qa["q"] < 4                           # 两天都在最近四个季度里
+    assert qb["q"] < 4 and qa["q"] < 4                           # both days are within the last four quarters
     drop = xb.ttm("net_income")[K.RESTATED] - xa.ttm("net_income")[K.RESTATED]
     assert drop == pytest.approx(0.2 * qb["net_income"])
     sb = FACTORS["profit_stability"].func(xb)[K.RESTATED]
@@ -124,8 +127,10 @@ def test_restated_changes_after_known(portal):
 
 
 def test_stale_statements_are_unknown(portal):
-    """最近一期的期末超过 200 天的，三个因子都为空，stmt_age_days 照填。用一个只看得到很旧财报的时点：
-    把评级日放在数据之后很远的地方是不允许的，所以直接用 Inputs 换一个评级日。"""
+    """If the period end of the latest period is over 200 days old, all three factors are empty, and stmt_age_days is
+    still filled. Use a point in time where only very old statements are visible:
+    putting the rating date far after the data is not allowed, so just use Inputs and swap in a different rating
+    date."""
     x = inputs(portal, date(2024, 6, 3))
     late = Inputs(date(2025, 6, 3), x.base, x.q)
     for name in ("roic", "earnings_yield", "profit_stability"):
@@ -134,7 +139,8 @@ def test_stale_statements_are_unknown(portal):
 
 
 def test_placeholder_statement_used_like_any_other(store):
-    """接收时间是占位值（known_imputed）的那一期，到了推算的 known_date 就照常可用。"""
+    """A period whose receipt time is a placeholder (known_imputed) becomes usable as usual once the estimated
+    known_date arrives."""
     p = DataPortal(store)
     q = p.statements([K.PLACEHOLDER], last=20)
     row = q[q["period_end"] == pd.Timestamp(K.PLACEHOLDER_PERIOD)].iloc[0]
@@ -150,7 +156,8 @@ def test_placeholder_statement_used_like_any_other(store):
 
 
 def _raw(store, sid, known):
-    """直接读磁盘上的财报（不换算），按时点取每期可见的最新版本，最近的在前。测试里手算用。"""
+    """Read the statements on disk directly (no conversion), take the latest visible version of each period under
+    point-in-time rules, most recent first. For hand computation in tests."""
     st = store.read("statements", where="sid = ? and freq = 'Q' and known_date <= ?", params=[sid, known])
     return st.sort_values("version").drop_duplicates("period_end", keep="last").sort_values("period_end", ascending=False)
 
@@ -160,7 +167,8 @@ def _rate(store, cur, day):
 
 
 def test_foreign_company_is_converted(store, portal):
-    """FOREIGN 一直用加元：盈利收益率 = 加元 TTM 净利润 × D−1 的汇率 ÷ 美元市值；ROIC 是比率，换算前后一样。"""
+    """FOREIGN always uses CAD: earnings yield = CAD TTM net income x the D-1 exchange rate / USD market cap; ROIC is a
+    ratio, the same before and after conversion."""
     on = date(2024, 6, 3)
     x = inputs(portal, on, ["roic", "earnings_yield"])
     vt = portal.at(on).visible_through
@@ -174,8 +182,9 @@ def test_foreign_company_is_converted(store, portal):
 
 
 def test_currency_switch_is_converted_quarter_by_quarter(store, portal):
-    """CURRENCY_SWITCH 在 2022 年一季度从欧元改成美元。2022-09-01 的最近四期是两期美元、两期欧元：
-    欧元那两期按 D−1 的欧元汇率换成美元再加。"""
+    """CURRENCY_SWITCH changed from EUR to USD in Q1 2022. The latest four periods on 2022-09-01 are two USD periods and
+    two EUR periods:
+    the two EUR periods are converted to USD at the D-1 EUR rate before adding."""
     on = date(2022, 9, 1)
     x = inputs(portal, on, ["roic"])
     vt = portal.at(on).visible_through
@@ -189,7 +198,8 @@ def test_currency_switch_is_converted_quarter_by_quarter(store, portal):
 
 
 def test_missing_fx_gives_nan(fresh_store):
-    """找不到汇率（删掉加元的汇率）：FOREIGN 的基本面因子全空，美元公司不受影响。"""
+    """No exchange rate found (the CAD rate removed): all fundamental factors of FOREIGN are empty, USD companies are
+    unaffected."""
     from quantlab.data.store import Store
     on, names = date(2024, 6, 3), ["roic", "earnings_yield", "profit_stability"]
     before = build_features(DataPortal(fresh_store), [on], names=names).set_index("sid")
@@ -203,7 +213,8 @@ def test_missing_fx_gives_nan(fresh_store):
 
 
 def test_stale_fx_is_not_used(fresh_store):
-    """汇率最多往前找 10 天：汇率表只到 2024-05-01 的话，5 月 7 日还能用，5 月 31 日就不用了。"""
+    """Exchange rates are searched back at most 10 days: if the rate table ends at 2024-05-01, May 7 can still use it,
+    May 31 cannot."""
     from quantlab.data.store import Store
     from quantlab.factors.api import fx_rates
     fx = fresh_store.read("fx_daily", where="date <= ?", params=[date(2024, 5, 1)])
@@ -211,19 +222,20 @@ def test_stale_fx_is_not_used(fresh_store):
     txn.write("fx_daily", fx)
     txn.commit()
     p = DataPortal(Store(fresh_store.root))
-    near = fx_rates(p.at(date(2024, 5, 8)))                      # 能看到 5 月 7 日：最近的汇率是 6 天前的
+    near = fx_rates(p.at(date(2024, 5, 8)))                      # can see May 7: the latest rate is 6 days old
     assert set(near.index) == {"CAD", "EUR"}
     assert near["CAD"] == fx[(fx["currency"] == "CAD")].sort_values("date")["usd_per_unit"].iloc[-1]
-    assert fx_rates(p.at(date(2024, 6, 3))).empty               # 能看到 5 月 31 日：最近的汇率是 30 天前的
+    assert fx_rates(p.at(date(2024, 6, 3))).empty               # can see May 31: the latest rate is 30 days old
 
 
 def test_non_usd_company_in_store(fresh_store):
-    """在假数据里把一家美元公司的报表全部改成加元：盈利收益率正好乘上 D−1 的加元汇率，ROIC 不变；其余公司不变。"""
+    """In the fake data, change all statements of one USD company to CAD: earnings yield is exactly multiplied by the
+    D-1 CAD rate, ROIC does not change; other companies do not change."""
     from quantlab.data.store import Store
     sid, on = 30, date(2024, 6, 3)
     before = build_features(DataPortal(fresh_store), [on], names=["roic", "earnings_yield"])
     st = fresh_store.read("statements", where="sid = ?", params=[sid])
-    st["currency"] = "CAD"                                       # 全部改成加元：每一期乘同一个汇率
+    st["currency"] = "CAD"                                       # all changed to CAD: every period is multiplied by the same rate
     txn = fresh_store.begin("test: switch to CAD")
     txn.append("statements", st)
     txn.commit()

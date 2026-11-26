@@ -1,4 +1,4 @@
-/** 数据问题（data_issues）的种类：后端各处 ctx.issue(...) 记的 kind → 界面上的中文名。没列到的显示原样。 */
+/** Kinds of data issues (data_issues): the kind recorded by ctx.issue(...) around the backend -> the label shown in the UI. Kinds not listed are shown as is. */
 export const ISSUE_KIND: Record<string, string> = {
   new_security: "New security",
   symbol_change_inferred: "Inferred symbol change",
@@ -16,7 +16,7 @@ export const ISSUE_KIND: Record<string, string> = {
 
 export const issueKind = (kind: string) => ISSUE_KIND[kind] ?? kind;
 
-/** 详情（jsonb）排成一行："键: 值 · 键: 值"。 */
+/** Details (jsonb) laid out on one line: "key: value · key: value". */
 export const issueDetail = (detail: Record<string, unknown>) =>
   Object.entries(detail)
     .map(([k, v]) => `${k}: ${v}`)

@@ -1,6 +1,6 @@
-"""python -m quantlab.jobs <daily|watchdog|rollback> …：任务的命令行入口。
+"""python -m quantlab.jobs <daily|watchdog|rollback> ...: the command-line entry of the jobs.
 
-参数见 quantlab/jobs/cli.py。和 `ql job …` 是同一套处理函数。
+See quantlab/jobs/cli.py for the arguments. It uses the same handlers as `ql job ...`.
 """
 import argparse
 import sys

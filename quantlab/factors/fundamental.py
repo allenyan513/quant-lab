@@ -1,9 +1,11 @@
-"""基本面因子。公式从旧 legends/qc-lab/quantconnect/datasets/features.py 和
-04_stock_grades/model_v1.py、model_v2.py 搬，只换数据来源（Morningstar → FMP）。
+"""Fundamental factors. The formulas were moved from the old legends/qc-lab/quantconnect/datasets/features.py and
+04_stock_grades/model_v1.py, model_v2.py, only the data source changed (Morningstar -> FMP).
 
-季度的流量项（利润）是单季度的数，所以"最近十二个月"是最近四个季度之和（Inputs.ttm）。
-金额都已经按 D−1 的汇率换成美元（api._to_usd），这里不用管币种。
-资产负债表的科目取最近一期（q=0）。最近一期的期末超过 200 天的一律算作未知（registry.fresh）。
+Quarterly flow items (profit) are single-quarter numbers, so "the last twelve months" is the sum of the last four
+quarters (Inputs.ttm).
+Amounts have all been converted to USD at the D-1 exchange rate (api._to_usd), so currency is not a concern here.
+Balance sheet items take the latest period (q=0). If the period end of the latest period is over 200 days old it always
+counts as unknown (registry.fresh).
 """
 from .registry import factor, fresh
 
@@ -45,7 +47,7 @@ def sue(x):
     """Standardized unexpected earnings: latest net income minus the same quarter a year ago, divided by the std
     of that year-over-year change over the latest 8 quarters. Needs at least 4 year-over-year changes."""
     ni = x.quarters("net_income", 12)
-    change = ni - ni.shift(-4, axis=1)                    # 每一期减去上年同期：列 0..7 有效
+    change = ni - ni.shift(-4, axis=1)                    # each period minus the same period a year ago: columns 0..7 are valid
     change = change[list(range(8))]
     enough = change.notna().sum(axis=1) >= 4
     return fresh(x, (change[0] / change.std(axis=1, ddof=1)).where(enough))

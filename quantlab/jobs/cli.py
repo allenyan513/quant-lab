@@ -1,16 +1,16 @@
-"""任务的命令行。两个入口用同一套参数和处理函数：
+"""The command line of the jobs. Two entry points use the same arguments and handlers:
 
-    python -m quantlab.jobs <任务> …      命令行入口
-    ql job <任务> …                       本地手动跑
-    云上不走命令行：服务的 /tasks/… 接口调同样的函数（quantlab/jobs/http.py）
+    python -m quantlab.jobs <job> ...     command-line entry
+    ql job <job> ...                      run manually on this machine
+    In the cloud the command line is not used: the service's /tasks/... endpoints call the same functions (quantlab/jobs/http.py)
 
     daily [--as-of YYYY-MM-DD] [--product grades] [--models v4,v5] [--test] [--force]
-        每日流水线。不带参数：给下一个交易日评级（定时触发的就是这个）。--as-of：补跑过去的某一天。
-        结束时打印一行 JSON（jobs.daily.outcome）。退出码：当前版本失败是 1，其余（含"FMP 还没到齐""上一次还在跑"）是 0。
+        The daily pipeline. With no arguments: rate the next trading day (this is what the schedule triggers). --as-of: rerun a past day.
+        Prints one line of JSON at the end (jobs.daily.outcome). Exit code: 1 if the current version failed, 0 otherwise (including "FMP is not complete yet" and "the previous run is still going").
     watchdog
-        截止检查：下一个交易日的当前版本还没发布就告警。有问题时退出码 1。
-    rollback <版本>
-        把数据的 CURRENT 指回一个旧版本（有正本时改的是正本），拿着流水线的锁：流水线正在跑时不回退。
+        Deadline check: alert if the current version of the next trading day is still unpublished. Exit code 1 when there is a problem.
+    rollback <version>
+        Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
 """
 import sys
 from datetime import date
@@ -45,7 +45,7 @@ def run_daily(args, settings, deps=None) -> int:
     try:
         outcome = run(deps, as_of=args.as_of, products=_split(args.product) or ["grades"], models=_split(args.models),
                       test=args.test, force=args.force)
-    except ValueError as e:                     # 参数不对：比如 --as-of 不是交易日
+    except ValueError as e:                     # bad argument: e.g. --as-of is not a trading day
         print(f"Bad arguments: {e}", file=sys.stderr)
         return 2
     print(outcome.to_json(), flush=True)
@@ -59,7 +59,7 @@ def run_watchdog(args, settings, deps=None) -> int:
 
 
 def _real(settings):
-    """真实现：先把数据库迁移到最新（服务和任务启动时都做；加锁，只有一个真的执行），再装配各步。"""
+    """The real thing: first migrate the database to the latest (done at service and job startup; locked, so only one really runs), then assemble the steps."""
     from quantlab.core import db
 
     from .steps import real_deps
@@ -77,7 +77,7 @@ def run_rollback(args, settings, connect=None) -> int:
 
     from .daily import PIPELINE_LOCK
     connect = connect or partial(db.connect, settings.db_url())
-    if mirror.enabled(settings):                     # 有正本：改正本的 CURRENT
+    if mirror.enabled(settings):                     # there is a source of truth: change the CURRENT of the source of truth
         try:
             mirror.rollback(settings, args.version, connect)
         except QuantLabError as e:

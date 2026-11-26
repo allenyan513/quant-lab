@@ -1,7 +1,7 @@
-"""定时：ScheduleManager、DateRules、TimeRules。
+"""Scheduling: ScheduleManager, DateRules, TimeRules.
 
-日期规则回答"这一天要不要触发"，时间规则回答"这一天的哪些时刻触发"。交易日来自纽交所的日历，
-所以未来的日期（每日生产的 D）也能算。规则里的 symbol 参数只用来确定"哪个市场"，我们只有美股，接受并忽略。
+A date rule answers "should it fire on this day", a time rule answers "at which times of this day does it fire". Trading days come from the NYSE calendar,
+so future dates (the daily production D) can be computed too. The symbol parameter in rules only determines "which market"; we only have US stocks, so it is accepted and ignored.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from quantlab.data import calendar as cal
 from .symbol import DayOfWeek
 
 OPEN = time(9, 30)
-MIN_EVERY = timedelta(minutes=30)          # 回测里 every() 的最小间隔
+MIN_EVERY = timedelta(minutes=30)          # minimum interval of every() in a backtest
 
 
 @lru_cache(maxsize=512)
@@ -39,7 +39,7 @@ def close_of(d: date) -> time:
     return cal.close_time(d)
 
 
-# —— 日期规则 ——
+# -- Date rules --
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ def _nth(days: tuple[date, ...], k: int) -> date | None:
 
 
 class DateRules:
-    """self.date_rules。"""
+    """self.date_rules."""
 
     def every_day(self, symbol=None) -> DateRule:
         return DateRule("every_day", lambda d: True)
@@ -71,7 +71,7 @@ class DateRules:
         return DateRule(f"every({names})", lambda d: d.weekday() in wanted)
 
     def on(self, *args) -> DateRule:
-        """on(年, 月, 日)，或 on(date / datetime, ...)：指定的日子。"""
+        """on(year, month, day), or on(date / datetime, ...): the given days."""
         if len(args) == 3 and all(isinstance(a, int) for a in args):
             wanted = {date(*args)}
         else:
@@ -104,14 +104,14 @@ class DateRules:
         return DateRule(f"year_end({days_offset})", lambda d: _nth(_year_sessions(d.year), -1 - days_offset) == d)
 
 
-# —— 时间规则 ——
+# -- Time rules --
 
 
 @dataclass(frozen=True)
 class TimeRule:
     name: str
-    times: Callable[[date], list[time]]       # 这一天的哪些时刻（已排序）
-    every: timedelta | None = None            # every() 的间隔（引擎用来写"间隔被放大"的日志）
+    times: Callable[[date], list[time]]       # which times of this day (sorted)
+    every: timedelta | None = None            # interval of every() (the engine uses it to write the "interval was enlarged" log)
 
 
 def _shift(d: date, t: time, minutes: float) -> time:
@@ -122,7 +122,7 @@ def _shift(d: date, t: time, minutes: float) -> time:
 
 
 class TimeRules:
-    """self.time_rules。"""
+    """self.time_rules."""
 
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
@@ -158,7 +158,7 @@ class TimeRules:
                         lambda d: [_shift(d, close_of(d), minutes_after_close)])
 
     def every(self, interval: timedelta) -> TimeRule:
-        """一天之内每隔 interval 一次（从 00:00 起）。间隔小于 30 分钟的按 30 分钟算（日线引擎）。"""
+        """Once every `interval` within a day (from 00:00). An interval below 30 minutes counts as 30 minutes (daily engine)."""
         if not isinstance(interval, timedelta) or interval <= timedelta(0):
             raise ValueError("time_rules.every needs a positive timedelta")
         step = max(interval, MIN_EVERY)
@@ -172,7 +172,7 @@ class TimeRules:
         return TimeRule(f"every({interval})", times, every=interval)
 
 
-# —— 登记的事件 ——
+# -- Registered events --
 
 
 @dataclass
@@ -192,13 +192,13 @@ class ScheduledEvent:
 
 
 class ScheduleManager:
-    """self.schedule。on(日期规则, 时间规则, 函数) 登记一个事件；引擎按时刻排进每天的顺序。"""
+    """self.schedule. on(date_rule, time_rule, function) registers an event; the engine puts it into each day's order by time."""
 
     def __init__(self):
         self.events: list[ScheduledEvent] = []
 
     def on(self, *args) -> ScheduledEvent:
-        """on(date_rule, time_rule, callback) 或 on(name, date_rule, time_rule, callback)。"""
+        """on(date_rule, time_rule, callback) or on(name, date_rule, time_rule, callback)."""
         if len(args) == 4:
             name, date_rule, time_rule, callback = args
         elif len(args) == 3:

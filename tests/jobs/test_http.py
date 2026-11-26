@@ -1,4 +1,4 @@
-"""服务上触发任务的接口（quantlab/jobs/http.py）：GitHub Actions 定时调的就是它们。"""
+"""The endpoints on the service that trigger jobs (quantlab/jobs/http.py): this is what the GitHub Actions schedule calls."""
 from datetime import date
 
 from fastapi import Depends, FastAPI
@@ -46,7 +46,7 @@ def test_daily_bad_day_is_400(deps):
 
 def test_watchdog_reports_problems(deps, monkeypatch):
     from quantlab.sweetvaluelab import watchdog
-    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))       # 只看长期的一条
+    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))       # only look at the long-term one
     client, auth = _client(deps)
     body = client.post("/tasks/watchdog", headers=auth).json()
     assert len(body["problems"]) == 1 and body["alerts"][0]["alert"] == "deadline"
@@ -58,5 +58,5 @@ def test_the_real_app_mounts_the_task_routes(tmp_path):
                      connect=lambda: None, migrate=False)
     client = TestClient(app)
     for path in ("/tasks/daily", "/tasks/watchdog", "/tasks/rollback"):
-        assert client.post(path).status_code == 401, path          # 路径在，没令牌被挡住
+        assert client.post(path).status_code == 401, path          # the path exists, blocked without a token
     assert client.post("/tasks/nothing").status_code == 404

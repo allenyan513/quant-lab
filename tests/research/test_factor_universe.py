@@ -1,4 +1,5 @@
-"""股票池 us_top3000_adv1m：假数据里特意安排的情况（quantlab/testing/cases.py）各自落在该在的地方。"""
+"""The stock pool us_top3000_adv1m: the cases deliberately arranged in the fake data (quantlab/testing/cases.py) each
+land where they should."""
 from datetime import date
 
 import pandas as pd
@@ -24,12 +25,13 @@ def test_only_common_non_adr(portal):
 def test_one_share_class_per_company(portal):
     x = U.universe(portal, date(2024, 6, 3))
     assert K.CLASS_B in x.index and K.CLASS_A not in x.index
-    assert x.at[K.CLASS_B, "symbol"] == "XYZ.B"                 # 对外的写法
+    assert x.at[K.CLASS_B, "symbol"] == "XYZ.B"                 # the external spelling
     assert not x["company_id"].duplicated().any()
 
 
 def test_below_one_dollar_has_no_rank(portal):
-    """股价低于 $1：有候选的一行，但没有排名、不在池子里。REVERSE_SPLIT 合股之前低于 $1，之后（价格乘 10）就够了。"""
+    """Price below $1: there is a candidate row, but no rank and not in the pool. REVERSE_SPLIT is below $1 before the
+    reverse split, and enough after it (price times 10)."""
     for sid, on in ((K.PENNY, date(2024, 6, 3)), (K.REVERSE_SPLIT, date(2021, 2, 1))):
         x = U.universe(portal, on)
         assert x.at[sid, "price"] < 1
@@ -51,10 +53,10 @@ def test_delisted_only_before(portal):
 
 
 def test_ipo_needs_20_traded_days(portal):
-    early = U.universe(portal, date(2023, 9, 15))                # 上市 9 个交易日
+    early = U.universe(portal, date(2023, 9, 15))                # listed 9 trading days ago
     assert K.IPO in early.index
     assert pd.isna(early.at[K.IPO, "adv_60d"]) and not early.at[K.IPO, "in_universe"]
-    later = U.universe(portal, date(2023, 11, 1))                # 40 多个交易日
+    later = U.universe(portal, date(2023, 11, 1))                # 40-odd trading days
     assert pd.notna(later.at[K.IPO, "adv_60d"])
 
 
@@ -87,5 +89,5 @@ def test_top_n_cut(portal, monkeypatch):
 
 
 def test_future_day_uses_last_data_day(portal):
-    x = U.universe(portal, date(2025, 1, 2))                     # 数据最后一天之后的下一个交易日
+    x = U.universe(portal, date(2025, 1, 2))                     # the next trading day after the last day of data
     assert x["in_universe"].sum() > 40

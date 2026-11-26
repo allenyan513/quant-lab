@@ -1,13 +1,19 @@
-"""短期交易信号用的技术因子（issue #145 第一项）：近期涨跌、RSI、均线、高低点位置、波动、成交量。
+"""Technical factors for the short-term trading signal (issue #145 item one): recent returns, RSI, moving averages,
+position vs highs and lows, volatility, volume.
 
-来源是研究原型 quantlab/research/tech.py（notebook research/02_grades_short/5、6）。原型在全历史的宽表上一次算完，
-这里每个评级日只拿最近 253 根日线算最后一天的值；两边不共用计算，测试 test_technical.py 逐个对答案。
+Source is the research prototype quantlab/research/tech.py (notebooks research/02_grades_short/5, 6). The prototype
+computes everything at once on wide tables of the full history,
+here each rating date takes only the latest 253 daily bars to compute the last day's value; the two sides share no
+computation, and test_technical.py checks them against each other one by one.
 
-和别的因子不同的两点：
-- **不是"越大越好"**：这些是给机器学习模型用的原料，方向由模型自己学。不要单独拿来排名。
-- 原型里的 ret_21d、mom_12_1 没有搬：已有的 reversal_1m（= −ret_21d）和 momentum_12_1 就是它们。
+Two ways these differ from other factors:
+- **Not "larger is better"**: these are raw material for the machine learning model, which learns the direction itself.
+  Do not rank by them alone.
+- ret_21d and mom_12_1 of the prototype were not moved over: the existing reversal_1m (= -ret_21d) and momentum_12_1 are
+  exactly those.
 
-时点：Inputs.close、Inputs.dollar_volume 的最后一行是评级日的前一个交易日（D−1），评级日当天的价格不会进来。
+Point-in-time: the last row of Inputs.close and Inputs.dollar_volume is the trading day before the rating date (D-1);
+the price of the rating date itself does not come in.
 """
 import numpy as np
 import pandas as pd
@@ -15,7 +21,7 @@ import pandas as pd
 from .registry import factor
 
 YEAR = 252
-BARS = YEAR + 1                    # 一律取 253 根：RSI 是指数平滑，窗口越长越接近用全历史算的值
+BARS = YEAR + 1                    # always take 253 bars: RSI is exponentially smoothed, the longer the window the closer to the value computed on the full history
 
 
 def _nan(x) -> pd.Series:
@@ -31,7 +37,7 @@ def _count(a: np.ndarray) -> np.ndarray:
 
 
 def _daily_returns(c: np.ndarray) -> np.ndarray:
-    """每天的收益（比输入少一行）。前后两天有一天没价格：空。"""
+    """Daily returns (one row fewer than the input). If either of two adjacent days has no price: empty."""
     with np.errstate(invalid="ignore", divide="ignore"):
         return c[1:] / c[:-1] - 1
 
@@ -65,12 +71,14 @@ def _rsi(n: int):
 
 
 def _wilder(v: np.ndarray, n: int) -> np.ndarray:
-    """Wilder 平滑（权重 1/n 的指数平均）走到最后一行的值。至少要 n 个数，否则为空。
-    中间缺了 k 天：旧的平均值多衰减 k 次，再和新值按权重合并（和 pandas 的 ewm(adjust=False) 一致）。"""
+    """The value Wilder smoothing (exponential average with weight 1/n) reaches at the last row. At least n values are
+    needed, otherwise empty.
+    With k missing days in between: the old average decays k more times, then is merged with the new value by weight
+    (consistent with pandas ewm(adjust=False))."""
     alpha = 1.0 / n
     avg = np.full(v.shape[1], np.nan)
     seen = np.zeros(v.shape[1], dtype=int)
-    gap = np.zeros(v.shape[1], dtype=int)              # 上一个有效值之后空了几天
+    gap = np.zeros(v.shape[1], dtype=int)              # days empty since the last valid value
     for row in v:
         ok = np.isfinite(row)
         first = ok & (seen == 0)
@@ -93,7 +101,7 @@ def _ma(n: int):
         if c is None or len(c) < n:
             return _nan(x)
         a = c.to_numpy("float64")
-        return _out(x, a[-1] / a[-n:].mean(axis=0) - 1, c.columns)        # n 天里缺一天就为空
+        return _out(x, a[-1] / a[-n:].mean(axis=0) - 1, c.columns)        # one missing day among the n days: empty
     func.__doc__ = f"How far the D−1 close is from its {n}-day moving average (ratio). All {n} days must have a price."
     return func
 
@@ -150,7 +158,8 @@ factor("vol_60d", bars=61, source="research/tech.py")(_vol(60, 40))
 
 
 def _usual(dv: np.ndarray) -> np.ndarray:
-    """平时的成交额：最近 60 天的中位数（至少 40 天有数）。不大于 0 的算作未知。"""
+    """The usual turnover: the median of the last 60 days (at least 40 days with data). Values not greater than 0 count
+    as unknown."""
     a = dv[-60:]
     k = _count(a)
     med = np.full(a.shape[1], np.nan)
@@ -192,7 +201,7 @@ def down_volume_10d(x):
     cols = c.columns.intersection(v.columns)
     dv = v[cols].to_numpy("float64")[-10:]
     r = _daily_returns(c[cols].to_numpy("float64"))[-len(dv):]
-    if len(r) < len(dv):                                      # 日线比成交额少（刚开始有数据）：前面补空，算作"不是下跌日"
+    if len(r) < len(dv):                                      # fewer daily bars than turnover rows (data just started): pad with empty in front, counted as "not a down day"
         r = np.vstack([np.full((len(dv) - len(r), len(cols)), np.nan), r])
     with np.errstate(invalid="ignore"):
         down = np.where(r < 0, dv, 0.0)

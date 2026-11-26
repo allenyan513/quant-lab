@@ -1,4 +1,4 @@
-"""短期信号的特征（quantlab/research/tech.py）。"""
+"""Features of the short-term signal (quantlab/research/tech.py)."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,7 +15,8 @@ def _data(days=320, names=6, seed=0):
 
 
 def test_no_lookahead():
-    """把第 k 天及以后的价格、成交全改掉：第 k 天及以前的特征一个数都不变（第 k 行只用到 k−1）。"""
+    """Change the prices and turnover from day k on: features on day k and earlier do not change at all (row k only uses
+    k-1)."""
     close, volume = _data()
     k = 300
     a = T.technical(close, volume)
@@ -38,7 +39,7 @@ def test_values():
     assert f["volume_1d"].loc[day, sid] == pytest.approx(volume[sid].iloc[309] / volume[sid].iloc[250:310].median())
     r = T.rsi(close)
     assert ((r.dropna() >= 0) & (r.dropna() <= 100)).all().all()
-    up = pd.DataFrame({0: np.arange(1.0, 40.0)})                     # 一直涨：RSI = 100
+    up = pd.DataFrame({0: np.arange(1.0, 40.0)})                     # keeps rising: RSI = 100
     assert T.rsi(up)[0].iloc[-1] == pytest.approx(100)
 
 

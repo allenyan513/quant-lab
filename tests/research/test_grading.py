@@ -1,5 +1,6 @@
-"""尺子：手造的小面板、Newey-West 的手算例子、随机基准、evaluation.json 的格式，
-以及和旧代码（legends/）逐个数字对比。"""
+"""The ruler: a hand-made small panel, hand-computed Newey-West examples, the random baseline, the format of
+evaluation.json,
+and number-by-number comparison with the old code (legends/)."""
 import json
 from pathlib import Path
 
@@ -10,15 +11,15 @@ import pytest
 from quantlab.research import grading as G
 
 LEGENDS = Path(__file__).resolve().parents[2] / "legends" / "qc-lab" / "quantconnect" / "00_research" / "grading.py"
-for _up in Path(__file__).resolve().parents:                    # 工作树里没有 legends/：往上找主仓库的
+for _up in Path(__file__).resolve().parents:                    # no legends/ in the worktree: look up for the main repo's
     if (_up / "legends").is_dir():
         LEGENDS = _up / "legends" / "qc-lab" / "quantconnect" / "00_research" / "grading.py"
         break
 
 
 def _small():
-    """两个评级日、各十只股票。分数 10..1，所以 S = 第 1 名，A = 2–3，B = 4–7，C = 8–9，D = 10。
-    第一天：S、A 跑赢，其余没跑赢；第二天全部反过来，而且第 1、2 名换了位置。"""
+    """Two rating dates, ten stocks each. Scores 10..1, so S = rank 1, A = 2-3, B = 4-7, C = 8-9, D = 10.
+    First day: S and A beat, the rest do not; the second day is all reversed, and ranks 1 and 2 swap places."""
     rows = []
     for day, flip in ((pd.Timestamp(2020, 1, 2), False), (pd.Timestamp(2020, 2, 3), True)):
         for i in range(10):
@@ -43,7 +44,7 @@ def test_small_panel_by_hand():
     assert ev["main"][d1] == pytest.approx(100 - 30) and ev["main"][d2] == pytest.approx(0 - 70)
     assert ev["s_d"][d1] == pytest.approx(100) and ev["s_d"][d2] == pytest.approx(-100)
     assert ev["hit"].at[d1, "B"] == pytest.approx(0) and ev["hit"].at[d2, "B"] == pytest.approx(100)
-    assert ev["changed"][d2] == pytest.approx(20.0)              # 第 1、2 名换了位置：S↔A，十只里两只换档
+    assert ev["changed"][d2] == pytest.approx(20.0)              # ranks 1 and 2 swapped places: S<->A, two of ten changed grade
     assert d1 not in ev["changed"].index
     assert ev["coverage"] == pytest.approx(100.0)
     assert list(ev["n"]) == [10, 10]
@@ -62,19 +63,19 @@ def test_rows_without_answer_are_left_out():
     d = _small()
     d.loc[d["sid"] == 10, ["beat_12m", "excess_12m"]] = np.nan
     ev = G.evaluate(d, d["score"])
-    assert list(ev["n"]) == [9, 9]                                # 没有答案的不参加分档
+    assert list(ev["n"]) == [9, 9]                                # rows without an answer do not take part in grading
 
 
 def test_newey_west_by_hand():
-    x = np.arange(1, 13, dtype=float)                            # 均值 6.5，方差 143/12，一阶自协方差 107.25/12
+    x = np.arange(1, 13, dtype=float)                            # mean 6.5, variance 143/12, first-order autocovariance 107.25/12
     assert G.newey_west_t(x, 0) == pytest.approx(6.5 / np.sqrt(143 / 12 / 12))
     assert G.newey_west_t(x, 1) == pytest.approx(6.5 / np.sqrt((143 / 12 + 107.25 / 12) / 12))
-    assert np.isnan(G.newey_west_t(x[:11]))                      # 少于 12 个
-    assert np.isnan(G.newey_west_t(np.ones(20)))                 # 方差是 0
+    assert np.isnan(G.newey_west_t(x[:11]))                      # fewer than 12
+    assert np.isnan(G.newey_west_t(np.ones(20)))                 # variance is 0
 
 
 def _panel(months=156, n=50, seed=3):
-    """随机的面板：2010-01 起每月一个评级日。分数和答案有一点相关。"""
+    """A random panel: one rating date per month from 2010-01. Scores and answers are slightly correlated."""
     rng = np.random.default_rng(seed)
     rows = []
     for m in range(months):
@@ -94,7 +95,7 @@ def test_summarise_and_evaluation_format():
     assert r["main"] > 0 and r["main_t"] > 2 and r["过线"] == "是" and r["护栏"] in ("正常", "破了")
     assert list(checks) == list(G.CHECKS)
     out = G.to_evaluation(ev, "M")
-    json.dumps(out, allow_nan=False)                             # 合法的 JSON，没有 NaN
+    json.dumps(out, allow_nan=False)                             # valid JSON, no NaN
     assert set(out) == {"horizon", "grid", "summary", "monthly", "yearly"}
     assert set(out["summary"]) == {"main", "main_t", "main_2008_2020", "main_2021", "s_d", "s_d_t", "ex_s_t",
                                    "changed", "coverage", "passed", "checks"}
@@ -102,7 +103,7 @@ def test_summarise_and_evaluation_format():
     m = out["monthly"][1]
     assert set(m) == {"date", "base", "S", "A", "B", "C", "D", "main", "s_d", "n", "changed"}
     assert m["n"] == 50 and m["date"] == "2010-02-01"
-    assert out["monthly"][0]["changed"] is None                  # 第一个评级日没有"上一个"
+    assert out["monthly"][0]["changed"] is None                  # the first rating date has no "previous"
     assert [y["year"] for y in out["yearly"]] == list(range(2010, 2023))
     assert out["summary"]["main"] == pytest.approx(round(r["main"], 2))
 
@@ -115,15 +116,16 @@ def test_random_grading_is_reproducible():
     pd.testing.assert_frame_equal(ga, gb)
     c, _ = G.random_grading(d, draws=50, seed=8)
     assert not a["main"].equals(c["main"])
-    assert abs(a["main"].mean()) < 3                              # 随机分档的主指标在 0 附近
+    assert abs(a["main"].mean()) < 3                              # the main metric under random grading is near 0
     assert list(ga.columns) == G.GRADES and len(a) == 50
 
 
-# —— 和旧代码逐个数字对比（6.2 节）——
+# -- number-by-number comparison with the old code --
 
 
 def _old_grading():
-    """按路径加载旧的 grading.py（只在这个测试里）。去掉第一行的 QC 导入；它在导入时会设 matplotlib 的样式。"""
+    """Load the old grading.py by path (only in this test). Remove the QC import on the first line; it sets the
+    matplotlib style on import."""
     import matplotlib
     matplotlib.use("Agg")
     src = LEGENDS.read_text().replace("from AlgorithmImports import *", "")
@@ -133,7 +135,7 @@ def _old_grading():
 
 
 @pytest.mark.skipif(not LEGENDS.exists(), reason="No legends/ (not in CI): skip the comparison with the old code")
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")            # 旧代码在只有一段时取空切片的均值
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")            # the old code takes the mean of an empty slice when there is only one segment
 def test_same_numbers_as_old_code():
     old = _old_grading()
     d = _panel()

@@ -1,4 +1,4 @@
-/** 外框（顶栏 + 页面，没有页脚）和路由。登录页只有顶栏的字标。 */
+/** Outer frame (top bar + page, no footer) and routes. The login page only has the wordmark in the top bar. */
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { LOGIN, setToken } from "./api/client";
@@ -25,7 +25,7 @@ export default function App() {
   return <Console />;
 }
 
-/** 进后台之前先问"我是谁"：没登录的 401 由 api() 跳到登录页；登录了但不是成员（或停用了）也送到登录页（那里填邀请码）。 */
+/** Ask "who am I" before entering the console: a 401 for a signed-out user sends them to the login page via api(); signed in but not a member (or disabled) also goes to the login page (where the invite code is entered). */
 function Console() {
   const me = useApi<LabMe>("/lab/me");
   const notMember = me.data !== undefined && !me.data.member;

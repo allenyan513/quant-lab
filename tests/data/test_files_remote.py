@@ -1,5 +1,5 @@
-"""只读的数据入口：线上的 /files（quantlab/api/files.py）和本机的 HttpRemote（quantlab/data/sync.py）。
-正本用一个目录代替桶；HttpRemote 通过 FastAPI 的 TestClient 连到装好的服务上。"""
+"""The read-only data entry: the online /files (quantlab/api/files.py) and the local HttpRemote (quantlab/data/sync.py).
+The master copy is a directory standing in for the bucket; HttpRemote connects to the assembled service through FastAPI's TestClient."""
 import hashlib
 import shutil
 
@@ -18,7 +18,7 @@ URL = "http://testserver"
 
 @pytest.fixture
 def origin(store, tmp_path):
-    """正本：假数据目录的一份拷贝，再放一个 raw/ 文件和一个模型文件。"""
+    """The master copy: a copy of the fake data directory, plus a raw/ file and a model file."""
     root = tmp_path / "origin"
     shutil.copytree(store.root, root)
     (root / "raw").mkdir(exist_ok=True)
@@ -30,7 +30,7 @@ def origin(store, tmp_path):
 
 @pytest.fixture
 def client(origin):
-    """装好的服务（create_app），正本是 origin。只读令牌 r，主令牌 a。"""
+    """The assembled service (create_app), whose master copy is origin. Read-only token r, master token a."""
     s = settings_mod.load({"QUANTLAB_DATA_ORIGIN": str(origin), "QCLAB_READ_TOKEN": "r", "QCLAB_API_TOKEN": "a",
                            "QUANTLAB_DATA": str(origin.parent / "srv")})
     return TestClient(create_app(s, connect=lambda: None, migrate=False))
@@ -50,28 +50,28 @@ def test_pull_through_the_read_only_entry_matches_the_origin(client, origin, tmp
     report = sync.pull(_remote(client), local, log=lambda *_: None)
     assert report.version == Store(origin).version == Store(local).version
     assert _files(local) == _files(origin) and report.downloaded == len(_files(origin))
-    assert sync.pull(_remote(client), local, log=lambda *_: None).downloaded == 0              # 再拉一次：都有了
+    assert sync.pull(_remote(client), local, log=lambda *_: None).downloaded == 0              # pull again: everything is already there
 
 
 def test_tokens_paths_and_missing_files(client):
-    assert _remote(client, token="a").read("CURRENT") == _remote(client).read("CURRENT")       # 主令牌也行
+    assert _remote(client, token="a").read("CURRENT") == _remote(client).read("CURRENT")       # the master token works too
     with pytest.raises(QuantLabError, match="token"):
         _remote(client, token="wrong").read("CURRENT")
-    assert client.get("/files/CURRENT").status_code == 401                                       # 不带令牌
-    assert client.get("/v1/grades/latest", headers={"Authorization": "Bearer r"}).status_code == 401  # 只读令牌只能读数据
+    assert client.get("/files/CURRENT").status_code == 401                                       # no token
+    assert client.get("/v1/grades/latest", headers={"Authorization": "Bearer r"}).status_code == 401  # the read-only token can only read data
     r = _remote(client)
     for bad in ("raw/secret.json", "manifests/../raw/secret.json", "pyproject.toml"):
         with pytest.raises(FileNotFoundError):
             r.read(bad)
     with pytest.raises(FileNotFoundError):
-        r.read("manifests/没有这个版本.json")
+        r.read("manifests/no-such-version.json")
     assert client.get("/files", params={"prefix": "raw/"}, headers={"Authorization": "Bearer r"}).status_code == 404
     assert r.names("models/") == ["models/m1/model.json"]
     assert r.read("models/m1/model.json") == b'{"w": 1}'
 
 
 def test_big_files_are_sent_in_chunks(client, origin, monkeypatch):
-    monkeypatch.setattr(sync, "CHUNK", 1000)                     # 服务一块只读 1000 字节
+    monkeypatch.setattr(sync, "CHUNK", 1000)                     # the service reads only 1000 bytes per chunk
     entry = next(iter(Store(origin).manifest["tables"]["prices_daily"]["partitions"].values()))
     data = _remote(client).read(entry["path"])
     assert len(data) > 1000 and hashlib.sha256(data).hexdigest() == entry["sha256"]
@@ -85,7 +85,7 @@ def test_a_mirror_on_the_read_only_entry_reads_but_never_writes(client, origin, 
     v = mirror.ensure_fresh(s, log=lambda *_: None)
     assert v == Store(origin).version
     local = Store(s.data_root)
-    assert len(DataPortal(local).sessions()) == len(DataPortal(Store(origin)).sessions())    # 用到才下载
+    assert len(DataPortal(local).sessions()) == len(DataPortal(Store(origin)).sessions())    # download only when used
     assert mirror.local_file(s.data_root, "models/m1/model.json").read_text() == '{"w": 1}'
 
     with pytest.raises(StoreReadOnly, match="read-only"):
@@ -102,8 +102,8 @@ def test_a_mirror_on_the_read_only_entry_reads_but_never_writes(client, origin, 
     with pytest.raises(StoreReadOnly):
         _remote(client).write("CURRENT", b"x")
     with pytest.raises(StoreReadOnly):
-        local.begin("想写")
-    assert Store(origin).version == v                                                         # 正本没动
+        local.begin("wants to write")
+    assert Store(origin).version == v                                                         # the master copy did not change
 
 
 def test_remote_of_and_read_only():
@@ -121,6 +121,6 @@ def test_ql_data_pull_defaults_to_the_configured_origin(client, origin, tmp_path
     s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=URL, code_version="t")
     assert cli._pull(argparse.Namespace(remote=None, version=None, tables=None), s) == 0
     assert Store(s.data_root).version == Store(origin).version and "Pulled version" in capsys.readouterr().out
-    assert (s.data_root / mirror.MARK).read_text().strip() == URL                 # 以后用到的模型、运行目录也从入口下载
+    assert (s.data_root / mirror.MARK).read_text().strip() == URL                 # models and run directories used later are also downloaded from the entry
     none = settings_mod.Settings(data_root=tmp_path / "x", code_version="t")
     assert cli._pull(argparse.Namespace(remote=None, version=None, tables=None), none) == 2

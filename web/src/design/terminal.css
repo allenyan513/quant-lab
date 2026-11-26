@@ -1,22 +1,22 @@
-/* sweetvaluelab 的 "Terminal" 设计系统：token、原子和外框的样式。
+/* sweetvaluelab's "Terminal" design system: styles of tokens, atoms and frame.
  *
- * 来源：quant-trading（allenyan513/quant-trading）提交 c1f7bab4
+ * Source: quant-trading (allenyan513/quant-trading) commit c1f7bab4
  *   services/web/src/globals.css
- * 规范：同一仓库 .claude/rules/web.md 的 "Public page design system (Terminal)" 一节。
- * 不要在这里改：在 quant-trading 改，再用 web/scripts/extract-terminal-css.py 重新搬过来（方法见下）。
+ * Spec: the "Public page design system (Terminal)" section of .claude/rules/web.md in the same repo.
+ * Do not edit here: change it in quant-trading, then copy it over again with web/scripts/extract-terminal-css.py (method below).
  *
- * 怎么搬的（原样复制，只做了这几件事）：
- *   1. 只取后台用得到的段落（行号是原文件的）：字体和 :root token 和基础样式（1–219）、App chrome（220–319）、
- *      导航链接和标签条（608–693）、响应式网格（851–1112）、原子（1365–1715）、页面容器和外框（1716–2095）、
- *      静态样式（2096–2302）、评级档位（2671–2812）、工具类（2813–末尾，仍然放在最后）。
- *   2. 去掉网站专属的规则：站内搜索（.app-search、.search-*）、页脚（.ft-*）、登录、分享按钮（.share*、.ph-actions）、
- *      写作入口（.nav-write、.ai-btn）、顶栏的大菜单（.nav-drop、.nav-mega、.nav-live、.app-acc、.app-menu-tool …）、
- *      页面家族（.fin-*、.peer-*、.hub-*、.mrow*、.rb-*、.embed-*、.blog-*、.dcf-*、.cons-*、.iact-*、.own-strip*、
- *      .light-*、.bt-tk、.sl-item、.prose-*）、群岛的 .island、评级的 .hf-help。
- *   3. 字体的地址从 /fonts/ 改成 ./fonts/（Vite 打包到 /console/assets/ 下）。字体文件原样复制自
- *      services/web/public/fonts/。
- * 抽取的脚本按选择器前缀过滤：整条规则都是网站专属的就去掉；一个选择器列表里只有一部分是（比如
- *   `.app-nav-desktop, .app-search { display: none }`），只去掉那几个选择器。没有改任何一条留下来的声明。
+ * How it was copied (verbatim, only these things done):
+ *   1. Only the sections the console uses (line numbers are of the original file): fonts, :root tokens and base styles (1-219), App chrome (220-319),
+ *      nav links and tab strip (608-693), responsive grids (851-1112), atoms (1365-1715), page container and frame (1716-2095),
+ *      static styles (2096-2302), grade tiers (2671-2812), utility classes (2813-end, still last).
+ *   2. Site-specific rules removed: in-site search (.app-search, .search-*), footer (.ft-*), login, share buttons (.share*, .ph-actions),
+ *      writing entry (.nav-write, .ai-btn), the big top-bar menus (.nav-drop, .nav-mega, .nav-live, .app-acc, .app-menu-tool ...),
+ *      page families (.fin-*, .peer-*, .hub-*, .mrow*, .rb-*, .embed-*, .blog-*, .dcf-*, .cons-*, .iact-*, .own-strip*,
+ *      .light-*, .bt-tk, .sl-item, .prose-*), the island's .island, the grades' .hf-help.
+ *   3. Font addresses changed from /fonts/ to ./fonts/ (Vite bundles them under /console/assets/). The font files are copied as is from
+ *      services/web/public/fonts/.
+ * The extraction script filters by selector prefix: a rule that is entirely site-specific is dropped; if only part of a selector list is (for example
+ *   `.app-nav-desktop, .app-search { display: none }`), only those selectors are dropped. No remaining declaration was changed.
  */
 
 /* ===========================================================================

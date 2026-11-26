@@ -1,8 +1,8 @@
-"""市场序列的例子：SPY 过去约 3 个月（63 个交易日）的总收益。同一天所有股票相同。
+"""Example market series: SPY's total return over the past ~3 months (63 trading days). The same for all stocks on a given day.
 
     ql lab ablate --add-file research/cols/spy_trend.py --horizon 3
 
-portal 由消融工具按时点给（评级日 D 只看得到 D−1 收盘为止），见 quantlab/research/lab/columns.py。
+The ablation tool supplies portal point-in-time (on grade date D it sees only up to the D-1 close); see quantlab/research/lab/columns.py.
 """
 from quantlab.research.lab import market
 

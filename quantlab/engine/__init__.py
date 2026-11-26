@@ -1,25 +1,25 @@
-"""引擎：QC 写法的算法和回测。对外的入口是 run_algorithm 和 AlgorithmImports。
+"""Engine: QC-style algorithms and backtests. The entry points are run_algorithm and AlgorithmImports.
 
-    api.py         run_algorithm、RunResult
-    exports.py     AlgorithmImports 导出的全部名字
+    api.py         run_algorithm, RunResult
+    exports.py     all the names exported by AlgorithmImports
     algorithm.py   QCAlgorithm
-    loop.py        Engine：一天一天往前走
-    clock.py       一天之内的时刻表
-    context.py     时钟、DataPortal 和缓存（引擎和 QuantBook 共用）
-    symbol.py      Symbol、SecurityIdentifier 和枚举
-    securities.py  Security、SecurityManager
-    brokerage.py   账户、下单、成交、公司行为（portfolio、market_order、set_holdings、liquidate…）
-    framework.py   四步框架：Alpha（选股）、组合、风控、执行，各有几个现成的
-    statistics.py  组合分析：净值、回撤、夏普、和基准比
-    universe.py    add_universe、UniverseSettings、SecurityChanges
-    fundamental.py Fundamental、字段对照表 fields.csv、横截面
-    schedule.py    ScheduleManager、DateRules、TimeRules
+    loop.py        Engine: walks forward one day at a time
+    clock.py       the timetable within a day
+    context.py     clock, DataPortal and caches (shared by the engine and QuantBook)
+    symbol.py      Symbol, SecurityIdentifier and enums
+    securities.py  Security, SecurityManager
+    brokerage.py   account, orders, fills, corporate actions (portfolio, market_order, set_holdings, liquidate...)
+    framework.py   four-step framework: Alpha (stock picking), portfolio, risk, execution, each with a few ready-made ones
+    statistics.py  portfolio analysis: equity, drawdown, Sharpe, comparison with the benchmark
+    universe.py    add_universe, UniverseSettings, SecurityChanges
+    fundamental.py Fundamental, the field mapping table fields.csv, cross-section
+    schedule.py    ScheduleManager, DateRules, TimeRules
     history.py     history()
-    slice.py       Slice、TradeBar
+    slice.py       Slice, TradeBar
     objectstore.py ObjectStore
-    results.py     run.json、log.txt、charts/
-    notify.py      notify.web 等：只记日志
-    unsupported.py 第二、三层接口的名单
+    results.py     run.json, log.txt, charts/
+    notify.py      notify.web etc.: only write to the log
+    unsupported.py list of the layer 2/3 interfaces
     quantbook.py   QuantBook
-    cli.py         ql backtest、ql live
+    cli.py         ql backtest, ql live
 """

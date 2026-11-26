@@ -1,6 +1,6 @@
-"""AlgorithmImports 导出的全部名字：策略文件开头 `from AlgorithmImports import *` 拿到的就是这些。
+"""All the names exported by AlgorithmImports: this is what `from AlgorithmImports import *` at the top of a strategy file gives.
 
-和 QC 一样顺带导出常用的库（pd、np、datetime 等），策略文件不用自己再导入。
+As in QC, commonly used libraries (pd, np, datetime etc.) are exported too, so strategy files do not need to import them again.
 """
 import json  # noqa: F401
 import math  # noqa: F401

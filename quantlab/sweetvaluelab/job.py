@@ -1,19 +1,21 @@
-"""给一个版本算一天并发布：每日流水线、命令行 ql grades run 调的就是这里的 plan 和 run_model。
+"""Compute one day for a version and publish it: the daily pipeline and `ql grades run` call plan and run_model here.
 
-旧的 legends/qc-lab/qclab/grades/job.py 是一个等 QC 回测的状态机（每小时推进一步）。平台自己算评级以后不用等了，
-只留下"这一天跑哪些模型"（plan）和"算、查、发布、判重、判冲突"（run_model）。
-什么时候跑、失败了要不要重试、同一时刻只有一个流水线在跑，都是流水线（quantlab/jobs/）的事；即使两边同时跑，
-唯一索引也挡得住重复发布（publish.py）。
+The old legends/qc-lab/qclab/grades/job.py was a state machine waiting on QC backtests (one step per hour). Now that the
+platform computes grades itself there is nothing to wait for; what is left is "which models run this day" (plan) and
+"compute, check, publish, detect duplicates and conflicts" (run_model).
+When to run, whether to retry a failure, and keeping only one pipeline running at a time are the pipeline's job
+(quantlab/jobs/); even if two run at once, the unique index blocks a double publish (publish.py).
 
-一次 run_model 的过程，每一小步一个短事务（connect() 每次开一个）：
+One run_model, each small step in its own short transaction (connect() opens one each time):
 
-    已经发布过且没有 force        -> skipped，什么都不记
-    记一条 running 的运行记录
-    grade_day                   -> 抛 GradeError：failed / model_error；别的异常：failed / internal
-    validate（和同一模型上一个评级日比） -> 有问题：failed / validate_failed，不发布
+    already published and no force  -> skipped, nothing recorded
+    record a running run
+    grade_day                   -> raises GradeError: failed / model_error; any other exception: failed / internal
+    validate (vs the same model's previous grading day) -> problems: failed / validate_failed, not published
     publish                     -> published / duplicate / conflict
 
-**force** 只用来重跑一个失败的日子。已经发布过的日子即使 force 也不会改，只会得到 duplicate 或 conflict。
+**force** is only for re-running a failed day. A day already published does not change even with force; it only gets
+duplicate or conflict.
 """
 import importlib
 import json
@@ -43,20 +45,24 @@ class Step:
 
 
 def get_model(version: str):
-    """按版本号找模型模块（quantlab.models.get）。测试里换成假模型。"""
+    """Find the model module by version (quantlab.models.get). Tests swap in a fake model."""
     return importlib.import_module("quantlab.models").get(version)
 
 
-HISTORY_ROLE = "shadow"        # 接口上给"补的历史"的 role：网站存下来，但不当成当前版本（contracts/grades.py 不改）
+HISTORY_ROLE = "shadow"        # API role for backfilled history: the website stores it but not as the current version
+                               # (contracts/grades.py stays unchanged)
 
 
 def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> list[dict]:
-    """这一天要跑什么：[{"model_version", "role", "schema_version", "universe"}]。平时就是这一天的当前版本一个。
-    models：只跑这几个（必须已经登记在这个策略下；不是测试时还必须是这一天的当前版本）；默认是当前版本。
-    test=True：角色都记成 test，版本号加 -test 后缀（不进网站的拉取列表，不占正式版本的位置）。
-    测试可以跑任何已登记的版本。补历史不走这里（history_specs）。"""
+    """What runs this day: [{"model_version", "role", "schema_version", "universe"}]. Normally just this day's
+    current version.
+    models: run only these (must be registered under this strategy; unless testing, must also be this day's current
+    version); default is the current version.
+    test=True: every role is recorded as test and the version gets the -test suffix (kept out of the website feed,
+    takes no real version's slot). A test can run any registered version. Backfilling history does not go through
+    here (history_specs)."""
     if product not in PRODUCTS:
-        raise ValueError(f"策略 {product!r} 不对，只能是 {PRODUCTS}")
+        raise ValueError(f"bad strategy {product!r}, must be one of {PRODUCTS}")
     current = [a for a in store.on_day(conn, product, as_of) if a["role"] == "primary"]
     if not models:
         chosen = current
@@ -66,7 +72,8 @@ def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> li
         for mv in models:
             m = _registered(conn, product, mv)
             if mv not in by_version and not test:
-                raise ValueError(f"{mv} 在 {as_of} 不是当前版本：用 --test 跑；要补它的历史用 ql versions release")
+                raise ValueError(f"{mv} is not the current version on {as_of}: run it with --test; "
+                                 "to backfill its history use ql versions release")
             chosen.append(by_version.get(mv) or {**m, "role": "test"})
     return [{"model_version": c["model_version"] + (TEST_SUFFIX if test else ""), "role": "test" if test else c["role"],
              "schema_version": c["schema_version"], "universe": c["universe"]} for c in chosen]
@@ -75,14 +82,15 @@ def plan(conn, product: str, as_of: date, models=None, test: bool = False) -> li
 def _registered(conn, product, mv):
     m = store.model(conn, mv)
     if m is None:
-        raise ValueError(f"{mv} 还没有登记")
+        raise ValueError(f"{mv} is not registered")
     if m["product"] != product:
-        raise ValueError(f"{mv} 属于策略 {m['product']}，不是 {product}")
+        raise ValueError(f"{mv} belongs to strategy {m['product']}, not {product}")
     return m
 
 
 def history_specs(conn, product: str, models) -> list[dict]:
-    """补历史（发布一个新版本之前）：这几个版本按 HISTORY_ROLE 跑，不管那一天谁是当前版本。"""
+    """Backfill history (before releasing a new version): run these versions as HISTORY_ROLE, whatever the current
+    version is that day."""
     out = []
     for mv in models:
         m = _registered(conn, product, mv)
@@ -92,9 +100,10 @@ def history_specs(conn, product: str, models) -> list[dict]:
 
 
 def previous_body(conn, product: str, model_version: str, as_of: date) -> dict | None:
-    """同一个模型在**前一个交易日**已发布的内容；没有就是 None。validate 比换档用。
-    只和前一个交易日比：漏发了几天以后再和更早的一天比，换档自然多，检查会一直通不过、一直卡住
-    （短期信号一天就换四分之一）。隔了天就不比换档，别的检查照做。"""
+    """The same model's published content on the **previous trading day**; None if there is none. Used by validate to
+    compare grade changes. Only the previous trading day: after a few missed days, comparing with an older day shows
+    many changes naturally, so the check would keep failing and stay stuck (the short signal changes a quarter in a
+    day). With a gap, grade changes are not compared; the other checks still run."""
     row = conn.execute("select payload::text as payload_text from job_runs where product = %s and model_version = %s "
                        "and as_of = %s and published_seq is not null limit 1",
                        (product, model_version, prev_session(as_of))).fetchone()
@@ -103,12 +112,13 @@ def previous_body(conn, product: str, model_version: str, as_of: date) -> dict |
 
 def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataFrame, data_through: date, *,
               code_version: str, data_version: str, execution: str | None = None, force: bool = False) -> Step:
-    """记运行记录 → grade_day → validate → publish。生成和发布里的任何错误都记进运行记录并返回 failed，不抛出
-    （一个模型出错不影响下一个）。连不上数据库、连运行记录都记不了的时候才会抛出。"""
+    """Record the run -> grade_day -> validate -> publish. Any error in generating or publishing is recorded in the
+    run and returns failed without raising (one model's error does not affect the next). Raises only when the
+    database is unreachable and not even the run can be recorded."""
     version, role = spec["model_version"], spec["role"]
     with connect() as conn:
         if not force and runs.published(conn, product, as_of, version):
-            return Step(version, role, "skipped", "已经发布过")
+            return Step(version, role, "skipped", "already published")
         run_id, attempt = runs.start(conn, product, as_of, version, role, code_version=code_version,
                                      data_version=data_version, execution=execution)
     log("grades.run.start", product=product, as_of=as_of, model_version=version, role=role, attempt=attempt)
@@ -133,12 +143,12 @@ def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataF
             return Step(version, role, "failed", f"validate_failed: {detail}")
         with connect() as conn:
             done = publish(conn, product, body, run_id)
-        detail = "" if done.state == "published" else ("和已发布的内容相同" if done.state == "duplicate"
-                                                       else "和已发布的内容不同，没有发布")
+        detail = "" if done.state == "published" else ("same as the published content" if done.state == "duplicate"
+                                                       else "differs from the published content, not published")
         return Step(version, role, done.state, detail, done.seq)
-    except (GradeError, KeyError) as e:          # KeyError：models.get 找不到这个版本
+    except (GradeError, KeyError) as e:          # KeyError: models.get cannot find this version
         kind, err = "model_error", f"{type(e).__name__}: {e}"
-    except Exception as e:  # noqa: BLE001 —— 模型或内容生成里的任何错误：记下来，不影响下一个模型
+    except Exception as e:  # noqa: BLE001 -- any error in the model or content generation: record it, don't affect the next model
         kind, err = "internal", f"{type(e).__name__}: {e}"
     with connect() as conn:
         runs.finish(conn, run_id, "failed", kind, err)
@@ -149,15 +159,19 @@ def run_model(connect, product: str, spec: dict, as_of: date, features: pd.DataF
 
 def backfill(connect, store, product: str, days, models=None, *, code_version: str, execution: str | None = None,
              on_day=None, history: bool = False) -> list[tuple[date, Step]]:
-    """回补：给过去的一串评级日补发评级（ql grades backfill）。每一天当场按时点规则算因子表（不写进数据目录），
-    再走和每天一样的 run_model（检查、发布、判重）。**按日期从早到晚**：发布序号跟着日期走，换档的检查也和前一天比。
+    """Backfill: publish grades for a series of past grading days (ql grades backfill). Each day builds the feature
+    table on the spot under point-in-time rules (not written to the data directory), then goes through the same
+    run_model as every day (check, publish, dedupe). **Oldest date first**: sequence numbers follow the dates, and the
+    grade-change check compares with the day before.
 
-    - 这一天跑哪个版本由那一天的当前版本定（plan）；models 给了就只跑其中的。这一天没有当前版本：跳过。
-    - history=True（发布新版本之前补历史，ql versions release）：每一天都跑 models 里的版本，role 记成 HISTORY_ROLE。
-    - 已经发布过的日子：跳过（skipped），不会改。
-    - 用的是**现在**的数据版本和代码，只是每一天只看当时可知的数据；所以它是"按今天的数据重算的历史"，
-      发布时间是现在，不是当时。
-    返回 [(评级日, Step)]。on_day(评级日, 这一天的 Step 列表)：每做完一天叫一次（打印进度用）。"""
+    - Which version runs on a day is that day's current version (plan); if models is given, only those. No current
+      version that day: skip.
+    - history=True (backfill history before releasing a new version, ql versions release): every day runs the
+      versions in models, with role HISTORY_ROLE.
+    - Days already published: skipped, never changed.
+    - It uses **today's** data version and code, only seeing what was knowable each day; so it is "history recomputed
+      on today's data", published now, not back then.
+    Returns [(grading day, Step)]. on_day(grading day, that day's Step list): called after each day (for progress)."""
     from quantlab.data.portal import DataPortal
     from quantlab.factors.api import build_features
 
@@ -168,9 +182,10 @@ def backfill(connect, store, product: str, days, models=None, *, code_version: s
             specs = history_specs(conn, product, models) if history else plan(conn, product, day)
         if models and not history:
             specs = [s for s in specs if s["model_version"] in models]
-        with connect() as conn:                 # 已经发布过的先挑出来：不用为它们算因子表（换回历史版本时多半都发过了）
+        with connect() as conn:                 # pick out what's already published: no feature table needed for it
+                                                # (switching back to an old version, most days are already out)
             done = [s for s in specs if runs.published(conn, product, day, s["model_version"])]
-        steps = [Step(s["model_version"], s["role"], "skipped", "已经发布过") for s in done]
+        steps = [Step(s["model_version"], s["role"], "skipped", "already published") for s in done]
         todo = [s for s in specs if s not in done]
         if todo:
             names = list(dict.fromkeys(f for s in todo for f in get_model(s["model_version"]).FEATURES))
@@ -185,6 +200,6 @@ def backfill(connect, store, product: str, days, models=None, *, code_version: s
 
 
 def exit_code(steps: list[Step]) -> int:
-    """有一步没有以 published / duplicate / skipped 结束时是 1。"""
+    """1 when any step did not end as published / duplicate / skipped."""
     ok = ("published", "duplicate", "skipped")
     return 1 if any(s.state not in ok for s in steps) else 0

@@ -1,15 +1,15 @@
-"""服务 api-quant-lab 上触发任务的接口（Allen 2026-11-19：不用 Cloud Run Job 和 Cloud Scheduler，
-由 GitHub Actions 定时调服务，.github/workflows/daily.yml）。都要令牌（和 /v1 同一个）。
+"""Endpoints on the api-quant-lab service that trigger jobs (Allen 2026-11-19: no Cloud Run Job or Cloud Scheduler,
+GitHub Actions calls the service on a schedule, .github/workflows/daily.yml). All need the token (the same as /v1).
 
-    POST /tasks/daily?as_of=&product=&models=&test=&force=    跑一遍每日流水线，做完才返回
-    POST /tasks/watchdog                                      截止检查
-    POST /tasks/rollback?version=                             把数据目录指回一个旧版本（拿着流水线的锁）
+    POST /tasks/daily?as_of=&product=&models=&test=&force=    run the daily pipeline once, returns when done
+    POST /tasks/watchdog                                      deadline check
+    POST /tasks/rollback?version=                             point the data directory back to an old version (holding the pipeline lock)
 
-返回值都是 JSON，HTTP 200（参数不对是 400）；里面的 "alerts" 是这次请求发出的告警。调用方（GitHub Actions）
-看到 alerts 不为空、或者截止检查有问题，就把那次运行标成失败，GitHub 发邮件。
+The return value is always JSON with HTTP 200 (bad arguments give 400); "alerts" in it are the alerts sent during this request. If the caller (GitHub Actions)
+sees non-empty alerts, or a problem in the deadline check, it marks that run failed and GitHub sends an email.
 
-这些接口是同步的：流水线跑多久请求就挂多久（服务的请求超时要设成 60 分钟）。
-Cloud Run 只在有请求时给 CPU，所以不能先返回再在后台跑。跑不完也没关系：下一次调用接着做没做完的那一步。
+These endpoints are synchronous: the request hangs as long as the pipeline runs (the service's request timeout must be set to 60 minutes).
+Cloud Run only gives CPU while there is a request, so it cannot return first and run in the background. Not finishing is fine: the next call continues with the step that was not done.
 """
 from datetime import date
 from types import SimpleNamespace
@@ -20,7 +20,7 @@ from . import alerts
 
 
 def build(settings, deps_factory=None) -> APIRouter:
-    """deps_factory：() -> daily.Deps。默认 steps.real_deps(settings)；测试传假的。"""
+    """deps_factory: () -> daily.Deps. Default steps.real_deps(settings); tests pass fakes."""
     router = APIRouter(prefix="/tasks")
 
     def deps():
@@ -37,7 +37,7 @@ def build(settings, deps_factory=None) -> APIRouter:
             try:
                 out = run(deps(), as_of=as_of, products=_split(product) or ["grades"], models=_split(models),
                           test=test, force=force)
-            except ValueError as e:                     # 比如 as_of 不是交易日
+            except ValueError as e:                     # e.g. as_of is not a trading day
                 raise HTTPException(400, str(e)) from None
         return {"as_of": out.as_of, "data_day": out.data_day, "state": out.state, "steps": out.steps,
                 "seconds": out.seconds, "alerts": fired}

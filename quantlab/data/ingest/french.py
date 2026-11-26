@@ -1,21 +1,29 @@
-"""Fama-French 因子（ff_factors 表）：Ken French 数据库的五因子（2×3）、动量和无风险利率，月度和日度。
+"""Fama-French factors (ff_factors table): from the Ken French library, the five factors (2x3), momentum and the
+risk-free rate, monthly and daily.
 
-这是平台里唯一不来自 FMP 的数据（Allen 2026-11-20 确认）。只给研究和评估用：
-表是 visible=False，DataPortal 读不到，因子和模型用不了。原因：French 晚 3–4 周发布、每年会改写历史。
+This is the only data in the platform that does not come from FMP (confirmed by Allen 2026-11-20). For research and
+evaluation only:
+the table is visible=False, DataPortal cannot read it, and factors and models cannot use it. Reason: French publishes
+3-4 weeks late and rewrites history every year.
 
-来源：4 个 zip（五因子和动量，各有月度和日度），每个里面一个 CSV。CSV 的样子：
-    几行说明
-    ,Mkt-RF,SMB,HML,RMW,CMA,RF          ← 表头，以逗号开头
-    196307,   -0.39,   -0.48, …          ← 月度：6 位日期（年月）；日度：8 位（年月日）。单位是百分比
-    （空行）
-     Annual Factors: January-December   ← 月度文件后面还有一段年度数据，日期是 4 位，不要
-解析规则：表头是最近一个以逗号开头的行；只要日期是 6 位或 8 位的行。-99.99 和 -999 是缺失。
+Source: 4 zips (five factors and momentum, each monthly and daily), one CSV in each. The CSV looks like this:
+    a few lines of description
+    ,Mkt-RF,SMB,HML,RMW,CMA,RF          <- header, starts with a comma
+    196307,   -0.39,   -0.48, ...        <- monthly: 6-digit date (year, month); daily: 8 digits (year, month, day);
+                                           unit is percent
+    (blank line)
+     Annual Factors: January-December   <- monthly files then have annual data (4-digit dates), not wanted
+Parsing rules: the header is the latest line that starts with a comma; only rows whose date has 6 or 8 digits are kept.
+-99.99 and -999 are missing.
 
-版本（和 statements 一样）：同一个 (freq, date) 第一次入库是版本 1；以后 French 改写了这一行（任何一个数不同），
-加一行版本 n+1，known_date 是发现变化那天。旧版本永不删改。
+Versions (as in statements): the first time a (freq, date) enters the store it is version 1; if French later rewrites
+that row (any number differs),
+add a row with version n+1, and known_date is the day the change was found. Old versions are never deleted or changed.
 
-更新：每日更新在每周第一个交易日调 ingest（表还没有时也调，这就是首次回填）；`ql data french` 随时手动跑一次。
-下载、解析、和表里的最新版本比；没有变化就什么都不写，有变化才写新版本，并把原始 CSV 留档到 raw/french/。
+Updates: the daily update calls ingest on the first trading day of each week (also when the table does not exist yet,
+which is the first backfill); `ql data french` can be run manually at any time.
+Download, parse, compare with the latest version in the table; if nothing changed write nothing, and only write a new
+version when something changed, archiving the raw CSV under raw/french/.
 """
 import io
 import re
@@ -32,7 +40,8 @@ from quantlab.contracts.schemas import TABLES
 from . import Context
 
 BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
-FILES = {                                                  # (freq, 哪一组) -> 文件名
+# FILES = {                                                  # (freq, which group) -> file name
+FILES = {
     ("M", "ff5"): "F-F_Research_Data_5_Factors_2x3_CSV.zip",
     ("M", "mom"): "F-F_Momentum_Factor_CSV.zip",
     ("D", "ff5"): "F-F_Research_Data_5_Factors_2x3_daily_CSV.zip",
@@ -41,24 +50,29 @@ FILES = {                                                  # (freq, 哪一组) -
 NAMES = {"Mkt-RF": "mkt_rf", "SMB": "smb", "HML": "hml", "RMW": "rmw", "CMA": "cma", "RF": "rf", "Mom": "mom"}
 VALUES = ["mkt_rf", "smb", "hml", "rmw", "cma", "mom", "rf"]
 COLUMNS = list(TABLES["ff_factors"].columns)
-START = pd.Timestamp("1963-07-01")                         # 五因子从这里开始；动量更早的部分不要
+# START = pd.Timestamp("1963-07-01")                         # the five factors start here; the earlier part of momentum
+# is not wanted
+START = pd.Timestamp("1963-07-01")
 MISSING = (-99.99, -999.0)
-REVISED_SHARE = 0.05                                       # 一次改写超过 5% 的已有行：记一个问题，人来看
+# REVISED_SHARE = 0.05                                       # one rewrite touching more than 5% of existing rows:
+# record an issue for a human to look at
+REVISED_SHARE = 0.05
 TIMEOUT = 60
 DATE_ROW = re.compile(r"^\s*(\d{8}|\d{6})\s*,")
 
-Fetcher = Callable[[str], bytes]                           # 文件名 -> zip 的内容。测试时换成假的
+# Fetcher = Callable[[str], bytes]                           # file name -> zip contents. Replaced with a fake in tests
+Fetcher = Callable[[str], bytes]
 
 
 def download(name: str) -> bytes:
-    """从 Ken French 的网站下载一个 zip。"""
+    """Download one zip from the Ken French website."""
     req = urllib.request.Request(BASE + name, headers={"User-Agent": "quantlab"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         return r.read()
 
 
 def fetch(get: Fetcher = download) -> dict[str, str]:
-    """4 个文件的 CSV 文本：文件名 -> 文本。有副作用（下载）。"""
+    """CSV text of the 4 files: file name -> text. Has a side effect (download)."""
     out = {}
     for name in FILES.values():
         with zipfile.ZipFile(io.BytesIO(get(name))) as z:
@@ -67,7 +81,8 @@ def fetch(get: Fetcher = download) -> dict[str, str]:
 
 
 def parse(text: str) -> pd.DataFrame:
-    """一个 CSV 的文本 -> 行索引是日期（月度是那个月的最后一天）、列是我们的列名、单位是小数的表。纯函数。"""
+    """One CSV's text -> a table indexed by date (monthly: the last day of that month), with our column names, in
+    decimal units. Pure function."""
     header, rows = None, []
     for line in text.splitlines():
         if line.startswith(","):
@@ -91,7 +106,8 @@ def parse(text: str) -> pd.DataFrame:
 
 
 def factor_rows(texts: dict[str, str]) -> pd.DataFrame:
-    """4 个 CSV -> ff_factors 的行（不含 version、known_date）。五因子和动量按日期合成一行，从 1963-07 起。纯函数。"""
+    """4 CSVs -> rows of ff_factors (without version, known_date). Five factors and momentum merged into one row per
+    date, from 1963-07. Pure function."""
     out = []
     for freq in ("M", "D"):
         ff5 = parse(texts[FILES[(freq, "ff5")]])
@@ -104,8 +120,10 @@ def factor_rows(texts: dict[str, str]) -> pd.DataFrame:
 
 
 def new_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date) -> tuple[pd.DataFrame, int]:
-    """和表里每个 (freq, date) 的最新版本比，返回 (要写的行, 其中改写已有行的个数)。纯函数。
-    新出现的日期是版本 1；数值有任何不同（空值和空值算相同）的是版本 n+1。known_date 都是 day。"""
+    """Compare with the latest version of each (freq, date) in the table, returning (rows to write, how many of them
+    rewrite existing rows). Pure function.
+    A newly seen date is version 1; any difference in the numbers (null and null count as equal) gives version n+1.
+    known_date is always day."""
     known = pd.Timestamp(day)
     if existing.empty:
         return fresh.assign(version=1, known_date=known)[COLUMNS], 0
@@ -123,7 +141,8 @@ def new_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date) -> tupl
 
 
 def ingest(ctx: Context, get: Fetcher = download) -> None:
-    """下载、比对、写新版本。没有变化就什么都不写（也不留档）。改写的行超过已有的 5%：记问题 ff_revised。"""
+    """Download, compare, write a new version. If nothing changed write nothing (and archive nothing). If the rewritten
+    rows exceed 5% of existing: record issue ff_revised."""
     texts = fetch(get)
     fresh = factor_rows(texts)
     preview = ctx.txn.preview()
@@ -142,7 +161,8 @@ def ingest(ctx: Context, get: Fetcher = download) -> None:
 
 
 def due(day: date, prev_session: date, has_table: bool) -> bool:
-    """每日更新这天要不要取：表还没有，或者 day 是这一周的第一个交易日。"""
+    """Whether to fetch on this day of the daily update: the table does not exist yet, or day is the first trading day
+    of this week."""
     return not has_table or prev_session.isocalendar()[:2] != day.isocalendar()[:2]
 
 

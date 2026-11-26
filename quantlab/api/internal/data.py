@@ -1,22 +1,22 @@
-"""数据：数据集目录、检查、版本、可疑值的复核、数据问题的队列、单只证券的原始数据。
+"""Data: dataset catalog, checks, versions, review of suspicious values, the data-issue queue, raw data of a single security.
 
     GET  /api/data/tables
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
-    GET  /api/data/blocked      数据更新卡没卡住、卡在哪、怎么放行（{"blocked": null} = 没卡住）；
-                                卡住时带 release：下一次定时、没发布的评级日、哪几天要手动补跑（jobs.schedule.release_plan）
-    GET  /api/data/suspects?kind=cap|price|split        没判过的可疑值；split 是最近一次检查卡住、没判过的拆股。
-                                cap、price 只看最近 q.REVIEW_DAYS 天（since）。先读流水线算好存在 data_flags 里的，
-                                没有（或者不是这份数据的）才现算、存回去；同一种同一时刻只算一次，算好的留在内存里
-    GET  /api/data/window?kind=&sid=&day=&last_day=     可疑值前后 30 个交易日的价格和市值（复核页的小图）
-    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}：给了 last_day 就整段一起判；split 的 day 是拆股日
+    GET  /api/data/blocked      whether the data update is stuck, where, and how to release it ({"blocked": null} = not stuck);
+                                when stuck it carries release: the next scheduled run, unpublished rating days, which days need a manual rerun (jobs.schedule.release_plan)
+    GET  /api/data/suspects?kind=cap|price|split        suspicious values not yet judged; split means splits that blocked the latest check and are not yet judged.
+                                cap and price only look at the last q.REVIEW_DAYS days (since). First read what the pipeline precomputed into data_flags;
+                                if missing (or not for this data) compute on the spot and store it back; one kind is computed once at a time, and the result stays in memory
+    GET  /api/data/window?kind=&sid=&day=&last_day=     prices and market caps for 30 trading days around a suspicious value (the small chart on the review page)
+    POST /api/data/reviews      {kind, sid, day, last_day?, verdict, note}: with last_day the whole stretch is judged together; for split, day is the split day
     GET  /api/data/reviews?kind=
-    GET  /api/data/issues?status=open   每行带 symbol（sid 现在的代码）
+    GET  /api/data/issues?status=open   each row carries symbol (the current ticker of the sid)
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
 
-检查结果、判决、问题队列的表在 sql/030；写判决用 data.quality 的 set_verdict。数据目录用
-DataPortal(store) 读（全部可见），Store 只用到清单信息（info、versions）。
+Tables for check results, verdicts and the issue queue are in sql/030; verdicts are written with set_verdict of data.quality. The data directory is read with
+DataPortal(store) (everything visible); Store is only used for manifest info (info, versions).
 """
 import bisect
 import threading
@@ -38,17 +38,17 @@ from ..identity import require_admin
 from .common import need_store, plain, records, save_if_allowed
 from .overview import latest_checks
 
-SET_BY = "console"           # 本机和主令牌改的；登录的人改的记他的邮箱（by()）
+SET_BY = "console"           # changes by local and the master token; changes by a signed-in person record their email (by())
 
 
 def by(request: Request) -> str:
-    """谁改的：登录的人记邮箱，别的（本机、主令牌）记 console。"""
+    """Who changed it: a signed-in person records their email, others (local, master token) record console."""
     c = getattr(request.state, "caller", None)
     return (c.email or c.user_id) if c is not None and c.kind == "member" else SET_BY
 WINDOW = 30
-HISTORY_VERSIONS = 60           # 算"每张表最后一次改动"时最多往回看几个版本
-# 复核页的可疑市值、价格只扫最近这么多天。扫全部历史峰值要 5 GB 内存，2026-11-25 几个请求一起把 8 GiB 的线上实例撑爆了
-# （一年约 0.7 GB，两年约 1.4 GB）。更早的用命令行在本机看：ql data suspects --kind cap --from <日期>
+HISTORY_VERSIONS = 60           # when computing "last change of each table", look back at most this many versions
+# The review page's suspicious market caps and prices only scan the last this-many days. Scanning the whole history of peaks needs 5 GB of memory; on 2026-11-25 several requests together blew up the 8 GiB online instance
+# (about 0.7 GB per year, about 1.4 GB for two years). For older ones look locally on the command line: ql data suspects --kind cap --from <date>
 
 
 ReviewKind = Literal["cap", "price", "split"]
@@ -69,7 +69,7 @@ class Issue(BaseModel):
 
 
 def last_changes(store: Store) -> dict[str, str]:
-    """每张表最后一次改动是哪个版本提交的（时间）。最多往回看 HISTORY_VERSIONS 个版本，更早的给最老那个的时间。"""
+    """Which version committed the last change of each table (time). Looks back at most HISTORY_VERSIONS versions; older ones get the time of the oldest."""
     versions = [v for v in Store.versions(store.root) if v["created_at"] <= _created(store)][:HISTORY_VERSIONS]
     parts = [Store(store.root, v["version"]).manifest["tables"] for v in versions]
     out = {}
@@ -90,12 +90,12 @@ def _created(store):
 def build(connect, settings, p):
     router = APIRouter(prefix="/data")
     cache: dict = {}
-    flagged: dict = {}                                       # (数据指纹, 种类, 起点) -> q.flags 的结果；每种只留最新的
+    flagged: dict = {}                                       # (data fingerprint, kind, start) -> result of q.flags; only the newest of each kind is kept
     locks = {"cap": threading.Lock(), "price": threading.Lock()}
 
     def flags_of(store, kind, since):
-        """内存里有就用；没有先读库里流水线算好的（data_flags）；都没有才现算（新实例要先下载约 530 MB），存回库里。
-        同一种同一时刻只算一次：后来的请求等着，拿前一个算好的。"""
+        """Use memory if there; otherwise first read what the pipeline precomputed in the database (data_flags); only if neither, compute now (a new instance must first download about 530 MB) and store it back.
+        One kind is computed once at a time: later requests wait and take the result computed by the first."""
         key = (q.flags_key(store), kind, since)
         with locks[kind]:
             if key not in flagged:
@@ -201,7 +201,7 @@ def build(connect, settings, p):
         return {"reviews": rows}
 
     def _add_symbols(rows):
-        """每行加上 symbol（sid 现在的代码；没有 sid 或数据目录还没建是 None）。"""
+        """Add symbol to each row (the current ticker of the sid; None if there is no sid or the data directory is not built yet)."""
         store = p.open_store()
         sids = [r["sid"] for r in rows if r["sid"] is not None]
         names = pd.Series(dtype=object)
@@ -272,7 +272,7 @@ def build(connect, settings, p):
 
 
 def store_cap(pt: DataPortal, sid: int, first: date, last: date) -> pd.DataFrame:
-    """一只证券一段日子的每日市值（DataPortal.market_cap 是"某一天"的，这里要一段）。"""
+    """Daily market cap of one security over a stretch (DataPortal.market_cap is for "one day"; here a stretch is needed)."""
     cap = pt.table("market_cap", ["date", "market_cap", "shares"], "sid = ? and date >= ? and date <= ?",
                    [sid, first, last], order="date")
     return cap

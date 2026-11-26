@@ -1,8 +1,8 @@
-"""截止检查：到点了该有的东西有没有。
+"""Deadline check: is everything that should be there by now there.
 
-GitHub Actions 每晚 02:30 UTC（冬令时美东 21:30）调一次 /tasks/watchdog（.github/workflows/daily.yml）。网站在
-UTC 03:00 重建页面，所以那时还没发布就要人来看。每个问题打一行告警（alerts.fire("deadline", …)），
-有问题时那次 Actions 运行失败，GitHub 发邮件。
+GitHub Actions calls /tasks/watchdog every night at 02:30 UTC (21:30 US Eastern in winter) (.github/workflows/daily.yml).
+The website rebuilds its pages at 03:00 UTC, so anything not published by then needs a human. Each problem logs one
+alert line (alerts.fire("deadline", ...)); when there are problems that Actions run fails and GitHub sends an email.
 """
 from collections.abc import Sequence
 from datetime import datetime
@@ -13,14 +13,16 @@ from quantlab.data.calendar import grading_day, prev_session
 from quantlab.jobs import alerts
 from quantlab.sweetvaluelab import products as registry
 
-# 已经上线、要求每天按时发布的策略（登记表里 needs_primary = True 的）：没有当前版本也要报
+# live strategies that must publish on time daily (needs_primary = True in the registry): report even with no
+# current version
 PRODUCTS_WITH_PRIMARY = tuple(p.key for p in registry.PRODUCTS.values() if p.needs_primary)
 
 
 def check(deps, now: datetime | None = None, products: Sequence[str] | None = None) -> list[str]:
-    """返回问题列表（空 = 正常），每个问题同时触发一次告警。查登记表里的全部策略：
-    这一天**有当前版本**的，当前版本没发布就报（试跑中的策略也一样：停了要有人知道）；
-    这一天没有当前版本的，只对要求按时发布的策略（PRODUCTS_WITH_PRIMARY）报。"""
+    """Returns a list of problems (empty = fine); each problem also fires one alert. Checks every strategy in the
+    registry: one that **has a current version** that day is reported if it has not published (trial strategies too:
+    someone must know when one stops); one with no current version that day is reported only if it must publish on
+    time (PRODUCTS_WITH_PRIMARY)."""
     products = registry.keys() if products is None else products
     now = now or deps.now()
     as_of = grading_day(now)
@@ -30,15 +32,15 @@ def check(deps, now: datetime | None = None, products: Sequence[str] | None = No
             primary = [m for m in deps.on_day(conn, product, as_of) if m["role"] == "primary"]
             if not primary:
                 if product in PRODUCTS_WITH_PRIMARY:
-                    problems.append(f"{product}：{as_of} 没有当前版本（ql versions release）")
+                    problems.append(f"{product}: no current version on {as_of} (ql versions release)")
                 continue
             version = primary[0]["model_version"]
             if runs.published(conn, product, as_of, version):
                 continue
             last = runs.last_run(conn, product, as_of, version)
-            why = (f"最近一次：{last['status']} {last['error_kind'] or ''} {last['error'] or ''}".rstrip()
+            why = (f"last run: {last['status']} {last['error_kind'] or ''} {last['error'] or ''}".rstrip()
                    if last else _upstream(conn, as_of))
-            problems.append(f"{product}：{as_of} 的当前版本 {version} 还没发布。{why}")
+            problems.append(f"{product}: the current version {version} of {as_of} is not published yet. {why}")
     for p in problems:
         alerts.fire("deadline", p)
     log("jobs.watchdog.done", severity="ERROR" if problems else "INFO", as_of=as_of, problems=problems)
@@ -46,9 +48,10 @@ def check(deps, now: datetime | None = None, products: Sequence[str] | None = No
 
 
 def _upstream(conn, as_of) -> str:
-    """当前版本一次都没跑过：多半是卡在前面的数据或因子那一步，把那一步最近的状态带上。"""
-    for product, day, what in (("data", prev_session(as_of), "数据更新"), ("features", as_of, "因子表")):
-        last = runs.last_run(conn, product, day, "-")     # 没有记录：可能是手动做的或者跳过了，看下一步
+    """The current version never ran: most likely stuck at the earlier data or features step; include that step's
+    latest state."""
+    for product, day, what in (("data", prev_session(as_of), "the data update"), ("features", as_of, "the features table")):
+        last = runs.last_run(conn, product, day, "-")     # no record: maybe done by hand or skipped; check the next step
         if last is not None and last["status"] != "succeeded":
-            return f"卡在{what}：{last['status']} {last['error_kind'] or ''} {last['error'] or ''}".rstrip()
-    return "还没开始跑"
+            return f"stuck at {what}: {last['status']} {last['error_kind'] or ''} {last['error'] or ''}".rstrip()
+    return "has not started yet"

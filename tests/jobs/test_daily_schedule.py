@@ -1,4 +1,4 @@
-"""每日流水线的定时：抄的 cron 和 daily.yml 一致；下一次定时的时刻；卡住以后的安排怎么说。"""
+"""The schedule of the daily pipeline: the copied cron matches daily.yml; the moment of the next run; what is said after being stuck."""
 import re
 from datetime import date, datetime
 
@@ -20,14 +20,14 @@ def at(*args) -> datetime:
 
 
 def test_next_daily_run():
-    # 冬令时（美东 = UTC−5）：工作日 17:00–22:30 每 30 分钟
-    assert next_daily_run(at(2026, 11, 25, 9, 0)) == at(2026, 11, 25, 17, 0)        # 周三上午 → 当天 17:00
-    assert next_daily_run(at(2026, 11, 25, 17, 0)) == at(2026, 11, 25, 17, 0)       # 正好赶上
+    # winter time (US Eastern = UTC-5): weekdays 17:00-22:30 every 30 minutes
+    assert next_daily_run(at(2026, 11, 25, 9, 0)) == at(2026, 11, 25, 17, 0)        # Wednesday morning -> 17:00 that day
+    assert next_daily_run(at(2026, 11, 25, 17, 0)) == at(2026, 11, 25, 17, 0)       # just in time
     assert next_daily_run(at(2026, 11, 25, 17, 10)) == at(2026, 11, 25, 17, 30)
-    assert next_daily_run(at(2026, 11, 25, 22, 40)) == at(2026, 11, 26, 17, 0)      # 过了当天最后一次
-    assert next_daily_run(at(2026, 11, 27, 22, 30)) == at(2026, 11, 27, 22, 30)     # 周五晚上（UTC 是周六）
-    assert next_daily_run(at(2026, 11, 28, 10, 0)) == at(2026, 11, 30, 17, 0)       # 周六 → 周一
-    # 夏令时（美东 = UTC−4）：18:00 起
+    assert next_daily_run(at(2026, 11, 25, 22, 40)) == at(2026, 11, 26, 17, 0)      # past the last run of that day
+    assert next_daily_run(at(2026, 11, 27, 22, 30)) == at(2026, 11, 27, 22, 30)     # Friday night (UTC is Saturday)
+    assert next_daily_run(at(2026, 11, 28, 10, 0)) == at(2026, 11, 30, 17, 0)       # Saturday -> Monday
+    # summer time (US Eastern = UTC-4): from 18:00
     assert next_daily_run(at(2026, 7, 8, 12, 0)) == at(2026, 7, 8, 18, 0)
 
 

@@ -1,18 +1,18 @@
-"""ql study …。
+"""ql study ...
 
-    ql study factor roic --horizon 12            一个因子上尺子，打印结果并登记
-    ql study model v5 --horizon 12               一个模型（quantlab/models/）上尺子，登记为 long_model
-    ql study baseline --draws 1000               随机基准：运气能给出多大的主指标
-    ql study list [--name single_factor]         查登记（配了数据库查 experiments 表，没配就看本地的运行目录）
-    ql lab ablate --add sue --horizon 3          消融：加一列，自动和不加比（quantlab/research/lab/）
-    ql study short-train short_v1                训练短期信号的正式模型，写到 <数据目录>/models/short_v1/
+        ql study factor roic --horizon 12            run one factor through the ruler, print the result and register it
+        ql study model v5 --horizon 12               run one model (quantlab/models/) through the ruler, registered as long_model
+        ql study baseline --draws 1000               random baseline: how large a main metric luck can give
+        ql study list [--name single_factor]         look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
+        ql lab ablate --add sue --horizon 3          ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
+        ql study short-train short_v1                train the official model of the short-term signal, written to <data directory>/models/short_v1/
 
-因子要先在 features 表的月度网格里（ql features build --grid M --from … --to …）。
+The factor must already be in the monthly grid of the features table (ql features build --grid M --from ... --to ...).
 """
 import json
 import sys
 
-_YES_NO = {"是": "yes", "否": "no"}            # grading.summarise 的值（notebook 在用，不改）→ 显示用
+_YES_NO = {"是": "yes", "否": "no"}            # values from grading.summarise (notebooks use them, unchanged) -> for display
 _GUARD = {"正常": "ok", "破了": "broken"}
 
 
@@ -43,7 +43,7 @@ def register(subparsers) -> None:
     st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
     st.add_argument("version", help="Model version, e.g. short_v1 (the module must exist in quantlab/models/)")
     st.set_defaults(func=_short_train)
-    from .lab import cli as lab_cli  # ql lab：消融工具
+    from .lab import cli as lab_cli  # ql lab: ablation tool
     lab_cli.register(subparsers)
 
 
@@ -183,14 +183,14 @@ def _short_train(args, settings) -> int:
     params = {"version": args.version, "features": model.FEATURES, "horizon_days": model.HORIZON_DAYS,
               "trees": SS.TREES, "rounds": SS.ROUNDS, "train_every": SS.TRAIN_EVERY, "phases": list(short_train.PHASES)}
     with experiments.study("short_train", params, store=store, settings=settings) as run:
-        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # 正式的因子表：和线上打分同一份数
+        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # official factor table: the same numbers as live scoring
         d = data.d
         content = short_train.train(d, model.FEATURES, args.version,
                                     {"data_version": store.version, "code_version": settings.code_version,
                                      "horizon_days": model.HORIZON_DAYS, "run_id": run.run_id})
         file, sha = short_train.save(store.root, args.version, content)
         from quantlab.data import mirror
-        mirror.upload(settings, file.parent)       # 本机是桶的副本时，模型文件直接进正本（线上打分从桶里读）
+        mirror.upload(settings, file.parent)       # when this machine holds a copy of the bucket, the model file goes straight into the master copy (live scoring reads it from the bucket)
         run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
     print(f"Model file: {file}\nsha256: {sha}\nTrained through {content['meta']['last_date']}, {content['meta']['rows']:,} rows")
     if sha != getattr(model, "MODEL_SHA256", None):

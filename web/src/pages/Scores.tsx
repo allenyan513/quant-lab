@@ -1,6 +1,6 @@
-/** 成绩（/s/<策略>/scores）：这个策略现在的版本准不准。发布出去的评级，等答案揭晓以后和真实的涨跌对一遍
- *  （后端 quantlab/sweetvaluelab/scores.py）。版本只是个标签（Allen 2026-11-25）：右上角的下拉框默认是当前版本，想看历史版本才去选；
- *  底下一行记换过几次版本。换版本只在本机用命令（ql versions release），后台不提供：它要先补一年历史。 */
+/** Scores (/s/<strategy>/scores): is this strategy's current version accurate. Published grades are checked against real price moves once the answers are known
+ * (backend quantlab/sweetvaluelab/scores.py). A version is just a label (Allen 2026-11-25): the dropdown at the top right defaults to the current version, pick one only to see history;
+ * a line at the bottom records how many times the version changed. Changing version is a local command only (ql versions release), not offered in the console: it has to backfill a year of history first. */
 import { useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Model, Models } from "../api/types";
@@ -57,7 +57,7 @@ export default function Scores() {
   );
 }
 
-/** 一行小字：换过几次版本。"v5 从 2026-11-24 起；之前：v2（11-03 到 11-23）、v1（10-30 到 11-02）"。 */
+/** One small line: how many times the version changed. "v5 since 2026-11-24; before: v2 (11-03 to 11-23), v1 (10-30 to 11-02)". */
 function History({ versions }: { versions: Model[] }) {
   const terms = versions
     .flatMap((m) => m.assignments.filter((a) => a.role === "primary").map((a) => ({ v: m.model_version, ...a })))

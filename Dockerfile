@@ -1,7 +1,7 @@
-# quant-lab 的镜像：服务 api-quant-lab（uvicorn：/v1、/console、/health，和每日流水线的 /tasks/…）。
-# 不用 Cloud Run Job（Allen 2026-11-19），流水线由 GitHub Actions 定时调服务。
-# 镜像里只有下面 COPY 的这些（.dockerignore 是白名单）。COPY 的路径都要写进 build-triggers.json 的 include，
-# tests/jobs/test_cli.py 会查。前端不在镜像里：线上的页面在 Cloudflare 的 Worker 上（.claude/rules/deploy.md）。
+# The quant-lab image: service api-quant-lab (uvicorn: /v1, /console, /health, and the daily pipeline's /tasks/…).
+# No Cloud Run Job (Allen 2026-11-19); GitHub Actions calls the service on a schedule to run the pipeline.
+# The image holds only what is COPYed below (.dockerignore is a whitelist). Every COPY path must be in the include list of
+# build-triggers.json; tests/jobs/test_cli.py checks this. The frontend is not in the image: production pages run on a Cloudflare Worker (.claude/rules/deploy.md).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=0 UV_LINK_MODE=copy \
@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=0 UV_LINK_M
 WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
 
-# 先只装依赖（这一层只在 pyproject.toml / uv.lock 变了时才重建），项目本身不装：代码就在 /app，PYTHONPATH 指着它
+# Install only the dependencies first (this layer is rebuilt only when pyproject.toml / uv.lock change); the project itself is not installed: the code is in /app and PYTHONPATH points at it
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project && rm /usr/local/bin/uv
 
@@ -18,10 +18,10 @@ COPY AlgorithmImports.py ./
 COPY strategies/ strategies/
 COPY quantlab/ quantlab/
 
-# 构建时可以传入 git 提交号（--build-arg CODE_VERSION=…），记在每条运行记录上。控制台的持续部署不传，
-# 这时是默认值 dev，运行记录改记 Cloud Run 的修订版本名（quantlab/core/settings.py）
+# A git commit hash can be passed at build time (--build-arg CODE_VERSION=…) and is recorded on every run record. The console's continuous deployment doesn't pass one,
+# so it is the default dev, and run records record the Cloud Run revision name instead (quantlab/core/settings.py)
 ARG CODE_VERSION=dev
-# 数据目录在实例的本地盘上（/tmp 谁都能写），当桶的缓存；桶的地址由服务的环境变量 QUANTLAB_DATA_ORIGIN 给
+# The data directory is on the instance's local disk (/tmp is writable by anyone), acting as the bucket's cache; the bucket address comes from the service's environment variable QUANTLAB_DATA_ORIGIN
 ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/tmp/quantlab-data
 
 # 65534 = nobody

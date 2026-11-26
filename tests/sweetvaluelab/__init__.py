@@ -1,1 +1,1 @@
-"""评级的生成和发布、/v1。"""
+"""Grade generation and publishing, /v1."""

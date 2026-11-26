@@ -1,18 +1,18 @@
 /**
- * 后台的设计规则，写成测试（照 quant-trading 的 services/web/src/design-system.test.ts，提交 c1f7bab4，改成后台的版本）。
+ * The console's design rules, written as tests (following quant-trading's services/web/src/design-system.test.ts, commit c1f7bab4, adapted for the console).
  *
- * 为什么是测试不是文档：写在文档里的规则，下一个赶时间写页面的人（包括下一个 Claude 会话）会再打破一次。
+ * Why tests and not docs: a rule written in a doc gets broken again by the next person (including the next Claude session) who is in a hurry to write a page.
  *
- * 规则（CLAUDE.md："界面只用 web/src/design/"）：
- *   1. 只有浅色：哪里都不许有 prefers-color-scheme: dark，--bg 必须是浅色。
- *   2. 页面、组件、图表、lib 里不写十六进制颜色：颜色只在 src/design/terminal.css 的 :root 里定义，别处用 var(--…)。
- *   3. 不手写居中的容器（margin "0 auto" 加一个写死的 maxWidth）：用 <PageSection>。
- *   4. 不写 clamp()：不用在 padding（页边距是 var(--page-gutter)），也不用在字号（字号是 --fs-*）。
- *   5. src/design/ 之外不定义 token（--名字: 值）：后台不另造一套设计规范。
- *   6. token 只有两个宽度（--w-page、--w-measure），--w-page ≥ 1440，--w-measure ≤ 800（Terminal 的全宽规则）。
+ * Rules (CLAUDE.md: "UI uses only web/src/design/"):
+ *   1. Light only: no prefers-color-scheme: dark anywhere, and --bg must be a light color.
+ *   2. No hex colors in pages, components, charts or lib: colors are defined only in :root of src/design/terminal.css, elsewhere use var(--...).
+ *   3. No hand-written centered containers (margin "0 auto" plus a fixed maxWidth): use <PageSection>.
+ *   4. No clamp(): not in padding (page margin is var(--page-gutter)) and not in font sizes (font sizes are --fs-*).
+ *   5. No token definitions (--name: value) outside src/design/: the console does not invent its own design spec.
+ *   6. Tokens have only two widths (--w-page, --w-measure), --w-page >= 1440, --w-measure <= 800 (Terminal's full-width rule).
  *
- * 扫的范围：src/ 下除了 design/ 的所有 .ts、.tsx、.css（测试文件除外）。design/ 是从 quant-trading 原样搬来的，
- * 由那边的同一个测试管。
+ * Scope: all .ts, .tsx, .css under src/ except design/ (test files excluded). design/ is copied as is from quant-trading,
+ * and is covered by the same test over there.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,10 +28,10 @@ const SCANNED = (readdirSync(src, { recursive: true }) as string[])
   .filter((rel) => !rel.startsWith("design/"))
   .sort();
 
-/** 去掉注释（说明文字里可以提到颜色和规则本身）。 */
+/** Strip comments (explanations may mention colors and the rules themselves). */
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-/** 每个 { … } 自己的文字（嵌套的大括号剪掉），和它开始的行号。和 quant-trading 的同名函数一样。 */
+/** The text of each { ... } itself (nested braces cut out), and the line number it starts on. Same as the function of the same name in quant-trading. */
 function objectsOf(source: string): { line: number; own: string }[] {
   const out: { line: number; own: string }[] = [];
   const stack: { line: number; own: string[] }[] = [];
@@ -74,7 +74,7 @@ describe("what is scanned", () => {
     expect(HEX.test('color: "#1c5cab"')).toBe(true);
     expect(HEX.test("background: #fff;")).toBe(true);
     expect(HEX.test('color: "var(--up)"')).toBe(false);
-    expect(HEX.test("issue #123")).toBe(true); // 所以说明文字要放在注释里
+    expect(HEX.test("issue #123")).toBe(true); // so explanations must go in comments
     expect(objectsOf(`{ maxWidth: 520, margin: "0 auto" }`).some((o) => isCentredContainer(o.own))).toBe(true);
     expect(objectsOf(`{ maxWidth: "var(--w-measure)", margin: "0 auto" }`).some((o) => isCentredContainer(o.own))).toBe(false);
     expect(TOKEN_DEF.test(":root { --bg: white; }")).toBe(true);

@@ -1,4 +1,4 @@
-/** 把一张表导出成 CSV（前端生成，带 BOM，Excel 打开中文不乱码）。 */
+/** Export a table as CSV (generated in the frontend, with a BOM so Excel opens it without garbling). */
 export function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const cell = (v: unknown) => {
     if (v === null || v === undefined) return "";

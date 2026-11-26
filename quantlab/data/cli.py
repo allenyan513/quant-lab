@@ -1,18 +1,28 @@
-"""ql data：装载、每日更新、检查。
+"""ql data: load, daily update, checks.
 
-    ql data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]   首次装载或回填一段历史
-    ql data update [--date D] [--no-discover]   把数据更新到 D 的收盘（默认：最后一个已经收盘的交易日）
-    ql data status                    数据更新到哪天了，每张表多少行
-    ql data check [--date D]          对当前的数据跑一遍检查
-    ql data blocked                   数据更新卡没卡住、卡在哪、怎么放行（读数据库里最近一次检查）
-    ql data backfill --from D [--tables ...] [--budget-gb G]   把装载起点以前的历史补进来（能中断后续跑）
-    ql data suspects --kind cap|price|split [--from D] [--to D] 列出还没判过的可疑市值、价格，或者卡住更新的拆股
-    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
-    ql data pull [REMOTE] [--version V] [--tables ...]          把远端的一个版本拉到本地；不给 REMOTE 用配置的正本
-    ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
-    ql data mine                                                列出自己放在 data/mine/ 的表（quantlab/data/mine.py）
-    ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
-    ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
+    ql data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
+                                      first load or backfill a stretch of history
+    ql data update [--date D] [--no-discover]
+                                      bring data up to the close of D (default: last closed trading day)
+    ql data status                    which day the data is updated to, how many rows in each table
+    ql data check [--date D]          run the checks on the current data
+    ql data blocked                   whether the data update is stuck, where, and how to release it
+                                      (reads the latest check in the database)
+    ql data backfill --from D [--tables ...] [--budget-gb G]
+                                      fill in history before the load start (resumable after an interruption)
+    ql data suspects --kind cap|price|split [--from D] [--to D]
+                                      list suspect caps, prices not yet judged, or splits blocking the update
+    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
+                                      record a verdict
+    ql data pull [REMOTE] [--version V] [--tables ...]
+                                      pull a version of the remote to local; without REMOTE use the configured master
+    ql data gc [--keep-days 30] [--yes]
+                                      clean up old versions (lists first, deletes only with --yes)
+    ql data mine                      list the tables you put in data/mine/ yourself (quantlab/data/mine.py)
+    ql data add-delisted [--from D] [--budget-gb G]
+                                      add companies on the three US exchanges from FMP's delisted list
+    ql data catalog [--write FILE]    description of the data directory: each table's range, number of securities per
+                                      year, known biases
 """
 import sys
 from datetime import date
@@ -93,7 +103,8 @@ def _load(args, settings) -> int:
     first = args.first or loader.default_first(args.years)
     only = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
     version = loader.load(settings.data_root, settings, first, args.last, only, batch=args.batch,
-                          log=lambda m: print(m, flush=True))        # 立刻输出：装载要跑很久，日志不能憋在缓冲里
+                          # print right away: loading takes a long time, and logs must not sit in a buffer
+                          log=lambda m: print(m, flush=True))
     print(f"Load done, data version {version}")
     return 0
 
@@ -125,7 +136,8 @@ def _update(args, settings) -> int:
 
 
 def _french(args, settings, get=None) -> int:
-    """下载、比对、有变化就提交一个新版本。known_date 是数据更新到的那个交易日。get：测试时传假的下载函数。"""
+    """Download, compare, and commit a new version if there is a change. known_date is the trading day the data is
+    updated to. get: tests pass a fake download function."""
     from quantlab.data.ingest import Context, french
     from quantlab.data.store import Store
     from quantlab.data.update import updated_through
@@ -267,7 +279,9 @@ def _pull(args, settings) -> int:
         print("No remote: pass a REMOTE, or set QUANTLAB_DATA_ORIGIN in .env", file=sys.stderr)
         return 2
     report = pull(remote, settings.data_root, args.version, _split(args.tables))
-    if remote == settings.data_origin:          # 拉的就是正本：记下来，以后用到别的文件（模型、运行目录）也从它下载
+    # we pulled the master itself: remember it, so other files used later (models, run directories) are also downloaded
+    # from it
+    if remote == settings.data_origin:
         (Path(settings.data_root) / mirror.MARK).write_text(remote + "\n")
     print(f"Pulled version {report.version}: downloaded {report.downloaded:,} files ({report.bytes / 1e6:,.1f} MB), "
           f"{report.skipped:,} already local")

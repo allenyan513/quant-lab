@@ -1,7 +1,10 @@
-"""价格因子。用全复权的收盘价（拆股和分红都调过），所以算出来的是总收益。
+"""Price factors. Use fully adjusted close prices (adjusted for splits and dividends), so what is computed is total
+return.
 
-旧定义（legends/qc-lab/quantconnect/datasets/features.py）按月末算，这里按交易日算，这样每天的网格也能用。
-一个月按 21 个交易日，一年按 252 个。窗口不够长（数据开始不久、新上市）的为空。
+The old definition (legends/qc-lab/quantconnect/datasets/features.py) was computed at month end; here it is computed per
+trading day, so the daily grid can use it too.
+A month is 21 trading days and a year is 252. Where the window is not long enough (data just started, newly listed), the
+value is empty.
 """
 import numpy as np
 import pandas as pd

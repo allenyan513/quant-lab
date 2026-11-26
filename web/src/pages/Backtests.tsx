@@ -1,4 +1,4 @@
-/** 回测列表：可按名字、状态筛选，勾几个去对比。 */
+/** Backtest list: filter by name and status, tick several to compare. */
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -25,7 +25,7 @@ export default function Backtests() {
   const nav = useNavigate();
   const name = sp.get("name") ?? "";
   const status = sp.get("status") ?? "";
-  // 只要这个策略的算法跑的回测：在后端筛（登记表里策略的 algorithms），翻页才对得上
+  // only backtests of this strategy's algorithms: filtered in the backend (the algorithms of the strategy in the registry) so paging lines up
   const q = useApi<B>(`/backtests${qs({ name, status, before: sp.get("before"), product: useProductKey() })}`, { refresh: 15 });
   const [picked, setPicked] = useState<string[]>([]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));

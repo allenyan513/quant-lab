@@ -1,13 +1,16 @@
-"""退市（delistings 表，算法看不到，只给评估和模拟用）。
+"""Delistings (delistings table, invisible to algorithms, only for evaluation and simulation).
 
-规则：一只在跟踪的证券连续 5 个交易日没有价格，而且今天的名单里也没有它了：
-- securities.last_date 写成它最后一个有价格的日子；
-- delistings 加一行：last_date 同上，known_date 也是那一天。
-kind：FMP 的退市列表（delisted-companies）只有代码和日期，没有原因（被收购的也在里面），所以按旧规则推断：
-退市前的收盘价低于 $1，或者最后 6 个月跌了一半以上，算 delisted；否则算 acquired（被收购的公司最后的价格一般
-稳在收购价上）。价格不到 20 天、判断不了的算 unknown。
+Rule: a tracked security has had no price for 5 consecutive trading days, and is also no longer in today's list:
+- securities.last_date is set to its last day with a price;
+- add one row to delistings: last_date the same, and known_date is also that day.
+kind: FMP's delisted list (delisted-companies) has only the code and date, no reason (acquired ones are in it too), so
+it is inferred by the old rule:
+a close before delisting under $1, or a fall of more than half in the last 6 months, counts as delisted; otherwise
+acquired (an acquired company's last price
+usually sits at the deal price). With under 20 days of prices, where it cannot be judged, it counts as unknown.
 
-只有名单里没有、价格也断了才算：只是价格断了几天（停牌、FMP 漏数）不算，记一个问题让人看。
+Only when it is missing from the list and the price stopped does it count: if prices only stopped for a few days (a
+halt, FMP missing data) it does not count, and an issue is recorded for a human to look at.
 """
 from datetime import date
 
@@ -20,8 +23,9 @@ GAP_SESSIONS = 5
 
 
 def stale(last_price: pd.Series, sessions: list[date]) -> list[int]:
-    """价格断了的证券：最后一个有价格的日子早于最近 GAP_SESSIONS 个交易日。纯函数。
-    last_price：sid -> 最后一个有价格的日子。sessions：到今天为止的交易日（升序）。"""
+    """Securities whose price stopped: the last day with a price is earlier than the last GAP_SESSIONS trading days.
+    Pure function.
+    last_price: sid -> last day with a price. sessions: trading days up to today (ascending)."""
     if len(sessions) < GAP_SESSIONS:
         return []
     cut = pd.Timestamp(sessions[-GAP_SESSIONS])
@@ -29,7 +33,7 @@ def stale(last_price: pd.Series, sessions: list[date]) -> list[int]:
 
 
 def kind_of(closes: pd.Series) -> str:
-    """一只证券最后的收盘价序列（按日期升序）-> acquired / delisted / unknown。纯函数。"""
+    """A security's last series of closes (ascending by date) -> acquired / delisted / unknown. Pure function."""
     closes = closes.dropna()
     if len(closes) < 20:
         return "unknown"
@@ -40,7 +44,8 @@ def kind_of(closes: pd.Series) -> str:
 
 
 def delisting_rows(sids: list[int], prices: pd.DataFrame) -> pd.DataFrame:
-    """要写的 delistings 行。prices：这些证券最后半年多的收盘价（sid、date、close）。纯函数。"""
+    """The delistings rows to write. prices: closes of these securities over the last half year or so (sid, date,
+    close). Pure function."""
     rows = []
     for sid in sids:
         p = prices[prices["sid"] == sid].sort_values("date")

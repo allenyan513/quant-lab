@@ -1,14 +1,14 @@
-"""内部接口 /api/* 和后台界面 /console。
+"""Internal API /api/* and the console UI /console.
 
-create_app 调 mount 把它挂上。
+create_app calls mount to attach it.
 
-    /api/lab/me、/api/lab/join           我是谁、用邀请码加入实验室（quantlab/api/identity.py）
-    /api/...                             要过 identity.guard：主令牌，或者 Neon Auth 的 JWT（和 sweetvaluelab 共用的账号）
-                                         而且是实验室成员；会改数据的接口只给 admin
-    /console/...                         前端的构建产物（static/，本机 pnpm build 写进来）；单页应用，
-                                         找不到的路径都返回 index.html
+    /api/lab/me, /api/lab/join           who am I, join the lab with the invite code (quantlab/api/identity.py)
+    /api/...                             must pass identity.guard: the master token, or a Neon Auth JWT (accounts shared with sweetvaluelab)
+                                         and a lab member; endpoints that change data are admin only
+    /console/...                         the frontend build output (static/, written by a local pnpm build); single-page app,
+                                         paths that are not found all return index.html
 
-接口清单就是下面 MODULES 里各模块开头的说明。
+The endpoint list is the description at the top of each module in MODULES below.
 """
 from pathlib import Path
 
@@ -24,7 +24,7 @@ from . import backtests, data, overview, research, runs, team
 from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
-MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades、models 是评级的（quantlab/sweetvaluelab/console/）
+MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades and models belong to the grades (quantlab/sweetvaluelab/console/)
 
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 <p style="font:14px system-ui;margin:40px">The frontend is not built yet: <code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
@@ -33,10 +33,10 @@ NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 
 def mount(app, settings, connect, providers: Providers | None = None, static: Path = STATIC,
           verifier: identity_mod.NeonVerifier | None = None) -> None:
-    """verifier：测试里传自己的 JWT 核对器（不连 Neon）。"""
+    """verifier: tests pass their own JWT verifier (no connection to Neon)."""
     p = providers or real_providers(settings, connect)
     who = identity_mod.Identity(settings, connect, verifier)
-    app.include_router(identity_mod.router(who))                # 不过 guard：还不是成员的人也要能调
+    app.include_router(identity_mod.router(who))                # not behind guard: people who are not members yet must be able to call it
     guard = identity_mod.guard(who)
     for module in MODULES:
         app.include_router(module.build(connect, settings, p), prefix="/api", dependencies=[Depends(guard)])
@@ -47,13 +47,13 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
 
     @app.exception_handler(psycopg.errors.InsufficientPrivilege)
     def not_allowed(request, exc):
-        """库拒绝了写操作：连的是队员账号（qclab_member，只能写研究和回测结果）。"""
+        """The database refused the write: connected as the member account (qclab_member, which can only write research and backtest results)."""
         return JSONResponse({"detail": "This database account is not allowed to do that (the member account can only read, and write research and backtest results)"},
                             status_code=403)
 
     @app.exception_handler(AdminError)
     def rejected(request, exc):
-        """模型管理拒绝了（日期和已有的角色冲突……）：请求本身不对，400。"""
+        """Model management refused (a date conflicts with an existing role ...): the request itself is wrong, 400."""
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.get("/api/{rest:path}", include_in_schema=False)
@@ -70,7 +70,7 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
             f = (root / path).resolve()
             if f.is_relative_to(root) and f.is_file():
                 return FileResponse(f)
-            if path.startswith("assets/"):            # 带哈希的文件不存在：真的 404，别返回 index.html
+            if path.startswith("assets/"):            # a hashed file that does not exist: a real 404, do not return index.html
                 raise HTTPException(404, "No such file")
         if not index.is_file():
             return HTMLResponse(NOT_BUILT)

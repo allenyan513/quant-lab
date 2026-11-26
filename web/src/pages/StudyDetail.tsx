@@ -1,4 +1,4 @@
-/** 一次研究：和回测详情同样的结论和图。 */
+/** One study: the same conclusion and charts as the backtest detail. */
 import { useParams } from "react-router-dom";
 import { strategyPath, useProducts } from "../lib/product";
 import { useApi } from "../api/hooks";

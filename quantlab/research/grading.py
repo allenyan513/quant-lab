@@ -1,21 +1,27 @@
-"""尺子。从 legends/qc-lab/quantconnect/00_research/grading.py 搬，逻辑不变。
+"""The ruler. Moved from legends/qc-lab/quantconnect/00_research/grading.py, logic unchanged.
 
-规则（2026-10-31 和 Allen 定下，在任何结果出来之前）：
-- 分档：按（−分数，代码）排序，S 10% / A 20% / B 40% / C 20% / D 10%。
-- 答案：评级日收盘起 h 个月的总收益有没有跑赢 SPY（panel.py）。
-- 基准：随机分档。每一档跑赢 SPY 的比例都等于整个股票池的比例。
-- 主指标：每个评级日"S 档跑赢 SPY 的比例 − 整个股票池的比例"（百分点）；随机分档的主指标是 0。
-- 过线：主指标 > 0 且 Newey-West t ≥ 2（滞后 = h 个月），并且 2008–2020 和 2021 起两段都 > 0。
-- 护栏（不打分，只看有没有破）：S 档的平均超额收益不能明显低于股票池（t > −2）；
-  每个评级日换档的公司不到 25%。
-- 只展示不检查：S 档 60 天成交额中位数 ÷ 股票池的（容量：模型不该靠最难成交的股票赢）。
+Rules (fixed with Allen on 2026-10-31, before any result came out):
+- Grading: sort by (-score, code), S 10% / A 20% / B 40% / C 20% / D 10%.
+- Answer: whether the total return over h months from the rating date close beat SPY (panel.py).
+- Baseline: random grading. Every grade's share beating SPY equals the share of the whole stock pool.
+- Main metric: per rating date, "share of grade S beating SPY - share of the whole pool" (percentage points); under
+  random grading the main metric is 0.
+- Pass: main metric > 0 and Newey-West t >= 2 (lag = h months), and both 2008-2020 and 2021 onward are > 0.
+- Guardrails (not scored, only checked for breaks): the average excess return of grade S must not be clearly below the
+  pool (t > -2);
+    fewer than 25% of companies change grade on each rating date.
+- Shown only, not checked: median 60-day turnover of grade S / the pool's (capacity: a model should not win by the
+  hardest-to-trade stocks).
 
-和旧代码的差别只有三处：
-1. 旧代码的 month（整数月）换成 date（评级日），ticker 换成 symbol；"上个月的档位"换成"上一个评级日的档位"。
-2. evaluate 拆成两层：evaluate（给分数）和 evaluate_grades（给档位，回测的结果用它），共用同一段计算。
-   结果里多了一项 n（每个评级日评上级的个数）。
-3. 加了 to_evaluation：把结果变成evaluation.json。
-另外，summarise 的过线检查和结论的名字换成中文（数值完全一样）。
+Only three differences from the old code:
+1. The old month (integer month) became date (rating date), ticker became symbol; "last month's grade" became "the
+  previous rating date's grade".
+2. evaluate is split in two layers: evaluate (takes scores) and evaluate_grades (takes grades, used for backtest
+  results), sharing one calculation.
+      The result gains n (number of rated names per rating date).
+3. Added to_evaluation: turns the result into evaluation.json.
+Also, the keys and values summarise uses for the pass check and the verdict are Chinese names (the numbers are
+identical; kept as is because notebooks read them).
 """
 import numpy as np
 import pandas as pd
@@ -25,11 +31,11 @@ from .panel import SPLIT, answer_cols
 GRADES = list("SABCD")
 CUTS = (0.1, 0.3, 0.7, 0.9)          # S 10 / A 20 / B 40 / C 20 / D 10
 NW_LAGS = 12
-MAX_CHANGED = 25.0                   # 护栏：每个评级日换档的公司（%）
-RANDOM_DRAWS = 1000                  # 200 次时，463,960 行里改 5 行，运气的比例就会在 2.5% 和 5.0% 之间跳（2026-10-31）
-MIN_T_MONTHS = 12                    # 少于 12 个评级日不算 t
+MAX_CHANGED = 25.0                   # guardrail: companies changing grade on each rating date (%)
+RANDOM_DRAWS = 1000                  # with 200 draws, changing 5 of 463,960 rows moves the luck share between 2.5% and 5.0% (2026-10-31)
+MIN_T_MONTHS = 12                    # fewer than 12 rating dates: no t
 
-CHECKS = ("main>0,t>=2", "两段都>0", "ex_s_t>-2", "changed<25")      # evaluation.json 里 checks 的键
+CHECKS = ("main>0,t>=2", "两段都>0", "ex_s_t>-2", "changed<25")      # keys of checks in evaluation.json
 
 
 def _split() -> pd.Timestamp:
@@ -37,14 +43,15 @@ def _split() -> pd.Timestamp:
 
 
 def _with_answer(d: pd.DataFrame, score, horizon: int):
-    """d 里有这个 horizon 答案的行，和对齐到这些行的分数（Series 按行索引对齐，数组按位置）。"""
+    """Rows of d that have an answer for this horizon, and the scores aligned to those rows (a Series aligns by row
+    index, an array by position)."""
     keep = d[answer_cols(horizon)[0]].notna()
     score = pd.Series(score, index=d.index) if not isinstance(score, pd.Series) else score.reindex(d.index)
     return d[keep], score[keep]
 
 
 def newey_west_t(x, lags: int = NW_LAGS) -> float:
-    """均值的 Newey-West t（Bartlett 权重）。少于 12 个数为空。"""
+    """Newey-West t of the mean (Bartlett weights). Empty for fewer than 12 values."""
     x = pd.Series(x).dropna().to_numpy(dtype=float)
     T = len(x)
     if T < MIN_T_MONTHS:
@@ -57,8 +64,9 @@ def newey_west_t(x, lags: int = NW_LAGS) -> float:
 
 
 def assign_grades(d: pd.DataFrame, score, cuts=CUTS) -> pd.Series:
-    """0 = S … 4 = D；空 = 不评级。每个评级日按（−分数，代码）排序；n 只里的第 i 名（从 0 起）的档位是
-    满足 i / n ≥ cut 的 cut 个数。"""
+    """0 = S ... 4 = D; empty = not rated. On each rating date sort by (-score, code); the grade of the i-th name (from
+    0) out of n is
+    the number of cuts satisfying i / n >= cut."""
     s = pd.DataFrame({"date": d["date"], "symbol": d["symbol"], "score": score}).dropna(subset=["score"])
     s = s.sort_values(["date", "score", "symbol"], ascending=[True, False, True])
     frac = (s.groupby("date").cumcount() / s.groupby("date")["score"].transform("size")).to_numpy()
@@ -67,15 +75,16 @@ def assign_grades(d: pd.DataFrame, score, cuts=CUTS) -> pd.Series:
 
 
 def evaluate(d: pd.DataFrame, score, cuts=CUTS, horizon: int = 12) -> dict:
-    """给定分数：只留有这个 horizon 答案的行，分档，再评估。研究用。"""
+    """Given scores: keep only rows with an answer for this horizon, grade, then evaluate. For research."""
     d, score = _with_answer(d, score, horizon)
     return evaluate_grades(d, assign_grades(d, score, cuts), horizon)
 
 
 def evaluate_grades(d: pd.DataFrame, grade, horizon: int = 12) -> dict:
-    """给定档位（0 = S … 4 = D，空 = 未评级）：评估。回测的结果用这个。没有这个 horizon 答案的行不算。
-    返回每个评级日的序列：base、hit（各档跑赢的比例）、main、s_d、ex_s_all、changed、adv_s_all、n，
-    以及 coverage（%）和 horizon。"""
+    """Given grades (0 = S ... 4 = D, empty = not rated): evaluate. Backtest results use this. Rows without an answer
+    for this horizon do not count.
+    Returns a series per rating date: base, hit (share beating by grade), main, s_d, ex_s_all, changed, adv_s_all, n,
+    plus coverage (%) and horizon."""
     d, grade = _with_answer(d, grade, horizon)
     beat_col, ex_col = answer_cols(horizon)
     x = pd.DataFrame({"date": d["date"], "sid": d["sid"], "grade": grade,
@@ -90,7 +99,7 @@ def evaluate_grades(d: pd.DataFrame, grade, horizon: int = 12) -> dict:
     adv = (d.loc[s_idx].groupby("date")["adv_60d"].median() / d.groupby("date")["adv_60d"].median()
            if "adv_60d" in d else pd.Series(dtype=float))
     order = sorted(base.index)
-    nxt = dict(zip(order[:-1], order[1:], strict=True))                 # 上一个评级日 → 这一个
+    nxt = dict(zip(order[:-1], order[1:], strict=True))                 # previous rating date -> this one
     prev = graded[["sid", "date", "grade"]].assign(date=lambda t: t["date"].map(nxt)).dropna(subset=["date"])
     prev = prev.rename(columns={"grade": "before"})
     moved = graded[["sid", "date", "grade"]].merge(prev, on=["sid", "date"])
@@ -103,8 +112,9 @@ def evaluate_grades(d: pd.DataFrame, grade, horizon: int = 12) -> dict:
 
 
 def summarise(ev: dict) -> tuple[dict, dict]:
-    """一行总结：主指标和过线、护栏、各档跑赢的比例。Newey-West 的滞后 = horizon（相邻评级日的窗口重叠 h−1 个月）。
-    返回 (数字, 检查)。"""
+    """One-line summary: main metric and pass, guardrails, share beating by grade. Newey-West lag = horizon (windows of
+    adjacent rating dates overlap by h-1 months).
+    Returns (numbers, checks)."""
     main, lags = ev["main"], ev.get("horizon", NW_LAGS)
     split = _split()
     old, new = main[main.index < split].mean(), main[main.index >= split].mean()
@@ -124,8 +134,9 @@ def summarise(ev: dict) -> tuple[dict, dict]:
 
 def random_grading(d: pd.DataFrame, draws: int = RANDOM_DRAWS, seed: int = 0, cuts=CUTS,
                    horizon: int = 12) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """随机基准：draws 次随机分档。每一次：主指标、它的 t、两段、S 减 D；以及各档跑赢的比例（按评级日平均）。
-    返回 (每次一行的表, 每次各档比例的表)。"""
+    """Random baseline: draws random gradings. For each draw: main metric, its t, the two segments, S minus D; and the
+    share beating by grade (averaged over rating dates).
+    Returns (a table with one row per draw, a table of per-grade shares per draw)."""
     rng = np.random.default_rng(seed)
     d = _with_answer(d, np.zeros(len(d)), horizon)[0]
     dates, mains, s_ds, per_grade = [], [], [], []
@@ -139,20 +150,20 @@ def random_grading(d: pd.DataFrame, draws: int = RANDOM_DRAWS, seed: int = 0, cu
         mains.append(share[:, 0] - beat.mean())
         s_ds.append(share[:, 0] - share[:, 4])
         per_grade.append(share)
-    mains, s_ds = np.array(mains).T, np.array(s_ds).T                      # 次数 × 评级日
+    mains, s_ds = np.array(mains).T, np.array(s_ds).T                      # draws x rating dates
     dates = pd.to_datetime(np.array(dates))
     old, new = dates < _split(), dates >= _split()
     out = pd.DataFrame({"main": mains.mean(axis=1), "main_t": [newey_west_t(x, horizon) for x in mains],
                         "08-20": mains[:, old].mean(axis=1) if old.any() else np.nan,
                         "21+": mains[:, new].mean(axis=1) if new.any() else np.nan,
                         "S-D": s_ds.mean(axis=1)})
-    grades = pd.DataFrame(np.array(per_grade).mean(axis=0), columns=GRADES)   # 次数 × 档位
+    grades = pd.DataFrame(np.array(per_grade).mean(axis=0), columns=GRADES)   # draws x grades
     return out, grades
 
 
 def to_evaluation(ev: dict, grid: str = "M") -> dict:
-    """evaluate 的结果 → evaluation.json 的内容（horizon、grid、summary、monthly、yearly）。
-    百分点保留两位小数，比例保留一位；算不出的是 null。"""
+    """Result of evaluate -> contents of evaluation.json (horizon, grid, summary, monthly, yearly).
+    Percentage points keep two decimals, shares keep one; values that cannot be computed are null."""
     r, checks = summarise(ev)
     summary = {"main": _num(r["main"]), "main_t": _num(r["main_t"]), "main_2008_2020": _num(r["08-20"]),
                "main_2021": _num(r["21+"]), "s_d": _num(r["S-D"]), "s_d_t": _num(r["S-D_t"]),
@@ -172,7 +183,7 @@ def to_evaluation(ev: dict, grid: str = "M") -> dict:
 
 
 def _num(v, digits: int = 2):
-    """JSON 里的数字：空值和无穷是 null。"""
+    """Numbers in JSON: missing values and infinities are null."""
     if v is None:
         return None
     v = float(v)

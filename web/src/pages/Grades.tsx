@@ -1,4 +1,4 @@
-/** 评级（某一天）：选版本、日期 → 那一天的全部评级。版本和日期在分页那一行的右边。看的是地址里那个策略（/s/<策略>/grades）。 */
+/** Grades (one day): pick version and date -> all grades of that day. Version and date are on the right of the tab row. Shows the strategy in the address (/s/<strategy>/grades). */
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -12,7 +12,7 @@ import { int, time } from "../lib/format";
 import { ROLE_NAME } from "../lib/grades";
 import { useBase, useProductKey } from "../lib/product";
 
-/** 评级的三个分页：某一天 / 两个版本对比 / 一只股票。right：同一行右边的工具（A2）。 */
+/** The three tabs of grades: one day / two-version comparison / one stock. right: the tool on the right of the same row (A2). */
 export function GradeTabs({ right }: { right?: ReactNode }) {
   const { pathname } = useLocation();
   const base = useBase();
@@ -39,7 +39,7 @@ export default function Grades() {
   const product = useProductKey();
   const base = useBase();
   const nav = useNavigate();
-  const picked = model ?? params.get("model") ?? undefined; // 只选了版本、还没选日子时，版本在查询参数里
+  const picked = model ?? params.get("model") ?? undefined; // when only a version is picked and no day yet, the version is in the query parameters
   const days = useApi<GradeDays>(`/grades/days${qs({ product, model: picked })}`);
   const m = picked ?? days.data?.model ?? null;
   const d = asOf ?? days.data?.days[0] ?? null;
@@ -101,7 +101,7 @@ export default function Grades() {
   );
 }
 
-/** 这一天的元信息：一行 meta（A4 / C4），不单独占一个面板。 */
+/** Meta info of this day: one meta row (A4 / C4), not a panel of its own. */
 function Meta({ g }: { g: GradeDay }) {
   const h = g.head;
   return (

@@ -1,12 +1,16 @@
-"""行业（sectors 表）：只在值变化时写一行。
+"""Sectors (sectors table): write a row only when the value changes.
 
-来源是 profile 的 sector 和 industry。FMP 只给"现在的"行业，没有历史。所以：
-- 一只证券第一次看到行业时，这一行的 date 和 known_date 用证券的 first_date：把现在的值当成它一直以来的值。
-  这是已知的偏差（行业很少变，变了的那些在历史上看到的是新值），写在数据目录的说明里。
-- 之后每次看到的和已存的最新一行不一样，就加一行，date 和 known_date 是看到的那天。
+The source is the profile's sector and industry. FMP gives only the "current" sector, with no history. So:
+- The first time a security's sector is seen, the row's date and known_date use the security's first_date: the current
+  value is treated as its value all along.
+  This is a known bias (sectors rarely change, and for those that did, history shows the new value), noted in the data
+  directory description.
+- After that, each time what is seen differs from the stored latest row, add a row, with date and known_date the day it
+  was seen.
 
-调用量：profile 逐只证券一次。每日更新轮着查：每个交易日 1/GROUPS 的证券，GROUPS 个交易日轮一遍（约一个月）。
-新证券的 profile 在对名单时已经取过了，顺带用上。
+Call volume: one profile call per security. The daily update rotates: each trading day 1/GROUPS of the securities, one
+full pass every GROUPS trading days (about a month).
+New securities' profiles were already fetched when matching the list, and are used along the way.
 """
 from datetime import date
 
@@ -19,9 +23,11 @@ GROUPS = 20
 
 
 def sector_rows(profiles: pd.DataFrame, existing: pd.DataFrame, first_dates: pd.Series, day: date) -> pd.DataFrame:
-    """要加进 sectors 的行。纯函数。
-    profiles：列 sid、sector、industry（这次看到的）。existing：sectors 表里这些证券已有的行。
-    first_dates：sid -> 证券的 first_date（第一次看到时用）。两项都空的 profile 不算。"""
+    """Rows to add to sectors. Pure function.
+    profiles: columns sid, sector, industry (as seen this time). existing: the rows these securities already have in the
+    sectors table.
+    first_dates: sid -> the security's first_date (used the first time it is seen). A profile with both empty does not
+    count."""
     p = profiles[["sid", "sector", "industry"]].copy()
     for c in ("sector", "industry"):
         p[c] = p[c].where(p[c].notna() & (p[c].astype(str).str.strip() != ""), None)

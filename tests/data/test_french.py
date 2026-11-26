@@ -1,4 +1,4 @@
-"""Fama-French 因子的接入（quantlab/data/ingest/french.py）。样本照真文件的格式手写，不连网。"""
+"""Ingest of the Fama-French factors (quantlab/data/ingest/french.py). Samples are hand-written in the real file format; no network."""
 import io
 import shutil
 import zipfile
@@ -62,7 +62,7 @@ TEXTS = {french.FILES[("M", "ff5")]: FF5_M, french.FILES[("M", "mom")]: MOM_M,
 
 
 def zipped(texts: dict[str, str]):
-    """假的下载函数：文件名 -> 一个 zip，里面一个 CSV。"""
+    """A fake download function: file name -> a zip holding one CSV."""
     def get(name):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
@@ -75,15 +75,15 @@ def test_parse_monthly_skips_annual_block_and_converts_units():
     d = french.parse(FF5_M)
     assert list(d.columns) == ["mkt_rf", "smb", "hml", "rmw", "cma", "rf"]
     assert list(d.index) == [pd.Timestamp("1963-06-30"), pd.Timestamp("1963-07-31"), pd.Timestamp("1963-08-31"),
-                             pd.Timestamp("2026-08-31")]             # 月末；1964 年那行年度数据不要
+                             pd.Timestamp("2026-08-31")]             # month end; the 1964 annual-data row is dropped
     assert d.loc["1963-07-31", "mkt_rf"] == pytest.approx(-0.0039)
     assert d.loc["2026-08-31", "rf"] == pytest.approx(0.0029)
 
 
 def test_parse_missing_codes_and_header_spaces():
     m = french.parse(MOM_M)
-    assert list(m.columns) == ["mom"]                                  # 表头 "Mom   " 去掉空格
-    assert np.isnan(m.loc["1963-08-31", "mom"])                        # -99.99 是缺失
+    assert list(m.columns) == ["mom"]                                  # the header "Mom   " has its spaces stripped
+    assert np.isnan(m.loc["1963-08-31", "mom"])                        # -99.99 means missing
     d = french.parse(FF5_D)
     assert list(d.index) == [pd.Timestamp("1963-07-01"), pd.Timestamp("1963-07-02")]
 
@@ -108,7 +108,7 @@ def test_new_versions_first_time_then_unchanged_then_revised():
     first, changed = french.new_versions(pd.DataFrame(), fresh, date(2026, 9, 21))
     assert len(first) == len(fresh) and (first["version"] == 1).all() and changed == 0
     again, changed = french.new_versions(first, fresh, date(2026, 9, 28))
-    assert again.empty and changed == 0                                # 没有变化：什么都不写
+    assert again.empty and changed == 0                                # no change: write nothing
     revised = fresh.copy()
     revised.loc[(revised["freq"] == "M") & (revised["date"] == "1963-08-31"), "hml"] = 0.02
     out, changed = french.new_versions(first, revised, date(2026, 10, 5))
@@ -117,7 +117,7 @@ def test_new_versions_first_time_then_unchanged_then_revised():
 
 
 def _ingest(store: Store, day: date, texts) -> tuple[str, Context]:
-    txn = store.begin("测试")
+    txn = store.begin("test")
     ctx = Context(store=store, txn=txn, fmp=None, day=day, log=lambda m: None)
     french.ingest(ctx, zipped(texts))
     return txn.commit(), ctx
@@ -130,13 +130,13 @@ def test_ingest_writes_versions_and_raw_only_when_something_changed(tmp_path):
     assert len(s.read("ff_factors")) == 5 and ctx.rows == {"ff_factors": 5}
     assert any(p.startswith("raw/french/ken-french/") for p in s.manifest.get("raw", []))
     v2, ctx = _ingest(s, date(2026, 9, 28), TEXTS)
-    assert v2 == v1 and ctx.rows == {}                                  # 没有变化：不产生新版本
+    assert v2 == v1 and ctx.rows == {}                                  # no change: no new version
     changed = dict(TEXTS)
     changed[french.FILES[("M", "ff5")]] = FF5_M.replace("196308,    5.08", "196308,    5.10")
     _, ctx = _ingest(Store(store.root), date(2026, 10, 5), changed)
     rows = Store(store.root).read("ff_factors", where="freq = 'M' and date = '1963-08-31'")
     assert sorted(rows["version"]) == [1, 2]
-    assert ctx.issues and ctx.issues[0]["kind"] == "ff_revised"         # 改了 1/5 的行，超过 5%
+    assert ctx.issues and ctx.issues[0]["kind"] == "ff_revised"         # 1/5 of the rows were changed, more than 5%
 
 
 def test_due_on_first_session_of_week_or_when_missing():
@@ -154,7 +154,7 @@ def test_cli_french(tmp_path, capsys, store):
     settings = load({"QUANTLAB_DATA": str(root)})
     assert cli._french(None, settings, get=zipped(TEXTS)) == 0
     got = Store(root).read("ff_factors", where="known_date = '2024-12-31' and date < '2000-01-01'")
-    assert len(got) == 4                                               # 假数据自带的版本之外，新写的 1963 年那几行
+    assert len(got) == 4                                               # besides the version that came with the fake data, the newly written 1963 rows
     assert "wrote" in capsys.readouterr().out
 
 

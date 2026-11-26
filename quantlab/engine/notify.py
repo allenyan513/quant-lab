@@ -1,6 +1,6 @@
-"""self.notify：网站已经改成拉取了，这里不真的发任何东西，只记一行日志。
+"""self.notify: the website has switched to pulling, so nothing is actually sent here; only one log line is written.
 
-日志里只写地址和字节数，不写请求头（旧算法的请求头里有令牌）。
+The log has only the address and the byte count, not the request headers (the old algorithm's request headers contained a token).
 """
 
 

@@ -1,8 +1,8 @@
-/* sweetvaluelab 的 "Terminal" 设计系统里的评级档位徽章（.gbadge、.grade-S … 在 terminal.css）。
- * 来源：quant-trading 提交 c1f7bab4 的 services/web/components/grade-badge.tsx。不要在这里改：在 quant-trading 改，再搬过来。
- * 和原文的差别：Grade 的类型原来从 @qt/shared/api/grades 导入，这里就地定义。
- * 后台的表格里一格只有一个档位，传一个元素的列表（grades={[g]}）。说明文字（"Valuation grade, then Quant grade"）
- * 是网站的两种评级，后台不用 BADGE_ORDER / badgeGrades。
+/* Grade badge of sweetvaluelab's "Terminal" design system (.gbadge, .grade-S ... are in terminal.css).
+ * Source: services/web/components/grade-badge.tsx at quant-trading commit c1f7bab4. Do not edit here: change it in quant-trading, then copy it over.
+ * Difference from the original: the Grade type was imported from @qt/shared/api/grades; here it is defined in place.
+ * A cell in the console tables holds only one grade, so pass a list of one element (grades={[g]}). The explanatory text ("Valuation grade, then Quant grade")
+ * is about the site's two kinds of grades; the console does not use BADGE_ORDER / badgeGrades.
  */
 /**
  * A stock's grade as one badge (2026-11-12, the owner's call; site-wide since
@@ -23,7 +23,7 @@
  *
  * The letter only (#990): no rank, score or band cut.
  */
-/** 网站里是 @qt/shared/api/grades 的类型。 */
+/** On the site this is the type from @qt/shared/api/grades. */
 export type Grade = "S" | "A" | "B" | "C" | "D";
 
 /** A row's grades in the badge's order: Valuation, then Quant. */

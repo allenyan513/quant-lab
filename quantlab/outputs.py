@@ -1,35 +1,35 @@
-"""策略每天的结果：平台给外面（比如 sweetvaluelab.com）的唯一出口（2026-11-26）。
+"""Daily results of the strategies: the platform's only output to the outside (for example sweetvaluelab.com) (2026-11-26).
 
-平台只管"每个策略每天看好谁、多看好"，不做分档、发布这类业务：谁要用，谁按策略 ID 读结果自己做。
+The platform only says "who each strategy likes today, and how much". It does no grading, publishing or other business: whoever needs it reads the results by strategy ID and does the rest.
 
-    live_strategies()                         strategies/*/config.json 里 "live": true 的策略：每日流水线每天跑它们
-    produce(settings, store, strategy, day)   跑这一天（引擎的 live 模式），把看法包成结果文件，写进数据目录、传到桶里；
-                                              已经有了就不再写（写了不改）
-    read(root, strategy_id, day)              读一天的结果
+    live_strategies()                         strategies with "live": true in strategies/*/config.json: the daily pipeline runs them every day
+    produce(settings, store, strategy, day)   run that day (engine live mode), wrap the views in a result file, write it into the data directory and upload it to the bucket;
+                                              if it already exists it is not written again (written files never change)
+    read(root, strategy_id, day)              read one day's result
     produce_history(settings, store, strategy, version, first, last)
-                                              某个版本过去一段的结果（换版本之前补；ql results history）
+                                              results of a past stretch for a version (backfilled before a version switch; ql results history)
 
-桶里的样子：
-    results/<策略ID>/<日期>.json      一天一份，写了不改
-    results/<策略ID>/index.json       {"strategy", "latest", "version", "days": [...]}：每天更新，读的人看它就知道有没有新的
-    results/<策略ID>/history/<版本>/<日期>.json   某个版本过去的结果（"history": true），写了不改
-    results/<策略ID>/history/<版本>/index.json    {"strategy", "version", "days": [...], "first", "last"}
-外面怎么读：GET <服务>/files/results/<策略ID>/<日期>.json，带只读令牌（quantlab/api/files.py）。
+What the bucket looks like:
+    results/<strategy ID>/<date>.json      one per day, never changed once written
+    results/<strategy ID>/index.json       {"strategy", "latest", "version", "days": [...]}: updated daily; readers look at it to know whether there is anything new
+    results/<strategy ID>/history/<version>/<date>.json   past results of a version ("history": true), never changed once written
+    results/<strategy ID>/history/<version>/index.json    {"strategy", "version", "days": [...], "first", "last"}
+How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/api/files.py).
 
-换版本（比如 v5 → v6）：先 ql results history <ID> --version v6 --from <切换日前一年> --to <切换日前一天>（要能写桶，
-.env.prod）补好历史，再改 strategies/<ID>/config.json 的 version、合进 main。读的人看到某一天的 version 变了，
-就去读 history/<新版本>/ 把那段历史存下（不显示，只为了个股页的走势连得上）。切换比预想的晚了几天：
-同样的命令把 --to 改到切换前一天再跑一次，已经有的日子跳过。
+Switching version (for example v5 -> v6): first run ql results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
+.env.prod) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day
+reads history/<new version>/ and stores that stretch of history (not displayed, only so the chart on the stock page connects).
+If the switch is a few days later than planned: run the same command again with --to moved to the day before the switch; days that already exist are skipped.
 
-结果文件（format 1）：
+Result file (format 1):
     {"format": 1, "strategy": "long_12m", "version": "v5", "as_of": "2026-11-27", "data_through": "2026-11-26",
      "horizon": "12 个月", "generated_at": "...Z", "code_version": "...", "data_version": "...", "params": {...},
      "insights": [{"symbol", "sid", "direction": "up|down|flat", "period_days", "magnitude", "confidence",
                    "weight", "tag", "source_model"}, ...]}
-insights 就是引擎记下的那一天的看法（quantlab/engine/results.py 的 insight_row），平台不再加工。
-历史的文件格式一样，多一个 "history": true；同一个版本、同一天，历史和每天的结果里的 insights 一样（每日生产是单日的 live，
-历史是一段回测，同一个算法、同样只看得到前一个交易日为止的数据）。
-排名类的策略（long_12m、short_7d）：打上分的是 up，magnitude 是分数（越大越看好）；没打上分的是 flat，tag 是原因。
+The insights are the views the engine recorded for that day (insight_row in quantlab/engine/results.py); the platform does not process them further.
+The history file format is the same plus "history": true; for the same version and the same day, the insights in history and in the daily result are identical (daily production is a single-day live run,
+history is one backtest, the same algorithm, and it only sees data up to the previous trading day).
+Ranking strategies (long_12m, short_7d): the ones that got a score are up, magnitude is the score (larger = more bullish); the ones without a score are flat, tag is the reason.
 """
 from __future__ import annotations
 
@@ -48,12 +48,12 @@ STRATEGIES = REPO / "strategies"
 
 
 class OutputError(QuantLabError):
-    """一个策略这一天没产出结果（算法失败、没发出看法）。"""
+    """A strategy that produced no result for this day (the algorithm failed, or it gave no views)."""
 
 
 @dataclass(frozen=True)
 class LiveStrategy:
-    id: str                         # 策略 ID = strategies/ 下的文件夹名，也是结果的路径
+    id: str                         # strategy ID = folder name under strategies/, also the result path
     dir: Path
     description: str = ""
     horizon: str = ""
@@ -65,7 +65,7 @@ class LiveStrategy:
 
 
 def live_strategies(root: Path = STRATEGIES) -> list[LiveStrategy]:
-    """strategies/<ID>/config.json 里写了 "live": true 的策略，按 ID 排。"""
+    """Strategies with "live": true in strategies/<ID>/config.json, sorted by ID."""
     out = []
     for cfg in sorted(Path(root).glob("*/config.json")):
         c = json.loads(cfg.read_text(encoding="utf-8"))
@@ -100,13 +100,13 @@ def read(root: str | Path, strategy_id: str, day: date) -> dict:
 
 
 def produce(settings, store, strategy: LiveStrategy, day: date, now: datetime | None = None) -> tuple[str, str]:
-    """跑一天、写结果文件。返回 (state, 说明)：done = 新写了；skipped = 本地或桶里已经有了。
-    算法失败或这一天没发出看法：抛 OutputError（流水线记成这一步失败，下次触发再试）。"""
+    """Run one day and write the result file. Returns (state, detail): done = newly written; skipped = already there locally or in the bucket.
+    Algorithm failed or no views for this day: raises OutputError (the pipeline records the step as failed and retries on the next trigger)."""
     from quantlab.data import mirror
 
     root = Path(store.root)
     rel = path(strategy.id, day)
-    target = mirror.local_file(root, rel)                   # 本地没有、桶里有：先下载下来
+    target = mirror.local_file(root, rel)                   # not local but in the bucket: download it first
     if target.is_file():
         return "skipped", f"{rel} already exists"
     body = _run(settings, store, strategy, day, day, now, live=True)[day]
@@ -121,16 +121,16 @@ def produce(settings, store, strategy: LiveStrategy, day: date, now: datetime | 
 @dataclass
 class HistoryReport:
     written: list[date] = field(default_factory=list)
-    skipped: list[date] = field(default_factory=list)       # 本地或桶里已经有了
-    missing: list[date] = field(default_factory=list)       # 算法那一天没发出看法（多半是因子表里没有那一天）
+    skipped: list[date] = field(default_factory=list)       # already there locally or in the bucket
+    missing: list[date] = field(default_factory=list)       # the algorithm gave no views that day (mostly the feature table lacks the day)
 
 
 def produce_history(settings, store, strategy: LiveStrategy, version: str, first: date, last: date,
                     now: datetime | None = None) -> HistoryReport:
-    """version 这个版本在 first 到 last 每个交易日的结果，写进 results/<ID>/history/<version>/（写了不改）。
-    用引擎回测一遍（每日网格），和每天的结果是同一个算法。已经有的日子跳过；没发出看法的日子记在 missing 里
-    （因子表的每日网格没有那一天：先 ql features build --grid D 回补）。
-    本机的正本是只读入口时直接拒绝：算出来也传不上去。"""
+    """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
+    Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
+    (the feature table's daily grid lacks that day: backfill with ql features build --grid D first).
+    Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
     from quantlab.data import calendar as cal
     from quantlab.data import mirror
 
@@ -174,8 +174,8 @@ def _write(target: Path, body: dict) -> None:
 
 def _run(settings, store, strategy: LiveStrategy, first: date, last: date, now: datetime | None, *, live: bool,
          params: dict[str, str] | None = None) -> dict[date, dict]:
-    """跑 first 到 last（live = 单日的每日生产；否则是一段回测），返回 {日期: 结果文件的内容}，只有发出了看法的日子。
-    算法失败抛 OutputError；live 的那一天没发出看法也抛。"""
+    """Run first to last (live = a single-day daily production run; otherwise one backtest) and return {date: result file content}, only for days that gave views.
+    Algorithm failure raises OutputError; a live day that gives no views raises too."""
     from quantlab.engine.api import run_algorithm
 
     with tempfile.TemporaryDirectory(prefix="ql-out-") as tmp:
@@ -230,7 +230,7 @@ def _tail(run_dir: Path, n: int = 5) -> str:
     return " | ".join(log.read_text(encoding="utf-8").splitlines()[-n:])
 
 
-# —— 命令行：ql results ——
+# -- command line: ql results --
 
 def register(subparsers) -> None:
     r = subparsers.add_parser("results", help="daily results: live strategies, fill in a day, backfill history before a version change").add_subparsers(

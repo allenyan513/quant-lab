@@ -1,7 +1,7 @@
-"""plan 和 run_model，对着真的 Postgres、假数据的因子表、假模型。
+"""plan and run_model, against a real Postgres, the fake data's feature table and fake models.
 
-旧的 legends/qc-lab/tests/test_grades_job.py 测的是等 QC 回测的状态机，按新的 run_model 重写；
-判重和判冲突的用例保留（在这里和 test_publish.py）。
+The old legends/qc-lab/tests/test_grades_job.py tested the state machine waiting on QC backtests; rewritten for the new
+run_model. The duplicate and conflict cases are kept (here and in test_publish.py).
 """
 from datetime import date
 
@@ -27,9 +27,9 @@ def features(store):
 
 @pytest.fixture
 def models(monkeypatch):
-    """v4 按 roic、v5 按 earnings_yield 打分的假模型；boom 打分时抛异常。"""
+    """Fake models: v4 scores by roic, v5 by earnings_yield; boom raises when scoring."""
     def boom(x):
-        raise RuntimeError("模型里的错")
+        raise RuntimeError("error inside the model")
 
     table = {"v4": fake_model("v4", "roic"), "v5": fake_model("v5", "earnings_yield"),
              "boom": fake_model("boom", score=boom), "s1": fake_model("s1", product="grades_short")}
@@ -45,7 +45,7 @@ def models(monkeypatch):
 def reg(connect, models):
     with connect() as c:
         for v in ("v4", "v5", "boom"):
-            register(c, v, f"假模型 {v}")
+            register(c, v, f"fake model {v}")
         admin.release(c, "v4", date(2024, 12, 1), "allen")
     return connect
 
@@ -63,11 +63,11 @@ def test_plan_is_the_current_version(reg):
         assert job.plan(c, P, DAY, ["boom"], test=True) == [
             {"model_version": "boom-test", "role": "test", "schema_version": 2, "universe": "us_top3000_adv1m"}]
         assert job.plan(c, P, date(2024, 11, 29)) == []
-        with pytest.raises(ValueError, match="不是当前版本"):
+        with pytest.raises(ValueError, match="is not the current version"):
             job.plan(c, P, DAY, ["v5"])
-        with pytest.raises(ValueError, match="还没有登记"):
+        with pytest.raises(ValueError, match="is not registered"):
             job.plan(c, P, DAY, ["v9"], test=True)
-        with pytest.raises(ValueError, match="属于策略"):
+        with pytest.raises(ValueError, match="belongs to strategy"):
             job.plan(c, "grades_short", DAY, ["v4"], test=True)
 
 
@@ -86,7 +86,7 @@ def test_already_published_is_skipped(reg, features, small_limits):
     _run(reg, spec, features)
     assert _run(reg, spec, features).state == "skipped"
     with reg() as c:
-        assert len(runs.search(c, P, model_version="v4")) == 1           # skipped 不记运行记录
+        assert len(runs.search(c, P, model_version="v4")) == 1           # skipped records no run
 
 
 def test_force_never_republishes(reg, features, small_limits):
@@ -105,7 +105,7 @@ def test_model_exception_is_internal_and_the_next_model_still_runs(reg, features
     assert steps[0].detail.startswith("internal: RuntimeError")
     with reg() as c:
         failed = runs.last_run(c, P, DAY, "boom")
-    assert (failed["status"], failed["error_kind"]) == ("failed", "internal") and "模型里的错" in failed["error"]
+    assert (failed["status"], failed["error_kind"]) == ("failed", "internal") and "error inside the model" in failed["error"]
 
 
 def test_grade_error_is_model_error(reg, features, small_limits):
@@ -117,7 +117,7 @@ def test_grade_error_is_model_error(reg, features, small_limits):
 
 
 def test_validate_failure_does_not_publish(reg, features):
-    """不放宽阈值时，假数据的股票池（几十只）通不过 validate：失败，不发布。"""
+    """Without relaxed thresholds, the fake universe (a few dozen stocks) fails validate: failed, not published."""
     step = _run(reg, {"model_version": "v4", "role": "primary"}, features)
     assert step.state == "failed" and step.detail.startswith("validate_failed: 股票池大小")
     with reg() as c:
@@ -127,7 +127,8 @@ def test_validate_failure_does_not_publish(reg, features):
 
 
 def test_validate_compares_with_the_same_models_previous_day(reg, features, small_limits, monkeypatch):
-    """previous 只取同一个模型上一个评级日的内容：v5 第一天没有 previous，不比换档。"""
+    """previous is only the same model's content on the previous grading day: v5's first day has no previous, so grade
+    changes are not compared."""
     from quantlab.sweetvaluelab import daily
     seen = []
     real = daily.validate
@@ -140,7 +141,7 @@ def test_validate_compares_with_the_same_models_previous_day(reg, features, smal
                   code_version="x", data_version="y")
     assert seen[0] is None and seen[1]["as_of"] == "2025-01-02" and seen[1]["model_version"] == "v4"
     assert seen[2] is None
-    later = date(2025, 1, 7)                                   # 漏了 01-06：不和 01-03 比换档（会越积越多、一直卡住）
+    later = date(2025, 1, 7)                                   # 01-06 missed: don't compare changes with 01-03 (they'd pile up and stay stuck)
     job.run_model(reg, P, {"model_version": "v4", "role": "primary"}, later, features.assign(date=later), THROUGH,
                   code_version="x", data_version="y")
     assert seen[3] is None
@@ -155,9 +156,9 @@ def test_test_runs_are_not_in_the_feed(reg, features, small_limits, connect):
         body = runs.published(c, P, DAY, "v4-test", with_payload=True)["payload_text"]
     assert '"model_version":"v4-test"' in body and '"role":"test"' in body
     client = TestClient(create_app(settings.load({}), connect=connect, migrate=False))
-    assert client.get("/v1/feed").json()["items"] == []                                  # 默认只有主模型和影子
+    assert client.get("/v1/feed").json()["items"] == []                                  # by default only primary and shadow
     assert [i["model_version"] for i in client.get("/v1/feed", params={"role": "test"}).json()["items"]] == ["v4-test"]
-    assert _run(reg, {"model_version": "v4", "role": "primary"}, features).state == "published"   # 不占正式版本的位置
+    assert _run(reg, {"model_version": "v4", "role": "primary"}, features).state == "published"   # takes no real version's slot
 
 
 def test_wrong_product_model_is_model_error(reg, features, small_limits):
@@ -169,18 +170,19 @@ def test_wrong_product_model_is_model_error(reg, features, small_limits):
 def test_exit_code():
     S = job.Step
     assert job.exit_code([S("v4", "primary", "published"), S("v5", "shadow", "duplicate")]) == 0
-    assert job.exit_code([S("v4", "primary", "skipped"), S("v5", "shadow", "failed")]) == 1   # 补历史失败也算
+    assert job.exit_code([S("v4", "primary", "skipped"), S("v5", "shadow", "failed")]) == 1   # a failed history backfill counts too
     assert job.exit_code([S("v4", "primary", "conflict")]) == 1
     assert job.exit_code([S("v4-test", "test", "failed")]) == 1
 
 
 def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, small_limits):
-    """回补：过去的几天按那一天的当前版本补发，日期从早到晚、序号跟着走；再跑一遍全是 skipped；没有当前版本的日子跳过。"""
+    """Backfill: past days are published with each day's current version, oldest first, sequence numbers following;
+    a second run is all skipped; days with no current version are skipped."""
     days = [date(2024, 12, 2), date(2024, 12, 3), date(2024, 12, 4)]
     with connect() as conn:
-        register(conn, "v4", "测试")
-        register(conn, "v5", "测试")
-        admin.release(conn, "v4", days[1], "test")               # 12-03 起才有当前版本
+        register(conn, "v4", "test")
+        register(conn, "v5", "test")
+        admin.release(conn, "v4", days[1], "test")               # a current version only from 12-03
         admin.release(conn, "v5", days[2], "test")
     seen = []
     kw = dict(code_version="t", on_day=lambda d, steps: seen.append((d, [s.model_version for s in steps])))
@@ -191,7 +193,7 @@ def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, sma
     assert [s.seq for _, s in out] == sorted(s.seq for _, s in out)
     with connect() as conn:
         run = runs.published(conn, P, days[1], "v4")
-        assert run["data_through"] == date(2024, 12, 2) and run["data_version"] == fresh_store.version   # 只看到前一天为止
+        assert run["data_through"] == date(2024, 12, 2) and run["data_version"] == fresh_store.version   # sees only up to the day before
     again = job.backfill(connect, fresh_store, P, days, code_version="t")
     assert {s.state for _, s in again} == {"skipped"}
     only = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t")
@@ -199,29 +201,30 @@ def test_backfill_publishes_past_days_in_order(fresh_store, connect, models, sma
 
 
 def test_backfill_history_publishes_every_day_as_history(fresh_store, connect, models, small_limits):
-    """补历史（发布新版本之前）：每一天都跑这个版本，role 是 HISTORY_ROLE，不管那天的当前版本是谁；
-    已经发布过的日子不算因子表，直接 skipped。"""
+    """History backfill (before releasing a new version): every day runs this version with role HISTORY_ROLE,
+    whatever the current version is that day; days already published build no feature table and are skipped."""
     days = [date(2024, 12, 2), date(2024, 12, 3)]
     with connect() as conn:
-        register(conn, "v4", "测试")
-        register(conn, "v5", "测试")
+        register(conn, "v4", "test")
+        register(conn, "v5", "test")
         admin.release(conn, "v4", days[0], "test")
     out = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t", history=True)
     assert [(d, s.model_version, s.role, s.state) for d, s in out] == [
         (days[0], "v5", job.HISTORY_ROLE, "published"), (days[1], "v5", job.HISTORY_ROLE, "published")]
     with connect() as conn:
-        assert store.primary_on(conn, P, days[1])["model_version"] == "v4"          # 当前版本没变
+        assert store.primary_on(conn, P, days[1])["model_version"] == "v4"          # current version unchanged
     again = job.backfill(connect, fresh_store, P, days, ["v5"], code_version="t", history=True)
     assert [s.state for _, s in again] == ["skipped", "skipped"]
 
 
 def test_manual_publishing_needs_clean_code_and_the_lock(connect):
-    """手动发布正式评级：代码带 -dirty 不行（测试角色可以）；流水线拿着锁时不行。"""
+    """Publishing real grades by hand: not with -dirty code (the test role may); not while the pipeline holds the
+    lock."""
     from quantlab.core.db import advisory_lock
     from quantlab.jobs.daily import PIPELINE_LOCK
     from quantlab.sweetvaluelab.cli import publishing
     dirty, clean = settings.load({"QUANTLAB_CODE_VERSION": "abc1234-dirty"}), settings.load({"QUANTLAB_CODE_VERSION": "abc1234"})
-    with pytest.raises(SystemExit, match="没提交的改动"), publishing(dirty, connect):
+    with pytest.raises(SystemExit, match="uncommitted changes"), publishing(dirty, connect):
         pass
     with publishing(dirty, connect, test=True):
         pass
@@ -229,5 +232,5 @@ def test_manual_publishing_needs_clean_code_and_the_lock(connect):
         pass
     with connect() as other, advisory_lock(other, PIPELINE_LOCK) as got:
         assert got
-        with pytest.raises(SystemExit, match="拿不到锁"), publishing(clean, connect):
+        with pytest.raises(SystemExit, match="couldn't take the lock"), publishing(clean, connect):
             pass

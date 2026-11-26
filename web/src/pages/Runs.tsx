@@ -1,4 +1,4 @@
-/** 运行记录，可筛选。重跑、补跑在 GitHub Actions 里手动跑（.github/workflows/daily.yml）。 */
+/** Run records, filterable. Reruns and backfills are run manually in GitHub Actions (.github/workflows/daily.yml). */
 import { Fragment } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -18,7 +18,7 @@ export default function Runs() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const f = Object.fromEntries(params.entries());
-  const fixed = useParams().product; // 在某个策略里：只看这个策略的运行，不能换产品
+  const fixed = useParams().product; // inside a strategy: show only this strategy's runs, the product cannot be changed
   const product = fixed ?? f.product ?? "grades";
   const here = fixed ? `${strategyPath(fixed)}/runs` : "/daily";
   const products = useProducts().data?.products ?? [];
@@ -88,7 +88,7 @@ export default function Runs() {
   );
 }
 
-/** 按评级日分组：每组一条日期行（"2026-11-20 · 5 次运行 · 全部已发布"），下面是那天的运行。 */
+/** Grouped by grade date: each group has a date row ("2026-11-20 · 5 runs · all published"), with that day's runs below. */
 function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
   const nav = useNavigate();
   if (!runs.length)
@@ -98,7 +98,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
       </Panel>
     );
   const days = [...new Set(runs.map((r) => r.as_of))];
-  // 失败原因不占一列：只在失败（或冲突）的那次运行下面多一行。成功的旧记录（QC 时期）有的也带着 error 文字，不算
+  // the failure reason does not take a column: an extra row appears only under a failed (or conflicting) run. Old successful records (QC era) sometimes carry error text too; that does not count
   const failed = (r: Run) => (r.status === "failed" || r.status === "conflict") && !!r.error;
   const cols = 7;
   const summary = (rs: Run[]) => {

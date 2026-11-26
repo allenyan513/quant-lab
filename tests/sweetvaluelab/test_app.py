@@ -1,4 +1,4 @@
-"""create_app 的装配。"""
+"""Wiring of create_app."""
 
 
 from quantlab.api import app as app_mod
@@ -11,4 +11,4 @@ def test_module_level_app_is_lazy(monkeypatch):
     try:
         assert built == [] and app_mod.app == "APP" and built == [1]
     finally:
-        app_mod.__dict__.pop("app", None)                                  # 别把假的 app 留给后面的测试
+        app_mod.__dict__.pop("app", None)                                  # don't leave the fake app to later tests

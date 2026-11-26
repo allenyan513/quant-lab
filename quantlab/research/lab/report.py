@@ -1,12 +1,12 @@
-"""消融报告的图。样式用 quantlab/research/plots.py（Terminal 设计系统的颜色）。
+"""Charts of the ablation report. Style comes from quantlab/research/plots.py (colours of the Terminal design system).
 
-    figures(r) -> {名字: Figure}：
-      yearly      每年"加了 − 基准"的主指标
-      deciles     两边按分数分十组的跑赢比例
-      shape       新列的形状：股票列画偏依赖图；市场序列画"不同市场环境下，模型偏向哪类股票"
-      importance  加了以后的模型里，每年各特征的重要性（新列标出来）
-      curve       学习曲线：训练用过的日子 vs 没见过的年份，两边各一张
-      profile     S 档画像：在每个特征上的平均名次，和超额收益的平均数 / 中位数
+        figures(r) -> {name: Figure}:
+            yearly      each year's main metric "with the addition - baseline"
+            deciles     share beating by decile of score, both sides
+            shape       shape of the new column: stock columns get a partial dependence plot; market series get "which kind of stock the model prefers under different market conditions"
+            importance  per-year importance of each feature in the model with the addition (new column highlighted)
+            curve       learning curve: days used in training vs years not seen, one chart per side
+            profile     profile of grade S: its mean rank on each feature, and the mean / median excess return
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -48,7 +48,7 @@ def yearly(r):
                     fontsize=7.5, color=P.TEXT_2)
         ax.set_xticks(y.index, [str(v) for v in y.index])
         ax.tick_params(axis="x", length=0)
-        pad = max(0.4, (y.max() - y.min()) * 0.15)              # 柱外的数字不压到坐标轴的年份上
+        pad = max(0.4, (y.max() - y.min()) * 0.15)              # labels outside the bars do not collide with the years on the axis
         ax.set_ylim(min(0.0, y.min()) - pad, max(0.0, y.max()) + pad)
         ax.set_ylabel("Percentage points")
         c = r.comparison
@@ -85,7 +85,8 @@ def deciles(r):
 
 
 def shape_figure(r):
-    """股票列：偏依赖图；市场序列：不同市场环境下，模型偏向每个基准特征高的还是低的。"""
+    """Stock columns: partial dependence plot; market series: under different market conditions, whether the model
+    prefers high or low values of each baseline feature."""
     fit = r.add_fit
     if not fit.models or fit.last_train.empty:
         return None
@@ -109,7 +110,8 @@ def shape_figure(r):
 
 
 def _regimes(ax, r, name):
-    """市场序列按评级日分三档（低 / 中 / 高）；每档里，每个基准特征"前 20% − 后 20%"的平均分数差（名次）。"""
+    """Split a market series into three bands by rating date (low / mid / high); within each band, the mean score
+    difference (in ranks) of each baseline feature between "top 20% - bottom 20%"."""
     panel = r.panel
     score = r.add_fit.score.loc[panel.index]
     day_value = panel.groupby("date")[name].first()

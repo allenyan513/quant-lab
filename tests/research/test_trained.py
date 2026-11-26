@@ -1,4 +1,5 @@
-"""训练出来的模型（quantlab/models/_trained.py）：自己走树的打分和 LightGBM 逐个对答案；文件只写一次、核对哈希。"""
+"""Trained model (quantlab/models/_trained.py): the score from walking the trees ourselves is checked against LightGBM
+one by one; the file is written only once and the hash checked."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,9 +14,9 @@ from quantlab.models import short_v1
 def _data(rows=6000, cols=6, seed=0):
     rng = np.random.default_rng(seed)
     x = rng.normal(size=(rows, cols))
-    x[rng.random(x.shape) < 0.08] = np.nan                       # 缺的因子
-    x[:, 4] = np.where(rng.random(rows) < 0.5, 0.0, x[:, 4])     # 很多 0 的一列
-    x[:, 5] = np.round(x[:, 5])                                  # 只有几个取值的一列
+    x[rng.random(x.shape) < 0.08] = np.nan                       # missing factors
+    x[:, 4] = np.where(rng.random(rows) < 0.5, 0.0, x[:, 4])     # a column with many 0s
+    x[:, 5] = np.round(x[:, 5])                                  # a column with only a few distinct values
     y = np.nan_to_num(x[:, 0]) * 0.5 - np.nan_to_num(x[:, 1]) ** 2 + (np.nan_to_num(x[:, 2]) > 0.3) + rng.normal(size=rows)
     names = [f"f{i}" for i in range(cols)]
     return pd.DataFrame(x, columns=names), y, names
@@ -23,7 +24,8 @@ def _data(rows=6000, cols=6, seed=0):
 
 @pytest.mark.parametrize("extra", [{}, {"use_missing": False}, {"zero_as_missing": True}, {"num_leaves": 2}])
 def test_predict_equals_lightgbm(extra, tmp_path):
-    """三种缺失值的处理、只有一次分裂的小树：numpy 走树的结果和 LightGBM 的预测一样；几个模型是取平均。"""
+    """Three kinds of missing-value handling, small trees with a single split: the result of walking trees in numpy
+    equals LightGBM's prediction; several models are averaged."""
     lgb = pytest.importorskip("lightgbm")
     x, y, names = _data()
     params = {"objective": "regression", "learning_rate": 0.1, "num_leaves": 15, "min_data_in_leaf": 20, "verbose": -1,
@@ -53,8 +55,8 @@ def test_hand_example_and_file_rules(tmp_path):
     file, sha = TR.save(tmp_path, "t2", content)
     assert file == tmp_path / "models" / "t2" / "model.json.gz"
     m = TR.read(file, sha)
-    assert list(m.predict(np.array([[0.0], [0.5], [0.6], [np.nan]]))) == [-0.75, -0.75, 1.25, -0.75]   # 缺失走默认的左边
-    assert TR.save(tmp_path, "t2", content) == (file, sha)                       # 同样的内容再写：不动
+    assert list(m.predict(np.array([[0.0], [0.5], [0.6], [np.nan]]))) == [-0.75, -0.75, 1.25, -0.75]   # missing goes to the default left side
+    assert TR.save(tmp_path, "t2", content) == (file, sha)                       # write the same content again: nothing changes
     with pytest.raises(FileExistsError, match="written only once"):
         TR.save(tmp_path, "t2", TR.pack("t2", ["a"], [_tiny(2.0)]))
     with pytest.raises(GradeError, match="was replaced"):
@@ -74,7 +76,8 @@ def test_short_v1_module():
 
 
 def test_train_on_fixture(store, tmp_path, monkeypatch):
-    """假数据上走一遍：搭数据集 → 换成正式的列名 → 训练 → 存 → short_v1 用正式的因子表打分。"""
+    """Walk through on the fake data: build the dataset -> switch to the official column names -> train -> save ->
+    short_v1 scores with the official factor table."""
     pytest.importorskip("lightgbm")
     from datetime import date
 

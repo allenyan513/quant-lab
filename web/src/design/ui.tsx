@@ -1,9 +1,9 @@
-/* sweetvaluelab 的 "Terminal" 设计系统的原子。
- * 来源：quant-trading 提交 c1f7bab4 的 services/web/components/ui.tsx。不要在这里改：在 quant-trading 改，再搬过来。
- * 和原文的差别（只有这些）：
- *   1. 去掉网站的点击埋点：PanelLink、Row 不再接收 TrackAttrs（@/lib/track-delegate 不搬）。
- *   2. PanelLink、Row 的 <a href> 换成 react-router 的 <Link to>（后台是单页应用，路径前面有 /console）。
- *   3. Loading 的文字换成中文（"正在取数据…"）：仓库的界面文字全部中文。
+/* Atoms of sweetvaluelab's "Terminal" design system.
+ * Source: services/web/components/ui.tsx at quant-trading commit c1f7bab4. Do not edit here: change it in quant-trading, then copy it over.
+ * Differences from the original (only these):
+ *   1. Site click tracking removed: PanelLink and Row no longer take TrackAttrs (@/lib/track-delegate is not copied).
+ *   2. The <a href> of PanelLink and Row is replaced with react-router's <Link to> (the console is a single-page app, paths are prefixed with /console).
+ *   3. Loading's text is "Loading <what>..." in English (all UI text in the repo is English).
  */
 /**
  * The atoms of the "Terminal" design system (design canvas: SweetValueLab

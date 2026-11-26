@@ -1,4 +1,4 @@
-"""定时：每种日期规则、时间规则各一个测试；月初遇到假日；半日市的 before_market_close。"""
+"""Scheduling: one test for each date rule and time rule; a holiday at the start of the month; before_market_close on a half-day."""
 from datetime import date, time, timedelta
 
 import pytest
@@ -21,17 +21,17 @@ def test_every_day():
 
 def test_every_weekdays():
     got = fired(R.every(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), date(2024, 1, 8), date(2024, 1, 21))
-    assert got == [date(2024, 1, 8), date(2024, 1, 12), date(2024, 1, 19)]   # 1 月 15 日（周一）是马丁·路德·金纪念日
+    assert got == [date(2024, 1, 8), date(2024, 1, 12), date(2024, 1, 19)]   # January 15 (Monday) is Martin Luther King Jr. Day
 
 
 def test_month_start_skips_holiday():
     got = fired(R.month_start(), date(2023, 12, 1), date(2024, 3, 31))
-    assert got == [date(2023, 12, 1), date(2024, 1, 2), date(2024, 2, 1), date(2024, 3, 1)]   # 元旦休市
+    assert got == [date(2023, 12, 1), date(2024, 1, 2), date(2024, 2, 1), date(2024, 3, 1)]   # New Year's Day, market closed
     assert fired(R.month_start(days_offset=1), date(2024, 1, 1), date(2024, 1, 31)) == [date(2024, 1, 3)]
 
 
 def test_month_end_skips_holiday():
-    assert fired(R.month_end(), date(2024, 3, 1), date(2024, 3, 31)) == [date(2024, 3, 28)]   # 3 月 29 日耶稣受难日
+    assert fired(R.month_end(), date(2024, 3, 1), date(2024, 3, 31)) == [date(2024, 3, 28)]   # March 29 is Good Friday
     assert fired(R.month_end(days_offset=1), date(2024, 3, 1), date(2024, 3, 31)) == [date(2024, 3, 27)]
 
 
@@ -43,7 +43,7 @@ def test_week_start_and_end():
 
 def test_on_specific_day():
     assert fired(R.on(2024, 7, 3), date(2024, 7, 1), date(2024, 7, 31)) == [date(2024, 7, 3)]
-    assert fired(R.on(date(2024, 7, 4)), date(2024, 7, 1), date(2024, 7, 31)) == []      # 独立日休市
+    assert fired(R.on(date(2024, 7, 4)), date(2024, 7, 1), date(2024, 7, 31)) == []      # Independence Day, market closed
 
 
 def test_year_start_and_end():
@@ -62,7 +62,7 @@ def test_time_rules():
 
 
 def test_half_day_close():
-    d = date(2024, 11, 29)                            # 感恩节第二天，13:00 收盘
+    d = date(2024, 11, 29)                            # the day after Thanksgiving, closes at 13:00
     assert cal.is_half_day(d)
     assert T.before_market_close(None, 10).times(d) == [time(12, 50)]
     assert T.after_market_close(None, 0).times(d) == [time(13, 0)]
@@ -77,8 +77,8 @@ def test_every_interval_floor():
 def test_schedule_on_signatures():
     s = ScheduleManager()
     ev = s.on(R.every_day(), T.at(9, 0), lambda: None)
-    named = s.on("名字", R.every_day(), T.at(9, 0), lambda: None)
-    assert named.name == "名字" and ev.seq == 0 and named.seq == 1
+    named = s.on("name", R.every_day(), T.at(9, 0), lambda: None)
+    assert named.name == "name" and ev.seq == 0 and named.seq == 1
     with pytest.raises(TypeError):
         s.on(R.every_day(), lambda: None)
 

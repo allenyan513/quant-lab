@@ -1,12 +1,12 @@
-/** 档位和各种状态的中文，和它们在 Terminal 里的颜色（Pill 的 tone、图表用的 token 名）。
- *  这里不写颜色值：档位的颜色是 Terminal 的 .grade-S … .grade-D（terminal.css），图表从 token 里取。 */
+/** Grades and the various states: their labels, and their colors in Terminal (Pill tone, token names used by charts).
+ * No color values here: grade colors are Terminal's .grade-S ... .grade-D (terminal.css); charts take them from tokens. */
 import type { Grade } from "../api/types";
 import type { PillTone } from "../design/ui";
 
 export const GRADES: Grade[] = ["S", "A", "B", "C", "D"];
 
-/** 图表上五档的线：Terminal 的档位配色是"两头实、里面浅"（S 实绿、A 浅绿、B 灰、C 浅橙红、D 实橙红）。
- *  浅色在白底上看不清，所以线用实色、浅的两档用虚线区分。值是 token 名，charts/ 里换成颜色。 */
+/** The five grade lines on charts: Terminal's grade palette is "solid at the ends, light inside" (S solid green, A light green, B grey, C light orange-red, D solid orange-red).
+ * Light colors are hard to see on a white background, so lines use solid colors and the two light grades are told apart with dashes. Values are token names; charts/ turns them into colors. */
 export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
   S: { token: "--up" },
   A: { token: "--up", dashed: true },
@@ -16,7 +16,7 @@ export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
 };
 
 export const REASONS: Record<string, string> = { not_found: "Not found", missing_data: "Missing data" };
-/** 运行记录的 role 怎么叫。shadow = 那天不是当前版本的发布（发布新版本前补的历史；2026-11-25 以前还有每天并排跑的影子）。 */
+/** What a run record's role is called. shadow = a release of a version that was not current that day (history backfilled before releasing a new version; before 2026-11-25 there were also shadow runs every day side by side). */
 export const ROLE_NAME: Record<string, string> = { primary: "current version", shadow: "not current", test: "test" };
 export const PRODUCT_NAME: Record<string, string> = {
   grades: "Long-term grades",
@@ -42,7 +42,7 @@ export const ERROR_KIND: Record<string, string> = {
 
 export type State = { text: string; tone: PillTone };
 
-/** 运行状态 → 中文和 Terminal 的颜色：绿 = 好，橙红 = 坏，蓝 = 进行中，琥珀 = 该有还没有，其余灰。 */
+/** Run status -> label and Terminal color: green = good, orange-red = bad, blue = in progress, amber = expected but missing, the rest grey. */
 export function runState(status: string, errorKind?: string | null, published?: boolean): State {
   if (published) return { text: "Published", tone: "up" };
   switch (status) {
@@ -68,7 +68,7 @@ export function runState(status: string, errorKind?: string | null, published?: 
   }
 }
 
-/** /v1/status 的 state → 中文和颜色。 */
+/** State of /v1/status -> label and color. */
 export function productState(state: string): State {
   if (state === "published") return { text: "Published", tone: "up" };
   if (state === "not_started") return { text: "Not started", tone: "warn" };

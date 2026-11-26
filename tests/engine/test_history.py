@@ -1,4 +1,4 @@
-"""history：四种调用方式；行索引和列；拆股在全复权下连续、RAW 下跳变；空结果；时钟拨到拆股前。"""
+"""history: four ways of calling it; row index and columns; splits are continuous under full adjustment and jump under RAW; empty result; clock set before the split."""
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -12,7 +12,7 @@ from quantlab.testing import cases as K
 
 @pytest.fixture
 def qb(store):
-    return QuantBook(store, as_of=datetime(2024, 6, 3, 9, 0))      # 看得到 2024-05-31 收盘为止
+    return QuantBook(store, as_of=datetime(2024, 6, 3, 9, 0))      # sees data through the 2024-05-31 close
 
 
 def _check_shape(h):
@@ -30,7 +30,7 @@ def test_bars_count(qb):
     assert h.groupby(level="symbol").size().tolist() == [60, 60]
     last = h.loc[spy].index[-1]
     assert last == pd.Timestamp("2024-05-31 16:00")
-    one = qb.history(spy, 60)                                       # 单只，频率默认日线
+    one = qb.history(spy, 60)                                       # a single one, frequency defaults to daily
     pd.testing.assert_frame_equal(one, h.loc[[spy]])
 
 
@@ -45,7 +45,7 @@ def test_range_and_span(qb):
     first = s.index.get_level_values("time")[0]
     assert first > pd.Timestamp("2024-06-03 09:00") - pd.Timedelta(days=14)
     assert s.index.get_level_values("time")[-1] == pd.Timestamp("2024-05-31 16:00")
-    future = qb.history([spy], datetime(2024, 5, 1), datetime(2025, 1, 1))     # 结束时间在"现在"之后：只到现在
+    future = qb.history([spy], datetime(2024, 5, 1), datetime(2025, 1, 1))     # end time is after "now": only up to now
     assert future.index.get_level_values("time")[-1] == pd.Timestamp("2024-05-31 16:00")
 
 
@@ -56,9 +56,9 @@ def test_split_continuous_by_default_and_jumps_in_raw(store):
     raw = qb.history(s, 40, data_normalization_mode=DataNormalizationMode.RAW)["close"].droplevel(0)
     split = pd.Timestamp(K.SPLIT_DATE) + pd.Timedelta(hours=16)
     before, after = raw[raw.index < split].iloc[-1], raw[raw.index >= split].iloc[0]
-    assert 3.0 < before / after < 5.5                                    # 原始价在拆股那天跳了约 4 倍
+    assert 3.0 < before / after < 5.5                                    # the raw price jumped about 4x on the split day
     a_before, a_after = adj[adj.index < split].iloc[-1], adj[adj.index >= split].iloc[0]
-    assert 0.7 < a_before / a_after < 1.4                                # 复权价连续
+    assert 0.7 < a_before / a_after < 1.4                                # the adjusted price is continuous
     sp = qb.history(s, 40, data_normalization_mode=DataNormalizationMode.SPLIT_ADJUSTED)["close"].droplevel(0)
     assert 0.7 < sp[sp.index < split].iloc[-1] / sp[sp.index >= split].iloc[0] < 1.4
 
@@ -68,7 +68,7 @@ def _ticker(qb, sid):
 
 
 def test_before_split_prices_do_not_change(store):
-    """时钟拨到拆股前：拆股前的价格（全复权）和原始价一样，不受之后的拆股影响。"""
+    """Clock set before the split: the pre-split price (fully adjusted) equals the raw price, unaffected by the later split."""
     qb = QuantBook(store, as_of=datetime(2022, 5, 27, 9, 0))
     s = qb.symbol(_ticker(qb, K.SPLIT_4_FOR_1))
     adj = qb.history(s, 10, data_normalization_mode=DataNormalizationMode.SPLIT_ADJUSTED)
@@ -81,7 +81,7 @@ def test_before_split_prices_do_not_change(store):
 
 
 def test_last_n_bars_per_security(store):
-    """"最近 N 根"是每只证券各自最近 N 个有成交的交易日：退市的给退市前的 N 根，刚上市的有几根给几根。"""
+    """"The latest N bars" means each security's own latest N trading days with trades: a delisted one gives the N before delisting, a newly listed one gives as many as it has."""
     qb = QuantBook(store, as_of=datetime(2023, 9, 15, 9, 0))
     gone = Symbol(K.DELISTED, "gone")
     h = qb.history(gone, 5)
@@ -107,7 +107,7 @@ def test_unsupported_resolution_and_mode(qb):
 
 
 def test_volume_adjusted_for_split(store):
-    """全复权下成交量按拆股反向调整：价格 × 成交量不受拆股影响。"""
+    """Under full adjustment volume is adjusted inversely to the split: price x volume is unaffected by the split."""
     qb = QuantBook(store, as_of=datetime(2022, 7, 1, 9, 0))
     s = Symbol(K.SPLIT_4_FOR_1, "s")
     adj = qb.history(s, 30)

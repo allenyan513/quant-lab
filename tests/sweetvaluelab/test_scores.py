@@ -1,7 +1,8 @@
-"""版本的成绩（quantlab/sweetvaluelab/scores.py）：发布出去的评级和后来真实的涨跌对一遍。
+"""Version scores (quantlab/sweetvaluelab/scores.py): published grades checked against the real moves that followed.
 
-真的一遍：假数据上发布 40 个评级日（seed_database），precompute 算 1 个月（21 个交易日）的答案；
-挑一天，用研究的面板（panel.load_panel，另一套算答案的代码）重算 Rank IC，两边要对得上。
+A real pass: publish 40 grading days on fake data (seed_database), precompute the 1-month (21 trading days) answers;
+pick a day and recompute the Rank IC with the research panel (panel.load_panel, a separate answer computation); the
+two must agree.
 """
 from datetime import date, datetime
 
@@ -26,8 +27,8 @@ def test_precompute_matches_the_research_panel(scored, store):
     rows = live.load(db, "grades")
     assert n == len(rows) > 0 and {r["horizon"] for r in rows} <= {21, 63, 252}
     assert {r["model_version"] for r in rows} == {"v4", "v5"}
-    assert all(r["live"] for r in rows)                         # 假数据按评级日前一晚发布造的：都是实时的
-    assert not any(r["in_sample"] for r in rows)                # v4、v5 没有 TRAINED_THROUGH
+    assert all(r["live"] for r in rows)                         # the fake data is published the night before each grading day: all live
+    assert not any(r["in_sample"] for r in rows)                # v4, v5 have no TRAINED_THROUGH
     r = next(r for r in rows if r["model_version"] == "v4" and r["horizon"] == 21)
     graded = db.execute("select ticker, rank from grades_rows where as_of = %s and model_version = 'v4' "
                         "and grade is not null", (r["as_of"],)).fetchall()
@@ -42,7 +43,7 @@ def test_precompute_matches_the_research_panel(scored, store):
 
 def test_precompute_is_idempotent(scored, store):
     db, _ = scored
-    assert live.precompute(db, store, ["grades"]) == 0         # 算过的不再算
+    assert live.precompute(db, store, ["grades"]) == 0         # nothing computed twice
 
 
 def _row(day, ic, horizon=7, live_=True, in_sample=False, s=0.02, d=-0.01):
@@ -58,7 +59,7 @@ def test_summary_counts_only_out_of_sample_days():
     assert (s["days"], s["in_sample_days"], s["first"]) == (26, 3, date(2026, 11, 4))
     assert s["ic_mean"] == pytest.approx(0.04) and s["ic_positive"] == 1.0
     assert s["spread"] == pytest.approx(0.03) and s["beat"] == pytest.approx(0.1)
-    assert s["points"][2]["in_sample"] and s["points"][-1]["cum"] == pytest.approx(1.5 + 26 * 0.04)  # 线里画灰的也算进去
+    assert s["points"][2]["in_sample"] and s["points"][-1]["cum"] == pytest.approx(1.5 + 26 * 0.04)  # the greyed-out part of the line counts too
     assert s["grades"]["S"] == pytest.approx(0.02)
     assert live.summary(rows, 7, "live")["days"] == 9 and live.summary(rows, 7, "history")["days"] == 17
     assert live.summary(rows, 7, recent=5)["days"] == 5 and live.summary(rows, 21)["days"] == 0
@@ -67,11 +68,12 @@ def test_summary_counts_only_out_of_sample_days():
 
 
 def test_live_means_published_before_the_grading_day(db, store):
-    """评级日前一晚发布的是实时的；事后补的（发布时间在评级日之后）不是。"""
+    """Published the night before the grading day is live; backfilled later (published after the grading day) is
+    not."""
     seed_database(db, store, days=40)
     day = db.execute("select min(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
     db.execute("update job_runs set published_at = %s where as_of = %s and model_version = 'v5'",
-               (datetime(2026, 11, 22, 12, tzinfo=NY), day))                 # v5 这一天是事后补的
+               (datetime(2026, 11, 22, 12, tzinfo=NY), day))                 # v5 was backfilled later for this day
     live.precompute(db, store, ["grades"])
     got = {(r["model_version"], r["as_of"]): r["live"] for r in live.load(db, "grades") if r["horizon"] == 21}
     assert got[("v4", day)] is True and got[("v5", day)] is False
@@ -80,5 +82,5 @@ def test_live_means_published_before_the_grading_day(db, store):
 def test_ahead_stops_at_the_end_of_the_data():
     days = [date(2026, 11, d) for d in (20, 23, 24, 25)]
     assert live._ahead(days, date(2026, 11, 20), 2) == date(2026, 11, 24)
-    assert live._ahead(days, date(2026, 11, 21), 1) == date(2026, 11, 23)       # 不是交易日也行
-    assert live._ahead(days, date(2026, 11, 24), 2) is None                      # 数据还没到：答案没揭晓（不去推日历）
+    assert live._ahead(days, date(2026, 11, 21), 1) == date(2026, 11, 23)       # works on a non-trading day too
+    assert live._ahead(days, date(2026, 11, 24), 2) is None                      # data not there yet: answer not known (don't extrapolate the calendar)

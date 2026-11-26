@@ -1,13 +1,13 @@
-"""登记的策略（quantlab/engine/registry.py，2026-11-26）：后台左边列出所有人的策略，点进去看每一次回测。
+"""Registered strategies (quantlab/engine/registry.py, 2026-11-26): the console's left side lists everyone's strategies; click one to see each backtest.
 
-    GET  /api/team/strategies            全部登记的策略：名字、显示名、作者、说明、回测次数、最近一次
-    GET  /api/team/strategies/{name}     一个策略：登记信息、每一次回测（experiments，kind = backtest，name = 策略名），
-                                         新的在前，带统计（summary.statistics：年化、夏普、最大回撤……），
-                                         has_curve（传了净值曲线）、engine_standard（引擎和这台服务器的代码一样：
-                                         线上跑的是 main，所以线上看就是"和 main 一样"；没记指纹的旧回测是 null）
-    GET  /api/team/strategies/{name}/curves?ids=a,b   这几次回测的净值曲线（backtest_curves），叠在一起比
+    GET  /api/team/strategies            all registered strategies: name, display name, author, description, number of backtests, latest one
+    GET  /api/team/strategies/{name}     one strategy: registration info, each backtest (experiments, kind = backtest, name = strategy name),
+                                         newest first, with statistics (summary.statistics: annualized return, Sharpe, max drawdown ...),
+                                         has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code:
+                                         online runs main, so seen online it means "same as main"; old backtests without a recorded fingerprint are null)
+    GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
 
-登记用命令行 ql new，后台不能改。
+Registration is by the command line ql new; the console cannot change it.
 """
 from fastapi import APIRouter, HTTPException
 

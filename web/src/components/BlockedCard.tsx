@@ -1,5 +1,5 @@
-/** "数据卡住了"的卡片：每日更新的阻断级检查没过、数据没提交时，说清卡在哪一项、哪只证券、怎么放行。
- *  没卡住什么都不显示。总览和数据的各个分页顶上都放一张（GET /api/data/blocked）。 */
+/** The "data is blocked" card: when a blocking check of the daily update fails and the data is not committed, says which check, which security, and how to let it through.
+ * Shows nothing when nothing is blocked. One sits on top of the overview and each data tab (GET /api/data/blocked). */
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Blocked, BlockedCheck, Release } from "../api/types";
@@ -71,7 +71,7 @@ export function BlockedCard() {
   );
 }
 
-/** 判完什么时候生效、哪几天要手动补跑（按什么顺序）。时刻是美东时间。 */
+/** When a verdict takes effect and which days need a manual backfill (in what order). Times are US Eastern. */
 function When({ release: r, pending, needsCode }: { release: Release; pending: number; needsCode: boolean }) {
   const run = r.next_run.slice(5, 16).replace("T", " ");
   return (

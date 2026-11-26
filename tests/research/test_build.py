@@ -1,4 +1,5 @@
-"""因子表的构建和写入：表结构、时点（截断测试）、写入再读出、命令行。"""
+"""Building and writing the factor table: table schema, point-in-time (truncation test), write then read back, command
+line."""
 from datetime import date
 
 import pandas as pd
@@ -17,9 +18,11 @@ THREE = ["roic", "earnings_yield", "profit_stability"]
 
 
 def truncate(store: Store, root, cutoff: date) -> Store:
-    """造一个"只到 cutoff 收盘为止"的数据目录：每张表只留 known_date <= cutoff 的行（calendar 按日期），
-    证券的退市日在 cutoff 之后的当作还没退市。用来验证因子表不看未来：在截断的数据上算出来的应当和完整数据上的一样。
-    （这是测试用的造数据，所以直接用 Store.read；因子代码本身只走 DataPortal。）"""
+    """Make a data directory "only up to the close of cutoff": every table keeps only rows with known_date <= cutoff
+    (calendar by date),
+    and securities whose delisting date is after cutoff count as not yet delisted. Used to verify the factor table does
+    not look at the future: what is computed on truncated data should equal what is computed on the full data.
+    (This is test data-making, so it uses Store.read directly; the factor code itself only goes through DataPortal.)"""
     out = Store.init(root)
     txn = out.begin(f"truncate to {cutoff}")
     cut = pd.Timestamp(cutoff)
@@ -46,7 +49,7 @@ def test_names_and_universe_name():
 
 def test_matches_schema(monthly):
     assert list(monthly.columns) == FEATURE_BASE + factor_names()
-    TABLES["features"].arrow(monthly)                            # 不报错就是符合表结构
+    TABLES["features"].arrow(monthly)                            # no error means it matches the table schema
     assert not monthly.duplicated(["sid", "date", "grid"]).any()
 
 
@@ -64,8 +67,10 @@ def test_coverage_on_fake_data(monthly):
 
 @pytest.mark.parametrize("cutoff", [K.RESTATED_KNOWN, K.LATE_KNOWN, date(2023, 9, 14)])
 def test_truncated_data_gives_same_features(store, tmp_path, cutoff):
-    """时点：把数据截到 cutoff 收盘为止，再算 cutoff 之后第一个交易日及以前的评级日。
-    结果必须和用完整数据算的逐个相等——也就是说，完整数据里 cutoff 之后的东西一点都没用上。"""
+    """Point-in-time: truncate the data to the close of cutoff, then compute the rating dates up to the first trading
+    day after cutoff.
+    The result must equal, one by one, what is computed on the full data - that is, nothing after cutoff in the full
+    data was used at all."""
     short = truncate(store, tmp_path / "short", cutoff)
     p_full, p_short = DataPortal(store), DataPortal(short)
     tomorrow = p_full.session_offset(cutoff, 1)
@@ -86,7 +91,7 @@ def test_portal_as_of_does_not_matter(store):
 
 def test_rejects_bad_dates(portal):
     with pytest.raises(ValueError, match="is after"):
-        build_features(portal, [date(2025, 1, 3)])               # 数据到 2024-12-31，最多给 2025-01-02 评级
+        build_features(portal, [date(2025, 1, 3)])               # data ends 2024-12-31, so at most 2025-01-02 can be rated
     with pytest.raises(ValueError, match="not a trading day"):
         build_features(portal, [date(2024, 6, 1)])
     with pytest.raises(KeyError):
@@ -118,8 +123,8 @@ def test_write_then_read(fresh_store):
 
 def test_month_starts(portal):
     got = month_starts(portal, date(2020, 1, 15), date(2025, 3, 31))
-    assert got[0] == date(2020, 2, 3)                            # 1 月的第一个交易日在 first 之前，不算
-    assert date(2025, 1, 2) in got and date(2025, 2, 3) in got and got[-1] == date(2025, 3, 3)   # 未来用纽交所日历
+    assert got[0] == date(2020, 2, 3)                            # the first trading day of January is before first, so it does not count
+    assert date(2025, 1, 2) in got and date(2025, 2, 3) in got and got[-1] == date(2025, 3, 3)   # the future uses the NYSE calendar
     assert all(cal.prev_session(d).month != d.month for d in got)
     assert len(got) == 62
 
@@ -136,14 +141,15 @@ def test_cli_build_one_day(fresh_store, capsys):
     x = DataPortal(store).features(on=date(2025, 1, 2), grid="D")
     want = build_features(DataPortal(store), [date(2025, 1, 2)])
     assert len(x) == want["in_universe"].sum()
-    assert "wrote 154 rows" in capsys.readouterr().out                       # 77 行每日网格 + 月初那天的 77 行月度网格
+    assert "wrote 154 rows" in capsys.readouterr().out                       # 77 daily-grid rows + 77 monthly-grid rows on the first day of the month
     m = DataPortal(store).features(on=date(2025, 1, 2), grid="M", only_universe=False)
     d = DataPortal(store).features(on=date(2025, 1, 2), grid="D", only_universe=False)
-    pd.testing.assert_frame_equal(m.drop(columns=["grid"]), d.drop(columns=["grid"]))   # 月度网格 = 每日网格的月初那天
+    pd.testing.assert_frame_equal(m.drop(columns=["grid"]), d.drop(columns=["grid"]))   # monthly grid = the daily grid on the first day of the month
 
 
 def test_cli_build_splits_by_year(fresh_store, capsys):
-    """跨年的范围按年分段提交：每段一个数据版本，中途失败前面的年份已经写好。不是月初的日子不写月度网格。"""
+    """A range spanning years is committed in per-year segments: one data version per segment, and if it fails midway
+    the earlier years are already written. Days that are not month starts get no monthly grid."""
     before = len(Store.versions(fresh_store.root))
     assert _run(["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02"], fresh_store.root) == 0
     assert len(Store.versions(fresh_store.root)) == before + 2
@@ -159,7 +165,7 @@ def test_cli_only_keeps_other_columns(fresh_store):
     old = DataPortal(fresh_store).features(on=on, grid="D", only_universe=False)
     assert _run(["features", "build", "--grid", "D", "--date", str(on), "--only", "roic"], fresh_store.root) == 0
     new = DataPortal(Store(fresh_store.root)).features(on=on, grid="D", only_universe=False)
-    pd.testing.assert_series_equal(new["earnings_yield"], old["earnings_yield"])   # 没算的列原样保留
+    pd.testing.assert_series_equal(new["earnings_yield"], old["earnings_yield"])   # columns not computed are kept as they were
     assert new["roic"].notna().sum() > 40
 
 
@@ -170,7 +176,7 @@ def test_cli_monthly_range_and_dry_run(fresh_store, capsys):
     out = capsys.readouterr().out
     assert "2024-10-01" in out and "2024-12-02" in out
     assert Store(fresh_store.root).version == v
-    assert _run(["features", "build", "--grid", "M"], fresh_store.root) == 2   # 没给日期
+    assert _run(["features", "build", "--grid", "M"], fresh_store.root) == 2   # no date given
 
 
 def test_cli_list(capsys, tmp_path):
@@ -180,16 +186,17 @@ def test_cli_list(capsys, tmp_path):
 
 
 def test_stage_then_push(fresh_store, capsys):
-    """大范围回补：先算完存成文件（不写数据目录），再一次推上去，只多一个数据版本；算过的年份重跑时跳过。"""
+    """Large backfill: compute everything first and save to files (without writing the data directory), then push in one
+    go, adding only one data version; years already computed are skipped on rerun."""
     stage = fresh_store.root.parent / "stage"
     before = len(Store.versions(fresh_store.root))
     argv = ["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02", "--stage", str(stage)]
     assert _run(argv, fresh_store.root) == 0
     assert sorted(f.name for f in stage.glob("*.parquet")) == ["D-2024.parquet", "D-2025.parquet"]
-    assert len(Store.versions(fresh_store.root)) == before                         # 算的时候不写数据目录
+    assert len(Store.versions(fresh_store.root)) == before                         # nothing is written to the data directory while computing
     assert _run(argv, fresh_store.root) == 0 and "already built, skipped" in capsys.readouterr().out
     assert _run(["features", "push", str(stage)], fresh_store.root) == 0
-    assert len(Store.versions(fresh_store.root)) == before + 1                     # 一次推上去：一个版本
+    assert len(Store.versions(fresh_store.root)) == before + 1                     # pushed in one go: one version
     p = DataPortal(Store(fresh_store.root))
     d = p.features(on=date(2025, 1, 2), grid="D", only_universe=False)
     assert "rsi_14" in d.columns and len(p.features(on=date(2025, 1, 2), grid="M", only_universe=False)) == len(d)

@@ -1,5 +1,5 @@
-"""本地数据目录和正本（quantlab/data/mirror.py、store.py 里有正本的那部分）。正本用一个目录代替桶；
-GcsRemote 用一个假的存储客户端测条件写。"""
+"""The local data directory and the master copy (quantlab/data/mirror.py, and the master-copy part of store.py). The master copy is a directory standing in for the bucket;
+GcsRemote is tested with a fake storage client for conditional writes."""
 import io
 import os
 import shutil
@@ -19,7 +19,7 @@ from quantlab.data.store import Store
 
 @pytest.fixture
 def origin(store, tmp_path):
-    """正本：假数据目录的一份拷贝。"""
+    """The master copy: a copy of the fake data directory."""
     root = tmp_path / "origin"
     shutil.copytree(store.root, root)
     return root
@@ -37,30 +37,30 @@ def test_sync_brings_manifests_not_data_then_only_asks_when_stale(tmp_path, orig
     s, said = _settings(tmp_path, origin), []
     v = mirror.ensure_fresh(s, log=said.append)
     assert v == Store(origin).version == Store(s.data_root).version and "synced with" in said[0]
-    assert (s.data_root / mirror.MARK).exists() and not (origin / mirror.MARK).exists()    # 标记只在本地，不进正本
-    assert _files(s.data_root) == set()                                                    # 数据文件还一个没下
+    assert (s.data_root / mirror.MARK).exists() and not (origin / mirror.MARK).exists()    # the marker exists only locally, not in the master copy
+    assert _files(s.data_root) == set()                                                    # no data file downloaded yet
     assert {p.name for p in (s.data_root / "manifests").iterdir()} == {p.name for p in (origin / "manifests").iterdir()}
 
-    txn = Store(origin).begin("正本上的每日更新")                                           # 正本有了新版本
+    txn = Store(origin).begin("daily update on the master copy")                                           # the master copy has a new version
     txn.write("calendar", Store(origin).read("calendar"), replace_table=True)
     newer = txn.commit()
-    assert mirror.ensure_fresh(s, log=said.append) == v and len(said) == 1                 # 刚问过：不问正本
+    assert mirror.ensure_fresh(s, log=said.append) == v and len(said) == 1                 # just asked: do not ask the master copy
     old = time.time() - mirror.FRESH_SECONDS - 5
     os.utime(s.data_root / mirror.STAMP, (old, old))
     assert mirror.ensure_fresh(s, log=said.append) == newer == Store(s.data_root).version
-    assert mirror.ensure_fresh(s, force=True, log=said.append) == newer and len(said) == 2  # 已经一致：不出声
+    assert mirror.ensure_fresh(s, force=True, log=said.append) == newer and len(said) == 2  # already in sync: say nothing
 
 
 def test_reading_downloads_only_what_it_touches(tmp_path, origin):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     local = Store(s.data_root)
-    assert len(DataPortal(local).sessions()) == len(DataPortal(Store(origin)).sessions())  # 读 calendar：下载它
+    assert len(DataPortal(local).sessions()) == len(DataPortal(Store(origin)).sessions())  # reading calendar: download it
     assert _files(s.data_root) == {e["path"] for e in local.manifest["tables"]["calendar"]["partitions"].values()}
     years = local.partitions("features")
     assert len(years) > 1
     day = local.read("features", ["date"], partitions=[years[-1]])["date"].max().date()
-    f = DataPortal(local).features(on=day, grid="M", only_universe=False)                 # 只下载那一年的因子表
+    f = DataPortal(local).features(on=day, grid="M", only_universe=False)                 # download only that year's factor table
     assert len(f) == len(DataPortal(Store(origin)).features(on=day, grid="M", only_universe=False)) > 0
     got = {p for p in _files(s.data_root) if p.startswith("features/")}
     assert got == {local.manifest["tables"]["features"]["partitions"][years[-1]]["path"]}
@@ -69,7 +69,7 @@ def test_reading_downloads_only_what_it_touches(tmp_path, origin):
 def test_offline_keeps_the_local_version(tmp_path, origin):
     s, said = _settings(tmp_path, origin), []
     v = mirror.ensure_fresh(s, log=said.append)
-    gone = _settings(tmp_path, tmp_path / "没有这个正本")
+    gone = _settings(tmp_path, tmp_path / "no-such-origin")
     assert mirror.ensure_fresh(gone, force=True, log=said.append) == v
     assert "could not reach the source of truth" in said[-1] and v in said[-1]
 
@@ -78,7 +78,7 @@ def test_no_origin_means_a_plain_local_directory(tmp_path):
     s = Settings(data_root=tmp_path / "a")
     assert mirror.ensure_fresh(s) is None and not (tmp_path / "a").exists()
     assert mirror.upload(s, tmp_path / "a" / "runs") == 0
-    with mirror.writing(s):                                                                # 没有正本：什么都不做
+    with mirror.writing(s):                                                                # no master copy: do nothing
         pass
 
 
@@ -87,38 +87,38 @@ def test_read_only_unless_writing_or_writable(tmp_path, origin):
     mirror.ensure_fresh(s, log=lambda *_: None)
     local = Store(s.data_root)
     with pytest.raises(StoreReadOnly, match="normally read-only"):
-        local.begin("本机想写")
+        local.begin("local wants to write")
     with pytest.raises(StoreReadOnly, match="ql job rollback"):
         Store.rollback(s.data_root, local.version)
-    Store(s.data_root, writable=True).begin("流水线：自己拿着锁").abort()
-    Store(origin).begin("正本照常能写").abort()
+    Store(s.data_root, writable=True).begin("pipeline: holds the lock itself").abort()
+    Store(origin).begin("master copy is writable as usual").abort()
 
 
 def test_commit_pushes_files_then_swaps_the_origin(tmp_path, origin):
-    """每日流水线的写法：本地写、提交时推正本。推完正本和本地是同一个版本，正本里有新文件和新清单。"""
+    """How the daily pipeline writes: write locally, push to the master copy on commit. After pushing, the master copy and the local one are the same version, and the master copy has the new files and the new manifest."""
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     local = Store(s.data_root, writable=True)
-    txn = local.begin("流水线：改一天")
+    txn = local.begin("pipeline: change one day")
     cal = local.read("calendar")
     txn.write("calendar", cal.iloc[:-1], replace_table=True)
     txn.raw("test/endpoint", [{"a": 1}])
     version = txn.commit()
     assert (origin / "CURRENT").read_text().strip() == version == (s.data_root / "CURRENT").read_text().strip()
     assert (origin / "manifests" / f"{version}.json").exists()
-    assert Store(origin).read("calendar").shape[0] == len(cal) - 1                         # 正本自己能读到新数据
+    assert Store(origin).read("calendar").shape[0] == len(cal) - 1                         # the master copy itself can read the new data
     assert list((origin / "raw" / "fmp" / "test" / "endpoint").glob("*.jsonl.gz"))
 
 
 def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
-    """别人先提交了：正本的 CURRENT 不是这次的父版本。StoreConflict，正本和本地的 CURRENT 都不动。"""
+    """Someone else committed first: the master copy's CURRENT is not this run's parent version. StoreConflict, and neither the master copy's nor the local CURRENT moves."""
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     local = Store(s.data_root, writable=True)
-    other = Store(origin).begin("别人")
+    other = Store(origin).begin("someone else")
     other.write("calendar", Store(origin).read("calendar"), replace_table=True)
     theirs = other.commit()
-    txn = local.begin("我")
+    txn = local.begin("me")
     txn.write("calendar", local.read("calendar").iloc[:-1], replace_table=True)
     with pytest.raises(StoreConflict):
         txn.commit()
@@ -127,7 +127,7 @@ def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
 
 
 def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
-    """本机往正本里写（ql features push）：拿流水线的锁；锁被占着就报错，不硬写。"""
+    """The local machine writes to the master copy (ql features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
     from quantlab.core.db import advisory_lock
     from quantlab.factors.api import build_features, merge_existing, write_features
     from quantlab.jobs.daily import PIPELINE_LOCK
@@ -137,12 +137,12 @@ def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
     with mirror.writing(s, connect):
         local = Store(s.data_root)
         df = build_features(DataPortal(local), [date(2024, 6, 3)], grid="D", names=["roic"])
-        version = write_features(local, merge_existing(DataPortal(local), df), note="研究：补一天")
+        version = write_features(local, merge_existing(DataPortal(local), df), note="research: add one day")
     assert Store(origin).version == Store(s.data_root).version == version != before
     a = Store(origin).read("features", where="date = '2024-06-03' and grid = 'D'")
     b = Store(s.data_root).read("features", where="date = '2024-06-03' and grid = 'D'")
     assert len(a) == len(b) > 0
-    with pytest.raises(StoreReadOnly):                                                     # 出了 writing：又是只读
+    with pytest.raises(StoreReadOnly):                                                     # outside writing: read only again
         Store(s.data_root).begin()
     with connect() as other, advisory_lock(other, PIPELINE_LOCK) as got:
         assert got
@@ -155,13 +155,13 @@ def test_rollback_moves_the_origin(tmp_path, origin, connect):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     first = Store(origin).version
-    txn = Store(s.data_root, writable=True).begin("新版本")
+    txn = Store(s.data_root, writable=True).begin("new version")
     txn.write("calendar", Store(s.data_root).read("calendar").iloc[:-1], replace_table=True)
     txn.commit()
     mirror.rollback(s, first, connect)
     assert (origin / "CURRENT").read_text().strip() == first == Store(s.data_root).version
     with pytest.raises(QuantLabError, match="has no version"):
-        mirror.rollback(s, "没有这个版本", connect)
+        mirror.rollback(s, "no-such-version", connect)
 
 
 def test_runs_and_models_come_down_when_needed(tmp_path, origin):
@@ -174,11 +174,11 @@ def test_runs_and_models_come_down_when_needed(tmp_path, origin):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     assert mirror.local_file(s.data_root, "runs/20261122T000000-abcdef/run.json").read_text() == "{}"
-    assert not (s.data_root / "runs" / run.name / "grades").exists()                      # 只下载要的那一个
+    assert not (s.data_root / "runs" / run.name / "grades").exists()                      # download only the one needed
     d = mirror.local_dir(s.data_root, f"runs/{run.name}")
     assert (d / "grades" / "2024-01-02.json").read_text() == "[]" and (d / ".fetched").exists()
     assert mirror.local_file(s.data_root, "models/m1/model.json.gz").read_bytes() == b"tree"
-    assert not mirror.local_file(s.data_root, "models/没有/model.json.gz").exists()
+    assert not mirror.local_file(s.data_root, "models/missing/model.json.gz").exists()
 
 
 def test_upload_runs_and_models(tmp_path, origin):
@@ -187,16 +187,16 @@ def test_upload_runs_and_models(tmp_path, origin):
     run = s.data_root / "runs" / "20261122T000000-abcdef"
     (run / "sub").mkdir(parents=True)
     (run / "run.json").write_text("{}")
-    (run / "sub" / "x.txt").write_text("内容")
+    (run / "sub" / "x.txt").write_text("content")
     assert mirror.upload(s, run, log=lambda *_: None) == 2
-    assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "内容"
+    assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "content"
     with pytest.raises(QuantLabError, match="only files under runs/, models/ and results/"):
         mirror.upload(s, s.data_root / "core")
-    model = s.data_root / "models" / "m1" / "model.json.gz"                               # 模型文件：写了就不改
+    model = s.data_root / "models" / "m1" / "model.json.gz"                               # model file: once written it is not changed
     model.parent.mkdir(parents=True)
     model.write_bytes(b"one")
     assert mirror.upload(s, model.parent, log=lambda *_: None) == 1
-    assert mirror.upload(s, model.parent, log=lambda *_: None) == 1                       # 同样的内容：可以再传
+    assert mirror.upload(s, model.parent, log=lambda *_: None) == 1                       # same content: can be uploaded again
     model.write_bytes(b"two")
     with pytest.raises(FileExistsError, match="written files never change"):
         mirror.upload(s, model.parent, log=lambda *_: None)
@@ -212,7 +212,7 @@ def test_study_uploads_its_run_dir(tmp_path, origin):
     assert (origin / "runs" / run.run_id / "run.json").exists()
 
 
-# —— 桶：用假的存储客户端测条件写 ——
+# -- Bucket: conditional writes tested with a fake storage client --
 
 class FakeBlob:
     def __init__(self, bucket, name):
@@ -257,7 +257,7 @@ def test_gcs_remote_writes_lists_and_swaps():
     bucket = FakeBucket()
     r = sync.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("manifests/v1.json", b"{}", overwrite=False)
-    r.write("manifests/v1.json", b"{}", overwrite=False)                                  # 同样的内容：不动
+    r.write("manifests/v1.json", b"{}", overwrite=False)                                  # same content: left alone
     with pytest.raises(FileExistsError):
         r.write("manifests/v1.json", b"{changed}", overwrite=False)
     r.write("CURRENT", b"v1")
@@ -267,14 +267,14 @@ def test_gcs_remote_writes_lists_and_swaps():
     with pytest.raises(StoreConflict, match="source of truth CURRENT is now v2"):
         r.swap("CURRENT", b"v3", expect="v1")
     with pytest.raises(FileNotFoundError):
-        r.read("没有")
+        r.read("missing")
     big = b"x" * (sync.CHUNK + 1)
     r.write("core/big.parquet", big, overwrite=False)
     assert bucket.objects["prod/core/big.parquet"] == big
 
 
 def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatch):
-    """服务里几个请求同时读到同一个还没下载的文件：各自写各自的临时文件，都成功，内容完整。"""
+    """Several requests in the service read the same not-yet-downloaded file at once: each writes its own temp file, all succeed, and the content is complete."""
     import threading
 
     from quantlab.data import sync
@@ -282,7 +282,7 @@ def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatc
     start = threading.Barrier(8)
     real_replace, errors = os.replace, []
 
-    def slow_replace(a, b):                   # 让大家都写完临时文件、再一起改名，把撞车的窗口撑大
+    def slow_replace(a, b):                   # let everyone finish writing the temp file and then rename together, widening the collision window
         start.wait(timeout=5)
         real_replace(a, b)
 
@@ -300,15 +300,15 @@ def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatc
     for t in threads:
         t.join()
     assert errors == [] and (tmp_path / "core" / "t" / "f.parquet").read_bytes() == data
-    assert [p.name for p in (tmp_path / "core" / "t").iterdir()] == ["f.parquet"]      # 没有留下临时文件
+    assert [p.name for p in (tmp_path / "core" / "t").iterdir()] == ["f.parquet"]      # no temp file left behind
 
 
 def test_gcs_remote_streams_in_chunks(monkeypatch):
-    """线上的数据入口（/files）从桶里一块一块地读，不整个放进内存。"""
+    """The online data entry (/files) reads from the bucket chunk by chunk, not loading everything into memory."""
     monkeypatch.setattr(sync, "CHUNK", 4)
     bucket = FakeBucket()
     r = sync.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("core/a.parquet", b"0123456789")
     assert list(r.stream("core/a.parquet")) == [b"0123", b"4567", b"89"]
     with pytest.raises(FileNotFoundError):
-        next(r.stream("core/没有.parquet"))
+        next(r.stream("core/missing.parquet"))

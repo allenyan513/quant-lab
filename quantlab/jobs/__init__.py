@@ -1,8 +1,8 @@
-"""每日流水线和云上任务。
+"""The daily pipeline and cloud jobs.
 
-    daily.py     每日流水线：更新数据 → 检查 → 因子 → 评级 → 发布。每一步是注入进来的函数（Deps）
-    steps.py     每一步的真实现（把数据、因子、评级的函数装进 Deps）
-    watchdog.py  截止检查
-    alerts.py    告警：一行约定格式的日志
-    cli.py       python -m quantlab.jobs …、ql job …
+    daily.py     the daily pipeline: update data -> check -> features -> grade -> publish. Each step is an injected function (Deps)
+    steps.py     the real implementation of each step (puts the data, feature and grade functions into Deps)
+    watchdog.py  deadline check
+    alerts.py    alerts: one log line in an agreed format
+    cli.py       python -m quantlab.jobs ..., ql job ...
 """

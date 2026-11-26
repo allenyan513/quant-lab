@@ -1,15 +1,15 @@
-"""所有测试共用的夹具。
+"""Fixtures shared by all tests.
 
-    store        假数据目录，整个测试会话只生成一次，只读（不要往里写）
-    fresh_store  每个测试一份可写的副本
-    portal       DataPortal(store)，全部可见
-    settings     指向临时目录的 Settings
-    pg           一个迁移到最新的空数据库的地址
-    connect      () -> 数据库连接的上下文管理器（core.db.connect 绑好地址）
-    db           一个打开的数据库连接，测试结束时提交
+    store        fake data directory, generated once per test session, read-only (do not write to it)
+    fresh_store  a writable copy for each test
+    portal       DataPortal(store), everything visible
+    settings     Settings pointing to a temporary directory
+    pg           the address of an empty database migrated to the latest
+    connect      () -> context manager for a database connection (core.db.connect with the address bound)
+    db           an open database connection, committed when the test ends
 
-Postgres 从哪来：环境变量 QUANTLAB_TEST_DATABASE_URL（一个可以建库的服务器；CI 用服务容器）；
-没有的话用本机的 initdb 临时起一个（只听 Unix 套接字）。两样都没有，用到数据库的测试跳过。
+Where Postgres comes from: the environment variable QUANTLAB_TEST_DATABASE_URL (a server that can create databases; CI uses a service container);
+if absent, a temporary one is started with the local initdb (listening only on a Unix socket). With neither, tests that use the database are skipped.
 """
 import os
 import shutil
@@ -27,9 +27,9 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.testing.fixtures import make_store
 
-# 测试一律不读 .env：本机的 .env 可能指着线上的数据库。要在任何 settings.load() 之前设好，所以放在模块最上面
+# Tests never read .env: the local .env may point at the online database. This must be set before any settings.load(), so it is at the top of the module
 os.environ["QUANTLAB_ENV_FILE"] = ""
-# 终端里 export 过的也清掉（source 过 .env、用了 direnv）：不带参数的 settings.load() 会读它们，连到线上的库和桶
+# also clear what was exported in the terminal (sourced .env, used direnv): a no-argument settings.load() would read them and connect to the online database and bucket
 for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
               "FMP_API_KEY"):
     os.environ.pop(_name, None)
@@ -65,10 +65,10 @@ def pg_server():
         return
     if not shutil.which("initdb") or not shutil.which("pg_ctl"):
         pytest.skip("No Postgres: set QUANTLAB_TEST_DATABASE_URL or install initdb")
-    tmp = tempfile.mkdtemp(prefix="ql-pg-")              # 路径要短：Unix 套接字的路径有长度上限
+    tmp = tempfile.mkdtemp(prefix="ql-pg-")              # keep the path short: Unix socket paths have a length limit
     data, sock = os.path.join(tmp, "data"), os.path.join(tmp, "s")
     os.mkdir(sock)
-    env = {**os.environ, "LC_ALL": "C"}                  # macOS：没有 locale 时 postmaster 不肯启动
+    env = {**os.environ, "LC_ALL": "C"}                  # macOS: postmaster refuses to start without a locale
     subprocess.run(["initdb", "-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8"], check=True,
                    stdout=subprocess.DEVNULL, env=env)
     subprocess.run(["pg_ctl", "-D", data, "-o", f"-k {sock} -c listen_addresses=''", "-w", "-l",
@@ -89,7 +89,7 @@ def _with_db(url, name):
 
 @pytest.fixture
 def empty_pg(pg_server):
-    """一个全新的、还没有做任何迁移的数据库的地址。测迁移本身用。"""
+    """The address of a brand-new database with no migrations run. For testing the migrations themselves."""
     name = "t_" + uuid.uuid4().hex[:12]
     with psycopg.connect(pg_server, autocommit=True) as c:
         c.execute(f"create database {name}")

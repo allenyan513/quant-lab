@@ -1,5 +1,6 @@
-"""交接用的对账（2026-11-26）：从平台每天的结果文件（results/<策略ID>/<日期>.json）分五档，
-和现在 grade_day 直接从因子表算出来的评级逐只一样。sweetvaluelab 接手后从结果文件分档，网站看到的评级不变。"""
+"""Reconciliation for the handover (2026-11-26): grading the platform's daily results files
+(results/<strategy ID>/<date>.json) into five grades matches, stock by stock, what grade_day computes directly from the
+feature table today. Once sweetvaluelab grades from the results files, the grades the website shows don't change."""
 from datetime import date
 
 import pandas as pd
@@ -14,7 +15,8 @@ DAY = date(2025, 1, 2)
 
 
 def grades_from_result(body: dict, schema: int = 2) -> pd.DataFrame:
-    """结果文件 → contract.assign 的输出：up 的 magnitude 就是分数。接手的一方照这个写。"""
+    """Results file -> contract.assign output: the magnitude of up is the score. The receiving side writes it like
+    this."""
     up = [i for i in body["insights"] if i["direction"] == "up"]
     return contract.assign(pd.Series({i["symbol"]: i["magnitude"] for i in up}, dtype="float64"), schema=schema)
 

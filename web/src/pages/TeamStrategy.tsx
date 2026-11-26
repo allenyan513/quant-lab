@@ -1,6 +1,6 @@
-/** 一个登记的策略（ql new 登记，quantlab/engine/registry.py）：作者、说明、每一次回测的统计和净值曲线。
- *  回测在各人本机跑（ql backtest），跑完自动登记进库、传曲线，所以线上和本机的后台都看得到。
- *  勾几次回测，净值叠在一张图上比；引擎改过（成交规则、统计和服务器上的不一样）、有没提交的改动的，打上标记。 */
+/** A registered strategy (registered with `ql new`, quantlab/engine/registry.py): author, description, statistics and equity curve of every backtest.
+ * Backtests run on each person's machine (`ql backtest`) and are registered in the database with their curves automatically, so both the online and local consoles show them.
+ * Tick several backtests to overlay their equity curves on one chart; backtests where the engine was modified (fill rules or statistics differ from the server's) or with uncommitted changes are flagged. */
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
@@ -12,7 +12,7 @@ import { Chip, Empty, Facts, Panel, Pill } from "../design/ui";
 import { day, time } from "../lib/format";
 import { params } from "./Backtests";
 
-/** 表里列出来的统计（statistics.py 算的；名字和 run.json 里的一样）。 */
+/** Statistics listed in the table (computed by statistics.py; names match the ones in run.json). */
 export const KPIS = ["Annual Return", "Excess Annual Return", "Sharpe Ratio", "Max Drawdown", "Annual Volatility", "Turnover (Annual)"] as const;
 
 const stat = (b: TeamBacktest, k: string) => b.summary?.statistics?.[k] ?? "—";
@@ -22,10 +22,10 @@ export function runSpan(b: TeamBacktest): string {
   return `${p.start ? day(p.start) : "set in the algorithm"} → ${p.end ? day(p.end) : "last day"}`;
 }
 
-/** 一次回测在图例和表里的叫法：时间加参数。 */
+/** How a backtest is named in the legend and table: time plus parameters. */
 const label = (b: TeamBacktest) => `${time(b.started_at)} ${params(((b.params as { params?: Record<string, unknown> }).params) ?? {})}`;
 
-/** 引擎和代码的标记：引擎改过的不和别人的放在一起比；有没提交的改动的，代码版本带 -dirty。 */
+/** Engine and code flags: backtests with a modified engine are not compared with others'; with uncommitted changes, the code version gets -dirty. */
 function Flags({ b }: { b: TeamBacktest }) {
   return (
     <span className="cx-inline">
@@ -36,7 +36,7 @@ function Flags({ b }: { b: TeamBacktest }) {
   );
 }
 
-/** 勾的几次回测的净值叠在一张图上；基准（SPY）取第一次的。 */
+/** Equity curves of the ticked backtests on one chart; the benchmark (SPY) comes from the first one. */
 function Curves({ name, runs }: { name: string; runs: TeamBacktest[] }) {
   const ids = runs.map((r) => r.run_id).join(",");
   const q = useApi<TeamCurves>(ids ? `/team/strategies/${encodeURIComponent(name)}/curves?ids=${ids}` : null);
@@ -77,7 +77,7 @@ export default function TeamStrategy() {
   const [picked, setPicked] = useState<string[] | null>(null);
   const withCurve = q.data?.backtests.filter((b) => b.has_curve) ?? [];
   useEffect(() => {
-    if (picked === null && q.data) setPicked(withCurve.slice(0, 1).map((b) => b.run_id));   // 默认勾最近一次有曲线的
+    if (picked === null && q.data) setPicked(withCurve.slice(0, 1).map((b) => b.run_id));   // by default tick the latest backtest that has a curve
   }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setPicked((p) => ((p ?? []).includes(id) ? (p ?? []).filter((x) => x !== id) : [...(p ?? []), id]));
   const chosen = withCurve.filter((b) => (picked ?? []).includes(b.run_id));

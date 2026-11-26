@@ -1,5 +1,5 @@
-/** 策略列表：每个交易策略一行，今天发布了没有、当前版本是哪个。总览页的第一块，点进去是这个策略。
- *  名单来自后端的登记表（GET /api/products），状态来自总览（GET /api/overview）。 */
+/** Strategy list: one row per trading strategy, whether it published today and which version is current. First block of the overview page; clicking goes into that strategy.
+ * The list comes from the backend registry (GET /api/products), the status from the overview (GET /api/overview). */
 import type { Overview, ProductInfo } from "../api/types";
 import { Empty, Panel, PanelHead, Pill, Row, Stack } from "../design/ui";
 import { time } from "../lib/format";
@@ -16,7 +16,7 @@ export function StrategyList({ products, overview }: { products: ProductInfo[]; 
         products.map((p) => {
           const s = overview?.products.find((x) => x.product === p.key);
           const lp = s?.last_published;
-          // 还没上线的策略（不要求按时发布）没有当前版本是正常的，不标成问题
+          // a strategy not yet live (not required to publish on time) having no current version is normal, not flagged as a problem
           const state = !s ? null : s.state === "no_primary" && !p.needs_primary ? { text: "Trial run", tone: "muted" as const } : productState(s.state);
           return (
             <Row key={p.key} href={strategyPath(p.key)} height={64}>

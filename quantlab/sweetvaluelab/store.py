@@ -1,8 +1,11 @@
-"""grades_ 开头的几张表（sql/001_init.sql、sql/010_grades_products.sql）：版本登记、发布记录（角色表）、已发布的评级行。
+"""The grades_* tables (sql/001_init.sql, sql/010_grades_products.sql): version registry, release records (the role
+table), published grade rows.
 
-从 legends/qc-lab/qclab/grades/store.py 搬来。每个函数拿一个打开的连接，执行一条语句；规则在 admin.py 和 job.py。
-和旧版的差别：模型和角色有了 product（长期 grades、短期 grades_short），按产品查询；add_model 的参数多了 product、model_file。
-grades_rows 没有 product 列：模型版本号在两个产品之间不重复（admin.add_model 检查），按版本号就能分开。
+Moved from legends/qc-lab/qclab/grades/store.py. Each function takes an open connection and runs one statement; the
+rules live in admin.py and job.py. Differences from the old version: models and roles have a product (long grades,
+short grades_short) and are queried by product; add_model gained product and model_file.
+grades_rows has no product column: version numbers never repeat across products (admin.add_model checks), so the
+version tells them apart.
 """
 
 
@@ -30,7 +33,7 @@ def assignments(conn, model_version=None):
 
 
 def open_assignment(conn, product, role=None, model_version=None):
-    """一个产品里还在生效（effective_to 为空）的角色记录：按角色找或按模型找。没有就是 None。"""
+    """A product's role record still in effect (effective_to is null), by role or by model. None if there is none."""
     where, args = ["product = %s", "effective_to is null"], [product]
     if role is not None:
         where.append("role = %s")
@@ -43,7 +46,7 @@ def open_assignment(conn, product, role=None, model_version=None):
 
 
 def open_assignments(conn, product):
-    """一个策略里全部还在生效的记录（当前版本，加上 2026-11-25 以前留下的影子）。"""
+    """All of a strategy's records still in effect (the current version, plus shadows left from before 2026-11-25)."""
     return conn.execute("select * from grades_role_assignments where product = %s and effective_to is null "
                         "order by effective_from, id", (product,)).fetchall()
 
@@ -58,8 +61,8 @@ def add_assignment(conn, product, role, model_version, effective_from, set_by, n
 
 
 def on_day(conn, product, as_of):
-    """这个策略在 as_of 这一天有记录的版本，当前版本在前（老数据里还有影子）：
-    [{model_version, role, schema_version, universe, model_file, qc_model}]。"""
+    """This strategy's versions with a record on as_of, current version first (old data also has shadows):
+    [{model_version, role, schema_version, universe, model_file, qc_model}]."""
     return conn.execute(
         "select a.model_version, a.role, m.schema_version, m.universe, m.model_file, m.qc_model "
         "from grades_role_assignments a join grades_models m using (model_version) "
@@ -73,7 +76,7 @@ def primary_on(conn, product, as_of):
 
 
 def write_rows(conn, body):
-    """已发布内容的每一行，供按代码查询。"""
+    """Every row of published content, for lookups by ticker."""
     rows = [(body["as_of"], body["model_version"], r["ticker"], r["rank"], r["percentile"], r["grade"], r.get("reason"))
             for r in body["grades"]]
     with conn.cursor() as cur:
@@ -82,9 +85,11 @@ def write_rows(conn, body):
 
 
 def _versions_clause(product):
-    """把 grades_rows 限在一个产品上（grades_rows 自己没有 product 列）：去掉登记在别的产品下的模型。
-    用"排除别的产品"而不是"只要这个产品"：旧库里可能有没登记过的版本的行，旧接口照样返回它们，这里也照样返回。
-    带 -test 后缀的测试版本按去掉后缀的版本号归产品。product 为 None 时不限。"""
+    """Limit grades_rows to one product (grades_rows has no product column): drop models registered under other
+    products. "Exclude other products" rather than "only this product": the old database may have rows of versions
+    never registered; the old API returned them, so this does too.
+    Test versions with the -test suffix belong to the product of the version without the suffix. product None: no
+    limit."""
     if product is None:
         return "", []
     return ("regexp_replace(model_version, '-test$', '') not in "
@@ -107,7 +112,7 @@ def ticker_history(conn, ticker, first=None, last=None, model_version=None, limi
 
 
 def day_rows(conn, as_of, model_version, grade=None, limit=5000):
-    """一个模型一天的评级，名次好的在前；grade = S A B C D 之一，或者 '-' 表示没评上级的。"""
+    """One model's grades for one day, best rank first; grade = one of S A B C D, or '-' for ungraded."""
     where, args = ["as_of = %s", "model_version = %s"], [as_of, model_version]
     if grade == "-":
         where.append("grade is null")
@@ -119,7 +124,7 @@ def day_rows(conn, as_of, model_version, grade=None, limit=5000):
 
 
 def crosstab(conn, as_of, a, b):
-    """[{grade_a, grade_b, n}]：两个模型在 as_of 都发布了的代码（空 = 没评上级）。"""
+    """[{grade_a, grade_b, n}]: tickers both models published on as_of (empty = ungraded)."""
     return conn.execute(
         "select x.grade as grade_a, y.grade as grade_b, count(*)::int as n from grades_rows x "
         "join grades_rows y on y.as_of = x.as_of and y.ticker = x.ticker and y.model_version = %(b)s "
@@ -127,8 +132,8 @@ def crosstab(conn, as_of, a, b):
 
 
 def agreement(conn, a, b, first=None, last=None):
-    """两个模型都发布了的每一天：两边都评上级的有几只、同档的比例、名次的相关系数（输入是名次，所以是秩相关）。
-    旧的日子在前。"""
+    """Every day both models published: how many both graded, share in the same grade, rank correlation (inputs are
+    ranks, so it is a rank correlation). Oldest day first."""
     where, args = ["x.model_version = %(a)s"], {"a": a, "b": b}
     if first is not None:
         where.append("x.as_of >= %(first)s")
@@ -145,17 +150,18 @@ def agreement(conn, a, b, first=None, last=None):
 
 
 def published_days(conn, model_version, limit=60):
-    """model_version 发布过评级行的日子，新的在前。
+    """Days model_version published grade rows, newest first.
 
-    从 job_runs 的发布记录里取（每个"日子 + 模型"最多一条，有索引），不在 grades_rows 上做 distinct：
-    那张表一年就有上百万行，distinct 要扫一遍，Neon 上要 0.25 秒。grades_rows 只存发布了的运行，两边的日子一样。"""
+    Taken from the release records in job_runs (at most one per "day + model", indexed), not a distinct over
+    grades_rows: that table gets millions of rows a year and a distinct scans it, 0.25 s on Neon. grades_rows only
+    holds published runs, so the days are the same."""
     return [r["as_of"] for r in conn.execute("select as_of from job_runs where model_version = %s "
                                              "and published_seq is not null order by as_of desc limit %s",
                                              (model_version, limit)).fetchall()]
 
 
 def rows_of(conn, as_of, model_version):
-    """一次发布的全部评级行：{ticker: {grade, rank, percentile, reason}}。对比报告用。"""
+    """All grade rows of one publication: {ticker: {grade, rank, percentile, reason}}. For the comparison report."""
     return {r["ticker"]: r for r in conn.execute(
         "select ticker, grade, rank, percentile::float as percentile, reason from grades_rows "
         "where as_of = %s and model_version = %s", (as_of, model_version)).fetchall()}

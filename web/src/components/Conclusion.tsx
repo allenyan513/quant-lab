@@ -1,5 +1,5 @@
-/** 尺子的结论（PRD 7.2 节的规则逐条打勾或打叉）和评估的几张图。回测详情和研究详情共用。
- *  数字是 Terminal 的 KpiStrip，规则是 Facts，过线与否是 Pill。 */
+/** The ruler's conclusion (each rule ticked or crossed) and a few evaluation charts. Shared by the backtest detail and the study detail.
+ * Numbers are Terminal's KpiStrip, rules are Facts, pass or fail is a Pill. */
 import type { Evaluation, Summary } from "../api/types";
 import { GradeLines, Lines, MonthlyMain, YearlyBars } from "../charts";
 import { Empty, Facts, KpiCell, KpiStrip, Panel, PanelHead } from "../design/ui";

@@ -1,4 +1,4 @@
-/** 一条运行记录的全部字段和错误信息。 */
+/** All fields and the error message of one run record. */
 import { useParams } from "react-router-dom";
 import { strategyPath } from "../lib/product";
 import { qs } from "../api/client";

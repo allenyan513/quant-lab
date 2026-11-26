@@ -1,7 +1,7 @@
-/** 图表：主指标按月、各档跑赢比例、分年度柱状、评级历史、通用折线。
- *  外面是 Terminal 的 Panel + PanelHead。颜色只从 Terminal 的 token 里取（Recharts 画的 SVG 属性读不到 CSS 变量，
- *  所以先用 getComputedStyle 读出来）：线的颜色是 --series-1…5（只表示"哪一条"，不表示好坏），
- *  好坏是 --up / --down，五档见 lib/grades.ts 的 GRADE_LINE。 */
+/** Charts: main metric by month, share beating SPY per grade, yearly bars, grade history, generic line.
+ * Wrapped in Terminal's Panel + PanelHead. Colors come only from Terminal tokens (SVG attributes drawn by Recharts cannot read CSS variables,
+ * so they are read first with getComputedStyle): line colors are --series-1...5 (they only say "which line", not good or bad),
+ * good/bad is --up / --down, and the five grades are GRADE_LINE in lib/grades.ts. */
 import { useMemo, type ReactElement, type ReactNode } from "react";
 import {
   Bar,
@@ -25,7 +25,7 @@ import { GRADES, GRADE_LINE } from "../lib/grades";
 
 const SERIES_TOKENS = ["--series-1", "--series-3", "--series-4", "--series-5", "--series-2", "--muted"];
 
-/** 读 token 的值（只有浅色，读一次就够）。 */
+/** Read the value of a token (light only, reading once is enough). */
 export function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -79,7 +79,7 @@ export function ChartFrame({ title, note, children, size }: { title: ReactNode; 
   );
 }
 
-/** 主指标按月（柱：正的蓝、负的橙红）加 12 期移动平均（线）。 */
+/** Main metric by month (bars: positive blue, negative orange-red) plus a 12-period moving average (line). */
 export function MonthlyMain({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.monthly.map((m, i, all) => {
@@ -102,7 +102,7 @@ export function MonthlyMain({ ev }: { ev: Evaluation }) {
   );
 }
 
-/** 五档各自跑赢 SPY 的比例（五条线），虚线是股票池整体。 */
+/** Share of each of the five grades beating SPY (five lines); the dashed line is the whole stock universe. */
 export function GradeLines({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.monthly.map((m) => ({ x: m.date.slice(0, 7), ...Object.fromEntries(GRADES.map((g) => [g, m[g]])), base: m.base }));
@@ -145,14 +145,14 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
   );
 }
 
-/** 版本的成绩：累计 Rank IC。训练见过的日子（不算数）是灰色虚线，之后是实线；一直往上走 = 一直有效。 */
+/** Version scores: cumulative Rank IC. Days seen in training (not counted) are a grey dashed line, later days a solid line; always going up = always effective. */
 export function CumulativeIC({ points, note }: { points: ScorePoint[]; note?: ReactNode }) {
   const t = useTokens();
   const lastIn = points.reduce((k, p, i) => (p.in_sample ? i : k), -1);
   const data = points.map((p, i) => ({
     x: p.as_of,
     seen: i <= lastIn ? p.cum : null,
-    counted: i >= lastIn ? p.cum : null, // 接上灰线的最后一点，两段连起来
+    counted: i >= lastIn ? p.cum : null, // the last point that joins the grey line, so the two segments connect
   }));
   return (
     <ChartFrame title="Cumulative Rank IC" note={note ?? "Rising = still working; flat = stopped working"}>
@@ -166,7 +166,7 @@ export function CumulativeIC({ points, note }: { points: ScorePoint[]; note?: Re
   );
 }
 
-/** 版本的成绩：各档的平均收益（%）。从 S 到 D 一档比一档低 = 分档有效；虚线是全部评上级的平均。 */
+/** Version scores: mean return per grade (%). Each grade lower than the one before from S to D = grading works; the dashed line is the average of all graded rows. */
 export function GradeReturns({ grades, note }: { grades: Record<string, number | null>; note?: ReactNode }) {
   const t = useTokens();
   const data = GRADES.map((g) => ({ x: g, v: grades[g] === null || grades[g] === undefined ? null : (grades[g] as number) * 100 }));
@@ -187,7 +187,7 @@ export function GradeReturns({ grades, note }: { grades: Record<string, number |
   );
 }
 
-/** 通用折线：data 的每行有 x 和若干列。 */
+/** Generic line chart: each row of data has x and several columns. */
 export function Lines({
   title,
   note,
@@ -230,7 +230,7 @@ export function Lines({
   );
 }
 
-/** 百分位的分档线（10/30/70/90）和每一档的淡色带：S、A 绿，C、D 橙红，越靠两头越深。 */
+/** Percentile grade lines (10/30/70/90) and a light band per grade: S, A green, C, D orange-red, darker toward the ends. */
 const BANDS: { y1: number; y2: number; token: string; opacity: number }[] = [
   { y1: 90, y2: 100, token: "--up", opacity: 0.1 },
   { y1: 70, y2: 90, token: "--up", opacity: 0.05 },
@@ -238,8 +238,8 @@ const BANDS: { y1: number; y2: number; token: string; opacity: number }[] = [
   { y1: 0, y2: 10, token: "--down", opacity: 0.1 },
 ];
 
-/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个版本叠在一起。
- *  y 轴固定 0–100，背景是分档的淡色带。 */
+/** Grade history of one stock: a line of rank percentile, point color is that day's grade (Terminal's grade palette); several versions overlaid.
+ * The y axis is fixed at 0-100, the background is the light grade bands. */
 export function TickerChart({ h, models }: { h: TickerHistory; models: string[] }) {
   const t = useTokens();
   const byDay = new Map<string, Record<string, unknown>>();
@@ -251,7 +251,7 @@ export function TickerChart({ h, models }: { h: TickerHistory; models: string[] 
     byDay.set(r.as_of, row);
   }
   const data = [...byDay.values()];
-  // 天数多时每天一个点会连成一片，盖住线的颜色（两个版本都是 S、A 时两条线都成了绿的，分不清）：只在点少时画
+  // with many days, one point per day merges into a blob that hides the line color (two versions both S, A make both lines green, indistinguishable): draw them only when there are few points
   const dots = data.length <= 60;
   const dot = (model: string) =>
     function GradeDot(props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) {

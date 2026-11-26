@@ -1,4 +1,4 @@
-"""上线的两个策略 long_12m、short_7d：回测、单日运行、每天的看法（insights/<日期>.json）。"""
+"""The two live strategies long_12m and short_7d: backtest, single-day run, each day's insights (insights/<date>.json)."""
 import json
 from datetime import date
 
@@ -8,7 +8,7 @@ from quantlab.data import calendar as cal
 
 
 def check_insights(body: dict, as_of: str, version: str) -> list[dict]:
-    """一天的看法：每只股票一条，打上分的 up（magnitude 是分数），没打上分的 flat（tag 是原因）。返回 up 的那些。"""
+    """One day's insights: one per stock, "up" for those that got a score (magnitude is the score), "flat" for those that did not (tag is the reason). Returns the up ones."""
     assert body["as_of"] == as_of
     assert date.fromisoformat(body["data_through"]) == cal.prev_session(date.fromisoformat(as_of))
     rows = body["insights"]
@@ -30,7 +30,7 @@ def test_long_12m_backtest_and_live(runner, fake_models, tmp_path):
     for d in days:
         check_insights(json.loads((out.run_dir / "insights" / f"{d}.json").read_text()), d, "t1")
     assert r.statistics["Insight Days"] == "4" and r.statistics["Last Day"] == "2025-01-02"
-    assert not (out.run_dir / "equity.csv").exists()                 # 不下单：没有交易的产物
+    assert not (out.run_dir / "equity.csv").exists()                 # does not trade: no trading products
     chart = json.loads((out.run_dir / "charts" / "Insight Count.json").read_text())
     assert [p[0] for p in chart["series"]["Scored"]] == days
 
@@ -39,11 +39,11 @@ def test_long_12m_backtest_and_live(runner, fake_models, tmp_path):
     assert live.status == "completed", live.error
     a = json.loads((out.run_dir / "insights" / "2025-01-02.json").read_text())
     b = json.loads((lout.run_dir / "insights" / "2025-01-02.json").read_text())
-    assert a == b                                     # 单日运行（每天的网格）和回测（月度网格）的同一天一样
+    assert a == b                                     # the single-day run (daily grid) and the backtest (monthly grid) agree on the same day
 
 
 def test_long_12m_scores_are_the_model(runner, fake_models, store):
-    """magnitude 就是模型的分数（假模型 t1 = roic）。"""
+    """magnitude is exactly the model's score (fake model t1 = roic)."""
     r, out = runner.run("long_12m", date(2024, 12, 2), date(2024, 12, 2), params={"version": "t1"}, tag="l-sc")
     assert r.status == "completed", r.error
     up = check_insights(json.loads((out.run_dir / "insights" / "2024-12-02.json").read_text()), "2024-12-02", "t1")
@@ -78,12 +78,12 @@ def test_short_7d_every_day(runner, fake_models):
 
 @pytest.mark.parametrize(("params", "version"), [({"version": "v4"}, "v4"), ({"version": "v5"}, "v5"), ({}, "v5")])
 def test_long_12m_with_real_model(runner, params, version):
-    """用真模型 v4、v5 跑一次。不给 version 时用 config.json 里的（当前 v5）。"""
+    """Run once with the real models v4 and v5. Without version, use the one in config.json (currently v5)."""
     models = pytest.importorskip("quantlab.models")
     try:
         models.get(version)
     except KeyError:
-        pytest.skip(f"没有 {version}")
+        pytest.skip(f"no {version}")
     r, out = runner.run("long_12m", date(2024, 11, 1), date(2024, 12, 2), params=params,
                         tag=f"l-{version}-{len(params)}")
     assert r.status == "completed", r.error

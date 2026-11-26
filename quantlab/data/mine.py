@@ -1,24 +1,32 @@
-"""自己的数据：`data/mine/`（2026-11-26）。
+"""Your own data: `data/mine/` (2026-11-26).
 
-`data/` 下的其他东西是从线上下载的，由程序管（同步、换版本、清理），只读。**`data/mine/` 是你自己的地盘**：
-新数据源（新闻、社交媒体、别的 API）拉下来的东西、自己做的表、自己算的因子。程序永远不碰它：不同步、不清理，
-也不进 git（`data/` 整个不进 git）。
+Everything else under `data/` is downloaded from online and managed by the program (sync, version switch, cleanup), and
+is read-only. **`data/mine/` is your own territory**:
+things pulled from new data sources (news, social media, other APIs), tables you made, factors you computed. The program
+never touches it: no sync, no cleanup,
+and it is not in git (`data/` as a whole is not in git).
 
-一张表 = 一个文件 `data/mine/<名字>.parquet`，名字用小写字母、数字、下划线。列的约定：
+One table = one file `data/mine/<name>.parquet`, with the name in lowercase letters, digits and underscores. Column
+conventions:
 
-    date        这一行说的是哪一天（必须有）
-    known_date  这一行哪一天才知道（可选）。没有这一列就当 date 当天收盘以后才知道，和价格一样。
-                比如一条新闻是周一盘后发的，date 写周一；财报 3 月底的期末、4 月 20 日才公布，date 写 3 月 31 日、
-                known_date 写 4 月 20 日。**读的时候只给当时已经知道的行**，所以 known_date 写对了，回测就不会偷看未来。
-    sid         哪只证券（按证券的数据要有）。只有代码的：DataPortal 的 sids(["AAPL", …]) 换成 sid。
-    其余的列随便。
+    date        which day this row is about (required)
+    known_date  the day this row became known (optional). Without this column the row counts as known after the
+                close of date, like prices.
+                For example a news item published after the close on Monday has date Monday; statements whose period
+                ends at the end of March and are published on April 20 have date March 31 and
+                known_date April 20. **When reading, only rows already known at the time are given**, so with known_date
+                right, a backtest does not peek into the future.
+    sid         which security (needed for per-security data). If you only have codes: convert them to sids with
+                DataPortal's sids(["AAPL", ...]).
+    other columns are free.
 
-    save(name, df, root)      写一张表（整个覆盖），先按上面的约定检查
-    names(root)               有哪些表：[{name, rows, first, last, columns}]
-    path(name, root)          文件在哪
+    save(name, df, root)      write a table (overwrites the whole thing), checked against the conventions above first
+    names(root)               which tables exist: [{name, rows, first, last, columns}]
+    path(name, root)          where the file is
 
-读：研究里 `DataPortal.mine(name)`，策略里 `self.mine(name)`；都只返回当时已经知道的行。
-root 是数据目录（配置里的 QUANTLAB_DATA，默认仓库里的 data/）。
+Reading: in research `DataPortal.mine(name)`, in a strategy `self.mine(name)`; both return only rows already known at
+the time.
+root is the data directory (QUANTLAB_DATA in the config, by default data/ in the repo).
 """
 from __future__ import annotations
 
@@ -44,7 +52,8 @@ def path(name: str, root: str | Path) -> Path:
 
 
 def check(df: pd.DataFrame) -> pd.DataFrame:
-    """按约定检查并整理：date、known_date 变成日期，sid 变成整数。不对就报错，说清楚哪里不对。"""
+    """Check against the conventions and tidy: date and known_date become dates, sid becomes an integer. Raises an error
+    saying what is wrong."""
     if not isinstance(df, pd.DataFrame):
         raise QuantLabError(f"Expected a DataFrame, got {type(df).__name__}")
     df = df.reset_index(drop=not any(n in ("date", "sid") for n in (df.index.names or [])))
@@ -67,7 +76,7 @@ def check(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def save(name: str, df: pd.DataFrame, root: str | Path) -> Path:
-    """写一张自己的表（整个覆盖）。返回文件路径。"""
+    """Write one of your own tables (overwrites the whole thing). Returns the file path."""
     p = path(name, root)
     out = check(df)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +87,7 @@ def save(name: str, df: pd.DataFrame, root: str | Path) -> Path:
 
 
 def names(root: str | Path) -> list[dict]:
-    """data/mine/ 里有哪些表。"""
+    """Which tables are in data/mine/."""
     d = folder(root)
     out = []
     for p in sorted(d.glob("*.parquet")) if d.is_dir() else []:

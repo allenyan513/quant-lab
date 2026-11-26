@@ -1,4 +1,4 @@
-/** 一次回测：头部、结论、图、某个评级日的评级表、日志。还没跑完时每 5 秒刷新。 */
+/** One backtest: header, conclusion, charts, grade table for a grade date, log. Refreshes every 5 seconds until it finishes. */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
@@ -100,7 +100,7 @@ const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "
   flat: { label: "Flat", tone: "muted" },
 };
 
-/** 某一天发出的看法（引擎记的 insights/<日期>.json）：排名类的策略按分数（magnitude）从高到低。 */
+/** Views issued on one day (the engine's insights/<date>.json): ranking strategies sorted by score (magnitude) from high to low. */
 function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   const [d, setD] = useState(days[days.length - 1]);
   const q = useApi<InsightDay>(`/backtests/${runId}/insights/${d}`);

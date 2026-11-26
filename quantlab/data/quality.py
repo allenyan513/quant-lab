@@ -1,20 +1,30 @@
-"""数据检查、可疑值和人工复核。
+"""Data checks, suspect values and manual review.
 
-检查：每项是一个小函数，返回一个 CheckResult。级别 block（阻断）= 不通过就不提交这次更新、当天不发评级；
-warn（提醒）= 照常提交，在界面上标出来。detail 用中文写，带关键数字。
-每日更新在提交之前对"假如提交了会是什么样"的数据跑这些检查（Txn.preview()）。
+Checks: each one is a small function that returns a CheckResult. Level block = if it fails, this update is not committed
+and no grades go out that day;
+warn = commit as usual and flag it in the UI. detail is written in English, with the key numbers.
+The daily update runs these checks on "what the data would look like if committed" (Txn.preview()) before it commits.
 
-可疑值（规则从旧 qf/data/caps.py、spikes.py 搬来，只负责**找出来**，不自动改；Allen 10/26 的决定）：
-- 可疑市值：市值超过"报表股本 × 收盘价"的 3 倍、而且换手率低于 1%；或者市值比前一天跳了 1.5 倍以上、价格却没跳。
-- 可疑价格：一天涨跌超过 50%，之后 10 个交易日以内又回到跳之前的 20% 以内；跳出去的那几天都算（一段）。
-  2026-11-26 从"第二天就回来"放宽：真实数据里 USDE（2024–2026）在 13 美元和 1 美元之间来回跳、常常一停好几天，
-  原来的规则最近一年只找到其中第二天就回来的 17 天，现在是 71 天；QNC（2015–2016）在 0.08 美元和几千美元之间跳。
-  比较用拆股调整过的价格，拆股本身不算跳。
-两种都只看市值 $10 亿以上的。人判过的（不论真假）不再列出；判为"错"的值，带着 reviews 构造的 DataPortal 读的时候剔除。
-**注意（2026-11-26）：现在还没有任何地方带着 reviews 构造 DataPortal**，因子、评级、引擎读到的仍是原值；判决只让复核页不再列出。
-拆股（kind = split，day 是拆股日）：价格没按比例跳变的拆股会拦住整个更新；人看过、判过（不论真假）就放行，数据本身不改。
+Suspect values (rules moved from the old qf/data/caps.py and spikes.py; they only **find** them and never fix anything
+on their own; Allen's decision, 10/26):
+- Suspect market cap: cap is more than 3x "reported shares x close" and turnover is below 1%; or cap jumped 1.5x or more
+  from the previous day while the price did not.
+- Suspect price: a one-day move of more than 50% that comes back to within 20% of the pre-jump level within 10 trading
+  days; all the days out there count (as one run).
+  2026-11-26 relaxed from "comes back the next day": in real data USDE (2024-2026) jumps back and forth between 13
+  dollars and 1 dollar, often staying for several days,
+  and the old rule found only the 17 next-day-return days of the past year, now it finds 71; QNC (2015-2016) jumps
+  between 0.08 dollars and several thousand dollars.
+  Comparison uses split-adjusted prices; a split itself is not a jump.
+Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed; values judged
+"wrong" are dropped when a DataPortal built with reviews reads them.
+**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so factors, grades and the engine still read
+the original values; a verdict only stops the review page listing the value.
+Splits (kind = split, day is the split date): a split whose price did not jump in proportion blocks the whole update;
+once a human has looked at it and judged it (real or wrong) it passes, and the data itself is not changed.
 
-判决存在数据库的 data_reviews 表（sql/030）。DbReviews 是给 DataPortal 用的数据库实现，MemoryReviews 是内存实现。
+Verdicts live in the data_reviews table in the database (sql/030). DbReviews is the database implementation for
+DataPortal, MemoryReviews the in-memory one.
 """
 import hashlib
 import json
@@ -31,36 +41,42 @@ from quantlab.core import NY
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
-MIN_COVERAGE = 0.90            # 今天有价格的证券数不低于前一个交易日的这个比例
-MAX_FETCH_FAILURES = 0.02      # 取不到的证券最多占这个比例
-MIN_CAP_COVERAGE = 0.95        # 有价格的证券里至少这个比例有市值
-SPLIT_RANGE = (0.5, 2.0)       # 拆股日：原始收盘价 × ratio ÷ 前一天收盘价 应该落在这个范围里
+MIN_COVERAGE = 0.90            # securities with a price today must be at least this share of the previous trading day
+MAX_FETCH_FAILURES = 0.02      # securities that could not be fetched are at most this share
+MIN_CAP_COVERAGE = 0.95        # among securities with a price, at least this share have a market cap
+SPLIT_RANGE = (0.5, 2.0)       # split day: raw close x ratio / previous raw close should fall in this range
 
-LARGE = 1e9                    # 可疑值只看市值 $10 亿以上的
-SHARES_X = 3.0                 # 市值超过"报表股本 × 收盘价"的这么多倍……
-SHARES_TURNOVER = 0.01         # ……而且最近 20 天日均成交额不到市值的 1%
-JUMP_X = 1.5                   # 市值比前一天跳的倍数，比价格的变化多出这么多
-SPIKE = 0.5                    # 一天涨跌超过 50%……
-COME_BACK = 0.2                # ……之后回到跳之前收盘的 20% 以内……
-COME_BACK_SESSIONS = 10        # ……最多等这么多个交易日
-SUSPECT_SESSIONS = 10          # 每日检查只看最近这么多个交易日的可疑值
-REVIEW_DAYS = 365              # 后台复核页看最近这么多天的可疑值（流水线算好存进 data_flags）
-FLAG_TABLES = ("prices_daily", "market_cap", "splits", "statements")    # 可疑值只取决于这几张表
-FLAG_COLUMNS = ["sid", "date", "rn", "value", "reason", "_size"]         # suspects 要用的 flags 的列
-ADJUST_TOLERANCE = 0.005       # 自己推的全复权日收益和 FMP 的差超过 0.5% 算对不上
-ADJUST_MAX_BAD = 0.02          # 对不上的证券最多占抽样的这个比例
-FRESH_MIN = 0.9                # 前几天公告了的公司，至少这个比例已经有了那一期的报表
-FX_STALE_SESSIONS = 5          # 用到的币种，最近这么多个交易日里要有汇率
-FX_JUMP = 0.15                 # 汇率一天变动超过 15% 要人看
+LARGE = 1e9                    # suspect values only look at cap above $1 billion
+SHARES_X = 3.0                 # cap is more than this many times "reported shares x close" ...
+SHARES_TURNOVER = 0.01         # ... and 20-day average traded value is under 1% of cap
+JUMP_X = 1.5                   # cap jumped from the previous day by this factor more than the price changed
+SPIKE = 0.5                    # a one-day move of more than 50% ...
+COME_BACK = 0.2                # ... that comes back to within 20% of the pre-jump close ...
+COME_BACK_SESSIONS = 10        # ... waiting at most this many trading days
+SUSPECT_SESSIONS = 10          # the daily check only looks at suspect values in this many recent trading days
+# the console review page looks at suspect values over this many days (the pipeline computes and stores them in
+# data_flags)
+REVIEW_DAYS = 365
+FLAG_TABLES = ("prices_daily", "market_cap", "splits", "statements")    # suspect values depend only on these tables
+FLAG_COLUMNS = ["sid", "date", "rn", "value", "reason", "_size"]         # columns of the flags that suspects needs
+# own full-adjusted daily return differing from FMP's by more than 0.5% counts as a mismatch
+ADJUST_TOLERANCE = 0.005
+ADJUST_MAX_BAD = 0.02          # mismatched securities are at most this share of the sample
+# of companies that announced a few days ago, at least this share already have that period's statements
+FRESH_MIN = 0.9
+FX_STALE_SESSIONS = 5          # every currency in use must have an FX rate within this many recent trading days
+FX_JUMP = 0.15                 # an FX rate moving more than 15% in a day needs a human look
 
-Kind = Literal["cap", "price"]                     # 可疑值的种类
-ReviewKind = Literal["cap", "price", "split"]       # 判决的种类：可疑值，加上对不上的拆股
+Kind = Literal["cap", "price"]                     # kind of suspect value
+ReviewKind = Literal["cap", "price", "split"]       # kind of verdict: suspect values, plus splits that do not add up
 
 
 @dataclass(frozen=True)
 class CheckResult:
-    """items：卡住的具体东西（每条一个能写成 JSON 的 dict），后台照着列出来让人判；
-    放进 data_checks.items（sql/032）。只有能逐条判的检查才给，现在是 splits.consistent。"""
+    """items: the specific things that are stuck (one JSON-serializable dict each); the console lists them for a human
+    to judge;
+    stored in data_checks.items (sql/032). Only checks that can be judged item by item provide it, currently
+    splits.consistent."""
     name: str
     level: Literal["block", "warn"]
     ok: bool
@@ -71,12 +87,16 @@ class CheckResult:
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
                reviews: "Reviews | None" = None, adjust: CheckResult | None = None,
                open_issues: int | None = None) -> list[CheckResult]:
-    """对 store 跑全部检查。day：数据应该更新到的交易日。
-    failed / tracked / restated：这次更新里取不到的证券数、该取的证券数、重取时发现被 FMP 改过的行数
-    （只有更新过程知道；单独跑检查时不传，对应的检查按 0 算）。
-    reviews：人工复核的判决，可疑值的数量只算没判过的；不给就当一个都没判过。
-    adjust：复权核对的结果（要调 FMP，由更新过程算好传进来，见 compare_adjusted）；不给就不出这一项。
-    open_issues：data_issues 里没处理的数量（在数据库里，由调用方查好传进来）；不给就不出这一项。"""
+    """Run all checks on the store. day: the trading day the data should be updated to.
+    failed / tracked / restated: number of securities that could not be fetched in this update, number that should be
+    fetched, rows found changed by FMP on refetch
+    (only the update process knows these; not passed when checks run alone, and the matching checks count them as 0).
+    reviews: manual review verdicts; suspect-value counts only include those not yet judged; if omitted, nothing is
+    treated as judged.
+    adjust: result of the adjustment check (needs FMP calls, computed by the update process and passed in, see
+    compare_adjusted); if omitted this item is not produced.
+    open_issues: number of unhandled rows in data_issues (in the database, looked up and passed in by the caller); if
+    omitted this item is not produced."""
     checks = [
         _calendar(store, day),
         _has_day(store, day),
@@ -109,14 +129,17 @@ def blocking_failures(checks: list[CheckResult]) -> list[CheckResult]:
     return [c for c in checks if c.level == "block" and not c.ok]
 
 
-# —— 阻断级 ——
+# -- Block level --
 
 def _calendar(store: Store, day: date) -> CheckResult:
-    """数据里的交易日和纽交所的日历一致。不一致：要么 FMP 漏了一天，要么日历库该更新了。"""
+    """Trading days in the data match the NYSE calendar. If not: either FMP missed a day, or the calendar library needs
+    updating."""
     have = [d.date() for d in store.read("calendar", ["date"], "true order by date")["date"]]
     if not have:
         return CheckResult("calendar.matches_exchange", "block", False, "calendar table is empty")
-    have = [d for d in have if d <= day]                    # 只核对到 day 为止；数据比 day 新不算错
+    # have = [d for d in have if d <= day]                    # only check up to day; data newer than day is not an
+    # error
+    have = [d for d in have if d <= day]
     if not have:
         return CheckResult("calendar.matches_exchange", "block", False, f"calendar table has no days on or before {day}")
     want = cal.sessions_between(have[0], day)
@@ -150,7 +173,8 @@ def _fetch_failures(failed: int, tracked: int) -> CheckResult:
 
 
 def _keys_unique(store: Store) -> CheckResult:
-    """每张表的主键跨分区也不重复。一个分区里由 Txn.write 保证，这里查整张表。"""
+    """Each table's primary key is also unique across partitions. Within one partition Txn.write guarantees it; this
+    checks the whole table."""
     bad = []
     for name in store.tables():
         spec = TABLES.get(name)
@@ -165,7 +189,8 @@ def _keys_unique(store: Store) -> CheckResult:
 
 
 def _known_dates(store: Store) -> CheckResult:
-    """known_date 没有空值，而且都是交易日（用纽交所的日历，所以数据范围之外的日子也查得了）。"""
+    """known_date has no nulls and all values are trading days (using the NYSE calendar, so days outside the data range
+    can be checked too)."""
     bad = []
     for name in store.tables():
         spec = TABLES.get(name)
@@ -184,9 +209,11 @@ def _known_dates(store: Store) -> CheckResult:
 
 
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
-    """最近 10 天的拆股：拆股日的原始价应该按比例跳变。对不上说明拆股记错了，或者价格其实已经复权了。
-    人判过的拆股（data_reviews 里 kind = split、day = 拆股日）不再拦：FMP 自己前后不一致、又改不对的时候用
-    （2026-11-24 的 SOS：拆股日从 11-19 改到 11-20，重取的原始价格也变了）。"""
+    """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
+    was recorded wrongly, or the prices are already adjusted.
+    Splits a human has judged (data_reviews with kind = split, day = split date) no longer block: used when FMP is
+    inconsistent with itself and cannot be fixed
+    (SOS on 2026-11-24: the split date moved from 11-19 to 11-20, and the refetched raw prices changed too)."""
     since = day - timedelta(days=10)
     rows = store.sql("""
         select s.sid, s.date, s.ratio, p.close, q.close as prev_close
@@ -221,7 +248,7 @@ def _plain_symbol(x) -> str | None:
 
 
 def _reviewed(rows: pd.DataFrame, seen: pd.DataFrame) -> pd.Series:
-    """rows 的每一行（sid、date）有没有判决。"""
+    """Whether each row of rows (sid, date) has a verdict."""
     if rows.empty or seen.empty:
         return pd.Series(False, index=rows.index)
     done = pd.MultiIndex.from_frame(seen[["sid", "date"]].astype({"sid": "int64"}).assign(date=lambda d: pd.to_datetime(d["date"])))
@@ -240,10 +267,11 @@ def _caps(store: Store, day: date) -> CheckResult:
     return CheckResult("caps.coverage", "block", ok, f"{day}: {capped:,} of {priced:,} priced securities have a market cap{share}")
 
 
-# —— 提醒级 ——
+# -- Warn level --
 
 def _rows_jump(store: Store, history: int = 20) -> CheckResult:
-    """每张表这次多出来的行数（按交易日摊平），和最近几次每日更新比：变少了，或者比以前最多的一次还多两倍以上，就提醒。"""
+    """Rows added to each table by this update (spread per trading day), compared with the last few daily updates: warn
+    if fewer, or more than two times the previous maximum."""
     chain = _manifests(store, history + 1)
     if len(chain) < 2:
         return CheckResult("rows.jump", "warn", True, "No previous version to compare with")
@@ -263,7 +291,7 @@ def _rows_jump(store: Store, history: int = 20) -> CheckResult:
 
 
 def _manifests(store: Store, n: int) -> list[dict]:
-    """从 store 的版本往回数 n 份清单（含它自己），新的在前。"""
+    """Count n manifests back from the store's version (including itself), newest first."""
     out, m = [store.manifest], store.manifest
     while len(out) < n and m.get("parent"):
         path = store.root / "manifests" / f"{m['parent']}.json"
@@ -275,7 +303,8 @@ def _manifests(store: Store, n: int) -> list[dict]:
 
 
 def _delta(new: dict, old: dict) -> dict[str, float]:
-    """两份清单之间每张表多了多少行，除以多出来的交易日数（漏跑了几天一起补的，按天摊平）。"""
+    """Rows added to each table between two manifests, divided by the number of trading days added (when several missed
+    days were backfilled together, spread per day)."""
     rows = lambda m, t: m["tables"].get(t, {}).get("rows", 0)          # noqa: E731
     days = max(1, rows(new, "calendar") - rows(old, "calendar"))
     tables = set(new["tables"]) | set(old["tables"])
@@ -283,7 +312,8 @@ def _delta(new: dict, old: dict) -> dict[str, float]:
 
 
 def _statements_fresh(store: Store, day: date) -> CheckResult:
-    """3–5 个交易日以前公告了财报的公司，现在有没有那一期的报表（报告期末在公告日前 120 天以内）。"""
+    """Companies that announced earnings 3-5 trading days ago: do they now have that period's statements (period end
+    within 120 days before the announcement)."""
     if not store.has("earnings"):
         return CheckResult("statements.fresh", "warn", True, "No earnings table yet, skipped")
     sessions = cal.sessions_between(day - timedelta(days=14), day)
@@ -308,7 +338,8 @@ def _statements_fresh(store: Store, day: date) -> CheckResult:
 
 
 def _fx_coverage(store: Store, day: date) -> CheckResult:
-    """报表里用到的币种（不含美元），最近 FX_STALE_SESSIONS 个交易日里都有汇率。没有就换算不了，基本面因子会是空的。"""
+    """Currencies used in statements (excluding USD) all have an FX rate within the last FX_STALE_SESSIONS trading days.
+    Without it conversion is impossible and fundamentals factors would be empty."""
     used = store.sql("select distinct upper(currency) as c from statements "
                      "where currency is not null and upper(currency) <> 'USD'")["c"].tolist()
     if not used:
@@ -323,11 +354,14 @@ def _fx_coverage(store: Store, day: date) -> CheckResult:
     return CheckResult("fx.coverage", "warn", not stale, detail)
 
 
-FF_STALE_DAYS = 75     # French 晚 3–4 周发布；最新一个月的月末离今天超过 75 天，多半是我们没取到或者他停更了
+# French publishes 3-4 weeks late; if the latest month end is more than 75 days from today, most likely we failed to
+# fetch or he stopped updating
+FF_STALE_DAYS = 75
 
 
 def _ff_fresh(store: Store, day: date) -> CheckResult:
-    """Fama-French 因子（研究用）：最新一个月的月末离 day 不超过 FF_STALE_DAYS 天。提醒级：它不影响评级。"""
+    """Fama-French factors (for research): the latest month end is within FF_STALE_DAYS days of day. Warn level: it does
+    not affect grades."""
     last = store.sql("select max(date) as d from ff_factors where freq = 'M'")["d"].iloc[0]
     if pd.isna(last):
         return CheckResult("ff.fresh", "warn", False, "ff_factors has no monthly data")
@@ -337,7 +371,8 @@ def _ff_fresh(store: Store, day: date) -> CheckResult:
 
 
 def _fx_jumps(store: Store, day: date) -> CheckResult:
-    """最近 SUSPECT_SESSIONS 个交易日里，汇率一天变动超过 15% 的：多半是 FMP 的错值，要人看。"""
+    """FX rates that moved more than 15% in one day within the last SUSPECT_SESSIONS trading days: most likely wrong
+    values from FMP, needs a human look."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
     x = store.sql("""
         select * from (
@@ -362,9 +397,12 @@ def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None
 
 
 def compare_adjusted(own: pd.DataFrame, fmp: pd.DataFrame, sampled: int) -> CheckResult:
-    """自己推的全复权日收益和 FMP 分红复权价的日收益比。纯函数。
-    own、fmp：列 sid、date、ret（日收益）。sampled：抽了多少只证券（取不到的也算在里面）。
-    一只证券只要有一天差超过 0.5% 就算对不上；对不上的超过抽样的 2% 就提醒。"""
+    """Compare daily returns from our own full-adjusted computation with daily returns from FMP's dividend-adjusted
+    prices. Pure function.
+    own, fmp: columns sid, date, ret (daily return). sampled: how many securities were sampled (including those that
+    could not be fetched).
+    A security counts as mismatched if any one day differs by more than 0.5%; warn if mismatched securities exceed 2% of
+    the sample."""
     both = own.merge(fmp, on=["sid", "date"], suffixes=("_own", "_fmp")).dropna()
     if both.empty:
         return CheckResult("adjust.matches_fmp", "warn", True, f"Sampled {sampled} securities, no days to compare")
@@ -378,17 +416,17 @@ def compare_adjusted(own: pd.DataFrame, fmp: pd.DataFrame, sampled: int) -> Chec
     return CheckResult("adjust.matches_fmp", "warn", len(bad) <= ADJUST_MAX_BAD * max(n, 1), detail)
 
 
-# —— 可疑值 ——
+# -- Suspect values --
 
 class Reviews(Protocol):
-    """人工复核的判决。verdicts 返回列 sid、date、verdict（"real" / "wrong"）。"""
+    """Manual review verdicts. verdicts returns columns sid, date, verdict ("real" / "wrong")."""
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame: ...
 
 
 @dataclass
 class MemoryReviews:
-    """内存里的判决。rows：列 kind、sid、date、verdict。测试和没有数据库时用。"""
+    """In-memory verdicts. rows: columns kind, sid, date, verdict. For tests and for when there is no database."""
     rows: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["kind", "sid", "date", "verdict"]))
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
@@ -403,8 +441,9 @@ class MemoryReviews:
 
 
 class DbReviews:
-    """数据库里的判决（data_reviews 表）。connect：() -> 数据库连接的上下文管理器。
-    每种判决第一次用到时读一次，之后用缓存（一次运行里判决不会变）；要重新读就新建一个。"""
+    """Verdicts in the database (data_reviews table). connect: () -> a context manager for a database connection.
+    Each kind of verdict is read once on first use and then cached (verdicts do not change within a run); create a new
+    one to re-read."""
 
     def __init__(self, connect: Callable):
         self._connect = connect
@@ -422,9 +461,11 @@ class DbReviews:
 
 
 def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | None = None) -> pd.DataFrame:
-    """按规则找出来的可疑值，不管判没判过，一天一行。这是重的那一步：要扫这段日子的全部价格和市值，
-    全部历史（2026-11 约各 2,000 万行）峰值要 5 GB 内存，所以后台只扫最近一段、按数据版本缓存它（api/internal/data.py）。
-    结果只取决于数据版本和 first / last，判决由 suspects 在它之外再过滤。"""
+    """Suspect values found by the rules, judged or not, one row per day. This is the heavy step: it scans all prices
+    and caps over the range,
+    and the full history (about 20 million rows each in 2026-11) peaks at 5 GB of memory, so the console scans only a
+    recent window and caches it by data version (api/internal/data.py).
+    The result depends only on the data version and first / last; verdicts are filtered afterwards by suspects."""
     if kind == "cap":
         return _cap_flags(store, first, last)
     if kind == "price":
@@ -433,25 +474,30 @@ def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | N
 
 
 def flags_key(store: Store) -> str:
-    """可疑值用到的几张表（FLAG_TABLES）的文件指纹：文件没变，flags 算出来就一样。
-    不用数据版本：每天写因子表也会换一个版本，可疑值却没变。"""
+    """Fingerprint of the files of the tables suspect values use (FLAG_TABLES): if the files did not change, the
+    computed flags are identical.
+    Not the data version: writing the factor table every day also changes the version, while suspect values stay the
+    same."""
     parts = {t: sorted(p["sha256"] for p in store.manifest["tables"].get(t, {}).get("partitions", {}).values())
              for t in FLAG_TABLES}
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:32]
 
 
 def review_since(store: Store) -> date | None:
-    """后台复核页从哪天看起：数据更新到的那天往前 REVIEW_DAYS 天。数据目录是空的返回 None。"""
+    """The day the console review page starts from: REVIEW_DAYS days before the day the data is updated to. None if the
+    data directory is empty."""
     last = store.info("calendar")["max_date"]
     return None if not last else date.fromisoformat(last) - timedelta(days=REVIEW_DAYS)
 
 
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
              last: date | None = None, flagged: pd.DataFrame | None = None) -> pd.DataFrame:
-    """还没有判决的可疑值：列 sid、symbol、date、value、reason，外加 last_date、days。
-    连着几个交易日都可疑的算一段，只出一行：date 是这一段的第一天，last_date 是最后一天，days 是天数，
-    value 是第一天的值。判过的日子不算在段里。first / last：只看这段日子（默认全部）。按市值从大到小排。
-    flagged：已经算好的 flags(store, kind, first=, last=)（缓存的），给了就不再算。"""
+    """Suspect values not yet judged: columns sid, symbol, date, value, reason, plus last_date, days.
+    Several consecutive suspect trading days form a run and give only one row: date is the first day of the run,
+    last_date the last, days the number of days,
+    value is the first day's value. Judged days do not count in a run. first / last: only look at this range (default
+    all). Sorted by cap, largest first.
+    flagged: already computed flags(store, kind, first=, last=) (cached); if given it is not recomputed."""
     if kind not in ("cap", "price"):
         raise ValueError(f"kind must be cap or price, not {kind!r}")
     flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
@@ -478,14 +524,16 @@ def _current_symbols(store: Store) -> pd.Series:
 
 
 def _span(first: date | None, last: date | None, lookback: int) -> tuple[str, list]:
-    """取数的日期条件：从 first 往前多取 lookback 天（算前一天、20 天均值要用）。"""
+    """Date range for fetching: fetch lookback days before first (needed for the previous day and the 20-day
+    average)."""
     cond, args = [], []
     if first is not None:
         cond.append("date >= ?")
         args.append(first - timedelta(days=lookback))
     if last is not None:
         cond.append("date <= ?")
-        args.append(last + timedelta(days=20))       # 价格的规则要往后看 COME_BACK_SESSIONS 个交易日
+        # args.append(last + timedelta(days=20))       # the price rule must look ahead COME_BACK_SESSIONS trading days
+        args.append(last + timedelta(days=20))
     return (" and ".join(cond) or "true"), args
 
 
@@ -546,7 +594,8 @@ def _price_flags(store: Store, first: date | None, last: date | None) -> pd.Data
     empty = x.iloc[:0].assign(value=[], reason=[], _size=[])
     if x.empty:
         return empty
-    # 拆股调整：乘上到这一天为止全部拆股的比例，拆股前后的价格就能直接比
+    # # split adjustment: multiply by the ratios of all splits up to that day, so prices before and after a split can be
+    # compared directly
     ratio = x["ratio"].where(x["ratio"] > 0, 1.0)
     level = x["close"].to_numpy() * np.exp(np.log(ratio).groupby(x["sid"]).cumsum().to_numpy())
     sid, close, cap = x["sid"].to_numpy(), x["close"].to_numpy(), x["prev_cap"].to_numpy()
@@ -558,13 +607,15 @@ def _price_flags(store: Store, first: date | None, last: date | None) -> pd.Data
         i_next = 0
         for i in jumps:
             if i < i_next:
-                continue                                  # 还在上一段里
+                # continue                                  # still in the previous run
+                continue
             base = f[i - 1]
             end = min(len(f), i + 1 + COME_BACK_SESSIONS)
             back = np.flatnonzero(np.abs(f[i + 1:end] / base - 1) <= COME_BACK)
             if not len(back) or not cap[a + i] >= LARGE:
                 continue
-            j = i + 1 + back[0]                           # 回来的那一天（它本身不算可疑）
+            # j = i + 1 + back[0]                           # the day it came back (itself not suspect)
+            j = i + 1 + back[0]
             after = "next day" if j == i + 1 else f"{j - i} trading days later"
             why = (f"close {close[a + i]:,.2f}, day before {close[a + i - 1]:,.2f} ({f[i] / base - 1:+.0%}), "
                    f"{after} {close[a + j]:,.2f} (back to {f[j] / base - 1:+.0%} of the day before)")
@@ -588,12 +639,12 @@ def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFr
     return x.reset_index(drop=True)
 
 
-# —— 判决、检查结果、问题：写数据库 ——
+# -- Verdicts, check results, issues: write to the database --
 
 def set_verdict(conn, kind: ReviewKind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str,
                 note: str = "") -> None:
-    """记一条判决（同一天再判一次就覆盖）。conn：一个打开的数据库连接（core.db.connect）。
-    kind = split 时 day 是拆股日。"""
+    """Record one verdict (judging the same day again overwrites). conn: an open database connection (core.db.connect).
+    With kind = split, day is the split date."""
     if kind not in ("cap", "price", "split"):
         raise ValueError(f"kind must be cap, price or split, not {kind!r}")
     if verdict not in ("real", "wrong"):
@@ -609,7 +660,8 @@ def set_verdict(conn, kind: ReviewKind, sid: int, day: date, verdict: Literal["r
 
 def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],
                       by: str, note: str = "") -> int:
-    """给一段日子里的每个交易日都记同一个判决（一段连着的可疑市值常常要一起判）。返回记了几天。"""
+    """Record the same verdict for every trading day in a range (a run of consecutive suspect caps is often judged
+    together). Returns the number of days recorded."""
     days = cal.sessions_between(first, last)
     for d in days:
         set_verdict(conn, kind, sid, d, verdict, by, note)
@@ -617,7 +669,7 @@ def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date,
 
 
 def save_flags(conn, store: Store, kind: Kind, since: date | None, flagged: pd.DataFrame) -> None:
-    """把算好的 flags（判决之前的）存进 data_flags，覆盖这一种原来的。"""
+    """Store the computed flags (before verdicts) into data_flags, replacing the previous ones of this kind."""
     f = flagged[FLAG_COLUMNS]
     rows = [{"sid": int(sid), "date": pd.Timestamp(day).date().isoformat(), "rn": int(rn),
              "value": None if pd.isna(value) else float(value), "reason": str(reason),
@@ -631,7 +683,8 @@ def save_flags(conn, store: Store, kind: Kind, since: date | None, flagged: pd.D
 
 
 def load_flags(conn, store: Store, kind: Kind, since: date | None) -> pd.DataFrame | None:
-    """data_flags 里存着的 flags。不是这份数据（指纹对不上）、或者起点不同：返回 None，当没算过。"""
+    """The flags stored in data_flags. Not this data (fingerprint mismatch) or a different start: returns None, as if
+    not computed."""
     r = conn.execute("select data_key, since, flags from data_flags where kind = %s", (kind,)).fetchone()
     if r is None or r["data_key"] != flags_key(store) or r["since"] != since:
         return None
@@ -642,8 +695,9 @@ def load_flags(conn, store: Store, kind: Kind, since: date | None) -> pd.DataFra
 
 
 def precompute_flags(conn, store: Store) -> dict[str, int]:
-    """每日流水线更新完数据后调：把后台复核页要看的可疑值（最近 REVIEW_DAYS 天）算好存起来。
-    已经存着这份数据的就跳过。返回这次算了的种类和行数。"""
+    """Called by the daily pipeline after the data update: compute and store the suspect values (last REVIEW_DAYS days)
+    the console review page needs.
+    Skipped if this data is already stored. Returns the kinds and row counts computed this time."""
     since, done = review_since(store), {}
     for kind in ("cap", "price"):
         r = conn.execute("select data_key, since from data_flags where kind = %s", (kind,)).fetchone()
@@ -656,7 +710,8 @@ def precompute_flags(conn, store: Store) -> dict[str, int]:
 
 
 def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:
-    """把一次更新的检查结果写进 data_checks。data_version：提交成功才有。items 没有就写空。"""
+    """Write one update's check results into data_checks. data_version: only present if the commit succeeded. items
+    written empty if absent."""
     for c in checks:
         items = getattr(c, "items", ())
         conn.execute("insert into data_checks (day, data_version, name, level, ok, detail, items) "
@@ -669,10 +724,12 @@ SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days"
 
 
 def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
-    """最近一次拆股检查卡住、还没判过的拆股，列和 suspects 一样（sid、symbol、date、value、reason、last_date、days），
-    外加 ratio、close、prev_close、move。value 是比例，date = last_date = 拆股日。
-    从 data_checks.items 读：卡住的拆股可能只在那次没提交的数据里，从数据目录算不出来。
-    最近一次检查通过了就是空的。"""
+    """Splits blocked by the latest split check and not yet judged, with the same columns as suspects (sid, symbol,
+    date, value, reason, last_date, days),
+    plus ratio, close, prev_close, move. value is the ratio, date = last_date = split date.
+    Read from data_checks.items: a blocked split may exist only in that uncommitted data and cannot be computed from the
+    data directory.
+    Empty if the latest check passed."""
     row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
                        "order by checked_at desc, id desc limit 1").fetchone()
     if row is None or row["ok"] or not row["items"]:
@@ -690,9 +747,11 @@ def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
 
 
 def record_issues(conn, issues: Iterable[dict]) -> int:
-    """把更新报告里的问题（UpdateReport.issues，或者 DataCheckFailed.issues）写进 data_issues。返回写了几条。
-    已经有一条一模一样（种类、sid、详情都相同）还没处理的，不再写：流水线每 30 分钟重试一次，
-    拆股待定这种每天重取都会再报一遍。"""
+    """Write the issues in an update report (UpdateReport.issues, or DataCheckFailed.issues) to data_issues. Returns how
+    many were written.
+    If an identical one (same kind, sid, detail) is already there and unhandled, it is not written again: the pipeline
+    retries every 30 minutes,
+    and something like a pending split is reported again on every daily refetch."""
     n = 0
     for x in issues:
         detail = json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)
@@ -708,10 +767,11 @@ def open_issues(conn) -> int:
     return int(conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"])
 
 
-# —— 卡住了：后台的卡片和 ql data blocked ——
+# -- Stuck: the console card and ql data blocked --
 
-# 每项阻断级检查没过时怎么放行。fix：review = 在复核页逐条判；wait = 多半是 FMP 还没到齐，等下一次定时重试；
-# code = 数据或代码本身有问题，要查清、修好合到 main 再跑。
+# How to release each blocking check that failed. fix: review = judge item by item on the review page; wait = most
+# likely FMP has not caught up yet, wait for the next scheduled retry;
+# code = the data or the code itself is wrong, find out, fix, merge to main and rerun.
 RELEASE: dict[str, tuple[str, str]] = {
     "calendar.matches_exchange": ("wait", "Trading days in the data don't match the NYSE calendar. If FMP missed a day, wait for it; "
                                           "the next scheduled run retries. If it persists, the calendar library is probably out of date: "
@@ -727,11 +787,15 @@ RELEASE: dict[str, tuple[str, str]] = {
 
 
 def blocked(conn) -> dict | None:
-    """数据更新现在卡没卡住、卡在哪；没卡住返回 None。
-    看最近一次写进 data_checks 的检查（一次更新的检查在一个事务里写，checked_at 一样）：有阻断级没过、而且没提交，就是卡住了。
-    返回 day（数据要更新到的交易日）、attempts（这一天没提交的次数）、first_failed_at、last_failed_at、
-    checks（没过的阻断级：name、detail、fix、how、items，items 每条带上 verdict（没判是 None）和 issues
-    （同一只证券还没处理的问题，比如之前记下的拆股待定））、pending（还没判的条数）。"""
+    """Whether the data update is stuck right now, and where; None if not stuck.
+    Looks at the latest checks written to data_checks (one update's checks are written in one transaction, same
+    checked_at): a blocking check failed and nothing was committed means stuck.
+    Returns day (the trading day the data should be updated to), attempts (times this day was not committed),
+    first_failed_at, last_failed_at,
+    checks (failed blocking ones: name, detail, fix, how, items; each item carries verdict (None if not judged) and
+    issues
+    (unhandled issues of the same security, such as a previously recorded pending split)), pending (number not yet
+    judged)."""
     last = conn.execute("select max(checked_at) as t from data_checks").fetchone()["t"]
     if last is None:
         return None
@@ -763,7 +827,7 @@ def blocked(conn) -> dict | None:
 
 
 def describe_blocked(b: dict | None) -> str:
-    """给命令行打印的一段话。"""
+    """A paragraph to print on the command line."""
     if b is None:
         return "Data is not blocked (the last check had no blocking failures, or it was committed)"
     when = lambda t: t.astimezone(NY).strftime("%m-%d %H:%M")          # noqa: E731
@@ -782,10 +846,10 @@ def describe_blocked(b: dict | None) -> str:
     return "\n".join(lines)
 
 
-# —— 旧复核表的导入 ——
+# -- Import of the old review table --
 
 def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
-    """给命令行打印的一段话。"""
+    """A paragraph to print on the command line."""
     what = {"cap": "market caps", "price": "prices", "split": "splits (blocking the update)"}[kind]
     if s.empty:
         return f"No unreviewed suspect {what}"
@@ -797,7 +861,7 @@ def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
 
 
 def sids_of(store: Store, symbols: Sequence[str]) -> dict[str, int]:
-    """代码（对外或 FMP 的写法）-> sid，用现在的代码。命令行用。"""
+    """Code (external or FMP spelling) -> sid, using the current codes. For the command line."""
     y = store.read("symbols", ["sid", "symbol_fmp", "symbol_pub"], "end_date is null")
     out = {}
     for s in symbols:
@@ -808,7 +872,7 @@ def sids_of(store: Store, symbols: Sequence[str]) -> dict[str, int]:
 
 
 
-# —— 数据目录的说明 ——
+# -- Data directory description --
 
 BIASES = """\
 ## Known biases
@@ -837,7 +901,8 @@ BIASES = """\
 
 
 def describe_store(store: Store) -> str:
-    """数据目录的说明（Markdown）：每张表的范围和行数、每年有数据的证券数、已知的偏差。从数据现算。"""
+    """Description of the data directory (Markdown): each table's range and row count, the number of securities with
+    data per year, known biases. Computed from the data."""
     lines = ["# Data catalog", "", f"Generated by `ql data catalog` from data version `{store.version}`.", "",
              "## Tables", "", "| Table | Rows | Date range | Securities |", "|---|---:|---|---:|"]
     for name in store.tables():

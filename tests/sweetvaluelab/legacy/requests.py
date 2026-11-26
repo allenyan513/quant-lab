@@ -1,9 +1,9 @@
-"""金样本的请求和比较的规则。
+"""Golden sample requests and comparison rules.
 
-状态码相同；ETag、X-Published-Seq、Content-Type 相同；正文去掉新服务约定新加的字段以后逐字节相同。
-新加的字段（字段只加不减）：
-  /v1/models 的每个模型：product、model_file（迁移 010 加的列）
-  /v1/runs、/v1/status 里的运行记录：code_version、data_version（迁移 005 加的列）
+Same status code; same ETag, X-Published-Seq and Content-Type; bodies identical byte for byte once the fields the new
+service agreed to add are removed. Added fields (fields are only added, never removed):
+  each model in /v1/models: product, model_file (columns added in migration 010)
+  run records in /v1/runs and /v1/status: code_version, data_version (columns added in migration 005)
 """
 import json
 
@@ -13,12 +13,13 @@ ADDED_RUN_FIELDS = ("code_version", "data_version")
 
 
 def record(status, headers, body: bytes) -> dict:
-    """一次返回里要比的部分。"""
+    """The parts of one response that are compared."""
     return {"status": status, "headers": {h: headers.get(h) for h in HEADERS}, "body": body.decode()}
 
 
 def strip_added(path: str, text: str) -> str:
-    """去掉新服务新加的字段，按原来的键顺序重新写成紧凑的 JSON；不是 JSON 的原样返回。"""
+    """Drop the fields the new service added and rewrite as compact JSON in the original key order; non-JSON is returned
+    unchanged."""
     try:
         obj = json.loads(text)
     except ValueError:
@@ -38,15 +39,15 @@ def strip_added(path: str, text: str) -> str:
 
 
 def differences(path: str, old: dict, new: dict) -> list[str]:
-    """新旧两次返回的差别；空 = 一样。"""
+    """Differences between the old and new response; empty = the same."""
     out = []
     if old["status"] != new["status"]:
-        out.append(f"状态码 {old['status']} → {new['status']}")
+        out.append(f"status {old['status']} -> {new['status']}")
     for h in HEADERS:
         if old["headers"].get(h) != new["headers"].get(h):
-            out.append(f"{h}: {old['headers'].get(h)!r} → {new['headers'].get(h)!r}")
+            out.append(f"{h}: {old['headers'].get(h)!r} -> {new['headers'].get(h)!r}")
     if old["body"] != new["body"] and strip_added(path, old["body"]) != strip_added(path, new["body"]):
-        out.append(f"正文不同：\n  旧 {old['body'][:300]}\n  新 {new['body'][:300]}")
+        out.append(f"body differs:\n  old {old['body'][:300]}\n  new {new['body'][:300]}")
     return out
 
 
@@ -74,5 +75,5 @@ REQUESTS = [
     "/nope", "/v1", "/tasks/grades",
 ]
 
-# 带请求头的：ETag 对上了是 304
+# with a request header: 304 when the ETag matches
 CONDITIONAL = [("/v1/grades/2026-11-03/v1", "2026-11-03", "v1"), ("/v1/grades/latest", "2026-11-12", "v2")]

@@ -1,5 +1,5 @@
-/** 一只股票：Terminal 的 EntityHead（代码、公司、行业、当前版本的档位和名次），代码输入和版本切换在工具栏，
- *  百分位图（y 轴 0–100、分档淡色带），明细表按日期倒序。 */
+/** One stock: Terminal's EntityHead (ticker, company, industry, grade and rank of the current version), ticker input and version switch in the toolbar,
+ * a percentile chart (y axis 0-100, light bands per grade), and a detail table in reverse date order. */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { qs } from "../api/client";

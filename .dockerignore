@@ -1,4 +1,4 @@
-# 白名单：镜像里只要 Dockerfile 复制的东西。数据、研究、旧项目、密钥都不进
+# Whitelist: the image needs only what the Dockerfile copies. No data, research, old projects or secrets
 *
 !pyproject.toml
 !uv.lock

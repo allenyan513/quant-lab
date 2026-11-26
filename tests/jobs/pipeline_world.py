@@ -1,6 +1,6 @@
-"""流水线测试用的假"世界"：数据仓库、因子表、模型角色、发布，全是内存里的假东西；运行记录写真的测试库。
+"""A fake "world" for pipeline tests: data warehouse, feature table, model roles, publishing, all fakes in memory; run records are written to the real test database.
 
-流水线的每一步都是注入的函数（quantlab.jobs.daily.Deps），所以这里不导入数据、因子、评级发布的代码。
+Every step of the pipeline is an injected function (quantlab.jobs.daily.Deps), so this does not import the data, factor or grade-publishing code.
 """
 import threading
 from dataclasses import dataclass
@@ -11,12 +11,12 @@ from quantlab.core import NY
 from quantlab.core.settings import Settings
 from quantlab.jobs.daily import Deps
 
-AS_OF = date(2026, 11, 20)          # 周五；数据要到 11-19 的收盘
+AS_OF = date(2026, 11, 20)          # Friday; the data must reach the 11-19 close
 DATA_DAY = date(2026, 11, 19)
 
 
 @dataclass
-class FakeStep:                       # 和 products.grades.job.Step 同样的字段
+class FakeStep:                       # the same fields as products.grades.job.Step
     model_version: str
     role: str
     state: str
@@ -30,18 +30,18 @@ class World:
         self.version = "v-0"
         self.through = through
         self.feature_days: set[date] = set()
-        self.update_error: Exception | None = None     # 下一次 update_data 抛它（抛一次就清掉）
-        self.update_gate: threading.Event | None = None  # 设了就等它（测互斥）
+        self.update_error: Exception | None = None     # the next update_data raises it (cleared after raising once)
+        self.update_gate: threading.Event | None = None  # if set, wait on it (tests mutual exclusion)
         self.entered = threading.Event()
         self.build_error: Exception | None = None
-        self.roles = {"grades": [{"model_version": "v5", "role": "primary"}]}     # 每个策略这一天的当前版本
-        self.results: dict[str, str] = {}                # 模型版本 -> run_model 返回的状态（默认 published）
+        self.roles = {"grades": [{"model_version": "v5", "role": "primary"}]}     # each strategy's current version on this day
+        self.results: dict[str, str] = {}                # model version -> state returned by run_model (default published)
         self.published: set[tuple] = set()
         self.checks_saved: list[tuple] = []
         self.issues_saved: list[dict] = []
         self.seq = 100
 
-    # —— Deps 的各个函数 ——
+    # -- the functions of Deps --
 
     def open_store(self):
         return SimpleNamespace(version=self.version)
@@ -53,13 +53,13 @@ class World:
         self.calls.append(f"update:{day}")
         self.entered.set()
         if self.update_gate is not None:
-            assert self.update_gate.wait(10), "测试卡住了"
+            assert self.update_gate.wait(10), "test got stuck"
         if self.update_error is not None:
             e, self.update_error = self.update_error, None
             raise e
         self.through, self.version = day, f"v-data-{day}"
         checks = [SimpleNamespace(name="prices.coverage", level="block", ok=True, detail="99%"),
-                  SimpleNamespace(name="cap.suspects", level="warn", ok=False, detail="2 个可疑值")]
+                  SimpleNamespace(name="cap.suspects", level="warn", ok=False, detail="2 suspicious values")]
         return SimpleNamespace(day=day, version=self.version, checks=checks, fmp_calls=42, fmp_bytes=3_000_000,
                                issues=[{"kind": "new_security", "sid": 9, "detail": {}}], rows={})
 
@@ -98,13 +98,13 @@ class World:
         key = (product, as_of, version)
         self.calls.append(f"model:{version}")
         if key in self.published and not force:
-            return FakeStep(version, role, "skipped", "已经发布过")
+            return FakeStep(version, role, "skipped", "already published")
         state = self.results.get(version, "published")
         if state == "published":
             self.published.add(key)
             self.seq += 1
             return FakeStep(version, role, state, "", self.seq)
-        return FakeStep(version, role, state, f"假的 {state}")
+        return FakeStep(version, role, state, f"fake {state}")
 
     def on_day(self, conn, product, as_of):
         return [{"model_version": s["model_version"], "role": s["role"], "schema_version": 2,
@@ -112,7 +112,7 @@ class World:
 
 
 def make_deps(world: World, connect, now=None, settings=None) -> Deps:
-    now = now or datetime(2026, 11, 19, 18, 30, tzinfo=NY)   # 周四收盘后 → 给周五 11-20 评级
+    now = now or datetime(2026, 11, 19, 18, 30, tzinfo=NY)   # Thursday after the close -> rate Friday 11-20
     return Deps(settings=settings or Settings(data_root="/nonexistent", code_version="test", execution="exec-1"),
                 connect=connect, open_store=world.open_store, updated_through=world.updated_through,
                 update_data=world.update_data, record_checks=world.record_checks, record_issues=world.record_issues,

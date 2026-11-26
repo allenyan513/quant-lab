@@ -1,10 +1,12 @@
-"""滚动训练。从 research/01_grades_long/5–7 的 notebook 里提出来，加了种子平均。
+"""Rolling training. Extracted from the notebooks research/01_grades_long/5-7, with seed averaging added.
 
-- 特征：股票自己的列每个评级日内排名次（0–1，缺失仍是空）；市场序列（同一天大家一样）原值放进去。
-- 每个测试年 Y 训练一次：只用"答案在 Y 年开始之前已经揭晓"的评级日，也就是评级日 < Y 年 1 月 1 日 − h 个月。
-- 每个测试年按预设的每个种子各训练一个模型，分数取平均。
+- Features: a stock's own columns are ranked within each rating date (0-1, missing stays empty); market series (the same
+  for everyone on a day) go in as raw values.
+- Train once per test year Y: only rating dates "whose answers were revealed before year Y began", i.e. rating date <
+  Jan 1 of year Y - h months.
+- For each test year, one model per preset seed is trained and the scores are averaged.
 
-需要 lightgbm（开发依赖），所以只在用到时导入。
+Needs lightgbm (a dev dependency), so it is imported only when used.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,15 +19,16 @@ from .presets import Preset
 
 @dataclass
 class Fit:
-    score: pd.Series              # 测试期每一行的分数（种子平均），索引和面板一致
-    importance: pd.DataFrame      # 行：测试年；列：特征；值：重要性（gain）占当年合计的 %，种子平均
-    curve: pd.DataFrame           # 学习曲线：year、trees、seen（训练用过的日子）、unseen（没见过的那一年），主指标百分点
-    models: list                  # 最后一个测试年的模型（每个种子一个），画偏依赖图用
-    last_train: pd.DataFrame      # 最后一个测试年的训练特征（画偏依赖图时抽样用）
+    score: pd.Series              # score of each row in the test period (seed average), index matches the panel
+    importance: pd.DataFrame      # rows: test year; columns: features; values: importance (gain) as % of that year's total, seed average
+    curve: pd.DataFrame           # learning curve: year, trees, seen (days used in training), unseen (the year not seen), main metric in percentage points
+    models: list                  # models of the last test year (one per seed), for partial dependence plots
+    last_train: pd.DataFrame      # training features of the last test year (sampled for partial dependence plots)
 
 
 def design(panel: pd.DataFrame, stock: Sequence[str], market: Sequence[str] = ()) -> pd.DataFrame:
-    """模型的输入：股票的列在每个评级日内排名次，市场序列原值。列的顺序 = stock + market。"""
+    """Model input: the stock columns ranked within each rating date, market series as raw values. Column order = stock
+    + market."""
     x = panel.groupby("date")[list(stock)].rank(pct=True) if stock else pd.DataFrame(index=panel.index)
     for name in market:
         x[name] = panel[name].astype("float64")
@@ -41,7 +44,8 @@ def answer(panel: pd.DataFrame, preset: Preset, horizon: int) -> pd.Series:
 
 
 def split(dates: pd.Series, year: int, horizon: int) -> tuple[pd.Series, pd.Series]:
-    """(训练行, 测试行)：给 year 年打分，训练只用评级日 < year 年 1 月 1 日 − horizon 个月的行。"""
+    """(train rows, test rows): score year `year`, training only uses rows with rating date < Jan 1 of year - horizon
+    months."""
     cutoff = pd.Timestamp(year, 1, 1) - pd.DateOffset(months=horizon)
     return dates < cutoff, dates.dt.year == year
 
@@ -51,7 +55,8 @@ def scoring_years(panel: pd.DataFrame, preset: Preset) -> list[int]:
 
 
 def top_minus_base(score, beat, dates) -> float:
-    """每个评级日：分数前 10% 跑赢的比例 − 当天全部的；按评级日平均（百分点）。和主指标同一个意思，学习曲线用。"""
+    """Per rating date: share of the top 10% by score that beat - the share of all that day; averaged over rating dates
+    (percentage points). Same meaning as the main metric, used for the learning curve."""
     t = pd.DataFrame({"s": np.asarray(score), "b": np.asarray(beat), "date": np.asarray(dates)}).dropna()
     if t.empty:
         return np.nan
@@ -60,7 +65,8 @@ def top_minus_base(score, beat, dates) -> float:
 
 
 def walk_forward(panel: pd.DataFrame, x: pd.DataFrame, preset: Preset, horizon: int, *, curve: bool = True) -> Fit:
-    """panel：按 (date, sid) 排好的面板，有 beat_hm / excess_hm。x：design() 的结果，和 panel 同索引。"""
+    """panel: the panel sorted by (date, sid), with beat_hm / excess_hm. x: the result of design(), same index as
+    panel."""
     import lightgbm as lgb
 
     y = answer(panel, preset, horizon)
@@ -98,7 +104,8 @@ def walk_forward(panel: pd.DataFrame, x: pd.DataFrame, preset: Preset, horizon: 
 
 
 def partial_dependence(models, sample: pd.DataFrame, column: str, grid=None) -> pd.Series:
-    """偏依赖：把 sample 里所有行的 column 改成 grid 上的每个值，看平均分数（种子平均）怎么变。相对平均值。"""
+    """Partial dependence: set `column` of every row in sample to each value on grid and see how the mean score (seed
+    average) changes. Relative to the mean."""
     if grid is None:
         lo, hi = sample[column].quantile([0.02, 0.98])
         grid = np.linspace(lo, hi, 25)

@@ -1,4 +1,4 @@
-"""命令行：ql versions、ql grades、ql web 的判断。用假数据目录和临时 Postgres。"""
+"""CLI: ql versions, ql grades, ql web checks. Uses a fake data directory and a temporary Postgres."""
 import json
 
 import pytest
@@ -12,7 +12,7 @@ def env(monkeypatch, store, pg):
     monkeypatch.setenv("QUANTLAB_DATA", str(store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.delenv("QCLAB_API_TOKEN", raising=False)
-    monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")     # 不用工作区的 git 版本：改着代码跑测试时它带 -dirty
+    monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")     # not the working tree's git version: it has -dirty while code is being edited
     return pg
 
 
@@ -25,7 +25,7 @@ def test_dry_run_prints_counts(env, capsys):
     out = _json(capsys.readouterr().out)
     assert [o["model_version"] for o in out] == ["v4", "v5"]
     assert out[0]["data_through"] == "2024-12-31" and out[0]["counts"]["S"] > 0
-    assert any("股票池大小" in p for p in out[0]["problems"])               # 假数据的股票池太小，正式发布会被拦
+    assert any("股票池大小" in p for p in out[0]["problems"])               # the fake universe is too small; a real publish would be stopped
 
 
 def test_missing_day_says_build_features_first(env):
@@ -36,8 +36,8 @@ def test_missing_day_says_build_features_first(env):
 def test_release_then_run_then_status_and_compare(env, capsys, monkeypatch):
     from quantlab.sweetvaluelab import daily
     monkeypatch.setattr(daily, "MIN_UNIVERSE", 1)
-    assert main(["versions", "release", "v5", "--from", "2024-12-01", "--no-history", "--by", "allen"]) == 0  # 自动登记
-    assert main(["versions", "release", "v5", "--from", "2024-12-05", "--no-history"]) == 2      # 已经是当前版本：退出码 2
+    assert main(["versions", "release", "v5", "--from", "2024-12-01", "--no-history", "--by", "allen"]) == 0  # registered automatically
+    assert main(["versions", "release", "v5", "--from", "2024-12-05", "--no-history"]) == 2      # already the current version: exit code 2
     capsys.readouterr()
 
     assert main(["grades", "run", "--date", "2025-01-02"]) == 0
@@ -47,7 +47,7 @@ def test_release_then_run_then_status_and_compare(env, capsys, monkeypatch):
     status = _json(capsys.readouterr().out)
     assert [(m["model_version"], m["last_status"]) for m in status["models"]] == [("v5", "succeeded")]
 
-    # 换成 v4：先补 2025-01-02 的历史（v4 那天按 shadow 发布），再从 01-03 起是当前版本
+    # switch to v4: first backfill 2025-01-02 (v4 published as shadow that day), then current from 01-03
     assert main(["versions", "release", "v4", "--from", "2025-01-03", "--history-from", "2025-01-02"]) == 0
     capsys.readouterr()
     assert main(["versions", "list", "--product", "grades"]) == 0
@@ -63,7 +63,7 @@ def test_release_then_run_then_status_and_compare(env, capsys, monkeypatch):
 
     assert main(["grades", "compare", "v4@2025-01-02", "v4-test@2025-01-02"]) == 0
     text = capsys.readouterr().out
-    assert "同档 100.0%" in text and "名次相关 1.000" in text
+    assert "same grade 100.0%" in text and "rank correlation 1.000" in text
 
 
 def test_release_without_a_model_file_needs_the_fields(env, capsys):

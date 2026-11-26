@@ -1,8 +1,10 @@
-"""生成一天的评级：因子表的一天 → 模型打分 → 分档 → schema 2 的内容；发布前的检查。
+"""Generate one day of grades: one day of the feature table -> model scores -> grades -> schema 2 content; plus the
+pre-publish checks.
 
-两个函数都是纯函数：不碰数据库、不碰文件、不看时间（generated_at 除外，可以传进来）。
-输入的因子表已经带了对外写法的代码（features.symbol），所以这里不读数据仓库、不做代码转换。
-同分的排序在 contract.assign 里：按代码字母序，和旧系统、和网站的校验一致。
+Both functions are pure: no database, no files, no clock (except generated_at, which can be passed in).
+The input feature table already carries the public ticker (features.symbol), so nothing here reads the data store or
+converts tickers. Ties are ordered in contract.assign: alphabetically by ticker, matching the old system and the
+website's checks.
 """
 from datetime import date, datetime
 from types import ModuleType
@@ -13,22 +15,25 @@ from quantlab.contracts.errors import GradeError
 from quantlab.sweetvaluelab import products as registry
 from quantlab.sweetvaluelab.contracts import grades as contract
 
-# validate 的阈值。改它们不影响已经发布的内容，只影响以后哪一天会被拦下来
-MIN_UNIVERSE = 1_500             # 股票池至少这么大（真实的 us_top3000_adv1m 在 2,000–2,800 之间）
+# validate thresholds. Changing them does not affect published content, only which future days get stopped
+MIN_UNIVERSE = 1_500             # universe at least this big (the real us_top3000_adv1m is 2,000-2,800)
 MAX_UNIVERSE = 3_500
-MIN_GRADED_SHARE = 0.6           # 股票池里至少 60% 评上了级
-MIN_FEATURE_COVERAGE = 0.7       # 模型用到的每个因子，股票池里至少 70% 有值（真实数据上都在 95% 以上，2026-11-22 量的）。
-                                 # 短期模型每只都打分、树自己处理缺的值：因子大面积缺失时它照样给出排名，只能在这里拦
-MAX_DAILY_CHANGED = 0.4          # 和同一模型上一个评级日相比，换档的不超过 40%
-# 各策略的上限在登记表里（quantlab/sweetvaluelab/products.py）
+MIN_GRADED_SHARE = 0.6           # at least 60% of the universe graded
+MIN_FEATURE_COVERAGE = 0.7       # every feature the model uses has a value for at least 70% of the universe (over 95%
+                                 # on real data, measured 2026-11-22). The short model scores every stock and its trees
+                                 # handle missing values: with features widely missing it still ranks, so only this
+                                 # check can stop it
+MAX_DAILY_CHANGED = 0.4          # at most 40% change grade vs the same model's previous grading day
+# per-strategy caps live in the registry (quantlab/sweetvaluelab/products.py)
 MAX_DAILY_CHANGED_BY_PRODUCT = {p.key: p.max_daily_changed for p in registry.PRODUCTS.values()}
 
 
 def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_through: date,
               role: str | None = None, generated_at: datetime | None = None) -> dict:
-    """features：features 表里 as_of 这一天的行（行索引 sid，或者有 sid 列；含 symbol 和 in_universe）。
-    取 in_universe 的行 → model.score → 把 sid 换成 symbol → contract.assign → contract.payload。
-    返回 schema 2 的内容（dict）。股票池为空、代码为空或重复、缺因子列、模型给了约定之外的原因：抛 GradeError。"""
+    """features: the rows of the features table for as_of (indexed by sid, or with a sid column; has symbol and
+    in_universe). Take the in_universe rows -> model.score -> map sid to symbol -> contract.assign -> contract.payload.
+    Returns schema 2 content (dict). Raises GradeError on an empty universe, empty or duplicate tickers, missing
+    feature columns, or a reason outside the contract."""
     x = features.set_index("sid") if "sid" in features.columns else features
     if "date" in x.columns:
         days = set(pd.to_datetime(x["date"]).dt.date)
@@ -52,7 +57,7 @@ def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_throu
         raise GradeError(f"{model.VERSION} 用的因子在股票池里有值的太少（下限 {MIN_FEATURE_COVERAGE:.0%}）："
                          + "，".join(f"{c} {v:.0%}" for c, v in thin.items()))
 
-    scores, reasons = model.score(x)                                   # 行索引 sid
+    scores, reasons = model.score(x)                                   # indexed by sid
     stray = set(scores.index) - set(x.index) | set(reasons) - set(x.index)
     if stray:
         raise GradeError(f"{model.VERSION} 给了股票池以外的 sid：{sorted(stray)[:10]}")
@@ -61,14 +66,15 @@ def grade_day(features: pd.DataFrame, model: ModuleType, as_of: date, data_throu
         raise GradeError(f"{model.VERSION} 给出了约定之外的原因：{sorted(bad_reason)}，只能是 {contract.REASONS}")
     scores = scores.dropna()
     by_symbol = pd.Series(scores.to_numpy(dtype="float64"), index=symbol.loc[scores.index].to_numpy())
-    graded = contract.assign(by_symbol, schema=model.SCHEMA)          # 换成代码再排：同分按代码字母序
+    graded = contract.assign(by_symbol, schema=model.SCHEMA)          # rank by ticker: ties go alphabetically
     return contract.payload(as_of, data_through, model.VERSION, model.UNIVERSE, list(symbol), graded,
                             {symbol[sid]: r for sid, r in reasons.items() if sid not in scores.index},
                             generated_at=generated_at, schema=model.SCHEMA, role=role)
 
 
 def expected_counts(n: int, schema: int) -> dict[str, int]:
-    """n 只评上了级时每一档应该有几只：用和 contract.assign 同一个整数算法（grade_index）。"""
+    """How many stocks each grade should have when n are graded: same integer algorithm as contract.assign
+    (grade_index)."""
     out = {g: 0 for g in contract.GRADES}
     for i in range(n):
         out[contract.GRADES[contract.grade_index(i, n, schema)]] += 1
@@ -76,8 +82,10 @@ def expected_counts(n: int, schema: int) -> dict[str, int]:
 
 
 def validate(body: dict, previous: dict | None = None, max_changed: float = MAX_DAILY_CHANGED) -> list[str]:
-    """发布前的检查。返回问题列表，空 = 通过。previous：同一个模型上一个评级日已发布的内容（没有就不比换档）。
-    max_changed：换档比例的上限；各产品的取值在 MAX_DAILY_CHANGED_BY_PRODUCT（run_model 按产品传）。"""
+    """Pre-publish checks. Returns a list of problems, empty = pass. previous: the same model's published content on
+    the previous grading day (none: grade changes not compared).
+    max_changed: cap on the share of grade changes; per-product values in MAX_DAILY_CHANGED_BY_PRODUCT (run_model
+    passes the product's)."""
     problems = []
     counts = body["counts"]
     n = sum(counts[g] for g in contract.GRADES)

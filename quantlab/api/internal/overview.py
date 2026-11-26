@@ -1,7 +1,7 @@
-"""GET /api/overview：数据和两个产品今天的状态、最近 45 天的格子图、没处理的告警。
+"""GET /api/overview: today's state of the data and the two products, the grid of the last 45 days, unhandled alerts.
 
-"今天该评哪一天"用 calendar.grading_day（和每日流水线一样）；某个产品的 state 和 /v1/status 的算法相同：
-published / not_started / failed:<种类> / running / closed / conflict / duplicate / no_primary。
+"Which day to rate today" uses calendar.grading_day (the same as the daily pipeline); a product's state uses the same algorithm as /v1/status:
+published / not_started / failed:<kind> / running / closed / conflict / duplicate / no_primary.
 """
 from datetime import timedelta
 
@@ -13,13 +13,13 @@ from quantlab.data.update import updated_through
 from quantlab.sweetvaluelab import products as registry
 from quantlab.sweetvaluelab import store as grade_store
 
-PRODUCTS = registry.keys()                     # 策略的登记表（quantlab/sweetvaluelab/products.py）
+PRODUCTS = registry.keys()                     # the strategy registry (quantlab/sweetvaluelab/products.py)
 BOARD_PRODUCTS = ("data", "features", *PRODUCTS)
 BOARD_DAYS = 45
 
 
 def state_of(conn, grades, product, day):
-    """一个产品在 day 这一天当前版本的状态（/v1/status 的算法）。返回 (当前版本或 None, state, 那次运行)。"""
+    """State of a product's current version on day (the /v1/status algorithm). Returns (current version or None, state, that run)."""
     primary = grades.primary_on(conn, product, day)
     if primary is None:
         return None, "no_primary", None
@@ -42,7 +42,7 @@ def last_published(conn, product):
 
 
 def latest_checks(conn):
-    """最近一次检查的日子和结果；表里没有就是 (None, [])。"""
+    """The day and result of the latest check; (None, []) if the table has none."""
     day = conn.execute("select max(day) as d from data_checks").fetchone()["d"]
     if day is None:
         return None, []
@@ -105,7 +105,7 @@ def build(connect, settings, p):
 
     @router.get("/products")
     def products():
-        """策略的列表（登记表），后台的导航和策略页读它。"""
+        """The list of strategies (registry table), read by the console navigation and the strategy page."""
         return {"products": registry.describe()}
 
     return router

@@ -1,4 +1,4 @@
-/** 一个算法：文件列表和代码（只读，带行号）、它的回测。 */
+/** One algorithm: file list and code (read only, with line numbers), and its backtests. */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { qs } from "../api/client";

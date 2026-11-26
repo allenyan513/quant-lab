@@ -8,8 +8,8 @@ describe("format", () => {
   it("dates and times", () => {
     expect(day("2025-01-02T12:00:00-05:00")).toBe("2025-01-02");
     expect(day(null)).toBe("—");
-    expect(time("2025-01-02T04:40:40Z")).toBe("2025-01-01 23:40");          // 美东
-    expect(time("2025-07-02T04:40:40Z")).toBe("2025-07-02 00:40");          // 夏令时
+    expect(time("2025-01-02T04:40:40Z")).toBe("2025-01-01 23:40");          // US Eastern
+    expect(time("2025-07-02T04:40:40Z")).toBe("2025-07-02 00:40");          // daylight saving time
     expect(time(null)).toBe("—");
   });
   it("numbers", () => {

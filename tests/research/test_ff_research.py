@@ -1,4 +1,4 @@
-"""quantlab/research/ff.py：读 Fama-French 因子、对它回归。"""
+"""quantlab/research/ff.py: reading Fama-French factors and regressing on them."""
 from datetime import date
 
 import numpy as np
@@ -20,15 +20,15 @@ def test_ff_factors_reads_latest_version_or_as_known(fresh_store):
     txn.commit()
     from quantlab.data.store import Store
     s = Store(fresh_store.root)
-    assert ff_factors(s).loc[day, "hml"] == 0.5                                  # 默认取最新版本
-    assert ff_factors(s, known_by=date(2024, 12, 31)).loc[day, "hml"] == pytest.approx(old["hml"])   # 当时那一版
+    assert ff_factors(s).loc[day, "hml"] == 0.5                                  # takes the latest version by default
+    assert ff_factors(s, known_by=date(2024, 12, 31)).loc[day, "hml"] == pytest.approx(old["hml"])   # the version of the time
 
 
 def test_alpha_recovers_known_coefficients(store):
     f = ff_factors(store)
     rng = np.random.default_rng(0)
     y = 0.004 + 0.5 * f["mkt_rf"] - 0.3 * f["hml"] + rng.normal(0, 0.001, len(f))
-    y.index = y.index.to_period("M").to_timestamp()                            # 月初的日期也能对上
+    y.index = y.index.to_period("M").to_timestamp()                            # month-start dates also match
     r = alpha(y, f, model="ff5")
     assert r["alpha"] == pytest.approx(0.004, abs=5e-4)
     assert r["coef"]["mkt_rf"] == pytest.approx(0.5, abs=0.02) and r["coef"]["hml"] == pytest.approx(-0.3, abs=0.02)
