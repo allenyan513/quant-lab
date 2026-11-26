@@ -186,7 +186,8 @@ class Engine(Context):
             if ev.time_rule.every is not None and ev.time_rule.every < MIN_EVERY:
                 self._once(f"every-{ev.seq}", f"引擎：定时事件 {ev.name} 的间隔 {ev.time_rule.every} 小于 30 分钟，"
                                               "日线引擎里按 30 分钟算")
-        on_data = (lambda: self._on_data(day)) if has_bar and _overrides(algo, "on_data") else None
+        wants = _overrides(algo, "on_data") or algo._framework.used          # 用四步框架的：每天收盘跑一遍
+        on_data = (lambda: self._on_data(day)) if has_bar and wants else None
         eod = self._end_of_day if has_bar and _overrides(algo, "on_end_of_day") else None
         return clock.timeline(day, select=select, scheduled=algo.schedule.events, on_data=on_data, end_of_day=eod)
 
@@ -220,6 +221,9 @@ class Engine(Context):
         if changes and _overrides(algo, "on_securities_changed"):
             self._kind = "on_securities_changed"
             algo.on_securities_changed(changes)
+        if changes and algo._framework.used:
+            self._kind = "四步框架：股票池变了"
+            algo._framework.on_securities_changed(changes)
 
     # —— 日线 ——
 
@@ -236,7 +240,12 @@ class Engine(Context):
             sym = subs[int(sid)]
             bars[sym] = TradeBar(sym, start, end, float(r["open"]), float(r["high"]), float(r["low"]),
                                  float(r["close"]), float(r["volume"]))
-        algo.on_data(Slice(algo.time, bars))
+        data = Slice(algo.time, bars)
+        if _overrides(algo, "on_data"):
+            algo.on_data(data)
+        if algo._framework.used:
+            self._kind = "四步框架"
+            algo._framework.step(data)
 
     def _end_of_day(self) -> None:
         algo = self.algo

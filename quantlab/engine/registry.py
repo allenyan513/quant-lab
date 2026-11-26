@@ -120,7 +120,7 @@ def curves(conn, run_ids: list[str]) -> list[dict]:
 # —— 生成策略文件夹 ——
 
 def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None) -> Path:
-    """生成 strategies/<名字>/：main.py（照量化的四步写好的骨架，能直接跑）、README.md、config.json。
+    """生成 strategies/<名字>/：main.py（照 QC 的四步框架写好的骨架，能直接跑）、README.md、config.json。
     root 默认 STRATEGIES（调用时再取，测试能换掉）。"""
     d = Path(root or STRATEGIES) / name
     if d.exists():
@@ -142,17 +142,45 @@ from AlgorithmImports import *
 # endregion
 
 
+class {cls}Alpha(AlphaModel):
+    """1. 选股：每月第一个交易日收盘，挑动量（过去 12 个月、去掉最近 1 个月）最强的 top 只，看多；
+    上个月挑了、这个月没挑的，看法改成"不动"（组合模型会把它卖掉）。
+
+    改这里换成你的信号：因子库 algorithm.features、自己的数据 algorithm.mine（data/mine/ 里的表）、
+    价格历史 algorithm.history。只看得到当时已经知道的数据，不用担心偷看未来。"""
+
+    def __init__(self, top: int = 20):
+        self.top = top
+        self.month = None
+        self.held: set = set()
+
+    def update(self, algorithm, data):
+        if algorithm.time.month == self.month:
+            return []                                  # 一个月只出一次看法
+        self.month = algorithm.time.month
+        f = algorithm.features(names=["momentum_12_1"], grid="M")
+        if f.empty:
+            return []
+        best = set(f["momentum_12_1"].dropna().nlargest(self.top).index)
+        insights = [Insight.price(s, timedelta(days=40), InsightDirection.UP) for s in best]
+        insights += [Insight.price(s, timedelta(days=40), InsightDirection.FLAT) for s in self.held - best]
+        self.held = best
+        return insights
+
+
 class {cls}(QCAlgorithm):
     """{title}：{description}
 
-    量化交易的四步，每一步一个方法，改你想研究的那一步就行（rebalance 按顺序调它们）：
-      1. 选股 select     挑哪些股票、各自的信号多强
-      2. 组合 allocate   信号变成每只占总资产多少
-      3. 风控 risk       限制：单只上限、总仓位……
-      4. 执行 execute    下单（成交规则：quantlab/engine/brokerage.py，下单后第一个开盘按开盘价成交）
+    照 QuantConnect 的四步框架写（quantlab/engine/framework.py），每一步一个部件，换你想研究的那一块就行：
+      1. 选股  {cls}Alpha（上面）                  出看法：看多哪些、多久有效
+      2. 组合  EqualWeightingPortfolioConstructionModel   看法变成目标仓位：等权
+      3. 风控  MaximumSecurityWeight、MaximumDrawdownPercentPerSecurity   单只不超过 max_weight、单只亏 25% 卖掉
+      4. 执行  ImmediateExecutionModel              目标一次调到位（下单后第一个开盘按开盘价成交）
+    框架每天收盘跑一遍。现成的部件还有：InsightWeighting / ConfidenceWeighting（按看法的 weight、confidence 分仓）、
+    MaximumDrawdownPercentPortfolio（整体回撤清仓）、MaximumUnrealizedProfitPercentPerSecurity（止盈）……
+    写自己的就继承 AlphaModel、PortfolioConstructionModel、RiskManagementModel、ExecutionModel。
 
-    现在的默认实现是"每月动量最强的 20 只、等权、单只不超过 10%"，能直接跑：
-      uv run ql backtest <名字> --start 2015-01-01
+    跑：uv run ql backtest <名字> --start 2015-01-01
     参数（config.json 里有默认值，命令行 --param top=30 改）：top 挑几只，max_weight 单只上限。
     """
 
@@ -160,45 +188,14 @@ class {cls}(QCAlgorithm):
         self.set_start_date(2015, 1, 1)
         self.set_cash(1_000_000)
         self.set_benchmark("SPY")
-        self.top = self.get_parameter("top", 20)
-        self.max_weight = self.get_parameter("max_weight", 0.1)
-        spy = self.add_equity("SPY").symbol
-        # 每月第一个交易日开盘前调仓；单子当天开盘成交
-        self.schedule.on(self.date_rules.month_start(spy), self.time_rules.at(9, 0), self.rebalance)
-
-    def rebalance(self):
-        signals = self.select()
-        if signals.empty:
-            self.log("没有信号，这次不调仓")
-            return
-        weights = self.allocate(signals)
-        weights = self.risk(weights)
-        self.execute(weights)
-
-    # —— 1. 选股 ——
-    def select(self) -> pd.Series:
-        """返回 Symbol → 信号（越大越想买）。可以用因子库（self.features）、自己的数据（self.mine，data/mine/ 里的表）、
-        价格历史（self.history）。只看得到当时已经知道的数据，不用担心偷看未来。"""
-        f = self.features(names=["momentum_12_1"], grid="M")
-        if f.empty:
-            return pd.Series(dtype=float)
-        return f["momentum_12_1"].dropna().nlargest(self.top)
-
-    # —— 2. 组合 ——
-    def allocate(self, signals: pd.Series) -> pd.Series:
-        """返回 Symbol → 占总资产的比例。默认等权。"""
-        return pd.Series(1 / len(signals), index=signals.index)
-
-    # —— 3. 风控 ——
-    def risk(self, weights: pd.Series) -> pd.Series:
-        """改目标仓位：默认单只不超过 max_weight。"""
-        return weights.clip(upper=self.max_weight)
-
-    # —— 4. 执行 ——
-    def execute(self, weights: pd.Series) -> None:
-        """目标仓位变成订单：默认一次调到位，不在目标里的卖掉。"""
-        targets = [PortfolioTarget(symbol, float(w)) for symbol, w in weights.items()]
-        self.set_holdings(targets, liquidate_existing_holdings=True)
+        self.add_equity("SPY")
+        top = self.get_parameter("top", 20)
+        max_weight = self.get_parameter("max_weight", 0.1)
+        self.set_alpha({cls}Alpha(top))                                         # 1. 选股
+        self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. 组合
+        self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. 风控
+        self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.25))
+        self.set_execution(ImmediateExecutionModel())                            # 4. 执行
 '''
 
 README = '''# {title}（`{name}`）

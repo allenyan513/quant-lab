@@ -14,6 +14,7 @@ import pandas as pd
 from quantlab.contracts.errors import NotSupported
 
 from . import brokerage as _brokerage
+from . import framework as _framework
 from . import history as _history
 from . import unsupported
 from .notify import Notify
@@ -88,6 +89,7 @@ class QCAlgorithm:
         self._cash = 100_000.0
         self._broker = getattr(ctx, "broker", None)               # 研究环境（QuantBook）没有：不能下单
         self._security_initializer = None
+        self._framework = _framework.Framework(self)
         self._benchmark = None
         self._statistics: dict[str, str] = {}
 
@@ -291,6 +293,50 @@ class QCAlgorithm:
             if q:
                 tickets.append(broker.submit(s, -q, _brokerage.OrderType.MARKET, tag))
         return tickets
+
+    # —— 四步框架（framework.py）——
+
+    def _uses_framework(self) -> _framework.Framework:
+        self._need_broker()
+        self._framework.used = True
+        return self._framework
+
+    def set_universe_selection(self, model) -> None:
+        """股票池模型：FundamentalUniverseSelectionModel(选择函数)、ManualUniverseSelectionModel([代码…])，或自己写的。"""
+        self.add_universe_selection(model)
+
+    def add_universe_selection(self, model) -> None:
+        self._uses_framework()
+        if isinstance(model, _framework.ManualUniverseSelectionModel):
+            for s in model.symbols:
+                self.add_equity(s) if isinstance(s, str) else self._add_security(s)
+            return
+        self.add_universe(lambda fundamental: model.select(self, fundamental))
+
+    def set_alpha(self, model) -> None:
+        """看法模型（换掉已有的）。"""
+        self._uses_framework().alphas = [model]
+
+    def add_alpha(self, model) -> None:
+        """再加一个看法模型：几个的看法合在一起交给组合模型。"""
+        self._uses_framework().alphas.append(model)
+
+    def set_portfolio_construction(self, model) -> None:
+        self._uses_framework().pcm = model
+
+    def set_risk_management(self, model) -> None:
+        self._uses_framework().risks = [model]
+
+    def add_risk_management(self, model) -> None:
+        self._uses_framework().risks.append(model)
+
+    def set_execution(self, model) -> None:
+        self._uses_framework().execution = model
+
+    def emit_insights(self, *insights) -> None:
+        """不用 Alpha 模型、直接在算法里出看法（QC 的写法）。下一次收盘交给组合模型。"""
+        items = list(insights[0]) if len(insights) == 1 and isinstance(insights[0], list | tuple) else list(insights)
+        self._uses_framework().emit(items, "algorithm")
 
     # —— 数据 ——
 

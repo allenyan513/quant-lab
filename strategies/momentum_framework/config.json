@@ -1,0 +1,7 @@
+{
+  "description": "动量前 20（四步框架示例）",
+  "parameters": {
+    "top": "20",
+    "max_weight": "0.1"
+  }
+}
