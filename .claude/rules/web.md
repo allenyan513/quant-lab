@@ -9,7 +9,7 @@ paths:
 
 For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstring at the top of each module.
 
-## Page structure: two levels, by trading strategy (Allen 2026-11-22)
+## Page structure: two levels, by trading strategy
 
 ```
 /                      Overview: list of strategies and today's status
@@ -38,11 +38,11 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);
   no `clamp()`; no token definitions; widths only via `--w-page`, `--w-measure`. If explanatory text needs to mention something like `#123`, put it in a comment.
 - Tiers use `GradeBadge`, statuses use `Pill` (tone: up / down / accent / warn / muted). Numbers, code and dates get `className="num"` (monospace).
-- UI text is all English (2026-11-26); dates are always `YYYY-MM-DD`. Desktop first, readable on narrow screens (tables scroll horizontally).
+- Dates are always `YYYY-MM-DD`. Desktop first, readable on narrow screens (tables scroll horizontally).
 
 ## Internal API
 
-- **The console reads only Neon, never the big tables in the data directory** (Allen 2026-11-25): prices `prices_daily`, market cap `market_cap`, the factor table `features`,
+- **The console reads only Neon, never the big tables in the data directory**: prices `prices_daily`, market cap `market_cap`, the factor table `features`,
   statements `statements`. A cold instance touching one of these tables for the first time downloads every year's file from the bucket (hundreds of MB), and the page waits tens of seconds.
   Numbers computed from these tables are computed by the daily pipeline and stored in Neon, and the API reads them directly; only when the database doesn't have them (earlier days, or the data changed) are they computed once and stored back.
   Stored today: `data_flags` (suspect values on the review page), `company_snapshots` (company info next to the grades table), `factor_coverage` (factor coverage),
@@ -51,7 +51,7 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 - One module per page (`overview.py`, `grades.py`…), each with `build(connect, settings, p)`, registered in `MODULES` in `__init__.py`.
 - Other modules (grade queries, versions and scores, data review, experiment registry) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
-- Who can call (`quantlab/api/identity.py`, 2026-11-25): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a Neon Auth JWT
+- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a Neon Auth JWT
   (accounts shared with sweetvaluelab, Google sign-in) from a lab member (`lab_members`, who joined by entering the invite code the first time).
   **Endpoints that change data add `dependencies=[Depends(require_admin)]`**, and record "who changed it" with `data.by(request)` (the email of the signed-in person).
   Locally, with neither the master token nor Neon Auth configured, nothing is checked.

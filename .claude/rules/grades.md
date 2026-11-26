@@ -7,7 +7,7 @@ paths:
 
 # Grades: versions and publishing (`quantlab/sweetvaluelab/`, to be handed to quant-trading)
 
-This whole directory is sweetvaluelab.com's business; it runs as usual until the handover and is deleted afterwards (Allen 2026-11-26). The platform touches it only at the wiring points
+This whole directory is sweetvaluelab.com's business; it runs as usual until the handover and is deleted afterwards. The platform touches it only at the wiring points
 (`WIRING` in `tests/test_boundary.py`). The platform's output to the outside is the daily results (`quantlab/outputs.py`);
 tiering from the results files matches the grades published here stock by stock (`tests/sweetvaluelab/test_from_results.py`).
 
@@ -26,13 +26,13 @@ tiering from the results files matches the grades published here stock by stock 
   scoring walks the trees with numpy (`_trained.py`); production doesn't install LightGBM. Retraining = a new version number plus a new module: `ql study short-train short_v2`,
   the model file is uploaded to the bucket's `models/` automatically, then publish with `ql versions release short_v2 --from …` (which first backfills a year of history). For a model trained on the full history, scores on days the training saw don't count.
 
-## Versions and publishing (Allen 2026-11-25: like git, each strategy has a chain of versions, and each day has exactly one current version)
+## Versions and publishing (like git: each strategy has a chain of versions, and each day has exactly one current version)
 
 - **The concepts "model, primary model, shadow, retired" are gone**: version = strategy + version number; current version = the one in use that day; all others are past versions.
 - **Publishing = switching the current version**: `ql versions release v6 --from <grade date>`. If not registered yet, it is registered from the model file automatically;
   first it backfills this version's history for the year before `--from` (`--history-from` changes the start, `--no-history` skips it); if the backfilled history has failures or conflicts, it doesn't switch;
   then from `--from` on it becomes current, and the previous current version ends the day before. Switching back to a past version is also one publish. `ql versions list` shows all versions and publish records.
-  **The console can't publish** (Allen 2026-11-25): in the console a version is only a label (at the top of the strategy page, "Long-term grades · 12 months · v5"); switching versions uses only this command.
+  **The console can't publish**: in the console a version is only a label (at the top of the strategy page, "Long-term grades · 12 months · v5"); switching versions uses only this command.
   **Until the handover is done, the platform's daily results must switch too**: `ql results history` to backfill history, and change `version` in `strategies/<ID>/config.json`
   (steps in `.claude/rules/point-in-time.md`); the versions on both sides must match.
 - Publish records are stored in `grades_role_assignments` (the ones with `role = primary`); a database constraint: each strategy has only one current version per day.
@@ -62,5 +62,5 @@ tiering from the results files matches the grades published here stock by stock 
 
 ## Changing interfaces
 
-There is no separate interface spec any more (2026-11-22): **the code and tests are the spec**. When changing an existing function signature, table columns, an endpoint's response, or anything agreed with the website,
+There is no separate interface spec: **the code and tests are the spec**. When changing an existing function signature, table columns, an endpoint's response, or anything agreed with the website,
 write down under "Risk" in the PR description what changed and who is affected.
