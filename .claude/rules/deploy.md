@@ -22,7 +22,7 @@ Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  /
 Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: Neon project qclab, branch main, database qclab
 ```
 
-- **Cloud Run is managed by Allen by hand in the console** (2026-11-21): config changes and rollbacks happen in the console. The repo has no deploy config; don't deploy from a local machine.
+- **Cloud Run is managed by the owner (Allen) by hand in the console**: config changes and rollbacks happen in the console. The repo has no deploy config; don't deploy from a local machine.
   After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it: `build-triggers.json`, a copy of the console setting).
 - **The Cloudflare Worker** is connected to the repo and builds by itself when `web/` changes on `main` (build command `pnpm run build:cf`, root directory `web`).
   By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/console` directly and seeing "The frontend is not built yet" is expected.
@@ -31,11 +31,11 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
   with the response header `x-edge-cache: HIT|MISS`. Before adding an endpoint to the list, make sure it changes only when the pipeline finishes.
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.
-- **One database, two accounts** (2026-11-26): `qclab_writer` (owner of all tables; Cloud Run and Allen's `.env.prod`),
+- **One database, two accounts**: `qclab_writer` (owner of all tables; Cloud Run and the owner's `.env.prod`),
   `qclab_member` (teammates, written in `.env.dev`: can read all tables except the member list, and can only insert into and update `experiments`;
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
-- Merge `dev` into `main` only when Allen says so. Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
+- `dev` goes into `main` only when Allen says so (CLAUDE.md, People). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
 
@@ -56,7 +56,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QCLAB_API_TOKEN` | The one token: the website (`/v1`), the GitHub schedule (`/tasks`) and the console (`/api`, entered the first time the page opens and stored in the browser) all use it. Changing it means updating Cloud Run, the GitHub secret, the website, the local `.env.prod`, and entering it again in the console |
 | `QCLAB_NEON_AUTH_URL` | Neon Auth for console sign-in (accounts shared with sweetvaluelab, on the production branch of the Neon project quant-trading): `https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`. Not set = the console accepts only the master token |
 | `QCLAB_INVITE_CODE` | Invite code: entered the first time someone opens the console. Changing it doesn't affect people who already joined; not set = nobody can join |
-| `QCLAB_ADMIN_EMAILS` | Emails that are admin on joining, comma-separated (Allen's). Everyone else is a member: can see everything, can't do console writes |
+| `QCLAB_ADMIN_EMAILS` | Emails that are admin on joining, comma-separated (the owner's). Everyone else is a member: can see everything, can't do console writes |
 | `QCLAB_READ_TOKEN` | Read-only token: can only call `/files` (download data); given to teammates. Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
