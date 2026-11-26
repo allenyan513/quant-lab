@@ -3,7 +3,7 @@
  "now": "2025-01-02T12:00:00-05:00",
  "data": {
   "updated_through": "2024-12-31",
-  "version": "2026-11-22T1516Z-d7d77f",
+  "version": "2026-11-26T2105Z-29e3d8",
   "checks": {
    "day": "2024-12-31",
    "block_failed": 0,
@@ -69,14 +69,14 @@
   {
    "level": "warn",
    "kind": "data",
-   "link": "/runs?product=data",
-   "text": "最近一次数据更新（2024-12-30）失败：data_not_ready"
+   "link": "/daily?product=data",
+   "text": "The latest data update (2024-12-30) failed: data_not_ready"
   },
   {
    "level": "warn",
    "kind": "issues",
-   "link": "/data/review",
-   "text": "有 1 条证券对照的问题等复核"
+   "link": "/data/review?view=issues",
+   "text": "1 open data issue(s)"
   }
  ]
 }

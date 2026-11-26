@@ -10,18 +10,18 @@ import sys
 
 
 def register(subparsers) -> None:
-    lab = subparsers.add_parser("lab", help="消融工具：加一列，自动和不加比").add_subparsers(
+    lab = subparsers.add_parser("lab", help="Ablation: add a column and compare against the model without it").add_subparsers(
         dest="lab_command", required=True)
-    a = lab.add_parser("ablate", help="跑一次消融")
-    a.add_argument("--add", action="append", default=[], help="features 表里的列（可以写多次）")
-    a.add_argument("--add-file", action="append", default=[], help="写了 @column / @market 的 .py 文件（可以写多次）")
-    a.add_argument("--horizon", type=int, default=3, help="几个月（默认 3）")
+    a = lab.add_parser("ablate", help="Run one ablation")
+    a.add_argument("--add", action="append", default=[], help="A column of the features table (repeatable)")
+    a.add_argument("--add-file", action="append", default=[], help="A .py file with @column / @market definitions (repeatable)")
+    a.add_argument("--horizon", type=int, default=3, help="Horizon in months (default 3)")
     a.add_argument("--preset", default="binary_v1")
     a.add_argument("--grid", choices=["M", "D"], default="M")
-    a.add_argument("--no-curve", action="store_true", help="不画学习曲线（快一些）")
-    a.add_argument("--no-figures", action="store_true", help="不存图")
+    a.add_argument("--no-curve", action="store_true", help="Skip the learning curve (faster)")
+    a.add_argument("--no-figures", action="store_true", help="Do not save figures")
     a.set_defaults(func=_ablate)
-    p = lab.add_parser("presets", help="列出预设")
+    p = lab.add_parser("presets", help="List presets")
     p.set_defaults(func=_presets)
 
 
@@ -31,7 +31,7 @@ def _ablate(args, settings) -> int:
     from . import ablate
 
     if not args.add and not args.add_file:
-        print("至少要 --add 或 --add-file 一个", file=sys.stderr)
+        print("Give at least one --add or --add-file", file=sys.stderr)
         return 2
     store = Store(settings.data_root)
     r = ablate(args.add, add_files=args.add_file, horizon=args.horizon, preset=args.preset, grid=args.grid,
@@ -40,15 +40,15 @@ def _ablate(args, settings) -> int:
     print()
     print(r.summary().to_string(float_format=lambda v: f"{v:+.2f}"))
     if r.comparison.short is not None:
-        print("\n短期评级的规则：")
+        print("\nShort-term grading rules:")
         print(r.comparison.short.to_string(float_format=lambda v: f"{v:.2f}"))
     if r.run_id and not args.no_figures:
         out = store.root / "runs" / r.run_id / "figures"
         out.mkdir(parents=True, exist_ok=True)
         for name, fig in r.figures().items():
             fig.savefig(out / f"{name}.png", dpi=130, bbox_inches="tight")
-        print(f"\n图：{out}")
-    print(f"登记：{r.run_id}")
+        print(f"\nFigures: {out}")
+    print(f"Registered: {r.run_id}")
     return 0
 
 
@@ -57,6 +57,6 @@ def _presets(args, settings) -> int:
 
     for p in PRESETS.values():
         print(f"{p.name}  {p.description}")
-        print(f"    基准特征 {', '.join(p.features)}；目标 {p.objective}；{p.rounds} 棵树；种子 {list(p.seeds)}；"
-              f"测试年从 {p.first_test_year} 起")
+        print(f"    baseline features {', '.join(p.features)}; objective {p.objective}; {p.rounds} trees; seeds {list(p.seeds)}; "
+              f"test years from {p.first_test_year}")
     return 0

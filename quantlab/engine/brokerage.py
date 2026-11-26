@@ -181,7 +181,7 @@ class OrderTicket:
         return self._order.tag
 
     def cancel(self, tag: str = "") -> bool:
-        return self._broker.cancel(self._order.id, tag or "算法取消")
+        return self._broker.cancel(self._order.id, tag or "canceled by the algorithm")
 
     def __repr__(self) -> str:
         return f"OrderTicket({self.order_id} {self.symbol.value} {self.quantity:+g} {self.status.name})"
@@ -372,7 +372,7 @@ class SecurityTransactionManager:
     def cancel_open_orders(self, symbol=None, tag: str = "") -> list[OrderTicket]:
         out = []
         for o in self.get_open_orders(symbol):
-            self._broker.cancel(o.id, tag or "算法取消")
+            self._broker.cancel(o.id, tag or "canceled by the algorithm")
             out.append(OrderTicket(o, self._broker))
         return out
 
@@ -449,7 +449,7 @@ class Broker:
     def set_cash(self, cash: float) -> None:
         """initialize 里的 set_cash：还没成交过才能改。"""
         if self.fills:
-            raise RuntimeError("已经有成交了，不能再 set_cash")
+            raise RuntimeError("there are fills already; set_cash is no longer allowed")
         self.cash = self.start_cash = float(cash)
 
     # —— 下单 ——
@@ -461,10 +461,10 @@ class Broker:
         self.orders[order.id] = order
         if quantity == 0 or not math.isfinite(quantity):
             order.status = OrderStatus.INVALID
-            self._event(order, f"股数是 {quantity}，不下单")
+            self._event(order, f"quantity is {quantity}; no order placed")
         elif symbol.id.sid is None:
             order.status = OrderStatus.INVALID
-            self._event(order, f"找不到 {symbol.value}，不下单")
+            self._event(order, f"cannot find {symbol.value}; no order placed")
         else:
             self.pending.append(order)
         return OrderTicket(order, self)
@@ -516,13 +516,13 @@ class Broker:
             price = opens.get(o.symbol.id.sid)
             if price is None or price <= 0:
                 o.status = OrderStatus.CANCELED
-                self._event(o, f"{day} 没有开盘价（停牌或退市），订单取消")
+                self._event(o, f"no open price on {day} (halted or delisted); order canceled")
                 continue
             before = closes.get(o.symbol.id.sid)
             if before and o.symbol.id.sid not in split_today and max(price / before, before / price) > PRICE_BAND:
                 o.status = OrderStatus.CANCELED
-                self._event(o, f"{day} 开盘价 {price:g} 和前一天收盘价 {before:g} 差了 {max(price / before, before / price):.1f} 倍，"
-                               "当天又没有拆股：数据可能有问题，订单取消")
+                self._event(o, f"{day} open {price:g} is {max(price / before, before / price):.1f}x away from the previous close {before:g} "
+                               "with no split that day: the data may be wrong; order canceled")
                 continue
             self._fill(o, day, price)
 
@@ -553,7 +553,7 @@ class Broker:
             if h is not None:
                 h.quantity *= ratio
                 h.average_price /= ratio
-                self.ctx.log("LOG", f"拆股：{h.symbol.value} 1 股变 {ratio:g} 股，现在 {h.quantity:g} 股")
+                self.ctx.log("LOG", f"Split: {h.symbol.value} 1 share becomes {ratio:g}; now {h.quantity:g} shares")
             for o in self.pending:                    # 挂着的单也跟着拆股调整股数（QC 也这样）
                 if o.symbol.id.sid == int(r.sid):
                     o.quantity = math.trunc(o.quantity * ratio)
@@ -588,15 +588,15 @@ class Broker:
     def _delist(self, h: SecurityHolding, day: date) -> None:
         last = self.ctx.last_bar(h.symbol)
         price = last["close"] if last else 0.0
-        self.ctx.log("LOG", f"退市：{h.symbol.value} 连续 {DELIST_AFTER} 个交易日没有价格，按最后收盘价 {price:g} 清掉 "
-                            f"{h.quantity:g} 股")
+        self.ctx.log("LOG", f"Delisted: {h.symbol.value} has had no price for {DELIST_AFTER} trading days in a row; selling "
+                            f"{h.quantity:g} shares at the last close {price:g}")
         q = h.quantity
         self.cash += q * price
         h._apply_fill(-q, price, 0.0)
-        self.fills.append(Fill(day, 0, h.symbol.value, h.symbol.id.sid, -q, price, 0.0, "退市清算"))
+        self.fills.append(Fill(day, 0, h.symbol.value, h.symbol.id.sid, -q, price, 0.0, "delisting liquidation"))
         self._missing.pop(h.symbol, None)
         for o in [o for o in self.pending if o.symbol == h.symbol]:
-            self.cancel(o.id, "退市了，订单取消")
+            self.cancel(o.id, "delisted; order canceled")
 
     # —— 回调 ——
 
@@ -604,5 +604,5 @@ class Broker:
         ev = OrderEvent(o.id, o.symbol, self.ctx.utc_time, o.status, o.direction,
                         o.price, o.quantity if o.status == OrderStatus.FILLED else 0.0, o.fee, message)
         if message and o.status in (OrderStatus.CANCELED, OrderStatus.INVALID):
-            self.ctx.log("LOG", f"订单 {o.id}（{o.symbol.value} {o.quantity:+g}）：{message}")
+            self.ctx.log("LOG", f"Order {o.id} ({o.symbol.value} {o.quantity:+g}): {message}")
         self.ctx.order_event(ev)

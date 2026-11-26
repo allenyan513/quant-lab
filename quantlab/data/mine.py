@@ -39,29 +39,29 @@ def folder(root: str | Path) -> Path:
 
 def path(name: str, root: str | Path) -> Path:
     if not NAME.match(name or ""):
-        raise QuantLabError(f"表名 {name!r} 不行：用小写字母开头，只有小写字母、数字、下划线（比如 news_sentiment）")
+        raise QuantLabError(f"Table name {name!r} is not allowed: start with a lowercase letter and use only lowercase letters, digits and underscores (e.g. news_sentiment)")
     return folder(root) / f"{name}.parquet"
 
 
 def check(df: pd.DataFrame) -> pd.DataFrame:
     """按约定检查并整理：date、known_date 变成日期，sid 变成整数。不对就报错，说清楚哪里不对。"""
     if not isinstance(df, pd.DataFrame):
-        raise QuantLabError(f"要一个 DataFrame，收到 {type(df).__name__}")
+        raise QuantLabError(f"Expected a DataFrame, got {type(df).__name__}")
     df = df.reset_index(drop=not any(n in ("date", "sid") for n in (df.index.names or [])))
     if "date" not in df.columns:
-        raise QuantLabError(f"缺 date 列（这一行说的是哪一天）。现在的列：{list(df.columns)}")
+        raise QuantLabError(f"Missing the date column (which day each row is about). Columns now: {list(df.columns)}")
     out = df.copy()
     for col in ("date", "known_date"):
         if col in out.columns:
             try:
                 out[col] = pd.to_datetime(out[col]).dt.tz_localize(None).dt.normalize()
             except (ValueError, TypeError) as e:
-                raise QuantLabError(f"{col} 列有不是日期的值：{e}") from None
+                raise QuantLabError(f"Column {col} has values that are not dates: {e}") from None
             if out[col].isna().any():
-                raise QuantLabError(f"{col} 列有 {int(out[col].isna().sum())} 个空值：每一行都要写")
+                raise QuantLabError(f"Column {col} has {int(out[col].isna().sum())} empty values: every row needs one")
     if "sid" in out.columns:
         if out["sid"].isna().any():
-            raise QuantLabError(f"sid 列有 {int(out['sid'].isna().sum())} 个空值：对不上 sid 的行先去掉")
+            raise QuantLabError(f"Column sid has {int(out['sid'].isna().sum())} empty values: drop rows that have no sid first")
         out["sid"] = out["sid"].astype("int64")
     return out
 

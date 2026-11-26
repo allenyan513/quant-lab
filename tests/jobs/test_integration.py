@@ -65,7 +65,7 @@ def test_real_deps_publish_one_day(settings, connect, monkeypatch):
     if settings.data_origin:                                                  # 因子表那一步的提交推进了正本
         from quantlab.data.store import Store
         origin, cache = Store(settings.data_origin), Store(settings.data_root)
-        assert origin.version == cache.version and "每日流水线" in origin.manifest["note"]
+        assert origin.version == cache.version and "daily pipeline" in origin.manifest["note"]
         years = {f.parent.name for f in (settings.data_root / "features").rglob("*.parquet")}
         # 因子表只下载了那一年。每日结果的算法找"可见的最新评级日"时从下一年往前看一眼（只在补过去的日子时会碰到下一年；
         # 给今天评级时下一年的文件还不存在）

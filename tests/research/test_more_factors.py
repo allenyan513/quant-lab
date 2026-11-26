@@ -101,7 +101,7 @@ def test_rows_on_non_session_days_are_ignored(fresh_store):
     weekend = pd.DataFrame({"sid": K.SPY, "date": pd.to_datetime(["2024-01-06", "2024-03-09", "2024-05-25"]),
                             "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0})
     weekend["known_date"] = weekend["date"]
-    txn = fresh_store.begin("测试：休市日的行")
+    txn = fresh_store.begin("test: rows on market holidays")
     txn.append("prices_daily", weekend)
     txn.commit()
     from quantlab.data.store import Store

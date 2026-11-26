@@ -70,7 +70,7 @@ def build(connect, settings, p):
             failed = [c for c in checks if not c["ok"]]
             data["checks"] = {"day": day, "block_failed": sum(c["level"] == "block" for c in failed),
                               "warn_failed": sum(c["level"] == "warn" for c in failed)}
-            alerts += [{"level": "block", "kind": "data_check", "text": f"阻断级检查没通过：{c['name']}：{c['detail']}",
+            alerts += [{"level": "block", "kind": "data_check", "text": f"Blocking check failed: {c['name']}: {c['detail']}",
                         "link": "/data/checks"} for c in failed if c["level"] == "block"]
             products = []
             for product in PRODUCTS:
@@ -80,7 +80,7 @@ def build(connect, settings, p):
                                  "last_published": last_published(conn, product)})
                 if state.startswith("failed") or state == "conflict":
                     alerts.append({"level": "block" if state == "conflict" else "warn", "kind": "grades",
-                                   "text": f"{product} {as_of} 当前版本 {primary}：{state}",
+                                   "text": f"{product} {as_of} current version {primary}: {state}",
                                    "link": f"/s/{product}/runs?model={primary}&from={as_of}&to={as_of}"})
             board = []
             for product in BOARD_PRODUCTS:
@@ -89,15 +89,15 @@ def build(connect, settings, p):
                 if r["status"] == "conflict":
                     alerts.append({"level": "block", "kind": "conflict",
                                    "link": f"/s/{r['product']}/runs?model={r['model_version']}&from={r['as_of']}&to={r['as_of']}",
-                                   "text": f"{r['as_of']} {r['model_version']}：重跑得出了和已发布不同的内容"})
+                                   "text": f"{r['as_of']} {r['model_version']}: the rerun differs from what was published"})
             latest_data = max((r for r in board if r["product"] == "data"), key=lambda r: r["as_of"], default=None)
             if latest_data and latest_data["status"] == "failed":
                 alerts.append({"level": "warn", "kind": "data", "link": "/daily?product=data",
-                               "text": f"最近一次数据更新（{latest_data['as_of']}）失败：{latest_data['error_kind']}"})
+                               "text": f"The latest data update ({latest_data['as_of']}) failed: {latest_data['error_kind']}"})
             issues = conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"]
             if issues:
                 alerts.append({"level": "warn", "kind": "issues", "link": "/data/review?view=issues",
-                               "text": f"有 {issues} 条数据问题没处理"})
+                               "text": f"{issues} open data issue(s)"})
         for r in board:
             r.pop("error", None)
         return {"as_of": as_of, "now": now, "data": data, "products": products, "board": board,

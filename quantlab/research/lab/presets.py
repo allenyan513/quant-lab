@@ -37,7 +37,7 @@ class Preset:
 PRESETS: dict[str, Preset] = {
     "binary_v1": Preset(
         name="binary_v1",
-        description="research/01_grades_long/7_ml_classification 的设置：8 个因子的当天名次，学会不会跑赢 SPY（binary）",
+        description="The setup of research/01_grades_long/7_ml_classification: same-day ranks of 8 factors, learn whether a stock beats SPY (binary)",
         features=BASE_8,
         objective="binary",
     ),
@@ -48,4 +48,4 @@ def get(name: str) -> Preset:
     try:
         return PRESETS[name]
     except KeyError:
-        raise KeyError(f"没有预设 {name!r}；有的是 {sorted(PRESETS)}") from None
+        raise KeyError(f"No preset {name!r}; available: {sorted(PRESETS)}") from None

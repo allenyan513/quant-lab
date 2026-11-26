@@ -54,7 +54,7 @@ def pack(version: str, features: list[str], dumps: list[dict], meta: dict | None
             t["feature"][i], t["value"][i] = -1, float(node["leaf_value"])
             return i
         if node.get("decision_type") != "<=":
-            raise ValueError(f"不支持的分裂方式 {node.get('decision_type')!r}（只支持数值特征的 <=）")
+            raise ValueError(f"Unsupported split {node.get('decision_type')!r} (only <= on numeric features is supported)")
         t["feature"][i] = int(node["split_feature"])
         t["threshold"][i] = float(node["threshold"])
         t["default_left"][i] = int(bool(node["default_left"]))
@@ -65,7 +65,7 @@ def pack(version: str, features: list[str], dumps: list[dict], meta: dict | None
 
     for dump in dumps:
         if len(dump["feature_names"]) != len(features):
-            raise ValueError(f"模型有 {len(dump['feature_names'])} 个特征，名单里有 {len(features)} 个")
+            raise ValueError(f"The model has {len(dump['feature_names'])} features, the list has {len(features)}")
         for tree in dump["tree_info"]:
             roots.append(add(tree["tree_structure"]))
     return {"format": FORMAT, "version": version, "features": list(features), "boosters": len(dumps),
@@ -80,7 +80,7 @@ def save(root: Path | str, version: str, content: dict) -> tuple[Path, str]:
     if file.exists():
         if file.read_bytes() == data:
             return file, sha256(file)
-        raise FileExistsError(f"{file} 已经有了，而且内容不同。一个版本只写一次；重新训练请用新的版本号")
+        raise FileExistsError(f"{file} already exists with different content. A version is written only once; retrain under a new version number")
     file.parent.mkdir(parents=True, exist_ok=True)
     tmp = file.with_suffix(".tmp")
     tmp.write_bytes(data)
@@ -108,7 +108,7 @@ class Model:
         做法：所有树一起走。at[i, k] 是第 i 行在第 k 棵树里走到的节点，每一轮往下走一层，直到都到叶子。"""
         x = np.asarray(x, dtype="float64")
         if x.ndim != 2 or x.shape[1] != len(self.features):
-            raise ValueError(f"要 {len(self.features)} 列，给了 {x.shape}")
+            raise ValueError(f"Expected {len(self.features)} columns, got {x.shape}")
         at = np.tile(self.roots, (len(x), 1))
         rows = np.arange(len(x))[:, None]
         while True:
@@ -129,14 +129,14 @@ class Model:
 def read(file: Path | str, expect_sha256: str | None = None) -> Model:
     file = Path(file)
     if not file.exists():
-        raise GradeError(f"模型文件不在：{file}。本机训练（ql study short-train）或者从桶里取下来")
+        raise GradeError(f"Model file not found: {file}. Train it locally (ql study short-train) or fetch it from the bucket")
     if expect_sha256 is not None:
         got = sha256(file)
         if got != expect_sha256:
-            raise GradeError(f"模型文件 {file} 的 sha256 是 {got[:12]}…，模型模块里写的是 {expect_sha256[:12]}…：文件被换过")
+            raise GradeError(f"Model file {file} has sha256 {got[:12]}…, the model module says {expect_sha256[:12]}…: the file was replaced")
     c = json.loads(gzip.decompress(file.read_bytes()))
     if c.get("format") != FORMAT:
-        raise GradeError(f"模型文件 {file} 的格式是 {c.get('format')}，这版代码只认 {FORMAT}")
+        raise GradeError(f"Model file {file} has format {c.get('format')}; this code only reads {FORMAT}")
     t = c["trees"]
     ints = {k: np.asarray(t[k], dtype="int64") for k in ("feature", "left", "right", "default_left", "missing", "roots")}
     return Model(c["version"], tuple(c["features"]), int(c["boosters"]), c["meta"], ints["feature"],
@@ -164,5 +164,5 @@ def score(x: pd.DataFrame, version: str, features: list[str], expect_sha256: str
     """模型模块的 score 调这个。x：一个评级日的因子表（行索引 sid，只含股票池）。每只都打分：树自己会处理缺的因子。"""
     model = load(version, expect_sha256, root)
     if list(model.features) != list(features):
-        raise GradeError(f"{version}：模型文件里的特征和模块里的 FEATURES 不一样")
+        raise GradeError(f"{version}: the features in the model file differ from FEATURES in the module")
     return pd.Series(model.predict(x[list(features)].to_numpy("float64")), index=x.index, dtype="float64"), {}

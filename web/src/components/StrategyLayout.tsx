@@ -8,12 +8,12 @@ import type { Overview } from "../api/types";
 import { useBase, useProductKey, useProducts } from "../lib/product";
 
 const TABS = [
-  { key: "home", path: "", label: "概况" },
-  { key: "grades", path: "/grades", label: "评级", also: ["/tickers"] },
-  { key: "scores", path: "/scores", label: "成绩" },
-  { key: "research", path: "/research", label: "研究" },
-  { key: "backtests", path: "/backtests", label: "回测", also: ["/algorithms"] },
-  { key: "runs", path: "/runs", label: "运行" },
+  { key: "home", path: "", label: "Overview" },
+  { key: "grades", path: "/grades", label: "Grades", also: ["/tickers"] },
+  { key: "scores", path: "/scores", label: "Scores" },
+  { key: "research", path: "/research", label: "Research" },
+  { key: "backtests", path: "/backtests", label: "Backtests", also: ["/algorithms"] },
+  { key: "runs", path: "/runs", label: "Runs" },
 ];
 
 export function StrategyLayout() {
@@ -28,7 +28,7 @@ export function StrategyLayout() {
     return (
       <PageSection pad="page">
         <Panel flush>
-          <Empty>没有"{key}"这个策略。从左边的导航选一个。</Empty>
+          <Empty>No strategy named "{key}". Pick one from the navigation on the left.</Empty>
         </Panel>
       </PageSection>
     );
@@ -36,7 +36,7 @@ export function StrategyLayout() {
   return (
     <>
       <PageSection pad="flush">
-        <Breadcrumbs items={[{ href: "/", label: "策略" }, { label: info ? `${info.title} · ${info.horizon}${current ? ` · ${current}` : ""}` : key }]} />
+        <Breadcrumbs items={[{ href: "/", label: "Strategies" }, { label: info ? `${info.title} · ${info.horizon}${current ? ` · ${current}` : ""}` : key }]} />
         <TabStrip items={TABS.map((t) => ({ key: t.key, href: `${base}${t.path}`, label: t.label, on: on(t) }))} />
       </PageSection>
       <Outlet />

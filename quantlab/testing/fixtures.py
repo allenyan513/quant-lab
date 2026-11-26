@@ -37,10 +37,10 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
                seed: int = 0, with_features: bool = True) -> Store:
     """在 root 下生成一个假的数据目录，返回打开的 Store。"""
     if companies < MIN_COMPANIES:
-        raise ValueError(f"至少要 {MIN_COMPANIES} 家公司，才放得下全部特殊情况")
+        raise ValueError(f"need at least {MIN_COMPANIES} companies to fit all the special cases")
     world = _World(companies, first, last, seed)
     store = Store.init(root)
-    txn = store.begin("假数据")
+    txn = store.begin("Fake data")
     for table, frame in world.tables().items():
         txn.write(table, frame)
     txn.commit()
@@ -53,7 +53,7 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
         monthly, daily = world.grading_days()
         features = pd.concat([build_features(portal, [d.date() for d in monthly], "M"),
                               build_features(portal, [d.date() for d in daily], "D")], ignore_index=True)
-        txn = store.begin("假数据：因子表")
+        txn = store.begin("Fake data: features")
         txn.write("features", features)
         txn.commit()
         store = Store(root)
@@ -106,7 +106,7 @@ class _World:
                              "exchange": "NYSE Arca"})
                 continue
             sym = f"C{sid:03d}"
-            rows.append({"sid": sid, "pub": sym, "fmp": sym, "name": f"公司 {sid}", "security_type": "common",
+            rows.append({"sid": sid, "pub": sym, "fmp": sym, "name": f"Company {sid}", "security_type": "common",
                          "cik": f"{1000000 + sid:010d}", "share_class": None, "is_adr": False,
                          "exchange": "NASDAQ" if rng.random() < 0.5 else "NYSE"})
         s = pd.DataFrame(rows).set_index("sid")
@@ -353,7 +353,7 @@ class _World:
         companies = [int(s) for s in self.sids if s not in ETFS]
         picks = rng.choice(companies, 40)
         rating_days = days[rng.integers(0, self.n, 40)]
-        ratings = pd.DataFrame({"sid": picks, "date": rating_days, "firm": [f"机构{k % 7}" for k in range(40)],
+        ratings = pd.DataFrame({"sid": picks, "date": rating_days, "firm": [f"Firm {k % 7}" for k in range(40)],
                                 "action": rng.choice(["upgrade", "downgrade", "maintain"], 40),
                                 "from_grade": rng.choice(["Buy", "Hold", "Sell"], 40),
                                 "to_grade": rng.choice(["Buy", "Hold", "Sell"], 40), "known_date": rating_days})
@@ -410,7 +410,7 @@ def fake_insights(store: Store, as_of: date, factor: str = "roic", grid: str = "
     有分数的看多（magnitude = 分数），没分数的 flat。features 里没有这一天时抛 KeyError。"""
     x = store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
     if x.empty:
-        raise KeyError(f"假数据的 features 表里没有 {as_of}（grid={grid}）")
+        raise KeyError(f"the fake features table has no {as_of} (grid={grid})")
     rows = []
     for sid, symbol, v in zip(x["sid"], x["symbol"], x[factor], strict=True):
         up = pd.notna(v)
@@ -450,13 +450,13 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
                "start": str(used.iloc[0].date()), "end": str(used.iloc[-1].date()), "code_version": "fixture",
                "data_version": store.version, "where": "local", "status": "failed" if failed else "completed",
                "started_at": f"2025-01-0{k + 1}T12:00:00Z", "finished_at": f"2025-01-0{k + 1}T12:03:20Z",
-               "statistics": {"出看法的日子": str(len(used)), "用时": "200 秒"},
-               "error": "RuntimeError('假数据：这次回测是故意失败的')" if failed else None}
+               "statistics": {"Insight Days": str(len(used)), "Elapsed": "200 s"},
+               "error": "RuntimeError('Fake data: this backtest fails on purpose')" if failed else None}
         (run_dir / "run.json").write_text(json.dumps(run, ensure_ascii=False, indent=1))
-        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] 看法 {d.date()}\n" for d in used)
-                                         + ("2020-05-01 09:00:00 [ERROR] 假数据：这次回测是故意失败的\n" if failed else ""))
-        (run_dir / "charts" / "看法数量.json").write_text(json.dumps(
-            {"series": {"打上分的": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
+        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] insights {d.date()}\n" for d in used)
+                                         + ("2020-05-01 09:00:00 [ERROR] Fake data: this backtest fails on purpose\n" if failed else ""))
+        (run_dir / "charts" / "Insight Count.json").write_text(json.dumps(
+            {"series": {"Scored": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
         if not failed:
             years = pd.to_datetime(m["date"]).dt.year
             main, t = float(m["main"].mean()), float(m["main"].mean() / (m["main"].std(ddof=1) / np.sqrt(len(m))))

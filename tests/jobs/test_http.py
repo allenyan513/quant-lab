@@ -41,7 +41,7 @@ def test_daily_returns_the_alerts_it_fired(deps, world):
 def test_daily_bad_day_is_400(deps):
     client, auth = _client(deps)
     r = client.post("/tasks/daily", params={"as_of": date(2026, 11, 26).isoformat()}, headers=auth)
-    assert r.status_code == 400 and "不是交易日" in r.json()["detail"]
+    assert r.status_code == 400 and "not a trading day" in r.json()["detail"]
 
 
 def test_watchdog_reports_problems(deps, monkeypatch):

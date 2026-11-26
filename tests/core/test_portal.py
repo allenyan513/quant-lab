@@ -267,7 +267,7 @@ def test_features_names(portal):
     f = portal.features(["roic"], on=date(2024, 12, 2), grid="M")
     assert list(f.columns) == ["date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d",
                                "universe_rank", "in_universe", "stmt_age_days", "known_date", "roic"]
-    with pytest.raises(KeyError, match="没有这些因子"):
+    with pytest.raises(KeyError, match="not in the features table"):
         portal.features(["不存在的因子"], on=date(2024, 12, 2), grid="M")
 
 

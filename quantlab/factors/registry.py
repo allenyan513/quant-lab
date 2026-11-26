@@ -36,7 +36,7 @@ def factor(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0,
     """登记一个因子。名字重复就报错。"""
     def wrap(func):
         if name in FACTORS:
-            raise ValueError(f"因子 {name} 重复登记")
+            raise ValueError(f"Factor {name} is registered twice")
         FACTORS[name] = Factor(name, func, quarters, bars, volume_bars, source, note)
         return func
     return wrap

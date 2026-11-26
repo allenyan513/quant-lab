@@ -55,7 +55,7 @@ def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", f
     只留至少有一个 horizon 有答案的行；某个 horizon 还没到期的，它那几列为空。"""
     horizons = sorted(set(int(h) for h in horizons))
     if not horizons:
-        raise ValueError("至少要一个 horizon")
+        raise ValueError("Give at least one horizon")
     portal = DataPortal(store, as_of=None)                          # 全部可见：答案要看未来
     need = None if columns is None else list(dict.fromkeys(["sid", "date", "grid", "symbol", "adv_60d", *columns]))
     where, params = "grid = ? and in_universe and date >= ?", [grid, first]
@@ -68,7 +68,7 @@ def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", f
     dates = sorted(pd.to_datetime(f["date"].unique()))
     spy_sid = portal.sids([BENCHMARK])
     if BENCHMARK not in spy_sid.index:
-        raise KeyError(f"数据里找不到基准 {BENCHMARK}")
+        raise KeyError(f"Benchmark {BENCHMARK} not found in the data")
     spy_sid = int(spy_sid[BENCHMARK])
     sids = sorted(set(f["sid"].astype(int)) | {spy_sid})
     px = portal.prices(sids, ("close",), first=dates[0].date(), adjust="total")["close"].unstack("sid").sort_index()

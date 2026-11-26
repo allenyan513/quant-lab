@@ -44,7 +44,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     last 默认是最后一个已经收盘的交易日。only：只装这些代码（FMP 的写法），试跑用；基准 ETF 总是会装。"""
     last = last or last_settled_session(now)
     if first > last:
-        raise QuantLabError(f"装载的范围是空的：{first} 到 {last}")
+        raise QuantLabError(f"Load range is empty: {first} to {last}")
     store = Store.init(root)
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
@@ -58,18 +58,18 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
         progress = _Progress(store.root / "raw" / "_load.json", first, last)
         if progress.resumed:
             first, last = progress.first, progress.last
-            log(f"接着上次的装载：范围沿用上次的 {first} 到 {last}，已经装完 {len(progress.done):,} 只")
+            log(f"Resuming the last load: same range {first} to {last}, {len(progress.done):,} securities already loaded")
         todo = [s for s in symbols if symbols[s] not in progress.done]
-        log(f"装载 {first} 到 {last}：{len(symbols):,} 只证券，其中 {len(todo):,} 只还没装")
+        log(f"Load {first} to {last}: {len(symbols):,} securities, {len(todo):,} not loaded yet")
         quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # 范围里的季度数，再往前多取 3 年
         for i, part in enumerate(chunks(todo, batch), 1):
             store, failed = _load_batch(store, fmp, {s: symbols[s] for s in part}, first, last, quarters, log)
             if len(failed) > max(2, MAX_BATCH_FAILURES * len(part)):
-                raise FmpError("load", f"第 {i} 批的 {len(part)} 只证券里有 {len(failed)} 只取不到，停下来。"
-                                       f"已经装完的不受影响，查清原因后重跑会接着装")
+                raise FmpError("load", f"Batch {i}: {len(failed)} of {len(part)} securities could not be fetched, stopping. "
+                                       f"What is already loaded is kept; find the cause and rerun to continue")
             progress.add([symbols[s] for s in part if s not in failed])      # 取不到的不记，重跑时再试
-            log(f"  第 {i} 批（{len(part)} 只）装完，累计 {fmp.calls:,} 次调用、{fmp.bytes / 1e6:,.0f} MB"
-                + (f"；取不到 {len(failed)} 只：{', '.join(sorted(failed)[:8])}" if failed else ""))
+            log(f"  Batch {i} ({len(part)} securities) done, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
+                + (f"; {len(failed)} could not be fetched: {', '.join(sorted(failed)[:8])}" if failed else ""))
         store = _load_calendar(store, first, last)
         store = _load_fx(store, fmp, first, last, log)
     finally:
@@ -88,7 +88,7 @@ def _load_securities(store: Store, fmp: FmpClient, day: date, only: list[str] | 
     unknown = [s for s in wanted if s not in current.index]
     if not unknown:
         return store
-    txn = store.begin(f"装载：证券名单（{len(unknown)} 个新代码）")
+    txn = store.begin(f"Load: security list ({len(unknown)} new symbols)")
     profiles = securities.fetch_profiles(fmp, unknown)
     existing = store.read("securities", ["sid"])
     next_sid = int(existing["sid"].max()) + 1 if len(existing) else 1
@@ -96,14 +96,14 @@ def _load_securities(store: Store, fmp: FmpClient, day: date, only: list[str] | 
     txn.append("securities", sec)
     txn.append("symbols", sym)
     missing = sorted(set(unknown) - set(profiles["symbol"]))
-    log(f"证券：新增 {len(sec):,} 只" + (f"；{len(missing)} 个代码取不到资料（{', '.join(missing[:8])}）" if missing else ""))
+    log(f"Securities: {len(sec):,} added" + (f"; no profile for {len(missing)} symbols ({', '.join(missing[:8])})" if missing else ""))
     return Store(store.root, txn.commit())
 
 
 def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: date, last: date, quarters: int,
                 log) -> tuple[Store, set[str]]:
     """装一批证券，提交。返回 (新版本的 Store, 取不到的代码)。"""
-    txn = store.begin(f"装载：{len(symbols)} 只证券，{first} 到 {last}")
+    txn = store.begin(f"Load: {len(symbols)} securities, {first} to {last}")
     recorder = Recorder()
     fmp.set_recorder(recorder)
     ctx = Context(store=store, txn=txn, fmp=fmp, day=last, log=log)
@@ -148,8 +148,8 @@ def _load_calendar(store: Store, first: date, last: date) -> Store:
     days = store.sql("select distinct p.date from prices_daily p join symbols y on y.sid = p.sid "
                      "where y.symbol_fmp = 'SPY' and p.date >= ? and p.date <= ? order by 1", [first, last])["date"]
     if days.empty:
-        raise QuantLabError("装完以后 SPY 没有价格，建不出交易日历")
-    txn = store.begin("装载：交易日历")
+        raise QuantLabError("SPY has no prices after the load, so the trading calendar cannot be built")
+    txn = store.begin("Load: trading calendar")
     txn.append("calendar", pd.DataFrame({"date": days, "is_half_day": [cal.is_half_day(d.date()) for d in days]}))
     return Store(store.root, txn.commit())
 
@@ -163,11 +163,11 @@ def _load_fx(store: Store, fmp: FmpClient, first: date, last: date, log) -> Stor
     recorder = Recorder()
     fmp.set_recorder(recorder)
     rows, failed = fx.fetch(fmp, todo, first, last)
-    txn = store.begin(f"装载：汇率（{len(todo)} 种外币）")
+    txn = store.begin(f"Load: FX ({len(todo)} foreign currencies)")
     if len(rows):
         txn.append("fx_daily", rows)
     recorder.flush(txn)
-    log(f"汇率：{len(todo)} 种外币，{len(rows):,} 行" + (f"；取不到 {', '.join(failed)}" if failed else ""))
+    log(f"FX: {len(todo)} foreign currencies, {len(rows):,} rows" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
     return Store(store.root, txn.commit())
 
 

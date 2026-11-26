@@ -283,10 +283,10 @@ export function Muted({ children, size = 13, style }: { children: ReactNode; siz
 /** `data-loading` marks a view still waiting for its data: the prerender lists a
  *  page rendered WITH the night's data whose HTML still carries it, and the
  *  release gate fails on that list (release #978 shipped such a home page). */
-export function Loading({ what = "数据" }: { what?: string }) {
+export function Loading({ what = "data" }: { what?: string }) {
   return (
     <p role="status" className="ui-empty" data-loading="">
-      正在取{what}…
+      Loading {what}…
     </p>
   );
 }

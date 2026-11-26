@@ -15,7 +15,7 @@ PRODUCT = "grades"
 SCHEMA = 2
 UNIVERSE = "us_top3000_adv1m"
 FEATURES = ["roic", "earnings_yield"]
-DESCRIPTION = "ROIC 和盈利收益率各自在当天股票池里排百分位，等权平均；没有 ROIC 的不评级。v2 的定义，数据换成 FMP"
+DESCRIPTION = "ROIC and earnings yield, each ranked as a percentile within the day's universe, equally weighted; no ROIC = not graded. The v2 definition on FMP data"
 
 
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:

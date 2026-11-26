@@ -1,26 +1,26 @@
 path,kind,source,note
-symbol,special,symbol,当时的 Symbol
-price,number,price,最后一个交易日的原始收盘价
-volume,number,volume,最后一个交易日的成交量
-dollar_volume,number,dollar_volume,最后一个交易日的收盘价 × 成交量
-market_cap,number,market_cap,最后一个交易日（最多往前 10 天）的市值
-has_fundamental_data,bool,has_statements,有至少一期可见的季报
-security_reference.security_type,special,security_type,common -> ST00000001（QC 的普通股代码）；preferred -> ST00000002；其余给别的代码
+symbol,special,symbol,the Symbol at that time
+price,number,price,raw close on the last trading day
+volume,number,volume,volume on the last trading day
+dollar_volume,number,dollar_volume,close × volume on the last trading day
+market_cap,number,market_cap,market cap on the last trading day (looking back at most 10 days)
+has_fundamental_data,bool,has_statements,at least one visible quarterly report
+security_reference.security_type,special,security_type,common -> ST00000001 (QC's common stock code); preferred -> ST00000002; others get other codes
 security_reference.is_depositary_receipt,bool,is_adr,
-security_reference.is_primary_share,bool,is_primary_share,同一家公司里最后一天成交额最大的那只为真
+security_reference.is_primary_share,bool,is_primary_share,true for the share class with the largest dollar volume on the last day within the company
 security_reference.exchange_id,string,exchange,
-security_reference.share_class_status,string,share_class_status,还在交易 = A；有最后交易日 = D
-security_reference.ipo_date,date,first_date,我们第一天有价格的日子（不是招股日）
-company_reference.company_id,string,company_id,有 CIK 就是 CIK，没有是 S<sid>
+security_reference.share_class_status,string,share_class_status,still trading = A; has a last trading day = D
+security_reference.ipo_date,date,first_date,the first day we have a price (not the IPO date)
+company_reference.company_id,string,company_id,the CIK if there is one; otherwise S<sid>
 company_reference.cik,string,cik,
 company_reference.primary_exchange_id,string,exchange,
 company_reference.short_name,string,name,
 company_reference.standard_name,string,name,
-asset_classification.morningstar_sector_code,special,sector_code,按 FMP 的行业名映射到 Morningstar 的行业代码（101–311）
-asset_classification.morningstar_industry_group_code,special,industry_code,没有对照：一律 nan
-financial_statements.file_date,date,accepted_date,最近一期季报的接收日期（QC 是 10-Q/10-K 的申报日）；接收时间是占位值时用可知日
-financial_statements.period_ending_date,date,period_end_q0,最近一期季报的报告期末
-financial_statements.income_statement.total_revenue.twelve_months,number,revenue_ttm,最近四个连续季度之和；下同
+asset_classification.morningstar_sector_code,special,sector_code,FMP's sector name mapped to a Morningstar sector code (101–311)
+asset_classification.morningstar_industry_group_code,special,industry_code,no mapping: always nan
+financial_statements.file_date,date,accepted_date,acceptance date of the latest quarterly report (QC uses the 10-Q/10-K filing date); the known date when the acceptance time is a placeholder
+financial_statements.period_ending_date,date,period_end_q0,period end of the latest quarterly report
+financial_statements.income_statement.total_revenue.twelve_months,number,revenue_ttm,sum of the last four consecutive quarters; same below
 financial_statements.income_statement.total_revenue.three_months,number,revenue_q0,
 financial_statements.income_statement.cost_of_revenue.twelve_months,number,cost_of_revenue_ttm,
 financial_statements.income_statement.cost_of_revenue.three_months,number,cost_of_revenue_q0,
@@ -33,12 +33,12 @@ financial_statements.income_statement.pretax_income.three_months,number,pretax_i
 financial_statements.income_statement.tax_provision.twelve_months,number,income_tax_ttm,
 financial_statements.income_statement.net_income.twelve_months,number,net_income_ttm,
 financial_statements.income_statement.net_income.three_months,number,net_income_q0,
-financial_statements.income_statement.net_income_common_stockholders.twelve_months,number,net_income_ttm,FMP 不分普通股股东：和 net_income 相同
+financial_statements.income_statement.net_income_common_stockholders.twelve_months,number,net_income_ttm,FMP does not split out common stockholders: same as net_income
 financial_statements.income_statement.ebitda.twelve_months,number,ebitda_ttm,
 financial_statements.income_statement.interest_expense.twelve_months,number,interest_expense_ttm,
 financial_statements.income_statement.research_and_development.twelve_months,number,rd_expense_ttm,
 financial_statements.income_statement.selling_general_and_administration.twelve_months,number,sga_expense_ttm,
-financial_statements.balance_sheet.total_assets.value,number,total_assets_q0,最近一期；下同
+financial_statements.balance_sheet.total_assets.value,number,total_assets_q0,latest quarter; same below
 financial_statements.balance_sheet.current_assets.value,number,total_current_assets_q0,
 financial_statements.balance_sheet.cash_and_cash_equivalents.value,number,cash_and_equivalents_q0,
 financial_statements.balance_sheet.receivables.value,number,receivables_q0,
@@ -50,10 +50,10 @@ financial_statements.balance_sheet.current_debt.value,number,short_term_debt_q0,
 financial_statements.balance_sheet.long_term_debt.value,number,long_term_debt_q0,
 financial_statements.balance_sheet.total_debt.value,number,total_debt_q0,
 financial_statements.balance_sheet.total_equity.value,number,total_equity_q0,
-financial_statements.balance_sheet.stockholders_equity.value,number,total_equity_q0,FMP 的 total_equity
+financial_statements.balance_sheet.stockholders_equity.value,number,total_equity_q0,FMP's total_equity
 financial_statements.balance_sheet.minority_interest.value,number,minority_interest_q0,
 financial_statements.balance_sheet.retained_earnings.value,number,retained_earnings_q0,
-financial_statements.balance_sheet.invested_capital.value,number,invested_capital_q0,total_debt（缺失按 0）+ total_equity，和因子 roic 一致；Morningstar 的口径含融资租赁
+financial_statements.balance_sheet.invested_capital.value,number,invested_capital_q0,total_debt (0 if missing) + total_equity; matches the roic factor; Morningstar's definition includes finance leases
 financial_statements.cash_flow_statement.operating_cash_flow.twelve_months,number,cfo_ttm,
 financial_statements.cash_flow_statement.capital_expenditure.twelve_months,number,capex_ttm,
 financial_statements.cash_flow_statement.free_cash_flow.twelve_months,number,fcf_ttm,
@@ -63,22 +63,22 @@ financial_statements.cash_flow_statement.cash_dividends_paid.twelve_months,numbe
 financial_statements.cash_flow_statement.repurchase_of_capital_stock.twelve_months,number,buybacks_ttm,
 earning_reports.diluted_eps.three_months,number,eps_q0,
 earning_reports.diluted_eps.twelve_months,number,eps_ttm,
-earning_reports.basic_eps.three_months,number,eps_q0,FMP 只有稀释后的每股收益：基本 EPS 用稀释的代替
-earning_reports.basic_eps.twelve_months,number,eps_ttm,同上
+earning_reports.basic_eps.three_months,number,eps_q0,FMP only has diluted EPS: basic EPS uses the diluted value
+earning_reports.basic_eps.twelve_months,number,eps_ttm,same as above
 earning_reports.diluted_average_shares.three_months,number,shares_diluted_q0,
-valuation_ratios.earning_yield,number,earning_yield,最近四季净利润 ÷ 市值
-valuation_ratios.pe_ratio,number,pe_ratio,市值 ÷ 最近四季净利润（净利润 ≤ 0 为 nan）
-valuation_ratios.pb_ratio,number,pb_ratio,市值 ÷ 最近一期权益（权益 ≤ 0 为 nan）
-valuation_ratios.ps_ratio,number,ps_ratio,市值 ÷ 最近四季收入
-valuation_ratios.fcf_yield,number,fcf_yield,最近四季自由现金流 ÷ 市值
-valuation_ratios.book_value_per_share,number,book_value_per_share,最近一期权益 ÷ 股数
-operation_ratios.roic.one_year,number,roic,最近四季营业利润 ÷ 投入资本（投入资本 ≤ 0 为 nan）
-operation_ratios.roe.one_year,number,roe,最近四季净利润 ÷ 最近一期权益（权益 ≤ 0 为 nan）
-operation_ratios.roa.one_year,number,roa,最近四季净利润 ÷ 最近一期总资产
-operation_ratios.gross_margin.one_year,number,gross_margin,最近四季毛利 ÷ 收入
-operation_ratios.operation_margin.one_year,number,operation_margin,最近四季营业利润 ÷ 收入
-operation_ratios.net_margin.one_year,number,net_margin,最近四季净利润 ÷ 收入
-operation_ratios.total_debt_equity_ratio.one_year,number,debt_equity,最近一期债务 ÷ 权益
-earning_ratios.diluted_eps_growth.one_year,number,eps_growth,最近四季 EPS ÷ 再往前四季 EPS − 1
-company_profile.shares_outstanding,number,shares,市值表里的股数
+valuation_ratios.earning_yield,number,earning_yield,trailing four-quarter net income ÷ market cap
+valuation_ratios.pe_ratio,number,pe_ratio,market cap ÷ trailing four-quarter net income (nan if net income ≤ 0)
+valuation_ratios.pb_ratio,number,pb_ratio,market cap ÷ latest equity (nan if equity ≤ 0)
+valuation_ratios.ps_ratio,number,ps_ratio,market cap ÷ trailing four-quarter revenue
+valuation_ratios.fcf_yield,number,fcf_yield,trailing four-quarter free cash flow ÷ market cap
+valuation_ratios.book_value_per_share,number,book_value_per_share,latest equity ÷ shares
+operation_ratios.roic.one_year,number,roic,trailing four-quarter operating income ÷ invested capital (nan if invested capital ≤ 0)
+operation_ratios.roe.one_year,number,roe,trailing four-quarter net income ÷ latest equity (nan if equity ≤ 0)
+operation_ratios.roa.one_year,number,roa,trailing four-quarter net income ÷ latest total assets
+operation_ratios.gross_margin.one_year,number,gross_margin,trailing four-quarter gross profit ÷ revenue
+operation_ratios.operation_margin.one_year,number,operation_margin,trailing four-quarter operating income ÷ revenue
+operation_ratios.net_margin.one_year,number,net_margin,trailing four-quarter net income ÷ revenue
+operation_ratios.total_debt_equity_ratio.one_year,number,debt_equity,latest debt ÷ equity
+earning_ratios.diluted_eps_growth.one_year,number,eps_growth,trailing four-quarter EPS ÷ the four quarters before − 1
+company_profile.shares_outstanding,number,shares,shares from the market cap table
 company_profile.market_cap,number,market_cap,

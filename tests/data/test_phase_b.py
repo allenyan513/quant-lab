@@ -79,7 +79,7 @@ def test_delisting_rules():
 def test_compare_adjusted():
     own = pd.DataFrame({"sid": [1, 1, 2, 2], "date": [ts("2024-01-02"), ts("2024-01-03")] * 2, "ret": [0.01, 0.02, 0.0, 0.05]})
     good = Q.compare_adjusted(own, own.assign(ret=own["ret"] + 0.0001), 2)
-    assert good.ok and "差超过 0.5% 的证券 0 只" in good.detail
+    assert good.ok and "0 securities off by more than 0.5%" in good.detail
     bad = Q.compare_adjusted(own, own.assign(ret=[0.01, 0.02, 0.0, 0.03]), 2)
     assert not bad.ok and bad.level == "warn" and "sid 2" in bad.detail
 
@@ -160,10 +160,10 @@ def test_suspects_find_the_damage_and_verdicts_silence_it(store, tmp_path):
     mine = caps[caps["sid"] == big]
     assert len(mine) == 2                                   # 跳上去的那天（一段 1 天）和跳回来那天……
     first = mine.sort_values("date").iloc[0]
-    assert first["date"] == ts("2024-06-03") and "倍" in first["reason"] and first["symbol"]
+    assert first["date"] == ts("2024-06-03") and "market cap" in first["reason"] and first["symbol"]
     px = Q.suspects(s, "price", reviews, first=date(2024, 8, 1), last=date(2024, 12, 31))
     assert px[px["sid"] == big]["date"].tolist() == [ts("2024-09-04")]
-    assert "第二天" in px.iloc[0]["reason"]
+    assert "next day" in px.iloc[0]["reason"]
     for d in mine["date"]:
         reviews.set("cap", big, d.date(), "wrong")
     reviews.set("price", big, date(2024, 9, 4), "wrong")
@@ -192,7 +192,7 @@ def test_multi_day_excursion_is_one_suspect_run(store, tmp_path):
     mine = got[got["sid"] == big]
     assert len(mine) == 1 and mine.iloc[0]["days"] == 3
     assert mine.iloc[0]["date"] == ts("2024-03-04") and mine.iloc[0]["last_date"] == ts("2024-03-06")
-    assert "3 个交易日后" in mine.iloc[0]["reason"]
+    assert "3 trading days later" in mine.iloc[0]["reason"]
 
 
 def test_splits_are_not_jumps(store, monkeypatch):
@@ -236,7 +236,7 @@ def test_verdicts_in_the_database(connect, store, tmp_path):
 def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     spy = sid_of(got, "SPY")
-    with pytest.raises(Exception, match="不早于"):
+    with pytest.raises(Exception, match="is not before"):
         backfill(got.root, settings, date(2022, 6, 1), fmp=fake.client(), log=lambda m: None)
     before = got.read("prices_daily", where="date >= '2022-01-03'")
     stmts = got.read("statements")
@@ -312,7 +312,7 @@ def test_pull_refuses_a_corrupted_file(store, tmp_path):
     shutil.copytree(store.root, remote)
     victim = next((remote / "core" / "calendar").rglob("*.parquet"))
     victim.write_bytes(b"x" + victim.read_bytes())
-    with pytest.raises(Exception, match="校验和"):
+    with pytest.raises(Exception, match="checksum"):
         pull(str(remote), tmp_path / "local", log=lambda m: None)
     assert not (tmp_path / "local" / "CURRENT").exists()
 
@@ -368,7 +368,7 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     new = Store(got.root, report.version)
     assert len(new.read("fx_daily", where="date = ?", params=[day])) == 2
     checks = {c.name: c for c in report.checks}
-    assert checks["fx.coverage"].ok and "2 种外币" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
+    assert checks["fx.coverage"].ok and "All 2 foreign currencies" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
     rest = backfill(new.root, settings, FIRST, ("fx",), fmp=fake.client(), log=lambda m: None)
     full = Store(new.root, rest.version).read("fx_daily")
     assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
@@ -387,7 +387,7 @@ def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
     txn.write("fx_daily", f)
     bad = {c.name: c for c in Q.run_checks(Store(root, txn.commit()), date(2024, 12, 31))}
     assert not bad["fx.coverage"].ok and "EUR" in bad["fx.coverage"].detail and bad["fx.coverage"].level == "warn"
-    assert not bad["fx.jumps"].ok and "CAD 12-27（+29%）" in bad["fx.jumps"].detail      # 前一天的汇率也在动，所以不是正好 +30%
+    assert not bad["fx.jumps"].ok and "CAD 12-27 (+29%)" in bad["fx.jumps"].detail      # 前一天的汇率也在动，所以不是正好 +30%
 
 
 def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
@@ -409,7 +409,7 @@ def test_delisted_candidates_and_identity():
             {"symbol": "DDD", "exchange": "NASDAQ", "delistedDate": "2023-01-05"}]      # 代码现在有人用
     got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18))
     assert [(x["symbol"], x["_date"]) for x in got] == [("AAA", date(2022, 3, 1))]
-    assert skipped == {"退市日在将来": 1, "代码现在被别的证券用着": 1}
+    assert skipped == {"delisting date in the future": 1, "symbol now used by another security": 1}
     px = pd.DataFrame({"sid": [1, 1, 1, 2, 2], "date": pd.to_datetime(["2022-02-25", "2022-03-01", "2022-05-01",
                                                                        "2019-01-02", "2019-06-03"]), "close": 1.0})
     kept, ok = match_prices(px, {1: date(2022, 3, 1), 2: date(2022, 3, 1)})
@@ -504,17 +504,17 @@ def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
         b = Q.blocked(conn)
     assert (b["day"], b["attempts"], b["pending"]) == (date(2026, 11, 24), 2, 1)
     assert [(c["name"], c["fix"]) for c in b["checks"]] == [("splits.consistent", "review"), ("prices.coverage", "wait")]
-    assert b["checks"][0]["items"][0]["verdict"] is None and "没判" in Q.describe_blocked(b)
+    assert b["checks"][0]["items"][0]["verdict"] is None and "not reviewed" in Q.describe_blocked(b)
     with connect() as conn:
         Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
     with connect() as conn:
         b = Q.blocked(conn)
         assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
-        assert "已判：是真的" in Q.describe_blocked(b)
+        assert "reviewed: real" in Q.describe_blocked(b)
         Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "判过了")], "v2")
     with connect() as conn:
         assert Q.blocked(conn) is None
-    assert "没有卡住" in Q.describe_blocked(None)
+    assert "not blocked" in Q.describe_blocked(None)
 
 
 def test_the_same_open_issue_is_recorded_once(connect):

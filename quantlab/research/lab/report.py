@@ -50,10 +50,10 @@ def yearly(r):
         ax.tick_params(axis="x", length=0)
         pad = max(0.4, (y.max() - y.min()) * 0.15)              # 柱外的数字不压到坐标轴的年份上
         ax.set_ylim(min(0.0, y.min()) - pad, max(0.0, y.max()) + pad)
-        ax.set_ylabel("百分点")
+        ax.set_ylabel("Percentage points")
         c = r.comparison
-        ax.set_title(f"加了 {', '.join(r.added)} 以后，主指标每年变了多少（平均 {c.diff_mean:+.2f}，t {c.diff_t:.2f}）")
-        fig.text(0.01, -0.02, "绿 = 加了更好，橙红 = 加了更差；浅灰底：2021 年起", fontsize=8, color=P.MUTED)
+        ax.set_title(f"Change in the main metric per year after adding {', '.join(r.added)} (mean {c.diff_mean:+.2f}, t {c.diff_t:.2f})")
+        fig.text(0.01, -0.02, "Green = better with it, red = worse with it; light grey: 2021 onward", fontsize=8, color=P.MUTED)
         fig.tight_layout()
     return _done(fig)
 
@@ -68,7 +68,7 @@ def deciles(r):
     h, base = r.horizon, float(r.comparison.base["base"])
     with plt.rc_context(P.STYLE):
         fig, axes = plt.subplots(1, 2, figsize=(12, 3.6), sharey=True)
-        for ax, (name, s) in zip(axes, {"基准": r.base_fit.score, "加了以后": r.add_fit.score}.items(), strict=True):
+        for ax, (name, s) in zip(axes, {"Baseline": r.base_fit.score, "Added": r.add_fit.score}.items(), strict=True):
             q = _deciles(r.panel, s.loc[r.panel.index], h)
             ax.bar(q.index, q, color=[P.UP if v >= base else P.DOWN for v in q], width=0.7)
             ax.axhline(base, color=P.TEXT, lw=1, ls="--")
@@ -76,10 +76,10 @@ def deciles(r):
                 ax.text(x, v + 0.3, f"{v:.0f}", ha="center", fontsize=8, color=P.TEXT_2)
             ax.set_ylim(base - 10, base + 8)
             ax.set_xticks(range(1, 11))
-            ax.set_xlabel("分数分组（1 = 最低，10 = 最高）")
+            ax.set_xlabel("Score decile (1 = lowest, 10 = highest)")
             ax.set_title(name)
-        axes[0].set_ylabel(f"{h} 个月跑赢 SPY 的比例（%）")
-        fig.suptitle(f"按分数分十组；虚线 = 股票池 {base:.1f}%", x=0.01, ha="left", fontweight="bold")
+        axes[0].set_ylabel(f"Share beating SPY over {h} months (%)")
+        fig.suptitle(f"Ten groups by score; dashed = universe {base:.1f}%", x=0.01, ha="left", fontweight="bold")
         fig.tight_layout()
     return _done(fig)
 
@@ -99,9 +99,9 @@ def shape_figure(r):
                 s = partial_dependence(fit.models, sample, name, grid=np.linspace(0.02, 0.98, 25))
                 ax.plot(s.index, s.to_numpy(), color=P.ACCENT, lw=2)
                 ax.axhline(0, color=P.BORDER, lw=1)
-                ax.set_xlabel(f"{name} 的名次（0 = 最低，1 = 最高）")
-                ax.set_ylabel("分数（相对平均）")
-                ax.set_title(f"{name}：模型怎么用它")
+                ax.set_xlabel(f"{name} rank (0 = lowest, 1 = highest)")
+                ax.set_ylabel("Score (vs. average)")
+                ax.set_title(f"{name}: how the model uses it")
             else:
                 _regimes(ax, r, name)
         fig.tight_layout()
@@ -113,7 +113,7 @@ def _regimes(ax, r, name):
     panel = r.panel
     score = r.add_fit.score.loc[panel.index]
     day_value = panel.groupby("date")[name].first()
-    tercile = pd.qcut(day_value.rank(method="first"), 3, labels=["低", "中", "高"])
+    tercile = pd.qcut(day_value.rank(method="first"), 3, labels=["Low", "Mid", "High"])
     srank = score.groupby(panel["date"]).rank(pct=True)
     rows = {}
     for f in r.preset.features:
@@ -124,9 +124,9 @@ def _regimes(ax, r, name):
     t = pd.DataFrame(rows).T
     sns.heatmap(t, ax=ax, cmap=P.GRADE_CMAP, center=0, annot=True, fmt="+.2f", annot_kws={"fontsize": 8},
                 linewidths=1, linecolor=P.PANEL, cbar=False)
-    ax.set_xlabel(f"{name} 的高低（按评级日分三档）")
+    ax.set_xlabel(f"{name} level (grading days in three groups)")
     ax.set_ylabel("")
-    ax.set_title(f"{name}：不同环境下模型偏向哪类股票")
+    ax.set_title(f"{name}: which stocks the model favors in each regime")
     ax.tick_params(axis="both", length=0)
 
 
@@ -139,9 +139,9 @@ def importance(r):
                     linewidths=1, linecolor=P.PANEL, cbar_kws={"label": "%"})
         labels = [f"★ {t.get_text()}" if t.get_text() in r.added else t.get_text() for t in ax.get_yticklabels()]
         ax.set_yticklabels(labels, rotation=0)
-        ax.set_xlabel("测试年")
+        ax.set_xlabel("Test year")
         ax.set_ylabel("")
-        ax.set_title("加了以后的模型：每年各特征的重要性（每年合计 100%，★ = 新加的）")
+        ax.set_title("Model with the addition: feature importance per year (100% per year, ★ = new)")
         fig.tight_layout()
     return _done(fig)
 
@@ -149,18 +149,18 @@ def importance(r):
 def curve(r):
     with plt.rc_context(P.STYLE):
         fig, axes = plt.subplots(1, 2, figsize=(11, 3.4), sharey=True)
-        for ax, (name, fit) in zip(axes, {"基准": r.base_fit, "加了以后": r.add_fit}.items(), strict=True):
+        for ax, (name, fit) in zip(axes, {"Baseline": r.base_fit, "Added": r.add_fit}.items(), strict=True):
             c = fit.curve.groupby("trees")[["seen", "unseen"]].mean()
-            ax.plot(c.index, c["seen"], marker="o", color=P.ACCENT, lw=2, label="训练用过的日子")
-            ax.plot(c.index, c["unseen"], marker="o", color=P.TEXT, lw=2, label="没见过的那一年")
+            ax.plot(c.index, c["seen"], marker="o", color=P.ACCENT, lw=2, label="Days used in training")
+            ax.plot(c.index, c["unseen"], marker="o", color=P.TEXT, lw=2, label="The unseen year")
             ax.axhline(0, color=P.BORDER, lw=1)
             ax.set_xscale("log")
             ax.set_xticks(list(c.index), [str(k) for k in c.index])
-            ax.set_xlabel("树的棵数")
+            ax.set_xlabel("Number of trees")
             ax.set_title(name)
-        axes[0].set_ylabel("主指标（百分点）")
+        axes[0].set_ylabel("Main metric (pp)")
         axes[0].legend(loc="upper left")
-        fig.suptitle("学习曲线：两条线差得越远，越是在死记硬背", x=0.01, ha="left", fontweight="bold")
+        fig.suptitle("Learning curve: the wider the gap, the more it memorizes", x=0.01, ha="left", fontweight="bold")
         fig.tight_layout()
     return _done(fig)
 
@@ -170,30 +170,30 @@ def profile(r):
     feats = list(r.preset.features) + list(r.stock_added)
     ranks = panel.groupby("date")[feats].rank(pct=True)
     prof, ret = {}, {}
-    for name, s in {"基准": r.base_fit.score, "加了以后": r.add_fit.score}.items():
+    for name, s in {"Baseline": r.base_fit.score, "Added": r.add_fit.score}.items():
         s = s.loc[panel.index]
         top = s.groupby(panel["date"]).rank(pct=True, ascending=False) <= 0.1
         prof[name] = ranks[top].mean()
         e = panel.loc[top, f"excess_{h}m"] * 100
-        ret[f"{name} 的 S 档"] = {"平均数": e.mean(), "中位数": e.median()}
+        ret[f"{name} S grade"] = {"Mean": e.mean(), "Median": e.median()}
     e = panel[f"excess_{h}m"] * 100
-    ret["股票池"] = {"平均数": e.mean(), "中位数": e.median()}
+    ret["Universe"] = {"Mean": e.mean(), "Median": e.median()}
     prof, ret = pd.DataFrame(prof).T, pd.DataFrame(ret).T
     with plt.rc_context(P.STYLE):
         fig, (a, b) = plt.subplots(1, 2, figsize=(14, 3.4), gridspec_kw={"width_ratios": [1.7, 1]})
         sns.heatmap(prof, ax=a, cmap=P.GRADE_CMAP, center=0.5, vmin=0.15, vmax=0.85, annot=True, fmt=".2f",
                     annot_kws={"fontsize": 8}, linewidths=1.5, linecolor=P.PANEL, cbar=False)
-        a.set_title("S 档在每个特征上的平均名次（0.5 = 股票池）")
+        a.set_title("Average rank of the S grade on each feature (0.5 = universe)")
         a.tick_params(axis="both", length=0)
         a.set_xticklabels([f"★ {n}" if n in r.added else n for n in prof.columns], rotation=30, ha="right")
         y = np.arange(len(ret))
-        b.barh(y - 0.2, ret["平均数"], height=0.38, color=P.ACCENT, label="平均数")
-        b.barh(y + 0.2, ret["中位数"], height=0.38, color=P.TEXT_2, label="中位数")
+        b.barh(y - 0.2, ret["Mean"], height=0.38, color=P.ACCENT, label="Mean")
+        b.barh(y + 0.2, ret["Median"], height=0.38, color=P.TEXT_2, label="Median")
         b.axvline(0, color=P.BORDER, lw=1)
         b.set_yticks(y, ret.index)
         b.invert_yaxis()
-        b.set_xlabel(f"{h} 个月超额收益（%）")
-        b.set_title("S 档的超额收益：平均数 vs 中位数")
+        b.set_xlabel(f"{h}-month excess return (%)")
+        b.set_title("S-grade excess return: mean vs. median")
         b.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
         fig.tight_layout()
     return _done(fig)

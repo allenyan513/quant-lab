@@ -32,7 +32,7 @@ def test_member_can_read_pages_but_not_write(member):
     for path in ("/api/overview", "/api/products", "/api/data/reviews", "/api/data/issues"):
         assert c.get(path).status_code == 200, path
     r = c.post("/api/data/reviews", json={"kind": "cap", "sid": 5, "day": "2024-06-03", "verdict": "wrong", "note": "队员"})
-    assert r.status_code == 403 and "队员账号" in r.json()["detail"]
+    assert r.status_code == 403 and "member account" in r.json()["detail"]
 
 
 def test_computed_results_are_returned_even_if_they_cannot_be_saved(fresh, member, monkeypatch):

@@ -48,8 +48,8 @@ def read_only(settings) -> bool:
 
 def _refuse_write(settings, what: str) -> None:
     if read_only(settings):
-        raise StoreReadOnly(f"本机的数据是 {settings.data_origin} 的只读副本，不能{what}：写正本只能由线上程序做"
-                            "（代码合进 main 以后在云上跑）")
+        raise StoreReadOnly(f"Local data is a read-only copy of {settings.data_origin}, cannot {what}: only the online service writes "
+                            "the source of truth (merge the code to main and it runs in the cloud)")
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
@@ -72,11 +72,11 @@ def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
         if latest != local:
             got = _manifests(remote, root)
             sync._put(current, latest.encode())                  # 清单都在了才切
-            log(f"数据：和 {origin} 对齐到 {latest}（新拿了 {got} 份清单；数据文件用到时才下载）")
+            log(f"Data: synced with {origin} to {latest} ({got} new manifests; data files download when used)")
             local = latest
         stamp.touch()
     except Exception as e:  # noqa: BLE001 —— 断网、没登录 gcloud：不拦着干活，说清楚用的是哪一版
-        log(f"数据：没连上正本 {origin}（{type(e).__name__}: {str(e)[:120]}），用本地的版本 {local or '（还没有）'}")
+        log(f"Data: could not reach the source of truth {origin} ({type(e).__name__}: {str(e)[:120]}), using local version {local or '(none yet)'}")
     return local
 
 
@@ -99,9 +99,9 @@ def writing(settings, connect=None):
     if not enabled(settings):
         yield
         return
-    _refuse_write(settings, "往正本里写表")
+    _refuse_write(settings, "write tables to the source of truth")
     if store_mod._write_ok:
-        raise QuantLabError("已经有一个写入在进行")
+        raise QuantLabError("A write is already in progress")
     with _locked(settings, connect):
         ensure_fresh(settings, force=True)
         store_mod._write_ok = True
@@ -113,13 +113,13 @@ def writing(settings, connect=None):
 
 def rollback(settings, version: str, connect=None) -> None:
     """把正本的 CURRENT 指回一个旧版本（拿着锁），再让本地对齐。文件都还在，所以只是改指针。"""
-    _refuse_write(settings, "回退正本")
+    _refuse_write(settings, "roll back the source of truth")
     with _locked(settings, connect):
         remote = sync.remote_of(settings.data_origin)
         try:
             json.loads(remote.read(f"manifests/{version}.json"))
         except FileNotFoundError:
-            raise QuantLabError(f"正本里没有版本 {version}") from None
+            raise QuantLabError(f"The source of truth has no version {version}") from None
         now = remote.read("CURRENT").decode().strip()
         remote.swap("CURRENT", version.encode(), expect=now)
         ensure_fresh(settings, force=True)
@@ -137,7 +137,7 @@ def _locked(settings, connect=None):
             return db.connect(url)
     with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
         if not got:
-            raise QuantLabError("每日流水线（或另一个写数据的任务）正在跑，拿不到写数据的锁。等它跑完再试")
+            raise QuantLabError("The daily pipeline (or another job that writes data) is running, so the write lock is taken. Try again when it finishes")
         yield
 
 
@@ -182,10 +182,10 @@ def upload(settings, path: str | Path, log=_err) -> int:
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
     rel = path.relative_to(root)
     if read_only(settings):
-        log(f"数据：{rel} 只留在本机（正本 {settings.data_origin} 是只读的数据入口，不往上传）")
+        log(f"Data: {rel} stays local (the source of truth {settings.data_origin} is a read-only endpoint, nothing is uploaded)")
         return 0
     if rel.parts[0] not in ("runs", "models", "results"):
-        raise QuantLabError(f"{rel} 不能这样传：只有 runs/、models/ 和 results/ 下的东西可以")
+        raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/ and results/ can")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     for f in files:
@@ -193,5 +193,5 @@ def upload(settings, path: str | Path, log=_err) -> int:
         name = f.relative_to(root).as_posix()
         keep = rel.parts[0] == "models" or (rel.parts[0] == "results" and f.name != "index.json")
         remote.write(name, f.read_bytes(), overwrite=not keep)
-    log(f"数据：{rel} 已传到 {settings.data_origin}（{len(files)} 个文件）")
+    log(f"Data: uploaded {rel} to {settings.data_origin} ({len(files)} files)")
     return len(files)

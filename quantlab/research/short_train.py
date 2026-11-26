@@ -40,7 +40,7 @@ def train(d: pd.DataFrame, features: list[str], version: str, meta: dict | None 
     for phase in phases:
         rows = d["dn"] % train_every == phase
         if not rows.any():
-            raise ValueError(f"取法 {phase} 没有训练数据")
+            raise ValueError(f"Phase {phase} has no training data")
         booster = lgb.train(params, lgb.Dataset(d.loc[rows, features], d.loc[rows, "y"]), rounds)
         dumps.append(booster.dump_model())
     info = {"trees": params, "rounds": rounds, "train_every": train_every, "phases": list(phases),

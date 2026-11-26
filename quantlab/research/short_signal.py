@@ -66,11 +66,11 @@ def dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, features=D
     have = set(store.sql("select * from features limit 0").columns)
     missing = [c for c in cols if c not in have]
     if missing:
-        raise KeyError(f"因子表里没有这些列：{missing}。先在 quantlab/factors/ 登记，再 ql features build 回补")
+        raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/factors/, then backfill with ql features build")
     f = portal.table("features", ["date", "sid", "in_universe", *cols], where="grid = 'D' and date >= ?",
                      params=[pd.Timestamp(first).date()])
     if f.empty:
-        raise ValueError(f"因子表的每日网格在 {first} 以后没有行：先 ql features build --grid D --from {first}")
+        raise ValueError(f"The daily grid of the features table has no rows after {first}: run ql features build --grid D --from {first} first")
     f["date"] = pd.to_datetime(f["date"])
     universe = f.pivot(index="date", columns="sid", values="in_universe").fillna(False).astype(bool)
     close = portal.price_matrix("close", first=f["date"].min().date(), adjust="total")

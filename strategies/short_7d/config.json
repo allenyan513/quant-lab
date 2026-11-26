@@ -1,5 +1,5 @@
 {
-  "description": "短期：未来 7 个交易日的涨幅排名（不下单，只出看法）",
+  "description": "Short term: ranking by return over the next 7 trading days (no orders, insights only)",
   "live": true,
   "horizon": "7 个交易日",
   "parameters": {

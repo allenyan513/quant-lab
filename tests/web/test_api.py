@@ -186,7 +186,7 @@ def test_issue_status(fresh):
 def test_no_data_root(fresh, tmp_path):
     c = TestClient(fresh.app(open_store=lambda: None))
     r = c.get("/api/data/tables")
-    assert r.status_code == 503 and "数据目录" in r.json()["detail"]
+    assert r.status_code == 503 and "data directory" in r.json()["detail"]
     assert c.get("/api/overview").json()["data"]["version"] is None
 
 
@@ -428,7 +428,7 @@ def test_registry_drives_the_rules():
     assert PRODUCTS == ("grades", "grades_short") == registry.keys()
     assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # 短期 2026-11-25 对外，也要按时发布
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
-    with pytest.raises(KeyError, match="没有策略"):
+    with pytest.raises(KeyError, match="No strategy"):
         registry.get("nope")
 
 

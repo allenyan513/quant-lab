@@ -21,7 +21,7 @@ def truncate(store: Store, root, cutoff: date) -> Store:
     证券的退市日在 cutoff 之后的当作还没退市。用来验证因子表不看未来：在截断的数据上算出来的应当和完整数据上的一样。
     （这是测试用的造数据，所以直接用 Store.read；因子代码本身只走 DataPortal。）"""
     out = Store.init(root)
-    txn = out.begin(f"截断到 {cutoff}")
+    txn = out.begin(f"truncate to {cutoff}")
     cut = pd.Timestamp(cutoff)
     for name in store.tables():
         if name == "features":
@@ -85,9 +85,9 @@ def test_portal_as_of_does_not_matter(store):
 
 
 def test_rejects_bad_dates(portal):
-    with pytest.raises(ValueError, match="晚于"):
+    with pytest.raises(ValueError, match="is after"):
         build_features(portal, [date(2025, 1, 3)])               # 数据到 2024-12-31，最多给 2025-01-02 评级
-    with pytest.raises(ValueError, match="不是交易日"):
+    with pytest.raises(ValueError, match="not a trading day"):
         build_features(portal, [date(2024, 6, 1)])
     with pytest.raises(KeyError):
         build_features(portal, [date(2024, 6, 3)], names=["nope"])
@@ -105,7 +105,7 @@ def test_write_then_read(fresh_store):
     days = [date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2)]
     df = build_features(p, days, grid="D")
     before = fresh_store.version
-    version = write_features(fresh_store, df, note="测试")
+    version = write_features(fresh_store, df, note="test")
     assert version != before
     back = DataPortal(Store(fresh_store.root))
     for d in days:
@@ -136,7 +136,7 @@ def test_cli_build_one_day(fresh_store, capsys):
     x = DataPortal(store).features(on=date(2025, 1, 2), grid="D")
     want = build_features(DataPortal(store), [date(2025, 1, 2)])
     assert len(x) == want["in_universe"].sum()
-    assert "写入 154 行" in capsys.readouterr().out                       # 77 行每日网格 + 月初那天的 77 行月度网格
+    assert "wrote 154 rows" in capsys.readouterr().out                       # 77 行每日网格 + 月初那天的 77 行月度网格
     m = DataPortal(store).features(on=date(2025, 1, 2), grid="M", only_universe=False)
     d = DataPortal(store).features(on=date(2025, 1, 2), grid="D", only_universe=False)
     pd.testing.assert_frame_equal(m.drop(columns=["grid"]), d.drop(columns=["grid"]))   # 月度网格 = 每日网格的月初那天
@@ -148,7 +148,7 @@ def test_cli_build_splits_by_year(fresh_store, capsys):
     assert _run(["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02"], fresh_store.root) == 0
     assert len(Store.versions(fresh_store.root)) == before + 2
     out = capsys.readouterr().out
-    assert "2024-12-30 到 2024-12-31" in out and "2025-01-02 到 2025-01-02" in out
+    assert "2024-12-30 to 2024-12-31" in out and "2025-01-02 to 2025-01-02" in out
     p = DataPortal(Store(fresh_store.root))
     assert p.features(on=date(2024, 12, 31), grid="M", only_universe=False).empty
     assert not p.features(on=date(2025, 1, 2), grid="M", only_universe=False).empty
@@ -187,7 +187,7 @@ def test_stage_then_push(fresh_store, capsys):
     assert _run(argv, fresh_store.root) == 0
     assert sorted(f.name for f in stage.glob("*.parquet")) == ["D-2024.parquet", "D-2025.parquet"]
     assert len(Store.versions(fresh_store.root)) == before                         # 算的时候不写数据目录
-    assert _run(argv, fresh_store.root) == 0 and "已经算过，跳过" in capsys.readouterr().out
+    assert _run(argv, fresh_store.root) == 0 and "already built, skipped" in capsys.readouterr().out
     assert _run(["features", "push", str(stage)], fresh_store.root) == 0
     assert len(Store.versions(fresh_store.root)) == before + 1                     # 一次推上去：一个版本
     p = DataPortal(Store(fresh_store.root))

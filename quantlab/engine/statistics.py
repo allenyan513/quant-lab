@@ -40,28 +40,28 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
     sharpe = rets.mean() / rets.std(ddof=1) * math.sqrt(YEAR) if n > 1 and rets.std(ddof=1) > 0 else float("nan")
     drawdown = nav / nav.cummax().clip(lower=1.0) - 1          # 从 1（初始资金）开始算高点
     stats = {
-        "总收益": _pct(total),
-        "年化收益": _pct(annual),
-        "年化波动": _pct(vol),
-        "夏普": _num(sharpe),
-        "最大回撤": _pct(drawdown.min()),
-        "换手率（年化）": _pct(traded / equity.mean() / years if years > 0 and equity.mean() > 0 else float("nan")),
-        "成交笔数": str(int(fills)),
-        "手续费": _money(fees),
-        "分红收入": _money(dividends),
-        "期末总资产": _money(equity.iloc[-1]),
+        "Total Return": _pct(total),
+        "Annual Return": _pct(annual),
+        "Annual Volatility": _pct(vol),
+        "Sharpe Ratio": _num(sharpe),
+        "Max Drawdown": _pct(drawdown.min()),
+        "Turnover (Annual)": _pct(traded / equity.mean() / years if years > 0 and equity.mean() > 0 else float("nan")),
+        "Fills": str(int(fills)),
+        "Fees": _money(fees),
+        "Dividends": _money(dividends),
+        "End Equity": _money(equity.iloc[-1]),
     }
-    charts = {"净值": {"策略": _points(nav)}, "回撤": {"策略": _points(drawdown)}}
+    charts = {"Equity": {"Strategy": _points(nav)}, "Drawdown": {"Strategy": _points(drawdown)}}
     if bench is not None and len(bench.dropna()) >= 2:
         b = bench.astype(float).dropna()
         base = b.iloc[0]
         b = (b / base).reindex(nav.index).ffill()
         b_total = b.iloc[-1] - 1
         b_annual = _annual(b.iloc[-1], years)
-        stats["基准收益"] = _pct(b_total)
-        stats["基准年化"] = _pct(b_annual)
-        stats["超额年化"] = _pct(annual - b_annual)
-        charts["净值"]["基准"] = _points(b)
+        stats["Benchmark Return"] = _pct(b_total)
+        stats["Benchmark Annual Return"] = _pct(b_annual)
+        stats["Excess Annual Return"] = _pct(annual - b_annual)
+        charts["Equity"]["Benchmark"] = _points(b)
     return stats, charts
 
 

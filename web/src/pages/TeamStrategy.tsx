@@ -13,13 +13,13 @@ import { day, time } from "../lib/format";
 import { params } from "./Backtests";
 
 /** 表里列出来的统计（statistics.py 算的；名字和 run.json 里的一样）。 */
-export const KPIS = ["年化收益", "超额年化", "夏普", "最大回撤", "年化波动", "换手率（年化）"] as const;
+export const KPIS = ["Annual Return", "Excess Annual Return", "Sharpe Ratio", "Max Drawdown", "Annual Volatility", "Turnover (Annual)"] as const;
 
 const stat = (b: TeamBacktest, k: string) => b.summary?.statistics?.[k] ?? "—";
 
 export function runSpan(b: TeamBacktest): string {
   const p = b.params as { start?: string | null; end?: string | null };
-  return `${p.start ? day(p.start) : "算法里写的"} → ${p.end ? day(p.end) : "最后一天"}`;
+  return `${p.start ? day(p.start) : "set in the algorithm"} → ${p.end ? day(p.end) : "last day"}`;
 }
 
 /** 一次回测在图例和表里的叫法：时间加参数。 */
@@ -30,8 +30,8 @@ function Flags({ b }: { b: TeamBacktest }) {
   return (
     <span className="cx-inline">
       <span className="num">{b.code_version.replace(/-dirty$/, "")}</span>
-      {b.code_version.endsWith("-dirty") && <Pill tone="muted">有没提交的改动</Pill>}
-      {b.engine_standard === false && <Pill tone="warn">引擎改过</Pill>}
+      {b.code_version.endsWith("-dirty") && <Pill tone="muted">Uncommitted changes</Pill>}
+      {b.engine_standard === false && <Pill tone="warn">Engine modified</Pill>}
     </span>
   );
 }
@@ -55,18 +55,18 @@ function Curves({ name, runs }: { name: string; runs: TeamBacktest[] }) {
   if (!runs.length) {
     return (
       <Panel flush>
-        <Empty>在下面的表里勾一次有曲线的回测，这里画它的净值。</Empty>
+        <Empty>Select a backtest with a curve in the table below to plot its equity here.</Empty>
       </Panel>
     );
   }
   return (
     <Lines
-      title="净值"
-      note="从 1 开始；虚线是基准（SPY，全收益）"
+      title="Equity"
+      note="Starts at 1; the dashed line is the benchmark (SPY, total return)"
       size="lg"
       data={data}
       yFormat={(v) => `${((v - 1) * 100).toFixed(0)}%`}
-      lines={[...runs.map((r) => ({ key: r.run_id, name: label(r) })), { key: "benchmark", name: "基准", dashed: true }]}
+      lines={[...runs.map((r) => ({ key: r.run_id, name: label(r) })), { key: "benchmark", name: "Benchmark", dashed: true }]}
     />
   );
 }
@@ -82,18 +82,18 @@ export default function TeamStrategy() {
   const toggle = (id: string) => setPicked((p) => ((p ?? []).includes(id) ? (p ?? []).filter((x) => x !== id) : [...(p ?? []), id]));
   const chosen = withCurve.filter((b) => (picked ?? []).includes(b.run_id));
   return (
-    <Load q={q} what="策略">
+    <Load q={q} what="strategy">
       {(d) => (
         <>
-          <PageHead title={d.strategy.title} lede={d.strategy.description || "（还没写说明）"} />
+          <PageHead title={d.strategy.title} lede={d.strategy.description || "(No description yet)"} />
           <PageSection pad="bottom">
             <Facts
               rows={[
-                { label: "名字", value: d.strategy.name },
-                { label: "作者", value: d.strategy.owner, num: false },
-                { label: "登记", value: day(d.strategy.created_at) },
-                { label: "代码", value: `strategies/${d.strategy.name}/` },
-                { label: "回测", value: `${d.backtests.length} 次` },
+                { label: "Name", value: d.strategy.name },
+                { label: "Author", value: d.strategy.owner, num: false },
+                { label: "Registered", value: day(d.strategy.created_at) },
+                { label: "Code", value: `strategies/${d.strategy.name}/` },
+                { label: "Backtests", value: `${d.backtests.length}` },
               ]}
             />
           </PageSection>
@@ -105,35 +105,35 @@ export default function TeamStrategy() {
               rows={d.backtests}
               rowKey={(b) => b.run_id}
               scroll
-              empty={`还没有回测。在本机跑：uv run ql backtest ${d.strategy.name} --start 2015-01-01`}
+              empty={`No backtests yet. Run one locally: uv run ql backtest ${d.strategy.name} --start 2015-01-01`}
               cols={[
                 {
                   key: "pick",
-                  title: "画图",
+                  title: "Plot",
                   width: 64,
                   sort: false,
                   render: (b) =>
                     b.has_curve ? (
                       <Chip pressed={(picked ?? []).includes(b.run_id)} onClick={() => toggle(b.run_id)}>
-                        {(picked ?? []).includes(b.run_id) ? "已选" : "选"}
+                        {(picked ?? []).includes(b.run_id) ? "Selected" : "Select"}
                       </Chip>
                     ) : (
                       <span className="ui-meta">—</span>
                     ),
                 },
-                { key: "started_at", title: "时间", width: 150, render: (b) => <span className="num">{time(b.started_at)}</span> },
-                { key: "status", title: "状态", width: 84, render: (b) => <RunStatus status={b.status} /> },
-                { key: "span", title: "回测区间", width: 200, render: (b) => <span className="num">{runSpan(b)}</span>, sort: false },
+                { key: "started_at", title: "Time", width: 150, render: (b) => <span className="num">{time(b.started_at)}</span> },
+                { key: "status", title: "Status", width: 84, render: (b) => <RunStatus status={b.status} /> },
+                { key: "span", title: "Period", width: 200, render: (b) => <span className="num">{runSpan(b)}</span>, sort: false },
                 {
                   key: "params",
-                  title: "参数",
+                  title: "Params",
                   width: 140,
                   sort: false,
                   render: (b) => <span className="num">{params(((b.params as { params?: Record<string, unknown> }).params) ?? {})}</span>,
                 },
                 ...KPIS.map((k) => ({ key: k, title: k, num: true, width: 92, sort: false as const, render: (b: TeamBacktest) => <span className="num">{stat(b, k)}</span> })),
-                { key: "code_version", title: "代码", width: 220, render: (b) => <Flags b={b} />, sort: false },
-                { key: "error", title: "出错", wrap: true, sort: false, render: (b) => (b.error ? <span className="c-down">{b.error}</span> : "") },
+                { key: "code_version", title: "Code", width: 220, render: (b) => <Flags b={b} />, sort: false },
+                { key: "error", title: "Error", wrap: true, sort: false, render: (b) => (b.error ? <span className="c-down">{b.error}</span> : "") },
               ]}
             />
           </PageSection>

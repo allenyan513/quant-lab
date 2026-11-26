@@ -37,7 +37,7 @@ def answer(panel: pd.DataFrame, preset: Preset, horizon: int) -> pd.Series:
         return panel[f"beat_{horizon}m"]
     if preset.objective == "regression":
         return panel.groupby("date")[f"excess_{horizon}m"].rank(pct=True)
-    raise ValueError(f"不支持的训练目标 {preset.objective!r}")
+    raise ValueError(f"Unsupported training objective {preset.objective!r}")
 
 
 def split(dates: pd.Series, year: int, horizon: int) -> tuple[pd.Series, pd.Series]:

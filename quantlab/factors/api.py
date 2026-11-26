@@ -73,16 +73,16 @@ def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M",
     """算出这些评级日的因子表，列符合 features 表的结构。names=None 算全部登记的因子。
     dates 必须是交易日，而且不能晚于数据最后一天的下一个交易日。"""
     if grid not in ("M", "D"):
-        raise ValueError(f"grid={grid!r}：只能是 M 或 D")
+        raise ValueError(f"grid={grid!r}: must be M or D")
     names = _check_names(names)
     last_data = portal.at(None).visible_through
     limit = portal.session_offset(last_data, 1)
     out = []
     for on in sorted(set(dates)):
         if on > limit:
-            raise ValueError(f"评级日 {on} 晚于数据最后一天（{last_data}）的下一个交易日 {limit}：还没有它要用的数据")
+            raise ValueError(f"Grading day {on} is after {limit}, the trading day after the last data day ({last_data}): its data is not in yet")
         if not cal.is_session(on):
-            raise ValueError(f"评级日 {on} 不是交易日")
+            raise ValueError(f"Grading day {on} is not a trading day")
         x = inputs(portal, on, names)
         row = x.base.copy()
         row["stmt_age_days"] = x.age_days().round().astype("Int32") if x.q is not None else pd.NA
@@ -122,9 +122,9 @@ def with_month_rows(portal: DataPortal, df: pd.DataFrame) -> pd.DataFrame:
 def write_features(store: Store, df: pd.DataFrame, note: str = "") -> str:
     """把因子表并入 features（按主键 sid、date、grid 合并，新行覆盖旧行），提交，返回新版本名。"""
     if df.empty:
-        raise ValueError("因子表是空的，没有东西可写")
+        raise ValueError("The features table is empty: nothing to write")
     d = pd.to_datetime(df["date"])
-    txn = store.begin(note or f"因子表 {d.min().date()}..{d.max().date()}（{', '.join(sorted(df['grid'].unique()))}）")
+    txn = store.begin(note or f"features {d.min().date()}..{d.max().date()} ({', '.join(sorted(df['grid'].unique()))})")
     try:
         txn.append("features", df)
         return txn.commit()
@@ -199,5 +199,5 @@ def _check_names(names: Sequence[str] | None) -> list[str]:
     names = list(FACTORS) if names is None else list(dict.fromkeys(names))
     unknown = [n for n in names if n not in FACTORS]
     if unknown:
-        raise KeyError(f"没有登记这些因子：{unknown}；已登记的：{list(FACTORS)}")
+        raise KeyError(f"These factors are not registered: {unknown}; registered: {list(FACTORS)}")
     return names

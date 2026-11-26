@@ -30,14 +30,14 @@ class FmpError(QuantLabError):
 
     def __init__(self, endpoint: str, message: str):
         self.endpoint = endpoint
-        super().__init__(f"FMP {endpoint}：{message}")
+        super().__init__(f"FMP {endpoint}: {message}")
 
 
 class Restricted(FmpError):
     """套餐不包含这个接口（HTTP 402）。"""
 
     def __init__(self, endpoint: str):
-        super().__init__(endpoint, "套餐不包含这个接口（402）")
+        super().__init__(endpoint, "endpoint not included in the plan (402)")
 
 
 class BudgetExceeded(FmpError):
@@ -54,7 +54,7 @@ class FmpClient:
         recorder：每个成功的响应调一次 (接口, 参数, 内容)，用来把原始响应留档。
         transport、sleep、clock、today：测试时换成假的。"""
         if not api_key:
-            raise FmpError("-", "没有 FMP 的密钥（环境变量 FMP_API_KEY）")
+            raise FmpError("-", "no FMP API key (environment variable FMP_API_KEY)")
         self._key = api_key
         self._http = httpx.Client(base_url=BASE, timeout=90, transport=transport)
         self._gap = 60.0 / max(rate, 1)
@@ -69,13 +69,13 @@ class FmpClient:
     def get(self, endpoint: str, **params) -> list | dict:
         """调一个接口，返回解析好的 JSON。429 和 5xx 自动退避重试；402 抛 Restricted。"""
         self._check_budget(endpoint)
-        last = "没有响应"
+        last = "no response"
         for attempt in range(RETRIES):
             self._wait()
             try:
                 r = self._http.get(endpoint, params={**params, "apikey": self._key})
             except httpx.HTTPError as e:
-                last = f"网络错误 {type(e).__name__}"
+                last = f"network error {type(e).__name__}"
                 self._sleep(min(60, 2 ** attempt * 2))
                 continue
             with self._lock:
@@ -87,18 +87,18 @@ class FmpClient:
                 self._sleep(min(60, 2 ** attempt * 2))        # 2、4、8、16、32 秒
                 continue
             if r.status_code != 200:
-                raise FmpError(endpoint, f"HTTP {r.status_code}：{r.text[:200]}")
+                raise FmpError(endpoint, f"HTTP {r.status_code}: {r.text[:200]}")
             self._account(len(r.content))
             try:
                 data = r.json()
             except ValueError as e:
-                raise FmpError(endpoint, f"返回的不是 JSON：{r.text[:120]}") from e
+                raise FmpError(endpoint, f"response is not JSON: {r.text[:120]}") from e
             if isinstance(data, dict) and "Error Message" in data:
                 raise FmpError(endpoint, str(data["Error Message"])[:200])
             if self._recorder is not None:
                 self._recorder(endpoint, params, data)
             return data
-        raise FmpError(endpoint, f"重试 {RETRIES} 次后仍然失败（{last}）")
+        raise FmpError(endpoint, f"still failing after {RETRIES} retries ({last})")
 
     def get_many(self, endpoint: str, params_list: Sequence[dict], workers: int = 8,
                  on_error: Literal["raise", "skip"] = "skip") -> list[tuple[dict, list | dict | None]]:
@@ -154,8 +154,8 @@ class FmpClient:
 
     def _check_budget(self, endpoint: str) -> None:
         if self._budget is not None and self.usage_30d() >= self._budget:
-            raise BudgetExceeded(endpoint, f"30 天的流量已经用了 {self.usage_30d() / 1e9:.2f} GB，"
-                                           f"超过上限 {self._budget / 1e9:.2f} GB")
+            raise BudgetExceeded(endpoint, f"30-day traffic is {self.usage_30d() / 1e9:.2f} GB, "
+                                           f"over the {self._budget / 1e9:.2f} GB limit")
 
     def _account(self, n: int) -> None:
         with self._lock:

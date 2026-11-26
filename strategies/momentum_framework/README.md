@@ -1,22 +1,25 @@
-# 动量前 20（四步框架示例）（`momentum_framework`）
+# Momentum top 20 (framework example) (`momentum_framework`)
 
-作者：Allen
+Author: Allen
 
-**结论**：这是写法示例（`ql new` 生成的就是这个样子），不是好策略：想法和 `momentum_top20` 一样，结果也差不多差。
+**Conclusion**: This is an example of how to write a strategy (it is exactly what `ql new` generates), not a good
+strategy: the idea is the same as `momentum_top20`, and the results are just as weak.
 
-## 想赚什么钱
+## How it makes money
 
-和 momentum_top20 同一个想法，照 QC 的四步框架写：每个部件单独能换
+The same idea as momentum_top20, written in QC's four-step framework so each component can be swapped on its own.
 
-## 怎么做
+## How it works
 
-（四步各做了什么：选股用了什么信号和数据，组合怎么分仓，风控怎么限制，执行怎么下单。用了自己的数据就写清楚
-`data/mine/` 里哪张表、从哪来、`known_date` 怎么定的。）
+(What each of the four steps does: which signal and data the alpha uses, how portfolio construction sizes positions,
+what risk management limits, how execution places orders. If you use your own data, say which table in `data/mine/`,
+where it comes from, and how its `known_date` is set.)
 
-## 结果
+## Results
 
 ```bash
 uv run ql backtest momentum_framework --start 2015-01-01
 ```
 
-（每次回测自动登记，后台这个策略的页面能看到。这里写你的解读：哪段赚、哪段亏、为什么。）
+(Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading
+of the results here: which periods made money, which lost, and why.)

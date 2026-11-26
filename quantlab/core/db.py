@@ -68,11 +68,11 @@ def migrations(sql_dir=SQL_DIR):
     for p in sorted(Path(sql_dir).glob("*.sql")):
         head = p.name.split("_", 1)[0]
         if not head.isdigit():
-            raise ValueError(f"{p.name}：迁移文件的名字必须是 NNN_name.sql")
+            raise ValueError(f"{p.name}: migration files must be named NNN_name.sql")
         out.append((int(head), p))
     versions = [v for v, _ in out]
     if len(set(versions)) != len(versions):
-        raise ValueError(f"有两个迁移文件用了同一个编号：{versions}")
+        raise ValueError(f"two migration files share a number: {versions}")
     return sorted(out)
 
 

@@ -65,7 +65,7 @@ export function duration(from: string | null | undefined, to: string | null | un
   if (!from || !to) return "—";
   const s = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000);
   if (!Number.isFinite(s) || s < 0) return "—";
-  if (s < 60) return `${s} 秒`;
-  if (s < 3600) return `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
-  return `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }

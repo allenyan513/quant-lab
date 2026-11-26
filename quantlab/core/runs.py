@@ -41,7 +41,7 @@ def note(conn, run_id, **fields):
     """把过程中知道的事实记到这条记录上（发布内容的头信息、数据版本）。"""
     bad = set(fields) - set(FIELDS)
     if bad:
-        raise ValueError(f"不是 job_runs 能填的字段：{sorted(bad)}")
+        raise ValueError(f"not job_runs fields: {sorted(bad)}")
     if not fields:
         return
     names = sorted(fields)

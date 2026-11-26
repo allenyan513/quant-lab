@@ -26,29 +26,29 @@ export default function StrategyHome() {
             const s = ov.products.find((x) => x.product === key);
             const lp = s?.last_published;
             const role = (r: string) => (models.data?.models ?? []).filter((m) => m.role === r).map((m) => m.model_version);
-            const state = !s ? null : s.state === "no_primary" && !info?.needs_primary ? { text: "试跑中", tone: "muted" as const } : productState(s.state);
+            const state = !s ? null : s.state === "no_primary" && !info?.needs_primary ? { text: "Trial run", tone: "muted" as const } : productState(s.state);
             const latest = days.data?.days[0];
             return (
               <div className="cx-stack">
                 <KpiStrip columns={4}>
-                  <KpiCell label={`今天 · ${ov.as_of}`} value={state?.text ?? "—"} tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined} sub={s?.primary ? `当前版本 ${s.primary}` : "还没有发布过版本"} />
-                  <KpiCell label="当前版本" value={role("primary").join("、") || "—"} sub={role("primary")[0] ? <ScoreLine b={scores.data?.by_version[role("primary")[0]]} recent /> : `一共 ${models.data?.models.length ?? 0} 个版本`} />
-                  <KpiCell label="最近一次发布" value={lp?.as_of ?? latest ?? "—"} sub={lp ? `${lp.model_version} · 第 ${lp.seq} 号 · ${time(lp.published_at, false)}` : latest ? `${days.data?.model}（不是当前版本）` : "还没有发布过"} />
-                  <KpiCell label="对外" value={info?.v1_prefix ? "已对外" : "未对外"} tone={info?.v1_prefix ? undefined : "muted"} sub={info?.v1_prefix ? <span className="num">{info.v1_prefix}</span> : "网站还看不到"} />
+                  <KpiCell label={`Today · ${ov.as_of}`} value={state?.text ?? "—"} tone={state?.tone === "up" ? "up" : state?.tone === "down" ? "down" : undefined} sub={s?.primary ? `Current version ${s.primary}` : "No version published yet"} />
+                  <KpiCell label="Current version" value={role("primary").join(", ") || "—"} sub={role("primary")[0] ? <ScoreLine b={scores.data?.by_version[role("primary")[0]]} recent /> : `${models.data?.models.length ?? 0} versions in total`} />
+                  <KpiCell label="Last published" value={lp?.as_of ?? latest ?? "—"} sub={lp ? `${lp.model_version} · No. ${lp.seq} · ${time(lp.published_at, false)}` : latest ? `${days.data?.model} (not the current version)` : "Never published"} />
+                  <KpiCell label="Public" value={info?.v1_prefix ? "Public" : "Not public"} tone={info?.v1_prefix ? undefined : "muted"} sub={info?.v1_prefix ? <span className="num">{info.v1_prefix}</span> : "Not visible on the website yet"} />
                 </KpiStrip>
                 <Panel flush>
-                  <PanelHead title="这个策略" />
+                  <PanelHead title="This strategy" />
                   <Facts
                     rows={[
-                      { label: "评的是什么", value: info?.summary ?? "—" },
-                      { label: "周期", value: info?.horizon ?? "—" },
-                      { label: "每天换档的上限", value: info ? `${num(info.max_daily_changed * 100, 0)}%（超过就不发布）` : "—" },
-                      { label: "是否要求每天按时发布", value: info?.needs_primary ? "是：没按时发布会告警" : "否：还在试跑" },
-                      { label: "研究的名字", value: <span className="num">{info?.studies.join("、") || "—"}</span> },
-                      { label: "算法文件", value: <span className="num">{info?.algorithms.join("、") || "还没有"}</span> },
+                      { label: "What it grades", value: info?.summary ?? "—" },
+                      { label: "Horizon", value: info?.horizon ?? "—" },
+                      { label: "Daily grade-change limit", value: info ? `${num(info.max_daily_changed * 100, 0)}% (not published above this)` : "—" },
+                      { label: "Must publish on time daily", value: info?.needs_primary ? "Yes: alerts if not published on time" : "No: still a trial run" },
+                      { label: "Study names", value: <span className="num">{info?.studies.join(", ") || "—"}</span> },
+                      { label: "Algorithm files", value: <span className="num">{info?.algorithms.join(", ") || "None yet"}</span> },
                     ]}
                   />
-                  <PanelLink href={`${base}/grades`}>看评级</PanelLink>
+                  <PanelLink href={`${base}/grades`}>View grades</PanelLink>
                 </Panel>
               </div>
             );

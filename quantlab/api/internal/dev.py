@@ -45,13 +45,13 @@ def main(argv=None) -> int:
 
     root = args.data.resolve()
     if not (root / "CURRENT").exists():
-        print(f"造假数据目录：{root}（第一次要一两分钟）")
+        print(f"Making a fake data directory: {root} (takes a minute or two the first time)")
         make_store(root)
     store = Store(root)
     settings = replace(load(), data_root=root, api_token=None)
     url, stop = settings.database_url, None
     if url and not is_local(url):
-        print("QCLAB_DATABASE_URL 不是本机的库。本地开发会往库里造假数据，不能连它。", file=sys.stderr)
+        print("QCLAB_DATABASE_URL is not a local database. Local development seeds fake data, so it must not connect to it.", file=sys.stderr)
         return 2
     if not url:
         url, stop = start_postgres(root / "pg")
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
     def root_page():
         return RedirectResponse("/console", status_code=303)
 
-    print(f"假数据：{root}；数据库：{'临时的 ' + str(root / 'pg') if stop else '本机'}；现在 = {noon:%Y-%m-%d %H:%M}（美东）")
+    print(f"Fake data: {root}; database: {'temporary ' + str(root / 'pg') if stop else 'local'}; now = {noon:%Y-%m-%d %H:%M} (New York)")
     try:
         uvicorn.run(app, host=args.host, port=args.port)
     finally:
@@ -86,7 +86,7 @@ def main(argv=None) -> int:
 def start_postgres(data: Path):
     """在 data 下起一个只听 Unix 套接字的 Postgres（第一次先 initdb）。返回 (地址, 停的函数)。"""
     if not shutil.which("initdb"):
-        raise SystemExit("没有 QCLAB_DATABASE_URL，也没有 initdb：装一个 Postgres，或者配一个本机的库")
+        raise SystemExit("No QCLAB_DATABASE_URL and no initdb: install Postgres, or configure a local database")
     sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # 套接字路径有长度上限
     sock.mkdir(exist_ok=True)
     env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
@@ -113,10 +113,10 @@ def seed(connect, store) -> date:
             checks = quality.run_checks(store, date.fromisoformat(store.info("calendar")["max_date"]))
             quality.record_checks(conn, day, checks, store.version)
             quality.record_issues(conn, [
-                {"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO", "name": "假数据：新上市的公司",
+                {"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO", "name": "Fake: a newly listed company",
                                                                    "exchange": "NASDAQ"}},
                 {"kind": "symbol_change_inferred", "sid": 40, "detail": {"old": "OLDX", "new": "NEWX",
-                                                                         "why": "假数据：同一个 CIK 换了代码"}}])
+                                                                         "why": "Fake: same CIK, new symbol"}}])
         seed_team(conn)
     return last
 
@@ -133,9 +133,9 @@ def seed_team(conn) -> None:
     days = [d.isoformat() for d in __import__("pandas").bdate_range("2015-01-02", "2024-12-31").date][::5]
     bench = np.cumprod(1 + rng.normal(0.0025, 0.02, len(days)))
     for name, title, desc, owner, runs in (
-            ("news_sentiment", "新闻情绪选股", "假数据：盘后新闻情绪最正面的 30 只", "队员甲",
+            ("news_sentiment", "News sentiment picks", "Fake: the 30 stocks with the most positive after-hours news", "Member A",
              [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
-            ("rsi_volume", "RSI 加成交量", "假数据：超卖又放量的买", "队员乙", [("11.20%", "3.10%", "0.83", "-19.70%")])):
+            ("rsi_volume", "RSI plus volume", "Fake: buy oversold names on rising volume", "Member B", [("11.20%", "3.10%", "0.83", "-19.70%")])):
         registry.register(conn, name, title, desc, owner, None)
         for k, (annual, excess, sharpe, dd) in enumerate(runs):
             run_id = f"20250301T12000{k}-{name[:6]}"
@@ -144,8 +144,8 @@ def seed_team(conn) -> None:
                                             "code_version": f"abc12{k}d", "where": "local", "status": "running",
                                             "started_at": f"2025-03-0{k + 1}T12:00:00Z"})
             experiments.record_finish(conn, run_id, "completed", {"statistics": {
-                "年化收益": annual, "超额年化": excess, "夏普": sharpe, "最大回撤": dd, "年化波动": "18.00%",
-                "换手率（年化）": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
+                "Annual Return": annual, "Excess Annual Return": excess, "Sharpe Ratio": sharpe, "Max Drawdown": dd,
+                "Annual Volatility": "18.00%", "Turnover (Annual)": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
             mine = np.cumprod(1 + rng.normal(0.0018 + 0.0004 * k, 0.025, len(days)))
             registry.save_curve(conn, run_id, {"dates": days, "strategy": [round(float(v), 4) for v in mine],
                                                "benchmark": [round(float(v), 4) for v in bench]})

@@ -94,7 +94,7 @@ class Results:
         try:
             v = float(value)
         except (TypeError, ValueError):
-            raise TypeError(f"plot 的数值要是数，收到 {value!r}") from None
+            raise TypeError(f"plot needs a number as its value, got {value!r}") from None
         points = self.charts.setdefault(str(chart), {}).setdefault(str(series), [])
         points.append([day.isoformat(), v if math.isfinite(v) else None])
 
@@ -122,10 +122,10 @@ class Results:
                                                          encoding="utf-8")
         stats = {**self.statistics, **(extra or {})}
         seconds = (datetime.now(UTC) - self._started).total_seconds()
-        stats.setdefault("用时", f"{seconds:.0f} 秒")
+        stats.setdefault("Elapsed", f"{seconds:.0f} s")
         mem = peak_memory_mb()
         if math.isfinite(mem):
-            stats.setdefault("内存峰值", f"{mem:.0f} MB")
+            stats.setdefault("Peak Memory", f"{mem:.0f} MB")
         self.statistics = stats
         self._write_run(status, error=error, finished=True)
         self._log.close()

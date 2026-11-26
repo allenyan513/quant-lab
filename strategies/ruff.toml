@@ -1,4 +1,4 @@
-# 算法文件照 QC 的写法写：开头是 `from AlgorithmImports import *`，所以放开 F403 / F405。
+# Algorithm files follow QC's style and start with `from AlgorithmImports import *`, so F403 / F405 are allowed.
 extend = "../pyproject.toml"
 
 [lint.per-file-ignores]

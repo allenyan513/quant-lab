@@ -27,11 +27,11 @@ def member(url: str) -> bool:
 
 
 def register(subparsers) -> None:
-    w = subparsers.add_parser("web", help="本地起服务：/v1 和控制台")
+    w = subparsers.add_parser("web", help="Run the local server: /v1 and the console")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--reload", action="store_true")
-    w.add_argument("--migrate", action="store_true", help="启动时迁移数据库（不是本机的库时默认不迁移）")
+    w.add_argument("--migrate", action="store_true", help="Migrate the database on start (off by default unless the database is local)")
     w.set_defaults(func=_web)
 
 
@@ -42,15 +42,15 @@ def _web(args, settings) -> int:
     url = settings.db_url()
     local = is_local(url)
     if member(url):
-        print("数据库：线上库的队员账号（qclab_member）。页面都能看；复核数据这类写操作会被拒绝", file=sys.stderr)
+        print("Database: the online database as a member (qclab_member). All pages work; writes such as data reviews are refused", file=sys.stderr)
     elif not local:
-        print("!" * 72 + "\n注意：连的是线上库（最高权限）。后台页面上的写操作（改复核结论）会直接改线上。\n"
-              + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。") + "\n" + "!" * 72, file=sys.stderr)
+        print("!" * 72 + "\nWarning: connected to the online database with full rights. Writes in the console (review verdicts) change production directly.\n"
+              + ("It will be migrated on start (--migrate)." if args.migrate else "It will not be migrated on start.") + "\n" + "!" * 72, file=sys.stderr)
     migrate = local or args.migrate
     if args.reload:
         # --reload 要用导入路径，那条路径上的 app 启动时总会迁移：只给本机的库（或明确 --migrate）用
         if not migrate:
-            print("--reload 会在启动时迁移数据库；不是本机的库时要同时给 --migrate", file=sys.stderr)
+            print("--reload migrates the database on start; with a non-local database also pass --migrate", file=sys.stderr)
             return 2
         uvicorn.run("quantlab.api.app:app", host=args.host, port=args.port, reload=True)
     else:

@@ -42,10 +42,10 @@ def timeline(day: date, *, select: Callable | None, scheduled: list, on_data: Ca
     """一天的事件，排好序。scheduled 是 ScheduledEvent 的列表；select / on_data / end_of_day 为 None 就不排。"""
     out: list[Event] = []
     if select is not None:
-        out.append(Event(datetime.combine(day, time(0, 0)), SELECT, 0, "股票池选择", select))
+        out.append(Event(datetime.combine(day, time(0, 0)), SELECT, 0, "universe selection", select))
     for ev in scheduled:
         for t in ev.times_on(day):
-            out.append(Event(datetime.combine(day, t), SCHEDULED, ev.seq, f"定时事件 {ev.name}", ev.callback))
+            out.append(Event(datetime.combine(day, t), SCHEDULED, ev.seq, f"scheduled event {ev.name}", ev.callback))
     if on_data is not None:
         out.append(Event(datetime.combine(day, cal.close_time(day)), ON_DATA, 0, "on_data", on_data))
     if end_of_day is not None:

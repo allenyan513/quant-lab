@@ -87,7 +87,7 @@ def build(connect, settings, p):
             row = x.get(conn, run_id)
             trials = x.trials(conn, row["name"]) if row else None
         if f["run"] is None and row is None:
-            raise HTTPException(404, f"没有这次回测：{run_id}")
+            raise HTTPException(404, f"No such backtest: {run_id}")
         ev = f["evaluation"]
         d = run_dir(p, run_id)
         return {"run_id": run_id, "run": f["run"], "experiment": row, "trials": trials,
@@ -99,14 +99,14 @@ def build(connect, settings, p):
     def evaluation(run_id: str):
         ev = read_json(run_file(p, run_id, "evaluation.json"))
         if ev is None:
-            raise HTTPException(404, "这次运行没有评估结果")
+            raise HTTPException(404, "This run has no evaluation")
         return ev
 
     @router.get("/backtests/{run_id}/log")
     def log(run_id: str, tail: Annotated[int, Query(ge=1, le=200000)] = 500):
         path = run_dir(p, run_id) / "log.txt"
         if not path.is_file():
-            raise HTTPException(404, "没有日志")
+            raise HTTPException(404, "No log")
         with path.open(encoding="utf-8", errors="replace") as f:
             total, lines = 0, deque(maxlen=tail)
             for line in f:
@@ -126,7 +126,7 @@ def build(connect, settings, p):
     def insights(run_id: str, day: date):
         body = read_json(run_dir(p, run_id) / "insights" / f"{day.isoformat()}.json")
         if body is None:
-            raise HTTPException(404, f"这次回测在 {day} 没有发出看法")
+            raise HTTPException(404, f"This backtest emitted no insights on {day}")
         return body
 
     @router.get("/strategies")
@@ -152,13 +152,13 @@ def build(connect, settings, p):
     @router.get("/strategies/{name}/files/{path:path}", response_class=PlainTextResponse)
     def strategy_file(name: str, path: str):
         if not NAME.match(name) or ".." in path.split("/") or ".." in path or path.startswith("/"):
-            raise HTTPException(400, "路径不对")
+            raise HTTPException(400, "Bad path")
         base = (p.strategies_root / name).resolve()
         f = (base / path).resolve()
         if not f.is_relative_to(base) or f.suffix not in READABLE:
-            raise HTTPException(400, "只能读策略文件夹里的 .py 和 .json")
+            raise HTTPException(400, "Only .py and .json files in the strategy folder can be read")
         if not f.is_file():
-            raise HTTPException(404, "没有这个文件")
+            raise HTTPException(404, "No such file")
         return PlainTextResponse(f.read_text(encoding="utf-8", errors="replace"))
 
     return router

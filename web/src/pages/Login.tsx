@@ -70,23 +70,23 @@ export default function Login() {
       <div className="cx-stack">
         {step === "checking" && (
           <Panel flush>
-            <PanelHead title="打开后台" />
+            <PanelHead title="Opening the console" />
             <div className="cx-dialog-body">
-              <span className="ui-meta">检查登录…</span>
+              <span className="ui-meta">Checking sign-in…</span>
             </div>
           </Panel>
         )}
         {step === "signin" && (
           <Panel flush>
-            <PanelHead title="登录 quant-lab" note="和 sweetvaluelab.com 同一个账号" />
+            <PanelHead title="Sign in to quant-lab" note="Same account as sweetvaluelab.com" />
             <div className="cx-dialog-body">
-              <p className="ui-meta">用谷歌账号登录。第一次进来要填邀请码。</p>
+              <p className="ui-meta">Sign in with your Google account. The first time, you will need an invite code.</p>
               {error && <ErrorLine text={error} />}
             </div>
             <PanelFoot>
               <span />
               <Button kind="primary" onClick={() => void google()} disabled={busy}>
-                {busy ? "跳转中…" : "用谷歌登录"}
+                {busy ? "Redirecting…" : "Sign in with Google"}
               </Button>
             </PanelFoot>
           </Panel>
@@ -94,16 +94,16 @@ export default function Login() {
         {step === "join" && me && <Join me={me} next={next} onSwitch={() => void switchAccount()} busy={busy} />}
         {step === "disabled" && me && (
           <Panel flush>
-            <PanelHead title="账号停用了" />
+            <PanelHead title="Account disabled" />
             <div className="cx-dialog-body">
               <p className="ui-meta">
-                <span className="num">{me.email ?? me.user_id}</span> 在实验室里被停用了，有问题找 Allen。
+                <span className="num">{me.email ?? me.user_id}</span> has been disabled in the lab. Contact Allen if you have questions.
               </p>
             </div>
             <PanelFoot>
               <span />
               <Button onClick={() => void switchAccount()} disabled={busy}>
-                换一个账号
+                Use another account
               </Button>
             </PanelFoot>
           </Panel>
@@ -134,20 +134,20 @@ function Join({ me, next, onSwitch, busy }: { me: LabMe; next: string; onSwitch:
   return (
     <form onSubmit={(e) => void submit(e)}>
       <Panel flush>
-        <PanelHead title="加入实验室" note={me.email ?? undefined} />
+        <PanelHead title="Join the lab" note={me.email ?? undefined} />
         <div className="cx-dialog-body">
-          <p className="ui-meta">第一次进来，填 Allen 给的邀请码。</p>
-          <Field label="邀请码">
+          <p className="ui-meta">First time here: enter the invite code Allen gave you.</p>
+          <Field label="Invite code">
             <input value={code} onChange={(e) => setCode(e.target.value)} autoFocus autoComplete="off" style={fieldStyle} />
           </Field>
           {error && <ErrorLine text={error} />}
         </div>
         <PanelFoot>
           <Button onClick={onSwitch} disabled={busy || sending}>
-            换一个账号
+            Use another account
           </Button>
           <Button kind="primary" type="submit" disabled={sending || !code.trim()}>
-            {sending ? "检查中…" : "加入"}
+            {sending ? "Checking…" : "Join"}
           </Button>
         </PanelFoot>
       </Panel>
@@ -178,16 +178,16 @@ function TokenEntry({ next }: { next: string }) {
   if (!open) {
     return (
       <button type="button" className="nav-link cx-link ui-meta" onClick={() => setOpen(true)}>
-        用主令牌进入（管理员应急）
+        Sign in with the master token (admin emergency)
       </button>
     );
   }
   return (
     <form onSubmit={(e) => void submit(e)}>
       <Panel flush>
-        <PanelHead title="用主令牌进入" note="令牌存在这个浏览器里" />
+        <PanelHead title="Sign in with the master token" note="The token is stored in this browser" />
         <div className="cx-dialog-body">
-          <Field label="令牌（QCLAB_API_TOKEN）">
+          <Field label="Token (QCLAB_API_TOKEN)">
             <input type="password" value={token} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="current-password" style={fieldStyle} />
           </Field>
           {error && <ErrorLine text={error} />}
@@ -195,7 +195,7 @@ function TokenEntry({ next }: { next: string }) {
         <PanelFoot>
           <span />
           <Button kind="primary" type="submit" disabled={busy || !token.trim()}>
-            {busy ? "检查中…" : "进入"}
+            {busy ? "Checking…" : "Sign in"}
           </Button>
         </PanelFoot>
       </Panel>
@@ -206,7 +206,7 @@ function TokenEntry({ next }: { next: string }) {
 function ErrorLine({ text }: { text: string }) {
   return (
     <div className="cx-inline">
-      <Pill tone="down">没有成功</Pill>
+      <Pill tone="down">Failed</Pill>
       <span className="c-down">{text}</span>
     </div>
   );

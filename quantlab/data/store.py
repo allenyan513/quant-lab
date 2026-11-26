@@ -62,11 +62,11 @@ class Store:
         if version is None:
             current = self.root / "CURRENT"
             if not current.exists():
-                raise FileNotFoundError(f"{self.root} 不是数据目录（没有 CURRENT）。新建用 Store.init()")
+                raise FileNotFoundError(f"{self.root} is not a data directory (no CURRENT). Create one with Store.init()")
             version = current.read_text().strip()
         path = self.root / "manifests" / f"{version}.json"
         if not path.exists():
-            raise FileNotFoundError(f"数据目录 {self.root} 里没有版本 {version}")
+            raise FileNotFoundError(f"Data directory {self.root} has no version {version}")
         self.version = version
         self.manifest = json.loads(path.read_text())
         self._duck, self._views, self._remote = None, set(), None
@@ -76,7 +76,7 @@ class Store:
     def _staged(cls, parent: "Store", manifest: dict) -> "Store":
         """一个只在内存里的版本：事务提交之前"假如提交了会是什么样"。"""
         self = cls.__new__(cls)
-        self.root, self.version, self.manifest = parent.root, "(未提交)", manifest
+        self.root, self.version, self.manifest = parent.root, "(uncommitted)", manifest
         self.origin, self.writable, self._remote = parent.origin, False, parent._remote
         self._duck, self._views, self._lock = None, set(), threading.Lock()
         return self
@@ -106,7 +106,7 @@ class Store:
         """读一张表。where 是 SQL 条件（DuckDB 语法），params 填它的占位符。不做时点过滤。
         partitions：只读这几个分区（比如只读今年的因子表；有正本时也只下载这几个文件）。"""
         if table not in TABLES and table not in self.manifest["tables"]:
-            raise KeyError(f"没有这张表：{table}")
+            raise KeyError(f"No such table: {table}")
         cols = ", ".join(f'"{c}"' for c in columns) if columns else "*"
         tail = f" where {where}" if where else ""
         if partitions is None:
@@ -173,8 +173,8 @@ class Store:
     def begin(self, note: str = "") -> "Txn":
         if self.origin and not (self.writable or _write_ok):
             from quantlab.contracts.errors import StoreReadOnly
-            raise StoreReadOnly(f"{self.root} 是 {self.origin} 的副本，平时只读。往正本里写要拿着流水线的锁："
-                                "用 quantlab.data.mirror.writing()（ql features push 就是这样）")
+            raise StoreReadOnly(f"{self.root} is a copy of {self.origin} and is normally read-only. Writing the source of truth needs "
+                                "the pipeline lock: use quantlab.data.mirror.writing() (as ql features push does)")
         return Txn(self, note)
 
     # —— 版本 ——
@@ -185,7 +185,7 @@ class Store:
         root = Path(root)
         if (root / "CURRENT").exists():
             return Store(root)
-        manifest = _seal({"tables": {}, "raw": [], "parent": None, "note": "初始化"})
+        manifest = _seal({"tables": {}, "raw": [], "parent": None, "note": "init"})
         _put(root / "manifests" / f"{manifest['version']}.json", _dump(manifest))
         _put(root / "CURRENT", manifest["version"].encode(), overwrite=True)
         return Store(root)
@@ -209,9 +209,9 @@ class Store:
         root = Path(root)
         if (root / MARK).exists():
             from quantlab.contracts.errors import StoreReadOnly
-            raise StoreReadOnly(f"{root} 是正本的副本：回退要改正本，用 ql job rollback")
+            raise StoreReadOnly(f"{root} is a copy of the source of truth: a rollback changes the source of truth, use ql job rollback")
         if not (root / "manifests" / f"{version}.json").exists():
-            raise FileNotFoundError(f"数据目录 {root} 里没有版本 {version}")
+            raise FileNotFoundError(f"Data directory {root} has no version {version}")
         _put(root / "CURRENT", version.encode(), overwrite=True)
 
 
@@ -236,9 +236,9 @@ class Txn:
         if spec.by_year:
             years = pd.to_datetime(df[spec.date_col]).dt.year
             if years.isna().any():
-                raise SchemaError(f"{table}：分区用的日期列 {spec.date_col} 有空值")
+                raise SchemaError(f"{table}: partition date column {spec.date_col} has empty values")
             if partition is not None and (years.astype(int).astype(str) != str(partition)).any():
-                raise SchemaError(f"{table}：指定了分区 {partition}，但数据里有别的年份")
+                raise SchemaError(f"{table}: partition {partition} was given, but the data has other years")
             for year, part in df.groupby(years.astype(int)):
                 self._write_one(spec, part, str(year))
                 written.add(str(year))
@@ -258,7 +258,7 @@ class Txn:
         if spec.by_year:
             years = df[spec.date_col].dt.year
             if years.isna().any():
-                raise SchemaError(f"{table}：分区用的日期列 {spec.date_col} 有空值")
+                raise SchemaError(f"{table}: partition date column {spec.date_col} has empty values")
             groups = [(str(int(y)), part) for y, part in df.groupby(years)]
         else:
             groups = [(ALL, df)]
@@ -320,7 +320,7 @@ class Txn:
 
     def _open(self):
         if self._closed:
-            raise RuntimeError("这个事务已经提交或放弃了")
+            raise RuntimeError("This transaction was already committed or aborted")
 
     def _partitions(self, table: str) -> dict[str, dict]:
         """这张表现在的分区：清单里的，叠上这次事务里改的。"""
@@ -368,13 +368,13 @@ class Txn:
             m["tables"][table] = {"partitions": dict(sorted(parts.items())), "rows": sum(p["rows"] for p in parts.values()),
                                   "min_date": min(lows) if lows else None, "max_date": max(highs) if highs else None}
         m["raw"] = list(self._raw)
-        m["parent"], m["note"] = self.store.version if self.store.version != "(未提交)" else None, self.note
+        m["parent"], m["note"] = self.store.version if self.store.version != "(uncommitted)" else None, self.note
         return m
 
 
 def _spec(table: str) -> TableSpec:
     if table not in TABLES:
-        raise SchemaError(f"没有登记的表：{table}（表结构在 quantlab/contracts/schemas.py）")
+        raise SchemaError(f"Unregistered table: {table} (table schemas are in quantlab/contracts/schemas.py)")
     return TABLES[table]
 
 
@@ -409,7 +409,7 @@ def _swap(path: Path, data: bytes, expect: str) -> None:
     """切换 CURRENT：只有它现在的内容还是 expect（打开时的版本）才写，否则抛 StoreConflict，什么都不改。"""
     current = path.read_text().strip()
     if current != expect:
-        raise StoreConflict(f"打开时的版本是 {expect}，现在 CURRENT 是 {current}")
+        raise StoreConflict(f"Opened at version {expect}, but CURRENT is now {current}")
     _put(path, data, overwrite=True)
 
 

@@ -38,24 +38,24 @@ class TableSpec:
         """校验并转成 pyarrow 表。不符合就抛 SchemaError，报错里写明是哪张表的哪一列。"""
         missing = [c for c in self.columns if c not in df.columns]
         if missing:
-            raise SchemaError(f"{self.name}：缺少列 {missing}")
+            raise SchemaError(f"{self.name}: missing columns {missing}")
         extra = [c for c in df.columns if c not in self.columns]
         if extra and not self.open_columns:
-            raise SchemaError(f"{self.name}：多出了没有登记的列 {extra}")
+            raise SchemaError(f"{self.name}: unregistered extra columns {extra}")
         if df.duplicated(list(self.key)).any():
-            raise SchemaError(f"{self.name}：主键 {self.key} 有重复")
+            raise SchemaError(f"{self.name}: duplicate primary key {self.key}")
         for k in self.key:
             if df[k].isna().any():
-                raise SchemaError(f"{self.name}：主键列 {k} 有空值")
+                raise SchemaError(f"{self.name}: primary key column {k} has nulls")
         if "known_date" in self.columns and df["known_date"].isna().any():
-            raise SchemaError(f"{self.name}：known_date 有空值")
+            raise SchemaError(f"{self.name}: known_date has nulls")
         types = {**self.columns, **{c: F for c in extra}}
         arrays, fields = [], []
         for col, kind in types.items():
             try:
                 arrays.append(_to_arrow(df[col], kind))
             except (ValueError, TypeError, pa.ArrowInvalid, pa.ArrowTypeError, OverflowError) as e:
-                raise SchemaError(f"{self.name}.{col}：不能转成 {kind}：{e}") from e
+                raise SchemaError(f"{self.name}.{col}: cannot convert to {kind}: {e}") from e
             fields.append(pa.field(col, _ARROW[kind]))
         return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
 

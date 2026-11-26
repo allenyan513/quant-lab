@@ -140,7 +140,7 @@ class DataPortal:
         复权只用 visible_through 及以前的公司行为，visible_through 那天的系数是 1。
         split 和 total 下成交量按拆股反向调整，所以"价格 × 成交量"不受拆股影响。"""
         if adjust not in ("raw", "split", "total"):
-            raise ValueError(f"adjust={adjust!r}：只能是 raw、split、total")
+            raise ValueError(f"adjust={adjust!r}: must be raw, split or total")
         vt = self.visible_through
         last = min(last, vt) if last else vt
         if bars is not None:
@@ -341,7 +341,7 @@ class DataPortal:
         if names is not None:
             missing = [n for n in names if n not in f.columns]
             if missing:
-                raise KeyError(f"因子表里没有这些因子：{missing}")
+                raise KeyError(f"These factors are not in the features table: {missing}")
             f = f[[c for c in FEATURE_BASE if c != "sid"] + list(names)]
         return f
 
@@ -356,8 +356,8 @@ class DataPortal:
         p = mine_mod.path(name, self.store.root)
         if not p.is_file():
             have = [t["name"] for t in mine_mod.names(self.store.root)]
-            raise FileNotFoundError(f"data/mine/ 里没有 {name}（有：{have or '还没有表'}）。"
-                                    "先用 quantlab.data.mine.save 写进去")
+            raise FileNotFoundError(f"data/mine/ has no {name} (it has: {have or 'no tables yet'}). "
+                                    "Write it first with quantlab.data.mine.save")
         stamp = p.stat().st_mtime
         hit = self._shared.mine.get(name)
         if hit is None or hit[0] != stamp:
@@ -368,7 +368,7 @@ class DataPortal:
         out = df[gate <= pd.Timestamp(self.visible_through)]
         if sids is not None:
             if "sid" not in out.columns:
-                raise KeyError(f"{name} 没有 sid 列，不能按证券取")
+                raise KeyError(f"{name} has no sid column, so it cannot be read by security")
             out = out[out["sid"].isin([int(s) for s in sids])]
         if columns is not None:
             keep = [c for c in ("date", "sid", "known_date") if c in out.columns]
@@ -380,10 +380,10 @@ class DataPortal:
         """读任意一张对算法可见的表，自动加上 known_date <= visible_through。
         读 visible=False 的表（比如 delistings）抛 NotVisible。calendar 没有 known_date，按日期过滤。"""
         if name not in TABLES:
-            raise KeyError(f"没有这张表：{name}")
+            raise KeyError(f"No such table: {name}")
         spec = TABLES[name]
         if not spec.visible:
-            raise NotVisible(f"{name} 只给评估和模拟用，不能通过 DataPortal 读")
+            raise NotVisible(f"{name} is only for evaluation and simulation, it cannot be read through DataPortal")
         gate = "known_date <= ?" if "known_date" in spec.columns else "date <= ?"
         cond = f"({where}) and {gate}" if where else gate
         if order:

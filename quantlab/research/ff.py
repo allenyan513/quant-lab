@@ -50,7 +50,7 @@ def alpha(returns: pd.Series, factors: pd.DataFrame, model: str = "ff5", subtrac
     if subtract_rf:
         j["y"] = j["y"] - j["rf"]
     if len(j) <= len(cols) + 1:
-        raise ValueError(f"对齐以后只有 {len(j)} 个观测，不够做回归")
+        raise ValueError(f"Only {len(j)} observations after alignment: not enough for a regression")
     X = np.column_stack([np.ones(len(j)), j[cols].to_numpy(float)])
     yv = j["y"].to_numpy(float)
     beta, *_ = np.linalg.lstsq(X, yv, rcond=None)

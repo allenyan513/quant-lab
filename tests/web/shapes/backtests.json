@@ -1,63 +1,63 @@
 {
  "backtests": [
   {
-   "run_id": "20250103T120000-000002",
+   "run_id": "20250201T120001-news01",
    "kind": "backtest",
-   "name": "grades_long",
+   "name": "news_test",
    "params": {
-    "model": "t3"
+    "start": "2020-01-01",
+    "params": {
+     "top": "20"
+    }
    },
-   "code_version": "fixture",
-   "data_version": "2026-11-22T1516Z-d7d77f",
+   "code_version": "abc1234",
+   "data_version": null,
    "place": "local",
    "status": "failed",
    "execution": null,
-   "summary": null,
-   "error": "RuntimeError('假数据：这次回测是故意失败的')",
-   "started_at": "2025-01-03T08:00:00-04:00",
-   "finished_at": "2025-01-03T08:03:20-04:00",
-   "start": "2020-01-02",
-   "end": "2020-05-01"
+   "summary": {
+    "engine": "0ld0ld0ld0ld",
+    "statistics": {}
+   },
+   "error": "ValueError('on purpose')",
+   "started_at": "2025-02-02T08:00:00-04:00",
+   "finished_at": "2026-11-26T17:05:24.082938-04:00",
+   "start": "2020-01-01",
+   "end": null
   },
   {
-   "run_id": "20250102T120000-000001",
+   "run_id": "20250201T120000-news00",
    "kind": "backtest",
-   "name": "grades_long",
+   "name": "news_test",
    "params": {
-    "model": "t2"
+    "start": "2020-01-01",
+    "params": {
+     "top": "20"
+    }
    },
-   "code_version": "fixture",
-   "data_version": "2026-11-22T1516Z-d7d77f",
+   "code_version": "abc1234",
+   "data_version": null,
    "place": "local",
    "status": "completed",
    "execution": null,
    "summary": {
-    "s_d": 6.08,
-    "main": 2.91,
-    "s_d_t": 12.99,
-    "checks": {
-     "ex_s_t>-2": true,
-     "changed<25": true,
-     "main>0,t>=2": true,
-     "两段都>0": true
-    },
-    "ex_s_t": 1.2,
-    "main_t": 11.81,
-    "passed": true,
-    "changed": 10.1,
-    "coverage": 85.0,
-    "main_2021": 2.89,
-    "main_2008_2020": 3.01
+    "engine": "23aef1b8d211",
+    "statistics": {
+     "Max Drawdown": "-20.00%",
+     "Sharpe Ratio": "0.80",
+     "Annual Return": "8.10%"
+    }
    },
    "error": null,
-   "started_at": "2025-01-02T08:00:00-04:00",
-   "finished_at": "2025-01-02T08:03:20-04:00",
-   "start": "2020-01-02",
-   "end": "2025-01-02"
+   "started_at": "2025-02-01T08:00:00-04:00",
+   "finished_at": "2026-11-26T17:05:24.082938-04:00",
+   "start": "2020-01-01",
+   "end": null
   }
  ],
  "names": [
-  "grades_long"
+  "long_12m",
+  "news_test"
  ],
  "next_before": null
 }

@@ -1,4 +1,4 @@
-/** 两个版本的对比：四个关键数，交叉表（按数量深浅着色，对角线加粗，带合计），换档最多的股票，每天的一致程度。
+/** 两个版本的对比：四个关键数，交叉表（按数量深浅着色，对角线加粗，带Total），换档最多的股票，每天的一致程度。
  *  版本 A、B 和日期在分页那一行的右边。 */
 import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -39,7 +39,7 @@ export default function GradesCompare() {
   const tools = c && (
     <>
       {(["a", "b"] as const).map((k) => (
-        <InlineField key={k} label={`版本 ${k.toUpperCase()}`}>
+        <InlineField key={k} label={`Version ${k.toUpperCase()}`}>
           <select value={c[k] ?? ""} onChange={(e) => set(k, e.target.value)} style={fieldStyle}>
             {c.models.map((m) => (
               <option key={m}>{m}</option>
@@ -47,7 +47,7 @@ export default function GradesCompare() {
           </select>
         </InlineField>
       ))}
-      <InlineField label="日期">
+      <InlineField label="Date">
         <select value={c.date ?? ""} onChange={(e) => set("date", e.target.value)} style={fieldStyle}>
           {[...c.series].reverse().map((s) => (
             <option key={s.as_of}>{s.as_of}</option>
@@ -58,14 +58,14 @@ export default function GradesCompare() {
   );
   return (
     <>
-      <PageHead title="评级" lede="两个版本在同一天的评级差多少" />
+      <PageHead title="Grades" lede="How much two versions differ on the same day" />
       <GradeTabs right={tools} />
       <PageSection pad="bottom">
         <Load q={q}>
           {(c) =>
             !c.series.length ? (
               <Panel flush>
-                <Empty>{c.a && c.b && c.a !== c.b ? `${c.a} 和 ${c.b} 没有同一天都发布过的评级。` : "选两个不同的版本。"}</Empty>
+                <Empty>{c.a && c.b && c.a !== c.b ? `${c.a} and ${c.b} have no day where both published grades.` : "Pick two different versions."}</Empty>
               </Panel>
             ) : (
               <Body c={c} A={dayA.data} B={dayB.data} />
@@ -102,37 +102,37 @@ function Body({ c, A, B }: { c: Compare; A?: GradeDay; B?: GradeDay }) {
     <div className="cx-stack">
       <KpiStrip columns={4}>
         <KpiCell
-          label="股票池重合度"
+          label="Universe overlap"
           value={<span style={{ color: low(s?.overlap, 0.85) }}>{pct(s?.overlap ?? null)}</span>}
-          sub={s ? `预期 ≥ 85% · 都有 ${int(s.both)} ÷ 较小的一边 ${int(Math.min(s.a, s.b))}` : "预期 ≥ 85%"}
+          sub={s ? `Expected ≥ 85% · in both ${int(s.both)} ÷ smaller side ${int(Math.min(s.a, s.b))}` : "Expected ≥ 85%"}
           size="lg"
         />
-        <KpiCell label="同档" value={<span style={{ color: low(s?.same_grade, 0.5) }}>{pct(s?.same_grade ?? null)}</span>} sub={s ? `预期 ≥ 50% · 两边都评上级 ${int(s.graded)} 只` : "预期 ≥ 50%"} size="lg" />
-        <KpiCell label="差一档以内" value={pct(s?.within_one ?? null)} sub="预期 —" size="lg" />
-        <KpiCell label="名次相关" value={<span style={{ color: low(s?.rank_corr, 0.7) }}>{s?.rank_corr == null ? "—" : num(s.rank_corr, 2)}</span>} sub="预期 ≥ 0.7" size="lg" />
+        <KpiCell label="Same grade" value={<span style={{ color: low(s?.same_grade, 0.5) }}>{pct(s?.same_grade ?? null)}</span>} sub={s ? `Expected ≥ 50% · graded on both sides: ${int(s.graded)}` : "Expected ≥ 50%"} size="lg" />
+        <KpiCell label="Within one grade" value={pct(s?.within_one ?? null)} sub="Expected —" size="lg" />
+        <KpiCell label="Rank correlation" value={<span style={{ color: low(s?.rank_corr, 0.7) }}>{s?.rank_corr == null ? "—" : num(s.rank_corr, 2)}</span>} sub="Expected ≥ 0.7" size="lg" />
       </KpiStrip>
       <div className="cx-workbench grid-main-aside">
         <div className="cx-main">
           <Crosstab c={c} />
         </div>
         <div className="cx-aside cx-stack">
-          <Movers title={`在 ${c.b} 里升档最多`} count={movers?.up.length} rows={movers?.up.slice(0, 10)} />
-          <Movers title={`在 ${c.b} 里降档最多`} count={movers?.down.length} rows={movers?.down.slice(0, 10)} />
+          <Movers title={`Most upgraded in ${c.b}`} count={movers?.up.length} rows={movers?.up.slice(0, 10)} />
+          <Movers title={`Most downgraded in ${c.b}`} count={movers?.down.length} rows={movers?.down.slice(0, 10)} />
         </div>
       </div>
       {c.series.length < 2 ? (
         <Panel flush>
-          <PanelHead title="每天的一致程度" />
-          <Empty>至少要两天才画得出走势（{c.a} 和 {c.b} 现在只有 {c.series.length} 天都发布过）。</Empty>
+          <PanelHead title="Daily agreement" />
+          <Empty>Need at least two days to draw a trend ({c.a} and {c.b} have both published on only {c.series.length} day(s) so far).</Empty>
         </Panel>
       ) : (
         <Lines
-          title="每天的一致程度"
-          note={`${c.a} 对 ${c.b}；两边都评上级的股票`}
+          title="Daily agreement"
+          note={`${c.a} vs ${c.b}; stocks graded on both sides`}
           data={c.series.map((x) => ({ x: x.as_of, same: x.same_grade === null ? null : x.same_grade * 100, corr: x.rank_corr === null ? null : x.rank_corr * 100 }))}
           lines={[
-            { key: "same", name: "同档比例 %" },
-            { key: "corr", name: "名次相关 ×100" },
+            { key: "same", name: "Same grade %" },
+            { key: "corr", name: "Rank correlation ×100" },
           ]}
         />
       )}
@@ -144,11 +144,11 @@ function Movers({ title, count, rows }: { title: string; count?: number; rows?: 
   const base = useBase();
   return (
     <Panel flush>
-      <PanelHead title={title} note={count !== undefined ? `${int(count)} 只` : undefined} as="h3" />
+      <PanelHead title={title} note={count !== undefined ? `${int(count)} stocks` : undefined} as="h3" />
       {!rows ? (
-        <Empty>正在取两边的评级…</Empty>
+        <Empty>Loading grades for both sides…</Empty>
       ) : !rows.length ? (
-        <Empty>没有。</Empty>
+        <Empty>None.</Empty>
       ) : (
         rows.map((m) => (
           <Row key={m.t} href={`${base}/tickers/${m.t}`} height={44}>
@@ -171,7 +171,7 @@ function Crosstab({ c }: { c: Compare }) {
   const total = c.crosstab.reduce((s, r) => s + r.n, 0);
   return (
     <Panel flush>
-      <PanelHead title={`${c.date} 的交叉表`} note={`行是 ${c.a}，列是 ${c.b}；格子越深，股票越多`} />
+      <PanelHead title={`Crosstab for ${c.date}`} note={`Rows are ${c.a}, columns are ${c.b}; darker cells mean more stocks`} />
       <div className="x-scroll">
         <table className="cx-xtab">
           <thead>
@@ -185,7 +185,7 @@ function Crosstab({ c }: { c: Compare }) {
                 </Th>
               ))}
               <Th align="right" className="cx-total">
-                合计
+                Total
               </Th>
             </tr>
           </thead>
@@ -215,7 +215,7 @@ function Crosstab({ c }: { c: Compare }) {
               </tr>
             ))}
             <tr>
-              <Td className="cx-total">合计</Td>
+              <Td className="cx-total">Total</Td>
               {KEYS.map((y) => (
                 <Td key={String(y)} num className="cx-total">
                   {int(colSum(y))}

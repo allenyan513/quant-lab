@@ -16,9 +16,9 @@ import { useBase, useProductKey } from "../lib/product";
 import { GradeTabs } from "./Grades";
 
 const tabs = (base: string) => [
-  { key: "day", href: `${base}/grades`, label: "某一天", on: false },
-  { key: "compare", href: `${base}/grades/compare`, label: "两个版本对比", on: false },
-  { key: "ticker", href: `${base}/tickers`, label: "一只股票", on: true },
+  { key: "day", href: `${base}/grades`, label: "One day", on: false },
+  { key: "compare", href: `${base}/grades/compare`, label: "Compare versions", on: false },
+  { key: "ticker", href: `${base}/tickers`, label: "One stock", on: true },
 ];
 
 export default function Ticker() {
@@ -28,18 +28,18 @@ export default function Ticker() {
   if (!ticker) {
     return (
       <>
-        <PageHead title="评级" lede="一只股票在各个版本下的评级历史" />
+        <PageHead title="Grades" lede="One stock's grade history under each version" />
         <GradeTabs right={<CodeInput />} />
         <PageSection pad="bottom">
           <Panel flush>
-            <Empty>输入一个代码，回车。</Empty>
+            <Empty>Enter a symbol and press Enter.</Empty>
           </Panel>
         </PageSection>
       </>
     );
   }
   return (
-    <Load q={q} what="评级历史">
+    <Load q={q} what="grade history">
       {(h) => <Detail h={h} roles={models.data} />}
     </Load>
   );
@@ -56,7 +56,7 @@ function CodeInput({ initial = "" }: { initial?: string }) {
   };
   return (
     <form onSubmit={submit}>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="代码，回车" aria-label="代码" style={{ ...fieldStyle, width: 140 }} />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Symbol, Enter" aria-label="Symbol" style={{ ...fieldStyle, width: 140 }} />
     </form>
   );
 }
@@ -74,16 +74,16 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
   const primary = real.find((m) => role.get(m) === "primary");
   const latest = h.rows.find((r) => r.model_version === primary) ?? h.rows[0];
   const label = (m: string) => {
-    if (m.endsWith("-test")) return `${m} 测试`;
+    if (m.endsWith("-test")) return `${m} test`;
     const r = role.get(m);
-    return r === "primary" ? `${m} ${ROLE_NAME[r]}` : `${m} 历史版本`;
+    return r === "primary" ? `${m} ${ROLE_NAME[r]}` : `${m} past version`;
   };
   const rows = h.rows.filter((r) => shown.includes(r.model_version));
   const anyReason = rows.some((r) => r.reason);
   return (
     <>
       <EntityHead
-        crumbs={<Breadcrumbs items={[{ href: `${base}/grades`, label: "评级" }, { href: `${base}/tickers`, label: "一只股票" }, { label: h.ticker }]} />}
+        crumbs={<Breadcrumbs items={[{ href: `${base}/grades`, label: "Grades" }, { href: `${base}/tickers`, label: "One stock" }, { label: h.ticker }]} />}
         title={
           <h1 className="page-title">
             <span className="num">{h.ticker}</span>
@@ -93,14 +93,14 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
         meta={
           <>
             {h.company?.sector && <span className="eh-meta-item">{h.company.sector}</span>}
-            {h.company?.market_cap != null && <span className="eh-meta-item num">市值 {money(h.company.market_cap)}</span>}
+            {h.company?.market_cap != null && <span className="eh-meta-item num">Market cap {money(h.company.market_cap)}</span>}
           </>
         }
         figures={
           latest && (
             <>
-              <HeadFigure label={`${latest.model_version} · ${latest.as_of} 的档位`} value={<GradeBadge grades={[latest.grade]} ticker={h.ticker} size="md" />} />
-              <HeadFigure label="名次" value={int(latest.rank)} sub={`百分位 ${num(latest.percentile, 1)}`} />
+              <HeadFigure label={`Grade · ${latest.model_version} · ${latest.as_of}`} value={<GradeBadge grades={[latest.grade]} ticker={h.ticker} size="md" />} />
+              <HeadFigure label="Rank" value={int(latest.rank)} sub={`Percentile ${num(latest.percentile, 1)}`} />
             </>
           )
         }
@@ -117,7 +117,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
             ))}
             {tests.length > 0 && (
               <Chip pressed={showTests} onClick={() => setShowTests((v) => !v)}>
-                显示测试
+                Show tests
               </Chip>
             )}
             {showTests &&
@@ -129,7 +129,7 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
           </Tools>
           {!h.rows.length ? (
             <Panel flush>
-              <Empty>{h.ticker} 没有评级记录。</Empty>
+              <Empty>No grades for {h.ticker}.</Empty>
             </Panel>
           ) : (
             <>
@@ -140,13 +140,13 @@ function Detail({ h, roles }: { h: TickerHistory; roles?: Models }) {
                 sort={{ key: "as_of", desc: true }}
                 fit={!anyReason}
                 cols={[
-                  { key: "as_of", title: "日期", width: 110, render: (r) => <span className="num">{r.as_of}</span> },
-                  { key: "model_version", title: "版本", width: 120, render: (r) => label(r.model_version) },
-                  { key: "grade", title: "档位", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={h.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
-                  { key: "rank", title: "名次", num: true, width: 80, render: (r) => int(r.rank) },
-                  { key: "percentile", title: "百分位", num: true, width: 80, render: (r) => num(r.percentile, 1) },
+                  { key: "as_of", title: "Date", width: 110, render: (r) => <span className="num">{r.as_of}</span> },
+                  { key: "model_version", title: "Version", width: 120, render: (r) => label(r.model_version) },
+                  { key: "grade", title: "Grade", width: 64, render: (r) => <GradeBadge grades={[r.grade]} ticker={h.ticker} />, sort: (r) => (r.grade ? GRADES.indexOf(r.grade) : null) },
+                  { key: "rank", title: "Rank", num: true, width: 80, render: (r) => int(r.rank) },
+                  { key: "percentile", title: "Percentile", num: true, width: 80, render: (r) => num(r.percentile, 1) },
                   ...(anyReason
-                    ? [{ key: "reason", title: "未评级的原因", render: (r: TickerHistory["rows"][number]) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" }]
+                    ? [{ key: "reason", title: "Why ungraded", render: (r: TickerHistory["rows"][number]) => (r.reason ? REASONS[r.reason] ?? r.reason : ""), color: "var(--muted)" }]
                     : []),
                 ]}
               />

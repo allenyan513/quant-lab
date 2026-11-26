@@ -8,17 +8,17 @@
    "name": "caps.suspects",
    "level": "warn",
    "ok": false,
-   "detail": "有 2 段可疑市值",
-   "checked_at": "2026-11-22T11:16:52.463321-04:00",
-   "data_version": "2026-11-22T1516Z-d7d77f"
+   "detail": "2 suspect market cap stretches",
+   "checked_at": "2026-11-26T17:05:24.082938-04:00",
+   "data_version": "2026-11-26T2105Z-29e3d8"
   },
   {
    "name": "prices.coverage",
    "level": "block",
    "ok": true,
-   "detail": "全部有价格",
-   "checked_at": "2026-11-22T11:16:52.463321-04:00",
-   "data_version": "2026-11-22T1516Z-d7d77f"
+   "detail": "every security has a price",
+   "checked_at": "2026-11-26T17:05:24.082938-04:00",
+   "data_version": "2026-11-26T2105Z-29e3d8"
   }
  ]
 }

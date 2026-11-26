@@ -53,7 +53,7 @@ class T(QCAlgorithm):
     log = out.log()
     assert "收盘时持有 10" in log and log.count("FILLED") == 2
     st = out.run_json()["statistics"]
-    assert st["成交笔数"] == "2" and "夏普" in st and "基准收益" in st
+    assert st["Fills"] == "2" and "Sharpe Ratio" in st and "Benchmark Return" in st
 
 
 def test_set_holdings_and_liquidate(runner, store):
@@ -107,7 +107,7 @@ class T(QCAlgorithm):
     last = bar(store, sid, date(2023, 12, 29), "close")
     assert float(eq[-1]["cash"]) == pytest.approx(cash)
     assert float(eq[-1]["equity"]) == pytest.approx(cash + 100 * last)
-    assert out.run_json()["statistics"]["分红收入"] == f"${100 * float(divs['amount'].sum()):,.0f}"
+    assert out.run_json()["statistics"]["Dividends"] == f"${100 * float(divs['amount'].sum()):,.0f}"
 
 
 def test_split_multiplies_shares_and_keeps_value(runner, store):
@@ -156,9 +156,9 @@ class T(QCAlgorithm):
     r, out = runner(code, date(2023, 6, 23), date(2023, 7, 14))
     assert r.status == "completed", r.error
     log = out.log()
-    assert "退市：" in log and "最后持有 0" in log
+    assert "Delisted:" in log and "最后持有 0" in log
     t = rows(out, "trades.csv")
-    assert t[-1]["tag"] == "退市清算" and float(t[-1]["quantity"]) == -10
+    assert t[-1]["tag"] == "delisting liquidation" and float(t[-1]["quantity"]) == -10
     assert float(t[-1]["price"]) == pytest.approx(bar(store, sid, K.DELIST_DATE, "close"))
 
     late = """
@@ -168,7 +168,7 @@ class L(QCAlgorithm):
         self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), lambda: self.market_order(self.symbol("ZZZZ"), 5))
 """
     r, out = runner(late, date(2024, 3, 1), date(2024, 3, 5))
-    assert r.status == "completed" and "找不到 ZZZZ" in out.log()
+    assert r.status == "completed" and "cannot find ZZZZ" in out.log()
 
 
 def test_order_ticket_cancel_and_open_orders(runner):
@@ -196,7 +196,7 @@ class Q(QCAlgorithm):
 """
     r, out = runner(code, date(2024, 3, 1), date(2024, 3, 6))
     assert r.status == "completed"
-    assert not (out.run_dir / "equity.csv").exists() and "夏普" not in out.run_json()["statistics"]
+    assert not (out.run_dir / "equity.csv").exists() and "Sharpe Ratio" not in out.run_json()["statistics"]
 
 
 def test_quantbook_cannot_trade(store):
@@ -238,7 +238,7 @@ class T(QCAlgorithm):
 """
     r, out = runner(code, date(2024, 3, 1), date(2024, 3, 5))
     assert r.status == "completed", r.error
-    assert rows(out, "trades.csv") == [] and "数据可能有问题，订单取消" in out.log()
+    assert rows(out, "trades.csv") == [] and "the data may be wrong; order canceled" in out.log()
 
 
 def test_no_end_date_runs_to_the_last_data_day(runner, store):
@@ -252,4 +252,4 @@ class T(QCAlgorithm):
     r, out = runner(code, None, None)
     assert r.status == "completed", r.error
     last = DataPortal(store).sessions()[-1]
-    assert out.run_json()["end"] == last.isoformat() and "跑到数据的最后一天" in out.log()
+    assert out.run_json()["end"] == last.isoformat() and "running to the last day of data" in out.log()

@@ -46,7 +46,7 @@ def test_get_returns_json_and_sends_the_key():
 
 
 def test_needs_a_key():
-    with pytest.raises(FmpError, match="密钥"):
+    with pytest.raises(FmpError, match="API key"):
         FmpClient("")
 
 
@@ -61,7 +61,7 @@ def test_restricted_and_errors():
     with pytest.raises(FmpError, match="HTTP 404"):
         c.get("nope")
     c, _ = client(lambda r: httpx.Response(200, text="<html>不是 JSON</html>"))
-    with pytest.raises(FmpError, match="不是 JSON"):
+    with pytest.raises(FmpError, match="not JSON"):
         c.get("profile")
 
 
@@ -71,7 +71,7 @@ def test_retries_429_and_5xx_with_backoff():
     assert c.get("profile", symbol="AAPL") == []
     assert [s for s in clock.slept if s >= 2] == [2, 4]            # 退避 2 秒、4 秒
     c, clock = client(lambda r: httpx.Response(429))
-    with pytest.raises(FmpError, match="重试 5 次后仍然失败（HTTP 429）"):
+    with pytest.raises(FmpError, match=r"still failing after 5 retries \(HTTP 429\)"):
         c.get("profile", symbol="AAPL")
     assert [s for s in clock.slept if s >= 2] == [2, 4, 8, 16, 32]
 
@@ -81,7 +81,7 @@ def test_network_errors_are_retried():
         raise httpx.ConnectError("断了")
 
     c, _ = client(handler)
-    with pytest.raises(FmpError, match="网络错误 ConnectError"):
+    with pytest.raises(FmpError, match="network error ConnectError"):
         c.get("profile")
 
 
@@ -131,7 +131,7 @@ def test_usage_ledger_persists_and_enforces_the_budget(tmp_path):
 
     again, _ = client(ok, usage_path=path, today=lambda: day[0], budget_bytes=c.bytes)     # 账本接着上次的
     assert again.usage_30d() == c.bytes
-    with pytest.raises(BudgetExceeded, match="超过上限"):
+    with pytest.raises(BudgetExceeded, match="over the"):
         again.get("profile", symbol="AAPL")
     day[0] = date(2026, 12, 19)                                    # 31 天以后：旧的流量滚出窗口
     assert again.usage_30d() == 0 and again.get("profile", symbol="AAPL")

@@ -27,7 +27,7 @@ const EDGE_CACHE = [/^\/api\/grades\/\d{4}-\d{2}-\d{2}\/[^/]+$/, /^\/api\/grades
 const EDGE_TTL = 300; // 秒
 
 const CONSOLE = "/console";
-const NOT_FOUND = () => new Response("没有这个地址", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+const NOT_FOUND = () => new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 /** 转发时不带过去的请求头：主机名由目标地址决定；Cloudflare 自己加的那些 Cloud Run 用不到。 */
 const DROP = ["host", "cf-connecting-ip", "cf-ray", "cf-visitor", "cf-ipcountry", "x-forwarded-proto"];
@@ -45,7 +45,7 @@ async function api(request: Request, url: URL, env: Env, fetcher: typeof fetch, 
   const auth = request.headers.get("authorization") ?? "";
   if (!/^Bearer \S+$/.test(auth)) {
     // 后台的接口全都要令牌（Cloud Run 那边也查）。没带的多半是扫描器：在这里回掉，不去叫醒 Cloud Run
-    return Response.json({ detail: "要令牌" }, { status: 401, headers: { "cache-control": "no-store" } });
+    return Response.json({ detail: "Token required" }, { status: 401, headers: { "cache-control": "no-store" } });
   }
   const cacheable = cache && request.method === "GET" && EDGE_CACHE.some((re) => re.test(url.pathname));
   if (!cacheable) return forward(request, url, env, fetcher);
@@ -76,7 +76,7 @@ async function sha256(text: string): Promise<string> {
 }
 
 async function forward(request: Request, url: URL, env: Env, fetcher: typeof fetch): Promise<Response> {
-  if (!env.ORIGIN) return new Response("没有配置 ORIGIN", { status: 500 });
+  if (!env.ORIGIN) return new Response("ORIGIN is not configured", { status: 500 });
   const headers = new Headers(request.headers);
   for (const name of DROP) headers.delete(name);
   const target = env.ORIGIN.replace(/\/$/, "") + url.pathname + url.search;
@@ -87,7 +87,7 @@ async function forward(request: Request, url: URL, env: Env, fetcher: typeof fet
     out.headers.set("cache-control", "no-store");     // 后台的数据不在边缘和浏览器里缓存
     return out;
   } catch {
-    return Response.json({ detail: "后端没有响应（Cloud Run）", unavailable: true }, { status: 503 });
+    return Response.json({ detail: "The backend did not respond (Cloud Run)", unavailable: true }, { status: 503 });
   }
 }
 

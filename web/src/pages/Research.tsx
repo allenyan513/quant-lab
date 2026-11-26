@@ -16,14 +16,14 @@ export default function Research() {
   const product = useParams().product;
   return (
     <>
-      {product ? <PageHead title="研究" lede="这个策略做过的每一次研究：试了什么参数、结果怎样" /> : <PageHead title="因子库" lede="所有策略共用的因子，和每个因子单独上尺子的结果" />}
+      {product ? <PageHead title="Research" lede="Every study run for this strategy: which parameters were tried and how they did" /> : <PageHead title="Factors" lede="Factors shared by all strategies, and each factor's own evaluation result" />}
       <PageSection pad="bottom">
         {product ? (
           <StudyList product={product} />
         ) : (
           <div className="cx-stack">
             <FactorList />
-            <PanelHead title="没归到策略的研究" note="名字对不上任何策略的前缀（见 quantlab/sweetvaluelab/products.py 的 studies）" />
+            <PanelHead title="Studies not tied to a strategy" note="Names that match no strategy prefix (see studies in quantlab/sweetvaluelab/products.py)" />
             <StudyList product="-" />
           </div>
         )}
@@ -35,48 +35,48 @@ export default function Research() {
 function FactorList() {
   const q = useApi<Factors>("/factors");
   return (
-    <Load q={q} what="因子">
+    <Load q={q} what="factors">
       {(d) => {
         const ran = d.factors.some((f) => f.latest);
         return (
           <div className="cx-stack-sm">
             {!ran && (
               <div className="cx-banner">
-                <Pill tone="muted">还没有</Pill>
+                <Pill tone="muted">None yet</Pill>
                 <span>
-                  还没有尺子的结果：运行 <code className="num">ql study factor &lt;因子&gt;</code>，结果会出现在这里。
+                  No evaluation results yet: run <code className="num">ql study factor &lt;factor&gt;</code> and results show up here.
                 </span>
               </div>
             )}
-            <p className="ui-meta">覆盖率 = {d.on ? d.on.slice(0, 10) : "最新的月度评级日"}上，股票池里这个因子不为空的比例。</p>
+            <p className="ui-meta">Coverage = share of the universe where the factor is not empty on {d.on ? d.on.slice(0, 10) : "the latest monthly grading date"}.</p>
             <DataTable
               rows={d.factors}
               rowKey={(f) => f.name}
               cols={[
-                { key: "name", title: "因子", width: 170, render: (f) => <span className="num">{f.name}</span> },
-                { key: "coverage", title: "覆盖率 %", num: true, width: 90, render: (f) => num(f.coverage, 1) },
+                { key: "name", title: "Factor", width: 170, render: (f) => <span className="num">{f.name}</span> },
+                { key: "coverage", title: "Coverage %", num: true, width: 90, render: (f) => num(f.coverage, 1) },
                 ...(ran
                   ? [
-                      { key: "main", title: "主指标", num: true, width: 80, render: (f: Factor) => signed(f.latest?.summary?.main), sort: (f: Factor) => f.latest?.summary?.main },
+                      { key: "main", title: "Main metric", num: true, width: 80, render: (f: Factor) => signed(f.latest?.summary?.main), sort: (f: Factor) => f.latest?.summary?.main },
                       { key: "t", title: "t", num: true, width: 64, render: (f: Factor) => num(f.latest?.summary?.main_t), sort: (f: Factor) => f.latest?.summary?.main_t },
                       {
                         key: "passed",
-                        title: "过线",
+                        title: "Passed",
                         width: 80,
                         render: (f: Factor) => (f.latest?.summary ? <Pass ok={f.latest.summary.passed} /> : <span className="c-muted">—</span>),
                         sort: (f: Factor) => f.latest?.summary?.passed,
                       },
                       {
                         key: "when",
-                        title: "最近一次",
+                        title: "Latest",
                         width: 150,
                         render: (f: Factor) => (f.latest ? <Link to={`/studies/${f.latest.run_id}`} className="num c-accent-ink">{time(f.latest.started_at)}</Link> : "—"),
                         sort: (f: Factor) => f.latest?.started_at,
                       },
                     ]
                   : []),
-                { key: "source", title: "出处", width: 220, wrap: true },
-                { key: "note", title: "和旧定义的差别", sort: false, wrap: true, color: "var(--muted)", render: (f) => <span className="cx-note">{f.note}</span> },
+                { key: "source", title: "Source", width: 220, wrap: true },
+                { key: "note", title: "Difference from old definition", sort: false, wrap: true, color: "var(--muted)", render: (f) => <span className="cx-note">{f.note}</span> },
               ]}
             />
           </div>
@@ -90,7 +90,7 @@ function StudyList({ product }: { product: string }) {
   const [name, setName] = useState("");
   const q = useApi<Studies>(`/studies${qs({ name, product })}`);
   return (
-    <Load q={q} what="研究">
+    <Load q={q} what="research">
       {(d) => (
         <div className="cx-stack">
           {d.groups.length > 0 && (
@@ -98,7 +98,7 @@ function StudyList({ product }: { product: string }) {
               {d.groups.map((g) => (
                 <button key={g.name} type="button" className="cx-pick" aria-pressed={name === g.name} onClick={() => setName(name === g.name ? "" : g.name)}>
                   <Panel className="ui-tile">
-                    <Kpi label={g.name} value={`${g.trials} 组参数`} sub={`${g.runs} 次 · 最近 ${time(g.latest)}`} />
+                    <Kpi label={g.name} value={`${g.trials} param sets`} sub={`${g.runs} runs · latest ${time(g.latest)}`} />
                   </Panel>
                 </button>
               ))}
@@ -107,15 +107,15 @@ function StudyList({ product }: { product: string }) {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty={product === "-" ? "没有。" : "这个策略还没有研究的登记。"}
+            empty={product === "-" ? "None." : "No studies registered for this strategy yet."}
             cols={[
-              { key: "started_at", title: "开始", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
-              { key: "name", title: "名字", render: (s) => <span className="num">{s.name}</span> },
-              { key: "params", title: "参数", render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
-              { key: "status", title: "状态", render: (s) => <RunStatus status={s.status} /> },
-              { key: "main", title: "主指标", num: true, render: (s) => signed(s.summary?.main), sort: (s) => s.summary?.main },
+              { key: "started_at", title: "Started", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
+              { key: "name", title: "Name", render: (s) => <span className="num">{s.name}</span> },
+              { key: "params", title: "Parameters", render: (s) => <span className="num">{params(s.params)}</span>, sort: false },
+              { key: "status", title: "Status", render: (s) => <RunStatus status={s.status} /> },
+              { key: "main", title: "Main metric", num: true, render: (s) => signed(s.summary?.main), sort: (s) => s.summary?.main },
               { key: "main_t", title: "t", num: true, render: (s) => num(s.summary?.main_t), sort: (s) => s.summary?.main_t },
-              { key: "passed", title: "过线", render: (s) => (s.summary && "passed" in s.summary ? <Pass ok={s.summary.passed} /> : "—"), sort: false },
+              { key: "passed", title: "Passed", render: (s) => (s.summary && "passed" in s.summary ? <Pass ok={s.summary.passed} /> : "—"), sort: false },
             ]}
           />
         </div>

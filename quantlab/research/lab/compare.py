@@ -16,7 +16,9 @@ from .. import grading as G
 from .. import short as SH
 from ..panel import SPLIT
 
-RULES = ("差值>0,t>=2", "两段差值都>0", "换档不破护栏")
+_YES_NO = {"是": "yes", "否": "no"}            # summarise 里的值（notebook 也在用，键和值不改）→ 显示用
+_GUARD = {"正常": "ok", "破了": "broken"}
+RULES = ("diff>0,t>=2", "diff>0 in both periods", "grade changes within guardrail")
 
 
 def guard(horizon: int) -> float:
@@ -43,11 +45,13 @@ class Comparison:
     def table(self) -> pd.DataFrame:
         """基准、加了以后、差值三行的一张表。"""
         cols = ["main", "main_t", "08-20", "21+", "S-D", "changed", "coverage", "过线", "护栏"]
-        t = pd.DataFrame({"基准": {k: self.base[k] for k in cols}, "加了以后": {k: self.add[k] for k in cols}}).T
-        t.loc["差值"] = {"main": self.diff_mean, "main_t": self.diff_t, "08-20": self.diff_old, "21+": self.diff_new,
+        t = pd.DataFrame({"Baseline": {k: self.base[k] for k in cols}, "Added": {k: self.add[k] for k in cols}}).T
+        t.loc["Difference"] = {"main": self.diff_mean, "main_t": self.diff_t, "08-20": self.diff_old, "21+": self.diff_new,
                        "S-D": self.add["S-D"] - self.base["S-D"], "changed": self.add["changed"] - self.base["changed"],
-                       "coverage": None, "过线": "有用" if self.useful else "没用", "护栏": None}
-        return t[cols]
+                       "coverage": None, "过线": "useful" if self.useful else "not useful", "护栏": None}
+        t["过线"] = t["过线"].replace(_YES_NO)
+        t["护栏"] = t["护栏"].replace(_GUARD)
+        return t[cols].rename(columns={"过线": "passed", "护栏": "guardrails"})
 
     def to_dict(self) -> dict:
         return {"horizon": self.horizon, "diff_mean": self.diff_mean, "diff_t": self.diff_t,
@@ -72,7 +76,7 @@ def compare(panel: pd.DataFrame, base_score: pd.Series, add_score: pd.Series, ho
              RULES[2]: bool(add["changed"] <= guard(horizon))}
     short = None
     if short_rules and horizon <= SH.MAX_SHORT and "beat_1m" in panel and {"roic", "earnings_yield"} <= set(panel):
-        short = short_table(panel, {"基准": base_score, "加了以后": add_score}, {"基准": base_ev, "加了以后": add_ev},
+        short = short_table(panel, {"Baseline": base_score, "Added": add_score}, {"Baseline": base_ev, "Added": add_ev},
                             horizon)
     return Comparison(horizon, base_ev, add_ev, base, add, diff, float(mean), float(t), float(old), float(new), rules,
                       all(rules.values()), short)
@@ -86,15 +90,15 @@ def short_table(panel: pd.DataFrame, scores: dict, evs: dict, horizon: int) -> p
         r, c = G.summarise(evs[name])
         other = [h for h in SH.HORIZONS if h != horizon]
         others = {h: G.summarise(G.evaluate(panel, s, horizon=h))[0]["main"] for h in other if f"beat_{h}m" in panel}
-        rows[name] = {"主指标": r["main"], "t": r["main_t"],
-                      **{f"主指标 {h} 个月": v for h, v in others.items()},
-                      "和 v4 的秩相关": close.loc[name, "rank_corr"], "S 也在 v4 的 S（%）": close.loc[name, "S_in_v4_S"],
-                      "换档（%）": r["changed"],
-                      "1 过线": c[G.CHECKS[0]] and c[G.CHECKS[1]],
-                      "2 另一个h>0": any(v > 0 for v in others.values()),
-                      "3 不像 v4": bool(close.loc[name, "rank_corr"] <= SH.MAX_RANK_CORR
-                                       and close.loc[name, "S_in_v4_S"] <= SH.MAX_S_IN_V4_S),
-                      "4 换档": r["changed"] <= SH.max_changed(horizon)}
+        rows[name] = {"main": r["main"], "t": r["main_t"],
+                      **{f"main {h}m": v for h, v in others.items()},
+                      "rank corr with v4": close.loc[name, "rank_corr"], "S also in v4 S (%)": close.loc[name, "S_in_v4_S"],
+                      "grade changes (%)": r["changed"],
+                      "1 passes": c[G.CHECKS[0]] and c[G.CHECKS[1]],
+                      "2 other h>0": any(v > 0 for v in others.values()),
+                      "3 unlike v4": bool(close.loc[name, "rank_corr"] <= SH.MAX_RANK_CORR
+                                         and close.loc[name, "S_in_v4_S"] <= SH.MAX_S_IN_V4_S),
+                      "4 grade changes": r["changed"] <= SH.max_changed(horizon)}
     t = pd.DataFrame(rows).T
-    t["候选"] = t[["1 过线", "2 另一个h>0", "3 不像 v4", "4 换档"]].all(axis=1)
+    t["candidate"] = t[["1 passes", "2 other h>0", "3 unlike v4", "4 grade changes"]].all(axis=1)
     return t

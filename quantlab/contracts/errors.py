@@ -34,14 +34,14 @@ class DataCheckFailed(QuantLabError):
         self.issues = list(issues)
         failed = [c for c in self.checks if getattr(c, "level", "") == "block" and not getattr(c, "ok", True)]
         first = getattr(failed[0], "detail", "") if failed else ""
-        super().__init__(f"{len(failed)} 项阻断级检查没有通过" + (f"：{first}" if first else ""))
+        super().__init__(f"{len(failed)} blocking check(s) failed" + (f": {first}" if first else ""))
 
 
 class GradeError(QuantLabError):
     """生成评级时的错误（股票池为空、代码重复等）。"""
 
 
-TIERS = {2: "第二层接口（下单和组合）", 3: "第三层接口（其他资产、日线以下的频率、券商）"}
+TIERS = {2: "tier-2 API (orders and portfolio)", 3: "tier-3 API (other assets, intraday frequencies, brokers)"}
 
 
 class NotSupported(QuantLabError):
@@ -49,4 +49,4 @@ class NotSupported(QuantLabError):
 
     def __init__(self, name: str, tier: int):
         self.name, self.tier = name, tier
-        super().__init__(f"{name} 属于{TIERS.get(tier, f'第 {tier} 层接口')}，当前版本还没有实现")
+        super().__init__(f"{name} is part of the {TIERS.get(tier, f'tier-{tier} API')}, not implemented yet")

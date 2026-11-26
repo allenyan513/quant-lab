@@ -14,7 +14,7 @@ def test_ff_factors_reads_latest_version_or_as_known(fresh_store):
     assert f.index.is_monotonic_increasing and (f.index == f.index.to_period("M").to_timestamp("M")).all()
     day = f.index[5]
     old = fresh_store.read("ff_factors", where="freq = 'M' and date = ?", params=[day]).iloc[0]
-    txn = fresh_store.begin("改写一个月")
+    txn = fresh_store.begin("rewrite one month")
     txn.append("ff_factors", pd.DataFrame([{**old.to_dict(), "version": 2, "hml": 0.5,
                                             "known_date": pd.Timestamp("2025-01-02")}]))
     txn.commit()

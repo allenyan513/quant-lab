@@ -70,11 +70,11 @@ def build(connect, settings, p):
     def day_grades(as_of: date, model: str, grade: str | None = None, q: str | None = None,
                    limit: Annotated[int, Query(ge=1, le=10000)] = 10000, product: str = "grades"):
         if grade not in (None, "", "-", *GRADES):
-            raise HTTPException(400, "grade 只能是 S A B C D 之一，或者 - 表示没评上级的")
+            raise HTTPException(400, "grade must be one of S A B C D, or - for ungraded")
         with connect() as conn:
             run = runs.published(conn, product, as_of, model)
             if run is None:
-                raise HTTPException(404, f"{model} 在 {as_of} 没有发布过评级")
+                raise HTTPException(404, f"{model} has no published grades on {as_of}")
             rows = g.day_rows(conn, as_of, model, grade or None, limit)
             days = g.published_days(conn, model, 400)
         if q:

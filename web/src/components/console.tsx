@@ -32,7 +32,7 @@ export function ProductStatus({ state, size }: { state: string; size?: "sm" | "m
 
 export function Pass({ ok, children }: { ok: boolean | null | undefined; children?: ReactNode }) {
   if (ok === null || ok === undefined) return <Pill>—</Pill>;
-  return <Pill tone={ok ? "up" : "down"}>{children ?? (ok ? "过线" : "没过")}</Pill>;
+  return <Pill tone={ok ? "up" : "down"}>{children ?? (ok ? "Passed" : "Failed")}</Pill>;
 }
 
 export type { PillTone };
@@ -87,9 +87,9 @@ export function StatusDot({ tone }: { tone: "up" | "warn" | "down" | "muted" }) 
 export function GradeDist({ counts }: { counts: Record<string, number> }) {
   const total = GRADE_LETTERS.reduce((s, g) => s + (counts[g] ?? 0), 0);
   return (
-    <div className="cx-dist" role="img" aria-label={GRADE_LETTERS.map((g) => `${g} ${counts[g] ?? 0}`).join("，")}>
+    <div className="cx-dist" role="img" aria-label={GRADE_LETTERS.map((g) => `${g} ${counts[g] ?? 0}`).join(", ")}>
       {GRADE_LETTERS.map((g) =>
-        counts[g] ? <span key={g} className={`grade-${g}`} style={{ flexGrow: counts[g] }} title={`${g}：${counts[g]}（${total ? Math.round((100 * counts[g]) / total) : 0}%）`} /> : null,
+        counts[g] ? <span key={g} className={`grade-${g}`} style={{ flexGrow: counts[g] }} title={`${g}: ${counts[g]} (${total ? Math.round((100 * counts[g]) / total) : 0}%)`} /> : null,
       )}
     </div>
   );
@@ -103,10 +103,10 @@ export function ErrorBox({ error, retry }: { error: ApiError | Error; retry?: ()
   return (
     <Panel>
       <div className="cx-inline" role="alert">
-        <Pill tone={unavailable ? "warn" : "down"}>{unavailable ? "暂不可用" : "出错了"}</Pill>
+        <Pill tone={unavailable ? "warn" : "down"}>{unavailable ? "Unavailable" : "Error"}</Pill>
         <span className={unavailable ? "c-text2" : "c-down"}>{error.message}</span>
         <span className="cx-grow" />
-        {retry && !unavailable && <Chip onClick={retry}>重试</Chip>}
+        {retry && !unavailable && <Chip onClick={retry}>Retry</Chip>}
       </div>
     </Panel>
   );
@@ -230,9 +230,9 @@ export function DataTable<T>({
           {sorted.length > shown.length && (
             <>
               <span>
-                显示了 {shown.length} / {sorted.length} 行
+                Showing {shown.length} / {sorted.length} rows
               </span>
-              <Chip onClick={() => setAll(true)}>显示全部</Chip>
+              <Chip onClick={() => setAll(true)}>Show all</Chip>
             </>
           )}
           {foot}
@@ -248,7 +248,7 @@ export function DataTable<T>({
 export function ConfirmDialog({
   title,
   children,
-  confirm = "确认",
+  confirm = "Confirm",
   danger,
   ready = true,
   onConfirm,
@@ -289,16 +289,16 @@ export function ConfirmDialog({
             {children}
             {error && (
               <div className="cx-inline">
-                <Pill tone="down">没成功</Pill>
+                <Pill tone="down">Failed</Pill>
                 <span className="c-down">{error}</span>
               </div>
             )}
             <div className="cx-actions">
               <Button onClick={onClose} disabled={busy}>
-                取消
+                Cancel
               </Button>
               <Button kind={danger ? "danger" : "primary"} onClick={go} disabled={busy || !ready}>
-                {busy ? "提交中…" : confirm}
+                {busy ? "Submitting…" : confirm}
               </Button>
             </div>
           </div>

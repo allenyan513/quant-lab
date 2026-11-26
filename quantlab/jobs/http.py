@@ -55,7 +55,7 @@ def build(settings, deps_factory=None) -> APIRouter:
         d = deps()
         code = run_rollback(SimpleNamespace(version=version), settings, connect=d.connect)
         if code != 0:
-            raise HTTPException(409, "没有回退：流水线正在跑，或者没有这个版本（详情在服务的日志里）")
+            raise HTTPException(409, "Not rolled back: the pipeline is running, or the version does not exist (see the service log)")
         return {"version": version}
 
     return router

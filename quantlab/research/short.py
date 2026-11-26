@@ -66,11 +66,11 @@ def candidates(res: pd.DataFrame, overlap: pd.DataFrame, horizons=HORIZONS) -> p
         name, h = r["factor"], r["horizon"]
         i = horizons.index(h)
         neighbours = [horizons[j] for j in (i - 1, i + 1) if 0 <= j < len(horizons)]
-        rules = {"1_过线": bool(r["passed"]),
-                 "2_另一个h>0": any(main_grid.loc[name, n] > 0 for n in neighbours),
-                 "3_不像v4": bool(overlap.loc[name, "rank_corr"] <= MAX_RANK_CORR
+        rules = {"1_passes": bool(r["passed"]),
+                 "2_other_h>0": any(main_grid.loc[name, n] > 0 for n in neighbours),
+                 "3_unlike_v4": bool(overlap.loc[name, "rank_corr"] <= MAX_RANK_CORR
                                  and overlap.loc[name, "S_in_v4_S"] <= MAX_S_IN_V4_S),
-                 "4_换档<=100/h": bool(r["changed"] <= max_changed(h))}
+                 "4_changes<=100/h": bool(r["changed"] <= max_changed(h))}
         rows.append({"factor": name, "horizon": h, "main": r["main"], "t": r["main_t"], "changed": r["changed"],
                      **rules, "candidate": all(rules.values())})
     return pd.DataFrame(rows).sort_values(["factor", "horizon"])

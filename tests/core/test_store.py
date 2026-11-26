@@ -36,7 +36,7 @@ def test_init_makes_an_empty_store_and_is_idempotent(root):
 
 
 def test_not_a_store(tmp_path):
-    with pytest.raises(FileNotFoundError, match="不是数据目录"):
+    with pytest.raises(FileNotFoundError, match="is not a data directory"):
         Store(tmp_path)
 
 
@@ -80,9 +80,9 @@ def test_second_commit_from_the_same_version_conflicts(root):
 
 
 @pytest.mark.parametrize("bad, why", [
-    (lambda d: d.drop(columns=["close"]), "缺少列"),
-    (lambda d: d.assign(extra=1), "没有登记的列"),
-    (lambda d: pd.concat([d, d]), "主键"),
+    (lambda d: d.drop(columns=["close"]), "missing columns"),
+    (lambda d: d.assign(extra=1), "unregistered extra columns"),
+    (lambda d: pd.concat([d, d]), "duplicate primary key"),
     (lambda d: d.assign(known_date=None), "known_date"),
     (lambda d: d.assign(close="abc"), "close"),
 ])
@@ -96,7 +96,7 @@ def test_schema_errors_change_nothing(root, bad, why):
 
 
 def test_unknown_table(root):
-    with pytest.raises(SchemaError, match="没有登记的表"):
+    with pytest.raises(SchemaError, match="Unregistered table"):
         Store(root).begin().write("nope", pd.DataFrame())
 
 
@@ -136,7 +136,7 @@ def test_append_twice_in_one_transaction_sees_its_own_writes(root):
 
 def test_write_with_partition_checks_the_year(root):
     t = Store(root).begin()
-    with pytest.raises(SchemaError, match="别的年份"):
+    with pytest.raises(SchemaError, match="other years"):
         t.write("prices_daily", prices([(1, "2023-12-29", 10.0)]), partition="2024")
 
 

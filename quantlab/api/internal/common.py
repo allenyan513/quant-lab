@@ -57,7 +57,7 @@ def records(df: pd.DataFrame) -> list[dict]:
 def need_store(p):
     store = p.open_store()
     if store is None:
-        raise Unavailable("数据目录还没有建（QUANTLAB_DATA 下没有 CURRENT）")
+        raise Unavailable("The data directory does not exist yet (no CURRENT under QUANTLAB_DATA)")
     return store
 
 
@@ -77,7 +77,7 @@ def run_file(p, run_id: str, name: str) -> Path:
 
 def _check(run_id: str) -> None:
     if not RUN_ID.match(run_id):
-        raise HTTPException(400, "run_id 的写法不对")
+        raise HTTPException(400, "Malformed run_id")
 
 
 def read_json(path: Path):
@@ -86,7 +86,7 @@ def read_json(path: Path):
     except FileNotFoundError:
         return None
     except ValueError:
-        raise HTTPException(500, f"{path.name} 不是合法的 JSON") from None
+        raise HTTPException(500, f"{path.name} is not valid JSON") from None
 
 
 def run_files(p, run_id: str) -> dict:
@@ -100,4 +100,4 @@ def to_date(text: str | None, name: str) -> date | None:
     try:
         return date.fromisoformat(text)
     except ValueError:
-        raise HTTPException(400, f"{name} 要写成 YYYY-MM-DD") from None
+        raise HTTPException(400, f"{name} must be YYYY-MM-DD") from None

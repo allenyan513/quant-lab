@@ -24,12 +24,16 @@ sweetvaluelab.com 的评级（分 S/A/B/C/D 五档、发布、`/v1`、和网站�
 - 代码注释里提到的 `docs/…`、`deploy/….md`、"M2 文档 4.1 节"、"契约 K7"指的都是那批存档的旧文档。它们不再更新，和代码不一致时以代码为准；
   改到那段代码时顺手把这种引用删掉或换成一句话的说明。
 
-## 语言（Allen，2026-11-18）
+## Language (Allen, 2026-11-26; replaces the 11-18 "all Chinese" rule)
 
-- 和 Allen 对话：中文。
-- 仓库里写的东西也全部用中文：文档、代码注释和文档字符串、日志和报错信息、提交信息、PR 和 issue、界面文字。
-- 代码里的名字（文件、函数、变量、表、列）用英文。
-- 例外：`quantlab/sweetvaluelab/contracts/grades.py` 是从旧项目原样复制的，和网站的约定，一个字不改。
+- Talk to Allen and teammates in **Chinese** (unless they write in English).
+- **Everything written in the repo is English** from now on: UI text, CLI output, logs and error messages,
+  comments and docstrings, docs, commit messages, PRs and issues.
+- Migration in progress: user-visible text is English (PR `chore/english-ui`); many comments, docstrings, tests
+  and research notes are still Chinese. When you edit a file, translate the comments you touch; don't open
+  translation-only churn in files you aren't otherwise changing.
+- Exception: `quantlab/sweetvaluelab/contracts/grades.py` is copied verbatim from the old project and is the contract
+  with the website: never change a byte. `/v1` output and the published daily results files don't change either.
 
 ## 和 Allen 协作
 

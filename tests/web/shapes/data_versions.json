@@ -1,17 +1,17 @@
 {
  "versions": [
   {
-   "version": "2026-11-22T1516Z-d7d77f",
-   "created_at": "2026-11-22T15:16:51.822613Z",
-   "note": "假数据：因子表",
-   "parent": "2026-11-22T1516Z-3f9c74",
+   "version": "2026-11-26T2105Z-29e3d8",
+   "created_at": "2026-11-26T21:05:23.499916Z",
+   "note": "Fake data: features",
+   "parent": "2026-11-26T2105Z-f450ea",
    "current": true
   },
   {
-   "version": "2026-11-22T1516Z-3f9c74",
-   "created_at": "2026-11-22T15:16:46.931405Z",
-   "note": "假数据",
-   "parent": "2026-11-22T1516Z-8c4563",
+   "version": "2026-11-26T2105Z-f450ea",
+   "created_at": "2026-11-26T21:05:18.591455Z",
+   "note": "Fake data",
+   "parent": "2026-11-26T2105Z-9fa6df",
    "current": false
   }
  ]

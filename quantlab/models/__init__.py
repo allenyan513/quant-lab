@@ -25,9 +25,9 @@ def _index() -> dict[str, ModuleType]:
             continue                                    # 不是模型（比如共用的工具模块）
         missing = [a for a in REQUIRED if not hasattr(module, a)]
         if missing:
-            raise ValueError(f"模型 {module.__name__} 缺少 {missing}")
+            raise ValueError(f"Model {module.__name__} is missing {missing}")
         if module.VERSION in out:
-            raise ValueError(f"模型版本 {module.VERSION} 重复：{out[module.VERSION].__name__} 和 {module.__name__}")
+            raise ValueError(f"Model version {module.VERSION} is defined twice: {out[module.VERSION].__name__} and {module.__name__}")
         out[module.VERSION] = module
     return out
 
@@ -37,7 +37,7 @@ def get(version: str) -> ModuleType:
     try:
         return _index()[version]
     except KeyError:
-        raise KeyError(f"没有模型 {version!r}；已有：{all_versions()}") from None
+        raise KeyError(f"No model {version!r}; available: {all_versions()}") from None
 
 
 def all_versions(product: str | None = None) -> list[str]:

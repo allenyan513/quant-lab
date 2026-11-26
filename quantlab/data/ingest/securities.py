@@ -255,7 +255,7 @@ def run(ctx: Context, prev_day: date) -> set[str]:
         # 名单里一下子多出很多没见过的代码：要么数据仓库只装了一部分，要么 FMP 的名单出了问题。
         # 每只新证券都要取几年的历史，全收进来会让这一次更新变成一次装载。只收一部分，其余的下次再说。
         ctx.issue("too_many_new", None, count=len(rest), taken=MAX_NEW)
-        ctx.log(f"证券：名单里有 {len(rest):,} 个没见过的代码，这次只接纳 {MAX_NEW} 个。要一次装完用 ql data load")
+        ctx.log(f"Securities: {len(rest):,} unseen symbols in the list, taking only {MAX_NEW} this time. To load them all at once use ql data load")
         rest = rest[:MAX_NEW]
     profiles = fetch_profiles(ctx.fmp, rest)
     inferred = infer_renames(profiles, securities, current, listed)
@@ -265,7 +265,7 @@ def run(ctx: Context, prev_day: date) -> set[str]:
     if renames:
         ctx.txn.write("symbols", _replace_rows(symbols, rename_rows(symbols, renames, ctx.day, prev_day)))
         ctx.rows["symbols"] = ctx.rows.get("symbols", 0) + 2 * len(renames)
-        ctx.log(f"证券：{len(renames)} 只改了代码")
+        ctx.log(f"Securities: {len(renames)} changed symbol")
     fresh = profiles[~profiles["symbol"].isin(list(renames))]
     missing = [s for s in rest if s not in renames and s not in set(profiles["symbol"])]
     ctx.failed += missing
@@ -278,7 +278,7 @@ def run(ctx: Context, prev_day: date) -> set[str]:
         ctx.profiles = fresh.assign(sid=fresh["symbol"].map({v: k for k, v in symbol_of.items()}))
         for r in sec.itertuples(index=False):
             ctx.issue("new_security", int(r.sid), symbol=symbol_of[r.sid], name=r.name, security_type=r.security_type)
-        ctx.log(f"证券：新增 {len(sec)} 只")
+        ctx.log(f"Securities: {len(sec)} added")
     return listed
 
 

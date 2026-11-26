@@ -42,7 +42,7 @@ def _ret(n: int):
         if c is None or len(c) < n + 1:
             return _nan(x)
         return (c.iloc[-1] / c.iloc[-(n + 1)] - 1).reindex(x.base.index)
-    func.__doc__ = f"最近 {n} 个交易日的涨跌幅（到 D−1 收盘）。"
+    func.__doc__ = f"Return over the latest {n} trading days (to the D−1 close)."
     return func
 
 
@@ -60,7 +60,7 @@ def _rsi(n: int):
         up, down = _wilder(np.clip(d, 0, None), n), _wilder(np.clip(-d, 0, None), n)
         with np.errstate(invalid="ignore", divide="ignore"):
             return _out(x, 100 * up / (up + down), c.columns)
-    func.__doc__ = f"Wilder 的 RSI（0–100），{n} 天：涨的幅度占涨跌幅度之和的比例。低 = 超卖。"
+    func.__doc__ = f"Wilder's RSI (0–100), {n} days: gains as a share of gains plus losses. Low = oversold."
     return func
 
 
@@ -84,7 +84,7 @@ def _wilder(v: np.ndarray, n: int) -> np.ndarray:
 
 
 for _n in (14, 5):
-    factor(f"rsi_{_n}", bars=BARS, source="Wilder 1978；research/tech.py")(_rsi(_n))
+    factor(f"rsi_{_n}", bars=BARS, source="Wilder 1978; research/tech.py")(_rsi(_n))
 
 
 def _ma(n: int):
@@ -94,7 +94,7 @@ def _ma(n: int):
             return _nan(x)
         a = c.to_numpy("float64")
         return _out(x, a[-1] / a[-n:].mean(axis=0) - 1, c.columns)        # n 天里缺一天就为空
-    func.__doc__ = f"D−1 收盘价离 {n} 日均线多远（比例）。这 {n} 天必须都有价格。"
+    func.__doc__ = f"How far the D−1 close is from its {n}-day moving average (ratio). All {n} days must have a price."
     return func
 
 
@@ -102,9 +102,9 @@ for _n in (20, 50, 200):
     factor(f"ma_{_n}", bars=_n, source="research/tech.py")(_ma(_n))
 
 
-@factor("high_52w", bars=YEAR, source="George & Hwang 2004；research/tech.py")
+@factor("high_52w", bars=YEAR, source="George & Hwang 2004; research/tech.py")
 def high_52w(x):
-    """D−1 收盘价离最近 252 个交易日的最高收盘价多远（≤ 0）。至少要 120 天有价格。"""
+    """How far the D−1 close is from the highest close of the latest 252 trading days (≤ 0). Needs prices on at least 120 days."""
     c = x.close
     if c is None or len(c) < 1:
         return _nan(x)
@@ -115,7 +115,7 @@ def high_52w(x):
 
 @factor("range_20d", bars=20, source="research/tech.py")
 def range_20d(x):
-    """D−1 收盘价在最近 20 个交易日最低、最高收盘价之间的位置（0 = 最低，1 = 最高）。至少 15 天有价格；高低相同为空。"""
+    """Where the D−1 close sits between the lowest and highest close of the latest 20 trading days (0 = lowest, 1 = highest). Needs prices on at least 15 days; empty when high equals low."""
     c = x.close
     if c is None or len(c) < 1:
         return _nan(x)
@@ -134,7 +134,7 @@ def _vol(n: int, least: int):
             return _nan(x)
         r = _daily_returns(c.to_numpy("float64"))[-n:]
         return _out(x, _std(r, least), c.columns)
-    func.__doc__ = f"最近 {n} 个日收益的标准差（没有年化）。至少要 {least} 个。"
+    func.__doc__ = f"Std of the latest {n} daily returns (not annualized). Needs at least {least}."
     return func
 
 
@@ -162,7 +162,7 @@ def _usual(dv: np.ndarray) -> np.ndarray:
 
 @factor("volume_1d", volume_bars=60, source="research/tech.py")
 def volume_1d(x):
-    """D−1 的成交额是平时（60 天中位数）的几倍。"""
+    """D−1 dollar volume as a multiple of usual (60-day median)."""
     v = x.dollar_volume
     if v is None or len(v) < 1:
         return _nan(x)
@@ -172,7 +172,7 @@ def volume_1d(x):
 
 @factor("volume_5d", volume_bars=60, source="research/tech.py")
 def volume_5d(x):
-    """最近 5 天的平均成交额是平时（60 天中位数）的几倍。5 天里至少 3 天有数。"""
+    """Average dollar volume over the latest 5 days as a multiple of usual (60-day median). Needs data on at least 3 of the 5 days."""
     v = x.dollar_volume
     if v is None or len(v) < 1:
         return _nan(x)
@@ -185,7 +185,7 @@ def volume_5d(x):
 
 @factor("down_volume_10d", bars=11, volume_bars=10, source="research/tech.py")
 def down_volume_10d(x):
-    """最近 10 天的成交额里，下跌日占多少（0–1）。高 = 放量下跌。10 天里至少 7 天有数。"""
+    """Share of the latest 10 days' dollar volume traded on down days (0–1). High = selling on heavy volume. Needs data on at least 7 of the 10 days."""
     c, v = x.close, x.dollar_volume
     if c is None or v is None or len(c) < 2 or len(v) < 1:
         return _nan(x)
@@ -202,8 +202,8 @@ def down_volume_10d(x):
         return _out(x, np.where(total > 0, part / total, np.nan), cols)
 
 
-@factor("log_cap", source="research/short_signal.py", note="原型用月度市值按股价推到当天；这里直接用 D−1 的市值")
+@factor("log_cap", source="research/short_signal.py", note="The prototype rolled the monthly market cap forward by price; this uses the D−1 market cap directly")
 def log_cap(x):
-    """市值（D−1）的自然对数。"""
+    """Natural log of market cap (D−1)."""
     cap = x.base["market_cap"].astype("float64")
     return np.log(cap.where(cap > 0))

@@ -46,13 +46,13 @@ def test_informative_column_is_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["good"])
     c = r.comparison
     assert c.diff_mean > 0 and c.diff_t >= 2, r.headline()
-    assert c.rules["差值>0,t>=2"] and c.rules["两段差值都>0"]
+    assert c.rules["diff>0,t>=2"] and c.rules["diff>0 in both periods"]
     assert r.add_fit.importance["good"].mean() > r.add_fit.importance[list(PR.BASE_8)].mean().max()
 
 
 def test_noise_column_is_not_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["noise"])
-    assert not r.comparison.rules["差值>0,t>=2"], r.headline()
+    assert not r.comparison.rules["diff>0,t>=2"], r.headline()
     assert not r.comparison.useful
 
 
@@ -76,7 +76,7 @@ def test_figures_render(synthetic):
     r = lab.ablate_panel(synthetic.assign(rate=synthetic["date"].dt.month.astype(float)), FAST, 3, ["good"], ["rate"])
     figs = r.figures()
     assert {"yearly", "deciles", "shape", "importance", "curve", "profile"} <= set(figs)
-    assert list(r.summary().index) == ["基准", "加了以后", "差值"]
+    assert list(r.summary().index) == ["Baseline", "Added", "Difference"]
 
 
 # —— 时点：原型列和市场序列 ——

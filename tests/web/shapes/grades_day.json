@@ -19,8 +19,8 @@
   "published_seq": 11,
   "published_at": "2025-01-01T23:40:40-04:00",
   "code_version": "fixture",
-  "data_version": "2026-11-22T1516Z-d7d77f",
-  "run_id": "e2f25c9b-0642-4f8b-a96e-6ca500977789"
+  "data_version": "2026-11-26T2105Z-29e3d8",
+  "run_id": "7a54701d-0a05-4b73-9738-e100228258d3"
  },
  "rows": [
   {
@@ -29,7 +29,7 @@
    "rank": 1,
    "percentile": 100.0,
    "reason": null,
-   "name": "公司 84",
+   "name": "Company 84",
    "sector": "Financial Services",
    "market_cap": 4652419264.405644
   },
@@ -39,7 +39,7 @@
    "rank": 2,
    "percentile": 98.6,
    "reason": null,
-   "name": "公司 51",
+   "name": "Company 51",
    "sector": "Financial Services",
    "market_cap": 1316442990.517966
   }

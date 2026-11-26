@@ -36,7 +36,7 @@ def test_daily_prints_one_json_line_and_exit_code(deps, world, capsys):
 
 def test_daily_bad_day_is_exit_2(deps, capsys):
     assert cli.run_daily(_parse(["daily", "--as-of", "2026-11-26"]), deps.settings, deps=deps) == 2
-    assert "不是交易日" in capsys.readouterr().err
+    assert "not a trading day" in capsys.readouterr().err
 
 
 def test_watchdog_exit_code(deps):

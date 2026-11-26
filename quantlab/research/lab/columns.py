@@ -60,7 +60,7 @@ def load_file(path: str | Path) -> tuple[list[str], list[str]]:
     cols = [n for n, f in COLUMNS.items() if before_c.get(n) is not f]
     mkts = [n for n, f in MARKETS.items() if before_m.get(n) is not f]
     if not cols and not mkts:
-        raise ValueError(f"{path} 里没有用 @column 或 @market 登记任何东西")
+        raise ValueError(f"{path} registers nothing with @column or @market")
     return cols, mkts
 
 
@@ -83,17 +83,17 @@ class FrozenPortal:
         p = object.__getattribute__(self, "_p")
         later = p.at(as_of)
         if later.visible_through > p.visible_through:
-            raise PermissionError(f"原型列的函数不能看评级日之后的数据：现在只看得到 {p.visible_through}，"
-                                  f"portal.at({as_of}) 会看到 {later.visible_through}")
+            raise PermissionError(f"A prototype column function cannot see data after the grading day: it can see up to {p.visible_through}, "
+                                  f"portal.at({as_of}) would see {later.visible_through}")
         return FrozenPortal(later)
 
     def __getattr__(self, name):
         if name == "store":
-            raise AttributeError("原型列的函数不能直接读仓库（portal.store）：时点由消融工具固定")
+            raise AttributeError("A prototype column function cannot read the store directly (portal.store): the ablation tool fixes the point in time")
         return getattr(object.__getattribute__(self, "_p"), name)
 
     def __setattr__(self, name, value):
-        raise AttributeError("原型列的函数不能改 portal")
+        raise AttributeError("A prototype column function cannot modify the portal")
 
 
 def _cache_file(cache_dir: Path | None, kind: str, name: str, func: Callable, store: Store) -> Path | None:

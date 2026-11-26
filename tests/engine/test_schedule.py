@@ -104,4 +104,4 @@ class S(QCAlgorithm):
     got = out.json("days.json")
     assert got["days"] == ["2024-11-27 12:00:00", "2024-12-02 15:50:00", "2024-12-04 12:00:00"]
     assert got["ticks"] == 48 * len(cal.sessions_between(date(2024, 11, 25), date(2024, 12, 4)))
-    assert "小于 30 分钟" in out.log()
+    assert "under 30 minutes" in out.log()

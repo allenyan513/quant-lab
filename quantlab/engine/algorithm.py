@@ -40,7 +40,7 @@ def to_date(args) -> date:
             return a
         if isinstance(a, str):
             return date.fromisoformat(a)
-    raise TypeError(f"日期要写成 (年, 月, 日) 或一个 date / datetime，收到 {args!r}")
+    raise TypeError(f"a date must be (year, month, day) or a date / datetime, got {args!r}")
 
 
 class QCAlgorithm:
@@ -97,7 +97,7 @@ class QCAlgorithm:
         if name.startswith("__"):
             raise AttributeError(name)
         unsupported.check(name)
-        raise AttributeError(f"{type(self).__name__} 没有属性 {name!r}")
+        raise AttributeError(f"{type(self).__name__} has no attribute {name!r}")
 
     # —— 时钟 ——
 
@@ -153,7 +153,7 @@ class QCAlgorithm:
     def set_time_zone(self, tz) -> None:
         name = getattr(tz, "key", tz)
         if str(name) not in (TimeZones.NEW_YORK, "US/Eastern", "EST5EDT"):
-            raise NotSupported(f"set_time_zone({name})：只支持 America/New_York", 3)
+            raise NotSupported(f"set_time_zone({name}): only America/New_York is supported", 3)
 
     def get_parameter(self, name: str, default_value=None):
         """返回字符串；没有且没给默认值返回 None。默认值是数时按它的类型转（QC 的写法）。"""
@@ -179,7 +179,7 @@ class QCAlgorithm:
         check_resolution(resolution, "add_equity")
         sym = self._ctx.symbol(ticker)
         if sym.id.sid is None:
-            self.error(f"add_equity：当时找不到代码 {ticker}，它不会有数据")
+            self.error(f"add_equity: ticker {ticker} is not found at this time, so it will have no data")
         self._manual.add(sym)
         return self._add_security(sym, resolution)
 
@@ -211,7 +211,7 @@ class QCAlgorithm:
         """add_universe(选择函数)：函数收到 list[Fundamental]，返回 list[Symbol] 或 Universe.UNCHANGED。"""
         fns = [a for a in args if callable(a) and not isinstance(a, type)]
         if len(args) != 1 or len(fns) != 1 or kwargs:
-            raise NotSupported("add_universe 除了 add_universe(选择函数) 以外的写法（coarse/fine、自定义数据等）", 2)
+            raise NotSupported("add_universe forms other than add_universe(selection_function) (coarse/fine, custom data, ...)", 2)
         u = Universe(fns[0], self.universe_settings)
         self._universes.append(u)
         return u
@@ -229,7 +229,7 @@ class QCAlgorithm:
 
     def _need_broker(self) -> _brokerage.Broker:
         if self._broker is None:
-            raise NotSupported("研究环境（QuantBook）里不能下单：下单要在回测里", 2)
+            raise NotSupported("orders cannot be placed in research (QuantBook): place orders in a backtest", 2)
         return self._broker
 
     @property
@@ -274,7 +274,7 @@ class QCAlgorithm:
             keep = {s for s, _, _ in targets}
             for s in list(broker.portfolio.holdings()):
                 if s not in keep:
-                    tickets += self.liquidate(s, tag=tag or "set_holdings 清掉不在目标里的")
+                    tickets += self.liquidate(s, tag=tag or "set_holdings: liquidate what is not in the targets")
         # 先减仓后加仓：卖出的钱先算进去（成交时也是先卖后买）
         orders = [(s, self.calculate_order_quantity(s, pct), t) for s, pct, t in targets]
         for s, q, t in sorted(orders, key=lambda x: x[1] > 0):
@@ -288,7 +288,7 @@ class QCAlgorithm:
         syms = [self._sym(symbol)] if symbol is not None else list(broker.portfolio.keys())
         tickets = []
         for s in syms:
-            broker.transactions.cancel_open_orders(s, "清仓时取消")
+            broker.transactions.cancel_open_orders(s, "canceled on liquidation")
             q = broker.portfolio[s].quantity
             if q:
                 tickets.append(broker.submit(s, -q, _brokerage.OrderType.MARKET, tag))
@@ -374,7 +374,7 @@ class QCAlgorithm:
             chart = series = args[0]
             value = args[1]
         else:
-            raise TypeError("plot 的参数是 (图名, 序列名, 数值) 或 (序列名, 数值)")
+            raise TypeError("plot takes (chart, series, value) or (series, value)")
         self._ctx.plot(str(chart), str(series), self.time.date(), value)
 
     def record(self, series, value) -> None:

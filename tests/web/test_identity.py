@@ -44,7 +44,7 @@ def test_join_with_invite_code_then_use_the_console(lab, keys, fresh):
     me = lab.get("/api/lab/me", headers=t).json()
     assert me["member"] is False and me["email"] == "a@x.com" and me["role"] is None
     r = lab.post("/api/lab/join", json={"invite_code": "wrong"}, headers=t)
-    assert r.status_code == 403 and "邀请码" in r.json()["detail"]
+    assert r.status_code == 403 and "invite code" in r.json()["detail"]
     r = lab.post("/api/lab/join", json={"invite_code": " sesame "}, headers=t)        # 前后的空格不算
     assert r.status_code == 200 and r.json()["role"] == "member"
     assert lab.get("/api/overview", headers=t).status_code == 200

@@ -90,7 +90,7 @@ export function AppRoutes() {
       <Route path="/research/studies/*" element={<Old to="/studies" />} />
       <Route path="/research" element={<Old to="/factors" />} />
       <Route path="/runs/*" element={<Old to="/daily" />} />
-      <Route path="*" element={<PageSection pad="page"><Empty>没有这个页面。从左边的导航进去。</Empty></PageSection>} />
+      <Route path="*" element={<PageSection pad="page"><Empty>No such page. Use the navigation on the left.</Empty></PageSection>} />
     </Routes>
   );
 }

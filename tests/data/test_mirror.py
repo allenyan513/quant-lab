@@ -36,7 +36,7 @@ def _files(root: Path) -> set[str]:
 def test_sync_brings_manifests_not_data_then_only_asks_when_stale(tmp_path, origin):
     s, said = _settings(tmp_path, origin), []
     v = mirror.ensure_fresh(s, log=said.append)
-    assert v == Store(origin).version == Store(s.data_root).version and "对齐到" in said[0]
+    assert v == Store(origin).version == Store(s.data_root).version and "synced with" in said[0]
     assert (s.data_root / mirror.MARK).exists() and not (origin / mirror.MARK).exists()    # 标记只在本地，不进正本
     assert _files(s.data_root) == set()                                                    # 数据文件还一个没下
     assert {p.name for p in (s.data_root / "manifests").iterdir()} == {p.name for p in (origin / "manifests").iterdir()}
@@ -71,7 +71,7 @@ def test_offline_keeps_the_local_version(tmp_path, origin):
     v = mirror.ensure_fresh(s, log=said.append)
     gone = _settings(tmp_path, tmp_path / "没有这个正本")
     assert mirror.ensure_fresh(gone, force=True, log=said.append) == v
-    assert "没连上正本" in said[-1] and v in said[-1]
+    assert "could not reach the source of truth" in said[-1] and v in said[-1]
 
 
 def test_no_origin_means_a_plain_local_directory(tmp_path):
@@ -86,7 +86,7 @@ def test_read_only_unless_writing_or_writable(tmp_path, origin):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     local = Store(s.data_root)
-    with pytest.raises(StoreReadOnly, match="平时只读"):
+    with pytest.raises(StoreReadOnly, match="normally read-only"):
         local.begin("本机想写")
     with pytest.raises(StoreReadOnly, match="ql job rollback"):
         Store.rollback(s.data_root, local.version)
@@ -146,7 +146,7 @@ def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
         Store(s.data_root).begin()
     with connect() as other, advisory_lock(other, PIPELINE_LOCK) as got:
         assert got
-        with pytest.raises(QuantLabError, match="拿不到写数据的锁"), mirror.writing(s, connect):
+        with pytest.raises(QuantLabError, match="write lock is taken"), mirror.writing(s, connect):
             pass
     assert Store(origin).version == version
 
@@ -160,7 +160,7 @@ def test_rollback_moves_the_origin(tmp_path, origin, connect):
     txn.commit()
     mirror.rollback(s, first, connect)
     assert (origin / "CURRENT").read_text().strip() == first == Store(s.data_root).version
-    with pytest.raises(QuantLabError, match="没有版本"):
+    with pytest.raises(QuantLabError, match="has no version"):
         mirror.rollback(s, "没有这个版本", connect)
 
 
@@ -190,7 +190,7 @@ def test_upload_runs_and_models(tmp_path, origin):
     (run / "sub" / "x.txt").write_text("内容")
     assert mirror.upload(s, run, log=lambda *_: None) == 2
     assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "内容"
-    with pytest.raises(QuantLabError, match="只有 runs/、models/ 和 results/"):
+    with pytest.raises(QuantLabError, match="only files under runs/, models/ and results/"):
         mirror.upload(s, s.data_root / "core")
     model = s.data_root / "models" / "m1" / "model.json.gz"                               # 模型文件：写了就不改
     model.parent.mkdir(parents=True)
@@ -198,7 +198,7 @@ def test_upload_runs_and_models(tmp_path, origin):
     assert mirror.upload(s, model.parent, log=lambda *_: None) == 1
     assert mirror.upload(s, model.parent, log=lambda *_: None) == 1                       # 同样的内容：可以再传
     model.write_bytes(b"two")
-    with pytest.raises(FileExistsError, match="写了就不改"):
+    with pytest.raises(FileExistsError, match="written files never change"):
         mirror.upload(s, model.parent, log=lambda *_: None)
     assert (origin / "models" / "m1" / "model.json.gz").read_bytes() == b"one"
 
@@ -264,7 +264,7 @@ def test_gcs_remote_writes_lists_and_swaps():
     assert r.names("manifests/") == ["manifests/v1.json"] and bucket.objects["prod/CURRENT"] == b"v1"
     r.swap("CURRENT", b"v2", expect="v1")
     assert r.read("CURRENT") == b"v2"
-    with pytest.raises(StoreConflict, match="现在正本的 CURRENT 是 v2"):
+    with pytest.raises(StoreConflict, match="source of truth CURRENT is now v2"):
         r.swap("CURRENT", b"v3", expect="v1")
     with pytest.raises(FileNotFoundError):
         r.read("没有")

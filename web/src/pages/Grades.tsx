@@ -22,9 +22,9 @@ export function GradeTabs({ right }: { right?: ReactNode }) {
       <div className="cx-tabrow">
         <TabStrip
           items={[
-            { key: "day", href: `${base}/grades`, label: "某一天", on: on === "day" },
-            { key: "compare", href: `${base}/grades/compare`, label: "两个版本对比", on: on === "compare" },
-            { key: "ticker", href: `${base}/tickers`, label: "一只股票", on: on === "ticker" },
+            { key: "day", href: `${base}/grades`, label: "By day", on: on === "day" },
+            { key: "compare", href: `${base}/grades/compare`, label: "Compare versions", on: on === "compare" },
+            { key: "ticker", href: `${base}/tickers`, label: "One stock", on: on === "ticker" },
           ]}
         />
         {right && <Tools>{right}</Tools>}
@@ -49,14 +49,14 @@ export default function Grades() {
 
   const tools = (
     <>
-      <InlineField label="版本">
+      <InlineField label="Version">
         <select value={m ?? ""} onChange={(e) => go(null, e.target.value)} style={fieldStyle}>
           {(days.data?.models ?? []).map((v) => (
             <option key={v}>{v}</option>
           ))}
         </select>
       </InlineField>
-      <InlineField label="日期">
+      <InlineField label="Date">
         <select value={d ?? ""} onChange={(e) => go(e.target.value, m)} style={fieldStyle}>
           {(days.data?.days ?? []).map((v) => (
             <option key={v}>{v}</option>
@@ -68,21 +68,21 @@ export default function Grades() {
 
   return (
     <>
-      <PageHead title="评级" lede="每天发布的评级，按版本和日期查看" />
+      <PageHead title="Grades" lede="Grades published each day, by version and date" />
       <GradeTabs right={tools} />
       <PageSection pad="bottom">
         <Load q={days}>
           {(ds) =>
             !ds.models.length ? (
               <Panel flush>
-                <Empty>这个策略还没有登记版本。去"版本"页看看。</Empty>
+                <Empty>This strategy has no registered versions yet. See the Versions page.</Empty>
               </Panel>
             ) : !ds.days.length || !m || !d ? (
               <Panel flush>
-                <Empty>{m} 还没有发布过评级。</Empty>
+                <Empty>{m} has not published any grades yet.</Empty>
               </Panel>
             ) : (
-              <Load q={one} what="评级">
+              <Load q={one} what="grades">
                 {(g) => (
                   <div className="cx-stack">
                     <div className="cx-stack-sm">
@@ -107,25 +107,25 @@ function Meta({ g }: { g: GradeDay }) {
   return (
     <p className="cx-meta">
       <span>
-        {h.model_version}（{ROLE_NAME[h.role] ?? h.role}）
+        {h.model_version} ({ROLE_NAME[h.role] ?? h.role})
       </span>
       <span>
-        股票池 <b>{h.universe_name ?? "—"}</b> · {int(h.universe_size)} 只
+        Universe <b>{h.universe_name ?? "—"}</b> · {int(h.universe_size)} stocks
       </span>
       <span>
-        数据截止 <b>{h.data_through?.slice(5) ?? "—"}</b>
+        Data through <b>{h.data_through?.slice(5) ?? "—"}</b>
       </span>
       <span>
-        第 <b>{h.published_seq}</b> 号 · {time(h.published_at, false)} 发布
+        No. <b>{h.published_seq}</b> · published {time(h.published_at, false)}
       </span>
       <span>
-        代码 <b>{h.code_version ?? "—"}</b>
+        Code <b>{h.code_version ?? "—"}</b>
       </span>
       <span title={h.data_version ?? undefined}>
-        数据 <b>…{h.data_version?.slice(-6) ?? "—"}</b>
+        Data <b>…{h.data_version?.slice(-6) ?? "—"}</b>
       </span>
       <Link to={`/daily/${h.run_id}`} className="c-accent-ink">
-        运行记录 →
+        Run record →
       </Link>
     </p>
   );

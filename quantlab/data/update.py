@@ -90,17 +90,17 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     这样已有的测试不会连网。"""
     done = updated_through(store)
     if done is None:
-        raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
     if done >= day:
         return UpdateReport(done, store.version)
     if not cal.is_session(day):
-        raise QuantLabError(f"{day} 不是交易日")
+        raise QuantLabError(f"{day} is not a trading day")
     now = (now or datetime.now(NY)).astimezone(NY)
     settled = datetime.combine(day, cal.close_time(day), NY) + SETTLE
     if now < settled:
-        raise DataNotReady(f"{day} 的收盘数据要到美东 {settled:%H:%M} 以后才取（现在 {now:%m-%d %H:%M}）")
+        raise DataNotReady(f"Closing data for {day} is fetched only after {settled:%H:%M} New York time (now {now:%m-%d %H:%M})")
 
-    txn = store.begin(note=f"每日更新 {day}")
+    txn = store.begin(note=f"Daily update {day}")
     recorder = Recorder()
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
@@ -128,7 +128,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         old = store.read("prices_daily", ["sid", "date", "close"], "date >= ? and date <= ?", [first, done])
         restated = prices.restated(old, px)
         ctx.write("prices_daily", px)
-        log(f"价格：{len(symbols):,} 只证券，{first} 到 {day}，{len(px):,} 行；取不到 {len(failed)} 只")
+        log(f"Prices: {len(symbols):,} securities, {first} to {day}, {len(px):,} rows; {len(failed)} could not be fetched")
 
         # 交易日历
         spy = symbols["SPY"]
@@ -158,7 +158,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             splits, notes = settle_splits(splits, have, closes, sessions)
             for n in notes:
                 ctx.issue(n.pop("kind"), n.pop("sid"), **n)
-                log(f"拆股：{ctx.issues[-1]}")
+                log(f"Splits: {ctx.issues[-1]}")
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
@@ -186,8 +186,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             fresh = _stack(fresh, annual)
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))", params=[list(todo.values())])
             ctx.write("statements", statements.merge_versions(existing, fresh, day))
-            log(f"财报：查了 {len(todo):,} 只证券，写入 {ctx.rows.get('statements', 0):,} 行；"
-                f"取不到 {len(set(failed_statements) | set(failed_annual))} 只")
+            log(f"Statements: checked {len(todo):,} securities, wrote {ctx.rows.get('statements', 0):,} rows; "
+                f"{len(set(failed_statements) | set(failed_annual))} could not be fetched")
 
         # 汇率：报表里出现过的币种，和价格一样重取最近几个交易日；新出现的币种取全部历史
         _fx(ctx, first)
@@ -289,13 +289,13 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
 def _require_day(px: pd.DataFrame, symbols: dict[str, int], day: date, done: date) -> None:
     """FMP 有没有 day 的数据：SPY 有这一天，而且这一天有价格的证券数不低于前一个交易日的九成。"""
     if "SPY" not in symbols:
-        raise QuantLabError("数据仓库里没有 SPY（基准 ETF 应该在首次装载时建好）")
+        raise QuantLabError("The data store has no SPY (the benchmark ETF should be created by the first load)")
     by_day = px.groupby("date")["sid"].nunique()
     today, prev = int(by_day.get(pd.Timestamp(day), 0)), int(by_day.get(pd.Timestamp(done), 0))
     has_spy = ((px["sid"] == symbols["SPY"]) & (px["date"] == pd.Timestamp(day))).any()
     if not has_spy or today < MIN_COVERAGE * prev:
-        raise DataNotReady(f"FMP 还没有 {day} 的收盘数据（SPY {'有' if has_spy else '没有'}；"
-                           f"有价格的证券 {today:,} 只，前一个交易日 {prev:,} 只）")
+        raise DataNotReady(f"FMP does not have closing data for {day} yet (SPY {'has it' if has_spy else 'missing'}; "
+                           f"{today:,} securities with prices, {prev:,} on the previous trading day)")
 
 
 def _last_shares(store: Store, done: date) -> pd.DataFrame:
@@ -345,8 +345,8 @@ def _fx(ctx: Context, first: date) -> None:
     ctx.write("fx_daily", rows)
     for c in failed:
         ctx.issue("fx_missing", None, currency=c)
-    ctx.log(f"汇率：{len(used)} 种货币，写入 {len(rows):,} 行" + (f"；新币种 {', '.join(new)}" if new else "")
-            + (f"；取不到 {', '.join(failed)}" if failed else ""))
+    ctx.log(f"FX: {len(used)} currencies, wrote {len(rows):,} rows" + (f"; new currencies {', '.join(new)}" if new else "")
+            + (f"; could not fetch {', '.join(failed)}" if failed else ""))
 
 
 def _french(ctx: Context, get, done: date) -> None:
@@ -357,7 +357,7 @@ def _french(ctx: Context, get, done: date) -> None:
         french.ingest(ctx, get)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
         ctx.issue("ff_fetch_failed", None, error=f"{type(e).__name__}: {e}")
-        ctx.log(f"Fama-French：取不到（{type(e).__name__}: {e}），这次跳过")
+        ctx.log(f"Fama-French: could not fetch ({type(e).__name__}: {e}), skipped this time")
 
 
 def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],
@@ -375,8 +375,8 @@ def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, in
     due = set(estimates.due(sorted(companies.values()), _turn(day))) | set(new_companies.values())
     est, failed = estimates.fetch(fmp, {s: sid for s, sid in companies.items() if sid in due}, day)
     ctx.write("estimates", est)
-    ctx.log(f"公告 {len(earn):,} 行，评级 {len(rates):,} 行，一致预期 {len(due):,} 只证券 {len(est):,} 行"
-            + (f"（取不到 {len(failed)} 只）" if failed else ""))
+    ctx.log(f"Earnings {len(earn):,} rows, analyst ratings {len(rates):,} rows, estimates {len(est):,} rows for {len(due):,} securities"
+            + (f" ({len(failed)} could not be fetched)" if failed else ""))
 
 
 def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sids: set) -> None:
@@ -419,7 +419,7 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None
     ctx.write("delistings", rows)
     for r in rows.itertuples(index=False):
         ctx.issue("delisted", int(r.sid), symbol=symbol_of[r.sid], last_date=str(r.last_date.date()), how=r.kind)
-    ctx.log(f"退市：{len(rows)} 只（{', '.join(symbol_of[s] for s in rows['sid'][:8])}）")
+    ctx.log(f"Delistings: {len(rows)} ({', '.join(symbol_of[s] for s in rows['sid'][:8])})")
 
 
 def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: date) -> CheckResult | None:

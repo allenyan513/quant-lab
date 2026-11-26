@@ -71,7 +71,7 @@ def gcs_client(project: str | None = None):
             token = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, timeout=60,
                                    check=True).stdout.strip()
         except (OSError, subprocess.SubprocessError) as e:
-            raise QuantLabError(f"连不上存储桶：本机没有 Google 的凭据，gcloud 也用不了（{type(e).__name__}）。先 gcloud auth login") from None
+            raise QuantLabError(f"Cannot reach the bucket: no Google credentials on this machine and gcloud is not usable ({type(e).__name__}). Run gcloud auth login first") from None
         return storage.Client(project=project or "quantlab", credentials=Credentials(token))
 
 
@@ -83,20 +83,20 @@ class LocalRemote(Remote):
         path = self.root / rel
         if not overwrite and path.exists():
             if path.read_bytes() != data:
-                raise FileExistsError(f"{rel} 已经有了，而且内容不同：写了就不改")
+                raise FileExistsError(f"{rel} already exists with different content: written files never change")
             return
         _put(path, data)
 
     def read(self, rel: str) -> bytes:
         path = self.root / rel
         if not path.exists():
-            raise FileNotFoundError(f"远端没有 {rel}")
+            raise FileNotFoundError(f"Remote has no {rel}")
         return path.read_bytes()
 
     def stream(self, rel: str) -> Iterator[bytes]:
         path = self.root / rel
         if not path.is_file():
-            raise FileNotFoundError(f"远端没有 {rel}")
+            raise FileNotFoundError(f"Remote has no {rel}")
         with path.open("rb") as f:
             while chunk := f.read(CHUNK):
                 yield chunk
@@ -108,7 +108,7 @@ class LocalRemote(Remote):
     def swap(self, rel: str, data: bytes, expect: str) -> None:
         now = self.read(rel).decode().strip()
         if now != expect:
-            raise StoreConflict(f"打开时的版本是 {expect}，现在正本的 CURRENT 是 {now}")
+            raise StoreConflict(f"Opened at version {expect}, but the source of truth CURRENT is now {now}")
         _put(self.root / rel, data)
 
 
@@ -132,18 +132,18 @@ class GcsRemote(Remote):
             blob.upload_from_string(data, if_generation_match=0, timeout=UPLOAD_TIMEOUT)    # 只在对象不存在时写
         except PreconditionFailed:
             if blob.download_as_bytes() != data:
-                raise FileExistsError(f"桶里已经有 {blob.name}，而且内容不同：写了就不改") from None
+                raise FileExistsError(f"The bucket already has {blob.name} with different content: written files never change") from None
 
     def read(self, rel: str) -> bytes:
         blob = self._bucket.get_blob(self._prefix + rel)
         if blob is None:
-            raise FileNotFoundError(f"远端没有 {self._prefix + rel}")
+            raise FileNotFoundError(f"Remote has no {self._prefix + rel}")
         return blob.download_as_bytes()
 
     def stream(self, rel: str) -> Iterator[bytes]:
         blob = self._bucket.get_blob(self._prefix + rel)
         if blob is None:
-            raise FileNotFoundError(f"远端没有 {self._prefix + rel}")
+            raise FileNotFoundError(f"Remote has no {self._prefix + rel}")
         with blob.open("rb", chunk_size=CHUNK) as f:
             while chunk := f.read(CHUNK):
                 yield chunk
@@ -158,18 +158,18 @@ class GcsRemote(Remote):
         name = self._prefix + rel
         blob = self._bucket.get_blob(name)
         if blob is None:
-            raise StoreConflict(f"桶里没有 {name}：数据目录还没有初始化，或者被删了")
+            raise StoreConflict(f"The bucket has no {name}: the data directory is not initialized yet, or it was deleted")
         generation = blob.generation
         try:
             now = blob.download_as_bytes(if_generation_match=generation).decode().strip()
         except (PreconditionFailed, NotFound):
-            raise StoreConflict(f"{name} 在读的时候被别人改了") from None
+            raise StoreConflict(f"{name} was changed by someone else while reading") from None
         if now != expect:
-            raise StoreConflict(f"打开时的版本是 {expect}，现在正本的 CURRENT 是 {now}")
+            raise StoreConflict(f"Opened at version {expect}, but the source of truth CURRENT is now {now}")
         try:
             self._bucket.blob(name).upload_from_string(data, if_generation_match=generation)
         except PreconditionFailed:
-            raise StoreConflict(f"切换 {name} 时它被别人改了（代数不再是 {generation}）") from None
+            raise StoreConflict(f"{name} was changed by someone else while switching (generation is no longer {generation})") from None
 
 
 class HttpRemote(Remote):
@@ -193,28 +193,28 @@ class HttpRemote(Remote):
     def _get(self, path: str, **params):
         r = self._client.get(f"{self.base}{path}", params=params or None, headers=self._headers)
         if r.status_code == 401:
-            raise QuantLabError(f"数据入口 {self.base} 不认这把令牌：检查 .env 里的 QCLAB_READ_TOKEN")
+            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QCLAB_READ_TOKEN in .env")
         return r
 
     def read(self, rel: str) -> bytes:
         r = self._get(f"/files/{rel}")
         if r.status_code == 404:
-            raise FileNotFoundError(f"远端没有 {rel}")
+            raise FileNotFoundError(f"Remote has no {rel}")
         if r.status_code != 200:
-            raise QuantLabError(f"从 {self.base} 下载 {rel} 失败：HTTP {r.status_code} {r.text[:200]}")
+            raise QuantLabError(f"Download of {rel} from {self.base} failed: HTTP {r.status_code} {r.text[:200]}")
         return r.content
 
     def names(self, prefix: str) -> list[str]:
         r = self._get("/files", prefix=prefix)
         if r.status_code != 200:
-            raise QuantLabError(f"从 {self.base} 列 {prefix} 失败：HTTP {r.status_code} {r.text[:200]}")
+            raise QuantLabError(f"Listing {prefix} from {self.base} failed: HTTP {r.status_code} {r.text[:200]}")
         return r.json()["names"]
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
-        raise StoreReadOnly(f"{self.base} 是只读的数据入口，写不了 {rel}：写正本只能由线上程序做")
+        raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot write {rel}: only the online service writes the source of truth")
 
     def swap(self, rel: str, data: bytes, expect: str) -> None:
-        raise StoreReadOnly(f"{self.base} 是只读的数据入口，改不了 {rel}：写正本只能由线上程序做")
+        raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot change {rel}: only the online service writes the source of truth")
 
 
 def read_only(spec: str | None) -> bool:
@@ -234,7 +234,7 @@ def fetch(remote: Remote, local: Path, entry: dict) -> int:
     """把清单里的一个数据文件下载到本地数据目录 local（同样的相对路径），核对 sha256。返回字节数。"""
     data = remote.read(entry["path"])
     if entry.get("sha256") and hashlib.sha256(data).hexdigest() != entry["sha256"]:
-        raise QuantLabError(f"{entry['path']} 下载下来的内容和清单里的校验和对不上")
+        raise QuantLabError(f"Downloaded {entry['path']} does not match the checksum in the manifest")
     _put(Path(local) / entry["path"], data)
     return len(data)
 
@@ -259,7 +259,7 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
     if tables is not None:
         missing = sorted(set(tables) - set(manifest["tables"]))
         if missing:
-            raise QuantLabError(f"远端的版本 {version} 里没有这些表：{missing}")
+            raise QuantLabError(f"Remote version {version} does not have these tables: {missing}")
         manifest = {**manifest, "tables": {t: v for t, v in manifest["tables"].items() if t in set(tables)},
                     "partial": sorted(tables)}
     report = PullReport(version, tables=sorted(manifest["tables"]))
@@ -271,7 +271,7 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
                 continue
             report.bytes += fetch(src, local, entry)
             report.downloaded += 1
-        log(f"  {name}：{len(t['partitions'])} 个文件")
+        log(f"  {name}: {len(t['partitions'])} files")
     _put(local / "manifests" / f"{version}.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
     _put(local / "CURRENT", version.encode())               # 最后一步：文件都到了才切换
     return report

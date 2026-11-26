@@ -64,7 +64,7 @@ def pg_server():
         yield url
         return
     if not shutil.which("initdb") or not shutil.which("pg_ctl"):
-        pytest.skip("没有 Postgres：设置 QUANTLAB_TEST_DATABASE_URL，或者装上 initdb")
+        pytest.skip("No Postgres: set QUANTLAB_TEST_DATABASE_URL or install initdb")
     tmp = tempfile.mkdtemp(prefix="ql-pg-")              # 路径要短：Unix 套接字的路径有长度上限
     data, sock = os.path.join(tmp, "data"), os.path.join(tmp, "s")
     os.mkdir(sock)

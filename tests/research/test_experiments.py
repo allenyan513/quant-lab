@@ -51,7 +51,7 @@ def test_table_functions(db):
     assert row["status"] == "completed" and row["summary"] == {"main": 3.1} and row["finished_at"]
     E.record_start(db, {**run, "run_id": "20261118T000001-bbbbbb", "params": {"model": "v5"}, "status": "running"})
     E.record_start(db, {**run, "run_id": "20261118T000002-cccccc", "params": {"model": "v4"}, "status": "running"})
-    E.record_finish(db, "20261118T000002-cccccc", "failed", error="RuntimeError('坏了')")
+    E.record_finish(db, "20261118T000002-cccccc", "failed", error="RuntimeError('broken')")
     assert E.trials(db, "grades_long") == 2                      # v4 试了两次，算一组参数
     assert len(E.find(db, name="grades_long")) == 3 and len(E.find(db, name="grades_long", limit=2)) == 2
     assert E.find(db, kind="study") == []
@@ -71,11 +71,11 @@ def test_study_with_database(fresh_store, connect):
     with pytest.raises(RuntimeError):
         with E.study("single_factor", {"factor": "sue"}, store=fresh_store, settings=s, connect=connect) as run2:
             assert run2.trial == 2
-            raise RuntimeError("故意的")
+            raise RuntimeError("on purpose")
     with connect() as conn:
         a, b = E.get(conn, run.run_id), E.get(conn, run2.run_id)
         assert a["status"] == "completed" and a["summary"] == {"main": 2.0} and a["kind"] == "study"
-        assert b["status"] == "failed" and "故意的" in b["error"]
+        assert b["status"] == "failed" and "on purpose" in b["error"]
         assert E.trials(conn, "single_factor") == 2
 
 
@@ -98,9 +98,9 @@ def test_draft_and_database_trouble_do_not_block_research(fresh_store, connect, 
     assert json.loads((run.run_dir / "run.json").read_text())["status"] == "completed"
 
     def broken():
-        raise OSError("连不上")
+        raise OSError("cannot connect")
     with E.study("short_offline", {"a": 2}, store=fresh_store, settings=s, connect=broken) as run:
         run.summary = {"main": 2.0}
-    assert "没登记进库" in capsys.readouterr().out
+    assert "not registered in the database" in capsys.readouterr().out
     assert json.loads((run.run_dir / "run.json").read_text())["summary"] == {"main": 2.0}
 

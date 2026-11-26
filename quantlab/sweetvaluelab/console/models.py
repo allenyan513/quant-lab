@@ -53,7 +53,7 @@ def build(connect, settings, p):
     @router.get("/scores")
     def scores(product: str):
         if product not in registry.keys():
-            raise HTTPException(404, f"没有策略 {product}")
+            raise HTTPException(404, f"No strategy {product}")
         with connect() as conn:
             rows = live.load(conn, product)
         by = {}
@@ -70,15 +70,15 @@ def build(connect, settings, p):
     @router.get("/scores/{version}")
     def version_scores(version: str, horizon: int | None = None, segment: str = "all"):
         if segment not in live.SEGMENTS:
-            raise HTTPException(400, f"segment 只能是 {live.SEGMENTS}")
+            raise HTTPException(400, f"segment must be one of {live.SEGMENTS}")
         with connect() as conn:
             m = store.model(conn, version)
             if m is None:
-                raise HTTPException(404, f"没有登记过 {version}")
+                raise HTTPException(404, f"Version {version} is not registered")
             rows = live.load(conn, m["product"], version)
         horizons, pick = _horizons(m["product"], rows)
         if horizon is not None and horizon not in [h["horizon"] for h in horizons]:
-            raise HTTPException(400, f"期限只能是 {[h['horizon'] for h in horizons]}")
+            raise HTTPException(400, f"horizon must be one of {[h['horizon'] for h in horizons]}")
         h = horizon or pick
         return {"model_version": version, "product": m["product"], "main_metric": registry.get(m["product"]).main_metric,
                 "horizons": horizons, "trained_through": live.trained_through(version),
