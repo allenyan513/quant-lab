@@ -27,6 +27,30 @@ from .brokerage import (  # noqa: F401
     SecurityHolding,
     SecurityPortfolioManager,
 )
+from .framework import (  # noqa: F401
+    AlphaModel,
+    ConfidenceWeightingPortfolioConstructionModel,
+    EqualWeightingPortfolioConstructionModel,
+    ExecutionModel,
+    FundamentalUniverseSelectionModel,
+    ImmediateExecutionModel,
+    Insight,
+    InsightDirection,
+    InsightType,
+    InsightWeightingPortfolioConstructionModel,
+    ManualUniverseSelectionModel,
+    MaximumDrawdownPercentPerSecurity,
+    MaximumDrawdownPercentPortfolio,
+    MaximumSecurityWeight,
+    MaximumUnrealizedProfitPercentPerSecurity,
+    NullAlphaModel,
+    NullExecutionModel,
+    NullPortfolioConstructionModel,
+    NullRiskManagementModel,
+    PortfolioConstructionModel,
+    RiskManagementModel,
+    UniverseSelectionModel,
+)
 from .fundamental import FieldNotMapped, Fundamental  # noqa: F401
 from .quantbook import QuantBook  # noqa: F401
 from .schedule import DateRules, ScheduledEvent, TimeRules  # noqa: F401
@@ -51,5 +75,10 @@ __all__ = [
     "Resolution", "SecurityIdentifier", "SecurityType", "Symbol", "TimeZones", "SecurityChanges", "Universe",
     "UniverseSettings", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",
     "OrderDirection", "OrderEvent", "OrderStatus", "OrderTicket", "OrderType", "PortfolioTarget", "SecurityHolding",
-    "SecurityPortfolioManager",
+    "SecurityPortfolioManager", "AlphaModel", "ConfidenceWeightingPortfolioConstructionModel",
+    "EqualWeightingPortfolioConstructionModel", "ExecutionModel", "FundamentalUniverseSelectionModel", "ImmediateExecutionModel",
+    "Insight", "InsightDirection", "InsightType", "InsightWeightingPortfolioConstructionModel", "ManualUniverseSelectionModel",
+    "MaximumDrawdownPercentPerSecurity", "MaximumDrawdownPercentPortfolio", "MaximumSecurityWeight",
+    "MaximumUnrealizedProfitPercentPerSecurity", "NullAlphaModel", "NullExecutionModel", "NullPortfolioConstructionModel",
+    "NullRiskManagementModel", "PortfolioConstructionModel", "RiskManagementModel", "UniverseSelectionModel",
 ]

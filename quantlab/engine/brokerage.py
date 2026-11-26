@@ -189,14 +189,22 @@ class OrderTicket:
 
 @dataclass
 class PortfolioTarget:
-    """set_holdings 的目标：quantity 在 set_holdings 里是占总资产的比例（QC 的约定）。"""
+    """一只的目标仓位。quantity：在框架里（framework.py）是**股数**；传给 set_holdings([…]) 时是**占总资产的比例**。
+    两种用法都和 QC 一样。"""
     symbol: Symbol | str
     quantity: float
     tag: str = ""
 
     @staticmethod
-    def percent(algorithm, symbol, percent: float) -> PortfolioTarget:
-        return PortfolioTarget(symbol, percent)
+    def percent(algorithm, symbol, percent: float, tag: str = "") -> PortfolioTarget | None:
+        """占总资产 percent 的目标，换算成股数（按能看到的最新收盘价，留 0.25% 余量，往 0 取整）。
+        没有价格时返回 None（QC 也是）。"""
+        sym = algorithm.symbol(symbol) if isinstance(symbol, str) else symbol
+        price = algorithm.portfolio[sym].price
+        if not math.isfinite(price) or price <= 0:
+            return None
+        value = algorithm.portfolio.total_portfolio_value * (1 - FREE_PORTFOLIO_VALUE_PERCENTAGE) * float(percent)
+        return PortfolioTarget(sym, math.trunc(value / price), tag)
 
 
 # —— 持仓和账户 ——
@@ -432,6 +440,9 @@ class Broker:
         sid = symbol.id.sid
         if sid is not None and sid in self._close:
             return self._close[sid]
+        if sid is not None and hasattr(self.ctx, "prefetch_bars"):
+            held = [h.symbol.id.sid for h in self.portfolio.values() if h.quantity]
+            self.ctx.prefetch_bars([sid, *held])     # 一次查完全部持仓，后面的直接用缓存
         bar = self.ctx.last_bar(symbol)
         return float("nan") if bar is None else bar["close"]
 

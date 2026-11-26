@@ -145,7 +145,7 @@ class Boom(QCAlgorithm):
 
 @pytest.mark.parametrize("line, name, tier", [
     ('self.limit_order("SPY", 10, 400.0)', "limit_order", "第二层"),      # 账户和市价单 2026-11-26 实现了
-    ('self.set_alpha(None)', "set_alpha", "第二层"),
+    ('self.set_fill_model(None)', "set_fill_model", "第二层"),
     ('self.sma("SPY", 20)', "sma", "第二层"),
     ('self.add_option("SPY")', "add_option", "第三层"),
     ('self.add_equity("SPY", Resolution.MINUTE)', "MINUTE", "第三层"),
