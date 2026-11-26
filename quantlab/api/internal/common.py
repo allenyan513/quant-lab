@@ -6,9 +6,22 @@ from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
+import psycopg
 from fastapi import HTTPException
 
 from .providers import Unavailable
+
+
+def save_if_allowed(connect, save) -> bool:
+    """把接口里现算的结果存回库（下次直接读）。连的是队员账号（qclab_member，这些表只能读）存不进去就算了，
+    这次照样返回现算的结果，下次再算。返回存没存进去。"""
+    try:
+        with connect() as conn:
+            save(conn)
+        return True
+    except psycopg.errors.InsufficientPrivilege:
+        return False
+
 
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 GRADES = ("S", "A", "B", "C", "D")

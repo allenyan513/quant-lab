@@ -2,8 +2,9 @@
 
     ql web [--port 8000] [--reload] [--migrate]
 
-连的是 QCLAB_DATABASE_URL（默认是 .env.dev 里的开发库）。本机的库和开发库启动时总是迁移：开发库随便改。
-**别的库（线上库）启动时打印一行醒目的提示**，而且默认不迁移：本地起服务不该顺手改线上库的表结构。要迁移就加 --migrate。
+连的是 QCLAB_DATABASE_URL（默认是 .env.dev 里线上库的队员账号 qclab_member）。本机的库启动时总是迁移。
+**线上库**默认不迁移：本地起服务不该顺手改线上库的表结构（队员账号也改不了）；要迁移就加 --migrate（要最高权限的账号）。
+用队员账号时页面能看，写操作（复核数据）会被库拒绝，页面上说清楚。
 """
 import sys
 from urllib.parse import urlsplit
@@ -20,6 +21,11 @@ def is_local(url: str) -> bool:
     return host in LOCAL_HOSTS
 
 
+def member(url: str) -> bool:
+    """连的是不是队员账号（qclab_member：能读，只能写研究和回测结果）。"""
+    return urlsplit(url).username == "qclab_member"
+
+
 def register(subparsers) -> None:
     w = subparsers.add_parser("web", help="本地起服务：/v1 和控制台")
     w.add_argument("--port", type=int, default=8000)
@@ -34,12 +40,12 @@ def _web(args, settings) -> int:
 
     from .app import create_app
     url = settings.db_url()
-    local = is_local(url) or settings.dev_database
-    if settings.dev_database:
-        print("数据库：开发库（Neon 的 dev 分支，.env.dev）。随便改，不影响线上", file=sys.stderr)
-    if not local:
-        print("!" * 72 + "\n注意：连的是线上库。后台页面上的写操作（改复核结论）会直接改线上。\n" + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。")
-              + "\n" + "!" * 72, file=sys.stderr)
+    local = is_local(url)
+    if member(url):
+        print("数据库：线上库的队员账号（qclab_member）。页面都能看；复核数据这类写操作会被拒绝", file=sys.stderr)
+    elif not local:
+        print("!" * 72 + "\n注意：连的是线上库（最高权限）。后台页面上的写操作（改复核结论）会直接改线上。\n"
+              + ("启动时会迁移它（--migrate）。" if args.migrate else "启动时不迁移它。") + "\n" + "!" * 72, file=sys.stderr)
     migrate = local or args.migrate
     if args.reload:
         # --reload 要用导入路径，那条路径上的 app 启动时总会迁移：只给本机的库（或明确 --migrate）用

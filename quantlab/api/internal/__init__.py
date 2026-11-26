@@ -12,6 +12,7 @@ create_app 调 mount 把它挂上。
 """
 from pathlib import Path
 
+import psycopg
 from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
@@ -42,6 +43,12 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
     @app.exception_handler(Unavailable)
     def unavailable(request, exc):
         return JSONResponse({"detail": str(exc), "unavailable": True}, status_code=503)
+
+    @app.exception_handler(psycopg.errors.InsufficientPrivilege)
+    def not_allowed(request, exc):
+        """库拒绝了写操作：连的是队员账号（qclab_member，只能写研究和回测结果）。"""
+        return JSONResponse({"detail": "这个数据库账号没有权限做这件事（队员账号只能读，和写研究、回测结果）"},
+                            status_code=403)
 
     @app.exception_handler(AdminError)
     def rejected(request, exc):
