@@ -18,6 +18,7 @@ paths:
 网站后端、GitHub 定时 ──> Cloud Run「api-quant-lab」  /v1、/v1/short（网站拉长期、短期评级）、/tasks/*（每日流水线）、/api（后台的接口）、
                                                      /files（只读的数据入口：队员的机器从这里下载正本，quantlab/api/files.py）
 浏览器 ──> Cloudflare Worker「quant-lab-console」（lab.sweetvaluelab.com）  /console 页面；/api 转发到 Cloud Run
+       ──> Neon Auth（和 sweetvaluelab 共用的账号，谷歌登录）  拿 JWT，带着它调 /api（quantlab/api/identity.py）
 数据：桶 quantlab-data-703253475033（正本，不挂载）    数据库：Neon 项目 qclab、分支 main、库 qclab
 ```
 
@@ -52,6 +53,9 @@ paths:
 |---|---|
 | `QCLAB_DATABASE_URL` | Neon 的连接串，**角色必须是 `qclab_writer`**（表的所有者；别的角色启动时迁移会报 `must be owner of table`） |
 | `QCLAB_API_TOKEN` | 唯一的令牌：网站（`/v1`）、GitHub 定时（`/tasks`）、后台（`/api`，页面第一次打开时填，存在浏览器里）都用它。换令牌要改 Cloud Run、GitHub 密钥、网站、本机 `.env.prod`，再在后台重新填一次 |
+| `QCLAB_NEON_AUTH_URL` | 后台登录用的 Neon Auth（和 sweetvaluelab 共用的账号，在 Neon 项目 quant-trading 的 production 分支）：`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`。不配 = 后台只认主令牌 |
+| `QCLAB_INVITE_CODE` | 邀请码：第一次进后台要填。换了不影响已经加入的人；不配 = 谁都加入不了 |
+| `QCLAB_ADMIN_EMAILS` | 加入时就是 admin 的邮箱，逗号分隔（Allen 的）。别人是 member：都能看，不能做后台的写操作 |
 | `QCLAB_READ_TOKEN` | 只读令牌：只能调 `/files`（下载数据），发给队员。不配 = `/files` 只认 `QCLAB_API_TOKEN`。换了要重新发给队员 |
 | `FMP_API_KEY` | 和 sweetvaluelab 网站共用一把 |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |

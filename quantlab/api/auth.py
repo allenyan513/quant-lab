@@ -1,5 +1,5 @@
-"""鉴权：一把共享的令牌（QCLAB_API_TOKEN）。网站（/v1）、GitHub 定时（/tasks）、后台（/api）都用它，
-后台的页面第一次打开时填一次，存在浏览器里。没配令牌（本机）时不校验。
+"""鉴权：一把共享的令牌（QCLAB_API_TOKEN）。网站（/v1）、GitHub 定时（/tasks）用它。
+后台（/api）除了它，还认登录的人（Neon Auth 的 JWT + 实验室成员表）：见 identity.py。没配令牌（本机）时不校验。
 
 比较方式照旧（hmac.compare_digest 比整个 "Bearer <令牌>"）。
 

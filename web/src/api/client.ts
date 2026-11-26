@@ -1,4 +1,6 @@
-/** fetch 的薄封装：带上令牌（Authorization: Bearer）、401 跳到填令牌的页面、错误变成中文提示。 */
+/** fetch 的薄封装：带上凭证（Authorization: Bearer）、401 跳到登录页、错误变成中文提示。
+ *  凭证：浏览器里存着主令牌就用它（应急、机器）；否则用 Neon Auth 的 JWT（lib/auth.ts，和 sweetvaluelab 共用的账号）。 */
+import { getJwt } from "../lib/auth";
 
 export class ApiError extends Error {
   status: number;
@@ -15,7 +17,7 @@ export class ApiError extends Error {
 export function errorText(status: number, detail: unknown): string {
   const said = describe(detail);
   if (status === 0) return "连不上服务：检查后端有没有在跑";
-  if (status === 401) return "令牌不对，或者还没填";
+  if (status === 401) return "还没有登录，或者登录过期了";
   if (status === 403) return said || "没有权限";
   if (status === 404) return said || "没有找到";
   if (status === 422) return said ? `参数不对：${said}` : "参数不对";
@@ -36,7 +38,7 @@ function describe(detail: unknown): string {
 
 export const LOGIN = "/console/login";
 
-/** 令牌（QCLAB_API_TOKEN）存在这个浏览器里，填一次就行。本机的服务没配令牌时不用填。 */
+/** 主令牌（QCLAB_API_TOKEN）存在这个浏览器里，填一次就行：只给 Allen 应急用，平时用谷歌登录。本机的服务不校验，不用填。 */
 const TOKEN_KEY = "quantlab_token";
 
 export function getToken(): string | null {
@@ -56,14 +58,16 @@ export function setToken(token: string | null): void {
   }
 }
 
-function authHeaders(): Record<string, string> {
+async function authHeaders(): Promise<Record<string, string>> {
   const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  if (token) return { Authorization: `Bearer ${token}` };
+  const jwt = await getJwt();
+  return "token" in jwt ? { Authorization: `Bearer ${jwt.token}` } : {};
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  const headers = authHeaders();
+  const headers = await authHeaders();
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
@@ -105,7 +109,7 @@ export function qs(params: Record<string, string | number | boolean | null | und
 
 /** 只取纯文本（策略文件）。 */
 export async function getText(path: string): Promise<string> {
-  const res = await fetch(`/api${path}`, { headers: authHeaders() });
+  const res = await fetch(`/api${path}`, { headers: await authHeaders() });
   const text = await res.text();
   if (!res.ok) {
     let detail: unknown = text;

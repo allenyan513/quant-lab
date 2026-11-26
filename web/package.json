@@ -13,6 +13,7 @@
     "deploy:cf": "pnpm build:cf && wrangler deploy"
   },
   "dependencies": {
+    "@neondatabase/neon-js": "0.7.0-beta",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^6.30.0",

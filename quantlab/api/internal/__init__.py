@@ -2,7 +2,9 @@
 
 create_app 调 mount 把它挂上。
 
-    /api/...                             要令牌：Authorization: Bearer <QCLAB_API_TOKEN>（和 /v1 同一把）
+    /api/lab/me、/api/lab/join           我是谁、用邀请码加入实验室（quantlab/api/identity.py）
+    /api/...                             要过 identity.guard：主令牌，或者 Neon Auth 的 JWT（和 sweetvaluelab 共用的账号）
+                                         而且是实验室成员；会改数据的接口只给 admin
     /console/...                         前端的构建产物（static/，本机 pnpm build 写进来）；单页应用，
                                          找不到的路径都返回 index.html
 
@@ -15,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from quantlab.products.grades.admin import AdminError
 
-from ..auth import require_token
+from .. import identity as identity_mod
 from . import backtests, data, grades, models, overview, research, runs
 from .providers import Providers, Unavailable, real_providers
 
@@ -27,9 +29,13 @@ NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 （产物会写到 quantlab/api/internal/static/）。本地开发也可以直接开 <code>pnpm dev</code> 的 5173 端口。</p>"""
 
 
-def mount(app, settings, connect, providers: Providers | None = None, static: Path = STATIC) -> None:
+def mount(app, settings, connect, providers: Providers | None = None, static: Path = STATIC,
+          verifier: identity_mod.NeonVerifier | None = None) -> None:
+    """verifier：测试里传自己的 JWT 核对器（不连 Neon）。"""
     p = providers or real_providers(settings, connect)
-    guard = require_token(settings)
+    who = identity_mod.Identity(settings, connect, verifier)
+    app.include_router(identity_mod.router(who))                # 不过 guard：还不是成员的人也要能调
+    guard = identity_mod.guard(who)
     for module in MODULES:
         app.include_router(module.build(connect, settings, p), prefix="/api", dependencies=[Depends(guard)])
 

@@ -5,6 +5,9 @@
                              本机可以是 gs://桶，也可以是线上服务的地址 https://…（只读的数据入口，不要谷歌云账号）
     QCLAB_DATABASE_URL       Postgres（Neon 的 qclab 库）。沿用线上服务已经配好的变量名
     QCLAB_API_TOKEN          接口的令牌（网站、命令行、Web 界面共用）。没配 = 本地不校验
+    QCLAB_NEON_AUTH_URL      Neon Auth 的地址（和 sweetvaluelab.com 共用的账号）。配了，后台认它发的 JWT（quantlab/api/identity.py）
+    QCLAB_INVITE_CODE        邀请码：第一次进实验室后台要填。没配 = 谁都加入不了（已经是成员的照常）
+    QCLAB_ADMIN_EMAILS       这些邮箱加入时是 admin（逗号分隔），别人是 member
     QCLAB_READ_TOKEN         只读数据入口 /files 的令牌（quantlab/api/files.py）。线上服务配了就认它（也认 QCLAB_API_TOKEN）；
                              本机的正本是 https:// 的数据入口时，用它去下载
     FMP_API_KEY              FMP 的密钥
@@ -50,6 +53,9 @@ class Settings:
     env_file: Path | None = None             # 这次配置读的、优先级最高的那个文件（.env、.env.prod…；只读了 .env.dev 就是它）；没读就是空
     read_token: str | None = None            # QCLAB_READ_TOKEN：只能读数据（/files），不能调别的接口（加在最后：不改位置参数）
     dev_database: bool = False               # 连的就是 .env.dev 里写的开发库（ql web 据此默认迁移它）
+    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL：后台登录用的 Neon Auth（和 sweetvaluelab 共用）
+    invite_code: str | None = None           # QCLAB_INVITE_CODE：加入实验室要填的邀请码
+    admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS：加入时就是 admin 的邮箱（小写）
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -127,6 +133,9 @@ def load(environ=None) -> Settings:
         env_file=env_file,
         read_token=env.get("QCLAB_READ_TOKEN") or None,
         dev_database=bool(dev_url) and env.get("QCLAB_DATABASE_URL") == dev_url,
+        neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,
+        invite_code=env.get("QCLAB_INVITE_CODE") or None,
+        admin_emails=tuple(e.strip().lower() for e in (env.get("QCLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
     )
 
 

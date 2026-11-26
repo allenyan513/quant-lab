@@ -49,7 +49,12 @@ paths:
 - 一个页面一个模块（`overview.py`、`grades.py`…），每个有 `build(connect, settings, p)`，在 `__init__.py` 的 `MODULES` 登记。
 - 别的模块（评级查询、版本和成绩、数据复核、实验登记）接口文件直接 import。`providers.py` 的 `Providers` 只放测试和本地开发要换掉的几样（数据目录、"现在"、运行目录、算法目录）。
   要的东西还没有（比如数据目录还没有建）抛 `Unavailable`（503）。
-- 都要令牌：`Authorization: Bearer <QCLAB_API_TOKEN>`，和 `/v1` 同一把（`quantlab/api/auth.py`）。前端存在浏览器里（`api/client.ts`），401 就跳到填令牌的页面。
+- 谁能调（`quantlab/api/identity.py`，2026-11-25）：主令牌 `QCLAB_API_TOKEN`（机器和应急），或者 Neon Auth 的 JWT
+  （和 sweetvaluelab 共用的账号，谷歌登录）而且是实验室成员（`lab_members`，第一次填邀请码加入）。
+  **会改数据的接口加 `dependencies=[Depends(require_admin)]`**，记"谁改的"用 `data.by(request)`（登录的人记邮箱）。
+  本机没配主令牌也没配 Neon Auth 时不校验。
+  前端：`lib/auth.ts`（问 Neon 要 JWT；谷歌登录回来先拿地址栏上的 `neon_auth_session_verifier` 换会话）、`pages/Login.tsx`
+  （谷歌登录 → 填邀请码；主令牌入口收在下面）。`api/client.ts` 存着主令牌就带主令牌，否则带 JWT。
 - 接口只把已有函数的结果变成 JSON。算法、口径不在接口或前端里再写一遍：缺数就到对应的模块里加（带测试）。
 
 ## 改了接口的返回值
