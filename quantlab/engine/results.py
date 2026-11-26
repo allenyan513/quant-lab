@@ -1,8 +1,13 @@
-"""一次运行的产物：run.json、log.txt、charts/<图名>.json、grades/<日期>.json。
+"""一次运行的产物：run.json、log.txt、charts/<图名>.json、insights/<日期>.json。
 
 run.json 开始时写 status: "running"，结束时写 completed 或 failed、统计、用时。
 log.txt 一行一条："2024-03-01 09:00:00 [LOG] ..."，时刻是算法的时钟。
 charts/ 在结束时写出：{"series": {"序列名": [[日期, 数值], ...]}}。
+insights/ 算法每天发出的看法（emit_insights 或四步框架的 Alpha），一天一个文件，当天结束时写：
+    {"as_of": "2024-03-01", "data_through": "2024-02-29",
+     "insights": [{"symbol", "sid", "direction": "up|down|flat", "period_days", "magnitude", "confidence",
+                   "weight", "tag", "source_model"}, ...]}
+  data_through = 发出看法时看得到的最后一个交易日。每日生产（quantlab/outputs.py）把这个文件包一层发出去。
 """
 from __future__ import annotations
 
@@ -10,15 +15,13 @@ import json
 import math
 import re
 import secrets
-import shutil
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 
-GRADES_KEY = "stock_grades/backtest"      # 评级类算法回测里存评级的约定位置
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}\.json$")
+INSIGHTS = "insights"                       # 运行目录下放每天看法的目录
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -65,6 +68,7 @@ class Results:
     echo: bool = False                         # 日志同时打到标准输出（命令行用）
     statistics: dict[str, str] = field(default_factory=dict)
     charts: dict[str, dict[str, list]] = field(default_factory=dict)
+    insight_days: set[date] = field(default_factory=set)
 
     def __post_init__(self):
         self.run_dir = Path(self.run_dir)
@@ -94,16 +98,20 @@ class Results:
         points = self.charts.setdefault(str(chart), {}).setdefault(str(series), [])
         points.append([day.isoformat(), v if math.isfinite(v) else None])
 
-    def collect_grades(self, objects_dir: Path) -> int:
-        """把回测里存下的 stock_grades/backtest/<日期>.json 复制到 run_dir/grades/。返回份数。"""
-        src = Path(objects_dir) / GRADES_KEY
-        files = sorted(p for p in src.glob("*.json") if _DAY.match(p.name)) if src.is_dir() else []
-        if files:
-            dst = self.run_dir / "grades"
-            dst.mkdir(exist_ok=True)
-            for p in files:
-                shutil.copyfile(p, dst / p.name)
-        return len(files)
+    def save_insights(self, day: date, emitted: list) -> None:
+        """一天发出的看法（[(Insight, 看得到哪一天), ...]）写进 insights/<日期>.json。同一天已经写过就接在后面。"""
+        if not emitted:
+            return
+        path = self.run_dir / INSIGHTS / f"{day.isoformat()}.json"
+        body = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {
+            "as_of": day.isoformat(), "data_through": None, "insights": []}
+        seen = [s for _, s in emitted if s is not None]
+        if seen:
+            body["data_through"] = max(seen).isoformat()
+        body["insights"].extend(insight_row(i) for i, _ in emitted)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        self.insight_days.add(day)
 
     def finish(self, status: str, error: str | None = None, extra: dict[str, str] | None = None) -> RunResult:
         if self.charts:
@@ -139,6 +147,20 @@ class Results:
         """算法里写的起止日期生效时（run_algorithm 没传），改 run.json。"""
         self.start, self.end = start, end
         self._write_run("running")
+
+
+def _num(v):
+    if v is None:
+        return None
+    v = float(v)
+    return v if math.isfinite(v) else None
+
+
+def insight_row(i) -> dict:
+    """一个 Insight 写进文件的样子。symbol 是那一天的代码。"""
+    return {"symbol": i.symbol.value, "sid": i.symbol.id.sid, "direction": i.direction.name.lower(),
+            "period_days": round(i.period.total_seconds() / 86400, 4), "magnitude": _num(i.magnitude),
+            "confidence": _num(i.confidence), "weight": _num(i.weight), "tag": i.tag, "source_model": i.source_model}
 
 
 def _safe(name: str) -> str:

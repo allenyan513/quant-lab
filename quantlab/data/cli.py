@@ -10,6 +10,7 @@
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]   记判决
     ql data pull [REMOTE] [--version V] [--tables ...]          把远端的一个版本拉到本地；不给 REMOTE 用配置的正本
     ql data gc [--keep-days 30] [--yes]                         清理旧版本（先列出，加 --yes 才删）
+    ql data mine                                                列出自己放在 data/mine/ 的表（quantlab/data/mine.py）
     ql data add-delisted [--from D] [--budget-gb G]             把 FMP 退市名单里美国三大交易所的公司补进来
     ql data catalog [--write FILE]    数据目录的说明：每张表的范围、每年的证券数、已知的偏差
 """
@@ -70,6 +71,8 @@ def register(subparsers) -> None:
     pl.add_argument("--version")
     pl.add_argument("--tables", help="只拉这几张表，逗号分隔")
     pl.set_defaults(func=_pull)
+    m = data.add_parser("mine", help="列出自己放在 data/mine/ 的表")
+    m.set_defaults(func=_mine)
     g = data.add_parser("gc", help="清理旧版本")
     g.add_argument("--keep-days", type=int, default=30)
     g.add_argument("--yes", action="store_true", help="真的删（不加只列出来）")
@@ -268,6 +271,21 @@ def _pull(args, settings) -> int:
         (Path(settings.data_root) / mirror.MARK).write_text(remote + "\n")
     print(f"拉到版本 {report.version}：下载 {report.downloaded:,} 个文件（{report.bytes / 1e6:,.1f} MB），"
           f"本地已有 {report.skipped:,} 个")
+    return 0
+
+
+def _mine(args, settings) -> int:
+    from quantlab.data import mine
+    tables = mine.names(settings.data_root)
+    where = mine.folder(settings.data_root)
+    if not tables:
+        print(f"{where} 里还没有表。写一张：quantlab.data.mine.save(\"名字\", df, settings.data_root)，"
+              "约定见 quantlab/data/mine.py 开头")
+        return 0
+    print(f"{where}：")
+    for t in tables:
+        span = f"{t['first']:%Y-%m-%d} 到 {t['last']:%Y-%m-%d}" if t["first"] is not None else "—"
+        print(f"  {t['name']}：{t['rows']:,} 行，{span}，列 {', '.join(t['columns'])}")
     return 0
 
 

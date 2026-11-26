@@ -12,7 +12,8 @@ import pytest
 
 SHAPES = Path(__file__).parent / "shapes"
 # 值是"名字 → 值"的映射（键随数据变），只比值的类型，不比键
-MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security", "by_version"}
+# summary：实验登记的主要数字，研究、评估、回测统计各放各的键（2026-11-26 登记的策略的回测是 {"statistics": …}）
+MAPS = {"counts", "params", "checks", "statistics", "charts", "detail", "series", "security", "by_version", "summary"}
 
 
 def endpoints(w):
@@ -35,7 +36,7 @@ def endpoints(w):
         "evaluation": f"/api/backtests/{bt}/evaluation",
         "log": f"/api/backtests/{bt}/log?tail=3",
         "charts": f"/api/backtests/{bt}/charts",
-        "backtest_grades": f"/api/backtests/{bt}/grades/{_grade_day(w, bt)}",
+        "backtest_insights": f"/api/backtests/{bt}/insights/{_insight_day(w, bt)}",
         "backtest_compare": f"/api/backtests/compare?ids={bt},20250102T120000-000001",
         "strategies": "/api/strategies",
         "factors": "/api/factors",
@@ -51,6 +52,9 @@ def endpoints(w):
         "data_issues": "/api/data/issues",
         "security": "/api/data/securities/SPY",
         "lab_me": "/api/lab/me",
+        "team_strategies": "/api/team/strategies",
+        "team_strategy": "/api/team/strategies/news_test",
+        "team_curves": "/api/team/strategies/news_test/curves?ids=20250201T120000-news00",
     }
 
 
@@ -69,8 +73,8 @@ def _study_id(w):
         return conn.execute("select run_id from experiments where kind = 'study' limit 1").fetchone()["run_id"]
 
 
-def _grade_day(w, bt):
-    return sorted((w.root / "runs" / bt / "grades").glob("*.json"))[-1].stem
+def _insight_day(w, bt):
+    return sorted((w.root / "runs" / bt / "insights").glob("*.json"))[-1].stem
 
 
 def trim(v):

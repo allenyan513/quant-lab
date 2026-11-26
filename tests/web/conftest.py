@@ -68,7 +68,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
 
     shutil.copytree(source.root, root)
     store = Store(root)
@@ -90,6 +90,20 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                          "grade_ret, beat, spy_ret) values ('grades', 'v4', %s, 21, %s, false, 60, %s, "
                          "'{\"S\": 0.03, \"D\": -0.01, \"all\": 0.01}', '{\"S\": 0.6, \"all\": 0.5}', 0.01)",
                          (d["as_of"], i % 2 == 0, 0.01 * i))
+        from quantlab.engine import registry  # 一个登记的策略和它的两次回测
+        registry.register(conn, "news_test", "新闻情绪（测试）", "用新闻情绪选股", "队员甲", "a@example.com")
+        for k, (status, annual) in enumerate((("completed", "8.10%"), ("failed", None))):
+            experiments.record_start(conn, {"run_id": f"20250201T12000{k}-news{k:02d}", "kind": "backtest",
+                                            "name": "news_test", "params": {"start": "2020-01-01", "params": {"top": "20"}},
+                                            "code_version": "abc1234", "where": "local", "status": "running",
+                                            "started_at": f"2025-02-0{k + 1}T12:00:00Z"})
+            stats = {"年化收益": annual, "夏普": "0.80", "最大回撤": "-20.00%"} if annual else {}
+            experiments.record_finish(conn, f"20250201T12000{k}-news{k:02d}", status,
+                                      {"statistics": stats, "engine": registry.engine_fingerprint() if annual else "0ld0ld0ld0ld"},
+                                      None if annual else "ValueError('故意的')")
+            if annual:
+                registry.save_curve(conn, f"20250201T12000{k}-news{k:02d}", {
+                    "dates": ["2020-01-02", "2020-01-03"], "strategy": [1.0, 1.01], "benchmark": [1.0, 1.005]})
     params = {"factor": "roic", "horizon": 12, "grid": "M", "negate": False}
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])

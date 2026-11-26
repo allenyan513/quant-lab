@@ -176,7 +176,7 @@ def local_dir(root: str | Path, rel: str) -> Path:
 
 def upload(settings, path: str | Path, log=_err) -> int:
     """把数据目录下的一个文件或目录传进正本（同样的相对路径）。返回传了几个文件。没配正本返回 0。
-    只给 runs/、models/ 这类"本机产生、不在清单里"的东西用；表的数据由 Store 提交时推。"""
+    只给 runs/、models/、results/ 这类"本机产生、不在清单里"的东西用；表的数据由 Store 提交时推。"""
     if not enabled(settings):
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
@@ -184,12 +184,14 @@ def upload(settings, path: str | Path, log=_err) -> int:
     if read_only(settings):
         log(f"数据：{rel} 只留在本机（正本 {settings.data_origin} 是只读的数据入口，不往上传）")
         return 0
-    if rel.parts[0] not in ("runs", "models"):
-        raise QuantLabError(f"{rel} 不能这样传：只有 runs/ 和 models/ 下的东西可以")
+    if rel.parts[0] not in ("runs", "models", "results"):
+        raise QuantLabError(f"{rel} 不能这样传：只有 runs/、models/ 和 results/ 下的东西可以")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     for f in files:
-        # 模型文件写了就不改（线上打分核对 sha256）：桶里已经有、内容不同就报错，不覆盖
-        remote.write(f.relative_to(root).as_posix(), f.read_bytes(), overwrite=rel.parts[0] != "models")
+        # 模型文件、策略每天的结果写了就不改：桶里已经有、内容不同就报错，不覆盖（results/ 的 index.json 除外）
+        name = f.relative_to(root).as_posix()
+        keep = rel.parts[0] == "models" or (rel.parts[0] == "results" and f.name != "index.json")
+        remote.write(name, f.read_bytes(), overwrite=not keep)
     log(f"数据：{rel} 已传到 {settings.data_origin}（{len(files)} 个文件）")
     return len(files)

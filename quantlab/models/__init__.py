@@ -4,7 +4,7 @@
     get(version)              按对外的 model_version 找模块；找不到抛 KeyError
     all_versions(product)     全部版本（可以只看一个产品）
 
-模型只管打分：分档、发布在 quantlab/products/grades/。加模型 = 在本包里加一个模块，不用改这里。
+模型只管打分：分档、发布在 quantlab/sweetvaluelab/。加模型 = 在本包里加一个模块，不用改这里。
 """
 import importlib
 import pkgutil

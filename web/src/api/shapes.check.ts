@@ -4,7 +4,7 @@
 import type * as T from "./types";
 import backtest from "../../../tests/web/shapes/backtest.json";
 import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
-import backtestGrades from "../../../tests/web/shapes/backtest_grades.json";
+import backtestInsights from "../../../tests/web/shapes/backtest_insights.json";
 import backtests from "../../../tests/web/shapes/backtests.json";
 import charts from "../../../tests/web/shapes/charts.json";
 import dataBlocked from "../../../tests/web/shapes/data_blocked.json";
@@ -24,6 +24,9 @@ import log from "../../../tests/web/shapes/log.json";
 import models from "../../../tests/web/shapes/models.json";
 import overview from "../../../tests/web/shapes/overview.json";
 import labMe from "../../../tests/web/shapes/lab_me.json";
+import teamStrategies from "../../../tests/web/shapes/team_strategies.json";
+import teamStrategy from "../../../tests/web/shapes/team_strategy.json";
+import teamCurves from "../../../tests/web/shapes/team_curves.json";
 import run from "../../../tests/web/shapes/run.json";
 import runs from "../../../tests/web/shapes/runs.json";
 import scores from "../../../tests/web/shapes/scores.json";
@@ -53,7 +56,7 @@ function check<X>(sample: Widen<X>): void {
 
 check<T.Backtest>(backtest);
 check<T.BacktestCompare>(backtestCompare);
-check<T.Payload>(backtestGrades);
+check<T.InsightDay>(backtestInsights);
 check<T.Backtests>(backtests);
 check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
 check<T.Blocked>(dataBlocked);
@@ -73,6 +76,9 @@ check<T.Log>(log);
 check<T.Models>(models);
 check<T.Overview>(overview);
 check<T.LabMe>(labMe);
+check<T.TeamStrategies>(teamStrategies);
+check<T.TeamStrategyDetail>(teamStrategy);
+check<T.TeamCurves>(teamCurves);
 check<T.Run>(run);
 check<T.Runs>(runs);
 check<T.Scores>(scores);

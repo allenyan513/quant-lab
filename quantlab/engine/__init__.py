@@ -8,6 +8,9 @@
     context.py     时钟、DataPortal 和缓存（引擎和 QuantBook 共用）
     symbol.py      Symbol、SecurityIdentifier 和枚举
     securities.py  Security、SecurityManager
+    brokerage.py   账户、下单、成交、公司行为（portfolio、market_order、set_holdings、liquidate…）
+    framework.py   四步框架：Alpha（选股）、组合、风控、执行，各有几个现成的
+    statistics.py  组合分析：净值、回撤、夏普、和基准比
     universe.py    add_universe、UniverseSettings、SecurityChanges
     fundamental.py Fundamental、字段对照表 fields.csv、横截面
     schedule.py    ScheduleManager、DateRules、TimeRules

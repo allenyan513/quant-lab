@@ -14,7 +14,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { LabMe, Overview, ProductInfo } from "../api/types";
+import type { LabMe, Overview, ProductInfo, TeamStrategies } from "../api/types";
 import { PageSection } from "../design/public-chrome";
 import { Pill } from "../design/ui";
 import { productState } from "../lib/grades";
@@ -24,12 +24,19 @@ import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** 侧栏的三组（Allen 2026-11-22）：总览；每个交易策略一项（名单来自后端的登记表，加策略不用改这里）；
- *  所有策略共用的数据、因子库和每日运行。策略里面的评级、版本、研究、回测、运行是策略页顶上的分页，不进侧栏。 */
-export function groups(products: ProductInfo[]): Group[] {
+/** 侧栏的三组（Allen 2026-11-22）：总览；策略；所有策略共用的数据、因子库和每日运行。
+ *  策略一组先是评级产品（长期、短期，名单来自后端的 products 登记表），再是所有人用 ql new 登记的策略
+ *  （2026-11-26，名单在库里，按登记时间排）。加策略都不用改这里。产品里面的评级、版本、研究、回测、运行是产品页顶上的分页。 */
+export function groups(products: ProductInfo[], team: TeamStrategies["strategies"] = []): Group[] {
   return [
     { label: "今天", items: [{ to: "/", label: "总览" }] },
-    { label: "策略", items: products.map((p) => ({ to: strategyPath(p.key), label: p.title })) },
+    {
+      label: "策略",
+      items: [
+        ...products.map((p) => ({ to: strategyPath(p.key), label: p.title })),
+        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title })),
+      ],
+    },
     {
       label: "共用",
       items: [
@@ -95,7 +102,8 @@ function Who({ me }: { me: LabMe }) {
 }
 
 export function SideNav() {
-  const all = groups(useProducts().data?.products ?? []);
+  const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 }).data?.strategies;
+  const all = groups(useProducts().data?.products ?? [], team);
   const active = sectionOf(useLocation().pathname, all);
   return (
     <nav className="side" aria-label="后台的各部分">

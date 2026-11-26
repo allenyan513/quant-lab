@@ -1,20 +1,22 @@
 ---
 paths:
-  - "quantlab/products/**"
+  - "quantlab/sweetvaluelab/**"
   - "quantlab/models/**"
-  - "quantlab/contracts/**"
-  - "quantlab/api/v1.py"
-  - "tests/grades/**"
+  - "tests/sweetvaluelab/**"
 ---
 
-# 策略、版本、评级的发布
+# 评级：版本和发布（`quantlab/sweetvaluelab/`，要交给 quant-trading）
+
+这一整个目录是 sweetvaluelab.com 的业务，交接前照常运行，交接完删掉（Allen 2026-11-26）。平台只在接线点碰它
+（`tests/test_boundary.py` 的 `WIRING`）。平台对外的出口是每天的结果（`quantlab/outputs.py`），
+从结果文件分档和这里发布的评级逐只一样（`tests/sweetvaluelab/test_from_results.py`）。
 
 ## 策略（产品）
 
-- 名单只在 `quantlab/products/registry.py`：`grades`（长期评级，12 个月跑赢 SPY）、`grades_short`（短期信号，7 个交易日的涨幅在全部股票里的排名）。
+- 名单只在 `quantlab/sweetvaluelab/products.py`：`grades`（长期评级，12 个月跑赢 SPY）、`grades_short`（短期信号，7 个交易日的涨幅在全部股票里的排名）。
   **加策略只改登记表**；流水线、截止检查、换档上限、后台都读它。数据库里评级、发布记录、运行记录按 `product` 一列分，不用建表。
 - 档位：S 10% / A 20% / B 40% / C 20% / D 10%（schema 2），股票池 `us_top3000_adv1m`。
-- `quantlab/contracts/grades.py` 是和网站约定的输出格式，从旧项目原样复制，**一个字不改**。
+- `quantlab/sweetvaluelab/contracts/grades.py` 是和网站约定的输出格式，从旧项目原样复制，**一个字不改**。
 
 ## 版本（代码在 `quantlab/models/`，一个版本一个模块）
 
@@ -31,13 +33,15 @@ paths:
   先补这个版本 `--from` 之前一年的历史（`--history-from` 改起点，`--no-history` 不补），补的历史有失败或冲突就不换；
   再从 `--from` 起换成它，原来的当前版本在前一天结束。换回历史版本也是发布一次。`ql versions list` 看全部版本和发布记录。
   **后台不能发布**（Allen 2026-11-25）：版本在后台只是个标签（策略页顶上"长期评级 · 12 个月 · v5"），换版本只用这个命令。
+  **交接完成之前，平台每天的结果也要一起换**：`ql results history` 补历史、改 `strategies/<ID>/config.json` 的 `version`
+  （步骤在 `.claude/rules/point-in-time.md`），两边的版本要一致。
 - 发布记录存在 `grades_role_assignments`（`role = primary` 的就是）；库里的约束：每个策略每天只有一个当前版本。
   `role = shadow` 的是 2026-11-25 以前的影子，只是历史（sql/036 把还开着的结束了），代码不再写。
 - 每日流水线每个策略只跑当前版本。`ql grades run --models X --test` 可以试跑任何已登记的版本（版本号带 `-test`，不进网站的拉取列表）。
 - **发布出去的评级不再变**（CLAUDE.md 规则 5）：每个"日期 + 版本"只发布一次。重跑得到相同内容记 duplicate，不同记 conflict，都不改已发布的。要更正就用新版本号。
 - 发布前的检查（`daily.validate`）：股票池大小、各档数量、和上一个评级日相比换档的比例（上限在登记表：长期 40%，短期 60%）。
 
-## 版本的成绩（`quantlab/research/live.py`，表 `version_scores`）
+## 版本的成绩（`quantlab/sweetvaluelab/scores.py`，表 `version_scores`）
 
 - 发布出去的评级等答案揭晓以后和真实的涨跌对一遍：每个版本、每个评级日、每个期限一行（Rank IC、各档的平均收益和跑赢 SPY 的比例）。
   期限在登记表的 `score_horizons`（交易日，第一个是正式的：长期 252，短期 7；长期另有 21、63 当早期参考），主指标是 `main_metric`。

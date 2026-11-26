@@ -35,7 +35,7 @@ def test_console_cannot_release(fresh):
 
 def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
     """刚换了版本、它一天都还没发布：评级页默认看最近发布过的那个版本，不是一张空页（2026-11-22 线上遇到的）。"""
-    from quantlab.products.grades import admin
+    from quantlab.sweetvaluelab import admin
     c = fresh.client()
     assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：当前版本
     with fresh.connect() as conn:
@@ -195,17 +195,17 @@ def test_no_data_root(fresh, tmp_path):
 def test_strategy_files(world):
     c = world.client()
     names = {s["name"] for s in c.get("/api/strategies").json()["strategies"]}
-    assert "grades_long" in names
-    ok = c.get("/api/strategies/grades_long/files/main.py")
-    assert ok.status_code == 200 and "class GradesLong" in ok.text
-    for bad in ("/api/strategies/grades_long/files/..%2F..%2Fpyproject.toml",
-                "/api/strategies/grades_long/files/..%2Fruff.toml",
+    assert {"long_12m", "short_7d"} <= names
+    ok = c.get("/api/strategies/long_12m/files/main.py")
+    assert ok.status_code == 200 and "class Long12m" in ok.text
+    for bad in ("/api/strategies/long_12m/files/..%2F..%2Fpyproject.toml",
+                "/api/strategies/long_12m/files/..%2Fruff.toml",
                 "/api/strategies/..%2Fquantlab/files/cli.py",
-                "/api/strategies/grades_long/files/%2Fetc%2Fpasswd"):
+                "/api/strategies/long_12m/files/%2Fetc%2Fpasswd"):
         assert c.get(bad).status_code in (400, 404), bad
-    assert c.get("/api/strategies/grades_long/files/../../pyproject.toml").status_code in (400, 404)
-    assert c.get("/api/strategies/grades_long/files/nope.py").status_code == 404
-    assert c.get("/api/strategies/grades_long/files/README.md").status_code == 400
+    assert c.get("/api/strategies/long_12m/files/../../pyproject.toml").status_code in (400, 404)
+    assert c.get("/api/strategies/long_12m/files/nope.py").status_code == 404
+    assert c.get("/api/strategies/long_12m/files/README.md").status_code == 400
 
 
 def test_run_ids_are_checked(world):
@@ -285,7 +285,7 @@ def test_grades_day_without_data_root_still_works(fresh):
 
 def test_grades_day_reads_company_info_the_pipeline_saved(fresh):
     """流水线把公司信息存进 company_snapshots：评级日页直接读，碰都不碰数据目录（冷的实例不用下载市值表）。"""
-    from quantlab.products.grades import companies
+    from quantlab.sweetvaluelab import companies
     with fresh.connect() as conn:
         assert companies.precompute(conn, fresh.store, fresh.last_day) > 0
         assert companies.precompute(conn, fresh.store, fresh.last_day) == 0          # 已经存了：跳过
@@ -301,7 +301,7 @@ def test_compare_and_ticker(world):
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
     assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
     # 和 ql grades compare 同一份口径（compare.compare）
-    from quantlab.products.grades import compare as m4
+    from quantlab.sweetvaluelab import compare as m4
     with world.connect() as conn:
         want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
     got = cmp["summary"]
@@ -317,7 +317,10 @@ def test_backtest_detail_files(world):
     c = world.client()
     bt = "20250101T120000-000000"
     d = c.get(f"/api/backtests/{bt}").json()
-    assert d["summary"]["main"] is not None and d["has_evaluation"] and d["grade_days"]
+    assert d["summary"]["main"] is not None and d["has_evaluation"] and d["insight_days"]
+    day = c.get(f"/api/backtests/{bt}/insights/{d['insight_days'][-1]}").json()
+    assert day["as_of"] == d["insight_days"][-1] and day["insights"]
+    assert c.get(f"/api/backtests/{bt}/insights/2001-01-02").status_code == 404
     log = c.get(f"/api/backtests/{bt}/log?tail=2").json()
     assert len(log["lines"]) == 2 and log["total"] > 2
     failed = c.get("/api/backtests/20250103T120000-000002").json()
@@ -361,7 +364,7 @@ def test_compare_default_other_prefers_current_then_previous():
     """对比页没指定 B：A 不是当前版本就和当前版本比；A 是当前版本就和刚换下来的那个比；再按版本从新到旧。"""
     from datetime import date as d
 
-    from quantlab.api.internal.grades import _default_other
+    from quantlab.sweetvaluelab.console.grades import _default_other
 
     class G:
         def __init__(self, current, ended):
@@ -385,7 +388,7 @@ def test_compare_default_other_prefers_current_then_previous():
 
 def test_compare_series_cached_matches_store(world):
     """一致程度按日子缓存在 app 里：第一次、第二次、带 from/to 的结果都和直接查 store 的一样。"""
-    from quantlab.products.grades import store as m4
+    from quantlab.sweetvaluelab import store as m4
     c = world.client()
     with world.connect() as conn:
         want = [{**r, "as_of": str(r["as_of"])} for r in m4.agreement(conn, "v4", "v5")]
@@ -400,7 +403,7 @@ def test_compare_series_cached_matches_store(world):
 
 def test_products_registry_and_studies_by_product(world):
     """策略的登记表给后台当导航；研究按登记的名字归到策略下面。"""
-    from quantlab.products import registry
+    from quantlab.sweetvaluelab import products as registry
     c = world.client()
     ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
     assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and ps["grades_short"]["needs_primary"]
@@ -418,10 +421,10 @@ def test_products_registry_and_studies_by_product(world):
 
 
 def test_registry_drives_the_rules():
-    from quantlab.jobs.watchdog import PRODUCTS_WITH_PRIMARY
-    from quantlab.products import registry
-    from quantlab.products.grades import PRODUCTS
-    from quantlab.products.grades.daily import MAX_DAILY_CHANGED_BY_PRODUCT
+    from quantlab.sweetvaluelab import PRODUCTS
+    from quantlab.sweetvaluelab import products as registry
+    from quantlab.sweetvaluelab.daily import MAX_DAILY_CHANGED_BY_PRODUCT
+    from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
     assert PRODUCTS == ("grades", "grades_short") == registry.keys()
     assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # 短期 2026-11-25 对外，也要按时发布
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
@@ -432,7 +435,7 @@ def test_registry_drives_the_rules():
 def test_backtests_filtered_by_product(world):
     c = world.client()
     long = c.get("/api/backtests?product=grades").json()
-    assert {b["name"] for b in long["backtests"]} <= {"grades_long"}
+    assert {b["name"] for b in long["backtests"]} <= {"long_12m"}
     assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []
 
 
@@ -464,3 +467,17 @@ def test_scores_pick_a_horizon_with_enough_days(fresh):
     assert c.get("/api/scores/v5?horizon=5").status_code == 400
     assert c.get("/api/scores/nope").status_code == 404
     assert c.get("/api/scores?product=nope").status_code == 404
+
+
+
+def test_team_strategy_flags_and_curves(world):
+    """登记的策略：引擎指纹和这台服务器一样的是标准的，不一样的标出来；取曲线只给这个策略自己的回测。"""
+    c = world.client()
+    d = c.get("/api/team/strategies/news_test").json()
+    by = {b["status"]: b for b in d["backtests"]}
+    assert by["completed"]["engine_standard"] is True and by["completed"]["has_curve"] is True
+    assert by["failed"]["engine_standard"] is False and by["failed"]["has_curve"] is False
+    ok = by["completed"]["run_id"]
+    assert [x["run_id"] for x in c.get(f"/api/team/strategies/news_test/curves?ids={ok}").json()["curves"]] == [ok]
+    assert c.get(f"/api/team/strategies/grades_long/curves?ids={ok}").json()["curves"] == []      # 别的策略拿不到
+    assert c.get("/api/team/strategies/no_such").status_code == 404

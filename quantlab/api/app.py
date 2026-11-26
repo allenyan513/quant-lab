@@ -20,9 +20,9 @@ from fastapi.responses import RedirectResponse
 
 from quantlab.core import db
 from quantlab.core import settings as settings_mod
-from quantlab.products import registry
+from quantlab.sweetvaluelab import products as registry
+from quantlab.sweetvaluelab import v1
 
-from . import v1
 from .auth import require_reader, require_token
 
 

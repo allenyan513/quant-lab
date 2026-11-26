@@ -64,8 +64,16 @@ async function redeemOnce(fetcher: typeof fetch): Promise<void> {
   }
 }
 
-export async function getJwt(fetcher: typeof fetch = fetch): Promise<JwtResult> {
-  if (cached && cached.exp - 60 > nowSec()) return { token: cached.token };
+/** 同一时刻只问 Neon 一次：页面打开时同时发出的十几个接口请求共用这一次（2026-11-26 看到一次打开发了 20 个 /token）。 */
+let inflight: Promise<JwtResult> | null = null;
+
+export function getJwt(fetcher: typeof fetch = fetch): Promise<JwtResult> {
+  if (cached && cached.exp - 60 > nowSec()) return Promise.resolve({ token: cached.token });
+  inflight ??= askNeon(fetcher).finally(() => (inflight = null));
+  return inflight;
+}
+
+async function askNeon(fetcher: typeof fetch): Promise<JwtResult> {
   try {
     await redeemVerifier(fetcher);
   } catch {

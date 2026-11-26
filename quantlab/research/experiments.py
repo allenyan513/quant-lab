@@ -16,7 +16,7 @@ experiments 表里再记一行，界面的列表和"这是第几次尝试"都靠
 - 探索、试跑：study(..., register=False)，只写本机的运行目录，不进库、不进桶、后台看不到。定下来再正式跑一次。
 - 库连不上（断网、Neon 唤醒失败）：提醒一句，研究照常做完，只是这次没登记。
 - 退出以后又往运行目录里写了东西（图）：run.upload() 再传一次。
-- 名字决定它在后台归哪个策略（quantlab/products/registry.py 的 studies 前缀，比如 short_ 是短期信号）；
+- 名字决定它在后台归哪个策略（quantlab/sweetvaluelab/products.py 的 studies 前缀，比如 short_ 是短期信号）；
   对不上的在"因子库"页下面"没归到策略的研究"里。
 
 表的读写函数：record_start、record_finish、find、get、trials。

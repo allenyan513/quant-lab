@@ -12,17 +12,19 @@ create_app 调 mount 把它挂上。
 """
 from pathlib import Path
 
+import psycopg
 from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from quantlab.products.grades.admin import AdminError
+from quantlab.sweetvaluelab.admin import AdminError
+from quantlab.sweetvaluelab.console import grades, models
 
 from .. import identity as identity_mod
-from . import backtests, data, grades, models, overview, research, runs
+from . import backtests, data, overview, research, runs, team
 from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
-MODULES = (overview, grades, models, runs, backtests, data, research)
+MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades、models 是评级的（quantlab/sweetvaluelab/console/）
 
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 <p style="font:14px system-ui;margin:40px">前端还没有构建：<code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
@@ -42,6 +44,12 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
     @app.exception_handler(Unavailable)
     def unavailable(request, exc):
         return JSONResponse({"detail": str(exc), "unavailable": True}, status_code=503)
+
+    @app.exception_handler(psycopg.errors.InsufficientPrivilege)
+    def not_allowed(request, exc):
+        """库拒绝了写操作：连的是队员账号（qclab_member，只能写研究和回测结果）。"""
+        return JSONResponse({"detail": "这个数据库账号没有权限做这件事（队员账号只能读，和写研究、回测结果）"},
+                            status_code=403)
 
     @app.exception_handler(AdminError)
     def rejected(request, exc):

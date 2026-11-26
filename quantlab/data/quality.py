@@ -6,8 +6,12 @@ warn（提醒）= 照常提交，在界面上标出来。detail 用中文写，�
 
 可疑值（规则从旧 qf/data/caps.py、spikes.py 搬来，只负责**找出来**，不自动改；Allen 10/26 的决定）：
 - 可疑市值：市值超过"报表股本 × 收盘价"的 3 倍、而且换手率低于 1%；或者市值比前一天跳了 1.5 倍以上、价格却没跳。
-- 可疑价格：一天涨跌超过 50%，第二天又回到原来的 20% 以内。
-两种都只看市值 $10 亿以上的。人判过的（不论真假）不再列出；判为"错"的值，DataPortal 读的时候剔除。
+- 可疑价格：一天涨跌超过 50%，之后 10 个交易日以内又回到跳之前的 20% 以内；跳出去的那几天都算（一段）。
+  2026-11-26 从"第二天就回来"放宽：真实数据里 USDE（2024–2026）在 13 美元和 1 美元之间来回跳、常常一停好几天，
+  原来的规则最近一年只找到其中第二天就回来的 17 天，现在是 71 天；QNC（2015–2016）在 0.08 美元和几千美元之间跳。
+  比较用拆股调整过的价格，拆股本身不算跳。
+两种都只看市值 $10 亿以上的。人判过的（不论真假）不再列出；判为"错"的值，带着 reviews 构造的 DataPortal 读的时候剔除。
+**注意（2026-11-26）：现在还没有任何地方带着 reviews 构造 DataPortal**，因子、评级、引擎读到的仍是原值；判决只让复核页不再列出。
 拆股（kind = split，day 是拆股日）：价格没按比例跳变的拆股会拦住整个更新；人看过、判过（不论真假）就放行，数据本身不改。
 
 判决存在数据库的 data_reviews 表（sql/030）。DbReviews 是给 DataPortal 用的数据库实现，MemoryReviews 是内存实现。
@@ -19,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal, Protocol
 
+import numpy as np
 import pandas as pd
 
 from quantlab.contracts.schemas import TABLES
@@ -36,7 +41,8 @@ SHARES_X = 3.0                 # 市值超过"报表股本 × 收盘价"的这�
 SHARES_TURNOVER = 0.01         # ……而且最近 20 天日均成交额不到市值的 1%
 JUMP_X = 1.5                   # 市值比前一天跳的倍数，比价格的变化多出这么多
 SPIKE = 0.5                    # 一天涨跌超过 50%……
-COME_BACK = 0.2                # ……第二天回到前一天收盘的 20% 以内
+COME_BACK = 0.2                # ……之后回到跳之前收盘的 20% 以内……
+COME_BACK_SESSIONS = 10        # ……最多等这么多个交易日
 SUSPECT_SESSIONS = 10          # 每日检查只看最近这么多个交易日的可疑值
 REVIEW_DAYS = 365              # 后台复核页看最近这么多天的可疑值（流水线算好存进 data_flags）
 FLAG_TABLES = ("prices_daily", "market_cap", "splits", "statements")    # 可疑值只取决于这几张表
@@ -479,7 +485,7 @@ def _span(first: date | None, last: date | None, lookback: int) -> tuple[str, li
         args.append(first - timedelta(days=lookback))
     if last is not None:
         cond.append("date <= ?")
-        args.append(last + timedelta(days=10))       # 价格的规则要看后一天
+        args.append(last + timedelta(days=20))       # 价格的规则要往后看 COME_BACK_SESSIONS 个交易日
     return (" and ".join(cond) or "true"), args
 
 
@@ -529,30 +535,49 @@ def _price_flags(store: Store, first: date | None, last: date | None) -> pd.Data
     x = store.sql(f"""
         with p as (
             select p.sid, p.date, p.close, coalesce(s.ratio, 1.0) as ratio,
-                   row_number() over w as rn,
-                   lag(p.close) over w as prev_close, lead(p.close) over w as next_close,
-                   lead(coalesce(s.ratio, 1.0)) over w as next_ratio
-            from (select * from prices_daily where {cond}) p
+                   row_number() over (partition by p.sid order by p.date) as rn
+            from (select * from prices_daily where {cond} and close > 0) p
             left join splits s on s.sid = p.sid and s.date = p.date
-            window w as (partition by p.sid order by p.date)
         )
         select p.*, c.market_cap as prev_cap
-        from p asof join (select sid, date, market_cap from market_cap where {cond}) c
+        from p asof left join (select sid, date, market_cap from market_cap where {cond}) c
              on c.sid = p.sid and c.date < p.date
-        where c.market_cap >= ?""", [*args, *args, LARGE])
-    x = _within(x, first, last)
+        order by p.sid, p.date""", [*args, *args])
+    empty = x.iloc[:0].assign(value=[], reason=[], _size=[])
     if x.empty:
-        return x.assign(value=[], reason=[])
-    # 换成第二天的股数口径：拆股当天的原始价跳变不算
-    before = x["prev_close"] / (x["ratio"] * x["next_ratio"])
-    today = x["close"] / x["next_ratio"]
-    move, back = today / before - 1, x["next_close"] / before - 1
-    hit = ((move.abs() > SPIKE) & (back.abs() <= COME_BACK)).fillna(False).astype(bool).to_numpy()
-    x = x.assign(move=move, back=back)[hit]
-    x = x.assign(value=x["close"], _size=x["prev_cap"])
-    reasons = [f"收盘 {r.close:,.2f}，前一天 {r.prev_close:,.2f}（{r.move:+.0%}），第二天 {r.next_close:,.2f}（回到前一天的 {r.back:+.0%}）"
-               for r in x.itertuples(index=False)]
-    return x.assign(reason=reasons)
+        return empty
+    # 拆股调整：乘上到这一天为止全部拆股的比例，拆股前后的价格就能直接比
+    ratio = x["ratio"].where(x["ratio"] > 0, 1.0)
+    level = x["close"].to_numpy() * np.exp(np.log(ratio).groupby(x["sid"]).cumsum().to_numpy())
+    sid, close, cap = x["sid"].to_numpy(), x["close"].to_numpy(), x["prev_cap"].to_numpy()
+    starts = np.r_[0, np.flatnonzero(sid[1:] != sid[:-1]) + 1, len(x)]
+    rows, reasons = [], []
+    for a, b in zip(starts[:-1], starts[1:], strict=True):
+        f = level[a:b]
+        jumps = np.flatnonzero(np.abs(f[1:] / f[:-1] - 1) > SPIKE) + 1
+        i_next = 0
+        for i in jumps:
+            if i < i_next:
+                continue                                  # 还在上一段里
+            base = f[i - 1]
+            end = min(len(f), i + 1 + COME_BACK_SESSIONS)
+            back = np.flatnonzero(np.abs(f[i + 1:end] / base - 1) <= COME_BACK)
+            if not len(back) or not cap[a + i] >= LARGE:
+                continue
+            j = i + 1 + back[0]                           # 回来的那一天（它本身不算可疑）
+            after = "第二天" if j == i + 1 else f"{j - i} 个交易日后"
+            why = (f"收盘 {close[a + i]:,.2f}，前一天 {close[a + i - 1]:,.2f}（{f[i] / base - 1:+.0%}），"
+                   f"{after}{close[a + j]:,.2f}（回到前一天的 {f[j] / base - 1:+.0%}）")
+            for k in range(i, j):
+                rows.append(a + k)
+                reasons.append(why)
+            i_next = j
+    if not rows:
+        return empty
+    out = x.iloc[rows].copy()
+    out["_size"] = cap[[r for r in rows]]
+    out = out.assign(value=out["close"], reason=reasons)
+    return _within(out, first, last)
 
 
 def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFrame:

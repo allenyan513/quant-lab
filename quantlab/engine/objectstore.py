@@ -17,7 +17,6 @@ class ObjectStore:
         self._write = Path(write_dir)
         self._dirs = [self._write] + [Path(d) for d in read_dirs if Path(d) != self._write]
         self._hidden: set[str] = set()            # 回测里删掉的公共键
-        self.saved: list[str] = []                # 这次运行里存过的键（引擎数评级日用）
 
     # —— 内部 ——
 
@@ -55,8 +54,6 @@ class ObjectStore:
         else:
             raise TypeError(f"object_store.save 只接受 str 或 bytes，收到 {type(value).__name__}（JSON 用 save_json）")
         self._hidden.discard(k)
-        if k not in self.saved:
-            self.saved.append(k)
         return True
 
     def save_string(self, key: str, text: str) -> bool:

@@ -51,6 +51,18 @@ describe("Neon Auth 的 JWT", () => {
     expect(asked).toBe(1);
   });
 
+  it("同时来的请求只问 Neon 一次", async () => {
+    let asked = 0;
+    const slow = async () => {
+      asked++;
+      await new Promise((r) => setTimeout(r, 5));
+      return new Response("", { status: 401 });
+    };
+    const all = await Promise.all(Array.from({ length: 10 }, () => getJwt(slow as unknown as typeof fetch)));
+    expect(asked).toBe(1);
+    expect(all.every((r) => "failure" in r && r.failure === "unauthenticated")).toBe(true);
+  });
+
   it("快过期的不再用，连不上、形状不对分开说", async () => {
     const soon = Math.floor(Date.now() / 1000) + 30;
     let n = 0;

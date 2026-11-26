@@ -142,6 +142,21 @@ class Context(Resolver):
                 c[sid] = {"date": px.index[-1][1].date(), **{k: float(r[k]) for k in px.columns}}
         return c[sid]
 
+    def prefetch_bars(self, sids) -> None:
+        """一次把这些证券最后一根可见日线查好放进缓存（last_bar 一只一只查太慢：风控每天看全部持仓）。"""
+        c = self._day().setdefault("bars", {})
+        need = sorted({int(s) for s in sids if s is not None and int(s) not in c})
+        if not need:
+            return
+        px = self.portal.prices(need, ("open", "high", "low", "close", "volume"), bars=10, adjust="raw")
+        px = px.dropna(subset=["close"])
+        for sid in need:
+            c[sid] = None
+        if len(px):
+            last = px.groupby(level="sid").tail(1)
+            for (sid, d), r in last.iterrows():
+                c[int(sid)] = {"date": d.date(), **{k: float(r[k]) for k in px.columns}}
+
     def bars_on(self, sids: list[int], day: date) -> pd.DataFrame:
         """这些证券在 day 这天的日线（原始价）。day 必须已经可见。"""
         if not sids:

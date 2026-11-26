@@ -1,0 +1,8 @@
+{
+  "description": "短期：未来 7 个交易日的涨幅排名（不下单，只出看法）",
+  "live": true,
+  "horizon": "7 个交易日",
+  "parameters": {
+    "version": "short_v1"
+  }
+}

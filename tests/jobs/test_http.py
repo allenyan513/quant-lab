@@ -45,7 +45,7 @@ def test_daily_bad_day_is_400(deps):
 
 
 def test_watchdog_reports_problems(deps, monkeypatch):
-    from quantlab.jobs import watchdog
+    from quantlab.sweetvaluelab import watchdog
     monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))       # 只看长期的一条
     client, auth = _client(deps)
     body = client.post("/tasks/watchdog", headers=auth).json()

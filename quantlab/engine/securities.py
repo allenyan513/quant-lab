@@ -65,11 +65,25 @@ class Security:
     """一只订阅了的证券。price / open / high / low / close / volume 来自最后一根可见日线。"""
 
     def __init__(self, symbol: Symbol, ctx, resolution=None):
+        from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
         self.symbol = symbol
         self._ctx = ctx
         self.resolution = resolution
         self.exchange = _HOURS
         self.type = symbol.security_type
+        self.holdings = None                          # 回测里是 portfolio[symbol]（algorithm._add_security 挂上）
+        self.fee_model = InteractiveBrokersFeeModel()
+        self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
+
+    def set_fee_model(self, model) -> None:
+        self.fee_model = model
+
+    def set_slippage_model(self, model) -> None:
+        self.slippage_model = model
+
+    @property
+    def invested(self) -> bool:
+        return bool(self.holdings is not None and self.holdings.invested)
 
     def _bar(self) -> dict | None:
         return self._ctx.last_bar(self.symbol)

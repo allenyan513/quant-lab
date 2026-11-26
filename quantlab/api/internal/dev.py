@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     connect = partial(db.connect, url)
     last_day = seed(connect, store)
     seed_studies(settings, connect, store)
-    from quantlab.research import live
+    from quantlab.sweetvaluelab import scores as live
     with connect() as conn:                       # 版本的成绩：假评级里答案已经揭晓的那些
         live.precompute(conn, store)
 
@@ -104,7 +104,7 @@ def start_postgres(data: Path):
 def seed(connect, store) -> date:
     """造假的数据库记录（已经有了就不动）。返回假数据最后一个评级日。"""
     from quantlab.data import quality
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
     with connect() as conn:
         seed_database(conn, store)
         last = conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
@@ -117,7 +117,38 @@ def seed(connect, store) -> date:
                                                                    "exchange": "NASDAQ"}},
                 {"kind": "symbol_change_inferred", "sid": 40, "detail": {"old": "OLDX", "new": "NEWX",
                                                                          "why": "假数据：同一个 CIK 换了代码"}}])
+        seed_team(conn)
     return last
+
+
+def seed_team(conn) -> None:
+    """登记的策略（ql new）和它们的几次回测：后台左边、策略页要有东西看。"""
+    import numpy as np
+
+    from quantlab.engine import registry
+    from quantlab.research import experiments
+    if conn.execute("select 1 from strategy_registry limit 1").fetchone():
+        return
+    rng = np.random.default_rng(7)
+    days = [d.isoformat() for d in __import__("pandas").bdate_range("2015-01-02", "2024-12-31").date][::5]
+    bench = np.cumprod(1 + rng.normal(0.0025, 0.02, len(days)))
+    for name, title, desc, owner, runs in (
+            ("news_sentiment", "新闻情绪选股", "假数据：盘后新闻情绪最正面的 30 只", "队员甲",
+             [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
+            ("rsi_volume", "RSI 加成交量", "假数据：超卖又放量的买", "队员乙", [("11.20%", "3.10%", "0.83", "-19.70%")])):
+        registry.register(conn, name, title, desc, owner, None)
+        for k, (annual, excess, sharpe, dd) in enumerate(runs):
+            run_id = f"20250301T12000{k}-{name[:6]}"
+            experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name,
+                                            "params": {"start": "2015-01-01", "end": None, "params": {"top": str(20 + 10 * k)}},
+                                            "code_version": f"abc12{k}d", "where": "local", "status": "running",
+                                            "started_at": f"2025-03-0{k + 1}T12:00:00Z"})
+            experiments.record_finish(conn, run_id, "completed", {"statistics": {
+                "年化收益": annual, "超额年化": excess, "夏普": sharpe, "最大回撤": dd, "年化波动": "18.00%",
+                "换手率（年化）": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
+            mine = np.cumprod(1 + rng.normal(0.0018 + 0.0004 * k, 0.025, len(days)))
+            registry.save_curve(conn, run_id, {"dates": days, "strategy": [round(float(v), 4) for v in mine],
+                                               "benchmark": [round(float(v), 4) for v in bench]})
 
 
 def seed_studies(settings, connect, store) -> None:

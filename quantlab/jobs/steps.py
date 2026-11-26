@@ -4,6 +4,7 @@
 from datetime import date
 from functools import partial
 
+from quantlab import outputs
 from quantlab.contracts.errors import QuantLabError
 from quantlab.core import db
 from quantlab.core.settings import Settings
@@ -13,9 +14,9 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.factors import api as factors
 from quantlab.factors import coverage
-from quantlab.products.grades import admin, companies
-from quantlab.products.grades import job as grades_job
-from quantlab.research import live
+from quantlab.sweetvaluelab import admin, companies
+from quantlab.sweetvaluelab import job as grades_job
+from quantlab.sweetvaluelab import scores as live
 
 from .daily import Deps
 
@@ -50,4 +51,5 @@ def real_deps(settings: Settings) -> Deps:
                 has_features=has_features, build_features=build_features, load_features=load_features,
                 plan=grades_job.plan, run_model=grades_job.run_model, on_day=admin.on_day,
                 record_flags=quality.precompute_flags, record_companies=companies.precompute,
-                record_coverage=coverage.precompute, record_scores=live.precompute)
+                record_coverage=coverage.precompute, record_scores=live.precompute,
+                live_strategies=outputs.live_strategies, produce=partial(outputs.produce, settings))

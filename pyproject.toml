@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "自己的量化研究平台：FMP 数据、QC 写法的算法、长期评级和短期交易信号"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "pandas==2.2.3",              # quantlab/contracts/grades.py（和网站的约定）是在这个版本上测的，不随便升
+    "pandas==2.2.3",              # quantlab/sweetvaluelab/contracts/grades.py（和网站的约定）是在这个版本上测的，不随便升
     "numpy>=2.0",
     "pyarrow>=18",
     "duckdb>=1.1",
@@ -61,4 +61,4 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]                          # 行宽交给格式化；带中文的行按字符数算会误报
 
 [tool.ruff.lint.per-file-ignores]
-"quantlab/contracts/grades.py" = ["ALL"]   # 从旧项目原样复制，是和网站的约定，一个字不改
+"quantlab/sweetvaluelab/contracts/grades.py" = ["ALL"]   # 从旧项目原样复制，是和网站的约定，一个字不改

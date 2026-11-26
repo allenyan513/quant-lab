@@ -125,7 +125,7 @@ export type Model = {
 };
 export type Models = { today: string; models: Model[] };
 
-// —— 版本的成绩（research/live.py）——
+// —— 版本的成绩（quantlab/sweetvaluelab/scores.py）——
 export type ScoreBrief = {
   horizon: number;
   days: number;
@@ -254,8 +254,21 @@ export type Backtest = {
   summary: Partial<Summary> | null;
   has_evaluation: boolean;
   has_log: boolean;
-  grade_days: string[];
+  insight_days: string[];
 };
+// 引擎记下的一天的看法（运行目录的 insights/<日期>.json；quantlab/engine/results.py）
+export type InsightRow = {
+  symbol: string;
+  sid: number | null;
+  direction: "up" | "down" | "flat";
+  period_days: number;
+  magnitude: Num;
+  confidence: Num;
+  weight: Num;
+  tag: string | null;
+  source_model: string | null;
+};
+export type InsightDay = { as_of: string; data_through: string | null; insights: InsightRow[] };
 export type Log = { total: number; lines: string[] };
 export type Charts = { charts: Record<string, Record<string, [string, number | null][]>> };
 export type BacktestCompare = {
@@ -289,7 +302,7 @@ export type Factor = {
   latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
 export type Factors = { on: string | null; factors: Factor[] };
-/** 一个交易策略（产品）：quantlab/products/registry.py 的登记。 */
+/** 一个交易策略（产品）：quantlab/sweetvaluelab/products.py 的登记。 */
 export type ProductInfo = {
   key: string;
   title: string;
@@ -362,4 +375,48 @@ export interface LabMe {
   user_id: string | null;
   email: string | null;
   name: string | null;
+}
+
+/** 登记的策略（quantlab/engine/registry.py，ql new 登记）。 */
+export interface TeamStrategy {
+  name: string;
+  title: string;
+  description: string;
+  owner: string;
+  owner_email: string | null;
+  created_at: string;
+}
+
+/** GET /api/team/strategies */
+export interface TeamStrategies {
+  strategies: (TeamStrategy & { backtests: number; latest: string | null })[];
+}
+
+/** 一次回测（experiments 的一行）。summary.statistics：回测的统计，键是中文（年化收益、夏普、最大回撤……），值是字符串。 */
+export interface TeamBacktest {
+  run_id: string;
+  status: string;
+  params: Record<string, unknown>;
+  code_version: string;
+  data_version: string | null;
+  place: string;
+  summary: { statistics?: Partial<Record<string, string>>; engine?: string } | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+  /** 传了净值曲线（backtest_curves） */
+  has_curve: boolean;
+  /** 引擎（成交规则、统计）和这台服务器的代码一样；线上看就是"和 main 一样"。没记指纹的旧回测是 null */
+  engine_standard: boolean | null;
+}
+
+/** GET /api/team/strategies/{name}/curves?ids=…：净值从 1 开始 */
+export interface TeamCurves {
+  curves: { run_id: string; dates: string[]; strategy: number[]; benchmark: (number | null)[] }[];
+}
+
+/** GET /api/team/strategies/{name} */
+export interface TeamStrategyDetail {
+  strategy: TeamStrategy;
+  backtests: TeamBacktest[];
 }
