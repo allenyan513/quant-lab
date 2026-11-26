@@ -68,7 +68,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
 
     shutil.copytree(source.root, root)
     store = Store(root)

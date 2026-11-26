@@ -67,7 +67,7 @@ def _make(args, settings) -> int:
 def _seed(args, settings) -> int:
     from quantlab.core import db
     from quantlab.data.store import Store
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
     db.migrate(settings.db_url())
     store = Store(settings.data_root) if (settings.data_root / "CURRENT").exists() else None
     with db.connect(settings.db_url()) as conn:

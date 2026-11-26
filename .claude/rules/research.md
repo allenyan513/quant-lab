@@ -35,7 +35,7 @@ paths:
 - `study()` 连着线上库（默认是队员账号，能写研究登记）：每次都登记；运行目录正本是只读入口时只留在本机，直连桶时传进桶。
   **试跑用 `register=False`**，定下来再正式跑。
   退出 `with` 以后又写了图：`run.upload()`。
-- **名字决定它在后台归哪个策略**：`quantlab/products/registry.py` 里各策略的 `studies` 前缀（`short_` 是短期信号；
+- **名字决定它在后台归哪个策略**：`quantlab/sweetvaluelab/products.py` 里各策略的 `studies` 前缀（`short_` 是短期信号；
   `single_factor`、`long_model`、`baseline`、`ml_lgbm_`、`lab_` 是长期评级）。新方向起名要带上前缀，对不上的在"因子库"页下面。
 - 消融（`ql lab ablate`）登记成研究，名字 `lab_ablate`；它只支持按月的期限，短期信号（7 个交易日）还没有消融工具。
 - 回测（`ql backtest`）跑完登记进库、传进桶，后台的回测页看得到。

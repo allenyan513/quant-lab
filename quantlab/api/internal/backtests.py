@@ -19,8 +19,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
-from quantlab.products import registry
 from quantlab.research import experiments as x
+from quantlab.sweetvaluelab import products as registry
 
 from .common import RUN_ID, read_json, run_dir, run_file, run_files
 

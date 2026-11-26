@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.contracts import grades as contract
+from quantlab.sweetvaluelab.contracts import grades as contract
 from quantlab.models import long_v4, long_v5
 
 

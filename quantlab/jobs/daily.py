@@ -29,9 +29,9 @@ from quantlab.core.db import advisory_lock
 from quantlab.core.log import log
 from quantlab.core.settings import Settings
 from quantlab.data.calendar import grading_day, is_session, prev_session
+from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
 
 from . import alerts
-from .watchdog import PRODUCTS_WITH_PRIMARY
 
 PIPELINE_LOCK = 7_310_002            # 数据库里的一把锁：同一时刻只有一个流水线（也是写数据仓库的锁，维护任务用同一把）
 NO_MODEL = "-"                       # 数据更新、算因子的运行记录里 model_version 填这个

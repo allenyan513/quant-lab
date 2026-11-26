@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from quantlab.core.settings import Settings
-from quantlab.products.grades import admin
-from quantlab.products.grades import job as job_mod
+from quantlab.sweetvaluelab import admin
+from quantlab.sweetvaluelab import job as job_mod
 
 pytestmark = pytest.mark.integration
 

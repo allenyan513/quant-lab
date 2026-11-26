@@ -53,7 +53,7 @@ def run_daily(args, settings, deps=None) -> int:
 
 
 def run_watchdog(args, settings, deps=None) -> int:
-    from .watchdog import check
+    from quantlab.sweetvaluelab.watchdog import check
     deps = deps or _real(settings)
     return 1 if check(deps) else 0
 

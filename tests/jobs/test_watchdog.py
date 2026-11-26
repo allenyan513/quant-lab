@@ -6,7 +6,8 @@ import pytest
 from pipeline_world import alerts_in
 
 from quantlab.core import NY, runs
-from quantlab.jobs import alerts, watchdog
+from quantlab.jobs import alerts
+from quantlab.sweetvaluelab import watchdog
 
 NOW = datetime(2026, 11, 19, 21, 30, tzinfo=NY)       # 周四 21:30 → 该有周五 11-20 的评级
 AS_OF = date(2026, 11, 20)

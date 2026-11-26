@@ -14,9 +14,9 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.factors import api as factors
 from quantlab.factors import coverage
-from quantlab.products.grades import admin, companies
-from quantlab.products.grades import job as grades_job
-from quantlab.research import live
+from quantlab.sweetvaluelab import admin, companies
+from quantlab.sweetvaluelab import job as grades_job
+from quantlab.sweetvaluelab import scores as live
 
 from .daily import Deps
 

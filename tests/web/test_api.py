@@ -35,7 +35,7 @@ def test_console_cannot_release(fresh):
 
 def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
     """刚换了版本、它一天都还没发布：评级页默认看最近发布过的那个版本，不是一张空页（2026-11-22 线上遇到的）。"""
-    from quantlab.products.grades import admin
+    from quantlab.sweetvaluelab import admin
     c = fresh.client()
     assert c.get("/api/grades/days").json()["model"] == "v4"                       # 平时：当前版本
     with fresh.connect() as conn:
@@ -285,7 +285,7 @@ def test_grades_day_without_data_root_still_works(fresh):
 
 def test_grades_day_reads_company_info_the_pipeline_saved(fresh):
     """流水线把公司信息存进 company_snapshots：评级日页直接读，碰都不碰数据目录（冷的实例不用下载市值表）。"""
-    from quantlab.products.grades import companies
+    from quantlab.sweetvaluelab import companies
     with fresh.connect() as conn:
         assert companies.precompute(conn, fresh.store, fresh.last_day) > 0
         assert companies.precompute(conn, fresh.store, fresh.last_day) == 0          # 已经存了：跳过
@@ -301,7 +301,7 @@ def test_compare_and_ticker(world):
     cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
     assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
     # 和 ql grades compare 同一份口径（compare.compare）
-    from quantlab.products.grades import compare as m4
+    from quantlab.sweetvaluelab import compare as m4
     with world.connect() as conn:
         want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
     got = cmp["summary"]
@@ -364,7 +364,7 @@ def test_compare_default_other_prefers_current_then_previous():
     """对比页没指定 B：A 不是当前版本就和当前版本比；A 是当前版本就和刚换下来的那个比；再按版本从新到旧。"""
     from datetime import date as d
 
-    from quantlab.api.internal.grades import _default_other
+    from quantlab.sweetvaluelab.console.grades import _default_other
 
     class G:
         def __init__(self, current, ended):
@@ -388,7 +388,7 @@ def test_compare_default_other_prefers_current_then_previous():
 
 def test_compare_series_cached_matches_store(world):
     """一致程度按日子缓存在 app 里：第一次、第二次、带 from/to 的结果都和直接查 store 的一样。"""
-    from quantlab.products.grades import store as m4
+    from quantlab.sweetvaluelab import store as m4
     c = world.client()
     with world.connect() as conn:
         want = [{**r, "as_of": str(r["as_of"])} for r in m4.agreement(conn, "v4", "v5")]
@@ -403,7 +403,7 @@ def test_compare_series_cached_matches_store(world):
 
 def test_products_registry_and_studies_by_product(world):
     """策略的登记表给后台当导航；研究按登记的名字归到策略下面。"""
-    from quantlab.products import registry
+    from quantlab.sweetvaluelab import products as registry
     c = world.client()
     ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
     assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and ps["grades_short"]["needs_primary"]
@@ -421,10 +421,10 @@ def test_products_registry_and_studies_by_product(world):
 
 
 def test_registry_drives_the_rules():
-    from quantlab.jobs.watchdog import PRODUCTS_WITH_PRIMARY
-    from quantlab.products import registry
-    from quantlab.products.grades import PRODUCTS
-    from quantlab.products.grades.daily import MAX_DAILY_CHANGED_BY_PRODUCT
+    from quantlab.sweetvaluelab import PRODUCTS
+    from quantlab.sweetvaluelab import products as registry
+    from quantlab.sweetvaluelab.daily import MAX_DAILY_CHANGED_BY_PRODUCT
+    from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
     assert PRODUCTS == ("grades", "grades_short") == registry.keys()
     assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # 短期 2026-11-25 对外，也要按时发布
     assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}

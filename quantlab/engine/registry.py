@@ -7,7 +7,8 @@
 作者取 git 里配的名字和邮箱（git config user.name / user.email）。这个策略的每一次回测在 experiments 里
 （kind = 'backtest'，name = 策略名），ql backtest 跑完自动登记。
 
-和"评级产品"（quantlab/products/registry.py：长期评级、短期信号，给网站供数）不是一回事；名字不能和它们重。
+和"评级产品"（quantlab/sweetvaluelab/products.py：给网站供数的长期评级、短期信号）不是一回事；后台里两边并列，
+所以名字不能和它们重（RESERVED；评级交接给 sweetvaluelab 以后删掉）。
 """
 from __future__ import annotations
 
@@ -22,13 +23,13 @@ from quantlab.core import settings as settings_mod
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
 COLUMNS = "name, title, description, owner, owner_email, created_at"
+RESERVED = ("grades", "grades_short")      # 评级产品的名字（quantlab/sweetvaluelab/products.py；tests/test_boundary.py 核对）
 
 
 def check_name(name: str) -> None:
-    from quantlab.products import registry as products
     if not NAME.match(name or ""):
         raise QuantLabError(f"名字 {name!r} 不行：小写字母开头，只有小写字母、数字、下划线（比如 news_sentiment）")
-    if name in products.PRODUCTS:
+    if name in RESERVED:
         raise QuantLabError(f"{name} 是评级产品的名字，换一个")
 
 

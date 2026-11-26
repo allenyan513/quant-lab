@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     connect = partial(db.connect, url)
     last_day = seed(connect, store)
     seed_studies(settings, connect, store)
-    from quantlab.research import live
+    from quantlab.sweetvaluelab import scores as live
     with connect() as conn:                       # 版本的成绩：假评级里答案已经揭晓的那些
         live.precompute(conn, store)
 
@@ -104,7 +104,7 @@ def start_postgres(data: Path):
 def seed(connect, store) -> date:
     """造假的数据库记录（已经有了就不动）。返回假数据最后一个评级日。"""
     from quantlab.data import quality
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
     with connect() as conn:
         seed_database(conn, store)
         last = conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]

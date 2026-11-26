@@ -125,7 +125,7 @@ export type Model = {
 };
 export type Models = { today: string; models: Model[] };
 
-// —— 版本的成绩（research/live.py）——
+// —— 版本的成绩（quantlab/sweetvaluelab/scores.py）——
 export type ScoreBrief = {
   horizon: number;
   days: number;
@@ -302,7 +302,7 @@ export type Factor = {
   latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
 export type Factors = { on: string | null; factors: Factor[] };
-/** 一个交易策略（产品）：quantlab/products/registry.py 的登记。 */
+/** 一个交易策略（产品）：quantlab/sweetvaluelab/products.py 的登记。 */
 export type ProductInfo = {
   key: string;
   title: string;

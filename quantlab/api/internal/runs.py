@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.core import runs
-from quantlab.products import registry
+from quantlab.sweetvaluelab import products as registry
 
 PRODUCTS = (*registry.keys(), "data", "features")
 
