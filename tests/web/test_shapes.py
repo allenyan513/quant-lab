@@ -54,6 +54,7 @@ def endpoints(w):
         "lab_me": "/api/lab/me",
         "team_strategies": "/api/team/strategies",
         "team_strategy": "/api/team/strategies/news_test",
+        "team_curves": "/api/team/strategies/news_test/curves?ids=20250201T120000-news00",
     }
 
 

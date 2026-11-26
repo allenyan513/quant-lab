@@ -98,8 +98,12 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                                             "code_version": "abc1234", "where": "local", "status": "running",
                                             "started_at": f"2025-02-0{k + 1}T12:00:00Z"})
             stats = {"年化收益": annual, "夏普": "0.80", "最大回撤": "-20.00%"} if annual else {}
-            experiments.record_finish(conn, f"20250201T12000{k}-news{k:02d}", status, {"statistics": stats},
+            experiments.record_finish(conn, f"20250201T12000{k}-news{k:02d}", status,
+                                      {"statistics": stats, "engine": registry.engine_fingerprint() if annual else "0ld0ld0ld0ld"},
                                       None if annual else "ValueError('故意的')")
+            if annual:
+                registry.save_curve(conn, f"20250201T12000{k}-news{k:02d}", {
+                    "dates": ["2020-01-02", "2020-01-03"], "strategy": [1.0, 1.01], "benchmark": [1.0, 1.005]})
     params = {"factor": "roic", "horizon": 12, "grid": "M", "negate": False}
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])

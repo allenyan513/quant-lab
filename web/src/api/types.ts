@@ -387,10 +387,19 @@ export interface TeamBacktest {
   code_version: string;
   data_version: string | null;
   place: string;
-  summary: { statistics?: Partial<Record<string, string>> } | null;
+  summary: { statistics?: Partial<Record<string, string>>; engine?: string } | null;
   error: string | null;
   started_at: string;
   finished_at: string | null;
+  /** 传了净值曲线（backtest_curves） */
+  has_curve: boolean;
+  /** 引擎（成交规则、统计）和这台服务器的代码一样；线上看就是"和 main 一样"。没记指纹的旧回测是 null */
+  engine_standard: boolean | null;
+}
+
+/** GET /api/team/strategies/{name}/curves?ids=…：净值从 1 开始 */
+export interface TeamCurves {
+  curves: { run_id: string; dates: string[]; strategy: number[]; benchmark: (number | null)[] }[];
 }
 
 /** GET /api/team/strategies/{name} */

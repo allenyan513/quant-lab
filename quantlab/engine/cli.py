@@ -131,10 +131,14 @@ def _backtest(args, settings) -> int:
             error, code = f"评估没做成：{e}", 1
     if register:
         failed = result.status != "completed" or error
-        # 回测的统计（年化、夏普、最大回撤……）也存进去：后台策略页直接读（2026-11-26）
-        summary = {**(summary or {}), "statistics": dict(result.statistics)}
+        # 回测的统计（年化、夏普、最大回撤……）和引擎指纹也存进去，净值曲线另存一张表：后台策略页直接读（2026-11-26）
+        from . import registry
+        summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint()}
         _record(settings, E.record_finish, run_id, "failed" if failed else "completed", E._jsonable(summary),
                 error or None)
+        curve = registry.curve_of(result.run_dir)
+        if curve is not None:
+            _record(settings, registry.save_curve, run_id, curve)
         from quantlab.data import mirror
         try:
             mirror.upload(settings, result.run_dir)

@@ -74,6 +74,49 @@ def get(conn, name: str) -> dict | None:
     return conn.execute(f"select {COLUMNS} from strategy_registry where name = %s", (name,)).fetchone()
 
 
+# —— 回测的净值曲线和引擎指纹（2026-11-26）——
+
+MAX_POINTS = 1500
+ENGINE_FILES = ("brokerage.py", "statistics.py")     # 成交规则、手续费、滑点、统计：改了它们，回测就和别人的不可比
+
+
+def engine_fingerprint() -> str:
+    """成交规则和统计这两个文件的指纹。回测记下它；线上的服务（跑的是 main）拿自己的比，对不上就是引擎改过。"""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ENGINE_FILES:
+        h.update((Path(__file__).parent / name).read_bytes())
+    return h.hexdigest()[:12]
+
+
+def curve_of(run_dir: Path) -> dict | None:
+    """运行目录里的净值图（charts/净值.json，statistics.py 画的）→ {"dates", "strategy", "benchmark"}，点多了均匀抽到 MAX_POINTS 个
+    （最后一天总留着）。没下过单的回测没有这张图，返回 None。"""
+    f = Path(run_dir) / "charts" / "净值.json"
+    if not f.is_file():
+        return None
+    series = json.loads(f.read_text(encoding="utf-8")).get("series", {})
+    mine = series.get("策略") or []
+    if not mine:
+        return None
+    bench = dict((d, v) for d, v in series.get("基准") or [])
+    keep = range(len(mine)) if len(mine) <= MAX_POINTS else sorted(
+        {round(i * (len(mine) - 1) / (MAX_POINTS - 1)) for i in range(MAX_POINTS)})
+    pts = [mine[i] for i in keep]
+    return {"dates": [d for d, _ in pts], "strategy": [v for _, v in pts], "benchmark": [bench.get(d) for d, _ in pts]}
+
+
+def save_curve(conn, run_id: str, curve: dict) -> None:
+    from psycopg.types.json import Jsonb
+    conn.execute("insert into backtest_curves (run_id, curve) values (%s, %s) on conflict (run_id) do nothing",
+                 (run_id, Jsonb(curve)))
+
+
+def curves(conn, run_ids: list[str]) -> list[dict]:
+    rows = conn.execute("select run_id, curve from backtest_curves where run_id = any(%s)", (list(run_ids),)).fetchall()
+    return [{"run_id": r["run_id"], **r["curve"]} for r in rows]
+
+
 # —— 生成策略文件夹 ——
 
 def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None) -> Path:
