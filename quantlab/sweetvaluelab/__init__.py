@@ -3,7 +3,7 @@
 **这一整个目录要交给 quant-trading（sweetvaluelab 的项目）**（Allen 2026-11-26）：quant-lab 是通用的量化平台，
 只出每个策略每天的结果（quantlab/outputs.py，桶里的 results/<策略ID>/<日期>.json）；分五档、发布、/v1、
 "发布出去不再变"的承诺都是网站自己的业务。交接前这里照常运行；平台只在几个接线点碰它
-（tests/test_boundary.py 的 WIRING），交接完连同接线点一起删掉。
+（tests/test_boundary.py 的 WIRING），交接完连同接线点一起删掉。交接的步骤和网站要改什么：HANDOFF.md。
 
     products.py  评级产品的登记表（长期、短期；换档上限、/v1 挂在哪、成绩的期限）
     contracts/   和网站的约定：输出格式 grades.py（从旧项目原样复制，一个字不改）、内容哈希 payload.py
