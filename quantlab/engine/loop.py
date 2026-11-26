@@ -115,6 +115,9 @@ class Engine(Context):
             first = self.start or self.end or self.data_last_day or date.today()
             self.set_time(datetime.combine(first, time(0, 0)))
             self._run_event("initialize", algo.initialize)
+            if self.end is None and self.start is not None and self.data_last_day is not None:
+                self.end = self.data_last_day                 # 没写结束日期：跑到数据的最后一天（QC 默认跑到今天）
+                self.log("LOG", f"引擎：没有结束日期，跑到数据的最后一天 {self.end}")
             if self.start is None or self.end is None:
                 raise ValueError("没有起止日期：run_algorithm 没传，算法里也没有 set_start_date / set_end_date")
             if self._fixed["start"] is None or self._fixed["end"] is None:

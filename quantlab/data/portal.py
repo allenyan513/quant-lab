@@ -1,4 +1,4 @@
-"""时点读取：读 core 和 features 层数据的唯一入口。
+"""时点读取：读 core 和 features 层数据的唯一入口；也读你自己放在 data/mine/ 的表（mine()，quantlab/data/mine.py）。
 
 DataPortal 带着一个"现在是什么时候"（as_of，美东时间）。它返回的每一行都满足 known_date <= visible_through，
 也就是"在所问的时刻已经可知"。因子、模型、算法都通过它取数据，所以想看未来也看不到。
@@ -37,6 +37,7 @@ class _Shared:
         self.calendar: list[date] = [d.date() for d in c["date"]]
         self.half_days: set[date] = {d.date() for d in c.loc[c["is_half_day"].astype(bool), "date"]}
         self.events: pd.DataFrame | None = None           # 全部公司行为的乘数，见 _events()
+        self.mine: dict[str, tuple[float, pd.DataFrame]] = {}   # data/mine/ 的表：名字 -> (文件修改时间, 内容)
 
 
 class DataPortal:
@@ -345,6 +346,34 @@ class DataPortal:
         return f
 
     # —— 通用 ——
+
+    def mine(self, name: str, columns: Sequence[str] | None = None, sids: Sequence[int] | None = None) -> pd.DataFrame:
+        """自己放在 data/mine/<name>.parquet 的表（quantlab/data/mine.py），只返回当时已经知道的行：
+        有 known_date 列看它，没有就看 date（当天收盘以后才知道，和价格一样），都要 <= visible_through。
+        columns：只要这几列（date、sid、known_date 总会带上）；sids：只要这些证券（表里要有 sid 列）。
+        文件没变就用内存里的，改了自动重读。"""
+        from . import mine as mine_mod
+        p = mine_mod.path(name, self.store.root)
+        if not p.is_file():
+            have = [t["name"] for t in mine_mod.names(self.store.root)]
+            raise FileNotFoundError(f"data/mine/ 里没有 {name}（有：{have or '还没有表'}）。"
+                                    "先用 quantlab.data.mine.save 写进去")
+        stamp = p.stat().st_mtime
+        hit = self._shared.mine.get(name)
+        if hit is None or hit[0] != stamp:
+            hit = (stamp, mine_mod.check(pd.read_parquet(p)))
+            self._shared.mine[name] = hit
+        df = hit[1]
+        gate = df["known_date"] if "known_date" in df.columns else df["date"]
+        out = df[gate <= pd.Timestamp(self.visible_through)]
+        if sids is not None:
+            if "sid" not in out.columns:
+                raise KeyError(f"{name} 没有 sid 列，不能按证券取")
+            out = out[out["sid"].isin([int(s) for s in sids])]
+        if columns is not None:
+            keep = [c for c in ("date", "sid", "known_date") if c in out.columns]
+            out = out[list(dict.fromkeys([*keep, *columns]))]
+        return out.reset_index(drop=True)
 
     def table(self, name: str, columns: Sequence[str] | None = None, where: str | None = None,
               params: Sequence | None = None, order: str | None = None) -> pd.DataFrame:
