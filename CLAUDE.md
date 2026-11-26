@@ -1,8 +1,13 @@
 # quant-lab
 
-自己的量化研究平台（2026-11-18 从零重做）：只用 FMP 数据，策略照 QuantConnect 的写法写，围绕两个产品搭建，
-给 sweetvaluelab.com 供数：**长期评级**（未来 12 个月最可能跑赢 SPY 的分 S/A/B/C/D 五档，已上线）和
-**短期交易信号**（未来 7 个交易日的涨幅在全部股票里排第几，研究中）。
+自己的量化平台（2026-11-18 从零重做）：只用 FMP 数据，策略照 QuantConnect 的写法写，回测和交易引擎、因子、研究都是通用的。
+
+**平台不做业务**（Allen 2026-11-26）：对外只出一样东西，每个上线的策略每天一份结果（`quantlab/outputs.py`，
+桶里的 `results/<策略ID>/<日期>.json`，用只读令牌从 `/files/results/…` 读）。谁要用谁按策略 ID 读，自己做业务。
+现在上线的两个策略：`long_12m`（未来 12 个月最可能跑赢 SPY 的排名）、`short_7d`（未来 7 个交易日的涨幅排名）。
+
+sweetvaluelab.com 的评级（分 S/A/B/C/D 五档、发布、`/v1`、和网站的约定）还在 `quantlab/sweetvaluelab/` 里照常运行，
+**要整个交给 quant-trading 项目**，交接完删掉。平台只在几个接线点碰它（`tests/test_boundary.py` 的 `WIRING`），不要再加。
 
 ## 先读什么
 
@@ -11,7 +16,7 @@
 | 在哪 | 讲什么 |
 |---|---|
 | 这个文件 | 最重要的几条规则、目录、怎么跑 |
-| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`deploy.md`（线上怎么部署、配了什么、出了事怎么办）、`grades.md`（策略、版本、评级的发布）、`web.md`（后台界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
+| `.claude/rules/*.md` | 按目录的细则，动到对应的文件时自动加载：`deploy.md`（线上怎么部署、配了什么、出了事怎么办）、`grades.md`（评级：版本和发布，要交出去的那部分）、`web.md`（后台界面和内部接口）、`sql.md`（迁移）、`point-in-time.md`（因子、模型、引擎、策略）、`research.md`（研究） |
 | 代码的模块说明和测试 | 接口怎么用、为什么这样做 |
 | GitHub issue | 要做的事、设计的讨论。项目早期的设计文档（PRD、架构、契约、各里程碑的方案、上线清单）已经存档成关闭的 issue，标签是"文档存档"：`gh issue list --state closed --label 文档存档` |
 
@@ -24,7 +29,7 @@
 - 和 Allen 对话：中文。
 - 仓库里写的东西也全部用中文：文档、代码注释和文档字符串、日志和报错信息、提交信息、PR 和 issue、界面文字。
 - 代码里的名字（文件、函数、变量、表、列）用英文。
-- 例外：`quantlab/contracts/grades.py` 是从旧项目原样复制的，和网站的约定，一个字不改。
+- 例外：`quantlab/sweetvaluelab/contracts/grades.py` 是从旧项目原样复制的，和网站的约定，一个字不改。
 
 ## 和 Allen 协作
 
@@ -49,7 +54,7 @@
 
 1. **读数据只通过 `DataPortal`**（`quantlab/data/portal.py`）。它带着"现在是什么时候"，只返回当时已经可知的行。
    因子、模型、算法里不许直接用 `Store.read`，也不许自己打开 Parquet 文件。例外只有写数据的一方（`quantlab/data/` 的接入和更新）。
-   评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/` 和引擎的评估部分。
+   评估要看未来时用 `DataPortal(store, as_of=None)`，这种代码只能在 `quantlab/research/`、引擎的评估部分和评级的成绩（`quantlab/sweetvaluelab/scores.py`）。
 2. **数据只有一份，正本在桶里；只有线上程序写它**（2026-11-25）。本机和线上的 `data/` 都是正本的缓存：打开时看一眼 CURRENT，
    读到哪个文件才下载（`quantlab/data/mirror.py`）。本机默认（`.env.dev`）通过线上服务的只读入口 `/files` 读，不要谷歌云账号，
    也写不了：建因子表、回退被拒绝，研究的运行目录、回测、模型只留在本机。要改线上的数据，就改代码、合进 `main`，让线上程序去做。
@@ -60,7 +65,7 @@
    改和网站约定的东西，在 PR 说明的"风险"里单独写出来，Allen 看过再合。只加不改的（加表、加列、加可选参数）直接做。
 4. **一件事一个 PR，按先后做完**（表 → 数据 → 因子和研究 → 界面），不再按里程碑分目录。数据库迁移只加新文件，
    编号接着最大的往下排，已有的迁移文件不改。
-5. **发布出去的评级不再变**：每个"日期 + 版本"只发布一次。要更正就用新的版本号。
+5. **发布出去的不再变**：评级每个"日期 + 版本"只发布一次，要更正就用新的版本号；每天的结果文件写了也不改。
 6. **`legends/` 只读**：旧项目，只作参考，不改、不 `import`、不进 git。
 7. **界面只用 `web/src/design/`**（sweetvaluelab 的 Terminal 设计系统，来源 quant-trading），不另造设计规范；
    要新组件先看 Terminal 有没有，没有再用它的 token 和原子拼（Allen，2026-11-20）。`web/src/design-system.test.ts` 会查。
@@ -73,9 +78,10 @@ quantlab/core/        配置、数据库、运行记录
 quantlab/data/        存储内核、时点读取、日历；FMP 接入、每日更新、检查
 quantlab/testing/     假数据。所有测试都用它；因子表用真的 build_features 建
 quantlab/factors/ models/ research/   因子、模型、尺子
-quantlab/engine/      QC 写法的算法和回测
-quantlab/products/    策略的登记表；评级的生成和发布
-quantlab/api/         /v1（给网站）、内部接口 /api 和后台 /console
+quantlab/engine/      QC 写法的算法、回测和交易
+quantlab/outputs.py   每天的结果：上线的策略（strategies/*/config.json 里 live = true）每天一份，平台唯一的出口
+quantlab/sweetvaluelab/  网站的评级：分档、发布、/v1、和网站的约定（要交给 quant-trading，交接完删掉）
+quantlab/api/         内部接口 /api、后台 /console、只读的数据入口 /files
 quantlab/jobs/        每日流水线、云上任务
 strategies/  research/  web/  sql/  tests/  scripts/
 ```

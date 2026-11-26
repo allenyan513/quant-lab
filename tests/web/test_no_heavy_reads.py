@@ -10,7 +10,7 @@ import pytest
 
 from quantlab.data.store import Store
 from quantlab.factors import coverage
-from quantlab.products.grades import companies
+from quantlab.sweetvaluelab import companies
 
 from .test_shapes import endpoints
 

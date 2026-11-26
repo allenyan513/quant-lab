@@ -10,10 +10,10 @@ from fastapi import APIRouter
 from quantlab.core import runs
 from quantlab.data import calendar
 from quantlab.data.update import updated_through
-from quantlab.products import registry
-from quantlab.products.grades import store as grade_store
+from quantlab.sweetvaluelab import products as registry
+from quantlab.sweetvaluelab import store as grade_store
 
-PRODUCTS = registry.keys()                     # 策略的登记表（quantlab/products/registry.py）
+PRODUCTS = registry.keys()                     # 策略的登记表（quantlab/sweetvaluelab/products.py）
 BOARD_PRODUCTS = ("data", "features", *PRODUCTS)
 BOARD_DAYS = 45
 

@@ -3,14 +3,12 @@
 这里直接用 Store.read（不经过 DataPortal）：要检查的是磁盘上的数据本身。
 """
 import json
-from datetime import date
 
 import pandas as pd
 
-from quantlab.contracts import grades as contract
 from quantlab.contracts.schemas import TABLES
 from quantlab.testing import cases as K
-from quantlab.testing.fixtures import fake_payload, make_runs, make_store, seed_database
+from quantlab.testing.fixtures import make_runs, make_store
 
 
 def ts(d):
@@ -190,16 +188,6 @@ def test_features_built_by_real_factor_code(store):
     assert early.at[K.RENAMED, "symbol"] == K.OLD_SYMBOL and last.at[K.RENAMED, "symbol"] == "NEWN"
 
 
-def test_fake_payload_follows_the_contract(store):
-    body = fake_payload(store, date(2025, 1, 2), "v4", role="primary")
-    assert body["schema_version"] == 2 and body["as_of"] == "2025-01-02" and body["data_through"] == "2024-12-31"
-    n = sum(body["counts"][g] for g in "SABCD")
-    graded = [g for g in body["grades"] if g["grade"]]
-    assert n == len(graded) and body["universe"]["size"] == len(body["grades"])
-    assert [contract.GRADES[contract.grade_index(g["rank"] - 1, n, 2)] for g in graded] == [g["grade"] for g in graded]
-    assert any(g["reason"] == "missing_data" for g in body["grades"] if not g["grade"])
-
-
 def test_make_runs_writes_the_run_layout(fresh_store):
     ids = make_runs(fresh_store, 3)
     assert len(ids) == 3
@@ -209,19 +197,7 @@ def test_make_runs_writes_the_run_layout(fresh_store):
     ev = json.loads((done / "evaluation.json").read_text())
     assert set(ev) == {"horizon", "grid", "summary", "monthly", "yearly"}
     assert {"main", "main_t", "s_d", "changed", "coverage", "passed", "checks"} <= set(ev["summary"])
-    assert len(list((done / "grades").glob("*.json"))) == len(ev["monthly"]) > 50
+    assert len(list((done / "insights").glob("*.json"))) == len(ev["monthly"]) > 50
     assert (done / "log.txt").read_text().count("[LOG]") == len(ev["monthly"])
     assert json.loads((failed / "run.json").read_text())["status"] == "failed"
     assert not (failed / "evaluation.json").exists()
-
-
-def test_seed_database(db, fresh_store):
-    out = seed_database(db, fresh_store, days=5)
-    assert len(out["days"]) == 5 and out["runs"] == 12
-    assert db.execute("select count(*) as n from job_runs where published_seq is not null").fetchone()["n"] == 10
-    roles = {r["model_version"]: r["role"] for r in db.execute("select * from grades_role_assignments")}
-    assert roles == {"v4": "primary"}
-    n = db.execute("select count(*) as n from grades_rows where as_of = %s and model_version = 'v4'",
-                   (out["days"][-1],)).fetchone()["n"]
-    assert n >= 60
-    assert seed_database(db, fresh_store) == {"days": [], "runs": 0}       # 库里已经有模型：不重复造

@@ -53,7 +53,8 @@ class InsightDirection(IntEnum):
 @dataclass
 class Insight:
     """一个看法：symbol 在 period 这么久里会涨（UP）、跌（DOWN）还是不动（FLAT）。
-    magnitude 预期涨跌幅、confidence 有多确定、weight 想给多少仓位：都可以不给，看组合模型用不用。"""
+    magnitude 预期涨跌幅（排名类的策略放分数：越大越看好）、confidence 有多确定、weight 想给多少仓位：
+    都可以不给，看组合模型用不用。tag 一句话备注（比如没打分的原因）。"""
     symbol: Symbol
     period: timedelta
     type: InsightType = InsightType.PRICE
@@ -62,17 +63,19 @@ class Insight:
     confidence: float | None = None
     source_model: str | None = None
     weight: float | None = None
+    tag: str | None = None
     generated_time_utc: datetime | None = None
     close_time_utc: datetime | None = None
     id: int = field(default_factory=lambda: next(_ids))
 
     @staticmethod
-    def price(symbol, period, direction, magnitude=None, confidence=None, source_model=None, weight=None) -> Insight:
+    def price(symbol, period, direction, magnitude=None, confidence=None, source_model=None, weight=None,
+              tag=None) -> Insight:
         """QC 的写法：Insight.price(symbol, timedelta(days=30), InsightDirection.UP)。period 也可以是天数。"""
         if not isinstance(period, timedelta):
             period = timedelta(days=float(period))
         return Insight(symbol, period, InsightType.PRICE, InsightDirection(direction), magnitude, confidence,
-                       source_model, weight)
+                       source_model, weight, tag)
 
     def is_active(self, utc_time: datetime) -> bool:
         return self.close_time_utc is None or utc_time < self.close_time_utc
@@ -308,10 +311,13 @@ class Framework:
         self.risks: list[RiskManagementModel] = []
         self.execution: ExecutionModel = ImmediateExecutionModel()
         self.insights: list[Insight] = []
+        # 还没记进运行目录的新看法和出看法时看得到哪一天的数据（引擎每天结束时取走，写 insights/<日期>.json）
+        self.emitted: list[tuple[Insight, object]] = []
         self.used = False                         # 设过任何一块就是在用框架：引擎每天收盘调 step
 
     def emit(self, insights: list[Insight], source: str | None = None) -> None:
         now = self.algorithm.utc_time
+        seen = getattr(self.algorithm, "portal_visible_through", None)
         for i in insights:
             if not isinstance(i.symbol, Symbol):
                 i.symbol = self.algorithm.symbol(i.symbol)
@@ -319,6 +325,7 @@ class Framework:
             i.close_time_utc = now + i.period
             i.source_model = i.source_model or source
         self.insights.extend(insights)
+        self.emitted.extend((i, seen) for i in insights)
         if any(i.direction == InsightDirection.FLAT for i in insights):
             self._flat_new = True                 # 新来的"不动"：签名可能不变（那只本来就不在），但要卖掉它
 

@@ -81,7 +81,7 @@ def test_study_with_database(fresh_store, connect):
 
 def test_seed_database_fills_experiments(connect, fresh_store):
     """seed_database 在 experiments 表存在时会造几条登记：迁移 020 和它对得上。"""
-    from quantlab.testing.fixtures import seed_database
+    from quantlab.sweetvaluelab.testing import seed_database
     with connect() as conn:
         seed_database(conn, fresh_store, days=3)
         rows = E.find(conn, kind="backtest")

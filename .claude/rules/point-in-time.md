@@ -15,8 +15,8 @@ paths:
 - 不用 `Store.read`，不自己打开 Parquet 文件。`DataPortal` 只返回 `known_date <= visible_through` 的行。
 - `as_of` 是 `date` 时，当天的数据看不到（当天 00:00）；是 `datetime` 时，16:00（美东）之前当天的数据看不到。
 - 引擎每天用 `portal.at(as_of)` 换时刻，共用缓存，不要每天重新构造。
-- `DataPortal(store, as_of=None)`（全部可见，能看到未来）**这里不许用**。只能在 `quantlab/research/` 和
-  `quantlab/engine/evaluate*` 里，用来算"之后的收益"这类评估。
+- `DataPortal(store, as_of=None)`（全部可见，能看到未来）**这里不许用**。只能在 `quantlab/research/`、
+  `quantlab/engine/evaluate*` 和评级的成绩（`quantlab/sweetvaluelab/scores.py`）里，用来算"之后的收益"这类评估。
 - 收益用 `adjust="total"` 的价格；只比拆股前后的价格用 `"split"`。
 
 ## 自己的数据（`data/mine/`，`quantlab/data/mine.py`）
@@ -31,7 +31,17 @@ paths:
   开盘先处理当天的拆股和分红，收盘按收盘价记净值；持仓连续 5 个交易日没有价格当作退市清掉。改规则就是改这一个文件，带测试。
 - 券商模拟用 `engine.market_portal(day)`（当天收盘时刻的 portal）取开盘价和公司行为，**只给券商用，不给算法**。
 - 四步框架（`framework.py`）每天收盘跑一遍：组合只在有效的看法变了时重新出目标，风控每天看；单子照样下一个开盘成交。
-- 不下单的算法（评级）不写交易的产物（`equity.csv`、`trades.csv`、交易统计），也不碰多余的数据。
+- 不下单的算法（只出看法的）不写交易的产物（`equity.csv`、`trades.csv`、交易统计），也不碰多余的数据。
+
+## 每天的看法和结果（`quantlab/engine/results.py`、`quantlab/outputs.py`）
+
+- 算法发出的看法（`emit_insights` 或四步框架的 Alpha）引擎每天记一个文件：运行目录 `insights/<日期>.json`。
+  `ql backtest --evaluate` 把看多的 `magnitude` 当分数上尺子。
+- 平台对外的出口只有一个：`strategies/<ID>/config.json` 里 `"live": true` 的策略，每日流水线每天跑一次 live，
+  把那一天的看法包一层写到桶里的 `results/<ID>/<日期>.json`（写了不改）和 `results/<ID>/index.json`。
+  外面（sweetvaluelab）用只读令牌从 `/files/results/…` 读，分档、发布这些业务是读的人自己的事。
+- 排名类的策略：打上分的发 `UP`、`magnitude` 放分数（越大越看好）；没打上分的发 `FLAT`、`tag` 写原因。
+- 改结果文件的格式（`outputs.FORMAT`）是改对外的接口：PR 的"风险"里写清楚，并通知读的人。
 
 ## 写一个因子（`quantlab/factors/`）
 

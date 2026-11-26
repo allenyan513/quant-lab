@@ -23,7 +23,7 @@ export default function Research() {
         ) : (
           <div className="cx-stack">
             <FactorList />
-            <PanelHead title="没归到策略的研究" note="名字对不上任何策略的前缀（见 quantlab/products/registry.py 的 studies）" />
+            <PanelHead title="没归到策略的研究" note="名字对不上任何策略的前缀（见 quantlab/sweetvaluelab/products.py 的 studies）" />
             <StudyList product="-" />
           </div>
         )}

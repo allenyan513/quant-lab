@@ -14,8 +14,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.factors import coverage
 from quantlab.factors.registry import FACTORS
-from quantlab.products import registry
 from quantlab.research import experiments as x
+from quantlab.sweetvaluelab import products as registry
 
 from .common import run_files, save_if_allowed
 

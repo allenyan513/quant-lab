@@ -44,7 +44,7 @@ def build(settings, deps_factory=None) -> APIRouter:
 
     @router.post("/watchdog")
     def watchdog():
-        from .watchdog import check
+        from quantlab.sweetvaluelab.watchdog import check
         with alerts.capture() as fired:
             problems = check(deps())
         return {"problems": problems, "alerts": fired}

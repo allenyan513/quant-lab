@@ -16,14 +16,15 @@ import psycopg
 from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from quantlab.products.grades.admin import AdminError
+from quantlab.sweetvaluelab.admin import AdminError
+from quantlab.sweetvaluelab.console import grades, models
 
 from .. import identity as identity_mod
-from . import backtests, data, grades, models, overview, research, runs, team
+from . import backtests, data, overview, research, runs, team
 from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
-MODULES = (overview, grades, models, runs, backtests, data, research, team)
+MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades、models 是评级的（quantlab/sweetvaluelab/console/）
 
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 <p style="font:14px system-ui;margin:40px">前端还没有构建：<code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>

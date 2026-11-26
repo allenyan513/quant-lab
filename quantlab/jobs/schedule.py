@@ -13,9 +13,8 @@ from datetime import UTC, date, datetime, timedelta
 
 from quantlab.core import NY, runs
 from quantlab.data.calendar import grading_day, next_session, sessions_between
-from quantlab.products.grades import store as grade_store
-
-from .watchdog import PRODUCTS_WITH_PRIMARY
+from quantlab.sweetvaluelab import store as grade_store
+from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
 
 DAILY_CRONS = ("0,30 22,23 * * 1-5", "0,30 0-3 * * 2-6")     # UTC，和 .github/workflows/daily.yml 一致
 ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml"

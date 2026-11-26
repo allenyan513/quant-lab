@@ -190,7 +190,7 @@ def test_upload_runs_and_models(tmp_path, origin):
     (run / "sub" / "x.txt").write_text("内容")
     assert mirror.upload(s, run, log=lambda *_: None) == 2
     assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "内容"
-    with pytest.raises(QuantLabError, match="只有 runs/ 和 models/"):
+    with pytest.raises(QuantLabError, match="只有 runs/、models/ 和 results/"):
         mirror.upload(s, s.data_root / "core")
     model = s.data_root / "models" / "m1" / "model.json.gz"                               # 模型文件：写了就不改
     model.parent.mkdir(parents=True)
