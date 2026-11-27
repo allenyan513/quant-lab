@@ -114,5 +114,9 @@ def __getattr__(name):
     if name == "app":
         globals()["app"] = create_app()
         _startup_log(f"app built {time.monotonic() - _LOADING:.2f} s after loading started; {_boot_info()}")
+        timer = sys.modules.get("sitecustomize")   # the import timer, only on Cloud Run (sitecustomize.py)
+        if hasattr(timer, "report"):
+            _startup_log(timer.report())
+            timer.stop()
         return globals()["app"]
     raise AttributeError(name)
