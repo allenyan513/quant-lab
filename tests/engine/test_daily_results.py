@@ -157,9 +157,11 @@ def test_result_file_shape_of_the_live_strategies(fresh_store, strategy_id, peri
     """The result file (format 1) is what readers outside depend on (sweetvaluelab.com grades from it): the real live strategies,
     run on the fake data, write exactly these keys in this order, compactly, and the version from config.json.
     Changing any of this is an interface change (CLAUDE.md rule 3)."""
+    from quantlab.testing.seed import fake_trained_models
     s = next(x for x in outputs.live_strategies() if x.id == strategy_id)
     settings = Settings(data_root=fresh_store.root, code_version="test")
-    assert outputs.produce(settings, fresh_store, s, DAY, now=NOW)[0] == "done"
+    with fake_trained_models(fresh_store.root):                                    # short_v1's trees: a fake file, never the real one
+        assert outputs.produce(settings, fresh_store, s, DAY, now=NOW)[0] == "done"
     text = (fresh_store.root / outputs.path(strategy_id, DAY)).read_text(encoding="utf-8")
     body = json.loads(text)
     assert text == json.dumps(body, ensure_ascii=False, separators=(",", ":"))          # compact, non-ASCII kept
