@@ -23,6 +23,17 @@ def test_written_means_no_problem(deps, world, capsys):
     assert alerts_in(capsys.readouterr().out) == []
 
 
+def test_a_migration_not_run_is_a_problem(deps, world, connect, capsys):
+    # migrations are run by hand (ql db migrate): the nightly check is the reminder when one was forgotten
+    from quantlab.core import db
+    world.written |= {("long_12m", AS_OF), ("short_7d", AS_OF)}
+    last = db.migrations()[-1][0]
+    with connect() as conn:
+        conn.execute("delete from schema_migrations where version = %s", (last,))
+    [problem] = watchdog.check(deps, NOW)
+    assert problem.startswith("database migrations not run yet") and str(last) in problem and "ql db migrate" in problem
+
+
 def test_missing_file_is_one_problem_and_one_alert(deps, world, connect, capsys):
     world.written.add(("short_7d", AS_OF))
     with connect() as conn:

@@ -33,7 +33,7 @@ def client(origin):
     """The assembled service (create_app), whose master copy is origin. Read-only token r, master token a."""
     s = settings_mod.load({"QUANTLAB_DATA_ORIGIN": str(origin), "QCLAB_READ_TOKEN": "r", "QCLAB_API_TOKEN": "a",
                            "QUANTLAB_DATA": str(origin.parent / "srv")})
-    return TestClient(create_app(s, connect=lambda: None, migrate=False))
+    return TestClient(create_app(s, connect=lambda: None))
 
 
 def _remote(client, token="r"):

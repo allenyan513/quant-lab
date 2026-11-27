@@ -2,8 +2,8 @@
 
     ql web [--port 8000] [--reload] [--migrate]
 
-It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is always migrated at startup.
-The **online database** is not migrated by default: starting a service locally should not change the online table structure (the member account cannot anyway); to migrate add --migrate (needs the highest-privilege account).
+It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is migrated before starting.
+The **online database** is not: its migrations are run by hand with `ql db migrate` (needs .env.prod). --migrate migrates whatever database it is first.
 With the member account the pages can be viewed, and write operations (data review) are refused by the database, which the page says clearly.
 """
 import sys
@@ -45,14 +45,12 @@ def _web(args, settings) -> int:
         print("Database: the online database as a member (qclab_member). All pages work; writes such as data reviews are refused", file=sys.stderr)
     elif not local:
         print("!" * 72 + "\nWarning: connected to the online database with full rights. Writes in the console (review verdicts) change production directly.\n"
-              + ("It will be migrated on start (--migrate)." if args.migrate else "It will not be migrated on start.") + "\n" + "!" * 72, file=sys.stderr)
-    migrate = local or args.migrate
+              + ("It will be migrated first (--migrate)." if args.migrate else "It will not be migrated.") + "\n" + "!" * 72, file=sys.stderr)
+    if local or args.migrate:
+        from quantlab.core import db
+        db.migrate(url)
     if args.reload:
-        # --reload needs an import path, and the app on that path always migrates at startup: only for a local database (or an explicit --migrate)
-        if not migrate:
-            print("--reload migrates the database on start; with a non-local database also pass --migrate", file=sys.stderr)
-            return 2
         uvicorn.run("quantlab.api.app:app", host=args.host, port=args.port, reload=True)
     else:
-        uvicorn.run(create_app(settings, migrate=migrate), host=args.host, port=args.port)
+        uvicorn.run(create_app(settings), host=args.host, port=args.port)
     return 0

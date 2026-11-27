@@ -76,12 +76,21 @@ def migrations(sql_dir=SQL_DIR):
     return sorted(out)
 
 
+def pending(conn, sql_dir=SQL_DIR) -> list[int]:
+    """Numbers in sql/ with no record in schema_migrations yet (all of them when the table doesn't exist). Read only."""
+    if conn.execute("select to_regclass('schema_migrations') is not null as ok").fetchone()["ok"]:
+        done = {r["version"] for r in conn.execute("select version from schema_migrations")}
+    else:
+        done = set()
+    return [v for v, _ in migrations(sql_dir) if v not in done]
+
+
 MIGRATE_LOCK = 7_310_001       # key of pg_advisory_xact_lock: only one migration at a time
 
 
 def migrate(url, sql_dir=SQL_DIR):
-    """Run the migrations that have no record in schema_migrations. All in one transaction, under one lock, so both the service and jobs can call it
-    at startup: the later one waits for the earlier one to finish, then finds nothing to do.
+    """Run the migrations that have no record in schema_migrations. All in one transaction, under one lock: if two run at once, the later one
+    waits for the earlier one to finish, then finds nothing to do. The online database is migrated by hand (ql db migrate), never at startup.
 
     Decided by "which numbers have not run yet", not by "the largest number": if two branches merge one after the other and the smaller number arrives later, it still runs.
     Returns the numbers run this time."""

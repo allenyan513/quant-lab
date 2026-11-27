@@ -7,7 +7,7 @@
                           daily results (results/<strategy>/<date>.json, e.g. sweetvaluelab.com) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
     POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by GitHub Actions)
 
-/tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations run to the latest at startup.
+/tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql db migrate), not at startup.
 
 Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
 to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
@@ -29,7 +29,7 @@ from .auth import require_reader, require_token
 
 
 # Startup timing (2026-11-27): Cloud Run cold starts take 6-9 s before uvicorn logs "Started server process", and its logs don't say where
-# the time goes. Three lines: when loading starts (below), when the app is built (__getattr__), after the migration (lifespan).
+# the time goes. Two lines: when loading starts (below) and when the app is built (__getattr__).
 def _uptime() -> float | None:
     """Seconds since this machine (the Cloud Run instance) booted; None where there is no /proc (macOS)."""
     try:
@@ -67,10 +67,13 @@ _LOADING = time.monotonic()
 _startup_log("python is loading the app")
 
 
-def create_app(settings=None, connect=None, migrate=True):
+def create_app(settings=None, connect=None):
     """settings: core.settings.Settings (by default read from environment variables). connect: () -> context manager for a database connection
     (default is core.db.Pool bound to QCLAB_DATABASE_URL: a connection pool, so each request does not open a new database connection).
-    Tests pass their own, and migrate=False."""
+    Tests pass their own.
+
+    The database is not migrated here (2026-11-27, like quant-trading): Allen runs `ql db migrate` with .env.prod by hand before a release that
+    carries a migration, so starting an instance touches no database. A migration left unrun is caught by the nightly deadline check (jobs/watchdog.py)."""
     settings = settings or settings_mod.load()
     pool = None if connect else db.Pool(settings.db_url())
     connect = connect or pool
@@ -78,10 +81,6 @@ def create_app(settings=None, connect=None, migrate=True):
 
     @asynccontextmanager
     async def lifespan(app):
-        if migrate:
-            t = time.monotonic()
-            db.migrate(settings.db_url())
-            _startup_log(f"database migration {time.monotonic() - t:.2f} s")
         yield
         if pool is not None:
             pool.close()

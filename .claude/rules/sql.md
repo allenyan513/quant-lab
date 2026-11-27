@@ -5,7 +5,9 @@ paths:
 
 # Database migrations: `sql/`
 
-The database is the `qclab` database on Neon (the website does not read it; it reads the result files through `/files`). Migrations are run by `migrate` in `quantlab/core/db.py` when the service starts.
+The database is the `qclab` database on Neon (the website does not read it; it reads the result files through `/files`). Migrations are run by `migrate` in `quantlab/core/db.py`, **by hand, never when the service starts** (2026-11-27, as in quant-trading):
+Allen runs `QUANTLAB_ENV_FILE=.env.prod uv run ql db migrate` before merging the release that carries a migration (`ql db status` shows what hasn't run).
+Migrations only add, so the old code keeps working on the migrated database. If one is forgotten, the nightly deadline check (`jobs/watchdog.py`) fails and GitHub emails.
 
 - **Only add new files; never change a single character of an existing migration file**, not even a typo. To change a table, add another migration.
 - **Number on from the current highest**: look at the highest number in `sql/` and add one. No number ranges.
