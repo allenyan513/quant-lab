@@ -14,10 +14,8 @@ to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tas
 get a 404, with no side effects. /v1 (the grades the website used to pull) was removed on 2026-11-27: the website reads the daily
 result files instead (quantlab/outputs.py), and calls to /v1 get a 404.
 """
-import threading
 from contextlib import asynccontextmanager
 
-import anyio
 from fastapi import Depends, FastAPI
 from fastapi.responses import RedirectResponse
 
@@ -62,36 +60,11 @@ def create_app(settings=None, connect=None):
     def health():
         return {"ok": True}
 
-    # The console API and pages (/api, /console: internal/) pull in pandas, pyarrow, numpy, duckdb, exchange_calendars and jwt: 4.4 s of a cold
-    # Cloud Run start on 11-27, and /health, /files and /tasks need none of them. So they are built on the first request that reaches them.
-    def console():
-        from . import internal
-        inner = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-        internal.mount(inner, settings, connect)
-        return inner
-
-    app.mount("/", BuiltOnFirstRequest(console))   # last: every route above is matched first
+    # console API and pages (/api, /console). Built at startup like the rest: what made that slow was the data libraries its modules imported,
+    # not the routes (issue #268); tests/test_startup.py keeps them out
+    from . import internal
+    internal.mount(app, settings, connect)
     return app
-
-
-class BuiltOnFirstRequest:
-    """An ASGI app made by build() when the first request reaches it. Building runs in a worker thread, so /health etc. keep answering meanwhile;
-    if it raises, that request fails and the next one tries again."""
-
-    def __init__(self, build):
-        self._build, self._app, self._lock = build, None, threading.Lock()
-
-    def _get(self):
-        with self._lock:
-            if self._app is None:
-                self._app = self._build()
-            return self._app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "lifespan":     # mounted apps get no lifespan events from the parent; nothing to do anyway
-            return
-        inner = self._app or await anyio.to_thread.run_sync(self._get)
-        await inner(scope, receive, send)
 
 
 def __getattr__(name):
