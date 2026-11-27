@@ -14,10 +14,7 @@ to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tas
 get a 404, with no side effects. /v1 (the grades the website used to pull) was removed on 2026-11-27: the website reads the daily
 result files instead (quantlab/outputs.py), and calls to /v1 get a 404.
 """
-import os
-import sys
 import threading
-import time
 from contextlib import asynccontextmanager
 
 import anyio
@@ -28,45 +25,6 @@ from quantlab.core import db
 from quantlab.core import settings as settings_mod
 
 from .auth import require_reader, require_token
-
-
-# Startup timing (2026-11-27): Cloud Run cold starts take 6-9 s before uvicorn logs "Started server process", and its logs don't say where
-# the time goes. Two lines: when loading starts (below) and when the app is built (__getattr__).
-def _uptime() -> float | None:
-    """Seconds since this machine (the Cloud Run instance) booted; None where there is no /proc (macOS)."""
-    try:
-        with open("/proc/uptime") as f:
-            return float(f.read().split()[0])
-    except OSError:
-        return None
-
-
-def _process_started() -> float | None:
-    """Uptime at which this Python process started (field 22 of /proc/self/stat, in clock ticks)."""
-    try:
-        with open("/proc/self/stat") as f:
-            fields = f.read().rsplit(")", 1)[1].split()
-        return int(fields[19]) / os.sysconf("SC_CLK_TCK")
-    except (OSError, ValueError, IndexError):
-        return None
-
-
-def _boot_info() -> str:
-    """The /proc numbers, or why there are none."""
-    up, started = _uptime(), _process_started()
-    if up is None or started is None:
-        return f"no /proc numbers (uptime={up}, process start={started})"
-    return f"instance boot -> python started {started:.2f} s, python started -> now {up - started:.2f} s"
-
-
-def _startup_log(text: str) -> None:
-    print(f"Startup: {text}", file=sys.stderr, flush=True)
-
-
-# Printed as soon as uvicorn imports this module: the log timestamp of this line, minus Cloud Run's "Starting new instance", is the platform's part
-# (/proc numbers alone printed nothing on Cloud Run on 11-27, so this one needs no /proc)
-_LOADING = time.monotonic()
-_startup_log("python is loading the app")
 
 
 def create_app(settings=None, connect=None):
@@ -107,11 +65,9 @@ def create_app(settings=None, connect=None):
     # The console API and pages (/api, /console: internal/) pull in pandas, pyarrow, numpy, duckdb, exchange_calendars and jwt: 4.4 s of a cold
     # Cloud Run start on 11-27, and /health, /files and /tasks need none of them. So they are built on the first request that reaches them.
     def console():
-        t = time.monotonic()
         from . import internal
         inner = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         internal.mount(inner, settings, connect)
-        _startup_log(f"console API built on its first request in {time.monotonic() - t:.2f} s")
         return inner
 
     app.mount("/", BuiltOnFirstRequest(console))   # last: every route above is matched first
@@ -142,10 +98,5 @@ def __getattr__(name):
     # `uvicorn quantlab.api.app:app` builds the app on first access, so merely importing this module (tests) needs no environment variables
     if name == "app":
         globals()["app"] = create_app()
-        _startup_log(f"app built {time.monotonic() - _LOADING:.2f} s after loading started; {_boot_info()}")
-        timer = sys.modules.get("sitecustomize")   # the import timer, only on Cloud Run (sitecustomize.py)
-        if hasattr(timer, "report"):
-            _startup_log(timer.report())
-            timer.stop()
         return globals()["app"]
     raise AttributeError(name)

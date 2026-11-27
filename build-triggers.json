@@ -10,7 +10,6 @@
       "strategies/**",
       "sql/**",
       "AlgorithmImports.py",
-      "sitecustomize.py",
       "Dockerfile",
       ".dockerignore",
       "pyproject.toml",

@@ -4,7 +4,6 @@
 !uv.lock
 !sql/
 !AlgorithmImports.py
-!sitecustomize.py
 !strategies/
 !quantlab/
 **/__pycache__
