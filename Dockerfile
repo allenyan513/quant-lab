@@ -2,21 +2,30 @@
 # No Cloud Run Job (Allen 2026-11-19); GitHub Actions calls the service on a schedule to run the pipeline.
 # The image holds only what is COPYed below (.dockerignore is a whitelist). Every COPY path must be in the include list of
 # build-triggers.json; tests/jobs/test_cli.py checks this. The frontend is not in the image: production pages run on a Cloudflare Worker (.claude/rules/deploy.md).
-FROM python:3.12-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=0 UV_LINK_MODE=copy \
-    PATH=/app/.venv/bin:$PATH PYTHONPATH=/app
+# Two stages (2026-11-27): the build stage installs the dependencies and compiles every .py to .pyc; the final image gets only the result.
+# Before, the image had no .pyc at all (UV_COMPILE_BYTECODE=0 + PYTHONDONTWRITEBYTECODE=1, and user nobody can't write them), so every cold start
+# compiled pandas, fastapi and our code again, and it carried uv's download cache (385 MB) and the uv binary. Measured locally at 2 CPUs:
+# image 309 -> 188 MB compressed, importing the app 1.3 -> 0.6 s.
+FROM python:3.12-slim AS build
+ENV UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 UV_LINK_MODE=copy
 WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
 
 # Install only the dependencies first (this layer is rebuilt only when pyproject.toml / uv.lock change); the project itself is not installed: the code is in /app and PYTHONPATH points at it
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project && rm /usr/local/bin/uv
+RUN uv sync --frozen --no-dev --no-install-project
 
-COPY sql/ sql/
 COPY AlgorithmImports.py ./
 COPY strategies/ strategies/
 COPY quantlab/ quantlab/
+RUN .venv/bin/python -m compileall -q quantlab strategies AlgorithmImports.py
+
+# The final image: the same Python as the build stage (the .pyc are tied to it), no uv, no cache. COPY keeps file times, so the .pyc stay valid
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH PYTHONPATH=/app
+WORKDIR /app
+COPY --from=build /app /app
+COPY sql/ sql/
 
 # A git commit hash can be passed at build time (--build-arg CODE_VERSION=…) and is recorded on every run record. The console's continuous deployment doesn't pass one,
 # so it is the default dev, and run records record the Cloud Run revision name instead (quantlab/core/settings.py)
