@@ -115,7 +115,9 @@ def _measure(d: pd.DataFrame, spy_ret: float) -> dict:
     """One grading day: n, rank_ic, mean return and share beating SPY per grade. d: sid, grade, rank, ret."""
     if len(d) < 2:
         return {"n": len(d), "rank_ic": None, "grade_ret": {}, "beat": {}}
-    ic = (-d["rank"].astype(float)).corr(d["ret"], method="spearman")
+    # Spearman = Pearson on ranks. pandas' method="spearman" needs scipy, which the production image doesn't install
+    ok = d["rank"].notna() & d["ret"].notna()
+    ic = (-d.loc[ok, "rank"].astype(float)).rank().corr(d.loc[ok, "ret"].rank())
     beat = d["ret"] > spy_ret
     by = d.groupby("grade")
     return {"n": len(d), "rank_ic": None if np.isnan(ic) else float(ic),

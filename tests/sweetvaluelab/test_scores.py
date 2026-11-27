@@ -84,3 +84,13 @@ def test_ahead_stops_at_the_end_of_the_data():
     assert live._ahead(days, date(2026, 11, 20), 2) == date(2026, 11, 24)
     assert live._ahead(days, date(2026, 11, 21), 1) == date(2026, 11, 23)       # works on a non-trading day too
     assert live._ahead(days, date(2026, 11, 24), 2) is None                      # data not there yet: answer not known (don't extrapolate the calendar)
+
+
+def test_scores_run_without_scipy(db, store, monkeypatch):
+    """The production image has no scipy (it is only pulled in by dev tools); the scores step must not need it."""
+    import sys
+    monkeypatch.setitem(sys.modules, "scipy", None)            # any `import scipy` now raises ImportError
+    monkeypatch.setitem(sys.modules, "scipy.stats", None)
+    seed_database(db, store, days=40)
+    assert live.precompute(db, store, ["grades"]) > 0
+    assert any(r["rank_ic"] is not None for r in live.load(db, "grades"))
