@@ -32,14 +32,7 @@ export const ERROR_KIND: Record<string, string> = {
   data_not_ready: "data not ready",
   data_check_failed: "data check failed",
   model_error: "model error",
-  validate_failed: "validation failed",
-  timeout: "timeout",
   internal: "internal error",
-  compile: "compile",
-  node_busy: "node busy",
-  backtest_error: "backtest error",
-  log_incomplete: "log incomplete",
-  verify_mismatch: "verify mismatch",
 };
 
 export type State = { text: string; tone: PillTone };
@@ -56,12 +49,6 @@ export function runState(status: string, errorKind?: string | null): State {
       return { text: "Running", tone: "accent" };
     case "queued":
       return { text: "Queued", tone: "accent" };
-    case "conflict":
-      return { text: "Conflict", tone: "down" };
-    case "duplicate":
-      return { text: "Duplicate", tone: "muted" };
-    case "closed":
-      return { text: "Market closed", tone: "muted" };
     case "unknown":
       return { text: "Unknown", tone: "warn" };
     default:

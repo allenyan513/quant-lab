@@ -37,7 +37,7 @@ strategies/  research/  web/  sql/  tests/  scripts/
 
 ```bash
 uv sync
-uv run ruff check && uv run pytest       # must pass before a PR
+uv run ruff check && uv run pytest       # must pass on your machine before a PR: CI does not run on PRs into dev
 pnpm --dir web test                      # if you touched web/
 ./scripts/dev.sh                         # local console at http://localhost:5173/console/
 ```
@@ -49,3 +49,4 @@ Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/cor
 
 Branch `feature|fix|chore/<topic>` from `dev`; `gh pr create --base dev` (the default branch is `main` = production). The PR description starts with
 "Risk": what changed, what it affects, how it was checked, how to roll back. No auto-deploy; never deploy from a local machine.
+CI (`.github/workflows/ci.yml`) runs the full tests only on the `dev` -> `main` PR; for a PR into `dev`, "how it was checked" means the local run above.
