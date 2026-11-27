@@ -293,6 +293,41 @@ def test_pool_is_one_transaction_per_use(pg):
         pool.close()
 
 
+def test_pool_is_made_once_under_concurrent_first_requests(pg, monkeypatch):
+    """A new instance gets a page's requests all at once: they must share one pool. Without the lock each made its own, and the dropped ones
+    logged "RuntimeError: cannot join current thread" on Cloud Run (2026-11-27)."""
+    import threading
+    import time
+
+    import psycopg_pool
+    made = []
+
+    class Slow(psycopg_pool.ConnectionPool):
+        def __init__(self, *a, **k):
+            made.append(1)
+            time.sleep(0.2)                       # widen the window in which the others would also see no pool
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(psycopg_pool, "ConnectionPool", Slow)
+    pool = db.Pool(pg, max_size=4)
+    start = threading.Barrier(6)
+
+    def first_request():
+        start.wait()
+        with pool() as conn:
+            conn.execute("select 1")
+
+    workers = [threading.Thread(target=first_request) for _ in range(6)]
+    try:
+        for w in workers:
+            w.start()
+        for w in workers:
+            w.join()
+        assert len(made) == 1
+    finally:
+        pool.close()
+
+
 def test_env_file(tmp_path, monkeypatch):
     """The .env file is the base and real environment variables win; QUANTLAB_ENV_FILE set to empty reads nothing; a missing file raises; passing a dict never reads a file."""
     f = tmp_path / "my.env"
