@@ -29,12 +29,14 @@ class Pool:
       max_idle is shorter than Neon's 5-minute sleep, so we don't get a connection it has already closed.
     - A connection idle for more than fresh seconds is checked for being alive before it is lent out (one extra round trip, about 0.04 s, much cheaper than a new one),
       and replaced by a new one if broken; a connection that was just returned is not checked (page clicks send requests back to back, this saves the round trip).
-    - Opened on first use, so just building the app (in tests) does not connect to the database.
+    - Opened on first use, so just building the app (in tests) does not connect to the database. Under a lock: a new instance gets a page's
+      requests all at once, and without it each made its own pool; the extra ones were dropped and logged "cannot join current thread" (2026-11-27).
     """
 
     def __init__(self, url, max_size=8, max_idle=240.0, fresh=30.0):
         self.url, self.max_size, self.max_idle, self.fresh = url, max_size, max_idle, fresh
         self._pool = None
+        self._lock = threading.Lock()
         self._returned = {}          # id(connection) -> time it was last returned to the pool
 
     def _check(self, conn):
@@ -46,20 +48,24 @@ class Pool:
         self._returned[id(conn)] = time.monotonic()
 
     def _open(self):
-        if self._pool is None:
-            from psycopg_pool import ConnectionPool
-            self._pool = ConnectionPool(self.url, min_size=0, max_size=self.max_size, max_idle=self.max_idle,
-                                        kwargs={"row_factory": dict_row}, check=self._check, reset=self._reset,
-                                        open=True, name="quantlab")
+        if self._pool is not None:
+            return self._pool
+        with self._lock:
+            if self._pool is None:
+                from psycopg_pool import ConnectionPool
+                self._pool = ConnectionPool(self.url, min_size=0, max_size=self.max_size, max_idle=self.max_idle,
+                                            kwargs={"row_factory": dict_row}, check=self._check, reset=self._reset,
+                                            open=True, name="quantlab")
         return self._pool
 
     def __call__(self):
         return self._open().connection()
 
     def close(self):
-        if self._pool is not None:
-            self._pool.close()
-            self._pool = None
+        with self._lock:
+            if self._pool is not None:
+                self._pool.close()
+                self._pool = None
 
 
 def migrations(sql_dir=SQL_DIR):
