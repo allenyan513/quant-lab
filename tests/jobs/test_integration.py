@@ -63,6 +63,6 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
         # on today's grading day the next year's file does not exist yet)
         assert years == {str(AS_OF.year), str(AS_OF.year + 1)} and len(origin.partitions("features")) > 2
 
-    client = TestClient(app_mod.create_app(settings, connect=connect, migrate=False))
+    client = TestClient(app_mod.create_app(settings, connect=connect))
     assert client.get(f"/files/{outputs.path('long_12m', AS_OF)}").json() == body
     assert client.get(f"/api/team/strategies/long_12m/results/{AS_OF}").json() == body

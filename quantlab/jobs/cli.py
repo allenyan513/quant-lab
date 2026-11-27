@@ -51,11 +51,8 @@ def run_watchdog(args, settings, deps=None) -> int:
 
 
 def _real(settings):
-    """The real thing: first migrate the database to the latest (done at service and job startup; locked, so only one really runs), then assemble the steps."""
-    from quantlab.core import db
-
+    """The real steps. The database is not migrated here: migrations are run by hand (ql db migrate)."""
     from .steps import real_deps
-    db.migrate(settings.db_url())
     return real_deps(settings)
 
 

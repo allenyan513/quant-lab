@@ -82,6 +82,29 @@ def test_error_messages_are_chinese_and_specific():
 
 # -- migrations and locks --
 
+def test_pending_lists_what_migrate_would_run(empty_pg):
+    every = [v for v, _ in db.migrations()]
+    with db.connect(empty_pg) as conn:
+        assert db.pending(conn) == every                 # no schema_migrations table yet
+    db.migrate(empty_pg)
+    with db.connect(empty_pg) as conn:
+        assert db.pending(conn) == []
+        conn.execute("delete from schema_migrations where version = %s", (every[-1],))
+        assert db.pending(conn) == [every[-1]]
+
+
+def test_ql_db_status_and_migrate(empty_pg, tmp_path, capsys):
+    from argparse import Namespace
+
+    from quantlab.core.cli import _db_migrate, _db_status
+    from quantlab.core.settings import Settings
+    s = Settings(data_root=tmp_path, database_url=empty_pg)
+    assert _db_status(Namespace(), s) == 0 and "not run yet: [1, 2" in capsys.readouterr().out
+    assert _db_migrate(Namespace(), s) == 0 and "ran [1, 2" in capsys.readouterr().out
+    assert _db_migrate(Namespace(), s) == 0 and "nothing to run" in capsys.readouterr().out
+    assert _db_status(Namespace(), s) == 0 and "all migrations have run" in capsys.readouterr().out
+
+
 def test_migrate_from_scratch_then_nothing_left(empty_pg):
     # more migrations will be added later, so not all numbers are hard-coded:
     # on an empty database all migrations in sql/ run, with 001-005 first

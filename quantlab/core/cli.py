@@ -6,6 +6,9 @@
     ql fixtures make <dir>            make a fake data directory with a few fake backtest directories
     ql fixtures seed [--days 30]      make fake pipeline run records in the database (only when job_runs is empty) and the
                                       daily result files of the live strategies for the last two days
+    ql db status                      which migrations in sql/ the database (QCLAB_DATABASE_URL) has not run
+    ql db migrate                     run them. The online database is migrated only this way, by Allen with .env.prod, before
+                                      the release that needs it (QUANTLAB_ENV_FILE=.env.prod uv run ql db migrate); the service never migrates
 """
 import sys
 from pathlib import Path
@@ -19,6 +22,9 @@ def register(subparsers) -> None:
     rollback.add_argument("version")
     rollback.set_defaults(func=_rollback)
 
+    dbp = subparsers.add_parser("db", help="Database migrations").add_subparsers(dest="db_command", required=True)
+    dbp.add_parser("status", help="Migrations not run yet").set_defaults(func=_db_status)
+    dbp.add_parser("migrate", help="Run the migrations not run yet").set_defaults(func=_db_migrate)
     fixtures = subparsers.add_parser("fixtures", help="Fake data").add_subparsers(dest="fixtures_command", required=True)
     make = fixtures.add_parser("make", help="Make a fake data directory")
     make.add_argument("root", type=Path)
@@ -27,6 +33,37 @@ def register(subparsers) -> None:
     seed = fixtures.add_parser("seed", help="Seed the database with fake records")
     seed.add_argument("--days", type=int, default=30)
     seed.set_defaults(func=_seed)
+
+
+def _where(url: str) -> str:
+    """user@host/database, never the password."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    return f"{u.username or ''}@{u.hostname or 'local'}{u.path}"
+
+
+def _db_status(args, settings) -> int:
+    from quantlab.core import db
+    url = settings.db_url()
+    with db.connect(url) as conn:
+        missing = db.pending(conn)
+    print(f"{_where(url)}: " + (f"not run yet: {missing}" if missing else "all migrations have run"))
+    return 0
+
+
+def _db_migrate(args, settings) -> int:
+    import psycopg
+
+    from quantlab.core import db
+    url = settings.db_url()
+    try:
+        applied = db.migrate(url)
+    except psycopg.errors.InsufficientPrivilege as e:
+        print(f"{_where(url)}: this account can't migrate ({e.diag.message_primary}). The online database needs the owner account: "
+              "QUANTLAB_ENV_FILE=.env.prod uv run ql db migrate", file=sys.stderr)
+        return 1
+    print(f"{_where(url)}: " + (f"ran {applied}" if applied else "nothing to run"))
+    return 0
 
 
 def _versions(args, settings) -> int:
