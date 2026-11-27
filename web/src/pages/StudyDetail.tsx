@@ -1,6 +1,5 @@
 /** One study: the same conclusion and charts as the backtest detail. */
 import { useParams } from "react-router-dom";
-import { strategyPath, useProducts } from "../lib/product";
 import { useApi } from "../api/hooks";
 import type { Study } from "../api/types";
 import { Load, RunStatus } from "../components/console";
@@ -13,18 +12,15 @@ import { params } from "./Backtests";
 export default function StudyDetail() {
   const { runId } = useParams();
   const q = useApi<Study>(`/studies/${runId}`);
-  const products = useProducts().data?.products ?? [];
   return (
     <Load q={q} what="study">
       {(s) => {
         const r = s.run;
         const x = s.experiment;
         const error = r?.error ?? x?.error;
-        const named = r?.name ?? x?.name ?? "";
-        const owner = products.find((p) => p.studies.some((prefix) => named.startsWith(prefix)))?.key;
         return (
           <>
-            <PageHead title={`Study · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={owner ? <HeadAction href={`${strategyPath(owner)}/research`}>This strategy's research</HeadAction> : <HeadAction href="/factors">Studies not tied to a strategy</HeadAction>} />
+            <PageHead title={`Study · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={<HeadAction href="/factors">All studies</HeadAction>} />
             <PageSection pad="bottom">
               <div className="cx-stack">
                 <Panel flush>

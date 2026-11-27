@@ -167,7 +167,7 @@ function TokenEntry({ next }: { next: string }) {
     setError(undefined);
     setToken(token.trim());
     try {
-      await get("/products"); // check whether this token is valid
+      await get("/runs?limit=1"); // check whether this token is valid
       location.assign(next);
     } catch (err) {
       setToken(null);

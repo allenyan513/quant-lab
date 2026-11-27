@@ -145,3 +145,34 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
     assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out
+
+
+TOP_KEYS = ["format", "strategy", "version", "as_of", "data_through", "horizon", "generated_at", "code_version",
+            "data_version", "params", "insights"]
+INSIGHT_KEYS = ["symbol", "sid", "direction", "period_days", "magnitude", "confidence", "weight", "tag", "source_model"]
+
+
+@pytest.mark.parametrize("strategy_id, period", [("long_12m", 365.0), ("short_7d", None)])
+def test_result_file_shape_of_the_live_strategies(fresh_store, strategy_id, period):
+    """The result file (format 1) is what readers outside depend on (sweetvaluelab.com grades from it): the real live strategies,
+    run on the fake data, write exactly these keys in this order, compactly, and the version from config.json.
+    Changing any of this is an interface change (CLAUDE.md rule 3)."""
+    s = next(x for x in outputs.live_strategies() if x.id == strategy_id)
+    settings = Settings(data_root=fresh_store.root, code_version="test")
+    assert outputs.produce(settings, fresh_store, s, DAY, now=NOW)[0] == "done"
+    text = (fresh_store.root / outputs.path(strategy_id, DAY)).read_text(encoding="utf-8")
+    body = json.loads(text)
+    assert text == json.dumps(body, ensure_ascii=False, separators=(",", ":"))          # compact, non-ASCII kept
+    assert list(body) == TOP_KEYS
+    assert (body["format"], body["strategy"], body["version"], body["as_of"], body["data_through"]) == (
+        1, strategy_id, s.version, "2025-01-02", "2024-12-31")
+    assert body["params"] == {"version": s.version} and body["horizon"] == s.horizon
+    assert body["generated_at"] == "2025-01-02T12:00:00Z" and body["data_version"] == fresh_store.version
+    ups = [i for i in body["insights"] if i["direction"] == "up"]
+    assert ups and all(list(i) == INSIGHT_KEYS for i in body["insights"])
+    assert {i["direction"] for i in body["insights"]} <= {"up", "flat"}
+    assert all(isinstance(i["magnitude"], float) and i["source_model"] == s.version for i in ups)
+    assert all(i["magnitude"] is None and i["tag"] for i in body["insights"] if i["direction"] == "flat")
+    assert len({i["sid"] for i in body["insights"]}) == len(body["insights"])            # one view per stock
+    if period is not None:
+        assert {i["period_days"] for i in body["insights"]} == {period}

@@ -1,7 +1,7 @@
 """Data checks, suspect values and manual review.
 
 Checks: each one is a small function that returns a CheckResult. Level block = if it fails, this update is not committed
-and no grades go out that day;
+and no result files are written that day;
 warn = commit as usual and flag it in the UI. detail is written in English, with the key numbers.
 The daily update runs these checks on "what the data would look like if committed" (Txn.preview()) before it commits.
 
@@ -18,7 +18,7 @@ on their own; Allen's decision, 10/26):
   Comparison uses split-adjusted prices; a split itself is not a jump.
 Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed; values judged
 "wrong" are dropped when a DataPortal built with reviews reads them.
-**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so factors, grades and the engine still read
+**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so factors, models and the engine still read
 the original values; a verdict only stops the review page listing the value.
 Splits (kind = split, day is the split date): a split whose price did not jump in proportion blocks the whole update;
 once a human has looked at it and judged it (real or wrong) it passes, and the data itself is not changed.
@@ -361,7 +361,7 @@ FF_STALE_DAYS = 75
 
 def _ff_fresh(store: Store, day: date) -> CheckResult:
     """Fama-French factors (for research): the latest month end is within FF_STALE_DAYS days of day. Warn level: it does
-    not affect grades."""
+    not affect the daily results."""
     last = store.sql("select max(date) as d from ff_factors where freq = 'M'")["d"].iloc[0]
     if pd.isna(last):
         return CheckResult("ff.fresh", "warn", False, "ff_factors has no monthly data")
@@ -832,7 +832,7 @@ def describe_blocked(b: dict | None) -> str:
         return "Data is not blocked (the last check had no blocking failures, or it was committed)"
     when = lambda t: t.astimezone(NY).strftime("%m-%d %H:%M")          # noqa: E731
     lines = [f"Data is blocked for {b['day']}: {b['attempts']} attempts not committed (first {when(b['first_failed_at'])}, "
-             f"last {when(b['last_failed_at'])}, New York time). The data was not committed, so grades will not be published."]
+             f"last {when(b['last_failed_at'])}, New York time). The data was not committed, so no result files will be written."]
     for c in b["checks"]:
         lines += [f"  ✗ {c['name']}: {c['detail']}", f"    How to release: {c['how']}"]
         for i in c["items"]:

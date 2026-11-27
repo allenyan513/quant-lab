@@ -20,23 +20,8 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from quantlab.research import experiments as x
-from quantlab.sweetvaluelab import products as registry
 
 from .common import RUN_ID, read_json, run_dir, run_file, run_files
-
-
-def _find_in(conn, names, status, limit, before):
-    """Backtests whose registered name is in names, newest first (experiments.find can only filter by one name)."""
-    if not names:
-        return []
-    from quantlab.research.experiments import COLUMNS
-    where, args = ["kind = 'backtest'", "name = any(%s)"], [list(names)]
-    for cond, value in (("status = %s", status), ("started_at < %s", before)):
-        if value is not None:
-            where.append(cond)
-            args.append(value)
-    return conn.execute(f"select {COLUMNS} from experiments where {' and '.join(where)} order by started_at desc limit %s",
-                        (*args, limit)).fetchall()
 
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 READABLE = (".py", ".json")
@@ -47,21 +32,11 @@ def build(connect, settings, p):
 
     @router.get("/backtests")
     def backtests(name: str | None = None, status: str | None = None,
-                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None,
-                  product: str | None = None):
-        """product given: only backtests run by the algorithms of this strategy (algorithms in the registry table)."""
-        mine = list(registry.get(product).algorithms) if product else None
-        if mine is not None and name and name not in mine:
-            mine = []
+                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None):
         with connect() as conn:
-            if mine is None:
-                rows = x.find(conn, "backtest", name or None, status or None, limit, before)
-            else:
-                rows = _find_in(conn, [name] if name else mine, status or None, limit, before)
+            rows = x.find(conn, "backtest", name or None, status or None, limit, before)
             names = [r["name"] for r in conn.execute(
                 "select distinct name from experiments where kind = 'backtest' order by 1").fetchall()]
-        if mine is not None:
-            names = [n for n in names if n in registry.get(product).algorithms]
         for r in rows:                                      # start and end dates are in run.json; with no run directory (run on a teammate's machine) use the parameters from registration
             run = read_json(run_file(p, r["run_id"], "run.json")) if RUN_ID.match(r["run_id"]) else None
             asked = r.get("params") or {}

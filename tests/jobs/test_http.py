@@ -26,16 +26,20 @@ def test_daily_runs_the_pipeline(deps, world):
     client, auth = _client(deps)
     body = client.post("/tasks/daily", headers=auth).json()
     assert body["state"] == "done" and body["as_of"] == "2026-11-20" and body["alerts"] == []
-    assert [s["name"] for s in body["steps"]] == ["data", "features", "grades:v5"]
-    again = client.post("/tasks/daily", params={"as_of": "2026-11-20", "test": True, "models": "v5"}, headers=auth).json()
-    assert [s["name"] for s in again["steps"]][-1] == "grades:v5-test"
+    assert [s["name"] for s in body["steps"]] == ["data", "features", "results:long_12m", "results:short_7d"]
+    # the old workflow still sends product=, test=, force=: ignored
+    again = client.post("/tasks/daily", params={"as_of": "2026-11-20", "product": "grades,grades_short", "test": False},
+                        headers=auth).json()
+    assert again["state"] == "done" and [s["state"] for s in again["steps"]] == ["skipped"] * 4
 
 
 def test_daily_returns_the_alerts_it_fired(deps, world):
-    world.results["v5"] = "conflict"
+    from quantlab.contracts.errors import DataCheckFailed
+    bad = type("C", (), {"name": "prices.coverage", "level": "block", "ok": False, "detail": "half missing"})()
+    world.update_error = DataCheckFailed([bad])
     client, auth = _client(deps)
     body = client.post("/tasks/daily", headers=auth).json()
-    assert body["state"] == "failed" and [a["alert"] for a in body["alerts"]] == ["conflict"]
+    assert body["state"] == "failed" and [a["alert"] for a in body["alerts"]] == ["data_check_failed"]
 
 
 def test_daily_bad_day_is_400(deps):
@@ -44,12 +48,12 @@ def test_daily_bad_day_is_400(deps):
     assert r.status_code == 400 and "not a trading day" in r.json()["detail"]
 
 
-def test_watchdog_reports_problems(deps, monkeypatch):
-    from quantlab.sweetvaluelab import watchdog
-    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))       # only look at the long-term one
+def test_watchdog_reports_problems(deps, world):
+    world.written.add(("short_7d", date(2026, 11, 20)))                     # only long_12m is missing
     client, auth = _client(deps)
     body = client.post("/tasks/watchdog", headers=auth).json()
-    assert len(body["problems"]) == 1 and body["alerts"][0]["alert"] == "deadline"
+    assert len(body["problems"]) == 1 and body["problems"][0].startswith("long_12m")
+    assert body["alerts"][0]["alert"] == "deadline"
 
 
 def test_the_real_app_mounts_the_task_routes(tmp_path):
@@ -60,3 +64,4 @@ def test_the_real_app_mounts_the_task_routes(tmp_path):
     for path in ("/tasks/daily", "/tasks/watchdog", "/tasks/rollback"):
         assert client.post(path).status_code == 401, path          # the path exists, blocked without a token
     assert client.post("/tasks/nothing").status_code == 404
+    assert client.get("/v1/feed").status_code == 404                # /v1 is gone

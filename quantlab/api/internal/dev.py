@@ -5,10 +5,11 @@
 
 - Data directory: if there is none under --data, make one with make_store (including a few backtest directories).
 - Database: if QCLAB_DATABASE_URL is a local database, use it; if not set, start a temporary Postgres with initdb under pg/ in the data directory
-  (stopped together with the service). **A non-local database is refused outright**: this makes fake models and grades in the database.
-- Migrate to the latest, use seed_database to make models, 30 days of grades, run records and experiment registrations; then make a few check results and security-mapping issues;
-  then score the fake grades whose answers are already revealed (version scores).
-- "Now" is set to noon of the last rating day of the fake data (the fake data is from 2024; with the real today, the overview would show nothing).
+  (stopped together with the service). **A non-local database is refused outright**: this makes fake run records in the database.
+- Daily results: the live strategies' result files for the last two days of the fake data (quantlab/testing/seed.py, the real outputs.produce).
+- Migrate to the latest, use seed_database to make 30 days of pipeline run records and experiment registrations; then make a few check results
+  and security-mapping issues, registered strategies and a study.
+- "Now" is set to noon of the last grading day of the fake data (the fake data is from 2024; with the real today, the overview would show nothing).
 """
 import argparse
 import hashlib
@@ -58,11 +59,8 @@ def main(argv=None) -> int:
     settings = replace(settings, database_url=url)
     db.migrate(url)
     connect = partial(db.connect, url)
-    last_day = seed(connect, store)
+    last_day = seed(settings, connect, store)
     seed_studies(settings, connect, store)
-    from quantlab.sweetvaluelab import scores as live
-    with connect() as conn:                       # version scores: the fake grades whose answers are already revealed
-        live.precompute(conn, store)
 
     p = real_providers(settings, connect)
     noon = datetime.combine(last_day, dtime(12, 0), NY)
@@ -101,13 +99,14 @@ def start_postgres(data: Path):
     return f"postgresql://postgres@/postgres?host={sock}", stop
 
 
-def seed(connect, store) -> date:
-    """Make fake database records (leave them alone if they exist). Returns the last rating day of the fake data."""
+def seed(settings, connect, store) -> date:
+    """Make the fake result files and database records (leave them alone if they exist). Returns the last grading day of the fake data."""
     from quantlab.data import quality
-    from quantlab.sweetvaluelab.testing import seed_database
+    from quantlab.testing.seed import grid_days, seed_database, seed_results
+    seed_results(settings, store)
+    last = grid_days(store, 1)[-1]
     with connect() as conn:
         seed_database(conn, store)
-        last = conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
         if not conn.execute("select 1 from data_checks limit 1").fetchone():
             day = conn.execute("select max(as_of) as d from job_runs where product = 'data'").fetchone()["d"] or last
             checks = quality.run_checks(store, date.fromisoformat(store.info("calendar")["max_date"]))

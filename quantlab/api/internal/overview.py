@@ -1,44 +1,51 @@
-"""GET /api/overview: today's state of the data and the two products, the grid of the last 45 days, unhandled alerts.
+"""GET /api/overview: today's state of the data and of each live strategy's result file, the grid of the last 45 days, unhandled alerts.
 
-"Which day to rate today" uses calendar.grading_day (the same as the daily pipeline); a product's state uses the same algorithm as /v1/status:
-published / not_started / failed:<kind> / running / closed / conflict / duplicate / no_primary.
+"Which day to do today" uses calendar.grading_day (the same as the daily pipeline).
+
+    results   one per live strategy (strategies/*/config.json with "live": true):
+              {strategy, title, version, as_of, written, generated_at, insights, up}; as_of = the grading day, written = whether
+              results/<strategy>/<as_of>.json exists (generated_at, insights and up are null until it does)
+    board     rows of the grid: product data, features (their run records), then one row per live strategy and trading day
+              (from its first result day). Every row has the same keys; state is the cell:
+                data / features   succeeded / running / failed:<kind> ...
+                a strategy        written / missing / failed:<kind> (failed only from the run records of the pipeline's results step)
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter
 
 from quantlab.core import runs
 from quantlab.data import calendar
 from quantlab.data.update import updated_through
-from quantlab.sweetvaluelab import products as registry
-from quantlab.sweetvaluelab import store as grade_store
 
-PRODUCTS = registry.keys()                     # the strategy registry (quantlab/sweetvaluelab/products.py)
-BOARD_PRODUCTS = ("data", "features", *PRODUCTS)
+from . import results as res
+
 BOARD_DAYS = 45
+BOARD_KEYS = ("product", "as_of", "model_version", "role", "status", "error_kind", "attempt", "started_at",
+              "finished_at", "data_through", "universe_size", "counts", "published", "state")
 
 
-def state_of(conn, grades, product, day):
-    """State of a product's current version on day (the /v1/status algorithm). Returns (current version or None, state, that run)."""
-    primary = grades.primary_on(conn, product, day)
-    if primary is None:
-        return None, "no_primary", None
-    version = primary["model_version"]
-    done = runs.published(conn, product, day, version)
-    if done:
-        return version, "published", done
-    run = runs.last_run(conn, product, day, version)
-    if run is None:
-        return version, "not_started", None
-    if run["status"] == "failed":
-        return version, f"failed:{run['error_kind']}", run
-    return version, run["status"], run
+def _state(run) -> str:
+    return f"failed:{run['error_kind']}" if run["status"] == "failed" else run["status"]
 
 
-def last_published(conn, product):
-    row = runs.latest_published(conn, product, "primary")
-    return None if row is None else {"as_of": row["as_of"], "model_version": row["model_version"],
-                                     "published_at": row["published_at"], "seq": row["published_seq"]}
+def strategy_board(conn, s, index, first, as_of) -> list[dict]:
+    """One row per trading day of a live strategy, from its first result (or as_of if it has none) back to first, newest first."""
+    days = {date.fromisoformat(d) for d in (index or {}).get("days") or []}
+    start = max(first, min(days) if days else as_of)
+    tried = {}
+    for r in runs.board(conn, s.id, first):             # newest attempt per (day, version); keep one per day
+        tried.setdefault(r["as_of"], r)
+    out = []
+    for d in reversed(calendar.sessions_between(start, as_of)):
+        r = tried.get(d)
+        written = d in days
+        state = "written" if written else ("failed:" + str(r["error_kind"]) if r and r["status"] == "failed" else "missing")
+        row = {k: (r or {}).get(k) for k in BOARD_KEYS}
+        row.update(product=s.id, as_of=d, model_version=(r or {}).get("model_version") or s.version, role="primary",
+                   published=written, state=state)
+        out.append(row)
+    return out
 
 
 def latest_checks(conn):
@@ -59,12 +66,14 @@ def build(connect, settings, p):
         now = p.now()
         today = now.date()
         as_of = calendar.grading_day(now)
+        first = today - timedelta(days=BOARD_DAYS)
         store = p.open_store()
         data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0}}
         if store is not None:
             data["version"] = store.version
             data["updated_through"] = updated_through(store)
-        alerts = []
+        alerts, results, board = [], [], []
+        live = res.live(p)
         with connect() as conn:
             day, checks = latest_checks(conn)
             failed = [c for c in checks if not c["ok"]]
@@ -72,40 +81,33 @@ def build(connect, settings, p):
                               "warn_failed": sum(c["level"] == "warn" for c in failed)}
             alerts += [{"level": "block", "kind": "data_check", "text": f"Blocking check failed: {c['name']}: {c['detail']}",
                         "link": "/data/checks"} for c in failed if c["level"] == "block"]
-            products = []
-            for product in PRODUCTS:
-                primary, state, run = state_of(conn, grade_store, product, as_of)
-                products.append({"product": product, "as_of": as_of, "primary": primary, "state": state,
-                                 "published_at": run["published_at"] if run and state == "published" else None,
-                                 "last_published": last_published(conn, product)})
-                if state.startswith("failed") or state == "conflict":
-                    alerts.append({"level": "block" if state == "conflict" else "warn", "kind": "grades",
-                                   "text": f"{product} {as_of} current version {primary}: {state}",
-                                   "link": f"/s/{product}/runs?model={primary}&from={as_of}&to={as_of}"})
-            board = []
-            for product in BOARD_PRODUCTS:
-                board += [{"product": product, **r} for r in runs.board(conn, product, today - timedelta(days=BOARD_DAYS))]
-            for r in board:
-                if r["status"] == "conflict":
-                    alerts.append({"level": "block", "kind": "conflict",
-                                   "link": f"/s/{r['product']}/runs?model={r['model_version']}&from={r['as_of']}&to={r['as_of']}",
-                                   "text": f"{r['as_of']} {r['model_version']}: the rerun differs from what was published"})
+            for product in ("data", "features"):
+                board += [{**{k: r.get(k) for k in BOARD_KEYS}, "product": product, "state": _state(r)}
+                          for r in runs.board(conn, product, first)]
+            titles = {r["name"]: r["title"] for r in conn.execute(
+                "select name, title from strategy_registry where name = any(%s)", ([s.id for s in live],)).fetchall()}
+            for s in live:
+                index = res.index(p, s.id)
+                rows = strategy_board(conn, s, index, first, as_of)
+                board += rows
+                body = res.read_day(p, s.id, as_of)
+                got = res.counts(body) if body else {"generated_at": None, "insights": None, "up": None}
+                results.append({"strategy": s.id, "title": titles.get(s.id) or s.id, "version": s.version,
+                                "as_of": as_of, "written": body is not None, "generated_at": got["generated_at"],
+                                "insights": got["insights"], "up": got["up"]})
+                today_row = next((r for r in rows if r["as_of"] == as_of), None)
+                if today_row and today_row["state"].startswith("failed"):
+                    alerts.append({"level": "warn", "kind": "results", "link": f"/strategy/{s.id}",
+                                   "text": f"{s.id} {as_of}: the result file was not written ({today_row['state']})"})
             latest_data = max((r for r in board if r["product"] == "data"), key=lambda r: r["as_of"], default=None)
             if latest_data and latest_data["status"] == "failed":
-                alerts.append({"level": "warn", "kind": "data", "link": "/daily?product=data",
+                alerts.append({"level": "warn", "kind": "data", "link": "/daily",
                                "text": f"The latest data update ({latest_data['as_of']}) failed: {latest_data['error_kind']}"})
             issues = conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"]
             if issues:
                 alerts.append({"level": "warn", "kind": "issues", "link": "/data/review?view=issues",
                                "text": f"{issues} open data issue(s)"})
-        for r in board:
-            r.pop("error", None)
-        return {"as_of": as_of, "now": now, "data": data, "products": products, "board": board,
+        return {"as_of": as_of, "now": now, "data": data, "results": results, "board": board,
                 "alerts": sorted(alerts, key=lambda a: a["level"] != "block")}
-
-    @router.get("/products")
-    def products():
-        """The list of strategies (registry table), read by the console navigation and the strategy page."""
-        return {"products": registry.describe()}
 
     return router

@@ -15,8 +15,9 @@ paths:
 # Production: how it is deployed, what is configured, what to do when something breaks
 
 ```
-Website backend, GitHub schedule ──> Cloud Run "api-quant-lab"  /v1, /v1/short (the website pulls long- and short-term grades), /tasks/* (daily pipeline), /api (console API),
-                                                     /files (read-only data entry point: teammates' machines download the master from here, quantlab/api/files.py)
+Website backend, GitHub schedule ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
+                                                     /files (read-only data entry point: teammates' machines download the master from here, and the website
+                                                     reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
 Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  /console pages; /api forwarded to Cloud Run
         ──> Neon Auth (accounts shared with sweetvaluelab, Google sign-in)  gets a JWT and calls /api with it (quantlab/api/identity.py)
 Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: Neon project qclab, branch main, database qclab
@@ -27,7 +28,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 - **The Cloudflare Worker** is connected to the repo and builds by itself when `web/` changes on `main` (build command `pnpm run build:cf`, root directory `web`).
   By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/console` directly and seeing "The frontend is not built yet" is expected.
   How the Worker handles `/api` (`web/worker/index.ts`): requests without `Authorization: Bearer` get a 401 at the edge;
-  GETs on the `EDGE_CACHE` list (a day's grades, comparisons, one stock, the factor library) are cached at the edge for 5 minutes keyed by "URL + hash of the token",
+  GETs on the `EDGE_CACHE` list (e.g. the factor library) are cached at the edge for 5 minutes keyed by "URL + hash of the token",
   with the response header `x-edge-cache: HIT|MISS`. Before adding an endpoint to the list, make sure it changes only when the pipeline finishes.
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.
@@ -53,7 +54,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | Name | Value |
 |---|---|
 | `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (owner of the tables; with any other role the migration at startup fails with `must be owner of table`) |
-| `QCLAB_API_TOKEN` | The one token: the website (`/v1`), the GitHub schedule (`/tasks`) and the console (`/api`, entered the first time the page opens and stored in the browser) all use it. Changing it means updating Cloud Run, the GitHub secret, the website, the local `.env.prod`, and entering it again in the console |
+| `QCLAB_API_TOKEN` | The master token: the GitHub schedule (`/tasks`), `/files`, and the console (`/api`, entered the first time the page opens and stored in the browser). Changing it means updating Cloud Run, the GitHub secret, the local `.env.prod`, and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
 | `QCLAB_NEON_AUTH_URL` | Neon Auth for console sign-in (accounts shared with sweetvaluelab, on the production branch of the Neon project quant-trading): `https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`. Not set = the console accepts only the master token |
 | `QCLAB_INVITE_CODE` | Invite code: entered the first time someone opens the console. Changing it doesn't affect people who already joined; not set = nobody can join |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on joining, comma-separated (the owner's). Everyone else is a member: can see everything, can't do console writes |
@@ -64,20 +65,20 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 ## Schedule (`.github/workflows/daily.yml`)
 
-- On US Eastern weekdays from 17:00, every 30 minutes, call `POST /tasks/daily?product=<all strategies>`: update data → check → factors → grade and publish the current version of each strategy → score versions whose results just came due.
-  Finished steps are skipped, so extra calls are harmless; when FMP is not complete it returns waiting and tries again next time.
-- Every night at 02:30 UTC call `/tasks/watchdog`: if a strategy that must publish on time (`needs_primary` in the registry) has not published its current version, this run fails and GitHub sends an email.
+- On US Eastern weekdays from 17:00, every 30 minutes, call `POST /tasks/daily`: update data → checks → suspects → features → coverage → one result file per live strategy
+  (`results/<strategy>/<grading day>.json`, `quantlab/outputs.py`). Finished steps are skipped, so extra calls are harmless; when FMP is not complete it returns waiting and tries again next time.
+  A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
+- Every night at 02:30 UTC call `/tasks/watchdog`: if a live strategy (`"live": true` in `strategies/<ID>/config.json`) has no result file for the next trading day, this run fails and GitHub sends an email.
 - Repository secrets `QCLAB_API_URL`, `QCLAB_API_TOKEN`; the schedule only really calls when the repository variable `QUANTLAB_SCHEDULE = on` (`off` = schedule paused).
-- Manual runs and backfills: Actions → daily → Run workflow (pick the task, fill in the date, tick test).
+- Manual runs and backfills: Actions → daily → Run workflow (pick the task, fill in the date).
 - One pipeline run takes about 40 minutes, mostly data: prices and market caps each call FMP once per security (about 5,000).
 
 ## When something breaks
 
 | Symptom | What to do |
 |---|---|
-| Deadline check failed (current version not published in time) | See which step that Actions run's output got stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand |
-| `data_check_failed` | The data was not committed and grades are not published. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; splits that don't match are judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
-| `conflict` (a rerun differs from what was published) | Published results don't change. Compare `data_version` and `code_version` of the two run records; to correct, publish a new version number |
+| Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand |
+| `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; splits that don't match are judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
 | The service did not return normally | Check the Cloud Run logs |
 | Need to pull the code of a release | Console → Revisions → Manage traffic, switch back to the previous one |
 
@@ -88,4 +89,5 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 - The console doesn't start tasks: reruns and backfills are run by hand in GitHub Actions, backtests locally with `ql backtest`
   (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: have an endpoint trigger GitHub's workflow_dispatch.
-- The website showing the short-term signal: `/v1/short` is public already (2026-11-25); the website side still has to hook it up (sync, pages).
+- `/v1` is gone (2026-11-27): the website reads the result files through `/files`. The old grade tables (`grades_*`, `version_scores`, `company_snapshots`,
+  the publish columns of `job_runs`) are still in the database, unused; dropping them is a separate migration.

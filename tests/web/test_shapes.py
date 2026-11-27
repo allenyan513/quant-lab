@@ -21,14 +21,6 @@ def endpoints(w):
     study = _study_id(w)
     return {
         "overview": "/api/overview",
-        "products": "/api/products",
-        "grades_days": "/api/grades/days",
-        "grades_day": f"/api/grades/{w.last_day}/v4",
-        "grades_compare": "/api/grades/compare",
-        "ticker": f"/api/tickers/{_ticker(w)}",
-        "models": "/api/models",
-        "scores": "/api/scores?product=grades",
-        "version_scores": "/api/scores/v4",
         "runs": "/api/runs?limit=5",
         "run": f"/api/runs/{_run_id(w)}",
         "backtests": "/api/backtests",
@@ -55,17 +47,14 @@ def endpoints(w):
         "team_strategies": "/api/team/strategies",
         "team_strategy": "/api/team/strategies/news_test",
         "team_curves": "/api/team/strategies/news_test/curves?ids=20250201T120000-news00",
+        "result_index": "/api/team/strategies/long_12m/results",
+        "result_file": f"/api/team/strategies/long_12m/results/{w.last_day}",
     }
-
-
-def _ticker(w):
-    with w.connect() as conn:
-        return conn.execute("select ticker from grades_rows where grade = 'S' limit 1").fetchone()["ticker"]
 
 
 def _run_id(w):
     with w.connect() as conn:
-        return str(conn.execute("select run_id from job_runs where product = 'grades' limit 1").fetchone()["run_id"])
+        return str(conn.execute("select run_id from job_runs where product = 'long_12m' limit 1").fetchone()["run_id"])
 
 
 def _study_id(w):

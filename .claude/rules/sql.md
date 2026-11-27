@@ -14,5 +14,6 @@ The database is the `qclab` database on Neon, and the website reads it too. Migr
   (which has no such role): `do $$ begin if exists (select from pg_roles where rolname = 'qclab_member') then grant insert on … to qclab_member; end if; end $$;`
   For tables teammates shouldn't see, such as the member list, the migration does `revoke all on … from qclab_member`.
 - New tables and columns are spelled out under "Risk" in the PR description; changing what an existing column means, dropping a column or a table: write it out separately, and Allen reviews it before merging.
-- If the tables the website reads (`grades_*`) and the contract with the website (`quantlab/sweetvaluelab/contracts/grades.py`) disagree, production breaks: before touching these tables, read `quantlab/sweetvaluelab/v1.py` and `tests/sweetvaluelab/test_legacy_golden.py`.
+- The grade tables (`grades_*`, `version_scores`, `company_snapshots`, the publish columns of `job_runs`) are left over from the grading that moved to
+  sweetvaluelab (2026-11-27): no code writes them any more. Dropping them is its own migration, reviewed by Allen.
 - Tests that use the database: if `QUANTLAB_TEST_DATABASE_URL` is set they use it, otherwise they start a temporary one with the local `initdb`, and all migrations run.

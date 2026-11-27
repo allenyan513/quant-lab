@@ -181,6 +181,27 @@ def test_runs_and_models_come_down_when_needed(tmp_path, origin):
     assert not mirror.local_file(s.data_root, "models/missing/model.json.gz").exists()
 
 
+def test_result_index_is_read_fresh_and_day_files_once(tmp_path, origin):
+    """results/<id>/index.json changes daily: read again from the master every time (outputs.read_index); a day's file never
+    changes: downloaded once (outputs.exists / outputs.read)."""
+    import json
+    from datetime import date
+
+    from quantlab import outputs
+    d = origin / "results" / "long_12m"
+    d.mkdir(parents=True)
+    (d / "index.json").write_text(json.dumps({"strategy": "long_12m", "days": ["2025-01-02"], "latest": "2025-01-02"}))
+    (d / "2025-01-02.json").write_text('{"as_of": "2025-01-02"}')
+    s = _settings(tmp_path, origin)
+    mirror.ensure_fresh(s, log=lambda *_: None)
+    assert outputs.read_index(s.data_root, "long_12m")["latest"] == "2025-01-02"
+    assert outputs.exists(s.data_root, "long_12m", date(2025, 1, 2))
+    assert not outputs.exists(s.data_root, "long_12m", date(2025, 1, 3))
+    (d / "index.json").write_text(json.dumps({"strategy": "long_12m", "days": ["2025-01-02", "2025-01-03"], "latest": "2025-01-03"}))
+    assert outputs.read_index(s.data_root, "long_12m")["latest"] == "2025-01-03"         # not the stale local copy
+    assert outputs.read_index(s.data_root, "short_7d") is None
+
+
 def test_upload_runs_and_models(tmp_path, origin):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)

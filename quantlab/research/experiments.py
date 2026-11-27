@@ -21,9 +21,7 @@ propagates). On exit it uploads the run directory to the bucket (when this machi
 - Database unreachable (offline, Neon wake-up failed): one warning, the study finishes as usual, it is just not
   registered this time.
 - If you write more into the run directory after exit (charts): run.upload() uploads again.
-- The name decides which strategy it belongs to in the console (the studies prefixes in
-  quantlab/sweetvaluelab/products.py, e.g. short_ is the short-term signal);
-    studies that do not match are listed under "Studies not assigned to a strategy" on the Factor library page.
+- Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): the console groups studies by name.
 
 Table read/write functions: record_start, record_finish, find, get, trials.
 """

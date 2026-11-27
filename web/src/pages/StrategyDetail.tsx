@@ -5,14 +5,12 @@ import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Backtests as B, Strategies } from "../api/types";
 import { CodeLines, DataTable, ErrorBox, Load, Pass, RunStatus } from "../components/console";
-import { PageHead, PageSection } from "../design/public-chrome";
+import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
-import { useBase } from "../lib/product";
 
 export default function StrategyDetail() {
-  const base = useBase();
   const { name = "" } = useParams();
   const all = useApi<Strategies>("/strategies");
   const runs = useApi<B>(`/backtests${qs({ name })}`);
@@ -21,7 +19,7 @@ export default function StrategyDetail() {
   const code = useApi<string>(s ? `/strategies/${encodeURIComponent(name)}/files/${file}` : null, { text: true });
   return (
     <>
-      <PageHead title={`Algorithm · ${name}`} lede={s?.description || s?.doc} />
+      <PageHead title={`Algorithm · ${name}`} lede={s?.description || s?.doc} action={<HeadAction href={`/strategy/${name}`}>Strategy page</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={all} what="strategies">
           {() =>
@@ -64,7 +62,7 @@ export default function StrategyDetail() {
                         </>
                       }
                       cols={[
-                        { key: "started_at", title: "Started", render: (r) => <Link to={`${base}/backtests/${r.run_id}`} className="num c-accent-ink">{time(r.started_at)}</Link> },
+                        { key: "started_at", title: "Started", render: (r) => <Link to={`/backtests/${r.run_id}`} className="num c-accent-ink">{time(r.started_at)}</Link> },
                         { key: "params", title: "Parameters", render: (r) => <span className="num">{params(r.params)}</span>, sort: false },
                         { key: "status", title: "Status", render: (r) => <RunStatus status={r.status} /> },
                         { key: "main", title: "Main metric", num: true, render: (r) => signed(r.summary?.main), sort: (r) => r.summary?.main },

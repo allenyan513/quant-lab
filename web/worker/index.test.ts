@@ -95,15 +95,15 @@ describe("console Worker", () => {
     const get = (path: string, token = "tok") =>
       handle(new Request(`https://lab.example${path}`, { headers: { authorization: `Bearer ${token}` } }), env(), o.fetcher, cache);
 
-    const first = await get("/api/grades/2026-11-24/v5");
+    const first = await get("/api/team/strategies/long_12m/results/2026-11-24");
     expect(first.headers.get("x-edge-cache")).toBe("MISS");
-    const again = await get("/api/grades/2026-11-24/v5");
+    const again = await get("/api/team/strategies/long_12m/results/2026-11-24");
     expect(again.headers.get("x-edge-cache")).toBe("HIT");
     expect(await again.json()).toEqual({ ok: true });
     expect(again.headers.get("cache-control")).toBe("no-store");         // the browser still does not store it
     expect(o.calls).toHaveLength(1);
 
-    expect((await get("/api/grades/2026-11-24/v5", "other")).headers.get("x-edge-cache")).toBe("MISS"); // different token: different key
+    expect((await get("/api/team/strategies/long_12m/results/2026-11-24", "other")).headers.get("x-edge-cache")).toBe("MISS"); // different token: different key
     expect([...store.keys()].every((k) => /^[0-9a-f]{64}$/.test(new URL(k).searchParams.get("__token") ?? ""))).toBe(true); // the key holds only the hash of the token
     await get("/api/overview");
     await get("/api/overview");

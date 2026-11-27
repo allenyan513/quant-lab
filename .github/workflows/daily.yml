@@ -4,13 +4,14 @@ name: daily
 #
 # - Daily pipeline: on US Eastern weekdays after the close, call POST /tasks/daily every 30 minutes. Steps already done are skipped, so extra calls are harmless;
 #   while FMP is not complete it returns waiting and the next call tries again. GitHub's schedule often runs a few minutes to half an hour late, so the slots are dense.
-# - Deadline check: call POST /tasks/watchdog once a night; if the primary model for the next trading day is not published yet, this run fails.
+#   Each run ends with one result file per live strategy (results/<strategy>/<grading day>.json, quantlab/outputs.py).
+# - Deadline check: call POST /tasks/watchdog once a night; if a live strategy has no result file for the next trading day yet, this run fails.
 # - When email goes out: GitHub emails Allen about failed scheduled runs. This workflow fails only when a person needs to step in:
-#   the deadline check found a problem, the pipeline raised an alert (data check failed, publish conflict), or the service did not return normally. Ordinary failures (retried next time on their own) don't count.
+#   the deadline check found a problem, the pipeline raised an alert (data check failed), or the service did not return normally. Ordinary failures (retried next time on their own) don't count.
 #
 # GitHub cron only understands UTC. US Eastern winter time = UTC-5, summer time = UTC-4; the times below cover both:
 #   22:00-03:30 UTC  = winter 17:00-22:30 ET, summer 18:00-23:30 ET (Monday to Friday evenings; the UTC date is the next day, hence 2-6)
-#   02:30 UTC        = winter 21:30 ET, summer 22:30 ET (the website rebuilds its pages at 03:00 UTC)
+#   02:30 UTC        = winter 21:30 ET, summer 22:30 ET (the website reads the result files after that)
 #
 # Needs two repository secrets (Settings -> Secrets and variables -> Actions): QCLAB_API_URL (service URL), QCLAB_API_TOKEN;
 # and one repository variable QUANTLAB_SCHEDULE = on (when missing or not on, the schedule does nothing).
@@ -28,16 +29,8 @@ on:
         options: [daily, watchdog]
         default: daily
       as_of:
-        description: "Grade date YYYY-MM-DD (daily only; empty = next trading day)"
+        description: "Grading day YYYY-MM-DD (daily only; empty = next trading day)"
         required: false
-      test:
-        description: "Run in the test role (version gets -test, not in the website's pull list)"
-        type: boolean
-        default: false
-      force:
-        description: "Rerun models that failed (published ones still never change)"
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -53,18 +46,15 @@ jobs:
     env:
       TASK: ${{ github.event.schedule == '30 2 * * 2-6' && 'watchdog' || inputs.task || 'daily' }}
       AS_OF: ${{ inputs.as_of }}
-      TEST: ${{ inputs.test && 'true' || 'false' }}
-      FORCE: ${{ inputs.force && 'true' || 'false' }}
       QCLAB_API_URL: ${{ secrets.QCLAB_API_URL }}
       QCLAB_API_TOKEN: ${{ secrets.QCLAB_API_TOKEN }}
     steps:
       - name: Call the service
         run: |
           set -euo pipefail
-          # Run both products: long-term grades, and the short-term trading signal (grades_short; the service skips it when no model has a role that day)
-          query="product=grades,grades_short&test=$TEST&force=$FORCE"
-          if [ -n "$AS_OF" ]; then query="$query&as_of=$AS_OF"; fi
-          if [ "$TASK" = watchdog ]; then query=""; fi
+          # Every live strategy runs (strategies/*/config.json with "live": true); the service needs no list
+          query=""
+          if [ -n "$AS_OF" ] && [ "$TASK" = daily ]; then query="as_of=$AS_OF"; fi
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 4200 -X POST \
                    -H "Authorization: Bearer $QCLAB_API_TOKEN" "$QCLAB_API_URL/tasks/$TASK?$query" || echo 000)
           python3 -m json.tool out.json 2>/dev/null || cat out.json 2>/dev/null || true
@@ -78,7 +68,7 @@ jobs:
           body = json.load(open("out.json"))
           task = os.environ["TASK"]
           if task == "daily":
-              print(f"Grade date {body['as_of']}: {body['state']}, took {body['seconds']} s")
+              print(f"Grading day {body['as_of']}: {body['state']}, took {body['seconds']} s")
               for s in body["steps"]:
                   print(f"  {s['name']}: {s['state']} {s['detail']}")
           bad = body.get("alerts") or body.get("problems")

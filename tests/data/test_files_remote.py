@@ -58,7 +58,7 @@ def test_tokens_paths_and_missing_files(client):
     with pytest.raises(QuantLabError, match="token"):
         _remote(client, token="wrong").read("CURRENT")
     assert client.get("/files/CURRENT").status_code == 401                                       # no token
-    assert client.get("/v1/grades/latest", headers={"Authorization": "Bearer r"}).status_code == 401  # the read-only token can only read data
+    assert client.post("/tasks/watchdog", headers={"Authorization": "Bearer r"}).status_code == 401  # the read-only token can only read data
     r = _remote(client)
     for bad in ("raw/secret.json", "manifests/../raw/secret.json", "pyproject.toml"):
         with pytest.raises(FileNotFoundError):

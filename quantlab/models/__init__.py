@@ -4,7 +4,9 @@ and a pure function score(x) -> (score, reason).
     get(version)              find the module by the external model_version; raises KeyError if not found
     all_versions(product)     all versions (optionally for one product only)
 
-Models only score: grading and publishing are in quantlab/sweetvaluelab/. Adding a model = adding a module in this package; nothing here needs to change.
+Models only score; the live strategies (strategies/long_12m, strategies/short_7d) turn the scores into insights and the daily results
+(quantlab/outputs.py). PRODUCT is only a label of which line a version belongs to (grades = 12-month ranking, grades_short = 7-day signal).
+Adding a model = adding a module in this package; nothing here needs to change.
 """
 import importlib
 import pkgutil
@@ -41,5 +43,5 @@ def get(version: str) -> ModuleType:
 
 
 def all_versions(product: str | None = None) -> list[str]:
-    """All model versions, sorted by version. If product is given, only that product's (grades or grades_short)."""
+    """All model versions, sorted by version. If product is given, only that product's (grades = 12-month ranking or grades_short = 7-day signal)."""
     return sorted(v for v, m in _index().items() if product is None or m.PRODUCT == product)

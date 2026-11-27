@@ -29,8 +29,6 @@ def test_register_rules(connect):
         for bad in ("News", "1abc", "a-b", ""):
             with pytest.raises(QuantLabError, match="is not allowed"):
                 registry.register(conn, bad, "x", "", "member_b", None)
-        with pytest.raises(QuantLabError, match="grades product"):
-            registry.register(conn, "grades", "x", "", "member_b", None)
         with pytest.raises(QuantLabError, match="display name"):
             registry.register(conn, "news_two", "  ", "", "member_b", None)
         assert [r["name"] for r in registry.all_strategies(conn)] == ["news_one"]

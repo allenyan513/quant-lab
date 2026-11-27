@@ -7,8 +7,10 @@ States: running -> succeeded (published; or finished with nothing to publish, su
 closed (not a trading day; present in records from the QC era) / conflict (differs from what is already published, never published) /
 duplicate (same as what is already published, not published again).
 
-Values of product: grades (long-term grades), grades_short (short-term grades), data (data update), features (feature build).
-For the last two, model_version is "-" and role is "primary".
+Values of product: data (data update), features (feature build), and one per live strategy (its id, e.g. long_12m: the results step of
+the daily pipeline, model_version = the strategy's version). data and features have model_version "-"; role is always "primary".
+grades and grades_short (and the publish columns, published_seq/payload, with publish/published/feed) are records from before
+2026-11-27, when the platform still published grades; nothing writes them any more.
 """
 import uuid
 

@@ -208,6 +208,11 @@ tr.cx-sel > td {
 .cx-cell-muted {
   background: var(--muted-2);
 }
+/* Missing (expected but not there): hollow amber, so it is not mistaken for a failure */
+.cx-cell-warn {
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+}
 .cx-cell-closed {
   background: transparent;
   border: 1px dashed var(--border);
@@ -461,21 +466,6 @@ a.cx-cell:hover {
   background: var(--down);
 }
 
-/* -- Grade distribution: one horizontal stacked bar, each grade's color is Terminal's .grade-S ... .grade-D -- */
-.cx-dist {
-  display: flex;
-  height: 12px;
-  border-radius: 999px;
-  overflow: hidden;
-  gap: 2px;
-}
-.cx-dist > span {
-  min-width: 2px;
-}
-/* Grade B's background is --panel-3, which cannot be seen inside the bar: give it an outline */
-.cx-dist > .grade-B {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
 .cx-meta {
   display: flex;
   flex-wrap: wrap;
@@ -579,7 +569,7 @@ a.cx-cell:hover {
   background: var(--panel-2);
 }
 
-/* -- Jobs page: the row that groups by grade date -- */
+/* -- Jobs page: the row that groups by day -- */
 tr.cx-group > td {
   height: 36px;
   background: var(--panel-2);

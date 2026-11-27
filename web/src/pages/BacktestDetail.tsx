@@ -1,4 +1,4 @@
-/** One backtest: header, conclusion, charts, grade table for a grade date, log. Refreshes every 5 seconds until it finishes. */
+/** One backtest: header, conclusion, charts, daily insights, log. Refreshes every 5 seconds until it finishes. */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";

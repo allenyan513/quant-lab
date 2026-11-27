@@ -3,11 +3,10 @@
 When triggered through the service's endpoints (/tasks/daily, /tasks/watchdog), the alerts sent during that request are also put in the return value (capture),
 and when the GitHub Actions schedule sees an alert it marks that run failed, and GitHub emails Allen (.github/workflows/daily.yml).
 
-There are only three kinds of alerts, all things that "need a human": ordinary failures do not alert: the pipeline retries itself every 30 minutes, and the deadline check alerts if it is still unpublished at the deadline.
+There are only two kinds of alerts, both things that "need a human": ordinary failures do not alert: the pipeline retries itself every 30 minutes, and the deadline check alerts if a result file is still missing at the deadline.
 
-    deadline            the current version is still unpublished at the deadline (watchdog)
+    deadline            a live strategy still has no result file for the next trading day at the deadline (watchdog)
     data_check_failed   a blocking data check failed, the pipeline stopped at the data step
-    conflict            a rerun produced content different from what is published (published content is never changed, a human must find the cause)
 """
 import json
 import sys
@@ -15,7 +14,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 MARKER = "QUANTLAB_ALERT"
-KINDS = ("deadline", "data_check_failed", "conflict")
+KINDS = ("deadline", "data_check_failed")
 _captured: ContextVar[list | None] = ContextVar("quantlab_alerts", default=None)
 
 

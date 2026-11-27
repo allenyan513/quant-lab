@@ -5,7 +5,7 @@
     GET /api/studies/{run_id}        run.json, evaluation.json and the registration of one study
 
 "Latest ruler run" = the latest study whose name is single_factor and whose parameter factor equals this factor (ql study factor).
-Coverage = the share of the stock universe where this factor is not null on the latest monthly rating day (factors.coverage). The daily pipeline computes it and stores it in factor_coverage,
+Coverage = the share of the stock universe where this factor is not null on the latest monthly grading day (factors.coverage). The daily pipeline computes it and stores it in factor_coverage,
 read directly here; it is computed on the spot only when there are no rows at all (needs to read a whole year of the feature table).
 """
 from typing import Annotated
@@ -15,7 +15,6 @@ from fastapi import APIRouter, HTTPException, Query
 from quantlab.factors import coverage
 from quantlab.factors.registry import FACTORS
 from quantlab.research import experiments as x
-from quantlab.sweetvaluelab import products as registry
 
 from .common import run_files, save_if_allowed
 
@@ -51,20 +50,12 @@ def build(connect, settings, p):
                                       for f in out]}
 
     @router.get("/studies")
-    def studies(name: str | None = None, limit: Annotated[int, Query(ge=1, le=1000)] = 200,
-                product: str | None = None):
-        """product given: only the studies of this strategy (by the registered name, registry.of_study); each row and group carries product."""
+    def studies(name: str | None = None, limit: Annotated[int, Query(ge=1, le=1000)] = 200):
         with connect() as conn:
-            rows = x.find(conn, "study", name or None, None, 1000 if product else limit)
+            rows = x.find(conn, "study", name or None, None, limit)
             groups = conn.execute("select name, count(*)::int as runs, count(distinct params)::int as trials, "
                                   "max(started_at) as latest from experiments where kind = 'study' "
                                   "group by name order by max(started_at) desc").fetchall()
-        for r in (*rows, *groups):
-            r["product"] = registry.of_study(r["name"])
-        if product:                                   # "-": studies not assigned to any strategy
-            want = None if product == "-" else product
-            rows = [r for r in rows if r["product"] == want][:limit]
-            groups = [g for g in groups if g["product"] == want]
         return {"studies": rows, "groups": groups}
 
     @router.get("/studies/{run_id}")

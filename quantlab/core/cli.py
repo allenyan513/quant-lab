@@ -4,7 +4,8 @@
     ql store info                     rows and date range of each table
     ql store rollback <version>       point the current version back to an old one
     ql fixtures make <dir>            make a fake data directory with a few fake backtest directories
-    ql fixtures seed [--days 30]      make fake records in the database (only when it has no models yet)
+    ql fixtures seed [--days 30]      make fake pipeline run records in the database (only when job_runs is empty) and the
+                                      daily result files of the live strategies for the last two days
 """
 import sys
 from pathlib import Path
@@ -67,10 +68,15 @@ def _make(args, settings) -> int:
 def _seed(args, settings) -> int:
     from quantlab.core import db
     from quantlab.data.store import Store
-    from quantlab.sweetvaluelab.testing import seed_database
+    from quantlab.testing.seed import seed_database, seed_results
+    if not (settings.data_root / "CURRENT").exists():
+        print(f"{settings.data_root} is not a data directory: make one first with ql fixtures make", file=sys.stderr)
+        return 1
     db.migrate(settings.db_url())
-    store = Store(settings.data_root) if (settings.data_root / "CURRENT").exists() else None
+    store = Store(settings.data_root)
+    written = seed_results(settings, store)
     with db.connect(settings.db_url()) as conn:
         out = seed_database(conn, store, days=args.days)
-    print(f"Created {out['runs']} run records over {len(out['days'])} grading days" if out["runs"] else "The database already has models; left it alone")
+    print(f"Wrote {len(written)} result file(s); " + (f"created {out['runs']} run records over {len(out['days'])} days"
+                                                    if out["runs"] else "the database already has run records, left it alone"))
     return 0

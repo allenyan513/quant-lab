@@ -1,8 +1,7 @@
-/** Factor library and research registry, two pages in one file:
- * /factors              factor library (shared by all strategies): the latest ruler result of each factor
- * /s/<strategy>/research     this strategy's research: grouped by name, how many parameter sets were tried */
+/** /factors: the factor library (shared by all strategies: the latest ruler result of each factor) and every study,
+ * grouped by name with how many parameter sets were tried. */
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Factor, Factors, Studies } from "../api/types";
@@ -13,20 +12,15 @@ import { num, signed, time } from "../lib/format";
 import { params } from "./Backtests";
 
 export default function Research() {
-  const product = useParams().product;
   return (
     <>
-      {product ? <PageHead title="Research" lede="Every study run for this strategy: which parameters were tried and how they did" /> : <PageHead title="Factors" lede="Factors shared by all strategies, and each factor's own evaluation result" />}
+      <PageHead title="Factors" lede="Factors shared by all strategies, each factor's own evaluation result, and every study" />
       <PageSection pad="bottom">
-        {product ? (
-          <StudyList product={product} />
-        ) : (
-          <div className="cx-stack">
-            <FactorList />
-            <PanelHead title="Studies not tied to a strategy" note="Names that match no strategy prefix (see studies in quantlab/sweetvaluelab/products.py)" />
-            <StudyList product="-" />
-          </div>
-        )}
+        <div className="cx-stack">
+          <FactorList />
+          <PanelHead title="Studies" note="Every study run: which parameters were tried and how they did" />
+          <StudyList />
+        </div>
       </PageSection>
     </>
   );
@@ -86,9 +80,9 @@ function FactorList() {
   );
 }
 
-function StudyList({ product }: { product: string }) {
+function StudyList() {
   const [name, setName] = useState("");
-  const q = useApi<Studies>(`/studies${qs({ name, product })}`);
+  const q = useApi<Studies>(`/studies${qs({ name })}`);
   return (
     <Load q={q} what="research">
       {(d) => (
@@ -107,7 +101,7 @@ function StudyList({ product }: { product: string }) {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty={product === "-" ? "None." : "No studies registered for this strategy yet."}
+            empty="No studies yet. Run ql study … on your machine; it shows up here when done."
             cols={[
               { key: "started_at", title: "Started", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
               { key: "name", title: "Name", render: (s) => <span className="num">{s.name}</span> },

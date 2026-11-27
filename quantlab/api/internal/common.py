@@ -24,7 +24,6 @@ def save_if_allowed(connect, save) -> bool:
 
 
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
-GRADES = ("S", "A", "B", "C", "D")
 
 
 def plain(v):
@@ -62,7 +61,7 @@ def need_store(p):
 
 
 def run_dir(p, run_id: str) -> Path:
-    """A run directory (when logs, charts and the daily grades are needed). Source of truth exists, not local: the whole directory is downloaded from the source of truth first."""
+    """A run directory (when logs, charts and the daily insights are needed). Source of truth exists, not local: the whole directory is downloaded from the source of truth first."""
     _check(run_id)
     from quantlab.data.mirror import local_dir
     return local_dir(p.runs_root.parent, f"{p.runs_root.name}/{run_id}")

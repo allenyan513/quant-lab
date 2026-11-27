@@ -29,7 +29,7 @@ def member(fresh):
 
 def test_member_can_read_pages_but_not_write(member):
     c = member.client()
-    for path in ("/api/overview", "/api/products", "/api/data/reviews", "/api/data/issues"):
+    for path in ("/api/overview", "/api/team/strategies", "/api/data/reviews", "/api/data/issues"):
         assert c.get(path).status_code == 200, path
     r = c.post("/api/data/reviews", json={"kind": "cap", "sid": 5, "day": "2024-06-03", "verdict": "wrong", "note": "member"})
     assert r.status_code == 403 and "member account" in r.json()["detail"]

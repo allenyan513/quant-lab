@@ -247,7 +247,7 @@ def _blocked(args, settings) -> int:
     from quantlab.jobs.schedule import describe_release, release_plan
     with db.connect(settings.database_url) as conn:
         b = blocked(conn)
-        plan = None if b is None else release_plan(conn, datetime.now(NY))
+        plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
     print(describe_blocked(b))
     if plan is not None:
         print(describe_release(plan, b["pending"], any(c["fix"] == "code" for c in b["checks"])))
