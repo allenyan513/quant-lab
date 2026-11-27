@@ -29,7 +29,7 @@ from .auth import require_reader, require_token
 
 
 # Startup timing (2026-11-27): Cloud Run cold starts take 6-9 s before uvicorn logs "Started server process", and its logs don't say where
-# the time goes. Linux only (/proc); logged once the app is built (__getattr__ below) and after the migration (lifespan).
+# the time goes. Three lines: when loading starts (below), when the app is built (__getattr__), after the migration (lifespan).
 def _uptime() -> float | None:
     """Seconds since this machine (the Cloud Run instance) booted; None where there is no /proc (macOS)."""
     try:
@@ -49,8 +49,22 @@ def _process_started() -> float | None:
         return None
 
 
+def _boot_info() -> str:
+    """The /proc numbers, or why there are none."""
+    up, started = _uptime(), _process_started()
+    if up is None or started is None:
+        return f"no /proc numbers (uptime={up}, process start={started})"
+    return f"instance boot -> python started {started:.2f} s, python started -> now {up - started:.2f} s"
+
+
 def _startup_log(text: str) -> None:
     print(f"Startup: {text}", file=sys.stderr, flush=True)
+
+
+# Printed as soon as uvicorn imports this module: the log timestamp of this line, minus Cloud Run's "Starting new instance", is the platform's part
+# (/proc numbers alone printed nothing on Cloud Run on 11-27, so this one needs no /proc)
+_LOADING = time.monotonic()
+_startup_log("python is loading the app")
 
 
 def create_app(settings=None, connect=None, migrate=True):
@@ -99,8 +113,6 @@ def __getattr__(name):
     # `uvicorn quantlab.api.app:app` builds the app on first access, so merely importing this module (tests) needs no environment variables
     if name == "app":
         globals()["app"] = create_app()
-        built, started = _uptime(), _process_started()
-        if built is not None and started is not None:
-            _startup_log(f"instance boot -> python started {started:.2f} s; python started -> app built (imports included) {built - started:.2f} s")
+        _startup_log(f"app built {time.monotonic() - _LOADING:.2f} s after loading started; {_boot_info()}")
         return globals()["app"]
     raise AttributeError(name)
