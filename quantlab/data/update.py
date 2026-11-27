@@ -52,7 +52,7 @@ from quantlab.data.ingest import (
 )
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks
-from quantlab.data.store import Store, Txn
+from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-exported: jobs/steps.py uses data_update.updated_through)
 
 HEAL_SESSIONS = 5                  # refetch prices for this many recent trading days every day
 # wait this long after the close before accepting that day's data (intraday endpoints already hold a partial "today")
@@ -83,12 +83,6 @@ class UpdateReport:
     fmp_bytes: int = 0
     # issues for a human to look at (the caller writes them to data_issues)
     issues: list[dict] = field(default_factory=list)
-
-
-def updated_through(store: Store) -> date | None:
-    """The trading day the data is updated to: the last day of the calendar table. None if the store is empty."""
-    last = store.info("calendar")["max_date"]
-    return date.fromisoformat(last) if last else None
 
 
 def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: FmpClient | None = None,

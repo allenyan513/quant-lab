@@ -126,6 +126,7 @@ def test_member_review_is_signed_with_their_email(fresh, keys, monkeypatch):
 def test_jwks_url_keeps_the_path():
     """The address of the public keys is joined on: .../neondb/auth/.well-known/jwks.json (urljoin would drop /neondb/auth, which sweetvaluelab ran into)."""
     v = NeonVerifier(AUTH)
+    v._ready()                     # the key client is made on the first JWT (jwt is not imported at startup, issue #268)
     assert v._client.uri == f"{AUTH}/.well-known/jwks.json" and v.issuer == ISSUER
 
 

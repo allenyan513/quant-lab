@@ -21,7 +21,6 @@ import logging
 from dataclasses import asdict, dataclass
 from urllib.parse import urlsplit
 
-import jwt
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
@@ -53,12 +52,21 @@ class NeonVerifier:
         # iss is only the origin (sweetvaluelab checked this against a real token: the service sits under a path, and iss does not include that path)
         parts = urlsplit(base)
         self.issuer = f"{parts.scheme}://{parts.netloc}"
-        self._set = jwt.PyJWKSet.from_dict(jwks) if jwks is not None else None
-        # the address is "joined on", urljoin must not be used: the leading / would drop the .../neondb/auth part of the path and give a 404
-        self._client = None if jwks is not None else jwt.PyJWKClient(f"{base}/.well-known/jwks.json", cache_keys=True,
-                                                                      lifespan=3600, timeout=10)
+        # jwt (and cryptography under it) is imported on the first JWT, not at startup: requests with the master token never need it (issue #268)
+        self._jwks, self._url, self._set, self._client = jwks, f"{base}/.well-known/jwks.json", None, None
+
+    def _ready(self):
+        import jwt
+        if self._set is None and self._client is None:
+            if self._jwks is not None:
+                self._set = jwt.PyJWKSet.from_dict(self._jwks)
+            else:
+                # the address is "joined on", urljoin must not be used: the leading / would drop the .../neondb/auth part of the path and give a 404
+                self._client = jwt.PyJWKClient(self._url, cache_keys=True, lifespan=3600, timeout=10)
+        return jwt
 
     def _key(self, token: str):
+        jwt = self._ready()
         if self._client is not None:
             return self._client.get_signing_key_from_jwt(token).key
         kid = jwt.get_unverified_header(token).get("kid")
@@ -69,6 +77,7 @@ class NeonVerifier:
 
     def claims(self, token: str) -> dict | None:
         """Signature, iss and expiry are all right: return the JWT's content; otherwise None."""
+        jwt = self._ready()
         try:
             return jwt.decode(token, self._key(token), algorithms=ALGORITHMS, issuer=self.issuer,
                               options={"verify_aud": False, "require": ["exp"]})

@@ -16,7 +16,7 @@ from fastapi import APIRouter
 
 from quantlab.core import runs
 from quantlab.data import calendar
-from quantlab.data.update import updated_through
+from quantlab.data.store import updated_through
 
 from . import results as res
 

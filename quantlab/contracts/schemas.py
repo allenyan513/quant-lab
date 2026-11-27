@@ -9,18 +9,26 @@ Conventions in a DataFrame:
 - Null in a string column reads back as None.
 Every table read back goes through normalize(), so whichever path it takes, the type of a given column is the same.
 """
-from dataclasses import dataclass
-from typing import Literal
+from __future__ import annotations
 
-import numpy as np
-import pandas as pd
-import pyarrow as pa
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
 
 from .errors import SchemaError
 
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyarrow as pa
+
+# numpy, pandas and pyarrow are imported inside the functions that convert data, not here: the console API reads TABLES (names, columns)
+# and must not pay for them (2026-11-27, issue #268; tests/test_startup.py)
+
 F, S, D, B, INT, TS = "float64", "string", "date32", "bool", "int32", "timestamp[s]"
 
-_ARROW = {F: pa.float64(), S: pa.string(), D: pa.date32(), B: pa.bool_(), INT: pa.int32(), TS: pa.timestamp("s")}
+
+def _arrow_type(kind: str):
+    import pyarrow as pa
+    return {F: pa.float64(), S: pa.string(), D: pa.date32(), B: pa.bool_(), INT: pa.int32(), TS: pa.timestamp("s")}[kind]
 
 
 @dataclass(frozen=True)
@@ -36,6 +44,7 @@ class TableSpec:
 
     def arrow(self, df: pd.DataFrame) -> pa.Table:
         """Validate and convert to a pyarrow table. On a mismatch raise SchemaError that names the table and column."""
+        import pyarrow as pa
         missing = [c for c in self.columns if c not in df.columns]
         if missing:
             raise SchemaError(f"{self.name}: missing columns {missing}")
@@ -56,11 +65,12 @@ class TableSpec:
                 arrays.append(_to_arrow(df[col], kind))
             except (ValueError, TypeError, pa.ArrowInvalid, pa.ArrowTypeError, OverflowError) as e:
                 raise SchemaError(f"{self.name}.{col}: cannot convert to {kind}: {e}") from e
-            fields.append(pa.field(col, _ARROW[kind]))
+            fields.append(pa.field(col, _arrow_type(kind)))
         return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
 
     def empty(self) -> pd.DataFrame:
         """An empty table that matches the schema."""
+        import pandas as pd
         return normalize(self.arrow(pd.DataFrame({c: [] for c in self.columns})).to_pandas(date_as_object=False))
 
 
@@ -73,6 +83,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _to_arrow(s: pd.Series, kind: str) -> pa.Array:
+    import numpy as np
+    import pandas as pd
+    import pyarrow as pa
     if kind == D:
         days = _datetimes(s).to_numpy("datetime64[D]")
         return pa.array(days, type=pa.date32())
@@ -92,6 +105,7 @@ def _to_arrow(s: pd.Series, kind: str) -> pa.Array:
 
 def _datetimes(s: pd.Series) -> pd.Series:
     """Date columns accept datetime.date, datetime64 and ISO-format strings (2024-01-02). Other formats raise, with no guessing."""
+    import pandas as pd
     return pd.to_datetime(s, format="ISO8601")
 
 
