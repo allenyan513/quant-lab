@@ -35,12 +35,9 @@ export default function RunDetail() {
                     { label: "Elapsed", value: duration(r.started_at, r.finished_at) },
                     { label: "Error kind", value: r.error_kind ? `${ERROR_KIND[r.error_kind] ?? r.error_kind} (${r.error_kind})` : "—", num: false },
                     { label: "Data through", value: r.data_through ?? "—" },
-                    { label: "Universe", value: r.universe_name ? `${r.universe_name} · ${r.universe_size} stocks` : "—" },
-                    { label: "Counts", value: r.counts ? Object.entries(r.counts).map(([k, v]) => `${k} ${v}`).join(" · ") : "—" },
                     { label: "Code version", value: r.code_version ?? "—" },
                     { label: "Data version", value: r.data_version ?? "—" },
                     { label: "Execution", value: r.execution ?? "—" },
-                    ...(r.backtest_id ? [{ label: "QC backtest ID (old record)", value: `${r.qc_project_id} / ${r.backtest_id}` }] : []),
                   ]}
                 />
               </Panel>
