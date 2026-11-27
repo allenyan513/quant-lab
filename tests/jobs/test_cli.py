@@ -1,4 +1,4 @@
-"""命令行：python -m quantlab.jobs、ql job；以及 Dockerfile 和构建触发器对得上。"""
+"""Command line: python -m quantlab.jobs, ql job; and the Dockerfile matches the build triggers."""
 import argparse
 import fnmatch
 import json
@@ -18,11 +18,8 @@ def _parse(argv):
 
 
 def test_daily_arguments():
-    a = _parse(["daily", "--as-of", "2026-11-20", "--product", "grades", "--models", "v4, v5", "--test", "--force"])
-    assert (a.as_of, a.product, cli._split(a.models), a.test, a.force) == (date(2026, 11, 20), "grades", ["v4", "v5"],
-                                                                            True, True)
-    a = _parse(["daily"])
-    assert (a.as_of, cli._split(a.models), a.test, a.force) == (None, None, False, False)
+    assert _parse(["daily", "--as-of", "2026-11-20"]).as_of == date(2026, 11, 20)
+    assert _parse(["daily"]).as_of is None
 
 
 def test_daily_prints_one_json_line_and_exit_code(deps, world, capsys):
@@ -30,17 +27,18 @@ def test_daily_prints_one_json_line_and_exit_code(deps, world, capsys):
     assert code == 0
     last = capsys.readouterr().out.strip().splitlines()[-1]
     assert json.loads(last)["state"] == "done"
-    world.results["v5"] = "failed"
-    assert cli.run_daily(_parse(["daily", "--force"]), deps.settings, deps=deps) == 1
+    world.broken["long_12m"] = RuntimeError("broken")
+    world.written.clear()
+    assert cli.run_daily(_parse(["daily"]), deps.settings, deps=deps) == 1
 
 
 def test_daily_bad_day_is_exit_2(deps, capsys):
     assert cli.run_daily(_parse(["daily", "--as-of", "2026-11-26"]), deps.settings, deps=deps) == 2
-    assert "不是交易日" in capsys.readouterr().err
+    assert "not a trading day" in capsys.readouterr().err
 
 
 def test_watchdog_exit_code(deps):
-    assert cli.run_watchdog(_parse(["watchdog"]), deps.settings, deps=deps) == 1        # 还没发布
+    assert cli.run_watchdog(_parse(["watchdog"]), deps.settings, deps=deps) == 1        # no result files yet
 
 
 def test_ql_job_is_registered():
@@ -49,7 +47,7 @@ def test_ql_job_is_registered():
 
 
 def test_trigger_watches_every_dockerfile_source():
-    """Dockerfile 里 COPY 的每个路径都在 build-triggers.json 的 include 里：改了文件触发器才会认（从旧项目搬来）。"""
+    """Every path COPYed in the Dockerfile is in the include of build-triggers.json: only then does the trigger notice changes to the file (moved from the old project)."""
     trigger = json.loads((ROOT / "build-triggers.json").read_text())["quantlab"]
     include = trigger["include"]
     sources = []
@@ -59,9 +57,9 @@ def test_trigger_watches_every_dockerfile_source():
             sources += [p.rstrip("/") for p in parts[1:-1]]
     assert sources
     for src in sources:
-        assert (ROOT / src).exists(), f"Dockerfile 要复制 {src}，但仓库里没有"
+        assert (ROOT / src).exists(), f"the Dockerfile copies {src}, but it is not in the repo"
         probe = src if not (ROOT / src).is_dir() else f"{src}/x.py"
-        assert any(fnmatch.fnmatch(probe, pat) for pat in include), f"{src} 进了镜像，但不在 build-triggers.json 里"
+        assert any(fnmatch.fnmatch(probe, pat) for pat in include), f"{src} goes into the image but is not in build-triggers.json"
     assert {"Dockerfile", ".dockerignore"} <= set(include)
 
 
@@ -72,7 +70,7 @@ def test_dockerignore_lets_in_what_the_dockerfile_copies():
         parts = line.split()
         if parts and parts[0] == "COPY" and not any(p.startswith("--from") for p in parts):
             for src in parts[1:-1]:
-                assert src.rstrip("/") in allowed, f".dockerignore 把 {src} 挡在外面了"
+                assert src.rstrip("/") in allowed, f".dockerignore keeps {src} out"
 
 
 def test_rollback_takes_the_pipeline_lock(fresh_store, connect, capsys):
@@ -83,10 +81,10 @@ def test_rollback_takes_the_pipeline_lock(fresh_store, connect, capsys):
 
     settings = Settings(data_root=fresh_store.root)
     old = fresh_store.version
-    txn = fresh_store.begin("再加一个版本")
+    txn = fresh_store.begin("add one more version")
     txn.write("calendar", fresh_store.read("calendar").head(3), replace_table=True)
     new = txn.commit()
-    with connect() as conn, advisory_lock(conn, PIPELINE_LOCK):                  # 流水线正在跑
+    with connect() as conn, advisory_lock(conn, PIPELINE_LOCK):                  # the pipeline is running
         assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 1
     assert Store(fresh_store.root).version == new
     assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 0

@@ -1,16 +1,16 @@
-/* sweetvaluelab 的 "Terminal" 体系里的左侧导航：运维后台（/account/admin）的外框。
+/* Left navigation of sweetvaluelab's "Terminal" system: the frame of the ops console (/account/admin).
  *
- * 来源：quant-trading（allenyan513/quant-trading）提交 c1f7bab4
- *   样式 services/web/pages/account/admin/admin.css 第 135–144 行（shell）和第 150–158 行（手机宽）
- *   结构 services/web/pages/account/admin/console.tsx 第 228–250 行（<div class="ops"> … <div class="shell">
- *        <nav class="side"> 按组列出、当前页 aria-current="page" … <div class="pane">）
- *   规范 .claude/rules/web.md 第 234 行 "A side nav in three groups"
- * 不要在这里改：在 quant-trading 改，再搬过来。
+ * Source: quant-trading (allenyan513/quant-trading) commit c1f7bab4
+ *   styles: services/web/pages/account/admin/admin.css lines 135-144 (shell) and lines 150-158 (phone width)
+ *   structure: services/web/pages/account/admin/console.tsx lines 228-250 (<div class="ops"> ... <div class="shell">
+ *        <nav class="side"> listed by group, current page aria-current="page" ... <div class="pane">)
+ *   spec: .claude/rules/web.md line 234 "A side nav in three groups"
+ * Do not edit here: change it in quant-trading, then copy it over.
  *
- * 和原文的差别：只搬了外框的这几条规则，选择器和声明原样（都以 .ops 开头）。没有搬 .ops 本身的规则
- * （它定义了运维后台自己的几个变量、把字号改成 13px，那是运维后台的密表格用的）和 admin.css 的其他部分。
- * 只用 Terminal 的 token（--appbar-h、--border、--text、--text-2、--radius-sm、--panel-2、--accent、--accent-soft、--accent-ink）。
- * 结构在 src/components/shell.tsx。
+ * Difference from the original: only these few frame rules were copied, selectors and declarations as is (all start with .ops). The rules of .ops itself were not copied
+ * (it defines a few variables of the ops console and sets the font size to 13px, for the ops console's dense tables) nor the rest of admin.css.
+ * Uses only Terminal tokens (--appbar-h, --border, --text, --text-2, --radius-sm, --panel-2, --accent, --accent-soft, --accent-ink).
+ * The structure is in src/components/shell.tsx.
  */
 
 

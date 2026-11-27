@@ -1,12 +1,16 @@
-"""财报公告：EPS 和营收的实际值与公告时的预期值（earnings 表）。
+"""Earnings announcements: actual EPS and revenue and the estimates at announcement time (earnings table).
 
-来源：
-- earnings：逐只证券，全部历史（装载和回填用）。每行 date（公告日）、epsActual、epsEstimated、revenueActual、
-  revenueEstimated。还没公告的（将来的日子）实际值是空的，不要。
-- earnings-calendar：一段日子里全市场的公告（每日更新用，一次调用）。字段同上。
+Sources:
+- earnings: per security, full history (for loading and backfill). Each row has date (announcement date), epsActual,
+  epsEstimated, revenueActual,
+  revenueEstimated. Not yet announced (future days) have null actuals and are dropped.
+- earnings-calendar: announcements of the whole market over a range of days (for the daily update, one call). Same
+  fields.
 
-FMP 没有"盘前还是盘后"，所以 when 留空，报告期末也没有，period_end 留空。
-可知日期统一按"公告日后第 2 个交易日"：不管盘前盘后，到那天收盘一定已经公开了。
+FMP has no "before the open or after the close", so when is left empty, and the period end is missing too, so period_end
+is left empty.
+The known date is uniformly "the 2nd trading day after the announcement date": before or after the open, by that day's
+close it is certainly public.
 """
 from datetime import date
 
@@ -20,7 +24,8 @@ COLUMNS = list(TABLES["earnings"].columns)
 
 
 def fetch_history(fmp: FmpClient, symbols: dict[str, int], limit: int = 120) -> tuple[pd.DataFrame, list[str]]:
-    """每只证券最近 limit 次公告。返回 (earnings 的行, 取不到的代码)。每只证券一次调用。"""
+    """The last limit announcements of each security. Returns (rows of earnings, codes that could not be fetched). One
+    call per security."""
     frames, failed = [], []
     for p, got in fmp.get_many("earnings", [{"symbol": s, "limit": str(limit)} for s in symbols]):
         if got is None:
@@ -31,12 +36,12 @@ def fetch_history(fmp: FmpClient, symbols: dict[str, int], limit: int = 120) -> 
 
 
 def fetch_calendar(fmp: FmpClient, first: date, last: date) -> list[dict]:
-    """first..last 之间全市场的公告（原样）。一次调用。"""
+    """Announcements of the whole market between first..last (as is). One call."""
     return fmp.get("earnings-calendar", **{"from": first.isoformat(), "to": last.isoformat()})
 
 
 def calendar_rows(got: list[dict], symbols: dict[str, int]) -> pd.DataFrame:
-    """财报日历 -> earnings 表的行，只留在跟踪的证券。纯函数。"""
+    """Earnings calendar -> rows of the earnings table, keeping only tracked securities. Pure function."""
     by_symbol: dict[str, list[dict]] = {}
     for x in got:
         if x.get("symbol") in symbols:
@@ -45,7 +50,8 @@ def calendar_rows(got: list[dict], symbols: dict[str, int]) -> pd.DataFrame:
 
 
 def earning_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """一只证券的公告 -> earnings 表的行。纯函数。实际 EPS 为空的（还没公告）不要；同一天几行的留最后一行。"""
+    """One security's announcements -> rows of the earnings table. Pure function. Those with null actual EPS (not
+    announced yet) are dropped; if several rows share a day keep the last."""
     d = pd.DataFrame(rows)
     if d.empty or "date" not in d:
         return pd.DataFrame(columns=COLUMNS)
@@ -61,7 +67,7 @@ def earning_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
 
 
 def known_after(announce: date) -> date:
-    """公告日后第 2 个交易日。"""
+    """The 2nd trading day after the announcement date."""
     return cal.next_session(cal.next_session(announce))
 
 

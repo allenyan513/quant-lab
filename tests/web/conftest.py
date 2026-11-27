@@ -1,10 +1,11 @@
-"""后台接口的测试夹具：假数据目录（make_store 的副本）+ 迁移好的临时 Postgres + seed_database，
-外加检查结果、证券对照的问题、一次研究，然后把内部接口挂到一个 FastAPI 上。
+"""Fixtures of the console API tests: a fake data directory (a copy of make_store) with the live strategies' daily result files
+for its last two days (seed_results), a migrated temporary Postgres + seed_database (pipeline run records, experiments),
+plus check results, security-mapping issues, a registered strategy and one study, then the internal API is mounted on a FastAPI app.
 
-    world     整个测试会话共用一份（只读的测试用）
-    fresh     每个测试一份（写操作的测试用）
+    world     one shared for the whole test session (for read-only tests)
+    fresh     one per test (for tests that write)
 
-"现在"定在假数据最后一个评级日的中午。
+"Now" is set to noon of the last grading day of the fake data (the last day of its daily feature grid).
 """
 import shutil
 import uuid
@@ -40,7 +41,7 @@ class World:
     def app(self, static: Path | None = None, **changes) -> FastAPI:
         settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
-        verifier = changes.pop("verifier", None)             # JWT 核对器（identity.NeonVerifier），不连 Neon
+        verifier = changes.pop("verifier", None)             # JWT verifier (identity.NeonVerifier), no connection to Neon
         over = {"now": lambda: datetime.combine(self.last_day, time(12), NY)}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
@@ -68,7 +69,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
-    from quantlab.sweetvaluelab.testing import seed_database
+    from quantlab.testing.seed import grid_days, seed_database, seed_results
 
     shutil.copytree(source.root, root)
     store = Store(root)
@@ -76,31 +77,26 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     db_mod.migrate(url)
     connect = partial(db_mod.connect, url)
     settings = Settings(data_root=root, database_url=url, code_version="test")
+    seed_results(settings, store)
+    last = grid_days(store, 1)[-1]
     with connect() as conn:
         seed_database(conn, store, days=days)
-        last = conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
         day = date.fromisoformat(store.info("calendar")["max_date"])
-        quality.record_checks(conn, day, [quality.CheckResult("prices.coverage", "block", True, "全部有价格"),
-                                          quality.CheckResult("caps.suspects", "warn", False, "有 2 段可疑市值")],
+        quality.record_checks(conn, day, [quality.CheckResult("prices.coverage", "block", True, "every security has a price"),
+                                          quality.CheckResult("caps.suspects", "warn", False, "2 suspect market cap stretches")],
                               store.version)
         quality.record_issues(conn, [{"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO"}}])
-        for i, d in enumerate(conn.execute("select distinct as_of from job_runs where product = 'grades' "
-                                           "order by as_of").fetchall()):   # 版本的成绩：几行假的（答案还没揭晓）
-            conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, rank_ic, "
-                         "grade_ret, beat, spy_ret) values ('grades', 'v4', %s, 21, %s, false, 60, %s, "
-                         "'{\"S\": 0.03, \"D\": -0.01, \"all\": 0.01}', '{\"S\": 0.6, \"all\": 0.5}', 0.01)",
-                         (d["as_of"], i % 2 == 0, 0.01 * i))
-        from quantlab.engine import registry  # 一个登记的策略和它的两次回测
-        registry.register(conn, "news_test", "新闻情绪（测试）", "用新闻情绪选股", "队员甲", "a@example.com")
+        from quantlab.engine import registry  # a registered strategy and its two backtests
+        registry.register(conn, "news_test", "News sentiment (test)", "Picks stocks by news sentiment", "Member A", "a@example.com")
         for k, (status, annual) in enumerate((("completed", "8.10%"), ("failed", None))):
             experiments.record_start(conn, {"run_id": f"20250201T12000{k}-news{k:02d}", "kind": "backtest",
                                             "name": "news_test", "params": {"start": "2020-01-01", "params": {"top": "20"}},
                                             "code_version": "abc1234", "where": "local", "status": "running",
                                             "started_at": f"2025-02-0{k + 1}T12:00:00Z"})
-            stats = {"年化收益": annual, "夏普": "0.80", "最大回撤": "-20.00%"} if annual else {}
+            stats = {"Annual Return": annual, "Sharpe Ratio": "0.80", "Max Drawdown": "-20.00%"} if annual else {}
             experiments.record_finish(conn, f"20250201T12000{k}-news{k:02d}", status,
                                       {"statistics": stats, "engine": registry.engine_fingerprint() if annual else "0ld0ld0ld0ld"},
-                                      None if annual else "ValueError('故意的')")
+                                      None if annual else "ValueError('on purpose')")
             if annual:
                 registry.save_curve(conn, f"20250201T12000{k}-news{k:02d}", {
                     "dates": ["2020-01-02", "2020-01-03"], "strategy": [1.0, 1.01], "benchmark": [1.0, 1.005]})
@@ -112,10 +108,21 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
 
 
 @pytest.fixture(scope="session")
-def world(store, pg_server, tmp_path_factory) -> World:
-    return build_world(store, tmp_path_factory.mktemp("m6") / "data", pg_server)
+def with_results(store, tmp_path_factory) -> Store:
+    """The fake data directory plus the daily result files (running the live strategies takes a few seconds: once per session)."""
+    from quantlab.testing.seed import seed_results
+    root = tmp_path_factory.mktemp("with_results") / "data"
+    shutil.copytree(store.root, root)
+    out = Store(root)
+    seed_results(Settings(data_root=root, code_version="test"), out)
+    return out
+
+
+@pytest.fixture(scope="session")
+def world(with_results, pg_server, tmp_path_factory) -> World:
+    return build_world(with_results, tmp_path_factory.mktemp("m6") / "data", pg_server)
 
 
 @pytest.fixture
-def fresh(store, pg_server, tmp_path) -> World:
-    return build_world(store, tmp_path / "data", pg_server, days=3)
+def fresh(with_results, pg_server, tmp_path) -> World:
+    return build_world(with_results, tmp_path / "data", pg_server, days=3)

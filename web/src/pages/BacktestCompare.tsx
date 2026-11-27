@@ -1,4 +1,4 @@
-/** 几个回测并排：结论一张表，月度主指标的累计值叠在一张图上。 */
+/** Several backtests side by side: one table of conclusions, and the cumulative value of the main monthly metric overlaid on one chart. */
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
@@ -9,36 +9,34 @@ import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Panel, Td, Th, TdLabel } from "../design/ui";
 import { num, signed } from "../lib/format";
 import { params } from "./Backtests";
-import { useBase } from "../lib/product";
 
 const ROWS: [string, (s: Summary) => ReactNode][] = [
-  ["主指标", (s) => signed(s.main)],
+  ["Main metric", (s) => signed(s.main)],
   ["t", (s) => num(s.main_t)],
   ["2008–2020", (s) => signed(s.main_2008_2020)],
-  ["2021 以后", (s) => signed(s.main_2021)],
-  ["S 减 D", (s) => signed(s.s_d)],
-  ["S 减 D 的 t", (s) => num(s.s_d_t)],
-  ["S 档超额的 t", (s) => num(s.ex_s_t)],
-  ["换档 %", (s) => num(s.changed, 1)],
-  ["覆盖率 %", (s) => num(s.coverage, 1)],
-  ["过线", (s) => <Pass ok={s.passed} />],
+  ["2021 and later", (s) => signed(s.main_2021)],
+  ["S minus D", (s) => signed(s.s_d)],
+  ["t of S minus D", (s) => num(s.s_d_t)],
+  ["t of S excess return", (s) => num(s.ex_s_t)],
+  ["Grade change %", (s) => num(s.changed, 1)],
+  ["Coverage %", (s) => num(s.coverage, 1)],
+  ["Passed", (s) => <Pass ok={s.passed} />],
 ];
 
 export default function BacktestCompare() {
-  const base = useBase();
   const [sp] = useSearchParams();
   const ids = sp.get("ids") ?? "";
   const q = useApi<C>(ids ? `/backtests/compare?ids=${encodeURIComponent(ids)}` : null);
   return (
     <>
-      <PageHead title="回测对比" lede="几次回测的结论并排，主指标按月累加" action={<HeadAction href={`${base}/backtests`}>回测列表</HeadAction>} />
+      <PageHead title="Compare backtests" lede="Conclusions side by side, with the main metric summed month by month" action={<HeadAction href="/backtests">All backtests</HeadAction>} />
       <PageSection pad="bottom">
         {!ids ? (
           <Panel flush>
-            <Empty>在回测列表里勾两个以上再来。</Empty>
+            <Empty>Select two or more in the backtest list first.</Empty>
           </Panel>
         ) : (
-          <Load q={q} what="回测">
+          <Load q={q} what="backtests">
             {(c) => {
               const byDate = new Map<string, Record<string, unknown>>();
               for (const b of c.backtests) {
@@ -59,7 +57,7 @@ export default function BacktestCompare() {
                             <Th />
                             {c.backtests.map((b) => (
                               <Th key={b.run_id} align="right">
-                                <Link to={`${base}/backtests/${b.run_id}`} className="c-accent-ink">
+                                <Link to={`/backtests/${b.run_id}`} className="c-accent-ink">
                                   {b.run?.name ?? b.run_id} · {params(b.run?.params ?? {})}
                                 </Link>
                               </Th>
@@ -82,8 +80,8 @@ export default function BacktestCompare() {
                     </div>
                   </Panel>
                   <Lines
-                    title="主指标的累计值"
-                    note="每个评级日的主指标加起来，百分点"
+                    title="Cumulative main metric"
+                    note="Main metric summed over grading dates, percentage points"
                     size="lg"
                     zero
                     data={data}

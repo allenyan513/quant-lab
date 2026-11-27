@@ -5,11 +5,13 @@ from AlgorithmImports import *
 
 
 class MomentumFrameworkAlpha(AlphaModel):
-    """1. 选股：每月第一个交易日收盘，挑动量（过去 12 个月、去掉最近 1 个月）最强的 top 只，看多；
-    上个月挑了、这个月没挑的，看法改成"不动"（组合模型会把它卖掉）。
+    """Step 1, alpha: on the first trading day of each month, pick the `top` stocks with the strongest momentum
+    (the last 12 months, skipping the most recent month) and emit an UP insight for each. Stocks picked last month
+    but not this month get a FLAT insight, so portfolio construction sells them.
 
-    改这里换成你的信号：因子库 algorithm.features、自己的数据 algorithm.mine（data/mine/ 里的表）、
-    价格历史 algorithm.history。只看得到当时已经知道的数据，不用担心偷看未来。"""
+    Replace this with your own signal. You can read the factor library (algorithm.features), your own data
+    (algorithm.mine, the tables in data/mine/) and price history (algorithm.history). You only ever see data
+    that was known at that point in time, so you cannot peek into the future by accident."""
 
     def __init__(self, top: int = 20):
         self.top = top
@@ -18,7 +20,7 @@ class MomentumFrameworkAlpha(AlphaModel):
 
     def update(self, algorithm, data):
         if algorithm.time.month == self.month:
-            return []                                  # 一个月只出一次看法
+            return []                                  # emit insights once a month
         self.month = algorithm.time.month
         f = algorithm.features(names=["momentum_12_1"], grid="M")
         if f.empty:
@@ -31,19 +33,28 @@ class MomentumFrameworkAlpha(AlphaModel):
 
 
 class MomentumFramework(QCAlgorithm):
-    """动量前 20（四步框架示例）：和 momentum_top20 同一个想法，照 QC 的四步框架写：每个部件单独能换
+    """Momentum top 20 (framework example): the same idea as momentum_top20,
+    with each step as a component you can swap on its own.
 
-    照 QuantConnect 的四步框架写（quantlab/engine/framework.py），每一步一个部件，换你想研究的那一块就行：
-      1. 选股  MomentumFrameworkAlpha（上面）                  出看法：看多哪些、多久有效
-      2. 组合  EqualWeightingPortfolioConstructionModel   看法变成目标仓位：等权
-      3. 风控  MaximumSecurityWeight、MaximumDrawdownPercentPerSecurity   单只不超过 max_weight、单只亏 25% 卖掉
-      4. 执行  ImmediateExecutionModel              目标一次调到位（下单后第一个开盘按开盘价成交）
-    框架每天收盘跑一遍。现成的部件还有：InsightWeighting / ConfidenceWeighting（按看法的 weight、confidence 分仓）、
-    MaximumDrawdownPercentPortfolio（整体回撤清仓）、MaximumUnrealizedProfitPercentPerSecurity（止盈）……
-    写自己的就继承 AlphaModel、PortfolioConstructionModel、RiskManagementModel、ExecutionModel。
+    Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
+    so you only swap the piece you want to study:
+      1. Alpha                    MomentumFrameworkAlpha (above)
+                                  emits insights: which stocks to be long, and for how long
+      2. Portfolio construction   EqualWeightingPortfolioConstructionModel
+                                  turns insights into target weights: equal weight
+      3. Risk management          MaximumSecurityWeight, MaximumDrawdownPercentPerSecurity
+                                  caps each stock at max_weight; sells a stock that is down 25%
+      4. Execution                ImmediateExecutionModel
+                                  trades to the targets at once (orders fill at the next open)
+    The framework runs once a day after the close. Other ready-made components: InsightWeighting /
+    ConfidenceWeighting (size by the insight's weight or confidence), MaximumDrawdownPercentPortfolio
+    (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
+    To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
 
-    跑：uv run ql backtest <名字> --start 2015-01-01
-    参数（config.json 里有默认值，命令行 --param top=30 改）：top 挑几只，max_weight 单只上限。
+    Run it:  uv run ql backtest momentum_framework --start 2015-01-01
+    Parameters (defaults in config.json; override on the command line with --param top=30):
+      top          how many stocks to pick
+      max_weight   the largest weight one stock may have
     """
 
     def initialize(self):
@@ -53,8 +64,8 @@ class MomentumFramework(QCAlgorithm):
         self.add_equity("SPY")
         top = self.get_parameter("top", 20)
         max_weight = self.get_parameter("max_weight", 0.1)
-        self.set_alpha(MomentumFrameworkAlpha(top))                                         # 1. 选股
-        self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. 组合
-        self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. 风控
+        self.set_alpha(MomentumFrameworkAlpha(top))                                         # 1. alpha
+        self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. portfolio construction
+        self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. risk management
         self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.25))
-        self.set_execution(ImmediateExecutionModel())                            # 4. 执行
+        self.set_execution(ImmediateExecutionModel())                            # 4. execution

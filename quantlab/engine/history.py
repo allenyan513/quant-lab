@@ -1,14 +1,14 @@
-"""history() 的各种调用方式 → 表。
+"""The various ways of calling history() -> table.
 
-    history(symbols, 60, Resolution.DAILY)                 每只证券各自最近 60 根有成交的日线
-    history(symbol, 60)                                    单只；频率默认日线
-    history(symbols, start, end, Resolution.DAILY)         起止时间（日线的结束时刻落在 [start, end] 里）
-    history(symbols, timedelta(days=90), Resolution.DAILY) 时间跨度（结束时刻落在 (now − 90 天, now] 里）
+    history(symbols, 60, Resolution.DAILY)                 each security's own latest 60 daily bars with trades
+    history(symbol, 60)                                    a single one; frequency defaults to daily
+    history(symbols, start, end, Resolution.DAILY)         start and end time (a daily bar's end time falls in [start, end])
+    history(symbols, timedelta(days=90), Resolution.DAILY) a time span (end time falls in (now - 90 days, now])
     history(..., data_normalization_mode=DataNormalizationMode.RAW)
 
-返回 pandas 表：行索引两层 (symbol, time)，symbol 是 Symbol 对象，time 是这根日线的结束时刻（收盘那天的 16:00）；
-列 open、high、low、close、volume。默认全复权价。没有数据返回空表，不抛异常。
-数据全部来自当前时刻的 DataPortal：不在这里缓存跨天的价格矩阵。
+Returns a pandas table: a two-level row index (symbol, time), symbol is a Symbol object, time is the end time of this daily bar (16:00 on the close day);
+columns open, high, low, close, volume. Fully adjusted prices by default. With no data it returns an empty table and does not raise.
+Data all comes from the DataPortal at the current time: no cross-day price matrix is cached here.
 """
 from __future__ import annotations
 
@@ -33,15 +33,15 @@ def _symbols(ctx, arg) -> list[Symbol]:
     if isinstance(arg, Symbol | str):
         arg = [arg]
     if isinstance(arg, type):
-        raise NotSupported(f"history({arg.__name__}, ...)（按数据类型取历史）", 2)
+        raise NotSupported(f"history({arg.__name__}, ...) (history by data type)", 2)
     out = []
     for s in arg:
         if isinstance(s, str):
             s = ctx.symbol(s)
         elif not isinstance(s, Symbol):
-            s = getattr(s, "symbol", s)               # Security、Fundamental 也行
+            s = getattr(s, "symbol", s)               # Security and Fundamental also work
             if not isinstance(s, Symbol):
-                raise TypeError(f"history 的第一个参数要是 Symbol、代码或它们的列表，收到 {type(s).__name__}")
+                raise TypeError(f"the first argument of history must be a Symbol, a ticker, or a list of them, got {type(s).__name__}")
         out.append(s)
     return out
 
@@ -53,12 +53,12 @@ def _as_datetime(x) -> datetime:
         return datetime.combine(x, time(0, 0))
     if isinstance(x, pd.Timestamp):
         return x.to_pydatetime().replace(tzinfo=None)
-    raise TypeError(f"history 的起止时间要是 datetime 或 date，收到 {type(x).__name__}")
+    raise TypeError(f"history start and end must be a datetime or date, got {type(x).__name__}")
 
 
 def history(ctx, *args, **kwargs) -> pd.DataFrame:
     if not args:
-        raise TypeError("history 至少要一个参数：证券")
+        raise TypeError("history needs at least one argument: the securities")
     symbols = _symbols(ctx, args[0])
     rest = list(args[1:])
     resolution = kwargs.pop("resolution", None)
@@ -67,10 +67,10 @@ def history(ctx, *args, **kwargs) -> pd.DataFrame:
               "flatten"):
         kwargs.pop(k, None)
     if kwargs:
-        raise TypeError(f"history 不认识这些参数：{sorted(kwargs)}")
+        raise TypeError(f"history does not know these arguments: {sorted(kwargs)}")
 
     if not rest:
-        raise TypeError("history 要给根数、时间跨度或起止时间")
+        raise TypeError("history needs a bar count, a time span, or a start and end")
     first = rest.pop(0)
     if isinstance(first, int) and not isinstance(first, bool):
         how, n = "bars", first
@@ -78,14 +78,14 @@ def history(ctx, *args, **kwargs) -> pd.DataFrame:
         how, span = "span", first
     elif isinstance(first, datetime | date | pd.Timestamp):
         if not rest or not isinstance(rest[0], datetime | date | pd.Timestamp):
-            raise TypeError("history 给了开始时间，也要给结束时间")
+            raise TypeError("history was given a start, so it also needs an end")
         how, lo, hi = "range", _as_datetime(first), _as_datetime(rest.pop(0))
     else:
-        raise TypeError(f"history 的第二个参数要是根数、timedelta 或开始时间，收到 {type(first).__name__}")
+        raise TypeError(f"the second argument of history must be a bar count, a timedelta or a start time, got {type(first).__name__}")
     if rest:
         resolution = rest.pop(0)
     if rest:
-        mode = rest.pop(0)                             # QC 的位置参数：fill_forward 等，这里只认调整方式
+        mode = rest.pop(0)                             # QC positional arguments: fill_forward etc.; here only the adjustment mode is recognized
     check_resolution(resolution, "history")
     adjust = adjust_of(mode)
 
@@ -122,8 +122,8 @@ def _end_times(px: pd.DataFrame) -> pd.Series:
 
 
 def _last_bars(portal, sids: list[int], n: int, adjust: str) -> pd.DataFrame:
-    """每只证券各自最近 n 根有成交的日线。先按日历取 n 个交易日，不够的证券（停牌、退市、刚上市）再往前多取，
-    直到够了或者取到了数据的第一天。"""
+    """Each security's own latest n daily bars with trades. First take n trading days from the calendar; securities that fall short (halted, delisted, newly listed) fetch more further back,
+    until there are enough or the first day of data is reached."""
     fields = tuple(COLUMNS)
     days = portal.sessions()
     if not days:

@@ -1,4 +1,4 @@
-"""QuantBook：history 和算法里结果相同；set_start_date 之后看不到之后的数据；universe_history。"""
+"""QuantBook: history gives the same result as in the algorithm; after set_start_date later data is not visible; universe_history."""
 from datetime import date, datetime
 
 import pandas as pd
@@ -51,7 +51,7 @@ def test_fundamentals_and_universe_history(store):
     got = qb.universe_history(u, date(2024, 3, 4), date(2024, 3, 6))
     assert list(got.index) == [pd.Timestamp("2024-03-04"), pd.Timestamp("2024-03-05"), pd.Timestamp("2024-03-06")]
     assert all(len(v) == 3 for v in got)
-    assert qb.time == datetime(2024, 3, 1, 23, 59)                 # 跑完拨回原来的时刻
+    assert qb.time == datetime(2024, 3, 1, 23, 59)                 # after the run the clock is set back to where it was
 
 
 def test_features_extension(store):

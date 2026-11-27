@@ -1,7 +1,7 @@
-/** 图表：主指标按月、各档跑赢比例、分年度柱状、评级历史、通用折线。
- *  外面是 Terminal 的 Panel + PanelHead。颜色只从 Terminal 的 token 里取（Recharts 画的 SVG 属性读不到 CSS 变量，
- *  所以先用 getComputedStyle 读出来）：线的颜色是 --series-1…5（只表示"哪一条"，不表示好坏），
- *  好坏是 --up / --down，五档见 lib/grades.ts 的 GRADE_LINE。 */
+/** Charts: main metric by month, share beating SPY per ruler bucket, yearly bars, generic line.
+ * Wrapped in Terminal's Panel + PanelHead. Colors come only from Terminal tokens (SVG attributes drawn by Recharts cannot read CSS variables,
+ * so they are read first with getComputedStyle): line colors are --series-1...5 (they only say "which line", not good or bad),
+ * good/bad is --up / --down, and the ruler's five buckets (S...D) are GRADE_LINE in lib/status.ts. */
 import { useMemo, type ReactElement, type ReactNode } from "react";
 import {
   Bar,
@@ -11,21 +11,20 @@ import {
   Legend,
   Line,
   LineChart,
-  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import type { Evaluation, Grade, ScorePoint, TickerHistory } from "../api/types";
+import type { Evaluation } from "../api/types";
 import { cx, Panel, PanelHead } from "../design/ui";
 import { num } from "../lib/format";
-import { GRADES, GRADE_LINE } from "../lib/grades";
+import { GRADES, GRADE_LINE } from "../lib/status";
 
 const SERIES_TOKENS = ["--series-1", "--series-3", "--series-4", "--series-5", "--series-2", "--muted"];
 
-/** 读 token 的值（只有浅色，读一次就够）。 */
+/** Read the value of a token (light only, reading once is enough). */
 export function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -79,7 +78,7 @@ export function ChartFrame({ title, note, children, size }: { title: ReactNode; 
   );
 }
 
-/** 主指标按月（柱：正的蓝、负的橙红）加 12 期移动平均（线）。 */
+/** Main metric by month (bars: positive blue, negative orange-red) plus a 12-period moving average (line). */
 export function MonthlyMain({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.monthly.map((m, i, all) => {
@@ -87,27 +86,27 @@ export function MonthlyMain({ ev }: { ev: Evaluation }) {
     return { x: m.date.slice(0, 7), main: m.main, ma: i >= 11 && win.length ? win.reduce((a, b) => a + b, 0) / win.length : null };
   });
   return (
-    <ChartFrame title="主指标按月" note="S 档跑赢 SPY 的比例 − 全部的比例，百分点；线是 12 期移动平均">
+    <ChartFrame title="Main metric by month" note="Share of S beating SPY minus share of all, pp; the line is a 12-period moving average">
       <ComposedChart data={data}>
         {axes(t)}
         <ReferenceLine y={0} stroke={t.muted} />
-        <Bar dataKey="main" name="主指标" isAnimationActive={false}>
+        <Bar dataKey="main" name="Main metric" isAnimationActive={false}>
           {data.map((d, i) => (
             <Cell key={i} fill={(d.main ?? 0) >= 0 ? t.accent : t.down} />
           ))}
         </Bar>
-        <Line dataKey="ma" name="12 期平均" stroke={t.text} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
+        <Line dataKey="ma" name="12-period avg" stroke={t.text} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
       </ComposedChart>
     </ChartFrame>
   );
 }
 
-/** 五档各自跑赢 SPY 的比例（五条线），虚线是股票池整体。 */
+/** Share of each of the five grades beating SPY (five lines); the dashed line is the whole stock universe. */
 export function GradeLines({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.monthly.map((m) => ({ x: m.date.slice(0, 7), ...Object.fromEntries(GRADES.map((g) => [g, m[g]])), base: m.base }));
   return (
-    <ChartFrame title="各档跑赢 SPY 的比例" note="%；灰色虚线是股票池整体">
+    <ChartFrame title="Share beating SPY by grade" note="%; the grey dashed line is the whole universe">
       <LineChart data={data}>
         {axes(t)}
         {legend}
@@ -123,7 +122,7 @@ export function GradeLines({ ev }: { ev: Evaluation }) {
             isAnimationActive={false}
           />
         ))}
-        <Line dataKey="base" name="全部" stroke={t.muted2} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
+        <Line dataKey="base" name="All" stroke={t.muted2} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
       </LineChart>
     </ChartFrame>
   );
@@ -133,61 +132,19 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
   const t = useTokens();
   const data = ev.yearly.map((y) => ({ x: String(y.year), main: y.main, s_d: y.s_d }));
   return (
-    <ChartFrame title="分年度" note="主指标和 S 减 D，百分点">
+    <ChartFrame title="By year" note="Main metric and S minus D, pp">
       <ComposedChart data={data}>
         {axes(t)}
         {legend}
         <ReferenceLine y={0} stroke={t.muted} />
-        <Bar dataKey="main" name="主指标" fill={t.series[0]} isAnimationActive={false} />
-        <Bar dataKey="s_d" name="S 减 D" fill={t.series[1]} isAnimationActive={false} />
+        <Bar dataKey="main" name="Main metric" fill={t.series[0]} isAnimationActive={false} />
+        <Bar dataKey="s_d" name="S minus D" fill={t.series[1]} isAnimationActive={false} />
       </ComposedChart>
     </ChartFrame>
   );
 }
 
-/** 版本的成绩：累计 Rank IC。训练见过的日子（不算数）是灰色虚线，之后是实线；一直往上走 = 一直有效。 */
-export function CumulativeIC({ points, note }: { points: ScorePoint[]; note?: ReactNode }) {
-  const t = useTokens();
-  const lastIn = points.reduce((k, p, i) => (p.in_sample ? i : k), -1);
-  const data = points.map((p, i) => ({
-    x: p.as_of,
-    seen: i <= lastIn ? p.cum : null,
-    counted: i >= lastIn ? p.cum : null, // 接上灰线的最后一点，两段连起来
-  }));
-  return (
-    <ChartFrame title="累计 Rank IC" note={note ?? "一直往上走 = 一直有效；走平 = 失效了"}>
-      <LineChart data={data}>
-        {axes(t, (v) => num(v, 1))}
-        <ReferenceLine y={0} stroke={t.muted} />
-        {lastIn >= 0 && <Line dataKey="seen" name="训练见过（不算）" stroke={t.muted2} strokeDasharray="5 4" dot={false} strokeWidth={1.6} isAnimationActive={false} />}
-        <Line dataKey="counted" name="算数的" stroke={t.accent} dot={false} strokeWidth={2} isAnimationActive={false} />
-      </LineChart>
-    </ChartFrame>
-  );
-}
-
-/** 版本的成绩：各档的平均收益（%）。从 S 到 D 一档比一档低 = 分档有效；虚线是全部评上级的平均。 */
-export function GradeReturns({ grades, note }: { grades: Record<string, number | null>; note?: ReactNode }) {
-  const t = useTokens();
-  const data = GRADES.map((g) => ({ x: g, v: grades[g] === null || grades[g] === undefined ? null : (grades[g] as number) * 100 }));
-  const all = grades.all;
-  return (
-    <ChartFrame title="各档的平均收益" note={note ?? "%；从 S 到 D 一档比一档低 = 分档有效"}>
-      <ComposedChart data={data}>
-        {axes(t, (v) => num(v, 1))}
-        <ReferenceLine y={0} stroke={t.muted} />
-        {all !== null && all !== undefined && <ReferenceLine y={all * 100} stroke={t.muted2} strokeDasharray="2 3" />}
-        <Bar dataKey="v" name="平均收益 %" isAnimationActive={false} maxBarSize={28}>
-          {data.map((d) => (
-            <Cell key={d.x} fill={token(GRADE_LINE[d.x as Grade].token)} />
-          ))}
-        </Bar>
-      </ComposedChart>
-    </ChartFrame>
-  );
-}
-
-/** 通用折线：data 的每行有 x 和若干列。 */
+/** Generic line chart: each row of data has x and several columns. */
 export function Lines({
   title,
   note,
@@ -224,56 +181,6 @@ export function Lines({
             isAnimationActive={false}
             connectNulls
           />
-        ))}
-      </LineChart>
-    </ChartFrame>
-  );
-}
-
-/** 百分位的分档线（10/30/70/90）和每一档的淡色带：S、A 绿，C、D 橙红，越靠两头越深。 */
-const BANDS: { y1: number; y2: number; token: string; opacity: number }[] = [
-  { y1: 90, y2: 100, token: "--up", opacity: 0.1 },
-  { y1: 70, y2: 90, token: "--up", opacity: 0.05 },
-  { y1: 10, y2: 30, token: "--down", opacity: 0.05 },
-  { y1: 0, y2: 10, token: "--down", opacity: 0.1 },
-];
-
-/** 一只股票的评级历史：名次百分位的线，点的颜色是当天的档位（Terminal 的档位配色）；多个版本叠在一起。
- *  y 轴固定 0–100，背景是分档的淡色带。 */
-export function TickerChart({ h, models }: { h: TickerHistory; models: string[] }) {
-  const t = useTokens();
-  const byDay = new Map<string, Record<string, unknown>>();
-  for (const r of [...h.rows].reverse()) {
-    if (!models.includes(r.model_version)) continue;
-    const row = byDay.get(r.as_of) ?? { x: r.as_of };
-    row[r.model_version] = r.percentile;
-    row[`${r.model_version}_g`] = r.grade;
-    byDay.set(r.as_of, row);
-  }
-  const data = [...byDay.values()];
-  // 天数多时每天一个点会连成一片，盖住线的颜色（两个版本都是 S、A 时两条线都成了绿的，分不清）：只在点少时画
-  const dots = data.length <= 60;
-  const dot = (model: string) =>
-    function GradeDot(props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) {
-      const { cx: x, cy: y, payload } = props;
-      if (x === undefined || y === undefined || !payload || payload[model] == null) return <g />;
-      const g = payload[`${model}_g`] as Grade | null;
-      return <circle cx={x} cy={y} r={3} fill={g ? token(GRADE_LINE[g].token) : t.muted2} stroke="none" />;
-    };
-  return (
-    <ChartFrame
-      title="名次百分位"
-      note={dots ? "越高越好；背景是分档线 10 / 30 / 70 / 90，点的颜色是当天的档位" : "越高越好；背景是分档线 10 / 30 / 70 / 90，每个版本一种颜色"}
-      size="lg"
-    >
-      <LineChart data={data}>
-        {BANDS.map((b) => (
-          <ReferenceArea key={b.y1} y1={b.y1} y2={b.y2} fill={token(b.token)} fillOpacity={b.opacity} stroke="none" ifOverflow="hidden" />
-        ))}
-        {axes(t, (v) => `${v}`, [0, 100])}
-        {legend}
-        {models.map((m, i) => (
-          <Line key={m} dataKey={m} name={m} stroke={t.series[i % t.series.length]} strokeWidth={dots ? 1.2 : 1.8} dot={dots ? dot(m) : false} isAnimationActive={false} connectNulls />
         ))}
       </LineChart>
     </ChartFrame>

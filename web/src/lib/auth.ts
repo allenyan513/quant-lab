@@ -1,28 +1,28 @@
-/** 后台的登录（2026-11-25）：和 sweetvaluelab.com 共用 Neon Auth 的账号（谷歌登录）。照 quant-trading/services/web/lib/auth.ts 的做法：
+/** Console sign-in (2026-11-25): shares the Neon Auth accounts (Google sign-in) with sweetvaluelab.com. Follows quant-trading/services/web/lib/auth.ts:
  *
- *  - 登录在浏览器和 Neon 之间完成，会话的 cookie 在 Neon 的域名上；我们的接口从来不碰它，只看 JWT（15 分钟有效）。
- *  - JWT 自己去取：GET <AUTH_URL>/token（带 Neon 的 cookie），回 {"token": "<jwt>"}。不走 SDK 的 getJWTToken：
- *    这个 beta 版里它不存在，调了也不报错，网站踩过（见那个文件的说明）。
- *  - SDK 只用来发起谷歌登录和退出，用到时才加载（不进主包）。
- *  - 后端怎么认这张 JWT、实验室成员和邀请码：quantlab/api/identity.py。
+ * - Sign-in happens between the browser and Neon; the session cookie lives on Neon's domain. Our API never touches it, it only sees the JWT (valid 15 minutes).
+ * - We fetch the JWT ourselves: GET <AUTH_URL>/token (with the Neon cookie) returns {"token": "<jwt>"}. We do not use the SDK's getJWTToken:
+ *   it does not exist in this beta and calling it raises no error; the website hit this (see the note in that file).
+ * - The SDK is only used to start Google sign-in and to sign out, loaded on demand (not in the main bundle).
+ * - How the backend validates this JWT, lab members and invite codes: quantlab/api/identity.py.
  *
- *  本机的后台（连开发库、不配令牌）后端不校验，这里取不到 JWT 也不影响。
+ * On a local console (dev database, no token configured) the backend does no check, so failing to get a JWT here does not matter.
  */
 
-/** Neon Auth 的地址（Neon 项目 quant-trading 的 production 分支）。不是密钥：浏览器本来就要直接访问它。 */
+/** Neon Auth URL (production branch of the Neon project quant-trading). Not a secret: the browser has to reach it directly. */
 const DEFAULT_AUTH_URL = "https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth";
 export const AUTH_URL: string = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL;
 
 export type JwtResult = { token: string } | { failure: "unauthenticated" | "unreachable" | "unexpected_shape" };
 
-/** 取到的 JWT 在过期前 60 秒内重复用，不每个请求都去问 Neon。 */
+/** A fetched JWT is reused until 60 seconds before it expires, instead of asking Neon on every request. */
 let cached: { token: string; exp: number } | null = null;
-/** 刚问过、没有会话：一分钟内不再问（本机的后台、没登录的页面不必每个请求都多一次失败的请求）。 */
+/** Just asked and there was no session: do not ask again for a minute (a local console or a signed-out page should not add a failing request to every call). */
 let noSessionUntil = 0;
 
 const nowSec = () => Date.now() / 1000;
 
-/** JWT 里的过期时间（秒）。读不出来返回 null。只读不验：验签是后端的事。 */
+/** Expiry time (seconds) inside the JWT. Returns null if it cannot be read. Read only, not verified: verifying the signature is the backend's job. */
 export function expOf(token: string): number | null {
   const part = token.split(".")[1];
   if (!part) return null;
@@ -35,13 +35,13 @@ export function expOf(token: string): number | null {
   }
 }
 
-/** 谷歌登录完回来，地址栏上带着一次性的 neon_auth_session_verifier。要拿它请求一次 /get-session，Neon 才把会话建起来
- *  （SDK 就是这么做的：adapter-core 的 getSession.onRequest）；直接请求 /token 会是 401。2026-11-25 在 Chrome 里试出来的。 */
+/** After Google sign-in the address bar carries a one-time neon_auth_session_verifier. We must send one /get-session request with it before Neon creates the session
+ * (this is what the SDK does: getSession.onRequest in adapter-core); requesting /token directly gives 401. Found by trying in Chrome on 2026-11-25. */
 export const VERIFIER_PARAM = "neon_auth_session_verifier";
 
 let redeeming: Promise<void> | null = null;
 
-/** 同一时刻只换一次（React 开发模式会把同一步跑两遍；这个参数只能用一次）。 */
+/** Exchange only once at a time (React dev mode runs the same step twice; this parameter can be used only once). */
 function redeemVerifier(fetcher: typeof fetch): Promise<void> {
   redeeming ??= redeemOnce(fetcher).finally(() => (redeeming = null));
   return redeeming;
@@ -57,14 +57,14 @@ async function redeemOnce(fetcher: typeof fetch): Promise<void> {
   try {
     await fetcher(session.toString(), { credentials: "include" });
   } finally {
-    // 一次性的：用过就从地址栏拿掉，免得刷新、复制链接时再带着它
+    // one-time: remove it from the address bar once used, so a refresh or a copied link does not carry it again
     url.searchParams.delete(VERIFIER_PARAM);
     history.replaceState(history.state, "", url.href);
     noSessionUntil = 0;
   }
 }
 
-/** 同一时刻只问 Neon 一次：页面打开时同时发出的十几个接口请求共用这一次（2026-11-26 看到一次打开发了 20 个 /token）。 */
+/** Ask Neon only once at a time: the dozen-plus API requests fired when a page opens share this one (2026-11-26: saw 20 /token calls on a single page open). */
 let inflight: Promise<JwtResult> | null = null;
 
 export function getJwt(fetcher: typeof fetch = fetch): Promise<JwtResult> {
@@ -87,7 +87,7 @@ async function askNeon(fetcher: typeof fetch): Promise<JwtResult> {
     return { failure: "unreachable" };
   }
   if (res.status === 401) {
-    // 401 是"没有会话"，不是出错
+    // 401 means "no session", not an error
     cached = null;
     noSessionUntil = Date.now() + 60_000;
     return { failure: "unauthenticated" };
@@ -100,16 +100,16 @@ async function askNeon(fetcher: typeof fetch): Promise<JwtResult> {
   return { token };
 }
 
-/** 忘掉手上的 JWT（退出、换账号时）。 */
+/** Forget the JWT we hold (on sign-out or account switch). */
 export function forgetJwt(): void {
   cached = null;
   noSessionUntil = 0;
 }
 
 export const JWT_FAILURE: Record<Exclude<JwtResult, { token: string }>["failure"], string> = {
-  unauthenticated: "还没有登录",
-  unreachable: "连不上登录服务，过一会儿再试",
-  unexpected_shape: "登录服务返回的东西不对，这是我们这边的问题",
+  unauthenticated: "Not signed in",
+  unreachable: "Can't reach the sign-in service; try again in a moment",
+  unexpected_shape: "The sign-in service sent an unexpected reply; this is a problem on our side",
 };
 
 interface SocialAuth {
@@ -119,7 +119,7 @@ interface SocialAuth {
 
 let client: Promise<SocialAuth> | null = null;
 
-/** Neon Auth 的 SDK，用到时才加载。 */
+/** The Neon Auth SDK, loaded on demand. */
 function sdk(): Promise<SocialAuth> {
   client ??= Promise.all([import("@neondatabase/neon-js/auth"), import("@neondatabase/neon-js/auth/react/adapters")]).then(
     ([{ createAuthClient }, { BetterAuthReactAdapter }]) =>
@@ -128,26 +128,26 @@ function sdk(): Promise<SocialAuth> {
   return client;
 }
 
-/** Better Auth 出错时不抛，而是回 {data, error}：两种失败都要看。返回一句错误，没出错返回 null。 */
+/** Better Auth does not throw on errors but returns {data, error}: check both kinds of failure. Returns an error message, or null if there was no error. */
 async function attempt(run: () => Promise<unknown>): Promise<string | null> {
   try {
     const res = (await run()) as { error?: { message?: unknown } | null } | null;
     const err = res && typeof res === "object" ? res.error : null;
     if (!err) return null;
-    return typeof err === "object" && typeof err.message === "string" ? err.message : "没有成功";
+    return typeof err === "object" && typeof err.message === "string" ? err.message : "Sign-in failed";
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
 }
 
-/** 用谷歌登录：页面会跳到谷歌，登录完回到 callbackURL。 */
+/** Sign in with Google: the page goes to Google and comes back to callbackURL when done. */
 export async function signInWithGoogle(callbackURL: string): Promise<string | null> {
   const fn = (await sdk()).signIn?.social;
-  if (!fn) return "这个版本没有谷歌登录";
+  if (!fn) return "Google sign-in is not available in this build";
   return attempt(() => fn({ provider: "google", callbackURL }));
 }
 
-/** 退出 Neon 的会话。sweetvaluelab.com 那边也会跟着退出（同一个账号、同一个会话）。 */
+/** Sign out of the Neon session. sweetvaluelab.com is signed out too (same account, same session). */
 export async function signOutNeon(): Promise<string | null> {
   forgetJwt();
   const fn = (await sdk()).signOut;

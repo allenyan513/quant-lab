@@ -1,22 +1,50 @@
-"""登记的策略（quantlab/engine/registry.py，2026-11-26）：后台左边列出所有人的策略，点进去看每一次回测。
+"""Strategies: the ones registered with ql new (quantlab/engine/registry.py) and the live ones (strategies/*/config.json with "live": true,
+quantlab/outputs.py). The console's left side lists them; click one to see its backtests and, for a live one, its daily results.
 
-    GET  /api/team/strategies            全部登记的策略：名字、显示名、作者、说明、回测次数、最近一次
-    GET  /api/team/strategies/{name}     一个策略：登记信息、每一次回测（experiments，kind = backtest，name = 策略名），
-                                         新的在前，带统计（summary.statistics：年化、夏普、最大回撤……），
-                                         has_curve（传了净值曲线）、engine_standard（引擎和这台服务器的代码一样：
-                                         线上跑的是 main，所以线上看就是"和 main 一样"；没记指纹的旧回测是 null）
-    GET  /api/team/strategies/{name}/curves?ids=a,b   这几次回测的净值曲线（backtest_curves），叠在一起比
+    GET  /api/team/strategies            every registered strategy plus every live one that is not registered: name, display name, author,
+                                         description, number of backtests, latest one; live, version (of a live strategy, from its config.json),
+                                         latest_result {as_of, generated_at, insights, up} (the latest result file) or null
+    GET  /api/team/strategies/{name}     one strategy (the same fields): registration info, each backtest (experiments, kind = backtest,
+                                         name = strategy name), newest first, with statistics (summary.statistics: annualized return,
+                                         Sharpe, max drawdown ...), has_curve (equity curve uploaded), engine_standard (the engine is the same
+                                         as this server's code: online runs main, so seen online it means "same as main"; old backtests without
+                                         a recorded fingerprint are null). A live strategy that is not registered works too
+    GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
+    GET  /api/team/strategies/{name}/results          results/<name>/index.json: {strategy, version, latest, days: [...]}; 404 if none
+    GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/outputs.py); 404 if none
 
-登记用命令行 ql new，后台不能改。
+Registration is by the command line ql new; the console cannot change it.
 """
+from datetime import date
+
 from fastapi import APIRouter, HTTPException
 
 from quantlab.engine import registry
 from quantlab.research.experiments import COLUMNS
 
+from . import results as res
 from .common import plain
 
 LIMIT = 200
+
+
+def _check(name: str) -> None:
+    if not registry.NAME.match(name):
+        raise HTTPException(400, "Bad strategy name")
+
+
+def _unregistered(conn, s) -> dict:
+    """The row of a live strategy that nobody registered with ql new: the same keys as registry.all_strategies."""
+    got = conn.execute("select count(*)::int as n, max(started_at) as latest from experiments "
+                       "where kind = 'backtest' and name = %s", (s.id,)).fetchone()
+    return {"name": s.id, "title": s.id, "description": s.description, "owner": None, "owner_email": None,
+            "created_at": None, "backtests": got["n"], "latest": got["latest"]}
+
+
+def _with_results(p, row: dict, live: dict) -> dict:
+    s = live.get(row["name"])
+    return {**row, "live": s is not None, "version": s.version if s else None,
+            "latest_result": res.latest(p, s.id) if s else None}
 
 
 def build(connect, settings, p):
@@ -24,16 +52,25 @@ def build(connect, settings, p):
 
     @router.get("/strategies")
     def strategies():
+        live = {s.id: s for s in res.live(p)}
         with connect() as conn:
             rows = registry.all_strategies(conn)
-        return {"strategies": plain(rows)}
+            known = {r["name"] for r in rows}
+            rows += [_unregistered(conn, s) for s in live.values() if s.id not in known]
+        return {"strategies": plain([_with_results(p, r, live) for r in rows])}
 
     @router.get("/strategies/{name}")
     def strategy(name: str):
+        _check(name)
+        live = {s.id: s for s in res.live(p)}
         with connect() as conn:
             row = registry.get(conn, name)
             if row is None:
-                raise HTTPException(404, f"没有登记过 {name}（ql new 登记）")
+                if name not in live:
+                    raise HTTPException(404, f"{name} is not registered (register it with ql new)")
+                row = _unregistered(conn, live[name])
+                row.pop("backtests")
+                row.pop("latest")
             cols = ", ".join(f"e.{c.strip()}" for c in COLUMNS.split(","))
             runs = conn.execute(f"select {cols}, (c.run_id is not null) as has_curve from experiments e "
                                 "left join backtest_curves c on c.run_id = e.run_id "
@@ -43,7 +80,7 @@ def build(connect, settings, p):
         for r in runs:
             fp = (r["summary"] or {}).get("engine")
             r["engine_standard"] = None if fp is None else fp == mine
-        return {"strategy": plain(row), "backtests": plain(runs)}
+        return {"strategy": plain(_with_results(p, row, live)), "backtests": plain(runs)}
 
     @router.get("/strategies/{name}/curves")
     def curves(name: str, ids: str):
@@ -53,5 +90,21 @@ def build(connect, settings, p):
             names = {r["run_id"] for r in conn.execute(
                 "select run_id from experiments where run_id = any(%s) and name = %s", (want, name)).fetchall()}
         return {"curves": [got[i] for i in want if i in got and i in names]}
+
+    @router.get("/strategies/{name}/results")
+    def result_days(name: str):
+        _check(name)
+        got = res.index(p, name)
+        if got is None:
+            raise HTTPException(404, f"{name} has no daily results")
+        return got
+
+    @router.get("/strategies/{name}/results/{day}")
+    def result(name: str, day: date):
+        _check(name)
+        body = res.read_day(p, name, day)
+        if body is None:
+            raise HTTPException(404, f"{name} has no result for {day}")
+        return body
 
     return router

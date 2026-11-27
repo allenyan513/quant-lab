@@ -1,12 +1,14 @@
-"""证券主表和代码历史：FMP 只认代码，这里把代码对上不变的 sid。
+"""Securities master and code history: FMP only knows codes; this maps codes to the stable sid.
 
-来源：
-- company-screener：美国三大交易所在交易的证券（代码、名字、交易所、是不是 ETF / 基金）。**它会漏**：
-  2026-11-18 实测没有 GOOGL。所以另有一张补充名单 EXTRA。
-- profile：每只证券一次调用，给 CIK、是不是 ADR、上市日期。只对新出现的代码调。
-- symbol-change：最近的代码变更。
+Sources:
+- company-screener: securities trading on the three US exchanges (code, name, exchange, whether ETF / fund). **It misses
+  some**:
+  GOOGL was missing in a 2026-11-18 test. So there is a supplementary list, EXTRA.
+- profile: one call per security, giving CIK, whether it is an ADR, and listing date. Called only for newly seen codes.
+- symbol-change: recent code changes.
 
-规则都在纯函数里：classify（这是什么证券）、assign（今天的名单怎么对上已有的 sid）。
+The rules are all in pure functions: classify (what kind of security this is), assign (how today's list maps to existing
+sids).
 """
 import re
 from datetime import date
@@ -20,11 +22,16 @@ from . import BENCHMARKS, Context, current_symbols
 
 EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
 PROFILE_COLUMNS = ["symbol", "name", "exchange", "cik", "is_adr", "is_etf", "is_fund", "ipo_date", "sector", "industry"]
-MAX_NEW = 100                    # 一次更新最多接纳多少只新证券。平时一天只有几只；多出来的留到下一次
-# 筛选器漏掉的代码。2026-11-18 拿旧系统当天的股票池（2,683 只）对了一遍：除了封闭式基金（本来就不评级），
-# 漏的主要是双重股权公司的另一类股票（筛选器每家公司只留一类），外加两三只原因不明的。
-# "一家公司只留成交最多的一类"要两类都在才选得对，网站用户搜的也常是被漏掉的那一类（GOOGL、FOXA）。
-# 以后发现新的漏网之鱼就加在这里；以后可以做成自动发现（用 stock-list 找同一家公司的其他代码）。
+# at most this many new securities accepted in one update. Normally only a few a day; the excess waits for the next one
+MAX_NEW = 100
+# Codes the screener misses. On 2026-11-18 we compared against the old system's stock universe that day (2,683 stocks):
+# apart from closed-end funds (never rated anyway),
+# the misses are mainly the other share class of dual-class companies (the screener keeps only one class per company),
+# plus two or three of unknown cause.
+# "Keep only the most traded class per company" works only when both classes are present, and website users often search
+# for exactly the missed class (GOOGL, FOXA).
+# Add newly found escapees here; later this could become automatic discovery (use stock-list to find a company's other
+# codes).
 EXTRA = ["GOOGL", "FOXA", "HEI-A", "LBTYA", "NWSA", "UAA", "ITGR", "INDV", "QNCX"]
 
 _PREFERRED = re.compile(r"-P[A-Z]?$")
@@ -35,25 +42,31 @@ _CLASS_SUFFIX = re.compile(r"-([A-Z])$")
 _CLASS_NAME = re.compile(r"\bClass ([A-Z])\b")
 _ADR_NAME = re.compile(r"American Depositary|\bADS\b|\bADR\b", re.I)
 _PREFERRED_NAME = re.compile(r"Preferred (Stock|Shares?)|Depositary Shares?,? each representing|\d% .*(Notes|Debentures)", re.I)
-# 纳斯达克 5 个字母代码的第五个字母（见 classify）
+# Fifth letter of 5-letter Nasdaq codes (see classify)
 _FIFTH_PREFERRED = set("PONM")
 _FIFTH_OTHER = set("GHILRTUVWZ")
 FIVE_LETTER_COMMON = {"GOOGL"}
 
 
 def classify(symbol: str, name: str | None, is_etf: bool, is_fund: bool, is_adr: bool) -> tuple[str, bool, str | None]:
-    """(security_type, is_adr, share_class)。security_type：common、etf、fund、preferred、other。
+    """(security_type, is_adr, share_class). security_type: common, etf, fund, preferred, other.
 
-    FMP 的筛选器把优先股、权证、单位、权利都和普通股混在一起，而且它们和母公司共用一个 CIK，
-    profile 里也没有字段区分，只能从代码和名字认：
-    - 代码带 -P、-PA 这类后缀，或者名字里写明 Preferred Stock：优先股。
-    - 代码带 -UN、-WT、-RT 后缀：单位、权证、权利。
-    - 5 个字母的代码按纳斯达克第五个字母的约定：P、O、N、M 是优先股；G、H、I、L 是债券和票据，
-      R 是权利，T 是带权证或权利的组合，U 是单位，V 是待发行（when-issued），W 是权证，Z 是其他（多是权证）：
-      都不是普通股。A、B、K 这类是股票类别，F 是外国公司，Q 是破产中，D 是新发行：仍是普通股。
-      例外只有 FIVE_LETTER_COMMON 里的（GOOGL 是历史遗留，以 L 结尾的普通股）。
-      2026-11-19 核对：退市名单里补进来的 4,516 只中有约 1,370 只按这条不是普通股（多是 SPAC 的单位和权证，
-      FMP 给的名字里常常不写 Units / Warrants，原来只看名字认不出来）；在跟踪的里也有 9 只。
+    The FMP screener mixes preferred stock, warrants, units and rights in with common stock, and they share a CIK with
+    the parent company,
+    and the profile has no field to tell them apart, so we can only tell from the code and the name:
+    - A code with a suffix like -P, -PA, or a name that says Preferred Stock: preferred stock.
+    - A code with a -UN, -WT, -RT suffix: units, warrants, rights.
+    - 5-letter codes follow the Nasdaq fifth-letter convention: P, O, N, M are preferred; G, H, I, L are bonds and
+      notes,
+      R is rights, T is a package with warrants or rights, U is units, V is when-issued, W is warrants, Z is other
+      (mostly warrants):
+      none of these are common stock. A, B, K are share classes, F is a foreign company, Q is bankrupt, D is newly
+      issued: still common stock.
+      The only exceptions are those in FIVE_LETTER_COMMON (GOOGL is a legacy case, a common stock ending in L).
+      Checked on 2026-11-19: of the 4,516 added from the delisted list, about 1,370 are not common stock by this rule
+      (mostly SPAC units and warrants,
+      whose names from FMP often do not say Units / Warrants, so going by name alone missed them); 9 among the tracked
+      ones too.
     """
     name = name or ""
     adr = bool(is_adr) or bool(_ADR_NAME.search(name))
@@ -78,12 +91,12 @@ def classify(symbol: str, name: str | None, is_etf: bool, is_fund: bool, is_adr:
 
 
 def pub_symbol(symbol_fmp: str) -> str:
-    """对外的写法：FMP 的 BRK-B 写成 BRK.B。这是唯一的规则。"""
+    """External spelling: FMP's BRK-B is written BRK.B. This is the only rule."""
     return symbol_fmp.replace("-", ".")
 
 
 def company_id(cik: str | None, sid: int) -> str:
-    """有 CIK 用 CIK（补到 10 位），没有或全零的用 S<sid>。"""
+    """Use the CIK if there is one (padded to 10 digits); if there is none or it is all zeros, use S<sid>."""
     digits = re.sub(r"\D", "", str(cik)) if cik is not None and not pd.isna(cik) else ""
     return digits.zfill(10) if digits and int(digits) > 0 else f"S{sid}"
 
@@ -94,16 +107,17 @@ def clean_cik(cik) -> str | None:
 
 
 def tracked(securities: pd.DataFrame) -> pd.DataFrame:
-    """要取价格和财报的证券：普通股（不含 ADR），加上基准 ETF。ADR、优先股、权证等只登记，不取数据。"""
+    """Securities to fetch prices and statements for: common stock (excluding ADRs), plus benchmark ETFs. ADRs,
+    preferred, warrants etc. are only registered, no data fetched."""
     etf = securities["security_type"].eq("etf")
     common = securities["security_type"].eq("common") & ~securities["is_adr"].astype(bool)
     return securities[common | etf]
 
 
-# —— 取 ——
+# -- Fetch --
 
 def fetch_listing(fmp: FmpClient) -> pd.DataFrame:
-    """今天的证券名单：列 symbol、name、exchange、is_etf、is_fund。只要股票（不含 ETF 和基金）。"""
+    """Today's securities list: columns symbol, name, exchange, is_etf, is_fund. Stocks only (no ETFs or funds)."""
     rows = []
     for exchange in EXCHANGES:
         got = fmp.get("company-screener", exchange=exchange, isEtf="false", isFund="false",
@@ -114,8 +128,8 @@ def fetch_listing(fmp: FmpClient) -> pd.DataFrame:
 
 
 def fetch_profiles(fmp: FmpClient, symbols: list[str]) -> pd.DataFrame:
-    """每个代码一次 profile。列 symbol、name、exchange、cik、is_adr、is_etf、is_fund、ipo_date、sector、industry。
-    取不到的不在结果里。"""
+    """One profile per code. Columns symbol, name, exchange, cik, is_adr, is_etf, is_fund, ipo_date, sector, industry.
+    Those that could not be fetched are not in the result."""
     rows = []
     for params, got in fmp.get_many("profile", [{"symbol": s} for s in symbols]):
         if not got:
@@ -129,18 +143,20 @@ def fetch_profiles(fmp: FmpClient, symbols: list[str]) -> pd.DataFrame:
 
 
 def fetch_changes(fmp: FmpClient) -> pd.DataFrame:
-    """最近的代码变更：列 date、old、new。"""
+    """Recent code changes: columns date, old, new."""
     got = fmp.get("symbol-change", limit="500")
     return pd.DataFrame([{"date": x.get("date"), "old": x.get("oldSymbol"), "new": x.get("newSymbol")} for x in got],
                         columns=["date", "old", "new"])
 
 
-# —— 转 ——
+# -- Transform --
 
 def new_rows(profiles: pd.DataFrame, next_sid: int, day: date) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """给一批新代码发 sid，返回 (securities 的行, symbols 的行)。按代码排序发号，所以结果是确定的。
-    基准 ETF 排在最前面。first_date 和 known_date 用 profile 里的上市日期（顺延到交易日）；没有就填 day。
-    取到价格以后，如果第一个有价格的日子更早，由 set_first_dates 往前改。"""
+    """Issue sids to a batch of new codes, returning (securities rows, symbols rows). Sids are issued in code order, so
+    the result is deterministic.
+    Benchmark ETFs come first. first_date and known_date use the listing date from the profile (rolled to a trading
+    day); if there is none they use day.
+    After prices are fetched, if the first day with a price is earlier, set_first_dates moves them back."""
     order = {s: i for i, s in enumerate(BENCHMARKS)}
     p = profiles.assign(_k=[order.get(s, len(order)) for s in profiles["symbol"]]).sort_values(["_k", "symbol"])
     sec, sym = [], []
@@ -159,7 +175,7 @@ def new_rows(profiles: pd.DataFrame, next_sid: int, day: date) -> tuple[pd.DataF
 
 
 def _listed_since(ipo_date, day: date) -> date:
-    """上市日期顺延到交易日；没有、读不出来、或者在 day 之后的，用 day。"""
+    """Listing date rolled to a trading day; if missing, unreadable, or after day, use day."""
     try:
         d = date.fromisoformat(str(ipo_date)[:10])
     except ValueError:
@@ -170,8 +186,10 @@ def _listed_since(ipo_date, day: date) -> date:
 
 
 def match_renames(unknown: list[str], current: pd.Series, listed: set[str], changes: pd.DataFrame) -> dict[str, int]:
-    """名单里出现了没见过的代码：其中哪些其实是已有的证券改了代码？返回 {新代码: sid}。
-    条件：symbol-change 里有"旧代码 -> 新代码"，旧代码是某只证券现在在用的代码，而且旧代码已经不在今天的名单里。"""
+    """A never-seen code appeared in the list: which of them are actually existing securities that changed code? Returns
+    {new code: sid}.
+    Condition: symbol-change has "old code -> new code", the old code is one a security currently uses, and the old code
+    is no longer in today's list."""
     out = {}
     if changes.empty:
         return out
@@ -185,7 +203,8 @@ def match_renames(unknown: list[str], current: pd.Series, listed: set[str], chan
 
 
 def rename_rows(symbols: pd.DataFrame, renames: dict[str, int], day: date, prev_day: date) -> pd.DataFrame:
-    """改代码：旧代码那一行的 end_date 填前一个交易日，新加一行从 day 开始。返回要并进 symbols 的行。"""
+    """Code change: the old code's row gets end_date set to the previous trading day, and a new row starts on day.
+    Returns the rows to merge into symbols."""
     rows = []
     for new, sid in renames.items():
         old = symbols[(symbols["sid"] == sid) & symbols["end_date"].isna()]
@@ -197,8 +216,9 @@ def rename_rows(symbols: pd.DataFrame, renames: dict[str, int], day: date, prev_
 
 
 def infer_renames(profiles: pd.DataFrame, securities: pd.DataFrame, current: pd.Series, listed: set[str]) -> dict[str, int]:
-    """symbol-change 里没有，但 CIK 和股票类别都对得上一只"当前代码已经从名单里消失"的证券：当作改代码。
-    这是推断，调用方要记一个问题让人确认。返回 {新代码: sid}。"""
+    """Not in symbol-change, but CIK and share class both match a security whose "current code has disappeared from the
+    list": treat it as a code change.
+    This is an inference, so the caller must record an issue for a human to confirm. Returns {new code: sid}."""
     gone = {sid: sym for sym, sid in current.items() if sym not in listed}
     if not gone or profiles.empty:
         return {}
@@ -216,12 +236,14 @@ def infer_renames(profiles: pd.DataFrame, securities: pd.DataFrame, current: pd.
 
 
 def set_first_dates(securities: pd.DataFrame, symbols: pd.DataFrame, first_price: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """第一个有价格的日子比证券的 first_date 更早时，把 first_date / known_date 和它第一行代码的
-    start_date / known_date 往前改到那一天。只往前改，不往后改。
-    first_price：sid -> 日期。返回要并进去的 (securities 的行, symbols 的行)；symbols 要整张表替换（主键里有 start_date）。
+    """When the first day with a price is earlier than a security's first_date, move first_date / known_date and the
+    start_date / known_date of its first code row back to that day. Only moves earlier, never later.
+    first_price: sid -> date. Returns (securities rows, symbols rows) to merge in; symbols must replace the whole table
+    (start_date is in the primary key).
 
-    为什么：装载历史时，一只证券应该从它有价格的第一天起就"存在"，而不是从我们装载它的那天起。
-    否则把时钟拨回过去时，DataPortal 里一只证券都看不到。"""
+    Why: when loading history, a security should "exist" from the first day it has a price, not from the day we loaded
+    it.
+    Otherwise, with the clock set back in time, DataPortal would not see a single security."""
     first_price = pd.to_datetime(first_price)
     sec = securities[securities["sid"].isin(first_price.index)].copy()
     new_first = sec["sid"].map(first_price)
@@ -236,11 +258,13 @@ def set_first_dates(securities: pd.DataFrame, symbols: pd.DataFrame, first_price
     return sec, sym
 
 
-# —— 一次更新里这一步做什么 ——
+# -- What this step does in one update --
 
 def run(ctx: Context, prev_day: date) -> set[str]:
-    """对上今天的名单：改代码的改代码，新出现的发 sid。已有证券今天不在名单里：不动它。
-    返回今天名单里的代码（含补充名单和基准 ETF），退市的判断要用。"""
+    """Match today's list: changed codes get updated, newly seen ones get sids. Existing securities not in today's list:
+    left alone.
+    Returns the codes in today's list (including the supplementary list and benchmark ETFs), needed for the delisting
+    decision."""
     securities, symbols = ctx.read("securities"), ctx.read("symbols")
     current = current_symbols(symbols)
     listing = fetch_listing(ctx.fmp)
@@ -252,10 +276,12 @@ def run(ctx: Context, prev_day: date) -> set[str]:
     renames = match_renames(unknown, current, listed, fetch_changes(ctx.fmp))
     rest = sorted(s for s in unknown if s not in renames)
     if len(rest) > MAX_NEW:
-        # 名单里一下子多出很多没见过的代码：要么数据仓库只装了一部分，要么 FMP 的名单出了问题。
-        # 每只新证券都要取几年的历史，全收进来会让这一次更新变成一次装载。只收一部分，其余的下次再说。
+        # Many never-seen codes appeared in the list at once: either the store holds only part of the securities, or
+        # FMP's list has a problem.
+        # Every new security needs several years of history, so taking all of them would turn this update into a load.
+        # Take only some, the rest next time.
         ctx.issue("too_many_new", None, count=len(rest), taken=MAX_NEW)
-        ctx.log(f"证券：名单里有 {len(rest):,} 个没见过的代码，这次只接纳 {MAX_NEW} 个。要一次装完用 ql data load")
+        ctx.log(f"Securities: {len(rest):,} unseen symbols in the list, taking only {MAX_NEW} this time. To load them all at once use ql data load")
         rest = rest[:MAX_NEW]
     profiles = fetch_profiles(ctx.fmp, rest)
     inferred = infer_renames(profiles, securities, current, listed)
@@ -265,7 +291,7 @@ def run(ctx: Context, prev_day: date) -> set[str]:
     if renames:
         ctx.txn.write("symbols", _replace_rows(symbols, rename_rows(symbols, renames, ctx.day, prev_day)))
         ctx.rows["symbols"] = ctx.rows.get("symbols", 0) + 2 * len(renames)
-        ctx.log(f"证券：{len(renames)} 只改了代码")
+        ctx.log(f"Securities: {len(renames)} changed symbol")
     fresh = profiles[~profiles["symbol"].isin(list(renames))]
     missing = [s for s in rest if s not in renames and s not in set(profiles["symbol"])]
     ctx.failed += missing
@@ -278,12 +304,13 @@ def run(ctx: Context, prev_day: date) -> set[str]:
         ctx.profiles = fresh.assign(sid=fresh["symbol"].map({v: k for k, v in symbol_of.items()}))
         for r in sec.itertuples(index=False):
             ctx.issue("new_security", int(r.sid), symbol=symbol_of[r.sid], name=r.name, security_type=r.security_type)
-        ctx.log(f"证券：新增 {len(sec)} 只")
+        ctx.log(f"Securities: {len(sec)} added")
     return listed
 
 
 def _replace_rows(symbols: pd.DataFrame, changed: pd.DataFrame) -> pd.DataFrame:
-    """symbols 的主键是 (sid, start_date)。改 end_date 是改已有的行，按主键覆盖即可。"""
+    """The primary key of symbols is (sid, start_date). Changing end_date changes an existing row, so overwriting by
+    primary key is enough."""
     both = pd.concat([symbols, changed], ignore_index=True)
     both["start_date"] = pd.to_datetime(both["start_date"])
     return both.drop_duplicates(["sid", "start_date"], keep="last")

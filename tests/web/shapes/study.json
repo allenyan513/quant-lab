@@ -1,7 +1,7 @@
 {
- "run_id": "20261122T151652-fad92a",
+ "run_id": "20261127T012322-9f8ffb",
  "run": {
-  "run_id": "20261122T151652-fad92a",
+  "run_id": "20261127T012322-9f8ffb",
   "kind": "study",
   "name": "single_factor",
   "params": {
@@ -13,12 +13,12 @@
   "start": null,
   "end": null,
   "code_version": "test",
-  "data_version": "2026-11-22T1516Z-d7d77f",
+  "data_version": "2026-11-27T0123Z-ec71d9",
   "where": "local",
   "execution": null,
   "status": "completed",
-  "started_at": "2026-11-22T15:16:52Z",
-  "finished_at": "2026-11-22T15:16:52Z",
+  "started_at": "2026-11-27T01:23:22Z",
+  "finished_at": "2026-11-27T01:23:22Z",
   "statistics": {},
   "error": null,
   "summary": {
@@ -103,7 +103,7 @@
   ]
  },
  "experiment": {
-  "run_id": "20261122T151652-fad92a",
+  "run_id": "20261127T012322-9f8ffb",
   "kind": "study",
   "name": "single_factor",
   "params": {
@@ -113,7 +113,7 @@
    "horizon": 12
   },
   "code_version": "test",
-  "data_version": "2026-11-22T1516Z-d7d77f",
+  "data_version": "2026-11-27T0123Z-ec71d9",
   "place": "local",
   "status": "completed",
   "execution": null,
@@ -136,8 +136,8 @@
    "main_2008_2020": -16.83
   },
   "error": null,
-  "started_at": "2026-11-22T11:16:52-04:00",
-  "finished_at": "2026-11-22T11:16:52.971777-04:00"
+  "started_at": "2026-11-26T21:23:22-04:00",
+  "finished_at": "2026-11-26T21:23:22.396964-04:00"
  },
  "trials": 1
 }

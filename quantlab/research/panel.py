@@ -1,20 +1,25 @@
-"""面板和答案。
+"""Panel and answers.
 
-面板 = 每个评级日、股票池里每只证券一行：features 表的列（因子、股票池的列），加上"答案"：
-    ret_<h>m      评级日收盘到 h 个月后那天收盘的总收益（全复权），最多算 +1,000% × h
-    spy_<h>m      同一段时间 SPY 的总收益
+Panel = one row per security in the stock pool on each rating date: the columns of the features table (factors,
+stock-pool columns), plus the "answers":
+        ret_<h>m      total return (fully adjusted) from the rating-date close to the close h months later, capped at +1,000% x h
+        spy_<h>m      total return of SPY over the same span
     excess_<h>m   ret − spy
-    beat_<h>m     跑赢 SPY 为 1，没跑赢为 0，没有答案为空
-    period        "2008-2020" 或 "2021+"
+        beat_<h>m     1 if it beat SPY, 0 if not, empty if there is no answer
+        period        "2008-2020" or "2021+"
 
-这是平台里唯一允许看未来的地方之一：答案要用评级日之后的价格，所以用 DataPortal(store, as_of=None)。
+This is one of the few places in the platform allowed to look at the future: the answers need prices after the rating
+date, so it uses DataPortal(store, as_of=None).
 
-和旧尺子（legends/qc-lab/quantconnect/00_research/grading.py 的 load_panel）的对应：
-- 旧的从 QC 数据仓库的几张月度表拼，新的直接读 features 表和日线。
-- 旧代码的 month（整数月）在这里就是 date（评级日）；"下个月"换成"下一个评级日"。
-- "h 个月后"：月度网格是 h 个月之后那个月的第一个交易日；每天的网格是 21 × h 个交易日之后。
-- 收益从评级日当天的收盘算起。这和旧尺子一致（旧的用"每月第一个交易日的收盘"）。
-- 退市：价格停在最后一个收盘价（ffill），不额外记 −100%。
+How it maps to the old ruler (load_panel in legends/qc-lab/quantconnect/00_research/grading.py):
+- The old one was assembled from several monthly tables of the QC data warehouse; the new one reads the features table
+  and the daily bars directly.
+- The old month (integer month) is date (rating date) here; "next month" becomes "the next rating date".
+- "h months later": on the monthly grid it is the first trading day of the month h months later; on the daily grid it is
+  21 x h trading days later.
+- Returns are counted from the close of the rating date itself. This matches the old ruler (which used the "close of the
+  first trading day of each month").
+- Delisting: the price stays at the last close (ffill), no extra -100%.
 """
 from collections.abc import Sequence
 from datetime import date
@@ -26,21 +31,23 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
 STUDY_START = date(2008, 1, 1)
-SPLIT = date(2021, 1, 1)             # 两段：2008–2020、2021 至今
-MONTHLY_CAP = 10.0                   # 一个月的收益最多算 +1,000%
+SPLIT = date(2021, 1, 1)             # two segments: 2008-2020, 2021 to now
+MONTHLY_CAP = 10.0                   # a month's return counts at most +1,000%
 BENCHMARK = "SPY"
 DAYS_PER_MONTH = 21
 PERIODS = ("2008-2020", "2021+")
 
 
 def answer_cols(horizon: int = 12) -> tuple[str, str]:
-    """(beat, excess) 两列的名字：默认是 beat_12m、excess_12m。"""
+    """Names of the (beat, excess) columns: by default beat_12m, excess_12m."""
     return f"beat_{horizon}m", f"excess_{horizon}m"
 
 
 def model_scores(d: pd.DataFrame, version: str) -> pd.Series:
-    """把模型的 score 套到面板上：每个评级日把那天的行（行索引换成 sid）交给 models.get(version).score，
-    结果按 d 的行对齐。面板只有股票池里的行，和每日评级时模型拿到的一样。"""
+    """Apply the model's score to the panel: for each rating date hand that day's rows (index replaced with sid) to
+    models.get(version).score,
+    and the result is aligned to the rows of d. The panel only has stock-pool rows, the same as what the model gets in
+    the daily rating."""
     from quantlab import models
 
     m = models.get(version)
@@ -50,13 +57,15 @@ def model_scores(d: pd.DataFrame, version: str) -> pd.Series:
 
 def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", first: date = STUDY_START,
                columns: Sequence[str] | None = None, last: date | None = None) -> pd.DataFrame:
-    """股票池里每个评级日、每只证券一行：features 的列、各个 horizon 的答案、period。
-    columns 只限制读 features 的哪些列（sid、date、symbol、adv_60d 总会带上）。
-    只留至少有一个 horizon 有答案的行；某个 horizon 还没到期的，它那几列为空。"""
+    """One row per security in the stock pool on each rating date: the features columns, the answers for each horizon,
+    period.
+    columns only restricts which features columns are read (sid, date, symbol, adv_60d are always included).
+    Keeps only rows with an answer for at least one horizon; for a horizon that has not matured yet, its columns are
+    empty."""
     horizons = sorted(set(int(h) for h in horizons))
     if not horizons:
-        raise ValueError("至少要一个 horizon")
-    portal = DataPortal(store, as_of=None)                          # 全部可见：答案要看未来
+        raise ValueError("Give at least one horizon")
+    portal = DataPortal(store, as_of=None)                          # everything visible: the answers need the future
     need = None if columns is None else list(dict.fromkeys(["sid", "date", "grid", "symbol", "adv_60d", *columns]))
     where, params = "grid = ? and in_universe and date >= ?", [grid, first]
     if last is not None:
@@ -68,12 +77,12 @@ def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", f
     dates = sorted(pd.to_datetime(f["date"].unique()))
     spy_sid = portal.sids([BENCHMARK])
     if BENCHMARK not in spy_sid.index:
-        raise KeyError(f"数据里找不到基准 {BENCHMARK}")
+        raise KeyError(f"Benchmark {BENCHMARK} not found in the data")
     spy_sid = int(spy_sid[BENCHMARK])
     sids = sorted(set(f["sid"].astype(int)) | {spy_sid})
     px = portal.prices(sids, ("close",), first=dates[0].date(), adjust="total")["close"].unstack("sid").sort_index()
-    px = px.ffill()                                                  # 退市后沿用最后一个收盘价
-    at = px.reindex(dates)                                           # 评级日当天的收盘
+    px = px.ffill()                                                  # after delisting, keep the last close
+    at = px.reindex(dates)                                           # close on the rating date itself
     for h in horizons:
         ahead = _dates_ahead(dates, h, grid, portal)
         later = px.reindex(ahead).set_axis(dates)
@@ -92,9 +101,11 @@ def load_panel(store: Store, horizons: Sequence[int] = (12,), grid: str = "M", f
 
 
 def _dates_ahead(dates: list[pd.Timestamp], h: int, grid: str, portal: DataPortal) -> list[pd.Timestamp]:
-    """每个评级日 h 个月后的那一天。月度网格：h 个月后那个月的第一个交易日；每天的网格：21 × h 个交易日后。
-    月度网格用数据里的交易日：那个月还没有数据时为空（NaT），答案未知。不用纽交所日历，因为它只往后排一年左右，
-    最近一年的评级日 h 个月后的那个月可能超出它的范围。"""
+    """The day h months after each rating date. Monthly grid: the first trading day of the month h months later; daily
+    grid: 21 x h trading days later.
+    The monthly grid uses the trading days in the data: when that month has no data yet it is empty (NaT) and the answer
+    is unknown. It does not use the NYSE calendar, because that only runs about a year ahead,
+    and for rating dates in the last year the month h months later may fall outside its range."""
     out = []
     for d in dates:
         if grid == "M":

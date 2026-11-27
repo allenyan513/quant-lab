@@ -1,13 +1,12 @@
-"""告警：打一行约定格式的错误日志。
+"""Alerts: print one error log line in the agreed format.
 
-通过服务的接口（/tasks/daily、/tasks/watchdog）触发时，这次请求里发出的告警还会放进返回值（capture），
-GitHub Actions 的定时看到有告警就把这次运行标成失败，GitHub 给 Allen 发邮件（.github/workflows/daily.yml）。
+When triggered through the service's endpoints (/tasks/daily, /tasks/watchdog), the alerts sent during that request are also put in the return value (capture),
+and when the GitHub Actions schedule sees an alert it marks that run failed, and GitHub emails Allen (.github/workflows/daily.yml).
 
-只有三种告警，都是"需要人介入"的事。普通的失败不告警：流水线每 30 分钟会自己重试，到点还没发布由截止检查告警。
+There are only two kinds of alerts, both things that "need a human": ordinary failures do not alert: the pipeline retries itself every 30 minutes, and the deadline check alerts if a result file is still missing at the deadline.
 
-    deadline            到点了当前版本还没发布（watchdog）
-    data_check_failed   阻断级的数据检查没通过，流水线停在数据这一步
-    conflict            重跑得出了和已发布不同的内容（已发布的不改，要人查原因）
+    deadline            a live strategy still has no result file for the next trading day at the deadline (watchdog)
+    data_check_failed   a blocking data check failed, the pipeline stopped at the data step
 """
 import json
 import sys
@@ -15,14 +14,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 MARKER = "QUANTLAB_ALERT"
-KINDS = ("deadline", "data_check_failed", "conflict")
+KINDS = ("deadline", "data_check_failed")
 _captured: ContextVar[list | None] = ContextVar("quantlab_alerts", default=None)
 
 
 def fire(kind: str, message: str) -> None:
-    """打一行 JSON 到标准输出：{"severity": "ERROR", "message": "QUANTLAB_ALERT <kind>: <说明>", "alert": kind}。"""
+    """Print one line of JSON to stdout: {"severity": "ERROR", "message": "QUANTLAB_ALERT <kind>: <detail>", "alert": kind}."""
     if kind not in KINDS:
-        raise ValueError(f"告警种类 {kind!r} 不对，只能是 {KINDS}")
+        raise ValueError(f"unknown alert kind {kind!r}, must be one of {KINDS}")
     line = {"severity": "ERROR", "message": f"{MARKER} {kind}: {message}", "alert": kind}
     print(json.dumps(line, ensure_ascii=False), file=sys.stdout, flush=True)
     bucket = _captured.get()
@@ -32,7 +31,7 @@ def fire(kind: str, message: str) -> None:
 
 @contextmanager
 def capture():
-    """收集这段代码里发出的告警：with capture() as fired: … 之后 fired 是 [{"alert", "message"}]。"""
+    """Collect the alerts sent inside this block: with capture() as fired: ... afterwards fired is [{"alert", "message"}]."""
     fired: list = []
     token = _captured.set(fired)
     try:

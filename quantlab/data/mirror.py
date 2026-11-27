@@ -1,20 +1,30 @@
-"""本地数据目录和正本（桶）：线上和本机同一套（Allen 2026-11-22）。
+"""Local data directory and the master copy (the bucket): the same setup online and on a laptop (Allen 2026-11-22).
 
-数据只有一份，正本在桶里（配置 QUANTLAB_DATA_ORIGIN，例如 gs://quantlab-data-703253475033）。线上的服务和本机
-都一样：QUANTLAB_DATA 是本地盘上的一个目录，当正本的缓存用。
+There is only one copy of the data, and the master is in the bucket (config QUANTLAB_DATA_ORIGIN, e.g.
+gs://quantlab-data-703253475033). The online service and a laptop
+are the same: QUANTLAB_DATA is a directory on the local disk, used as a cache of the master.
 
-    ensure_fresh(settings)      打开数据前调：正本有新版本就把新的清单拿下来、切过去。数据文件不在这里下载，
-                                Store 读到哪张表（哪个分区）才下载哪个文件。FRESH_SECONDS 内问过正本就不再问。
-    写                           有正本的数据目录默认只读。写要拿着流水线的锁：writing(settings)；
-                                每日流水线自己拿着锁，用 Store(root, writable=True)。提交时 Store 自己推正本（store.py）。
-    rollback(settings, version) 把正本的 CURRENT 指回一个旧版本（拿着锁）。
-    upload(settings, path)      本机产生、不归清单管的文件（runs/<运行>/、models/<版本>/）传进正本。
-    local_file / local_dir      反过来：runs/、models/ 下的东西本地没有就从正本下载（后台看回测、线上读模型文件）。
+    ensure_fresh(settings)      call before opening data: if the master has a new version, fetch the new manifest and
+                                switch to it. Data files are not downloaded here; Store downloads a file only when it
+                                reads that table (that partition). If the master was asked within FRESH_SECONDS it is
+                                not asked again.
+    writing                     a data directory with a master is read-only by default. Writing needs the pipeline's
+                                lock: writing(settings); the daily pipeline holds the lock itself and uses
+                                Store(root, writable=True). On commit Store pushes the master itself (store.py).
+    rollback(settings, version) point the master's CURRENT back at an old version (holding the lock).
+    upload(settings, path)      send files made locally that the manifest does not manage (runs/<run>/,
+                                models/<version>/) to the master.
+    local_file / local_dir      the reverse: things under runs/ and models/ that are not local are downloaded from the
+                                master (the console viewing backtests, the online service reading model files).
+    fresh_file                  a small file that changes in place (results/<id>/index.json): downloaded again on every call.
 
-没配正本的地方（测试、假数据）这些都不做，数据目录就是普通的本地目录。正本也可以写成一个目录的路径（测试用）。
+Where no master is configured (tests, fake data) none of this is done, and the data directory is an ordinary local
+directory. The master can also be written as a directory path (for tests).
 
-**只读的正本**（2026-11-25）：正本配成线上服务的地址（https://…，只读的数据入口 /files）的机器只能读。
-writing、rollback 直接拒绝；upload 不传，东西只留在本机。队员的机器都这样配，改不了线上的数据。
+**Read-only master** (2026-11-25): a machine whose master is configured as the address of the online service
+(https://..., the read-only data entry /files) can only read.
+writing and rollback refuse outright; upload does not send, and things stay on the machine. Teammates' machines are all
+configured this way and cannot change the online data.
 """
 import json
 import sys
@@ -27,9 +37,10 @@ from quantlab.contracts.errors import QuantLabError, StoreReadOnly
 from . import store as store_mod
 from . import sync
 
-MARK = store_mod.MARK              # 数据目录里的标记文件：内容是正本的地址
-STAMP = ".synced"                  # 上一次问正本的时间（文件的修改时间）
-FRESH_SECONDS = 60                 # 问一次正本只是读一个小文件；线上流水线提交以后，后台一分钟内就能看到
+MARK = store_mod.MARK              # marker file in the data directory: its content is the address of the master
+STAMP = ".synced"                  # time of the last ask to the master (the file's modification time)
+# asking the master is just reading a small file; after the online pipeline commits, the console sees it within a minute
+FRESH_SECONDS = 60
 
 
 def _err(text: str) -> None:
@@ -37,25 +48,27 @@ def _err(text: str) -> None:
 
 
 def enabled(settings) -> bool:
-    """这台机器的数据目录有没有正本。"""
+    """Whether this machine's data directory has a master."""
     return bool(getattr(settings, "data_origin", None))
 
 
 def read_only(settings) -> bool:
-    """这台机器的正本是不是只读的数据入口。"""
+    """Whether this machine's master is a read-only data entry."""
     return enabled(settings) and sync.read_only(settings.data_origin)
 
 
 def _refuse_write(settings, what: str) -> None:
     if read_only(settings):
-        raise StoreReadOnly(f"本机的数据是 {settings.data_origin} 的只读副本，不能{what}：写正本只能由线上程序做"
-                            "（代码合进 main 以后在云上跑）")
+        raise StoreReadOnly(f"Local data is a read-only copy of {settings.data_origin}, cannot {what}: only the online service writes "
+                            "the source of truth (merge the code to main and it runs in the cloud)")
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
-    """让本地的 CURRENT 和正本一致，返回本地现在的版本（没配正本返回 None，什么都不做）。
-    正本有本地没有的清单都拿下来（数据检查要看最近几份清单，后台要列版本）。
-    连不上正本：打一行提醒，接着用本地已有的版本。"""
+    """Make the local CURRENT agree with the master, and return the local version now (returns None if no master is
+    configured, and does nothing).
+    All manifests the master has and the local does not are fetched (data checks look at the last few manifests, and the
+    console lists versions).
+    If the master cannot be reached: print a one-line warning and carry on with the version already local."""
     if not enabled(settings):
         return None
     root, origin = Path(settings.data_root), settings.data_origin
@@ -71,17 +84,18 @@ def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
         latest = remote.read("CURRENT").decode().strip()
         if latest != local:
             got = _manifests(remote, root)
-            sync._put(current, latest.encode())                  # 清单都在了才切
-            log(f"数据：和 {origin} 对齐到 {latest}（新拿了 {got} 份清单；数据文件用到时才下载）")
+            sync._put(current, latest.encode())                  # switch only when all manifests are there
+            log(f"Data: synced with {origin} to {latest} ({got} new manifests; data files download when used)")
             local = latest
         stamp.touch()
-    except Exception as e:  # noqa: BLE001 —— 断网、没登录 gcloud：不拦着干活，说清楚用的是哪一版
-        log(f"数据：没连上正本 {origin}（{type(e).__name__}: {str(e)[:120]}），用本地的版本 {local or '（还没有）'}")
+    # noqa: BLE001 -- offline, not logged in to gcloud: do not block work, just say which version is in use
+    except Exception as e:
+        log(f"Data: could not reach the source of truth {origin} ({type(e).__name__}: {str(e)[:120]}), using local version {local or '(none yet)'}")
     return local
 
 
 def _manifests(remote, root: Path) -> int:
-    """正本有、本地没有的清单拿下来。返回拿了几份。"""
+    """Fetch the manifests the master has and the local does not. Returns how many were fetched."""
     have = {p.name for p in (root / "manifests").glob("*.json")} if (root / "manifests").exists() else set()
     got = 0
     for rel in remote.names("manifests/"):
@@ -93,15 +107,18 @@ def _manifests(remote, root: Path) -> int:
 
 @contextmanager
 def writing(settings, connect=None):
-    """拿着流水线的锁往正本里写表：先和正本对齐，块里打开的 Store 可以 begin / commit，提交时推正本。
-    没配正本：什么都不做（就是普通的本地写）。拿不到锁就报错，不硬写。
-    connect：() -> 数据库连接的上下文管理器，默认按 settings 连；测试里传自己的。"""
+    """Write tables into the master holding the pipeline's lock: first align with the master; a Store opened in the
+    block can begin / commit, and commit pushes to the master.
+    No master configured: does nothing (it is an ordinary local write). If the lock cannot be taken it raises an error
+    and does not force the write.
+    connect: () -> a context manager for a database connection, connecting per settings by default; tests pass their
+    own."""
     if not enabled(settings):
         yield
         return
-    _refuse_write(settings, "往正本里写表")
+    _refuse_write(settings, "write tables to the source of truth")
     if store_mod._write_ok:
-        raise QuantLabError("已经有一个写入在进行")
+        raise QuantLabError("A write is already in progress")
     with _locked(settings, connect):
         ensure_fresh(settings, force=True)
         store_mod._write_ok = True
@@ -112,14 +129,15 @@ def writing(settings, connect=None):
 
 
 def rollback(settings, version: str, connect=None) -> None:
-    """把正本的 CURRENT 指回一个旧版本（拿着锁），再让本地对齐。文件都还在，所以只是改指针。"""
-    _refuse_write(settings, "回退正本")
+    """Point the master's CURRENT back at an old version (holding the lock), then align the local one. The files are all
+    still there, so only the pointer changes."""
+    _refuse_write(settings, "roll back the source of truth")
     with _locked(settings, connect):
         remote = sync.remote_of(settings.data_origin)
         try:
             json.loads(remote.read(f"manifests/{version}.json"))
         except FileNotFoundError:
-            raise QuantLabError(f"正本里没有版本 {version}") from None
+            raise QuantLabError(f"The source of truth has no version {version}") from None
         now = remote.read("CURRENT").decode().strip()
         remote.swap("CURRENT", version.encode(), expect=now)
         ensure_fresh(settings, force=True)
@@ -128,7 +146,7 @@ def rollback(settings, version: str, connect=None) -> None:
 @contextmanager
 def _locked(settings, connect=None):
     from quantlab.core import db
-    from quantlab.jobs.daily import PIPELINE_LOCK  # 写数据仓库和每日流水线用同一把锁
+    from quantlab.jobs.daily import PIPELINE_LOCK  # writing the data store and the daily pipeline use the same lock
 
     if connect is None:
         url = settings.db_url()
@@ -137,7 +155,7 @@ def _locked(settings, connect=None):
             return db.connect(url)
     with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
         if not got:
-            raise QuantLabError("每日流水线（或另一个写数据的任务）正在跑，拿不到写数据的锁。等它跑完再试")
+            raise QuantLabError("The daily pipeline (or another job that writes data) is running, so the write lock is taken. Try again when it finishes")
         yield
 
 
@@ -147,8 +165,9 @@ def _origin_of(root: Path):
 
 
 def local_file(root: str | Path, rel: str) -> Path:
-    """数据目录 root 下的一个文件（比如 models/short_v1/model.json.gz）。本地没有、有正本：先下载。
-    正本里也没有：返回本地路径，由调用方报"文件不在"。"""
+    """A file under the data directory root (e.g. models/short_v1/model.json.gz). If it is not local and there is a
+    master: download it first.
+    If the master does not have it either: return the local path, and the caller reports "file not found"."""
     path = Path(root) / rel
     remote = None if path.exists() else _origin_of(root)
     if remote is not None:
@@ -159,9 +178,26 @@ def local_file(root: str | Path, rel: str) -> Path:
     return path
 
 
+def fresh_file(root: str | Path, rel: str) -> Path:
+    """Like local_file, but for a small file that changes in place (results/<id>/index.json): with a master, download it
+    again on every call. If the master cannot be reached, keep the local copy."""
+    path = Path(root) / rel
+    remote = _origin_of(root)
+    if remote is not None:
+        try:
+            sync._put(path, remote.read(rel))
+        except FileNotFoundError:
+            pass
+        except Exception as e:  # noqa: BLE001 -- the master is unreachable: the local copy (maybe stale) is better than nothing
+            _err(f"could not refresh {rel} from the master: {type(e).__name__}: {e}")
+    return path
+
+
 def local_dir(root: str | Path, rel: str) -> Path:
-    """数据目录 root 下的一个目录（比如 runs/<运行>/）。有正本、还没下载过：把它下面的文件都下载下来。
-    下载完放一个 .fetched，以后不再问正本（运行目录传进正本以后就不再变）。"""
+    """A directory under the data directory root (e.g. runs/<run>/). If there is a master and it has not been downloaded
+    yet: download all files under it.
+    After downloading, put a .fetched file so the master is not asked again (a run directory never changes once it has
+    been sent to the master)."""
     path = Path(root) / rel
     remote = None if (path / ".fetched").exists() else _origin_of(root)
     if remote is not None:
@@ -175,23 +211,26 @@ def local_dir(root: str | Path, rel: str) -> Path:
 
 
 def upload(settings, path: str | Path, log=_err) -> int:
-    """把数据目录下的一个文件或目录传进正本（同样的相对路径）。返回传了几个文件。没配正本返回 0。
-    只给 runs/、models/、results/ 这类"本机产生、不在清单里"的东西用；表的数据由 Store 提交时推。"""
+    """Send a file or directory under the data directory to the master (same relative path). Returns how many files were
+    sent. Returns 0 if no master is configured.
+    Only for things like runs/, models/, results/ that are "made locally and not in the manifest"; table data is pushed
+    by Store on commit."""
     if not enabled(settings):
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
     rel = path.relative_to(root)
     if read_only(settings):
-        log(f"数据：{rel} 只留在本机（正本 {settings.data_origin} 是只读的数据入口，不往上传）")
+        log(f"Data: {rel} stays local (the source of truth {settings.data_origin} is a read-only endpoint, nothing is uploaded)")
         return 0
     if rel.parts[0] not in ("runs", "models", "results"):
-        raise QuantLabError(f"{rel} 不能这样传：只有 runs/、models/ 和 results/ 下的东西可以")
+        raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/ and results/ can")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     for f in files:
-        # 模型文件、策略每天的结果写了就不改：桶里已经有、内容不同就报错，不覆盖（results/ 的 index.json 除外）
+        # model files and the strategies' daily results are never changed once written: if the bucket already has one
+        # with different content, raise an error and do not overwrite (except results/ index.json)
         name = f.relative_to(root).as_posix()
         keep = rel.parts[0] == "models" or (rel.parts[0] == "results" and f.name != "index.json")
         remote.write(name, f.read_bytes(), overwrite=not keep)
-    log(f"数据：{rel} 已传到 {settings.data_origin}（{len(files)} 个文件）")
+    log(f"Data: uploaded {rel} to {settings.data_origin} ({len(files)} files)")
     return len(files)

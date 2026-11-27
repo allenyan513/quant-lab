@@ -1,28 +1,28 @@
-"""交易：账户、下单、成交、公司行为（2026-11-26，QC 的第二层里最常用的一块）。名字和用法照 QC 的 Python 接口：
+"""Trading: account, orders, fills, corporate actions (2026-11-26; the most-used part of QC's second layer). Names and usage follow QC's Python API:
 
-    self.portfolio                     账户：cash、total_portfolio_value、invested，portfolio[symbol] 是一只的持仓
-    self.market_order(symbol, 股数)     市价单；market_on_open_order 一样（日线引擎里市价单本来就在开盘成交）
-    self.set_holdings(symbol, 比例)     调到占总资产的这个比例；也收 [PortfolioTarget(symbol, 比例), …]
-    self.liquidate(symbol=None)         清仓（不给 symbol：全部）
-    self.transactions                   get_open_orders、cancel_open_orders、get_orders
-    on_order_event(order_event)         每笔成交、取消回调一次
-    security.set_fee_model / set_slippage_model，self.set_security_initializer(函数)
+    self.portfolio                     account: cash, total_portfolio_value, invested; portfolio[symbol] is one holding
+    self.market_order(symbol, shares)  market order; market_on_open_order is the same (daily engine fills market orders at the open anyway)
+    self.set_holdings(symbol, weight)  move to this fraction of total assets; also takes [PortfolioTarget(symbol, weight), ...]
+    self.liquidate(symbol=None)        close out (no symbol: everything)
+    self.transactions                  get_open_orders, cancel_open_orders, get_orders
+    on_order_event(order_event)        called once per fill or cancellation
+    security.set_fee_model / set_slippage_model, self.set_security_initializer(function)
 
-**成交规则**（回测和以后的纸面交易用同一套）：
+**Fill rules** (backtest and later paper trading use the same ones):
 
-- 在时刻 t 下的单，在 t 之后的第一个开盘（09:30）按开盘价成交。开盘前下的（选股 00:00、09:00 的定时事件）当天开盘成交；
-  开盘以后下的（盘中的定时事件、收盘的 on_data、收盘后）下一个交易日开盘成交。
-- 价格是不复权的原始开盘价，再加滑点（默认 5 个基点：买贵、卖便宜）。手续费默认照 IB：每股 0.005 美元，最低 1 美元，
-  最多成交额的 1%。那天没有开盘价（停牌、退市）的单取消，回调里说明原因。
-- 开盘那一刻先处理公司行为：拆股（股数 × 比例，成本 ÷ 比例），分红（除息日按持股数把现金打进账户；空头要付）。
-- 收盘按收盘价记净值。持有的证券连续 5 个交易日没有价格：当作退市，按最后一个收盘价清掉。
-- 价格保护：开盘价和前一天收盘价差了 5 倍以上、当天又没有拆股记录，订单取消（日志里说明）。真实数据里有这种坏价格
-  （2025 年的 USDE 在 13 美元和 1 美元之间来回跳，像是混进了同名稳定币的价格），不拦的话会按错的价格买成几十倍的仓位。
-- 现金可以是负的（相当于借钱，不算利息）。set_holdings 按总资产的 99.75% 算（QC 的 free_portfolio_value_percentage），
-  留一点余量给开盘价和收盘价的差。
+- An order placed at time t fills at the first open (09:30) after t, at the open price. Orders placed before the open (universe selection at 00:00,
+  scheduled events at 09:00) fill at that day's open; orders placed after the open (intraday scheduled events, on_data at the close, after the close) fill at the next trading day's open.
+- The price is the unadjusted raw open, plus slippage (default 5 bps: buy higher, sell lower). Fees default to IB: 0.005 USD per share,
+  minimum 1 USD, at most 1% of the trade value. An order with no open price that day (halted, delisted) is cancelled, with the reason given in the callback.
+- At the open, corporate actions are handled first: splits (shares x ratio, cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
+- The close is marked at the closing price. A held security with no price for 5 trading days in a row is treated as delisted and closed at its last close.
+- Price guard: if the open differs from the previous close by 5x or more and there is no split record that day, the order is cancelled (reason in the log). Real data has such bad prices
+  (in 2025 USDE jumped between 13 USD and 1 USD, apparently mixed up with a same-named stablecoin); without the guard the order would buy dozens of times the intended position at the wrong price.
+- Cash can be negative (like borrowing, no interest). set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage),
+  leaving a margin for the gap between the open and the close price.
 
-**时点**：成交和公司行为用的是"当天收盘"时刻的 DataPortal（开盘价、拆股、分红的 known_date 都是当天），
-算法在开盘之后的事件里看得到成交价——现实里开盘以后也知道开盘价。算法自己的数据仍然只到前一天收盘。
+**Point in time**: fills and corporate actions use the DataPortal at the "close of that day" (the known_date of the open price, splits and dividends is that day),
+so the algorithm can see the fill price in events after the open (in reality the open price is also known after the open). The algorithm's own data still ends at the previous close.
 """
 from __future__ import annotations
 
@@ -35,11 +35,11 @@ from .symbol import Symbol
 
 OPEN_TIME = time(9, 30)
 FREE_PORTFOLIO_VALUE_PERCENTAGE = 0.0025
-DELIST_AFTER = 5                      # 持有的证券连续这么多个交易日没有价格：当作退市
-PRICE_BAND = 5.0                      # 开盘价和前一天收盘价差了这么多倍、当天又没有拆股：当作数据有问题，订单取消
+DELIST_AFTER = 5                      # a held security with no price for this many trading days in a row: treated as delisted
+PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
 
 
-# —— 枚举（数值和 QC 一样）——
+# -- Enums (values are the same as QC) --
 
 class OrderType(IntEnum):
     MARKET = 0
@@ -62,10 +62,10 @@ class OrderDirection(IntEnum):
     HOLD = 2
 
 
-# —— 手续费和滑点 ——
+# -- Fees and slippage --
 
 class InteractiveBrokersFeeModel:
-    """IB 的固定费率：每股 0.005 美元，最低 1 美元，最多成交额的 1%。"""
+    """IB's flat rate: 0.005 USD per share, minimum 1 USD, at most 1% of the trade value."""
 
     def get_order_fee(self, quantity: float, price: float) -> float:
         value = abs(quantity) * price
@@ -73,7 +73,7 @@ class InteractiveBrokersFeeModel:
 
 
 class ConstantFeeModel:
-    """每笔固定金额（QC：ConstantFeeModel(fee)）。ConstantFeeModel(0) 就是不收手续费。"""
+    """A fixed amount per trade (QC: ConstantFeeModel(fee)). ConstantFeeModel(0) means no fees."""
 
     def __init__(self, fee: float, currency: str = "USD"):
         self.fee = float(fee)
@@ -83,7 +83,7 @@ class ConstantFeeModel:
 
 
 class ConstantSlippageModel:
-    """按比例的滑点（QC：ConstantSlippageModel(0.0005) = 5 个基点）。买的成交价高一点，卖的低一点。"""
+    """Proportional slippage (QC: ConstantSlippageModel(0.0005) = 5 bps). Buys fill a bit higher, sells a bit lower."""
 
     def __init__(self, slippage_percent: float):
         self.slippage_percent = float(slippage_percent)
@@ -100,7 +100,7 @@ class NullSlippageModel(ConstantSlippageModel):
 DEFAULT_SLIPPAGE = 0.0005
 
 
-# —— 订单 ——
+# -- Orders --
 
 @dataclass
 class Order:
@@ -108,10 +108,10 @@ class Order:
     symbol: Symbol
     quantity: float
     type: OrderType
-    time: datetime                     # 提交的时刻（算法的时钟）
+    time: datetime                     # time of submission (the algorithm's clock)
     tag: str = ""
     status: OrderStatus = OrderStatus.SUBMITTED
-    price: float = 0.0                 # 成交价（含滑点）
+    price: float = 0.0                 # fill price (includes slippage)
     fee: float = 0.0
     filled_on: date | None = None
 
@@ -126,7 +126,7 @@ class Order:
 
 @dataclass(frozen=True)
 class OrderEvent:
-    """on_order_event 收到的东西。"""
+    """What on_order_event receives."""
     order_id: int
     symbol: Symbol
     utc_time: datetime
@@ -147,7 +147,7 @@ class OrderEvent:
 
 
 class OrderTicket:
-    """market_order 等返回的东西：拿它看订单的状态、取消。"""
+    """What market_order etc. return: use it to check the order's status or cancel it."""
 
     def __init__(self, order: Order, broker: Broker):
         self._order, self._broker = order, broker
@@ -181,7 +181,7 @@ class OrderTicket:
         return self._order.tag
 
     def cancel(self, tag: str = "") -> bool:
-        return self._broker.cancel(self._order.id, tag or "算法取消")
+        return self._broker.cancel(self._order.id, tag or "canceled by the algorithm")
 
     def __repr__(self) -> str:
         return f"OrderTicket({self.order_id} {self.symbol.value} {self.quantity:+g} {self.status.name})"
@@ -189,16 +189,16 @@ class OrderTicket:
 
 @dataclass
 class PortfolioTarget:
-    """一只的目标仓位。quantity：在框架里（framework.py）是**股数**；传给 set_holdings([…]) 时是**占总资产的比例**。
-    两种用法都和 QC 一样。"""
+    """A target position for one security. quantity: in the framework (framework.py) it is **shares**; passed to set_holdings([...]) it is a **fraction of total assets**.
+    Both uses are the same as in QC."""
     symbol: Symbol | str
     quantity: float
     tag: str = ""
 
     @staticmethod
     def percent(algorithm, symbol, percent: float, tag: str = "") -> PortfolioTarget | None:
-        """占总资产 percent 的目标，换算成股数（按能看到的最新收盘价，留 0.25% 余量，往 0 取整）。
-        没有价格时返回 None（QC 也是）。"""
+        """Target of `percent` of total assets, converted to shares (at the latest visible close, leaving a 0.25% margin, rounded toward 0).
+        Returns None when there is no price (QC does the same)."""
         sym = algorithm.symbol(symbol) if isinstance(symbol, str) else symbol
         price = algorithm.portfolio[sym].price
         if not math.isfinite(price) or price <= 0:
@@ -207,10 +207,10 @@ class PortfolioTarget:
         return PortfolioTarget(sym, math.trunc(value / price), tag)
 
 
-# —— 持仓和账户 ——
+# -- Holdings and account --
 
 class SecurityHolding:
-    """一只证券的持仓：self.portfolio[symbol]。"""
+    """Holding of one security: self.portfolio[symbol]."""
 
     def __init__(self, symbol: Symbol, broker: Broker):
         self.symbol = symbol
@@ -218,7 +218,7 @@ class SecurityHolding:
         self.quantity = 0.0
         self.average_price = 0.0
         self.total_fees = 0.0
-        self.realized_profit = 0.0     # 平仓赚的（不含手续费）
+        self.realized_profit = 0.0     # profit from closing positions (excludes fees)
 
     @property
     def price(self) -> float:
@@ -242,7 +242,7 @@ class SecurityHolding:
 
     @property
     def holdings_value(self) -> float:
-        if not self.quantity:                     # 先看股数：清过仓的不去查价格（账户里留着所有碰过的证券）
+        if not self.quantity:                     # check shares first: a closed-out security does not look up a price (the account keeps every security ever touched)
             return 0.0
         p = self.price
         return self.quantity * p if math.isfinite(p) else 0.0
@@ -265,19 +265,19 @@ class SecurityHolding:
         return self.unrealized_profit / cost if cost else 0.0
 
     def _apply_fill(self, quantity: float, price: float, fee: float) -> None:
-        """一笔成交改持仓：加仓更新平均成本，减仓记已实现盈亏，穿过 0 的从新的价格重新算。"""
+        """One fill changes the holding: adding updates the average cost, reducing records realized P&L, crossing zero recomputes from the new price."""
         q0, q = self.quantity, quantity
         self.total_fees += fee
-        if q0 == 0 or (q0 > 0) == (q > 0):                          # 开仓、加仓
+        if q0 == 0 or (q0 > 0) == (q > 0):                          # opening, adding
             self.average_price = (q0 * self.average_price + q * price) / (q0 + q)
             self.quantity = q0 + q
             return
-        closing = min(abs(q), abs(q0)) * (1 if q0 > 0 else -1)      # 平掉的那部分（带原来的方向）
+        closing = min(abs(q), abs(q0)) * (1 if q0 > 0 else -1)      # the part that is closed (with the original direction)
         self.realized_profit += closing * (price - self.average_price)
         self.quantity = q0 + q
         if self.quantity == 0:
             self.average_price = 0.0
-        elif (self.quantity > 0) != (q0 > 0):                        # 反手：剩下的按这次的价格算
+        elif (self.quantity > 0) != (q0 > 0):                        # reversal: the remainder is priced at this fill
             self.average_price = price
 
     def __repr__(self) -> str:
@@ -285,7 +285,7 @@ class SecurityHolding:
 
 
 class SecurityPortfolioManager(dict):
-    """self.portfolio：Symbol → SecurityHolding。没有持仓的证券也能取（数量 0）。也可以用代码字符串当键。"""
+    """self.portfolio: Symbol -> SecurityHolding. A security with no holding can also be fetched (quantity 0). Code strings also work as keys."""
 
     def __init__(self, broker: Broker):
         super().__init__()
@@ -352,12 +352,12 @@ class SecurityPortfolioManager(dict):
         return self.cash
 
     def holdings(self) -> dict[Symbol, SecurityHolding]:
-        """扩展：有持仓的那些。"""
+        """Extension: the ones with a holding."""
         return {s: h for s, h in self.items() if h.invested}
 
 
 class SecurityTransactionManager:
-    """self.transactions。"""
+    """self.transactions."""
 
     def __init__(self, broker: Broker):
         self._broker = broker
@@ -372,7 +372,7 @@ class SecurityTransactionManager:
     def cancel_open_orders(self, symbol=None, tag: str = "") -> list[OrderTicket]:
         out = []
         for o in self.get_open_orders(symbol):
-            self._broker.cancel(o.id, tag or "算法取消")
+            self._broker.cancel(o.id, tag or "canceled by the algorithm")
             out.append(OrderTicket(o, self._broker))
         return out
 
@@ -388,11 +388,11 @@ class SecurityTransactionManager:
         return len(self._broker.orders)
 
 
-# —— 模拟的券商 ——
+# -- Simulated broker --
 
 @dataclass
 class DayRecord:
-    """每个交易日收盘后的账户。"""
+    """The account after each trading day's close."""
     day: date
     cash: float
     holdings: float
@@ -401,7 +401,7 @@ class DayRecord:
 
 @dataclass
 class Fill:
-    """成交记录（写进运行目录的 trades.csv）。"""
+    """Fill records (written to trades.csv in the run directory)."""
     day: date
     order_id: int
     symbol: str
@@ -413,7 +413,7 @@ class Fill:
 
 
 class Broker:
-    """算法和"市场"之间的那一层。ctx 是引擎（loop.Engine）：拿时钟、DataPortal、代码、回调、日志。"""
+    """The layer between the algorithm and the "market". ctx is the engine (loop.Engine): provides the clock, DataPortal, symbols, callbacks, log."""
 
     def __init__(self, ctx, cash: float = 100_000.0):
         self.ctx = ctx
@@ -426,12 +426,12 @@ class Broker:
         self.fills: list[Fill] = []
         self.days: list[DayRecord] = []
         self.dividends = 0.0
-        self.traded = 0.0                         # 成交额合计（换手率用）
+        self.traded = 0.0                         # total traded value (for turnover)
         self._next_id = 1
-        self._missing: dict[Symbol, int] = {}     # 持仓连续几天没有价格
-        self._close: dict[int, float] = {}        # 今天收盘价（sid → 价格），收盘以后才有
+        self._missing: dict[Symbol, int] = {}     # days in a row a holding has had no price
+        self._close: dict[int, float] = {}        # today's close (sid -> price), available only after the close
 
-    # —— 给持仓、账户用 ——
+    # -- For holdings and the account --
 
     def symbol(self, ticker) -> Symbol:
         return self.ctx.symbol(ticker)
@@ -442,17 +442,17 @@ class Broker:
             return self._close[sid]
         if sid is not None and hasattr(self.ctx, "prefetch_bars"):
             held = [h.symbol.id.sid for h in self.portfolio.values() if h.quantity]
-            self.ctx.prefetch_bars([sid, *held])     # 一次查完全部持仓，后面的直接用缓存
+            self.ctx.prefetch_bars([sid, *held])     # fetch all holdings in one query; later lookups use the cache
         bar = self.ctx.last_bar(symbol)
         return float("nan") if bar is None else bar["close"]
 
     def set_cash(self, cash: float) -> None:
-        """initialize 里的 set_cash：还没成交过才能改。"""
+        """set_cash in initialize: can only be changed before any fill."""
         if self.fills:
-            raise RuntimeError("已经有成交了，不能再 set_cash")
+            raise RuntimeError("there are fills already; set_cash is no longer allowed")
         self.cash = self.start_cash = float(cash)
 
-    # —— 下单 ——
+    # -- Placing orders --
 
     def submit(self, symbol: Symbol, quantity: float, order_type: OrderType = OrderType.MARKET, tag: str = "") -> OrderTicket:
         quantity = float(quantity)
@@ -461,10 +461,10 @@ class Broker:
         self.orders[order.id] = order
         if quantity == 0 or not math.isfinite(quantity):
             order.status = OrderStatus.INVALID
-            self._event(order, f"股数是 {quantity}，不下单")
+            self._event(order, f"quantity is {quantity}; no order placed")
         elif symbol.id.sid is None:
             order.status = OrderStatus.INVALID
-            self._event(order, f"找不到 {symbol.value}，不下单")
+            self._event(order, f"cannot find {symbol.value}; no order placed")
         else:
             self.pending.append(order)
         return OrderTicket(order, self)
@@ -479,7 +479,7 @@ class Broker:
         return True
 
     def quantity_for(self, symbol: Symbol, target: float) -> float:
-        """调到占总资产 target 的比例要买卖多少股（整股，往 0 的方向取整）。按现在能看到的最新价格算。"""
+        """How many shares to buy or sell to reach `target` fraction of total assets (whole shares, rounded toward 0). Uses the latest visible price."""
         price = self.price_of(symbol)
         if not math.isfinite(price) or price <= 0:
             return 0.0
@@ -488,13 +488,13 @@ class Broker:
         pending = sum(o.quantity for o in self.pending if o.symbol == symbol)
         return want - self.portfolio[symbol].quantity - pending
 
-    # —— 开盘：公司行为、成交 ——
+    # -- Open: corporate actions, fills --
 
     def market_open(self, day: date) -> None:
-        """day 这天开盘。portal 是"day 收盘"时刻的（看得到 day 的开盘价、拆股、分红）。"""
+        """The open of `day`. portal is the one at "close of day" (it can see day's open, splits and dividends)."""
         self._close = {}
         if not self.pending and not any(h.invested for h in self.portfolio.values()):
-            return                                    # 空仓、没有挂单：不碰数据（不下单的算法照旧快）
+            return                                    # flat and no pending orders: do not touch data (algorithms that do not trade stay fast)
         portal = self.ctx.market_portal(day)
         self._corporate_actions(portal, day)
         if not self.pending:
@@ -510,19 +510,19 @@ class Broker:
         closes = {int(sid): float(r["close"]) for (sid, _), r in prev.iterrows() if math.isfinite(r["close"])}
         split_today = set(portal.table("splits", ["sid"], "date = ? and sid in (select unnest(?::integer[]))",
                                        [day, sids])["sid"].astype(int))
-        # 先卖后买：卖出的钱先到账（现金可以是负的，所以顺序只影响中间过程，不影响结果）
+        # sell first, then buy: proceeds arrive first (cash can be negative, so order only affects the intermediate state, not the result)
         for o in sorted(due, key=lambda o: (o.quantity > 0, o.id)):
             self.pending.remove(o)
             price = opens.get(o.symbol.id.sid)
             if price is None or price <= 0:
                 o.status = OrderStatus.CANCELED
-                self._event(o, f"{day} 没有开盘价（停牌或退市），订单取消")
+                self._event(o, f"no open price on {day} (halted or delisted); order canceled")
                 continue
             before = closes.get(o.symbol.id.sid)
             if before and o.symbol.id.sid not in split_today and max(price / before, before / price) > PRICE_BAND:
                 o.status = OrderStatus.CANCELED
-                self._event(o, f"{day} 开盘价 {price:g} 和前一天收盘价 {before:g} 差了 {max(price / before, before / price):.1f} 倍，"
-                               "当天又没有拆股：数据可能有问题，订单取消")
+                self._event(o, f"{day} open {price:g} is {max(price / before, before / price):.1f}x away from the previous close {before:g} "
+                               "with no split that day: the data may be wrong; order canceled")
                 continue
             self._fill(o, day, price)
 
@@ -553,8 +553,8 @@ class Broker:
             if h is not None:
                 h.quantity *= ratio
                 h.average_price /= ratio
-                self.ctx.log("LOG", f"拆股：{h.symbol.value} 1 股变 {ratio:g} 股，现在 {h.quantity:g} 股")
-            for o in self.pending:                    # 挂着的单也跟着拆股调整股数（QC 也这样）
+                self.ctx.log("LOG", f"Split: {h.symbol.value} 1 share becomes {ratio:g}; now {h.quantity:g} shares")
+            for o in self.pending:                    # pending orders are also adjusted for the split (QC does this too)
                 if o.symbol.id.sid == int(r.sid):
                     o.quantity = math.trunc(o.quantity * ratio)
         if not held:
@@ -566,7 +566,7 @@ class Broker:
             self.cash += got
             self.dividends += got
 
-    # —— 收盘：记净值、退市 ——
+    # -- Close: mark to market, delistings --
 
     def market_close(self, day: date) -> None:
         held = [h for h in self.portfolio.values() if h.invested]
@@ -588,21 +588,21 @@ class Broker:
     def _delist(self, h: SecurityHolding, day: date) -> None:
         last = self.ctx.last_bar(h.symbol)
         price = last["close"] if last else 0.0
-        self.ctx.log("LOG", f"退市：{h.symbol.value} 连续 {DELIST_AFTER} 个交易日没有价格，按最后收盘价 {price:g} 清掉 "
-                            f"{h.quantity:g} 股")
+        self.ctx.log("LOG", f"Delisted: {h.symbol.value} has had no price for {DELIST_AFTER} trading days in a row; selling "
+                            f"{h.quantity:g} shares at the last close {price:g}")
         q = h.quantity
         self.cash += q * price
         h._apply_fill(-q, price, 0.0)
-        self.fills.append(Fill(day, 0, h.symbol.value, h.symbol.id.sid, -q, price, 0.0, "退市清算"))
+        self.fills.append(Fill(day, 0, h.symbol.value, h.symbol.id.sid, -q, price, 0.0, "delisting liquidation"))
         self._missing.pop(h.symbol, None)
         for o in [o for o in self.pending if o.symbol == h.symbol]:
-            self.cancel(o.id, "退市了，订单取消")
+            self.cancel(o.id, "delisted; order canceled")
 
-    # —— 回调 ——
+    # -- Callbacks --
 
     def _event(self, o: Order, message: str) -> None:
         ev = OrderEvent(o.id, o.symbol, self.ctx.utc_time, o.status, o.direction,
                         o.price, o.quantity if o.status == OrderStatus.FILLED else 0.0, o.fee, message)
         if message and o.status in (OrderStatus.CANCELED, OrderStatus.INVALID):
-            self.ctx.log("LOG", f"订单 {o.id}（{o.symbol.value} {o.quantity:+g}）：{message}")
+            self.ctx.log("LOG", f"Order {o.id} ({o.symbol.value} {o.quantity:+g}): {message}")
         self.ctx.order_event(ev)

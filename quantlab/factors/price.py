@@ -1,7 +1,10 @@
-"""价格因子。用全复权的收盘价（拆股和分红都调过），所以算出来的是总收益。
+"""Price factors. Use fully adjusted close prices (adjusted for splits and dividends), so what is computed is total
+return.
 
-旧定义（legends/qc-lab/quantconnect/datasets/features.py）按月末算，这里按交易日算，这样每天的网格也能用。
-一个月按 21 个交易日，一年按 252 个。窗口不够长（数据开始不久、新上市）的为空。
+The old definition (legends/qc-lab/quantconnect/datasets/features.py) was computed at month end; here it is computed per
+trading day, so the daily grid can use it too.
+A month is 21 trading days and a year is 252. Where the window is not long enough (data just started, newly listed), the
+value is empty.
 """
 import numpy as np
 import pandas as pd
@@ -17,9 +20,9 @@ def _need(x, rows: int) -> pd.DataFrame | None:
     return c if c is not None and len(c) >= rows else None
 
 
-@factor("momentum_12_1", bars=YEAR + 1, source="Jegadeesh & Titman 1993", note="旧：m−13 月末到 m−2 月末")
+@factor("momentum_12_1", bars=YEAR + 1, source="Jegadeesh & Titman 1993", note="old: month-end m−13 to month-end m−2")
 def momentum_12_1(x):
-    """过去 12 个月的收益，去掉最近 1 个月：252 个交易日前到 21 个交易日前。"""
+    """Return over the past 12 months, skipping the latest month: 252 trading days ago to 21 trading days ago."""
     c = _need(x, YEAR + 1)
     if c is None:
         return pd.Series(np.nan, index=x.base.index)
@@ -28,16 +31,16 @@ def momentum_12_1(x):
 
 @factor("reversal_1m", bars=MONTH + 1, source="Jegadeesh 1990")
 def reversal_1m(x):
-    """最近 1 个月（21 个交易日）的收益，取负号：跌得多的分高。"""
+    """Return over the latest month (21 trading days), negated: bigger losers score higher."""
     c = _need(x, MONTH + 1)
     if c is None:
         return pd.Series(np.nan, index=x.base.index)
     return -(c.iloc[-1] / c.iloc[-(MONTH + 1)] - 1).reindex(x.base.index)
 
 
-@factor("low_volatility", bars=YEAR + 1, source="Ang et al. 2006", note="旧：上个月末的 12 个月波动率")
+@factor("low_volatility", bars=YEAR + 1, source="Ang et al. 2006", note="old: 12-month volatility as of last month-end")
 def low_volatility(x):
-    """最近 252 个交易日日收益的年化波动率，取负号：越稳分越高。至少要 120 个日收益。"""
+    """Annualized volatility of daily returns over the latest 252 trading days, negated: steadier scores higher. Needs at least 120 daily returns."""
     c = x.close
     if c is None or len(c) < 2:
         return pd.Series(np.nan, index=x.base.index)

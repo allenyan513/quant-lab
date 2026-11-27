@@ -1,4 +1,5 @@
-"""短期交易信号的研究流程（quantlab/research/short_signal.py）和随机基准（daily.random_baseline）。"""
+"""Research flow of the short-term trading signal (quantlab/research/short_signal.py) and the random baseline
+(daily.random_baseline)."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,7 +22,8 @@ def _frame(seed=0, names=40):
 
 
 def test_walk_forward_never_sees_the_test_year():
-    """把 2021 年及以后的答案全改掉，再加上年底最后 horizon 天的（它们的答案要到 2021 年才揭晓）：2021 年的分数一个都不变。"""
+    """Change all answers from 2021 on, and add those of the last `horizon` days at year end (their answers are only
+    revealed in 2021): not one 2021 score changes."""
     d, days = _frame()
     a = SS.walk_forward(d, ["x"], days, horizon=7, trees=SMALL, rounds=20, first_test=2020)
     assert a[d["date"].dt.year == 2019].isna().all() and a[d["date"].dt.year >= 2020].notna().all()
@@ -31,9 +33,9 @@ def test_walk_forward_never_sees_the_test_year():
     b = SS.walk_forward(changed, ["x"], days, horizon=7, trees=SMALL, rounds=20, first_test=2020)
     y2021 = d["date"].dt.year == 2021
     assert np.allclose(a[y2021], b[y2021])
-    assert np.corrcoef(a[y2021], d.loc[y2021, "x"])[0, 1] > 0.9          # 学到了 x 越大越好
+    assert np.corrcoef(a[y2021], d.loc[y2021, "x"])[0, 1] > 0.9          # learned that larger x is better
     other = SS.walk_forward(d, ["x"], days, horizon=7, phase=1, trees=SMALL, rounds=20, first_test=2020)
-    assert not np.allclose(a[y2021], other[y2021])                         # 换一批训练日子，模型不同
+    assert not np.allclose(a[y2021], other[y2021])                         # a different batch of training days gives a different model
 
 
 def test_random_baseline_is_centred_on_zero():
@@ -45,13 +47,14 @@ def test_random_baseline_is_centred_on_zero():
     assert len(r) == 60 and {"main", "main_t", "ex_S", "ex_D", "S-D", "过线"} <= set(r.columns)
     assert abs(r["main"].mean()) < 0.5 and abs(r["ex_S"].mean()) < 0.1 and r["main"].std() > 0
     again = DY.random_baseline(universe, px, None, 3, draws=60, min_names=20)
-    pd.testing.assert_frame_equal(r, again)                                # 同一个种子，同样的结果
+    pd.testing.assert_frame_equal(r, again)                                # same seed, same result
 
 
 def test_build_dataset_on_fixture(store):
-    """假数据上能搭出数据集：特征只来自 tech 和月度因子表，y 是当天的排名。没有因子表的假数据就跳过。"""
+    """A dataset can be built on the fake data: the features come only from tech and the monthly factor table, y is that
+    day's rank. Fake data without a factor table is skipped."""
     if not store.has("features"):
-        pytest.skip("假数据里没有 features 表")
+        pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
     d = data.d
     assert len(d) and set(data.features) & {"rsi_14", "volume_5d", "ey_own_pct", "roic"} == {"rsi_14", "volume_5d", "ey_own_pct", "roic"}
@@ -63,7 +66,8 @@ def test_build_dataset_on_fixture(store):
 
 
 def test_dataset_reads_the_production_features(store):
-    """新的数据集直接读因子表的每日网格：行 = 当天股票池，特征和因子表一模一样，fwd 是之后 horizon 天的涨幅。"""
+    """The new dataset reads the daily grid of the factor table directly: rows = that day's stock pool, features
+    identical to the factor table, fwd is the return over the next `horizon` days."""
     from quantlab.data.portal import DataPortal
     data = SS.dataset(store, horizon=3, first="2024-06-01", features=("roic", "rsi_14"))
     d = data.d
@@ -71,13 +75,13 @@ def test_dataset_reads_the_production_features(store):
     day = d["date"].iloc[len(d) // 2]
     want = DataPortal(store, as_of=None).features(on=day.date(), grid="D", names=["roic", "rsi_14"])
     got = d[d["date"] == day].set_index("sid").sort_index()
-    assert list(got.index) == list(want.index)                                   # 当天的股票池，一只不多一只不少
+    assert list(got.index) == list(want.index)                                   # that day's stock pool, not one more or one fewer
     np.testing.assert_allclose(got["roic"], want["roic"].astype("float32"), equal_nan=True)
     sid = got.index[0]
     px = data.px[sid]
     i = px.index.get_loc(day)
     assert got.loc[sid, "fwd"] == pytest.approx(px.iloc[i + 3] / px.iloc[i] - 1)
     assert d["y"].between(0, 1).all() and d.groupby("date")["y"].max().eq(1.0).all()
-    assert d["date"].max() <= data.days[-4]                                      # 答案没揭晓的最后几天不要
-    with pytest.raises(KeyError, match="没有这些列"):
-        SS.dataset(store, features=("roic", "不存在的因子"))
+    assert d["date"].max() <= data.days[-4]                                      # the last few days whose answers are not revealed are dropped
+    with pytest.raises(KeyError, match="has no columns"):
+        SS.dataset(store, features=("roic", "no_such_factor"))

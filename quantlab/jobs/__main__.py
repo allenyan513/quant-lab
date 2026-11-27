@@ -1,6 +1,6 @@
-"""python -m quantlab.jobs <daily|watchdog|rollback> …：任务的命令行入口。
+"""python -m quantlab.jobs <daily|watchdog|rollback> ...: the command-line entry of the jobs.
 
-参数见 quantlab/jobs/cli.py。和 `ql job …` 是同一套处理函数。
+See quantlab/jobs/cli.py for the arguments. It uses the same handlers as `ql job ...`.
 """
 import argparse
 import sys
@@ -11,7 +11,7 @@ from .cli import add_commands
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m quantlab.jobs", description="quant-lab 的云上任务")
+    parser = argparse.ArgumentParser(prog="python -m quantlab.jobs", description="quant-lab cloud jobs")
     add_commands(parser.add_subparsers(dest="job_command", required=True))
     args = parser.parse_args(argv)
     return args.func(args, settings_mod.load()) or 0

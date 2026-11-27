@@ -1,5 +1,5 @@
-"""队员账号 qclab_member（2026-11-26 只有一个库）：本机后台用它连库时，页面能看，写操作回 403，
-"现算一次再存回库"的接口照常返回（存不进去就算了）。在测试的临时库里真的建一个同样权限的角色。"""
+"""The member account qclab_member (only one database since 2026-11-26): when the local console connects with it, pages can be viewed, writes return 403,
+and endpoints that "compute once and store back" still return normally (if it cannot be stored, fine). A role with the same privileges is really created in the test's temporary database."""
 from dataclasses import replace
 from functools import partial
 
@@ -13,7 +13,7 @@ from quantlab.data import quality as q
 
 @pytest.fixture
 def member(fresh):
-    """fresh 的库里建 qclab_member（权限和线上一样），返回用它连库的 world。"""
+    """Create qclab_member in the fresh database (same privileges as online) and return a world that connects with it."""
     with psycopg.connect(fresh.url, autocommit=True) as c:
         c.execute("do $$ begin if not exists (select from pg_roles where rolname = 'qclab_member') "
                   "then create role qclab_member login; end if; end $$")
@@ -29,16 +29,16 @@ def member(fresh):
 
 def test_member_can_read_pages_but_not_write(member):
     c = member.client()
-    for path in ("/api/overview", "/api/products", "/api/data/reviews", "/api/data/issues"):
+    for path in ("/api/overview", "/api/team/strategies", "/api/data/reviews", "/api/data/issues"):
         assert c.get(path).status_code == 200, path
-    r = c.post("/api/data/reviews", json={"kind": "cap", "sid": 5, "day": "2024-06-03", "verdict": "wrong", "note": "队员"})
-    assert r.status_code == 403 and "队员账号" in r.json()["detail"]
+    r = c.post("/api/data/reviews", json={"kind": "cap", "sid": 5, "day": "2024-06-03", "verdict": "wrong", "note": "member"})
+    assert r.status_code == 403 and "member account" in r.json()["detail"]
 
 
 def test_computed_results_are_returned_even_if_they_cannot_be_saved(fresh, member, monkeypatch):
-    """可疑值：库里没有流水线存好的，就现算；队员账号存不回 data_flags，照样返回。"""
+    """Suspicious values: if the pipeline stored none in the database, compute them; the member account cannot store them back into data_flags but still returns them."""
     monkeypatch.setattr(q, "REVIEW_DAYS", 10_000)
-    with fresh.connect() as conn:                                     # 最高权限：清掉存好的，逼接口现算
+    with fresh.connect() as conn:                                     # highest privilege: clear what was stored to force the endpoint to compute
         conn.execute("delete from data_flags")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         with member.connect() as conn:
@@ -47,13 +47,13 @@ def test_computed_results_are_returned_even_if_they_cannot_be_saved(fresh, membe
     real = q.save_flags
     monkeypatch.setattr(q, "save_flags", lambda *a, **k: saved.append(1) or real(*a, **k))
     r = member.client().get("/api/data/suspects?kind=cap")
-    assert r.status_code == 200 and r.json()["suspects"] and saved == [1]      # 试着存过，被拒，照样返回
+    assert r.status_code == 200 and r.json()["suspects"] and saved == [1]      # tried to store, was refused, still returned
     with fresh.connect() as conn:
         assert conn.execute("select count(*) n from data_flags").fetchone()["n"] == 0
 
 
 def test_migration_lets_members_register_strategies(empty_pg):
-    """迁移 039：库里有 qclab_member 时，它能往 strategy_registry 里加，不能改、不能删。"""
+    """Migration 039: when the database has qclab_member, it can add to strategy_registry but cannot change or delete."""
     with psycopg.connect(empty_pg, autocommit=True) as c:
         c.execute("do $$ begin if not exists (select from pg_roles where rolname = 'qclab_member') "
                   "then create role qclab_member login; end if; end $$")

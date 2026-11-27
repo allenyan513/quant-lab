@@ -1,8 +1,8 @@
-/* 后台专用、基于 Terminal：Terminal（src/design/terminal.css）没有、后台又确实需要的几样东西的样式。
- * 只用 Terminal 的 token（var(--…)），不写十六进制颜色，不定义新的 token，不写深色主题（design-system.test.ts 会查）。
- * 加东西之前先看 Terminal 有没有。 */
+/* Console-only styles on top of Terminal: the few things Terminal (src/design/terminal.css) lacks and the console really needs.
+ * Only Terminal tokens (var(--...)), no hex colors, no new tokens, no dark theme (design-system.test.ts checks this).
+ * Before adding anything, check whether Terminal has it. */
 
-/* —— 布局：没有边框的排列（带边框的盒子一律用 Panel）—— */
+/* -- Layout: borderless arrangements (boxes with a border always use Panel) -- */
 .cx-stack {
   display: grid;
   gap: var(--gap);
@@ -26,7 +26,7 @@
   align-items: flex-end;
   gap: 12px;
 }
-/* 两列；≤1023px 时 Terminal 的 .grid-2 把它收成一列（两个 class 一起用）。 */
+/* Two columns; at <=1023px Terminal's .grid-2 collapses it to one column (use both classes together). */
 .cx-cols-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -40,7 +40,7 @@
   max-width: var(--w-measure);
 }
 
-/* —— 表头的排序按钮：长得和 Th 的文字一样 —— */
+/* -- Sort button in a table header: looks like the Th text -- */
 .cx-sort {
   all: unset;
   cursor: pointer;
@@ -57,7 +57,7 @@ tr.cx-click:hover > td {
 tr.cx-sel > td {
   background: var(--accent-soft);
 }
-/* 长文字的列（失败原因、说明）换行；Terminal 的数字列本来就不换行。 */
+/* Long-text columns (failure reason, description) wrap; Terminal's number columns never wrap. */
 .cx-wrap {
   white-space: normal;
   min-width: 220px;
@@ -75,7 +75,7 @@ tr.cx-sel > td {
   color: var(--muted);
 }
 
-/* —— 按钮（样子取自 tool-ui.tsx 的 primary 和 chip，换成 class）—— */
+/* -- Buttons (look taken from the primary and chip in tool-ui.tsx, turned into classes) -- */
 .cx-btn {
   height: 32px;
   padding: 0 16px;
@@ -122,7 +122,7 @@ tr.cx-sel > td {
   color: var(--accent);
 }
 
-/* —— 确认对话框 —— */
+/* -- Confirm dialog -- */
 .cx-backdrop {
   position: fixed;
   inset: 0;
@@ -150,7 +150,7 @@ tr.cx-sel > td {
   gap: 8px;
 }
 
-/* —— 写操作成功的提示：顶栏下面一条，3 秒后消失 —— */
+/* -- Success notice after a write: one strip under the top bar, gone after 3 seconds -- */
 .cx-toast {
   position: fixed;
   top: calc(var(--appbar-h) + 12px);
@@ -165,7 +165,7 @@ tr.cx-sel > td {
   box-shadow: 0 12px 32px rgba(16, 24, 40, 0.14);
 }
 
-/* —— 总览：最近 45 天每个模型每天一格 —— */
+/* -- Overview: last 45 days, one cell per model per day -- */
 .cx-board table {
   width: auto;
   border-collapse: separate;
@@ -208,11 +208,16 @@ tr.cx-sel > td {
 .cx-cell-muted {
   background: var(--muted-2);
 }
+/* Missing (expected but not there): hollow amber, so it is not mistaken for a failure */
+.cx-cell-warn {
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+}
 .cx-cell-closed {
   background: transparent;
   border: 1px dashed var(--border);
 }
-/* 格子图里一组的标题（共用 / 每个策略）：占一整行 */
+/* Title of a group in the grid (shared / each strategy): takes a full row */
 .cx-grouprow {
   grid-column: 1 / -1;
   margin-top: 8px;
@@ -235,7 +240,7 @@ a.cx-cell:hover {
   vertical-align: -1px;
 }
 
-/* —— 代码和日志（只读，带行号）—— */
+/* -- Code and logs (read only, with line numbers) -- */
 .cx-code {
   max-height: 70vh;
   overflow: auto;
@@ -271,7 +276,7 @@ a.cx-cell:hover {
   word-break: break-word;
 }
 
-/* —— 图表的高度（Recharts 要一个有高度的容器）—— */
+/* -- Chart heights (Recharts needs a container with a height) -- */
 .cx-chart {
   height: 260px;
   padding: 8px 12px 12px 4px;
@@ -283,7 +288,7 @@ a.cx-cell:hover {
   height: 340px;
 }
 
-/* —— 策略的文件列表 —— */
+/* -- Strategy file list -- */
 .cx-files {
   display: grid;
   padding: 8px;
@@ -312,7 +317,7 @@ a.cx-cell:hover {
   }
 }
 
-/* —— 研究页的分组卡片：按钮，按下去是 Terminal 的 accent-soft —— */
+/* -- Research page group cards: buttons, pressed state is Terminal's accent-soft -- */
 .cx-pick {
   all: unset;
   cursor: pointer;
@@ -323,7 +328,7 @@ a.cx-cell:hover {
   background: var(--accent-soft);
 }
 
-/* —— 登录页：窄的一栏 —— */
+/* -- Login page: a narrow column -- */
 .cx-login {
   display: grid;
   place-items: center;
@@ -334,9 +339,9 @@ a.cx-cell:hover {
   width: min(380px, 100%);
 }
 
-/* —— 左侧导航的外框（src/design/side-nav.css）里的页面 ——
-   外框已经有页边距（PageSection pad="page"），右边 .pane 里每页自己的 PageSection 不再加左右边距，
-   第一个不再加上边距、最后一个不再加下边距，免得边距算两遍。 */
+/* -- Pages inside the left-nav frame (src/design/side-nav.css) --
+      The frame already has page margins (PageSection pad="page"), so each page's own PageSection in the right .pane adds no left/right margin,
+      the first adds no top margin and the last no bottom margin, so margins are not counted twice. */
 .ops .pane {
   min-width: 0;
 }
@@ -350,8 +355,8 @@ a.cx-cell:hover {
 .ops .pane > .ps:last-child {
   padding-bottom: 0;
 }
-/* 侧栏贴住的位置 = 它本来的位置（顶栏 + 页面上边距）。side-nav.css 里是顶栏 + 16px，比本来的位置高 8px：
-   一开始滚动侧栏会先往上跳 8px 再停住，看起来像没固定。窗口矮得放不下整个侧栏时，侧栏自己滚动。 */
+/* Where the sidebar sticks = its natural position (top bar + page top margin). In side-nav.css it is top bar + 16px, 8px higher than the natural position:
+   on first scroll the sidebar would jump up 8px and then stop, looking like it is not fixed. When the window is too short for the whole sidebar, the sidebar scrolls by itself. */
 .ops .shell > .side {
   top: calc(var(--appbar-h) + var(--page-top));
   max-height: calc(100vh - var(--appbar-h) - var(--page-top) - 16px);
@@ -363,23 +368,23 @@ a.cx-cell:hover {
     overflow-y: visible;
   }
 }
-/* 运维后台的组名是英文，不会折行；中文组名在手机宽的那一行里会一个字一行，所以不折行。 */
+/* Ops console group names are English and do not wrap; Chinese group names would get one character per line at phone width, so they do not wrap. */
 .ops .side .group-label {
   white-space: nowrap;
 }
 
-/* ===== 视觉重设计第一轮 ===== */
+/* ===== Visual redesign, round 1 ===== */
 
-/* —— A1 竖向节奏：页头 → 20px → 页内分页 → 24px → 内容；内容区块之间一律 --gap —— */
+/* -- A1 vertical rhythm: page head -> 20px -> in-page tabs -> 24px -> content; between content blocks always --gap -- */
 .ops .pane > header.ps + .ps-flush {
   padding-top: 20px;
 }
-/* 侧栏当前项：左边 2px 竖线要是直的（圆角会把内阴影弯成一圈描边） */
+/* Current sidebar item: the 2px bar on the left must be straight (rounded corners would bend the inner shadow into an outline) */
 .ops .side a[aria-current="page"] {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-/* —— A2 工具栏：控件一律 32px 高，标签和控件在同一行 —— */
+/* -- A2 toolbar: controls are always 32px high, label and control on the same row -- */
 .cx-tools {
   display: flex;
   flex-wrap: wrap;
@@ -397,7 +402,7 @@ a.cx-cell:hover {
   color: var(--muted);
   white-space: nowrap;
 }
-/* 分页和工具在同一行：分页在左，工具靠右，底下一条线 */
+/* Tabs and tools on the same row: tabs on the left, tools on the right, a line underneath */
 .cx-tabrow {
   display: flex;
   flex-wrap: wrap;
@@ -413,14 +418,14 @@ a.cx-cell:hover {
   padding-bottom: 6px;
 }
 
-/* —— A4 表格：数字列固定宽、紧挨着它的标签列；表头 sticky —— */
-/* 列都是固定宽的表：表格照样占满面板，最后一列是空的、吃掉多出来的宽度（表头底色和行线一直到面板右边） */
+/* -- A4 table: number columns have fixed width with their label column right next to them; sticky header -- */
+/* Tables whose columns all have fixed width: the table still fills the panel, the last column is empty and absorbs the extra width (header background and row lines run to the panel's right edge) */
 .cx-fill {
   width: auto;
 }
-/* 行多的表跟着页面一起滚，表头贴在顶栏下面（不在表格里再套一个滚动框：两层滚动条，滚轮在表格上时页面不动）。
-   面板本来是 overflow: hidden（圆角），那样会成为表头 sticky 的参照，所以换成 clip：照样裁圆角，但不算滚动容器。
-   手机宽时表格可能比屏幕宽，要横向滚动，表头就不 sticky 了。 */
+/* Tables with many rows scroll with the page, with the header stuck under the top bar (no nested scroll box in the table: two scrollbars, and the page does not move when the wheel is over the table).
+   The panel is overflow: hidden (rounded corners), which would become the reference for the sticky header, so use clip instead: it still clips the corners but is not a scroll container.
+   At phone width the table may be wider than the screen and must scroll horizontally, and then the header is not sticky. */
 .cx-scroll thead th {
   position: sticky;
   top: var(--appbar-h);
@@ -438,7 +443,7 @@ a.cx-cell:hover {
   }
 }
 
-/* —— A6 顶栏的状态点 —— */
+/* -- A6 status dot in the top bar -- */
 .cx-status {
   display: inline-flex;
   align-items: center;
@@ -461,21 +466,6 @@ a.cx-cell:hover {
   background: var(--down);
 }
 
-/* —— 档位分布：一条横向堆叠的条，每档的颜色是 Terminal 的 .grade-S … .grade-D —— */
-.cx-dist {
-  display: flex;
-  height: 12px;
-  border-radius: 999px;
-  overflow: hidden;
-  gap: 2px;
-}
-.cx-dist > span {
-  min-width: 2px;
-}
-/* B 档的底色就是 --panel-3，在条里看不出来：给它一条描边 */
-.cx-dist > .grade-B {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
 .cx-meta {
   display: flex;
   flex-wrap: wrap;
@@ -489,7 +479,7 @@ a.cx-cell:hover {
   font-weight: 500;
 }
 
-/* —— 8 + 4 工作台（Terminal 的 .grid-main-aside 在 ≤1023px 时收成一列）—— */
+/* -- 8 + 4 workbench (Terminal's .grid-main-aside collapses to one column at <=1023px) -- */
 .cx-workbench {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -522,7 +512,7 @@ a.cx-cell:hover {
   padding: 16px;
 }
 
-/* —— 45 天的格子：占满整宽、随宽度伸缩 —— */
+/* -- 45-day grid: fills the full width and stretches with it -- */
 .cx-grid {
   display: grid;
   gap: 3px;
@@ -540,7 +530,7 @@ a.cx-cell:hover {
 .cx-grid .cx-retired {
   color: var(--muted-2);
 }
-/* 公司名：长了用省略号，不把表格撑宽 */
+/* Company name: use an ellipsis when long, do not stretch the table */
 .cx-ell {
   display: block;
   max-width: 420px;
@@ -562,9 +552,9 @@ a.cx-cell:hover {
   overflow: visible;
 }
 
-/* ===== 视觉重设计第二轮 ===== */
+/* ===== Visual redesign, round 2 ===== */
 
-/* —— 对比页的交叉表：格子按数量用 --accent 的透明度着色（颜色是 token，深浅由页面算 color-mix 的比例）—— */
+/* -- Cross table on the compare page: cell shading by count using the opacity of --accent (the color is a token, the page computes the color-mix ratio) -- */
 .cx-xtab td.cx-heat {
   text-align: right;
 }
@@ -579,7 +569,7 @@ a.cx-cell:hover {
   background: var(--panel-2);
 }
 
-/* —— 任务页：按评级日分组的那一行 —— */
+/* -- Jobs page: the row that groups by day -- */
 tr.cx-group > td {
   height: 36px;
   background: var(--panel-2);
@@ -587,7 +577,7 @@ tr.cx-group > td {
   color: var(--text-2);
 }
 
-/* —— 一行说明横幅（空状态放在表格上方）—— */
+/* -- One-line explanation banner (empty state goes above the table) -- */
 .cx-banner {
   display: flex;
   align-items: center;
@@ -602,7 +592,7 @@ tr.cx-group > td {
   max-width: 360px;
   white-space: normal;
 }
-/* 实体页头（Terminal 的 EntityHead）放在侧栏右边：本来是整宽的白带，这里收成一个圆角的白块，左右不再加页边距 */
+/* Entity page head (Terminal's EntityHead) sits to the right of the sidebar: it was a full-width white band, here it becomes a rounded white block with no left/right page margin */
 .ops .pane > .eh {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -612,13 +602,13 @@ tr.cx-group > td {
   padding-right: 16px;
 }
 
-/* —— 页面滚到头时不回弹：Mac 触控板在顶部或底部继续滑，整页（连顶栏）会被拉下来再弹回去，看起来像顶栏没固定 —— */
+/* -- No bounce at the page ends: when a Mac trackpad keeps scrolling at the top or bottom, the whole page (top bar included) is pulled down and springs back, which looks like the top bar is not fixed -- */
 html,
 body {
   overscroll-behavior-y: none;
 }
 
-/* —— 图例：每一项不换行、不被压缩（挤在一起时会叠到下一项的色块上）—— */
+/* -- Legend: each item does not wrap and is not squeezed (when crowded it would overlap the next item's swatch) -- */
 .cx-legend-row > span {
   display: inline-flex;
   align-items: center;
@@ -626,7 +616,7 @@ body {
   white-space: nowrap;
 }
 
-/* —— 代码版本这种短的 mono 文字不折行 —— */
+/* -- Short mono text such as the code version does not wrap -- */
 .cx-nowrap {
   white-space: nowrap;
 }

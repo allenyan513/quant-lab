@@ -1,4 +1,4 @@
-"""截止检查和告警的格式。"""
+"""The deadline check (every live strategy has results/<id>/<grading day>.json) and the alert format."""
 import json
 from datetime import date, datetime
 
@@ -6,90 +6,56 @@ import pytest
 from pipeline_world import alerts_in
 
 from quantlab.core import NY, runs
-from quantlab.jobs import alerts
-from quantlab.sweetvaluelab import watchdog
+from quantlab.jobs import alerts, watchdog
 
-NOW = datetime(2026, 11, 19, 21, 30, tzinfo=NY)       # 周四 21:30 → 该有周五 11-20 的评级
+NOW = datetime(2026, 11, 19, 21, 30, tzinfo=NY)       # Thursday 21:30 -> every live strategy should have a result for Friday 11-20
 AS_OF = date(2026, 11, 20)
 
 
-@pytest.fixture
-def only_long(monkeypatch):
-    """下面多数用例只看长期评级的截止：短期（2026-11-25 起也要按时发布）在最后两个用例里单独测。"""
-    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))
-
-
-def _run(conn, product, as_of, version, role="primary"):
-    run_id, _ = runs.start(conn, product, as_of, version, role, code_version="test")
+def _run(conn, product, as_of, version):
+    run_id, _ = runs.start(conn, product, as_of, version, "primary", code_version="test")
     return run_id
 
 
-def test_published_means_no_problem(only_long, deps, connect, capsys):
-    with connect() as conn:
-        runs.publish(conn, _run(conn, "grades", AS_OF, "v5"), '{"as_of": "2026-11-20"}')
+def test_written_means_no_problem(deps, world, capsys):
+    world.written |= {("long_12m", AS_OF), ("short_7d", AS_OF)}
     assert watchdog.check(deps, NOW) == []
     assert alerts_in(capsys.readouterr().out) == []
 
 
-def test_not_published_is_one_problem_and_one_alert(only_long, deps, connect, capsys):
+def test_missing_file_is_one_problem_and_one_alert(deps, world, connect, capsys):
+    world.written.add(("short_7d", AS_OF))
     with connect() as conn:
-        runs.finish(conn, _run(conn, "grades", AS_OF, "v5"), "failed", "validate_failed", "股票池只有 900 只")
-        runs.publish(conn, _run(conn, "grades", AS_OF, "v4", "shadow"), '{}')       # 补的历史发布了不算数
+        runs.finish(conn, _run(conn, "long_12m", AS_OF, "v5"), "failed", "model_error", "OutputError: emitted no insights")
     [problem] = watchdog.check(deps, NOW)
-    assert "v5 还没发布" in problem and "validate_failed" in problem and "900" in problem
+    assert problem.startswith("long_12m: no result for 2026-11-20") and "results/long_12m/2026-11-20.json" in problem
+    assert "failed model_error" in problem and "no insights" in problem
     [alert] = alerts_in(capsys.readouterr().out)
     assert json.loads(alert)["alert"] == "deadline"
 
 
-def test_never_started_points_at_the_stuck_upstream_step(only_long, deps, connect):
+def test_never_started_points_at_the_stuck_upstream_step(deps, world, connect):
+    world.written.add(("short_7d", AS_OF))
     with connect() as conn:
-        runs.finish(conn, _run(conn, "data", date(2026, 11, 19), "-"), "failed", "data_not_ready", "FMP 还没到齐")
+        runs.finish(conn, _run(conn, "data", date(2026, 11, 19), "-"), "failed", "data_not_ready", "FMP is not complete yet")
     [problem] = watchdog.check(deps, NOW)
-    assert "卡在数据更新" in problem and "data_not_ready" in problem
+    assert "stuck at the data update" in problem and "data_not_ready" in problem
 
 
-def test_never_started_without_any_record(deps, only_long):
-    [problem] = watchdog.check(deps, NOW)
-    assert "还没开始跑" in problem
-
-
-def test_no_current_version_is_a_problem(only_long, deps, world, capsys):
-    world.roles["grades"] = []
-    [problem] = watchdog.check(deps, NOW)
-    assert "没有当前版本" in problem
-    assert len(alerts_in(capsys.readouterr().out)) == 1
+def test_never_started_without_any_record(deps):
+    problems = watchdog.check(deps, NOW)
+    assert len(problems) == 2 and all("has not started yet" in p for p in problems)
 
 
 def test_alert_line_format(capsys):
-    alerts.fire("deadline", "grades：2026-11-20 的当前版本 v5 还没发布")
+    alerts.fire("deadline", "long_12m: no result for 2026-11-20 yet")
     out = capsys.readouterr().out
     assert out.count("\n") == 1
     line = json.loads(out)
-    assert line == {"severity": "ERROR", "message": "QUANTLAB_ALERT deadline: grades：2026-11-20 的当前版本 v5 还没发布",
+    assert line == {"severity": "ERROR", "message": "QUANTLAB_ALERT deadline: long_12m: no result for 2026-11-20 yet",
                     "alert": "deadline"}
 
 
 def test_unknown_alert_kind_is_a_bug():
     with pytest.raises(ValueError):
         alerts.fire("something", "x")
-
-
-def test_every_product_with_a_primary_is_checked(deps, world, connect):
-    """短期信号 2026-11-25 对外：有当前版本而没发布要报，没有当前版本也要报。"""
-    world.roles["grades_short"] = [{"model_version": "short_v1", "role": "primary"}]
-    with connect() as conn:
-        runs.publish(conn, _run(conn, "grades", AS_OF, "v5"), '{}')
-    [problem] = watchdog.check(deps, NOW)
-    assert problem.startswith("grades_short：") and "short_v1 还没发布" in problem
-    world.roles["grades_short"] = []
-    [problem] = watchdog.check(deps, NOW)
-    assert problem.startswith("grades_short：") and "没有当前版本" in problem
-
-
-def test_trial_product_without_a_primary_is_not_checked(deps, world, connect, monkeypatch):
-    """试跑中的策略（不要求按时发布）：没有当前版本不报。"""
-    monkeypatch.setattr(watchdog, "PRODUCTS_WITH_PRIMARY", ("grades",))
-    world.roles["grades_short"] = []
-    with connect() as conn:
-        runs.publish(conn, _run(conn, "grades", AS_OF, "v5"), '{}')
-    assert watchdog.check(deps, NOW) == []

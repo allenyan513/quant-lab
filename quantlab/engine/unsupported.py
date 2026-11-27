@@ -1,7 +1,7 @@
-"""第二、三层里还没实现的接口的名单（账户和市价单、四步框架 2026-11-26 实现了：brokerage.py、framework.py）。策略调到这些名字时抛 NotSupported，说清楚是哪个接口、属于哪一层。
+"""List of interfaces in layers 2 and 3 not yet implemented (the account and market orders and the four-step framework were implemented on 2026-11-26: brokerage.py, framework.py). A strategy that calls one of these names gets NotSupported, saying which interface it is and which layer it belongs to.
 
-QCAlgorithm.__getattr__ 查这张表：名字在表里就抛 NotSupported，不在就是普通的 AttributeError。
-加一个名字就是在下面加一行。
+QCAlgorithm.__getattr__ looks up this table: a name in the table raises NotSupported, a name not in it is an ordinary AttributeError.
+To add a name, add a line below.
 """
 from quantlab.contracts.errors import NotSupported
 
@@ -29,7 +29,7 @@ TIER: dict[str, int] = {**{n: 2 for n in _TIER2.split()}, **{n: 3 for n in _TIER
 
 
 def check(name: str) -> None:
-    """名字在名单里就抛 NotSupported。"""
+    """Raise NotSupported if the name is in the list."""
     tier = TIER.get(name)
     if tier:
         raise NotSupported(name, tier)

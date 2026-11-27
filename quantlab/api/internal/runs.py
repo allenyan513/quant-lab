@@ -1,7 +1,9 @@
-"""运行记录（core.runs）。重跑、补跑不在后台发起：在 GitHub Actions 里手动跑（.github/workflows/daily.yml）。
+"""Run records of the daily pipeline (core.runs). Reruns and backfills are not started from the console: run them manually in GitHub Actions (.github/workflows/daily.yml).
 
-    GET  /api/runs?product=&status=&model=&from=&to=&limit=&before=
+    GET  /api/runs?status=&model=&from=&to=&limit=&before=     all pipeline runs (data, features, one product per live strategy), newest first
     GET  /api/runs/{run_id}
+
+models = every model_version that appears in the run records (for the filter).
 """
 from datetime import date, datetime
 from typing import Annotated
@@ -10,9 +12,6 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 
 from quantlab.core import runs
-from quantlab.sweetvaluelab import products as registry
-
-PRODUCTS = (*registry.keys(), "data", "features")
 
 
 def view(r, full=False):
@@ -27,17 +26,14 @@ def build(connect, settings, p):
     router = APIRouter()
 
     @router.get("/runs")
-    def run_list(product: str = "grades", status: str | None = None, model: str | None = None,
+    def run_list(status: str | None = None, model: str | None = None,
                  first: Annotated[date | None, Query(alias="from")] = None,
                  last: Annotated[date | None, Query(alias="to")] = None,
                  limit: Annotated[int, Query(ge=1, le=1000)] = 100, before: datetime | None = None):
-        if product not in (*PRODUCTS, "all"):
-            raise HTTPException(400, f"product 只能是 {', '.join(PRODUCTS)} 或 all")
         with connect() as conn:
-            rows = runs.search(conn, None if product == "all" else product, first, last, model or None, status or None,
-                               limit, before)
+            rows = runs.search(conn, None, first, last, model or None, status or None, limit, before)
             models = [r["model_version"] for r in conn.execute(
-                "select distinct model_version from job_runs where product = %s order by 1", (product,)).fetchall()]
+                "select distinct model_version from job_runs order by 1").fetchall()]
         return {"runs": [view(r) for r in rows], "models": models,
                 "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
 
@@ -46,11 +42,11 @@ def build(connect, settings, p):
         try:
             key = UUID(run_id)
         except ValueError:
-            raise HTTPException(400, "run_id 不是 UUID") from None
+            raise HTTPException(400, "run_id is not a UUID") from None
         with connect() as conn:
             row = conn.execute(f"select {runs.COLUMNS} from job_runs where run_id = %s", (key,)).fetchone()
         if row is None:
-            raise HTTPException(404, "没有这条运行记录")
+            raise HTTPException(404, "No such run")
         return view(row, full=True)
 
     return router

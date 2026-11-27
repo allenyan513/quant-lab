@@ -1,4 +1,4 @@
-"""接入器里的纯函数：清洗规则都在这里，用手写的样本测。样本的结构照真的 FMP 返回，数字是编的。"""
+"""Pure functions in the ingest code: the cleaning rules are all here, tested with hand-written samples. Sample structure follows the real FMP responses; the numbers are made up."""
 from datetime import date, datetime
 
 import numpy as np
@@ -16,7 +16,7 @@ def ts(d):
     return pd.Timestamp(d)
 
 
-# —— 证券 ——
+# -- Securities --
 
 @pytest.mark.parametrize("symbol, name, etf, fund, adr, expected", [
     ("AAPL", "Apple Inc.", False, False, False, ("common", False, None)),
@@ -27,25 +27,25 @@ def ts(d):
     ("BAC-PB", "Bank of America Corporation", False, False, False, ("preferred", False, None)),
     ("TRTN-PA", "Triton International Limited", False, False, False, ("preferred", False, None)),
     ("XYZ", "XYZ Corp 6.5% Senior Notes due 2030", False, False, False, ("preferred", False, None)),
-    ("PFBC", "Preferred Bank", False, False, False, ("common", False, None)),               # 名字里有 Preferred 的正常公司
+    ("PFBC", "Preferred Bank", False, False, False, ("common", False, None)),               # a normal company with Preferred in its name
     ("KCAC-UN", "Kensington Capital Acquisition Corp. Units", False, False, False, ("other", False, None)),
     ("MTAL-WT", "Metals Acquisition Corp Warrants", False, False, False, ("other", False, None)),
     ("LOVIU", "Live Oak Acquisition Corp. VI Units", False, False, False, ("other", False, None)),
     ("ABCDW", "ABCD Holdings Warrant", False, False, False, ("other", False, None)),
     ("ABCDR", "ABCD Holdings Rights", False, False, False, ("other", False, None)),
-    ("AACQU", "Artius Acquisition Inc.", False, False, False, ("other", False, None)),      # 名字里没写 Units，按第五个字母认
+    ("AACQU", "Artius Acquisition Inc.", False, False, False, ("other", False, None)),      # Units is not in the name, so go by the fifth letter
     ("CHKEW", "Chesapeake Energy Corporation", False, False, False, ("other", False, None)),
     ("AEBIV", "Aebi Schmidt Holding AG Common Stock When-Issued", False, False, False, ("other", False, None)),
-    ("GAINL", "Gladstone Investment Corporation", False, False, False, ("other", False, None)),   # 票据
+    ("GAINL", "Gladstone Investment Corporation", False, False, False, ("other", False, None)),   # notes
     ("AVGOP", "Broadcom Inc.", False, False, False, ("preferred", False, None)),
     ("FITBO", "Fifth Third Bancorp", False, False, False, ("preferred", False, None)),
-    ("GOOGL", "Alphabet Inc.", False, False, False, ("common", False, None)),               # 以 L 结尾的普通股，例外
-    ("LBRDK", "Liberty Broadband Corporation", False, False, False, ("common", False, None)),    # K、A、B 是股票类别
+    ("GOOGL", "Alphabet Inc.", False, False, False, ("common", False, None)),               # a common stock ending in L, an exception
+    ("LBRDK", "Liberty Broadband Corporation", False, False, False, ("common", False, None)),    # K, A, B are share classes
     ("DISCA", "Warner Bros. Discovery, Inc.", False, False, False, ("common", False, None)),
-    ("GSTCQ", "Gastar Exploration Inc.", False, False, False, ("common", False, None)),         # Q：破产中，仍是普通股
-    ("UNTC", "Unit Corporation", False, False, False, ("common", False, None)),             # 公司就叫 Unit
+    ("GSTCQ", "Gastar Exploration Inc.", False, False, False, ("common", False, None)),         # Q: in bankruptcy, still a common stock
+    ("UNTC", "Unit Corporation", False, False, False, ("common", False, None)),             # the company is simply called Unit
     ("TSM", "Taiwan Semiconductor Manufacturing Company Limited", False, False, True, ("common", True, None)),
-    ("ARM", "Arm Holdings plc American Depositary Shares", False, False, False, ("common", True, None)),   # profile 没标，名字里有
+    ("ARM", "Arm Holdings plc American Depositary Shares", False, False, False, ("common", True, None)),   # not flagged in the profile, but in the name
 ])
 def test_classify(symbol, name, etf, fund, adr, expected):
     assert securities.classify(symbol, name, etf, fund, adr) == expected
@@ -76,14 +76,14 @@ def test_new_rows_are_deterministic_and_put_benchmarks_first():
     pd.testing.assert_frame_equal(sec, again)
     assert sec["company_id"].tolist() == ["S1", "S2", "S3", "0000000008", "0000000009"]
     assert sec["first_date"].tolist() == [date(1993, 1, 29), date(1999, 3, 10), date(2026, 11, 18),
-                                          date(2026, 11, 18), date(2010, 6, 1)]      # 没有或在未来的上市日期：用今天
+                                          date(2026, 11, 18), date(2010, 6, 1)]      # a missing or future listing date: use today
     assert (sec["known_date"] == sec["first_date"]).all() and (sym["start_date"] == sec["first_date"]).all()
     TABLES["securities"].arrow(sec)
     TABLES["symbols"].arrow(sym)
 
 
 def test_listing_date_moves_to_a_session():
-    p = profiles([("AAA", "A", "NYSE", None, False, False, False, "2024-07-04")])      # 假日上市：顺延
+    p = profiles([("AAA", "A", "NYSE", None, False, False, False, "2024-07-04")])      # listed on a holiday: moved to the next day
     sec, _ = securities.new_rows(p, 1, date(2026, 11, 18))
     assert sec["first_date"].iloc[0] == date(2024, 7, 5)
 
@@ -94,7 +94,7 @@ def test_match_renames():
                             "new": ["NEWN", "KEPT", "AAA2"]})
     listed = {"NEWN", "AAA", "KEEP", "KEPT", "AAA2"}
     got = securities.match_renames(["NEWN", "KEPT", "AAA2"], current, listed, changes)
-    assert got == {"NEWN": 9}                 # KEEP 还在名单里：不是改名；XXX 不是我们的代码
+    assert got == {"NEWN": 9}                 # KEEP is still on the list: not a rename; XXX is not our ticker
     assert securities.match_renames(["NEWN"], current, listed, changes.iloc[:0]) == {}
 
 
@@ -116,7 +116,7 @@ def test_infer_renames_by_cik_and_share_class():
     p = profiles([("NEW-B", "New Co Class B", "NYSE", "0000000001", False, False, False, None),
                   ("OTHER", "Other", "NYSE", "0000000002", False, False, False, None)])
     assert securities.infer_renames(p, sec, current, listed={"NEW-B", "OTHER", "OLD-A"}) == {"NEW-B": 6}
-    assert securities.infer_renames(p, sec, current, listed={"NEW-B", "OLD-A", "OLD-B"}) == {}     # 旧代码还在：不是改名
+    assert securities.infer_renames(p, sec, current, listed={"NEW-B", "OLD-A", "OLD-B"}) == {}     # the old ticker is still there: not a rename
 
 
 def test_set_first_dates_only_moves_earlier():
@@ -126,8 +126,8 @@ def test_set_first_dates_only_moves_earlier():
                         "known_date": pd.to_datetime(["2022-12-30", "2023-05-01", "2019-01-02"])})
     first = pd.Series({1: ts("2021-01-04"), 2: ts("2021-01-04")})
     s, y = securities.set_first_dates(sec, sym, first)
-    assert s["sid"].tolist() == [1] and s["first_date"].iloc[0] == ts("2021-01-04")      # 2 的上市日期更早：不动
-    assert y["start_date"].tolist() == [ts("2021-01-04"), ts("2023-05-01"), ts("2019-01-02")]     # 只动第一行代码
+    assert s["sid"].tolist() == [1] and s["first_date"].iloc[0] == ts("2021-01-04")      # sid 2 has an earlier listing date: left as is
+    assert y["start_date"].tolist() == [ts("2021-01-04"), ts("2023-05-01"), ts("2019-01-02")]     # only the first ticker row changes
 
 
 def test_tracked_leaves_out_adrs_and_odd_types():
@@ -136,18 +136,18 @@ def test_tracked_leaves_out_adrs_and_odd_types():
     assert securities.tracked(sec)["sid"].tolist() == [1, 2]
 
 
-# —— 价格 ——
+# -- Prices --
 
 def test_price_rows_read_the_misleading_field_names():
-    """不复权接口的字段叫 adjOpen、adjClose，内容是原始价。"""
+    """The unadjusted endpoint's fields are called adjOpen, adjClose, but hold raw prices."""
     raw = [{"symbol": "AAA", "date": "2024-01-03", "adjOpen": 10.5, "adjHigh": 11, "adjLow": 10, "adjClose": 10.8, "volume": 1000},
            {"symbol": "AAA", "date": "2024-01-02", "adjOpen": 0, "adjHigh": None, "adjLow": 9.5, "adjClose": 10.0, "volume": -5},
            {"symbol": "AAA", "date": "2024-01-02", "adjOpen": 1, "adjHigh": 1, "adjLow": 1, "adjClose": 1.0, "volume": 1},
            {"symbol": "AAA", "date": "2024-01-04", "adjOpen": 10, "adjHigh": 10, "adjLow": 10, "adjClose": 0, "volume": 10},
            {"symbol": "AAA", "date": "2024-01-05", "adjOpen": 10, "adjHigh": 10, "adjLow": 10, "adjClose": None, "volume": 10}]
     got = prices.price_rows(7, raw)
-    assert got["date"].tolist() == [ts("2024-01-02"), ts("2024-01-03")]            # 升序；重复的日期留第一条；没有收盘价的不要
-    assert got.iloc[0][["open", "high", "low", "close", "volume"]].tolist() == [10.0, 10.0, 9.5, 10.0, 0.0]   # 缺的用收盘价补
+    assert got["date"].tolist() == [ts("2024-01-02"), ts("2024-01-03")]            # ascending; for a repeated date keep the first; rows without a close are dropped
+    assert got.iloc[0][["open", "high", "low", "close", "volume"]].tolist() == [10.0, 10.0, 9.5, 10.0, 0.0]   # missing ones are filled with the close
     assert got.iloc[1]["close"] == 10.8 and (got["sid"] == 7).all() and (got["known_date"] == got["date"]).all()
     TABLES["prices_daily"].arrow(got)
     assert prices.price_rows(7, []).empty
@@ -162,8 +162,8 @@ def test_restated_counts_changed_closes():
 def test_split_rows():
     raw = [{"symbol": "A", "date": "2020-08-31", "numerator": 4, "denominator": 1},
            {"symbol": "A", "date": "2021-03-01", "numerator": 1, "denominator": 10},
-           {"symbol": "A", "date": "2022-01-03", "numerator": 1, "denominator": 1},        # 1:1 不算拆股
-           {"symbol": "A", "date": "2022-02-01", "numerator": 3, "denominator": 0},        # 分母是 0：不要
+           {"symbol": "A", "date": "2022-01-03", "numerator": 1, "denominator": 1},        # 1:1 is not a split
+           {"symbol": "A", "date": "2022-02-01", "numerator": 3, "denominator": 0},        # denominator is 0: dropped
            {"symbol": "A", "date": None, "numerator": 2, "denominator": 1}]
     got = prices.split_rows(3, raw)
     assert got["ratio"].tolist() == [4.0, 0.1] and (got["known_date"] == got["date"]).all()
@@ -186,8 +186,8 @@ def test_cap_rows_use_fmp_when_given_and_carry_shares_otherwise():
     splits = pd.DataFrame({"sid": [1], "date": pd.to_datetime(["2024-01-04"]), "ratio": [4.0]})
     none = pd.DataFrame(columns=["sid", "date", "shares"])
     got = prices.cap_rows(caps, px, splits, none).set_index("date")
-    assert got["shares"].tolist() == [10.0, 10.0, 40.0, 40.0]                      # 拆股日起股本乘 4
-    assert got["market_cap"].tolist() == [1000.0, 1100.0, 1200.0, 1240.0]          # 没给市值的日子：股本 × 收盘价
+    assert got["shares"].tolist() == [10.0, 10.0, 40.0, 40.0]                      # shares are multiplied by 4 from the split day
+    assert got["market_cap"].tolist() == [1000.0, 1100.0, 1200.0, 1240.0]          # days without a given market cap: shares x close
     TABLES["market_cap"].arrow(got.reset_index())
 
 
@@ -196,13 +196,13 @@ def test_cap_rows_start_from_the_last_known_shares():
     known = pd.DataFrame({"sid": [1], "date": pd.to_datetime(["2024-01-02"]), "shares": [100.0]})
     splits = pd.DataFrame({"sid": [1, 1], "date": pd.to_datetime(["2023-06-01", "2024-01-04"]), "ratio": [2.0, 3.0]})
     got = prices.cap_rows(pd.DataFrame(columns=["sid", "date", "market_cap"]), px, splits, known)
-    assert got["sid"].tolist() == [1, 1]                                           # 2 既没有市值也没有已知的股本：不出
-    assert got["shares"].tolist() == [100.0, 300.0]                                # 已知股本之前的拆股不重复算
+    assert got["sid"].tolist() == [1, 1]                                           # sid 2 has neither market cap nor known shares: no output
+    assert got["shares"].tolist() == [100.0, 300.0]                                # splits before the known share count are not applied again
     assert got["market_cap"].tolist() == [1000.0, 1200.0]
     assert prices.cap_rows(known.rename(columns={"shares": "market_cap"}), px.iloc[:0], splits, known).empty
 
 
-# —— 财报 ——
+# -- Statements --
 
 def stmt(period, accepted, **values):
     return {"date": period, "symbol": "AAA", "reportedCurrency": "USD", "acceptedDate": accepted, "fiscalYear": period[:4],
@@ -216,12 +216,12 @@ def three(period, accepted, revenue=100.0, net=10.0):
 
 
 @pytest.mark.parametrize("accepted, known", [
-    ("2024-05-02 08:05:15", "2024-05-02"),      # 盘前：当天
-    ("2024-05-02 15:59:59", "2024-05-02"),      # 收盘前：当天
-    ("2024-05-02 16:00:00", "2024-05-03"),      # 16:00 及以后：下一个交易日
-    ("2024-05-03 18:30:00", "2024-05-06"),      # 周五盘后：周一
-    ("2024-05-04 10:00:00", "2024-05-06"),      # 周六：周一
-    ("2024-07-03 16:30:00", "2024-07-05"),      # 假日前一天盘后：假日后
+    ("2024-05-02 08:05:15", "2024-05-02"),      # before the open: same day
+    ("2024-05-02 15:59:59", "2024-05-02"),      # before the close: same day
+    ("2024-05-02 16:00:00", "2024-05-03"),      # 16:00 and later: the next trading day
+    ("2024-05-03 18:30:00", "2024-05-06"),      # after the close on Friday: Monday
+    ("2024-05-04 10:00:00", "2024-05-06"),      # Saturday: Monday
+    ("2024-07-03 16:30:00", "2024-07-05"),      # after the close the day before a holiday: after the holiday
 ])
 def test_known_date_follows_the_acceptance_time(accepted, known):
     got = statements.transform(7, "Q", *three("2024-03-31", accepted))
@@ -231,14 +231,14 @@ def test_known_date_follows_the_acceptance_time(accepted, known):
 
 def test_transform_maps_fields_and_takes_the_latest_acceptance():
     i, b, c = three("2024-03-31", "2024-05-02 08:00:00")
-    b[0]["acceptedDate"] = "2024-05-08 17:00:00"                                   # 资产负债表晚到：以最晚的为准
+    b[0]["acceptedDate"] = "2024-05-08 17:00:00"                                   # the balance sheet arrived late: the latest one wins
     got = statements.transform(7, "Q", i, b, c)
     row = got.iloc[0]
     assert (row["sid"], row["freq"], row["version"], row["fiscal_year"], row["fiscal_period"], row["currency"]) == \
            (7, "Q", 1, 2024, "Q1", "USD")
     assert (row["revenue"], row["net_income"], row["total_debt"], row["total_equity"], row["cfo"], row["capex"]) == \
            (100.0, 10.0, 50.0, 200.0, 30.0, -5.0)
-    assert np.isnan(row["gross_profit"])                                           # FMP 没给的科目：空
+    assert np.isnan(row["gross_profit"])                                           # a line item FMP did not give: empty
     assert row["accepted_at"] == ts("2024-05-08 17:00:00") and row["known_date"] == ts("2024-05-09")
     TABLES["statements"].arrow(got)
 
@@ -255,7 +255,7 @@ def test_placeholder_acceptance_is_imputed(freq, accepted, days):
 def test_transform_needs_all_three_statements():
     i, b, c = three("2024-03-31", "2024-05-02 08:00:00")
     assert statements.transform(7, "Q", i, b, []).empty
-    c[0]["date"] = "2023-12-31"                                                    # 现金流量表是别的报告期：对不上
+    c[0]["date"] = "2023-12-31"                                                    # the cash flow statement is for a different period: does not match
     assert statements.transform(7, "Q", i, b, c).empty
     two = statements.transform(7, "Q", i + three("2023-12-31", "2024-02-01 08:00:00")[0],
                                b + three("2023-12-31", "2024-02-01 08:00:00")[1],
@@ -266,30 +266,30 @@ def test_transform_needs_all_three_statements():
 def test_merge_versions():
     old = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
     same = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
-    assert statements.merge_versions(old, same, date(2024, 6, 3)).empty            # 没变：不写
+    assert statements.merge_versions(old, same, date(2024, 6, 3)).empty            # unchanged: not written
 
     tiny = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=10.0 + 1e-9))
-    assert statements.merge_versions(old, tiny, date(2024, 6, 3)).empty            # 小于容差：不算变
+    assert statements.merge_versions(old, tiny, date(2024, 6, 3)).empty            # within tolerance: not a change
 
     changed = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=8.0))
     add = statements.merge_versions(old, changed, date(2024, 6, 3))
     assert add["version"].tolist() == [2] and add["net_income"].iloc[0] == 8.0
-    assert add["known_date"].iloc[0] == ts("2024-06-03")                           # 发现变化的那天
+    assert add["known_date"].iloc[0] == ts("2024-06-03")                           # the day the change was found
     assert add["accepted_at"].iloc[0] == ts("2024-02-01 08:00:00")
 
     both = pd.concat([old, add])
     again = statements.merge_versions(both, changed, date(2024, 6, 4))
-    assert again.empty                                                             # 和最新的版本比，不是和第一版比
+    assert again.empty                                                             # compared with the latest version, not with the first
     third = statements.merge_versions(both, same, date(2024, 6, 5))
-    assert third["version"].tolist() == [3]                                        # 又改回去了：也是一次变化
+    assert third["version"].tolist() == [3]                                        # changed back again: also a change
 
     new_period = statements.transform(7, "Q", *three("2024-03-31", "2024-05-02 08:00:00"))
     add = statements.merge_versions(old, pd.concat([same, new_period]), date(2024, 6, 3))
     assert add["period_end"].tolist() == [ts("2024-03-31")] and add["version"].tolist() == [1]
-    assert add["known_date"].iloc[0] == ts("2024-05-02")                           # 新的报告期：用接收时间算的日子
+    assert add["known_date"].iloc[0] == ts("2024-05-02")                           # a new period: the day computed from the received time
 
     filled = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
-    filled["gross_profit"] = 40.0                                                  # 原来是空的，现在有值了：算变化
+    filled["gross_profit"] = 40.0                                                  # it was empty and now has a value: counts as a change
     assert statements.merge_versions(old, filled, date(2024, 6, 3))["version"].tolist() == [2]
     assert len(statements.merge_versions(old.iloc[:0], same, date(2024, 6, 3))) == 1
 
@@ -297,10 +297,10 @@ def test_merge_versions():
 def test_overdue():
     have = pd.DataFrame({"sid": [1, 1, 2], "freq": ["Q", "Q", "Q"],
                          "period_end": pd.to_datetime(["2024-03-31", "2024-06-30", "2024-03-31"])})
-    assert statements.overdue(have, [1, 2, 3], date(2024, 9, 1)) == [2, 3]         # 2 的最新一期过去 100 多天了；3 一份都没有
+    assert statements.overdue(have, [1, 2, 3], date(2024, 9, 1)) == [2, 3]         # the latest period of sid 2 is over 100 days old; sid 3 has none
 
 
-# —— 检查 ——
+# -- Checks --
 
 def test_checks_pass_on_good_data(store):
     checks = run_checks(store, date(2024, 12, 31), failed=1, tracked=80)
@@ -309,21 +309,21 @@ def test_checks_pass_on_good_data(store):
                                         "caps.coverage", "rows.jump", "prices.restated", "statements.fresh",
                                         "fx.coverage", "fx.jumps", "caps.suspects", "prices.suspects", "ff.fresh"]
     assert all(c.ok for c in checks) and not blocking_failures(checks)
-    assert "1,510 个交易日" in checks[0].detail and "83" in checks[2].detail
+    assert "1,510 trading days" in checks[0].detail and "83" in checks[2].detail
 
 
 def test_split_check_sees_the_recent_split(store):
     checks = {c.name: c for c in run_checks(store, date(2022, 6, 3))}
-    assert checks["splits.consistent"].ok and "1 次拆股" in checks["splits.consistent"].detail
+    assert checks["splits.consistent"].ok and "Splits in the last 10 days: 1," in checks["splits.consistent"].detail
 
 
 def broken(store, tmp_path, table, change):
-    """把假数据的一张表改坏，得到一个新的 Store。"""
+    """Break one table of the fake data and get a new Store."""
     import shutil
     root = tmp_path / "broken"
     shutil.copytree(store.root, root)
     s = Store(root)
-    txn = s.begin("改坏")
+    txn = s.begin("break it")
     txn.write(table, change(s.read(table)), replace_table=True)
     return Store(root, txn.commit())
 
@@ -346,11 +346,11 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     bad = blocking_failures(run_checks(wrong_split, date(2022, 6, 3)))
     assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
-    assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 行" in warn[0].detail
+    assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 closing prices" in warn[0].detail
 
 
 def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
-    """FMP 的拆股和价格对不上、人看过记了判决（kind = split，day = 拆股日）：splits.consistent 放行，别的种类的判决不算。"""
+    """FMP's split does not match the price, and a person reviewed it and recorded a verdict (kind = split, day = split date): splits.consistent lets it through; verdicts of other kinds do not count."""
     from quantlab.data.quality import MemoryReviews
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     day = date(2022, 6, 3)
@@ -360,24 +360,24 @@ def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
     assert [c.name for c in blocking_failures(run_checks(wrong_split, day, reviews=reviews))] == ["splits.consistent"]
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
     check = {c.name: c for c in run_checks(wrong_split, day, reviews=reviews)}["splits.consistent"]
-    assert check.ok and "人已经判过" in check.detail
+    assert check.ok and "already reviewed" in check.detail
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
-    """卡住的拆股逐条放进 items（后台照着列出来让人判）：sid、代码、拆股日、比例、两天的收盘、折算后的倍数。"""
+    """Blocked splits are put into items one by one (the console lists them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
     [item] = check.items
     assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
-    assert item["symbol"] and item["symbol"] in check.detail and "后台" in check.detail
+    assert item["symbol"] and item["symbol"] in check.detail and "console" in check.detail
     assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
-    assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # 通过的不给
+    assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # a passing check gives none
 
 
 def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
-    """FMP 有时三张表给同一期写了不同的期末（MSTR 2026 年三季度：利润表 10-25，另两张 09-30）。按财年和季度对上，
-    期末取多数的那个；三个都不一样取资产负债表的；相差太远的不算同一期。"""
+    """FMP sometimes gives the same period different period-ends in the three statements (MSTR 2026 Q3: income statement 10-25, the other two 09-30). Match by fiscal year and quarter,
+    take the period-end that most agree on; if all three differ take the balance sheet's; ones too far apart are not the same period."""
     from quantlab.data.ingest.statements import transform
 
     def row(d, fy, p, acc, **kw):
@@ -389,7 +389,7 @@ def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     bal = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", totalAssets=100),
            row("2026-06-30", "2026", "Q2", "2026-08-03 08:00:00", totalAssets=90),
            row("2026-04-02", "2026", "Q1", "2026-05-06 08:00:00", totalAssets=80),
-           row("2025-09-30", "2025", "Q4", "2026-02-19 08:00:00", totalAssets=70)]           # 差 92 天：不算
+           row("2025-09-30", "2025", "Q4", "2026-02-19 08:00:00", totalAssets=70)]           # 92 days apart: not the same period
     cf = [row("2026-09-30", "2026", "Q3", "2026-11-02 08:00:00", freeCashFlow=1),
           row("2026-07-26", "2026", "Q2", "2026-07-30 08:00:00", freeCashFlow=2),
           row("2026-03-29", "2026", "Q1", "2026-05-06 08:00:00", freeCashFlow=3),
@@ -397,16 +397,16 @@ def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     t = transform(1, "Q", inc, bal, cf)
     assert t["period_end"].tolist() == [ts("2026-04-02"), ts("2026-06-30"), ts("2026-09-30")]
     assert t["revenue"].tolist() == [8, 9, 10] and t["fcf"].tolist() == [3, 2, 1] and t["total_assets"].tolist() == [80, 90, 100]
-    assert t["known_date"].iloc[-1] == ts("2026-11-02")          # 三张表里最晚的接收时间
+    assert t["known_date"].iloc[-1] == ts("2026-11-02")          # the latest received time among the three statements
 
 
 def test_prices_and_actions_stay_on_sessions():
-    """不是交易日的价格不要；落在休市日的拆股和分红顺延到下一个交易日（known_date 一定是交易日）。"""
+    """Prices on non-trading days are dropped; splits and dividends on closed days move to the next trading day (known_date is always a trading day)."""
     rows = [{"date": "2024-11-29", "adjClose": 10.0, "volume": 5}, {"date": "2024-11-30", "adjClose": 0.1, "volume": 1},
             {"date": "2024-11-28", "adjClose": 0.2, "volume": 1}]
     assert prices.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
     sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1},
-                               {"date": "1954-05-05", "numerator": 3, "denominator": 1}])     # 日历开始以前的不要
+                               {"date": "1954-05-05", "numerator": 3, "denominator": 1}])     # anything before the calendar starts is dropped
     assert sp["date"].tolist() == sp["known_date"].tolist() == [ts("2001-09-17")]
     dv = prices.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
     assert dv["ex_date"].tolist() == [ts("2024-11-29")] and dv["amount"].iloc[0] == pytest.approx(0.6)

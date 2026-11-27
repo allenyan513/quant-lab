@@ -1,10 +1,10 @@
-"""self.object_store：按键存取文本或字节，键里的 / 就是子目录。
+"""self.object_store: store and fetch text or bytes by key; a / in the key is a subdirectory.
 
-回测：写进这次运行自己的目录（run_dir/objects/），读的时候先找运行目录、再找项目的公共目录。
-     所以回测不会弄脏每日生产用的键，两次回测也不互相干扰。回测里 delete 一个只在公共目录里有的键，
-     只是在这次运行里看不到它，公共目录的文件不动。
-live_mode：直接读写项目的公共目录。
-没有容量限制。
+Backtest: writes go to the run's own directory (run_dir/objects/); reads look in the run directory first, then in the project's shared directory.
+     So a backtest does not dirty the keys used by daily production, and two backtests do not interfere. In a backtest, deleting a key that exists only in the shared directory
+     just hides it within this run; the files in the shared directory are untouched.
+live_mode: reads and writes the project's shared directory directly.
+There is no capacity limit.
 """
 from __future__ import annotations
 
@@ -16,17 +16,17 @@ class ObjectStore:
     def __init__(self, write_dir: Path, read_dirs: list[Path]):
         self._write = Path(write_dir)
         self._dirs = [self._write] + [Path(d) for d in read_dirs if Path(d) != self._write]
-        self._hidden: set[str] = set()            # 回测里删掉的公共键
+        self._hidden: set[str] = set()            # shared keys deleted in a backtest
 
-    # —— 内部 ——
+    # -- Internal --
 
     @staticmethod
     def _norm(key: str) -> str:
         if not isinstance(key, str) or not key.strip():
-            raise ValueError("object_store 的键不能为空")
+            raise ValueError("an object_store key cannot be empty")
         p = PurePosixPath(key.replace("\\", "/"))
         if p.is_absolute() or ".." in p.parts:
-            raise ValueError(f"object_store 的键不能是绝对路径，也不能有 ..：{key!r}")
+            raise ValueError(f"an object_store key cannot be an absolute path or contain ..: {key!r}")
         return str(p)
 
     def _find(self, key: str) -> Path | None:
@@ -39,7 +39,7 @@ class ObjectStore:
                 return p
         return None
 
-    # —— QC 的接口 ——
+    # -- QC's interface --
 
     def save(self, key: str, value=None) -> bool:
         k = self._norm(key)
@@ -52,7 +52,7 @@ class ObjectStore:
         elif isinstance(value, bytes | bytearray):
             p.write_bytes(bytes(value))
         else:
-            raise TypeError(f"object_store.save 只接受 str 或 bytes，收到 {type(value).__name__}（JSON 用 save_json）")
+            raise TypeError(f"object_store.save only accepts str or bytes, got {type(value).__name__} (use save_json for JSON)")
         self._hidden.discard(k)
         return True
 
@@ -68,7 +68,7 @@ class ObjectStore:
     def read(self, key: str) -> str:
         p = self._find(key)
         if p is None:
-            raise KeyError(f"object_store 里没有键 {key!r}")
+            raise KeyError(f"object_store has no key {key!r}")
         return p.read_text(encoding="utf-8")
 
     read_string = read
@@ -76,7 +76,7 @@ class ObjectStore:
     def read_bytes(self, key: str) -> bytes:
         p = self._find(key)
         if p is None:
-            raise KeyError(f"object_store 里没有键 {key!r}")
+            raise KeyError(f"object_store has no key {key!r}")
         return p.read_bytes()
 
     def read_json(self, key: str):
@@ -101,7 +101,7 @@ class ObjectStore:
         return found
 
     def get_file_path(self, key: str) -> str:
-        """键对应的本地文件路径。已有的给它所在的位置；没有的给写入目录里的位置（目录先建好）。"""
+        """The local file path for a key. For an existing one, where it is; for a new one, the place in the write directory (the directory is created first)."""
         p = self._find(key)
         if p is not None:
             return str(p)

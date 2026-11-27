@@ -1,4 +1,4 @@
-/** 一次回测：头部、结论、图、某个评级日的评级表、日志。还没跑完时每 5 秒刷新。 */
+/** One backtest: header, conclusion, charts, daily insights, log. Refreshes every 5 seconds until it finishes. */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
@@ -20,12 +20,12 @@ export default function BacktestDetail() {
   const status = q.data?.experiment?.status ?? q.data?.run?.status;
   useEffect(() => setDone(!!status && DONE.includes(status)), [status]);
   return (
-    <Load q={q} what="回测">
+    <Load q={q} what="backtest">
       {(b) => {
         const name = b.run?.name ?? b.experiment?.name;
         return (
           <>
-            <PageHead title={`回测 · ${name}`} lede={<span className="num">{b.run_id}</span>} />
+            <PageHead title={`Backtest · ${name}`} lede={<span className="num">{b.run_id}</span>} />
             <PageSection pad="bottom">
               <div className="cx-stack">
                 <Head b={b} />
@@ -50,24 +50,24 @@ function Head({ b }: { b: Backtest }) {
   const error = r?.error ?? x?.error;
   return (
     <Panel flush>
-      <PanelHead title="这次回测" note={!r ? "任务还没开始写运行目录（排队中）" : undefined}>
+      <PanelHead title="This backtest" note={!r ? "The job has not started writing its run folder yet (queued)" : undefined}>
         <RunStatus status={status} />
       </PanelHead>
       <Facts
         rows={[
-          { label: "参数", value: params(r?.params ?? x?.params ?? {}) },
-          { label: "起止", value: r ? `${r.start} → ${r.end}` : "—" },
-          { label: "代码版本", value: r?.code_version ?? x?.code_version ?? "—" },
-          { label: "数据版本", value: r?.data_version ?? x?.data_version ?? "—" },
-          { label: "在哪跑", value: r?.where ?? x?.place ?? "—", num: false },
-          { label: "开始", value: time(r?.started_at ?? x?.started_at) },
-          { label: "用时", value: duration(r?.started_at ?? x?.started_at, r?.finished_at ?? x?.finished_at) },
-          { label: "引擎的统计", value: r?.statistics ? Object.entries(r.statistics).map(([k, v]) => `${k} ${v}`).join(" · ") : "—", num: false },
+          { label: "Parameters", value: params(r?.params ?? x?.params ?? {}) },
+          { label: "Period", value: r ? `${r.start} → ${r.end}` : "—" },
+          { label: "Code version", value: r?.code_version ?? x?.code_version ?? "—" },
+          { label: "Data version", value: r?.data_version ?? x?.data_version ?? "—" },
+          { label: "Ran on", value: r?.where ?? x?.place ?? "—", num: false },
+          { label: "Started", value: time(r?.started_at ?? x?.started_at) },
+          { label: "Elapsed", value: duration(r?.started_at ?? x?.started_at, r?.finished_at ?? x?.finished_at) },
+          { label: "Engine statistics", value: r?.statistics ? Object.entries(r.statistics).map(([k, v]) => `${k} ${v}`).join(" · ") : "—", num: false },
         ]}
       />
       {error && (
         <div className="cx-foot">
-          <Pill tone="down">出错了</Pill>
+          <Pill tone="down">Error</Pill>
           <span className="c-down">{error}</span>
         </div>
       )}
@@ -77,7 +77,7 @@ function Head({ b }: { b: Backtest }) {
 
 function Evals({ runId }: { runId: string }) {
   const q = useApi<Evaluation>(`/backtests/${runId}/evaluation`);
-  return <Load q={q} what="评估">{(ev) => <EvaluationCharts ev={ev} />}</Load>;
+  return <Load q={q} what="evaluation">{(ev) => <EvaluationCharts ev={ev} />}</Load>;
 }
 
 function AlgoCharts({ runId }: { runId: string }) {
@@ -88,26 +88,26 @@ function AlgoCharts({ runId }: { runId: string }) {
       {Object.entries(q.data.charts).map(([name, series]) => {
         const rows = new Map<string, Record<string, unknown>>();
         for (const [s, points] of Object.entries(series)) for (const [d, v] of points) rows.set(d, { ...(rows.get(d) ?? { x: d }), [s]: v });
-        return <Lines key={name} title={`算法画的：${name}`} data={[...rows.values()]} lines={Object.keys(series).map((s) => ({ key: s, name: s }))} size="sm" />;
+        return <Lines key={name} title={`From the algorithm: ${name}`} data={[...rows.values()]} lines={Object.keys(series).map((s) => ({ key: s, name: s }))} size="sm" />;
       })}
     </div>
   );
 }
 
 const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "down" | "muted" }> = {
-  up: { label: "看多", tone: "up" },
-  down: { label: "看空", tone: "down" },
-  flat: { label: "不动", tone: "muted" },
+  up: { label: "Up", tone: "up" },
+  down: { label: "Down", tone: "down" },
+  flat: { label: "Flat", tone: "muted" },
 };
 
-/** 某一天发出的看法（引擎记的 insights/<日期>.json）：排名类的策略按分数（magnitude）从高到低。 */
+/** Views issued on one day (the engine's insights/<date>.json): ranking strategies sorted by score (magnitude) from high to low. */
 function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   const [d, setD] = useState(days[days.length - 1]);
   const q = useApi<InsightDay>(`/backtests/${runId}/insights/${d}`);
   return (
     <div className="cx-stack">
       <Panel flush>
-        <PanelHead title="每天的看法" note={`${days.length} 天发出过看法`}>
+        <PanelHead title="Daily insights" note={`Insights on ${days.length} days`}>
           <select value={d} onChange={(e) => setD(e.target.value)} style={fieldStyle}>
             {[...days].reverse().map((x) => (
               <option key={x}>{x}</option>
@@ -115,20 +115,20 @@ function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
           </select>
         </PanelHead>
       </Panel>
-      <Load q={q} what="看法">
+      <Load q={q} what="insights">
         {(p) => (
           <DataTable
             rows={p.insights}
             rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
             sort={{ key: "magnitude", desc: true }}
             scroll
-            head={<span className="num">数据到 {p.data_through ?? "—"} · {int(p.insights.length)} 条</span>}
+            head={<span className="num">Data through {p.data_through ?? "—"} · {int(p.insights.length)} insights</span>}
             cols={[
-              { key: "symbol", title: "代码", render: (r) => <span className="num">{r.symbol}</span> },
-              { key: "direction", title: "看法", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
-              { key: "magnitude", title: "分数", num: true, render: (r) => num(r.magnitude, 4) },
-              { key: "period_days", title: "有效天数", num: true, render: (r) => num(r.period_days, 0) },
-              { key: "tag", title: "备注", render: (r) => r.tag ?? "" },
+              { key: "symbol", title: "Symbol", render: (r) => <span className="num">{r.symbol}</span> },
+              { key: "direction", title: "Insight", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
+              { key: "magnitude", title: "Score", num: true, render: (r) => num(r.magnitude, 4) },
+              { key: "period_days", title: "Period (days)", num: true, render: (r) => num(r.period_days, 0) },
+              { key: "tag", title: "Tag", render: (r) => r.tag ?? "" },
             ]}
           />
         )}
@@ -143,15 +143,15 @@ function LogPanel({ runId, live }: { runId: string; live: boolean }) {
   return (
     <Panel flush>
       <PanelHead
-        title="日志"
-        note={q.data && (q.data.lines.length < q.data.total ? `最后 ${q.data.lines.length} 行 / 共 ${q.data.total} 行` : `共 ${q.data.total} 行`)}
+        title="Log"
+        note={q.data && (q.data.lines.length < q.data.total ? `Last ${q.data.lines.length} of ${q.data.total} lines` : `${q.data.total} lines`)}
       >
-        {q.data && q.data.lines.length < q.data.total && <Chip onClick={() => setAll(true)}>看全部</Chip>}
+        {q.data && q.data.lines.length < q.data.total && <Chip onClick={() => setAll(true)}>Show all</Chip>}
       </PanelHead>
       {q.error ? (
         <ErrorBox error={q.error} retry={q.reload} />
       ) : !q.data ? (
-        <Loading what="日志" />
+        <Loading what="log" />
       ) : (
         <CodeLines lines={q.data.lines} first={q.data.total - q.data.lines.length + 1} error={(l) => l.includes("[ERROR]")} />
       )}

@@ -1,5 +1,5 @@
 {
-  "description": "长期：未来 12 个月最可能跑赢 SPY 的排名（不下单，只出看法）",
+  "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months (no orders, insights only)",
   "live": true,
   "horizon": "12 个月",
   "parameters": {

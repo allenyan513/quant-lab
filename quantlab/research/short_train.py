@@ -1,15 +1,18 @@
-"""把短期信号的研究模型训练成正式的模型文件（quantlab/models/_trained.py）。
+"""Train the research model of the short-term signal into the official model file (quantlab/models/_trained.py).
 
-    data = SS.dataset(store, features=FEATURES)        # 正式的因子表（short_v1 当初用的是原型 build_dataset + to_production）
+    data = SS.dataset(store, features=FEATURES)        # official factor table (short_v1 originally used the prototype build_dataset + to_production)
     d = data.d
     content = train(d, FEATURES, version="short_v1", meta={...})
-    file, sha = save(store.root, "short_v1", content)  # sha 写进模型模块的 MODEL_SHA256
+    file, sha = save(store.root, "short_v1", content)  # sha goes into MODEL_SHA256 of the model module
 
-和滚动训练（short_signal.walk_forward）的差别：这里用**全部**答案已经揭晓的日子训练，没有留出来的测试年。
-所以这个模型在历史上的成绩不能看（它见过答案）；成绩看滚动训练的结果（7 号 notebook）。
+Difference from rolling training (short_signal.walk_forward): this trains on **all** days whose answers are already
+revealed, with no held-out test year.
+So this model's historical performance must not be looked at (it has seen the answers); look at the rolling training
+results for performance (notebook 7).
 
-训练数据：2026-11-22 起用正式的因子表（short_signal.dataset），和线上打分同一份数。
-short_v1 是用原型（build_dataset + to_production）训练的，两边的差别 7 号 notebook 量过；to_production 留着让它能重现。
+Training data: since 2026-11-22 uses the official factor table (short_signal.dataset), the same numbers as live scoring.
+short_v1 was trained on the prototype (build_dataset + to_production); notebook 7 measured the difference between the
+two; to_production is kept so it can be reproduced.
 """
 import pandas as pd
 
@@ -22,7 +25,8 @@ RENAME = {"mom_12_1": "momentum_12_1"}
 
 
 def to_production(d: pd.DataFrame) -> pd.DataFrame:
-    """研究数据集的列 → 正式因子表的列名（多加几列，原来的不动）。"""
+    """Columns of the research dataset -> column names of the official factor table (a few columns added, the original
+    ones unchanged)."""
     out = d.copy()
     out["reversal_1m"] = -out["ret_21d"]
     for old, new in RENAME.items():
@@ -32,7 +36,8 @@ def to_production(d: pd.DataFrame) -> pd.DataFrame:
 
 def train(d: pd.DataFrame, features: list[str], version: str, meta: dict | None = None, phases=PHASES,
           trees: dict | None = None, rounds: int = SS.ROUNDS, train_every: int = SS.TRAIN_EVERY) -> dict:
-    """每个取法（phase）训练一个模型，打包成模型文件的内容。d 里只有答案已经揭晓的行（build_dataset 保证）。"""
+    """Train one model per way of sampling (phase) and pack them into the content of the model file. d only has rows
+    whose answers are revealed (guaranteed by build_dataset)."""
     import lightgbm as lgb
 
     params = trees or SS.TREES
@@ -40,7 +45,7 @@ def train(d: pd.DataFrame, features: list[str], version: str, meta: dict | None 
     for phase in phases:
         rows = d["dn"] % train_every == phase
         if not rows.any():
-            raise ValueError(f"取法 {phase} 没有训练数据")
+            raise ValueError(f"Phase {phase} has no training data")
         booster = lgb.train(params, lgb.Dataset(d.loc[rows, features], d.loc[rows, "y"]), rounds)
         dumps.append(booster.dump_model())
     info = {"trees": params, "rounds": rounds, "train_every": train_every, "phases": list(phases),

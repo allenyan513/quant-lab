@@ -1,4 +1,4 @@
-"""四步框架（quantlab/engine/framework.py）：看法 → 目标仓位 → 风控 → 下单，每天收盘跑一遍，下一个开盘成交。"""
+"""Four-step framework (quantlab/engine/framework.py): insights -> target positions -> risk -> orders, run once at each close, filled at the next open."""
 import csv
 import math
 from datetime import date
@@ -16,7 +16,7 @@ def rows(out, name):
 
 HEAD = """
 class Once(AlphaModel):
-    \"\"\"第一次被调时出给定的看法，之后什么都不出。\"\"\"
+    \"\"\"Issues the given insights the first time it is called, nothing afterwards.\"\"\"
     def __init__(self, make):
         self.make, self.done = make, False
     def update(self, algorithm, data):
@@ -32,8 +32,8 @@ def no_cost(s):
 
 
 def test_up_insight_buys_next_open_and_expiry_sells(runner, store):
-    """看多 SPY 5 天：3/4 收盘出看法 → 3/5 开盘买到总资产的 99.75%；看法 3/9（周六）16:00 过期，
-    下一个收盘（3/11）框架看到过期 → 3/12 开盘卖掉。"""
+    """Bullish on SPY for 5 days: insight issued at the 3/4 close -> at the 3/5 open buys 99.75% of total assets; the insight expires 3/9 (Saturday) at 16:00,
+    at the next close (3/11) the framework sees the expiry -> sells at the 3/12 open."""
     code = HEAD + """
 class T(QCAlgorithm):
     def initialize(self):
@@ -52,7 +52,7 @@ class T(QCAlgorithm):
 
 
 def test_flat_insight_sells_and_equal_weight_splits(runner):
-    """两只看多：各一半；然后其中一只改成"不动"：它卖掉，另一只调到全部。"""
+    """Two bullish: half each; then one of them turns "flat": it is sold, and the other goes to the full amount."""
     code = HEAD + """
 class Two(AlphaModel):
     def __init__(self):
@@ -74,18 +74,18 @@ class T(QCAlgorithm):
         self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())
     def on_end_of_algorithm(self):
         v = self.portfolio.total_portfolio_value
-        self.log(f"SPY 占 {self.portfolio['SPY'].holdings_value / v:.2f}，QQQ {self.portfolio['QQQ'].quantity:g} 股")
+        self.log(f"SPY weight {self.portfolio['SPY'].holdings_value / v:.2f}, QQQ {self.portfolio['QQQ'].quantity:g} shares")
 """
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 12))
     assert r.status == "completed", r.error
     t = rows(out, "trades.csv")
     first = [x for x in t if x["day"] == "2024-03-05"]
     assert {x["symbol"] for x in first} == {"SPY", "QQQ"}
-    assert "QQQ 0 股" in out.log() and ("SPY 占 0.99" in out.log() or "SPY 占 1.00" in out.log())
+    assert "QQQ 0 shares" in out.log() and ("SPY weight 0.99" in out.log() or "SPY weight 1.00" in out.log())
 
 
 def test_risk_models_cut_losers_and_cap_weights(runner):
-    """单只亏一点点（门槛调到 0.01%）就卖：MaximumDrawdownPercentPerSecurity；单只目标不超过 30%：MaximumSecurityWeight。"""
+    """A single stock losing a little (threshold set to 0.01%) is sold: MaximumDrawdownPercentPerSecurity; a single target is at most 30%: MaximumSecurityWeight."""
     code = HEAD + """
 class T(QCAlgorithm):
     def initialize(self):
@@ -101,16 +101,16 @@ class T(QCAlgorithm):
     t = rows(out, "trades.csv")
     eq = rows(out, "equity.csv")
     first = next(e for e in eq if e["day"] == t[0]["day"])
-    assert 0.25 < float(first["holdings"]) / float(first["equity"]) <= 0.3            # 封顶 30%，不是全部
-    assert len(t) >= 2 and float(t[1]["quantity"]) < 0                                 # 跌了一点就卖
+    assert 0.25 < float(first["holdings"]) / float(first["equity"]) <= 0.3            # capped at 30%, not all of it
+    assert len(t) >= 2 and float(t[1]["quantity"]) < 0                                 # sold after a small fall
 
 
 def test_emit_insights_and_securities_changed(runner):
-    """不用 Alpha 模型、在算法里直接 emit_insights；股票池变了会通知 Alpha 的 on_securities_changed。"""
+    """Without an Alpha model, call emit_insights directly in the algorithm; a changed universe notifies the Alpha's on_securities_changed."""
     code = HEAD + """
 class Watch(AlphaModel):
     def on_securities_changed(self, algorithm, changes):
-        algorithm.log(f"池子里多了 {len(changes.added_securities)} 只")
+        algorithm.log(f"pool gained {len(changes.added_securities)} stocks")
 
 class T(QCAlgorithm):
     def initialize(self):
@@ -125,9 +125,9 @@ class T(QCAlgorithm):
 """
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 8))
     assert r.status == "completed", r.error
-    assert "池子里多了 3 只" in out.log()
+    assert "pool gained 3 stocks" in out.log()
     t = rows(out, "trades.csv")
-    assert len(t) == 2 and {x["day"] for x in t} == {"2024-03-06"}                    # 3/5 收盘出目标 → 3/6 开盘
+    assert len(t) == 2 and {x["day"] for x in t} == {"2024-03-06"}                    # 3/5 close issues the target -> 3/6 open
 
 
 def test_portfolio_target_percent_is_shares_and_insight_weighting(runner):
@@ -138,7 +138,7 @@ class T(QCAlgorithm):
         self.spy = self.add_equity("SPY").symbol
         self.qqq = self.add_equity("QQQ").symbol
         t = PortfolioTarget.percent(self, self.spy, 0.5)
-        self.log(f"一半是 {t.quantity:g} 股，价格 {self.portfolio[self.spy].price:.2f}")
+        self.log(f"half is {t.quantity:g} shares, price {self.portfolio[self.spy].price:.2f}")
         self.set_alpha(Once(lambda a: [Insight.price(self.spy, 30, InsightDirection.UP, weight=0.9),
                                        Insight.price(self.qqq, 30, InsightDirection.UP, weight=0.9)]))
         self.set_portfolio_construction(InsightWeightingPortfolioConstructionModel())
@@ -146,15 +146,15 @@ class T(QCAlgorithm):
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 8))
     assert r.status == "completed", r.error
     import re
-    m = re.search(r"一半是 (\d+) 股，价格 ([\d.]+)", out.log())
+    m = re.search(r"half is (\d+) shares, price ([\d.]+)", out.log())
     assert int(m.group(1)) == math.trunc(100_000 * 0.9975 * 0.5 / float(m.group(2)))
     eq = rows(out, "equity.csv")
     last = eq[-1]
-    assert 0.95 < float(last["holdings"]) / float(last["equity"]) <= 1.0              # 0.9 + 0.9 > 1：缩到一共 100%
+    assert 0.95 < float(last["holdings"]) / float(last["equity"]) <= 1.0              # 0.9 + 0.9 > 1: scaled to 100% in total
 
 
 def test_framework_is_quiet_when_unused(runner):
-    """没设框架的算法照旧：没有 on_data 也不会多出收盘事件，不下单。"""
+    """An algorithm without the framework behaves as before: with no on_data there is no extra close event, and it places no orders."""
     code = """
 class Q(QCAlgorithm):
     def initialize(self):
@@ -169,11 +169,11 @@ def test_example_strategies_run(runner, name):
     from quantlab.engine.api import STRATEGIES
     r, out = runner.run(STRATEGIES / name, date(2023, 1, 1), date(2024, 6, 28), tag=f"ex-{name}")
     assert r.status == "completed", r.error
-    assert int(r.statistics["成交笔数"]) > 0
+    assert int(r.statistics["Fills"]) > 0
 
 
 def test_expiring_flat_insight_does_not_rebalance(runner):
-    """一只看多 30 天、另一只"不动" 3 天：不动的过期那天组合不重算（以前会按收盘价把持仓微调一遍，白交手续费）。"""
+    """One stock bullish for 30 days, another "flat" for 3 days: the portfolio is not recomputed on the day the flat one expires (before, holdings were rebalanced at the close price, wasting fees)."""
     code = HEAD + """
 class T(QCAlgorithm):
     def initialize(self):
@@ -185,4 +185,4 @@ class T(QCAlgorithm):
 """
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 22))
     assert r.status == "completed", r.error
-    assert [x["day"] for x in rows(out, "trades.csv")] == ["2024-03-05"]               # 只有第一次买
+    assert [x["day"] for x in rows(out, "trades.csv")] == ["2024-03-05"]               # only the first buy

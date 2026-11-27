@@ -1,6 +1,6 @@
-"""self.notify：网站已经改成拉取了，这里不真的发任何东西，只记一行日志。
+"""self.notify: the website has switched to pulling, so nothing is actually sent here; only one log line is written.
 
-日志里只写地址和字节数，不写请求头（旧算法的请求头里有令牌）。
+The log has only the address and the byte count, not the request headers (the old algorithm's request headers contained a token).
 """
 
 
@@ -10,7 +10,7 @@ class Notify:
 
     def _note(self, kind: str, target, data=None) -> bool:
         size = len(data.encode("utf-8")) if isinstance(data, str) else len(data or b"")
-        self._log(f"notify.{kind}：没有真的发送（新平台不推送）。目标 {target}，{size} 字节")
+        self._log(f"notify.{kind}: not actually sent (this platform does not push notifications). Target {target}, {size} bytes")
         return True
 
     def web(self, address, data=None, headers=None) -> bool:
@@ -20,7 +20,7 @@ class Notify:
         return self._note("email", address, message)
 
     def sms(self, phone_number, message="") -> bool:
-        return self._note("sms", "（电话号码不记）", message)
+        return self._note("sms", "(phone number not logged)", message)
 
     def telegram(self, id, message="", token=None) -> bool:
         return self._note("telegram", id, message)

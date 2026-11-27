@@ -3,37 +3,52 @@
  "now": "2025-01-02T12:00:00-05:00",
  "data": {
   "updated_through": "2024-12-31",
-  "version": "2026-11-22T1516Z-d7d77f",
+  "version": "2026-11-27T0123Z-ec71d9",
   "checks": {
    "day": "2024-12-31",
    "block_failed": 0,
    "warn_failed": 1
   }
  },
- "products": [
+ "results": [
   {
-   "product": "grades",
+   "strategy": "long_12m",
+   "title": "long_12m",
+   "version": "v5",
    "as_of": "2025-01-02",
-   "primary": "v4",
-   "state": "published",
-   "published_at": "2025-01-01T23:40:40-04:00",
-   "last_published": {
-    "as_of": "2025-01-02",
-    "model_version": "v4",
-    "published_at": "2025-01-01T23:40:40-04:00",
-    "seq": 11
-   }
+   "written": true,
+   "generated_at": "2025-01-01T04:00:00Z",
+   "insights": 75,
+   "up": 73
   },
   {
-   "product": "grades_short",
+   "strategy": "short_7d",
+   "title": "short_7d",
+   "version": "short_v1",
    "as_of": "2025-01-02",
-   "primary": null,
-   "state": "no_primary",
-   "published_at": null,
-   "last_published": null
+   "written": true,
+   "generated_at": "2025-01-01T04:00:00Z",
+   "insights": 75,
+   "up": 75
   }
  ],
  "board": [
+  {
+   "product": "data",
+   "as_of": "2024-12-31",
+   "model_version": "-",
+   "role": "primary",
+   "status": "succeeded",
+   "error_kind": null,
+   "attempt": 1,
+   "started_at": "2024-12-30T23:40:00-04:00",
+   "finished_at": "2024-12-30T23:40:40-04:00",
+   "data_through": null,
+   "universe_size": null,
+   "counts": null,
+   "published": false,
+   "state": "succeeded"
+  },
   {
    "product": "data",
    "as_of": "2024-12-30",
@@ -41,42 +56,22 @@
    "role": "primary",
    "status": "failed",
    "error_kind": "data_not_ready",
-   "attempt": 1,
+   "attempt": 2,
    "started_at": "2024-12-29T23:40:00-04:00",
-   "finished_at": "2024-12-29T23:40:05-04:00",
+   "finished_at": "2024-12-29T23:40:40-04:00",
    "data_through": null,
    "universe_size": null,
    "counts": null,
-   "published": false
-  },
-  {
-   "product": "data",
-   "as_of": "2024-12-24",
-   "model_version": "-",
-   "role": "primary",
-   "status": "failed",
-   "error_kind": "internal",
-   "attempt": 1,
-   "started_at": "2024-12-23T23:40:00-04:00",
-   "finished_at": "2024-12-23T23:40:05-04:00",
-   "data_through": null,
-   "universe_size": null,
-   "counts": null,
-   "published": false
+   "published": false,
+   "state": "failed:data_not_ready"
   }
  ],
  "alerts": [
   {
    "level": "warn",
-   "kind": "data",
-   "link": "/runs?product=data",
-   "text": "最近一次数据更新（2024-12-30）失败：data_not_ready"
-  },
-  {
-   "level": "warn",
    "kind": "issues",
-   "link": "/data/review",
-   "text": "有 1 条证券对照的问题等复核"
+   "link": "/data/review?view=issues",
+   "text": "1 open data issue(s)"
   }
  ]
 }

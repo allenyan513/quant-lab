@@ -1,4 +1,4 @@
-"""各个接口模块共用的小工具：把 DataFrame 和数据库的行变成 JSON 能放的样子、读运行目录、分页参数。"""
+"""Small helpers shared by the endpoint modules: turn DataFrames and database rows into something JSON can hold, read run directories, paging parameters."""
 import json
 import math
 import re
@@ -13,8 +13,8 @@ from .providers import Unavailable
 
 
 def save_if_allowed(connect, save) -> bool:
-    """把接口里现算的结果存回库（下次直接读）。连的是队员账号（qclab_member，这些表只能读）存不进去就算了，
-    这次照样返回现算的结果，下次再算。返回存没存进去。"""
+    """Store a result computed on the spot in the API back into the database (read directly next time). When connected as the member account (qclab_member, which can only read these tables) it cannot be stored, which is fine:
+    this time the computed result is still returned, and it is computed again next time. Returns whether it was stored."""
     try:
         with connect() as conn:
             save(conn)
@@ -24,11 +24,10 @@ def save_if_allowed(connect, save) -> bool:
 
 
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
-GRADES = ("S", "A", "B", "C", "D")
 
 
 def plain(v):
-    """一个值 → JSON 能放的：Timestamp 变日期或时刻的写法，NaN 变 None，numpy 的数变 Python 的数。"""
+    """A value -> something JSON can hold: Timestamp becomes a date or time string, NaN becomes None, numpy numbers become Python numbers."""
     if isinstance(v, dict):
         return {str(k): plain(x) for k, x in v.items()}
     if isinstance(v, list | tuple):
@@ -57,19 +56,19 @@ def records(df: pd.DataFrame) -> list[dict]:
 def need_store(p):
     store = p.open_store()
     if store is None:
-        raise Unavailable("数据目录还没有建（QUANTLAB_DATA 下没有 CURRENT）")
+        raise Unavailable("The data directory does not exist yet (no CURRENT under QUANTLAB_DATA)")
     return store
 
 
 def run_dir(p, run_id: str) -> Path:
-    """一个运行目录（日志、图、每天的评级都要用时）。有正本、本地没有：整个目录先从正本下载。"""
+    """A run directory (when logs, charts and the daily insights are needed). Source of truth exists, not local: the whole directory is downloaded from the source of truth first."""
     _check(run_id)
     from quantlab.data.mirror import local_dir
     return local_dir(p.runs_root.parent, f"{p.runs_root.name}/{run_id}")
 
 
 def run_file(p, run_id: str, name: str) -> Path:
-    """运行目录里的一个文件（列表页只要 run.json）。有正本、本地没有：只下载这一个。"""
+    """One file in a run directory (the list page only needs run.json). Source of truth exists, not local: download only this one."""
     _check(run_id)
     from quantlab.data.mirror import local_file
     return local_file(p.runs_root.parent, f"{p.runs_root.name}/{run_id}/{name}")
@@ -77,7 +76,7 @@ def run_file(p, run_id: str, name: str) -> Path:
 
 def _check(run_id: str) -> None:
     if not RUN_ID.match(run_id):
-        raise HTTPException(400, "run_id 的写法不对")
+        raise HTTPException(400, "Malformed run_id")
 
 
 def read_json(path: Path):
@@ -86,11 +85,11 @@ def read_json(path: Path):
     except FileNotFoundError:
         return None
     except ValueError:
-        raise HTTPException(500, f"{path.name} 不是合法的 JSON") from None
+        raise HTTPException(500, f"{path.name} is not valid JSON") from None
 
 
 def run_files(p, run_id: str) -> dict:
-    """一个运行目录的 run.json 和 evaluation.json（没有就是 None）。"""
+    """The run.json and evaluation.json of a run directory (None if missing)."""
     return {"run": read_json(run_file(p, run_id, "run.json")), "evaluation": read_json(run_file(p, run_id, "evaluation.json"))}
 
 
@@ -100,4 +99,4 @@ def to_date(text: str | None, name: str) -> date | None:
     try:
         return date.fromisoformat(text)
     except ValueError:
-        raise HTTPException(400, f"{name} 要写成 YYYY-MM-DD") from None
+        raise HTTPException(400, f"{name} must be YYYY-MM-DD") from None

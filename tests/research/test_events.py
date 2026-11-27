@@ -1,4 +1,4 @@
-"""事件研究的工具（quantlab/research/events.py）。"""
+"""Event-study tools (quantlab/research/events.py)."""
 from datetime import date
 
 import numpy as np
@@ -16,7 +16,8 @@ def _close(portal, sid, d):
 
 
 def test_paths_match_prices(store):
-    """第 0 天是事件日；周六的事件顺延到周一。格子 = 那天的收盘 ÷ 第 −1 天的收盘。"""
+    """Day 0 is the event day; an event on Saturday rolls forward to Monday. Cell = close of that day / close on day
+    -1."""
     p = DataPortal(store)
     ev = pd.DataFrame({"sid": [K.DIVIDEND_PAYER, K.DIVIDEND_PAYER], "date": [date(2021, 3, 1), date(2021, 3, 6)]})
     paths = EV.event_paths(store, ev, before=1, after=5)
@@ -35,7 +36,7 @@ def test_paths_match_prices(store):
 
 
 def test_paths_blank_beyond_data(store):
-    """事件之后的数据还没到：空，不是 0。"""
+    """Data after the event has not arrived yet: empty, not 0."""
     last = DataPortal(store).sessions()[-1]
     paths = EV.event_paths(store, pd.DataFrame({"sid": [K.DIVIDEND_PAYER], "date": [last]}), before=1, after=3)
     assert paths["stock"].loc[0, 0] > 0 and np.isnan(paths["stock"].loc[0, 1])
@@ -43,7 +44,8 @@ def test_paths_blank_beyond_data(store):
 
 
 def test_groups_use_previous_quarter_only():
-    """分界线只来自上一个季度：第一个季度没有组；把本季度的信号全部加大，上一个季度的分界线不变，所以全进最高组。"""
+    """Cut points come only from the previous quarter: the first quarter has no groups; raise every signal of this
+    quarter and the previous quarter's cut points stay, so all of them land in the top group."""
     rng = np.random.default_rng(0)
     dates = pd.Series([date(2020, 2, 3)] * 200 + [date(2020, 5, 4)] * 200)
     signal = pd.Series(rng.normal(size=400))

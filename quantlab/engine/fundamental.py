@@ -1,12 +1,12 @@
-"""基本面对象和字段对照表。
+"""Fundamental objects and the field mapping table.
 
-一个 Fundamental 是"某只证券在当前时刻的一行数据"的薄包装，属性的写法和 QC 一样
-（f.market_cap、f.financial_statements.income_statement.net_income.twelve_months），背后查 fields.csv：
-QC 的字段路径 → cross_section() 的一列，或者一个登记过的小函数（kind = special）。
-访问对照表里没有的字段抛 FieldNotMapped，报错里有完整的路径。缺值一律是 float("nan")。
+A Fundamental is a thin wrapper around "one row of data for one security at the current time"; attribute access is the same as in QC
+(f.market_cap, f.financial_statements.income_statement.net_income.twelve_months), backed by fields.csv:
+QC's field path -> a column of cross_section(), or a registered small function (kind = special).
+Accessing a field that is not in the mapping table raises FieldNotMapped, with the full path in the error. Missing values are always float("nan").
 
-cross_section(portal) 是"当前时刻的横截面"：行索引 sid，全部来自 DataPortal，所以时点正确。
-引擎在每个需要它的时刻算一次并缓存（同一个可见日共用）。
+cross_section(portal) is the "cross-section at the current time": row index sid, everything from the DataPortal, so it is point-in-time correct.
+The engine computes it once at each moment that needs it and caches it (shared within the same visible day).
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ from quantlab.data.portal import DataPortal
 
 FIELDS_CSV = Path(__file__).with_name("fields.csv")
 KINDS = ("number", "bool", "string", "date", "special")
-QUARTER_GAP_DAYS = (80, 100)          # 和因子的 Inputs.consecutive 一样：相邻两期的期末相隔 80–100 天才算连续
-FX_MAX_AGE_DAYS = 10                  # 汇率最多往前找 10 天
+QUARTER_GAP_DAYS = (80, 100)          # same as the factors' Inputs.consecutive: two adjacent periods count as consecutive only if their period ends are 80-100 days apart
+FX_MAX_AGE_DAYS = 10                  # look back at most 10 days for the exchange rate
 
 FLOW_ITEMS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax",
               "net_income", "ebitda", "interest_expense", "rd_expense", "sga_expense", "eps_diluted", "cfo", "capex",
@@ -33,7 +33,7 @@ FLOW_ITEMS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", 
 STOCK_ITEMS = ["total_assets", "total_current_assets", "cash_and_equivalents", "receivables", "inventory",
                "goodwill_intangibles", "total_liabilities", "total_current_liabilities", "short_term_debt",
                "long_term_debt", "total_debt", "total_equity", "minority_interest", "retained_earnings"]
-NOT_MONEY = {"shares_diluted"}        # 不按汇率换算的科目
+NOT_MONEY = {"shares_diluted"}        # items that are not converted by exchange rate
 ITEMS = FLOW_ITEMS + STOCK_ITEMS + ["shares_diluted"]
 
 SECURITY_TYPE_CODES = {"common": "ST00000001", "preferred": "ST00000002", "etf": "ST000000A1",
@@ -44,21 +44,21 @@ SECTOR_CODES = {"Basic Materials": 101, "Consumer Cyclical": 102, "Financial Ser
 
 
 class FieldNotMapped(QuantLabError, AttributeError):
-    """访问了字段对照表（quantlab/engine/fields.csv）里没有的基本面字段。"""
+    """Accessed a fundamental field that is not in the mapping table (quantlab/engine/fields.csv)."""
 
     def __init__(self, path: str):
         self.path = path
-        super().__init__(f"基本面字段 {path} 不在对照表 quantlab/engine/fields.csv 里。要用它就在表里加一行")
+        super().__init__(f"fundamental field {path} is not in the mapping table quantlab/engine/fields.csv. To use it, add a row there")
 
 
-# —— 对照表 ——
+# -- Mapping table --
 
 
 @dataclass
 class Node:
     path: tuple[str, ...]
     children: dict[str, Node] = field(default_factory=dict)
-    kind: str | None = None               # 叶子才有
+    kind: str | None = None               # only leaves have it
     source: str | None = None
     note: str = ""
 
@@ -68,7 +68,7 @@ class Node:
 
 
 class FieldMap:
-    """fields.csv 读成一棵属性树。"""
+    """fields.csv read as an attribute tree."""
 
     def __init__(self, rows: list[dict]):
         self.root = Node(())
@@ -79,9 +79,9 @@ class FieldMap:
             for i, p in enumerate(parts):
                 node = node.children.setdefault(p, Node(parts[:i + 1]))
             if r["kind"] not in KINDS:
-                raise ValueError(f"fields.csv：{r['path']} 的 kind {r['kind']!r} 不是 {KINDS} 之一")
+                raise ValueError(f"fields.csv: kind {r['kind']!r} of {r['path']} is not one of {KINDS}")
             if node.is_leaf:
-                raise ValueError(f"fields.csv：{r['path']} 出现了两次")
+                raise ValueError(f"fields.csv: {r['path']} appears twice")
             node.kind, node.source, node.note = r["kind"], r["source"], r.get("note") or ""
 
     def node(self, path: tuple[str, ...]) -> Node | None:
@@ -102,14 +102,14 @@ def field_map() -> FieldMap:
         return FieldMap(list(csv.DictReader(f)))
 
 
-# —— 横截面 ——
+# -- Cross-section --
 
 
 def cross_section(portal: DataPortal) -> pd.DataFrame:
-    """行索引 sid：当时最后一个可见交易日有收盘价的全部证券。
-    列：证券属性、最后一天的原始价和成交额、市值、最近四个连续季度各科目之和（<科目>_ttm）、
-    最近一期各科目（<科目>_q0）、最近一期的接收日期和报告期末、几个比率。
-    财报金额按最后一个可见交易日（最多往前 10 天）的汇率换成美元，和因子一致。"""
+    """Row index sid: every security with a close price on the last visible trading day at that time.
+    Columns: security attributes, the last day's raw price and traded value, market cap, the sum of each item over the latest four consecutive quarters (<item>_ttm),
+    each item of the latest period (<item>_q0), the received date and period end of the latest period, a few ratios.
+    Amounts in financial statements are converted to USD at the exchange rate of the last visible trading day (looking back at most 10 days), consistent with the factors."""
     vt = portal.visible_through
     if vt.year < 1900:
         return pd.DataFrame(index=pd.Index([], name="sid", dtype="int32"))
@@ -164,7 +164,7 @@ def cross_section(portal: DataPortal) -> pd.DataFrame:
 
 
 def _statements_usd(portal: DataPortal, sids: list[int]) -> pd.DataFrame:
-    """最近 8 期季报（每期可见的最新版本），金额换成美元。"""
+    """The latest 8 quarterly reports (the latest visible version of each period), amounts converted to USD."""
     st = portal.statements(sids, "Q", last=8, columns=ITEMS)
     if st.empty:
         return st
@@ -178,9 +178,9 @@ def _statements_usd(portal: DataPortal, sids: list[int]) -> pd.DataFrame:
                       order="currency, date")
     rate = fx.drop_duplicates("currency", keep="last").set_index("currency")["usd_per_unit"]
     r = st["currency"].map(rate)
-    r = r.where(st["currency"] != "USD", 1.0).where(st["currency"].notna(), 1.0)   # 没写币种的当美元
+    r = r.where(st["currency"] != "USD", 1.0).where(st["currency"].notna(), 1.0)   # no currency given: treated as USD
     money = [c for c in ITEMS if c not in NOT_MONEY]
-    st[money] = st[money].mul(r.to_numpy(), axis=0)                                 # 没有汇率 = 换不了 = 空
+    st[money] = st[money].mul(r.to_numpy(), axis=0)                                 # no exchange rate = cannot convert = empty
     return st
 
 
@@ -228,11 +228,11 @@ def _statement_columns(st: pd.DataFrame, index: pd.Index) -> pd.DataFrame:
     return out
 
 
-# —— 基本面对象 ——
+# -- Fundamental objects --
 
 
 class Section:
-    """一个横截面，加上 sid → 行号，供 Fundamental 快速取值。"""
+    """A cross-section, plus sid -> row number, so Fundamental can look up values quickly."""
 
     def __init__(self, frame: pd.DataFrame, symbol_of):
         self.frame = frame
@@ -292,7 +292,7 @@ def _special(source: str, f: Fundamental):
         return SECTOR_CODES.get(s, float("nan")) if not _missing(s) else float("nan")
     if source == "industry_code":
         return float("nan")
-    raise KeyError(f"fields.csv 里 special 的来源 {source!r} 没有登记")
+    raise KeyError(f"the special source {source!r} in fields.csv is not registered")
 
 
 SPECIALS = ("symbol", "security_type", "sector_code", "industry_code")
@@ -305,7 +305,7 @@ def resolve(node: Node, f: Fundamental):
 
 
 class _Branch:
-    """属性树里的中间一层（f.financial_statements.income_statement ……）。"""
+    """A middle level of the attribute tree (f.financial_statements.income_statement ...)."""
 
     __slots__ = ("_f", "_node")
 
@@ -320,7 +320,7 @@ class _Branch:
             raise FieldNotMapped(".".join((*self._node.path, name)))
         return resolve(child, self._f) if child.is_leaf else _Branch(self._f, child)
 
-    def __float__(self) -> float:                       # QC 的多期字段可以直接当数用：取 value 或 twelve_months
+    def __float__(self) -> float:                       # QC's multi-period fields can be used directly as numbers: take value or twelve_months
         for name in ("value", "twelve_months", "one_year", "three_months"):
             child = self._node.children.get(name)
             if child is not None and child.is_leaf:
@@ -332,7 +332,7 @@ class _Branch:
 
 
 class Fundamental:
-    """一只证券在当前时刻的基本面。属性按 fields.csv 解析，访问到才算。"""
+    """One security's fundamentals at the current time. Attributes are resolved per fields.csv and computed only when accessed."""
 
     __slots__ = ("_section", "_sid")
 

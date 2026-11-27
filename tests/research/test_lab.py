@@ -1,4 +1,4 @@
-"""消融工具（quantlab/research/lab/）。"""
+"""Ablation tool (quantlab/research/lab/)."""
 import dataclasses
 from datetime import date
 
@@ -21,7 +21,8 @@ FAST = dataclasses.replace(
 
 
 def _synthetic(seed: int = 0) -> pd.DataFrame:
-    """假面板：2008–2023 每月一个评级日、每天 300 只。good 决定一部分"跑赢"，noise 和答案无关。"""
+    """Fake panel: one rating date per month over 2008-2023, 300 stocks a day. `good` decides part of who "beats",
+    `noise` is unrelated to the answer."""
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2008-01-01", "2023-12-01", freq="MS")
     n = 300
@@ -46,22 +47,23 @@ def test_informative_column_is_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["good"])
     c = r.comparison
     assert c.diff_mean > 0 and c.diff_t >= 2, r.headline()
-    assert c.rules["差值>0,t>=2"] and c.rules["两段差值都>0"]
+    assert c.rules["diff>0,t>=2"] and c.rules["diff>0 in both periods"]
     assert r.add_fit.importance["good"].mean() > r.add_fit.importance[list(PR.BASE_8)].mean().max()
 
 
 def test_noise_column_is_not_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["noise"])
-    assert not r.comparison.rules["差值>0,t>=2"], r.headline()
+    assert not r.comparison.rules["diff>0,t>=2"], r.headline()
     assert not r.comparison.useful
 
 
 def test_market_column_alone_cannot_rank(synthetic):
-    """同一天大家一样的列：模型单靠它排不出名次，所以 design 不能把它排名次（不然全是 0.5 之类的常数）。"""
+    """A column that is the same for everyone on a day: a model cannot rank by it alone, so design must not rank it
+    (otherwise it is all constants like 0.5)."""
     p = synthetic.assign(rate=synthetic["date"].dt.month.astype(float))
     x = T.design(p, ["roic"], ["rate"])
     assert (x.groupby(p["date"])["rate"].nunique() == 1).all()
-    assert x["rate"].nunique() == 12                        # 原值，没有被排名次
+    assert x["rate"].nunique() == 12                        # raw values, not ranked
 
 
 def test_split_leaves_a_gap():
@@ -76,10 +78,10 @@ def test_figures_render(synthetic):
     r = lab.ablate_panel(synthetic.assign(rate=synthetic["date"].dt.month.astype(float)), FAST, 3, ["good"], ["rate"])
     figs = r.figures()
     assert {"yearly", "deciles", "shape", "importance", "curve", "profile"} <= set(figs)
-    assert list(r.summary().index) == ["基准", "加了以后", "差值"]
+    assert list(r.summary().index) == ["Baseline", "Added", "Difference"]
 
 
-# —— 时点：原型列和市场序列 ——
+# -- point-in-time: prototype columns and market series --
 
 
 def test_prototype_cannot_see_the_future(store):
@@ -91,19 +93,20 @@ def test_prototype_cannot_see_the_future(store):
         with pytest.raises(AttributeError):
             portal.store                                     # noqa: B018
         with pytest.raises(PermissionError):
-            portal.at(None)                                  # 换到数据的最后一天：往后看，不行
-        portal.at(on)                                        # 同一个时刻（因子库会这样调）：可以
+            portal.at(None)                                  # switch to the last day of the data: looking forward is not allowed
+        portal.at(on)                                        # the same moment (the factor library calls it this way): allowed
         return pd.Series(1.0, index=sids)
 
     panel = load_panel(store, horizons=(3,))
     panel = panel[panel["date"] <= pd.Timestamp(2021, 6, 30)].sort_values(["date", "sid"]).reset_index(drop=True)
     v = C.compute_column(store, "_probe", panel)
     assert v.notna().all()
-    assert seen and all(vt < on for on, vt in seen)          # 评级日 D 只看得到 D 之前的交易日
+    assert seen and all(vt < on for on, vt in seen)          # rating date D only sees trading days before D
 
 
 def test_prototype_matches_existing_column(store):
-    """把已有的因子（roic）当原型列重写一遍：结果和 features 表里的完全一样。"""
+    """Rewrite an existing factor (roic) as a prototype column: the result is exactly the same as in the features
+    table."""
     from quantlab.factors.api import inputs
     from quantlab.factors.registry import FACTORS
 
@@ -125,12 +128,12 @@ def test_market_series_and_cache(store, tmp_path):
     @lab.market("_spy_days")
     def spy_days(portal, on):
         calls.append(on)
-        return float(len(portal.sessions()))                 # 到 D 之前一共有几个交易日：只用得到过去
+        return float(len(portal.sessions()))                 # how many trading days up to D: only uses the past
 
     panel = load_panel(store, horizons=(3,)).sort_values(["date", "sid"]).reset_index(drop=True)
     a = C.compute_market(store, "_spy_days", panel, tmp_path)
     n = len(calls)
-    b = C.compute_market(store, "_spy_days", panel, tmp_path)   # 第二次全部来自缓存
+    b = C.compute_market(store, "_spy_days", panel, tmp_path)   # the second time everything comes from the cache
     assert len(calls) == n
     pd.testing.assert_series_equal(a, b)
     assert (a.groupby(panel["date"]).nunique() == 1).all()
@@ -139,8 +142,9 @@ def test_market_series_and_cache(store, tmp_path):
 
 
 def test_ablate_end_to_end_on_fake_store(fresh_store, monkeypatch):
-    """命令行同一条路：读面板、算原型列、两边训练、登记（不配数据库，只写本地运行目录）。"""
-    # 假数据的 features 表只有 3 个因子（2020 年起）
+    """The same path as the command line: read the panel, compute prototype columns, train both sides, register (no
+    database configured, only the local run directory is written)."""
+    # The features table of the fake data has only 3 factors (from 2020)
     monkeypatch.setitem(PR.PRESETS, "test_fast", dataclasses.replace(
         FAST, features=("roic", "earnings_yield"), first_test_year=2021))
 

@@ -1,4 +1,4 @@
-"""输出和运行：object_store、运行目录、不支持的接口、隔离、失败、命令行。"""
+"""Outputs and runs: object_store, run directory, unsupported interfaces, isolation, failures, command line."""
 import json
 import re
 from datetime import date
@@ -16,12 +16,12 @@ from quantlab.engine.results import new_run_id
 def test_objectstore_unit(tmp_path):
     pub, run = tmp_path / "pub", tmp_path / "run"
     (pub / "a").mkdir(parents=True)
-    (pub / "a" / "k.txt").write_text("公共")
-    (pub / "only.txt").write_text("只在公共目录")
+    (pub / "a" / "k.txt").write_text("shared-é")
+    (pub / "only.txt").write_text("only in the shared directory")
     o = ObjectStore(run, [pub])
-    assert o.read("a/k.txt") == "公共" and o.contains_key("only.txt")
-    assert o.save("a/k.txt", "运行目录") and o.read("a/k.txt") == "运行目录"
-    assert (pub / "a" / "k.txt").read_text() == "公共"                   # 公共目录没被改
+    assert o.read("a/k.txt") == "shared-é" and o.contains_key("only.txt")
+    assert o.save("a/k.txt", "run-dir-é") and o.read("a/k.txt") == "run-dir-é"
+    assert (pub / "a" / "k.txt").read_text() == "shared-é"               # the shared directory was not changed
     assert o.save("b.bin", b"\x00\x01") and o.read_bytes("b.bin") == b"\x00\x01"
     assert o.keys == ["a/k.txt", "b.bin", "only.txt"]
     assert o.delete("only.txt") and not o.contains_key("only.txt") and (pub / "only.txt").exists()
@@ -45,19 +45,19 @@ class Keys(QCAlgorithm):
 def test_objectstore_backtest_vs_live(runner, tmp_path):
     pub = tmp_path / "pub"
     (pub / "shared").mkdir(parents=True)
-    (pub / "shared" / "in.txt").write_text("公共的输入")
+    (pub / "shared" / "in.txt").write_text("shared input")
     project = runner.project(STORE_ALGO)
     r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), objects_dir=pub)
     assert r.status == "completed", r.error
     assert (out.run_dir / "objects" / "shared" / "out.txt").read_text() == "backtest"
-    assert (out.run_dir / "objects" / "seen.txt").read_text() == "公共的输入"     # 读：运行目录优先，再找公共目录
-    assert not (pub / "shared" / "out.txt").exists()                              # 回测不弄脏公共目录
+    assert (out.run_dir / "objects" / "seen.txt").read_text() == "shared input"     # read: run directory first, then the shared directory
+    assert not (pub / "shared" / "out.txt").exists()                              # a backtest does not dirty the shared directory
     r, out = runner.run(project, date(2024, 3, 4), date(2024, 3, 4), objects_dir=pub, live_mode=True)
     assert r.status == "completed", r.error
-    assert (pub / "shared" / "out.txt").read_text() == "live"                     # live_mode 直接写公共目录
+    assert (pub / "shared" / "out.txt").read_text() == "live"                     # live_mode writes the shared directory directly
 
 
-# —— 运行目录 ——
+# -- Run directory --
 
 RUN_DIR = """
 class RunDir(QCAlgorithm):
@@ -66,12 +66,12 @@ class RunDir(QCAlgorithm):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.month_start(), self.time_rules.at(9, 0), self.go)
     def go(self):
-        self.log("开始")
-        self.debug("调试")
-        self.plot("图一", "价格", self.securities[self.spy].price)
-        self.plot("图一", "常数", 1)
-        self.set_runtime_statistic("最后", str(self.time.date()))
-        self.notify.web("https://example.invalid/hook", "正文", {"Authorization": "Bearer 机密"})
+        self.log("start")
+        self.debug("debug")
+        self.plot("chart1", "price", self.securities[self.spy].price)
+        self.plot("chart1", "constant", 1)
+        self.set_runtime_statistic("last", str(self.time.date()))
+        self.notify.web("https://example.invalid/hook", "body", {"Authorization": "Bearer secret"})
 """
 
 
@@ -84,16 +84,16 @@ def test_run_dir_matches_k12(runner):
     assert run["status"] == "completed" and run["kind"] == "backtest" and run["params"] == {"x": "1"}
     assert run["start"] == "2024-01-01" and run["end"] == "2024-03-31" and run["where"] == "local"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", run["finished_at"])
-    assert run["statistics"]["最后"] == "2024-03-01" and "用时" in run["statistics"]
+    assert run["statistics"]["last"] == "2024-03-01" and "Elapsed" in run["statistics"]
     assert r.statistics == run["statistics"]
     log = out.log().splitlines()
     assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[(LOG|DEBUG|ERROR)\] .*", ln) for ln in log)
-    assert "2024-01-02 09:00:00 [LOG] 开始" in log and "2024-01-02 09:00:00 [DEBUG] 调试" in log
-    assert any("开始日期 2001-01-01 不用" in ln for ln in log)
-    assert not any("机密" in ln for ln in log) and any("notify.web" in ln for ln in log)
-    chart = json.loads((out.run_dir / "charts" / "图一.json").read_text())
-    assert list(chart) == ["series"] and set(chart["series"]) == {"价格", "常数"}
-    assert chart["series"]["常数"] == [["2024-01-02", 1.0], ["2024-02-01", 1.0], ["2024-03-01", 1.0]]
+    assert "2024-01-02 09:00:00 [LOG] start" in log and "2024-01-02 09:00:00 [DEBUG] debug" in log
+    assert any("ignoring the start date 2001-01-01" in ln for ln in log)
+    assert not any("secret" in ln for ln in log) and any("notify.web" in ln for ln in log)
+    chart = json.loads((out.run_dir / "charts" / "chart1.json").read_text())
+    assert list(chart) == ["series"] and set(chart["series"]) == {"price", "constant"}
+    assert chart["series"]["constant"] == [["2024-01-02", 1.0], ["2024-02-01", 1.0], ["2024-03-01", 1.0]]
 
 
 def test_run_id_format():
@@ -114,7 +114,7 @@ class D(QCAlgorithm):
     assert out.log().count("[LOG] x") == 3
 
 
-# —— 失败 ——
+# -- Failure --
 
 
 def test_algorithm_error_is_failed_run(runner):
@@ -123,27 +123,27 @@ class Boom(QCAlgorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
-        self.log("到这里")
+        self.log("got here")
         if self.time.day == 5:
-            raise ValueError("故意的")
+            raise ValueError("on purpose")
 """
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 8))
-    assert r.status == "failed" and "故意的" in r.error and "定时事件 go" in r.error
-    assert out.run_json()["status"] == "failed" and "故意的" in out.run_json()["error"]
+    assert r.status == "failed" and "on purpose" in r.error and "scheduled event go" in r.error
+    assert out.run_json()["status"] == "failed" and "on purpose" in out.run_json()["error"]
     log = out.log()
-    assert log.count("到这里") == 2 and "[ERROR] 定时事件 go 抛出异常" in log
+    assert log.count("got here") == 2 and "[ERROR] scheduled event go raised" in log
 
 
-# —— 不支持的接口 ——
+# -- Unsupported interfaces --
 
 
 @pytest.mark.parametrize("line, name, tier", [
-    ('self.limit_order("SPY", 10, 400.0)', "limit_order", "第二层"),      # 账户和市价单 2026-11-26 实现了
-    ('self.set_fill_model(None)', "set_fill_model", "第二层"),
-    ('self.sma("SPY", 20)', "sma", "第二层"),
-    ('self.add_option("SPY")', "add_option", "第三层"),
-    ('self.add_equity("SPY", Resolution.MINUTE)', "MINUTE", "第三层"),
-    ('self.history(self.symbol("SPY"), 5, Resolution.HOUR)', "HOUR", "第三层"),
+    ('self.limit_order("SPY", 10, 400.0)', "limit_order", "tier-2"),      # account and market orders were implemented on 2026-11-26
+    ('self.set_fill_model(None)', "set_fill_model", "tier-2"),
+    ('self.sma("SPY", 20)', "sma", "tier-2"),
+    ('self.add_option("SPY")', "add_option", "tier-3"),
+    ('self.add_equity("SPY", Resolution.MINUTE)', "MINUTE", "tier-3"),
+    ('self.history(self.symbol("SPY"), 5, Resolution.HOUR)', "HOUR", "tier-3"),
 ])
 def test_unsupported(runner, line, name, tier):
     code = f"""
@@ -153,7 +153,7 @@ class U(QCAlgorithm):
 """
     with pytest.raises(NotSupported) as e:
         runner(code, date(2024, 3, 1), date(2024, 3, 1))
-    assert name in str(e.value) and tier in str(e.value) and "还没有实现" in str(e.value)
+    assert name in str(e.value) and tier in str(e.value) and "not implemented yet" in str(e.value)
     runs = sorted((runner.tmp / "runs").iterdir())
     assert json.loads((runs[-1] / "run.json").read_text())["status"] == "failed"
 
@@ -168,7 +168,7 @@ class A(QCAlgorithm):
     assert r.status == "failed" and "AttributeError" in r.error and "no_such_thing" in r.error
 
 
-# —— 隔离：同一进程连跑两个有同名模块的策略 ——
+# -- Isolation: two strategies with same-named modules run back to back in one process --
 
 
 def test_strategy_modules_are_isolated(runner):
@@ -178,9 +178,9 @@ class I(QCAlgorithm):
     def initialize(self):
         self.object_store.save("value.txt", model.VALUE)
 """
-    a = runner.project(code, files={"model.py": 'VALUE = "甲"\n'}, name="iso_a")
-    b = runner.project(code, files={"model.py": 'VALUE = "乙"\n'}, name="iso_b")
-    for project, want in ((a, "甲"), (b, "乙"), (a, "甲")):
+    a = runner.project(code, files={"model.py": 'VALUE = "alpha"\n'}, name="iso_a")
+    b = runner.project(code, files={"model.py": 'VALUE = "beta"\n'}, name="iso_b")
+    for project, want in ((a, "alpha"), (b, "beta"), (a, "alpha")):
         r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), tag=f"{project.name}-{want}-{runner.n}")
         runner.n += 1
         assert r.status == "completed", r.error
@@ -193,16 +193,16 @@ def test_config_params_and_overrides(runner):
     code = """
 class P(QCAlgorithm):
     def initialize(self):
-        self.object_store.save("p.json", json.dumps([self.get_parameter("a"), self.get_parameter("b", "默认"),
+        self.object_store.save("p.json", json.dumps([self.get_parameter("a"), self.get_parameter("b", "default"),
             self.get_parameter("n", 3), self.get_parameter("missing")]))
 """
-    project = runner.project(code, params={"a": "配置", "n": "7"})
-    r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), params={"a": "命令行"})
-    assert out.json("p.json") == ["命令行", "默认", 7, None]
-    assert out.run_json()["params"] == {"a": "命令行", "n": "7"}
+    project = runner.project(code, params={"a": "config", "n": "7"})
+    r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), params={"a": "cli"})
+    assert out.json("p.json") == ["cli", "default", 7, None]
+    assert out.run_json()["params"] == {"a": "cli", "n": "7"}
 
 
-# —— 命令行 ——
+# -- Command line --
 
 
 def test_cli_backtest_and_live(runner, store, tmp_path, capsys):
@@ -221,12 +221,12 @@ class C(QCAlgorithm):
         "2024-03-01.json", "2024-03-04.json", "2024-03-05.json"]
     assert cli.main(["live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0
     assert (tmp_path / "lv" / "insights" / "2024-03-06.json").exists()
-    assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # 星期六
+    assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # Saturday
     out = capsys.readouterr().out
-    assert "completed" in out and "不是交易日" in out
+    assert "completed" in out and "not a trading day" in out
 
 
-# —— 设置类的接口 ——
+# -- Settings interfaces --
 
 
 def test_settings_api(runner):

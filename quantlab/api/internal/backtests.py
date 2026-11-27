@@ -1,15 +1,15 @@
-"""回测和算法。列表来自 experiments 表（kind = backtest），详情读运行目录 runs/<run_id>/。
-新建回测在本机：ql backtest <算法> --start … --end …（跑完登记进库、传进桶）。
+"""Backtests and algorithms. The list comes from the experiments table (kind = backtest), details read the run directory runs/<run_id>/.
+New backtests are made on the local machine: ql backtest <algorithm> --start ... --end ... (registered in the database and uploaded to the bucket when done).
 
     GET  /api/backtests?name=&status=&limit=&before=
     GET  /api/backtests/compare?ids=a,b,c
-    GET  /api/backtests/{run_id}              run.json 加 evaluation.json 的 summary、有看法的日子（insight_days）
-    GET  /api/backtests/{run_id}/evaluation   整个 evaluation.json
+    GET  /api/backtests/{run_id}              run.json plus the summary of evaluation.json, and the days that have views (insight_days)
+    GET  /api/backtests/{run_id}/evaluation   the whole evaluation.json
     GET  /api/backtests/{run_id}/log?tail=500
     GET  /api/backtests/{run_id}/charts
-    GET  /api/backtests/{run_id}/insights/{date}  那一天发出的看法（引擎的 insights/<日期>.json）
+    GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
     GET  /api/strategies
-    GET  /api/strategies/{name}/files/{path}  只读；只允许 strategies/<name>/ 下的 .py 和 .json
+    GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
 import re
 from collections import deque
@@ -20,23 +20,8 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from quantlab.research import experiments as x
-from quantlab.sweetvaluelab import products as registry
 
 from .common import RUN_ID, read_json, run_dir, run_file, run_files
-
-
-def _find_in(conn, names, status, limit, before):
-    """回测登记里名字在 names 里的，新的在前（experiments.find 只能按一个名字筛）。"""
-    if not names:
-        return []
-    from quantlab.research.experiments import COLUMNS
-    where, args = ["kind = 'backtest'", "name = any(%s)"], [list(names)]
-    for cond, value in (("status = %s", status), ("started_at < %s", before)):
-        if value is not None:
-            where.append(cond)
-            args.append(value)
-    return conn.execute(f"select {COLUMNS} from experiments where {' and '.join(where)} order by started_at desc limit %s",
-                        (*args, limit)).fetchall()
 
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 READABLE = (".py", ".json")
@@ -47,22 +32,12 @@ def build(connect, settings, p):
 
     @router.get("/backtests")
     def backtests(name: str | None = None, status: str | None = None,
-                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None,
-                  product: str | None = None):
-        """product 给了：只要这个策略的算法（登记表里的 algorithms）跑的回测。"""
-        mine = list(registry.get(product).algorithms) if product else None
-        if mine is not None and name and name not in mine:
-            mine = []
+                  limit: Annotated[int, Query(ge=1, le=500)] = 100, before: datetime | None = None):
         with connect() as conn:
-            if mine is None:
-                rows = x.find(conn, "backtest", name or None, status or None, limit, before)
-            else:
-                rows = _find_in(conn, [name] if name else mine, status or None, limit, before)
+            rows = x.find(conn, "backtest", name or None, status or None, limit, before)
             names = [r["name"] for r in conn.execute(
                 "select distinct name from experiments where kind = 'backtest' order by 1").fetchall()]
-        if mine is not None:
-            names = [n for n in names if n in registry.get(product).algorithms]
-        for r in rows:                                      # 起止日期在 run.json 里；没有运行目录（队员本机跑的）用登记时的参数
+        for r in rows:                                      # start and end dates are in run.json; with no run directory (run on a teammate's machine) use the parameters from registration
             run = read_json(run_file(p, r["run_id"], "run.json")) if RUN_ID.match(r["run_id"]) else None
             asked = r.get("params") or {}
             r["start"] = (run or {}).get("start") or asked.get("start")
@@ -87,7 +62,7 @@ def build(connect, settings, p):
             row = x.get(conn, run_id)
             trials = x.trials(conn, row["name"]) if row else None
         if f["run"] is None and row is None:
-            raise HTTPException(404, f"没有这次回测：{run_id}")
+            raise HTTPException(404, f"No such backtest: {run_id}")
         ev = f["evaluation"]
         d = run_dir(p, run_id)
         return {"run_id": run_id, "run": f["run"], "experiment": row, "trials": trials,
@@ -99,14 +74,14 @@ def build(connect, settings, p):
     def evaluation(run_id: str):
         ev = read_json(run_file(p, run_id, "evaluation.json"))
         if ev is None:
-            raise HTTPException(404, "这次运行没有评估结果")
+            raise HTTPException(404, "This run has no evaluation")
         return ev
 
     @router.get("/backtests/{run_id}/log")
     def log(run_id: str, tail: Annotated[int, Query(ge=1, le=200000)] = 500):
         path = run_dir(p, run_id) / "log.txt"
         if not path.is_file():
-            raise HTTPException(404, "没有日志")
+            raise HTTPException(404, "No log")
         with path.open(encoding="utf-8", errors="replace") as f:
             total, lines = 0, deque(maxlen=tail)
             for line in f:
@@ -126,7 +101,7 @@ def build(connect, settings, p):
     def insights(run_id: str, day: date):
         body = read_json(run_dir(p, run_id) / "insights" / f"{day.isoformat()}.json")
         if body is None:
-            raise HTTPException(404, f"这次回测在 {day} 没有发出看法")
+            raise HTTPException(404, f"This backtest emitted no insights on {day}")
         return body
 
     @router.get("/strategies")
@@ -152,13 +127,13 @@ def build(connect, settings, p):
     @router.get("/strategies/{name}/files/{path:path}", response_class=PlainTextResponse)
     def strategy_file(name: str, path: str):
         if not NAME.match(name) or ".." in path.split("/") or ".." in path or path.startswith("/"):
-            raise HTTPException(400, "路径不对")
+            raise HTTPException(400, "Bad path")
         base = (p.strategies_root / name).resolve()
         f = (base / path).resolve()
         if not f.is_relative_to(base) or f.suffix not in READABLE:
-            raise HTTPException(400, "只能读策略文件夹里的 .py 和 .json")
+            raise HTTPException(400, "Only .py and .json files in the strategy folder can be read")
         if not f.is_file():
-            raise HTTPException(404, "没有这个文件")
+            raise HTTPException(404, "No such file")
         return PlainTextResponse(f.read_text(encoding="utf-8", errors="replace"))
 
     return router
@@ -174,7 +149,7 @@ def _files(d):
 
 
 def _docstring(path):
-    """main.py 里第一个类的说明的第一段（列表里显示一句）。"""
+    """The first paragraph of the description of the first class in main.py (one sentence shown in the list)."""
     text = path.read_text(encoding="utf-8", errors="replace")
     m = re.search(r'class \w+\(.*?\):\s*\n\s*"""(.*?)(?:\n\s*\n|""")', text, re.S)
     return " ".join(m.group(1).split()) if m else ""

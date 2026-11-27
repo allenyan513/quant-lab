@@ -1,53 +1,55 @@
-"""假数据里特意安排的情况。每个常量是一只证券的 sid，在 make_store 生成的任何数据里都固定。
+"""Cases deliberately arranged in the fake data. Each constant is the sid of one security, fixed in any data generated
+by make_store.
 
-写测试时直接用：from quantlab.testing import cases; cases.SPLIT_4_FOR_1。
-tests/core/test_fixtures.py 逐个断言这些情况确实在数据里。
+Use them directly when writing tests: from quantlab.testing import cases; cases.SPLIT_4_FOR_1.
+tests/core/test_fixtures.py asserts one by one that these cases really are in the data.
 """
 from datetime import date
 
-# —— 基准 ETF ——
-SPY = 1                 # 有分红
+# -- Benchmark ETF --
+SPY = 1                 # has dividends
 RSP = 2
 IWM = 3
 QQQ = 4
 
-# —— 公司 ——
-SPLIT_4_FOR_1 = 5       # 2022-06-01 一拆四
-REVERSE_SPLIT = 6       # 2021-03-01 十合一；合股前股价低于 $1
-DIVIDEND_PAYER = 7      # 每季度分红
-DELISTED = 8            # 2023-06-30 之后没有价格（被收购）
-RENAMED = 9             # 2021-06-01 起代码从 OLDN 改成 NEWN
-CLASS_A = 10            # 和 CLASS_B 是同一家公司；A 成交少
-CLASS_B = 11            # 成交多；代码带点（对外 XYZ.B，FMP XYZ-B）
+# -- Companies --
+SPLIT_4_FOR_1 = 5       # 2022-06-01 4-for-1 split
+REVERSE_SPLIT = 6       # 2021-03-01 1-for-10 reverse split; before the reverse split the price is below $1
+DIVIDEND_PAYER = 7      # pays a dividend every quarter
+DELISTED = 8            # no prices after 2023-06-30 (acquired)
+RENAMED = 9             # code changed from OLDN to NEWN starting 2021-06-01
+CLASS_A = 10            # the same company as CLASS_B; A trades little
+CLASS_B = 11            # trades a lot; the code has a dot (XYZ.B publicly, XYZ-B at FMP)
 ADR = 12
-PENNY = 13              # 股价一直低于 $1；没有 CIK
-ILLIQUID = 14           # 市值大，但每天成交不到 $100 万
-LATE_FILER = 15         # 2022 年四季度的财报到 2023-04-05 盘后才公布
-RESTATED = 16           # 2021 年二季度的财报在 2022-03-15 有了版本 2（净利润改成原来的 80%）
-PLACEHOLDER = 17        # 2020 年三季度财报的接收时间是占位值，known_date 是推算的
-NEGATIVE_CAPITAL = 18   # 债务 + 权益 < 0
-NO_STATEMENTS = 19      # 有价格，没有财报
-IPO = 20                # 2023-09-01 才上市
-FOREIGN = 21            # 财报一直用加元（CAD）报告；价格和市值照常是美元
-CURRENCY_SWITCH = 22    # 财报 2021 年底以前用欧元（EUR），2022 年一季度起改用美元
+PENNY = 13              # price always below $1; no CIK
+ILLIQUID = 14           # large market cap, but under $1 million traded per day
+LATE_FILER = 15         # the Q4 2022 statements were not published until after the close on 2023-04-05
+RESTATED = 16           # the Q2 2021 statements got version 2 on 2022-03-15 (net income changed to 80% of the original)
+PLACEHOLDER = 17        # the receipt time of the Q3 2020 statements is a placeholder, known_date is imputed
+NEGATIVE_CAPITAL = 18   # debt + equity < 0
+NO_STATEMENTS = 19      # has prices, no statements
+IPO = 20                # only listed on 2023-09-01
+FOREIGN = 21            # statements always reported in CAD (Canadian dollars); prices and market cap are USD as usual
+CURRENCY_SWITCH = 22    # statements in EUR (euros) until the end of 2021, in USD from Q1 2022
 
-FIRST_ORDINARY = 23     # 从这个 sid 起是没有特殊安排的普通公司
+FIRST_ORDINARY = 23     # ordinary companies with no special arrangement start from this sid
 
 SPLIT_DATE = date(2022, 6, 1)
 REVERSE_SPLIT_DATE = date(2021, 3, 1)
-DELIST_DATE = date(2023, 6, 30)             # 最后一个交易日
-RENAME_DATE = date(2021, 6, 1)              # 新代码生效的第一天
+DELIST_DATE = date(2023, 6, 30)             # last trading day
+RENAME_DATE = date(2021, 6, 1)              # first day the new code is in effect
 IPO_DATE = date(2023, 9, 1)
-LATE_PERIOD = date(2022, 12, 31)            # LATE_FILER 晚报的那一期
-LATE_KNOWN = date(2023, 4, 6)               # 那一期可知的日子（4 月 5 日盘后接收，顺延一天）
+LATE_PERIOD = date(2022, 12, 31)            # the period LATE_FILER reported late
+# the day that period became knowable (received after the close on April 5, rolled forward one day)
+LATE_KNOWN = date(2023, 4, 6)
 RESTATED_PERIOD = date(2021, 6, 30)
-RESTATED_KNOWN = date(2022, 3, 15)          # 版本 2 可知的日子
+RESTATED_KNOWN = date(2022, 3, 15)          # the day version 2 became knowable
 PLACEHOLDER_PERIOD = date(2020, 9, 30)
-SWITCH_PERIOD = date(2022, 3, 31)           # CURRENCY_SWITCH 第一期用美元报告的财报
-FX_CURRENCIES = ("CAD", "EUR")              # fx_daily 里有的货币
+SWITCH_PERIOD = date(2022, 3, 31)           # the first period CURRENCY_SWITCH reported statements in USD
+FX_CURRENCIES = ("CAD", "EUR")              # currencies in fx_daily
 
-SYMBOLS = {             # 固定的代码（对外的写法）
+SYMBOLS = {             # fixed codes (public spelling)
     SPY: "SPY", RSP: "RSP", IWM: "IWM", QQQ: "QQQ",
     RENAMED: "NEWN", CLASS_A: "XYZ.A", CLASS_B: "XYZ.B",
 }
-OLD_SYMBOL = "OLDN"     # RENAMED 改名之前的代码
+OLD_SYMBOL = "OLDN"     # code before RENAMED was renamed

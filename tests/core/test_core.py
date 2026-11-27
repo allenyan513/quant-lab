@@ -1,4 +1,4 @@
-"""配置、表结构、数据库迁移和锁、运行记录、命令行分发器。"""
+"""Configuration, table schemas, database migrations and locks, run records, the command-line dispatcher."""
 import threading
 import time
 from datetime import date, datetime
@@ -16,7 +16,7 @@ from quantlab.data.store import Store
 D = date(2026, 11, 20)
 
 
-# —— 配置 ——
+# -- configuration --
 
 def test_settings_defaults_and_overrides():
     s = settings.load({})
@@ -34,7 +34,7 @@ def test_settings_defaults_and_overrides():
         settings.load({}).db_url()
 
 
-# —— 表结构 ——
+# -- table schemas --
 
 def test_every_table_has_a_sane_spec():
     for name, spec in TABLES.items():
@@ -57,9 +57,9 @@ def test_arrow_accepts_the_usual_python_types():
 
 
 @pytest.mark.parametrize("change, why", [
-    (lambda d: d.assign(sid=[1, None]), "主键列 sid 有空值"),
+    (lambda d: d.assign(sid=[1, None]), "primary key column sid has nulls"),
     (lambda d: d.assign(sid=[1.5, 2]), "sid"),
-    (lambda d: d.assign(date=["不是日期", "2024-01-03"]), "date"),
+    (lambda d: d.assign(date=["not a date", "2024-01-03"]), "date"),
 ])
 def test_arrow_refuses_bad_values(change, why):
     df = pd.DataFrame({"sid": [1, 2], "date": ["2024-01-02", "2024-01-03"], "ratio": [4.0, 0.1],
@@ -69,22 +69,22 @@ def test_arrow_refuses_bad_values(change, why):
 
 
 def test_error_messages_are_chinese_and_specific():
-    assert "set_holdings 属于第二层接口（下单和组合）" in str(NotSupported("set_holdings", 2))
-    assert "第三层" in str(NotSupported("add_option", 3))
+    assert "set_holdings is part of the tier-2 API (orders and portfolio)" in str(NotSupported("set_holdings", 2))
+    assert "tier-3" in str(NotSupported("add_option", 3))
 
     class Check:
         def __init__(self, level, ok, detail):
             self.level, self.ok, self.detail = level, ok, detail
 
-    e = DataCheckFailed([Check("warn", False, "提醒"), Check("block", False, "SPY 没有今天的价格"), Check("block", True, "")])
-    assert str(e) == "1 项阻断级检查没有通过：SPY 没有今天的价格" and len(e.checks) == 3
+    e = DataCheckFailed([Check("warn", False, "warning"), Check("block", False, "SPY has no price today"), Check("block", True, "")])
+    assert str(e) == "1 blocking check(s) failed: SPY has no price today" and len(e.checks) == 3
 
 
-# —— 迁移和锁 ——
+# -- migrations and locks --
 
 def test_migrate_from_scratch_then_nothing_left(empty_pg):
-    # 以后还会加迁移，所以不写死全部编号：
-    # 空库上执行的是 sql/ 里全部的迁移，001–005 排在最前面
+    # more migrations will be added later, so not all numbers are hard-coded:
+    # on an empty database all migrations in sql/ run, with 001-005 first
     applied = db.migrate(empty_pg)
     assert applied == [v for v, _ in db.migrations()] and applied[:5] == [1, 2, 3, 4, 5]
     assert db.migrate(empty_pg) == []
@@ -95,7 +95,7 @@ def test_migrate_from_scratch_then_nothing_left(empty_pg):
 
 
 def test_migrate_applies_a_lower_number_that_arrives_later(empty_pg, tmp_path):
-    """两个分支先后合并：先合并了大号，后合并进来的小号照样要执行。"""
+    """Two branches merge one after the other: if the larger number merged first, the smaller number merged later still has to run."""
     (tmp_path / "010_a.sql").write_text("create table a (x int);")
     assert db.migrate(empty_pg, tmp_path) == [10]
     (tmp_path / "005_b.sql").write_text("create table b (x int);")
@@ -106,7 +106,7 @@ def test_migrate_applies_a_lower_number_that_arrives_later(empty_pg, tmp_path):
 def test_migration_file_names_are_checked(tmp_path):
     (tmp_path / "001_a.sql").write_text("select 1")
     (tmp_path / "1_b.sql").write_text("select 1")
-    with pytest.raises(ValueError, match="同一个编号"):
+    with pytest.raises(ValueError, match="share a number"):
         db.migrations(tmp_path)
     (tmp_path / "1_b.sql").rename(tmp_path / "x_b.sql")
     with pytest.raises(ValueError, match="NNN_name.sql"):
@@ -114,14 +114,14 @@ def test_migration_file_names_are_checked(tmp_path):
 
 
 def test_005_keeps_old_rows(empty_pg, tmp_path):
-    """在只跑到 004、里面有 QC 时期记录的库上跑 005：旧记录原样，新加的两列为空。"""
+    """On a database that ran only to 004 and has QC-era records, run 005: old records unchanged, the two new columns empty."""
     for p in sorted(db.SQL_DIR.glob("00[1-4]_*.sql")):
         (tmp_path / p.name).write_text(p.read_text())
     assert db.migrate(empty_pg, tmp_path) == [1, 2, 3, 4]
     with db.connect(empty_pg) as conn:
         conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, qc_project_id, "
                      "error_kind) values (gen_random_uuid(), 'grades', %s, 'v2', 'primary', 'failed', 1, 38646003, 'node_busy')", (D,))
-    assert db.migrate(empty_pg) == [v for v, _ in db.migrations() if v >= 5]     # 005 和之后的迁移
+    assert db.migrate(empty_pg) == [v for v, _ in db.migrations() if v >= 5]     # 005 and later migrations
     with db.connect(empty_pg) as conn:
         row = conn.execute("select * from job_runs").fetchone()
     assert (row["qc_project_id"], row["error_kind"], row["code_version"], row["data_version"]) == (38646003, "node_busy", None, None)
@@ -132,11 +132,11 @@ def test_advisory_lock_is_exclusive(pg):
         with db.advisory_lock(a, 42) as got_a:
             assert got_a
             with db.advisory_lock(b, 42) as got_b:
-                assert not got_b                              # 别人拿着：抢不到，不等
+                assert not got_b                              # someone else holds it: cannot take it, no waiting
             with db.advisory_lock(b, 43) as other:
-                assert other                                  # 别的键不受影响
+                assert other                                  # another key is unaffected
         with db.advisory_lock(b, 42) as got_b:
-            assert got_b                                      # a 放了：能拿到
+            assert got_b                                      # a released it: can take it
 
 
 def test_advisory_lock_can_wait(pg):
@@ -151,12 +151,12 @@ def test_advisory_lock_can_wait(pg):
             t = threading.Thread(target=second)
             t.start()
             t.join(0.3)
-            assert t.is_alive() and order == []               # 还在等
+            assert t.is_alive() and order == []               # still waiting
         t.join(5)
     assert order == [("second", True)]
 
 
-# —— 运行记录 ——
+# -- run records --
 
 def test_run_lifecycle_publish_and_feed(db):
     run_id, attempt = runs.start(db, "grades", D, "v4", "primary", code_version="abc1234", data_version="d1",
@@ -179,23 +179,23 @@ def test_run_failures_and_attempts(db):
     runs.finish(db, first, "failed", "model_error", "x" * 5000)
     second, attempt = runs.start(db, "grades", D, "v4", "primary", code_version="c")
     assert attempt == 2
-    runs.finish(db, second, "failed", "data_not_ready", "还没到")
+    runs.finish(db, second, "failed", "data_not_ready", "not here yet")
     last = runs.last_run(db, "grades", D, "v4")
-    assert last["run_id"] == second and last["error"] == "还没到"
-    assert sorted(len(r["error"]) for r in runs.search(db, "grades", status="failed")) == [3, 4000]    # 截到 4000 字
+    assert last["run_id"] == second and last["error"] == "not here yet"
+    assert sorted(len(r["error"]) for r in runs.search(db, "grades", status="failed")) == [12, 4000]    # cut to 4000 characters
     assert runs.failed_attempts(db, "grades", D, "v4") == 2
     assert runs.failed_attempts(db, "grades", D, "v4", not_counted=["data_not_ready"]) == 1
     assert runs.published(db, "grades", D, "v4") is None
     with pytest.raises(ValueError):
         runs.finish(db, second, "succeeded")
-    with pytest.raises(ValueError, match="不是 job_runs 能填的字段"):
+    with pytest.raises(ValueError, match="not job_runs fields"):
         runs.note(db, second, backtest_id="x")
 
 
 def test_new_error_kinds_and_products(db):
     for kind in ("fmp_error", "data_check_failed", "model_error", "validate_failed", "timeout", "internal", "data_not_ready"):
         run_id, _ = runs.start(db, "data", D, "-", "primary", code_version="c")
-        runs.finish(db, run_id, "failed", kind, "原因")
+        runs.finish(db, run_id, "failed", kind, "reason")
     run_id, _ = runs.start(db, "features", D, "-", "primary", code_version="c")
     runs.succeed(db, run_id)
     assert runs.last_run(db, "features", D, "-")["status"] == "succeeded"
@@ -212,10 +212,10 @@ def test_duplicate_publication_is_refused_by_the_database(db):
     with pytest.raises(psycopg.errors.UniqueViolation), db.transaction():
         runs.publish(db, b, "{}")
     runs.finish(db, b, "duplicate")
-    assert runs.board(db, "grades", D)[0]["published"]              # 格子图取已发布的那次，不取后来的那次
+    assert runs.board(db, "grades", D)[0]["published"]              # the grid takes the published run, not a later one
 
 
-# —— 命令行 ——
+# -- command line --
 
 def test_cli_skips_milestones_that_are_not_there(capsys):
     with pytest.raises(SystemExit) as e:
@@ -229,16 +229,16 @@ def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))
     assert cli.main(["fixtures", "make", str(root), "--companies", "20"]) == 0
-    assert cli.main(["fixtures", "make", str(root)]) == 1           # 已经有了：不覆盖
+    assert cli.main(["fixtures", "make", str(root)]) == 1           # already exists: not overwritten
     assert cli.main(["store", "info"]) == 0 and cli.main(["store", "versions"]) == 0
     out = capsys.readouterr().out
-    assert "prices_daily" in out and "假数据：因子表" in out
+    assert "prices_daily" in out and "Fake data: features" in out
     first = Store.versions(root)[-1]["version"]
     assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
 
 
 def test_pool_is_one_transaction_per_use(pg):
-    """连接池和 db.connect 一样：一次 with 是一个事务，正常结束提交、抛异常回滚，行是字典。"""
+    """The pool is like db.connect: one with block is one transaction, commit on normal exit, roll back on an exception, rows are dicts."""
     pool = db.Pool(pg, max_size=2)
     try:
         with pool() as conn:
@@ -247,7 +247,7 @@ def test_pool_is_one_transaction_per_use(pg):
         with pytest.raises(RuntimeError):
             with pool() as conn:
                 conn.execute("insert into pool_t values (2)")
-                raise RuntimeError("回滚")
+                raise RuntimeError("rollback")
         with pool() as conn:
             assert conn.execute("select x from pool_t").fetchall() == [{"x": 1}]
     finally:
@@ -255,33 +255,33 @@ def test_pool_is_one_transaction_per_use(pg):
 
 
 def test_env_file(tmp_path, monkeypatch):
-    """.env 文件垫底，真正的环境变量优先；QUANTLAB_ENV_FILE 设成空就不读；指的文件不在就报错；传字典时从不读文件。"""
+    """The .env file is the base and real environment variables win; QUANTLAB_ENV_FILE set to empty reads nothing; a missing file raises; passing a dict never reads a file."""
     f = tmp_path / "my.env"
-    f.write_text("# 注释\n\nexport QCLAB_DATABASE_URL='postgres://from-file'\nFMP_API_KEY=\"k#1\"\n"
-                 "QCLAB_API_TOKEN=file-token\nQUANTLAB_FMP_RATE = 77\n没有等号的行\n", encoding="utf-8")
+    f.write_text("# comment\n\nexport QCLAB_DATABASE_URL='postgres://from-file'\nFMP_API_KEY=\"k#1\"\n"
+                 "QCLAB_API_TOKEN=file-token\nQUANTLAB_FMP_RATE = 77\nline without equals sign\n", encoding="utf-8")
     assert settings.read_env_file(f) == {"QCLAB_DATABASE_URL": "postgres://from-file", "FMP_API_KEY": "k#1",
                                          "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
     for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "没有.env.dev")      # 这个测试只看第二层
+    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "missing.env.dev")      # this test only looks at the second layer
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
     s = settings.load()
     assert s.database_url == "postgres://from-file" and s.fmp_api_key == "k#1" and s.fmp_rate == 77
-    assert s.api_token == "real-token" and s.env_file == f           # 两边都有：环境变量赢
-    monkeypatch.setenv("QCLAB_API_TOKEN", "")                         # 空的环境变量不算，退回文件里的
+    assert s.api_token == "real-token" and s.env_file == f           # both have it: the environment variable wins
+    monkeypatch.setenv("QCLAB_API_TOKEN", "")                         # an empty environment variable does not count, fall back to the file
     assert settings.load().api_token == "file-token"
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
     s = settings.load()
     assert s.database_url is None and s.env_file is None
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
-    with pytest.raises(RuntimeError, match="不存在"):
+    with pytest.raises(RuntimeError, match="does not exist"):
         settings.load()
-    assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # 传字典：不读文件
+    assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # pass a dict: no file is read
 
 
 def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
-    """.env.dev 打底，.env（或 QUANTLAB_ENV_FILE 指的文件）盖过它，文件里的空值不盖。"""
+    """.env.dev is the base, .env (or the file QUANTLAB_ENV_FILE points to) overrides it, and empty values in files do not override."""
     dev, mine = tmp_path / ".env.dev", tmp_path / ".env"
     dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
     mine.write_text("FMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
@@ -294,58 +294,58 @@ def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
     assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key) == ("postgres://dev", "https://svc", "r", "k")
     assert s.env_file == mine
     mine.unlink()
-    assert settings.load().env_file == dev                                # 只有 .env.dev
+    assert settings.load().env_file == dev                                # only .env.dev
     prod = tmp_path / ".env.prod"
     prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\n")
-    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # 应急：明确地切到线上
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # emergency: switch to online explicitly
     s = settings.load()
     assert (s.database_url, s.data_origin, s.read_token) == ("postgres://prod", "gs://b", "r")
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
-    assert settings.load().database_url is None                           # 设成空：两层都不读
+    assert settings.load().database_url is None                           # set to empty: neither layer is read
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     monkeypatch.setenv("QCLAB_DATABASE_URL", "postgres://other")
-    assert settings.load().database_url == "postgres://other"             # 终端里的环境变量最优先
+    assert settings.load().database_url == "postgres://other"             # the environment variable in the terminal wins
 
 
 def test_repo_env_dev_holds_only_low_privilege_values():
-    """进 git 的 .env.dev 只能有数据库的队员账号和只读的数据入口；镜像里没有任何 .env*（.dockerignore 是白名单）。"""
+    """The .env.dev in git may only have the database member account and the read-only data entry point; the image has no .env* at all (.dockerignore is a whitelist)."""
     values = settings.read_env_file(settings.REPO / ".env.dev")
     assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN"}
-    assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # 只读的入口，不是 gs://
+    assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # a read-only entry point, not gs://
     from urllib.parse import urlsplit
-    assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # 队员账号，绝不能是 qclab_writer
+    assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # member account, must never be qclab_writer
     ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
     assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"
     assert not any(ln.strip().startswith("!") and ".env" in ln for ln in ignore)
 
 
 def test_tests_never_read_the_env_file():
-    """conftest 把 QUANTLAB_ENV_FILE 设成了空：测试里不带参数的 load() 读不到仓库的 .env。"""
+    """conftest sets QUANTLAB_ENV_FILE to empty: a no-argument load() in tests cannot read the repo's .env."""
     import os
     assert os.environ["QUANTLAB_ENV_FILE"] == "" and settings.load().env_file is None
 
 
 def test_code_version_on_cloud_run():
-    """没配代码版本（或者是镜像的默认值 dev）时，云上用 Cloud Run 的修订版本名；明确配了就用配的。"""
+    """With no code version configured (or the image default dev), the cloud uses the Cloud Run revision name; if configured explicitly, use that."""
     assert settings.load({"K_REVISION": "api-quant-lab-00003-abc"}).code_version == "api-quant-lab-00003-abc"
     assert settings.load({"QUANTLAB_CODE_VERSION": "dev", "K_REVISION": "api-quant-lab-00003-abc"}).code_version == "api-quant-lab-00003-abc"
     assert settings.load({"QUANTLAB_CODE_VERSION": "abc1234", "K_REVISION": "r"}).code_version == "abc1234"
 
 
 def test_advisory_lock_keeps_the_connection_busy(pg):
-    """拿着锁的连接隔一会儿发一次查询：数据库的"事务里闲着太久就掐掉"不会触发，锁一直在。"""
+    """The connection holding the lock sends a query now and then: the database's "kill if idle in a transaction too long" never triggers and the lock stays."""
     with db.connect(pg) as conn:
         conn.execute("set idle_in_transaction_session_timeout = '700ms'")
         with db.advisory_lock(conn, 9, keepalive=0.2) as got:
             assert got
-            time.sleep(1.8)                                   # 比超时长得多
+            time.sleep(1.8)                                   # much longer than the timeout
             with db.connect(pg) as other, db.advisory_lock(other, 9) as got_other:
-                assert not got_other                          # 锁还在
-        assert conn.execute("select 1 as x").fetchone()["x"] == 1    # 连接也还活着
+                assert not got_other                          # the lock is still there
+        assert conn.execute("select 1 as x").fetchone()["x"] == 1    # the connection is also still alive
 
 
 def test_advisory_lock_does_not_raise_when_the_connection_died(pg, capsys):
-    """不保活、连接被数据库掐了（2026-11-21 线上的情况）：离开时不抛异常，打一行日志；锁已经随连接放掉。"""
+    """No keepalive and the connection killed by the database (what happened online on 2026-11-21): no exception on exit, one log line; the lock was released with the connection."""
     with db.connect(pg) as conn:
         conn.execute("set idle_in_transaction_session_timeout = '300ms'")
         with db.advisory_lock(conn, 10, keepalive=None) as got:

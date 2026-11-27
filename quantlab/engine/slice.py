@@ -1,7 +1,7 @@
-"""on_data 收到的 Slice 和 TradeBar。
+"""The Slice and TradeBar that on_data receives.
 
-日线在它结束的时刻（收盘，16:00；半日市 13:00）交给算法。TradeBar.time 是这一天的 00:00（开始），
-end_time 是收盘时刻，和 QC 一样。价格是原始价（最后一根日线的复权价和原始价相同）。
+A daily bar is handed to the algorithm at the moment it ends (the close, 16:00; half-day 13:00). TradeBar.time is 00:00 of that day (the start),
+end_time is the close, same as QC. Prices are raw prices (the last bar's adjusted and raw prices are the same).
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class TradeBar:
 
 
 class Slice(dict):
-    """Symbol → TradeBar。slice[symbol]、slice.bars、slice.contains_key(symbol)。"""
+    """Symbol -> TradeBar. slice[symbol], slice.bars, slice.contains_key(symbol)."""
 
     def __init__(self, time: datetime, bars: dict[Symbol, TradeBar]):
         super().__init__(bars)
@@ -56,7 +56,7 @@ class Slice(dict):
     def get(self, symbol, default=None):
         return dict.get(self, symbol, default)
 
-    # 第二层的数据（分红、拆股、退市事件）当前版本不提供：给空的
+    # layer 2 data (dividends, splits, delistings) is not provided in the current version: empty ones are given
     @property
     def splits(self) -> dict:
         return {}

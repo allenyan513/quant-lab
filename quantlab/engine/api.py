@@ -1,7 +1,7 @@
-"""run_algorithm：跑一个 QC 写法的策略，写出运行目录。
+"""run_algorithm: run a strategy written in QC style and write the run directory.
 
-策略是一个文件夹，入口 main.py，和 QC 的项目布局一样。加载时把文件夹放到 sys.path 最前面，所以同一个文件夹里的
-`import grades` 能用（QC 的规则）；运行结束把这些模块从 sys.modules 清掉，两个策略的同名模块不互相污染。
+A strategy is a folder with entry point main.py, the same project layout as QC. On load the folder is put at the front of sys.path, so `import grades` inside the same folder
+works (QC's rule); when the run ends those modules are removed from sys.modules, so same-named modules of two strategies do not contaminate each other.
 """
 from __future__ import annotations
 
@@ -27,12 +27,12 @@ __all__ = ["RunResult", "run_algorithm", "resolve_project"]
 
 
 def resolve_project(project: str | Path) -> Path:
-    """策略文件夹（里面有 main.py），或 strategies/ 下的名字。"""
+    """The strategy folder (with main.py in it), or a name under strategies/."""
     p = Path(project)
     for cand in (p, STRATEGIES / str(project)):
         if (cand / "main.py").is_file():
             return cand.resolve()
-    raise FileNotFoundError(f"找不到策略 {project}：既不是带 main.py 的文件夹，也不在 {STRATEGIES} 下")
+    raise FileNotFoundError(f"cannot find strategy {project}: it is neither a folder with a main.py nor a name under {STRATEGIES}")
 
 
 def _config_params(project_dir: Path) -> dict[str, str]:
@@ -50,7 +50,7 @@ def _module_names(project_dir: Path) -> set[str]:
 
 
 class _Loaded:
-    """把策略文件夹挂到 sys.path 上、导入 main、找到 QCAlgorithm 的子类；退出时恢复原样。"""
+    """Put the strategy folder on sys.path, import main, find the QCAlgorithm subclass; restore everything on exit."""
 
     def __init__(self, project_dir: Path):
         self.dir = project_dir
@@ -60,17 +60,17 @@ class _Loaded:
     def __enter__(self) -> type[QCAlgorithm]:
         for n in list(sys.modules):
             if n.split(".")[0] in self.names:
-                self.saved[n] = sys.modules.pop(n)        # 别的地方导入过的同名模块：先挪开，结束时放回去
+                self.saved[n] = sys.modules.pop(n)        # a same-named module imported elsewhere: move it aside first, put it back at the end
         sys.path.insert(0, str(self.dir))
         importlib.invalidate_caches()
         main = importlib.import_module("main")
         found = [c for _, c in inspect.getmembers(main, inspect.isclass)
                  if issubclass(c, QCAlgorithm) and c is not QCAlgorithm and c.__module__ == main.__name__]
         if not found:
-            raise TypeError(f"{self.dir / 'main.py'} 里没有 QCAlgorithm 的子类")
+            raise TypeError(f"{self.dir / 'main.py'} has no subclass of QCAlgorithm")
         if len(found) > 1:
-            raise TypeError(f"{self.dir / 'main.py'} 里有 {len(found)} 个 QCAlgorithm 的子类："
-                            f"{[c.__name__ for c in found]}，只能有一个")
+            raise TypeError(f"{self.dir / 'main.py'} has {len(found)} subclasses of QCAlgorithm: "
+                            f"{[c.__name__ for c in found]}; there must be exactly one")
         return found[0]
 
     def __exit__(self, *exc) -> None:
@@ -88,12 +88,12 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
                   params: dict[str, str] | None = None, live_mode: bool = False,
                   run_dir: Path | None = None, objects_dir: Path | None = None,
                   run_id: str | None = None) -> RunResult:
-    """跑一个 QC 写法的策略。project：策略文件夹（里面有 main.py）或它的名字（在 strategies/ 下找）。
-    start、end：算法时钟走过的第一个和最后一个交易日。每日生产是 start == end == 评级日，live_mode=True。
-    （扩展：start / end 可以是 None，这时用算法里 set_start_date / set_end_date 设的。）
-    run_dir 默认 <data_root>/runs/<run_id>/；objects_dir 默认 <data_root>/objects/<项目名>/。
-    算法抛异常：status="failed"，error 里是异常信息，已经写出的产物保留。
-    调了没实现的接口（NotSupported）：run.json 记成 failed，然后照样抛出——这是写策略的人要改的，不吞。"""
+    """Run a strategy written in QC style. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
+    start, end: the first and last trading day the algorithm clock passes. Daily production is start == end == rating day, live_mode=True.
+    (Extension: start / end can be None, in which case the ones set by set_start_date / set_end_date in the algorithm are used.)
+    run_dir defaults to <data_root>/runs/<run_id>/; objects_dir defaults to <data_root>/objects/<project name>/.
+    If the algorithm raises: status="failed", error holds the exception message, and the products already written are kept.
+    If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
@@ -126,10 +126,10 @@ def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_
     if engine is not None:
         try:
             extra.update(engine.trading_report())
-        except Exception as e:  # noqa: BLE001 —— 统计算不出来不该让一次跑完的回测变成失败
-            engine.log("ERROR", f"引擎：交易统计没算出来：{e!r}")
+        except Exception as e:  # noqa: BLE001 -- statistics that cannot be computed should not turn a finished backtest into a failure
+            engine.log("ERROR", f"Engine: could not compute the trading statistics: {e!r}")
     if results.insight_days:
-        extra["出看法的日子"] = str(len(results.insight_days))
+        extra["Insight Days"] = str(len(results.insight_days))
     if error is not None and engine is not None:
-        engine.log("ERROR", f"引擎：运行失败：{error}")
+        engine.log("ERROR", f"Engine: run failed: {error}")
     return results.finish(status, error=error, extra=extra)

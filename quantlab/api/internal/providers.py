@@ -1,12 +1,12 @@
-"""接口里会被测试和本地开发（dev.py）换掉的几样：数据目录、"现在"、运行目录和算法目录。
-别的模块（评级查询、模型管理、数据复核、实验登记、因子库）接口文件直接 import。
+"""The few things in the API that tests and local development (dev.py) replace: the data directory, "now", the run directory and the algorithm directory.
+Other modules (data review, experiment registry, strategy registry, factor library, daily results) import them directly in their endpoint files.
 
-    open_store       () -> 数据目录的当前版本；数据目录还没有建时给 None
-    runs_root        运行目录：<data_root>/runs
-    strategies_root  算法文件：strategies/
-    now              () -> 现在（美东）。本地开发把它定在假数据的最后一天
+    open_store       () -> current version of the data directory; None if the data directory is not built yet
+    runs_root        run directory: <data_root>/runs
+    strategies_root  algorithm files: strategies/
+    now              () -> now (US Eastern). Local development sets it to the last day of the fake data
 
-测试和本地开发用 dataclasses.replace 换掉其中几样。
+Tests and local development replace some of them with dataclasses.replace.
 """
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,7 +19,7 @@ from quantlab.core.settings import REPO
 
 
 class Unavailable(Exception):
-    """要的东西还没有（比如数据目录还没有建）。接口返回 503 和一句中文说明。"""
+    """Something needed does not exist yet (e.g. the data directory is not built). The endpoint returns 503 and a one-line explanation."""
 
 
 @dataclass
@@ -37,7 +37,7 @@ def real_providers(settings, connect) -> Providers:
     def open_store():
         from quantlab.data import mirror
         from quantlab.data.store import Store
-        mirror.ensure_fresh(settings)              # 有正本：一分钟内没看过就看一眼它的 CURRENT（数据文件用到才下载）
+        mirror.ensure_fresh(settings)              # there is a source of truth: if not checked within a minute, look at its CURRENT (data files are downloaded only when used)
         if not (settings.data_root / "CURRENT").exists():
             return None
         return Store(settings.data_root)

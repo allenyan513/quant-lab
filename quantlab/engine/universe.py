@@ -1,8 +1,8 @@
-"""股票池：add_universe、UniverseSettings、SecurityChanges。
+"""Universe: add_universe, UniverseSettings, SecurityChanges.
 
-选择函数收到当时全部有价格的证券的基本面对象（list[Fundamental]），返回选中的 Symbol 列表。
-返回 Universe.UNCHANGED 表示不变；返回空列表就是一个都不订阅（旧算法自己存下 Symbol，不订阅）。
-默认每个交易日的 00:00 选一次；universe_settings.schedule.on(date_rule) 改频率。
+The selection function receives the fundamental objects of all securities that have a price at that time (list[Fundamental]) and returns the list of selected Symbols.
+Returning Universe.UNCHANGED means no change; returning an empty list means subscribing to none (old algorithms keep the Symbols themselves, not subscribed).
+By default selection runs once at 00:00 on each trading day; universe_settings.schedule.on(date_rule) changes the frequency.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class UniverseSchedule:
 
     def on(self, date_rule: DateRule) -> None:
         if not isinstance(date_rule, DateRule):
-            raise TypeError("universe_settings.schedule.on 要一个 self.date_rules 造的日期规则")
+            raise TypeError("universe_settings.schedule.on needs a date rule made by self.date_rules")
         self.rule = date_rule
 
     def fires_on(self, d) -> bool:
@@ -48,10 +48,10 @@ class UniverseSettings:
 
 @dataclass
 class Universe:
-    """add_universe 的返回值。selector(list[Fundamental]) -> list[Symbol] | Universe.UNCHANGED。"""
+    """The return value of add_universe. selector(list[Fundamental]) -> list[Symbol] | Universe.UNCHANGED."""
     selector: Callable
     settings: UniverseSettings
-    members: set = field(default_factory=set)          # 当前选中的 Symbol
+    members: set = field(default_factory=set)          # the currently selected Symbols
     UNCHANGED = UNCHANGED
 
     @property
@@ -72,4 +72,4 @@ class SecurityChanges:
         return self.count > 0
 
     def __repr__(self) -> str:
-        return (f"SecurityChanges(加入 {len(self.added_securities)}，移除 {len(self.removed_securities)})")
+        return (f"SecurityChanges(added {len(self.added_securities)}, removed {len(self.removed_securities)})")

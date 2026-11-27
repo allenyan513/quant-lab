@@ -1,6 +1,6 @@
-/** 让 tsc 检查后端的样例（tests/web/shapes/，后端测试保证接口的返回和它一致）符合 types.ts 里的类型。
- *  不进打包（没有地方 import 它），只在 `tsc --noEmit` 时检查。
- *  JSON 导入后字符串都是 string，所以先把类型里的字面量（"S"、"failed"……）放宽成 string 再比。 */
+/** Makes tsc check that the backend samples (tests/web/shapes/; backend tests guarantee the API output matches them) fit the types in types.ts.
+ * Not part of the bundle (nothing imports it), only checked by `tsc --noEmit`.
+ * After JSON import strings are all plain string, so first widen the literals in the types ("S", "failed"...) to string and then compare. */
 import type * as T from "./types";
 import backtest from "../../../tests/web/shapes/backtest.json";
 import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
@@ -17,26 +17,20 @@ import dataVersions from "../../../tests/web/shapes/data_versions.json";
 import dataWindow from "../../../tests/web/shapes/data_window.json";
 import evaluation from "../../../tests/web/shapes/evaluation.json";
 import factors from "../../../tests/web/shapes/factors.json";
-import gradesCompare from "../../../tests/web/shapes/grades_compare.json";
-import gradesDay from "../../../tests/web/shapes/grades_day.json";
-import gradesDays from "../../../tests/web/shapes/grades_days.json";
 import log from "../../../tests/web/shapes/log.json";
-import models from "../../../tests/web/shapes/models.json";
 import overview from "../../../tests/web/shapes/overview.json";
 import labMe from "../../../tests/web/shapes/lab_me.json";
 import teamStrategies from "../../../tests/web/shapes/team_strategies.json";
 import teamStrategy from "../../../tests/web/shapes/team_strategy.json";
 import teamCurves from "../../../tests/web/shapes/team_curves.json";
+import resultIndex from "../../../tests/web/shapes/result_index.json";
+import resultFile from "../../../tests/web/shapes/result_file.json";
 import run from "../../../tests/web/shapes/run.json";
 import runs from "../../../tests/web/shapes/runs.json";
-import scores from "../../../tests/web/shapes/scores.json";
-import versionScores from "../../../tests/web/shapes/version_scores.json";
 import security from "../../../tests/web/shapes/security.json";
 import strategies from "../../../tests/web/shapes/strategies.json";
-import products from "../../../tests/web/shapes/products.json";
 import studies from "../../../tests/web/shapes/studies.json";
 import study from "../../../tests/web/shapes/study.json";
-import ticker from "../../../tests/web/shapes/ticker.json";
 
 type Widen<X> = X extends string
   ? string
@@ -57,8 +51,8 @@ function check<X>(sample: Widen<X>): void {
 check<T.Backtest>(backtest);
 check<T.BacktestCompare>(backtestCompare);
 check<T.InsightDay>(backtestInsights);
-check<T.Backtests>(backtests);
-check<T.Charts>(charts as unknown as Widen<T.Charts>);              // [日期, 数值] 的对，JSON 推不出元组
+check<T.Backtests>(backtests as unknown as Widen<T.Backtests>);          // params differ per strategy: JSON infers a union with `top?: undefined`
+check<T.Charts>(charts as unknown as Widen<T.Charts>);              // pairs of [date, value]; JSON cannot infer a tuple
 check<T.Blocked>(dataBlocked);
 check<T.Checks>(dataChecks);
 check<T.Issues>(dataIssues);
@@ -69,23 +63,17 @@ check<T.Versions>(dataVersions);
 check<T.Window>(dataWindow);
 check<T.Evaluation>(evaluation);
 check<T.Factors>(factors);
-check<T.Compare>(gradesCompare);
-check<T.GradeDay>(gradesDay);
-check<T.GradeDays>(gradesDays);
 check<T.Log>(log);
-check<T.Models>(models);
 check<T.Overview>(overview);
 check<T.LabMe>(labMe);
 check<T.TeamStrategies>(teamStrategies);
 check<T.TeamStrategyDetail>(teamStrategy);
 check<T.TeamCurves>(teamCurves);
+check<T.ResultIndex>(resultIndex);
+check<T.ResultFile>(resultFile);
 check<T.Run>(run);
 check<T.Runs>(runs);
-check<T.Scores>(scores);
-check<T.VersionScores>(versionScores);
 check<T.Security>(security);
-check<T.Strategies>(strategies);
+check<T.Strategies>(strategies as unknown as Widen<T.Strategies>);       // same: params differ per strategy
 check<T.Studies>(studies);
-check<T.ProductList>(products);
 check<T.Study>(study);
-check<T.TickerHistory>(ticker);

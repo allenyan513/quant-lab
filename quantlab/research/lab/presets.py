@@ -1,11 +1,14 @@
-"""消融工具的预设：基准特征、训练目标、树参数、滚动规则。
+"""Presets of the ablation tool: baseline features, training objective, tree parameters, rolling rules.
 
-一个预设有名字、定下来以后不改。要换参数就加一个新预设（比如 binary_v2），旧结果照样能重现、能比较。
-命令行里不能临时改参数：消融对比的意义在于"只有新列这一处不同"。
+A preset has a name and never changes once fixed. To change parameters add a new preset (e.g. binary_v2); old results
+can still be reproduced and compared.
+Parameters cannot be changed ad hoc on the command line: the point of an ablation comparison is that "only the new
+column differs".
 """
 from dataclasses import dataclass, field
 
-# 8 个因子写死在这里，不用 factor_names()：以后登记了新因子，旧预设的基准也不会悄悄变
+# The 8 factors are hard-coded here, not factor_names(): when new factors are registered later, the baseline of old
+# presets does not change silently
 BASE_8 = ("roic", "earnings_yield", "profit_stability", "gross_profitability", "sue", "momentum_12_1",
           "reversal_1m", "low_volatility")
 
@@ -17,19 +20,19 @@ TREES = {"learning_rate": 0.05, "num_leaves": 15, "min_data_in_leaf": 500, "feat
 class Preset:
     name: str
     description: str
-    features: tuple[str, ...]                 # 基准特征（features 表的列，每个评级日内排名次）
-    objective: str                            # LightGBM 的训练目标："binary"（答案 = beat_hm）或 "regression"（答案 = 超额收益的名次）
+    features: tuple[str, ...]                 # baseline features (columns of the features table, ranked within each rating date)
+    objective: str                            # LightGBM objective: "binary" (answer = beat_hm) or "regression" (answer = rank of excess return)
     trees: dict = field(default_factory=lambda: dict(TREES))
     rounds: int = 300
-    seeds: tuple[int, ...] = (0, 1, 2)        # 每边训练几次（不同的随机种子），分数取平均
-    first_test_year: int = 2012               # 最早的测试年；之前的年份只用来训练
-    checkpoints: tuple[int, ...] = (10, 30, 100, 300)   # 学习曲线量哪几个树的棵数
+    seeds: tuple[int, ...] = (0, 1, 2)        # how many times each side is trained (different random seeds), scores averaged
+    first_test_year: int = 2012               # earliest test year; earlier years are only used for training
+    checkpoints: tuple[int, ...] = (10, 30, 100, 300)   # which tree counts the learning curve measures
 
     def params(self, seed: int) -> dict:
         return {**self.trees, "objective": self.objective, "seed": seed}
 
     def to_dict(self) -> dict:
-        """登记实验时记下的样子。"""
+        """What is recorded when the experiment is registered."""
         return {"name": self.name, "features": list(self.features), "objective": self.objective, "trees": self.trees,
                 "rounds": self.rounds, "seeds": list(self.seeds), "first_test_year": self.first_test_year}
 
@@ -37,7 +40,7 @@ class Preset:
 PRESETS: dict[str, Preset] = {
     "binary_v1": Preset(
         name="binary_v1",
-        description="research/01_grades_long/7_ml_classification 的设置：8 个因子的当天名次，学会不会跑赢 SPY（binary）",
+        description="The setup of research/01_grades_long/7_ml_classification: same-day ranks of 8 factors, learn whether a stock beats SPY (binary)",
         features=BASE_8,
         objective="binary",
     ),
@@ -48,4 +51,4 @@ def get(name: str) -> Preset:
     try:
         return PRESETS[name]
     except KeyError:
-        raise KeyError(f"没有预设 {name!r}；有的是 {sorted(PRESETS)}") from None
+        raise KeyError(f"No preset {name!r}; available: {sorted(PRESETS)}") from None

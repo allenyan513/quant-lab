@@ -1,16 +1,17 @@
-"""模型 v4、v5。"""
+"""Models v4 and v5."""
 import numpy as np
 import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.sweetvaluelab.contracts import grades as contract
 from quantlab.models import long_v4, long_v5
+
+REASONS = ("not_found", "missing_data")
 
 
 @pytest.fixture(scope="module")
 def day(monthly) -> pd.DataFrame:
-    """假数据上的一个评级日，只含 in_universe 的行，行索引 sid。"""
+    """One grading date on the fake data, only rows with in_universe, row index sid."""
     d = monthly[monthly["date"] == monthly["date"].max()]
     return d[d["in_universe"]].set_index("sid")
 
@@ -34,7 +35,7 @@ def test_v4_hand_example():
     x = pd.DataFrame({"roic": [0.1, 0.2, np.nan, 0.3], "earnings_yield": [0.05, np.nan, 0.1, 0.01],
                       "symbol": ["A", "B", "C", "D"]}, index=pd.Index([1, 2, 3, 4], name="sid"))
     s, reasons = long_v4.score(x)
-    # ROIC 在三家里排：1/3、2/3、—、1；盈利收益率在三家里排：2/3、—、1、1/3
+    # ROIC ranks among the three: 1/3, 2/3, -, 1; earnings yield ranks among the three: 2/3, -, 1, 1/3
     assert s[1] == pytest.approx(0.5) and s[2] == pytest.approx(2 / 3) and s[4] == pytest.approx(2 / 3)
     assert pd.isna(s[3]) and reasons == {3: "missing_data"}
 
@@ -49,7 +50,7 @@ def test_pure(m, day):
     c, rc = m.score(shuffled)
     pd.testing.assert_series_equal(a, c.reindex(a.index))
     assert rc == ra
-    assert all(r in contract.REASONS for r in ra.values())
+    assert all(r in REASONS for r in ra.values())
 
 
 def test_v4_needs_roic(day):
@@ -58,35 +59,36 @@ def test_v4_needs_roic(day):
     assert set(reasons) == set(day.index[day["roic"].isna()])
 
 
-def _grades(scores, symbol):
-    g = contract.assign(scores.dropna().rename(symbol), schema=2)
-    return pd.Series(g["grade"].to_numpy(), index=symbol.reset_index().set_index("symbol").loc[g.index, "sid"])
+def _order(scores, symbol) -> list:
+    """sids by score, best first; ties broken by symbol (how readers rank a result file)."""
+    s = scores.dropna()
+    return sorted(s.index, key=lambda sid: (-s[sid], symbol[sid]))
 
 
-def test_v5_top30_is_s_plus_a_and_rest_unchanged(day):
+def test_v5_top30_reordered_and_rest_unchanged(day):
     v4, r4 = long_v4.score(day)
     v5, r5 = long_v5.score(day)
     assert r4 == r5
-    g4, g5 = _grades(v4, day["symbol"]), _grades(v5, day["symbol"])
-    top4 = set(g4.index[g4.isin(["S", "A"])])
-    assert top4 == set(g5.index[g5.isin(["S", "A"])])            # 同一批股票还是 S 加 A
+    o4, o5 = _order(v4, day["symbol"]), _order(v5, day["symbol"])
+    k = long_v5._top_count(len(o4))
+    top4 = set(o4[:k])
+    assert top4 == set(o5[:k])                                   # the same stocks are still the top 30%
     rest = v4.index.difference(list(top4))
-    pd.testing.assert_series_equal(v5[rest], v4[rest])           # B、C、D 逐只相同
+    pd.testing.assert_series_equal(v5[rest], v4[rest])           # the other 70% are identical stock by stock
     assert (v5[list(top4)] >= 1).all() and (v4.dropna() <= 1).all()
     stab = day.loc[list(top4), "profit_stability"]
-    s_names = g5.index[g5 == "S"]
+    best = o5[:sum(10 * i < len(o5) for i in range(len(o5)))]    # the first 10%
     if stab.notna().all():
-        assert stab[s_names].min() >= stab.drop(s_names).max()   # S 是这 30% 里利润最稳的
+        assert stab[best].min() >= stab.drop(best).max()         # the first 10% are the steadiest profits among the top 30%
 
 
-def test_v5_top_count_matches_grade_index():
-    for n in range(1, 60):
-        assert long_v5._top_count(n) == sum(contract.grade_index(i, n, 2) <= 1 for i in range(n))
+def test_v5_top_count_is_30_percent():
+    assert [long_v5._top_count(n) for n in (1, 3, 4, 7, 10, 11, 100)] == [1, 1, 2, 3, 3, 4, 30]
 
 
 def test_v5_ties_broken_by_symbol():
-    """前 30% 的边界上有同分：按代码字母序决定谁进前 30%，和 contract.assign 一致。"""
-    n = 10                                                       # 前 30% = 3 只
+    """Ties on the boundary of the top 30%: code alphabetical order decides who gets into the top 30%."""
+    n = 10                                                       # top 30% = 3 stocks
     x = pd.DataFrame({"roic": [0.9, 0.8, 0.5, 0.5, 0.1, 0.2, 0.3, 0.05, 0.04, 0.03],
                       "earnings_yield": [0.9, 0.8, 0.5, 0.5, 0.1, 0.2, 0.3, 0.05, 0.04, 0.03],
                       "profit_stability": np.linspace(-1, 0, n),
@@ -94,4 +96,4 @@ def test_v5_ties_broken_by_symbol():
                      index=pd.Index(range(1, n + 1), name="sid"))
     v5, _ = long_v5.score(x)
     top = set(v5.index[v5 >= 1])
-    assert top == {1, 2, 4}                                      # sid 3（Z）和 4（B）同分，B 排前面
+    assert top == {1, 2, 4}                                      # sid 3 (Z) and 4 (B) tie, B ranks first

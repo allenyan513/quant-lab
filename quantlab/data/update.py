@@ -1,22 +1,29 @@
-"""每日更新：把数据仓库更新到某个交易日的收盘。
+"""Daily update: bring the data store up to the close of a given trading day.
 
-一次更新是一个整体：全部取完、检查通过，最后一步才提交新版本。中途任何地方出错，数据仓库保持原样。
-重复调用是安全的：已经更新到那一天就什么都不做。
+One update is a unit: everything is fetched and checked, and only the last step commits a new version. If anything fails
+midway, the store stays as it was.
+Calling it again is safe: if the store is already at that day, nothing happens.
 
-顺序：
-  1. 证券：对上今天的名单，新出现的发编号，改代码的改代码
-  2. 价格：全部在跟踪的证券，重取最近 5 个交易日到今天（FMP 事后的更正、漏跑的日子都由这一步带进来）
-  3. 交易日历
-  4. 拆股和分红
-  5. 市值：同价格，重取最近 5 个交易日到今天
-  6. 财务报表（季度和年度）：最近有公告的、逾期没报的、轮到复查的；汇率（报表里出现过的币种）
-  7. 财报公告、评级变动（全市场各一两次调用）；一致预期、行业（轮着取一部分证券）
-  8. 退市：价格断了 5 个交易日、名单里也没有了的
-  8½. Fama-French 因子（不是 FMP）：每周第一个交易日，或表还没有时。取不到只记问题，不拦更新
-  9. 检查（含抽 200 只核对复权）。阻断级不通过：不提交，抛 DataCheckFailed
-  10. 提交
+Order:
+  1. Securities: match today's list; new ones get ids, changed codes are updated
+  2. Prices: for every tracked security, refetch the last 5 trading days up to today (FMP's later corrections and missed
+  days come in through this step)
+  3. Trading calendar
+  4. Splits and dividends
+  5. Market cap: same as prices, refetch the last 5 trading days up to today
+  6. Financial statements (quarterly and annual): recently announced, overdue, and due for a recheck; FX rates
+  (currencies seen in the statements)
+  7. Earnings announcements and rating changes (one or two calls each for the whole market); consensus estimates and
+  sectors (a rotating part of the securities)
+  8. Delistings: prices stopped for 5 trading days and no longer in the list
+  8.5. Fama-French factors (not FMP): first trading day of each week, or when the table does not exist yet. A failed
+  fetch only records an issue and does not block the update
+  9. Checks (including sampling 200 securities to verify adjustment). A block-level failure: no commit, raises
+  DataCheckFailed
+  10. Commit
 
-这里不碰数据库。把检查结果和运行记录写进数据库是调用方（每日流水线）的事，所以本地没有数据库也能跑。
+This does not touch the database. Writing check results and run records to the database is the caller's job (the daily
+pipeline), so it also runs locally without a database.
 """
 import zipfile
 from dataclasses import dataclass, field
@@ -47,31 +54,39 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks
 from quantlab.data.store import Store, Txn
 
-HEAL_SESSIONS = 5                  # 每天重取最近几个交易日的价格
-SETTLE = timedelta(minutes=30)     # 收盘后等这么久才接受当天的数据（盘中接口里就有"今天"的半截数据）
-NEW_HISTORY_DAYS = 3 * 366         # 新出现的证券往回取多久的历史
-RECHECK_GROUPS = 60                # 财报复查：每天查 1/60 的证券，60 个交易日轮一遍（发现重述）
-OVERDUE_GROUPS = 5                 # 逾期没报的：每天查其中的 1/5，免得一直报不出来的公司天天白查
+HEAL_SESSIONS = 5                  # refetch prices for this many recent trading days every day
+# wait this long after the close before accepting that day's data (intraday endpoints already hold a partial "today")
+SETTLE = timedelta(minutes=30)
+NEW_HISTORY_DAYS = 3 * 366         # how much history to fetch for a newly appeared security
+# statement recheck: each day checks 1/60 of the securities, one full pass per 60 trading days (finds restatements)
+RECHECK_GROUPS = 60
+# overdue and not reported: each day checks 1/5 of them, so companies that never report are not checked in vain every
+# day
+OVERDUE_GROUPS = 5
 MIN_COVERAGE = 0.90
-ADJUST_SAMPLE = 200                # 每天抽多少只证券核对复权
-ANNUAL_LIMIT = 4                   # 每次取最近几期年报
-PENDING_SESSIONS = 2               # FMP 给的拆股日在最近这几个交易日里、价格还没按比例跳的：先不写，以后每天再看
-REDATE_SESSIONS = 5                # 价格没在 FMP 给的那天跳：在前后这么多个交易日里找真正跳了的那天
+ADJUST_SAMPLE = 200                # how many securities to sample each day to verify adjustment
+ANNUAL_LIMIT = 4                   # how many recent annual reports to fetch each time
+# FMP split day within these recent trading days and the price has not jumped in proportion: do not write yet, look
+# again every day
+PENDING_SESSIONS = 2
+# price did not jump on the day FMP gave: look within this many trading days either side for the day it really jumped
+REDATE_SESSIONS = 5
 
 
 @dataclass(frozen=True)
 class UpdateReport:
-    day: date                               # 更新到哪个交易日
-    version: str                            # 提交后的数据版本
-    rows: dict[str, int] = field(default_factory=dict)       # 每张表这次写了多少行
+    day: date                               # which trading day it was updated to
+    version: str                            # data version after the commit
+    rows: dict[str, int] = field(default_factory=dict)       # how many rows were written to each table this time
     checks: list[CheckResult] = field(default_factory=list)
     fmp_calls: int = 0
     fmp_bytes: int = 0
-    issues: list[dict] = field(default_factory=list)         # 要人看的问题（调用方写进 data_issues）
+    # issues for a human to look at (the caller writes them to data_issues)
+    issues: list[dict] = field(default_factory=list)
 
 
 def updated_through(store: Store) -> date | None:
-    """数据更新到了哪个交易日：calendar 表的最后一天。数据仓库是空的返回 None。"""
+    """The trading day the data is updated to: the last day of the calendar table. None if the store is empty."""
     last = store.info("calendar")["max_date"]
     return date.fromisoformat(last) if last else None
 
@@ -79,28 +94,31 @@ def updated_through(store: Store) -> date | None:
 def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: FmpClient | None = None,
            now: datetime | None = None, log=print, discover: bool = True,
            french_get: "french.Fetcher | None" = None) -> UpdateReport:
-    """把数据更新到 day 这个交易日的收盘。
-    成功：提交一个新版本并返回报告。
-    FMP 还没有 day 的收盘数据（或者 day 还没收盘）：抛 DataNotReady，不提交。
-    阻断级检查不过：抛 DataCheckFailed（带检查结果），不提交。
-    store 里已经更新到 day 或更晚：不做事，返回当前版本的报告。
-    reviews：人工复核的判决（quality.Reviews），可疑值的提醒只算没判过的。fmp、now：测试时传假的。
-    discover=False：不去对全市场的名单，只更新数据仓库里已有的证券（只装了一部分证券的试验仓库用）。
-    french_get：下载 Fama-French 文件的函数。不传时：用真的 FMP（fmp 没传）就真的下载；传了假的 fmp 就不取，
-    这样已有的测试不会连网。"""
+    """Bring the data up to the close of trading day day.
+    Success: commit a new version and return the report.
+    FMP does not have day's closing data yet (or day has not closed): raise DataNotReady, no commit.
+    Block-level check fails: raise DataCheckFailed (with the check results), no commit.
+    store is already updated to day or later: do nothing, return the report of the current version.
+    reviews: manual review verdicts (quality.Reviews); suspect-value warnings only count those not yet judged. fmp, now:
+    pass fakes in tests.
+    discover=False: do not match against the whole-market list, only update securities already in the store (for trial
+    stores with only some securities).
+    french_get: function that downloads the Fama-French files. If not passed: with the real FMP (fmp not passed) it
+    really downloads; with a fake fmp it does not fetch,
+    so existing tests do not touch the network."""
     done = updated_through(store)
     if done is None:
-        raise QuantLabError("数据仓库是空的。先做首次装载：ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
     if done >= day:
         return UpdateReport(done, store.version)
     if not cal.is_session(day):
-        raise QuantLabError(f"{day} 不是交易日")
+        raise QuantLabError(f"{day} is not a trading day")
     now = (now or datetime.now(NY)).astimezone(NY)
     settled = datetime.combine(day, cal.close_time(day), NY) + SETTLE
     if now < settled:
-        raise DataNotReady(f"{day} 的收盘数据要到美东 {settled:%H:%M} 以后才取（现在 {now:%m-%d %H:%M}）")
+        raise DataNotReady(f"Closing data for {day} is fetched only after {settled:%H:%M} New York time (now {now:%m-%d %H:%M})")
 
-    txn = store.begin(note=f"每日更新 {day}")
+    txn = store.begin(note=f"Daily update {day}")
     recorder = Recorder()
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
@@ -116,7 +134,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         symbols = tracked_symbols(sec, sym)
         new_sids = set(sec["sid"]) - before
 
-        # 价格
+        # prices
         first = cal.sessions_between(done - timedelta(days=20), done)[-HEAL_SESSIONS:][0]
         px, failed = prices.fetch_prices(fmp, symbols, first, day)
         new_symbols = {s: sid for s, sid in symbols.items() if sid in new_sids}
@@ -128,21 +146,21 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         old = store.read("prices_daily", ["sid", "date", "close"], "date >= ? and date <= ?", [first, done])
         restated = prices.restated(old, px)
         ctx.write("prices_daily", px)
-        log(f"价格：{len(symbols):,} 只证券，{first} 到 {day}，{len(px):,} 行；取不到 {len(failed)} 只")
+        log(f"Prices: {len(symbols):,} securities, {first} to {day}, {len(px):,} rows; {len(failed)} could not be fetched")
 
-        # 交易日历
+        # trading calendar
         spy = symbols["SPY"]
         sessions = sorted(d.date() for d in px.loc[(px["sid"] == spy) & (px["date"] > pd.Timestamp(done)), "date"])
         ctx.write("calendar", pd.DataFrame({"date": sessions, "is_half_day": [cal.is_half_day(d) for d in sessions]}))
 
-        # 新证券：从第一个有价格的日子起就"存在"
+        # new securities: they "exist" from the first day with a price
         if new_sids:
             first_price = px[px["sid"].isin(new_sids)].groupby("sid")["date"].min()
             sec_fix, sym_fix = securities.set_first_dates(sec, sym, first_price)
             ctx.write("securities", sec_fix)
             txn.write("symbols", sym_fix)
 
-        # 拆股和分红
+        # splits and dividends
         splits, dividends = prices.fetch_recent_actions(fmp, symbols, first - timedelta(days=7), day)
         if new_symbols:
             s2, d2 = prices.fetch_actions(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)
@@ -158,13 +176,15 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             splits, notes = settle_splits(splits, have, closes, sessions)
             for n in notes:
                 ctx.issue(n.pop("kind"), n.pop("sid"), **n)
-                log(f"拆股：{ctx.issues[-1]}")
+                log(f"Splits: {ctx.issues[-1]}")
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
-        # 市值：和价格一样，对全部在跟踪的证券重取最近几个交易日到今天（历史市值接口，和装载用的是同一个）。
-        # 不用 market-capitalization-batch：它和即时报价一样，有 14% 的证券和历史接口对不上
-        # （加拿大的银行用加元、BRK-B 只算 B 股、TSLA 多了两成），2026-11-18 全市场核对时发现的。
+        # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (historical
+        # market cap endpoint, the same one the loader uses).
+        # Not market-capitalization-batch: like the live quote, 14% of securities disagree with the historical endpoint
+        # (Canadian banks in CAD, BRK-B counting only B shares, TSLA 20% too high), found in the 2026-11-18 whole-market
+        # comparison.
         old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
         caps = prices.fetch_cap_history(fmp, old_symbols, first, day)
         if new_symbols:
@@ -172,7 +192,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         caps = caps.drop_duplicates(["sid", "date"], keep="last")
         ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
-        # 财报
+        # statements
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
         companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
         new_companies = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
@@ -186,27 +206,28 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             fresh = _stack(fresh, annual)
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))", params=[list(todo.values())])
             ctx.write("statements", statements.merge_versions(existing, fresh, day))
-            log(f"财报：查了 {len(todo):,} 只证券，写入 {ctx.rows.get('statements', 0):,} 行；"
-                f"取不到 {len(set(failed_statements) | set(failed_annual))} 只")
+            log(f"Statements: checked {len(todo):,} securities, wrote {ctx.rows.get('statements', 0):,} rows; "
+                f"{len(set(failed_statements) | set(failed_annual))} could not be fetched")
 
-        # 汇率：报表里出现过的币种，和价格一样重取最近几个交易日；新出现的币种取全部历史
+        # FX: currencies seen in the statements; like prices, refetch the last few trading days; newly seen currencies
+        # fetch the full history
         _fx(ctx, first)
 
-        # 财报公告、评级变动、一致预期、行业
+        # earnings announcements, rating changes, consensus estimates, sectors
         _events(ctx, companies, new_companies, calendar_raw, done)
         _sectors(ctx, companies, sec, new_sids)
 
-        # 退市
+        # delistings
         if listed is not None:
             _delistings(ctx, symbols, listed)
 
-        # Fama-French 因子
+        # Fama-French factors
         if french_get is not None:
             _french(ctx, french_get, done)
 
-        # 检查，提交
+        # checks, commit
         adjust = _adjust_check(ctx, txn.preview(), symbols, day)
-        # 检查，提交
+        # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust)
         if blocking_failures(checks):
@@ -224,17 +245,23 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
 
 def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame,
                   sessions: list[date]) -> tuple[pd.DataFrame, list[dict]]:
-    """这次取到的拆股 -> (要写的拆股, 要记的问题)。纯函数。
+    """Splits fetched this time -> (splits to write, issues to record). Pure function.
 
-    FMP 有时先把拆股记在公告日或预计日，实际生效晚一两天（2026-11-19 的 SOS：记着当天 20 合 1，价格没跳）。
-    照写的话，复权会把以前的价格全错一个比例，阻断级检查 splits.consistent 也会把整个更新挡住。所以：
-    - 库里已经有的（同一天，或者同一比例、前后 REDATE_SESSIONS 个交易日内，即以前改过日子的）：照库里的，不再写。
-    - 价格在 FMP 给的那天按比例跳了：照写。
-    - 没跳：在前后 REDATE_SESSIONS 个交易日里找按比例跳了的那天，找到了按那天写，记 split_redated；
-      找不到、FMP 给的日子又在最近 PENDING_SESSIONS 个交易日里：先不写，记 split_pending（以后每天重取时再看）；
-      找不到、日子更早：照写，让阻断级检查拦下来，人来看。
-    splits：sid、date、ratio、known_date。have：库里的拆股（sid、date、ratio）。
-    closes：这些证券的原始收盘价（sid、date、close），要盖住拆股日前后。sessions：交易日（升序），到今天为止。"""
+    FMP sometimes records a split on the announcement date or an expected date, and it takes effect a day or two later
+    (SOS on 2026-11-19: recorded as 20-for-1 that day, price did not jump).
+    Writing it as is would make adjustment wrong for all earlier prices by one ratio, and the block-level check
+    splits.consistent would block the whole update. So:
+    - Already in the store (same day, or the same ratio within REDATE_SESSIONS trading days either side, i.e. re-dated
+      earlier): keep the store's, do not write again.
+    - Price jumped in proportion on the day FMP gave: write as is.
+    - Did not jump: look within REDATE_SESSIONS trading days either side for the day it did jump; if found, write it on
+      that day and record split_redated;
+      if not found and FMP's day is within the last PENDING_SESSIONS trading days: do not write yet, record
+      split_pending (look again on each daily refetch);
+      if not found and the day is earlier: write as is, let the block-level check stop it, and a human looks.
+    splits: sid, date, ratio, known_date. have: splits in the store (sid, date, ratio).
+    closes: raw closes of these securities (sid, date, close), covering the days around the splits. sessions: trading
+    days (ascending), up to today."""
     from quantlab.data.quality import SPLIT_RANGE
     pos = {pd.Timestamp(d): i for i, d in enumerate(sessions)}
     recent = {pd.Timestamp(d) for d in sessions[-PENDING_SESSIONS:]}
@@ -270,7 +297,7 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
 
 
 def _jumps(closes: pd.Series | None, d: pd.Timestamp, ratio: float, ok: tuple[float, float]) -> bool:
-    """这一天的原始收盘价 × ratio ÷ 前一个有价格的日子的收盘价，在 ok 范围里没有。"""
+    """Whether this day's raw close x ratio / the close of the previous day with a price falls within the ok range."""
     if closes is None or d not in closes.index:
         return False
     prev = closes[closes.index < d]
@@ -278,7 +305,8 @@ def _jumps(closes: pd.Series | None, d: pd.Timestamp, ratio: float, ok: tuple[fl
 
 
 def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> dict[str, int]:
-    """要取数据的证券：FMP 的代码 -> sid。普通股（不含 ADR）和基准 ETF 里还没退市的。"""
+    """Securities to fetch data for: FMP code -> sid. Common stocks (excluding ADRs) and benchmark ETFs that are not yet
+    delisted."""
     alive = securities.tracked(securities_df)
     alive = alive[alive["last_date"].isna()]
     current = current_symbols(symbols_df)
@@ -287,19 +315,20 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
 
 
 def _require_day(px: pd.DataFrame, symbols: dict[str, int], day: date, done: date) -> None:
-    """FMP 有没有 day 的数据：SPY 有这一天，而且这一天有价格的证券数不低于前一个交易日的九成。"""
+    """Whether FMP has data for day: SPY has this day, and the number of securities with a price that day is at least
+    90% of the previous trading day."""
     if "SPY" not in symbols:
-        raise QuantLabError("数据仓库里没有 SPY（基准 ETF 应该在首次装载时建好）")
+        raise QuantLabError("The data store has no SPY (the benchmark ETF should be created by the first load)")
     by_day = px.groupby("date")["sid"].nunique()
     today, prev = int(by_day.get(pd.Timestamp(day), 0)), int(by_day.get(pd.Timestamp(done), 0))
     has_spy = ((px["sid"] == symbols["SPY"]) & (px["date"] == pd.Timestamp(day))).any()
     if not has_spy or today < MIN_COVERAGE * prev:
-        raise DataNotReady(f"FMP 还没有 {day} 的收盘数据（SPY {'有' if has_spy else '没有'}；"
-                           f"有价格的证券 {today:,} 只，前一个交易日 {prev:,} 只）")
+        raise DataNotReady(f"FMP does not have closing data for {day} yet (SPY {'has it' if has_spy else 'missing'}; "
+                           f"{today:,} securities with prices, {prev:,} on the previous trading day)")
 
 
 def _last_shares(store: Store, done: date) -> pd.DataFrame:
-    """每只证券到 done 为止最后一次已知的股本：列 sid、date、shares。只往回找 30 天。"""
+    """Last known share count for each security up to done: columns sid, date, shares. Looks back only 30 days."""
     return store.sql("""
         select sid, date, shares from (
             select sid, date, shares, row_number() over (partition by sid order by date desc) as rn
@@ -308,7 +337,8 @@ def _last_shares(store: Store, done: date) -> pd.DataFrame:
 
 
 def _statements_due(ctx: Context, companies: dict[str, int], new_sids: set, done: date, announced: set[str]) -> dict[str, int]:
-    """今天要查哪些证券的财报：最近有公告的、逾期没报的（轮着查）、轮到复查的、新出现的。基准 ETF 不查。"""
+    """Which securities to check statements for today: recently announced, overdue (rotating), due for a recheck, newly
+    appeared. Benchmark ETFs are not checked."""
     turn = _turn(ctx.day)
     have = ctx.read("statements", ["sid", "freq", "period_end"])
     late = set(statements.overdue(have, list(companies.values()), ctx.day))
@@ -321,18 +351,20 @@ def _statements_due(ctx: Context, companies: dict[str, int], new_sids: set, done
 
 
 def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
-    """拼几张同样列的表，空的不算（pandas 拼空表会改列的类型）。"""
+    """Concatenate several tables with the same columns, skipping empty ones (pandas changes column types when
+    concatenating empty tables)."""
     full = [f for f in frames if len(f)]
     return pd.concat(full, ignore_index=True) if full else frames[0]
 
 
 def _turn(day: date) -> int:
-    """一个随交易日递增的序号，轮着取的几样东西都按它分组。"""
+    """A sequence number that increases with trading days; the rotating items are grouped by it."""
     return len(cal.sessions_between(date(2020, 1, 1), day))
 
 
 def _fx(ctx: Context, first: date) -> None:
-    """报表里出现过的币种（不含美元）：已有汇率的重取 first..今天；没有的从 FX_START 起取全部。"""
+    """Currencies seen in the statements (excluding USD): those with FX already refetch first..today; those without
+    fetch everything from FX_START."""
     used = fx.used_currencies(ctx.read("statements", ["currency"]))
     if not used:
         return
@@ -345,24 +377,26 @@ def _fx(ctx: Context, first: date) -> None:
     ctx.write("fx_daily", rows)
     for c in failed:
         ctx.issue("fx_missing", None, currency=c)
-    ctx.log(f"汇率：{len(used)} 种货币，写入 {len(rows):,} 行" + (f"；新币种 {', '.join(new)}" if new else "")
-            + (f"；取不到 {', '.join(failed)}" if failed else ""))
+    ctx.log(f"FX: {len(used)} currencies, wrote {len(rows):,} rows" + (f"; new currencies {', '.join(new)}" if new else "")
+            + (f"; could not fetch {', '.join(failed)}" if failed else ""))
 
 
 def _french(ctx: Context, get, done: date) -> None:
-    """每周第一个交易日（或表还没有时）取一次 Fama-French。网站出错、格式变了：记问题 ff_fetch_failed，不拦每日更新。"""
+    """Fetch Fama-French once on the first trading day of each week (or when the table does not exist yet). Website
+    error or format change: record issue ff_fetch_failed, do not block the daily update."""
     if not french.due(ctx.day, done, ctx.txn.preview().has("ff_factors")):
         return
     try:
         french.ingest(ctx, get)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
         ctx.issue("ff_fetch_failed", None, error=f"{type(e).__name__}: {e}")
-        ctx.log(f"Fama-French：取不到（{type(e).__name__}: {e}），这次跳过")
+        ctx.log(f"Fama-French: could not fetch ({type(e).__name__}: {e}), skipped this time")
 
 
 def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],
             done: date) -> None:
-    """财报公告（日历一次调用）、评级变动（最新新闻翻几页）、一致预期（轮着取 1/10）。新证券补上公告和评级的历史。"""
+    """Earnings announcements (one calendar call), rating changes (page through the latest news), consensus estimates
+    (rotating 1/10). New securities get the announcement and rating history filled in."""
     fmp, day = ctx.fmp, ctx.day
     earn = earnings.calendar_rows(calendar_raw, companies)
     rates = ratings.fetch_latest(fmp, companies, done - timedelta(days=3))
@@ -375,14 +409,16 @@ def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, in
     due = set(estimates.due(sorted(companies.values()), _turn(day))) | set(new_companies.values())
     est, failed = estimates.fetch(fmp, {s: sid for s, sid in companies.items() if sid in due}, day)
     ctx.write("estimates", est)
-    ctx.log(f"公告 {len(earn):,} 行，评级 {len(rates):,} 行，一致预期 {len(due):,} 只证券 {len(est):,} 行"
-            + (f"（取不到 {len(failed)} 只）" if failed else ""))
+    ctx.log(f"Earnings {len(earn):,} rows, analyst ratings {len(rates):,} rows, estimates {len(est):,} rows for {len(due):,} securities"
+            + (f" ({len(failed)} could not be fetched)" if failed else ""))
 
 
 def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sids: set) -> None:
-    """行业：轮着查 1/20 的证券的 profile，加上新证券，变了的才写。"""
+    """Sectors: rotate through the profiles of 1/20 of the securities, plus new securities; write only those that
+    changed."""
     known = ctx.profiles if ctx.profiles is not None else pd.DataFrame(columns=[*securities.PROFILE_COLUMNS, "sid"])
-    known = known[known["sid"].isin(new_sids)]                     # 新证券的 profile 对名单时已经取过了
+    # new securities' profiles were already fetched when matching the list
+    known = known[known["sid"].isin(new_sids)]
     due = set(sectors.due(sorted(companies.values()), _turn(ctx.day))) - set(known["sid"])
     todo = {s: sid for s, sid in companies.items() if sid in due}
     p = securities.fetch_profiles(ctx.fmp, list(todo)) if todo else known.iloc[:0]
@@ -395,7 +431,8 @@ def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sid
 
 
 def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None:
-    """价格断了 5 个交易日、今天的名单里也没有了的：写 last_date 和 delistings。只是价格断了的记一个问题。"""
+    """Prices stopped for 5 trading days and no longer in today's list: write last_date and delistings. Securities that
+    only had prices stop get an issue recorded."""
     day = ctx.day
     sessions = cal.sessions_between(day - timedelta(days=30), day)
     last = ctx.read("prices_daily", ["sid", "date"], "date >= ?", [day - timedelta(days=60)]).groupby("sid")["date"].max()
@@ -419,15 +456,16 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None
     ctx.write("delistings", rows)
     for r in rows.itertuples(index=False):
         ctx.issue("delisted", int(r.sid), symbol=symbol_of[r.sid], last_date=str(r.last_date.date()), how=r.kind)
-    ctx.log(f"退市：{len(rows)} 只（{', '.join(symbol_of[s] for s in rows['sid'][:8])}）")
+    ctx.log(f"Delistings: {len(rows)} ({', '.join(symbol_of[s] for s in rows['sid'][:8])})")
 
 
 def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: date) -> CheckResult | None:
-    """抽 ADJUST_SAMPLE 只证券，自己推的全复权日收益（DataPortal）和 FMP 分红复权价的日收益比。"""
+    """Sample ADJUST_SAMPLE securities and compare daily returns from our own full-adjusted computation (DataPortal)
+    with daily returns from FMP's dividend-adjusted prices."""
     sids = sorted(symbols.values())
     if not sids:
         return None
-    start = _turn(day) * 7919 % len(sids)                        # 每天换一批，结果是确定的
+    start = _turn(day) * 7919 % len(sids)                        # a different batch each day, deterministic
     sample = [sids[(start + i * max(1, len(sids) // ADJUST_SAMPLE)) % len(sids)] for i in range(min(ADJUST_SAMPLE, len(sids)))]
     sample = sorted(set(sample))
     symbol_of = {sid: s for s, sid in symbols.items()}
@@ -451,7 +489,8 @@ def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: dat
 
 
 class Recorder:
-    """把这次更新里每个成功的响应攒起来，提交前按接口写成留档文件。放弃更新时一起丢掉。"""
+    """Collect every successful response of this update and write them as archive files per endpoint before committing.
+    Dropped together if the update is abandoned."""
 
     def __init__(self):
         self._by_endpoint: dict[str, list[dict]] = {}

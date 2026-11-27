@@ -1,4 +1,4 @@
-# Claude Code 新建 worktree 时会把这里列的、被 gitignore 的文件复制过去（.gitignore 的写法）。
-# 没有 .env，worktree 里连不上 FMP 和数据库。
+# When Claude Code creates a worktree, it copies the gitignored files listed here into it (.gitignore syntax).
+# Without .env, the worktree can't reach FMP or the database.
 .env
 .claude/settings.local.json

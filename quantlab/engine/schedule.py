@@ -1,7 +1,7 @@
-"""定时：ScheduleManager、DateRules、TimeRules。
+"""Scheduling: ScheduleManager, DateRules, TimeRules.
 
-日期规则回答"这一天要不要触发"，时间规则回答"这一天的哪些时刻触发"。交易日来自纽交所的日历，
-所以未来的日期（每日生产的 D）也能算。规则里的 symbol 参数只用来确定"哪个市场"，我们只有美股，接受并忽略。
+A date rule answers "should it fire on this day", a time rule answers "at which times of this day does it fire". Trading days come from the NYSE calendar,
+so future dates (the daily production D) can be computed too. The symbol parameter in rules only determines "which market"; we only have US stocks, so it is accepted and ignored.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from quantlab.data import calendar as cal
 from .symbol import DayOfWeek
 
 OPEN = time(9, 30)
-MIN_EVERY = timedelta(minutes=30)          # 回测里 every() 的最小间隔
+MIN_EVERY = timedelta(minutes=30)          # minimum interval of every() in a backtest
 
 
 @lru_cache(maxsize=512)
@@ -39,7 +39,7 @@ def close_of(d: date) -> time:
     return cal.close_time(d)
 
 
-# —— 日期规则 ——
+# -- Date rules --
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ def _nth(days: tuple[date, ...], k: int) -> date | None:
 
 
 class DateRules:
-    """self.date_rules。"""
+    """self.date_rules."""
 
     def every_day(self, symbol=None) -> DateRule:
         return DateRule("every_day", lambda d: True)
@@ -71,7 +71,7 @@ class DateRules:
         return DateRule(f"every({names})", lambda d: d.weekday() in wanted)
 
     def on(self, *args) -> DateRule:
-        """on(年, 月, 日)，或 on(date / datetime, ...)：指定的日子。"""
+        """on(year, month, day), or on(date / datetime, ...): the given days."""
         if len(args) == 3 and all(isinstance(a, int) for a in args):
             wanted = {date(*args)}
         else:
@@ -79,7 +79,7 @@ class DateRules:
         return DateRule(f"on({','.join(str(d) for d in sorted(wanted))})", lambda d: d in wanted)
 
     def today(self) -> DateRule:
-        raise NotImplementedError("date_rules.today 只在实盘有意义，当前版本没有实现")
+        raise NotImplementedError("date_rules.today only makes sense in live trading and is not implemented yet")
 
     def week_start(self, symbol=None, days_offset: int = 0) -> DateRule:
         return DateRule(f"week_start({days_offset})",
@@ -104,30 +104,30 @@ class DateRules:
         return DateRule(f"year_end({days_offset})", lambda d: _nth(_year_sessions(d.year), -1 - days_offset) == d)
 
 
-# —— 时间规则 ——
+# -- Time rules --
 
 
 @dataclass(frozen=True)
 class TimeRule:
     name: str
-    times: Callable[[date], list[time]]       # 这一天的哪些时刻（已排序）
-    every: timedelta | None = None            # every() 的间隔（引擎用来写"间隔被放大"的日志）
+    times: Callable[[date], list[time]]       # which times of this day (sorted)
+    every: timedelta | None = None            # interval of every() (the engine uses it to write the "interval was enlarged" log)
 
 
 def _shift(d: date, t: time, minutes: float) -> time:
     out = datetime.combine(d, t) + timedelta(minutes=minutes)
     if out.date() != d:
-        raise ValueError(f"时刻超出了当天：{t} 偏移 {minutes} 分钟")
+        raise ValueError(f"time falls outside the day: {t} offset by {minutes} minutes")
     return out.time()
 
 
 class TimeRules:
-    """self.time_rules。"""
+    """self.time_rules."""
 
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
             from quantlab.contracts.errors import NotSupported
-            raise NotSupported(f"time_rules.at 的时区 {time_zone}", 3)
+            raise NotSupported(f"time zone {time_zone} in time_rules.at", 3)
         t = time(hour, minute, second)
         return TimeRule(f"at({t:%H:%M:%S})", lambda d: [t])
 
@@ -141,7 +141,7 @@ class TimeRules:
 
     @property
     def now(self) -> TimeRule:
-        raise NotImplementedError("time_rules.now 只在实盘有意义，当前版本没有实现")
+        raise NotImplementedError("time_rules.now only makes sense in live trading and is not implemented yet")
 
     def before_market_open(self, symbol=None, minutes_before_open: float = 0, extended_market_open: bool = False) -> TimeRule:
         return TimeRule(f"before_market_open({minutes_before_open})", lambda d: [_shift(d, OPEN, -minutes_before_open)])
@@ -158,9 +158,9 @@ class TimeRules:
                         lambda d: [_shift(d, close_of(d), minutes_after_close)])
 
     def every(self, interval: timedelta) -> TimeRule:
-        """一天之内每隔 interval 一次（从 00:00 起）。间隔小于 30 分钟的按 30 分钟算（日线引擎）。"""
+        """Once every `interval` within a day (from 00:00). An interval below 30 minutes counts as 30 minutes (daily engine)."""
         if not isinstance(interval, timedelta) or interval <= timedelta(0):
-            raise ValueError("time_rules.every 要一个正的 timedelta")
+            raise ValueError("time_rules.every needs a positive timedelta")
         step = max(interval, MIN_EVERY)
 
         def times(d: date) -> list[time]:
@@ -172,7 +172,7 @@ class TimeRules:
         return TimeRule(f"every({interval})", times, every=interval)
 
 
-# —— 登记的事件 ——
+# -- Registered events --
 
 
 @dataclass
@@ -192,24 +192,24 @@ class ScheduledEvent:
 
 
 class ScheduleManager:
-    """self.schedule。on(日期规则, 时间规则, 函数) 登记一个事件；引擎按时刻排进每天的顺序。"""
+    """self.schedule. on(date_rule, time_rule, function) registers an event; the engine puts it into each day's order by time."""
 
     def __init__(self):
         self.events: list[ScheduledEvent] = []
 
     def on(self, *args) -> ScheduledEvent:
-        """on(date_rule, time_rule, callback) 或 on(name, date_rule, time_rule, callback)。"""
+        """on(date_rule, time_rule, callback) or on(name, date_rule, time_rule, callback)."""
         if len(args) == 4:
             name, date_rule, time_rule, callback = args
         elif len(args) == 3:
             date_rule, time_rule, callback = args
             name = getattr(callback, "__name__", "event")
         else:
-            raise TypeError("schedule.on 的参数是 (date_rule, time_rule, callback)，或前面再加一个名字")
+            raise TypeError("schedule.on takes (date_rule, time_rule, callback), optionally preceded by a name")
         if not isinstance(date_rule, DateRule) or not isinstance(time_rule, TimeRule):
-            raise TypeError("schedule.on：前两个参数要用 self.date_rules 和 self.time_rules 造")
+            raise TypeError("schedule.on: the first two arguments must come from self.date_rules and self.time_rules")
         if not callable(callback):
-            raise TypeError("schedule.on：第三个参数要能调用")
+            raise TypeError("schedule.on: the third argument must be callable")
         ev = ScheduledEvent(str(name), date_rule, time_rule, callback, len(self.events))
         self.events.append(ev)
         return ev

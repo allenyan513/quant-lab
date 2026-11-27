@@ -1,0 +1,38 @@
+{
+ "format": 1,
+ "strategy": "long_12m",
+ "version": "v5",
+ "as_of": "2025-01-02",
+ "data_through": "2024-12-31",
+ "horizon": "12 个月",
+ "generated_at": "2025-01-01T04:00:00Z",
+ "code_version": "test",
+ "data_version": "2026-11-27T0123Z-ec71d9",
+ "params": {
+  "version": "v5"
+ },
+ "insights": [
+  {
+   "symbol": "C005",
+   "sid": 5,
+   "direction": "up",
+   "period_days": 365.0,
+   "magnitude": 0.13522769344687152,
+   "confidence": null,
+   "weight": null,
+   "tag": null,
+   "source_model": "v5"
+  },
+  {
+   "symbol": "C006",
+   "sid": 6,
+   "direction": "up",
+   "period_days": 365.0,
+   "magnitude": 0.12180673824509441,
+   "confidence": null,
+   "weight": null,
+   "tag": null,
+   "source_model": "v5"
+  }
+ ]
+}

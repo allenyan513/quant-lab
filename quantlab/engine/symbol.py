@@ -1,10 +1,10 @@
-"""标识和枚举：Symbol、SecurityIdentifier，以及 Resolution、SecurityType、Market 等。
+"""Identifiers and enums: Symbol, SecurityIdentifier, and Resolution, SecurityType, Market etc.
 
-和 QC 一样：Symbol.value 是"当前时刻"的代码，Symbol.id 是不随代码变的标识（内部就是 sid）。
-相等和哈希只看 sid，所以改过代码的证券在回测前后是同一个 Symbol，.value 随算法的时钟变。
+Same as QC: Symbol.value is the ticker "at the current time", Symbol.id is an identifier that does not change with the ticker (internally it is the sid).
+Equality and hashing look only at sid, so a security whose ticker changed is the same Symbol before and after the backtest, and .value follows the algorithm's clock.
 
-.value 怎么随时钟变：引擎运行时登记一个"解析器"（_resolver），它按当前的 DataPortal 把 sid 换成当时的代码。
-没有引擎在跑时（比如运行结束以后），.value 是创建时记下的代码。
+How .value follows the clock: while the engine runs it registers a "resolver" (_resolver) that turns the sid into the ticker at that time using the current DataPortal.
+With no engine running (e.g. after the run ends), .value is the ticker recorded at creation.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class DataNormalizationMode(IntEnum):
 
 
 class DayOfWeek(IntEnum):
-    """和 Python 的 date.weekday() 对齐：星期一是 0。"""
+    """Aligned with Python's date.weekday(): Monday is 0."""
     MONDAY = 0
     TUESDAY = 1
     WEDNESDAY = 2
@@ -70,13 +70,13 @@ class TimeZones:
     LONDON = "Europe/London"
 
 
-# 调整方式 → DataPortal.prices 的 adjust
+# adjustment mode -> DataPortal.prices adjust
 ADJUST = {None: "total", DataNormalizationMode.ADJUSTED: "total", DataNormalizationMode.TOTAL_RETURN: "total",
           DataNormalizationMode.RAW: "raw", DataNormalizationMode.SPLIT_ADJUSTED: "split"}
 
 
 def adjust_of(mode) -> str:
-    """DataNormalizationMode → portal 的 adjust。不支持的方式抛 NotSupported。"""
+    """DataNormalizationMode -> portal adjust. Unsupported modes raise NotSupported."""
     if mode in ADJUST:
         return ADJUST[mode]
     name = f"DataNormalizationMode.{DataNormalizationMode(mode).name}"
@@ -84,33 +84,33 @@ def adjust_of(mode) -> str:
 
 
 def check_resolution(resolution, where: str) -> None:
-    """只支持日线。日线以下的频率抛 NotSupported（第三层）。"""
+    """Only daily bars are supported. Frequencies below daily raise NotSupported (layer 3)."""
     if resolution is None or resolution == Resolution.DAILY:
         return
-    raise NotSupported(f"{where} 的 Resolution.{Resolution(resolution).name}", 3)
+    raise NotSupported(f"Resolution.{Resolution(resolution).name} in {where}", 3)
 
 
-# —— 当前时刻的代码解析器：引擎运行时登记 ——
+# -- Ticker resolver for the current time: registered while the engine runs --
 
 _resolver: Resolver | None = None
 
 
 class Resolver:
-    """把 sid 和代码按"当前时刻"互相换算。引擎和 QuantBook 各有一个实现，运行时登记成 _resolver。"""
+    """Converts between sid and ticker "at the current time". The engine and QuantBook each have an implementation, registered as _resolver while running."""
 
     def ticker(self, sid: int) -> str | None: ...
     def sid(self, ticker: str) -> int | None: ...
 
 
 def set_resolver(resolver: Resolver | None) -> Resolver | None:
-    """登记当前的解析器，返回原来的（用完了还原）。"""
+    """Register the current resolver and return the previous one (restore it when done)."""
     global _resolver
     old, _resolver = _resolver, resolver
     return old
 
 
 class SecurityIdentifier:
-    """不随代码变的标识。内部是 sid；字符串写法 "QL<sid>"（例如 QL1024）。"""
+    """An identifier that does not change with the ticker. Internally it is the sid; the string form is "QL<sid>" (e.g. QL1024)."""
 
     __slots__ = ("sid", "_value")
 
@@ -137,7 +137,7 @@ class SecurityIdentifier:
 
 
 class Symbol:
-    """一只证券。.value 是当前时刻的代码（对外的写法，BRK.B），.id 是不变的标识。str() 是代码。"""
+    """One security. .value is the ticker at the current time (the external form, BRK.B), .id is the unchanging identifier. str() is the ticker."""
 
     __slots__ = ("id", "_value", "security_type")
 
@@ -157,7 +157,7 @@ class Symbol:
 
     @property
     def sid(self) -> int | None:
-        """扩展：底下的 sid（QC 没有）。"""
+        """Extension: the underlying sid (not in QC)."""
         return self.id.sid
 
     def __str__(self) -> str:
@@ -174,7 +174,7 @@ class Symbol:
     def __hash__(self) -> int:
         return hash(self.id)
 
-    def __lt__(self, other) -> bool:              # 排序：按 sid（找不到的排最后，再按代码）
+    def __lt__(self, other) -> bool:              # sorting: by sid (ones not found go last, then by ticker)
         if not isinstance(other, Symbol):
             return NotImplemented
         return _order(self) < _order(other)
@@ -184,9 +184,9 @@ class Symbol:
 
     @staticmethod
     def create(ticker: str, security_type: SecurityType = SecurityType.EQUITY, market: str = Market.USA) -> Symbol:
-        """按当前时刻的代码表找 sid。找不到（或没有引擎在跑）给一个 sid 为空的 Symbol。"""
+        """Look up the sid in the ticker table at the current time. If not found (or no engine running), gives a Symbol with an empty sid."""
         if security_type != SecurityType.EQUITY:
-            raise NotSupported(f"Symbol.create 的 SecurityType.{SecurityType(security_type).name}", 3)
+            raise NotSupported(f"SecurityType.{SecurityType(security_type).name} in Symbol.create", 3)
         ticker = str(ticker).upper()
         sid = _resolver.sid(ticker) if _resolver is not None else None
         return Symbol(sid, ticker)

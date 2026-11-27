@@ -1,17 +1,24 @@
-"""假数据。所有测试、后台的本地开发（quantlab/api/internal/dev.py）都用它。
+"""Fake data. Used by all tests and by the console's local development (quantlab/api/internal/dev.py).
 
-make_store 生成一个符合 quantlab/contracts/schemas.py 的数据目录：真实的纽交所日历，几十家随机生成的公司，
-再把 quantlab/testing/cases.py 里列的特殊情况一个个安排进去。同样的参数永远生成同样的数据。
+make_store generates a data directory that matches quantlab/contracts/schemas.py: the real NYSE calendar, a few dozen
+randomly generated companies,
+then arranges the special cases listed in quantlab/testing/cases.py into it one by one. The same parameters always
+produce the same data.
 
-数值都是编的，只求"像"到能让上层的代码路径都走到：价格是带共同市场因子的随机游走，财报有增长、季节性和
-各家不同的利润率。不要拿它验证任何研究结论。
+The numbers are all made up; they only need to look "real" enough that every code path above gets exercised: prices are
+random walks with a common market factor, and statements have growth, seasonality and
+a different profit margin per company. Do not use it to verify any research conclusion.
 
-两家公司的财报不是美元（cases.FOREIGN 一直用加元，cases.CURRENCY_SWITCH 2021 年底以前用欧元），所以还有一张
-汇率表 fx_daily（加元、欧元，每个交易日一个数）。
+Two companies report in a currency other than USD (cases.FOREIGN always uses CAD, cases.CURRENCY_SWITCH used EUR until
+the end of 2021), so there is also an
+FX table fx_daily (CAD and EUR, one value per trading day).
 
-with_features=True 时还会用真正的因子代码（quantlab/factors/ 的 build_features）在这份假数据上建 features 表：
-月度网格（2020 年起每月第一个交易日）和每日网格（最后 30 个交易日），都包含数据最后一天之后的下一个交易日。
-（并行开发时这里是一份简化的占位实现，2026-11-20 改成直接用真的。）
+With with_features=True it also builds the features table on this fake data with the real factor code (build_features in
+quantlab/factors/):
+a monthly grid (the first trading day of each month from 2020) and a daily grid (the last 30 trading days), both
+including the trading day after the last day of data.
+(During parallel development this was a simplified placeholder; on 2026-11-20 it was changed to use the real thing
+directly.)
 """
 import json
 from datetime import date, datetime, time, timedelta
@@ -35,25 +42,25 @@ MIN_COMPANIES = 20
 
 def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2), last: date = date(2024, 12, 31),
                seed: int = 0, with_features: bool = True) -> Store:
-    """在 root 下生成一个假的数据目录，返回打开的 Store。"""
+    """Generate a fake data directory under root and return the opened Store."""
     if companies < MIN_COMPANIES:
-        raise ValueError(f"至少要 {MIN_COMPANIES} 家公司，才放得下全部特殊情况")
+        raise ValueError(f"need at least {MIN_COMPANIES} companies to fit all the special cases")
     world = _World(companies, first, last, seed)
     store = Store.init(root)
-    txn = store.begin("假数据")
+    txn = store.begin("Fake data")
     for table, frame in world.tables().items():
         txn.write(table, frame)
     txn.commit()
     store = Store(root)
     if with_features:
-        # 放在这里：只要数据、不要因子表时不用加载因子代码
+        # placed here: when only data is wanted and no factor table, the factor code need not be loaded
         from quantlab.data.portal import DataPortal
         from quantlab.factors.api import build_features
         portal = DataPortal(store)
         monthly, daily = world.grading_days()
         features = pd.concat([build_features(portal, [d.date() for d in monthly], "M"),
                               build_features(portal, [d.date() for d in daily], "D")], ignore_index=True)
-        txn = store.begin("假数据：因子表")
+        txn = store.begin("Fake data: features")
         txn.write("features", features)
         txn.commit()
         store = Store(root)
@@ -61,13 +68,15 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
 
 
 class _World:
-    """一次生成的全部中间结果。价格、成交量、市值都是"交易日 × 证券"的矩阵，列的顺序是 self.sids。"""
+    """All intermediate results of one generation. Prices, volume and market cap are "trading day x security" matrices,
+    with columns in the order of self.sids."""
 
     def __init__(self, companies, first, last, seed):
         self.rng = np.random.default_rng(seed)
         self.seed = seed
         self.days = pd.DatetimeIndex(cal.sessions_between(first, last))
-        # 数据开始之前的交易日也要：早年财报的 known_date 落在那里（它们在数据的第一天就已经可知）
+        # Trading days before the data starts are needed too: early statements' known_date falls there (they are already
+        # knowable on the first day of data)
         self.all_days = pd.DatetimeIndex(cal.sessions_between(date(2016, 1, 4), last))
         self.sids = np.arange(1, 5 + companies)
         self.n, self.m = len(self.days), len(self.sids)
@@ -76,25 +85,26 @@ class _World:
         self._statements()
         self._fx()
 
-    # —— 小工具 ——
+    # -- Helpers --
 
     def col(self, sid) -> int:
         return int(sid) - 1
 
     def on_or_after(self, d) -> pd.Timestamp:
-        """d 当天或之后的第一个交易日（数据范围内）。"""
+        """The first trading day on or after d (within the data range)."""
         return self.days[min(self.days.searchsorted(pd.Timestamp(d)), self.n - 1)]
 
     def known_session(self, accepted_at: datetime) -> pd.Timestamp | None:
-        """接收时间之后的第一个收盘：16:00 以前接收的是当天（是交易日的话），之后的顺延到下一个交易日。
-        超出数据范围返回 None（这份财报在数据的最后一天还没公布）。"""
+        """The first close after the receipt time: if received before 16:00 it is that day (if a trading day), otherwise
+        rolled to the next trading day.
+        Returns None if beyond the data range (this statement was not yet published on the last day of data)."""
         day = pd.Timestamp(accepted_at.date())
         if accepted_at.time() >= time(16, 0):
             day += pd.Timedelta(days=1)
         i = self.all_days.searchsorted(day)
         return self.all_days[i] if i < len(self.all_days) else None
 
-    # —— 证券 ——
+    # -- Securities --
 
     def _securities(self):
         rng, rows = self.rng, []
@@ -106,7 +116,7 @@ class _World:
                              "exchange": "NYSE Arca"})
                 continue
             sym = f"C{sid:03d}"
-            rows.append({"sid": sid, "pub": sym, "fmp": sym, "name": f"公司 {sid}", "security_type": "common",
+            rows.append({"sid": sid, "pub": sym, "fmp": sym, "name": f"Company {sid}", "security_type": "common",
                          "cik": f"{1000000 + sid:010d}", "share_class": None, "is_adr": False,
                          "exchange": "NASDAQ" if rng.random() < 0.5 else "NYSE"})
         s = pd.DataFrame(rows).set_index("sid")
@@ -121,7 +131,7 @@ class _World:
         s["industry"] = [None if sid in ETFS else SECTORS[k][1] for sid, k in zip(s.index, pick, strict=True)]
         self.sec = s
 
-    # —— 价格、成交量、市值 ——
+    # -- Prices, volume, market cap --
 
     def _prices(self):
         rng, n, m = self.rng, self.n, self.m
@@ -131,7 +141,7 @@ class _World:
         p0 = np.exp(rng.uniform(np.log(8), np.log(300), m))
         cap0 = np.exp(rng.uniform(np.log(4e8), np.log(2e11), m))
         turnover = rng.uniform(0.002, 0.008, m)
-        for sid in ETFS:                                    # ETF：贴着市场走，成交很活跃
+        for sid in ETFS:                                    # ETFs: track the market, very actively traded
             j = self.col(sid)
             beta[j], noise[:, j], p0[j], cap0[j], turnover[j] = 1.0, rng.normal(0, 0.001, n), 250.0 + 40 * sid, 2e11, 0.01
         ret = market[:, None] * beta[None, :] + noise
@@ -145,12 +155,12 @@ class _World:
         ret[:, j] = rng.normal(0.0002, 0.006, n)
         p0[self.col(K.SPLIT_4_FOR_1)] = 480.0
         j = self.col(K.ILLIQUID)
-        cap0[j], turnover[j] = 3e10, 1e-5                   # 一天成交约 $30 万
+        cap0[j], turnover[j] = 3e10, 1e-5                   # about $300k traded per day
         cap0[self.col(K.CLASS_A)], cap0[self.col(K.CLASS_B)] = 2e10, 2e10
         turnover[self.col(K.CLASS_A)], turnover[self.col(K.CLASS_B)] = 0.001, 0.006
 
-        close = p0[None, :] * np.cumprod(1 + ret, axis=0)   # 先当作没有拆股的连续价格
-        for sid in (K.PENNY, K.REVERSE_SPLIT):              # 这两只一直在 $1 以下
+        close = p0[None, :] * np.cumprod(1 + ret, axis=0)   # first treat it as a continuous price with no splits
+        for sid in (K.PENNY, K.REVERSE_SPLIT):              # these two always stay under $1
             close[:, self.col(sid)] = np.clip(close[:, self.col(sid)], 0.2, 0.95)
         shares = np.tile(cap0 / p0, (n, 1))
 
@@ -158,20 +168,21 @@ class _World:
         for sid, when, ratio in ((K.SPLIT_4_FOR_1, K.SPLIT_DATE, 4.0), (K.REVERSE_SPLIT, K.REVERSE_SPLIT_DATE, 0.1)):
             j, day = self.col(sid), self.on_or_after(when)
             after = self.days >= day
-            close[after, j] /= ratio                        # 原始价在拆股日跳变
+            close[after, j] /= ratio                        # the raw price jumps on the split day
             shares[after, j] *= ratio
             self.split_rows.append({"sid": sid, "date": day, "ratio": ratio, "known_date": day})
 
         volume = shares * turnover[None, :] * np.exp(rng.normal(0, 0.5, (n, m)))
         open_ = np.vstack([close[:1], close[:-1]]) * (1 + rng.normal(0, 0.003, (n, m)))
-        open_[0] = close[0]                                 # 拆股日的开盘价也该在新的价位上
+        # the open on the split day should also be at the new price level
+        open_[0] = close[0]
         for row in self.split_rows:
             j, i = self.col(row["sid"]), self.days.get_loc(row["date"])
             open_[i, j] = close[i, j] * (1 + rng.normal(0, 0.003))
         high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.004, (n, m))))
         low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.004, (n, m))))
 
-        alive = np.ones((n, m), dtype=bool)                 # 这只证券这一天有没有交易
+        alive = np.ones((n, m), dtype=bool)                 # whether this security trades on this day
         alive[self.days > pd.Timestamp(K.DELIST_DATE), self.col(K.DELISTED)] = False
         alive[self.days < pd.Timestamp(K.IPO_DATE), self.col(K.IPO)] = False
         self.close, self.open, self.high, self.low = close, open_, high, low
@@ -188,7 +199,7 @@ class _World:
                         self.dividend_rows.append({"sid": sid, "ex_date": self.days[i], "known_date": self.days[i],
                                                    "amount": round(float(close[i - 1, j]) * rate, 4)})
 
-    # —— 财报 ——
+    # -- Statements --
 
     def _statements(self):
         rng, rows = self.rng, []
@@ -199,7 +210,7 @@ class _World:
                 continue
             j = self.col(sid)
             cap0 = float(self.cap[0, j])
-            rev0 = cap0 / rng.uniform(6, 30)                # 单季度收入
+            rev0 = cap0 / rng.uniform(6, 30)                # quarterly revenue
             growth = rng.uniform(-0.01, 0.04)
             gm, om = rng.uniform(0.3, 0.7), rng.uniform(0.04, 0.3)
             ka, kd, ke = rng.uniform(0.8, 2.5), rng.uniform(0.0, 0.4), rng.uniform(0.2, 0.6)
@@ -247,8 +258,9 @@ class _World:
                     "dividends_paid": -0.3 * ni if sid == K.DIVIDEND_PAYER else 0.0, "buybacks": -0.1 * ni,
                 })
         q = pd.DataFrame(rows)
-        q = q[q["known_date"].notna()].reset_index(drop=True)      # 数据最后一天还没公布的不要
-        q.loc[q["sid"] == K.FOREIGN, "currency"] = "CAD"           # 金额照样生成，当作加元
+        # drop those not yet published on the last day of data
+        q = q[q["known_date"].notna()].reset_index(drop=True)
+        q.loc[q["sid"] == K.FOREIGN, "currency"] = "CAD"           # amounts are generated as usual, treated as CAD
         q.loc[(q["sid"] == K.CURRENCY_SWITCH) & (q["period_end"] < pd.Timestamp(K.SWITCH_PERIOD)), "currency"] = "EUR"
 
         flows = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax",
@@ -257,7 +269,8 @@ class _World:
         stocks = [c for c in STATEMENT_ITEMS if c not in flows]
         annual = []
         for (_sid, _year), g in q.groupby(["sid", "fiscal_year"]):
-            if len(g) == 4:                                 # 四个季度齐了才有年报
+            # an annual report exists only when all four quarters are there
+            if len(g) == 4:
                 last = g.sort_values("period_end").iloc[-1]
                 annual.append({**last[["sid", "period_end", "version", "fiscal_year", "currency", "accepted_at",
                                        "known_date", "known_imputed"]].to_dict(),
@@ -271,11 +284,13 @@ class _World:
         restated["known_date"] = self.on_or_after(K.RESTATED_KNOWN)
         self.statements = pd.concat([q, pd.DataFrame(annual), restated], ignore_index=True)
 
-    # —— 汇率 ——
+    # -- FX --
 
     def _fx(self):
-        """K.FX_CURRENCIES 每个交易日一个汇率（1 单位值多少美元）：带一点波动的随机游走。
-        用单独的随机数，不动 self.rng 的序列：加汇率之前的数据一个数都不变。"""
+        """K.FX_CURRENCIES one rate per trading day (what 1 unit is worth in USD): a random walk with a little
+        volatility.
+        Uses its own random numbers and leaves the self.rng sequence alone: none of the data before FX was added
+        changes."""
         rng = np.random.default_rng(self.seed + 7919)
         start, vol = {"CAD": 0.76, "EUR": 1.15}, {"CAD": 0.004, "EUR": 0.005}
         self.fx = {}
@@ -284,7 +299,7 @@ class _World:
             steps[0] = 0.0
             self.fx[cur] = np.round(start[cur] * np.exp(np.cumsum(steps)), 6)
 
-    # —— 全部 core 表 ——
+    # -- All core tables --
 
     def tables(self) -> dict[str, pd.DataFrame]:
         rng, days, sec = self.rng, self.days, self.sec
@@ -327,7 +342,8 @@ class _World:
         q = self.statements[(self.statements["freq"] == "Q") & (self.statements["version"] == 1)]
         announce = pd.to_datetime(q["accepted_at"]).dt.normalize()
         every = self.all_days
-        idx = np.minimum(every.searchsorted(announce) + 2, len(every))        # 公告日后第 2 个交易日
+        # the 2nd trading day after the announcement
+        idx = np.minimum(every.searchsorted(announce) + 2, len(every))
         earnings = pd.DataFrame({
             "sid": q["sid"].to_numpy(), "announce_date": announce.to_numpy(), "period_end": q["period_end"].to_numpy(),
             "when": np.where(pd.to_datetime(q["accepted_at"]).dt.hour >= 16, "amc", "bmo"),
@@ -340,7 +356,8 @@ class _World:
         earnings["known_date"] = every[earnings.pop("known_idx").to_numpy()]
         earnings = earnings.drop_duplicates(["sid", "announce_date"])
 
-        snap = pd.to_datetime(q["period_end"]) - pd.Timedelta(days=30)        # 每期结束前 30 天的一份预期
+        # one estimate snapshot 30 days before the end of each period
+        snap = pd.to_datetime(q["period_end"]) - pd.Timedelta(days=30)
         ok = (snap >= days[0]).to_numpy()
         snap_days = days[np.minimum(days.searchsorted(snap[ok]), self.n - 1)]
         estimates = pd.DataFrame({
@@ -353,7 +370,7 @@ class _World:
         companies = [int(s) for s in self.sids if s not in ETFS]
         picks = rng.choice(companies, 40)
         rating_days = days[rng.integers(0, self.n, 40)]
-        ratings = pd.DataFrame({"sid": picks, "date": rating_days, "firm": [f"机构{k % 7}" for k in range(40)],
+        ratings = pd.DataFrame({"sid": picks, "date": rating_days, "firm": [f"Firm {k % 7}" for k in range(40)],
                                 "action": rng.choice(["upgrade", "downgrade", "maintain"], 40),
                                 "from_grade": rng.choice(["Buy", "Hold", "Sell"], 40),
                                 "to_grade": rng.choice(["Buy", "Hold", "Sell"], 40), "known_date": rating_days})
@@ -376,8 +393,9 @@ class _World:
         }
 
     def _ff(self, days: pd.DatetimeIndex) -> pd.DataFrame:
-        """Fama-French 因子：月度（每个整月的月末）和日度（每个交易日），随机的小数，只有版本 1，
-        数据最后一天可知。用自己的随机数，不动别的表。"""
+        """Fama-French factors: monthly (month end of each full month) and daily (each trading day), random small
+        numbers, only version 1,
+        knowable on the last day of data. Uses its own random numbers and leaves the other tables alone."""
         rng = np.random.default_rng(self.seed + 1)
         month_ends = pd.date_range(days[0], days[-1], freq="ME")
         frames = []
@@ -388,11 +406,13 @@ class _World:
                                         "rf": 0.03 / (12 if freq == "M" else 252), "known_date": days[-1]}))
         return pd.concat(frames, ignore_index=True)
 
-    # —— 因子表的评级日 ——
+    # -- Rating days of the factor table --
 
     def grading_days(self) -> tuple[list[pd.Timestamp], list[pd.Timestamp]]:
-        """(月度网格, 每日网格)。月度：2020 年起每月第一个交易日。每日：最后 30 个交易日。
-        两个网格都包含数据最后一天之后的下一个交易日，这样"给明天评级"有因子可读。"""
+        """(monthly grid, daily grid). Monthly: the first trading day of each month from 2020. Daily: the last 30
+        trading days.
+        Both grids include the trading day after the last day of data, so that "rate for tomorrow" has factors to
+        read."""
         month_first = pd.Series(self.days, index=self.days).groupby([self.days.year, self.days.month]).first()
         monthly = [d for d in month_first if d >= pd.Timestamp("2020-01-01")]
         tomorrow = pd.Timestamp(cal.next_session(self.days[-1].date()))
@@ -402,15 +422,17 @@ class _World:
         return monthly, daily
 
 
-# —— 假的回测目录（假的评级内容和数据库记录在 quantlab/sweetvaluelab/testing.py）——
+# -- Fake backtest directories (fake database records and daily results are in quantlab/testing/seed.py) --
 
 
 def fake_insights(store: Store, as_of: date, factor: str = "roic", grid: str = "D", version: str = "t1") -> dict:
-    """用假数据的 features 表造一天的看法文件（引擎写的 insights/<日期>.json 的格式）：按一个因子打分，
-    有分数的看多（magnitude = 分数），没分数的 flat。features 里没有这一天时抛 KeyError。"""
+    """Build one day's insight file with the fake features table (the format of insights/<date>.json written by the
+    engine): score by one factor,
+    those with a score are long (magnitude = score), those without are flat. Raises KeyError if features does not have
+    this day."""
     x = store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
     if x.empty:
-        raise KeyError(f"假数据的 features 表里没有 {as_of}（grid={grid}）")
+        raise KeyError(f"the fake features table has no {as_of} (grid={grid})")
     rows = []
     for sid, symbol, v in zip(x["sid"], x["symbol"], x[factor], strict=True):
         up = pd.notna(v)
@@ -422,8 +444,9 @@ def fake_insights(store: Store, as_of: date, factor: str = "roic", grid: str = "
 
 
 def make_runs(store: Store, n: int = 3) -> list[str]:
-    """造几个回测目录（<root>/runs/<run_id>/），返回它们的 run_id。
-    前 n-1 个是跑完的，最后一个是失败的。看法来自 fake_insights，评估结果的数字是编的。"""
+    """Build a few backtest directories (<root>/runs/<run_id>/), returning their run_ids.
+    The first n-1 are finished, the last one failed. Insights come from fake_insights, and the numbers of the evaluation
+    results are made up."""
     days = store.sql("select distinct date from features where grid = 'M' order by date")["date"]
     rng = np.random.default_rng(1)
     out = []
@@ -450,13 +473,13 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
                "start": str(used.iloc[0].date()), "end": str(used.iloc[-1].date()), "code_version": "fixture",
                "data_version": store.version, "where": "local", "status": "failed" if failed else "completed",
                "started_at": f"2025-01-0{k + 1}T12:00:00Z", "finished_at": f"2025-01-0{k + 1}T12:03:20Z",
-               "statistics": {"出看法的日子": str(len(used)), "用时": "200 秒"},
-               "error": "RuntimeError('假数据：这次回测是故意失败的')" if failed else None}
+               "statistics": {"Insight Days": str(len(used)), "Elapsed": "200 s"},
+               "error": "RuntimeError('Fake data: this backtest fails on purpose')" if failed else None}
         (run_dir / "run.json").write_text(json.dumps(run, ensure_ascii=False, indent=1))
-        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] 看法 {d.date()}\n" for d in used)
-                                         + ("2020-05-01 09:00:00 [ERROR] 假数据：这次回测是故意失败的\n" if failed else ""))
-        (run_dir / "charts" / "看法数量.json").write_text(json.dumps(
-            {"series": {"打上分的": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
+        (run_dir / "log.txt").write_text("".join(f"{d.date()} 09:00:00 [LOG] insights {d.date()}\n" for d in used)
+                                         + ("2020-05-01 09:00:00 [ERROR] Fake data: this backtest fails on purpose\n" if failed else ""))
+        (run_dir / "charts" / "Insight Count.json").write_text(json.dumps(
+            {"series": {"Scored": [[r["date"], r["n"]] for r in monthly]}}, ensure_ascii=False))
         if not failed:
             years = pd.to_datetime(m["date"]).dt.year
             main, t = float(m["main"].mean()), float(m["main"].mean() / (m["main"].std(ddof=1) / np.sqrt(len(m))))

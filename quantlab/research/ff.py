@@ -1,11 +1,14 @@
-"""Fama-French 因子的读取和回归：一串收益扣掉 FF 因子以后还剩多少（alpha），各因子的系数是多少。
+"""Reading Fama-French factors and regression: how much is left of a return series after removing the FF factors
+(alpha), and the coefficient on each factor.
 
     from quantlab.research.ff import ff_factors, alpha
-    f = ff_factors(store)                          # 月度，每个月取最新版本
+    f = ff_factors(store)                          # monthly, latest version per month
     r = alpha(monthly_long_short, f, model="ff5")  # {"alpha": …, "t": {...}, "t_nw": {...}, "coef": {...}, "r2": …}
 
-数据是 ff_factors 表（Ken French 数据库）。这张表对算法不可见（visible=False），DataPortal 读不到，
-所以这里直接用 Store.read。只在研究和评估里用；因子和模型不能用它（CLAUDE.md 规则 1）。
+The data is the ff_factors table (Ken French's data library). This table is invisible to algorithms (visible=False) and
+DataPortal cannot read it,
+so this uses Store.read directly. Only in research and evaluation; factors and models must not use it (CLAUDE.md rule
+1).
 """
 from datetime import date
 
@@ -23,9 +26,11 @@ MODELS = {
 
 
 def ff_factors(store: Store, freq: str = "M", known_by: date | None = None) -> pd.DataFrame:
-    """Fama-French 因子，行索引是日期（月度是月末），列 mkt_rf、smb、hml、rmw、cma、mom、rf（小数）。
-    每个日期取最新的版本；known_by 给了，就取那天收盘时已经可知的最新版本（French 每年会改写历史，
-    要复现"当时用的那一版"时用它）。"""
+    """Fama-French factors, indexed by date (month end for monthly), columns mkt_rf, smb, hml, rmw, cma, mom, rf
+    (decimals).
+    Takes the latest version for each date; if known_by is given, takes the latest version already known at the close of
+    that day (French rewrites history every year,
+    use it to reproduce "the version used at the time")."""
     where, params = "freq = ?", [freq]
     if known_by is not None:
         where += " and known_date <= ?"
@@ -37,10 +42,13 @@ def ff_factors(store: Store, freq: str = "M", known_by: date | None = None) -> p
 
 def alpha(returns: pd.Series, factors: pd.DataFrame, model: str = "ff5", subtract_rf: bool = False,
           nw_lags: int = 3) -> dict:
-    """returns 对 FF 因子做最小二乘：returns = alpha + Σ b·因子 + e。
-    returns：一串收益（小数），索引是日期。月度时按"年月"和 factors 对齐（月初、月末都行），日度按日期对齐。
-    subtract_rf：returns 是只做多的组合时传 True，先减无风险利率；多空组合（自己就是超额收益）不用。
-    返回 alpha、各项系数 coef、普通 t、Newey-West t（滞后 nw_lags）、r2、n、用了哪几个月 first / last。"""
+    """Ordinary least squares of returns on the FF factors: returns = alpha + sum(b * factor) + e.
+    returns: a series of returns (decimals) indexed by date. Monthly aligns with factors by year-month (month start or
+    end both work), daily aligns by date.
+    subtract_rf: pass True when returns is a long-only portfolio, to subtract the risk-free rate first; not needed for
+    long-short portfolios (already excess returns).
+    Returns alpha, the coefficients coef, the ordinary t, the Newey-West t (lag nw_lags), r2, n, and which months were
+    used first / last."""
     cols = MODELS[model]
     monthly = _is_monthly(factors.index)
     key = _month_key if monthly else (lambda idx: pd.DatetimeIndex(idx).normalize())
@@ -50,7 +58,7 @@ def alpha(returns: pd.Series, factors: pd.DataFrame, model: str = "ff5", subtrac
     if subtract_rf:
         j["y"] = j["y"] - j["rf"]
     if len(j) <= len(cols) + 1:
-        raise ValueError(f"对齐以后只有 {len(j)} 个观测，不够做回归")
+        raise ValueError(f"Only {len(j)} observations after alignment: not enough for a regression")
     X = np.column_stack([np.ones(len(j)), j[cols].to_numpy(float)])
     yv = j["y"].to_numpy(float)
     beta, *_ = np.linalg.lstsq(X, yv, rcond=None)

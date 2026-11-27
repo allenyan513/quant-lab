@@ -1,9 +1,10 @@
-"""读表接口：给 notebook 用的最短路径。
+"""Table-reading interface: the shortest path for notebooks.
 
     from quantlab.research.read import read, open_store
     f = read("features", columns=["sid", "date", "roic"], first="2020-01-01")
 
-研究用，全部可见（DataPortal(store, as_of=None)）。只给评估用的表（delistings）读不到，和 DataPortal 一样。
+For research, everything visible (DataPortal(store, as_of=None)). Tables only for evaluation (delistings) cannot be
+read, same as DataPortal.
 """
 from collections.abc import Sequence
 from datetime import date
@@ -18,11 +19,12 @@ _DEFAULT: dict[str, Store] = {}
 
 
 def open_store(version: str | None = None) -> Store:
-    """按 Settings.data_root 打开数据目录（version=None 是当前版本）。不带版本的那个会缓存起来，read() 默认用它。"""
+    """Open the data directory per Settings.data_root (version=None is the current version). The one without a version
+    is cached, and read() uses it by default."""
     from quantlab.core.settings import load
     from quantlab.data import mirror
     settings = load()
-    mirror.ensure_fresh(settings)          # 本机的数据目录是桶的副本时，先和正本对齐
+    mirror.ensure_fresh(settings)          # when this machine's data directory is a copy of the bucket, align with the master copy first
     store = Store(settings.data_root, version)
     if version is None:
         _DEFAULT["store"] = store
@@ -32,17 +34,19 @@ def open_store(version: str | None = None) -> Store:
 def read(*args, columns: Sequence[str] | None = None, first: str | date | None = None,
          last: str | date | None = None, where: str | None = None, params: Sequence | None = None,
          store: Store | None = None) -> pd.DataFrame:
-    """read("features", columns=[...], first="2020-01-01")。
-    为了让旧 notebook 少改，也接受旧的写法 read(qb, "表名", ...)：第一个参数不是字符串就忽略它。
-    first、last 作用在这张表的日期列上（TableSpec.date_col），两头都含。where/params 是额外的 SQL 条件。"""
+    """read("features", columns=[...], first="2020-01-01").
+    To keep old notebooks mostly unchanged, the old form read(qb, "table name", ...) is also accepted: if the first
+    argument is not a string it is ignored.
+    first and last apply to the date column of this table (TableSpec.date_col), both inclusive. where/params are extra
+    SQL conditions."""
     args = list(args)
     if args and not isinstance(args[0], str):
         args = args[1:]
     if len(args) != 1:
-        raise TypeError("用法：read(表名, columns=…, first=…, last=…)")
+        raise TypeError("Usage: read(table, columns=…, first=…, last=…)")
     name = args[0]
     if name not in TABLES:
-        raise KeyError(f"没有这张表：{name}；有的是 {sorted(TABLES)}")
+        raise KeyError(f"No table {name}; available: {sorted(TABLES)}")
     store = store or _DEFAULT.get("store") or open_store()
     col = TABLES[name].date_col
     conds, values = [], []
@@ -53,7 +57,7 @@ def read(*args, columns: Sequence[str] | None = None, first: str | date | None =
         if v is None:
             continue
         if col is None:
-            raise ValueError(f"{name} 没有日期列，不能用 first/last")
+            raise ValueError(f"{name} has no date column: first/last do not apply")
         conds.append(f"{col} {op} ?")
         values.append(pd.Timestamp(v).date())
     order = ", ".join(c for c in TABLES[name].key)

@@ -1,4 +1,4 @@
-"""时点读取：时钟、每种数据的可见性、复权。"""
+"""Point-in-time reads: the clock, visibility of each kind of data, price adjustment."""
 from datetime import UTC, date, datetime
 
 import numpy as np
@@ -15,32 +15,32 @@ def ts(d):
     return pd.Timestamp(d)
 
 
-# —— 时钟 ——
+# -- the clock --
 
 @pytest.mark.parametrize("as_of, visible", [
-    (datetime(2024, 7, 2, 9, 0), date(2024, 7, 1)),          # 交易日开盘前：看不到当天
-    (datetime(2024, 7, 2, 15, 59), date(2024, 7, 1)),        # 收盘前一分钟
-    (datetime(2024, 7, 2, 16, 0), date(2024, 7, 2)),         # 收盘：看得到
-    (date(2024, 7, 2), date(2024, 7, 1)),                    # 只给日期 = 这一天的 00:00
-    (datetime(2024, 7, 3, 13, 0), date(2024, 7, 3)),         # 半日市 13:00 收盘
+    (datetime(2024, 7, 2, 9, 0), date(2024, 7, 1)),          # trading day before the open: the day itself is not visible
+    (datetime(2024, 7, 2, 15, 59), date(2024, 7, 1)),        # one minute before the close
+    (datetime(2024, 7, 2, 16, 0), date(2024, 7, 2)),         # at the close: visible
+    (date(2024, 7, 2), date(2024, 7, 1)),                    # a date only = 00:00 of that day
+    (datetime(2024, 7, 3, 13, 0), date(2024, 7, 3)),         # half-day session closes at 13:00
     (datetime(2024, 7, 3, 12, 59), date(2024, 7, 2)),
-    (datetime(2024, 7, 4, 12, 0), date(2024, 7, 3)),         # 假日：看到前一个交易日
-    (datetime(2024, 7, 6, 12, 0), date(2024, 7, 5)),         # 周六：看到周五
-    (date(2030, 1, 1), date(2024, 12, 31)),                  # 数据之后：看到最后一天
-    (date(2019, 1, 2), date.min),                            # 数据第一天的开盘前：什么都看不到
-    (None, date(2024, 12, 31)),                              # 研究：全部可见
+    (datetime(2024, 7, 4, 12, 0), date(2024, 7, 3)),         # holiday: sees the previous trading day
+    (datetime(2024, 7, 6, 12, 0), date(2024, 7, 5)),         # Saturday: sees Friday
+    (date(2030, 1, 1), date(2024, 12, 31)),                  # after the data: sees the last day
+    (date(2019, 1, 2), date.min),                            # before the open of the first data day: sees nothing
+    (None, date(2024, 12, 31)),                              # research: everything visible
 ])
 def test_clock(store, as_of, visible):
     assert DataPortal(store, as_of).visible_through == visible
 
 
 def test_clock_converts_time_zones(store):
-    assert DataPortal(store, datetime(2024, 7, 2, 20, 0, tzinfo=UTC)).visible_through == date(2024, 7, 2)    # 美东 16:00
+    assert DataPortal(store, datetime(2024, 7, 2, 20, 0, tzinfo=UTC)).visible_through == date(2024, 7, 2)    # 16:00 US Eastern
     assert DataPortal(store, datetime(2024, 7, 2, 19, 59, tzinfo=UTC)).visible_through == date(2024, 7, 1)
 
 
 def test_point_in_time_property(store):
-    """随机抽时刻，每张可见的表读出来的每一行都满足 known_date <= visible_through。"""
+    """At random moments, every row read from every visible table satisfies known_date <= visible_through."""
     rng = np.random.default_rng(7)
     days = store.read("calendar")["date"]
     for _ in range(25):
@@ -68,49 +68,49 @@ def test_at_behaves_like_a_new_portal(store, portal):
     pd.testing.assert_frame_equal(a.statements([K.RESTATED]), b.statements([K.RESTATED]))
     pd.testing.assert_frame_equal(a.securities(), b.securities())
     pd.testing.assert_frame_equal(a.features(), b.features())
-    assert portal.visible_through == date(2024, 12, 31)      # 原来的对象不受影响
+    assert portal.visible_through == date(2024, 12, 31)      # the original object is unaffected
 
 
 def test_hidden_tables_are_refused(portal):
     with pytest.raises(NotVisible):
         portal.table("delistings")
     with pytest.raises(KeyError):
-        portal.table("没有这张表")
+        portal.table("no such table")
 
 
-# —— 日历 ——
+# -- calendar --
 
 def test_sessions_and_offsets(store):
     p = DataPortal(store, date(2024, 7, 9))
     assert p.sessions(date(2024, 7, 1))[-3:] == [date(2024, 7, 3), date(2024, 7, 5), date(2024, 7, 8)]
     assert p.sessions(date(2024, 7, 1), date(2024, 7, 3)) == [date(2024, 7, 1), date(2024, 7, 2), date(2024, 7, 3)]
     assert p.session_offset(date(2024, 7, 5), -1) == date(2024, 7, 3)
-    assert p.session_offset(date(2024, 7, 4), -1) == date(2024, 7, 3)       # d 不是交易日也行
+    assert p.session_offset(date(2024, 7, 4), -1) == date(2024, 7, 3)       # d need not be a trading day
     assert p.session_offset(date(2024, 7, 3), 1) == date(2024, 7, 5)
     assert p.session_offset(date(2024, 7, 3), 0) == date(2024, 7, 3)
-    assert p.session_offset(date(2024, 12, 31), 1) == date(2025, 1, 2)      # 超出数据：用纽交所的日历
+    assert p.session_offset(date(2024, 12, 31), 1) == date(2025, 1, 2)      # beyond the data: use the NYSE calendar
     assert p.session_offset(date(2024, 12, 30), 3) == date(2025, 1, 3)
     assert p.session_offset(date(2025, 1, 2), -1) == date(2024, 12, 31)
-    assert p.session_offset(date(2025, 1, 10), -2) == date(2025, 1, 7)      # 1 月 9 日休市（国家哀悼日）
-    assert p.session_offset(date(2019, 1, 2), -1) == date(2018, 12, 31)     # 早于数据：也用纽交所的日历
+    assert p.session_offset(date(2025, 1, 10), -2) == date(2025, 1, 7)      # Jan 9 was a market closure (national day of mourning)
+    assert p.session_offset(date(2019, 1, 2), -1) == date(2018, 12, 31)     # before the data: also uses the NYSE calendar
 
 
-# —— 证券 ——
+# -- securities --
 
 def test_securities_and_symbols_follow_the_clock(store):
     before, after = DataPortal(store, date(2021, 5, 28)), DataPortal(store, date(2021, 6, 2))
     assert before.symbols([K.RENAMED]).iloc[0] == K.OLD_SYMBOL and after.symbols([K.RENAMED]).iloc[0] == "NEWN"
     assert before.sids([K.OLD_SYMBOL])[K.OLD_SYMBOL] == K.RENAMED and "NEWN" not in before.sids(["NEWN"])
     assert after.sids(["NEWN"])["NEWN"] == K.RENAMED and K.OLD_SYMBOL not in after.sids([K.OLD_SYMBOL])
-    assert K.IPO not in DataPortal(store, date(2023, 8, 31)).securities().index      # 还没上市：不存在
+    assert K.IPO not in DataPortal(store, date(2023, 8, 31)).securities().index      # not listed yet: does not exist
     assert K.IPO in DataPortal(store, date(2023, 9, 5)).securities().index
     p = DataPortal(store)
     assert p.symbols([K.CLASS_B], "fmp").iloc[0] == "XYZ-B" and p.symbols([K.CLASS_B]).iloc[0] == "XYZ.B"
-    assert p.sids(["XYZ.B", "SPY", "没有"]).to_dict() == {"XYZ.B": K.CLASS_B, "SPY": K.SPY}
+    assert p.sids(["XYZ.B", "SPY", "missing"]).to_dict() == {"XYZ.B": K.CLASS_B, "SPY": K.SPY}
     assert p.sids(["XYZ-B"], "fmp")["XYZ-B"] == K.CLASS_B
 
 
-# —— 价格和复权 ——
+# -- prices and adjustment --
 
 def test_prices_shape_and_range(portal):
     px = portal.prices([K.SPY, K.SPLIT_4_FOR_1], fields=("close", "volume"), first=date(2024, 7, 1), last=date(2024, 7, 8))
@@ -121,7 +121,7 @@ def test_prices_shape_and_range(portal):
     assert len(portal.prices([K.SPY], bars=1)) == 1
     assert portal.prices([999999]).empty
     with pytest.raises(ValueError):
-        portal.prices([K.SPY], adjust="不对")
+        portal.prices([K.SPY], adjust="wrong")
 
 
 def test_split_adjustment_is_continuous(portal):
@@ -130,11 +130,11 @@ def test_split_adjustment_is_continuous(portal):
     adj = portal.prices([K.SPLIT_4_FOR_1], adjust="split")["close"].droplevel("sid")
     total = portal.prices([K.SPLIT_4_FOR_1], adjust="total")["close"].droplevel("sid")
     i = raw.index.get_loc(day)
-    assert raw.iloc[i] / raw.iloc[i - 1] < 0.3                       # 原始价有跳变
-    assert 0.9 < adj.iloc[i] / adj.iloc[i - 1] < 1.1                 # 复权后是连续的
-    assert adj.iloc[i - 1] == pytest.approx(raw.iloc[i - 1] / 4)     # 拆股前的价格除以 4
-    assert adj.iloc[-1] == raw.iloc[-1]                              # 最后一天的系数是 1
-    pd.testing.assert_series_equal(adj, total)                       # 这只没有分红：两种复权一样
+    assert raw.iloc[i] / raw.iloc[i - 1] < 0.3                       # the raw price jumps
+    assert 0.9 < adj.iloc[i] / adj.iloc[i - 1] < 1.1                 # after adjustment it is continuous
+    assert adj.iloc[i - 1] == pytest.approx(raw.iloc[i - 1] / 4)     # the price before the split divided by 4
+    assert adj.iloc[-1] == raw.iloc[-1]                              # the factor on the last day is 1
+    pd.testing.assert_series_equal(adj, total)                       # this one pays no dividend: both adjustments are the same
 
 
 def test_volume_is_adjusted_the_other_way(portal):
@@ -142,7 +142,7 @@ def test_volume_is_adjusted_the_other_way(portal):
     adj = portal.prices([K.SPLIT_4_FOR_1], fields=("close", "volume"), adjust="split").droplevel("sid")
     before = raw.index < ts(K.SPLIT_DATE)
     assert np.allclose(adj.loc[before, "volume"], raw.loc[before, "volume"] * 4)
-    assert np.allclose(adj["close"] * adj["volume"], raw["close"] * raw["volume"])     # 成交额不受拆股影响
+    assert np.allclose(adj["close"] * adj["volume"], raw["close"] * raw["volume"])     # traded value is unaffected by the split
 
 
 def test_reverse_split(portal):
@@ -153,13 +153,13 @@ def test_reverse_split(portal):
 
 
 def test_adjustment_uses_only_corporate_actions_known_at_the_time(store, portal):
-    """把时钟拨到拆股之前：那时的价格就是原始价，不受后来才发生的拆股影响。"""
+    """Move the clock to before the split: the price then is the raw price, unaffected by a split that happened later."""
     early = DataPortal(store, date(2022, 5, 2))
     raw = early.prices([K.SPLIT_4_FOR_1], adjust="raw")["close"]
     pd.testing.assert_series_equal(early.prices([K.SPLIT_4_FOR_1], adjust="split")["close"], raw)
     pd.testing.assert_series_equal(early.prices([K.SPLIT_4_FOR_1], adjust="total")["close"], raw)
     late = portal.prices([K.SPLIT_4_FOR_1], last=date(2022, 4, 29), adjust="split")["close"]
-    assert np.allclose(late, raw / 4)                                # 现在看同一段：除以 4
+    assert np.allclose(late, raw / 4)                                # looking at the same stretch now: divided by 4
 
 
 def test_dividend_adjustment_gives_total_return(portal, store):
@@ -169,16 +169,16 @@ def test_dividend_adjustment_gives_total_return(portal, store):
     split = portal.prices([K.DIVIDEND_PAYER], adjust="split")["close"].droplevel("sid")
     i = raw.index.get_loc(d["ex_date"])
     prev = raw.iloc[i - 1]
-    assert total.iloc[i] / total.iloc[i - 1] == pytest.approx(raw.iloc[i] / (prev - d["amount"]))   # 除息日：总收益
-    assert total.iloc[i + 1] / total.iloc[i] == pytest.approx(raw.iloc[i + 1] / raw.iloc[i])        # 别的日子：一样
-    pd.testing.assert_series_equal(split, raw)                       # 只调拆股：分红不动价格
+    assert total.iloc[i] / total.iloc[i - 1] == pytest.approx(raw.iloc[i] / (prev - d["amount"]))   # ex-dividend day: total return
+    assert total.iloc[i + 1] / total.iloc[i] == pytest.approx(raw.iloc[i + 1] / raw.iloc[i])        # other days: the same
+    pd.testing.assert_series_equal(split, raw)                       # adjusting only splits: dividends do not move the price
     assert total.iloc[0] < raw.iloc[0] and total.iloc[-1] == raw.iloc[-1]
 
 
 def test_dividend_adjustment_follows_the_clock(store):
     d = store.read("dividends", where="sid = ? order by ex_date", params=[K.SPY])
     cut = d["ex_date"].iloc[10]
-    p = DataPortal(store, cut.date())                                # 除息日的开盘前：这次分红还不可见
+    p = DataPortal(store, cut.date())                                # before the open on the ex-dividend day: this dividend is not visible yet
     total = p.prices([K.SPY], adjust="total")["close"].droplevel("sid")
     raw = p.prices([K.SPY], adjust="raw")["close"].droplevel("sid")
     assert total.iloc[-1] == raw.iloc[-1]
@@ -198,14 +198,14 @@ def test_market_cap(store):
     p = DataPortal(store, date(2024, 7, 9))
     cap = p.market_cap([K.SPY, K.DELISTED, K.SPLIT_4_FOR_1])
     assert list(cap.columns) == ["market_cap", "shares", "date"]
-    assert cap.at[K.SPY, "date"] == ts("2024-07-08") and K.DELISTED not in cap.index      # 退市一年了：没有市值
+    assert cap.at[K.SPY, "date"] == ts("2024-07-08") and K.DELISTED not in cap.index      # delisted a year ago: no market cap
     assert DataPortal(store, date(2023, 7, 6)).market_cap([K.DELISTED]).at[K.DELISTED, "date"] == ts(K.DELIST_DATE)
     old = p.market_cap([K.SPY], on=date(2022, 1, 3))
     assert old.at[K.SPY, "date"] == ts("2022-01-03")
     assert len(p.market_cap()) > 70
 
 
-# —— 财报 ——
+# -- financial statements --
 
 def test_statements_latest_periods(portal):
     q = portal.statements([K.SPLIT_4_FOR_1], last=8, columns=["revenue", "net_income"])
@@ -224,7 +224,7 @@ def test_restatement_shows_up_only_when_known(store):
         row = q[q["period_end"] == ts(K.RESTATED_PERIOD)].iloc[0]
         return row["version"], row["net_income"]
 
-    v1, first = net_income(K.RESTATED_KNOWN)                         # 重述那天的开盘前：还是第一版
+    v1, first = net_income(K.RESTATED_KNOWN)                         # before the open on the restatement day: still the first version
     v2, second = net_income(date(2022, 3, 16))
     assert (v1, v2) == (1, 2) and second == pytest.approx(first * 0.8)
 
@@ -233,9 +233,9 @@ def test_late_filing_is_invisible_until_filed(store):
     def latest(as_of):
         return DataPortal(store, as_of).statements([K.LATE_FILER], last=1)["period_end"].iloc[0]
 
-    assert latest(date(2023, 4, 3)) == ts("2022-09-30")              # 4 月第一个交易日：四季度的还没公布，用的是三季度的
-    assert latest(K.LATE_KNOWN) == ts("2022-09-30")                  # 可知那天的开盘前也还看不到
-    assert latest(datetime(2023, 4, 6, 16, 0)) == ts(K.LATE_PERIOD)  # 收盘后看得到
+    assert latest(date(2023, 4, 3)) == ts("2022-09-30")              # first trading day of April: Q4 is not published yet, so it uses Q3
+    assert latest(K.LATE_KNOWN) == ts("2022-09-30")                  # before the open on the day it became known it is still not visible
+    assert latest(datetime(2023, 4, 6, 16, 0)) == ts(K.LATE_PERIOD)  # visible after the close
 
 
 def test_other_event_tables(store):
@@ -249,37 +249,37 @@ def test_other_event_tables(store):
     assert (p.ratings()["date"] <= ts("2022-05-31")).all()
 
 
-# —— 因子表 ——
+# -- feature table --
 
 def test_features_of_a_day(store):
-    p = DataPortal(store, date(2024, 12, 2))                         # 12 月第一个交易日的开盘前
+    p = DataPortal(store, date(2024, 12, 2))                         # before the open on the first trading day of December
     f = p.features(on=date(2024, 12, 2), grid="M")
     assert f.index.name == "sid" and f["in_universe"].all() and len(f) > 60
     assert (f["known_date"] == ts("2024-11-29")).all()
     everyone = p.features(on=date(2024, 12, 2), grid="M", only_universe=False)
     assert len(everyone) > len(f) and K.PENNY in everyone.index and K.PENNY not in f.index
-    assert p.features(on=None, grid="M")["date"].iloc[0] == ts("2024-12-02")           # 可见的最新一个评级日
-    assert DataPortal(store, date(2024, 11, 29)).features(on=date(2024, 12, 2), grid="M").empty    # 还不可见
-    assert p.features(on=date(2024, 12, 3), grid="M").empty         # 那天不在月度网格里：空表
+    assert p.features(on=None, grid="M")["date"].iloc[0] == ts("2024-12-02")           # the latest visible rating day
+    assert DataPortal(store, date(2024, 11, 29)).features(on=date(2024, 12, 2), grid="M").empty    # not visible yet
+    assert p.features(on=date(2024, 12, 3), grid="M").empty         # that day is not in the monthly grid: empty table
 
 
 def test_features_names(portal):
     f = portal.features(["roic"], on=date(2024, 12, 2), grid="M")
     assert list(f.columns) == ["date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d",
                                "universe_rank", "in_universe", "stmt_age_days", "known_date", "roic"]
-    with pytest.raises(KeyError, match="没有这些因子"):
-        portal.features(["不存在的因子"], on=date(2024, 12, 2), grid="M")
+    with pytest.raises(KeyError, match="not in the features table"):
+        portal.features(["no such factor"], on=date(2024, 12, 2), grid="M")
 
 
 def test_features_for_tomorrow(store):
-    """数据到 2024-12-31。给下一个交易日（2025-01-02）评级：把时钟拨到那天的 09:00，读得到那天的因子。"""
+    """Data runs through 2024-12-31. Rate the next trading day (2025-01-02): move the clock to 09:00 that day and the features of that day can be read."""
     p = DataPortal(store, datetime(2025, 1, 2, 9, 0))
     assert p.visible_through == date(2024, 12, 31)
     f = p.features(on=date(2025, 1, 2), grid="D")
     assert len(f) > 60 and (f["known_date"] == ts("2024-12-31")).all()
 
 
-# —— 人工复核 ——
+# -- manual review --
 
 class Reviews:
     def __init__(self, rows):
@@ -295,20 +295,20 @@ def test_reviews_blank_wrong_prices_and_caps(store):
     p = DataPortal(store, date(2024, 7, 9), reviews=reviews)
     px = p.prices([K.SPY], first=date(2024, 7, 1), last=date(2024, 7, 5), adjust="raw")["close"].droplevel("sid")
     assert pd.isna(px[ts("2024-07-02")]) and px.drop(ts("2024-07-02")).notna().all()
-    assert p.market_cap([K.SPY]).at[K.SPY, "date"] == ts("2024-07-05")       # 判错的那天被跳过，取前一天的
+    assert p.market_cap([K.SPY]).at[K.SPY, "date"] == ts("2024-07-05")       # the day judged wrong is skipped, the previous day is taken
     assert DataPortal(store, date(2024, 7, 9)).market_cap([K.SPY]).at[K.SPY, "date"] == ts("2024-07-08")
-    assert p.at(date(2024, 7, 9)).reviews is reviews                        # at() 带着同一份判决
+    assert p.at(date(2024, 7, 9)).reviews is reviews                        # at() carries the same verdicts
 
 
-# —— 截断测试 ——
+# -- truncation test --
 
 def test_truncated_store_gives_the_same_answers(store, tmp_path):
-    """把数据截到某一天（只留那天收盘时已经可知的行），在那一天问同样的问题，答案必须和用完整数据时一样。
-    只要有任何一处用到了那天之后的数据（未来的拆股、分红、重述、改名），这个测试就会失败。"""
+    """Cut the data at some day (keeping only rows already known at that day's close), ask the same question on that day, and the answer must equal the one from the full data.
+    If anything uses data after that day (a future split, dividend, restatement, rename), this test fails."""
     from quantlab.data.store import Store
-    cut = date(2022, 3, 31)                                   # 之后还有：一次拆股、多次分红、一次晚报、退市、上市
+    cut = date(2022, 3, 31)                                   # afterwards there is still: a split, several dividends, a late report, a delisting, a listing
     small = Store.init(tmp_path / "cut")
-    txn = small.begin("截断")
+    txn = small.begin("truncate")
     for name, spec in TABLES.items():
         gate = "known_date" if "known_date" in spec.columns else "date"
         txn.write(name, store.read(name, where=f"{gate} <= ?", params=[cut]))

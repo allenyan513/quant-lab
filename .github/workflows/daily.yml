@@ -1,76 +1,66 @@
 name: daily
 
-# 每日流水线的定时（Allen 2026-11-19：不用 Cloud Scheduler 和 Cloud Run Job，由这里定时调服务 api-quant-lab）。
+# Schedule for the daily pipeline (Allen 2026-11-19: no Cloud Scheduler or Cloud Run Job; this workflow calls the service api-quant-lab on a schedule).
 #
-# - 每日流水线：美东工作日收盘后每 30 分钟调一次 POST /tasks/daily。做完了的步骤会跳过，所以多调几次没关系；
-#   FMP 还没到齐时返回 waiting，下一次再试。GitHub 的定时常常晚几分钟到半小时，所以排得密一些。
-# - 截止检查：每晚调一次 POST /tasks/watchdog，下一个交易日的主模型还没发布就让这次运行失败。
-# - 什么时候发邮件：GitHub 对失败的定时运行会给 Allen 发邮件。这里只在需要人介入时失败：
-#   截止检查有问题、流水线发出了告警（数据检查不过、发布冲突）、或者服务没有正常返回。普通的失败（下次会自己重试）不算。
+# - Daily pipeline: on US Eastern weekdays after the close, call POST /tasks/daily every 30 minutes. Steps already done are skipped, so extra calls are harmless;
+#   while FMP is not complete it returns waiting and the next call tries again. GitHub's schedule often runs a few minutes to half an hour late, so the slots are dense.
+#   Each run ends with one result file per live strategy (results/<strategy>/<grading day>.json, quantlab/outputs.py).
+# - Deadline check: call POST /tasks/watchdog once a night; if a live strategy has no result file for the next trading day yet, this run fails.
+# - When email goes out: GitHub emails Allen about failed scheduled runs. This workflow fails only when a person needs to step in:
+#   the deadline check found a problem, the pipeline raised an alert (data check failed), or the service did not return normally. Ordinary failures (retried next time on their own) don't count.
 #
-# GitHub 的 cron 只认 UTC。美东冬令时 = UTC−5、夏令时 = UTC−4，下面的时间两种情况都覆盖：
-#   22:00–03:30 UTC  = 冬令时美东 17:00–22:30、夏令时 18:00–23:30（周一到周五的晚上；UTC 的日期是第二天，所以写 2-6）
-#   02:30 UTC        = 冬令时美东 21:30、夏令时 22:30（网站在 03:00 UTC 重建页面）
+# GitHub cron only understands UTC. US Eastern winter time = UTC-5, summer time = UTC-4; the times below cover both:
+#   22:00-03:30 UTC  = winter 17:00-22:30 ET, summer 18:00-23:30 ET (Monday to Friday evenings; the UTC date is the next day, hence 2-6)
+#   02:30 UTC        = winter 21:30 ET, summer 22:30 ET (the website reads the result files after that)
 #
-# 要两个仓库密钥（Settings → Secrets and variables → Actions）：QCLAB_API_URL（服务地址）、QCLAB_API_TOKEN；
-# 和一个仓库变量 QUANTLAB_SCHEDULE = on（没有或不是 on 时定时什么都不做）。
-# 手动跑：Actions → daily → Run workflow，可以选任务、填日期（补跑某一天）。
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions): QCLAB_API_URL (service URL), QCLAB_API_TOKEN;
+# and one repository variable QUANTLAB_SCHEDULE = on (when missing or not on, the schedule does nothing).
+# Manual run: Actions -> daily -> Run workflow; you can pick the task and fill in a date (to backfill a day).
 on:
   schedule:
     - cron: "0,30 22,23 * * 1-5"
     - cron: "0,30 0-3 * * 2-6"
-    - cron: "30 2 * * 2-6"          # 截止检查（这一行的字符串在下面用来认出它）
+    - cron: "30 2 * * 2-6"          # deadline check (this line's string is used below to recognise it)
   workflow_dispatch:
     inputs:
       task:
-        description: "任务"
+        description: "Task"
         type: choice
         options: [daily, watchdog]
         default: daily
       as_of:
-        description: "评级日 YYYY-MM-DD（只对 daily；空 = 下一个交易日）"
+        description: "Grading day YYYY-MM-DD (daily only; empty = next trading day)"
         required: false
-      test:
-        description: "以测试角色跑（版本号加 -test，不进网站的拉取列表）"
-        type: boolean
-        default: false
-      force:
-        description: "重跑失败过的模型（已发布的照样不改）"
-        type: boolean
-        default: false
 
 permissions: {}
 
 jobs:
   call:
-    # 定时只在仓库变量 QUANTLAB_SCHEDULE = on 时才真的调（off = 暂停定时）；手动跑不受限
+    # Scheduled runs only really call when the repository variable QUANTLAB_SCHEDULE = on (off = schedule paused); manual runs are not limited
     if: github.event_name == 'workflow_dispatch' || vars.QUANTLAB_SCHEDULE == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 70
-    concurrency:                    # 同一种任务同一时刻只有一个在调；后来的排队，不取消正在跑的
+    concurrency:                    # only one call per task type at a time; later ones queue, the running one is not cancelled
       group: ${{ github.event.schedule == '30 2 * * 2-6' && 'watchdog' || inputs.task || 'daily' }}
       cancel-in-progress: false
     env:
       TASK: ${{ github.event.schedule == '30 2 * * 2-6' && 'watchdog' || inputs.task || 'daily' }}
       AS_OF: ${{ inputs.as_of }}
-      TEST: ${{ inputs.test && 'true' || 'false' }}
-      FORCE: ${{ inputs.force && 'true' || 'false' }}
       QCLAB_API_URL: ${{ secrets.QCLAB_API_URL }}
       QCLAB_API_TOKEN: ${{ secrets.QCLAB_API_TOKEN }}
     steps:
-      - name: 调服务
+      - name: Call the service
         run: |
           set -euo pipefail
-          # 两个产品都跑：长期评级，和短期交易信号（grades_short；这一天没有模型有角色时服务会跳过它）
-          query="product=grades,grades_short&test=$TEST&force=$FORCE"
-          if [ -n "$AS_OF" ]; then query="$query&as_of=$AS_OF"; fi
-          if [ "$TASK" = watchdog ]; then query=""; fi
+          # Every live strategy runs (strategies/*/config.json with "live": true); the service needs no list
+          query=""
+          if [ -n "$AS_OF" ] && [ "$TASK" = daily ]; then query="as_of=$AS_OF"; fi
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 4200 -X POST \
                    -H "Authorization: Bearer $QCLAB_API_TOKEN" "$QCLAB_API_URL/tasks/$TASK?$query" || echo 000)
           python3 -m json.tool out.json 2>/dev/null || cat out.json 2>/dev/null || true
           echo "HTTP $code"
           if [ "$code" != 200 ]; then
-            echo "::error::服务没有正常返回（HTTP $code）"
+            echo "::error::The service did not return normally (HTTP $code)"
             exit 1
           fi
           python3 - <<'PY'
@@ -78,7 +68,7 @@ jobs:
           body = json.load(open("out.json"))
           task = os.environ["TASK"]
           if task == "daily":
-              print(f"评级日 {body['as_of']}：{body['state']}，用时 {body['seconds']} 秒")
+              print(f"Grading day {body['as_of']}: {body['state']}, took {body['seconds']} s")
               for s in body["steps"]:
                   print(f"  {s['name']}: {s['state']} {s['detail']}")
           bad = body.get("alerts") or body.get("problems")

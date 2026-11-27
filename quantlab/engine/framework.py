@@ -1,27 +1,27 @@
-"""四步框架（2026-11-26，QC 的 Algorithm Framework）：把一个交易策略拆成几块，每块可以单独换。
+"""Four-step framework (2026-11-26; QC's Algorithm Framework): split a trading strategy into pieces, each of which can be swapped on its own.
 
-    选股   UniverseSelectionModel        股票池：挑哪些股票进来看（可以不用，直接 add_universe / add_equity）
-           AlphaModel                    对池子里的股票给看法：Insight（看多、看空、多久有效、多强）
-    组合   PortfolioConstructionModel    看法变成目标仓位（每只占总资产多少，换算成股数）
-    风控   RiskManagementModel           改目标仓位：单只亏太多就卖、整体回撤太大就清仓……
-    执行   ExecutionModel                目标仓位变成订单
+    Universe  UniverseSelectionModel        stock pool: which stocks to look at (optional; can use add_universe / add_equity directly)
+               AlphaModel                    gives views on the stocks in the pool: Insight (up, down, for how long, how strongly)
+    Portfolio PortfolioConstructionModel    turns views into target positions (each one's share of total assets, converted to shares)
+    Risk      RiskManagementModel           adjusts target positions: sell when one loses too much, liquidate when the drawdown is too big, ...
+    Execution ExecutionModel                turns target positions into orders
 
-用法和 QC 一样：
+Usage is the same as QC:
 
-    self.set_universe_selection(FundamentalUniverseSelectionModel(选择函数))
-    self.set_alpha(MyAlpha())                                    # 或 add_alpha：几个 Alpha 的看法合在一起
+    self.set_universe_selection(FundamentalUniverseSelectionModel(select_function))
+    self.set_alpha(MyAlpha())                                    # or add_alpha: several Alphas' views are combined
     self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())
     self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.15))
     self.set_execution(ImmediateExecutionModel())
 
-**什么时候跑**：每个交易日收盘、日线到了以后（on_data 之后）跑一遍：Alpha 出新看法 → 组合出目标（只在有效的看法
-真的变了时：每只最新的看多、看空、weight、confidence 有变化；"不动"的看法过期不算）→ 风控每天都看 → 执行下单。单子按成交规则（brokerage.py）下一个交易日开盘成交。
-股票池有变化时（选股在每天 00:00）通知 Alpha 和组合的 on_securities_changed。
+**When it runs**: every trading day after the close, once the daily bar has arrived (after on_data): Alpha produces new views -> Portfolio produces targets (only when the effective views
+really changed: any one's latest up/down, weight or confidence differs; an expired "flat" view does not count) -> Risk looks every day -> Execution places orders. Orders fill at the next trading day's open under the fill rules (brokerage.py).
+When the pool changes (selection runs every day at 00:00), Alpha and Portfolio get on_securities_changed.
 
-**PortfolioTarget 的数量**：框架里是**股数**（`PortfolioTarget.percent(algorithm, symbol, 0.05)` 按总资产换算成股数，
-和 QC 一样）；`set_holdings([PortfolioTarget(…)])` 里是比例，也和 QC 一样。
+**PortfolioTarget quantity**: in the framework it is **shares** (`PortfolioTarget.percent(algorithm, symbol, 0.05)` converts from a fraction of total assets,
+same as QC); in `set_holdings([PortfolioTarget(...)])` it is a fraction, also same as QC.
 
-每个现成的模型都可以继承了改；写自己的只要实现对应的方法（update / create_targets / manage_risk / execute）。
+Each ready-made model can be subclassed and changed; to write your own, just implement the matching method (update / create_targets / manage_risk / execute).
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from .symbol import Symbol
 _ids = count(1)
 
 
-# —— Insight：对一只股票的看法 ——
+# -- Insight: a view on one stock --
 
 class InsightType(IntEnum):
     PRICE = 0
@@ -52,9 +52,9 @@ class InsightDirection(IntEnum):
 
 @dataclass
 class Insight:
-    """一个看法：symbol 在 period 这么久里会涨（UP）、跌（DOWN）还是不动（FLAT）。
-    magnitude 预期涨跌幅（排名类的策略放分数：越大越看好）、confidence 有多确定、weight 想给多少仓位：
-    都可以不给，看组合模型用不用。tag 一句话备注（比如没打分的原因）。"""
+    """An insight: over `period`, symbol will rise (UP), fall (DOWN) or stay flat (FLAT).
+    magnitude is the expected move (ranking strategies put a score here: bigger means more bullish), confidence is how sure, weight is how much position to give:
+    all optional, up to whether the portfolio model uses them. tag is a one-line note (e.g. why it was not scored)."""
     symbol: Symbol
     period: timedelta
     type: InsightType = InsightType.PRICE
@@ -71,7 +71,7 @@ class Insight:
     @staticmethod
     def price(symbol, period, direction, magnitude=None, confidence=None, source_model=None, weight=None,
               tag=None) -> Insight:
-        """QC 的写法：Insight.price(symbol, timedelta(days=30), InsightDirection.UP)。period 也可以是天数。"""
+        """QC style: Insight.price(symbol, timedelta(days=30), InsightDirection.UP). period can also be a number of days."""
         if not isinstance(period, timedelta):
             period = timedelta(days=float(period))
         return Insight(symbol, period, InsightType.PRICE, InsightDirection(direction), magnitude, confidence,
@@ -84,36 +84,36 @@ class Insight:
         return not self.is_active(utc_time)
 
 
-# —— 五个部件的基类（什么都不做）——
+# -- Base classes for the five parts (do nothing) --
 
 class UniverseSelectionModel:
-    """股票池。"""
+    """The stock pool."""
 
     def select(self, algorithm, fundamental):
         return []
 
 
 class FundamentalUniverseSelectionModel(UniverseSelectionModel):
-    """按基本面挑股票池：给一个函数 f(list[Fundamental]) -> list[Symbol]，或者继承了改 select。"""
+    """Pick the pool by fundamentals: give a function f(list[Fundamental]) -> list[Symbol], or subclass and change select."""
 
     def __init__(self, selector=None):
         self._selector = selector
 
     def select(self, algorithm, fundamental):
         if self._selector is None:
-            raise NotImplementedError("FundamentalUniverseSelectionModel 要给一个选择函数，或者继承了写 select")
+            raise NotImplementedError("FundamentalUniverseSelectionModel needs a selection function, or a subclass that implements select")
         return self._selector(fundamental)
 
 
 class ManualUniverseSelectionModel(UniverseSelectionModel):
-    """固定的几只（代码或 Symbol）。"""
+    """A fixed few (symbols or Symbol objects)."""
 
     def __init__(self, symbols):
         self.symbols = list(symbols)
 
 
 class AlphaModel:
-    """出看法。update 每天收盘调一次，返回新的 Insight（没有就返回 []）。"""
+    """Produces views. update is called once a day at the close and returns new Insights ([] if none)."""
 
     name: str | None = None
 
@@ -129,8 +129,8 @@ class NullAlphaModel(AlphaModel):
 
 
 class PortfolioConstructionModel:
-    """看法变成目标仓位。create_targets 收到这一刻还有效的全部看法（不只是新的），返回目标（股数）。
-    只在看法有变化（来了新的、有过期的）时调。"""
+    """Turns views into target positions. create_targets receives all the views still valid at this moment (not only the new ones) and returns targets (in shares).
+    Called only when the views changed (new ones arrived or some expired)."""
 
     def create_targets(self, algorithm, insights: list[Insight]) -> list[PortfolioTarget]:
         return []
@@ -144,7 +144,7 @@ class NullPortfolioConstructionModel(PortfolioConstructionModel):
 
 
 class RiskManagementModel:
-    """改目标仓位。manage_risk 每天调，收到这次组合给的目标（没有新目标时是空的），返回要改的目标（股数）。"""
+    """Adjusts target positions. manage_risk is called every day; it receives the targets the portfolio just produced (empty when there are none) and returns the targets to change (in shares)."""
 
     def manage_risk(self, algorithm, targets: list[PortfolioTarget]) -> list[PortfolioTarget]:
         return []
@@ -155,7 +155,7 @@ class NullRiskManagementModel(RiskManagementModel):
 
 
 class ExecutionModel:
-    """目标仓位变成订单。"""
+    """Turns target positions into orders."""
 
     def execute(self, algorithm, targets: list[PortfolioTarget]) -> None:
         pass
@@ -165,17 +165,17 @@ class NullExecutionModel(ExecutionModel):
     pass
 
 
-# —— 现成的组合模型 ——
+# -- Ready-made portfolio models --
 
 def _weights_to_targets(algorithm, weights: dict[Symbol, float], held: set[Symbol]) -> list[PortfolioTarget]:
-    """比例 → 股数的目标；以前有、现在没有看法的，目标是 0（卖掉）。"""
+    """Fraction -> shares target; anything that had a view before and has none now gets target 0 (sold)."""
     out = [PortfolioTarget.percent(algorithm, s, w) for s, w in weights.items()]
     out += [PortfolioTarget(s, 0) for s in held if s not in weights]
     return [t for t in out if t is not None]
 
 
 class EqualWeightingPortfolioConstructionModel(PortfolioConstructionModel):
-    """有看法的每只一样多：看多 +1/n、看空 −1/n（n = 看多加看空的只数），不动的 0。"""
+    """Every stock with a view gets the same amount: up +1/n, down -1/n (n = number of ups plus downs), flat 0."""
 
     def create_targets(self, algorithm, insights):
         latest = _latest_by_symbol(insights)
@@ -187,7 +187,7 @@ class EqualWeightingPortfolioConstructionModel(PortfolioConstructionModel):
 
 
 class InsightWeightingPortfolioConstructionModel(PortfolioConstructionModel):
-    """按看法的 weight 分仓（方向决定正负）；weight 加起来超过 1 就等比例缩到 1。没给 weight 的不算。"""
+    """Split by the view's weight (direction sets the sign); if the weights sum to more than 1, scale them down proportionally to 1. Views without a weight do not count."""
 
     def create_targets(self, algorithm, insights):
         latest = _latest_by_symbol(insights)
@@ -199,7 +199,7 @@ class InsightWeightingPortfolioConstructionModel(PortfolioConstructionModel):
 
 
 class ConfidenceWeightingPortfolioConstructionModel(PortfolioConstructionModel):
-    """按看法的 confidence 分仓，规则同 InsightWeighting。"""
+    """Split by the view's confidence, same rules as InsightWeighting."""
 
     def create_targets(self, algorithm, insights):
         latest = _latest_by_symbol(insights)
@@ -211,7 +211,7 @@ class ConfidenceWeightingPortfolioConstructionModel(PortfolioConstructionModel):
 
 
 def _latest_by_symbol(insights: list[Insight]) -> dict[Symbol, Insight]:
-    """同一只有好几个看法时用最新的。"""
+    """When one stock has several views, use the latest."""
     out: dict[Symbol, Insight] = {}
     for i in insights:
         cur = out.get(i.symbol)
@@ -220,10 +220,10 @@ def _latest_by_symbol(insights: list[Insight]) -> dict[Symbol, Insight]:
     return out
 
 
-# —— 现成的风控 ——
+# -- Ready-made risk management --
 
 class MaximumDrawdownPercentPerSecurity(RiskManagementModel):
-    """单只从成本亏了 maximum_drawdown_percent（默认 5%）就卖掉。"""
+    """Sell a single stock once it has lost maximum_drawdown_percent (default 5%) from cost."""
 
     def __init__(self, maximum_drawdown_percent: float = 0.05):
         self.maximum_drawdown_percent = abs(maximum_drawdown_percent)
@@ -237,7 +237,7 @@ class MaximumDrawdownPercentPerSecurity(RiskManagementModel):
 
 
 class MaximumUnrealizedProfitPercentPerSecurity(RiskManagementModel):
-    """单只赚了 maximum_unrealized_profit_percent（默认 5%）就卖掉（止盈）。"""
+    """Sell a single stock once it has gained maximum_unrealized_profit_percent (default 5%) (take profit)."""
 
     def __init__(self, maximum_unrealized_profit_percent: float = 0.05):
         self.maximum_unrealized_profit_percent = abs(maximum_unrealized_profit_percent)
@@ -248,7 +248,7 @@ class MaximumUnrealizedProfitPercentPerSecurity(RiskManagementModel):
 
 
 class MaximumDrawdownPercentPortfolio(RiskManagementModel):
-    """总资产从起点（is_trailing=True 时从最高点）回撤了 maximum_drawdown_percent（默认 5%）就全部清仓，然后从当下重新算。"""
+    """Liquidate everything once total assets have drawn down maximum_drawdown_percent (default 5%) from the start (from the peak if is_trailing=True), then start counting again from that point."""
 
     def __init__(self, maximum_drawdown_percent: float = 0.05, is_trailing: bool = False):
         self.maximum_drawdown_percent = abs(maximum_drawdown_percent)
@@ -266,7 +266,7 @@ class MaximumDrawdownPercentPortfolio(RiskManagementModel):
 
 
 class MaximumSecurityWeight(RiskManagementModel):
-    """平台的扩展（QC 没有）：单只的目标不超过总资产的 max_weight（默认 10%），超了的按上限算。"""
+    """Platform extension (not in QC): a single stock's target does not exceed max_weight (default 10%) of total assets; anything over is capped."""
 
     def __init__(self, max_weight: float = 0.1):
         self.max_weight = abs(max_weight)
@@ -285,10 +285,10 @@ class MaximumSecurityWeight(RiskManagementModel):
         return out
 
 
-# —— 现成的执行 ——
+# -- Ready-made execution --
 
 class ImmediateExecutionModel(ExecutionModel):
-    """目标一次调到位：目标股数 − 现在的持仓 − 已经挂着的单，用市价单补上。"""
+    """Target reached in one go: target shares - current holding - orders already pending, filled with a market order."""
 
     def execute(self, algorithm, targets):
         for t in targets:
@@ -296,13 +296,13 @@ class ImmediateExecutionModel(ExecutionModel):
             pending = sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
             q = math.trunc(t.quantity) - algorithm.portfolio[s].quantity - pending
             if q:
-                algorithm.market_order(s, q, tag=t.tag or "框架")
+                algorithm.market_order(s, q, tag=t.tag or "framework")
 
 
-# —— 把五块串起来（引擎每天收盘调 step）——
+# -- Wiring the five parts together (the engine calls step at each close) --
 
 class Framework:
-    """一个算法的框架部件和这一刻还有效的看法。"""
+    """An algorithm's framework parts and the views still valid at this moment."""
 
     def __init__(self, algorithm):
         self.algorithm = algorithm
@@ -311,9 +311,9 @@ class Framework:
         self.risks: list[RiskManagementModel] = []
         self.execution: ExecutionModel = ImmediateExecutionModel()
         self.insights: list[Insight] = []
-        # 还没记进运行目录的新看法和出看法时看得到哪一天的数据（引擎每天结束时取走，写 insights/<日期>.json）
+        # new views not yet written to the run directory, and which day's data was visible when they were produced (the engine takes them at the end of each day and writes insights/<date>.json)
         self.emitted: list[tuple[Insight, object]] = []
-        self.used = False                         # 设过任何一块就是在用框架：引擎每天收盘调 step
+        self.used = False                         # if any part was set, the framework is in use: the engine calls step at each close
 
     def emit(self, insights: list[Insight], source: str | None = None) -> None:
         now = self.algorithm.utc_time
@@ -327,11 +327,11 @@ class Framework:
         self.insights.extend(insights)
         self.emitted.extend((i, seen) for i in insights)
         if any(i.direction == InsightDirection.FLAT for i in insights):
-            self._flat_new = True                 # 新来的"不动"：签名可能不变（那只本来就不在），但要卖掉它
+            self._flat_new = True                 # a new "flat": the signature may not change (it was not there already), but it must be sold
 
     @staticmethod
     def _signature(insights: list[Insight]) -> frozenset:
-        """每只最新的看法里，会影响仓位的那些（不是"不动"的）：方向、weight、confidence。它变了组合才重新算。"""
+        """Of each stock's latest view, the ones that affect positions (not "flat"): direction, weight, confidence. Portfolio is recomputed only when it changes."""
         return frozenset((s, int(i.direction), i.weight, i.confidence)
                          for s, i in _latest_by_symbol(insights).items() if i.direction != InsightDirection.FLAT)
 
@@ -344,7 +344,7 @@ class Framework:
         now = algo.utc_time
         self.insights = [i for i in self.insights if i.is_active(now)]
         sig = self._signature(self.insights)
-        # 有效的看法变了（新来的、看多的过期了、改成"不动"了）才重新出目标：每天按收盘价微调回等权只会白交手续费
+        # re-produce targets only when the effective views changed (new ones, bullish ones expired, changed to "flat"): rebalancing to equal weight at each close only wastes fees
         changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False)
         self._last, self._flat_new = sig, False
         targets = self.pcm.create_targets(algo, self.insights) if changed else []

@@ -1,10 +1,10 @@
 {
  "runs": [
   {
-   "run_id": "e2f25c9b-0642-4f8b-a96e-6ca500977789",
-   "product": "grades",
+   "run_id": "d6eb20a7-2b42-4923-8fb6-c243748429a4",
+   "product": "short_7d",
    "as_of": "2025-01-02",
-   "model_version": "v4",
+   "model_version": "short_v1",
    "role": "primary",
    "status": "succeeded",
    "attempt": 1,
@@ -17,31 +17,24 @@
    "finished_at": "2025-01-01T23:40:40-04:00",
    "error_kind": null,
    "error": null,
-   "data_through": "2024-12-31",
+   "data_through": null,
    "selected_on": null,
-   "universe_name": "us_top3000_adv1m",
-   "universe_size": 75,
-   "counts": {
-    "A": 14,
-    "B": 30,
-    "C": 14,
-    "D": 7,
-    "S": 8,
-    "ungraded": 2
-   },
-   "schema_version": 2,
-   "payload_hash": "c13042960f42e89008a040bb634517e6e9d2ba02315d385a4ca0456e50b04285",
-   "published_seq": 11,
-   "published_at": "2025-01-01T23:40:40-04:00",
+   "universe_name": null,
+   "universe_size": null,
+   "counts": null,
+   "schema_version": null,
+   "payload_hash": null,
+   "published_seq": null,
+   "published_at": null,
    "code_version": "fixture",
-   "data_version": "2026-11-22T1516Z-d7d77f"
+   "data_version": "2026-11-27T0123Z-ec71d9"
   },
   {
-   "run_id": "54ccf6f6-feb4-4e4d-bd27-2755f97df7d6",
-   "product": "grades",
+   "run_id": "a954044f-c65c-404b-a7c2-9c985d83e7ab",
+   "product": "long_12m",
    "as_of": "2025-01-02",
    "model_version": "v5",
-   "role": "shadow",
+   "role": "primary",
    "status": "succeeded",
    "attempt": 1,
    "execution": null,
@@ -53,29 +46,22 @@
    "finished_at": "2025-01-01T23:40:40-04:00",
    "error_kind": null,
    "error": null,
-   "data_through": "2024-12-31",
+   "data_through": null,
    "selected_on": null,
-   "universe_name": "us_top3000_adv1m",
-   "universe_size": 75,
-   "counts": {
-    "A": 15,
-    "B": 29,
-    "C": 15,
-    "D": 7,
-    "S": 8,
-    "ungraded": 1
-   },
-   "schema_version": 2,
-   "payload_hash": "f8166e3b5afde3e2136887c05ef564066ca07dd54f84f7ff0ef88beaeb4034aa",
-   "published_seq": 12,
-   "published_at": "2025-01-01T23:40:40-04:00",
+   "universe_name": null,
+   "universe_size": null,
+   "counts": null,
+   "schema_version": null,
+   "payload_hash": null,
+   "published_seq": null,
+   "published_at": null,
    "code_version": "fixture",
-   "data_version": "2026-11-22T1516Z-d7d77f"
+   "data_version": "2026-11-27T0123Z-ec71d9"
   }
  ],
  "models": [
-  "v4",
-  "v5"
+  "-",
+  "short_v1"
  ],
- "next_before": "2024-12-29T23:40:00-04:00"
+ "next_before": "2024-12-30T23:40:00-04:00"
 }

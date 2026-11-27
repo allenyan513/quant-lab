@@ -1,7 +1,7 @@
-"""self.securities：SecurityManager 和 Security。
+"""self.securities: SecurityManager and Security.
 
-Security 的价格是当前时刻最后一根可见日线的原始价（日线引擎里，最后一根日线的复权价和原始价相同）。
-取价格走引擎的 DataPortal，按"可见日"缓存，同一天里多次访问不重复读。
+A Security's price is the raw price of the last visible daily bar at the current time (in the daily engine, the last bar's adjusted and raw prices are the same).
+Prices are fetched through the engine's DataPortal and cached by "visible day", so repeated access within one day does not re-read.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ OPEN = time(9, 30)
 
 
 class ExchangeHours:
-    """security.exchange.hours：纽交所的交易时间。"""
+    """security.exchange.hours: NYSE trading hours."""
 
     def is_date_open(self, d) -> bool:
         d = d.date() if isinstance(d, datetime) else d
@@ -55,14 +55,14 @@ class Exchange:
 
     @property
     def exchange_open(self) -> bool:
-        return False                                      # 日线引擎里没有盘中
+        return False                                      # no intraday in the daily engine
 
 
 _HOURS = Exchange()
 
 
 class Security:
-    """一只订阅了的证券。price / open / high / low / close / volume 来自最后一根可见日线。"""
+    """A subscribed security. price / open / high / low / close / volume come from the last visible daily bar."""
 
     def __init__(self, symbol: Symbol, ctx, resolution=None):
         from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
@@ -71,7 +71,7 @@ class Security:
         self.resolution = resolution
         self.exchange = _HOURS
         self.type = symbol.security_type
-        self.holdings = None                          # 回测里是 portfolio[symbol]（algorithm._add_security 挂上）
+        self.holdings = None                          # in a backtest it is portfolio[symbol] (attached by algorithm._add_security)
         self.fee_model = InteractiveBrokersFeeModel()
         self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
 
@@ -140,7 +140,7 @@ class Security:
 
 
 class SecurityManager(dict):
-    """self.securities：Symbol → Security。也可以用代码字符串当键（QC 允许 securities["SPY"]）。"""
+    """self.securities: Symbol -> Security. A ticker string also works as the key (QC allows securities["SPY"])."""
 
     def _key(self, key):
         if isinstance(key, Symbol):
@@ -149,7 +149,7 @@ class SecurityManager(dict):
             for s in self:
                 if s.value == key.upper():
                     return s
-            raise KeyError(f"securities 里没有 {key}（先 add_equity 或在股票池里选上它）")
+            raise KeyError(f"securities has no {key} (add_equity it first, or select it in the universe)")
         raise KeyError(key)
 
     def __getitem__(self, key) -> Security:
@@ -157,7 +157,7 @@ class SecurityManager(dict):
         try:
             return dict.__getitem__(self, k)
         except KeyError:
-            raise KeyError(f"securities 里没有 {k}（先 add_equity 或在股票池里选上它）") from None
+            raise KeyError(f"securities has no {k} (add_equity it first, or select it in the universe)") from None
 
     def __contains__(self, key) -> bool:
         try:

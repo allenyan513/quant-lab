@@ -1,25 +1,30 @@
-"""新列的三种来源。
+"""Three sources of new columns.
 
-A. 已有的列：features 表里的列（登记过的因子，或者 market_cap 这样的基础列）。面板里本来就有。
-B. 原型列：一个函数，每个评级日给每只股票一个数，还没写进 features 表。
+A. Existing columns: columns of the features table (registered factors, or base columns like market_cap). Already in the
+panel.
+B. Prototype columns: a function that gives every stock a number on each rating date, not yet written to the features
+table.
 
        from quantlab.research.lab import column
 
        @column("rate_beta")
-       def rate_beta(portal, on, sids):        # 返回行索引为 sid 的 Series
+       def rate_beta(portal, on, sids):        # returns a Series indexed by sid
            ...
 
-C. 市场序列：一个函数，每个评级日给一个数，所有股票相同（国债变化、SPY 的趋势……）。
+C. Market series: a function that gives one number per rating date, the same for all stocks (Treasury changes, the SPY
+trend...).
 
        from quantlab.research.lab import market
 
        @market("spy_ret_3m")
-       def spy_ret_3m(portal, on):              # 返回一个数
+       def spy_ret_3m(portal, on):              # returns one number
            ...
 
-时点由工具保证：评级日 D 交给函数的 portal 是 DataPortal(store, as_of=D)（D 的 00:00），只看得到 D−1 收盘为止的数据，
-和 features 表的因子同一个规则。它不能直接读仓库（store），at() 也只能往前不能往后，所以偷看不了未来。
-算好的列按"数据版本 + 函数的源代码"缓存，函数改了就重算。
+Point-in-time is guaranteed by the tool: the portal handed to the function for rating date D is DataPortal(store,
+as_of=D) (00:00 of D) and only sees data up to the D-1 close,
+the same rule as the factors in the features table. It cannot read the store directly, and at() can only move backward,
+not forward, so it cannot peek at the future.
+Computed columns are cached by "data version + the function's source code"; if the function changes it is recomputed.
 """
 import hashlib
 import inspect
@@ -33,12 +38,13 @@ import pandas as pd
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
-COLUMNS: dict[str, Callable] = {}       # 原型列：name -> func(portal, on, sids) -> Series
-MARKETS: dict[str, Callable] = {}       # 市场序列：name -> func(portal, on) -> float
+COLUMNS: dict[str, Callable] = {}       # prototype columns: name -> func(portal, on, sids) -> Series
+MARKETS: dict[str, Callable] = {}       # market series: name -> func(portal, on) -> float
 
 
 def column(name: str):
-    """登记一个原型列。同名的再登记一次会覆盖（notebook 里改了函数重跑）。"""
+    """Register a prototype column. Registering the same name again overwrites it (when the function is edited and rerun
+    in a notebook)."""
     def wrap(func):
         COLUMNS[name] = func
         return func
@@ -46,7 +52,7 @@ def column(name: str):
 
 
 def market(name: str):
-    """登记一个市场序列。"""
+    """Register a market series."""
     def wrap(func):
         MARKETS[name] = func
         return func
@@ -54,13 +60,14 @@ def market(name: str):
 
 
 def load_file(path: str | Path) -> tuple[list[str], list[str]]:
-    """执行一个写了 @column / @market 的文件，返回 (它登记的原型列, 它登记的市场序列)。"""
+    """Execute a file that uses @column / @market, return (the prototype columns it registered, the market series it
+    registered)."""
     before_c, before_m = dict(COLUMNS), dict(MARKETS)
     runpy.run_path(str(path), run_name="quantlab_lab_columns")
     cols = [n for n, f in COLUMNS.items() if before_c.get(n) is not f]
     mkts = [n for n, f in MARKETS.items() if before_m.get(n) is not f]
     if not cols and not mkts:
-        raise ValueError(f"{path} 里没有用 @column 或 @market 登记任何东西")
+        raise ValueError(f"{path} registers nothing with @column or @market")
     return cols, mkts
 
 
@@ -73,8 +80,10 @@ def source_hash(func: Callable) -> str:
 
 
 class FrozenPortal:
-    """原型函数拿到的 DataPortal：不能直接读仓库（store）；at() 只能换到不晚于现在的时刻（往前看可以，往后看不行）。
-    放开"往前"是因为因子库的函数（factors.api.inputs、universe）内部会调 portal.at(评级日)。"""
+    """The DataPortal a prototype function gets: it cannot read the store directly; at() can only move to a time no
+    later than now (looking back is fine, looking forward is not).
+    Looking back is allowed because functions of the factor library (factors.api.inputs, universe) call portal.at(rating
+    date) internally."""
 
     def __init__(self, portal: DataPortal):
         object.__setattr__(self, "_p", portal)
@@ -83,17 +92,17 @@ class FrozenPortal:
         p = object.__getattribute__(self, "_p")
         later = p.at(as_of)
         if later.visible_through > p.visible_through:
-            raise PermissionError(f"原型列的函数不能看评级日之后的数据：现在只看得到 {p.visible_through}，"
-                                  f"portal.at({as_of}) 会看到 {later.visible_through}")
+            raise PermissionError(f"A prototype column function cannot see data after the grading day: it can see up to {p.visible_through}, "
+                                  f"portal.at({as_of}) would see {later.visible_through}")
         return FrozenPortal(later)
 
     def __getattr__(self, name):
         if name == "store":
-            raise AttributeError("原型列的函数不能直接读仓库（portal.store）：时点由消融工具固定")
+            raise AttributeError("A prototype column function cannot read the store directly (portal.store): the ablation tool fixes the point in time")
         return getattr(object.__getattribute__(self, "_p"), name)
 
     def __setattr__(self, name, value):
-        raise AttributeError("原型列的函数不能改 portal")
+        raise AttributeError("A prototype column function cannot modify the portal")
 
 
 def _cache_file(cache_dir: Path | None, kind: str, name: str, func: Callable, store: Store) -> Path | None:
@@ -103,7 +112,8 @@ def _cache_file(cache_dir: Path | None, kind: str, name: str, func: Callable, st
 
 
 def compute_column(store: Store, name: str, panel: pd.DataFrame, cache_dir: Path | None = None) -> pd.Series:
-    """原型列：面板里每个评级日调一次函数。返回和面板同索引的 Series（float，算不出为空）。"""
+    """Prototype column: call the function once per rating date in the panel. Returns a Series with the same index as
+    the panel (float, empty when it cannot be computed)."""
     func = COLUMNS[name]
     path = _cache_file(cache_dir, "col", name, func, store)
     have = pd.read_parquet(path) if path is not None and path.exists() else pd.DataFrame(columns=["date", "sid", "value"])
@@ -129,7 +139,8 @@ def compute_column(store: Store, name: str, panel: pd.DataFrame, cache_dir: Path
 
 
 def compute_market(store: Store, name: str, panel: pd.DataFrame, cache_dir: Path | None = None) -> pd.Series:
-    """市场序列：每个评级日调一次函数，结果铺到那天的每一行。返回和面板同索引的 Series。"""
+    """Market series: call the function once per rating date and spread the result over every row of that day. Returns a
+    Series with the same index as the panel."""
     func = MARKETS[name]
     path = _cache_file(cache_dir, "mkt", name, func, store)
     have = pd.read_parquet(path) if path is not None and path.exists() else pd.DataFrame(columns=["date", "value"])

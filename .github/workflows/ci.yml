@@ -1,12 +1,12 @@
 name: CI
 
-# 提到 dev 或 main 的 PR 都跑。
-# 没有真实数据、没有任何密钥：测试用假数据（quantlab/testing）和下面这个临时的 Postgres。
+# Runs on every PR to dev or main.
+# No real data and no secrets at all: tests use fake data (quantlab/testing) and the temporary Postgres below.
 on:
   pull_request:
     branches: [dev, main]
 
-# 同一个 PR 推了新的提交，就取消还在跑的那一次：只有最新的提交会被合并。
+# When a PR gets a new push, cancel the run still in progress: only the latest commit gets merged.
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -21,7 +21,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_HOST_AUTH_METHOD: trust      # 一次性的测试库，只在这台 runner 里能连到，不设密码
+          POSTGRES_HOST_AUTH_METHOD: trust      # throwaway test database, reachable only on this runner, no password
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
@@ -37,7 +37,7 @@ jobs:
       - run: uv run ruff check
       - run: uv run pytest -q
 
-  # 前端（web/）：类型检查（含 tests/web/shapes/ 的样例）、vitest、构建
+  # Frontend (web/): type check (including the samples in tests/web/shapes/), vitest, build
   web:
     runs-on: ubuntu-latest
     defaults:

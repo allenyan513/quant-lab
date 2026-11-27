@@ -1,14 +1,15 @@
-"""本地开发用的最小服务：只挂内部接口和新界面，数据全是假的。
+"""A minimal service for local development: only mounts the internal API and the new UI, all data is fake.
 
     uv run python -m quantlab.api.internal.dev [--data ./data-dev] [--port 8000]
-    cd web && pnpm dev                              # 另开一个终端：5173 端口，/api 代理到 8000
+    cd web && pnpm dev                              # in another terminal: port 5173, /api proxied to 8000
 
-- 数据目录：--data 下没有就用 make_store 造一份（含几个回测目录）。
-- 数据库：QCLAB_DATABASE_URL 是本机的库就用它；没配就在数据目录下 pg/ 里用 initdb 起一个临时的 Postgres
-  （停服务时一起停）。**不是本机的库直接拒绝**：这里会往库里造假的模型和评级。
-- 迁移到最新，用 seed_database 造模型、30 天的评级、运行记录、实验登记；再造几条检查结果和证券对照的问题；
-  再把答案已经揭晓的假评级对一遍答案（版本的成绩）。
-- "现在"定在假数据的最后一个评级日的中午（假数据是 2024 年的，按真实的今天，总览上什么都没有）。
+- Data directory: if there is none under --data, make one with make_store (including a few backtest directories).
+- Database: if QCLAB_DATABASE_URL is a local database, use it; if not set, start a temporary Postgres with initdb under pg/ in the data directory
+  (stopped together with the service). **A non-local database is refused outright**: this makes fake run records in the database.
+- Daily results: the live strategies' result files for the last two days of the fake data (quantlab/testing/seed.py, the real outputs.produce).
+- Migrate to the latest, use seed_database to make 30 days of pipeline run records and experiment registrations; then make a few check results
+  and security-mapping issues, registered strategies and a study.
+- "Now" is set to noon of the last grading day of the fake data (the fake data is from 2024; with the real today, the overview would show nothing).
 """
 import argparse
 import hashlib
@@ -45,24 +46,21 @@ def main(argv=None) -> int:
 
     root = args.data.resolve()
     if not (root / "CURRENT").exists():
-        print(f"造假数据目录：{root}（第一次要一两分钟）")
+        print(f"Making a fake data directory: {root} (takes a minute or two the first time)")
         make_store(root)
     store = Store(root)
     settings = replace(load(), data_root=root, api_token=None)
     url, stop = settings.database_url, None
     if url and not is_local(url):
-        print("QCLAB_DATABASE_URL 不是本机的库。本地开发会往库里造假数据，不能连它。", file=sys.stderr)
+        print("QCLAB_DATABASE_URL is not a local database. Local development seeds fake data, so it must not connect to it.", file=sys.stderr)
         return 2
     if not url:
         url, stop = start_postgres(root / "pg")
     settings = replace(settings, database_url=url)
     db.migrate(url)
     connect = partial(db.connect, url)
-    last_day = seed(connect, store)
+    last_day = seed(settings, connect, store)
     seed_studies(settings, connect, store)
-    from quantlab.sweetvaluelab import scores as live
-    with connect() as conn:                       # 版本的成绩：假评级里答案已经揭晓的那些
-        live.precompute(conn, store)
 
     p = real_providers(settings, connect)
     noon = datetime.combine(last_day, dtime(12, 0), NY)
@@ -74,7 +72,7 @@ def main(argv=None) -> int:
     def root_page():
         return RedirectResponse("/console", status_code=303)
 
-    print(f"假数据：{root}；数据库：{'临时的 ' + str(root / 'pg') if stop else '本机'}；现在 = {noon:%Y-%m-%d %H:%M}（美东）")
+    print(f"Fake data: {root}; database: {'temporary ' + str(root / 'pg') if stop else 'local'}; now = {noon:%Y-%m-%d %H:%M} (New York)")
     try:
         uvicorn.run(app, host=args.host, port=args.port)
     finally:
@@ -84,10 +82,10 @@ def main(argv=None) -> int:
 
 
 def start_postgres(data: Path):
-    """在 data 下起一个只听 Unix 套接字的 Postgres（第一次先 initdb）。返回 (地址, 停的函数)。"""
+    """Start a Postgres under data that listens only on a Unix socket (initdb first time). Returns (address, stop function)."""
     if not shutil.which("initdb"):
-        raise SystemExit("没有 QCLAB_DATABASE_URL，也没有 initdb：装一个 Postgres，或者配一个本机的库")
-    sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # 套接字路径有长度上限
+        raise SystemExit("No QCLAB_DATABASE_URL and no initdb: install Postgres, or configure a local database")
+    sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # socket paths have a length limit
     sock.mkdir(exist_ok=True)
     env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
     if not (data / "PG_VERSION").exists():
@@ -101,28 +99,29 @@ def start_postgres(data: Path):
     return f"postgresql://postgres@/postgres?host={sock}", stop
 
 
-def seed(connect, store) -> date:
-    """造假的数据库记录（已经有了就不动）。返回假数据最后一个评级日。"""
+def seed(settings, connect, store) -> date:
+    """Make the fake result files and database records (leave them alone if they exist). Returns the last grading day of the fake data."""
     from quantlab.data import quality
-    from quantlab.sweetvaluelab.testing import seed_database
+    from quantlab.testing.seed import grid_days, seed_database, seed_results
+    seed_results(settings, store)
+    last = grid_days(store, 1)[-1]
     with connect() as conn:
         seed_database(conn, store)
-        last = conn.execute("select max(as_of) as d from job_runs where product = 'grades'").fetchone()["d"]
         if not conn.execute("select 1 from data_checks limit 1").fetchone():
             day = conn.execute("select max(as_of) as d from job_runs where product = 'data'").fetchone()["d"] or last
             checks = quality.run_checks(store, date.fromisoformat(store.info("calendar")["max_date"]))
             quality.record_checks(conn, day, checks, store.version)
             quality.record_issues(conn, [
-                {"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO", "name": "假数据：新上市的公司",
+                {"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO", "name": "Fake: a newly listed company",
                                                                    "exchange": "NASDAQ"}},
                 {"kind": "symbol_change_inferred", "sid": 40, "detail": {"old": "OLDX", "new": "NEWX",
-                                                                         "why": "假数据：同一个 CIK 换了代码"}}])
+                                                                         "why": "Fake: same CIK, new symbol"}}])
         seed_team(conn)
     return last
 
 
 def seed_team(conn) -> None:
-    """登记的策略（ql new）和它们的几次回测：后台左边、策略页要有东西看。"""
+    """Registered strategies (ql new) and a few of their backtests: the console's left side and strategy page need something to show."""
     import numpy as np
 
     from quantlab.engine import registry
@@ -133,9 +132,9 @@ def seed_team(conn) -> None:
     days = [d.isoformat() for d in __import__("pandas").bdate_range("2015-01-02", "2024-12-31").date][::5]
     bench = np.cumprod(1 + rng.normal(0.0025, 0.02, len(days)))
     for name, title, desc, owner, runs in (
-            ("news_sentiment", "新闻情绪选股", "假数据：盘后新闻情绪最正面的 30 只", "队员甲",
+            ("news_sentiment", "News sentiment picks", "Fake: the 30 stocks with the most positive after-hours news", "Member A",
              [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
-            ("rsi_volume", "RSI 加成交量", "假数据：超卖又放量的买", "队员乙", [("11.20%", "3.10%", "0.83", "-19.70%")])):
+            ("rsi_volume", "RSI plus volume", "Fake: buy oversold names on rising volume", "Member B", [("11.20%", "3.10%", "0.83", "-19.70%")])):
         registry.register(conn, name, title, desc, owner, None)
         for k, (annual, excess, sharpe, dd) in enumerate(runs):
             run_id = f"20250301T12000{k}-{name[:6]}"
@@ -144,15 +143,15 @@ def seed_team(conn) -> None:
                                             "code_version": f"abc12{k}d", "where": "local", "status": "running",
                                             "started_at": f"2025-03-0{k + 1}T12:00:00Z"})
             experiments.record_finish(conn, run_id, "completed", {"statistics": {
-                "年化收益": annual, "超额年化": excess, "夏普": sharpe, "最大回撤": dd, "年化波动": "18.00%",
-                "换手率（年化）": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
+                "Annual Return": annual, "Excess Annual Return": excess, "Sharpe Ratio": sharpe, "Max Drawdown": dd,
+                "Annual Volatility": "18.00%", "Turnover (Annual)": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
             mine = np.cumprod(1 + rng.normal(0.0018 + 0.0004 * k, 0.025, len(days)))
             registry.save_curve(conn, run_id, {"dates": days, "strategy": [round(float(v), 4) for v in mine],
                                                "benchmark": [round(float(v), 4) for v in bench]})
 
 
 def seed_studies(settings, connect, store) -> None:
-    """研究页要有东西看：没有研究的登记时，让两个因子上一次尺子（和 ql study factor 做的一样）。"""
+    """The research page needs something to show: when no studies are registered, run the ruler once on two factors (same as ql study factor does)."""
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel

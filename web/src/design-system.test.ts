@@ -1,18 +1,18 @@
 /**
- * 后台的设计规则，写成测试（照 quant-trading 的 services/web/src/design-system.test.ts，提交 c1f7bab4，改成后台的版本）。
+ * The console's design rules, written as tests (following quant-trading's services/web/src/design-system.test.ts, commit c1f7bab4, adapted for the console).
  *
- * 为什么是测试不是文档：写在文档里的规则，下一个赶时间写页面的人（包括下一个 Claude 会话）会再打破一次。
+ * Why tests and not docs: a rule written in a doc gets broken again by the next person (including the next Claude session) who is in a hurry to write a page.
  *
- * 规则（CLAUDE.md："界面只用 web/src/design/"）：
- *   1. 只有浅色：哪里都不许有 prefers-color-scheme: dark，--bg 必须是浅色。
- *   2. 页面、组件、图表、lib 里不写十六进制颜色：颜色只在 src/design/terminal.css 的 :root 里定义，别处用 var(--…)。
- *   3. 不手写居中的容器（margin "0 auto" 加一个写死的 maxWidth）：用 <PageSection>。
- *   4. 不写 clamp()：不用在 padding（页边距是 var(--page-gutter)），也不用在字号（字号是 --fs-*）。
- *   5. src/design/ 之外不定义 token（--名字: 值）：后台不另造一套设计规范。
- *   6. token 只有两个宽度（--w-page、--w-measure），--w-page ≥ 1440，--w-measure ≤ 800（Terminal 的全宽规则）。
+ * Rules (CLAUDE.md: "UI uses only web/src/design/"):
+ *   1. Light only: no prefers-color-scheme: dark anywhere, and --bg must be a light color.
+ *   2. No hex colors in pages, components, charts or lib: colors are defined only in :root of src/design/terminal.css, elsewhere use var(--...).
+ *   3. No hand-written centered containers (margin "0 auto" plus a fixed maxWidth): use <PageSection>.
+ *   4. No clamp(): not in padding (page margin is var(--page-gutter)) and not in font sizes (font sizes are --fs-*).
+ *   5. No token definitions (--name: value) outside src/design/: the console does not invent its own design spec.
+ *   6. Tokens have only two widths (--w-page, --w-measure), --w-page >= 1440, --w-measure <= 800 (Terminal's full-width rule).
  *
- * 扫的范围：src/ 下除了 design/ 的所有 .ts、.tsx、.css（测试文件除外）。design/ 是从 quant-trading 原样搬来的，
- * 由那边的同一个测试管。
+ * Scope: all .ts, .tsx, .css under src/ except design/ (test files excluded). design/ is copied as is from quant-trading,
+ * and is covered by the same test over there.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,10 +28,10 @@ const SCANNED = (readdirSync(src, { recursive: true }) as string[])
   .filter((rel) => !rel.startsWith("design/"))
   .sort();
 
-/** 去掉注释（说明文字里可以提到颜色和规则本身）。 */
+/** Strip comments (explanations may mention colors and the rules themselves). */
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-/** 每个 { … } 自己的文字（嵌套的大括号剪掉），和它开始的行号。和 quant-trading 的同名函数一样。 */
+/** The text of each { ... } itself (nested braces cut out), and the line number it starts on. Same as the function of the same name in quant-trading. */
 function objectsOf(source: string): { line: number; own: string }[] {
   const out: { line: number; own: string }[] = [];
   const stack: { line: number; own: string[] }[] = [];
@@ -62,19 +62,19 @@ function hits(test: (text: string) => RegExpMatchArray | null | boolean, files =
   );
 }
 
-describe("扫的范围", () => {
-  it("包括页面、后台专用的组件、图表、lib 和 css，不包括 design/", () => {
-    for (const rel of ["pages/Overview.tsx", "components/console.tsx", "components/console.css", "components/shell.tsx", "charts/index.tsx", "lib/grades.ts", "App.tsx"]) {
+describe("what is scanned", () => {
+  it("pages, console components, charts, lib and css; not design/", () => {
+    for (const rel of ["pages/Overview.tsx", "components/console.tsx", "components/console.css", "components/shell.tsx", "charts/index.tsx", "lib/status.ts", "App.tsx"]) {
       expect(SCANNED, rel).toContain(rel);
     }
     expect(SCANNED.filter((rel) => rel.startsWith("design/"))).toEqual([]);
   });
 
-  it("匹配器认得出要抓的写法", () => {
+  it("the matchers catch what they should", () => {
     expect(HEX.test('color: "#1c5cab"')).toBe(true);
     expect(HEX.test("background: #fff;")).toBe(true);
     expect(HEX.test('color: "var(--up)"')).toBe(false);
-    expect(HEX.test("issue #123")).toBe(true); // 所以说明文字要放在注释里
+    expect(HEX.test("issue #123")).toBe(true); // so explanations must go in comments
     expect(objectsOf(`{ maxWidth: 520, margin: "0 auto" }`).some((o) => isCentredContainer(o.own))).toBe(true);
     expect(objectsOf(`{ maxWidth: "var(--w-measure)", margin: "0 auto" }`).some((o) => isCentredContainer(o.own))).toBe(false);
     expect(TOKEN_DEF.test(":root { --bg: white; }")).toBe(true);
@@ -82,54 +82,54 @@ describe("扫的范围", () => {
   });
 });
 
-describe("后台的界面只用 Terminal", () => {
-  it("只有浅色：没有深色主题", () => {
+describe("the console uses Terminal only", () => {
+  it("light only: no dark theme", () => {
     const found = hits((l) => /prefers-color-scheme\s*:\s*dark/.test(l), [...SCANNED, "design/terminal.css"]);
-    expect(found, `Terminal 只有浅色，不要加深色主题：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Terminal is light only; don't add a dark theme:\n${found.join("\n")}`).toEqual([]);
     const bg = /--bg:\s*#([0-9a-f]{6})/i.exec(read("design/terminal.css"))?.[1] ?? "";
     expect(parseInt(bg.slice(0, 2), 16)).toBeGreaterThan(0xc0);
   });
 
-  it("页面里不写十六进制颜色，只用 token", () => {
+  it("no hex colors in pages, tokens only", () => {
     const found = hits((l) => HEX.test(l));
-    expect(found, `颜色用 var(--…)（src/design/terminal.css 的 token）：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use var(--…) for colors (tokens in src/design/terminal.css):\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("不手写居中容器，用 <PageSection>", () => {
+  it("no hand-written centered containers; use <PageSection>", () => {
     const found = SCANNED.flatMap((rel) =>
       objectsOf(read(rel))
         .filter((o) => isCentredContainer(o.own))
         .map((o) => `${rel}:L${o.line}`),
     );
-    expect(found, `用 <PageSection> 代替写死宽度的居中容器：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use <PageSection> instead of a fixed-width centered container:\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("不写 clamp()", () => {
+  it("no clamp()", () => {
     const found = hits((l) => /clamp\(/.test(l));
-    expect(found, `页边距用 var(--page-gutter)，字号用 --fs-*：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Use var(--page-gutter) for margins and --fs-* for font sizes:\n${found.join("\n")}`).toEqual([]);
   });
 
-  it("design/ 之外不定义 token", () => {
+  it("no tokens defined outside design/", () => {
     const found = hits((l) => TOKEN_DEF.test(l), SCANNED.filter((rel) => rel.endsWith(".css")));
-    expect(found, `token 只在 src/design/terminal.css 的 :root 里：\n${found.join("\n")}`).toEqual([]);
+    expect(found, `Tokens live only in :root of src/design/terminal.css:\n${found.join("\n")}`).toEqual([]);
   });
 });
 
-describe("Terminal 的 token", () => {
+describe("Terminal tokens", () => {
   const css = read("design/terminal.css");
 
-  it.each(["--w-page", "--w-measure", "--page-gutter", "--page-top", "--page-bottom", "--fs-h1", "--fs-h2", "--fs-body", "--fs-meta", "--appbar-h"])("terminal.css 定义了 %s", (t) => {
+  it.each(["--w-page", "--w-measure", "--page-gutter", "--page-top", "--page-bottom", "--fs-h1", "--fs-h2", "--fs-body", "--fs-meta", "--appbar-h"])("terminal.css defines %s", (t) => {
     expect(css).toContain(`${t}:`);
   });
 
-  it("只有两个宽度，桌面全宽、正文有一个阅读宽度", () => {
+  it("only two widths: full width on desktop, one reading width for text", () => {
     expect([...css.matchAll(/--w-[a-z-]+:/g)].map((m) => m[0]).sort()).toEqual(["--w-measure:", "--w-page:"]);
     const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(css)?.[1]);
     expect(px("--w-page")).toBeGreaterThanOrEqual(1440);
     expect(px("--w-measure")).toBeLessThanOrEqual(800);
   });
 
-  it("design/ 的每个文件头都写了来源和 quant-trading 的提交号", () => {
+  it("every file in design/ names its source and quant-trading commit in its header", () => {
     for (const rel of ["design/terminal.css", "design/side-nav.css", "design/ui.tsx", "design/public-chrome.tsx", "design/tool-ui.tsx", "design/grade-badge.tsx"]) {
       const head = read(rel).slice(0, 400);
       expect(head, rel).toContain("quant-trading");

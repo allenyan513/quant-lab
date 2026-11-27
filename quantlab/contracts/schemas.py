@@ -1,13 +1,13 @@
-"""表结构。
+"""Table schemas.
 
-写表时用它校验（quantlab/data/store.py 的 Txn.write）。假数据生成器和 FMP 的接入器都照着它产出数据。
-列只能加，不能删、不能改名、不能改含义。
+Used to validate writes (Txn.write in quantlab/data/store.py). The fake-data generator and the FMP ingester both produce data according to it.
+Columns can only be added: never deleted, renamed or given a different meaning.
 
-DataFrame 里的约定：
-- 日期列（date32）写入时接受 datetime.date、字符串、datetime64；读出来是 datetime64[ns]（零点）。
-- 整数列可以为空。没有空值时读出来是 int32；有空值时读出来是 pandas 的可空整数 Int32（空值为 pd.NA）。
-- 字符串列的空值读出来是 None。
-读出来的表都经过 normalize()，所以不管走哪条路，同一列的类型是一样的。
+Conventions in a DataFrame:
+- Date columns (date32) accept datetime.date, strings and datetime64 on write; they read back as datetime64[ns] (midnight).
+- Integer columns may be null. With no nulls they read back as int32; with nulls they read back as pandas' nullable integer Int32 (null is pd.NA).
+- Null in a string column reads back as None.
+Every table read back goes through normalize(), so whichever path it takes, the type of a given column is the same.
 """
 from dataclasses import dataclass
 from typing import Literal
@@ -28,44 +28,44 @@ class TableSpec:
     name: str
     layer: Literal["core", "features"]
     key: tuple[str, ...]
-    columns: dict[str, str]               # 列名 -> 类型（上面的 F、S、D、B、INT、TS）
-    date_col: str | None = None           # 这张表的"日期"是哪一列：用来记日期范围，也用来分区
-    by_year: bool = False                 # True = 按 date_col 的年份分区；False = 整表一个分区
-    visible: bool = True                  # False = 只给评估和模拟用，算法和因子读不到
-    open_columns: bool = False            # True = 允许出现 columns 以外的 float64 列（features 的因子列）
+    columns: dict[str, str]               # column name -> type (F, S, D, B, INT, TS above)
+    date_col: str | None = None           # which column is this table's "date": used to record the date range and also to partition
+    by_year: bool = False                 # True = partition by the year of date_col; False = one partition for the whole table
+    visible: bool = True                  # False = only for evaluation and simulation, algorithms and factors cannot read it
+    open_columns: bool = False            # True = float64 columns beyond columns are allowed (the factor columns of features)
 
     def arrow(self, df: pd.DataFrame) -> pa.Table:
-        """校验并转成 pyarrow 表。不符合就抛 SchemaError，报错里写明是哪张表的哪一列。"""
+        """Validate and convert to a pyarrow table. On a mismatch raise SchemaError that names the table and column."""
         missing = [c for c in self.columns if c not in df.columns]
         if missing:
-            raise SchemaError(f"{self.name}：缺少列 {missing}")
+            raise SchemaError(f"{self.name}: missing columns {missing}")
         extra = [c for c in df.columns if c not in self.columns]
         if extra and not self.open_columns:
-            raise SchemaError(f"{self.name}：多出了没有登记的列 {extra}")
+            raise SchemaError(f"{self.name}: unregistered extra columns {extra}")
         if df.duplicated(list(self.key)).any():
-            raise SchemaError(f"{self.name}：主键 {self.key} 有重复")
+            raise SchemaError(f"{self.name}: duplicate primary key {self.key}")
         for k in self.key:
             if df[k].isna().any():
-                raise SchemaError(f"{self.name}：主键列 {k} 有空值")
+                raise SchemaError(f"{self.name}: primary key column {k} has nulls")
         if "known_date" in self.columns and df["known_date"].isna().any():
-            raise SchemaError(f"{self.name}：known_date 有空值")
+            raise SchemaError(f"{self.name}: known_date has nulls")
         types = {**self.columns, **{c: F for c in extra}}
         arrays, fields = [], []
         for col, kind in types.items():
             try:
                 arrays.append(_to_arrow(df[col], kind))
             except (ValueError, TypeError, pa.ArrowInvalid, pa.ArrowTypeError, OverflowError) as e:
-                raise SchemaError(f"{self.name}.{col}：不能转成 {kind}：{e}") from e
+                raise SchemaError(f"{self.name}.{col}: cannot convert to {kind}: {e}") from e
             fields.append(pa.field(col, _ARROW[kind]))
         return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
 
     def empty(self) -> pd.DataFrame:
-        """一张符合结构的空表。"""
+        """An empty table that matches the schema."""
         return normalize(self.arrow(pd.DataFrame({c: [] for c in self.columns})).to_pandas(date_as_object=False))
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
-    """把读出来的表整理成统一的类型：所有日期和时间列都是 datetime64[ns]。原地修改并返回。"""
+    """Normalize a table read back to uniform types: every date and time column is datetime64[ns]. Modifies in place and returns it."""
     for col in df.columns:
         if df[col].dtype.kind == "M" and df[col].dtype != "datetime64[ns]":
             df[col] = df[col].astype("datetime64[ns]")
@@ -91,24 +91,24 @@ def _to_arrow(s: pd.Series, kind: str) -> pa.Array:
 
 
 def _datetimes(s: pd.Series) -> pd.Series:
-    """日期列接受 datetime.date、datetime64 和 ISO 写法的字符串（2024-01-02）。别的写法报错，不去猜。"""
+    """Date columns accept datetime.date, datetime64 and ISO-format strings (2024-01-02). Other formats raise, with no guessing."""
     return pd.to_datetime(s, format="ISO8601")
 
 
-STATEMENT_ITEMS = [   # statements 的科目列，全部 float64。季度行的流量项是单季度的数，不是年初至今累计
-    # 利润表
+STATEMENT_ITEMS = [   # statement line items of statements, all float64. Flow items in quarterly rows are single-quarter numbers, not year-to-date
+    # income statement
     "revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax", "net_income",
     "ebitda", "interest_expense", "rd_expense", "sga_expense", "eps_diluted", "shares_diluted",
-    # 资产负债表
+    # balance sheet
     "total_assets", "total_current_assets", "cash_and_equivalents", "receivables", "inventory", "goodwill_intangibles",
     "total_liabilities", "total_current_liabilities", "short_term_debt", "long_term_debt", "total_debt",
     "total_equity", "minority_interest", "retained_earnings",
-    # 现金流量表
+    # cash flow statement
     "cfo", "capex", "fcf", "depreciation", "stock_comp", "dividends_paid", "buybacks",
 ]
 
 FEATURE_BASE = ["sid", "date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d", "universe_rank",
-                "in_universe", "stmt_age_days", "known_date"]          # features 里不是因子的列
+                "in_universe", "stmt_age_days", "known_date"]          # columns of features that are not factors
 
 _SPECS = [
     TableSpec("securities", "core", ("sid",), {
@@ -130,9 +130,9 @@ _SPECS = [
               date_col="last_date", visible=False),
     TableSpec("market_cap", "core", ("sid", "date"), {
         "sid": INT, "date": D, "market_cap": F, "shares": F, "known_date": D}, date_col="date", by_year=True),
-    TableSpec("fx_daily", "core", ("currency", "date"), {                 # 1 单位这种货币值多少美元；不存美元
+    TableSpec("fx_daily", "core", ("currency", "date"), {                 # what 1 unit of this currency is worth in USD; USD is not stored
         "currency": S, "date": D, "usd_per_unit": F, "known_date": D}, date_col="date"),
-    # Ken French 数据库的 Fama-French 因子：只给研究和评估用，因子和模型读不到（2026-11-20）
+    # Fama-French factors from the Ken French database: for research and evaluation only, factors and models cannot read them (2026-11-20)
     TableSpec("ff_factors", "core", ("freq", "date", "version"), {
         "freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F,
         "known_date": D}, date_col="date", visible=False),

@@ -1,71 +1,63 @@
-/** 后台专用、基于 Terminal：后台的外框。
+/** Console only, built on Terminal: the console frame.
  *
- * 顶栏照 Terminal 的 PublicPage（quant-trading 的 components/public-chrome.tsx）：56px 的白色 .app-bar，只放字标和
- * 右边的少量信息（数据版本、退出）。下面没有页脚——后台是一个人的工作台，不是网站地图上的一页。
+ * The top bar follows Terminal's PublicPage (quant-trading components/public-chrome.tsx): a 56px white .app-bar holding only the wordmark and
+ * a little info on the right (data version, sign out). No footer below: the console is one person's workbench, not a page on a site map.
  *
- * 导航在左边（Allen 2026-11-20："我喜欢导航栏放在左边的布局"），照搬 sweetvaluelab 运维后台（/account/admin）的
- * 外框：quant-trading c1f7bab4 的 pages/account/admin/console.tsx 第 228–250 行——
- *   <div class="ops"> … <div class="shell"> <nav class="side"> 按组列出（每组一个 group-label 加若干链接，
- *   当前页 aria-current="page"） <div class="pane">
- * 样式在 src/design/side-nav.css（原样搬的 admin.css 那几条）。手机宽时侧栏变成一行可横向滚动的分组。
- * 子页面（评级的"两个版本对比 / 一只股票"、数据的各个分页）仍是页内的 TabStrip，不进侧栏。
- * 一个策略里面的各部分也是分页（components/StrategyLayout.tsx）。
+ * Navigation is on the left (Allen 2026-11-20: "I like the layout with the nav bar on the left"), copied from the frame of the sweetvaluelab ops console (/account/admin):
+ * quant-trading c1f7bab4, pages/account/admin/console.tsx lines 228-250 --
+ *   <div class="ops"> ... <div class="shell"> <nav class="side"> listed by group (each group a group-label plus some links,
+ *   the current page has aria-current="page") <div class="pane">
+ * Styles are in src/design/side-nav.css (those few admin.css rules, copied as is). At phone width the sidebar becomes one row of groups that scrolls horizontally.
+ * Sub-pages (the data tabs) stay as in-page TabStrips, not in the sidebar.
  */
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { LabMe, Overview, ProductInfo, TeamStrategies } from "../api/types";
+import type { LabMe, Overview, TeamStrategies } from "../api/types";
 import { PageSection } from "../design/public-chrome";
 import { Pill } from "../design/ui";
-import { productState } from "../lib/grades";
-import { strategyPath, useProducts } from "../lib/product";
 import { StatusDot } from "./console";
 import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** 侧栏的三组（Allen 2026-11-22）：总览；策略；所有策略共用的数据、因子库和每日运行。
- *  策略一组先是评级产品（长期、短期，名单来自后端的 products 登记表），再是所有人用 ql new 登记的策略
- *  （2026-11-26，名单在库里，按登记时间排）。加策略都不用改这里。产品里面的评级、版本、研究、回测、运行是产品页顶上的分页。 */
-export function groups(products: ProductInfo[], team: TeamStrategies["strategies"] = []): Group[] {
+/** The three sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies.
+ * The strategy group lists every strategy from GET /api/team/strategies: the ones registered with `ql new` and the live ones
+ * (strategies/<name>/config.json with "live": true). Adding a strategy never needs a change here. */
+export function groups(team: TeamStrategies["strategies"] = []): Group[] {
   return [
-    { label: "今天", items: [{ to: "/", label: "总览" }] },
+    { label: "Today", items: [{ to: "/", label: "Overview" }] },
+    { label: "Strategies", items: team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title || t.name })) },
     {
-      label: "策略",
+      label: "Shared",
       items: [
-        ...products.map((p) => ({ to: strategyPath(p.key), label: p.title })),
-        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title })),
-      ],
-    },
-    {
-      label: "共用",
-      items: [
-        { to: "/data", label: "数据" },
-        { to: "/factors", label: "因子库" },
-        { to: "/daily", label: "每日运行" },
+        { to: "/data", label: "Data" },
+        { to: "/factors", label: "Factors" },
+        { to: "/daily", label: "Daily runs" },
       ],
     },
   ];
 }
 
-/** 一个路径属于侧栏的哪一项：最长的前缀。 */
+/** Which sidebar item a path belongs to: the longest prefix. */
 export function sectionOf(pathname: string, all: Group[]): string {
   const items = all.flatMap((g) => g.items).filter((n) => n.to !== "/" && (pathname === n.to || pathname.startsWith(`${n.to}/`)));
   return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
-/** 今天当前版本的状态 → 顶栏状态点的颜色：已发布 = 绿，失败或冲突 = 橙红，其余（等待、还没开始）= 琥珀。 */
+/** Today's results -> color of the top bar dot: every live strategy written = green, any failed today = orange-red, otherwise (not written yet) amber. */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  // 所有有当前版本的策略里最差的那个：一个坏了就是红
-  const tones = (o?.products ?? []).filter((x) => x.primary).map((x) => productState(x.state).tone);
-  if (!tones.length) return "muted";
-  if (tones.includes("down")) return "down";
-  return tones.every((t) => t === "up") ? "up" : "warn";
+  const rs = o?.results ?? [];
+  if (!rs.length) return "muted";
+  if (rs.every((r) => r.written)) return "up";
+  const live = new Set(rs.map((r) => r.strategy));
+  const failed = (o?.board ?? []).some((c) => live.has(c.product) && c.as_of === o?.as_of && c.state.startsWith("failed"));
+  return failed ? "down" : "warn";
 }
 
-/** 56px 的顶栏：字标，右边是状态点加当前数据版本（点进总览）、谁登录的、退出。 */
+/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), who is signed in, sign out. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
-  const ps = (overview?.products ?? []).filter((x) => x.primary);
+  const rs = overview?.results ?? [];
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -74,15 +66,15 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
         </Link>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} 当前版本 ${p.primary}：${productState(p.state).text}`).join("\n") || undefined}>
+          <Link to="/" className="cx-status" title={rs.map((r) => `${r.strategy} ${r.as_of} ${r.version ?? ""}: ${r.written ? "written" : "not written"}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
-            <span className="num ui-meta hide-mobile">数据 {overview.data.version ?? "—"}</span>
+            <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>
         )}
         {me && me.kind !== "local" && <Who me={me} />}
         {onSignOut && (
           <button type="button" className="nav-link cx-link" onClick={onSignOut}>
-            退出
+            Sign out
           </button>
         )}
       </PageSection>
@@ -90,23 +82,23 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
   );
 }
 
-/** 谁登录的：登录的人显示邮箱（admin 加一个标记）；主令牌显示"主令牌"。 */
+/** Who is signed in: a signed-in person shows their email (admin gets a marker); the master token shows "master token". */
 function Who({ me }: { me: LabMe }) {
-  const text = me.kind === "machine" ? "主令牌" : (me.email ?? me.name ?? me.user_id ?? "");
+  const text = me.kind === "machine" ? "Master token" : (me.email ?? me.name ?? me.user_id ?? "");
   return (
-    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "管理员：能改数据" : "成员：只能看") : "用主令牌进来的"}>
+    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "Admin: can change data" : "Member: read-only") : "Signed in with the master token"}>
       <span className="num ui-meta">{text}</span>
-      {me.role === "admin" && <Pill tone="accent">管理员</Pill>}
+      {me.role === "admin" && <Pill tone="accent">Admin</Pill>}
     </span>
   );
 }
 
 export function SideNav() {
   const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 }).data?.strategies;
-  const all = groups(useProducts().data?.products ?? [], team);
+  const all = groups(team);
   const active = sectionOf(useLocation().pathname, all);
   return (
-    <nav className="side" aria-label="后台的各部分">
+    <nav className="side" aria-label="Console sections">
       {all.map((g) => (
         <div key={g.label} className="group">
           <span className="group-label">{g.label}</span>
@@ -121,7 +113,7 @@ export function SideNav() {
   );
 }
 
-/** 顶栏 + 左侧导航 + 页面。没有页脚。 */
+/** Top bar + left nav + page. No footer. */
 export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; onSignOut?: () => void; me?: LabMe }) {
   const o = useApi<Overview>("/overview", { refresh: 60 });
   return (
