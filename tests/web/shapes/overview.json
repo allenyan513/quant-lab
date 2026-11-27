@@ -3,7 +3,7 @@
  "now": "2025-01-02T12:00:00-05:00",
  "data": {
   "updated_through": "2024-12-31",
-  "version": "2026-11-27T0123Z-ec71d9",
+  "version": "2026-11-27T0351Z-51f19a",
   "checks": {
    "day": "2024-12-31",
    "block_failed": 0,
@@ -44,9 +44,6 @@
    "started_at": "2024-12-30T23:40:00-04:00",
    "finished_at": "2024-12-30T23:40:40-04:00",
    "data_through": null,
-   "universe_size": null,
-   "counts": null,
-   "published": false,
    "state": "succeeded"
   },
   {
@@ -60,9 +57,6 @@
    "started_at": "2024-12-29T23:40:00-04:00",
    "finished_at": "2024-12-29T23:40:40-04:00",
    "data_through": null,
-   "universe_size": null,
-   "counts": null,
-   "published": false,
    "state": "failed:data_not_ready"
   }
  ],

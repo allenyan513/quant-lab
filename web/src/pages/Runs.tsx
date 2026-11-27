@@ -11,7 +11,7 @@ import { duration, time } from "../lib/format";
 import { runState, stepName } from "../lib/status";
 
 const ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml";
-const STATUSES = ["", "running", "succeeded", "failed", "conflict", "duplicate", "closed"];
+const STATUSES = ["", "running", "succeeded", "failed"];
 
 export default function Runs() {
   const [params] = useSearchParams();
@@ -85,12 +85,12 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
       </Panel>
     );
   const days = [...new Set(runs.map((r) => r.as_of))];
-  // the failure reason does not take a column: an extra row appears only under a failed (or conflicting) run. Old successful records (QC era) sometimes carry error text too; that does not count
-  const failed = (r: Run) => (r.status === "failed" || r.status === "conflict") && !!r.error;
+  // the failure reason does not take a column: an extra row appears only under a failed run
+  const failed = (r: Run) => r.status === "failed" && !!r.error;
   const cols = 7;
   const summary = (rs: Run[]) => {
     const ok = rs.filter((r) => r.status === "succeeded").length;
-    const bad = rs.filter((r) => r.status === "failed" || r.status === "conflict").length;
+    const bad = rs.filter((r) => r.status === "failed").length;
     if (ok === rs.length) return "All succeeded";
     return [ok && `${ok} succeeded`, bad && `${bad} failed`, rs.length - ok - bad && `${rs.length - ok - bad} other`].filter(Boolean).join(" · ");
   };
@@ -134,7 +134,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                         {r.attempt > 1 && <span className="ui-meta"> attempt {r.attempt}</span>}
                       </Td>
                       <Td num>{duration(r.started_at, r.finished_at)}</Td>
-                      <Td className="num cx-nowrap">{r.code_version ?? (r.backtest_id ? `QC ${r.backtest_id.slice(0, 7)}` : "—")}</Td>
+                      <Td className="num cx-nowrap">{r.code_version ?? "—"}</Td>
                       <Td className="num" color="var(--muted)">
                         <span title={r.data_version ?? undefined}>{r.data_version ? `…${r.data_version.slice(-6)}` : "—"}</span>
                       </Td>

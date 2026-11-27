@@ -162,10 +162,8 @@ function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; 
 function cellClass(state: string): string {
   if (state === "written" || state === "succeeded") return "cx-cell cx-cell-up";
   if (state === "running" || state === "queued") return "cx-cell cx-cell-accent";
-  if (state.startsWith("failed") || state === "conflict") return "cx-cell cx-cell-down";
+  if (state.startsWith("failed")) return "cx-cell cx-cell-down";
   if (state === "missing") return "cx-cell cx-cell-warn";
-  if (state === "closed") return "cx-cell cx-cell-closed";
-  if (state === "duplicate") return "cx-cell cx-cell-muted";
   return "cx-cell";
 }
 
