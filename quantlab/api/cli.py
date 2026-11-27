@@ -27,7 +27,7 @@ def member(url: str) -> bool:
 
 
 def register(subparsers) -> None:
-    w = subparsers.add_parser("web", help="Run the local server: /v1 and the console")
+    w = subparsers.add_parser("web", help="Run the local server: /tasks, /files and the console")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--reload", action="store_true")

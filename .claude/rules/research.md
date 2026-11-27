@@ -22,7 +22,7 @@ For the layout and existing studies see `research/README.md`; for how to use the
 - Read: `quantlab.research.read`, `quantlab.research.panel`. Here you may use `DataPortal(store, as_of=None)` to compute future returns,
   but **the part that computes factors and trains models may use only data visible at the time** (point-in-time reads, rolling training); otherwise the conclusion is void.
 - Measure: `quantlab.research.grading` (the ruler). Don't write another set of metrics; whatever the ruler lacks gets added to `quantlab/research/` (with tests).
-- Fama-French factors: `quantlab.research.ff`, for research and evaluation only, never in grades.
+- Fama-French factors: `quantlab.research.ff`, for research and evaluation only, never in a live strategy.
 
 ## Registration and data
 
@@ -35,8 +35,8 @@ For the layout and existing studies see `research/README.md`; for how to use the
 - `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory stays only on the local machine when the master is the read-only entry point, and is uploaded to the bucket when connected to the bucket directly.
   **For trial runs use `register=False`**; run it for real once settled.
   Figures written after leaving the `with`: `run.upload()`.
-- **The name decides which strategy it belongs to in the console**: the `studies` prefixes of each strategy in `quantlab/sweetvaluelab/products.py` (`short_` is the short-term signal;
-  `single_factor`, `long_model`, `baseline`, `ml_lgbm_`, `lab_` are long-term grades). Name a new direction with a prefix; ones that match nothing appear under the "Factors" page.
+- **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_factor`, `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
+  the console lists studies grouped by name (`/studies`), not by strategy.
 - Ablation (`ql lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
 - Backtests (`ql backtest`) are registered in the database and uploaded to the bucket when done, visible on the console's backtests page.
 

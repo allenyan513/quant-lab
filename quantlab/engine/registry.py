@@ -7,8 +7,8 @@ The registry lives in the database, not in code: a strategy's code is on each pe
 The author is taken from the name and email configured in git (git config user.name / user.email). Every backtest of this strategy is in experiments
 (kind = 'backtest', name = strategy name); ql backtest registers it automatically when it finishes.
 
-This is not the same thing as the "rating products" (quantlab/sweetvaluelab/products.py: long-term ratings and short-term signals that feed the website); the console lists the two side by side,
-so names must not collide with theirs (RESERVED; deleted once the ratings are handed over to sweetvaluelab).
+A strategy in strategies/ with "live": true in its config.json also writes one result file per day (quantlab/outputs.py); the console
+lists live strategies whether or not they are registered here.
 """
 from __future__ import annotations
 
@@ -23,14 +23,11 @@ from quantlab.core import settings as settings_mod
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
 COLUMNS = "name, title, description, owner, owner_email, created_at"
-RESERVED = ("grades", "grades_short")      # names of the rating products (quantlab/sweetvaluelab/products.py; checked by tests/test_boundary.py)
 
 
 def check_name(name: str) -> None:
     if not NAME.match(name or ""):
         raise QuantLabError(f"name {name!r} is not allowed: start with a lowercase letter, then only lowercase letters, digits and underscores (e.g. news_sentiment)")
-    if name in RESERVED:
-        raise QuantLabError(f"{name} is the name of a grades product; pick another name")
 
 
 def git_author(cwd: Path | None = None) -> tuple[str, str | None]:

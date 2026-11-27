@@ -8,35 +8,26 @@
  *   <div class="ops"> ... <div class="shell"> <nav class="side"> listed by group (each group a group-label plus some links,
  *   the current page has aria-current="page") <div class="pane">
  * Styles are in src/design/side-nav.css (those few admin.css rules, copied as is). At phone width the sidebar becomes one row of groups that scrolls horizontally.
- * Sub-pages (grades "two-version comparison / one stock", the data tabs) stay as in-page TabStrips, not in the sidebar.
- * The parts inside one strategy are also tabs (components/StrategyLayout.tsx).
+ * Sub-pages (the data tabs) stay as in-page TabStrips, not in the sidebar.
  */
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { LabMe, Overview, ProductInfo, TeamStrategies } from "../api/types";
+import type { LabMe, Overview, TeamStrategies } from "../api/types";
 import { PageSection } from "../design/public-chrome";
 import { Pill } from "../design/ui";
-import { productState } from "../lib/grades";
-import { strategyPath, useProducts } from "../lib/product";
 import { StatusDot } from "./console";
 import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** The three sidebar groups (Allen 2026-11-22): overview; strategies; data, factor library and daily runs shared by all strategies.
- * The strategy group first lists the grade products (long-term, short-term; the list comes from the backend products registry), then the strategies everyone registered with `ql new`
- * (2026-11-26; the list is in the database, ordered by registration time). Adding a strategy never needs a change here. Inside a product, grades, versions, research, backtests and runs are tabs at the top of the product page. */
-export function groups(products: ProductInfo[], team: TeamStrategies["strategies"] = []): Group[] {
+/** The three sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies.
+ * The strategy group lists every strategy from GET /api/team/strategies: the ones registered with `ql new` and the live ones
+ * (strategies/<name>/config.json with "live": true). Adding a strategy never needs a change here. */
+export function groups(team: TeamStrategies["strategies"] = []): Group[] {
   return [
     { label: "Today", items: [{ to: "/", label: "Overview" }] },
-    {
-      label: "Strategies",
-      items: [
-        ...products.map((p) => ({ to: strategyPath(p.key), label: p.title })),
-        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title })),
-      ],
-    },
+    { label: "Strategies", items: team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title || t.name })) },
     {
       label: "Shared",
       items: [
@@ -54,18 +45,19 @@ export function sectionOf(pathname: string, all: Group[]): string {
   return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
-/** Status of today's current version -> color of the top bar dot: published = green, failed or conflict = orange-red, the rest (waiting, not started) = amber. */
+/** Today's results -> color of the top bar dot: every live strategy written = green, any failed today = orange-red, otherwise (not written yet) amber. */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  // the worst among all strategies that have a current version: one bad one makes it red
-  const tones = (o?.products ?? []).filter((x) => x.primary).map((x) => productState(x.state).tone);
-  if (!tones.length) return "muted";
-  if (tones.includes("down")) return "down";
-  return tones.every((t) => t === "up") ? "up" : "warn";
+  const rs = o?.results ?? [];
+  if (!rs.length) return "muted";
+  if (rs.every((r) => r.written)) return "up";
+  const live = new Set(rs.map((r) => r.strategy));
+  const failed = (o?.board ?? []).some((c) => live.has(c.product) && c.as_of === o?.as_of && c.state.startsWith("failed"));
+  return failed ? "down" : "warn";
 }
 
 /** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), who is signed in, sign out. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
-  const ps = (overview?.products ?? []).filter((x) => x.primary);
+  const rs = overview?.results ?? [];
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -74,7 +66,7 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
         </Link>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={ps.map((p) => `${p.product} ${p.as_of} current version ${p.primary}: ${productState(p.state).text}`).join("\n") || undefined}>
+          <Link to="/" className="cx-status" title={rs.map((r) => `${r.strategy} ${r.as_of} ${r.version ?? ""}: ${r.written ? "written" : "not written"}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
             <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>
@@ -103,7 +95,7 @@ function Who({ me }: { me: LabMe }) {
 
 export function SideNav() {
   const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 }).data?.strategies;
-  const all = groups(useProducts().data?.products ?? [], team);
+  const all = groups(team);
   const active = sectionOf(useLocation().pathname, all);
   return (
     <nav className="side" aria-label="Console sections">

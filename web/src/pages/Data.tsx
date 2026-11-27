@@ -52,7 +52,7 @@ const DAILY = new Set(["calendar", "prices_daily", "market_cap", "fx_daily"]);
 /** Other tables are recorded by event (earnings, ticker changes, splits...): "to" is the day of the latest event, and being a bit old is normal. */
 const NOTES: Record<string, string> = {
   estimates: "Snapshot of analyst estimates: replaced whole on every update, latest day only",
-  features: "Features table: grade days (monthly grid plus the recent daily grid)",
+  features: "Features table: scoring days (monthly grid plus the recent daily grid)",
 };
 const EVENT_NOTE = "Event-based: To = date of the latest event";
 

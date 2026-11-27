@@ -16,15 +16,12 @@ import psycopg
 from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from quantlab.sweetvaluelab.admin import AdminError
-from quantlab.sweetvaluelab.console import grades, models
-
 from .. import identity as identity_mod
 from . import backtests, data, overview, research, runs, team
 from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
-MODULES = (overview, grades, models, runs, backtests, data, research, team)   # grades and models belong to the grades (quantlab/sweetvaluelab/console/)
+MODULES = (overview, runs, backtests, data, research, team)
 
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
 <p style="font:14px system-ui;margin:40px">The frontend is not built yet: <code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
@@ -50,11 +47,6 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
         """The database refused the write: connected as the member account (qclab_member, which can only write research and backtest results)."""
         return JSONResponse({"detail": "This database account is not allowed to do that (the member account can only read, and write research and backtest results)"},
                             status_code=403)
-
-    @app.exception_handler(AdminError)
-    def rejected(request, exc):
-        """Model management refused (a date conflicts with an existing role ...): the request itself is wrong, 400."""
-        return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.get("/api/{rest:path}", include_in_schema=False)
     def no_such_api(rest: str):

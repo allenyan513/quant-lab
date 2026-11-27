@@ -9,22 +9,21 @@ paths:
 
 For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstring at the top of each module.
 
-## Page structure: two levels, by trading strategy
+## Page structure: one level, everything global
 
 ```
-/                      Overview: list of strategies and today's status
-/s/<strategy>/…        One strategy: overview, grades (incl. tickers), scores, research, backtests (incl. algorithms), runs
-/data  /factors  /daily   Shared by all strategies: data, factor library, daily runs (the whole pipeline)
+/                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
+/strategy/<name>            One strategy: for a live one the latest result (?day=<date> picks another day), then its backtests
+/backtests  /backtests/compare  /backtests/<runId>      Backtests
+/algorithms  /algorithms/<name>                         Algorithm files under strategies/
+/factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
 ```
 
-- The "Strategies" group on the left: first the grade products (the backend registry `quantlab/sweetvaluelab/products.py`, `GET /api/products`), then the strategies anyone
-  registered with `ql new` (`strategy_registry` in the database, `GET /api/team/strategies`, page `/strategy/<name>`).
-- The list of grade products is in the backend registry `quantlab/sweetvaluelab/products.py` (`GET /api/products`). **Adding a strategy changes only the registry**; the nav and pages gain an entry by themselves;
-  the frontend never hard-codes `grades` or `grades_short`.
-- Pages inside a strategy use `lib/product.ts`: `useProductKey()` gets the current strategy, `useBase()` builds in-site links (`${base}/grades`), and API calls carry `product`.
-  The frame and tabs are in `components/StrategyLayout.tsx`, the routes in `routes.tsx` (old URLs redirect there).
-- Files under `strategies/` written the QuantConnect way are called "**algorithms**" in the UI; "strategy" means a product.
-- For anything new, first decide whether it belongs to one strategy or is shared, then decide where it goes.
+- The "Strategies" group on the left lists `GET /api/team/strategies`: every strategy registered with `ql new` (`strategy_registry`)
+  plus every live strategy (`"live": true` in `strategies/<name>/config.json`), registered or not. The frontend never hard-codes strategy names.
+- A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
+  and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
+- Files under `strategies/` written the QuantConnect way are called "**algorithms**" in the UI.
 
 ## UI uses only the Terminal design system
 
@@ -37,7 +36,7 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
   4. None of these: build it from Terminal's tokens (`var(--…)`) and the atoms above, and put it in `components/`.
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);
   no `clamp()`; no token definitions; widths only via `--w-page`, `--w-measure`. If explanatory text needs to mention something like `#123`, put it in a comment.
-- Tiers use `GradeBadge`, statuses use `Pill` (tone: up / down / accent / warn / muted). Numbers, code and dates get `className="num"` (monospace).
+- Statuses use `Pill` (tone: up / down / accent / warn / muted). Numbers, code and dates get `className="num"` (monospace).
 - Dates are always `YYYY-MM-DD`. Desktop first, readable on narrow screens (tables scroll horizontally).
 
 ## Internal API
@@ -45,11 +44,11 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 - **The console reads only Neon, never the big tables in the data directory**: prices `prices_daily`, market cap `market_cap`, the factor table `features`,
   statements `statements`. A cold instance touching one of these tables for the first time downloads every year's file from the bucket (hundreds of MB), and the page waits tens of seconds.
   Numbers computed from these tables are computed by the daily pipeline and stored in Neon, and the API reads them directly; only when the database doesn't have them (earlier days, or the data changed) are they computed once and stored back.
-  Stored today: `data_flags` (suspect values on the review page), `company_snapshots` (company info next to the grades table), `factor_coverage` (factor coverage),
-  `version_scores` (version scores).
+  Stored today: `data_flags` (suspect values on the review page), `factor_coverage` (factor coverage).
+  The daily result files (`results/…`) are small JSON and are read directly (`quantlab/api/internal/results.py`).
   `tests/web/test_no_heavy_reads.py` checks this; the only exception is the detail of one security (`/api/data/window`, `/api/data/securities/…`).
-- One module per page (`overview.py`, `grades.py`…), each with `build(connect, settings, p)`, registered in `MODULES` in `__init__.py`.
-- Other modules (grade queries, versions and scores, data review, experiment registry) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
+- One module per page (`overview.py`, `team.py`…), each with `build(connect, settings, p)`, registered in `MODULES` in `__init__.py`.
+- Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a Neon Auth JWT
   (accounts shared with sweetvaluelab, Google sign-in) from a lab member (`lab_members`, who joined by entering the invite code the first time).

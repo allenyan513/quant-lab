@@ -4,11 +4,12 @@
     ql job <job> ...                      run manually on this machine
     In the cloud the command line is not used: the service's /tasks/... endpoints call the same functions (quantlab/jobs/http.py)
 
-    daily [--as-of YYYY-MM-DD] [--product grades] [--models v4,v5] [--test] [--force]
-        The daily pipeline. With no arguments: rate the next trading day (this is what the schedule triggers). --as-of: rerun a past day.
-        Prints one line of JSON at the end (jobs.daily.outcome). Exit code: 1 if the current version failed, 0 otherwise (including "FMP is not complete yet" and "the previous run is still going").
+    daily [--as-of YYYY-MM-DD]
+        The daily pipeline. With no arguments: the next trading day (this is what the schedule triggers). --as-of: rerun a past day.
+        Prints one line of JSON at the end (jobs.daily.outcome). Exit code: 1 if a step failed (a strategy's results included),
+        0 otherwise (including "FMP is not complete yet" and "the previous run is still going").
     watchdog
-        Deadline check: alert if the current version of the next trading day is still unpublished. Exit code 1 when there is a problem.
+        Deadline check: alert for every live strategy without results/<id>/<next trading day>.json. Exit code 1 when there is a problem.
     rollback <version>
         Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
 """
@@ -22,29 +23,20 @@ def register(subparsers) -> None:
 
 
 def add_commands(sub) -> None:
-    daily = sub.add_parser("daily", help="Daily pipeline: update data -> features -> grades -> publish")
+    daily = sub.add_parser("daily", help="Daily pipeline: update data -> checks -> features -> each live strategy's result file")
     daily.add_argument("--as-of", type=date.fromisoformat, help="Grading day (default: the next trading day)")
-    daily.add_argument("--product", default="grades", help="Products, comma-separated (default: grades)")
-    daily.add_argument("--models", help="Only run these versions, comma-separated (default: the current version for the day; others need --test)")
-    daily.add_argument("--test", action="store_true", help="Run in the test role: version gets a -test suffix and stays out of the website's pull list")
-    daily.add_argument("--force", action="store_true", help="Rerun models that failed (published ones still never change)")
     daily.set_defaults(func=run_daily)
-    sub.add_parser("watchdog", help="Deadline check: alert when something due is not published").set_defaults(func=run_watchdog)
+    sub.add_parser("watchdog", help="Deadline check: alert when a live strategy has no result file for the next trading day").set_defaults(func=run_watchdog)
     rollback = sub.add_parser("rollback", help="Point the data directory back to an older version (holds the pipeline lock)")
     rollback.add_argument("version")
     rollback.set_defaults(func=run_rollback)
-
-
-def _split(text):
-    return [x.strip() for x in text.split(",") if x.strip()] if text else None
 
 
 def run_daily(args, settings, deps=None) -> int:
     from .daily import run
     deps = deps or _real(settings)
     try:
-        outcome = run(deps, as_of=args.as_of, products=_split(args.product) or ["grades"], models=_split(args.models),
-                      test=args.test, force=args.force)
+        outcome = run(deps, as_of=args.as_of)
     except ValueError as e:                     # bad argument: e.g. --as-of is not a trading day
         print(f"Bad arguments: {e}", file=sys.stderr)
         return 2
@@ -53,7 +45,7 @@ def run_daily(args, settings, deps=None) -> int:
 
 
 def run_watchdog(args, settings, deps=None) -> int:
-    from quantlab.sweetvaluelab.watchdog import check
+    from .watchdog import check
     deps = deps or _real(settings)
     return 1 if check(deps) else 0
 

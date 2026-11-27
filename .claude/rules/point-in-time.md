@@ -16,7 +16,7 @@ For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads
 - When `as_of` is a `date`, that day's data is not visible (00:00 that day); when it is a `datetime`, that day's data is not visible before 16:00 (US Eastern).
 - The engine moves the clock each day with `portal.at(as_of)`, sharing the cache; don't construct a new one every day.
 - `DataPortal(store, as_of=None)` (everything visible, including the future) **is not allowed here**. It may be used only in `quantlab/research/`,
-  `quantlab/engine/evaluate*` and the grades' scores (`quantlab/sweetvaluelab/scores.py`), for evaluations such as "returns afterwards".
+  and `quantlab/engine/evaluate*`, for evaluations such as "returns afterwards".
 - Returns use prices with `adjust="total"`; comparing prices only across a split uses `"split"`.
 
 ## Your own data (`data/mine/`, `quantlab/data/mine.py`)

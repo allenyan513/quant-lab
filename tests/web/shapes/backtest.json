@@ -10,7 +10,7 @@
   "start": "2020-01-02",
   "end": "2025-01-02",
   "code_version": "fixture",
-  "data_version": "2026-11-26T2105Z-29e3d8",
+  "data_version": "2026-11-27T0123Z-ec71d9",
   "where": "local",
   "status": "completed",
   "started_at": "2025-01-01T12:00:00Z",
@@ -29,7 +29,7 @@
    "version": "t1"
   },
   "code_version": "fixture",
-  "data_version": "2026-11-26T2105Z-29e3d8",
+  "data_version": "2026-11-27T0123Z-ec71d9",
   "place": "local",
   "status": "completed",
   "execution": null,

@@ -4,7 +4,7 @@
     GET  /api/data/versions?limit=
     GET  /api/data/checks?day=
     GET  /api/data/blocked      whether the data update is stuck, where, and how to release it ({"blocked": null} = not stuck);
-                                when stuck it carries release: the next scheduled run, unpublished rating days, which days need a manual rerun (jobs.schedule.release_plan)
+                                when stuck it carries release: the next scheduled run, grading days without results, which days need a manual rerun (jobs.schedule.release_plan)
     GET  /api/data/suspects?kind=cap|price|split        suspicious values not yet judged; split means splits that blocked the latest check and are not yet judged.
                                 cap and price only look at the last q.REVIEW_DAYS days (since). First read what the pipeline precomputed into data_flags;
                                 if missing (or not for this data) compute on the spot and store it back; one kind is computed once at a time, and the result stays in memory
@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from quantlab import outputs
 from quantlab.contracts.schemas import TABLES
 from quantlab.data import quality as q
 from quantlab.data.portal import DataPortal
@@ -150,7 +151,7 @@ def build(connect, settings, p):
         with connect() as conn:
             b = q.blocked(conn)
             if b is not None:
-                b["release"] = schedule.release_plan(conn, p.now())
+                b["release"] = schedule.release_plan(p.runs_root.parent, p.now(), outputs.live_strategies(p.strategies_root))
         return {"blocked": b}
 
     @router.get("/suspects")

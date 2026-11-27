@@ -4,33 +4,27 @@
 
 export type Num = number | null;
 export type Grade = "S" | "A" | "B" | "C" | "D";
-/** Key of a strategy (product). The list is in the backend registry (GET /api/products), so here it is just a string. */
-export type Product = string;
-export type RunProduct = Product | "data" | "features";
 
 // -- Overview --
+/** One cell of the 45-day board (only the fields the console reads). product = the row: "data", "features", or a live strategy id.
+ * state: for data and features the run status (succeeded / running / failed:<kind> ...); for a strategy day written / missing / failed:<kind>. */
 export type BoardCell = {
-  product: RunProduct;
+  product: string;
   as_of: string;
-  model_version: string;
-  role: string;
-  status: string;
-  error_kind: string | null;
-  attempt: number;
-  started_at: string | null;
-  finished_at: string | null;
-  data_through: string | null;
-  universe_size: number | null;
-  counts: Record<string, number> | null;
-  published: boolean;
-};
-export type ProductState = {
-  product: Product;
-  as_of: string;
-  primary: string | null;
+  model_version: string | null;
   state: string;
-  published_at: string | null;
-  last_published: { as_of: string; model_version: string; published_at: string; seq: number } | null;
+  attempt: number | null;
+};
+/** Today's result of one live strategy. as_of = grading day; written = that day's file exists; the rest comes from the file (null if not written). */
+export type ResultStatus = {
+  strategy: string;
+  title: string;
+  version: string | null;
+  as_of: string;
+  written: boolean;
+  generated_at: string | null;
+  insights: number | null;
+  up: number | null;
 };
 export type Alert = { level: "block" | "warn"; kind: string; text: string; link: string | null };
 export type Overview = {
@@ -41,129 +35,32 @@ export type Overview = {
     version: string | null;
     checks: { day: string | null; block_failed: number; warn_failed: number };
   };
-  products: ProductState[];
+  results: ResultStatus[];
   board: BoardCell[];
   alerts: Alert[];
 };
 
-// -- Grades --
-/** reason only exists on rows that got no grade (in the grades stored by a backtest, graded rows don't have this key). */
-export type GradeRow = {
-  ticker: string;
-  grade: Grade | null;
-  rank: number | null;
-  percentile: Num;
-  reason?: string | null;
-  /** Only in /api/grades/{date}/{model} (the value in the data directory as of the grade date); not in the grades stored by a backtest. */
-  name?: string | null;
-  sector?: string | null;
-  market_cap?: Num;
-};
-export type GradeDays = { product: string; model: string | null; models: string[]; days: string[] };
-export type GradeDay = {
-  head: {
-    as_of: string;
-    model_version: string;
-    role: string;
-    data_through: string | null;
-    universe_name: string | null;
-    universe_size: number | null;
-    counts: Record<string, number> | null;
-    schema_version: number | null;
-    payload_hash: string | null;
-    published_seq: number | null;
-    published_at: string | null;
-    code_version: string | null;
-    data_version: string | null;
-    run_id: string;
-  };
-  rows: GradeRow[];
-  days: string[];
-};
-export type Agreement = { as_of: string; both_graded: number; same_grade: Num; rank_corr: Num };
-export type Compare = {
-  models: string[];
-  a: string | null;
-  b: string | null;
-  date: string | null;
-  series: Agreement[];
-  crosstab: { grade_a: Grade | null; grade_b: Grade | null; n: number }[];
-  /** The numbers for that day, computed by the backend with compare.compare (same definition as `ql grades compare`).
-   * overlap = rows in both / the smaller side; same_grade and within_one are the share among rows graded on both sides. */
-  summary: {
-    a: number;
-    b: number;
-    both: number;
-    overlap: number;
-    graded: number;
-    same_grade: Num;
-    within_one: Num;
-    rank_corr: Num;
-  } | null;
-};
-export type TickerHistory = {
-  ticker: string;
-  models: string[];
-  /** Company info from the data directory as of the latest grade date; null if the data directory is missing or has no entry. */
-  company: { name: string | null; sector: string | null; market_cap: Num } | null;
-  rows: { as_of: string; model_version: string; grade: Grade | null; rank: number | null; percentile: Num; reason: string | null }[];
-};
-
-// -- Versions (the API path is still /models) --
-export type Assignment = { role: string; effective_from: string; effective_to: string | null; set_at: string; set_by: string; note: string };
-export type Model = {
-  model_version: string;
-  product: Product;
-  schema_version: number;
-  universe: string;
-  description: string | null;
-  model_file: string | null;
-  created_at: string;
-  assignments: Assignment[];
-  role: string | null;
-  upcoming: Assignment[];
-};
-export type Models = { today: string; models: Model[] };
-
-// -- Version scores (quantlab/sweetvaluelab/scores.py) --
-export type ScoreBrief = {
-  horizon: number;
-  days: number;
-  ic_mean: Num;
-  ic_t: Num;
-  spread: Num;
-  beat: Num;
-  recent: { days: number; ic_mean: Num; ic_t: Num };
-};
-export type Scores = { product: Product; main_metric: string; by_version: Record<string, ScoreBrief> };
-export type ScorePoint = { as_of: string; ic: number; cum: number; in_sample: boolean; live: boolean };
-export type VersionScores = {
-  model_version: string;
-  product: Product;
-  main_metric: string;
-  horizons: { horizon: number; days: number; live_days: number }[];
-  trained_through: string | null;
-  horizon: number;
-  segment: string;
-  days: number;
-  in_sample_days: number;
-  first: string | null;
-  last: string | null;
-  ic_mean: Num;
-  ic_t: Num;
-  ic_positive: Num;
-  spread: Num;
-  spread_t: Num;
-  beat: Num;
-  beat_t: Num;
-  grades: Record<string, Num>;
-  points: ScorePoint[];
+// -- Daily results (quantlab/outputs.py, format 1) --
+export type ResultIndex = { strategy: string; version: string | null; latest: string | null; days: string[] };
+export type ResultFile = {
+  format: number;
+  strategy: string;
+  version: string | null;
+  as_of: string;
+  data_through: string | null;
+  horizon: string;
+  generated_at: string;
+  code_version: string | null;
+  data_version: string | null;
+  params: Record<string, string>;
+  insights: InsightRow[];
 };
 
 // -- Jobs --
+/** A run record (core.runs). product: the pipeline step ("data", "features", or the results step of a live strategy). */
 export type Run = {
   run_id: string;
-  product: RunProduct;
+  product: string;
   as_of: string;
   model_version: string;
   role: string;
@@ -183,14 +80,10 @@ export type Run = {
   universe_name: string | null;
   universe_size: number | null;
   counts: Record<string, number> | null;
-  schema_version: number | null;
-  payload_hash: string | null;
-  published_seq: number | null;
-  published_at: string | null;
   code_version: string | null;
   data_version: string | null;
 };
-export type Runs = { runs: Run[]; models: string[]; next_before: string | null };
+export type Runs = { runs: Run[]; models?: string[]; next_before: string | null };
 
 // -- Backtests and research --
 export type Summary = {
@@ -274,13 +167,6 @@ export type Charts = { charts: Record<string, Record<string, [string, number | n
 export type BacktestCompare = {
   backtests: { run_id: string; run: RunJson | null; summary: Summary | null; monthly: { date: string; main: Num }[] }[];
 };
-export type Payload = {
-  as_of: string;
-  model_version: string;
-  counts: Record<string, number>;
-  universe: { name: string; size: number };
-  grades: GradeRow[];
-};
 export type Strategy = {
   name: string;
   files: string[];
@@ -302,26 +188,9 @@ export type Factor = {
   latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
 export type Factors = { on: string | null; factors: Factor[] };
-/** A trading strategy (product): registry entry in quantlab/sweetvaluelab/products.py. */
-export type ProductInfo = {
-  key: string;
-  title: string;
-  horizon: string;
-  summary: string;
-  needs_primary: boolean;
-  max_daily_changed: number;
-  v1_prefix: string | null;
-  studies: string[];
-  algorithms: string[];
-  /** Horizons (trading days) the version's scores are checked against; the first is the official one. */
-  score_horizons: number[];
-  /** beat = share of S-grade rows that beat SPY minus the share over all rows; spread = mean return of S minus D. */
-  main_metric: string;
-};
-export type ProductList = { products: ProductInfo[] };
 export type Studies = {
-  studies: (Experiment & { product: string | null })[];
-  groups: { name: string; runs: number; trials: number; latest: string; product: string | null }[];
+  studies: Experiment[];
+  groups: { name: string; runs: number; trials: number; latest: string }[];
 };
 export type Study = { run_id: string; run: RunJson | null; evaluation: Evaluation | null; experiment: Experiment | null; trials: number | null };
 
@@ -339,7 +208,7 @@ export type BlockedItem = {
 };
 /** fix: review = judge one by one on the review page; wait = wait for FMP, the next scheduled run retries; code = the code needs a fix. */
 export type BlockedCheck = { name: string; detail: string; fix: "review" | "wait" | "code"; how: string; items: BlockedItem[] };
-/** What to do once blocked. manual: grade dates the schedule will not backfill and that need a manual run, already sorted in backfill order (latest first). */
+/** What to do once blocked. manual: days the schedule will not backfill and that need a manual run, already sorted in backfill order (latest first). */
 export type Release = { next_run: string; next_as_of: string; missed: string[]; manual: string[]; actions_url: string };
 export type Blocked = {
   blocked: { day: string; attempts: number; first_failed_at: string; last_failed_at: string; checks: BlockedCheck[]; pending: number; release: Release } | null;
@@ -377,19 +246,30 @@ export interface LabMe {
   name: string | null;
 }
 
-/** A registered strategy (quantlab/engine/registry.py, registered with `ql new`). */
+/** A strategy: registered with `ql new` (quantlab/engine/registry.py), or live in strategies/<name>/config.json, or both.
+ * A live strategy that was never registered has no author or registration time. */
 export interface TeamStrategy {
   name: string;
   title: string;
   description: string;
-  owner: string;
+  owner: string | null;
   owner_email: string | null;
-  created_at: string;
+  created_at: string | null;
+}
+
+/** The newest daily result of a live strategy (null if none yet). insights / up: counts in that file. */
+export type LatestResult = { as_of: string; generated_at: string | null; insights: number; up: number };
+
+/** Fields every strategy carries in the list and the detail: live = runs every day and writes results/<name>/<date>.json; version = the version in config.json. */
+export interface StrategyLive {
+  live: boolean;
+  version: string | null;
+  latest_result: LatestResult | null;
 }
 
 /** GET /api/team/strategies */
 export interface TeamStrategies {
-  strategies: (TeamStrategy & { backtests: number; latest: string | null })[];
+  strategies: (TeamStrategy & StrategyLive & { backtests: number; latest: string | null })[];
 }
 
 /** One backtest (a row of experiments). summary.statistics: the backtest statistics; keys are English (Annual Return, Sharpe Ratio, Max Drawdown...), values are strings. */
@@ -417,6 +297,6 @@ export interface TeamCurves {
 
 /** GET /api/team/strategies/{name} */
 export interface TeamStrategyDetail {
-  strategy: TeamStrategy;
+  strategy: TeamStrategy & StrategyLive;
   backtests: TeamBacktest[];
 }

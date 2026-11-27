@@ -32,7 +32,7 @@ export default function DataReview() {
   const go = (next: { kind?: Kind; view?: View }) => setSp({ kind: next.kind ?? kind, view: next.view ?? view }, { replace: true });
   return (
     <>
-      <DataHead lede="Look at suspect market caps, prices and mismatched splits, and judge each real or wrong. Caps and prices judged wrong are left out of grades; a judged split no longer blocks the update." />
+      <DataHead lede="Look at suspect market caps, prices and mismatched splits, and judge each real or wrong. Caps and prices judged wrong are left out of every read; a judged split no longer blocks the update." />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <Tools>
@@ -171,7 +171,7 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
             ? "Wrong: FMP got this split wrong. The split check stops blocking it and the next data update goes through. The data itself is not changed; fixing it is a separate job."
             : "Real: the split did happen; FMP's date or prices just don't line up. The split check stops blocking it and the next data update goes through. The data itself is not changed."
           : v.verdict === "wrong"
-            ? "Wrong: this value is dropped for these days whenever data is read (factors and grades never see it)."
+            ? "Wrong: this value is dropped for these days whenever data is read (factors and strategies never see it)."
             : "Real: the value is right (something big really happened). No more alerts for it."}
         {v.last_day && v.last_day !== v.day && " Every trading day in this stretch gets the same verdict."}
       </p>

@@ -14,14 +14,14 @@ Each live strategy (`"live": true` in `strategies/*/config.json`) writes one res
 ## Rules
 
 1. **Read data only through `DataPortal`** (`quantlab/data/portal.py`): it returns only rows knowable at "now". No `Store.read` or raw Parquet in factors,
-   models or algorithms (only the writers in `quantlab/data/`). `DataPortal(store, as_of=None)` (sees the future) only in `quantlab/research/`,
-   the engine's evaluation and `quantlab/sweetvaluelab/scores.py`.
+   models or algorithms (only the writers in `quantlab/data/`). `DataPortal(store, as_of=None)` (sees the future) only in `quantlab/research/`
+   and the engine's evaluation.
 2. **One copy of the data, in the bucket; only production code writes it.** Local `data/` is a read-only cache through `/files` (`quantlab/data/mirror.py`):
    to change production data, change the code and merge to `main`. One database (qclab). Details: `.claude/rules/deploy.md`.
 3. **Explain interface changes in the PR.** Changing a signature, deleting something, changing what a column means or anything agreed with the website:
    write it under "Risk" for Allen's review. Pure additions (table, column, optional parameter): just do it.
 4. **One thing per PR, in order** (table → data → factors/research → UI). Migrations only add new files, numbered on; existing ones never change.
-5. **What is published never changes**: grades once per "date + version" (correct with a new version); daily results files are never rewritten.
+5. **What is published never changes**: daily result files are written once per strategy and day and never rewritten (to correct, switch to a new version).
 6. **`legends/` is read-only**: reference only; don't change, import or commit it.
 7. **UI uses only `web/src/design/`** (the Terminal design system); a missing component is built from its tokens and atoms. `web/src/design-system.test.ts` checks.
 
@@ -30,7 +30,6 @@ Each live strategy (`"live": true` in `strategies/*/config.json`) writes one res
 ```
 quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
            factors/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, /console, /files)  jobs/ (pipeline)
-           sweetvaluelab/ (grades for sweetvaluelab.com, to be handed over)
 strategies/  research/  web/  sql/  tests/  scripts/
 ```
 

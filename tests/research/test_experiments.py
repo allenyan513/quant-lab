@@ -81,7 +81,7 @@ def test_study_with_database(fresh_store, connect):
 
 def test_seed_database_fills_experiments(connect, fresh_store):
     """When the experiments table exists, seed_database creates a few registrations: migration 020 matches them."""
-    from quantlab.sweetvaluelab.testing import seed_database
+    from quantlab.testing.seed import seed_database
     with connect() as conn:
         seed_database(conn, fresh_store, days=3)
         rows = E.find(conn, kind="backtest")

@@ -10,24 +10,15 @@ import type { ApiError } from "../api/client";
 import type { Loaded } from "../api/hooks";
 import { input as inputStyle } from "../design/tool-ui";
 import { Chip, cx, Empty, Loading, Panel, PanelHead, Pill, Td, Th, type PillTone } from "../design/ui";
-import { productState, runState } from "../lib/grades";
+import { runState } from "../lib/status";
 import "./console.css";
 
 /* ------------------------------------------------------------------ Labels */
 
 /** Status of a run: Terminal's Pill, color by meaning (green = good, orange-red = bad, blue = in progress, amber = expected but missing). */
-export function RunStatus({ status, errorKind, published }: { status: string; errorKind?: string | null; published?: boolean }) {
-  const s = runState(status, errorKind, published);
+export function RunStatus({ status, errorKind }: { status: string; errorKind?: string | null }) {
+  const s = runState(status, errorKind);
   return <Pill tone={s.tone}>{s.text}</Pill>;
-}
-
-export function ProductStatus({ state, size }: { state: string; size?: "sm" | "md" }) {
-  const s = productState(state);
-  return (
-    <Pill tone={s.tone} size={size}>
-      {s.text}
-    </Pill>
-  );
 }
 
 export function Pass({ ok, children }: { ok: boolean | null | undefined; children?: ReactNode }) {
@@ -82,19 +73,6 @@ export function Tools({ children }: { children: ReactNode }) {
 export function StatusDot({ tone }: { tone: "up" | "warn" | "down" | "muted" }) {
   return <span className={cx("cx-dot", tone !== "muted" && `cx-dot-${tone}`)} aria-hidden />;
 }
-
-/** Distribution of the five grades: one horizontal stacked bar, colors are Terminal's .grade-S ... .grade-D. */
-export function GradeDist({ counts }: { counts: Record<string, number> }) {
-  const total = GRADE_LETTERS.reduce((s, g) => s + (counts[g] ?? 0), 0);
-  return (
-    <div className="cx-dist" role="img" aria-label={GRADE_LETTERS.map((g) => `${g} ${counts[g] ?? 0}`).join(", ")}>
-      {GRADE_LETTERS.map((g) =>
-        counts[g] ? <span key={g} className={`grade-${g}`} style={{ flexGrow: counts[g] }} title={`${g}: ${counts[g]} (${total ? Math.round((100 * counts[g]) / total) : 0}%)`} /> : null,
-      )}
-    </div>
-  );
-}
-const GRADE_LETTERS = ["S", "A", "B", "C", "D"];
 
 /* ------------------------------------------------------------------ Three states */
 

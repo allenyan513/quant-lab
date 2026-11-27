@@ -9,16 +9,16 @@
    "level": "warn",
    "ok": false,
    "detail": "2 suspect market cap stretches",
-   "checked_at": "2026-11-26T17:05:24.082938-04:00",
-   "data_version": "2026-11-26T2105Z-29e3d8"
+   "checked_at": "2026-11-26T21:23:22.022080-04:00",
+   "data_version": "2026-11-27T0123Z-ec71d9"
   },
   {
    "name": "prices.coverage",
    "level": "block",
    "ok": true,
    "detail": "every security has a price",
-   "checked_at": "2026-11-26T17:05:24.082938-04:00",
-   "data_version": "2026-11-26T2105Z-29e3d8"
+   "checked_at": "2026-11-26T21:23:22.022080-04:00",
+   "data_version": "2026-11-27T0123Z-ec71d9"
   }
  ]
 }

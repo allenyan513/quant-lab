@@ -1,7 +1,4 @@
 """Internal API: authentication, write operations, missing data directory, algorithm files, the single-page app, and assembly with create_app."""
-from datetime import timedelta
-
-import pytest
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
@@ -11,7 +8,7 @@ WRITE = "/api/data/reviews"
 NOOP = {}
 
 
-# -- authentication: the same token as /v1 --
+# -- authentication: the master token QCLAB_API_TOKEN --
 
 def test_auth(world):
     c = world.client(api_token="secret")
@@ -26,27 +23,6 @@ def test_auth(world):
 
 
 # -- write operations --
-
-def test_console_cannot_release(fresh):
-    """The console is view-only: switching a version is done only locally with ql versions release (a year of history must be backfilled first)."""
-    body = {"effective_from": str(fresh.last_day + timedelta(days=1)), "confirm": "v5"}
-    assert fresh.client().post("/api/models/v5/release", json=body).status_code in (404, 405)
-
-
-def test_grades_page_defaults_to_a_model_that_has_grades(fresh):
-    """A version was just switched and has not published a single day: the grades page defaults to the latest version that has published, not an empty page (hit online on 2026-11-22)."""
-    from quantlab.sweetvaluelab import admin
-    c = fresh.client()
-    assert c.get("/api/grades/days").json()["model"] == "v4"                       # normally: the current version
-    with fresh.connect() as conn:
-        admin.add_model(conn, "v9", "grades", 2, "us_top3000_adv1m", "test: never published", "long_v5")
-        admin.release(conn, "v9", fresh.last_day + timedelta(days=1), "test")
-    d = c.get("/api/grades/days").json()
-    assert d["model"] in ("v4", "v5") and d["days"] and "v9" in d["models"]
-    assert c.get("/api/grades/days?model=v9").json()["days"] == []                 # explicitly chosen: honestly empty
-    cmp = c.get(f"/api/grades/compare?a={d['model']}").json()
-    assert cmp["b"] in ("v4", "v5") and cmp["b"] != d["model"] and cmp["series"]     # not compared with v9, which has no data
-
 
 def test_review_removes_suspect(fresh, monkeypatch):
     from quantlab.data import quality as q
@@ -223,7 +199,7 @@ def test_spa(world, tmp_path):
     (static / "index.html").write_text("<html>new UI</html>")
     (static / "assets" / "app.js").write_text("console.log(1)")
     c = TestClient(world.app(static=static))
-    for path in ("/console", "/console/", "/console/grades/2025-01-02/v4", "/console/data/review"):
+    for path in ("/console", "/console/", "/console/strategy/long_12m", "/console/data/review"):
         r = c.get(path)
         assert r.status_code == 200 and "new UI" in r.text, path
     assert c.get("/console/assets/app.js").text == "console.log(1)"
@@ -244,73 +220,48 @@ def test_spa_without_build(world, tmp_path):
 def test_create_app_mounts_internal(world):
     c = TestClient(create_app(world.settings, world.connect, migrate=False))
     assert c.get("/api/overview").status_code == 200
-    assert c.get("/v1/models").status_code == 200
+    assert c.get("/v1/models").status_code == 404                               # /v1 is gone (the website reads the result files)
 
 
 # -- a few points of the read endpoints --
 
 def test_overview(world):
     o = world.client().get("/api/overview").json()
-    grades = next(p for p in o["products"] if p["product"] == "grades")
-    assert grades["primary"] == "v4" and grades["state"] == "published" and grades["published_at"]
+    assert o["as_of"] == str(world.last_day)
+    r = {x["strategy"]: x for x in o["results"]}
+    assert set(r) == {"long_12m", "short_7d"}
+    assert r["long_12m"]["written"] and r["long_12m"]["version"] == "v5" and r["long_12m"]["generated_at"]
+    assert r["long_12m"]["insights"] >= r["long_12m"]["up"] > 0
     assert o["data"]["checks"]["warn_failed"] == 1 and o["data"]["checks"]["block_failed"] == 0
-    assert {c["product"] for c in o["board"]} >= {"grades", "data"}
+    assert {c["product"] for c in o["board"]} == {"data", "features", "long_12m", "short_7d"}
+    cells = {(c["product"], c["as_of"]): c["state"] for c in o["board"]}
+    assert cells[("long_12m", str(world.last_day))] == "written"
+    assert len({tuple(sorted(c)) for c in o["board"]}) == 1                         # every row has the same keys
     assert any(a["kind"] == "issues" for a in o["alerts"])
 
 
-def test_grades_day_filters(world):
-    c = world.client()
-    rows = c.get(f"/api/grades/{world.last_day}/v4").json()["rows"]
-    s = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"]
-    assert s and {r["grade"] for r in s} == {"S"} and len(s) < len(rows)
-    t = rows[0]["ticker"]
-    assert {r["ticker"] for r in c.get(f"/api/grades/{world.last_day}/v4?q={t.lower()}").json()["rows"]} == {t}
-    assert c.get(f"/api/grades/{world.last_day}/v4?grade=X").status_code == 400
-    assert c.get("/api/grades/2001-01-02/v4").status_code == 404
+def test_overview_strategy_cells_missing_and_failed(fresh):
+    """A grading day without a file is missing; with a failed try of the results step it is failed:<kind>; today's failure is an alert."""
+    from datetime import datetime, time
 
-
-def test_grades_day_has_company_sector_and_cap(world):
-    rows = world.client().get(f"/api/grades/{world.last_day}/v4").json()["rows"]
-    named = [r for r in rows if r["name"]]
-    assert len(named) == len(rows)                                  # every one in the fake data has a name
-    assert all(r["market_cap"] and r["market_cap"] > 0 for r in rows)
-    assert {"name", "sector", "market_cap"} <= set(rows[0])
-
-
-def test_grades_day_without_data_root_still_works(fresh):
-    c = TestClient(fresh.app(open_store=lambda: None))
-    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
-    assert rows and rows[0]["name"] is None and rows[0]["market_cap"] is None
-
-
-def test_grades_day_reads_company_info_the_pipeline_saved(fresh):
-    """The pipeline stores company info in company_snapshots: the rating-day page reads it directly without touching the data directory (a cold instance need not download the market-cap table)."""
-    from quantlab.sweetvaluelab import companies
+    from quantlab.core import NY, runs
+    from quantlab.data import calendar as cal
+    d = cal.next_session(fresh.last_day)
     with fresh.connect() as conn:
-        assert companies.precompute(conn, fresh.store, fresh.last_day) > 0
-        assert companies.precompute(conn, fresh.store, fresh.last_day) == 0          # already stored: skipped
-    c = TestClient(fresh.app(open_store=lambda: None))
-    rows = c.get(f"/api/grades/{fresh.last_day}/v4").json()["rows"]
-    want = companies.compute(fresh.store, fresh.last_day)
-    assert rows and all(r["name"] == want[r["ticker"]]["name"] for r in rows)
-    assert any(r["market_cap"] for r in rows)
+        run_id, _ = runs.start(conn, "short_7d", d, "short_v1", "primary", code_version="test")
+        runs.finish(conn, run_id, "failed", "model_error", "OutputError: no insights")
+    o = fresh.client(now=lambda: datetime.combine(d, time(12), NY)).get("/api/overview").json()
+    cells = {(c["product"], c["as_of"]): c["state"] for c in o["board"]}
+    assert cells[("long_12m", str(d))] == "missing" and cells[("short_7d", str(d))] == "failed:model_error"
+    assert cells[("short_7d", str(fresh.last_day))] == "written"
+    assert not {x["strategy"]: x for x in o["results"]}["long_12m"]["written"]
+    assert any(a["kind"] == "results" and "short_7d" in a["text"] for a in o["alerts"])
 
 
-def test_compare_and_ticker(world):
-    c = world.client()
-    cmp = c.get("/api/grades/compare?a=v4&b=v5").json()
-    assert cmp["series"] and cmp["date"] == str(world.last_day) and sum(x["n"] for x in cmp["crosstab"]) > 0
-    # same basis as ql grades compare (compare.compare)
-    from quantlab.sweetvaluelab import compare as m4
-    with world.connect() as conn:
-        want = m4.compare(conn, (world.last_day, "v4"), (world.last_day, "v5"))
-    got = cmp["summary"]
-    assert got["overlap"] == want["universe"]["overlap"] and got["same_grade"] == want["same_grade"]
-    assert got["within_one"] == want["within_one"] and got["rank_corr"] == want["rank_corr"]
-    ticker = c.get(f"/api/grades/{world.last_day}/v4?grade=S").json()["rows"][0]["ticker"]
-    t = c.get(f"/api/tickers/{ticker.lower()}").json()
-    assert t["ticker"] == ticker and set(t["models"]) == {"v4", "v5"}
-    assert t["company"]["name"] and t["company"]["market_cap"] > 0
+def test_runs_list_every_pipeline_run(world):
+    got = world.client().get("/api/runs?limit=1000").json()
+    assert {r["product"] for r in got["runs"]} == {"data", "features", "long_12m", "short_7d"}
+    assert "v5" in got["models"] and "-" in got["models"]
 
 
 def test_backtest_detail_files(world):
@@ -360,116 +311,6 @@ def test_security(world):
     assert c.get("/api/data/securities/NOPE").status_code == 404
 
 
-def test_compare_default_other_prefers_current_then_previous():
-    """The compare page with no B given: if A is not the current version compare with the current version; if A is the current version compare with the one just replaced; then by version from newest to oldest."""
-    from datetime import date as d
-
-    from quantlab.sweetvaluelab.console.grades import _default_other
-
-    class G:
-        def __init__(self, current, ended):
-            self.current, self.ended = current, ended        # the current version; replaced ones [(version, last day)]
-
-        def open_assignment(self, conn, product, role=None, model_version=None):
-            return {"model_version": self.current} if self.current else None
-
-        def assignments(self, conn):
-            return [{"product": "grades", "role": "primary", "model_version": m, "effective_to": t} for m, t in self.ended]
-
-        def published_days(self, conn, model, limit):   # in this fake every version published the same day
-            return ["2026-11-20"]
-
-    models = ["v1", "v2", "v4", "v5"]
-    g = G("v5", [("v1", d(2026, 11, 2)), ("v2", d(2026, 11, 23))])
-    assert _default_other(None, g, "grades", models, "v5") == "v2"           # the one just replaced
-    assert _default_other(None, g, "grades", models, "v1") == "v5"           # a historical version is compared with the current one
-    assert _default_other(None, G("v5", []), "grades", models, "v5") == "v4"  # never switched: versions from newest to oldest
-
-
-def test_compare_series_cached_matches_store(world):
-    """Agreement is cached per day in the app: the first call, the second call and the result with from/to all equal a direct query of the store."""
-    from quantlab.sweetvaluelab import store as m4
-    c = world.client()
-    with world.connect() as conn:
-        want = [{**r, "as_of": str(r["as_of"])} for r in m4.agreement(conn, "v4", "v5")]
-    assert want
-    for _ in range(2):
-        got = c.get("/api/grades/compare?a=v4&b=v5").json()["series"]
-        assert got == want
-    first = want[1]["as_of"]
-    got = c.get(f"/api/grades/compare?a=v4&b=v5&from={first}").json()["series"]
-    assert got == [r for r in want if r["as_of"] >= first]
-
-
-def test_products_registry_and_studies_by_product(world):
-    """The strategy registry serves as the console navigation; studies are assigned to a strategy by registered name."""
-    from quantlab.sweetvaluelab import products as registry
-    c = world.client()
-    ps = {p["key"]: p for p in c.get("/api/products").json()["products"]}
-    assert list(ps) == ["grades", "grades_short"] and ps["grades"]["needs_primary"] and ps["grades_short"]["needs_primary"]
-    assert ps["grades"]["v1_prefix"] == "/v1" and ps["grades_short"]["v1_prefix"] == "/v1/short"
-    assert registry.of_study("short_ml_signal") == "grades_short" and registry.of_study("single_factor") == "grades"
-    assert registry.of_study("something_else") is None
-    everything = c.get("/api/studies").json()
-    assert everything["studies"] and all("product" in s for s in everything["studies"])
-    long = c.get("/api/studies?product=grades").json()
-    assert long["studies"] and {s["product"] for s in long["studies"]} == {"grades"}
-    assert {g["product"] for g in long["groups"]} == {"grades"}
-    assert c.get("/api/studies?product=grades_short").json() == {"studies": [], "groups": []}
-    none = c.get("/api/studies?product=-").json()                                  # not assigned to any strategy
-    assert {x["product"] for x in none["studies"]} <= {None}
-
-
-def test_registry_drives_the_rules():
-    from quantlab.sweetvaluelab import PRODUCTS
-    from quantlab.sweetvaluelab import products as registry
-    from quantlab.sweetvaluelab.daily import MAX_DAILY_CHANGED_BY_PRODUCT
-    from quantlab.sweetvaluelab.watchdog import PRODUCTS_WITH_PRIMARY
-    assert PRODUCTS == ("grades", "grades_short") == registry.keys()
-    assert PRODUCTS_WITH_PRIMARY == ("grades", "grades_short")             # short-term went public on 2026-11-25 and must also publish on time
-    assert MAX_DAILY_CHANGED_BY_PRODUCT == {"grades": 0.4, "grades_short": 0.6}
-    with pytest.raises(KeyError, match="No strategy"):
-        registry.get("nope")
-
-
-def test_backtests_filtered_by_product(world):
-    c = world.client()
-    long = c.get("/api/backtests?product=grades").json()
-    assert {b["name"] for b in long["backtests"]} <= {"long_12m"}
-    assert c.get("/api/backtests?product=grades_short").json()["backtests"] == []
-
-
-def test_scores_pick_a_horizon_with_enough_days(fresh):
-    """Version scores (v5; in the shared fake world v4 already has a few rows): when the 12-month answers are not revealed yet, 1 month is the default view; the key numbers come from research.live.summary."""
-    import json
-    from datetime import date as d
-    from datetime import timedelta as td
-    with fresh.connect() as conn:
-        for i in range(30):
-            for h, ic in ((21, 0.05), (63, 0.02)):
-                if h == 63 and i >= 5:
-                    continue
-                conn.execute("insert into version_scores (product, model_version, as_of, horizon, live, in_sample, n, "
-                             "rank_ic, grade_ret, beat, spy_ret) values ('grades', 'v5', %s, %s, %s, false, 100, %s, "
-                             "%s::jsonb, %s::jsonb, 0.01)",
-                             (d(2024, 1, 1) + td(days=i), h, i >= 25, ic,
-                              json.dumps({"S": 0.03, "D": -0.01, "all": 0.01}), json.dumps({"S": 0.6, "all": 0.5})))
-    c = fresh.client()
-    brief = c.get("/api/scores?product=grades").json()
-    assert brief["main_metric"] == "beat" and brief["by_version"]["v5"]["horizon"] == 21
-    assert brief["by_version"]["v5"]["days"] == 30 and brief["by_version"]["v5"]["ic_mean"] == pytest.approx(0.05)
-    s = c.get("/api/scores/v5").json()
-    assert s["horizon"] == 21 and [h["horizon"] for h in s["horizons"]] == [252, 21, 63]
-    assert {h["horizon"]: (h["days"], h["live_days"]) for h in s["horizons"]} == {252: (0, 0), 21: (30, 5), 63: (5, 0)}
-    assert s["beat"] == pytest.approx(0.1) and s["spread"] == pytest.approx(0.04) and len(s["points"]) == 30
-    assert c.get("/api/scores/v5?horizon=63&segment=history").json()["days"] == 5
-    assert c.get("/api/scores/v5?segment=live").json()["days"] == 5
-    assert c.get("/api/scores/v5?horizon=5").status_code == 400
-    assert c.get("/api/scores/nope").status_code == 404
-    assert c.get("/api/scores?product=nope").status_code == 404
-
-
-
 def test_team_strategy_flags_and_curves(world):
     """Registered strategies: those whose engine fingerprint equals this server's are standard, the others are flagged; fetching curves only gives a strategy's own backtests."""
     c = world.client()
@@ -481,3 +322,26 @@ def test_team_strategy_flags_and_curves(world):
     assert [x["run_id"] for x in c.get(f"/api/team/strategies/news_test/curves?ids={ok}").json()["curves"]] == [ok]
     assert c.get(f"/api/team/strategies/grades_long/curves?ids={ok}").json()["curves"] == []      # other strategies' are not available
     assert c.get("/api/team/strategies/no_such").status_code == 404
+
+
+def test_live_strategies_and_their_results(world):
+    """Live strategies are listed even when nobody registered them; the result files are served as written."""
+    import json
+
+    from quantlab import outputs
+    c = world.client()
+    rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
+    assert rows["news_test"]["live"] is False and rows["news_test"]["latest_result"] is None
+    long = rows["long_12m"]
+    assert long["live"] is True and long["version"] == "v5" and long["owner"] is None
+    assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
+    one = c.get("/api/team/strategies/long_12m").json()
+    assert one["strategy"]["live"] and one["strategy"]["latest_result"] == long["latest_result"]
+    index = c.get("/api/team/strategies/long_12m/results").json()
+    assert index["latest"] == str(world.last_day) and index["version"] == "v5" and len(index["days"]) == 2
+    day = c.get(f"/api/team/strategies/long_12m/results/{world.last_day}").json()
+    want = json.loads((world.root / outputs.path("long_12m", world.last_day)).read_text())
+    assert day == want and day["format"] == 1
+    assert c.get("/api/team/strategies/long_12m/results/2001-01-02").status_code == 404
+    assert c.get("/api/team/strategies/news_test/results").status_code == 404
+    assert c.get("/api/team/strategies/Bad..name/results").status_code == 400

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Our own quant research platform: FMP data, QC-style algorithms, long-term grades and a short-term trading signal"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "pandas==2.2.3",              # quantlab/sweetvaluelab/contracts/grades.py (the contract with the website) was tested on this version; don't upgrade lightly
+    "pandas==2.2.3",              # the daily result files were checked byte for byte on this version; don't upgrade lightly
     "numpy>=2.0",
     "pyarrow>=18",
     "duckdb>=1.1",
@@ -59,6 +59,3 @@ extend-exclude = ["legends", "research"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]                          # line width is left to formatting; lines with Chinese give false positives when counted by characters
-
-[tool.ruff.lint.per-file-ignores]
-"quantlab/sweetvaluelab/contracts/grades.py" = ["ALL"]   # copied verbatim from the old project; the contract with the website; never change a byte

@@ -21,7 +21,7 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-26T17:05:24.082938-04:00",
+   "finished_at": "2026-11-26T21:23:22.022080-04:00",
    "start": "2020-01-01",
    "end": null
   },
@@ -41,7 +41,7 @@
    "status": "completed",
    "execution": null,
    "summary": {
-    "engine": "23aef1b8d211",
+    "engine": "2daf52b824d9",
     "statistics": {
      "Max Drawdown": "-20.00%",
      "Sharpe Ratio": "0.80",
@@ -50,7 +50,7 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-26T17:05:24.082938-04:00",
+   "finished_at": "2026-11-26T21:23:22.022080-04:00",
    "start": "2020-01-01",
    "end": null
   }

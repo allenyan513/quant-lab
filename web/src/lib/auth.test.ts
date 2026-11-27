@@ -112,7 +112,7 @@ describe("back from Google sign-in", () => {
 
 describe("where to go after sign-in", () => {
   it("only redirects to /console paths on this site", () => {
-    expect(safeNext("/console/s/grades")).toBe("/console/s/grades");
+    expect(safeNext("/console/strategy/long_12m")).toBe("/console/strategy/long_12m");
     expect(safeNext(null)).toBe("/console");
     expect(safeNext("https://evil.example.com/console")).toBe("/console");
     expect(safeNext("//evil.example.com")).toBe("/console");

@@ -1,12 +1,13 @@
-/** Grades and the various states: their labels, and their colors in Terminal (Pill tone, token names used by charts).
- * No color values here: grade colors are Terminal's .grade-S ... .grade-D (terminal.css); charts take them from tokens. */
+/** Labels of the various states and their colors in Terminal (Pill tone, token names used by charts).
+ * No color values here: charts take them from tokens. */
 import type { Grade } from "../api/types";
 import type { PillTone } from "../design/ui";
 
+/** The ruler's five buckets (quantlab/research evaluation: S best ... D worst), used only by the evaluation charts. */
 export const GRADES: Grade[] = ["S", "A", "B", "C", "D"];
 
-/** The five grade lines on charts: Terminal's grade palette is "solid at the ends, light inside" (S solid green, A light green, B grey, C light orange-red, D solid orange-red).
- * Light colors are hard to see on a white background, so lines use solid colors and the two light grades are told apart with dashes. Values are token names; charts/ turns them into colors. */
+/** The five bucket lines on charts: "solid at the ends, light inside" (S solid green, A light green, B grey, C light orange-red, D solid orange-red).
+ * Light colors are hard to see on a white background, so lines use solid colors and the two light buckets are told apart with dashes. Values are token names; charts/ turns them into colors. */
 export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
   S: { token: "--up" },
   A: { token: "--up", dashed: true },
@@ -15,15 +16,16 @@ export const GRADE_LINE: Record<Grade, { token: string; dashed?: boolean }> = {
   D: { token: "--down" },
 };
 
-export const REASONS: Record<string, string> = { not_found: "Not found", missing_data: "Missing data" };
-/** What a run record's role is called. shadow = a release of a version that was not current that day (history backfilled before releasing a new version; before 2026-11-25 there were also shadow runs every day side by side). */
-export const ROLE_NAME: Record<string, string> = { primary: "current version", shadow: "not current", test: "test" };
-export const PRODUCT_NAME: Record<string, string> = {
-  grades: "Long-term grades",
-  grades_short: "Short-term signal",
+/** What a pipeline step (the `product` column of a run record) is called. A live strategy's results step is named by its strategy id. */
+export const STEP_NAME: Record<string, string> = {
   data: "Data update",
   features: "Build features",
+  checks: "Data checks",
+  suspects: "Suspect scan",
+  coverage: "Factor coverage",
+  results: "Results",
 };
+export const stepName = (step: string) => STEP_NAME[step] ?? step;
 
 export const ERROR_KIND: Record<string, string> = {
   fmp_error: "FMP error",
@@ -43,8 +45,7 @@ export const ERROR_KIND: Record<string, string> = {
 export type State = { text: string; tone: PillTone };
 
 /** Run status -> label and Terminal color: green = good, orange-red = bad, blue = in progress, amber = expected but missing, the rest grey. */
-export function runState(status: string, errorKind?: string | null, published?: boolean): State {
-  if (published) return { text: "Published", tone: "up" };
+export function runState(status: string, errorKind?: string | null): State {
   switch (status) {
     case "succeeded":
     case "completed":
@@ -68,11 +69,10 @@ export function runState(status: string, errorKind?: string | null, published?: 
   }
 }
 
-/** State of /v1/status -> label and color. */
-export function productState(state: string): State {
-  if (state === "published") return { text: "Published", tone: "up" };
-  if (state === "not_started") return { text: "Not started", tone: "warn" };
-  if (state === "no_primary") return { text: "No current version", tone: "muted" };
-  if (state.startsWith("failed")) return runState("failed", state.split(":")[1]);
+/** State of one day of a live strategy's result (a board cell): written / missing / failed:<kind>, plus the run states of the data and features rows. */
+export function resultState(state: string): State {
+  if (state === "written") return { text: "Written", tone: "up" };
+  if (state === "missing") return { text: "Missing", tone: "warn" };
+  if (state.startsWith("failed")) return runState("failed", state.split(":")[1] || null);
   return runState(state);
 }

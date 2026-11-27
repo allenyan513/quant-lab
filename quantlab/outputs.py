@@ -6,6 +6,8 @@ The platform only says "who each strategy likes today, and how much". It does no
     produce(settings, store, strategy, day)   run that day (engine live mode), wrap the views in a result file, write it into the data directory and upload it to the bucket;
                                               if it already exists it is not written again (written files never change)
     read(root, strategy_id, day)              read one day's result
+    exists(root, strategy_id, day)            whether that day's result file is there (locally or in the bucket)
+    read_index(root, strategy_id)             index.json of a strategy, re-read from the bucket on every call (it changes daily); None if there is none
     produce_history(settings, store, strategy, version, first, last)
                                               results of a past stretch for a version (backfilled before a version switch; ql results history)
 
@@ -97,6 +99,17 @@ def read(root: str | Path, strategy_id: str, day: date) -> dict:
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} has no result for {day} ({path(strategy_id, day)})")
     return json.loads(f.read_text(encoding="utf-8"))
+
+
+def exists(root: str | Path, strategy_id: str, day: date) -> bool:
+    from quantlab.data import mirror
+    return mirror.local_file(root, path(strategy_id, day)).is_file()
+
+
+def read_index(root: str | Path, strategy_id: str) -> dict | None:
+    from quantlab.data import mirror
+    f = mirror.fresh_file(root, index_path(strategy_id))
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def produce(settings, store, strategy: LiveStrategy, day: date, now: datetime | None = None) -> tuple[str, str]:

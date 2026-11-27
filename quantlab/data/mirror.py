@@ -16,6 +16,7 @@ are the same: QUANTLAB_DATA is a directory on the local disk, used as a cache of
                                 models/<version>/) to the master.
     local_file / local_dir      the reverse: things under runs/ and models/ that are not local are downloaded from the
                                 master (the console viewing backtests, the online service reading model files).
+    fresh_file                  a small file that changes in place (results/<id>/index.json): downloaded again on every call.
 
 Where no master is configured (tests, fake data) none of this is done, and the data directory is an ordinary local
 directory. The master can also be written as a directory path (for tests).
@@ -174,6 +175,21 @@ def local_file(root: str | Path, rel: str) -> Path:
             sync._put(path, remote.read(rel))
         except FileNotFoundError:
             pass
+    return path
+
+
+def fresh_file(root: str | Path, rel: str) -> Path:
+    """Like local_file, but for a small file that changes in place (results/<id>/index.json): with a master, download it
+    again on every call. If the master cannot be reached, keep the local copy."""
+    path = Path(root) / rel
+    remote = _origin_of(root)
+    if remote is not None:
+        try:
+            sync._put(path, remote.read(rel))
+        except FileNotFoundError:
+            pass
+        except Exception as e:  # noqa: BLE001 -- the master is unreachable: the local copy (maybe stale) is better than nothing
+            _err(f"could not refresh {rel} from the master: {type(e).__name__}: {e}")
     return path
 
 

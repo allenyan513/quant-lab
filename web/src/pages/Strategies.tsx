@@ -7,22 +7,19 @@ import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Pill, Stack } from "../design/ui";
 import { signed, time } from "../lib/format";
 import { params } from "./Backtests";
-import { useBase, useProductInfo } from "../lib/product";
 
 export default function Strategies() {
-  const base = useBase();
   const q = useApi<S>("/strategies");
-  const mine = useProductInfo()?.algorithms;
   return (
     <>
-      <PageHead title="Algorithms" lede="This strategy's algorithm files (under strategies/, written the QuantConnect way) and their latest backtest" action={<HeadAction href={`${base}/backtests`}>All backtests</HeadAction>} />
+      <PageHead title="Algorithms" lede="Every algorithm file under strategies/ (written the QuantConnect way) and their latest backtest" action={<HeadAction href="/backtests">All backtests</HeadAction>} />
       <PageSection pad="bottom">
         <Load q={q} what="strategies">
           {(d) => (
             <DataTable
-              rows={d.strategies.filter((s) => !mine || mine.includes(s.name))}
+              rows={d.strategies}
               rowKey={(s) => s.name}
-              empty="This strategy has no algorithm files yet."
+              empty="No algorithm files yet."
               cols={[
                 {
                   key: "name",
@@ -32,7 +29,7 @@ export default function Strategies() {
                     <Stack
                       primary={
                         <>
-                          <Link to={`${base}/algorithms/${s.name}`} className="c-accent-ink num">
+                          <Link to={`/algorithms/${s.name}`} className="c-accent-ink num">
                             {s.name}
                           </Link>
                           {s.live && (
@@ -58,7 +55,7 @@ export default function Strategies() {
                   render: (s) =>
                     s.latest ? (
                       <span className="cx-inline">
-                        <Link to={`${base}/backtests/${s.latest.run_id}`} className="num c-accent-ink">
+                        <Link to={`/backtests/${s.latest.run_id}`} className="num c-accent-ink">
                           {time(s.latest.started_at)}
                         </Link>
                         <RunStatus status={s.latest.status} />

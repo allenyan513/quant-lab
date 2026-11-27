@@ -18,11 +18,8 @@ def _parse(argv):
 
 
 def test_daily_arguments():
-    a = _parse(["daily", "--as-of", "2026-11-20", "--product", "grades", "--models", "v4, v5", "--test", "--force"])
-    assert (a.as_of, a.product, cli._split(a.models), a.test, a.force) == (date(2026, 11, 20), "grades", ["v4", "v5"],
-                                                                            True, True)
-    a = _parse(["daily"])
-    assert (a.as_of, cli._split(a.models), a.test, a.force) == (None, None, False, False)
+    assert _parse(["daily", "--as-of", "2026-11-20"]).as_of == date(2026, 11, 20)
+    assert _parse(["daily"]).as_of is None
 
 
 def test_daily_prints_one_json_line_and_exit_code(deps, world, capsys):
@@ -30,8 +27,9 @@ def test_daily_prints_one_json_line_and_exit_code(deps, world, capsys):
     assert code == 0
     last = capsys.readouterr().out.strip().splitlines()[-1]
     assert json.loads(last)["state"] == "done"
-    world.results["v5"] = "failed"
-    assert cli.run_daily(_parse(["daily", "--force"]), deps.settings, deps=deps) == 1
+    world.broken["long_12m"] = RuntimeError("broken")
+    world.written.clear()
+    assert cli.run_daily(_parse(["daily"]), deps.settings, deps=deps) == 1
 
 
 def test_daily_bad_day_is_exit_2(deps, capsys):
@@ -40,7 +38,7 @@ def test_daily_bad_day_is_exit_2(deps, capsys):
 
 
 def test_watchdog_exit_code(deps):
-    assert cli.run_watchdog(_parse(["watchdog"]), deps.settings, deps=deps) == 1        # not published yet
+    assert cli.run_watchdog(_parse(["watchdog"]), deps.settings, deps=deps) == 1        # no result files yet
 
 
 def test_ql_job_is_registered():

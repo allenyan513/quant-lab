@@ -64,7 +64,7 @@ function hits(test: (text: string) => RegExpMatchArray | null | boolean, files =
 
 describe("what is scanned", () => {
   it("pages, console components, charts, lib and css; not design/", () => {
-    for (const rel of ["pages/Overview.tsx", "components/console.tsx", "components/console.css", "components/shell.tsx", "charts/index.tsx", "lib/grades.ts", "App.tsx"]) {
+    for (const rel of ["pages/Overview.tsx", "components/console.tsx", "components/console.css", "components/shell.tsx", "charts/index.tsx", "lib/status.ts", "App.tsx"]) {
       expect(SCANNED, rel).toContain(rel);
     }
     expect(SCANNED.filter((rel) => rel.startsWith("design/"))).toEqual([]);

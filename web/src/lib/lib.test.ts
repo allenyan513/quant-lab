@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, errorText, getToken, post, qs, setToken } from "../api/client";
 import { toCsv } from "./csv";
 import { day, duration, int, money, num, pct, signed, time } from "./format";
-import { GRADE_LINE, productState, runState } from "./grades";
+import { GRADE_LINE, resultState, runState, stepName } from "./status";
 
 describe("format", () => {
   it("dates and times", () => {
@@ -34,20 +34,23 @@ describe("format", () => {
   });
 });
 
-describe("grades and states", () => {
-  it("grade lines use Terminal tokens: solid at the ends, dashed for the two lighter grades", () => {
+describe("states", () => {
+  it("ruler bucket lines use Terminal tokens: solid at the ends, dashed for the two lighter buckets", () => {
     expect(GRADE_LINE.S).toEqual({ token: "--up" });
     expect(GRADE_LINE.A).toEqual({ token: "--up", dashed: true });
     expect(GRADE_LINE.D).toEqual({ token: "--down" });
   });
   it("state labels", () => {
-    expect(runState("succeeded", null, true)).toEqual({ text: "Published", tone: "up" });
+    expect(runState("succeeded")).toEqual({ text: "Succeeded", tone: "up" });
     expect(runState("running").tone).toBe("accent");
-    expect(productState("not_started").tone).toBe("warn");
     expect(runState("failed", "data_not_ready").text).toBe("Failed: data not ready");
     expect(runState("failed", "something_new").text).toBe("Failed: something_new");
-    expect(productState("failed:timeout").text).toBe("Failed: timeout");
-    expect(productState("no_primary").text).toBe("No current version");
+    expect(resultState("written")).toEqual({ text: "Written", tone: "up" });
+    expect(resultState("missing").tone).toBe("warn");
+    expect(resultState("failed:timeout").text).toBe("Failed: timeout");
+    expect(resultState("failed").text).toBe("Failed");
+    expect(stepName("data")).toBe("Data update");
+    expect(stepName("long_12m")).toBe("long_12m");
   });
 });
 

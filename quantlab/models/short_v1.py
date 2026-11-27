@@ -25,7 +25,7 @@ FEATURES = ["ret_1d", "ret_3d", "ret_5d", "ret_10d", "reversal_1m", "ret_63d", "
             "down_volume_10d", "roic", "profit_stability", "gross_profitability", "sue", "earnings_yield", "log_cap"]
 DESCRIPTION = "LightGBM (average of 5 models) on 25 price, volume and fundamental factors, trained on the rank of the next 7 trading days' return within the universe"
 MODEL_SHA256 = "d88946f8f881a2750bb954957bc07e03119a85b918aa685e5b8a5ab2586ae411"   # trained on 2026-11-22, data through 2026-11-10
-TRAINED_THROUGH = date(2026, 11, 10)      # training has seen rating days up to and including this day: results for these days do not count (quantlab/sweetvaluelab/scores.py)
+TRAINED_THROUGH = date(2026, 11, 10)      # training has seen rating days up to and including this day: scoring a backtest on these days does not count
 
 
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
