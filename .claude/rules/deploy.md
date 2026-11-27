@@ -89,5 +89,3 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 - The console doesn't start tasks: reruns and backfills are run by hand in GitHub Actions, backtests locally with `ql backtest`
   (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: have an endpoint trigger GitHub's workflow_dispatch.
-- `/v1` is gone (2026-11-27): the website reads the result files through `/files`. The old grade tables (`grades_*`, `version_scores`, `company_snapshots`,
-  the publish columns of `job_runs`) are still in the database, unused; dropping them is a separate migration.

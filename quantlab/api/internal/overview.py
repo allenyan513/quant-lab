@@ -22,7 +22,7 @@ from . import results as res
 
 BOARD_DAYS = 45
 BOARD_KEYS = ("product", "as_of", "model_version", "role", "status", "error_kind", "attempt", "started_at",
-              "finished_at", "data_through", "universe_size", "counts", "published", "state")
+              "finished_at", "data_through", "state")
 
 
 def _state(run) -> str:
@@ -43,7 +43,7 @@ def strategy_board(conn, s, index, first, as_of) -> list[dict]:
         state = "written" if written else ("failed:" + str(r["error_kind"]) if r and r["status"] == "failed" else "missing")
         row = {k: (r or {}).get(k) for k in BOARD_KEYS}
         row.update(product=s.id, as_of=d, model_version=(r or {}).get("model_version") or s.version, role="primary",
-                   published=written, state=state)
+                   state=state)
         out.append(row)
     return out
 

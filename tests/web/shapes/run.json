@@ -1,5 +1,5 @@
 {
- "run_id": "bf83738b-3988-4af5-bdfa-8898b81dedbe",
+ "run_id": "bff684ab-109e-42a9-b24b-face291335c2",
  "product": "long_12m",
  "as_of": "2024-12-30",
  "model_version": "v5",
@@ -7,23 +7,11 @@
  "status": "failed",
  "attempt": 1,
  "execution": null,
- "qc_project_id": null,
- "compile_id": null,
- "backtest_id": null,
- "code_hash": null,
  "started_at": "2024-12-29T23:40:00-04:00",
  "finished_at": "2024-12-29T23:40:40-04:00",
  "error_kind": "model_error",
  "error": "OutputError: long_12m 2024-12-30 emitted no insights (fake)",
  "data_through": null,
- "selected_on": null,
- "universe_name": null,
- "universe_size": null,
- "counts": null,
- "schema_version": null,
- "payload_hash": null,
- "published_seq": null,
- "published_at": null,
  "code_version": "fixture",
- "data_version": "2026-11-27T0123Z-ec71d9"
+ "data_version": "2026-11-27T0351Z-51f19a"
 }

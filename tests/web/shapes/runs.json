@@ -1,7 +1,7 @@
 {
  "runs": [
   {
-   "run_id": "d6eb20a7-2b42-4923-8fb6-c243748429a4",
+   "run_id": "3ceef5e7-cbed-489a-82f3-caaab87103f4",
    "product": "short_7d",
    "as_of": "2025-01-02",
    "model_version": "short_v1",
@@ -9,28 +9,16 @@
    "status": "succeeded",
    "attempt": 1,
    "execution": null,
-   "qc_project_id": null,
-   "compile_id": null,
-   "backtest_id": null,
-   "code_hash": null,
    "started_at": "2025-01-01T23:40:00-04:00",
    "finished_at": "2025-01-01T23:40:40-04:00",
    "error_kind": null,
    "error": null,
    "data_through": null,
-   "selected_on": null,
-   "universe_name": null,
-   "universe_size": null,
-   "counts": null,
-   "schema_version": null,
-   "payload_hash": null,
-   "published_seq": null,
-   "published_at": null,
    "code_version": "fixture",
-   "data_version": "2026-11-27T0123Z-ec71d9"
+   "data_version": "2026-11-27T0351Z-51f19a"
   },
   {
-   "run_id": "a954044f-c65c-404b-a7c2-9c985d83e7ab",
+   "run_id": "ac6f4b94-309b-4bc2-b62b-6ac5c787e96f",
    "product": "long_12m",
    "as_of": "2025-01-02",
    "model_version": "v5",
@@ -38,25 +26,13 @@
    "status": "succeeded",
    "attempt": 1,
    "execution": null,
-   "qc_project_id": null,
-   "compile_id": null,
-   "backtest_id": null,
-   "code_hash": null,
    "started_at": "2025-01-01T23:40:00-04:00",
    "finished_at": "2025-01-01T23:40:40-04:00",
    "error_kind": null,
    "error": null,
    "data_through": null,
-   "selected_on": null,
-   "universe_name": null,
-   "universe_size": null,
-   "counts": null,
-   "schema_version": null,
-   "payload_hash": null,
-   "published_seq": null,
-   "published_at": null,
    "code_version": "fixture",
-   "data_version": "2026-11-27T0123Z-ec71d9"
+   "data_version": "2026-11-27T0351Z-51f19a"
   }
  ],
  "models": [

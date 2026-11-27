@@ -91,7 +91,12 @@ def test_migrate_from_scratch_then_nothing_left(empty_pg):
     with db.connect(empty_pg) as conn:
         cols = {r["column_name"]: r["is_nullable"] for r in conn.execute(
             "select column_name, is_nullable from information_schema.columns where table_name = 'job_runs'")}
-    assert cols["qc_project_id"] == "YES" and "code_version" in cols and "data_version" in cols
+    assert "code_version" in cols and "data_version" in cols
+    assert not {"payload", "published_seq", "qc_project_id", "counts"} & set(cols)          # dropped by 041
+    with db.connect(empty_pg) as conn:
+        tables = {r["table_name"] for r in conn.execute(
+            "select table_name from information_schema.tables where table_schema = 'public'")}
+    assert not {"grades_rows", "grades_models", "grades_role_assignments", "version_scores", "company_snapshots"} & tables
 
 
 def test_migrate_applies_a_lower_number_that_arrives_later(empty_pg, tmp_path):
@@ -121,10 +126,36 @@ def test_005_keeps_old_rows(empty_pg, tmp_path):
     with db.connect(empty_pg) as conn:
         conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, qc_project_id, "
                      "error_kind) values (gen_random_uuid(), 'grades', %s, 'v2', 'primary', 'failed', 1, 38646003, 'node_busy')", (D,))
-    assert db.migrate(empty_pg) == [v for v, _ in db.migrations() if v >= 5]     # 005 and later migrations
+    for p in sorted(db.SQL_DIR.glob("0[0-4]*_*.sql")):
+        if int(p.name[:3]) <= 40:
+            (tmp_path / p.name).write_text(p.read_text())
+    assert db.migrate(empty_pg, tmp_path) == [v for v, _ in db.migrations() if 5 <= v <= 40]
     with db.connect(empty_pg) as conn:
         row = conn.execute("select * from job_runs").fetchone()
     assert (row["qc_project_id"], row["error_kind"], row["code_version"], row["data_version"]) == (38646003, "node_busy", None, None)
+
+
+def test_041_drops_the_grade_runs_and_keeps_the_pipeline_runs(empty_pg, tmp_path):
+    """On a database at 040 with a published grade run, a QC-era run and a data run: 041 keeps only the data run."""
+    for p in sorted(db.SQL_DIR.glob("0*_*.sql")):
+        if int(p.name[:3]) <= 40:
+            (tmp_path / p.name).write_text(p.read_text())
+    db.migrate(empty_pg, tmp_path)
+    with db.connect(empty_pg) as conn:
+        conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, payload, "
+                     "published_seq, published_at) values (gen_random_uuid(), 'grades_short', %s, 'short_v1', 'primary', "
+                     "'succeeded', 1, '{}', nextval('job_runs_published_seq'), now())", (D,))
+        conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, qc_project_id) "
+                     "values (gen_random_uuid(), 'datasets', %s, '-', 'primary', 'succeeded', 1, 1)", (D,))
+        conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt, error_kind) "
+                     "values (gen_random_uuid(), 'data', %s, '-', 'primary', 'failed', 1, 'data_check_failed')", (D,))
+    assert db.migrate(empty_pg) == [v for v, _ in db.migrations() if v > 40]
+    with db.connect(empty_pg) as conn:
+        rows = conn.execute("select product, status, error_kind from job_runs").fetchall()
+        assert [tuple(r.values()) for r in rows] == [("data", "failed", "data_check_failed")]
+        with pytest.raises(Exception, match="job_runs_status_check"):
+            conn.execute("insert into job_runs (run_id, product, as_of, model_version, role, status, attempt) "
+                         "values (gen_random_uuid(), 'data', %s, '-', 'primary', 'duplicate', 2)", (D,))
 
 
 def test_advisory_lock_is_exclusive(pg):
@@ -158,61 +189,46 @@ def test_advisory_lock_can_wait(pg):
 
 # -- run records --
 
-def test_run_lifecycle_publish_and_feed(db):
-    run_id, attempt = runs.start(db, "grades", D, "v4", "primary", code_version="abc1234", data_version="d1",
+def test_run_lifecycle(db):
+    run_id, attempt = runs.start(db, "long_12m", D, "v5", "primary", code_version="abc1234", data_version="d1",
                                  execution="exec-1", started_at=datetime(2026, 11, 19, 23, 40))
     assert attempt == 1
-    runs.note(db, run_id, counts={"S": 1}, universe_size=10, schema_version=2, payload_hash="h", data_through=date(2026, 11, 19))
-    seq = runs.publish(db, run_id, '{"as_of":"2026-11-20"}')
-    got = runs.published(db, "grades", D, "v4", with_payload=True)
-    assert got["published_seq"] == seq and got["status"] == "succeeded" and got["payload_text"] == '{"as_of":"2026-11-20"}'
-    assert (got["code_version"], got["data_version"], got["execution"], got["counts"]) == ("abc1234", "d1", "exec-1", {"S": 1})
-    assert got["qc_project_id"] is None
-    assert runs.latest_published(db, "grades", "primary")["run_id"] == run_id
-    assert runs.latest_published(db, "grades", "shadow") is None
-    assert [r["seq"] for r in runs.feed(db, "grades", 0, ["primary", "shadow"], 50)] == [seq]
-    assert runs.feed(db, "grades", seq, ["primary"], 50) == [] and runs.feed(db, "grades_short", 0, ["primary"], 50) == []
+    runs.note(db, run_id, data_through=date(2026, 11, 19), data_version="d2")
+    runs.succeed(db, run_id)
+    got = runs.last_run(db, "long_12m", D, "v5")
+    assert got["status"] == "succeeded" and got["finished_at"] is not None
+    assert (got["code_version"], got["data_version"], got["execution"], got["data_through"]) == ("abc1234", "d2", "exec-1",
+                                                                                                date(2026, 11, 19))
 
 
 def test_run_failures_and_attempts(db):
-    first, _ = runs.start(db, "grades", D, "v4", "primary", code_version="c")
+    first, _ = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
     runs.finish(db, first, "failed", "model_error", "x" * 5000)
-    second, attempt = runs.start(db, "grades", D, "v4", "primary", code_version="c")
+    second, attempt = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
     assert attempt == 2
     runs.finish(db, second, "failed", "data_not_ready", "not here yet")
-    last = runs.last_run(db, "grades", D, "v4")
+    last = runs.last_run(db, "long_12m", D, "v5")
     assert last["run_id"] == second and last["error"] == "not here yet"
-    assert sorted(len(r["error"]) for r in runs.search(db, "grades", status="failed")) == [12, 4000]    # cut to 4000 characters
-    assert runs.failed_attempts(db, "grades", D, "v4") == 2
-    assert runs.failed_attempts(db, "grades", D, "v4", not_counted=["data_not_ready"]) == 1
-    assert runs.published(db, "grades", D, "v4") is None
+    assert sorted(len(r["error"]) for r in runs.search(db, "long_12m", status="failed")) == [12, 4000]    # cut to 4000 characters
+    assert runs.failed_attempts(db, "long_12m", D, "v5") == 2
+    assert runs.failed_attempts(db, "long_12m", D, "v5", not_counted=["data_not_ready"]) == 1
     with pytest.raises(ValueError):
         runs.finish(db, second, "succeeded")
     with pytest.raises(ValueError, match="not job_runs fields"):
-        runs.note(db, second, backtest_id="x")
+        runs.note(db, second, counts={"S": 1})
 
 
-def test_new_error_kinds_and_products(db):
-    for kind in ("fmp_error", "data_check_failed", "model_error", "validate_failed", "timeout", "internal", "data_not_ready"):
+def test_error_kinds_and_products(db):
+    for kind in ("fmp_error", "data_check_failed", "model_error", "internal", "data_not_ready"):
         run_id, _ = runs.start(db, "data", D, "-", "primary", code_version="c")
         runs.finish(db, run_id, "failed", kind, "reason")
     run_id, _ = runs.start(db, "features", D, "-", "primary", code_version="c")
     runs.succeed(db, run_id)
     assert runs.last_run(db, "features", D, "-")["status"] == "succeeded"
-    assert len(runs.search(db, "data")) == 7 and len(runs.search(db, "data", first=D, last=D, limit=3)) == 3
+    assert len(runs.search(db, "data")) == 5 and len(runs.search(db, "data", first=D, last=D, limit=3)) == 3
     board = runs.board(db, "features", D)
-    assert len(board) == 1 and not board[0]["published"]
+    assert len(board) == 1 and board[0]["status"] == "succeeded"
 
-
-def test_duplicate_publication_is_refused_by_the_database(db):
-    import psycopg
-    a, _ = runs.start(db, "grades", D, "v4", "primary", code_version="c")
-    runs.publish(db, a, "{}")
-    b, _ = runs.start(db, "grades", D, "v4", "primary", code_version="c")
-    with pytest.raises(psycopg.errors.UniqueViolation), db.transaction():
-        runs.publish(db, b, "{}")
-    runs.finish(db, b, "duplicate")
-    assert runs.board(db, "grades", D)[0]["published"]              # the grid takes the published run, not a later one
 
 
 # -- command line --
