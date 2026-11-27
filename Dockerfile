@@ -15,10 +15,10 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY AlgorithmImports.py ./
+COPY AlgorithmImports.py sitecustomize.py ./
 COPY strategies/ strategies/
 COPY quantlab/ quantlab/
-RUN .venv/bin/python -m compileall -q quantlab strategies AlgorithmImports.py
+RUN .venv/bin/python -m compileall -q quantlab strategies AlgorithmImports.py sitecustomize.py
 
 # The final image: the same Python as the build stage (the .pyc are tied to it), no uv, no cache. COPY keeps file times, so the .pyc stay valid
 FROM python:3.12-slim
