@@ -14,6 +14,9 @@ to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tas
 get a 404, with no side effects. /v1 (the grades the website used to pull) was removed on 2026-11-27: the website reads the daily
 result files instead (quantlab/outputs.py), and calls to /v1 get a 404.
 """
+import os
+import sys
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -23,6 +26,31 @@ from quantlab.core import db
 from quantlab.core import settings as settings_mod
 
 from .auth import require_reader, require_token
+
+
+# Startup timing (2026-11-27): Cloud Run cold starts take 6-9 s before uvicorn logs "Started server process", and its logs don't say where
+# the time goes. Linux only (/proc); logged once the app is built (__getattr__ below) and after the migration (lifespan).
+def _uptime() -> float | None:
+    """Seconds since this machine (the Cloud Run instance) booted; None where there is no /proc (macOS)."""
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except OSError:
+        return None
+
+
+def _process_started() -> float | None:
+    """Uptime at which this Python process started (field 22 of /proc/self/stat, in clock ticks)."""
+    try:
+        with open("/proc/self/stat") as f:
+            fields = f.read().rsplit(")", 1)[1].split()
+        return int(fields[19]) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _startup_log(text: str) -> None:
+    print(f"Startup: {text}", file=sys.stderr, flush=True)
 
 
 def create_app(settings=None, connect=None, migrate=True):
@@ -37,7 +65,9 @@ def create_app(settings=None, connect=None, migrate=True):
     @asynccontextmanager
     async def lifespan(app):
         if migrate:
+            t = time.monotonic()
             db.migrate(settings.db_url())
+            _startup_log(f"database migration {time.monotonic() - t:.2f} s")
         yield
         if pool is not None:
             pool.close()
@@ -69,5 +99,8 @@ def __getattr__(name):
     # `uvicorn quantlab.api.app:app` builds the app on first access, so merely importing this module (tests) needs no environment variables
     if name == "app":
         globals()["app"] = create_app()
+        built, started = _uptime(), _process_started()
+        if built is not None and started is not None:
+            _startup_log(f"instance boot -> python started {started:.2f} s; python started -> app built (imports included) {built - started:.2f} s")
         return globals()["app"]
     raise AttributeError(name)
