@@ -12,12 +12,18 @@ rating date an unpublished statement is not visible, so it naturally uses
 **the previous period**. So late_filing is gone, replaced by stmt_age_days and a 200-day freshness rule (fresh). This
 turns a small share of stocks
 (about 2%) from "not rated" into "rated on the previous period's numbers".
+
+pandas is imported inside the Inputs methods that compute: the console's factor library reads FACTORS (names, notes) at startup (issue #268).
 """
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
 
 MAX_STMT_AGE = 200                  # period end of the latest statement is over 200 days old: fundamental factors count as unknown (old rule kept)
 QUARTER_GAP_DAYS = (80, 100)        # how many days apart the period ends of adjacent quarters may be to count as "consecutive"
@@ -26,7 +32,7 @@ QUARTER_GAP_DAYS = (80, 100)        # how many days apart the period ends of adj
 @dataclass(frozen=True)
 class Factor:
     name: str
-    func: Callable[["Inputs"], pd.Series]     # returns a Series indexed by sid, larger is better, empty when it cannot be computed
+    func: Callable[[Inputs], pd.Series]     # returns a Series indexed by sid, larger is better, empty when it cannot be computed
     quarters: int = 0                         # how many recent quarterly statements are needed (0 = none)
     bars: int = 0                             # how many recent daily bars are needed (0 = none)
     volume_bars: int = 0                      # how many recent days of turnover are needed (0 = none)
@@ -75,6 +81,7 @@ class Inputs:
     def quarters(self, name: str, n: int) -> pd.DataFrame:
         """The latest n periods as a wide table: row index sid, columns 0..n-1 (0 is the latest). Missing periods are
         empty."""
+        import pandas as pd
         d = self.q[self.q["q"] < n]
         wide = d.pivot(index="sid", columns="q", values=name) if len(d) else pd.DataFrame()
         return wide.reindex(index=self.base.index, columns=range(n)).astype("float64")
@@ -82,6 +89,7 @@ class Inputs:
     def consecutive(self, n: int) -> pd.Series:
         """The latest n periods all exist and the period ends of adjacent periods are 80-100 days apart. Row index sid,
         boolean."""
+        import pandas as pd
         d = self.q[self.q["q"] < n]
         if d.empty:
             return pd.Series(False, index=self.base.index)
@@ -102,6 +110,7 @@ class Inputs:
 
     def age_days(self) -> pd.Series:
         """Days from the period end of the latest statement to the rating date. Empty when there is no statement."""
+        import pandas as pd
         end = pd.to_datetime(self.q[self.q["q"] == 0].set_index("sid")["period_end"])
         return (pd.Timestamp(self.on) - end).dt.days.reindex(self.base.index)
 

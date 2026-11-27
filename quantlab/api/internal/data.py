@@ -17,27 +17,33 @@
 
 Tables for check results, verdicts and the issue queue are in sql/030; verdicts are written with set_verdict of data.quality. The data directory is read with
 DataPortal(store) (everything visible); Store is only used for manifest info (info, versions).
+
+pandas, the data checks (quality) and DataPortal are imported inside the endpoints that need them (review, window, security, blocked), not at module
+level: the console API is built at startup, and the tables / versions / checks / issues pages read only Neon and the manifest (issue #268).
 """
+from __future__ import annotations
+
 import bisect
 import threading
 from datetime import date
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from quantlab import outputs
 from quantlab.contracts.schemas import TABLES
-from quantlab.data import quality as q
-from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-from quantlab.jobs import schedule
 
 from ..identity import require_admin
 from .common import need_store, plain, records, save_if_allowed
 from .overview import latest_checks
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from quantlab.data.portal import DataPortal
 
 SET_BY = "console"           # changes by local and the master token; changes by a signed-in person record their email (by())
 
@@ -97,6 +103,7 @@ def build(connect, settings, p):
     def flags_of(store, kind, since):
         """Use memory if there; otherwise first read what the pipeline precomputed in the database (data_flags); only if neither, compute now (a new instance must first download about 530 MB) and store it back.
         One kind is computed once at a time: later requests wait and take the result computed by the first."""
+        from quantlab.data import quality as q
         key = (q.flags_key(store), kind, since)
         with locks[kind]:
             if key not in flagged:
@@ -113,6 +120,7 @@ def build(connect, settings, p):
     def portal(store):
         key = ("portal", store.version)
         if key not in cache:
+            from quantlab.data.portal import DataPortal
             cache.clear()
             cache[key] = DataPortal(store)
         return cache[key]
@@ -148,14 +156,17 @@ def build(connect, settings, p):
 
     @router.get("/blocked")
     def blocked():
+        from quantlab.data.blocked import blocked as stuck
+        from quantlab.jobs import schedule
         with connect() as conn:
-            b = q.blocked(conn)
+            b = stuck(conn)
             if b is not None:
                 b["release"] = schedule.release_plan(p.runs_root.parent, p.now(), outputs.live_strategies(p.strategies_root))
         return {"blocked": b}
 
     @router.get("/suspects")
     def suspects(kind: ReviewKind = "cap"):
+        from quantlab.data import quality as q
         if kind == "split":
             with connect() as conn:
                 s = q.pending_splits(conn, q.DbReviews(connect))
@@ -180,6 +191,7 @@ def build(connect, settings, p):
 
     @router.post("/reviews", dependencies=[Depends(require_admin)])
     def review(body: Review, request: Request):
+        from quantlab.data import quality as q
         who = by(request)
         with connect() as conn:
             if body.last_day and body.last_day != body.day:
@@ -205,10 +217,10 @@ def build(connect, settings, p):
         """Add symbol to each row (the current ticker of the sid; None if there is no sid or the data directory is not built yet)."""
         store = p.open_store()
         sids = [r["sid"] for r in rows if r["sid"] is not None]
-        names = pd.Series(dtype=object)
+        names = {}
         if store is not None and sids:
-            names = portal(store).symbols(sids)
-            names = names[~names.index.duplicated()]
+            found = portal(store).symbols(sids)
+            names = found[~found.index.duplicated()]
         for r in rows:
             r["symbol"] = plain(names.get(r["sid"])) if r["sid"] is not None else None
 

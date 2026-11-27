@@ -1,15 +1,21 @@
 """Small helpers shared by the endpoint modules: turn DataFrames and database rows into something JSON can hold, read run directories, paging parameters."""
+from __future__ import annotations
+
 import json
 import math
 import re
+import sys
 from datetime import date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pandas as pd
 import psycopg
 from fastapi import HTTPException
 
 from .providers import Unavailable
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def save_if_allowed(connect, save) -> bool:
@@ -32,9 +38,11 @@ def plain(v):
         return {str(k): plain(x) for k, x in v.items()}
     if isinstance(v, list | tuple):
         return [plain(x) for x in v]
-    if v is None or v is pd.NaT:
+    # pandas is not imported for this: if it isn't loaded, no value can be a pandas one (the endpoints that read only Neon never load it)
+    pd = sys.modules.get("pandas")
+    if v is None or (pd is not None and v is pd.NaT):
         return None
-    if isinstance(v, pd.Timestamp):
+    if pd is not None and isinstance(v, pd.Timestamp):
         return v.date().isoformat() if v == v.normalize() and v.tzinfo is None else v.isoformat()
     if isinstance(v, datetime):
         return v.isoformat()

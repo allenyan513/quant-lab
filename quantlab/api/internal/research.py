@@ -12,18 +12,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from quantlab.factors import coverage
-from quantlab.factors.registry import FACTORS
+from quantlab.factors import catalog, coverage
 from quantlab.research import experiments as x
 
 from .common import run_files, save_if_allowed
 
 
 def factor_list() -> list[dict]:
-    """Registered factors: name, source, description."""
-    import quantlab.factors.api  # noqa: F401  importing registers them
-    return [{"name": f.name, "source": f.source, "note": f.note, "quarters": f.quarters, "bars": f.bars}
-            for f in FACTORS.values()]
+    """Registered factors: name, source, description (from factors/catalog.json, so the implementations aren't imported)."""
+    return catalog.load()
 
 
 def build(connect, settings, p):

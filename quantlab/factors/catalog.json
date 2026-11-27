@@ -1,0 +1,184 @@
+[
+ {
+  "name": "roic",
+  "source": "qc-lab #7; model_v1",
+  "note": "Invested capital = total_debt + total_equity (missing debt counts as 0). Morningstar's invested_capital differs slightly (includes finance leases)",
+  "quarters": 4,
+  "bars": 0
+ },
+ {
+  "name": "earnings_yield",
+  "source": "qc-lab #9; model_v2",
+  "note": "Net income from non-USD statements is converted to USD at the D−1 exchange rate",
+  "quarters": 4,
+  "bars": 0
+ },
+ {
+  "name": "profit_stability",
+  "source": "qc-lab #41; model_v3",
+  "note": "",
+  "quarters": 8,
+  "bars": 0
+ },
+ {
+  "name": "gross_profitability",
+  "source": "Novy-Marx 2013",
+  "note": "",
+  "quarters": 4,
+  "bars": 0
+ },
+ {
+  "name": "sue",
+  "source": "Foster, Olsen & Shevlin 1984; qc-lab 03_sue_research",
+  "note": "Uses the year-over-year change in net income, not EPS or analyst estimates",
+  "quarters": 12,
+  "bars": 0
+ },
+ {
+  "name": "momentum_12_1",
+  "source": "Jegadeesh & Titman 1993",
+  "note": "old: month-end m−13 to month-end m−2",
+  "quarters": 0,
+  "bars": 253
+ },
+ {
+  "name": "reversal_1m",
+  "source": "Jegadeesh 1990",
+  "note": "",
+  "quarters": 0,
+  "bars": 22
+ },
+ {
+  "name": "low_volatility",
+  "source": "Ang et al. 2006",
+  "note": "old: 12-month volatility as of last month-end",
+  "quarters": 0,
+  "bars": 253
+ },
+ {
+  "name": "ret_1d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 2
+ },
+ {
+  "name": "ret_3d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 4
+ },
+ {
+  "name": "ret_5d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 6
+ },
+ {
+  "name": "ret_10d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 11
+ },
+ {
+  "name": "ret_63d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 64
+ },
+ {
+  "name": "rsi_14",
+  "source": "Wilder 1978; research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 253
+ },
+ {
+  "name": "rsi_5",
+  "source": "Wilder 1978; research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 253
+ },
+ {
+  "name": "ma_20",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 20
+ },
+ {
+  "name": "ma_50",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 50
+ },
+ {
+  "name": "ma_200",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 200
+ },
+ {
+  "name": "high_52w",
+  "source": "George & Hwang 2004; research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 252
+ },
+ {
+  "name": "range_20d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 20
+ },
+ {
+  "name": "vol_20d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 21
+ },
+ {
+  "name": "vol_60d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 61
+ },
+ {
+  "name": "volume_1d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 0
+ },
+ {
+  "name": "volume_5d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 0
+ },
+ {
+  "name": "down_volume_10d",
+  "source": "research/tech.py",
+  "note": "",
+  "quarters": 0,
+  "bars": 11
+ },
+ {
+  "name": "log_cap",
+  "source": "research/short_signal.py",
+  "note": "The prototype rolled the monthly market cap forward by price; this uses the D−1 market cap directly",
+  "quarters": 0,
+  "bars": 0
+ }
+]

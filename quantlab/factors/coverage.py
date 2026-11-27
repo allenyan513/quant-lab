@@ -4,13 +4,19 @@ Computing it means reading the factor table, and a cold instance must first down
 from the bucket, so the daily pipeline computes it as soon as the factor table is built,
 stores it in the database table factor_coverage (sql/035), and the console factor library page reads it directly; when
 the database has no rows at all, the console computes it once and stores it.
+
+DataPortal is imported inside compute(): latest() and save() are plain SQL, and the console imports this module at startup (issue #268).
 """
+from __future__ import annotations
+
 import json
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from quantlab.data import calendar as cal
-from quantlab.data.portal import DataPortal
-from quantlab.data.store import Store
+
+if TYPE_CHECKING:
+    from quantlab.data.store import Store
 
 
 def compute(store: Store, grid: str = "M", as_of: date | None = None) -> tuple[date | None, dict[str, float]]:
@@ -20,6 +26,7 @@ def compute(store: Store, grid: str = "M", as_of: date | None = None) -> tuple[d
     previous month if not found (the monthly row), reading only that year's factor table."""
     if not store.has("features"):
         return None, {}
+    from quantlab.data.portal import DataPortal
     if as_of is None:
         f = DataPortal(store).features(grid=grid)
     else:
