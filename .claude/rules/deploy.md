@@ -37,6 +37,9 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
+- **A release that carries a new `sql/` file**: migrate first, by hand, then merge. `QUANTLAB_ENV_FILE=.env.prod uv run ql db status` shows what hasn't run,
+  `... ql db migrate` runs it. The service never migrates at startup (2026-11-27: it cost 0.3-2.9 s of every cold start). Migrations only add, so the running old code is unaffected;
+  if one is forgotten, the new code fails where it needs it and the nightly deadline check reports `database migrations not run yet` (GitHub emails).
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
 
@@ -46,14 +49,14 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 | Authentication | Allow unauthenticated invocations (the app does its own auth) |
 | CPU / memory | 2 / 8 GiB |
 | Request timeout | 3600 seconds (`/tasks/daily` is synchronous; the default 300 seconds would cut it off midway) |
-| Execution environment / billing / min instances | Second generation / request-based / 0 |
+| Execution environment / billing / min instances | Default (Cloud Run picks; second generation was only needed to mount the bucket, which stopped on 11-22; first generation measured no faster on 11-27) / request-based / 0 |
 | Volumes | None. The data directory is on the instance's local disk (uses memory), and only files that are used get downloaded: about 1 GB a day for the pipeline |
 
 Environment variables (names exactly as written; descriptions in `.env.example`):
 
 | Name | Value |
 |---|---|
-| `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (owner of the tables; with any other role the migration at startup fails with `must be owner of table`) |
+| `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (the pipeline writes `job_runs`, `data_checks`…). The service does not migrate at startup (see the release steps above) |
 | `QCLAB_API_TOKEN` | The master token: the GitHub schedule (`/tasks`), `/files`, and the console (`/api`, entered the first time the page opens and stored in the browser). Changing it means updating Cloud Run, the GitHub secret, the local `.env.prod`, and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
 | `QCLAB_NEON_AUTH_URL` | Neon Auth for console sign-in (accounts shared with sweetvaluelab, on the production branch of the Neon project quant-trading): `https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`. Not set = the console accepts only the master token |
 | `QCLAB_INVITE_CODE` | Invite code: entered the first time someone opens the console. Changing it doesn't affect people who already joined; not set = nobody can join |

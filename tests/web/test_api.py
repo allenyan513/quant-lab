@@ -218,7 +218,7 @@ def test_spa_without_build(world, tmp_path):
 # -- assembly with create_app --
 
 def test_create_app_mounts_internal(world):
-    c = TestClient(create_app(world.settings, world.connect, migrate=False))
+    c = TestClient(create_app(world.settings, world.connect))
     assert c.get("/api/overview").status_code == 200
     assert c.get("/v1/models").status_code == 404                               # /v1 is gone (the website reads the result files)
 

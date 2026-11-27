@@ -56,10 +56,18 @@ def test_watchdog_reports_problems(deps, world):
     assert body["alerts"][0]["alert"] == "deadline"
 
 
+def test_starting_the_app_touches_no_database(tmp_path):
+    # the database is migrated by hand (ql db migrate), so startup must work even when the database can't be reached
+    from quantlab.api.app import create_app
+    app = create_app(Settings(data_root=tmp_path, database_url="postgresql://nobody@127.0.0.1:9/none?connect_timeout=1", api_token="x"))
+    with TestClient(app) as client:
+        assert client.get("/health").json() == {"ok": True}
+
+
 def test_the_real_app_mounts_the_task_routes(tmp_path):
     from quantlab.api.app import create_app
     app = create_app(Settings(data_root=tmp_path, database_url="postgresql:///unused", api_token="x"),
-                     connect=lambda: None, migrate=False)
+                     connect=lambda: None)
     client = TestClient(app)
     for path in ("/tasks/daily", "/tasks/watchdog", "/tasks/rollback"):
         assert client.post(path).status_code == 401, path          # the path exists, blocked without a token
