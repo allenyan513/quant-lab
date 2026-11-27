@@ -147,6 +147,36 @@ def test_only_one_pipeline_at_a_time(world, connect):
     assert world.calls.count(f"update:{DATA_DAY}") == 1
 
 
+def test_records_left_running_by_a_dead_run_are_closed(deps, world, connect, capsys):
+    """A run that died (instance stopped) left its record running. The next run holds the lock, so it closes it as failed."""
+    with connect() as conn:
+        dead, _ = runs.start(conn, "data", DATA_DAY, "-", "primary", code_version="old")
+    out = daily.run(deps)
+    assert out.state == "done"
+    with connect() as conn:
+        got = conn.execute("select status, error_kind, error, finished_at from job_runs where run_id = %s", (dead,)).fetchone()
+        assert conn.execute("select count(*) as n from job_runs where status = 'running'").fetchone()["n"] == 0
+    assert (got["status"], got["error_kind"], got["finished_at"]) == ("failed", "internal", None)
+    assert got["error"].startswith("abandoned")
+    assert "jobs.daily.abandoned" in capsys.readouterr().out
+
+
+def test_a_busy_run_leaves_running_records_alone(world, connect):
+    """Only the lock holder may close records: a run that finds the lock taken must not touch the live run's record."""
+    world.update_gate = threading.Event()
+    t = threading.Thread(target=lambda: daily.run(make_deps(world, connect)))
+    t.start()
+    try:
+        assert world.entered.wait(10)
+        assert daily.run(make_deps(world, connect)).state == "busy"
+        with connect() as conn:
+            [live] = runs.search(conn, "data")
+        assert live["status"] == "running"
+    finally:
+        world.update_gate.set()
+        t.join(10)
+
+
 @pytest.mark.parametrize("now, as_of", [
     (datetime(2026, 11, 20, 18, 30, tzinfo=NY), date(2026, 11, 23)),   # after Friday's close -> next Monday
     (datetime(2026, 11, 25, 19, 0, tzinfo=NY), date(2026, 11, 27)),    # the day before Thanksgiving (11-26) -> the first trading day after the holiday

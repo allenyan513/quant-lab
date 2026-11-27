@@ -13,6 +13,7 @@ Why this is enough:
   So the pipeline can be triggered as often as you like.
 - Retry: there is no retry logic. The schedule fires every 30 minutes and each run only does the steps that have not succeeded yet.
 - Mutual exclusion: one database lock. If it cannot be taken (the previous run is still going) exit at once with state busy.
+  Once it is taken, any record still "running" belongs to a run that died, and is closed as failed (core.runs.close_abandoned).
 - One strategy failing does not affect the others.
 - A strategy failed: the state of this run is failed and the next trigger retries. If its file is still missing at the deadline, the watchdog
   (watchdog.py) alerts.
@@ -112,6 +113,7 @@ def run(deps: Deps, as_of: date | None = None) -> Outcome:
             log("jobs.daily.busy", as_of=as_of)
             return done("busy")
         log("jobs.daily.start", as_of=as_of, data_day=data_day)
+        _close_abandoned(deps)
 
         # (1) update data (including (2) checks: update runs the checks itself before committing)
         state = _data_step(deps, data_day, steps)
@@ -272,6 +274,15 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
 
 
 # -- small helpers --
+
+def _close_abandoned(deps) -> None:
+    """Records left running by a run that died (instance stopped, request cut off). We hold the lock, so none is really running."""
+    with deps.connect() as conn:
+        closed = runs.close_abandoned(conn)
+    for r in closed:
+        log("jobs.daily.abandoned", severity="WARNING", product=r["product"], as_of=r["as_of"], run_id=str(r["run_id"]),
+            started_at=r["started_at"])
+
 
 def _failed_before(deps, day, kind) -> bool:
     """Whether the data update for this day has failed with this kind before (not counting the one just recorded)."""
