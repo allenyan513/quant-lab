@@ -72,6 +72,17 @@ def publish(conn, run_id, payload_text):
                         "where run_id = %s returning published_seq", (payload_text, run_id)).fetchone()["published_seq"]
 
 
+ABANDONED = "abandoned: the process stopped before it finished this record (instance stopped or request cut off)"
+
+
+def close_abandoned(conn):
+    """Mark every running record as failed (internal), finished_at left empty. Call only while holding the pipeline lock
+    (jobs.daily.PIPELINE_LOCK): every record is started under that lock, so if we hold it nothing is really running, and a
+    running record means its process died before it could finish it. Returns the records closed."""
+    return conn.execute("update job_runs set status = 'failed', error_kind = 'internal', error = %s "
+                        "where status = 'running' returning run_id, product, as_of, started_at", (ABANDONED,)).fetchall()
+
+
 def failed_attempts(conn, product, as_of, model_version, not_counted=()):
     """How many times a key has failed, not counting the failure kinds in not_counted."""
     return conn.execute("select count(*) as n from job_runs where product = %s and as_of = %s and model_version = %s "
