@@ -1,0 +1,13 @@
+{
+  "rule": "Budgets are counts, not seconds (they don't jitter). Set a budget to the measured value + 10%, at least + 1, rounded up. Raising one or widening a list needs a reason in the PR (a release PR: a '## 性能预算' section). Lowering one is progress: just do it. Issues #268 and #270.",
+  "heavy": ["pandas", "numpy", "pyarrow", "duckdb", "exchange_calendars", "jwt", "cryptography", "scipy", "statsmodels"],
+  "startup_modules": {
+    "budget": 680,
+    "measured": "618 on 2026-11-27 (macOS, Python 3.12): create_app + GET /health"
+  },
+  "may_load_heavy": {
+    "data_suspects": "the review page's suspect caps and prices: pandas over data_flags plus the symbols table (issue #268 part 2.2: precompute the final rows into Neon)",
+    "data_window": "price and cap around one suspect day: reads prices_daily and market_cap through DataPortal (.claude/rules/web.md exception)",
+    "security": "one security's detail: prices, caps, statements through DataPortal (.claude/rules/web.md exception)"
+  }
+}

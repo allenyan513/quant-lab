@@ -48,6 +48,10 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
   The daily result files (`results/…`) are small JSON and are read directly (`quantlab/api/internal/results.py`).
   `tests/web/test_no_heavy_reads.py` checks this; the only exception is the detail of one security (`/api/data/window`, `/api/data/securities/…`).
 - One module per page (`overview.py`, `team.py`…), each with `build(connect, settings, p)`, registered in `MODULES` in `__init__.py`.
+- **No data libraries at module level** (pandas, numpy, pyarrow, duckdb, exchange_calendars, jwt; 2026-11-27, issue #268): the console is built at service startup, and
+  importing them cost about 4.4 s of every cold Cloud Run start. Import them inside the function that really computes with them; plain lists the console shows
+  come from small files or Neon (`data/nyse_calendar.json`, `factors/catalog.json`). `tests/web/test_modules.py` checks startup and each endpoint's first request
+  against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a Neon Auth JWT

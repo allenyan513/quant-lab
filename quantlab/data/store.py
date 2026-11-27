@@ -29,6 +29,8 @@ quantlab/data/mirror.py):
   this commit's parent version) -> finally swap the local CURRENT.
   If the master swap fails (someone else committed first): StoreConflict, and the local CURRENT does not move either.
 """
+from __future__ import annotations
+
 import copy
 import gzip
 import hashlib
@@ -38,17 +40,19 @@ import os
 import re
 import threading
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-
-import duckdb
-import pandas as pd
-import pyarrow.compute as pc
-import pyarrow.parquet as pq
+from typing import TYPE_CHECKING
 
 from quantlab.contracts.errors import SchemaError, StoreConflict
 from quantlab.contracts.schemas import TABLES, D, TableSpec, normalize
 from quantlab.contracts.schemas import TS as TIMESTAMP
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+# duckdb, pandas and pyarrow are imported inside the methods that read or write data: manifest(), info(), versions() and tables() are plain
+# JSON, and the console API uses only those (2026-11-27, issue #268; tests/test_startup.py)
 
 _DUCK_TYPES = {"float64": "DOUBLE", "string": "VARCHAR", "date32": "DATE", "bool": "BOOLEAN", "int32": "INTEGER",
                "timestamp[s]": "TIMESTAMP_S"}
@@ -83,7 +87,7 @@ class Store:
         self._lock = threading.Lock()
 
     @classmethod
-    def _staged(cls, parent: "Store", manifest: dict) -> "Store":
+    def _staged(cls, parent: Store, manifest: dict) -> Store:
         """A version that exists only in memory: "what it would look like if the transaction were committed", before the
         commit."""
         self = cls.__new__(cls)
@@ -153,6 +157,7 @@ class Store:
         """An in-memory DuckDB. Tables without data become empty views first; tables with data are built in _view."""
         with self._lock:
             if self._duck is None:
+                import duckdb
                 duck = duckdb.connect(":memory:")
                 for name, spec in TABLES.items():
                     if name not in self.manifest["tables"]:
@@ -187,7 +192,7 @@ class Store:
 
     # -- Write --
 
-    def begin(self, note: str = "") -> "Txn":
+    def begin(self, note: str = "") -> Txn:
         if self.origin and not (self.writable or _write_ok):
             from quantlab.contracts.errors import StoreReadOnly
             raise StoreReadOnly(f"{self.root} is a copy of {self.origin} and is normally read-only. Writing the source of truth needs "
@@ -197,7 +202,7 @@ class Store:
     # -- Versions --
 
     @staticmethod
-    def init(root: str | Path) -> "Store":
+    def init(root: str | Path) -> Store:
         """Create an empty data directory (no tables in the first manifest). If it is already a data directory, just
         open it."""
         root = Path(root)
@@ -256,6 +261,7 @@ class Txn:
         spec = _spec(table)
         written = set()
         if spec.by_year:
+            import pandas as pd
             years = pd.to_datetime(df[spec.date_col]).dt.year
             if years.isna().any():
                 raise SchemaError(f"{table}: partition date column {spec.date_col} has empty values")
@@ -285,6 +291,7 @@ class Txn:
             groups = [(str(int(y)), part) for y, part in df.groupby(years)]
         else:
             groups = [(ALL, df)]
+        import pandas as pd
         for partition, new in groups:
             old = self._read_partition(spec, partition)
             merged = new if old.empty else pd.concat([old, new], ignore_index=True)
@@ -366,9 +373,12 @@ class Txn:
         if entry is None:
             return spec.empty()
         path = _quote(str(self.store._local(entry)))
+        import duckdb
         return normalize(duckdb.sql(f"select * from read_parquet([{path}])").df())
 
     def _write_one(self, spec: TableSpec, df: pd.DataFrame, partition: str) -> None:
+        import pyarrow.compute as pc
+        import pyarrow.parquet as pq
         # validate; sorting gives the same content the same file
         table = spec.arrow(df).sort_by([(k, "ascending") for k in spec.key])
         buf = io.BytesIO()
@@ -411,6 +421,7 @@ def _spec(table: str) -> TableSpec:
 def _dates(spec: TableSpec, df: pd.DataFrame) -> pd.DataFrame:
     """Make date and time columns uniformly datetime64[ns] so that old and new data line up when merged by primary key.
     Returns a copy."""
+    import pandas as pd
     df = df.copy()
     for col, kind in spec.columns.items():
         if kind in (D, TIMESTAMP) and col in df.columns:
@@ -453,3 +464,10 @@ def _put(path: Path, data: bytes, overwrite: bool = False) -> None:
     tmp = path.with_name(f"{path.name}.tmp{os.getpid()}-{threading.get_ident()}")
     tmp.write_bytes(data)
     os.replace(tmp, path)
+
+
+def updated_through(store: Store) -> date | None:
+    """The trading day the data is updated to: the last day of the calendar table. None if the store is empty.
+    Here rather than in update.py (which re-exports it) so the console's home page reads it without importing the whole update module."""
+    last = store.info("calendar")["max_date"]
+    return date.fromisoformat(last) if last else None
