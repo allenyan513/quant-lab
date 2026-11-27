@@ -156,10 +156,10 @@ def build(connect, settings, p):
 
     @router.get("/blocked")
     def blocked():
-        from quantlab.data import quality as q
+        from quantlab.data.blocked import blocked as stuck
         from quantlab.jobs import schedule
         with connect() as conn:
-            b = q.blocked(conn)
+            b = stuck(conn)
             if b is not None:
                 b["release"] = schedule.release_plan(p.runs_root.parent, p.now(), outputs.live_strategies(p.strategies_root))
         return {"blocked": b}
