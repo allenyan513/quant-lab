@@ -1,8 +1,8 @@
 """Deadline check: does every live strategy have its result file for the next grading day.
 
-GitHub Actions calls /tasks/watchdog every night at 02:30 UTC (21:30 US Eastern in winter) (.github/workflows/daily.yml).
+Cloud Scheduler calls /tasks/watchdog at 21:30 US Eastern on weekdays (quantlab/jobs/schedule.py, scripts/scheduler.sh).
 Readers of the results (for example sweetvaluelab.com) pick them up after that, so a file still missing by then needs a human.
-Each problem logs one alert line (alerts.fire("deadline", ...)); when there are problems that Actions run fails and GitHub sends an email.
+Each problem logs one alert line (alerts.fire("deadline", ...)), and the "quant-lab: pipeline alert" policy emails Allen.
 """
 from datetime import datetime
 

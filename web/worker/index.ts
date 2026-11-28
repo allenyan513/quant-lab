@@ -3,8 +3,10 @@
  *
  *   /api/*        forwarded to Cloud Run (ORIGIN). Requests without a token get 401 right here, so scanners do not wake Cloud Run;
  *                 a few GETs that only change after the pipeline finishes (EDGE_CACHE) are cached at the edge for 5 minutes, keyed by "address + hash of the token"
- *   /console/*    static pages (build output of web/); single-page app, unknown paths return index.html
- *   /             redirects to /console/
+ *   / and PAGES   the public site: homepage and sign-in pages (2026-11-28). Static, index.html of the one build of web/
+ *   /dashboard/*  the dashboard; single-page app, unknown paths return index.html
+ *   /assets/*, files at the root (favicon...)   build output as is; a missing hashed file is a real 404
+ *   /console/*    the dashboard's old address: 301 to /dashboard/*
  *   anything else 404, blocked at the edge and never reaching Cloud Run (/v1 and /tasks do not go through here)
  *
  * Config (vars in wrangler.jsonc):
@@ -26,7 +28,10 @@ export interface EdgeCache {
 const EDGE_CACHE = [/^\/api\/team\/strategies\/[^/]+\/results\/\d{4}-\d{2}-\d{2}$/, /^\/api\/factors$/];
 const EDGE_TTL = 300; // seconds
 
-const CONSOLE = "/console";
+const DASHBOARD = "/dashboard";
+const OLD = "/console";
+/** The public site's pages (web/src/site/Site.tsx): each returns index.html. */
+const PAGES = new Set(["/", "/login", "/signup", "/forgot-password", "/reset-password"]);
 const NOT_FOUND = () => new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 /** Request headers not passed on when forwarding: the host name is set by the target address; the ones Cloudflare adds itself are of no use to Cloud Run. */
@@ -36,9 +41,11 @@ export async function handle(request: Request, env: Env, fetcher: typeof fetch =
   const url = new URL(request.url);
   const path = url.pathname;
   if (path === "/api" || path.startsWith("/api/")) return api(request, url, env, fetcher, cache);
-  if (path === "/") return Response.redirect(`${url.origin}${CONSOLE}/`, 302);
-  if (path === CONSOLE || path.startsWith(`${CONSOLE}/`)) return page(request, url, env);
-  return NOT_FOUND();
+  if (path === OLD || path.startsWith(`${OLD}/`)) {
+    return Response.redirect(`${url.origin}${DASHBOARD}${path.slice(OLD.length) || "/"}${url.search}`, 301);
+  }
+  const app = PAGES.has(path) || path === DASHBOARD || path.startsWith(`${DASHBOARD}/`);
+  return page(request, url, env, app);
 }
 
 async function api(request: Request, url: URL, env: Env, fetcher: typeof fetch, cache?: EdgeCache): Promise<Response> {
@@ -91,12 +98,15 @@ async function forward(request: Request, url: URL, env: Env, fetcher: typeof fet
   }
 }
 
-async function page(request: Request, url: URL, env: Env): Promise<Response> {
+/** app: a page of the site or the dashboard, answered with index.html. Otherwise only a file that exists in the build (assets/, favicon). */
+async function page(request: Request, url: URL, env: Env, app: boolean): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return NOT_FOUND();
-  const res = await env.ASSETS.fetch(request);
-  if (res.status !== 404) return res;
-  if (url.pathname.startsWith(`${CONSOLE}/assets/`)) return NOT_FOUND();     // a hashed file does not exist: a real 404
-  const index = await env.ASSETS.fetch(new Request(`${url.origin}${CONSOLE}/`, { headers: request.headers }));
+  if (!app) {
+    if (url.pathname.endsWith("/")) return NOT_FOUND();    // a directory, not a file: never index.html outside the pages
+    const res = await env.ASSETS.fetch(request);
+    return res.status === 404 ? NOT_FOUND() : res;
+  }
+  const index = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: request.headers }));
   const out = new Response(index.body, index);
   out.headers.set("cache-control", "no-cache");
   return out;

@@ -1,0 +1,30 @@
+{
+ "users": [
+  {
+   "user_id": "shape-1",
+   "email": "ann@x.com",
+   "name": "Ann",
+   "role": "member",
+   "disabled": false,
+   "joined_at": "2026-11-28T18:26:51.803714-04:00",
+   "last_seen_at": "2026-11-28T18:26:51.803714-04:00",
+   "updated_at": null,
+   "updated_by": null
+  }
+ ],
+ "roles": [
+  {
+   "name": "member",
+   "permissions": [
+    "read"
+   ]
+  },
+  {
+   "name": "admin",
+   "permissions": [
+    "read",
+    "users"
+   ]
+  }
+ ]
+}

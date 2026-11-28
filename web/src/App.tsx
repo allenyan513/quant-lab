@@ -1,47 +1,54 @@
-/** Outer frame (top bar + page, no footer) and routes. The login page only has the wordmark in the top bar. */
+/** The dashboard (/dashboard/...). Sign-in lives on the public site (/login, src/site/Auth.tsx).
+ *
+ * The gate: nothing of the dashboard (frame, nav, page requests) is shown until "who am I" (/api/lab/me) says this is a lab member.
+ *   not signed in (401)          -> /login?next=<this page>      (api() does the redirect)
+ *   signed in, not in the lab    -> /login?next=..., which says why: enter the email code, or the account is disabled
+ *   another failure              -> the error and a retry
+ *   a member                     -> the dashboard, with `me` provided to every page (components/me.tsx) */
 import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
 import { LOGIN, setToken } from "./api/client";
 import { useApi } from "./api/hooks";
 import type { LabMe } from "./api/types";
-import { ToastProvider } from "./components/console";
-import { AppBar, ConsolePage } from "./components/shell";
+import { ErrorBox, ToastProvider } from "./components/console";
+import { MeContext } from "./components/me";
+import { ConsolePage } from "./components/shell";
+import { PageSection } from "./design/public-chrome";
+import { Loading } from "./design/ui";
 import { signOutNeon } from "./lib/auth";
 import { AppRoutes } from "./routes";
 
-export default function App() {
-  const loc = useLocation();
-  const login = loc.pathname === "/login";
-  if (login) {
-    return (
-      <ToastProvider>
-        <AppBar />
-        <main className="app-main">
-          <AppRoutes />
-        </main>
-      </ToastProvider>
-    );
-  }
-  return <Console />;
+/** Sign out: forget the master token if this browser holds one, end the Neon session, back to the homepage. */
+export async function signOut(me?: LabMe): Promise<void> {
+  setToken(null);
+  if (me?.kind === "member") await signOutNeon();
+  location.assign("/");
 }
 
-/** Ask "who am I" before entering the console: a 401 for a signed-out user sends them to the login page via api(); signed in but not a member (or disabled) also goes to the login page (where the invite code is entered). */
-function Console() {
+export default function App() {
   const me = useApi<LabMe>("/lab/me");
-  const notMember = me.data !== undefined && !me.data.member;
+  const out = me.data !== undefined && !me.data.member;
   useEffect(() => {
-    if (notMember) location.assign(`${LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`);
-  }, [notMember]);
-  const signOut = async () => {
-    setToken(null);
-    if (me.data?.kind === "member") await signOutNeon();
-    location.assign(LOGIN);
-  };
+    if (out) location.assign(`${LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`);
+  }, [out]);
+
+  if (!me.data || out) {
+    const signedOut = me.error?.status === 401;
+    return (
+      <main className="app-main">
+        <PageSection pad="page">
+          {me.error && !signedOut ? <ErrorBox error={me.error} retry={me.reload} /> : <Loading what={signedOut || out ? "the sign-in page" : "your sign-in"} />}
+        </PageSection>
+      </main>
+    );
+  }
+  const onSignOut = me.data.kind !== "local" ? () => void signOut(me.data) : undefined;
   return (
-    <ToastProvider>
-      <ConsolePage me={me.data} onSignOut={me.data && me.data.kind !== "local" ? () => void signOut() : undefined}>
-        <AppRoutes />
-      </ConsolePage>
-    </ToastProvider>
+    <MeContext.Provider value={me.data}>
+      <ToastProvider>
+        <ConsolePage me={me.data} onSignOut={onSignOut}>
+          <AppRoutes me={me.data} onSignOut={onSignOut} />
+        </ConsolePage>
+      </ToastProvider>
+    </MeContext.Provider>
   );
 }

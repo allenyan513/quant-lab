@@ -1,5 +1,6 @@
-"""The endpoints on the service that trigger jobs (quantlab/jobs/http.py): this is what the GitHub Actions schedule calls."""
+"""The endpoints on the service that trigger jobs (quantlab/jobs/http.py): this is what Cloud Scheduler calls."""
 from datetime import date
+from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -73,3 +74,64 @@ def test_the_real_app_mounts_the_task_routes(tmp_path):
         assert client.post(path).status_code == 401, path          # the path exists, blocked without a token
     assert client.post("/tasks/nothing").status_code == 404
     assert client.get("/v1/feed").status_code == 404                # /v1 is gone
+
+
+def test_daily_start_returns_at_once_and_starts_a_run(deps):
+    """Cloud Scheduler waits at most 30 minutes; the pipeline takes about 40. /daily/start hands the run to a second request and returns 202."""
+    from quantlab.core.settings import Settings
+    from quantlab.jobs import http
+    calls = []
+    settings = Settings(data_root=Path("/nowhere"), api_token="t0ken")
+    app = FastAPI()
+    starter = lambda url, auth, as_of: calls.append((url, auth, as_of)) or {"started": True}   # noqa: E731
+    app.include_router(http.build(settings, deps_factory=lambda: deps, starter=starter), dependencies=[Depends(require_token(settings))])
+    c = TestClient(app, base_url="http://api.example")
+    auth = {"Authorization": "Bearer t0ken"}
+    r = c.post("/tasks/daily/start", params={"as_of": "2026-11-30"}, headers={**auth, "X-Forwarded-Proto": "https"})
+    assert r.status_code == 202 and r.json() == {"started": True, "as_of": "2026-11-30"}
+    assert calls == [("https://api.example/", "Bearer t0ken", date(2026, 11, 30))]   # called back over https, with the same token
+    assert c.post("/tasks/daily/start").status_code == 401
+
+
+def test_daily_start_passes_on_a_quick_answer(deps):
+    """When the run answers within seconds (nothing to do, busy, or an error) the scheduler sees that answer, so an error still alerts."""
+    from quantlab.core.settings import Settings
+    from quantlab.jobs import http
+    settings = Settings(data_root=Path("/nowhere"))
+    for answer, code in (({"started": False, "status": 200, "body": {"state": "busy"}}, 200),
+                         ({"started": False, "status": 500, "body": "Internal Server Error"}, 500)):
+        app = FastAPI()
+        app.include_router(http.build(settings, deps_factory=lambda: deps, starter=lambda *a, answer=answer: answer))
+        r = TestClient(app).post("/tasks/daily/start")
+        assert r.status_code == code
+    assert r.json() == {"detail": "Internal Server Error"}
+
+
+def test_start_waits_only_until_the_run_is_under_way(monkeypatch):
+    import httpx
+
+    from quantlab.jobs import start as start_mod
+
+    def slow(url, **kw):
+        assert url == "https://svc/tasks/daily" and kw["params"] == {"as_of": "2026-11-30"} and kw["headers"] == {"Authorization": "Bearer x"}
+        raise httpx.ReadTimeout("no answer yet: the pipeline is running")
+    monkeypatch.setattr(httpx, "post", slow)
+    assert start_mod.start("https://svc/", "Bearer x", date(2026, 11, 30)) == {"started": True}
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: httpx.Response(400, json={"detail": "not a trading day"}))
+    assert start_mod.start("https://svc", None) == {"started": False, "status": 400, "body": {"detail": "not a trading day"}}
+
+
+def test_ql_job_start(tmp_path, capsys):
+    from argparse import Namespace
+
+    import httpx
+
+    from quantlab.core.settings import Settings
+    from quantlab.jobs.cli import run_start
+    sent = []
+    post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731
+    s = Settings(data_root=tmp_path, api_token="t0ken", api_url="https://svc")
+    assert run_start(Namespace(task="daily", as_of=date(2026, 11, 30)), s, post) == 0
+    assert sent == [("https://svc/tasks/daily/start", {"as_of": "2026-11-30"}, {"Authorization": "Bearer t0ken"})]
+    assert run_start(Namespace(task="daily", as_of=None), Settings(data_root=tmp_path), post) == 2      # no token
+    assert ".env.prod" in capsys.readouterr().err

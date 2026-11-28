@@ -1,6 +1,6 @@
 /** Thin wrapper around fetch: adds credentials (Authorization: Bearer), redirects to the sign-in page on 401, turns errors into readable messages.
- * Credentials: use the master token if the browser has one (emergency, machines); otherwise the Neon Auth JWT (lib/auth.ts, the account shared with sweetvaluelab). */
-import { getJwt } from "../lib/auth";
+ * Credentials: use the master token if the browser has one (emergency, machines); otherwise the Neon Auth JWT (lib/auth.ts, quant-lab's own accounts). */
+import { DASHBOARD, getJwt } from "../lib/auth";
 
 export class ApiError extends Error {
   status: number;
@@ -36,9 +36,10 @@ function describe(detail: unknown): string {
   return "";
 }
 
-export const LOGIN = "/console/login";
+/** The sign-in page of the public site (web/src/site/). */
+export const LOGIN = "/login";
 
-/** The master token (QCLAB_API_TOKEN) is stored in this browser, enter it once: for Allen's emergencies only, normally use Google sign-in. A local server does no check, so no need to enter it. */
+/** The master token (QCLAB_API_TOKEN) is stored in this browser, enter it once: for Allen's emergencies only, normally sign in with an account. A local server does no check, so no need to enter it. */
 const TOKEN_KEY = "quantlab_token";
 
 export function getToken(): string | null {
@@ -88,7 +89,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   if (!res.ok) {
     const detail = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : data;
-    if (res.status === 401 && typeof window !== "undefined" && !location.pathname.startsWith(LOGIN)) {
+    // only the dashboard sends a signed-out person to sign in; the public site's pages ask "who am I" and expect a 401
+    if (res.status === 401 && typeof window !== "undefined" && location.pathname.startsWith(DASHBOARD)) {
       location.assign(`${LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`);
     }
     throw new ApiError(res.status, errorText(res.status, detail), res.status === 503);
@@ -98,6 +100,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 export const get = <T>(path: string) => api<T>(path);
 export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: "POST", body });
+export const patch = <T>(path: string, body: unknown = {}) => api<T>(path, { method: "PATCH", body });
 
 /** Build the query string: empty values are left out. */
 export function qs(params: Record<string, string | number | boolean | null | undefined>): string {

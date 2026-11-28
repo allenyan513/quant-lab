@@ -1,4 +1,4 @@
-/** Run records, filterable. Reruns and backfills are run manually in GitHub Actions (.github/workflows/daily.yml). */
+/** Run records, filterable. Cloud Scheduler starts the pipeline (quantlab/jobs/schedule.py); reruns and backfills are started by the owner with ql job start. */
 import { Fragment } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -10,7 +10,6 @@ import { Chip, Empty, Panel, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { runState, stepName } from "../lib/status";
 
-const ACTIONS_URL = "https://github.com/allenyan513/quant-lab/actions/workflows/daily.yml";
 const STATUSES = ["", "running", "succeeded", "failed"];
 
 export default function Runs() {
@@ -31,9 +30,9 @@ export default function Runs() {
         title="Daily runs"
         lede="Each day's pipeline: data update, checks, features, coverage, and every live strategy's result file"
         action={
-          <a href={ACTIONS_URL} target="_blank" rel="noreferrer" className="ui-meta c-accent-ink">
-            Rerun or backfill in GitHub Actions →
-          </a>
+          <span className="ui-meta">
+            Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of DAY</code>
+          </span>
         }
       />
       <PageSection pad="bottom">

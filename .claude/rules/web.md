@@ -5,11 +5,20 @@ paths:
   - "tests/web/**"
 ---
 
-# Console UI: `web/` (Vite + React) and the internal API `quantlab/api/internal/`
+# Web pages: `web/` (Vite + React) and the internal API `quantlab/api/internal/`
 
 For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstring at the top of each module.
 
-## Page structure: one level, everything global
+## Page structure: the public site, and the dashboard under /dashboard
+
+One build, two apps (`src/main.tsx` picks by the address; links between them are plain `<a href>`):
+
+```
+/  /login  /signup  /forgot-password  /reset-password        the public site (src/site/): homepage, sign-in pages. Static: no API data
+/dashboard/...                                              the dashboard (src/App.tsx, src/routes.tsx; was /console until 2026-11-28)
+```
+
+Inside the dashboard, one level, everything global (paths relative to /dashboard):
 
 ```
 /                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
@@ -17,6 +26,8 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 /backtests  /backtests/compare  /backtests/<runId>      Backtests
 /algorithms  /algorithms/<name>                         Algorithm files under strategies/
 /factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
+/users                                                  Accounts and roles (the users permission)
+/account                                                Profile, password, sessions, role (also in the user menu, top right)
 ```
 
 - The "Strategies" group on the left lists `GET /api/team/strategies`: every strategy registered with `ql new` (`strategy_registry`)
@@ -24,6 +35,19 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
 - Files under `strategies/` written the QuantConnect way are called "**algorithms**" in the UI.
+
+## Sign-in protection (2026-11-28)
+
+- **The backend is the protection.** Every `/api` endpoint passes `identity.guard`: no credentials 401, not in the lab 403.
+  `tests/web/test_identity.py::test_every_api_endpoint_needs_credentials` calls every endpoint without credentials, so a new one without the guard fails there.
+  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`.
+- **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
+  Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
+- **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
+- **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
+  account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
+  Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
+- The user menu (avatar, top right) holds Account (`/dashboard/account`: name, sign-in method, password, sign out everywhere, role) and Sign out.
 
 ## UI uses only the Terminal design system
 
@@ -34,6 +58,7 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
   2. `design/public-chrome.tsx`: `PageSection` (the page frame), `PageHead`, `EntityHead`, `TabStrip`, `Breadcrumbs`
   3. `components/console.tsx`: the console's own composites, `DataTable`, `Button`, `ConfirmDialog`, `Load`, `ErrorBox`, `RunStatus`, `useToast`…
   4. None of these: build it from Terminal's tokens (`var(--…)`) and the atoms above, and put it in `components/`.
+- The public site (`src/site/`, styles in `site/site.css`) follows the same rules: Terminal's tokens and atoms, `PageSection` for every band.
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);
   no `clamp()`; no token definitions; widths only via `--w-page`, `--w-measure`. If explanatory text needs to mention something like `#123`, put it in a comment.
 - Statuses use `Pill` (tone: up / down / accent / warn / muted). Numbers, code and dates get `className="num"` (monospace).
@@ -54,12 +79,14 @@ For the list of endpoints see `quantlab/api/internal/__init__.py` and the docstr
   against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
-- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a Neon Auth JWT
-  (accounts shared with sweetvaluelab, Google sign-in) from a lab member (`lab_members`, who joined by entering the invite code the first time).
-  **Endpoints that change data add `dependencies=[Depends(require_admin)]`**, and record "who changed it" with `data.by(request)` (the email of the signed-in person).
+- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from quant-lab's own Neon Auth
+  (Google, or email + password; 2026-11-28) with a verified email. The first visit adds the account to `lab_members` with the default role.
+  **Roles are permission sets** (`ROLES`: member = read; admin = read, write, users). Endpoints ask for a permission, never a role name:
+  **endpoints that change data add `dependencies=[Depends(require_admin)]`** (= `require("write")`), and record "who changed it" with `data.by(request)`.
+  The frontend checks `me.permissions`, not `me.role`. A new role is one line in `ROLES` plus a migration widening the check on `lab_members.role`.
   Locally, with neither the master token nor Neon Auth configured, nothing is checked.
-  Frontend: `lib/auth.ts` (asks Neon for the JWT; on return from Google sign-in, first exchanges `neon_auth_session_verifier` from the address bar for a session), `pages/Login.tsx`
-  (Google sign-in → enter the invite code; the master-token entry is tucked below). `api/client.ts` sends the master token if it has one stored, otherwise the JWT.
+  Frontend: `lib/auth.ts` (the Neon Auth calls; asks Neon for the JWT; on return from Google sign-in, first exchanges `neon_auth_session_verifier` from the address bar for a session),
+  `site/Auth.tsx` (sign in, sign up, the 6-digit email code, forgot and reset password; the master-token entry is tucked under sign-in). `api/client.ts` sends the master token if it has one stored, otherwise the JWT.
 - The API only turns the results of existing functions into JSON. Algorithms and definitions are not rewritten in the API or the frontend: if a number is missing, add it in the right module (with tests).
 
 ## When an endpoint's response changes
@@ -74,10 +101,10 @@ pnpm --dir web typecheck                                           # see whether
 ## Running it and checking
 
 ```bash
-./scripts/dev.sh            # API 8010 + frontend 5173 (page at http://localhost:5173/console/), reloads on code changes
+./scripts/dev.sh            # API 8010 + frontend 5173 (homepage http://localhost:5173/, dashboard /dashboard/), reloads on code changes
 pnpm --dir web test         # vitest, including design-system.test.ts
 pnpm --dir web build        # tsc + build, output written to quantlab/api/internal/static/
-pnpm --dir web build:cf     # the Cloudflare build (dist/console/); the production pages run on a Worker, see .claude/rules/deploy.md
+pnpm --dir web build:cf     # the Cloudflare build (dist/); the production pages run on a Worker, see .claude/rules/deploy.md
 ```
 
 When a page is done, walk through its main actions in a browser and take screenshots; attach them to the PR.

@@ -382,9 +382,11 @@ def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
 
 
 def test_repo_env_dev_holds_only_low_privilege_values():
-    """The .env.dev in git may only have the database member account and the read-only data entry point; the image has no .env* at all (.dockerignore is a whitelist)."""
+    """The .env.dev in git may only have the database member account, the read-only data entry point and the sign-in address (not a secret);
+    the image has no .env* at all (.dockerignore is a whitelist)."""
     values = settings.read_env_file(settings.REPO / ".env.dev")
-    assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN"}
+    assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
+    assert values.get("QCLAB_NEON_AUTH_URL", "https://x.neonauth.y/qclab/auth").endswith("/qclab/auth")   # quant-lab's own Neon Auth
     assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # a read-only entry point, not gs://
     from urllib.parse import urlsplit
     assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # member account, must never be qclab_writer

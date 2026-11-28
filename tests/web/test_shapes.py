@@ -44,6 +44,7 @@ def endpoints(w):
         "data_issues": "/api/data/issues",
         "security": "/api/data/securities/SPY",
         "lab_me": "/api/lab/me",
+        "lab_users": "/api/lab/users",
         "team_strategies": "/api/team/strategies",
         "team_strategy": "/api/team/strategies/news_test",
         "team_curves": "/api/team/strategies/news_test/curves?ids=20250201T120000-news00",
@@ -101,6 +102,9 @@ def same_shape(sample, actual, path="$"):
 
 def test_shapes(world):
     client = world.client()
+    with world.connect() as conn:                     # one account, so the users sample has a row (sign-in itself is tested in test_identity.py)
+        conn.execute("insert into lab_members (user_id, email, name, role, last_seen_at) values ('shape-1', 'ann@x.com', 'Ann', 'member', now()) "
+                     "on conflict (user_id) do nothing")
     update = os.environ.get("UPDATE_SHAPES") == "1"
     SHAPES.mkdir(exist_ok=True)
     for name, path in endpoints(world).items():

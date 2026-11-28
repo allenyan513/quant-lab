@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handle, type Env } from "./index";
 
-const FILES: Record<string, string> = { "/console/": "<html>home</html>", "/console/assets/app.js": "js" };
+const FILES: Record<string, string> = { "/": "<html>home</html>", "/assets/app.js": "js", "/favicon.svg": "svg" };
 
 function env(over: Partial<Env> = {}): Env {
   return {
@@ -53,24 +53,33 @@ describe("console Worker", () => {
     expect(await res.json()).toMatchObject({ unavailable: true });
   });
 
-  it("pages: serves files that exist, the index for SPA paths, 404 for missing hashed files", async () => {
+  it("pages: the site and the dashboard get index.html; files are served as is; missing hashed files are 404", async () => {
     const o = origin();
-    expect(await (await handle(new Request("https://lab.example/console/assets/app.js"), env(), o.fetcher)).text()).toBe("js");
-    const deep = await handle(new Request("https://lab.example/console/grades/2026-11-24"), env(), o.fetcher);
-    expect(deep.status).toBe(200);
-    expect(await deep.text()).toContain("home");
-    expect(deep.headers.get("cache-control")).toBe("no-cache");
-    expect((await handle(new Request("https://lab.example/console/assets/old.js"), env(), o.fetcher)).status).toBe(404);
+    expect(await (await handle(new Request("https://lab.example/assets/app.js"), env(), o.fetcher)).text()).toBe("js");
+    expect(await (await handle(new Request("https://lab.example/favicon.svg"), env(), o.fetcher)).text()).toBe("svg");
+    for (const p of ["/", "/login", "/signup", "/forgot-password", "/reset-password?token=t", "/dashboard", "/dashboard/", "/dashboard/strategy/long_12m"]) {
+      const res = await handle(new Request(`https://lab.example${p}`), env(), o.fetcher);
+      expect(res.status, p).toBe(200);
+      expect(await res.text(), p).toContain("home");
+      expect(res.headers.get("cache-control"), p).toBe("no-cache");
+    }
+    expect((await handle(new Request("https://lab.example/assets/old.js"), env(), o.fetcher)).status).toBe(404);
     expect(o.calls).toHaveLength(0);
   });
 
-  it("/ redirects to /console/; other paths (/v1, /tasks, scanners) are 404 at the edge and never reach the backend", async () => {
+  it("the old /console address moves to /dashboard, keeping the path and query", async () => {
     const o = origin();
-    const root = await handle(new Request("https://lab.example/"), env(), o.fetcher);
-    expect(root.status).toBe(302);
-    expect(root.headers.get("location")).toBe("https://lab.example/console/");
-    for (const p of ["/v1/grades/latest", "/tasks/daily", "/.env", "/apiary", "/health"]) {
-      expect((await handle(new Request(`https://lab.example${p}`, { method: "POST" }), env(), o.fetcher)).status).toBe(404);
+    const res = await handle(new Request("https://lab.example/console/data/review?kind=cap"), env(), o.fetcher);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://lab.example/dashboard/data/review?kind=cap");
+    expect((await handle(new Request("https://lab.example/console"), env(), o.fetcher)).headers.get("location")).toBe("https://lab.example/dashboard/");
+  });
+
+  it("other paths (/v1, /tasks, scanners) are 404 at the edge and never reach the backend", async () => {
+    const o = origin();
+    for (const p of ["/v1/grades/latest", "/tasks/daily", "/.env", "/apiary", "/health", "/wp-admin/"]) {
+      expect((await handle(new Request(`https://lab.example${p}`, { method: "POST" }), env(), o.fetcher)).status, p).toBe(404);
+      expect((await handle(new Request(`https://lab.example${p}`), env(), o.fetcher)).status, p).toBe(404);
     }
     expect(o.calls).toHaveLength(0);
   });

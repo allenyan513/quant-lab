@@ -1,10 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Local development: `pnpm dev` starts port 5173 and proxies /api to the backend (QUANTLAB_API_PORT, default 8000). Open http://127.0.0.1:5173/console/
-// `pnpm build` writes to quantlab/api/internal/static/, which FastAPI serves under /console (single-page app).
+// Local development: `pnpm dev` starts port 5173 and proxies /api to the backend (QUANTLAB_API_PORT, default 8000).
+// Open http://127.0.0.1:5173/ (homepage) or /dashboard/. One build, two apps (src/main.tsx): the public site at the root, the dashboard under /dashboard.
+// `pnpm build` writes to quantlab/api/internal/static/, which FastAPI serves locally (quantlab/api/internal/__init__.py).
 export default defineConfig({
-  base: "/console/",
+  base: "/",
   plugins: [react()],
   server: {
     host: "127.0.0.1",

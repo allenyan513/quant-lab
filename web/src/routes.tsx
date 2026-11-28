@@ -7,7 +7,6 @@ import Backtests from "./pages/Backtests";
 import Data from "./pages/Data";
 import DataChecks from "./pages/DataChecks";
 import DataReview from "./pages/DataReview";
-import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import Research from "./pages/Research";
 import RunDetail from "./pages/RunDetail";
@@ -17,6 +16,9 @@ import Strategies from "./pages/Strategies";
 import StrategyDetail from "./pages/StrategyDetail";
 import StudyDetail from "./pages/StudyDetail";
 import TeamStrategy from "./pages/TeamStrategy";
+import Users from "./pages/Users";
+import Account from "./pages/Account";
+import type { LabMe } from "./api/types";
 
 /** An old address: keep the part after the prefix and move it under `to`. */
 function Moved({ to }: { to: string }) {
@@ -24,17 +26,25 @@ function Moved({ to }: { to: string }) {
   return <Navigate to={rest ? `${to}/${rest}` : to} replace />;
 }
 
-/** Address structure (2026-11-27: grades and the /s/<product> section are gone; every strategy is an ordinary strategy):
+/** Sign-in moved to the public site: an old /dashboard/login link goes there. */
+function ToLogin() {
+  location.replace(`/login${location.search}`);
+  return null;
+}
+
+/** Address structure, under /dashboard (2026-11-28; before that /console. 2026-11-27: grades and the /s/<product> section are gone):
  *    /                    Overview: strategies and today's results, data, the 45-day board
  *    /strategy/<name>     One strategy (registered with `ql new` or live): latest daily result, every backtest
  *    /backtests/...       Backtest list, compare, one backtest (all strategies)
  *    /algorithms/...      The algorithm files under strategies/ (read only)
- *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs */
-export function AppRoutes() {
+ *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs
+ *    /users               Accounts and roles (the users permission)
+ *    /account             Who is signed in, what the role allows, sign out */
+export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void }) {
   return (
     <Routes>
       <Route path="/" element={<Overview />} />
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<ToLogin />} />
 
       <Route path="/strategy/:name" element={<TeamStrategy />} />
       <Route path="/backtests" element={<Backtests />} />
@@ -52,6 +62,8 @@ export function AppRoutes() {
       <Route path="/studies/:runId" element={<StudyDetail />} />
       <Route path="/daily" element={<Runs />} />
       <Route path="/daily/:runId" element={<RunDetail />} />
+      <Route path="/users" element={<Users me={me} />} />
+      <Route path="/account" element={<Account me={me} onSignOut={onSignOut} />} />
 
       <Route path="/overview" element={<Navigate to="/" replace />} />
       <Route path="/strategies/*" element={<Moved to="/algorithms" />} />

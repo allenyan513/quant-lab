@@ -5,9 +5,9 @@
                              locally it can be gs://bucket or the address of the online service https://... (the read-only data entry point, no Google Cloud account needed)
     QCLAB_DATABASE_URL       Postgres (the qclab database on Neon). Keeps the variable name already configured on the online service
     QCLAB_API_TOKEN          API token (shared by the website, the CLI and the web UI). Not set = no check locally
-    QCLAB_NEON_AUTH_URL      address of Neon Auth (accounts shared with sweetvaluelab.com). If set, the console trusts the JWTs it issues (quantlab/api/identity.py)
-    QCLAB_INVITE_CODE        invite code: required the first time someone enters the lab console. Not set = nobody can join (existing members work as usual)
-    QCLAB_ADMIN_EMAILS       these emails are admin when they join (comma separated); everyone else is member
+    QCLAB_NEON_AUTH_URL      address of quant-lab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
+    QCLAB_ADMIN_EMAILS       these emails are admin when they first sign in (comma separated); everyone else gets the default role
+    QCLAB_API_URL            the service `ql job start` calls (default: the production service, SERVICE_URL below)
     QCLAB_READ_TOKEN         token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QCLAB_API_TOKEN is too);
                              when the local source of truth is the https:// data entry point, it is used to download
     FMP_API_KEY              the FMP key
@@ -37,6 +37,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
+SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the production service (.claude/rules/deploy.md)
+
 @dataclass(frozen=True)
 class Settings:
     data_root: Path
@@ -52,9 +54,9 @@ class Settings:
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env, .env.prod...; if only .env.dev was read, that one); empty if none was read
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
-    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: Neon Auth used for console login (shared with sweetvaluelab)
-    invite_code: str | None = None           # QCLAB_INVITE_CODE: the invite code needed to join the lab
-    admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin when joining (lowercase)
+    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: quant-lab's own Neon Auth, for dashboard sign-in
+    admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
+    api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -130,8 +132,8 @@ def load(environ=None) -> Settings:
         env_file=env_file,
         read_token=env.get("QCLAB_READ_TOKEN") or None,
         neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,
-        invite_code=env.get("QCLAB_INVITE_CODE") or None,
         admin_emails=tuple(e.strip().lower() for e in (env.get("QCLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
+        api_url=(env.get("QCLAB_API_URL") or SERVICE_URL).rstrip("/"),
     )
 
 
