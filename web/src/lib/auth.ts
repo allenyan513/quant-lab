@@ -11,9 +11,9 @@
  * On a local console (dev database, no token configured) the backend does no check, so failing to get a JWT here does not matter.
  */
 
-/** quant-lab's Neon Auth URL. Not a secret: the browser has to reach it directly. Set VITE_NEON_AUTH_URL at build time (web/.env.production);
- * the fallback is the address of the old shared sweetvaluelab Neon Auth, kept only so a build without it still signs in somewhere real. */
-const DEFAULT_AUTH_URL = "https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth";
+/** quant-lab's Neon Auth URL (Neon project qclab, branch main, database qclab; turned on 2026-11-28). Not a secret: the browser has to reach it directly.
+ * VITE_NEON_AUTH_URL (web/.env.production) can point a build elsewhere; the default is the same address. */
+const DEFAULT_AUTH_URL = "https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth";
 export const AUTH_URL: string = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL;
 
 /** Where to go after signing in: only paths on this site under /dashboard. next comes from the address bar, and following an absolute address would be an open redirect. */

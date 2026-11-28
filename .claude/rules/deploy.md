@@ -59,7 +59,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 |---|---|
 | `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (the pipeline writes `job_runs`, `data_checks`…). The service does not migrate at startup (see the release steps above) |
 | `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the dashboard (`/api`, the "master token" entry under the sign-in form, stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
-| `QCLAB_NEON_AUTH_URL` | quant-lab's own Neon Auth (see "Accounts" below), the same address as `VITE_NEON_AUTH_URL` in `web/.env.production`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
+| `QCLAB_NEON_AUTH_URL` | quant-lab's own Neon Auth (see "Accounts" below): `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on their first sign-in, comma-separated (the owner's). Everyone else joins as a member: can see everything, can't write. Later changes happen on the dashboard's Users page |
 | ~~`QCLAB_INVITE_CODE`~~ | Gone since 2026-11-28 (anyone with a verified email may sign up). Delete it from the service; left there it is ignored |
 | `QCLAB_READ_TOKEN` | Read-only token: can only call `/files` (download data); given to teammates. Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
@@ -75,18 +75,22 @@ Neon Auth sends those emails through Resend's SMTP. Who may enter and with which
 any account with a verified email joins as a member on its first visit; admins change roles and disable accounts on `/dashboard/users`.
 An account from the old shared Neon Auth keeps its row, role and disabled flag when the same email signs in again (the row moves to the new id).
 
+Address: `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth` (in `web/src/lib/auth.ts`, `web/.env.production` and Cloud Run's `QCLAB_NEON_AUTH_URL`).
+
 Set up once by the owner, in this order (the release waits for steps 1-6):
 
-1. Neon console → project qclab → branch main → Auth: enable it (Better Auth) on the database `qclab`. Its address looks like
-   `https://<endpoint>.neonauth.<region>.aws.neon.tech/qclab/auth`. Settings → application name `quant-lab`.
-2. Trusted domains: `https://lab.sweetvaluelab.com` (and `http://localhost:5173` for local work).
+1. Done 2026-11-28 (`neon deploy` with a `neon.ts` holding `auth: true`): Neon Auth (Better Auth) on project qclab (`rough-mouse-16052385`),
+   branch main, database `qclab`. Still to do in the Neon console: Settings → application name `quant-lab`.
+2. Done 2026-11-28: trusted domain `https://lab.sweetvaluelab.com`; localhost is allowed for local work.
 3. Google Cloud console → APIs & Services → Credentials → a new OAuth client (Web application) for quant-lab, with the redirect URI Neon Auth's
    Google provider page shows; put its client id and secret into that page.
 4. Email & password: enabled, require email verification, method **link**, send verification on sign-up, revoke sessions on password reset.
 5. Email provider → custom SMTP with Resend: verify the sending domain in Resend first, then host `smtp.resend.com`, port `465`, username `resend`,
    password = a Resend API key (sending only), sender `noreply@<that domain>`, name `quant-lab`. Send the test email from the Neon console.
-6. The address from step 1 goes in two places: `VITE_NEON_AUTH_URL` in `web/.env.production` (a commit; not a secret) and `QCLAB_NEON_AUTH_URL` on Cloud Run.
-   Delete `QCLAB_INVITE_CODE` from Cloud Run.
+6. Cloud Run: set `QCLAB_NEON_AUTH_URL` to the address above, delete `QCLAB_INVITE_CODE`. (The pages already carry the address.)
+
+Until steps 4-5 are done an email sign-up gets no verification email (Neon's default sends none), so the backend keeps it out with
+"verify your email"; Google accounts are verified and get in. Google works before step 3 too, on Neon's shared Google credentials (Google's screen then names Neon, not quant-lab).
 
 Checking after release: sign up with an email address (the link arrives, opens the dashboard), sign out, "Forgot password?" (the link arrives, the new password works),
 Continue with Google, and on `/dashboard/users` the owner's account shows as admin.
