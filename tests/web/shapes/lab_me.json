@@ -1,9 +1,14 @@
 {
  "kind": "local",
+ "member": true,
+ "disabled": false,
+ "email_verified": true,
  "role": "admin",
+ "permissions": [
+  "read",
+  "users"
+ ],
  "user_id": null,
  "email": null,
- "name": null,
- "member": true,
- "disabled": false
+ "name": null
 }
