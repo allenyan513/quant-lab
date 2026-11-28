@@ -21,7 +21,8 @@ import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; and Admin for those with the users permission.
+/** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; Admin for those with the users permission;
+ * and the account.
  * The strategy group lists every strategy from GET /api/team/strategies: the ones registered with `ql new` and the live ones
  * (strategies/<name>/config.json with "live": true). Adding a strategy never needs a change here. */
 export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Group[] {
@@ -38,6 +39,7 @@ export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Gro
       ],
     },
     ...admin,
+    { label: "You", items: [{ to: "/account", label: "Account" }] },
   ];
 }
 
@@ -57,7 +59,8 @@ function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
   return failed ? "down" : "warn";
 }
 
-/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), who is signed in, sign out. */
+/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), then the account
+ * (who is signed in, links to /account) and sign out. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
   const rs = overview?.results ?? [];
   return (
@@ -74,7 +77,7 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
             <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>
         )}
-        {me && me.kind !== "local" && <Who me={me} />}
+        {me && <Who me={me} />}
         {onSignOut && (
           <button type="button" className="nav-link cx-link" onClick={onSignOut}>
             Sign out
@@ -85,14 +88,14 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
   );
 }
 
-/** Who is signed in: a signed-in person shows their email and role; the master token shows "master token". */
+/** The account entry: a signed-in person shows their email and role; the master token "Master token"; a local server "Account". Links to /account. */
 function Who({ me }: { me: LabMe }) {
-  const text = me.kind === "machine" ? "Master token" : (me.email ?? me.name ?? me.user_id ?? "");
+  const text = me.kind === "machine" ? "Master token" : me.kind === "local" ? "Account" : (me.email ?? me.name ?? "Account");
   return (
-    <span className="cx-inline hide-mobile" title={me.kind === "member" ? `Role ${me.role}: ${me.permissions.join(", ")}` : "Signed in with the master token"}>
+    <Link to="/account" className="cx-inline nav-link" title="Your account">
       <span className="num ui-meta">{text}</span>
       {me.kind === "member" && me.role && <Pill tone={me.permissions.includes("write") ? "accent" : "muted"}>{me.role}</Pill>}
-    </span>
+    </Link>
   );
 }
 

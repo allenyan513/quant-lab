@@ -27,6 +27,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /algorithms  /algorithms/<name>                         Algorithm files under strategies/
 /factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
 /users                                                  Accounts and roles (the users permission)
+/account                                                Who is signed in, what the role allows, sign out (also the account link in the top bar)
 ```
 
 - The "Strategies" group on the left lists `GET /api/team/strategies`: every strategy registered with `ql new` (`strategy_registry`)

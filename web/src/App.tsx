@@ -21,10 +21,11 @@ export default function App() {
     if (me.data?.kind === "member") await signOutNeon();
     location.assign("/");
   };
+  const onSignOut = me.data && me.data.kind !== "local" ? () => void signOut() : undefined;
   return (
     <ToastProvider>
-      <ConsolePage me={me.data} onSignOut={me.data && me.data.kind !== "local" ? () => void signOut() : undefined}>
-        <AppRoutes me={me.data} />
+      <ConsolePage me={me.data} onSignOut={onSignOut}>
+        <AppRoutes me={me.data} onSignOut={onSignOut} />
       </ConsolePage>
     </ToastProvider>
   );

@@ -17,6 +17,7 @@ import StrategyDetail from "./pages/StrategyDetail";
 import StudyDetail from "./pages/StudyDetail";
 import TeamStrategy from "./pages/TeamStrategy";
 import Users from "./pages/Users";
+import Account from "./pages/Account";
 import type { LabMe } from "./api/types";
 
 /** An old address: keep the part after the prefix and move it under `to`. */
@@ -37,8 +38,9 @@ function ToLogin() {
  *    /backtests/...       Backtest list, compare, one backtest (all strategies)
  *    /algorithms/...      The algorithm files under strategies/ (read only)
  *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs
- *    /users               Accounts and roles (the users permission) */
-export function AppRoutes({ me }: { me?: LabMe }) {
+ *    /users               Accounts and roles (the users permission)
+ *    /account             Who is signed in, what the role allows, sign out */
+export function AppRoutes({ me, onSignOut }: { me?: LabMe; onSignOut?: () => void }) {
   return (
     <Routes>
       <Route path="/" element={<Overview />} />
@@ -61,6 +63,7 @@ export function AppRoutes({ me }: { me?: LabMe }) {
       <Route path="/daily" element={<Runs />} />
       <Route path="/daily/:runId" element={<RunDetail />} />
       <Route path="/users" element={<Users me={me} />} />
+      <Route path="/account" element={<Account me={me} onSignOut={onSignOut} />} />
 
       <Route path="/overview" element={<Navigate to="/" replace />} />
       <Route path="/strategies/*" element={<Moved to="/algorithms" />} />
