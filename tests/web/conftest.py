@@ -26,7 +26,7 @@ from quantlab.core import db as db_mod
 from quantlab.core.settings import Settings
 from quantlab.data.store import Store
 
-SETTINGS_KEYS = ("api_token", "neon_auth_url", "invite_code", "admin_emails")
+SETTINGS_KEYS = ("api_token", "neon_auth_url", "admin_emails")
 
 
 @dataclass

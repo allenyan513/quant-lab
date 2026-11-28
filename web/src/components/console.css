@@ -616,3 +616,107 @@ body {
 .cx-nowrap {
   white-space: nowrap;
 }
+
+/* -- The user menu in the top bar (components/shell.tsx UserMenu): Terminal's .app-menu-pop and .app-menu-item, opened from an avatar -- */
+.cx-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.cx-user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.cx-user-btn:hover,
+.cx-user-btn[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+.cx-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.cx-avatar-lg {
+  width: 56px;
+  height: 56px;
+  font-size: 18px;
+}
+.cx-user-pop {
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 260px;
+}
+.cx-user-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.app-menu-item {
+  color: var(--text);
+}
+.app-menu-item:hover {
+  background: var(--panel-2);
+}
+.cx-user-out {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: var(--down-ink);
+}
+
+/* -- The open-mode banner under the top bar (no sign-in checked) -- */
+.cx-banner {
+  border-bottom: 1px solid var(--border);
+  background: var(--warn-soft);
+  padding: 8px 0;
+  font-size: var(--fs-copy);
+}
+
+/* -- Label and value rows, left-aligned (the Account page) -- */
+.cx-kv {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px 16px;
+  margin: 0;
+  align-items: baseline;
+}
+.cx-kv dt {
+  color: var(--muted);
+  font-size: var(--fs-copy);
+}
+.cx-kv dd {
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .cx-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .cx-kv dd {
+    margin-bottom: 10px;
+  }
+}

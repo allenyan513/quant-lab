@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, setToken } from "../api/client";
-import { safeNext } from "../pages/Login";
-import { AUTH_URL, expOf, forgetJwt, getJwt, VERIFIER_PARAM } from "./auth";
+import { AUTH_URL, expOf, forgetJwt, getJwt, safeNext, VERIFIER_PARAM } from "./auth";
 
 /** Build something that looks like a JWT (any signature: the frontend does not verify it, it only reads the expiry). */
 function fakeJwt(exp: number): string {
@@ -94,7 +93,7 @@ describe("Neon Auth JWT", () => {
 
 describe("back from Google sign-in", () => {
   it("exchanges the verifier in the URL for a session, then gets the JWT; removes it from the URL and exchanges only once", async () => {
-    let href = `http://localhost/console/login?next=%2Fconsole&${VERIFIER_PARAM}=v1`;
+    let href = `http://localhost/login?next=%2Fdashboard&${VERIFIER_PARAM}=v1`;
     vi.stubGlobal("location", { get href() { return href; } });
     vi.stubGlobal("history", { state: null, replaceState: (_s: unknown, _t: string, url: string) => (href = url) });
     const calls: string[] = [];
@@ -106,16 +105,18 @@ describe("back from Google sign-in", () => {
     const [a, b] = await Promise.all([getJwt(fetcher as typeof fetch), getJwt(fetcher as typeof fetch)]);
     expect("token" in a && "token" in b).toBe(true);
     expect(calls.filter((u) => u.includes("/get-session"))).toEqual([`${AUTH_URL}/get-session?${VERIFIER_PARAM}=v1`]);
-    expect(href).toBe("http://localhost/console/login?next=%2Fconsole");
+    expect(href).toBe("http://localhost/login?next=%2Fdashboard");
   });
 });
 
 describe("where to go after sign-in", () => {
-  it("only redirects to /console paths on this site", () => {
-    expect(safeNext("/console/strategy/long_12m")).toBe("/console/strategy/long_12m");
-    expect(safeNext(null)).toBe("/console");
-    expect(safeNext("https://evil.example.com/console")).toBe("/console");
-    expect(safeNext("//evil.example.com")).toBe("/console");
-    expect(safeNext("/other")).toBe("/console");
+  it("only redirects to /dashboard paths on this site", () => {
+    expect(safeNext("/dashboard/strategy/long_12m")).toBe("/dashboard/strategy/long_12m");
+    expect(safeNext("/dashboard?x=1")).toBe("/dashboard?x=1");
+    expect(safeNext(null)).toBe("/dashboard");
+    expect(safeNext("https://evil.example.com/dashboard")).toBe("/dashboard");
+    expect(safeNext("//evil.example.com")).toBe("/dashboard");
+    expect(safeNext("/dashboardx")).toBe("/dashboard");
+    expect(safeNext("/other")).toBe("/dashboard");
   });
 });

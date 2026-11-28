@@ -227,15 +227,41 @@ export type Security = {
 };
 
 /** GET /api/lab/me: who am I (quantlab/api/identity.py). kind: local (no check on this machine) / machine (master token) / member (signed-in person).
- * member=false: signed in but not yet a lab member (needs an invite code), or disabled (disabled). */
+ * A new account with a verified email joins the lab on this call. member=false: the email is not verified yet (email_verified false), or disabled.
+ * permissions come from the role (identity.ROLES): read, write (change data), users (the Users page). Check a permission, not a role name. */
 export interface LabMe {
   kind: string;
   member: boolean;
   disabled: boolean;
-  role: "admin" | "member" | null;
+  email_verified: boolean;
+  role: string | null;
+  permissions: string[];
+  /** false: this server's database account can't read the member list (local development), so the role is the default one */
+  managed: boolean;
+  joined_at: string | null;
   user_id: string | null;
   email: string | null;
   name: string | null;
+}
+
+/** One account in lab_members (GET /api/lab/users, PATCH /api/lab/users/<user_id>). */
+export interface LabUser {
+  user_id: string;
+  email: string | null;
+  name: string | null;
+  role: string;
+  disabled: boolean;
+  joined_at: string;
+  last_seen_at: string | null;
+  /** who last changed the role or disabled flag (an admin's email, or "master token"), and when */
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+/** GET /api/lab/users: every account, and the roles with what each may do. */
+export interface LabUsers {
+  users: LabUser[];
+  roles: { name: string; permissions: string[] }[];
 }
 
 /** A strategy: registered with `ql new` (quantlab/engine/registry.py), or live in strategies/<name>/config.json, or both.

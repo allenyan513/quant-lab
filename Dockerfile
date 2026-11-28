@@ -1,4 +1,4 @@
-# The quant-lab image: service api-quant-lab (uvicorn: /api, /files, /console, /health, and the daily pipeline's /tasks/…).
+# The quant-lab image: service api-quant-lab (uvicorn: /api, /files, /health, and the daily pipeline's /tasks/…).
 # No Cloud Run Job (Allen 2026-11-19); Cloud Scheduler calls the service on a schedule to run the pipeline (scripts/scheduler.sh, since 2026-11-27).
 # The image holds only what is COPYed below (.dockerignore is a whitelist). Every COPY path must be in the include list of
 # build-triggers.json; tests/jobs/test_cli.py checks this. The frontend is not in the image: production pages run on a Cloudflare Worker (.claude/rules/deploy.md).
