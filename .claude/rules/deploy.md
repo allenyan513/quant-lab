@@ -15,7 +15,7 @@ paths:
 # Production: how it is deployed, what is configured, what to do when something breaks
 
 ```
-Website backend, GitHub schedule ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
+Website backend, Cloud Scheduler ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
                                                      /files (read-only data entry point: teammates' machines download the master from here, and the website
                                                      reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
 Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  /console pages; /api forwarded to Cloud Run
@@ -57,7 +57,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | Name | Value |
 |---|---|
 | `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (the pipeline writes `job_runs`, `data_checks`…). The service does not migrate at startup (see the release steps above) |
-| `QCLAB_API_TOKEN` | The master token: the GitHub schedule (`/tasks`), `/files`, and the console (`/api`, entered the first time the page opens and stored in the browser). Changing it means updating Cloud Run, the GitHub secret, the local `.env.prod`, and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
+| `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the console (`/api`, entered the first time the page opens and stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
 | `QCLAB_NEON_AUTH_URL` | Neon Auth for console sign-in (accounts shared with sweetvaluelab, on the production branch of the Neon project quant-trading): `https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`. Not set = the console accepts only the master token |
 | `QCLAB_INVITE_CODE` | Invite code: entered the first time someone opens the console. Changing it doesn't affect people who already joined; not set = nobody can join |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on joining, comma-separated (the owner's). Everyone else is a member: can see everything, can't do console writes |
@@ -66,21 +66,30 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
 
-## Schedule (`.github/workflows/daily.yml`)
+## Schedule (Cloud Scheduler, `scripts/scheduler.sh`)
 
-- On US Eastern weekdays from 17:00, every 30 minutes, call `POST /tasks/daily`: update data → checks → suspects → features → coverage → one result file per live strategy
-  (`results/<strategy>/<grading day>.json`, `quantlab/outputs.py`). Finished steps are skipped, so extra calls are harmless; when FMP is not complete it returns waiting and tries again next time.
-  A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
-- Every night at 02:30 UTC call `/tasks/watchdog`: if a live strategy (`"live": true` in `strategies/<ID>/config.json`) has no result file for the next trading day, this run fails and GitHub sends an email.
-- Repository secrets `QCLAB_API_URL`, `QCLAB_API_TOKEN`; the schedule only really calls when the repository variable `QUANTLAB_SCHEDULE = on` (`off` = schedule paused).
-- Manual runs and backfills: Actions → daily → Run workflow (pick the task, fill in the date).
+Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the jobs). Crons and time zone: `quantlab/jobs/schedule.py`, their only copy.
+
+- `quantlab-daily`: US Eastern weekdays 17:00-22:30, every 30 minutes, `POST /tasks/daily/start`. It returns 202 within about 10 s; the run itself is a second request
+  the service sends to its own `/tasks/daily`, which keeps CPU while in flight, up to the 3600 s request timeout (`quantlab/jobs/start.py`: Cloud Scheduler waits at most
+  30 minutes, the pipeline takes about 40). The pipeline: update data → checks → suspects → features → coverage → one result file per live strategy
+  (`results/<strategy>/<grading day>.json`, `quantlab/outputs.py`). Finished steps are skipped and a second run finds the lock taken ("busy"), so extra calls are harmless;
+  when FMP is not complete it returns waiting and the next slot tries again. A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
+- `quantlab-watchdog`: 21:30 US Eastern on weekdays, `POST /tasks/watchdog`: if a live strategy (`"live": true` in `strategies/<ID>/config.json`) has no result file
+  for the next trading day, it fires a `deadline` alert.
+- **Alert emails** (Cloud Monitoring, also made by the script): "quant-lab: pipeline alert" on any `QUANTLAB_ALERT` log line (`deadline`, `data_check_failed`),
+  and "quant-lab: scheduled call failed" when a scheduler attempt fails or a `/tasks/` request returns 5xx.
+- The jobs carry the master token in their Authorization header: after changing `QCLAB_API_TOKEN`, run `QUANTLAB_ENV_FILE=.env.prod ./scripts/scheduler.sh <email>` again.
+- Pause / resume / run now: `gcloud scheduler jobs pause|resume|run quantlab-daily --location us-east1 --project default-allen`.
+- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the console's Daily runs page.
 - One pipeline run takes about 40 minutes, mostly data: prices and market caps each call FMP once per security (about 5,000).
+- The old Cloud Scheduler jobs `qclab-*` in the project call the retired `api-qc-lab` service; they are not part of this.
 
 ## When something breaks
 
 | Symptom | What to do |
 |---|---|
-| Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand |
+| Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand (`ql job start daily --as-of <day>`) |
 | `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; splits that don't match are judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
 | The service did not return normally | Check the Cloud Run logs |
 | Need to pull the code of a release | Console → Revisions → Manage traffic, switch back to the previous one |
@@ -90,5 +99,5 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 ## Not done yet
 
-- The console doesn't start tasks: reruns and backfills are run by hand in GitHub Actions, backtests locally with `ql backtest`
-  (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: have an endpoint trigger GitHub's workflow_dispatch.
+- The console doesn't start tasks: reruns and backfills are started by the owner with `ql job start daily --as-of <day>`, backtests locally with `ql backtest`
+  (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: an admin-only endpoint calling `/tasks/daily/start`.
