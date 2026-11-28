@@ -1,7 +1,7 @@
 """Alerts: print one error log line in the agreed format.
 
 When triggered through the service's endpoints (/tasks/daily, /tasks/watchdog), the alerts sent during that request are also put in the return value (capture),
-and when the GitHub Actions schedule sees an alert it marks that run failed, and GitHub emails Allen (.github/workflows/daily.yml).
+and a Cloud Monitoring alert policy on these log lines emails Allen ("quant-lab: pipeline alert", made by scripts/scheduler.sh).
 
 There are only two kinds of alerts, both things that "need a human": ordinary failures do not alert: the pipeline retries itself every 30 minutes, and the deadline check alerts if a result file is still missing at the deadline.
 

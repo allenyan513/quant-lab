@@ -5,7 +5,7 @@
     GET  /health          no token needed
     GET  /files/...       read-only data entry point (files.py): teammates' machines read the source of truth from here, and readers of the
                           daily results (results/<strategy>/<date>.json, e.g. sweetvaluelab.com) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
-    POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by GitHub Actions)
+    POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by Cloud Scheduler)
 
 /tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql db migrate), not at startup.
 
@@ -44,7 +44,7 @@ def create_app(settings=None, connect=None):
             pool.close()
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    # the daily pipeline is called here on a schedule by GitHub Actions (quantlab/jobs/http.py). Needs a token
+    # the daily pipeline is called here on a schedule by Cloud Scheduler (quantlab/jobs/http.py). Needs a token
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 

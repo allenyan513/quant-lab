@@ -1,4 +1,4 @@
-"""Run records of the daily pipeline (core.runs). Reruns and backfills are not started from the console: run them manually in GitHub Actions (.github/workflows/daily.yml).
+"""Run records of the daily pipeline (core.runs). Reruns and backfills are not started from the console: the owner runs `ql job start daily --as-of <day>` (Cloud Scheduler runs the rest).
 
     GET  /api/runs?status=&model=&from=&to=&limit=&before=     all pipeline runs (data, features, one product per live strategy), newest first
     GET  /api/runs/{run_id}
