@@ -20,11 +20,14 @@ lab_members.role check in a new migration:
     admin    + write  endpoints that change data (verdicts, issues)
              + users  the Users page: change roles, disable accounts
 
-No master token and no Neon Auth (QCLAB_NEON_AUTH_URL) configured locally: no check (local development), treated as admin.
+Local development signs in for real too (.env.dev carries QCLAB_NEON_AUTH_URL). Its database account (qclab_member) may not read lab_members
+(members' emails stay private), so there everyone with a verified email is a member (read only) and the Users page is not available:
+`managed` is false in /api/lab/me. With .env.prod the roles are the real ones.
+Neither a master token nor Neon Auth configured (tests, the fake-data server): no check ("open"), treated as admin; the dashboard shows a banner.
 
-    GET   /api/lab/me                 who am I: {kind, member, role, permissions, email_verified, ...}. Also adds a new account to the lab
+    GET   /api/lab/me                 who am I: {kind, member, role, permissions, email_verified, managed, joined_at, ...}. Also adds a new account to the lab
     GET   /api/lab/users              everyone in lab_members (users permission)
-    PATCH /api/lab/users/{user_id}    {role?, disabled?} (users permission; not on your own account)
+    PATCH /api/lab/users/{user_id}    {role?, disabled?} (users permission; not on your own account; never removes the last admin)
 
 Every other console endpoint goes through guard(); endpoints that change data add Depends(require_admin).
 """
@@ -35,6 +38,7 @@ import logging
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
@@ -164,7 +168,7 @@ class Identity:
 
     def member(self, user_id: str) -> dict | None:
         with self.connect() as conn:
-            return conn.execute("select user_id, email, name, role, disabled from lab_members where user_id = %s",
+            return conn.execute("select user_id, email, name, role, disabled, joined_at from lab_members where user_id = %s",
                                 (user_id,)).fetchone()
 
     def enter(self, who: dict) -> dict | None:
@@ -188,10 +192,27 @@ class Identity:
         log.info("lab member %s: %s", "moved to a new account id" if moved else f"joined as {role}", who["email"] or who["user_id"])
         return self.member(who["user_id"])
 
-    def seen(self, user_id: str) -> None:
+    def seen(self, who: dict) -> None:
+        """Note the visit (at most once an hour), and follow a name or email changed at Neon Auth (the Account page edits the name there)."""
         with self.connect() as conn:
-            conn.execute(f"update lab_members set last_seen_at = now() where user_id = %s "
-                         f"and (last_seen_at is null or last_seen_at < now() - interval '{SEEN_EVERY}')", (user_id,))
+            conn.execute(f"update lab_members set last_seen_at = now(), name = coalesce(%(name)s, name), email = coalesce(%(email)s, email) "
+                         f"where user_id = %(id)s and (last_seen_at is null or last_seen_at < now() - interval '{SEEN_EVERY}' "
+                         f"or name is distinct from coalesce(%(name)s, name) or email is distinct from coalesce(%(email)s, email))",
+                         {"id": who["user_id"], "name": who["name"], "email": who["email"]})
+
+    def resolve(self, who: dict) -> tuple[dict | None, bool]:
+        """(member row, managed). managed=False: this database account may not read lab_members (local development on qclab_member):
+        a verified person is then a read-only member and nothing is written; an unverified one gets None."""
+        try:
+            m = self.enter(who)
+        except psycopg.errors.InsufficientPrivilege:
+            if not who["verified"]:
+                return None, False
+            return {"user_id": who["user_id"], "email": who["email"], "name": who["name"], "role": DEFAULT_ROLE,
+                    "disabled": False, "joined_at": None}, False
+        if m is not None and not m["disabled"]:
+            self.seen(who)
+        return m, True
 
     def caller(self, authorization: str | None) -> Caller:
         """The gate of the console API: the master token, or signed in with a verified email and not disabled. Otherwise 401 / 403."""
@@ -203,32 +224,42 @@ class Identity:
         who = self.person(token)
         if who is None:
             raise HTTPException(401, "Not signed in, or the session expired")
-        m = self.enter(who)
+        m, _ = self.resolve(who)
         if m is None:
-            raise HTTPException(403, "Verify your email first: open the link we sent you")
+            raise HTTPException(403, "Verify your email first: enter the code we sent you")
         if m["disabled"]:
             raise HTTPException(403, "This account is disabled in the lab")
-        self.seen(who["user_id"])
-        return Caller("member", m["role"], who["user_id"], m["email"] or who["email"], m["name"] or who["name"])
+        return Caller("member", m["role"], who["user_id"], who["email"] or m["email"], who["name"] or m["name"])
 
     def users(self) -> list[dict]:
         with self.connect() as conn:
-            return conn.execute("select user_id, email, name, role, disabled, joined_at, last_seen_at from lab_members "
+            return conn.execute("select user_id, email, name, role, disabled, joined_at, last_seen_at, updated_at, updated_by from lab_members "
                                 "order by disabled, last_seen_at desc nulls last, joined_at desc").fetchall()
 
     def change(self, by: Caller, user_id: str, role: str | None, disabled: bool | None) -> dict:
-        """An admin changes someone's role or disables them. Not on your own account: that is how the last admin locks everyone out."""
+        """An admin changes someone's role or disables them, recorded with who and when.
+        Not on your own account, and never the last active account that can manage users: either would lock everyone out."""
         if role is not None and role not in ROLES:
             raise HTTPException(422, f"No such role: {role} (roles: {', '.join(ROLES)})")
         if by.user_id is not None and by.user_id == user_id:
             raise HTTPException(403, "You can't change your own account; ask another admin")
+        managers = [r for r, perms in ROLES.items() if "users" in perms]
         with self.connect() as conn:
-            row = conn.execute("update lab_members set role = coalesce(%s, role), disabled = coalesce(%s, disabled) where user_id = %s "
-                               "returning user_id, email, name, role, disabled, joined_at, last_seen_at",
-                               (role, disabled, user_id)).fetchone()
-        if row is None:
-            raise HTTPException(404, "No such account in the lab")
-        log.info("lab member %s changed by %s: role=%s disabled=%s", row["email"] or user_id, by.email or by.kind, row["role"], row["disabled"])
+            row = conn.execute("select role, disabled from lab_members where user_id = %s", (user_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, "No such account in the lab")
+            manages_now = row["role"] in managers and not row["disabled"]
+            manages_after = (role or row["role"]) in managers and not (row["disabled"] if disabled is None else disabled)
+            if manages_now and not manages_after:
+                others = conn.execute("select count(*) n from lab_members where role = any(%s) and not disabled and user_id <> %s",
+                                      (managers, user_id)).fetchone()["n"]
+                if others == 0:
+                    raise HTTPException(409, "This is the last admin: make someone else admin first")
+            row = conn.execute("update lab_members set role = coalesce(%s, role), disabled = coalesce(%s, disabled), "
+                               "updated_at = now(), updated_by = %s where user_id = %s "
+                               "returning user_id, email, name, role, disabled, joined_at, last_seen_at, updated_at, updated_by",
+                               (role, disabled, by.email or ("master token" if by.kind == "machine" else by.kind), user_id)).fetchone()
+        log.info("lab member %s changed by %s: role=%s disabled=%s", row["email"] or user_id, row["updated_by"], row["role"], row["disabled"])
         return row
 
 
@@ -265,11 +296,12 @@ class UserChange(BaseModel):
     disabled: bool | None = None
 
 
-def _me(c: Caller, member: bool = True, disabled: bool = False, verified: bool = True) -> dict:
+def _me(c: Caller, member: bool = True, disabled: bool = False, verified: bool = True, managed: bool = True,
+        joined_at=None) -> dict:
     # the keys are the same in every case (tests/web/shapes/lab_me.json has only one sample)
     return {"kind": c.kind, "member": member, "disabled": disabled, "email_verified": verified,
             "role": c.role if member else None, "permissions": sorted(ROLES.get(c.role, ())) if member else [],
-            "user_id": c.user_id, "email": c.email, "name": c.name}
+            "managed": managed, "joined_at": joined_at, "user_id": c.user_id, "email": c.email, "name": c.name}
 
 
 def router(identity: Identity) -> APIRouter:
@@ -288,13 +320,12 @@ def router(identity: Identity) -> APIRouter:
         who = identity.person(token)
         if who is None:
             raise HTTPException(401, "Not signed in, or the session expired")
-        m = identity.enter(who)
-        c = Caller("member", m["role"] if m else DEFAULT_ROLE, who["user_id"], (m and m["email"]) or who["email"],
-                   (m and m["name"]) or who["name"])
+        m, managed = identity.resolve(who)
+        c = Caller("member", m["role"] if m else DEFAULT_ROLE, who["user_id"], who["email"] or (m and m["email"]),
+                   who["name"] or (m and m["name"]))
         ok = m is not None and not m["disabled"]
-        if ok:
-            identity.seen(who["user_id"])
-        return _me(c, member=ok, disabled=bool(m and m["disabled"]), verified=m is not None or who["verified"])
+        return _me(c, member=ok, disabled=bool(m and m["disabled"]), verified=m is not None or who["verified"], managed=managed,
+                   joined_at=m["joined_at"] if m else None)
 
     @r.get("/users", dependencies=guarded)
     def users():

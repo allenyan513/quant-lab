@@ -144,7 +144,8 @@ def test_machine_token_and_local_mode_still_work(lab, fresh):
     assert lab.get("/api/lab/me", headers=ok).json() == {"kind": "machine", "role": "admin", "user_id": None,
                                                           "email": None, "name": None, "member": True,
                                                           "disabled": False, "email_verified": True,
-                                                          "permissions": ["read", "users", "write"]}
+                                                          "permissions": ["read", "users", "write"], "managed": True,
+                                                          "joined_at": None}
     local = fresh.client()                                                             # local: nothing configured, no check
     assert local.get("/api/overview").status_code == 200 and local.post(WRITE, json={}).status_code == 422
     assert local.get("/api/lab/me").json()["kind"] == "local"
@@ -183,3 +184,69 @@ def test_every_write_route_needs_admin(lab, keys):
     for method, path in writes:
         url = re.sub(r"\{[^}]+\}", "1", path)
         assert lab.request(method, url, json={}, headers=t).status_code == 403, (method, path)
+
+
+def test_every_api_endpoint_needs_credentials(lab):
+    """With sign-in configured, every console endpoint (any method) answers 401 to a request without credentials, /api/lab/me included.
+    Lists the endpoints from OpenAPI, so an endpoint added later without the guard fails here."""
+    import re
+    paths = lab.app.openapi()["paths"]
+    calls = [(m.upper(), re.sub(r"\{[^}]+\}", "1", p)) for p, ops in paths.items() if p.startswith("/api/") for m in ops]
+    assert len(calls) > 20, calls
+    for method, url in calls:
+        assert lab.request(method, url, json={}).status_code == 401, (method, url)
+        assert lab.request(method, url, json={}, headers=bearer("not-a-jwt")).status_code == 401, (method, url)
+
+
+def test_the_last_admin_stays(lab, keys, fresh):
+    a = bearer(token(keys, sub="a1", email="admin@x.com"))
+    lab.get("/api/lab/me", headers=a)
+    master = bearer("secret")                                                    # the master token is not a member: it could remove anyone
+    r = lab.patch("/api/lab/users/a1", json={"role": "member"}, headers=master)
+    assert r.status_code == 409 and "last admin" in r.json()["detail"]
+    assert lab.patch("/api/lab/users/a1", json={"disabled": True}, headers=master).status_code == 409
+    lab.get("/api/lab/me", headers=bearer(token(keys, sub="m1", email="m@x.com")))
+    assert lab.patch("/api/lab/users/m1", json={"role": "admin"}, headers=master).status_code == 200
+    r = lab.patch("/api/lab/users/a1", json={"role": "member"}, headers=master)    # now there is another admin
+    assert r.status_code == 200 and r.json()["updated_by"] == "master token" and r.json()["updated_at"]
+    got = {u["user_id"]: u for u in lab.get("/api/lab/users", headers=master).json()["users"]}
+    assert got["a1"]["role"] == "member" and got["a1"]["updated_by"] == "master token"
+
+
+def test_changes_record_the_admin(lab, keys):
+    admin = bearer(token(keys, sub="a1", email="admin@x.com"))
+    lab.get("/api/lab/me", headers=admin)
+    lab.get("/api/lab/me", headers=bearer(token(keys, sub="m1", email="m@x.com")))
+    r = lab.patch("/api/lab/users/m1", json={"disabled": True}, headers=admin)
+    assert r.json()["updated_by"] == "admin@x.com"
+
+
+def test_name_follows_neon_auth(lab, keys, fresh):
+    """The Account page changes the name at Neon Auth; the next request carries it in the JWT and the member table follows."""
+    lab.get("/api/lab/me", headers=bearer(token(keys, sub="n1", email="n@x.com", name="Old Name")))
+    me = lab.get("/api/lab/me", headers=bearer(token(keys, sub="n1", email="n@x.com", name="New Name"))).json()
+    assert me["name"] == "New Name" and me["joined_at"]
+    with fresh.connect() as conn:
+        assert conn.execute("select name from lab_members where user_id = 'n1'").fetchone()["name"] == "New Name"
+
+
+def test_database_account_without_the_member_table(lab, keys, monkeypatch):
+    """Local development on qclab_member: lab_members can't be read. A verified person is a read-only member, the Users page is refused,
+    an unverified one is still held."""
+    import psycopg
+
+    from quantlab.api.identity import Identity
+
+    def refused(self, who):
+        raise psycopg.errors.InsufficientPrivilege("permission denied for table lab_members")
+
+    monkeypatch.setattr(Identity, "enter", refused)
+    t = bearer(token(keys, sub="l1", email="admin@x.com"))                     # an admin email too: roles are not known here
+    me = lab.get("/api/lab/me", headers=t).json()
+    assert me["member"] is True and me["managed"] is False and me["role"] == "member" and me["permissions"] == ["read"]
+    assert lab.get("/api/overview", headers=t).status_code == 200
+    assert lab.post(WRITE, json={}, headers=t).status_code == 403
+    assert lab.get("/api/lab/users", headers=t).status_code == 403
+    unverified = bearer(token(keys, sub="l2", email="u@x.com", verified=False))
+    assert lab.get("/api/overview", headers=unverified).status_code == 403
+    assert lab.get("/api/lab/me", headers=unverified).json()["member"] is False
