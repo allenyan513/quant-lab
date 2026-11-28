@@ -21,10 +21,11 @@ import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
 
-/** The three sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies.
+/** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; and Admin for those with the users permission.
  * The strategy group lists every strategy from GET /api/team/strategies: the ones registered with `ql new` and the live ones
  * (strategies/<name>/config.json with "live": true). Adding a strategy never needs a change here. */
-export function groups(team: TeamStrategies["strategies"] = []): Group[] {
+export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Group[] {
+  const admin: Group[] = me?.permissions.includes("users") ? [{ label: "Admin", items: [{ to: "/users", label: "Users" }] }] : [];
   return [
     { label: "Today", items: [{ to: "/", label: "Overview" }] },
     { label: "Strategies", items: team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title || t.name })) },
@@ -36,6 +37,7 @@ export function groups(team: TeamStrategies["strategies"] = []): Group[] {
         { to: "/daily", label: "Daily runs" },
       ],
     },
+    ...admin,
   ];
 }
 
@@ -61,9 +63,10 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
-        <Link to="/" className="app-word">
+        <a href="/" className="app-word" title="quant-lab home">
           quant-lab
-        </Link>
+        </a>
+        <span className="ui-meta hide-mobile">Dashboard</span>
         <div className="app-spacer" />
         {overview && (
           <Link to="/" className="cx-status" title={rs.map((r) => `${r.strategy} ${r.as_of} ${r.version ?? ""}: ${r.written ? "written" : "not written"}`).join("\n") || undefined}>
@@ -82,20 +85,20 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
   );
 }
 
-/** Who is signed in: a signed-in person shows their email (admin gets a marker); the master token shows "master token". */
+/** Who is signed in: a signed-in person shows their email and role; the master token shows "master token". */
 function Who({ me }: { me: LabMe }) {
   const text = me.kind === "machine" ? "Master token" : (me.email ?? me.name ?? me.user_id ?? "");
   return (
-    <span className="cx-inline hide-mobile" title={me.kind === "member" ? (me.role === "admin" ? "Admin: can change data" : "Member: read-only") : "Signed in with the master token"}>
+    <span className="cx-inline hide-mobile" title={me.kind === "member" ? `Role ${me.role}: ${me.permissions.join(", ")}` : "Signed in with the master token"}>
       <span className="num ui-meta">{text}</span>
-      {me.role === "admin" && <Pill tone="accent">Admin</Pill>}
+      {me.kind === "member" && me.role && <Pill tone={me.permissions.includes("write") ? "accent" : "muted"}>{me.role}</Pill>}
     </span>
   );
 }
 
-export function SideNav() {
+export function SideNav({ me }: { me?: LabMe }) {
   const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 }).data?.strategies;
-  const all = groups(team);
+  const all = groups(team, me);
   const active = sectionOf(useLocation().pathname, all);
   return (
     <nav className="side" aria-label="Console sections">
@@ -122,7 +125,7 @@ export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; 
       <main className="app-main">
         <PageSection pad="page" className="ops">
           <div className="shell">
-            <SideNav />
+            <SideNav me={me} />
             <div className="pane">{children}</div>
           </div>
         </PageSection>

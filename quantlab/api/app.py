@@ -1,7 +1,6 @@
 """Assembly of the HTTP service api-quant-lab. Start: uvicorn quantlab.api.app:app
 
-    /api/..., /console    console API and pages (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
-    GET  /                redirect to /console
+    /api/..., /, /dashboard   API and pages: public site and dashboard (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
     GET  /health          no token needed
     GET  /files/...       read-only data entry point (files.py): teammates' machines read the source of truth from here, and readers of the
                           daily results (results/<strategy>/<date>.json, e.g. sweetvaluelab.com) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
@@ -17,7 +16,6 @@ result files instead (quantlab/outputs.py), and calls to /v1 get a 404.
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import RedirectResponse
 
 from quantlab.core import db
 from quantlab.core import settings as settings_mod
@@ -52,15 +50,11 @@ def create_app(settings=None, connect=None):
     from . import files
     app.include_router(files.build(settings), dependencies=[Depends(require_reader(settings))])
 
-    @app.get("/")
-    def root():
-        return RedirectResponse("/console", status_code=303)
-
     @app.get("/health")
     def health():
         return {"ok": True}
 
-    # console API and pages (/api, /console). Built at startup like the rest: what made that slow was the data libraries its modules imported,
+    # console API and pages (/api, /, /dashboard). Built at startup like the rest: what made that slow was the data libraries its modules imported,
     # not the routes (issue #268); tests/test_startup.py keeps them out
     from . import internal
     internal.mount(app, settings, connect)

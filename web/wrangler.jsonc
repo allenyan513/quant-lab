@@ -1,8 +1,8 @@
 // Console deployment on Cloudflare (one Worker: static pages + /api forwarded to Cloud Run). See .claude/rules/deploy.md.
-// Build: pnpm build:cf (output in dist/console/, matching the page address /console/...).
+// Build: pnpm build:cf (output in dist/: the homepage at /, the dashboard at /dashboard/...).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "quant-lab-console",
+  "name": "quant-lab-console",   // the Worker keeps its name (Cloudflare build settings point at it); it now serves the whole site
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-17",
   // console domain (Allen 2026-11-22). custom_domain: Cloudflare creates the DNS record and certificate itself

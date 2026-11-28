@@ -38,7 +38,6 @@ def main(argv=None) -> int:
 
     import uvicorn
     from fastapi import FastAPI
-    from fastapi.responses import RedirectResponse
 
     from quantlab.api.cli import is_local
     from quantlab.data.store import Store
@@ -67,10 +66,6 @@ def main(argv=None) -> int:
     p = replace(p, now=lambda: noon)
     app = FastAPI(title="quantlab-dev", docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, settings, connect, p)
-
-    @app.get("/")
-    def root_page():
-        return RedirectResponse("/console", status_code=303)
 
     print(f"Fake data: {root}; database: {'temporary ' + str(root / 'pg') if stop else 'local'}; now = {noon:%Y-%m-%d %H:%M} (New York)")
     try:

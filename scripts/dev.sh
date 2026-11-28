@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local development: one command starts the API (ql web) and the frontend (Vite, reloads on code changes).
 #
-#   ./scripts/dev.sh                            # page http://localhost:5173/console/, API on 8010
+#   ./scripts/dev.sh                            # homepage http://localhost:5173/, dashboard /dashboard/, API on 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
 #
 # Database: by default the member account on the production DB from .env.dev (read by quantlab/core/settings.py;
@@ -40,5 +40,5 @@ for _ in $(seq 60); do
   sleep 0.5
 done
 
-echo "Page: http://localhost:$WEB_PORT/console/    API: http://localhost:$API_PORT"
+echo "Homepage: http://localhost:$WEB_PORT/    Dashboard: http://localhost:$WEB_PORT/dashboard/    API: http://localhost:$API_PORT"
 QUANTLAB_API_PORT="$API_PORT" pnpm --dir web dev --port "$WEB_PORT" --strictPort

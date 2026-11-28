@@ -1,17 +1,26 @@
-/** Console sign-in (2026-11-25): shares the Neon Auth accounts (Google sign-in) with sweetvaluelab.com. Follows quant-trading/services/web/lib/auth.ts:
+/** Dashboard sign-in (2026-11-28: quant-lab's own accounts, separate from sweetvaluelab.com). Neon Auth (managed Better Auth) on the
+ * Neon project that holds the qclab database: Google sign-in, or email and password with a verification link and password reset.
+ * Its emails (verification, reset) are sent by Neon Auth through Resend (SMTP, set up in the Neon console; see .claude/rules/deploy.md).
  *
  * - Sign-in happens between the browser and Neon; the session cookie lives on Neon's domain. Our API never touches it, it only sees the JWT (valid 15 minutes).
  * - We fetch the JWT ourselves: GET <AUTH_URL>/token (with the Neon cookie) returns {"token": "<jwt>"}. We do not use the SDK's getJWTToken:
  *   it does not exist in this beta and calling it raises no error; the website hit this (see the note in that file).
- * - The SDK is only used to start Google sign-in and to sign out, loaded on demand (not in the main bundle).
- * - How the backend validates this JWT, lab members and invite codes: quantlab/api/identity.py.
+ * - The SDK is only used for the sign-in, sign-up, reset and sign-out calls, loaded on demand (not in the main bundle).
+ * - How the backend validates this JWT, roles and the users admin: quantlab/api/identity.py.
  *
  * On a local console (dev database, no token configured) the backend does no check, so failing to get a JWT here does not matter.
  */
 
-/** Neon Auth URL (production branch of the Neon project quant-trading). Not a secret: the browser has to reach it directly. */
+/** quant-lab's Neon Auth URL. Not a secret: the browser has to reach it directly. Set VITE_NEON_AUTH_URL at build time (web/.env.production);
+ * the fallback is the address of the old shared sweetvaluelab Neon Auth, kept only so a build without it still signs in somewhere real. */
 const DEFAULT_AUTH_URL = "https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth";
 export const AUTH_URL: string = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL;
+
+/** Where to go after signing in: only paths on this site under /dashboard. next comes from the address bar, and following an absolute address would be an open redirect. */
+export const DASHBOARD = "/dashboard";
+export function safeNext(next: string | null): string {
+  return next && (next === DASHBOARD || next.startsWith(`${DASHBOARD}/`) || next.startsWith(`${DASHBOARD}?`)) && !next.startsWith("//") ? next : DASHBOARD;
+}
 
 export type JwtResult = { token: string } | { failure: "unauthenticated" | "unreachable" | "unexpected_shape" };
 
@@ -112,44 +121,103 @@ export const JWT_FAILURE: Record<Exclude<JwtResult, { token: string }>["failure"
   unexpected_shape: "The sign-in service sent an unexpected reply; this is a problem on our side",
 };
 
-interface SocialAuth {
-  signIn?: { social?: (a: { provider: string; callbackURL?: string }) => Promise<unknown> };
-  signOut?: () => Promise<unknown>;
+type Result = Promise<unknown>;
+interface AuthClient {
+  signIn?: {
+    social?: (a: { provider: string; callbackURL?: string }) => Result;
+    email?: (a: { email: string; password: string; callbackURL?: string }) => Result;
+  };
+  signUp?: { email?: (a: { email: string; password: string; name: string; callbackURL?: string }) => Result };
+  requestPasswordReset?: (a: { email: string; redirectTo: string }) => Result;
+  resetPassword?: (a: { newPassword: string; token: string }) => Result;
+  sendVerificationEmail?: (a: { email: string; callbackURL?: string }) => Result;
+  signOut?: () => Result;
 }
 
-let client: Promise<SocialAuth> | null = null;
+let client: Promise<AuthClient> | null = null;
 
 /** The Neon Auth SDK, loaded on demand. */
-function sdk(): Promise<SocialAuth> {
+function sdk(): Promise<AuthClient> {
   client ??= Promise.all([import("@neondatabase/neon-js/auth"), import("@neondatabase/neon-js/auth/react/adapters")]).then(
     ([{ createAuthClient }, { BetterAuthReactAdapter }]) =>
-      createAuthClient(AUTH_URL, { adapter: BetterAuthReactAdapter() }) as unknown as SocialAuth,
+      createAuthClient(AUTH_URL, { adapter: BetterAuthReactAdapter() }) as unknown as AuthClient,
   );
   return client;
 }
 
-/** Better Auth does not throw on errors but returns {data, error}: check both kinds of failure. Returns an error message, or null if there was no error. */
-async function attempt(run: () => Promise<unknown>): Promise<string | null> {
+/** What a call to Better Auth gave back: it does not throw on errors but returns {data, error}. */
+export type Outcome = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
+
+/** Better Auth does not throw on errors but returns {data, error}: check both kinds of failure. */
+export async function attempt(run: () => Result): Promise<Outcome> {
   try {
-    const res = (await run()) as { error?: { message?: unknown } | null } | null;
+    const res = (await run()) as { data?: unknown; error?: { message?: unknown; code?: unknown } | null } | null;
     const err = res && typeof res === "object" ? res.error : null;
-    if (!err) return null;
-    return typeof err === "object" && typeof err.message === "string" ? err.message : "Sign-in failed";
+    if (!err) return { ok: true, data: res && typeof res === "object" ? res.data : null };
+    const message = typeof err === "object" && typeof err.message === "string" ? err.message : "Sign-in failed";
+    const code = typeof err === "object" && typeof err.code === "string" ? err.code : undefined;
+    return { ok: false, error: message, code };
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-/** Sign in with Google: the page goes to Google and comes back to callbackURL when done. */
-export async function signInWithGoogle(callbackURL: string): Promise<string | null> {
+const missing = (what: string): Outcome => ({ ok: false, error: `${what} is not available in this build` });
+
+/** The address the browser lands on after leaving for Neon (Google, a verification link): back to this site. */
+const here = (path: string) => `${location.origin}${path}`;
+
+/** Sign in with Google: the page goes to Google and comes back to the login page (which then goes on to next). */
+export async function signInWithGoogle(next: string): Promise<Outcome> {
   const fn = (await sdk()).signIn?.social;
-  if (!fn) return "Google sign-in is not available in this build";
-  return attempt(() => fn({ provider: "google", callbackURL }));
+  if (!fn) return missing("Google sign-in");
+  return attempt(() => fn({ provider: "google", callbackURL: here(`/login?next=${encodeURIComponent(next)}`) }));
 }
 
-/** Sign out of the Neon session. sweetvaluelab.com is signed out too (same account, same session). */
-export async function signOutNeon(): Promise<string | null> {
+export async function signInWithEmail(email: string, password: string): Promise<Outcome> {
+  const fn = (await sdk()).signIn?.email;
+  if (!fn) return missing("Email sign-in");
+  forgetJwt();
+  return attempt(() => fn({ email: email.trim(), password }));
+}
+
+/** Create an account. Better Auth answers {user: {emailVerified}}: when false, a verification link is on its way
+ * (clicking it signs the person in and lands on the dashboard). */
+export async function signUpWithEmail(name: string, email: string, password: string): Promise<Outcome & { verify?: boolean }> {
+  const fn = (await sdk()).signUp?.email;
+  if (!fn) return missing("Sign-up");
+  forgetJwt();
+  const out = await attempt(() => fn({ name: name.trim(), email: email.trim(), password, callbackURL: here(DASHBOARD) }));
+  if (!out.ok) return out;
+  const user = (out.data as { user?: { emailVerified?: unknown } } | null)?.user;
+  return { ...out, verify: user?.emailVerified === false };
+}
+
+export async function resendVerification(email: string): Promise<Outcome> {
+  const fn = (await sdk()).sendVerificationEmail;
+  if (!fn) return missing("Resending the email");
+  return attempt(() => fn({ email: email.trim(), callbackURL: here(DASHBOARD) }));
+}
+
+/** Email a reset link. The link goes through Neon and lands on /reset-password?token=... (or ?error=INVALID_TOKEN when it has expired). */
+export async function requestPasswordReset(email: string): Promise<Outcome> {
+  const fn = (await sdk()).requestPasswordReset;
+  if (!fn) return missing("Password reset");
+  return attempt(() => fn({ email: email.trim(), redirectTo: here("/reset-password") }));
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<Outcome> {
+  const fn = (await sdk()).resetPassword;
+  if (!fn) return missing("Password reset");
+  return attempt(() => fn({ newPassword, token }));
+}
+
+/** Sign out of the Neon session. */
+export async function signOutNeon(): Promise<Outcome> {
   forgetJwt();
   const fn = (await sdk()).signOut;
-  return fn ? attempt(() => fn()) : null;
+  return fn ? attempt(() => fn()) : { ok: true, data: null };
 }
+
+/** Better Auth's minimum (its default minPasswordLength). The form checks it first so the person is not sent off and back for nothing. */
+export const MIN_PASSWORD = 8;

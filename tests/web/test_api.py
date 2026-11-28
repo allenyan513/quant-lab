@@ -18,7 +18,7 @@ def test_auth(world):
     ok = {"Authorization": "Bearer secret"}
     assert c.get("/api/overview", headers=ok).status_code == 200
     assert c.post(WRITE, json=NOOP, headers=ok).status_code == 422                    # past authentication, stopped by validation of the request body
-    assert c.get("/console/").status_code == 200                                       # the page itself needs no token: fill it in after opening
+    assert c.get("/dashboard/").status_code == 200                                     # the page itself needs no token: fill it in after opening
     assert world.client().get("/api/overview").status_code == 200                     # no token configured locally: no check
 
 
@@ -199,19 +199,23 @@ def test_spa(world, tmp_path):
     (static / "index.html").write_text("<html>new UI</html>")
     (static / "assets" / "app.js").write_text("console.log(1)")
     c = TestClient(world.app(static=static))
-    for path in ("/console", "/console/", "/console/strategy/long_12m", "/console/data/review"):
+    for path in ("/", "/login", "/signup", "/forgot-password", "/reset-password", "/dashboard", "/dashboard/",
+                 "/dashboard/strategy/long_12m", "/dashboard/data/review"):
         r = c.get(path)
         assert r.status_code == 200 and "new UI" in r.text, path
-    assert c.get("/console/assets/app.js").text == "console.log(1)"
-    assert c.get("/console/assets/missing.js").status_code == 404
+    assert c.get("/assets/app.js").text == "console.log(1)"
+    assert c.get("/assets/missing.js").status_code == 404
+    assert c.get("/no-such-page").status_code == 404                                  # outside the site's pages: not index.html
+    r = c.get("/console/data/review?kind=cap", follow_redirects=False)                # the old address
+    assert r.status_code == 301 and r.headers["location"] == "/dashboard/data/review?kind=cap"
     r = c.get("/api/no-such-thing")
     assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
-    assert c.get("/console/..%2F..%2Fpyproject.toml").status_code in (200, 404)
-    assert "[project]" not in c.get("/console/..%2F..%2Fpyproject.toml").text
+    assert c.get("/..%2F..%2Fpyproject.toml").status_code in (200, 404)
+    assert "[project]" not in c.get("/..%2F..%2Fpyproject.toml").text
 
 
 def test_spa_without_build(world, tmp_path):
-    r = TestClient(world.app(static=tmp_path / "nothing")).get("/console/models")
+    r = TestClient(world.app(static=tmp_path / "nothing")).get("/dashboard/models")
     assert r.status_code == 200 and "pnpm build" in r.text
 
 
