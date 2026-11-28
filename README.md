@@ -27,10 +27,10 @@ git clone git@github.com:allenyan513/quant-lab.git && cd quant-lab
 uv sync                                     # install dependencies
 uv run ql data pull                         # download the data to data/ (about 4 GB, a few minutes)
 uv run ql backtest momentum_top20 --start 2015-01-01    # run an example strategy; prints annual return, Sharpe, max drawdown
-./scripts/dev.sh                            # local console: http://localhost:5173/console/
+./scripts/dev.sh                            # local site: http://localhost:5173/ (dashboard at /dashboard/)
 ```
 
-The online console is https://lab.sweetvaluelab.com : sign in with Google; the first time you need an invite code (ask Allen).
+The online dashboard is https://lab.sweetvaluelab.com/dashboard : create an account there (Google, or email and password).
 
 Nothing to configure: `.env.dev` in the repo already has the data endpoint and the database account. Data is read-only
 and the database account can only read and write research and backtest results, so nothing you do locally can touch

@@ -29,7 +29,7 @@ Each live strategy (`"live": true` in `strategies/*/config.json`) writes one res
 
 ```
 quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
-           factors/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, /console, /files)  jobs/ (pipeline)
+           factors/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
 strategies/  research/  web/  sql/  tests/  scripts/
 ```
 
@@ -39,7 +39,7 @@ strategies/  research/  web/  sql/  tests/  scripts/
 uv sync
 uv run ruff check && uv run pytest       # must pass on your machine before a PR: CI does not run on PRs into dev
 pnpm --dir web test                      # if you touched web/
-./scripts/dev.sh                         # local console at http://localhost:5173/console/
+./scripts/dev.sh                         # local site at http://localhost:5173/ (dashboard: /dashboard/)
 ```
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).

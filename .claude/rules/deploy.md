@@ -18,15 +18,16 @@ paths:
 Website backend, Cloud Scheduler ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
                                                      /files (read-only data entry point: teammates' machines download the master from here, and the website
                                                      reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
-Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  /console pages; /api forwarded to Cloud Run
-        ──> Neon Auth (accounts shared with sweetvaluelab, Google sign-in)  gets a JWT and calls /api with it (quantlab/api/identity.py)
+Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  homepage and sign-in pages at /, dashboard at /dashboard; /api forwarded to Cloud Run
+        ──> quant-lab's own Neon Auth (Google, or email + password; emails sent through Resend)  gets a JWT and calls /api with it (quantlab/api/identity.py)
 Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: Neon project qclab, branch main, database qclab
 ```
 
 - **Cloud Run is managed by the owner (Allen) by hand in the console**: config changes and rollbacks happen in the console. The repo has no deploy config; don't deploy from a local machine.
   After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it: `build-triggers.json`, a copy of the console setting).
 - **The Cloudflare Worker** is connected to the repo and builds by itself when `web/` changes on `main` (build command `pnpm run build:cf`, root directory `web`).
-  By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/console` directly and seeing "The frontend is not built yet" is expected.
+  By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/dashboard` directly and seeing "The frontend is not built yet" is expected.
+  The old address `/console/...` answers 301 to `/dashboard/...` (Worker and service both).
   How the Worker handles `/api` (`web/worker/index.ts`): requests without `Authorization: Bearer` get a 401 at the edge;
   GETs on the `EDGE_CACHE` list (e.g. the factor library) are cached at the edge for 5 minutes keyed by "URL + hash of the token",
   with the response header `x-edge-cache: HIT|MISS`. Before adding an endpoint to the list, make sure it changes only when the pipeline finishes.
@@ -57,14 +58,38 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | Name | Value |
 |---|---|
 | `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (the pipeline writes `job_runs`, `data_checks`…). The service does not migrate at startup (see the release steps above) |
-| `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the console (`/api`, entered the first time the page opens and stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
-| `QCLAB_NEON_AUTH_URL` | Neon Auth for console sign-in (accounts shared with sweetvaluelab, on the production branch of the Neon project quant-trading): `https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`. Not set = the console accepts only the master token |
-| `QCLAB_INVITE_CODE` | Invite code: entered the first time someone opens the console. Changing it doesn't affect people who already joined; not set = nobody can join |
-| `QCLAB_ADMIN_EMAILS` | Emails that are admin on joining, comma-separated (the owner's). Everyone else is a member: can see everything, can't do console writes |
+| `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the dashboard (`/api`, the "master token" entry under the sign-in form, stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
+| `QCLAB_NEON_AUTH_URL` | quant-lab's own Neon Auth (see "Accounts" below), the same address as `VITE_NEON_AUTH_URL` in `web/.env.production`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
+| `QCLAB_ADMIN_EMAILS` | Emails that are admin on their first sign-in, comma-separated (the owner's). Everyone else joins as a member: can see everything, can't write. Later changes happen on the dashboard's Users page |
+| ~~`QCLAB_INVITE_CODE`~~ | Gone since 2026-11-28 (anyone with a verified email may sign up). Delete it from the service; left there it is ignored |
 | `QCLAB_READ_TOKEN` | Read-only token: can only call `/files` (download data); given to teammates. Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
+
+## Accounts (Neon Auth, Google, Resend)
+
+Since 2026-11-28 quant-lab has its own accounts, separate from sweetvaluelab.com: Neon Auth (managed Better Auth) on the Neon project qclab,
+branch main, database qclab. Sign-in: Google, or email + password (verification link at sign-up, reset link for a forgotten password).
+Neon Auth sends those emails through Resend's SMTP. Who may enter and with which role is ours (`lab_members`, `quantlab/api/identity.py`):
+any account with a verified email joins as a member on its first visit; admins change roles and disable accounts on `/dashboard/users`.
+An account from the old shared Neon Auth keeps its row, role and disabled flag when the same email signs in again (the row moves to the new id).
+
+Set up once by the owner, in this order (the release waits for steps 1-6):
+
+1. Neon console → project qclab → branch main → Auth: enable it (Better Auth) on the database `qclab`. Its address looks like
+   `https://<endpoint>.neonauth.<region>.aws.neon.tech/qclab/auth`. Settings → application name `quant-lab`.
+2. Trusted domains: `https://lab.sweetvaluelab.com` (and `http://localhost:5173` for local work).
+3. Google Cloud console → APIs & Services → Credentials → a new OAuth client (Web application) for quant-lab, with the redirect URI Neon Auth's
+   Google provider page shows; put its client id and secret into that page.
+4. Email & password: enabled, require email verification, method **link**, send verification on sign-up, revoke sessions on password reset.
+5. Email provider → custom SMTP with Resend: verify the sending domain in Resend first, then host `smtp.resend.com`, port `465`, username `resend`,
+   password = a Resend API key (sending only), sender `noreply@<that domain>`, name `quant-lab`. Send the test email from the Neon console.
+6. The address from step 1 goes in two places: `VITE_NEON_AUTH_URL` in `web/.env.production` (a commit; not a secret) and `QCLAB_NEON_AUTH_URL` on Cloud Run.
+   Delete `QCLAB_INVITE_CODE` from Cloud Run.
+
+Checking after release: sign up with an email address (the link arrives, opens the dashboard), sign out, "Forgot password?" (the link arrives, the new password works),
+Continue with Google, and on `/dashboard/users` the owner's account shows as admin.
 
 ## Schedule (Cloud Scheduler, `scripts/scheduler.sh`)
 
@@ -81,7 +106,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
   and "quant-lab: scheduled call failed" when a scheduler attempt fails or a `/tasks/` request returns 5xx.
 - The jobs carry the master token in their Authorization header: after changing `QCLAB_API_TOKEN`, run `QUANTLAB_ENV_FILE=.env.prod ./scripts/scheduler.sh <email>` again.
 - Pause / resume / run now: `gcloud scheduler jobs pause|resume|run quantlab-daily --location us-east1 --project default-allen`.
-- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the console's Daily runs page.
+- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the dashboard's Daily runs page.
 - One pipeline run takes about 40 minutes, mostly data: prices and market caps each call FMP once per security (about 5,000).
 - The old Cloud Scheduler jobs `qclab-*` in the project call the retired `api-qc-lab` service; they are not part of this.
 
