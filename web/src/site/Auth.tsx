@@ -1,8 +1,8 @@
 /** The sign-in pages of the public site (2026-11-28: quant-lab's own accounts in its own Neon Auth; lib/auth.ts):
  *
  *   /login             Google, or email and password. Already signed in: straight on to ?next (a /dashboard path)
- *   /signup            Google, or name + email + password; then "check your inbox" until the verification link is clicked
- *   /forgot-password   email -> a reset link (valid 1 hour), sent by Neon Auth through Resend
+ *   /signup            Google, or name + email + password; then the 6-digit code from the email (Neon Auth sends it; valid 15 minutes)
+ *   /forgot-password   email -> a reset link (valid 1 hour), sent by Neon Auth
  *   /reset-password    ?token=... from that link -> a new password
  *
  * Who may enter is decided by the backend (/api/lab/me, quantlab/api/identity.py): any account with a verified email; disabled accounts stay out.
@@ -26,6 +26,7 @@ import {
   signInWithGoogle,
   signOutNeon,
   signUpWithEmail,
+  verifyEmailCode,
 } from "../lib/auth";
 import { SitePage } from "./chrome";
 
@@ -164,7 +165,7 @@ export function Login() {
       </AuthPage>
     );
   }
-  if (step === "verify" && me) return <VerifyEmail email={me.email ?? ""} onSwitch={() => void switchAccount()} />;
+  if (step === "verify" && me) return <VerifyEmail email={me.email ?? ""} next={next} onSwitch={() => void switchAccount()} sent={me.user_id === null} />;
   if (step === "disabled" && me) {
     return (
       <AuthPage>
@@ -215,38 +216,88 @@ export function Login() {
   );
 }
 
-/** Signed up or signed in with an email that is not verified yet: the link is in the inbox; it can be sent again. */
-function VerifyEmail({ email, onSwitch }: { email: string; onSwitch?: () => void }) {
+/** An email that is not verified yet: enter the 6-digit code Neon Auth sent (on sign-up, and on each sign-in attempt while unverified).
+ * A right code signs the person in; then on to next. sent=false (signed in elsewhere, never sent here): the first button sends one. */
+function VerifyEmail({ email, next, onSwitch, sent: already = true }: { email: string; next: string; onSwitch?: () => void; sent?: boolean }) {
+  const [code, setCode] = useState("");
   const [sent, setSent] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(already);
   const again = async () => {
     setBusy(true);
     setError(undefined);
     const out = await resendVerification(email);
     setBusy(false);
-    if (out.ok) setSent(`A new link is on its way to ${email}.`);
-    else setError(out.error);
+    if (out.ok) {
+      setAsked(true);
+      setSent(`A new code is on its way to ${email}.`);
+    } else setError(out.error);
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    const out = await verifyEmailCode(email, code);
+    if (!out.ok) {
+      setBusy(false);
+      return setError(out.error);
+    }
+    location.assign(next);
   };
   return (
     <AuthPage>
-      <Panel flush>
-        <PanelHead title="Check your inbox" note={email || undefined} />
-        <div className="cx-dialog-body st-form">
-          <p className="ui-meta">
-            We sent a verification link to <span className="num">{email || "your email"}</span>. Open it to finish: it signs you in and opens the dashboard.
-            The link expires after 15 minutes.
-          </p>
-          {sent && <Note text={sent} />}
-          {error && <ErrorLine text={error} />}
-        </div>
-        <PanelFoot>
-          {onSwitch ? <Button onClick={onSwitch}>Use another account</Button> : <Link className="st-link ui-meta" to="/login">Back to sign in</Link>}
-          <Button kind="primary" onClick={() => void again()} disabled={busy || !email}>
-            {busy ? "Sending…" : "Send the link again"}
-          </Button>
-        </PanelFoot>
-      </Panel>
+      <form onSubmit={(e) => void submit(e)}>
+        <Panel flush>
+          <PanelHead title="Verify your email" note={email || undefined} />
+          <div className="cx-dialog-body st-form">
+            <p className="ui-meta">
+              {asked ? (
+                <>
+                  We sent a 6-digit code to <span className="num">{email || "your email"}</span>. Enter it here; it expires after 15 minutes. Check the spam
+                  folder if it is not in the inbox.
+                </>
+              ) : (
+                <>
+                  <span className="num">{email}</span> is not verified yet. Send a code to it, then enter it here.
+                </>
+              )}
+            </p>
+            <Field label="Code">
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                maxLength={8}
+                style={fieldStyle}
+              />
+            </Field>
+            {sent && <Note text={sent} />}
+            {error && <ErrorLine text={error} />}
+          </div>
+          <PanelFoot>
+            <Button onClick={() => void again()} disabled={busy || !email}>
+              {asked ? "Send a new code" : "Send a code"}
+            </Button>
+            <Button kind="primary" type="submit" disabled={busy || code.replace(/\s/g, "").length < 6}>
+              {busy ? "Checking…" : "Verify"}
+            </Button>
+          </PanelFoot>
+        </Panel>
+      </form>
+      <div className="st-under">
+        {onSwitch ? (
+          <button type="button" className="nav-link cx-link ui-meta" onClick={onSwitch}>
+            Use another account
+          </button>
+        ) : (
+          <Link className="ui-meta" to="/login">
+            Back to sign in
+          </Link>
+        )}
+      </div>
     </AuthPage>
   );
 }
@@ -273,7 +324,7 @@ export function Signup() {
     location.assign(next);
   };
 
-  if (verify) return <VerifyEmail email={email.trim()} />;
+  if (verify) return <VerifyEmail email={email.trim()} next={next} />;
   return (
     <AuthPage>
       <form onSubmit={(e) => void submit(e)}>
@@ -289,7 +340,7 @@ export function Signup() {
             {error && <ErrorLine text={error} />}
           </div>
           <PanelFoot>
-            <span className="ui-meta">We will email you a link to confirm the address.</span>
+            <span className="ui-meta">We will email you a code to confirm the address.</span>
             <Button kind="primary" type="submit" disabled={busy || !name.trim() || !email.trim() || password.length < MIN_PASSWORD}>
               {busy ? "Creating…" : "Create account"}
             </Button>

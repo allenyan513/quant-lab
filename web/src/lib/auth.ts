@@ -1,6 +1,7 @@
 /** Dashboard sign-in (2026-11-28: quant-lab's own accounts, separate from sweetvaluelab.com). Neon Auth (managed Better Auth) on the
- * Neon project that holds the qclab database: Google sign-in, or email and password with a verification link and password reset.
- * Its emails (verification, reset) are sent by Neon Auth through Resend (SMTP, set up in the Neon console; see .claude/rules/deploy.md).
+ * Neon project that holds the qclab database: Google sign-in, or email and password with a 6-digit verification code and a password reset link.
+ * Its emails are sent by Neon Auth itself (its shared sender for now; a custom SMTP such as Resend can replace it in the Neon console with no code change,
+ * since codes work with both; see .claude/rules/deploy.md "Accounts").
  *
  * - Sign-in happens between the browser and Neon; the session cookie lives on Neon's domain. Our API never touches it, it only sees the JWT (valid 15 minutes).
  * - We fetch the JWT ourselves: GET <AUTH_URL>/token (with the Neon cookie) returns {"token": "<jwt>"}. We do not use the SDK's getJWTToken:
@@ -130,7 +131,10 @@ interface AuthClient {
   signUp?: { email?: (a: { email: string; password: string; name: string; callbackURL?: string }) => Result };
   requestPasswordReset?: (a: { email: string; redirectTo: string }) => Result;
   resetPassword?: (a: { newPassword: string; token: string }) => Result;
-  sendVerificationEmail?: (a: { email: string; callbackURL?: string }) => Result;
+  emailOtp?: {
+    sendVerificationOtp?: (a: { email: string; type: "email-verification" }) => Result;
+    verifyEmail?: (a: { email: string; otp: string }) => Result;
+  };
   signOut?: () => Result;
 }
 
@@ -181,22 +185,31 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return attempt(() => fn({ email: email.trim(), password }));
 }
 
-/** Create an account. Better Auth answers {user: {emailVerified}}: when false, a verification link is on its way
- * (clicking it signs the person in and lands on the dashboard). */
+/** Create an account. Better Auth answers {user: {emailVerified}}: when false, a 6-digit code is on its way (Neon Auth sends it on sign-up)
+ * and there is no session until verifyEmailCode. */
 export async function signUpWithEmail(name: string, email: string, password: string): Promise<Outcome & { verify?: boolean }> {
   const fn = (await sdk()).signUp?.email;
   if (!fn) return missing("Sign-up");
   forgetJwt();
-  const out = await attempt(() => fn({ name: name.trim(), email: email.trim(), password, callbackURL: here(DASHBOARD) }));
+  const out = await attempt(() => fn({ name: name.trim(), email: email.trim(), password }));
   if (!out.ok) return out;
   const user = (out.data as { user?: { emailVerified?: unknown } } | null)?.user;
   return { ...out, verify: user?.emailVerified === false };
 }
 
+/** Check the code from the email. Neon Auth signs the person in when it is right (auto sign-in after verification is on). */
+export async function verifyEmailCode(email: string, code: string): Promise<Outcome> {
+  const fn = (await sdk()).emailOtp?.verifyEmail;
+  if (!fn) return missing("Email verification");
+  forgetJwt();
+  return attempt(() => fn({ email: email.trim(), otp: code.replace(/\s/g, "") }));
+}
+
+/** Send a new code (a code expires after 15 minutes). */
 export async function resendVerification(email: string): Promise<Outcome> {
-  const fn = (await sdk()).sendVerificationEmail;
-  if (!fn) return missing("Resending the email");
-  return attempt(() => fn({ email: email.trim(), callbackURL: here(DASHBOARD) }));
+  const fn = (await sdk()).emailOtp?.sendVerificationOtp;
+  if (!fn) return missing("Resending the code");
+  return attempt(() => fn({ email: email.trim(), type: "email-verification" }));
 }
 
 /** Email a reset link. The link goes through Neon and lands on /reset-password?token=... (or ?error=INVALID_TOKEN when it has expired). */

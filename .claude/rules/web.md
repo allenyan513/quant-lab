@@ -72,7 +72,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   The frontend checks `me.permissions`, not `me.role`. A new role is one line in `ROLES` plus a migration widening the check on `lab_members.role`.
   Locally, with neither the master token nor Neon Auth configured, nothing is checked.
   Frontend: `lib/auth.ts` (the Neon Auth calls; asks Neon for the JWT; on return from Google sign-in, first exchanges `neon_auth_session_verifier` from the address bar for a session),
-  `site/Auth.tsx` (sign in, sign up, verify email, forgot and reset password; the master-token entry is tucked under sign-in). `api/client.ts` sends the master token if it has one stored, otherwise the JWT.
+  `site/Auth.tsx` (sign in, sign up, the 6-digit email code, forgot and reset password; the master-token entry is tucked under sign-in). `api/client.ts` sends the master token if it has one stored, otherwise the JWT.
 - The API only turns the results of existing functions into JSON. Algorithms and definitions are not rewritten in the API or the frontend: if a number is missing, add it in the right module (with tests).
 
 ## When an endpoint's response changes

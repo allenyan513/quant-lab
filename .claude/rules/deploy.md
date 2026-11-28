@@ -19,7 +19,7 @@ Website backend, Cloud Scheduler ──> Cloud Run "api-quant-lab"  /tasks/* (da
                                                      /files (read-only data entry point: teammates' machines download the master from here, and the website
                                                      reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
 Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  homepage and sign-in pages at /, dashboard at /dashboard; /api forwarded to Cloud Run
-        ──> quant-lab's own Neon Auth (Google, or email + password; emails sent through Resend)  gets a JWT and calls /api with it (quantlab/api/identity.py)
+        ──> quant-lab's own Neon Auth (Google, or email + password)  gets a JWT and calls /api with it (quantlab/api/identity.py)
 Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: Neon project qclab, branch main, database qclab
 ```
 
@@ -67,33 +67,30 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
 
-## Accounts (Neon Auth, Google, Resend)
+## Accounts (Neon Auth, Google)
 
-Since 2026-11-28 quant-lab has its own accounts, separate from sweetvaluelab.com: Neon Auth (managed Better Auth) on the Neon project qclab,
-branch main, database qclab. Sign-in: Google, or email + password (verification link at sign-up, reset link for a forgotten password).
-Neon Auth sends those emails through Resend's SMTP. Who may enter and with which role is ours (`lab_members`, `quantlab/api/identity.py`):
-any account with a verified email joins as a member on its first visit; admins change roles and disable accounts on `/dashboard/users`.
-An account from the old shared Neon Auth keeps its row, role and disabled flag when the same email signs in again (the row moves to the new id).
+Since 2026-11-28 quant-lab has its own accounts, separate from sweetvaluelab.com: Neon Auth (managed Better Auth) on the Neon project qclab
+(`rough-mouse-16052385`), branch main, database qclab. Address: `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`
+(in `web/src/lib/auth.ts`, `web/.env.production` and Cloud Run's `QCLAB_NEON_AUTH_URL`).
 
-Address: `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth` (in `web/src/lib/auth.ts`, `web/.env.production` and Cloud Run's `QCLAB_NEON_AUTH_URL`).
+Sign-in: Google, or email + password. An email account is verified with a **6-digit code** Neon Auth emails at sign-up (and again on each sign-in
+attempt while unverified; valid 15 minutes); a forgotten password gets a reset link (valid 1 hour). Who may enter and with which role is ours
+(`lab_members`, `quantlab/api/identity.py`): any account with a verified email joins as a member on its first visit; admins change roles and disable
+accounts on `/dashboard/users`. An account from the old shared Neon Auth keeps its row, role and disabled flag when the same email signs in again.
 
-Set up once by the owner, in this order (the release waits for steps 1-6):
+Neon Auth settings (Neon console → project qclab → Auth; set 2026-11-28):
 
-1. Done 2026-11-28 (`neon deploy` with a `neon.ts` holding `auth: true`): Neon Auth (Better Auth) on project qclab (`rough-mouse-16052385`),
-   branch main, database `qclab`. Still to do in the Neon console: Settings → application name `quant-lab`.
-2. Done 2026-11-28: trusted domain `https://lab.sweetvaluelab.com`; localhost is allowed for local work.
-3. Google Cloud console → APIs & Services → Credentials → a new OAuth client (Web application) for quant-lab, with the redirect URI Neon Auth's
-   Google provider page shows; put its client id and secret into that page.
-4. Email & password: enabled, require email verification, method **link**, send verification on sign-up, revoke sessions on password reset.
-5. Email provider → custom SMTP with Resend: verify the sending domain in Resend first, then host `smtp.resend.com`, port `465`, username `resend`,
-   password = a Resend API key (sending only), sender `noreply@<that domain>`, name `quant-lab`. Send the test email from the Neon console.
-6. Cloud Run: set `QCLAB_NEON_AUTH_URL` to the address above, delete `QCLAB_INVITE_CODE`. (The pages already carry the address.)
+| Setting | Value |
+|---|---|
+| Application name | `quant-lab` (shown in the emails) |
+| Trusted domains | `https://lab.sweetvaluelab.com`; localhost allowed (local work) |
+| Email & password | on; sign-up allowed; **verification required, by code (OTP)**, sent on sign-up and on sign-in; signed in after verifying; sessions revoked on password reset |
+| Email provider | Neon's shared sender `auth@mail.myneon.app`, name `quant-lab`. Rate-limited and not for large volumes; codes and reset links work on it. To move to Resend: custom SMTP `smtp.resend.com:465`, user `resend`, password = a Resend API key, sender on a verified domain. No code change (codes work on both) |
+| Google | Neon's shared credentials (Google's screen names Neon). Own OAuth client: Google Cloud → Credentials → OAuth client (Web), redirect URI as Neon's Google page shows, id and secret into that page |
 
-Until steps 4-5 are done an email sign-up gets no verification email (Neon's default sends none), so the backend keeps it out with
-"verify your email"; Google accounts are verified and get in. Google works before step 3 too, on Neon's shared Google credentials (Google's screen then names Neon, not quant-lab).
-
-Checking after release: sign up with an email address (the link arrives, opens the dashboard), sign out, "Forgot password?" (the link arrives, the new password works),
-Continue with Google, and on `/dashboard/users` the owner's account shows as admin.
+Still to do at release: on Cloud Run set `QCLAB_NEON_AUTH_URL` to the address above and delete `QCLAB_INVITE_CODE`, **at the same time as** `dev` goes
+into `main` (set earlier, people signed in through the old pages are refused). Checking after release: sign up with an email (the code arrives, the dashboard opens),
+"Forgot password?" (the link arrives, the new password works), Continue with Google, and on `/dashboard/users` the owner's account shows as admin.
 
 ## Schedule (Cloud Scheduler, `scripts/scheduler.sh`)
 
