@@ -88,7 +88,7 @@ def test_blocked_card_says_when_it_takes_effect(fresh):
     r = c.get("/api/data/blocked").json()["blocked"]["release"]
     assert r["missed"] == [str(d2), str(d1)] and r["manual"] == [str(d2), str(d1)]   # noon: the schedule rates the next trading day
     assert r["next_run"].startswith(str(d2)) and r["next_as_of"] == str(cal.next_session(d2))
-    assert "actions/workflows/daily.yml" in r["actions_url"]
+    assert r["manual_commands"] == [f"QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of {d}" for d in r["manual"]]
 
 
 def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):

@@ -83,18 +83,22 @@ function When({ release: r, pending, needsCode }: { release: Release; pending: n
         {needsCode
           ? "One check needs a code fix: once the fix is merged into main, the next scheduled run unblocks it."
           : pending
-            ? `${pending} still to review. After that, the next scheduled run (about ${run} ET) retries the data update and, once unblocked, writes the results for ${r.next_as_of}.`
-            : `The next scheduled run (about ${run} ET) retries the data update and, once unblocked, writes the results for ${r.next_as_of}. GitHub schedules often start a few minutes to half an hour late.`}
+            ? `${pending} still to review. After that, the next scheduled run (${run} ET) retries the data update and, once unblocked, writes the results for ${r.next_as_of}.`
+            : `The next scheduled run (${run} ET) retries the data update and, once unblocked, writes the results for ${r.next_as_of}.`}
       </p>
       {r.manual.length > 0 && (
-        <p>
-          The schedule won't backfill results for these days; after unblocking, run them by hand:
-          <a href={r.actions_url} target="_blank" rel="noreferrer" className="c-accent-ink">
-            Actions → daily → Run workflow
-          </a>
-          , one grading day at a time, in this order: <span className="num">{r.manual.join(" → ")}</span>.
-          Run the latest day first: it fetches all the data at once, and the earlier days skip the fetch. If you don't want to wait for the schedule, you can start with the latest day now.
-        </p>
+        <div className="cx-stack-sm">
+          <p>
+            The schedule won't backfill results for these days; after unblocking, the owner runs them by hand, one grading day at a time, in this
+            order: <span className="num">{r.manual.join(" → ")}</span>. Run the latest day first: it fetches all the data at once, and the earlier
+            days skip the fetch. If you don't want to wait for the schedule, you can start with the latest day now.
+          </p>
+          {r.manual_commands.map((c) => (
+            <code key={c} className="num">
+              {c}
+            </code>
+          ))}
+        </div>
       )}
     </div>
   );

@@ -201,7 +201,7 @@ export type BlockedItem = {
 /** fix: review = judge one by one on the review page; wait = wait for FMP, the next scheduled run retries; code = the code needs a fix. */
 export type BlockedCheck = { name: string; detail: string; fix: "review" | "wait" | "code"; how: string; items: BlockedItem[] };
 /** What to do once blocked. manual: days the schedule will not backfill and that need a manual run, already sorted in backfill order (latest first). */
-export type Release = { next_run: string; next_as_of: string; missed: string[]; manual: string[]; actions_url: string };
+export type Release = { next_run: string; next_as_of: string; missed: string[]; manual: string[]; manual_commands: string[] };
 export type Blocked = {
   blocked: { day: string; attempts: number; first_failed_at: string; last_failed_at: string; checks: BlockedCheck[]; pending: number; release: Release } | null;
 };
