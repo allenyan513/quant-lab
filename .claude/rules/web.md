@@ -27,7 +27,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /algorithms  /algorithms/<name>                         Algorithm files under strategies/
 /factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
 /users                                                  Accounts and roles (the users permission)
-/account                                                Who is signed in, what the role allows, sign out (also the account link in the top bar)
+/account                                                Profile, password, sessions, role (also in the user menu, top right)
 ```
 
 - The "Strategies" group on the left lists `GET /api/team/strategies`: every strategy registered with `ql new` (`strategy_registry`)
@@ -35,6 +35,19 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
 - Files under `strategies/` written the QuantConnect way are called "**algorithms**" in the UI.
+
+## Sign-in protection (2026-11-28)
+
+- **The backend is the protection.** Every `/api` endpoint passes `identity.guard`: no credentials 401, not in the lab 403.
+  `tests/web/test_identity.py::test_every_api_endpoint_needs_credentials` calls every endpoint without credentials, so a new one without the guard fails there.
+  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`.
+- **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
+  Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
+- **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
+- **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
+  account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
+  Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
+- The user menu (avatar, top right) holds Account (`/dashboard/account`: name, sign-in method, password, sign out everywhere, role) and Sign out.
 
 ## UI uses only the Terminal design system
 

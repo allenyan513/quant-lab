@@ -236,6 +236,9 @@ export interface LabMe {
   email_verified: boolean;
   role: string | null;
   permissions: string[];
+  /** false: this server's database account can't read the member list (local development), so the role is the default one */
+  managed: boolean;
+  joined_at: string | null;
   user_id: string | null;
   email: string | null;
   name: string | null;
@@ -250,6 +253,9 @@ export interface LabUser {
   disabled: boolean;
   joined_at: string;
   last_seen_at: string | null;
+  /** who last changed the role or disabled flag (an admin's email, or "master token"), and when */
+  updated_at: string | null;
+  updated_by: string | null;
 }
 
 /** GET /api/lab/users: every account, and the roles with what each may do. */

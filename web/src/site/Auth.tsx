@@ -139,7 +139,7 @@ export function Login() {
     if (!out.ok) {
       setBusy(false);
       if (out.code === "EMAIL_NOT_VERIFIED") {
-        setMe({ kind: "member", member: false, disabled: false, email_verified: false, role: null, permissions: [], user_id: null, email, name: null });
+        setMe({ kind: "member", member: false, disabled: false, email_verified: false, role: null, permissions: [], managed: true, joined_at: null, user_id: null, email, name: null });
         return setStep("verify");
       }
       return setError(out.error);
@@ -311,6 +311,17 @@ export function Signup() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [verify, setVerify] = useState(false);
+
+  // already signed in and in the lab: there is nothing to sign up for, go on
+  useEffect(() => {
+    let live = true;
+    get<LabMe>("/lab/me")
+      .then((m) => live && m.member && location.assign(next))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [next]);
 
   const short = password.length > 0 && password.length < MIN_PASSWORD;
   const submit = async (e: FormEvent) => {

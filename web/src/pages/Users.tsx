@@ -1,11 +1,12 @@
 /** Users (/dashboard/users, the users permission): every account in the lab, its role and whether it is disabled (quantlab/api/identity.py).
- * Anyone who signs up with a verified email joins as a member; here an admin promotes, demotes or disables. Your own account can't be changed here
- * (that is how the last admin would lock everyone out). Every change goes through a confirm dialog. */
+ * Anyone who signs up with a verified email joins as a member; here an admin promotes, demotes or disables. Your own account can't be changed here,
+ * and the last admin can't be removed (the backend answers 409). Every change goes through a confirm dialog and is recorded (who, when).
+ * Accounts that never verified their email are not in the lab yet, so not on this page. */
 import { useState } from "react";
 import { patch } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { LabMe, LabUser, LabUsers } from "../api/types";
-import { Button, ConfirmDialog, DataTable, Load, useToast, type Col } from "../components/console";
+import { Button, ConfirmDialog, DataTable, fieldStyle, Load, Tools, useToast, type Col } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Pill, Segmented } from "../design/ui";
 import { day, time } from "../lib/format";
@@ -19,16 +20,22 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "disabled", label: "Disabled" },
 ];
 
-export default function Users({ me }: { me?: LabMe }) {
-  const q = useApi<LabUsers>("/lab/users");
+export default function Users({ me }: { me: LabMe }) {
+  const allowed = me.permissions.includes("users") && me.managed;
+  const q = useApi<LabUsers>(allowed ? "/lab/users" : null);
   const toast = useToast();
   const [change, setChange] = useState<Change>();
   const [filter, setFilter] = useState<Filter>("all");
+  const [find, setFind] = useState("");
 
-  if (me && !me.permissions.includes("users")) {
+  if (!allowed) {
     return (
       <PageSection pad="page">
-        <Empty>Only admins can manage users.</Empty>
+        <Empty>
+          {me.managed
+            ? "Only admins can manage users."
+            : "This server's database account can't read the member list (local development). Manage users on lab.sweetvaluelab.com."}
+        </Empty>
       </PageSection>
     );
   }
@@ -40,7 +47,14 @@ export default function Users({ me }: { me?: LabMe }) {
       <PageSection pad="body">
         <Load q={q} what="accounts">
           {(d) => {
-            const rows = d.users.filter((u) => filter === "all" || (filter === "disabled") === u.disabled);
+            const needle = find.trim().toLowerCase();
+            const rows = d.users.filter(
+              (u) =>
+                (filter === "all" || (filter === "disabled") === u.disabled) &&
+                (!needle || `${u.email ?? ""} ${u.name ?? ""}`.toLowerCase().includes(needle)),
+            );
+            const admins = d.users.filter((u) => !u.disabled && d.roles.find((r) => r.name === u.role)?.permissions.includes("users")).length;
+            const off = d.users.filter((u) => u.disabled).length;
             const roles = d.roles.map((r) => ({ key: r.name, label: r.name }));
             const cols: Col<LabUser>[] = [
               { key: "email", title: "Email", render: (u) => <span className="num">{u.email ?? u.user_id}</span> },
@@ -63,6 +77,18 @@ export default function Users({ me }: { me?: LabMe }) {
               { key: "joined_at", title: "Joined", render: (u) => <span className="num">{day(u.joined_at)}</span> },
               { key: "last_seen_at", title: "Last seen", render: (u) => <span className="num">{u.last_seen_at ? time(u.last_seen_at) : "—"}</span> },
               {
+                key: "updated_at",
+                title: "Last changed",
+                render: (u) =>
+                  u.updated_at ? (
+                    <span className="ui-meta">
+                      <span className="num">{day(u.updated_at)}</span> by {u.updated_by ?? "—"}
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+              },
+              {
                 key: "act",
                 title: "",
                 sort: false,
@@ -78,12 +104,22 @@ export default function Users({ me }: { me?: LabMe }) {
             ];
             return (
               <div className="cx-stack">
-                <div className="cx-inline">
+                <Tools>
                   <Segmented options={FILTERS} value={filter} onChange={setFilter} />
-                  <span className="ui-meta">
-                    {d.users.length} accounts · roles: {d.roles.map((r) => `${r.name} (${r.permissions.join(", ")})`).join(" · ")}
+                  <input
+                    value={find}
+                    onChange={(e) => setFind(e.target.value)}
+                    placeholder="Search email or name"
+                    aria-label="Search email or name"
+                    style={{ ...fieldStyle, width: 240 }}
+                  />
+                  <span className="ui-meta num">
+                    {d.users.length} accounts · {admins} admin{admins === 1 ? "" : "s"} · {off} disabled
                   </span>
-                </div>
+                </Tools>
+                <span className="ui-meta">
+                  Roles: {d.roles.map((r) => `${r.name} (${r.permissions.join(", ")})`).join(" · ")}. Accounts that haven't verified their email yet aren't listed.
+                </span>
                 <DataTable rows={rows} cols={cols} rowKey={(u) => u.user_id} sort={{ key: "last_seen_at", desc: true }} empty="No accounts here." />
               </div>
             );

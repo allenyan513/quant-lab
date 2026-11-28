@@ -30,7 +30,8 @@ uv run ql backtest momentum_top20 --start 2015-01-01    # run an example strateg
 ./scripts/dev.sh                            # local site: http://localhost:5173/ (dashboard at /dashboard/)
 ```
 
-The online dashboard is https://lab.sweetvaluelab.com/dashboard : create an account there (Google, or email and password).
+The online dashboard is https://lab.sweetvaluelab.com/dashboard : create an account there (Google, or email and password; an email account
+confirms its address with a 6-digit code). The local dashboard (`./scripts/dev.sh`) asks for the same account; locally everyone is a read-only member.
 
 Nothing to configure: `.env.dev` in the repo already has the data endpoint and the database account. Data is read-only
 and the database account can only read and write research and backtest results, so nothing you do locally can touch

@@ -10,13 +10,14 @@
  * Styles are in src/design/side-nav.css (those few admin.css rules, copied as is). At phone width the sidebar becomes one row of groups that scrolls horizontally.
  * Sub-pages (the data tabs) stay as in-page TabStrips, not in the sidebar.
  */
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { LabMe, Overview, TeamStrategies } from "../api/types";
 import { PageSection } from "../design/public-chrome";
 import { Pill } from "../design/ui";
 import { StatusDot } from "./console";
+import { initials, label } from "./me";
 import "../design/side-nav.css";
 
 type Group = { label: string; items: { to: string; label: string }[] };
@@ -59,8 +60,7 @@ function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
   return failed ? "down" : "warn";
 }
 
-/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), then the account
- * (who is signed in, links to /account) and sign out. */
+/** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), then the user menu. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
   const rs = overview?.results ?? [];
   return (
@@ -77,25 +77,57 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
             <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>
         )}
-        {me && <Who me={me} />}
-        {onSignOut && (
-          <button type="button" className="nav-link cx-link" onClick={onSignOut}>
-            Sign out
-          </button>
-        )}
+        {me && <UserMenu me={me} onSignOut={onSignOut} />}
       </PageSection>
     </header>
   );
 }
 
-/** The account entry: a signed-in person shows their email and role; the master token "Master token"; a local server "Account". Links to /account. */
-function Who({ me }: { me: LabMe }) {
-  const text = me.kind === "machine" ? "Master token" : me.kind === "local" ? "Account" : (me.email ?? me.name ?? "Account");
+/** The user menu, at the right of the top bar: an avatar with initials and the name; open it for the email, the role, Account and Sign out.
+ * Closes on a click elsewhere, on Escape, and when a page is picked. */
+export function UserMenu({ me, onSignOut }: { me: LabMe; onSignOut?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const path = useLocation().pathname;
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const writes = me.permissions.includes("write");
   return (
-    <Link to="/account" className="cx-inline nav-link" title="Your account">
-      <span className="num ui-meta">{text}</span>
-      {me.kind === "member" && me.role && <Pill tone={me.permissions.includes("write") ? "accent" : "muted"}>{me.role}</Pill>}
-    </Link>
+    <div className="cx-user" ref={box}>
+      <button type="button" className="cx-user-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="cx-avatar" aria-hidden>
+          {initials(me)}
+        </span>
+        <span className="hide-mobile ui-meta">{label(me)}</span>
+      </button>
+      {open && (
+        <div className="app-menu-pop cx-user-pop" role="menu">
+          <div className="cx-user-head">
+            <b>{label(me)}</b>
+            {me.email && <span className="num ui-meta">{me.email}</span>}
+            {me.role && <Pill tone={writes ? "accent" : "muted"}>{me.role}</Pill>}
+          </div>
+          <Link to="/account" className="app-menu-item" role="menuitem">
+            Account
+          </Link>
+          {onSignOut && (
+            <button type="button" className="app-menu-item cx-user-out" role="menuitem" onClick={onSignOut}>
+              Sign out
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -125,6 +157,17 @@ export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; 
   return (
     <>
       <AppBar onSignOut={onSignOut} overview={o.data} me={me} />
+      {me?.kind === "local" && (
+        <div className="cx-banner">
+          <PageSection as="div" pad="flush" className="cx-inline">
+            <Pill tone="warn">Open</Pill>
+            <span>
+              This server checks no sign-in (no <span className="num">QCLAB_NEON_AUTH_URL</span> and no token): everyone is admin here. Only tests and the
+              fake-data server run like this.
+            </span>
+          </PageSection>
+        </div>
+      )}
       <main className="app-main">
         <PageSection pad="page" className="ops">
           <div className="shell">

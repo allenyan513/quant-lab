@@ -13,6 +13,7 @@ import { Field } from "../design/tool-ui";
 import { Chip, Pill, Segmented } from "../design/ui";
 import { money, num, time } from "../lib/format";
 import { issueDetail, issueKind } from "../lib/issues";
+import { ReadOnlyNote, useCan } from "../components/me";
 import { DataHead } from "./Data";
 
 type Kind = ReviewKind;
@@ -30,6 +31,7 @@ export default function DataReview() {
   const kind = (KINDS.some((k) => k.key === sp.get("kind")) ? sp.get("kind") : "cap") as Kind;
   const view = (["queue", "done", "issues"].includes(sp.get("view") ?? "") ? sp.get("view") : "queue") as View;
   const go = (next: { kind?: Kind; view?: View }) => setSp({ kind: next.kind ?? kind, view: next.view ?? view }, { replace: true });
+  const canWrite = useCan("write");
   return (
     <>
       <DataHead lede="Look at suspect market caps, prices and mismatched splits, and judge each real or wrong. Caps and prices judged wrong are left out of every read; a judged split no longer blocks the update." />
@@ -48,6 +50,7 @@ export default function DataReview() {
             {view !== "issues" && (
               <Segmented value={kind} onChange={(k) => go({ kind: k })} options={KINDS} />
             )}
+            {!canWrite && <ReadOnlyNote what="record verdicts or handle issues" />}
           </Tools>
           {view === "queue" && <Queue kind={kind} />}
           {view === "done" && <Done kind={kind} />}
@@ -60,6 +63,7 @@ export default function DataReview() {
 
 function Queue({ kind }: { kind: Kind }) {
   const q = useApi<Suspects>(`/data/suspects?kind=${kind}`);
+  const canWrite = useCan("write");
   const [open, setOpen] = useState<Suspect>();
   const [judge, setJudge] = useState<Verdict>();
   return (
@@ -98,12 +102,13 @@ function Queue({ kind }: { kind: Kind }) {
                 key: "act",
                 title: "",
                 sort: false,
-                render: (s) => (
-                  <span className="cx-inline" onClick={(e) => e.stopPropagation()}>
-                    <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "real" })}>Real</Chip>
-                    <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "wrong" })}>Wrong</Chip>
-                  </span>
-                ),
+                render: (s) =>
+                  canWrite ? (
+                    <span className="cx-inline" onClick={(e) => e.stopPropagation()}>
+                      <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "real" })}>Real</Chip>
+                      <Chip onClick={() => setJudge({ kind, sid: s.sid, symbol: s.symbol, day: s.date, last_day: s.last_date, verdict: "wrong" })}>Wrong</Chip>
+                    </span>
+                  ) : null,
               },
             ]}
           />
@@ -185,6 +190,7 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
 function Done({ kind }: { kind: Kind }) {
   const q = useApi<Reviews>(`/data/reviews?kind=${kind}`);
   const [judge, setJudge] = useState<Verdict>();
+  const canWrite = useCan("write");
   return (
     <Load q={q} what="verdicts">
       {(d) => (
@@ -204,11 +210,12 @@ function Done({ kind }: { kind: Kind }) {
                 key: "act",
                 title: "",
                 sort: false,
-                render: (r) => (
-                  <Chip onClick={() => setJudge({ kind: r.kind, sid: r.sid, symbol: r.symbol ?? null, day: r.day, verdict: r.verdict === "real" ? "wrong" : "real" })}>
-                    Change to {r.verdict === "real" ? "wrong" : "real"}
-                  </Chip>
-                ),
+                render: (r) =>
+                  canWrite ? (
+                    <Chip onClick={() => setJudge({ kind: r.kind, sid: r.sid, symbol: r.symbol ?? null, day: r.day, verdict: r.verdict === "real" ? "wrong" : "real" })}>
+                      Change to {r.verdict === "real" ? "wrong" : "real"}
+                    </Chip>
+                  ) : null,
               },
             ]}
           />
@@ -225,6 +232,7 @@ function IssueQueue() {
   const [status, setStatus] = useState<"open" | "all">("open");
   const q = useApi<Issues>(`/data/issues?status=${status}`);
   const [act, setAct] = useState<{ issue: Issue; status: "resolved" | "ignored" | "open" }>();
+  const canWrite = useCan("write");
   const toast = useToast();
   const [note, setNote] = useState("");
   return (
@@ -268,7 +276,7 @@ function IssueQueue() {
                 title: "",
                 sort: false,
                 render: (x) =>
-                  x.status === "open" ? (
+                  !canWrite ? null : x.status === "open" ? (
                     <span className="cx-inline">
                       <Chip onClick={() => setAct({ issue: x, status: "resolved" })}>Resolve</Chip>
                       <Chip onClick={() => setAct({ issue: x, status: "ignored" })}>Ignore</Chip>

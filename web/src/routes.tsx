@@ -40,7 +40,7 @@ function ToLogin() {
  *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs
  *    /users               Accounts and roles (the users permission)
  *    /account             Who is signed in, what the role allows, sign out */
-export function AppRoutes({ me, onSignOut }: { me?: LabMe; onSignOut?: () => void }) {
+export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void }) {
   return (
     <Routes>
       <Route path="/" element={<Overview />} />

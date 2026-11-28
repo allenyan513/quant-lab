@@ -71,7 +71,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 Since 2026-11-28 quant-lab has its own accounts, separate from sweetvaluelab.com: Neon Auth (managed Better Auth) on the Neon project qclab
 (`rough-mouse-16052385`), branch main, database qclab. Address: `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`
-(in `web/src/lib/auth.ts`, `web/.env.production` and Cloud Run's `QCLAB_NEON_AUTH_URL`).
+(in `web/src/lib/auth.ts`, `web/.env.production`, `.env.dev` for local work, and Cloud Run's `QCLAB_NEON_AUTH_URL`).
 
 Sign-in: Google, or email + password. An email account is verified with a **6-digit code** Neon Auth emails at sign-up (and again on each sign-in
 attempt while unverified; valid 15 minutes); a forgotten password gets a reset link (valid 1 hour). Who may enter and with which role is ours

@@ -131,6 +131,10 @@ interface AuthClient {
   signUp?: { email?: (a: { email: string; password: string; name: string; callbackURL?: string }) => Result };
   requestPasswordReset?: (a: { email: string; redirectTo: string }) => Result;
   resetPassword?: (a: { newPassword: string; token: string }) => Result;
+  updateUser?: (a: { name: string }) => Result;
+  listAccounts?: () => Result;
+  changePassword?: (a: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }) => Result;
+  revokeSessions?: () => Result;
   emailOtp?: {
     sendVerificationOtp?: (a: { email: string; type: "email-verification" }) => Result;
     verifyEmail?: (a: { email: string; otp: string }) => Result;
@@ -223,6 +227,41 @@ export async function resetPassword(token: string, newPassword: string): Promise
   const fn = (await sdk()).resetPassword;
   if (!fn) return missing("Password reset");
   return attempt(() => fn({ newPassword, token }));
+}
+
+/** Change the name on the account. The next JWT carries it, and the backend copies it into lab_members on that request. */
+export async function updateName(name: string): Promise<Outcome> {
+  const fn = (await sdk()).updateUser;
+  if (!fn) return missing("Changing the name");
+  const out = await attempt(() => fn({ name: name.trim() }));
+  if (out.ok) forgetJwt(); // the cached JWT still has the old name
+  return out;
+}
+
+/** How this account signs in: "password" (email and password) and/or "google". Better Auth's accounts: providerId credential / google. */
+export async function signInMethods(): Promise<Outcome & { methods?: string[] }> {
+  const fn = (await sdk()).listAccounts;
+  if (!fn) return missing("Sign-in methods");
+  const out = await attempt(() => fn());
+  if (!out.ok) return out;
+  const rows = Array.isArray(out.data) ? (out.data as { providerId?: unknown; provider?: unknown }[]) : [];
+  const methods = rows.map((r) => String(r.providerId ?? r.provider ?? "")).map((p) => (p === "credential" ? "password" : p)).filter(Boolean);
+  return { ...out, methods };
+}
+
+export async function changePassword(currentPassword: string, newPassword: string, signOutOthers: boolean): Promise<Outcome> {
+  const fn = (await sdk()).changePassword;
+  if (!fn) return missing("Changing the password");
+  return attempt(() => fn({ currentPassword, newPassword, revokeOtherSessions: signOutOthers }));
+}
+
+/** Sign out on every device, this one included. */
+export async function signOutEverywhere(): Promise<Outcome> {
+  const fn = (await sdk()).revokeSessions;
+  if (!fn) return missing("Signing out everywhere");
+  const out = await attempt(() => fn());
+  forgetJwt();
+  return out;
 }
 
 /** Sign out of the Neon session. */
