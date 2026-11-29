@@ -66,6 +66,27 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
+| `QCLAB_RUNNER_URL` | The runner service's URL (below). Not set = "Run backtest" runs inside the API service in a thread (fine locally, not online) |
+| `QCLAB_RUNNER_TOKEN` | The shared secret with the runner service; the same value on both services and nowhere else |
+
+## Runner service `runner-quant-lab` (cloud backtests, since 2026-11-28)
+
+"Run backtest" on a strategy's page queues a row in `experiments` and calls the runner's `POST /run`; the runner runs that backtest inside the request
+and writes its progress and result (`quantlab/runner/`). It runs teammates' strategy code, so it gets a **read-only identity**, never the API's.
+Created by hand in the console, from the **same image** as `api-quant-lab` (both follow `main` through continuous deployment):
+
+| Item | Value |
+|---|---|
+| Container command | `sh -c "exec uvicorn quantlab.runner.app:app --host 0.0.0.0 --port ${PORT:-8080}"` |
+| Service account | `quantlab-runner`: on the bucket, Storage Object Viewer, plus Storage Object Creator with the IAM condition `resource.name.startsWith("projects/_/buckets/quantlab-data-703253475033/objects/runs/")` (writes run folders only) |
+| Authentication | Allow unauthenticated invocations (`/run` checks `QCLAB_RUNNER_TOKEN` itself) |
+| CPU / memory | 2 / 8 GiB |
+| Request timeout | 3600 seconds (a run past 60 minutes is marked failed: `experiments.expire`) |
+| Concurrency / max instances / min instances | 1 / 2 / 0 (one backtest per instance, two in the lab; the API refuses a third) |
+| Environment variables | `QCLAB_DATABASE_URL` = the **qclab_member** connection string; `QUANTLAB_DATA=/tmp/quantlab-data`; `QUANTLAB_DATA_ORIGIN=gs://quantlab-data-703253475033`; `QCLAB_RUNNER_TOKEN` |
+
+Never give it `QCLAB_API_TOKEN`, `FMP_API_KEY` or the writer database account. After creating it, set `QCLAB_RUNNER_URL` and `QCLAB_RUNNER_TOKEN`
+on `api-quant-lab`. To switch cloud backtests off: remove `QCLAB_RUNNER_URL` from the API (then don't press Run online) or scale the runner to 0.
 
 ## Accounts (Neon Auth, Google)
 
