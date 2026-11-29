@@ -10,7 +10,7 @@
   "start": "2020-01-02",
   "end": "2025-01-02",
   "code_version": "fixture",
-  "data_version": "2026-11-27T0123Z-ec71d9",
+  "data_version": "2026-11-29T0051Z-8092d1",
   "where": "local",
   "status": "completed",
   "started_at": "2025-01-01T12:00:00Z",
@@ -29,7 +29,7 @@
    "version": "t1"
   },
   "code_version": "fixture",
-  "data_version": "2026-11-27T0123Z-ec71d9",
+  "data_version": "2026-11-29T0051Z-8092d1",
   "place": "local",
   "status": "completed",
   "execution": null,
@@ -53,7 +53,9 @@
   },
   "error": null,
   "started_at": "2025-01-01T08:00:00-04:00",
-  "finished_at": "2025-01-01T08:03:20-04:00"
+  "finished_at": "2025-01-01T08:03:20-04:00",
+  "requested_by": null,
+  "progress": null
  },
  "trials": 3,
  "summary": {

@@ -45,7 +45,7 @@ def test_new_account_joins_on_first_sign_in(lab, keys, fresh):
     t = bearer(token(keys))
     assert lab.get("/api/overview", headers=t).status_code == 200                     # no invite code: a verified account is in at once
     me = lab.get("/api/lab/me", headers=t).json()
-    assert me["member"] is True and me["role"] == "member" and me["permissions"] == ["read"] and me["name"] == "Alex"
+    assert me["member"] is True and me["role"] == "member" and me["permissions"] == ["read", "run"] and me["name"] == "Alex"
     assert lab.post(WRITE, json={}, headers=t).status_code == 403                      # member cannot write
     with fresh.connect() as conn:
         row = conn.execute("select email, role, last_seen_at from lab_members where user_id = 'u1'").fetchone()
@@ -69,7 +69,7 @@ def test_unverified_email_waits(lab, keys, fresh):
 def test_admin_email_joins_as_admin_and_can_write(lab, keys):
     t = bearer(token(keys, sub="u2", email="Admin@X.com"))                            # email is case-insensitive
     me = lab.get("/api/lab/me", headers=t).json()
-    assert me["role"] == "admin" and me["permissions"] == ["read", "users", "write"]
+    assert me["role"] == "admin" and me["permissions"] == ["read", "run", "users", "write"]
     assert lab.post(WRITE, json={}, headers=t).status_code == 422                      # past admin, stopped by the request body
 
 
@@ -144,7 +144,7 @@ def test_machine_token_and_local_mode_still_work(lab, fresh):
     assert lab.get("/api/lab/me", headers=ok).json() == {"kind": "machine", "role": "admin", "user_id": None,
                                                           "email": None, "name": None, "member": True,
                                                           "disabled": False, "email_verified": True,
-                                                          "permissions": ["read", "users", "write"], "managed": True,
+                                                          "permissions": ["read", "run", "users", "write"], "managed": True,
                                                           "joined_at": None}
     local = fresh.client()                                                             # local: nothing configured, no check
     assert local.get("/api/overview").status_code == 200 and local.post(WRITE, json={}).status_code == 422
@@ -173,17 +173,21 @@ def test_jwks_url_keeps_the_path():
 
 
 def test_every_write_route_needs_admin(lab, keys):
-    """Every console endpoint that changes anything (POST/PUT/PATCH/DELETE) returns 403 to ordinary members.
-    List the endpoints from OpenAPI (without touching how FastAPI stores routes) and call them one by one. If a write endpoint is added later without require_admin, this fails."""
+    """Every console endpoint that changes anything (POST/PUT/PATCH/DELETE) returns 403 to ordinary members, except the ones members may use
+    on purpose (MEMBER_WRITES: Run backtest, the "run" permission). List the endpoints from OpenAPI (without touching how FastAPI stores routes)
+    and call them one by one. If a write endpoint is added later without require_admin, this fails."""
     import re
+    member_writes = {("POST", "/api/team/strategies/{name}/backtests")}
     t = bearer(token(keys, sub="u7"))
     lab.get("/api/lab/me", headers=t)
     writes = [(m.upper(), path) for path, ops in lab.app.openapi()["paths"].items() if path.startswith("/api/")
               for m in ops if m in ("post", "put", "patch", "delete")]
     assert len(writes) >= 3, writes                                  # at least: recording a verdict, handling an issue, changing a user
+    assert member_writes <= set(writes)
     for method, path in writes:
         url = re.sub(r"\{[^}]+\}", "1", path)
-        assert lab.request(method, url, json={}, headers=t).status_code == 403, (method, path)
+        code = lab.request(method, url, json={}, headers=t).status_code
+        assert (code != 403) if (method, path) in member_writes else (code == 403), (method, path, code)
 
 
 def test_every_api_endpoint_needs_credentials(lab):
@@ -243,7 +247,7 @@ def test_database_account_without_the_member_table(lab, keys, monkeypatch):
     monkeypatch.setattr(Identity, "enter", refused)
     t = bearer(token(keys, sub="l1", email="admin@x.com"))                     # an admin email too: roles are not known here
     me = lab.get("/api/lab/me", headers=t).json()
-    assert me["member"] is True and me["managed"] is False and me["role"] == "member" and me["permissions"] == ["read"]
+    assert me["member"] is True and me["managed"] is False and me["role"] == "member" and me["permissions"] == ["read", "run"]
     assert lab.get("/api/overview", headers=t).status_code == 200
     assert lab.post(WRITE, json={}, headers=t).status_code == 403
     assert lab.get("/api/lab/users", headers=t).status_code == 403
