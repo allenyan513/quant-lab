@@ -18,7 +18,8 @@ quantlab/outputs.py). The console's left side lists them; click one to see its b
                                                       400 bad dates or parameters, 409 when you already have one running or the lab has 2 going
 
 The strategy detail also carries `code`: {version (main@<commit> of this server), files, parameters (get_parameter defaults and
-config.json parameters), start (set_start_date in main.py)} for the Code tab and the Run backtest form.
+config.json parameters), start (set_start_date in main.py), today (the latest end date a run may ask for)} for the Code tab and the
+Run backtest form.
 
 Registration is by the command line ql new; the console cannot change it.
 """
@@ -42,7 +43,8 @@ MAX_YEARS = 20                     # longest backtest the site runs
 MAX_MINE = 1                       # cloud backtests one person may have queued or running
 MAX_ALL = 2                        # cloud backtests the lab may have queued or running (the runner service's max instances)
 PARAM = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
-GET_PARAMETER = re.compile(r"""get_parameter\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*(?:,\s*([^)]+?))?\s*\)""")
+# get_parameter("name", <literal default>): only a number or a quoted string counts; a default computed in code is not shown in the form
+GET_PARAMETER = re.compile(r"""get_parameter\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*,\s*(-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)""")
 START_DATE = re.compile(r"set_start_date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*\)")
 READABLE = (".py", ".json")
 
@@ -89,7 +91,7 @@ def _code(p, name: str, version: str) -> dict | None:
     start = date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat() if m else None
     files = sorted(str(f.relative_to(d)) for f in d.rglob("*")
                    if f.is_file() and f.suffix in READABLE and "__pycache__" not in f.parts)
-    return {"version": version, "files": files, "parameters": params, "start": start}
+    return {"version": version, "files": files, "parameters": params, "start": start, "today": p.today().isoformat()}
 
 
 def _expire(connect) -> None:

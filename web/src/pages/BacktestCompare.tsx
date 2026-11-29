@@ -5,10 +5,10 @@ import { useApi } from "../api/hooks";
 import type { BacktestCompare as C, Summary } from "../api/types";
 import { Lines } from "../charts";
 import { Load, Pass } from "../components/console";
-import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
+import { PageHead, PageSection } from "../design/public-chrome";
 import { Empty, Panel, Td, Th, TdLabel } from "../design/ui";
 import { num, signed } from "../lib/format";
-import { params } from "./Backtests";
+import { params } from "../lib/format";
 
 const ROWS: [string, (s: Summary) => ReactNode][] = [
   ["Main metric", (s) => signed(s.main)],
@@ -29,7 +29,7 @@ export default function BacktestCompare() {
   const q = useApi<C>(ids ? `/backtests/compare?ids=${encodeURIComponent(ids)}` : null);
   return (
     <>
-      <PageHead title="Compare backtests" lede="Conclusions side by side, with the main metric summed month by month" action={<HeadAction href="/backtests">All backtests</HeadAction>} />
+      <PageHead title="Compare backtests" lede="Conclusions side by side, with the main metric summed month by month"  />
       <PageSection pad="bottom">
         {!ids ? (
           <Panel flush>
