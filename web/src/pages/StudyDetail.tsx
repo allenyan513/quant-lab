@@ -7,7 +7,7 @@ import { Conclusion, EvaluationCharts } from "../components/Conclusion";
 import { HeadAction, PageHead, PageSection } from "../design/public-chrome";
 import { Facts, Panel, PanelHead, Pill } from "../design/ui";
 import { duration, time } from "../lib/format";
-import { params } from "./Backtests";
+import { params } from "../lib/format";
 
 export default function StudyDetail() {
   const { runId } = useParams();

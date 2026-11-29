@@ -5,7 +5,7 @@
   "description": "Picks stocks by news sentiment",
   "owner": "Member A",
   "owner_email": "a@example.com",
-  "created_at": "2026-11-26T21:23:22.022080-04:00",
+  "created_at": "2026-11-28T20:51:40.592399-04:00",
   "live": false,
   "version": null,
   "latest_result": null
@@ -32,7 +32,9 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-26T21:23:22.022080-04:00",
+   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "requested_by": null,
+   "progress": null,
    "has_curve": false,
    "engine_standard": false
   },
@@ -61,9 +63,12 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-26T21:23:22.022080-04:00",
+   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "requested_by": null,
+   "progress": null,
    "has_curve": true,
    "engine_standard": true
   }
- ]
+ ],
+ "code": null
 }

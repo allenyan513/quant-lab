@@ -105,3 +105,37 @@ def test_draft_and_database_trouble_do_not_block_research(fresh_store, connect, 
     assert "not registered in the database" in capsys.readouterr().out
     assert json.loads((run.run_dir / "run.json").read_text())["summary"] == {"main": 2.0}
 
+
+
+def _queue(conn, run_id, who):
+    E.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": "long_12m", "params": {}, "code_version": "test",
+                          "where": "cloud", "status": "queued", "requested_by": who})
+
+
+def test_cloud_run_is_claimed_once_and_counted(connect):
+    """A queued cloud run: the runner claims it once; active() counts queued and running ones, overall and per person."""
+    with connect() as conn:
+        _queue(conn, "20261128T140000-000001", "a@x.com")
+        _queue(conn, "20261128T140000-000002", "b@x.com")
+        assert E.active(conn) == 2 and E.active(conn, "a@x.com") == 1 and E.active(conn, "c@x.com") == 0
+        row = E.claim(conn, "20261128T140000-000001")
+        assert row["status"] == "running" and row["requested_by"] == "a@x.com"
+        assert E.claim(conn, "20261128T140000-000001") is None           # never twice
+        assert E.claim(conn, "nope") is None
+        E.record_progress(conn, row["run_id"], {"day": "2020-01-02", "done": 10, "total": 100})
+        assert E.get(conn, row["run_id"])["progress"]["done"] == 10
+        E.record_finish(conn, row["run_id"], "completed", {"statistics": {}})
+        assert E.active(conn) == 1 and E.active(conn, "a@x.com") == 0
+
+
+def test_stale_cloud_runs_expire(connect):
+    """A cloud run older than the limit (the runner was cut off) is marked failed; laptop runs are left alone."""
+    with connect() as conn:
+        _queue(conn, "20261128T140000-000003", "a@x.com")
+        E.record_start(conn, {"run_id": "20261128T140000-000004", "kind": "backtest", "name": "long_12m", "params": {},
+                              "code_version": "test", "where": "local", "status": "running"})
+        conn.execute("update experiments set started_at = now() - interval '2 hours'")
+        assert E.expire(conn) == 1
+        row = E.get(conn, "20261128T140000-000003")
+        assert row["status"] == "failed" and "Timed out" in row["error"]
+        assert E.get(conn, "20261128T140000-000004")["status"] == "running"

@@ -1,5 +1,6 @@
 """Backtests and algorithms. The list comes from the experiments table (kind = backtest), details read the run directory runs/<run_id>/.
-New backtests are made on the local machine: ql backtest <algorithm> --start ... --end ... (registered in the database and uploaded to the bucket when done).
+New backtests are made on a laptop (ql backtest <algorithm> --start ... --end ...) or in the cloud from a strategy's page (team.py, quantlab/runner/);
+both are registered in the database and uploaded to the bucket when done. A cloud run's row carries requested_by and, while it runs, progress.
 
     GET  /api/backtests?name=&status=&limit=&before=
     GET  /api/backtests/compare?ids=a,b,c
@@ -8,9 +9,11 @@ New backtests are made on the local machine: ql backtest <algorithm> --start ...
     GET  /api/backtests/{run_id}/log?tail=500
     GET  /api/backtests/{run_id}/charts
     GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
+    GET  /api/backtests/{run_id}/orders?limit=&offset=   the fills (the engine's trades.csv), newest first: {total, orders: [...]}
     GET  /api/strategies
     GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
+import csv
 import re
 from collections import deque
 from datetime import date, datetime
@@ -57,6 +60,9 @@ def build(connect, settings, p):
 
     @router.get("/backtests/{run_id}")
     def one(run_id: str):
+        if RUN_ID.match(run_id):
+            from .team import _expire
+            _expire(connect)
         f = run_files(p, run_id)
         with connect() as conn:
             row = x.get(conn, run_id)
@@ -104,6 +110,18 @@ def build(connect, settings, p):
             raise HTTPException(404, f"This backtest emitted no insights on {day}")
         return body
 
+    @router.get("/backtests/{run_id}/orders")
+    def orders(run_id: str, limit: Annotated[int, Query(ge=1, le=1000)] = 100, offset: Annotated[int, Query(ge=0)] = 0):
+        path = run_file(p, run_id, "trades.csv")
+        if not path.is_file():
+            return {"total": 0, "orders": []}
+        with path.open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        rows.reverse()
+        out = [{"day": r["day"], "symbol": r["symbol"], "quantity": _num(r["quantity"]), "price": _num(r["price"]),
+                "fee": _num(r["fee"]), "tag": r.get("tag") or ""} for r in rows[offset:offset + limit]]
+        return {"total": len(rows), "orders": out}
+
     @router.get("/strategies")
     def strategies():
         root = p.strategies_root
@@ -137,6 +155,13 @@ def build(connect, settings, p):
         return PlainTextResponse(f.read_text(encoding="utf-8", errors="replace"))
 
     return router
+
+
+def _num(text: str) -> float | None:
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
 
 
 def _days(d) -> list[str]:

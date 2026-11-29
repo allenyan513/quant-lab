@@ -5,6 +5,8 @@ Other modules (data review, experiment registry, strategy registry, factor libra
     runs_root        run directory: <data_root>/runs
     strategies_root  algorithm files: strategies/
     now              () -> now (US Eastern). Local development sets it to the last day of the fake data
+    launch_backtest  (run_id) -> error text or None: hand a queued cloud backtest to the runner. None = the default
+                     (the runner service when QCLAB_RUNNER_URL is set, else a thread in this process); tests pass a fake
 
 Tests and local development replace some of them with dataclasses.replace.
 """
@@ -28,6 +30,7 @@ class Providers:
     runs_root: Path
     strategies_root: Path = REPO / "strategies"
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
+    launch_backtest: Callable[[str], str | None] | None = None
 
     def today(self) -> date:
         return self.now().astimezone(NY).date()

@@ -22,9 +22,10 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ```
 /                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
-/strategy/<name>            One strategy: for a live one the latest result (?day=<date> picks another day), then its backtests
-/backtests  /backtests/compare  /backtests/<runId>      Backtests
-/algorithms  /algorithms/<name>                         Algorithm files under strategies/
+/strategy/<name>[/code|/backtests|/results]   One strategy = one project (strategies/<name>/; 2026-11-28): Overview, Code (read only),
+                            Backtests, Daily results (live ones; ?day=<date> picks a day), and the Run backtest button (cloud)
+/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
+/backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
 /factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
 /users                                                  Accounts and roles (the users permission)
 /account                                                Profile, password, sessions, role (also in the user menu, top right)
@@ -34,13 +35,18 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   plus every live strategy (`"live": true` in `strategies/<name>/config.json`), registered or not. The frontend never hard-codes strategy names.
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
-- Files under `strategies/` written the QuantConnect way are called "**algorithms**" in the UI.
+- A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The old `/algorithms` and
+  `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
+- **Run backtest** (`components/RunBacktest.tsx`, the `run` permission: every member) queues a cloud backtest of the code on `main`
+  (`POST /api/team/strategies/<name>/backtests`; the runner service, `quantlab/runner/`). Limits: one queued or running per person, two in the lab,
+  at most 20 years. The page polls `GET /api/backtests/<runId>` every 5 seconds; `experiment.progress` drives the progress bar.
 
 ## Sign-in protection (2026-11-28)
 
 - **The backend is the protection.** Every `/api` endpoint passes `identity.guard`: no credentials 401, not in the lab 403.
   `tests/web/test_identity.py::test_every_api_endpoint_needs_credentials` calls every endpoint without credentials, so a new one without the guard fails there.
-  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`.
+  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`, Run backtest `require("run")` (every member;
+  `test_every_write_route_needs_admin` lists it as the one member write).
 - **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
   Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
 - **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
@@ -81,7 +87,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from quant-lab's own Neon Auth
   (Google, or email + password; 2026-11-28) with a verified email. The first visit adds the account to `lab_members` with the default role.
-  **Roles are permission sets** (`ROLES`: member = read; admin = read, write, users). Endpoints ask for a permission, never a role name:
+  **Roles are permission sets** (`ROLES`: member = read, run; admin = read, run, write, users). Endpoints ask for a permission, never a role name:
   **endpoints that change data add `dependencies=[Depends(require_admin)]`** (= `require("write")`), and record "who changed it" with `data.by(request)`.
   The frontend checks `me.permissions`, not `me.role`. A new role is one line in `ROLES` plus a migration widening the check on `lab_members.role`.
   Locally, with neither the master token nor Neon Auth configured, nothing is checked.

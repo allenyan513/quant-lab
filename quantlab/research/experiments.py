@@ -23,7 +23,7 @@ propagates). On exit it uploads the run directory to the bucket (when this machi
 - If you write more into the run directory after exit (charts): run.upload() uploads again.
 - Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): the console groups studies by name.
 
-Table read/write functions: record_start, record_finish, find, get, trials.
+Table read/write functions: record_start, record_finish, find, get, trials; for cloud runs claim, record_progress, active, expire.
 """
 import json
 import math
@@ -43,7 +43,8 @@ from quantlab.data.store import Store
 KINDS = ("backtest", "study", "live")
 STATUSES = ("queued", "running", "completed", "failed")
 COLUMNS = ("run_id, kind, name, params, code_version, data_version, place, status, execution, summary, error, "
-           "started_at, finished_at")
+           "started_at, finished_at, requested_by, progress")
+CLOUD_LIMIT_MINUTES = 60                 # a cloud run still queued or running after this long is marked failed (the runner's request timeout is 60 minutes)
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -66,12 +67,13 @@ def record_start(conn, run: dict) -> None:
         raise ValueError(f"status={status!r}: must be one of {STATUSES}")
     conn.execute(
         "insert into experiments (run_id, kind, name, params, code_version, data_version, place, status, execution, "
-        "started_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s::timestamptz, now())) "
+        "started_at, requested_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s::timestamptz, now()), %s) "
         "on conflict (run_id) do update set status = excluded.status, params = excluded.params, "
         "data_version = coalesce(excluded.data_version, experiments.data_version), "
         "execution = coalesce(excluded.execution, experiments.execution)",
         (run["run_id"], run["kind"], run["name"], Jsonb(run.get("params") or {}), run["code_version"],
-         run.get("data_version"), run.get("where") or "local", status, run.get("execution"), run.get("started_at")))
+         run.get("data_version"), run.get("where") or "local", status, run.get("execution"), run.get("started_at"),
+         run.get("requested_by")))
 
 
 def record_finish(conn, run_id: str, status: str, summary: dict | None = None, error: str | None = None) -> None:
@@ -81,6 +83,38 @@ def record_finish(conn, run_id: str, status: str, summary: dict | None = None, e
     conn.execute("update experiments set status = %s, summary = %s, error = %s, finished_at = now() where run_id = %s",
                  (status, None if summary is None else Jsonb(summary), None if error is None else str(error)[:4000],
                   run_id))
+
+
+def claim(conn, run_id: str) -> dict | None:
+    """A cloud run: move it from queued to running and return its row; None if it is not queued (already taken, or unknown).
+    The runner calls this first, so a run is never executed twice."""
+    return conn.execute(f"update experiments set status = 'running', started_at = now() where run_id = %s and status = 'queued' "
+                        f"returning {COLUMNS}", (run_id,)).fetchone()
+
+
+def record_progress(conn, run_id: str, progress: dict) -> None:
+    """How far a running backtest has got: {"day": "2017-03-01", "done": 1820, "total": 4230}."""
+    conn.execute("update experiments set progress = %s where run_id = %s and status = 'running'", (Jsonb(progress), run_id))
+
+
+def active(conn, requested_by: str | None = None) -> int:
+    """Cloud runs still queued or running (one person's when requested_by is given)."""
+    sql = "select count(*)::int as n from experiments where place = 'cloud' and status in ('queued', 'running')"
+    args: tuple = ()
+    if requested_by is not None:
+        sql += " and requested_by = %s"
+        args = (requested_by,)
+    return conn.execute(sql, args).fetchone()["n"]
+
+
+def expire(conn, minutes: int = CLOUD_LIMIT_MINUTES) -> int:
+    """Cloud runs that stayed queued or running too long (the runner was stopped at its timeout, or never answered): mark them failed.
+    Returns how many."""
+    return conn.execute(
+        "update experiments set status = 'failed', finished_at = now(), "
+        "error = coalesce(error, 'Timed out: the cloud runner did not finish within ' || %s || ' minutes') "
+        "where place = 'cloud' and status in ('queued', 'running') and started_at < now() - make_interval(mins => %s)",
+        (str(minutes), minutes)).rowcount
 
 
 def find(conn, kind: str | None = None, name: str | None = None, status: str | None = None, limit: int = 100,

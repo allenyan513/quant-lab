@@ -69,3 +69,9 @@ export function duration(from: string | null | undefined, to: string | null | un
   if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
+
+/** Run parameters as `k=v k=v`; "(defaults)" when none. */
+export function params(p: Record<string, unknown>): string {
+  const s = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ");
+  return s || "(defaults)";
+}

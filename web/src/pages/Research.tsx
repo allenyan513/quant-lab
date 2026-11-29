@@ -9,7 +9,7 @@ import { DataTable, Load, Pass, RunStatus } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
 import { Kpi, Panel, PanelHead, Pill } from "../design/ui";
 import { num, signed, time } from "../lib/format";
-import { params } from "./Backtests";
+import { params } from "../lib/format";
 
 export default function Research() {
   return (
