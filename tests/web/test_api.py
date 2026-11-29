@@ -418,3 +418,16 @@ def test_code_reads_parameters_and_start(world):
     got = _code(real_providers(world.settings, world.connect), "momentum_top20", "main@test")
     assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["main.py"]
     assert _code(real_providers(world.settings, world.connect), "long_12m", "main@test")["parameters"]["version"]
+
+
+def test_run_backtest_refused_on_cloud_run_without_a_runner(fresh, monkeypatch):
+    """On Cloud Run with no runner service, teammates' code must not run inside the API (writer account): 503, nothing queued."""
+    monkeypatch.setenv("K_SERVICE", "api-quant-lab")
+    c = fresh.client()
+    end = fresh.last_day
+    r = c.post("/api/team/strategies/momentum_top20/backtests",
+               json={"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()})
+    assert r.status_code == 503 and "QCLAB_RUNNER_URL" in r.json()["detail"]
+    from quantlab.research import experiments as E
+    with fresh.connect() as conn:
+        assert E.active(conn) == 0

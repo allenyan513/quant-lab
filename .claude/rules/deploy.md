@@ -66,7 +66,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
-| `QCLAB_RUNNER_URL` | The runner service's URL (below). Not set = "Run backtest" runs inside the API service in a thread (fine locally, not online) |
+| `QCLAB_RUNNER_URL` | The runner service's URL (below). Not set: on Cloud Run "Run backtest" answers 503 (never runs teammates' code in the API); on a laptop it runs in a thread |
 | `QCLAB_RUNNER_TOKEN` | The shared secret with the runner service; the same value on both services and nowhere else |
 
 ## Runner service `runner-quant-lab` (cloud backtests, since 2026-11-28)
@@ -86,7 +86,7 @@ Created by hand in the console, from the **same image** as `api-quant-lab` (both
 | Environment variables | `QCLAB_DATABASE_URL` = the **qclab_member** connection string; `QUANTLAB_DATA=/tmp/quantlab-data`; `QUANTLAB_DATA_ORIGIN=gs://quantlab-data-703253475033`; `QCLAB_RUNNER_TOKEN` |
 
 Never give it `QCLAB_API_TOKEN`, `FMP_API_KEY` or the writer database account. After creating it, set `QCLAB_RUNNER_URL` and `QCLAB_RUNNER_TOKEN`
-on `api-quant-lab`. To switch cloud backtests off: remove `QCLAB_RUNNER_URL` from the API (then don't press Run online) or scale the runner to 0.
+on `api-quant-lab`. To switch cloud backtests off: remove `QCLAB_RUNNER_URL` from the API (Run backtest then answers 503).
 
 ## Accounts (Neon Auth, Google)
 

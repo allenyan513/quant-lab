@@ -23,6 +23,7 @@ Run backtest form.
 
 Registration is by the command line ql new; the console cannot change it.
 """
+import os
 import re
 import threading
 from datetime import date, timedelta
@@ -103,6 +104,14 @@ def _expire(connect) -> None:
         pass
 
 
+def _not_set_up(settings) -> str | None:
+    """On Cloud Run (K_SERVICE is set) without a runner service, refuse: teammates' code must never run inside the API, which holds the
+    writer database account and the master token. On a laptop a thread in this process is fine."""
+    if not settings.runner_url and os.environ.get("K_SERVICE"):
+        return "Cloud backtests are not set up on this service yet (no QCLAB_RUNNER_URL)"
+    return None
+
+
 def _launch(settings, run_id: str) -> str | None:
     """Hand the queued run to the runner service, or (no QCLAB_RUNNER_URL: a laptop) run it in a thread here. Returns an error or None."""
     from quantlab import runner
@@ -163,6 +172,8 @@ def build(connect, settings, p):
             raise HTTPException(400, f"At most {MAX_YEARS} years per backtest")
         if len(ask.params) > 20 or any(not PARAM.match(k) or len(v) > 200 for k, v in ask.params.items()):
             raise HTTPException(400, "Parameters: at most 20, names of letters, digits and underscores, values up to 200 characters")
+        if p.launch_backtest is None and (why := _not_set_up(settings)):
+            raise HTTPException(503, why)
         c = request.state.caller
         who = c.email or c.name or c.kind
         _expire(connect)
