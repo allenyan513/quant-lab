@@ -6,11 +6,11 @@
     "config.json",
     "main.py"
    ],
-   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months (no orders, insights only)",
+   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
    "params": {
     "version": "v5"
    },
-   "doc": "Long term: which stocks are most likely to beat SPY over the next 12 months. On each run day, before the open, the model scores the universe from the features table and emits insights. It places no orders.",
+   "doc": "Long term: which stocks are most likely to beat SPY over the next 12 months. On each run day, before the open, the model scores the universe from the features table and emits insights.",
    "latest": {
     "run_id": "20250103T120000-000002",
     "name": "long_12m",

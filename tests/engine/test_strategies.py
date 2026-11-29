@@ -1,4 +1,5 @@
 """The two live strategies long_12m and short_7d: backtest, single-day run, each day's insights (insights/<date>.json)."""
+import csv
 import json
 from datetime import date
 
@@ -30,7 +31,11 @@ def test_long_12m_backtest_and_live(runner, fake_models, tmp_path):
     for d in days:
         check_insights(json.loads((out.run_dir / "insights" / f"{d}.json").read_text()), d, "t1")
     assert r.statistics["Insight Days"] == "4" and r.statistics["Last Day"] == "2025-01-02"
-    assert not (out.run_dir / "equity.csv").exists()                 # does not trade: no trading products
+    # it trades (2026-11-29): the first scoring day's 20 best scores, bought at the next open; the insights above are unchanged
+    with open(out.run_dir / "trades.csv", encoding="utf-8") as f:
+        first = {t["symbol"] for t in csv.DictReader(f) if t["day"] == "2024-10-02"}
+    up = check_insights(json.loads((out.run_dir / "insights" / "2024-10-01.json").read_text()), "2024-10-01", "t1")
+    assert first == {r["symbol"] for r in sorted(up, key=lambda r: -r["magnitude"])[:20]}
     chart = json.loads((out.run_dir / "charts" / "Insight Count.json").read_text())
     assert [p[0] for p in chart["series"]["Scored"]] == days
 
