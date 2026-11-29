@@ -1,0 +1,103 @@
+"""One backtest, run and recorded: what `ql backtest` does on a laptop and the cloud runner (quantlab/runner/) does for "Run backtest".
+
+    run_and_record(settings, project, store=..., start=..., end=...) -> (RunResult, exit code)
+
+Steps: register the run in experiments (kind = backtest) -> run_algorithm -> statistics and the engine fingerprint into the summary ->
+finish the row -> the equity curve into backtest_curves -> upload the run directory to the bucket. With no database configured, or a
+run directory given outside the data directory (register=False), only the local run directory is written.
+The database and the upload only warn when they fail: the backtest itself is done.
+"""
+from __future__ import annotations
+
+import time
+from datetime import date
+from pathlib import Path
+
+from quantlab.data.store import Store
+
+PROGRESS_EVERY = 5.0        # seconds between two progress writes
+
+
+def run_and_record(settings, project: str | Path, *, store: Store, start: date | None, end: date | None,
+                   params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
+                   run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
+                   where: str | None = None, requested_by: str | None = None, report=print):
+    """Returns (RunResult, exit code: 0 completed, 1 failed). where: "cloud" for the runner (default: local, or cloud in a Cloud Run job).
+    requested_by: who pressed Run backtest on the site. report: where the warnings go."""
+    from quantlab.research import experiments as E
+
+    from . import registry
+    from .api import run_algorithm
+
+    register = register and settings.database_url is not None
+    run_id = run_id or E.new_run_id()
+    name = Path(project).name
+    where = where or ("cloud" if settings.execution else "local")
+    params = dict(params or {})
+    if register:
+        asked = {"start": start, "end": end, "params": params, "evaluate": evaluate}
+        _record(settings, report, E.record_start, {
+            "run_id": run_id, "kind": "backtest", "name": name, "params": E._jsonable(asked),
+            "code_version": settings.code_version, "data_version": store.version, "where": where, "status": "running",
+            "execution": settings.execution, "requested_by": requested_by})
+    progress = _Progress(settings, run_id, report) if register else None
+    result = run_algorithm(project, store=store, start=start, end=end, params=params, run_dir=run_dir,
+                           objects_dir=objects_dir, run_id=run_id, on_day=progress, where=where)
+    code = 0 if result.status == "completed" else 1
+    summary, error = None, result.error
+    if evaluate and result.status == "completed":
+        try:
+            from quantlab.research.evaluate import evaluate_run
+            summary = evaluate_run(result.run_dir, store, horizon=evaluate)
+            report("Evaluation: " + ", ".join(f"{k} {v}" for k, v in summary.items() if k != "checks"))
+        except (ImportError, ValueError) as e:
+            report(f"Evaluation failed: {e}")
+            error, code = f"Evaluation failed: {e}", 1
+    if register:
+        # the backtest's statistics (annual return, Sharpe, max drawdown ...) and the engine fingerprint go into the summary, and the
+        # equity curve into its own table: the strategy page reads them directly (2026-11-26)
+        summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint()}
+        _record(settings, report, E.record_finish, run_id, "failed" if code else "completed", E._jsonable(summary), error or None)
+        curve = registry.curve_of(result.run_dir)
+        if curve is not None:
+            _record(settings, report, registry.save_curve, run_id, curve)
+        from quantlab.data import mirror
+        try:
+            mirror.upload(settings, result.run_dir)
+        except Exception as e:  # noqa: BLE001 -- a failed upload only warns; the backtest itself is done
+            report(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): "
+                   "the console's run page will not show its charts and log")
+    return result, code
+
+
+class _Progress:
+    """on_day for run_algorithm: write {"day", "done", "total"} to the run's row at most every PROGRESS_EVERY seconds, and on the last day."""
+
+    def __init__(self, settings, run_id: str, report):
+        self.settings, self.run_id, self.report = settings, run_id, report
+        self.last = 0.0
+        self.broken = False
+
+    def __call__(self, done: int, total: int, day: date) -> None:
+        now = time.monotonic()
+        if self.broken or (done < total and now - self.last < PROGRESS_EVERY):
+            return
+        self.last = now
+        from quantlab.core import db
+        from quantlab.research import experiments as E
+        try:
+            with db.connect(self.settings.db_url()) as conn:
+                E.record_progress(conn, self.run_id, {"day": day.isoformat(), "done": done, "total": total})
+        except Exception as e:  # noqa: BLE001 -- progress is a nicety: stop writing it, never stop the backtest
+            self.broken = True
+            self.report(f"Could not write the progress ({type(e).__name__}: {e}); the backtest goes on")
+
+
+def _record(settings, report, fn, *args) -> None:
+    """Register in the database. If the database is unreachable, only warn; do not fail the backtest."""
+    from quantlab.core import db
+    try:
+        with db.connect(settings.db_url()) as conn:
+            fn(conn, *args)
+    except Exception as e:  # noqa: BLE001
+        report(f"Could not record the run in the database ({type(e).__name__}: {e}): the console's backtests page will not show it")

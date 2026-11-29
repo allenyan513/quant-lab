@@ -87,13 +87,15 @@ class _Loaded:
 def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
                   params: dict[str, str] | None = None, live_mode: bool = False,
                   run_dir: Path | None = None, objects_dir: Path | None = None,
-                  run_id: str | None = None) -> RunResult:
+                  run_id: str | None = None, on_day=None, where: str | None = None) -> RunResult:
     """Run a strategy written in QC style. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
     start, end: the first and last trading day the algorithm clock passes. Daily production is start == end == rating day, live_mode=True.
     (Extension: start / end can be None, in which case the ones set by set_start_date / set_end_date in the algorithm are used.)
     run_dir defaults to <data_root>/runs/<run_id>/; objects_dir defaults to <data_root>/objects/<project name>/.
     If the algorithm raises: status="failed", error holds the exception message, and the products already written are kept.
-    If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed."""
+    If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed.
+    on_day(done, total, day): called after each trading day (the cloud runner reports progress with it). where: "local" / "cloud" in run.json
+    (default: cloud when this is a Cloud Run job)."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
@@ -102,7 +104,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     settings = settings_mod.load()
     results = Results(run_dir, run_id, kind="live" if live_mode else "backtest", name=project_dir.name,
                       params=params, start=start, end=end, data_version=store.version,
-                      code_version=settings.code_version, where="cloud" if settings.execution else "local")
+                      code_version=settings.code_version, where=where or ("cloud" if settings.execution else "local"))
     if live_mode:
         objects = ObjectStore(objects_dir, [objects_dir])
     else:
@@ -111,6 +113,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     try:
         with _Loaded(project_dir) as cls:
             engine = Engine(cls(), store, start, end, live_mode, results, objects, params)
+            engine.on_day = on_day
             engine.run()
         return _finish(results, engine, objects, live_mode, "completed")
     except NotSupported as e:

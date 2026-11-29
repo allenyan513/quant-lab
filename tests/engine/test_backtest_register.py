@@ -1,5 +1,6 @@
 """After ql backtest: registered in the database (the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
 import shutil
+from datetime import date
 
 from quantlab.cli import main
 from quantlab.research import experiments as E
@@ -44,3 +45,19 @@ def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
     with connect() as conn:
         [row] = E.find(conn, kind="study", name="lab_ablate")
     assert row["run_id"] == r.run_id and row["status"] == "completed" and row["summary"]
+
+
+def test_progress_is_written_while_it_runs(fresh_store, pg, connect, monkeypatch):
+    """run_and_record writes how far the run has got (last write on the last day) and who asked for it."""
+    from quantlab.core.settings import Settings
+    from quantlab.engine import backtest as B
+
+    monkeypatch.setattr(B, "PROGRESS_EVERY", 0.0)
+    s = Settings(data_root=fresh_store.root, database_url=pg, code_version="test")
+    result, code = B.run_and_record(s, "long_12m", store=fresh_store, start=date(2024, 11, 1),
+                                    end=date(2024, 11, 29), where="cloud", requested_by="a@x.com")
+    assert code == 0
+    with connect() as conn:
+        row = E.get(conn, result.run_id)
+    assert row["status"] == "completed" and row["place"] == "cloud" and row["requested_by"] == "a@x.com"
+    assert row["progress"]["done"] == row["progress"]["total"] > 0 and row["progress"]["day"] == "2024-11-29"
