@@ -69,7 +69,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QCLAB_RUNNER_URL` | The runner service's URL (below). Not set: on Cloud Run "Run backtest" answers 503 (never runs teammates' code in the API); on a laptop it runs in a thread |
 | `QCLAB_RUNNER_TOKEN` | The shared secret with the runner service; the same value on both services and nowhere else |
 
-## Runner service `runner-quant-lab` (cloud backtests, since 2026-11-28)
+## Runner service `quant-lab-runner` (cloud backtests, since 2026-11-28)
 
 "Run backtest" on a strategy's page queues a row in `experiments` and calls the runner's `POST /run`; the runner runs that backtest inside the request
 and writes its progress and result (`quantlab/runner/`). It runs teammates' strategy code, so it gets a **read-only identity**, never the API's.
@@ -77,7 +77,9 @@ Created by hand in the console, from the **same image** as `api-quant-lab` (both
 
 | Item | Value |
 |---|---|
-| Container command | `sh -c "exec uvicorn quantlab.runner.app:app --host 0.0.0.0 --port ${PORT:-8080}"` |
+| URL | `https://quant-lab-runner-703253475033.us-east1.run.app` (set on `api-quant-lab` as `QCLAB_RUNNER_URL`) |
+| Container command / arguments | `uvicorn` / `quantlab.runner.app:app --host 0.0.0.0 --port 8080` |
+| Image | The same build of `main` as the API, through the service's own continuous deployment; a revision built before `quantlab/runner/` was on main fails with `No module named 'quantlab.runner'` |
 | Service account | `quantlab-runner`: on the bucket, Storage Object Viewer, plus Storage Object Creator with the IAM condition `resource.name.startsWith("projects/_/buckets/quantlab-data-703253475033/objects/runs/")` (writes run folders only) |
 | Authentication | Allow unauthenticated invocations (`/run` checks `QCLAB_RUNNER_TOKEN` itself) |
 | CPU / memory | 2 / 8 GiB |

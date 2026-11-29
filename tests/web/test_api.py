@@ -409,6 +409,8 @@ def test_strategy_code_and_orders(fresh):
     got = c.get(f"/api/backtests/{run}/orders?limit=1").json()
     assert got["total"] == 2 and got["orders"] == [{"day": "2024-02-01", "symbol": "AAA", "quantity": -10.0, "price": 6.0,
                                                     "fee": 0.1, "tag": ""}]
+    assert c.get(f"/api/backtests/{run}/orders?symbol=aaa").json()["total"] == 2
+    assert c.get(f"/api/backtests/{run}/orders?symbol=BBB").json()["total"] == 0
     assert c.get("/api/backtests/20261128T140000-0000cd/orders").json() == {"total": 0, "orders": []}
 
 
@@ -417,6 +419,7 @@ def test_code_reads_parameters_and_start(world):
     from quantlab.api.internal.team import _code
     got = _code(real_providers(world.settings, world.connect), "momentum_top20", "main@test")
     assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["main.py"]
+    assert got["cash"] == 1_000_000 and got["cash_set"] and got["benchmark"] == "SPY"
     assert _code(real_providers(world.settings, world.connect), "long_12m", "main@test")["parameters"]["version"]
 
 

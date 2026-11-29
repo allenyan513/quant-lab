@@ -1,4 +1,4 @@
-"""The runner service (Cloud Run service runner-quant-lab: same image as the API, command `uvicorn quantlab.runner.app:app`).
+"""The runner service (Cloud Run service quant-lab-runner: same image as the API, command `uvicorn quantlab.runner.app:app`).
 
     GET  /health
     POST /run {"run_id": "..."}    needs `Authorization: Bearer <QCLAB_RUNNER_TOKEN>`; runs that queued backtest to the end and returns

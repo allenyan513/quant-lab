@@ -3,7 +3,7 @@
     API  POST /api/team/strategies/{name}/backtests   checks, queues a row in experiments (status queued, place cloud), then start()
     runner service  POST /run {run_id}                 execute(): claim the row, run_and_record (quantlab/engine/backtest.py), finish it
 
-The runner is the same image as the API, deployed as its own Cloud Run service (runner-quant-lab, `uvicorn quantlab.runner.app:app`) with a
+The runner is the same image as the API, deployed as its own Cloud Run service (quant-lab-runner, `uvicorn quantlab.runner.app:app`) with a
 read-only identity: the member database account (qclab_member) and a bucket account that can only write under runs/. It runs only the code in the
 image, i.e. strategies merged into main. Cloud Run gives CPU only while a request is in flight, so the backtest runs inside the /run request
 (up to the service's 60-minute timeout); start() waits a few seconds and returns, like the daily pipeline's start (quantlab/jobs/start.py).
