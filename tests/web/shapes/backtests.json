@@ -21,7 +21,9 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-26T21:23:22.022080-04:00",
+   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "requested_by": null,
+   "progress": null,
    "start": "2020-01-01",
    "end": null
   },
@@ -50,7 +52,9 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-26T21:23:22.022080-04:00",
+   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "requested_by": null,
+   "progress": null,
    "start": "2020-01-01",
    "end": null
   }

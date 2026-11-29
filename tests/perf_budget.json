@@ -1,5 +1,5 @@
 {
-  "rule": "Budgets are counts, not seconds (they don't jitter). Set a budget to the measured value + 10%, at least + 1, rounded up. Raising one or widening a list needs a reason in the PR (a release PR: a '## 性能预算' section). Lowering one is progress: just do it. Issues #268 and #270.",
+  "rule": "Budgets are counts, not seconds (they don't jitter). Set a budget to the measured value + 10%, at least + 1, rounded up. Raising one or widening a list needs a reason in the PR (a release PR: a '## Performance budget' section). Lowering one is progress: just do it. Issues #268 and #270.",
   "heavy": ["pandas", "numpy", "pyarrow", "duckdb", "exchange_calendars", "jwt", "cryptography", "scipy", "statsmodels"],
   "startup_modules": {
     "budget": 680,

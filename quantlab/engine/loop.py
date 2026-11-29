@@ -59,6 +59,7 @@ class Engine(Context):
         self._said: set[str] = set()                  # logs that are said only once
         self.sessions: list[date] = []
         self.broker = Broker(self)
+        self.on_day = None                            # (done, total, day) after each trading day: progress for the cloud runner
 
     # -- What the Context needs --
 
@@ -126,9 +127,11 @@ class Engine(Context):
                 self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
             day = None
             try:
-                for day in self.sessions:
+                for done, day in enumerate(self.sessions, 1):
                     self._day_events(day)
                     self._save_insights(day)
+                    if self.on_day is not None:
+                        self.on_day(done, len(self.sessions), day)
             except StopAlgorithm:
                 self.log("LOG", "Engine: the algorithm called quit(); stopping early")
             if day is not None:

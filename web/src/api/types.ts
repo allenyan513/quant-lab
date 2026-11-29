@@ -105,7 +105,12 @@ export type Experiment = {
   error: string | null;
   started_at: string;
   finished_at: string | null;
+  /** who pressed Run backtest on the site (email); null for a laptop run */
+  requested_by: string | null;
+  /** a cloud run while it runs: how far the algorithm clock has got */
+  progress: Progress | null;
 };
+export type Progress = { day: string; done: number; total: number };
 export type RunJson = {
   run_id: string;
   kind: string;
@@ -306,6 +311,8 @@ export interface TeamBacktest {
   has_curve: boolean;
   /** The engine (fill rules, statistics) is the same as this server's code; online this reads as "same as main". null for old backtests with no fingerprint */
   engine_standard: boolean | null;
+  requested_by: string | null;
+  progress: Progress | null;
 }
 
 /** GET /api/team/strategies/{name}/curves?ids=...: equity starts at 1 */
@@ -314,7 +321,22 @@ export interface TeamCurves {
 }
 
 /** GET /api/team/strategies/{name} */
+/** The strategy's code in this server (main): null when strategies/<name>/ is not there (registered, not merged yet). */
+export interface StrategyCode {
+  version: string;
+  files: string[];
+  /** get_parameter defaults in main.py plus config.json "parameters", as text */
+  parameters: Record<string, string>;
+  /** set_start_date in main.py */
+  start: string | null;
+  /** the server's today (US Eastern): the latest end date a run may ask for */
+  today: string;
+}
 export interface TeamStrategyDetail {
   strategy: TeamStrategy & StrategyLive;
   backtests: TeamBacktest[];
+  code: StrategyCode | null;
 }
+/** The fills of a backtest (the engine's trades.csv), newest first */
+export type Order = { day: string; symbol: string; quantity: Num; price: Num; fee: Num; tag: string };
+export type Orders = { total: number; orders: Order[] };

@@ -3,7 +3,6 @@ import { PageSection } from "./design/public-chrome";
 import { Empty } from "./design/ui";
 import BacktestCompare from "./pages/BacktestCompare";
 import BacktestDetail from "./pages/BacktestDetail";
-import Backtests from "./pages/Backtests";
 import Data from "./pages/Data";
 import DataChecks from "./pages/DataChecks";
 import DataReview from "./pages/DataReview";
@@ -12,8 +11,6 @@ import Research from "./pages/Research";
 import RunDetail from "./pages/RunDetail";
 import Runs from "./pages/Runs";
 import Security from "./pages/Security";
-import Strategies from "./pages/Strategies";
-import StrategyDetail from "./pages/StrategyDetail";
 import StudyDetail from "./pages/StudyDetail";
 import TeamStrategy from "./pages/TeamStrategy";
 import Users from "./pages/Users";
@@ -26,6 +23,12 @@ function Moved({ to }: { to: string }) {
   return <Navigate to={rest ? `${to}/${rest}` : to} replace />;
 }
 
+/** The old algorithm page: the strategy's Code tab now. */
+function ToCode() {
+  const { name = "" } = useParams();
+  return <Navigate to={`/strategy/${encodeURIComponent(name)}/code`} replace />;
+}
+
 /** Sign-in moved to the public site: an old /dashboard/login link goes there. */
 function ToLogin() {
   location.replace(`/login${location.search}`);
@@ -34,9 +37,11 @@ function ToLogin() {
 
 /** Address structure, under /dashboard (2026-11-28; before that /console. 2026-11-27: grades and the /s/<product> section are gone):
  *    /                    Overview: strategies and today's results, data, the 45-day board
- *    /strategy/<name>     One strategy (registered with `ql new` or live): latest daily result, every backtest
- *    /backtests/...       Backtest list, compare, one backtest (all strategies)
- *    /algorithms/...      The algorithm files under strategies/ (read only)
+ *    /strategy/<name>[/code|/backtests|/results]   One strategy (= a project, strategies/<name>/; 2026-11-28): Overview, Code, Backtests,
+ *                         Daily results (live ones), and Run backtest (cloud)
+ *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
+ *    /backtests/compare   Compare backtests side by side
+ *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab
  *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs
  *    /users               Accounts and roles (the users permission)
  *    /account             Who is signed in, what the role allows, sign out */
@@ -47,11 +52,10 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/login" element={<ToLogin />} />
 
       <Route path="/strategy/:name" element={<TeamStrategy />} />
-      <Route path="/backtests" element={<Backtests />} />
+      <Route path="/strategy/:name/backtests/:runId" element={<BacktestDetail />} />
+      <Route path="/strategy/:name/:tab" element={<TeamStrategy />} />
       <Route path="/backtests/compare" element={<BacktestCompare />} />
       <Route path="/backtests/:runId" element={<BacktestDetail />} />
-      <Route path="/algorithms" element={<Strategies />} />
-      <Route path="/algorithms/:name" element={<StrategyDetail />} />
       <Route path="/data" element={<Data />} />
       <Route path="/data/versions" element={<Data />} />
       <Route path="/data/checks" element={<DataChecks />} />
@@ -66,7 +70,10 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/account" element={<Account me={me} onSignOut={onSignOut} />} />
 
       <Route path="/overview" element={<Navigate to="/" replace />} />
-      <Route path="/strategies/*" element={<Moved to="/algorithms" />} />
+      <Route path="/backtests" element={<Navigate to="/" replace />} />
+      <Route path="/algorithms" element={<Navigate to="/" replace />} />
+      <Route path="/algorithms/:name" element={<ToCode />} />
+      <Route path="/strategies/*" element={<Navigate to="/" replace />} />
       <Route path="/research/studies/*" element={<Moved to="/studies" />} />
       <Route path="/research" element={<Navigate to="/factors" replace />} />
       <Route path="/runs/*" element={<Moved to="/daily" />} />

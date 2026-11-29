@@ -101,60 +101,15 @@ def _new(args, settings) -> int:
 
 
 def _backtest(args, settings) -> int:
-    """After the run: register in the database (experiments, kind = backtest; the console's backtest page reads it) and upload the run directory to the bucket (the console's detail page reads it).
-    With no database configured, only the local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
-    from quantlab.research import experiments as E
-
-    from .api import run_algorithm
+    """Run, then register in the database and upload the run directory (quantlab/engine/backtest.py). With no database configured, only the
+    local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
+    from .backtest import run_and_record
 
     store = Store(args.data or settings.data_root)
-    register = settings.database_url is not None and args.run_dir is None
-    run_id = E.new_run_id()
-    name = Path(args.project).name
-    if register:
-        params = {"start": args.start, "end": args.end, "params": _params(args.param), "evaluate": args.evaluate}
-        _record(settings, E.record_start, {"run_id": run_id, "kind": "backtest", "name": name, "params": E._jsonable(params),
-                                           "code_version": settings.code_version, "data_version": store.version,
-                                           "where": "cloud" if settings.execution else "local", "status": "running",
-                                           "execution": settings.execution})
-    result = run_algorithm(args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
-                           run_dir=args.run_dir, objects_dir=args.objects_dir, run_id=run_id)
-    code = _report(result)
-    summary, error = None, result.error
-    if args.evaluate and result.status == "completed":
-        try:
-            from quantlab.research.evaluate import evaluate_run
-            summary = evaluate_run(result.run_dir, store, horizon=args.evaluate)
-            print("Evaluation: " + ", ".join(f"{k} {v}" for k, v in summary.items() if k != "checks"))
-        except (ImportError, ValueError) as e:
-            print(f"Evaluation failed: {e}")
-            error, code = f"Evaluation failed: {e}", 1
-    if register:
-        failed = result.status != "completed" or error
-        # the backtest's statistics (annual return, Sharpe, max drawdown ...) and the engine fingerprint are saved too, and the equity curve goes into a separate table: the console's strategy page reads it directly (2026-11-26)
-        from . import registry
-        summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint()}
-        _record(settings, E.record_finish, run_id, "failed" if failed else "completed", E._jsonable(summary),
-                error or None)
-        curve = registry.curve_of(result.run_dir)
-        if curve is not None:
-            _record(settings, registry.save_curve, run_id, curve)
-        from quantlab.data import mirror
-        try:
-            mirror.upload(settings, result.run_dir)
-        except Exception as e:  # noqa: BLE001 -- a failed upload only warns; the backtest itself is done
-            print(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): the console's run page will not show its charts and log")
-    return code
-
-
-def _record(settings, fn, *args) -> None:
-    """Register in the database. If the database is unreachable, only warn; do not fail the backtest."""
-    from quantlab.core import db
-    try:
-        with db.connect(settings.db_url()) as conn:
-            fn(conn, *args)
-    except Exception as e:  # noqa: BLE001
-        print(f"Could not record the run in the database ({type(e).__name__}: {e}): the console's backtests page will not show it")
+    result, code = run_and_record(settings, args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
+                                  register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
+                                  evaluate=args.evaluate)
+    return max(code, _report(result))
 
 
 def _live(args, settings) -> int:
