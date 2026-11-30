@@ -5,7 +5,6 @@
   "description": "Picks stocks by news sentiment",
   "owner": "Member A",
   "owner_email": "a@example.com",
-  "created_at": "2026-11-28T20:51:40.592399-04:00",
   "live": false,
   "version": null,
   "latest_result": null
@@ -32,11 +31,12 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "finished_at": "2026-11-29T20:57:53.144121-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": false,
-   "engine_standard": false
+   "engine_standard": false,
+   "code_same": null
   },
   {
    "run_id": "20250201T120000-news00",
@@ -63,12 +63,25 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-28T20:51:40.592399-04:00",
+   "finished_at": "2026-11-29T20:57:53.144121-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": true,
-   "engine_standard": true
+   "engine_standard": true,
+   "code_same": null
   }
  ],
- "code": null
+ "code": {
+  "version": "test",
+  "files": [
+   "config.json",
+   "main.py"
+  ],
+  "parameters": {},
+  "start": null,
+  "today": "2025-01-02",
+  "cash": 100000.0,
+  "cash_set": false,
+  "benchmark": "SPY"
+ }
 }

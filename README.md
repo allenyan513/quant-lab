@@ -37,24 +37,27 @@ Nothing to configure: `.env.dev` in the repo already has the data endpoint and t
 and the database account can only read and write research and backtest results, so nothing you do locally can touch
 the production data or the website.
 
-### Write a strategy: register it first
+### Write a strategy: a folder in `strategies/`
 
 ```bash
 uv run ql new news_sentiment "News sentiment" --description "Top 30 stocks by after-hours news sentiment"
 uv run ql backtest news_sentiment --start 2015-01-01
 ```
 
-`ql new` does two things. It registers the strategy in the shared database (author = your `git config user.name`), so
-it shows up right away in the left nav of the online and local console for everyone. And it generates
-`strategies/news_sentiment/` locally: `main.py` is a working skeleton of QuantConnect's four-step framework
+`ql new` generates `strategies/news_sentiment/`; its `config.json` holds the title, the author (your `git config user.name`
+and email) and the description. A site lists the strategy folders in its own code: your local site (`./scripts/dev.sh`)
+shows it at once, the online site once it is merged into `main`. `main.py` is a working skeleton of QuantConnect's four-step framework
 (alpha, portfolio construction, risk management, execution; `quantlab/engine/framework.py`). Each step is a
 component: swap in a ready-made one or write your own, and change only the step you want to study.
 A full example: `strategies/momentum_framework/`.
 
-Every `ql backtest` registers itself and uploads its equity curve: the strategy page shows each run's annual return,
-Sharpe ratio and max drawdown, and you can tick several runs to overlay them on one chart. Runs made with a modified
-engine (fill rules or statistics: `quantlab/engine/brokerage.py`, `statistics.py`) or with uncommitted changes are
-flagged. That doesn't block you; it just tells everyone the run isn't comparable with the others.
+Backtests run on your laptop only. Every `ql backtest` records itself in the shared database (with your git email),
+uploads its equity curve, and sends its run directory (orders, log, charts) to the site: the strategy page shows each
+run's annual return, Sharpe ratio and max drawdown, and you can tick several runs to overlay them on one chart. Online,
+a strategy's backtests show once the strategy is on `main`. A run of code that differs from the site's copy of the
+strategy (another branch, unmerged changes) is flagged "Other code"; so is a modified engine (fill rules or statistics:
+`quantlab/engine/brokerage.py`, `statistics.py`). That doesn't block you; it just tells everyone the run isn't
+comparable with the others.
 
 ### Your own data: `data/mine/`
 

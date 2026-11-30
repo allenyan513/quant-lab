@@ -1,4 +1,4 @@
-"""One backtest, run and recorded: what `ql backtest` does on a laptop and the cloud runner (quantlab/runner/) does for "Run backtest".
+"""One backtest, run and recorded: what `ql backtest` does (on a laptop; the site runs no backtests since 2026-11-29).
 
     run_and_record(settings, project, store=..., start=..., end=...) -> (RunResult, exit code)
 
@@ -22,8 +22,8 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
                    params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
                    run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
                    where: str | None = None, requested_by: str | None = None, report=print):
-    """Returns (RunResult, exit code: 0 completed, 1 failed). where: "cloud" for the runner (default: local, or cloud in a Cloud Run job).
-    requested_by: who pressed Run backtest on the site. report: where the warnings go."""
+    """Returns (RunResult, exit code: 0 completed, 1 failed). where: default local (cloud in a Cloud Run job).
+    requested_by: who ran it (ql backtest records the git email). report: where the warnings go."""
     from quantlab.research import experiments as E
 
     from . import registry
@@ -56,7 +56,10 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     if register:
         # the backtest's statistics (annual return, Sharpe, max drawdown ...) and the engine fingerprint go into the summary, and the
         # equity curve into its own table: the strategy page reads them directly (2026-11-26)
-        summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint()}
+        # code: the strategy folder's fingerprint, so a site can tell a backtest of code it does not have (2026-11-29)
+        folder = Path(project) if Path(project).is_dir() else registry.STRATEGIES / name
+        summary = {**(summary or {}), "statistics": dict(result.statistics), "engine": registry.engine_fingerprint(),
+                   "code": registry.code_fingerprint(folder)}
         _record(settings, report, E.record_finish, run_id, "failed" if code else "completed", E._jsonable(summary), error or None)
         curve = registry.curve_of(result.run_dir)
         if curve is not None:

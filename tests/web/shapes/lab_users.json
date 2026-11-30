@@ -6,8 +6,8 @@
    "name": "Ann",
    "role": "member",
    "disabled": false,
-   "joined_at": "2026-11-28T20:51:41.139424-04:00",
-   "last_seen_at": "2026-11-28T20:51:41.139424-04:00",
+   "joined_at": "2026-11-29T20:57:53.509177-04:00",
+   "last_seen_at": "2026-11-29T20:57:53.509177-04:00",
    "updated_at": null,
    "updated_by": null
   }
@@ -16,15 +16,14 @@
   {
    "name": "member",
    "permissions": [
-    "read",
-    "run"
+    "read"
    ]
   },
   {
    "name": "admin",
    "permissions": [
     "read",
-    "run"
+    "users"
    ]
   }
  ]

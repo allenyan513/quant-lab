@@ -1,17 +1,15 @@
-"""Strategy registry (2026-11-26, #235): register a strategy before writing it; the console sidebar lists everyone's strategies.
+"""Strategies (2026-11-29): a strategy is a folder strategies/<name>/ with a main.py. A site lists the folders in its own code, so a strategy
+shows on a laptop as soon as it is written, and online once it is merged into main. Nothing is registered in the database.
 
-    ql new <name> "<display name>" [--description "one line"]     register in the database (strategy_registry), then generate strategies/<name>/
-    ql new <name> "<display name>" --register-only                 the folder already exists (e.g. momentum_top20): only register
+    ql new <name> "<display name>" [--description "one line"]     generate strategies/<name>/ (main.py, README.md, config.json)
 
-The registry lives in the database, not in code: a strategy's code is on each person's branch and may not be merged into main, but once registered it shows up at once in the console both online and locally.
-The author is taken from the name and email configured in git (git config user.name / user.email). Every backtest of this strategy is in experiments
-(kind = 'backtest', name = strategy name); ql backtest registers it automatically when it finishes.
-
-A strategy in strategies/ with "live": true in its config.json also writes one result file per day (quantlab/outputs.py); the console
-lists live strategies whether or not they are registered here.
+Its config.json carries what the site shows: title, author, author_email (ql new takes them from git config user.name / user.email),
+description; a live strategy also has "live": true (quantlab/outputs.py), horizon and parameters. Every backtest of the strategy is in
+experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -22,7 +20,7 @@ from quantlab.core import settings as settings_mod
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
-COLUMNS = "name, title, description, owner, owner_email, created_at"
+CODE_FILES = (".py",)                 # what the code fingerprint covers, plus config.json's parameters
 
 
 def check_name(name: str) -> None:
@@ -45,31 +43,48 @@ def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
     return name, email
 
 
-def register(conn, name: str, title: str, description: str, owner: str, owner_email: str | None) -> dict:
-    """Register a strategy. If the name is already registered it is an error (a registration is never changed)."""
-    check_name(name)
-    if not title.strip():
-        raise QuantLabError("a display name is required (shown in the console)")
-    got = conn.execute("select owner from strategy_registry where name = %s", (name,)).fetchone()
-    if got:
-        raise QuantLabError(f"{name} is already registered by {got['owner']}; pick another name")
-    return conn.execute(f"insert into strategy_registry (name, title, description, owner, owner_email) "
-                        f"values (%s, %s, %s, %s, %s) returning {COLUMNS}",
-                        (name, title.strip(), description.strip(), owner, owner_email)).fetchone()
+def _config(folder: Path) -> dict:
+    try:
+        got = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
 
 
-def all_strategies(conn) -> list[dict]:
-    """All registered strategies, with the number of backtests and the time of the latest one. Ordered by registration time."""
-    return conn.execute(f"""
-        select r.{COLUMNS.replace(', ', ', r.')}, coalesce(b.n, 0)::int as backtests, b.latest
-        from strategy_registry r
-        left join (select name, count(*) as n, max(started_at) as latest from experiments
-                   where kind = 'backtest' group by name) b on b.name = r.name
-        order by r.created_at, r.name""").fetchall()
+def info(name: str, root: Path | None = None) -> dict | None:
+    """One strategy as the site shows it: {name, title, description, owner, owner_email}; None when strategies/<name>/ has no main.py."""
+    if not NAME.match(name or ""):
+        return None
+    folder = Path(root or STRATEGIES) / name
+    if not (folder / "main.py").is_file():
+        return None
+    c = _config(folder)
+
+    def text(key: str) -> str | None:
+        v = c.get(key)
+        return str(v).strip() or None if isinstance(v, str | int | float) else None
+    return {"name": name, "title": text("title") or name, "description": text("description") or "",
+            "owner": text("author"), "owner_email": text("author_email")}
 
 
-def get(conn, name: str) -> dict | None:
-    return conn.execute(f"select {COLUMNS} from strategy_registry where name = %s", (name,)).fetchone()
+def all_strategies(root: Path | None = None) -> list[dict]:
+    """Every strategy in the folder (info of each), by name."""
+    base = Path(root or STRATEGIES)
+    rows = [info(d.name, base) for d in sorted(base.iterdir()) if d.is_dir()] if base.is_dir() else []
+    return [r for r in rows if r is not None]
+
+
+def code_fingerprint(folder: Path) -> str | None:
+    """A fingerprint of a strategy's code: its .py files and config.json's parameters (not its title, author or description). A backtest
+    records it; a site compares it with its own copy of the folder ("code differs from this site")."""
+    folder = Path(folder)
+    if not (folder / "main.py").is_file():
+        return None
+    h = hashlib.sha256()
+    for f in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix in CODE_FILES and "__pycache__" not in p.parts):
+        h.update(f.relative_to(folder).as_posix().encode() + b"\0" + f.read_bytes() + b"\0")
+    h.update(json.dumps(_config(folder).get("parameters") or {}, sort_keys=True).encode())
+    return h.hexdigest()[:12]
 
 
 # -- Backtest equity curve and engine fingerprint (2026-11-26) --
@@ -117,19 +132,20 @@ def curves(conn, run_ids: list[str]) -> list[dict]:
 
 # -- Generate the strategy folder --
 
-def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None) -> Path:
+def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None, owner_email: str | None = None) -> Path:
     """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), README.md, config.json.
     root defaults to STRATEGIES (looked up at call time so tests can replace it)."""
     d = Path(root or STRATEGIES) / name
     if d.exists():
-        raise QuantLabError(f"{d} already exists. To register an existing folder only, add --register-only")
+        raise QuantLabError(f"{d} already exists: pick another name")
     d.mkdir(parents=True)
     cls = "".join(p.capitalize() for p in name.split("_")) or "Strategy"
     (d / "main.py").write_text(MAIN.format(cls=cls, name=name, title=title, description=description or "(not written yet)"), encoding="utf-8")
     (d / "README.md").write_text(README.format(name=name, title=title, owner=owner,
                                                description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
-    (d / "config.json").write_text(json.dumps({"description": title, "parameters": {"top": "20", "max_weight": "0.1"}},
+    (d / "config.json").write_text(json.dumps({"title": title, "author": owner, "author_email": owner_email,
+                                               "description": description or title, "parameters": {"top": "20", "max_weight": "0.1"}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return d
 

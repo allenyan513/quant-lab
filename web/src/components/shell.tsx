@@ -25,7 +25,7 @@ type Group = { label: string; items: { to: string; label: string; note?: string;
 
 /** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; Admin for those with the users permission;
  * and the account.
- * The strategy group lists every strategy from GET /api/team/strategies: the ones registered with `ql new` and the live ones
+ * The strategy group lists every strategy from GET /api/team/strategies: the folders in this site's strategies/ (live ones marked)
  * (strategies/<name>/config.json with "live": true). Adding a strategy never needs a change here. */
 export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Group[] {
   const admin: Group[] = me?.permissions.includes("users") ? [{ label: "Admin", items: [{ to: "/users", label: "Users" }] }] : [];

@@ -63,7 +63,9 @@ def main(argv=None) -> int:
 
     p = real_providers(settings, connect)
     noon = datetime.combine(last_day, dtime(12, 0), NY)
-    p = replace(p, now=lambda: noon)
+    from quantlab.testing.seed import strategy_folders
+    folders = strategy_folders(root.parent / "strategies-dev", FAKE_STRATEGIES)       # the repo's strategies plus two fake ones
+    p = replace(p, now=lambda: noon, strategies_root=folders)
     app = FastAPI(title="quantlab-dev", docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, settings, connect, p)
 
@@ -115,22 +117,26 @@ def seed(settings, connect, store) -> date:
     return last
 
 
+FAKE_STRATEGIES = [
+    {"name": "news_sentiment", "title": "News sentiment picks", "author": "Member A", "author_email": "a@example.com",
+     "description": "Fake: the 30 stocks with the most positive after-hours news"},
+    {"name": "rsi_volume", "title": "RSI plus volume", "author": "Member B", "description": "Fake: buy oversold names on rising volume"},
+]
+
+
 def seed_team(conn) -> None:
-    """Registered strategies (ql new) and a few of their backtests: the console's left side and strategy page need something to show."""
+    """A few backtests of the fake strategies (fake_strategies): the console's left side and strategy page need something to show."""
     import numpy as np
 
     from quantlab.engine import registry
     from quantlab.research import experiments
-    if conn.execute("select 1 from strategy_registry limit 1").fetchone():
+    if conn.execute("select 1 from experiments where name = 'news_sentiment' limit 1").fetchone():
         return
     rng = np.random.default_rng(7)
     days = [d.isoformat() for d in __import__("pandas").bdate_range("2015-01-02", "2024-12-31").date][::5]
     bench = np.cumprod(1 + rng.normal(0.0025, 0.02, len(days)))
-    for name, title, desc, owner, runs in (
-            ("news_sentiment", "News sentiment picks", "Fake: the 30 stocks with the most positive after-hours news", "Member A",
-             [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
-            ("rsi_volume", "RSI plus volume", "Fake: buy oversold names on rising volume", "Member B", [("11.20%", "3.10%", "0.83", "-19.70%")])):
-        registry.register(conn, name, title, desc, owner, None)
+    for name, runs in (("news_sentiment", [("8.10%", "1.20%", "0.71", "-24.30%"), ("6.40%", "-0.50%", "0.55", "-28.90%")]),
+                       ("rsi_volume", [("11.20%", "3.10%", "0.83", "-19.70%")])):
         for k, (annual, excess, sharpe, dd) in enumerate(runs):
             run_id = f"20250301T12000{k}-{name[:6]}"
             experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name,

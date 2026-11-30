@@ -1,6 +1,6 @@
 """Fixtures of the console API tests: a fake data directory (a copy of make_store) with the live strategies' daily result files
 for its last two days (seed_results), a migrated temporary Postgres + seed_database (pipeline run records, experiments),
-plus check results, security-mapping issues, a registered strategy and one study, then the internal API is mounted on a FastAPI app.
+plus check results, security-mapping issues, a strategy folder with two backtests (news_test, next to a copy of strategies/) and one study, then the internal API is mounted on a FastAPI app.
 
     world     one shared for the whole test session (for read-only tests)
     fresh     one per test (for tests that write)
@@ -37,12 +37,13 @@ class World:
     last_day: date
     connect: object
     settings: Settings
+    strategies: Path
 
     def app(self, static: Path | None = None, **changes) -> FastAPI:
         settings = replace(self.settings, **{k: v for k, v in changes.items() if k in SETTINGS_KEYS})
         p = real_providers(settings, self.connect)
         verifier = changes.pop("verifier", None)             # JWT verifier (identity.NeonVerifier), no connection to Neon
-        over = {"now": lambda: datetime.combine(self.last_day, time(12), NY)}
+        over = {"now": lambda: datetime.combine(self.last_day, time(12), NY), "strategies_root": self.strategies}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
         app = FastAPI()
@@ -69,7 +70,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
-    from quantlab.testing.seed import grid_days, seed_database, seed_results
+    from quantlab.testing.seed import grid_days, seed_database, seed_results, strategy_folders
 
     shutil.copytree(source.root, root)
     store = Store(root)
@@ -86,8 +87,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                                           quality.CheckResult("caps.suspects", "warn", False, "2 suspect market cap stretches")],
                               store.version)
         quality.record_issues(conn, [{"kind": "new_security", "sid": None, "detail": {"symbol": "NEWCO"}}])
-        from quantlab.engine import registry  # a registered strategy and its two backtests
-        registry.register(conn, "news_test", "News sentiment (test)", "Picks stocks by news sentiment", "Member A", "a@example.com")
+        from quantlab.engine import registry  # a strategy folder (below) and its two backtests
         for k, (status, annual) in enumerate((("completed", "8.10%"), ("failed", None))):
             experiments.record_start(conn, {"run_id": f"20250201T12000{k}-news{k:02d}", "kind": "backtest",
                                             "name": "news_test", "params": {"start": "2020-01-01", "params": {"top": "20"}},
@@ -104,7 +104,9 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])
         run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12), "M"))
-    return World(root, url, store, last, connect, settings)
+    folders = strategy_folders(root.parent / "strategies", [{"name": "news_test", "title": "News sentiment (test)", "author": "Member A",
+                                                               "author_email": "a@example.com", "description": "Picks stocks by news sentiment"}])
+    return World(root, url, store, last, connect, settings, folders)
 
 
 @pytest.fixture(scope="session")

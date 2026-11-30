@@ -16,7 +16,7 @@ paths:
 
 ```
 Website backend, Cloud Scheduler ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
-                                                     /files (read-only data entry point: teammates' machines download the master from here, and the website
+                                                     /files (data entry point: teammates' machines download the master and add their runs' files here, and the website
                                                      reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
 Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  homepage and sign-in pages at /, dashboard at /dashboard; /api forwarded to Cloud Run
         ──> quant-lab's own Neon Auth (Google, or email + password)  gets a JWT and calls /api with it (quantlab/api/identity.py)
@@ -62,33 +62,17 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QCLAB_NEON_AUTH_URL` | quant-lab's own Neon Auth (see "Accounts" below): `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on their first sign-in, comma-separated (the owner's). Everyone else joins as a member: can see everything, can't write. Later changes happen on the dashboard's Users page |
 | ~~`QCLAB_INVITE_CODE`~~ | Gone since 2026-11-28 (anyone with a verified email may sign up). Delete it from the service; left there it is ignored |
-| `QCLAB_READ_TOKEN` | Read-only token: can only call `/files` (download data); given to teammates. Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
+| `QCLAB_READ_TOKEN` | The teammates' token (in `.env.dev`): can only call `/files`, to download data and to add the files of a registered run (`PUT /files/runs/…`, write-once). Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
-| `QCLAB_RUNNER_URL` | The runner service's URL (below). Not set: on Cloud Run "Run backtest" answers 503 (never runs teammates' code in the API); on a laptop it runs in a thread |
-| `QCLAB_RUNNER_TOKEN` | The shared secret with the runner service; the same value on both services and nowhere else |
 
-## Runner service `quant-lab-runner` (cloud backtests, since 2026-11-28)
+## No cloud backtests (since 2026-11-29)
 
-"Run backtest" on a strategy's page queues a row in `experiments` and calls the runner's `POST /run`; the runner runs that backtest inside the request
-and writes its progress and result (`quantlab/runner/`). It runs teammates' strategy code, so it gets a **read-only identity**, never the API's.
-Created by hand in the console, from the **same image** as `api-quant-lab` (both follow `main` through continuous deployment):
-
-| Item | Value |
-|---|---|
-| URL | `https://quant-lab-runner-703253475033.us-east1.run.app` (set on `api-quant-lab` as `QCLAB_RUNNER_URL`) |
-| Container command / arguments | `uvicorn` / `quantlab.runner.app:app --host 0.0.0.0 --port 8080` |
-| Image | The same build of `main` as the API, through the service's own continuous deployment; a revision built before `quantlab/runner/` was on main fails with `No module named 'quantlab.runner'` |
-| Service account | `quantlab-runner`: on the bucket, Storage Object Viewer, plus Storage Object Creator with the IAM condition `resource.name.startsWith("projects/_/buckets/quantlab-data-703253475033/objects/runs/")` (writes run folders only) |
-| Authentication | Allow unauthenticated invocations (`/run` checks `QCLAB_RUNNER_TOKEN` itself) |
-| CPU / memory | 2 / 8 GiB |
-| Request timeout | 3600 seconds (a run past 60 minutes is marked failed: `experiments.expire`) |
-| Concurrency / max instances / min instances | 1 / 2 / 0 (one backtest per instance, two in the lab; the API refuses a third) |
-| Environment variables | `QCLAB_DATABASE_URL` = the **qclab_member** connection string; `QUANTLAB_DATA=/tmp/quantlab-data`; `QUANTLAB_DATA_ORIGIN=gs://quantlab-data-703253475033`; `QCLAB_RUNNER_TOKEN` |
-
-Never give it `QCLAB_API_TOKEN`, `FMP_API_KEY` or the writer database account. After creating it, set `QCLAB_RUNNER_URL` and `QCLAB_RUNNER_TOKEN`
-on `api-quant-lab`. To switch cloud backtests off: remove `QCLAB_RUNNER_URL` from the API (Run backtest then answers 503).
+Backtests run on laptops (`ql backtest`); the runner service `quant-lab-runner` (2026-11-28) was removed with the site's Run backtest. A laptop
+records the run in the database (member account) and sends its run directory through `PUT /files/runs/<run_id>/…` with `QCLAB_READ_TOKEN`:
+only a run registered in `experiments`, write-once, nothing outside `runs/` (`quantlab/api/files.py`). To remove the old runner by hand: delete the
+Cloud Run service `quant-lab-runner` and its service account `quantlab-runner`, and the variables `QCLAB_RUNNER_URL`, `QCLAB_RUNNER_TOKEN` on `api-quant-lab`.
 
 ## Accounts (Neon Auth, Google)
 

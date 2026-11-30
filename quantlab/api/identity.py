@@ -16,8 +16,7 @@ Anyone with an account and a verified email may enter: the first signed-in reque
 Roles are a table of permissions (ROLES below). Endpoints ask for a permission, never a role name, so a new role is one line here plus the
 lab_members.role check in a new migration:
 
-    member   read     every page of the dashboard
-             run      press "Run backtest" on a strategy's page (a cloud backtest, quantlab/runner/; added 2026-11-28)
+    member   read     every page of the dashboard (backtests run on laptops, ql backtest; the site runs none since 2026-11-29)
     admin    + write  endpoints that change data (verdicts, issues)
              + users  the Users page: change roles, disable accounts
 
@@ -51,8 +50,8 @@ SEEN_EVERY = "1 hour"                           # last_seen_at is written at mos
 # role -> what it may do. The only place role names mean anything; endpoints ask for a permission (require("write")).
 # Adding a role: a line here, and a migration that widens the check on lab_members.role.
 ROLES: dict[str, frozenset[str]] = {
-    "member": frozenset({"read", "run"}),
-    "admin": frozenset({"read", "run", "write", "users"}),
+    "member": frozenset({"read"}),
+    "admin": frozenset({"read", "write", "users"}),
 }
 DEFAULT_ROLE = "member"                         # what a new account gets on its first sign-in
 

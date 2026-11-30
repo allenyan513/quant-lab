@@ -1,6 +1,6 @@
 /** One backtest, under its strategy (/strategy/<name>/backtests/<runId>; the old /backtests/<runId> shows the same page), laid out as on the
  * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7). Three states:
- *    queued / running   left: the four steps with a progress bar (the algorithm's date), the log placeholder; right: the run, Cancel (later)
+ *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest), the log placeholder; right: the run
  *    failed             left: the error, where it stopped in the strategy's code, the log; right: the run, other ways a run fails
  *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, returns by year | statistics, the run),
  *                       Orders (the fills, trades.csv), Log, Code (the strategy's code on main)
@@ -37,7 +37,7 @@ function facts(b: Backtest) {
     code: r?.code_version ?? x?.code_version ?? null,
     data: r?.data_version ?? x?.data_version ?? null,
     cloud,
-    who: cloud ? x?.requested_by ?? "—" : "laptop",
+    who: x?.requested_by ?? (cloud ? "a cloud job" : "a laptop"),
     error: r?.error ?? x?.error ?? null,
   };
 }
@@ -88,17 +88,11 @@ export default function BacktestDetail() {
               lede={
                 <span className="num">
                   {f.period} · {f.params} · {codeLabel(f.code)} · by {f.who}
-                  {f.cloud ? ", in the cloud" : ", on a laptop"}
                 </span>
               }
               action={
                 f.status === "completed" ? (
-                  <span className="cx-inline">
-                    <HeadAction href={`${base}/backtests`}>Compare</HeadAction>
-                    <HeadAction href={`${base}?run=1`}>Run again</HeadAction>
-                  </span>
-                ) : f.status === "failed" ? (
-                  <HeadAction href={`${base}?run=1`}>Run again with other settings</HeadAction>
+                  <HeadAction href={`${base}/backtests`}>Compare</HeadAction>
                 ) : (
                   <HeadAction href={base}>Back to strategy</HeadAction>
                 )
@@ -112,22 +106,16 @@ export default function BacktestDetail() {
                   <div className="cx-stack">{f.status === "failed" ? <Failure b={b} f={f} /> : <Progress b={b} />}</div>
                   <div className="cx-stack">
                     <RunPanel b={b} f={f} took={took} />
-                    {f.status === "failed" ? (
-                      <Panel>
-                        <h3 className="tu-note-t">Other ways a run fails</h3>
-                        <p className="tu-note">
-                          “Timed out” — the cloud runner stops a run after 60 minutes: shorten the period. “Runner unavailable” — the runner did not
-                          answer; nothing ran, try again.
-                        </p>
-                      </Panel>
-                    ) : (
-                      <Panel>
-                        <Button disabled>Cancel run</Button>
-                        <p className="ui-meta" style={{ margin: "8px 0 0" }}>
-                          Cancel comes later. A run that passes 60 minutes stops by itself and shows as failed (timed out).
-                        </p>
-                      </Panel>
-                    )}
+                    <Panel>
+                      <h3 className="tu-note-t">{f.status === "failed" ? "Run it again" : "Runs on a laptop"}</h3>
+                      <p className="tu-note">
+                        {f.status === "failed" ? "Fix the code, then on your laptop: " : "Started with "}
+                        <span className="num">uv run ql backtest {f.name}</span>
+                        {f.status === "failed"
+                          ? ". Each run is a new backtest here."
+                          : ". This page follows it; a run stopped on the laptop (Ctrl-C, a closed lid) stays running here."}
+                      </p>
+                    </Panel>
                   </div>
                 </div>
               )}
@@ -161,13 +149,13 @@ function RunPanel({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
         <dd className="num">{codeLabel(f.code)}</dd>
         <dt>Data</dt>
         <dd className="num">{f.data ?? "—"}</dd>
-        <dt>Requested by</dt>
+        <dt>Run by</dt>
         <dd>{f.who}</dd>
         <dt>Where</dt>
         <dd>
           {f.cloud ? (
             <>
-              Cloud runner <span className="ui-meta">(read-only)</span>
+              A cloud job
             </>
           ) : (
             "A laptop (ql backtest)"
@@ -183,7 +171,7 @@ function RunPanel({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
 /** Queued or running: the four steps, and how far the algorithm's clock has got. */
 function Progress({ b }: { b: Backtest }) {
   const x = b.experiment;
-  const running = (x?.status ?? "queued") === "running";
+  const running = (x?.status ?? "running") === "running";
   const pr = x?.progress;
   const share = pr && pr.total > 0 ? pr.done / pr.total : 0;
   return (
@@ -198,9 +186,9 @@ function Progress({ b }: { b: Backtest }) {
               ✓
             </span>
             <span>
-              <b>Requested</b>
+              <b>Started</b>
               <br />
-              <span className="ui-meta">Checked: the strategy is on main, the period is within 20 years, you have no other run going</span>
+              <span className="ui-meta">ql backtest registered the run</span>
             </span>
             <span className="num ui-meta">{time(x?.started_at)}</span>
           </li>
@@ -209,9 +197,9 @@ function Progress({ b }: { b: Backtest }) {
               {running ? "✓" : "2"}
             </span>
             <span>
-              <b>{running ? "Started on the cloud runner" : "Waiting for a runner"}</b>
+              <b>{running ? "Data and code loaded" : "Waiting"}</b>
               <br />
-              <span className="ui-meta">{running ? "Read-only data and the code on main" : "Two backtests run at a time across the lab"}</span>
+              <span className="ui-meta">The laptop's copy of the data and its strategies/ folder</span>
             </span>
             <span className="num ui-meta">—</span>
           </li>
@@ -237,7 +225,7 @@ function Progress({ b }: { b: Backtest }) {
             <span>
               <b className="c-muted">Statistics, charts and orders</b>
               <br />
-              <span className="ui-meta">Saved to the bucket; this page turns into the result</span>
+              <span className="ui-meta">Uploaded when it finishes; this page turns into the result</span>
             </span>
             <span className="num ui-meta">—</span>
           </li>

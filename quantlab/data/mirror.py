@@ -219,13 +219,28 @@ def upload(settings, path: str | Path, log=_err) -> int:
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
     rel = path.relative_to(root)
-    if read_only(settings):
+    if read_only(settings) and rel.parts[0] != "runs":
         log(f"Data: {rel} stays local (the source of truth {settings.data_origin} is a read-only endpoint, nothing is uploaded)")
         return 0
     if rel.parts[0] not in ("runs", "models", "results"):
         raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/ and results/ can")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
+    if read_only(settings):
+        # a laptop with the read-only endpoint: a run directory goes through PUT /files (quantlab/api/files.py), write-once, a few at a time
+        from concurrent.futures import ThreadPoolExecutor
+        kept: list[str] = []
+
+        def put(f: Path) -> None:
+            try:
+                remote.write(f.relative_to(root).as_posix(), f.read_bytes(), overwrite=False)
+            except FileExistsError:
+                kept.append(f.name)
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(put, files))
+        extra = f"; {len(kept)} already there with other content, the first copy kept: {', '.join(kept[:3])}" if kept else ""
+        log(f"Data: uploaded {rel} through {settings.data_origin} ({len(files) - len(kept)} files{extra})")
+        return len(files) - len(kept)
     for f in files:
         # model files and the strategies' daily results are never changed once written: if the bucket already has one
         # with different content, raise an error and do not overwrite (except results/ index.json)
