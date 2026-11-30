@@ -57,9 +57,11 @@ def _params(items: list[str]) -> dict[str, str]:
     return out
 
 
-def _report(result) -> int:
+def _report(result, link: str | None = None) -> int:
     print(f"Run {result.run_id}: {result.status}")
     print(f"Directory: {result.run_dir}")
+    if link:
+        print(f"Dashboard: {link}   (while ./scripts/dev.sh runs)")
     for k, v in result.statistics.items():
         print(f"  {k}: {v}")
     if result.error:
@@ -106,7 +108,9 @@ def _backtest(args, settings) -> int:
     result, code = run_and_record(settings, args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
                                   register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
                                   evaluate=args.evaluate, requested_by=who)
-    return max(code, _report(result))
+    registered = args.run_dir is None and settings.database_url is not None     # the same test as run_and_record: only those reach the site
+    link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
+    return max(code, _report(result, link))
 
 
 def _live(args, settings) -> int:
