@@ -59,17 +59,18 @@ def _params(items: list[str]) -> dict[str, str]:
 
 
 def _report(result, kind: str, link: str | None = None) -> int:
-    """Status line, where the run is, its statistics, and on failure the error and the last lines of the log (quantlab/core/console.py)."""
+    """Status line, the statistics, on failure the error and the last lines of the log, and last where to find the run
+    (quantlab/core/console.py: where things are always comes last, right above the prompt)."""
     ok = result.status == "completed"
     console.status(ok, f"{kind} {result.status}", result.run_id)
-    console.fields([("Folder", console.rel(result.run_dir, folder=True)),
-                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
     console.fields(list(result.statistics.items()), right=True)
     if result.error:
         console.fields([("Error", result.error)])
         log = Path(result.run_dir) / "log.txt"
         if log.is_file():
             console.lines("Last lines of the log", log.read_text(encoding="utf-8").splitlines()[-15:])
+    console.fields([("Folder", console.rel(result.run_dir, folder=True)),
+                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
     return 0 if ok else 1
 
 
@@ -86,12 +87,11 @@ def _new(args, settings) -> int:
     owner, email = registry.git_author()
     d = registry.scaffold(args.name, args.title.strip(), args.description.strip(), owner, owner_email=email)
     console.status(True, f"Created strategy {args.name}", f'"{args.title.strip()}"')
-    console.fields([("Folder", console.rel(d, folder=True)),
-                    ("Files", "main.py  README.md  config.json"),
-                    ("Author", owner),
-                    ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])
+    console.fields([("Files", "main.py  README.md  config.json"), ("Author", owner)])
     console.steps([("Write your idea in", console.rel(d / "main.py")),
                    ("Run a backtest:", f"uv run ql backtest {args.name} --start 2015-01-01")])
+    console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
+                    ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])
     return 0
 
 
