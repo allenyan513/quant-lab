@@ -19,7 +19,40 @@ export function clearApiCache() {
   cache.clear();
 }
 
-/** Fetch data, loading state, errors, periodic refresh. Nothing is fetched when path is null. A refresh keeps the data already shown (no flicker).
+type Visibility = Pick<Document, "hidden" | "addEventListener" | "removeEventListener">;
+
+/** Call tick every `seconds`, but only while the tab is visible: a hidden tab (another tab in front, window minimized) sends no requests,
+ * so a forgotten dashboard tab does not keep the Cloud Run service busy all day. Coming back, tick once right away if a full interval has
+ * passed since the last tick (the data may be stale), then resume. Returns the function that stops it. */
+export function poll(seconds: number, tick: () => void, doc: Visibility = document): () => void {
+  const ms = seconds * 1000;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let last = Date.now();
+  const run = () => {
+    last = Date.now();
+    tick();
+  };
+  const start = () => {
+    if (timer === undefined) timer = setInterval(run, ms);
+  };
+  const stop = () => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+  };
+  const onChange = () => {
+    if (doc.hidden) return stop();
+    if (Date.now() - last >= ms) run();
+    start();
+  };
+  if (!doc.hidden) start();
+  doc.addEventListener("visibilitychange", onChange);
+  return () => {
+    stop();
+    doc.removeEventListener("visibilitychange", onChange);
+  };
+}
+
+/** Fetch data, loading state, errors, periodic refresh (only while the tab is visible, see poll). Nothing is fetched when path is null. A refresh keeps the data already shown (no flicker).
  * Paths seen before first use the cached data and then refresh in the background (see cache above). */
 export function useApi<T>(path: string | null, opts: { refresh?: number; text?: boolean } = {}): Loaded<T> {
   const [state, setState] = useState<{ data?: T; error?: ApiError; loading: boolean; path?: string | null }>(() => ({
@@ -51,8 +84,7 @@ export function useApi<T>(path: string | null, opts: { refresh?: number; text?: 
 
   useEffect(() => {
     if (!opts.refresh || path === null) return;
-    const t = setInterval(reload, opts.refresh * 1000);
-    return () => clearInterval(t);
+    return poll(opts.refresh, reload);
   }, [opts.refresh, path, reload]);
 
   // the render right after path changed but before the effect ran: use the cached data directly (undefined if none), do not show the previous path's data
