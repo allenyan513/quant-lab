@@ -17,10 +17,16 @@ Where things are (Folder, Dashboard) always comes last, right above the prompt, 
 
 Colour (green ✓, red ✗, bold titles, dim notes) only when the output is a terminal, so files, pipes and tests get plain text.
 Every function takes `out` (default: sys.stdout at call time, so pytest's capsys sees it).
+
+Progress: a one-line bar redrawn in place on stderr while a long loop runs (ql backtest), cleared when done;
+nothing at all when stderr is not a terminal.
+
+      Backtest  ██████████░░░░░░░░░░  1250/2993  2019-12-18  57s, ~1m 20s left
 """
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 _GREEN, _RED, _BOLD, _DIM, _RESET = "\033[32m", "\033[31m", "\033[1m", "\033[2m", "\033[0m"
@@ -86,3 +92,50 @@ def rel(path, folder: bool = False) -> str:
     except ValueError:
         pass
     return f"{p}/" if folder else str(p)
+
+
+class Progress:
+    """Call it as on_day(done, total, day) after each step; it redraws at most every `every` seconds (and on the last step).
+    Time left = time so far × steps left / steps done (a backtest's days take about the same time each).
+    clear() wipes the line: call it before printing anything else while the bar is up, and when the loop ends."""
+
+    WIDTH = 20
+
+    def __init__(self, label: str, out=None, every: float = 0.1):
+        self.out = out or sys.stderr
+        self.label, self.every = label, every
+        self.on = bool(getattr(self.out, "isatty", None) and self.out.isatty())
+        self.started = time.monotonic()
+        self.last = float("-inf")
+        self.shown = False
+
+    def __call__(self, done: int, total: int, day=None) -> None:
+        now = time.monotonic()
+        if not self.on or total <= 0 or (done < total and now - self.last < self.every):
+            return
+        self.last = now
+        filled = round(self.WIDTH * done / total)
+        elapsed = now - self.started
+        when = f"  {day}" if day is not None else ""
+        timing = _duration(elapsed)
+        if done >= max(1, total // 50):                    # the first steps carry the warm-up: estimate from 2% on
+            timing += f", ~{_duration(elapsed * (total - done) / done)} left"
+        timing = _paint(timing, _DIM, self.out)
+        self.out.write(f"\r\033[K{INDENT}{self.label}  {'█' * filled}{'░' * (self.WIDTH - filled)}  {done}/{total}{when}  {timing}")
+        self.out.flush()
+        self.shown = True
+
+    def clear(self) -> None:
+        if self.shown:
+            self.out.write("\r\033[K")
+            self.out.flush()
+            self.shown = False
+
+
+def _duration(seconds: float) -> str:
+    s = int(round(seconds))
+    if s < 60:
+        return f"{s}s"
+    if s < 3600:
+        return f"{s // 60}m {s % 60:02d}s"
+    return f"{s // 3600}h {s % 3600 // 60:02d}m"

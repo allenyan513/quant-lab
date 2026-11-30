@@ -90,9 +90,11 @@ def test_progress_is_written_while_it_runs(fresh_store, pg, connect, monkeypatch
 
     monkeypatch.setattr(B, "PROGRESS_EVERY", 0.0)
     s = Settings(data_root=fresh_store.root, database_url=pg, code_version="test")
+    seen = []                                                                      # the caller's own hook (ql backtest's bar) runs too
     result, code = B.run_and_record(s, "long_12m", store=fresh_store, start=date(2024, 11, 1),
-                                    end=date(2024, 11, 29), where="cloud", requested_by="a@x.com")
-    assert code == 0
+                                    end=date(2024, 11, 29), where="cloud", requested_by="a@x.com",
+                                    on_day=lambda done, total, day: seen.append((done, total, day)))
+    assert code == 0 and seen[-1][0] == seen[-1][1] == len(seen) and seen[-1][2] == date(2024, 11, 29)
     with connect() as conn:
         row = E.get(conn, result.run_id)
     assert row["status"] == "completed" and row["place"] == "cloud" and row["requested_by"] == "a@x.com"

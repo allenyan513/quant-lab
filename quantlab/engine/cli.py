@@ -114,9 +114,18 @@ def _backtest(args, settings) -> int:
         who = email or name                          # the site shows who ran it ("Started by me" matches the sign-in email)
     except Exception:  # noqa: BLE001 -- no git name: the run just has no author
         who = None
-    result, code = run_and_record(settings, args.project, store=store, start=None, end=None, params=_params(args.param),
-                                  register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
-                                  evaluate=args.evaluate, requested_by=who)
+    bar = console.Progress("Backtest")              # on stderr, only on a terminal; cleared before any other line
+
+    def report(message: str) -> None:
+        bar.clear()
+        print(message)
+
+    try:
+        result, code = run_and_record(settings, args.project, store=store, start=None, end=None, params=_params(args.param),
+                                      register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
+                                      evaluate=args.evaluate, requested_by=who, report=report, on_day=bar)
+    finally:
+        bar.clear()
     registered = args.run_dir is None and settings.database_url is not None     # the same test as run_and_record: only those reach the site
     link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
     return max(code, _report(result, "Backtest", link))
