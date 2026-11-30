@@ -8,7 +8,13 @@ write a trading strategy in QuantConnect's style, then submit it to the cloud fo
 The whole loop, in the order you will use it:
 
 ```
-1 set up -> 2 dashboard -> 3 research (optional) -> 4 write a strategy -> 5 backtest -> 6 paper trading -> 7 live trading
+1 set up
+2 dashboard
+3 research (optional)
+4 write a strategy
+5 backtest
+6 paper trading
+7 live trading
 ```
 
 ### 1. Set up
