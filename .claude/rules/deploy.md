@@ -2,7 +2,6 @@
 paths:
   - "Dockerfile"
   - ".dockerignore"
-  - "build-triggers.json"
   - ".github/**"
   - "web/wrangler.jsonc"
   - "web/worker/**"
@@ -24,7 +23,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 ```
 
 - **Cloud Run is managed by the owner (Allen) by hand in the console**: config changes and rollbacks happen in the console. The repo has no deploy config; don't deploy from a local machine.
-  After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it: `build-triggers.json`, a copy of the console setting).
+  After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it is set in the console).
 - **The Cloudflare Worker** is connected to the repo and builds by itself when `web/` changes on `main` (build command `pnpm run build:cf`, root directory `web`).
   By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/dashboard` directly and seeing "The frontend is not built yet" is expected.
   The old address `/console/...` answers 301 to `/dashboard/...` (Worker and service both).
