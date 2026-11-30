@@ -209,14 +209,15 @@ def test_cli_backtest_and_live(runner, store, tmp_path, capsys):
     code = """
 class C(QCAlgorithm):
     def initialize(self):
+        self.set_start_date(2024, 3, 1)
+        self.set_end_date(2024, 3, 5)
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
         self.emit_insights(Insight.price("SPY", 7, InsightDirection.UP, magnitude=1.0))
 """
     project = runner.project(code)
     base = ["--data", str(store.root), "--objects-dir", str(tmp_path / "pub")]
-    assert cli.main(["backtest", str(project), "--start", "2024-03-01", "--end", "2024-03-05",
-                     "--run-dir", str(tmp_path / "bt"), *base]) == 0
+    assert cli.main(["backtest", str(project), "--run-dir", str(tmp_path / "bt"), *base]) == 0
     assert sorted(p.name for p in (tmp_path / "bt" / "insights").iterdir()) == [
         "2024-03-01.json", "2024-03-04.json", "2024-03-05.json"]
     assert cli.main(["live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0

@@ -202,15 +202,15 @@ class {cls}(QCAlgorithm):
     (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
     To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
 
-    Run it:  uv run ql backtest {name} --start 2015-01-01
+    Run it:  uv run ql backtest {name}       (over the dates set in initialize below)
     Parameters (defaults in config.json; override on the command line with --param top=30):
       top          how many stocks to pick
       max_weight   the largest weight one stock may have
     """
 
     def initialize(self):
-        self.set_start_date(2015, 1, 1)
-        self.set_cash(1_000_000)
+        self.set_start_date(2015, 1, 1)                                          # the backtest window: change it here
+        self.set_cash(1_000_000)                                                 # (add set_end_date to stop early; default: the last day of data)
         self.set_benchmark("SPY")
         self.add_equity("SPY")
         top = self.get_parameter("top", 20)
@@ -242,7 +242,7 @@ where it comes from, and how its `known_date` is set.)
 ## Results
 
 ```bash
-uv run ql backtest {name} --start 2015-01-01
+uv run ql backtest {name}
 ```
 
 (Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading

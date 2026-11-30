@@ -7,7 +7,7 @@
 
     Next
       1. Write your idea in  strategies/short_14/main.py
-      2. Run a backtest:     uv run ql backtest short_14 --start 2015-01-01
+      2. Run a backtest:     uv run ql backtest short_14
 
       Folder     strategies/short_14/
       Dashboard  http://localhost:5173/dashboard/strategy/short_14

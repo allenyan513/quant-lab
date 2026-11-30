@@ -51,7 +51,7 @@ class MomentumFramework(QCAlgorithm):
     (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
     To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
 
-    Run it:  uv run ql backtest momentum_framework --start 2015-01-01
+    Run it:  uv run ql backtest momentum_framework
     Parameters (defaults in config.json; override on the command line with --param top=30):
       top          how many stocks to pick
       max_weight   the largest weight one stock may have

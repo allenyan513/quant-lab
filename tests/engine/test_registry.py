@@ -77,7 +77,10 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
                                            "owner": "member_b", "owner_email": "b@example.com"}
     assert main(["new", "rsi_volume", "again"]) == 2                          # the folder already exists
     # the generated template runs as is; the run records who ran it, the statistics, the engine and the code fingerprints
-    assert main(["backtest", "rsi_volume", "--start", "2023-01-01", "--end", "2024-06-28"]) == 0
+    main_py = d / "main.py"                                                   # change the window in the code, as a teammate would
+    main_py.write_text(main_py.read_text(encoding="utf-8").replace(
+        "self.set_start_date(2015, 1, 1)", "self.set_start_date(2023, 1, 1)\n        self.set_end_date(2024, 6, 28)"), encoding="utf-8")
+    assert main(["backtest", "rsi_volume"]) == 0
     with connect() as conn:
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
     assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"] and run["requested_by"] == "b@example.com"

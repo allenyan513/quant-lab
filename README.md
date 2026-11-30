@@ -103,7 +103,7 @@ class RsiDipAlpha(AlphaModel):
 
 class RsiDip(QCAlgorithm):
     def initialize(self):
-        self.set_start_date(2020, 1, 1)                        # backtest window (override with --start / --end)
+        self.set_start_date(2020, 1, 1)                        # backtest window: the only place it is set (no end = last day of data)
         self.set_cash(1_000_000)
         self.set_benchmark("SPY")
         self.add_equity("SPY", Resolution.DAILY)               # daily bars only
@@ -123,7 +123,7 @@ for one run with `--param top=30`). Piece by piece:
 
 | Piece | In the example | What you can choose |
 |---|---|---|
-| Time window | `set_start_date`, `--start` / `--end` | Any range the data covers. Factors on the daily grid (`grid="D"`) are what the live `short_7d` backtests on from 2020; for longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `momentum_framework` |
+| Time window | `set_start_date`, `set_end_date` (in code only) | Any range the data covers. Factors on the daily grid (`grid="D"`) are what the live `short_7d` backtests on from 2020; for longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `momentum_framework` |
 | Bars and interval | `Resolution.DAILY`; `every=5` | Daily bars only. The framework runs once a day after the close; orders fill at the next open. Rebalance every n trading days with `TopRankPortfolioConstructionModel(top, every)`, or emit insights only on some days in your alpha (`momentum_framework` does it monthly) |
 | Stock pool ("index") | the 500 largest by `log_cap` | There is no index-membership data (no historical S&P 500 lists). `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point-in-time. Narrow it by size or any other factor, as in the example |
 | Indicator / signal | `rsi_14`, `ma_200` from the factor library | Any factor column (definitions: `quantlab/factors/`), your own table (`self.mine(...)`), or prices (`self.history(...)`). QC's indicator helpers (`self.rsi(...)`, `self.sma(...)`) are not implemented yet and raise `NotSupported`: use the factor columns or compute from `history` |
@@ -138,7 +138,7 @@ peek into the future by accident. All components: `quantlab/engine/framework.py`
 ### 5. Run a backtest
 
 ```bash
-uv run ql backtest rsi_dip --start 2020-01-01               # --end 2024-12-31, --param top=30, --evaluate 12 (score the insights with the ruler)
+uv run ql backtest rsi_dip                                  # over the dates in main.py; --param top=30, --evaluate 12 (score the insights with the ruler)
 ```
 
 It prints the run id, the run directory, the run's link on your local dashboard and the statistics:
