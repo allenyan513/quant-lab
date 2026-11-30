@@ -8,6 +8,8 @@
     QCLAB_NEON_AUTH_URL      address of quant-lab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
     QCLAB_ADMIN_EMAILS       these emails are admin when they first sign in (comma separated); everyone else gets the default role
     QCLAB_API_URL            the service `ql job start` calls (default: the production service, SERVICE_URL below)
+    QUANTLAB_DASHBOARD_URL   the local dashboard the CLI links to (default http://localhost:5173/dashboard, what ./scripts/dev.sh serves;
+                             set it when you run dev.sh with another WEB_PORT)
     QCLAB_READ_TOKEN         token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QCLAB_API_TOKEN is too);
                              when the local source of truth is the https:// data entry point, it is used to download
     FMP_API_KEY              the FMP key
@@ -38,6 +40,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the production service (.claude/rules/deploy.md)
+LOCAL_DASHBOARD = "http://localhost:5173/dashboard"                      # ./scripts/dev.sh with its default WEB_PORT
 
 @dataclass(frozen=True)
 class Settings:
@@ -57,6 +60,7 @@ class Settings:
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: quant-lab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
+    dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -134,6 +138,7 @@ def load(environ=None) -> Settings:
         neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,
         admin_emails=tuple(e.strip().lower() for e in (env.get("QCLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
         api_url=(env.get("QCLAB_API_URL") or SERVICE_URL).rstrip("/"),
+        dashboard_url=(env.get("QUANTLAB_DASHBOARD_URL") or LOCAL_DASHBOARD).rstrip("/"),
     )
 
 
