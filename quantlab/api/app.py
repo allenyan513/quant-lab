@@ -3,15 +3,15 @@
     /api/..., /, /dashboard   API and pages: public site and dashboard (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
     GET  /health          no token needed
     GET  /files/...       data entry point (files.py; PUT adds files of a registered run): teammates' machines read the source of truth from here, and readers of the
-                          daily results (results/<strategy>/<date>.json, e.g. sweetvaluelab.com) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
+                          daily results (results/<strategy>/<date>.json) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
     POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by Cloud Scheduler)
 
 /tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql db migrate), not at startup.
 
 Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
 to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
-get a 404, with no side effects. /v1 (the grades the website used to pull) was removed on 2026-11-27: the website reads the daily
-result files instead (quantlab/outputs.py), and calls to /v1 get a 404.
+get a 404, with no side effects. /v1 (grades for an outside website) was removed on 2026-11-27 with the grading;
+calls to /v1 get a 404. The platform's output is the daily result files (quantlab/outputs.py).
 """
 from contextlib import asynccontextmanager
 

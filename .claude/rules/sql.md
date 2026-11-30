@@ -17,5 +17,5 @@ Migrations only add, so the old code keeps working on the migrated database. If 
   For tables teammates shouldn't see, such as the member list, the migration does `revoke all on … from qclab_member`.
 - New tables and columns are spelled out under "Risk" in the PR description; changing what an existing column means, dropping a column or a table: write it out separately, and Allen reviews it before merging.
 - The grade tables, the grade runs in `job_runs` and its publish and QuantConnect columns were dropped by `041_drop_grades.sql`
-  after the grading moved to sweetvaluelab (2026-11-27). The migrations before 041 still mention them; that is history.
+  after the grading was removed from the platform (2026-11-27). The migrations before 041 still mention them; that is history.
 - Tests that use the database: if `QUANTLAB_TEST_DATABASE_URL` is set they use it, otherwise they start a temporary one with the local `initdb`, and all migrations run.
