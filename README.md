@@ -146,10 +146,6 @@ It prints the run id, the run directory, the run's link on your local dashboard 
 ```
 ✓ Backtest completed  20261130T133546-658bba
 
-  Folder     data/runs/20261130T133546-658bba/
-  Dashboard  http://localhost:5173/dashboard/strategy/rsi_dip/backtests/20261130T133546-658bba
-             (needs ./scripts/dev.sh running)
-
   Total Return               …
   Annual Return              …
   Sharpe Ratio               …
@@ -159,6 +155,10 @@ It prints the run id, the run directory, the run's link on your local dashboard 
   Benchmark Return           …
   Excess Annual Return       …
   …
+
+  Folder     data/runs/20261130T133546-658bba/
+  Dashboard  http://localhost:5173/dashboard/strategy/rsi_dip/backtests/20261130T133546-658bba
+             (needs ./scripts/dev.sh running)
 ```
 
 The run directory has the details: `equity.csv`, `trades.csv`, `insights/<date>.json` (what your alpha said each day),

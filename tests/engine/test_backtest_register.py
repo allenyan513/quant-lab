@@ -22,7 +22,8 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     assert (origin / "runs" / row["run_id"] / "run.json").exists()
     out = capsys.readouterr().out
     assert out.startswith(f"✓ Backtest completed  {row['run_id']}\n")
-    assert f"Dashboard  http://localhost:5173/dashboard/strategy/long_12m/backtests/{row['run_id']}\n" in out
+    assert out.endswith(f"  Dashboard  http://localhost:5173/dashboard/strategy/long_12m/backtests/{row['run_id']}\n"
+                        "             (needs ./scripts/dev.sh running)\n")                       # where the run is: last
 
 
 def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_path, monkeypatch, capsys):

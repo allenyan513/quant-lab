@@ -68,7 +68,8 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert main(["new", "rsi_volume", "RSI plus volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
     assert out.startswith('✓ Created strategy rsi_volume  "RSI plus volume"') and "uv run ql backtest rsi_volume" in out
-    assert "  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n" in out      # the new strategy's page on the local dashboard
+    assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
+                        "             (needs ./scripts/dev.sh running)\n")
     d = strategies_dir / "rsi_volume"
     assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
