@@ -1,4 +1,4 @@
-"""Daily results of the strategies: the platform's only output to the outside (for example sweetvaluelab.com) (2026-11-26).
+"""Daily results of the strategies: the platform's only output to the outside (2026-11-26).
 
 The platform only says "who each strategy likes today, and how much". It does no grading, publishing or other business: whoever needs it reads the results by strategy ID and does the rest.
 

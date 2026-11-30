@@ -154,7 +154,7 @@ INSIGHT_KEYS = ["symbol", "sid", "direction", "period_days", "magnitude", "confi
 
 @pytest.mark.parametrize("strategy_id, period", [("long_12m", 365.0), ("short_7d", None)])
 def test_result_file_shape_of_the_live_strategies(fresh_store, strategy_id, period):
-    """The result file (format 1) is what readers outside depend on (sweetvaluelab.com grades from it): the real live strategies,
+    """The result file (format 1) is what readers outside depend on: the real live strategies,
     run on the fake data, write exactly these keys in this order, compactly, and the version from config.json.
     Changing any of this is an interface change (CLAUDE.md rule 3)."""
     from quantlab.testing.seed import fake_trained_models

@@ -2,8 +2,7 @@
 
 Our own quant research platform: FMP data only, strategies written the QuantConnect way (same API and classes as
 QC's open-source LEAN engine), backtests run on your laptop. Its one output to the outside world is a daily result
-file per live strategy (today: `long_12m` and `short_7d`; sweetvaluelab.com reads them and does its own grading).
-The platform does no grading or publishing of its own.
+file per live strategy (today: `long_12m` and `short_7d`), served read-only at `/files/results/`.
 
 - Where to start: [CLAUDE.md](CLAUDE.md) (rules, layout, how to run) and `.claude/rules/` (per-directory rules).
 - The repo is code-first: no separate design docs. Early design docs are archived as closed issues labelled "文档存档".

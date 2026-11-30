@@ -1,7 +1,7 @@
 """Deadline check: does every live strategy have its result file for the next grading day.
 
 Cloud Scheduler calls /tasks/watchdog at 21:30 US Eastern on weekdays (quantlab/jobs/schedule.py, scripts/scheduler.sh).
-Readers of the results (for example sweetvaluelab.com) pick them up after that, so a file still missing by then needs a human.
+Readers of the results pick them up after that, so a file still missing by then needs a human.
 Each problem logs one alert line (alerts.fire("deadline", ...)), and the "quant-lab: pipeline alert" policy emails Allen.
 """
 from datetime import datetime
