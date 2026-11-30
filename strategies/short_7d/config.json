@@ -1,5 +1,5 @@
 {
-  "description": "Short term: ranking by return over the next 7 trading days (no orders, insights only)",
+  "description": "Short term: ranking by return over the next 7 trading days; backtests trade the top-ranked stocks",
   "live": true,
   "horizon": "7 个交易日",
   "parameters": {

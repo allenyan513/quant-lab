@@ -130,7 +130,9 @@ class NullAlphaModel(AlphaModel):
 
 class PortfolioConstructionModel:
     """Turns views into target positions. create_targets receives all the views still valid at this moment (not only the new ones) and returns targets (in shares).
-    Called only when the views changed (new ones arrived or some expired)."""
+    Called only when the views changed (new ones arrived or some expired), unless every_close is True: then at every close, and the model decides itself when to rebalance."""
+
+    every_close = False
 
     def create_targets(self, algorithm, insights: list[Insight]) -> list[PortfolioTarget]:
         return []
@@ -208,6 +210,33 @@ class ConfidenceWeightingPortfolioConstructionModel(PortfolioConstructionModel):
         scale = 1 / total if total > 1 else 1.0
         return _weights_to_targets(algorithm, {s: w * scale for s, w in raw.items()},
                                    set(algorithm.portfolio.holdings()))
+
+
+class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
+    """Platform extension (not in QC), for ranking strategies that score the whole pool and put the score in magnitude: of the latest batch of views
+    (the ones issued at the most recent moment), the `top` UP views with the largest magnitude, equal weight; everything else held is sold.
+    Rebalances on the first batch, then on every `every`-th new batch (daily views with every=7 = every 7 trading days); in between it returns
+    no targets, so positions (and what risk management sold) are left alone. Older views and FLAT views are ignored."""
+
+    every_close = True                        # a new batch can carry the same up/down views as the last one, only new scores
+
+    def __init__(self, top: int = 20, every: int = 1):
+        self.top, self.every = max(1, int(top)), max(1, int(every))
+        self._batch: datetime | None = None
+        self._batches = 0
+
+    def create_targets(self, algorithm, insights):
+        latest = max((i.generated_time_utc for i in insights if i.generated_time_utc), default=None)
+        if latest is None or latest == self._batch:
+            return []
+        self._batch, self._batches = latest, self._batches + 1
+        if (self._batches - 1) % self.every:
+            return []
+        ups = [i for i in insights if i.generated_time_utc == latest and i.direction == InsightDirection.UP
+               and i.magnitude is not None and math.isfinite(i.magnitude)]
+        best = sorted(ups, key=lambda i: -i.magnitude)[:self.top]
+        weights = {i.symbol: 1 / len(best) for i in best}
+        return _weights_to_targets(algorithm, weights, set(algorithm.portfolio.holdings()))
 
 
 def _latest_by_symbol(insights: list[Insight]) -> dict[Symbol, Insight]:
@@ -345,7 +374,7 @@ class Framework:
         self.insights = [i for i in self.insights if i.is_active(now)]
         sig = self._signature(self.insights)
         # re-produce targets only when the effective views changed (new ones, bullish ones expired, changed to "flat"): rebalancing to equal weight at each close only wastes fees
-        changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False)
+        changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False) or self.pcm.every_close
         self._last, self._flat_new = sig, False
         targets = self.pcm.create_targets(algo, self.insights) if changed else []
         changes: dict[Symbol, PortfolioTarget] = {t.symbol: t for t in targets}

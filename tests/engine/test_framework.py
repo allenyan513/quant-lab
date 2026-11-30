@@ -186,3 +186,33 @@ class T(QCAlgorithm):
     r, out = runner(code, date(2024, 3, 4), date(2024, 3, 22))
     assert r.status == "completed", r.error
     assert [x["day"] for x in rows(out, "trades.csv")] == ["2024-03-05"]               # only the first buy
+
+
+def test_top_rank_holds_the_best_scores_and_rebalances_every_nth_batch(runner):
+    """TopRankPortfolioConstructionModel (long_12m, short_7d): every close a new batch scores all four (all UP, so the views' signature never
+    changes: only every_close makes it rebalance). Top 2, every 3rd batch: batch 1 (3/4 close) buys SPY and QQQ at the 3/5 open; batches 2 and 3
+    already rank IWM and RSP first but change nothing; batch 4 (3/7 close) swaps to IWM and RSP at the 3/8 open."""
+    code = HEAD + """
+class Scores(AlphaModel):
+    def __init__(self):
+        self.n = 0
+    def update(self, algorithm, data):
+        self.n += 1
+        score = {"SPY": 3, "QQQ": 2, "IWM": 1, "RSP": 0} if self.n == 1 else {"SPY": 0, "QQQ": 1, "IWM": 3, "RSP": 2}
+        return [Insight.price(algorithm.symbol(t), 30, InsightDirection.UP, magnitude=v) for t, v in score.items()]
+
+class T(QCAlgorithm):
+    def initialize(self):
+        self.set_security_initializer(no_cost)
+        for t in ("SPY", "QQQ", "IWM", "RSP"):
+            self.add_equity(t)
+        self.set_alpha(Scores())
+        self.set_portfolio_construction(TopRankPortfolioConstructionModel(top=2, every=3))
+"""
+    r, out = runner(code, date(2024, 3, 4), date(2024, 3, 11))
+    assert r.status == "completed", r.error
+    t = rows(out, "trades.csv")
+    assert sorted({x["day"] for x in t}) == ["2024-03-05", "2024-03-08"]
+    assert {x["symbol"] for x in t if x["day"] == "2024-03-05"} == {"SPY", "QQQ"}
+    swap = {x["symbol"]: float(x["quantity"]) > 0 for x in t if x["day"] == "2024-03-08"}
+    assert swap == {"SPY": False, "QQQ": False, "IWM": True, "RSP": True}

@@ -49,6 +49,7 @@ from .framework import (  # noqa: F401
     NullRiskManagementModel,
     PortfolioConstructionModel,
     RiskManagementModel,
+    TopRankPortfolioConstructionModel,
     UniverseSelectionModel,
 )
 from .fundamental import FieldNotMapped, Fundamental  # noqa: F401
@@ -80,5 +81,6 @@ __all__ = [
     "Insight", "InsightDirection", "InsightType", "InsightWeightingPortfolioConstructionModel", "ManualUniverseSelectionModel",
     "MaximumDrawdownPercentPerSecurity", "MaximumDrawdownPercentPortfolio", "MaximumSecurityWeight",
     "MaximumUnrealizedProfitPercentPerSecurity", "NullAlphaModel", "NullExecutionModel", "NullPortfolioConstructionModel",
-    "NullRiskManagementModel", "PortfolioConstructionModel", "RiskManagementModel", "UniverseSelectionModel",
+    "NullRiskManagementModel", "PortfolioConstructionModel", "RiskManagementModel", "TopRankPortfolioConstructionModel",
+    "UniverseSelectionModel",
 ]
