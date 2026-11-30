@@ -23,7 +23,7 @@ propagates). On exit it uploads the run directory to the bucket (when this machi
 - If you write more into the run directory after exit (charts): run.upload() uploads again.
 - Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): the console groups studies by name.
 
-Table read/write functions: record_start, record_finish, find, get, trials; for cloud runs claim, record_progress, active, expire.
+Table read/write functions: record_start, record_finish, record_progress, find, get, trials.
 """
 import json
 import math
@@ -44,7 +44,6 @@ KINDS = ("backtest", "study", "live")
 STATUSES = ("queued", "running", "completed", "failed")
 COLUMNS = ("run_id, kind, name, params, code_version, data_version, place, status, execution, summary, error, "
            "started_at, finished_at, requested_by, progress")
-CLOUD_LIMIT_MINUTES = 60                 # a cloud run still queued or running after this long is marked failed (the runner's request timeout is 60 minutes)
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -58,8 +57,7 @@ def new_run_id(now: datetime | None = None) -> str:
 
 def record_start(conn, run: dict) -> None:
     """Register a run. run is the content of run.json (at least run_id, kind, name, code_version, where, status).
-    Registering the same run_id again updates the status and parameters (this happens when a backtest goes from queued
-    to running)."""
+    Registering the same run_id again updates the status and parameters."""
     if run["kind"] not in KINDS:
         raise ValueError(f"kind={run['kind']!r}: must be one of {KINDS}")
     status = run.get("status") or "running"
@@ -85,36 +83,9 @@ def record_finish(conn, run_id: str, status: str, summary: dict | None = None, e
                   run_id))
 
 
-def claim(conn, run_id: str) -> dict | None:
-    """A cloud run: move it from queued to running and return its row; None if it is not queued (already taken, or unknown).
-    The runner calls this first, so a run is never executed twice."""
-    return conn.execute(f"update experiments set status = 'running', started_at = now() where run_id = %s and status = 'queued' "
-                        f"returning {COLUMNS}", (run_id,)).fetchone()
-
-
 def record_progress(conn, run_id: str, progress: dict) -> None:
     """How far a running backtest has got: {"day": "2017-03-01", "done": 1820, "total": 4230}."""
     conn.execute("update experiments set progress = %s where run_id = %s and status = 'running'", (Jsonb(progress), run_id))
-
-
-def active(conn, requested_by: str | None = None) -> int:
-    """Cloud runs still queued or running (one person's when requested_by is given)."""
-    sql = "select count(*)::int as n from experiments where place = 'cloud' and status in ('queued', 'running')"
-    args: tuple = ()
-    if requested_by is not None:
-        sql += " and requested_by = %s"
-        args = (requested_by,)
-    return conn.execute(sql, args).fetchone()["n"]
-
-
-def expire(conn, minutes: int = CLOUD_LIMIT_MINUTES) -> int:
-    """Cloud runs that stayed queued or running too long (the runner was stopped at its timeout, or never answered): mark them failed.
-    Returns how many."""
-    return conn.execute(
-        "update experiments set status = 'failed', finished_at = now(), "
-        "error = coalesce(error, 'Timed out: the cloud runner did not finish within ' || %s || ' minutes') "
-        "where place = 'cloud' and status in ('queued', 'running') and started_at < now() - make_interval(mins => %s)",
-        (str(minutes), minutes)).rowcount
 
 
 def find(conn, kind: str | None = None, name: str | None = None, status: str | None = None, limit: int = 100,

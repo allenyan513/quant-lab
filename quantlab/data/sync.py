@@ -192,7 +192,7 @@ class HttpRemote(Remote):
     """The online service's read-only data entry: GET <service>/files/<path> downloads a file, GET
     <service>/files?prefix= lists files
     (quantlab/api/files.py). Teammates' machines have no Google Cloud account; with a read-only token they can read the
-    master copy, but cannot write.
+    master copy, and add the files of their own registered runs (runs/<run_id>/, write-once; 2026-11-29) but write nothing else.
     token not given: use QCLAB_READ_TOKEN from the config, otherwise QCLAB_API_TOKEN. client: tests pass FastAPI's
     TestClient."""
 
@@ -230,7 +230,16 @@ class HttpRemote(Remote):
         return r.json()["names"]
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
-        raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot write {rel}: only the online service writes the source of truth")
+        """Only a file of a run directory (PUT /files/runs/...): the service keeps the first copy, so overwrite is not possible here."""
+        if not rel.startswith("runs/"):
+            raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot write {rel}: only the online service writes the source of truth")
+        r = self._client.put(f"{self.base}/files/{rel}", content=data, headers=self._headers)
+        if r.status_code == 401:
+            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QCLAB_READ_TOKEN in .env")
+        if r.status_code == 409:
+            raise FileExistsError(r.json().get("detail") or f"{rel} already exists with other content")
+        if r.status_code != 200:
+            raise QuantLabError(f"Upload of {rel} to {self.base} failed: HTTP {r.status_code} {r.text[:200]}")
 
     def swap(self, rel: str, data: bytes, expect: str) -> None:
         raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot change {rel}: only the online service writes the source of truth")

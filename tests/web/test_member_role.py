@@ -52,13 +52,17 @@ def test_computed_results_are_returned_even_if_they_cannot_be_saved(fresh, membe
         assert conn.execute("select count(*) n from data_flags").fetchone()["n"] == 0
 
 
-def test_migration_lets_members_register_strategies(empty_pg):
-    """Migration 039: when the database has qclab_member, it can add to strategy_registry but cannot change or delete."""
+def test_migration_lets_members_record_backtests(empty_pg):
+    """Laptops record their backtests as qclab_member: it can add and update experiments (043) and add equity curves (040), but not delete;
+    the strategy registry is gone (046: strategies are folders)."""
     with psycopg.connect(empty_pg, autocommit=True) as c:
         c.execute("do $$ begin if not exists (select from pg_roles where rolname = 'qclab_member') "
                   "then create role qclab_member login; end if; end $$")
     db_mod.migrate(empty_pg)
     with psycopg.connect(empty_pg) as c:
-        can = {p: c.execute("select has_table_privilege('qclab_member', 'strategy_registry', %s)", (p,)).fetchone()[0]
-               for p in ("insert", "update", "delete")}
-    assert can == {"insert": True, "update": False, "delete": False}
+        can = {(t, p): c.execute("select has_table_privilege('qclab_member', %s, %s)", (t, p)).fetchone()[0]
+               for t in ("experiments", "backtest_curves") for p in ("insert", "update", "delete")}
+        gone = c.execute("select to_regclass('strategy_registry') is null and to_regclass('strategy_code') is null").fetchone()[0]
+    assert can == {("experiments", "insert"): True, ("experiments", "update"): True, ("experiments", "delete"): False,
+                   ("backtest_curves", "insert"): True, ("backtest_curves", "update"): False, ("backtest_curves", "delete"): False}
+    assert gone

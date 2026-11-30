@@ -133,7 +133,7 @@ function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; 
     <Panel flush>
       <PanelHead title="Strategies" note={`${rows.length} · ${results.length} live`} />
       {!rows.length ? (
-        <Empty>No strategies yet: register one with ql new, or set "live": true in strategies/&lt;name&gt;/config.json.</Empty>
+        <Empty>No strategies yet: make one with ql new (a folder in strategies/).</Empty>
       ) : (
         rows.map((s) => {
           const r = today.get(s.name);

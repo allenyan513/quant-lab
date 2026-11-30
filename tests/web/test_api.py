@@ -316,7 +316,7 @@ def test_security(world):
 
 
 def test_team_strategy_flags_and_curves(world):
-    """Registered strategies: those whose engine fingerprint equals this server's are standard, the others are flagged; fetching curves only gives a strategy's own backtests."""
+    """Strategy backtests: those whose engine fingerprint equals this server's are standard, the others are flagged; fetching curves only gives a strategy's own backtests."""
     c = world.client()
     d = c.get("/api/team/strategies/news_test").json()
     by = {b["status"]: b for b in d["backtests"]}
@@ -329,7 +329,7 @@ def test_team_strategy_flags_and_curves(world):
 
 
 def test_live_strategies_and_their_results(world):
-    """Live strategies are listed even when nobody registered them; the result files are served as written."""
+    """Live strategies are folders like any other (author from config.json); the result files are served as written."""
     import json
 
     from quantlab import outputs
@@ -337,7 +337,7 @@ def test_live_strategies_and_their_results(world):
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
     assert rows["news_test"]["live"] is False and rows["news_test"]["latest_result"] is None
     long = rows["long_12m"]
-    assert long["live"] is True and long["version"] == "v5" and long["owner"] is None
+    assert long["live"] is True and long["version"] == "v5" and long["owner"] == "ligangyan"
     assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
     one = c.get("/api/team/strategies/long_12m").json()
     assert one["strategy"]["live"] and one["strategy"]["latest_result"] == long["latest_result"]
@@ -351,56 +351,32 @@ def test_live_strategies_and_their_results(world):
     assert c.get("/api/team/strategies/Bad..name/results").status_code == 400
 
 
-# -- cloud backtests: Run backtest on a strategy's page --
-
-def test_run_backtest_queues_and_launches(fresh):
-    launched = []
-    c = fresh.client(launch_backtest=lambda rid: launched.append(rid))
-    end = fresh.last_day
-    body = {"start": (end.replace(year=end.year - 1)).isoformat(), "end": end.isoformat(), "params": {"top": "10"}}
-    r = c.post("/api/team/strategies/momentum_top20/backtests", json=body)
-    assert r.status_code == 202, r.text
-    run_id = r.json()["run_id"]
-    assert launched == [run_id]
-    from quantlab.research import experiments as E
+def test_strategies_come_from_folders(fresh):
+    """The list is this site's strategies/ folders (2026-11-29): backtests of a strategy the site has no folder for stay hidden until it has one;
+    code_same compares a backtest's code fingerprint with the site's folder."""
+    from quantlab.engine import registry
+    from quantlab.research import experiments
     with fresh.connect() as conn:
-        row = E.get(conn, run_id)
-    assert row["status"] == "queued" and row["place"] == "cloud" and row["requested_by"] == "local"
-    assert row["params"]["params"] == {"top": "10"} and row["params"]["end"] == end.isoformat()
-    assert c.post("/api/team/strategies/momentum_top20/backtests", json=body).status_code == 409   # one at a time per person
-    d = c.get("/api/backtests/" + run_id).json()
-    assert d["experiment"]["status"] == "queued" and d["experiment"]["requested_by"] == "local"
-
-
-def test_run_backtest_checks_what_it_is_given(fresh):
-    c = fresh.client(launch_backtest=lambda rid: None)
-    end = fresh.last_day
-    ok = {"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()}
-    url = "/api/team/strategies/momentum_top20/backtests"
-    assert c.post(url, json={**ok, "end": ok["start"], "start": ok["end"]}).status_code == 400
-    assert c.post(url, json={**ok, "start": end.replace(year=end.year - 21).isoformat()}).status_code == 400
-    assert c.post(url, json={**ok, "end": end.replace(year=end.year + 1).isoformat()}).status_code == 400
-    assert c.post(url, json={**ok, "params": {"bad name": "1"}}).status_code == 400
-    assert c.post("/api/team/strategies/news_test/backtests", json=ok).status_code == 404      # registered, not in the code
-    assert c.post("/api/team/strategies/Bad-Name/backtests", json=ok).status_code == 400
-
-
-def test_run_backtest_runner_down(fresh):
-    c = fresh.client(launch_backtest=lambda rid: "Runner unavailable: ConnectError")
-    end = fresh.last_day
-    r = c.post("/api/team/strategies/momentum_top20/backtests",
-               json={"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()})
-    assert r.status_code == 503 and "Runner unavailable" in r.json()["detail"]
-    from quantlab.research import experiments as E
-    with fresh.connect() as conn:
-        [row] = [x for x in E.find(conn, kind="backtest", name="momentum_top20") if x["place"] == "cloud"]
-    assert row["status"] == "failed" and "Runner unavailable" in row["error"]
+        for run_id, name, code in (("20261129T100000-ghost0", "ghost", "x"), ("20261129T100001-news02", "news_test", "0ld0ld0ld0ld"),
+                                   ("20261129T100002-news03", "news_test", registry.code_fingerprint(fresh.strategies / "news_test"))):
+            experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name, "code_version": "abc1234", "where": "local",
+                                            "status": "running", "requested_by": "a@example.com"})
+            experiments.record_finish(conn, run_id, "completed", {"statistics": {}, "code": code})
+    c = fresh.client()
+    rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
+    assert "ghost" not in rows and rows["news_test"]["backtests"] == 4 and rows["news_test"]["owner"] == "Member A"
+    assert c.get("/api/team/strategies/ghost").status_code == 404
+    same = {b["run_id"]: b["code_same"] for b in c.get("/api/team/strategies/news_test").json()["backtests"]}
+    assert same["20261129T100001-news02"] is False and same["20261129T100002-news03"] is True and same["20250201T120000-news00"] is None
+    (fresh.strategies / "ghost").mkdir()                                       # the folder arrives (merged): its backtest shows
+    (fresh.strategies / "ghost" / "main.py").write_text("# ghost\n")
+    assert c.get("/api/team/strategies/ghost").json()["backtests"][0]["run_id"] == "20261129T100000-ghost0"
 
 
 def test_strategy_code_and_orders(fresh):
     c = fresh.client()
     code = c.get("/api/team/strategies/news_test").json()["code"]
-    assert code is None                                                        # registered, but no folder in strategies/
+    assert code["files"] == ["config.json", "main.py"]
     run = "20261128T140000-0000cc"
     d = fresh.root / "runs" / run
     d.mkdir(parents=True)
@@ -418,19 +394,6 @@ def test_code_reads_parameters_and_start(world):
     from quantlab.api.internal.providers import real_providers
     from quantlab.api.internal.team import _code
     got = _code(real_providers(world.settings, world.connect), "momentum_top20", "main@test")
-    assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["main.py"]
+    assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["config.json", "main.py"]
     assert got["cash"] == 1_000_000 and got["cash_set"] and got["benchmark"] == "SPY"
     assert _code(real_providers(world.settings, world.connect), "long_12m", "main@test")["parameters"]["version"]
-
-
-def test_run_backtest_refused_on_cloud_run_without_a_runner(fresh, monkeypatch):
-    """On Cloud Run with no runner service, teammates' code must not run inside the API (writer account): 503, nothing queued."""
-    monkeypatch.setenv("K_SERVICE", "api-quant-lab")
-    c = fresh.client()
-    end = fresh.last_day
-    r = c.post("/api/team/strategies/momentum_top20/backtests",
-               json={"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()})
-    assert r.status_code == 503 and "QCLAB_RUNNER_URL" in r.json()["detail"]
-    from quantlab.research import experiments as E
-    with fresh.connect() as conn:
-        assert E.active(conn) == 0

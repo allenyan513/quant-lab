@@ -269,15 +269,14 @@ export interface LabUsers {
   roles: { name: string; permissions: string[] }[];
 }
 
-/** A strategy: registered with `ql new` (quantlab/engine/registry.py), or live in strategies/<name>/config.json, or both.
- * A live strategy that was never registered has no author or registration time. */
+/** A strategy: a folder strategies/<name>/ in this site's code (quantlab/engine/registry.py); title, author (owner) and description come from its
+ * config.json, null when it has none. */
 export interface TeamStrategy {
   name: string;
   title: string;
   description: string;
   owner: string | null;
   owner_email: string | null;
-  created_at: string | null;
 }
 
 /** The newest daily result of a live strategy (null if none yet). insights / up: counts in that file. */
@@ -311,6 +310,7 @@ export interface TeamBacktest {
   has_curve: boolean;
   /** The engine (fill rules, statistics) is the same as this server's code; online this reads as "same as main". null for old backtests with no fingerprint */
   engine_standard: boolean | null;
+  code_same: boolean | null; // the strategy's code fingerprint equals this site's folder (null: not recorded)
   requested_by: string | null;
   progress: Progress | null;
 }
@@ -321,7 +321,7 @@ export interface TeamCurves {
 }
 
 /** GET /api/team/strategies/{name} */
-/** The strategy's code in this server (main): null when strategies/<name>/ is not there (registered, not merged yet). */
+/** The strategy's code in this server (main): null when strategies/<name>/ is not there. */
 export interface StrategyCode {
   version: string;
   files: string[];

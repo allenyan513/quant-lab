@@ -57,8 +57,6 @@ class Settings:
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: quant-lab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
-    runner_url: str | None = None            # QCLAB_RUNNER_URL: the cloud runner service (quantlab/runner/); not set = the API runs backtests itself, in a thread (local)
-    runner_token: str | None = None          # QCLAB_RUNNER_TOKEN: shared by the API and the runner only; the runner's /run needs it
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -136,8 +134,6 @@ def load(environ=None) -> Settings:
         neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,
         admin_emails=tuple(e.strip().lower() for e in (env.get("QCLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
         api_url=(env.get("QCLAB_API_URL") or SERVICE_URL).rstrip("/"),
-        runner_url=(env.get("QCLAB_RUNNER_URL") or "").rstrip("/") or None,
-        runner_token=env.get("QCLAB_RUNNER_TOKEN") or None,
     )
 
 

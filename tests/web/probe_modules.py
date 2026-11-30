@@ -38,7 +38,7 @@ def api(root: str, url: str, last_day: str, endpoints: dict) -> dict:
     from quantlab.data.store import Store
     from web.conftest import World
     w = World(Path(root), url, Store(Path(root)), date.fromisoformat(last_day), partial(db.connect, url),
-              Settings(data_root=Path(root), database_url=url, code_version="test"))
+              Settings(data_root=Path(root), database_url=url, code_version="test"), Path(root).parent / "strategies")
     client = w.client()
     out = {}
     for name, path in endpoints.items():

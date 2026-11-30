@@ -1,6 +1,6 @@
 """Command line: ql new, ql backtest, ql live.
 
-    ql new <name> "<display name>" [--description ...] [--register-only]   register a strategy, generate strategies/<name>/ (registry.py)
+    ql new <name> "<display name>" [--description ...]   generate strategies/<name>/ (registry.py): the site lists the folder
 
     ql backtest <strategy> --start 2008-01-01 --end 2026-11-01 [--param k=v ...] [--evaluate 12]
     ql live <strategy> [--date 2026-11-19] [--param k=v ...]        single-day run, not published, results in the run directory
@@ -19,11 +19,10 @@ from quantlab.data.store import Store
 
 
 def register(subparsers) -> None:
-    n = subparsers.add_parser("new", help="create a strategy: register it in the database (listed in the console sidebar) and generate strategies/<name>/")
+    n = subparsers.add_parser("new", help="create a strategy: generate strategies/<name>/ (the site lists the folders in its code)")
     n.add_argument("name", help="the strategy ID: starts with a lowercase letter, then only lowercase letters, digits and underscores, e.g. news_sentiment")
     n.add_argument("title", help="the display name in the console, e.g. \"News sentiment picks\"")
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
-    n.add_argument("--register-only", action="store_true", help="strategies/<name>/ already exists; only register it")
     n.set_defaults(func=_new)
 
     b = subparsers.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder)")
@@ -75,28 +74,20 @@ def _report(result) -> int:
 
 
 def _new(args, settings) -> int:
-    from quantlab.core import db
-
     from . import registry
     registry.check_name(args.name)
     folder = registry.STRATEGIES / args.name
-    if args.register_only and not (folder / "main.py").is_file():
-        print(f"{folder} has no main.py: drop --register-only to generate it", file=sys.stderr)
+    if folder.exists():
+        print(f"{folder} already exists: pick another name", file=sys.stderr)
         return 2
-    if not args.register_only and folder.exists():
-        print(f"{folder} already exists. To only register it, add --register-only", file=sys.stderr)
+    if not args.title.strip():
+        print("A display name is required (shown on the site)", file=sys.stderr)
         return 2
     owner, email = registry.git_author()
-    if settings.database_url is None:
-        print("No database configured (QCLAB_DATABASE_URL), so the strategy cannot be registered. The repo's .env.dev already sets it: don't override it", file=sys.stderr)
-        return 2
-    with db.connect(settings.db_url()) as conn:
-        row = registry.register(conn, args.name, args.title, args.description, owner, email)
-    print(f"Registered: {row['title']} ({row['name']}), author {row['owner']}. It now shows in the sidebar of both the online and the local console")
-    if not args.register_only:
-        d = registry.scaffold(args.name, args.title, args.description, owner)
-        print(f"Generated {d}: main.py (the four steps), README.md, config.json")
-        print(f"Try a first run: uv run ql backtest {args.name} --start 2015-01-01")
+    d = registry.scaffold(args.name, args.title.strip(), args.description.strip(), owner, owner_email=email)
+    print(f"Generated {d}: main.py (the four steps), README.md, config.json (author {owner})")
+    print("It shows on your laptop's site now (./scripts/dev.sh) and online once it is merged into main.")
+    print(f"Try a first run: uv run ql backtest {args.name} --start 2015-01-01")
     return 0
 
 
@@ -104,11 +95,17 @@ def _backtest(args, settings) -> int:
     """Run, then register in the database and upload the run directory (quantlab/engine/backtest.py). With no database configured, only the
     local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
     from .backtest import run_and_record
+    from .registry import git_author
 
     store = Store(args.data or settings.data_root)
+    try:
+        name, email = git_author()
+        who = email or name                          # the site shows who ran it ("Started by me" matches the sign-in email)
+    except Exception:  # noqa: BLE001 -- no git name: the run just has no author
+        who = None
     result, code = run_and_record(settings, args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
                                   register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
-                                  evaluate=args.evaluate)
+                                  evaluate=args.evaluate, requested_by=who)
     return max(code, _report(result))
 
 

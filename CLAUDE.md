@@ -30,7 +30,6 @@ Each live strategy (`"live": true` in `strategies/*/config.json`) writes one res
 ```
 quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
            factors/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
-           runner/ (cloud backtests: the "Run backtest" button, its own Cloud Run service)
 strategies/  research/  web/  sql/  tests/  scripts/
 ```
 
