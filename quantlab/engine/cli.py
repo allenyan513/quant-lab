@@ -86,7 +86,7 @@ def _new(args, settings) -> int:
     owner, email = registry.git_author()
     d = registry.scaffold(args.name, args.title.strip(), args.description.strip(), owner, owner_email=email)
     print(f"Generated {d}: main.py (the four steps), README.md, config.json (author {owner})")
-    print("It shows on your laptop's site now (./scripts/dev.sh) and online once it is merged into main.")
+    print(f"Dashboard: {settings.dashboard_url}/strategy/{args.name}   (while ./scripts/dev.sh runs)")
     print(f"Try a first run: uv run ql backtest {args.name} --start 2015-01-01")
     return 0
 

@@ -55,6 +55,12 @@ def test_code_fingerprint_follows_the_code_not_the_labels(strategies_dir):
     assert registry.code_fingerprint(strategies_dir / "missing") is None
 
 
+def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypatch, capsys):
+    monkeypatch.setenv("QUANTLAB_DASHBOARD_URL", "http://localhost:5174/dashboard/")       # dev.sh on another WEB_PORT
+    assert main(["new", "news_one", "News one"]) == 0
+    assert "Dashboard: http://localhost:5174/dashboard/strategy/news_one " in capsys.readouterr().out
+
+
 def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
@@ -62,6 +68,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert main(["new", "rsi_volume", "RSI plus volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
     assert "Generated" in out and "ql backtest rsi_volume" in out
+    assert "http://localhost:5173/dashboard/strategy/rsi_volume" in out                 # the new strategy's page on the local dashboard
     d = strategies_dir / "rsi_volume"
     assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")

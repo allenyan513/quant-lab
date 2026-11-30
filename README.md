@@ -138,7 +138,8 @@ uv run ql new rsi_dip "RSI dip" --description "Large caps in an uptrend that dip
 ```
 
 This generates `strategies/rsi_dip/` with `main.py` (a working momentum skeleton), `config.json` (title, author from your
-`git config`, description, parameters) and `README.md`. It is on your local dashboard right away. Now replace `main.py`
+`git config`, description, parameters) and `README.md`, and prints the strategy's link on your local dashboard (open while
+`./scripts/dev.sh` runs). Now replace `main.py`
 with your idea. The example below fills in every piece of a basic strategy:
 
 ```python
