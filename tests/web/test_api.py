@@ -353,48 +353,10 @@ def test_live_strategies_and_their_results(world):
 
 # -- cloud backtests: Run backtest on a strategy's page --
 
-def test_run_backtest_queues_and_launches(fresh):
-    launched = []
-    c = fresh.client(launch_backtest=lambda rid: launched.append(rid))
-    end = fresh.last_day
-    body = {"start": (end.replace(year=end.year - 1)).isoformat(), "end": end.isoformat(), "params": {"top": "10"}}
-    r = c.post("/api/team/strategies/momentum_top20/backtests", json=body)
-    assert r.status_code == 202, r.text
-    run_id = r.json()["run_id"]
-    assert launched == [run_id]
-    from quantlab.research import experiments as E
-    with fresh.connect() as conn:
-        row = E.get(conn, run_id)
-    assert row["status"] == "queued" and row["place"] == "cloud" and row["requested_by"] == "local"
-    assert row["params"]["params"] == {"top": "10"} and row["params"]["end"] == end.isoformat()
-    assert c.post("/api/team/strategies/momentum_top20/backtests", json=body).status_code == 409   # one at a time per person
-    d = c.get("/api/backtests/" + run_id).json()
-    assert d["experiment"]["status"] == "queued" and d["experiment"]["requested_by"] == "local"
 
 
-def test_run_backtest_checks_what_it_is_given(fresh):
-    c = fresh.client(launch_backtest=lambda rid: None)
-    end = fresh.last_day
-    ok = {"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()}
-    url = "/api/team/strategies/momentum_top20/backtests"
-    assert c.post(url, json={**ok, "end": ok["start"], "start": ok["end"]}).status_code == 400
-    assert c.post(url, json={**ok, "start": end.replace(year=end.year - 21).isoformat()}).status_code == 400
-    assert c.post(url, json={**ok, "end": end.replace(year=end.year + 1).isoformat()}).status_code == 400
-    assert c.post(url, json={**ok, "params": {"bad name": "1"}}).status_code == 400
-    assert c.post("/api/team/strategies/news_test/backtests", json=ok).status_code == 404      # registered, not in the code
-    assert c.post("/api/team/strategies/Bad-Name/backtests", json=ok).status_code == 400
 
 
-def test_run_backtest_runner_down(fresh):
-    c = fresh.client(launch_backtest=lambda rid: "Runner unavailable: ConnectError")
-    end = fresh.last_day
-    r = c.post("/api/team/strategies/momentum_top20/backtests",
-               json={"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()})
-    assert r.status_code == 503 and "Runner unavailable" in r.json()["detail"]
-    from quantlab.research import experiments as E
-    with fresh.connect() as conn:
-        [row] = [x for x in E.find(conn, kind="backtest", name="momentum_top20") if x["place"] == "cloud"]
-    assert row["status"] == "failed" and "Runner unavailable" in row["error"]
 
 
 def test_strategy_code_and_orders(fresh):
@@ -421,16 +383,3 @@ def test_code_reads_parameters_and_start(world):
     assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["main.py"]
     assert got["cash"] == 1_000_000 and got["cash_set"] and got["benchmark"] == "SPY"
     assert _code(real_providers(world.settings, world.connect), "long_12m", "main@test")["parameters"]["version"]
-
-
-def test_run_backtest_refused_on_cloud_run_without_a_runner(fresh, monkeypatch):
-    """On Cloud Run with no runner service, teammates' code must not run inside the API (writer account): 503, nothing queued."""
-    monkeypatch.setenv("K_SERVICE", "api-quant-lab")
-    c = fresh.client()
-    end = fresh.last_day
-    r = c.post("/api/team/strategies/momentum_top20/backtests",
-               json={"start": end.replace(year=end.year - 1).isoformat(), "end": end.isoformat()})
-    assert r.status_code == 503 and "QCLAB_RUNNER_URL" in r.json()["detail"]
-    from quantlab.research import experiments as E
-    with fresh.connect() as conn:
-        assert E.active(conn) == 0

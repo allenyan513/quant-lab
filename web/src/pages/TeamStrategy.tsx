@@ -4,8 +4,7 @@
  *    Code           left: the file's code (read only, this server's code = main); right: the files, where to change them
  *    Backtests      filters (status, who, where), the table; tick two or more and "Compare" plots them on the Overview (?ids=)
  *    Daily results  a live strategy only: its daily result files (results/<name>/<date>.json), ?day= picks a day
- * "Run backtest" (the run permission, every member) queues a cloud backtest of main (components/RunBacktest.tsx);
- * one backtest opens at /strategy/<name>/backtests/<runId> (BacktestDetail).
+ * Backtests run on laptops (uv run ql backtest <name>) and show up here; the site runs none (2026-11-29). One backtest opens at /strategy/<name>/backtests/<runId> (BacktestDetail).
  * An insights-only strategy (no orders) has no trading statistics or equity: its blocks say so instead of showing dashes. */
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -13,8 +12,7 @@ import { useApi } from "../api/hooks";
 import type { InsightRow, ResultFile, ResultIndex, StrategyCode, TeamBacktest, TeamCurves, TeamStrategyDetail } from "../api/types";
 import { Lines } from "../charts";
 import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
-import { useCan, useMe } from "../components/me";
-import { RunBacktestButton } from "../components/RunBacktest";
+import { useMe } from "../components/me";
 import { Breadcrumbs, EntityHead, PageSection, TabStrip } from "../design/public-chrome";
 import { Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { codeLabel, day, dollars, duration, int, num, params, time } from "../lib/format";
@@ -34,11 +32,8 @@ export function runSpan(b: TeamBacktest): string {
   return `${p.start ? day(p.start) : "set in the algorithm"} → ${p.end ? day(p.end) : "last day"}`;
 }
 
-/** Who started it: the member for a cloud run, "laptop" for `ql backtest`. */
-const by = (b: TeamBacktest) => (b.place === "cloud" ? b.requested_by ?? "—" : "laptop");
-export function WherePill({ place }: { place: string }) {
-  return <Pill tone={place === "cloud" ? "accent" : "muted"}>{place === "cloud" ? "Cloud" : "Laptop"}</Pill>;
-}
+/** Who ran it: ql backtest records the git email (older runs: "laptop"). */
+const by = (b: TeamBacktest) => b.requested_by ?? (b.place === "cloud" ? "cloud" : "laptop");
 
 /** Equity curves of the given backtests on one chart; the benchmark (SPY) comes from the first one. */
 function Curves({ name, runs }: { name: string; runs: TeamBacktest[] }) {
@@ -84,7 +79,6 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
     ? d.backtests.filter((b) => asked.includes(b.run_id) && b.has_curve)
     : d.backtests.filter((b) => b.has_curve).slice(0, 2);
   const s = latest ? stats(latest) : {};
-  const cloud = d.backtests.filter((b) => b.place === "cloud").length;
   return (
     <div className="cx-main-aside grid-main-aside">
       <div className="cx-stack">
@@ -100,7 +94,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
             )}
           </PanelHead>
           {!latest ? (
-            <Empty>No finished backtest yet. Press Run backtest above, or run one on your machine: uv run ql backtest {name}</Empty>
+            <Empty>No finished backtest yet. Run one on your laptop: uv run ql backtest {name}</Empty>
           ) : traded(latest) ? (
             <KpiStrip columns={5}>
               <KpiCell label="Net profit" value={s["Total Return"] ?? "—"} tone={tone(s["Total Return"])} sub={s["Benchmark Return"] && `SPY ${s["Benchmark Return"]}`} />
@@ -138,7 +132,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
               { key: "status", title: "Status", width: 110, sort: false, render: (b) => <Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link> },
               { key: "span", title: "Period", sort: false, render: (b) => <Link to={runPath(name, b.run_id)} className="num">{runSpan(b)}</Link> },
               { key: "params", title: "Params", sort: false, render: (b) => <span className="num">{runParams(b)}</span> },
-              { key: "by", title: "By", sort: false, render: (b) => <span className="ui-nw">{by(b)} <span className="ui-meta">· {b.place === "cloud" ? "cloud" : "laptop"}</span></span> },
+              { key: "by", title: "By", sort: false, render: (b) => <span className="ui-nw">{by(b)}</span> },
               { key: "net", title: "Net profit", num: true, sort: false, render: (b) => stats(b)["Total Return"] ?? "—" },
               { key: "sharpe", title: "Sharpe", num: true, sort: false, render: (b) => stats(b)["Sharpe Ratio"] ?? "—" },
               { key: "started_at", title: "Started", num: true, sort: false, render: (b) => <span className="ui-meta">{time(b.started_at)}</span> },
@@ -161,9 +155,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
               </>
             )}
             <dt>Author</dt>
-            <dd>{d.strategy.owner ?? "— (not registered with ql new)"}</dd>
-            <dt>Registered</dt>
-            <dd className="num">{d.strategy.created_at ? day(d.strategy.created_at) : "—"}</dd>
+            <dd>{d.strategy.owner ?? "— (no author in config.json)"}</dd>
             <dt>Parameters</dt>
             <dd className="num">{d.code ? params(d.code.parameters) : "—"}</dd>
             <dt>Cash</dt>
@@ -172,7 +164,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
             <dd className="num">{d.code?.benchmark ?? "—"}</dd>
             <dt>Backtests</dt>
             <dd className="num">
-              {d.backtests.length} <span className="ui-meta">({cloud} cloud, {d.backtests.length - cloud} laptop)</span>
+              {d.backtests.length}
             </dd>
           </dl>
         </Panel>
@@ -188,9 +180,10 @@ export function NewStrategyNote({ name }: { name?: string }) {
     <Panel>
       <h3 className="tu-note-t">Changing or adding a strategy</h3>
       <p className="tu-note">
-        Code reaches the site through git. {name ? <>Change <span className="num">strategies/{name}/</span> on a branch, </> : "Work on a branch, "}
-        open a PR into <span className="num">dev</span>; the cloud runs it once it is on <span className="num">main</span>. A new strategy starts with{" "}
-        <span className="num">uv run ql new my_idea "My idea"</span>: it shows in the left list right away.
+        A strategy is a folder in <span className="num">strategies/</span>: the site lists the folders in its own code. A new one starts with{" "}
+        <span className="num">uv run ql new my_idea "My idea"</span> and shows on your laptop's site right away; it shows online once it is merged
+        into <span className="num">main</span>. Backtest on your laptop with{" "}
+        <span className="num">uv run ql backtest {name ?? "my_idea"}</span>: the result is saved online too, and shows there with the strategy.
       </p>
     </Panel>
   );
@@ -202,7 +195,7 @@ function Code({ name, code }: { name: string; code: StrategyCode | null }) {
   if (!code)
     return (
       <Panel flush>
-        <Empty>strategies/{name}/ is not in this server's code yet: it shows here, and can run in the cloud, once it is merged into main.</Empty>
+        <Empty>strategies/{name}/ is not in this server's code.</Empty>
       </Panel>
     );
   const lines = q.data?.split("\n");
@@ -239,8 +232,8 @@ function Code({ name, code }: { name: string; code: StrategyCode | null }) {
         <Panel>
           <h3 className="tu-note-t">Read only</h3>
           <p className="tu-note">
-            This is <span className="num">{codeLabel(code.version)}</span>, the code a cloud backtest runs. To change it, edit it on a branch and open a PR.
-            Editing here comes in a later version.
+            This is <span className="num">{codeLabel(code.version)}</span>: this site's own copy (online that is main). To change it, edit it on a
+            branch, backtest on your laptop and open a PR.
           </p>
           <a className="cx-btn" href={`${GITHUB}/strategies/${encodeURIComponent(name)}/${file}`} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", marginTop: 8 }}>
             Open on GitHub ↗
@@ -258,13 +251,11 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
   const name = d.strategy.name;
   const [status, setStatus] = useState<StatusFilter>("all");
   const [mine, setMine] = useState(false);
-  const [where, setWhere] = useState<"both" | "cloud" | "local">("both");
   const [picked, setPicked] = useState<string[]>([]);
   const rows = d.backtests.filter(
     (b) =>
       (status === "all" || (status === "running" ? b.status === "running" || b.status === "queued" : b.status === status)) &&
-      (!mine || (b.requested_by ?? "") === (me?.email ?? "")) &&
-      (where === "both" || (where === "cloud") === (b.place === "cloud")),
+      (!mine || (b.requested_by ?? "") === (me?.email ?? "")),
   );
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const chips = <T extends string>(value: T, set: (v: T) => void, options: [T, string][]) =>
@@ -284,10 +275,6 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
           <span className="ui-meta">Started by</span>
           <div className="cx-inline">{chips(mine ? "me" : "any", (v) => setMine(v === "me"), [["any", "Anyone"], ["me", "Me"]])}</div>
         </div>
-        <div className="cx-stack-sm">
-          <span className="ui-meta">Where</span>
-          <div className="cx-inline">{chips(where, setWhere, [["both", "Both"], ["cloud", "Cloud"], ["local", "Laptop"]])}</div>
-        </div>
         <span className="cx-grow" />
         <Button kind="primary" disabled={picked.length < 2} onClick={() => nav(`/strategy/${encodeURIComponent(name)}?ids=${picked.join(",")}`)}>
           Compare {picked.length || ""} →
@@ -297,7 +284,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
         rows={rows}
         rowKey={(b) => b.run_id}
         scroll
-        empty={`No backtests here. Press Run backtest, or run one locally: uv run ql backtest ${name}`}
+        empty={`No backtests here. Run one on your laptop: uv run ql backtest ${name}`}
         foot={<span>{int(rows.length)} of {int(d.backtests.length)} backtests · tick two or more with an equity curve to compare them</span>}
         cols={[
           {
@@ -313,7 +300,6 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
           { key: "span", title: "Period", sort: false, render: (b) => <Link to={runPath(name, b.run_id)} className="num">{runSpan(b)}</Link> },
           { key: "params", title: "Params", sort: false, render: (b) => <span className="num">{runParams(b)}</span> },
           { key: "by", title: "Started by", sort: false, render: (b) => by(b) },
-          { key: "place", title: "Where", width: 80, render: (b) => <WherePill place={b.place} /> },
           { key: "net", title: "Net profit", num: true, sort: false, render: (b) => <span className={tone(stats(b)["Total Return"]) === "down" ? "c-down" : undefined}>{stats(b)["Total Return"] ?? "—"}</span> },
           { key: "sharpe", title: "Sharpe", num: true, sort: false, render: (b) => stats(b)["Sharpe Ratio"] ?? "—" },
           { key: "mdd", title: "Max DD", num: true, sort: false, render: (b) => stats(b)["Max Drawdown"] ?? "—" },
@@ -408,7 +394,6 @@ function ResultBody({ r }: { r: ResultFile }) {
 
 export default function TeamStrategy() {
   const { name = "", tab: raw } = useParams();
-  const canRun = useCan("run");
   const [sp] = useSearchParams();
   const q = useApi<TeamStrategyDetail>(`/team/strategies/${encodeURIComponent(name)}`, { refresh: 15 });
   return (
@@ -449,7 +434,6 @@ export default function TeamStrategy() {
                   </span>
                 </span>
               }
-              figures={canRun && d.code ? <RunBacktestButton name={d.strategy.name} title={d.strategy.title || d.strategy.name} code={d.code} autoOpen={sp.get("run") === "1"} /> : undefined}
               tabs={<TabStrip items={items} />}
             />
             <PageSection pad="bottom">

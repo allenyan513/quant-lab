@@ -59,7 +59,7 @@ class Engine(Context):
         self._said: set[str] = set()                  # logs that are said only once
         self.sessions: list[date] = []
         self.broker = Broker(self)
-        self.on_day = None                            # (done, total, day) after each trading day: progress for the cloud runner
+        self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
 
     # -- What the Context needs --
 

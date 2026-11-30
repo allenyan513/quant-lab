@@ -12,39 +12,25 @@ quantlab/outputs.py). The console's left side lists them; click one to see its b
     GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
     GET  /api/team/strategies/{name}/results          results/<name>/index.json: {strategy, version, latest, days: [...]}; 404 if none
     GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/outputs.py); 404 if none
-    POST /api/team/strategies/{name}/backtests        {start, end, params}: "Run backtest" (run permission). Queues a cloud backtest
-                                                      (experiments: status queued, place cloud, requested_by) and hands it to the runner
-                                                      (quantlab/runner/); 202 {run_id}. 404 if the strategy is not in this server's code (main),
-                                                      400 bad dates or parameters, 409 when you already have one running or the lab has 2 going
 
 The strategy detail also carries `code`: {version (this server's code version: a commit, or the Cloud Run revision), files, parameters (get_parameter defaults and
 config.json parameters), start (set_start_date in main.py), today (the latest end date a run may ask for), cash and
-benchmark (set_cash / set_benchmark in main.py, else the engine's defaults $100,000 and SPY; cash_set says which)} for the Code tab and the
-Run backtest form.
+benchmark (set_cash / set_benchmark in main.py, else the engine's defaults $100,000 and SPY; cash_set says which)} for the Code tab.
 
 Registration is by the command line ql new; the console cannot change it.
 """
-import os
 import re
-import threading
-from datetime import date, timedelta
+from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException
 
 from quantlab.engine import registry
-from quantlab.research import experiments as E
 from quantlab.research.experiments import COLUMNS
 
-from ..identity import require
 from . import results as res
 from .common import plain
 
 LIMIT = 200
-MAX_YEARS = 20                     # longest backtest the site runs
-MAX_MINE = 1                       # cloud backtests one person may have queued or running
-MAX_ALL = 2                        # cloud backtests the lab may have queued or running (the runner service's max instances)
-PARAM = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 # get_parameter("name", <literal default>): only a number or a quoted string counts; a default computed in code is not shown in the form
 GET_PARAMETER = re.compile(r"""get_parameter\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*,\s*(-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)""")
 SET_CASH = re.compile(r"set_cash\(\s*([\d_]+(?:\.\d+)?)\s*\)")
@@ -53,11 +39,6 @@ DEFAULT_CASH, DEFAULT_BENCHMARK = 100_000.0, "SPY"          # the engine's defau
 START_DATE = re.compile(r"set_start_date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*\)")
 READABLE = (".py", ".json")
 
-
-class RunAsk(BaseModel):
-    start: date
-    end: date
-    params: dict[str, str] = {}
 
 
 def _check(name: str) -> None:
@@ -102,33 +83,6 @@ def _code(p, name: str, version: str) -> dict | None:
             "benchmark": bench.group(1) if bench else DEFAULT_BENCHMARK}
 
 
-def _expire(connect) -> None:
-    """Mark cloud runs the runner never finished as failed (its own connection: a refused write must not spoil the caller's)."""
-    try:
-        with connect() as conn:
-            E.expire(conn)
-    except Exception:  # noqa: BLE001 -- reading the page matters more than tidying
-        pass
-
-
-def _not_set_up(settings) -> str | None:
-    """On Cloud Run (K_SERVICE is set) without a runner service, refuse: teammates' code must never run inside the API, which holds the
-    writer database account and the master token. On a laptop a thread in this process is fine."""
-    if not settings.runner_url and os.environ.get("K_SERVICE"):
-        return "Cloud backtests are not set up on this service yet (no QCLAB_RUNNER_URL)"
-    return None
-
-
-def _launch(settings, run_id: str) -> str | None:
-    """Hand the queued run to the runner service, or (no QCLAB_RUNNER_URL: a laptop) run it in a thread here. Returns an error or None."""
-    from quantlab import runner
-    if settings.runner_url:
-        out = runner.start(settings.runner_url, settings.runner_token, run_id)
-        return None if out["started"] else out["error"]
-    threading.Thread(target=runner.execute, args=(settings, run_id), name=f"backtest-{run_id}", daemon=True).start()
-    return None
-
-
 def build(connect, settings, p):
     router = APIRouter(prefix="/team")
     version = settings.code_version          # a git commit, or the Cloud Run revision when the build passed none (the page labels it)
@@ -145,7 +99,6 @@ def build(connect, settings, p):
     @router.get("/strategies/{name}")
     def strategy(name: str):
         _check(name)
-        _expire(connect)
         live = {s.id: s for s in res.live(p)}
         with connect() as conn:
             row = registry.get(conn, name)
@@ -165,41 +118,6 @@ def build(connect, settings, p):
             fp = (r["summary"] or {}).get("engine")
             r["engine_standard"] = None if fp is None else fp == mine
         return {"strategy": plain(_with_results(p, row, live)), "backtests": plain(runs), "code": _code(p, name, version)}
-
-    @router.post("/strategies/{name}/backtests", status_code=202, dependencies=[Depends(require("run"))])
-    def run_backtest(name: str, ask: RunAsk, request: Request):
-        _check(name)
-        if _code(p, name, version) is None:
-            raise HTTPException(404, f"{name} is not in this server's code: only strategies merged into main can run in the cloud")
-        if ask.end < ask.start:
-            raise HTTPException(400, "The end date is before the start date")
-        if ask.end > p.today():
-            raise HTTPException(400, f"The end date is after today ({p.today()})")
-        if ask.end - ask.start > timedelta(days=round(MAX_YEARS * 365.25)):
-            raise HTTPException(400, f"At most {MAX_YEARS} years per backtest")
-        if len(ask.params) > 20 or any(not PARAM.match(k) or len(v) > 200 for k, v in ask.params.items()):
-            raise HTTPException(400, "Parameters: at most 20, names of letters, digits and underscores, values up to 200 characters")
-        if p.launch_backtest is None and (why := _not_set_up(settings)):
-            raise HTTPException(503, why)
-        c = request.state.caller
-        who = c.email or c.name or c.kind
-        _expire(connect)
-        run_id = E.new_run_id()
-        with connect() as conn:
-            if E.active(conn, who) >= MAX_MINE:
-                raise HTTPException(409, "You already have a backtest queued or running: wait for it to finish")
-            if E.active(conn) >= MAX_ALL:
-                raise HTTPException(409, f"{MAX_ALL} backtests are already running in the lab: try again in a few minutes")
-            E.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name, "code_version": settings.code_version,
-                                  "where": "cloud", "status": "queued", "requested_by": who,
-                                  "params": {"start": ask.start.isoformat(), "end": ask.end.isoformat(),
-                                             "params": ask.params, "evaluate": None}})
-        error = (p.launch_backtest or (lambda rid: _launch(settings, rid)))(run_id)
-        if error is not None:
-            with connect() as conn:
-                E.record_finish(conn, run_id, "failed", None, error)
-            raise HTTPException(503, error)
-        return {"run_id": run_id, "status": "queued"}
 
     @router.get("/strategies/{name}/curves")
     def curves(name: str, ids: str):

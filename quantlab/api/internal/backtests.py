@@ -1,6 +1,6 @@
 """Backtests and algorithms. The list comes from the experiments table (kind = backtest), details read the run directory runs/<run_id>/.
-New backtests are made on a laptop (ql backtest <algorithm> --start ... --end ...) or in the cloud from a strategy's page (team.py, quantlab/runner/);
-both are registered in the database and uploaded to the bucket when done. A cloud run's row carries requested_by and, while it runs, progress.
+New backtests are made on a laptop (ql backtest <algorithm> --start ... --end ...): registered in the database and the run directory uploaded
+when done (through /files from a teammate's laptop, quantlab/api/files.py). The row carries requested_by (git email) and, while it runs, progress.
 
     GET  /api/backtests?name=&status=&limit=&before=
     GET  /api/backtests/compare?ids=a,b,c
@@ -61,9 +61,6 @@ def build(connect, settings, p):
 
     @router.get("/backtests/{run_id}")
     def one(run_id: str):
-        if RUN_ID.match(run_id):
-            from .team import _expire
-            _expire(connect)
         f = run_files(p, run_id)
         with connect() as conn:
             row = x.get(conn, run_id)
