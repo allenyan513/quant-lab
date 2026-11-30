@@ -6,7 +6,7 @@ from AlgorithmImports import *
 
 class Long12m(QCAlgorithm):
     """Long term: which stocks are most likely to beat SPY over the next 12 months. On each run day, before the
-    open, the model scores the universe from the features table and emits insights. It places no orders.
+    open, the model scores the universe from the features table and emits insights.
 
     Insights (emit_insights): one UP per scored stock, with magnitude = the model's score (higher is better; only
     the order matters); one FLAT per unscored stock, with tag = the reason (missing_data, ...). Insights last 365 days.
@@ -14,9 +14,20 @@ class Long12m(QCAlgorithm):
     (live = true in config.json) publishes them to results/long_12m/<date>.json in the bucket, for anyone to read
     (quantlab/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
 
-    Parameters (defaults in config.json):
+    Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
+    framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published
+    daily results stay exactly as before.
+      Portfolio   TopRankPortfolioConstructionModel: the `top` highest-scored stocks, equal weight, long only;
+                  rebalanced every `every` scoring days (about a month)
+      Risk        MaximumSecurityWeight(0.10): one stock at most 10%; MaximumDrawdownPercentPerSecurity(0.15):
+                  sell a stock that is down 15% from its cost (it can come back at the next rebalance)
+      Execution   ImmediateExecutionModel: market orders, filled at the next open with the engine's fees and slippage
+
+    Parameters (defaults in config.json; top and every only in the code, so the published params stay as they are):
       version  model version, quantlab.models.get(version); currently v5
       grid     M = first trading day of each month (backtest default); D = every day (daily production default)
+      top      how many stocks to hold; default 20
+      every    rebalance on every n-th scoring day; default 1 with grid M (monthly), 21 with grid D (about monthly)
 
     The features table is part of the data (ql features build); the engine does not compute it mid-backtest.
     If the table has no row for a day, that day logs an error and is skipped.
@@ -34,6 +45,12 @@ class Long12m(QCAlgorithm):
         spy = self.add_equity("SPY", Resolution.DAILY).symbol
         days = self.date_rules.every_day(spy) if self._grid == "D" else self.date_rules.month_start(spy)
         self.schedule.on(days, self.time_rules.at(9, 0), self.rank)
+        # Trading: reads the insights, never changes them (see the docstring)
+        every = self.get_parameter("every", 21 if self._grid == "D" else 1)
+        self.set_portfolio_construction(TopRankPortfolioConstructionModel(self.get_parameter("top", 20), every))
+        self.add_risk_management(MaximumSecurityWeight(0.10))
+        self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.15))
+        self.set_execution(ImmediateExecutionModel())
 
     def rank(self):
         as_of = self.time.date()

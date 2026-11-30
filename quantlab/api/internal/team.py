@@ -17,8 +17,9 @@ quantlab/outputs.py). The console's left side lists them; click one to see its b
                                                       (quantlab/runner/); 202 {run_id}. 404 if the strategy is not in this server's code (main),
                                                       400 bad dates or parameters, 409 when you already have one running or the lab has 2 going
 
-The strategy detail also carries `code`: {version (main@<commit> of this server), files, parameters (get_parameter defaults and
-config.json parameters), start (set_start_date in main.py), today (the latest end date a run may ask for)} for the Code tab and the
+The strategy detail also carries `code`: {version (this server's code version: a commit, or the Cloud Run revision), files, parameters (get_parameter defaults and
+config.json parameters), start (set_start_date in main.py), today (the latest end date a run may ask for), cash and
+benchmark (set_cash / set_benchmark in main.py, else the engine's defaults $100,000 and SPY; cash_set says which)} for the Code tab and the
 Run backtest form.
 
 Registration is by the command line ql new; the console cannot change it.
@@ -46,6 +47,9 @@ MAX_ALL = 2                        # cloud backtests the lab may have queued or 
 PARAM = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 # get_parameter("name", <literal default>): only a number or a quoted string counts; a default computed in code is not shown in the form
 GET_PARAMETER = re.compile(r"""get_parameter\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*,\s*(-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)""")
+SET_CASH = re.compile(r"set_cash\(\s*([\d_]+(?:\.\d+)?)\s*\)")
+SET_BENCHMARK = re.compile(r"""set_benchmark\(\s*["']([A-Za-z.]+)["']\s*\)""")
+DEFAULT_CASH, DEFAULT_BENCHMARK = 100_000.0, "SPY"          # the engine's defaults (quantlab/engine/algorithm.py, QuantConnect's too)
 START_DATE = re.compile(r"set_start_date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})\s*\)")
 READABLE = (".py", ".json")
 
@@ -90,9 +94,12 @@ def _code(p, name: str, version: str) -> dict | None:
         pass
     m = START_DATE.search(text)
     start = date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat() if m else None
+    cash, bench = SET_CASH.search(text), SET_BENCHMARK.search(text)
     files = sorted(str(f.relative_to(d)) for f in d.rglob("*")
                    if f.is_file() and f.suffix in READABLE and "__pycache__" not in f.parts)
-    return {"version": version, "files": files, "parameters": params, "start": start, "today": p.today().isoformat()}
+    return {"version": version, "files": files, "parameters": params, "start": start, "today": p.today().isoformat(),
+            "cash": float(cash.group(1).replace("_", "")) if cash else DEFAULT_CASH, "cash_set": cash is not None,
+            "benchmark": bench.group(1) if bench else DEFAULT_BENCHMARK}
 
 
 def _expire(connect) -> None:
@@ -124,7 +131,7 @@ def _launch(settings, run_id: str) -> str | None:
 
 def build(connect, settings, p):
     router = APIRouter(prefix="/team")
-    version = f"main@{settings.code_version}" if settings.code_version not in ("dev", "") else settings.code_version
+    version = settings.code_version          # a git commit, or the Cloud Run revision when the build passed none (the page labels it)
 
     @router.get("/strategies")
     def strategies():

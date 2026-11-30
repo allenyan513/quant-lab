@@ -1,5 +1,5 @@
 {
-  "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months (no orders, insights only)",
+  "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
   "live": true,
   "horizon": "12 个月",
   "parameters": {

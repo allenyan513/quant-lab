@@ -20,7 +20,8 @@ import { StatusDot } from "./console";
 import { initials, label } from "./me";
 import "../design/side-nav.css";
 
-type Group = { label: string; items: { to: string; label: string }[] };
+/** note: a muted word after the label (a live strategy: "live"); accent: an action, not a page ("+ New strategy"). */
+type Group = { label: string; items: { to: string; label: string; note?: string; accent?: boolean }[] };
 
 /** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; Admin for those with the users permission;
  * and the account.
@@ -30,7 +31,13 @@ export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Gro
   const admin: Group[] = me?.permissions.includes("users") ? [{ label: "Admin", items: [{ to: "/users", label: "Users" }] }] : [];
   return [
     { label: "Today", items: [{ to: "/", label: "Overview" }] },
-    { label: "Strategies", items: team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title || t.name })) },
+    {
+      label: "Strategies",
+      items: [
+        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.title || t.name, note: t.live ? "live" : undefined })),
+        { to: "/new-strategy", label: "+ New strategy", accent: true },
+      ],
+    },
     {
       label: "Shared",
       items: [
@@ -141,8 +148,9 @@ export function SideNav({ me }: { me?: LabMe }) {
         <div key={g.label} className="group">
           <span className="group-label">{g.label}</span>
           {g.items.map((i) => (
-            <Link key={i.to} to={i.to} aria-current={i.to === active ? "page" : undefined}>
+            <Link key={i.to} to={i.to} aria-current={i.to === active ? "page" : undefined} style={i.accent ? { color: "var(--accent)" } : undefined}>
               {i.label}
+              {i.note && <span className="ui-meta"> · {i.note}</span>}
             </Link>
           ))}
         </div>

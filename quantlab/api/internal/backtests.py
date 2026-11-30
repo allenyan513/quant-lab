@@ -9,7 +9,8 @@ both are registered in the database and uploaded to the bucket when done. A clou
     GET  /api/backtests/{run_id}/log?tail=500
     GET  /api/backtests/{run_id}/charts
     GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
-    GET  /api/backtests/{run_id}/orders?limit=&offset=   the fills (the engine's trades.csv), newest first: {total, orders: [...]}
+    GET  /api/backtests/{run_id}/orders?limit=&offset=&symbol=   the fills (the engine's trades.csv), newest first: {total, orders: [...]};
+                                         symbol= keeps one symbol's (total counts those)
     GET  /api/strategies
     GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
@@ -111,13 +112,16 @@ def build(connect, settings, p):
         return body
 
     @router.get("/backtests/{run_id}/orders")
-    def orders(run_id: str, limit: Annotated[int, Query(ge=1, le=1000)] = 100, offset: Annotated[int, Query(ge=0)] = 0):
+    def orders(run_id: str, limit: Annotated[int, Query(ge=1, le=5000)] = 100, offset: Annotated[int, Query(ge=0)] = 0,
+               symbol: str | None = None):
         path = run_file(p, run_id, "trades.csv")
         if not path.is_file():
             return {"total": 0, "orders": []}
         with path.open(encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f))
         rows.reverse()
+        if symbol:
+            rows = [r for r in rows if r["symbol"].upper() == symbol.strip().upper()]
         out = [{"day": r["day"], "symbol": r["symbol"], "quantity": _num(r["quantity"]), "price": _num(r["price"]),
                 "fee": _num(r["fee"]), "tag": r.get("tag") or ""} for r in rows[offset:offset + limit]]
         return {"total": len(rows), "orders": out}

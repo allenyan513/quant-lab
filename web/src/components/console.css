@@ -720,3 +720,63 @@ body {
     margin-bottom: 10px;
   }
 }
+
+/* -- Entity pages laid out like the canvas (2026-11-28): main column and a right rail; one column at <=1023px (Terminal's .grid-main-aside) -- */
+.cx-main-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.cx-code-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 9fr) minmax(240px, 3fr);
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 1023px) {
+  .cx-code-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The steps of a running backtest: a numbered circle, the step, its time */
+.cx-steps {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px 12px;
+}
+.cx-steps > li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  border-bottom: 1px solid var(--border-2);
+}
+.cx-steps > li:last-child {
+  border-bottom: none;
+}
+.cx-step-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--panel-3);
+  color: var(--muted);
+}
+.cx-step-mark[data-state="done"] {
+  background: var(--up-soft);
+  color: var(--up);
+}
+.cx-step-mark[data-state="now"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+/* A failure: the error on the down tint */
+.cx-failure {
+  border-color: var(--down);
+  background: var(--down-soft);
+}

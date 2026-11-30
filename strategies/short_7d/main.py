@@ -7,7 +7,6 @@ from AlgorithmImports import *
 class Short7d(QCAlgorithm):
     """Short term: how each stock's return over the next 7 trading days ranks within the universe. On each trading
     day, before the open, a trained model scores the universe from the features table and emits insights.
-    It places no orders.
 
     Insights (emit_insights): one UP per scored stock, with magnitude = the model's score (higher means more likely
     to rank near the top; only the order matters); one FLAT per unscored stock, with tag = the reason.
@@ -15,9 +14,20 @@ class Short7d(QCAlgorithm):
     Daily production (live = true in config.json) publishes each day's insights to results/short_7d/<date>.json
     in the bucket (quantlab/outputs.py).
 
-    Parameters (defaults in config.json):
+    Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
+    framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published
+    daily results stay exactly as before.
+      Portfolio   TopRankPortfolioConstructionModel: the `top` highest-scored stocks, equal weight, long only;
+                  rebalanced every `every` scoring days (7 trading days)
+      Risk        MaximumSecurityWeight(0.10): one stock at most 10%; MaximumDrawdownPercentPerSecurity(0.15):
+                  sell a stock that is down 15% from its cost (it can come back at the next rebalance)
+      Execution   ImmediateExecutionModel: market orders, filled at the next open with the engine's fees and slippage
+
+    Parameters (defaults in config.json; top and every only in the code, so the published params stay as they are):
       version  model version, quantlab.models.get(version); currently short_v1 (trees in <data dir>/models/short_v1/)
       grid     D = every trading day (default); M = only the first trading day of each month (for faster backtests)
+      top      how many stocks to hold; default 10
+      every    rebalance on every n-th scoring day; default 7 with grid D, 1 with grid M
     """
 
     PERIOD = timedelta(days=10)
@@ -32,6 +42,12 @@ class Short7d(QCAlgorithm):
         spy = self.add_equity("SPY", Resolution.DAILY).symbol
         days = self.date_rules.every_day(spy) if self._grid == "D" else self.date_rules.month_start(spy)
         self.schedule.on(days, self.time_rules.at(9, 0), self.rank)
+        # Trading: reads the insights, never changes them (see the docstring)
+        every = self.get_parameter("every", 7 if self._grid == "D" else 1)
+        self.set_portfolio_construction(TopRankPortfolioConstructionModel(self.get_parameter("top", 10), every))
+        self.add_risk_management(MaximumSecurityWeight(0.10))
+        self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.15))
+        self.set_execution(ImmediateExecutionModel())
 
     def rank(self):
         as_of = self.time.date()
