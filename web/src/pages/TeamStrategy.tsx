@@ -32,6 +32,16 @@ export function runSpan(b: TeamBacktest): string {
   return `${p.start ? day(p.start) : "set in the algorithm"} → ${p.end ? day(p.end) : "last day"}`;
 }
 
+/** A backtest of code that differs from this site's strategies/<name>/ (its fingerprint, summary.code): run from a branch or a working copy
+ * not merged here. Shown, but flagged (Allen 2026-11-29). */
+function OtherCode({ b }: { b: TeamBacktest }) {
+  return b.code_same === false ? (
+    <span title="This backtest ran code that differs from this site's copy of the strategy (another branch or unmerged changes)">
+      <Pill tone="warn">Other code</Pill>
+    </span>
+  ) : null;
+}
+
 /** Who ran it: ql backtest records the git email (older runs: "laptop"). */
 const by = (b: TeamBacktest) => b.requested_by ?? (b.place === "cloud" ? "cloud" : "laptop");
 
@@ -85,7 +95,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
         <Panel flush>
           <PanelHead
             title="Latest backtest"
-            note={latest && <span className="num">{runSpan(latest)} · {runParams(latest)} · {by(latest)} · {day(latest.started_at)}</span>}
+            note={latest && <span className="cx-inline"><span className="num">{runSpan(latest)} · {runParams(latest)} · {by(latest)} · {day(latest.started_at)}</span><OtherCode b={latest} /></span>}
           >
             {latest && (
               <Link to={runPath(name, latest.run_id)} className="c-accent-ink">
@@ -129,7 +139,7 @@ function Overview({ d }: { d: TeamStrategyDetail }) {
             scroll
             empty="No backtests yet."
             cols={[
-              { key: "status", title: "Status", width: 110, sort: false, render: (b) => <Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link> },
+              { key: "status", title: "Status", width: 110, sort: false, render: (b) => <span className="cx-inline"><Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link><OtherCode b={b} /></span> },
               { key: "span", title: "Period", sort: false, render: (b) => <Link to={runPath(name, b.run_id)} className="num">{runSpan(b)}</Link> },
               { key: "params", title: "Params", sort: false, render: (b) => <span className="num">{runParams(b)}</span> },
               { key: "by", title: "By", sort: false, render: (b) => <span className="ui-nw">{by(b)}</span> },
@@ -296,7 +306,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
               <input type="checkbox" aria-label="Compare this backtest" disabled={!b.has_curve} checked={picked.includes(b.run_id)} onChange={() => toggle(b.run_id)} />
             ),
           },
-          { key: "status", title: "Status", width: 110, render: (b) => <Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link> },
+          { key: "status", title: "Status", width: 150, render: (b) => <span className="cx-inline"><Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link><OtherCode b={b} /></span> },
           { key: "span", title: "Period", sort: false, render: (b) => <Link to={runPath(name, b.run_id)} className="num">{runSpan(b)}</Link> },
           { key: "params", title: "Params", sort: false, render: (b) => <span className="num">{runParams(b)}</span> },
           { key: "by", title: "Started by", sort: false, render: (b) => by(b) },
@@ -425,9 +435,6 @@ export default function TeamStrategy() {
                 <span className="cx-inline ui-meta">
                   <span>
                     Author <b className="c-text">{d.strategy.owner ?? "—"}</b>
-                  </span>
-                  <span>
-                    Registered <span className="num">{d.strategy.created_at ? day(d.strategy.created_at) : "—"}</span>
                   </span>
                   <span>
                     Code <span className="num">strategies/{d.strategy.name}/</span> at <span className="num">{codeLabel(d.code?.version)}</span>

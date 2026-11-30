@@ -316,7 +316,7 @@ def test_security(world):
 
 
 def test_team_strategy_flags_and_curves(world):
-    """Registered strategies: those whose engine fingerprint equals this server's are standard, the others are flagged; fetching curves only gives a strategy's own backtests."""
+    """Strategy backtests: those whose engine fingerprint equals this server's are standard, the others are flagged; fetching curves only gives a strategy's own backtests."""
     c = world.client()
     d = c.get("/api/team/strategies/news_test").json()
     by = {b["status"]: b for b in d["backtests"]}
@@ -329,7 +329,7 @@ def test_team_strategy_flags_and_curves(world):
 
 
 def test_live_strategies_and_their_results(world):
-    """Live strategies are listed even when nobody registered them; the result files are served as written."""
+    """Live strategies are folders like any other (author from config.json); the result files are served as written."""
     import json
 
     from quantlab import outputs
@@ -337,7 +337,7 @@ def test_live_strategies_and_their_results(world):
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
     assert rows["news_test"]["live"] is False and rows["news_test"]["latest_result"] is None
     long = rows["long_12m"]
-    assert long["live"] is True and long["version"] == "v5" and long["owner"] is None
+    assert long["live"] is True and long["version"] == "v5" and long["owner"] == "ligangyan"
     assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
     one = c.get("/api/team/strategies/long_12m").json()
     assert one["strategy"]["live"] and one["strategy"]["latest_result"] == long["latest_result"]
@@ -351,18 +351,32 @@ def test_live_strategies_and_their_results(world):
     assert c.get("/api/team/strategies/Bad..name/results").status_code == 400
 
 
-# -- cloud backtests: Run backtest on a strategy's page --
-
-
-
-
-
+def test_strategies_come_from_folders(fresh):
+    """The list is this site's strategies/ folders (2026-11-29): backtests of a strategy the site has no folder for stay hidden until it has one;
+    code_same compares a backtest's code fingerprint with the site's folder."""
+    from quantlab.engine import registry
+    from quantlab.research import experiments
+    with fresh.connect() as conn:
+        for run_id, name, code in (("20261129T100000-ghost0", "ghost", "x"), ("20261129T100001-news02", "news_test", "0ld0ld0ld0ld"),
+                                   ("20261129T100002-news03", "news_test", registry.code_fingerprint(fresh.strategies / "news_test"))):
+            experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name, "code_version": "abc1234", "where": "local",
+                                            "status": "running", "requested_by": "a@example.com"})
+            experiments.record_finish(conn, run_id, "completed", {"statistics": {}, "code": code})
+    c = fresh.client()
+    rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
+    assert "ghost" not in rows and rows["news_test"]["backtests"] == 4 and rows["news_test"]["owner"] == "Member A"
+    assert c.get("/api/team/strategies/ghost").status_code == 404
+    same = {b["run_id"]: b["code_same"] for b in c.get("/api/team/strategies/news_test").json()["backtests"]}
+    assert same["20261129T100001-news02"] is False and same["20261129T100002-news03"] is True and same["20250201T120000-news00"] is None
+    (fresh.strategies / "ghost").mkdir()                                       # the folder arrives (merged): its backtest shows
+    (fresh.strategies / "ghost" / "main.py").write_text("# ghost\n")
+    assert c.get("/api/team/strategies/ghost").json()["backtests"][0]["run_id"] == "20261129T100000-ghost0"
 
 
 def test_strategy_code_and_orders(fresh):
     c = fresh.client()
     code = c.get("/api/team/strategies/news_test").json()["code"]
-    assert code is None                                                        # registered, but no folder in strategies/
+    assert code["files"] == ["config.json", "main.py"]
     run = "20261128T140000-0000cc"
     d = fresh.root / "runs" / run
     d.mkdir(parents=True)
@@ -380,6 +394,6 @@ def test_code_reads_parameters_and_start(world):
     from quantlab.api.internal.providers import real_providers
     from quantlab.api.internal.team import _code
     got = _code(real_providers(world.settings, world.connect), "momentum_top20", "main@test")
-    assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["main.py"]
+    assert got["parameters"] == {"top": "20"} and got["start"] == "2010-01-01" and got["files"] == ["config.json", "main.py"]
     assert got["cash"] == 1_000_000 and got["cash_set"] and got["benchmark"] == "SPY"
     assert _code(real_providers(world.settings, world.connect), "long_12m", "main@test")["parameters"]["version"]

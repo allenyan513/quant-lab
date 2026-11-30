@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from quantlab.core import runs
 from quantlab.data import calendar
 from quantlab.data.store import updated_through
+from quantlab.engine import registry
 
 from . import results as res
 
@@ -84,8 +85,7 @@ def build(connect, settings, p):
             for product in ("data", "features"):
                 board += [{**{k: r.get(k) for k in BOARD_KEYS}, "product": product, "state": _state(r)}
                           for r in runs.board(conn, product, first)]
-            titles = {r["name"]: r["title"] for r in conn.execute(
-                "select name, title from strategy_registry where name = any(%s)", ([s.id for s in live],)).fetchall()}
+            titles = {s.id: (registry.info(s.id, p.strategies_root) or {}).get("title") for s in live}
             for s in live:
                 index = res.index(p, s.id)
                 rows = strategy_board(conn, s, index, first, as_of)

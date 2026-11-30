@@ -1,4 +1,4 @@
-"""Strategy registry (quantlab/engine/registry.py): ql new registers in the database and generates a strategy folder that runs as is; ql backtest saves the statistics into the registration."""
+"""Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
 from pathlib import Path
 
 import pytest
@@ -20,52 +20,64 @@ def strategies_dir(tmp_path, monkeypatch):
     return d
 
 
-def test_register_rules(connect):
-    with connect() as conn:
-        row = registry.register(conn, "news_one", "News One", "uses news", "member_a", None)
-        assert row["owner"] == "member_a" and row["created_at"]
-        with pytest.raises(QuantLabError, match="already registered by member_a"):
-            registry.register(conn, "news_one", "other", "", "member_b", None)
-        for bad in ("News", "1abc", "a-b", ""):
-            with pytest.raises(QuantLabError, match="is not allowed"):
-                registry.register(conn, bad, "x", "", "member_b", None)
-        with pytest.raises(QuantLabError, match="display name"):
-            registry.register(conn, "news_two", "  ", "", "member_b", None)
-        assert [r["name"] for r in registry.all_strategies(conn)] == ["news_one"]
+def test_strategies_are_folders(strategies_dir):
+    """A strategy = a folder with a main.py; title, author and description come from config.json, defaults when it has none."""
+    (strategies_dir / "news_one").mkdir()
+    (strategies_dir / "news_one" / "main.py").write_text("x = 1\n")
+    (strategies_dir / "news_one" / "config.json").write_text('{"title": "News One", "author": "member_a", "description": "uses news"}')
+    (strategies_dir / "bare").mkdir()
+    (strategies_dir / "bare" / "main.py").write_text("x = 1\n")
+    (strategies_dir / "no_code").mkdir()                                       # no main.py: not a strategy
+    (strategies_dir / "Bad-Name").mkdir()
+    (strategies_dir / "Bad-Name" / "main.py").write_text("x = 1\n")
+    assert registry.all_strategies() == [
+        {"name": "bare", "title": "bare", "description": "", "owner": None, "owner_email": None},
+        {"name": "news_one", "title": "News One", "description": "uses news", "owner": "member_a", "owner_email": None}]
+    assert registry.info("no_code") is None and registry.info("../news_one") is None
+    for bad in ("News", "1abc", "a-b", ""):
+        with pytest.raises(QuantLabError, match="is not allowed"):
+            registry.check_name(bad)
 
 
-def test_ql_new_registers_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
+def test_code_fingerprint_follows_the_code_not_the_labels(strategies_dir):
+    d = strategies_dir / "algo"
+    d.mkdir()
+    (d / "main.py").write_text("x = 1\n")
+    (d / "config.json").write_text('{"title": "A", "parameters": {"top": "20"}}')
+    first = registry.code_fingerprint(d)
+    (d / "config.json").write_text('{"title": "Another title", "author": "me", "parameters": {"top": "20"}}')
+    assert registry.code_fingerprint(d) == first                                 # title and author are not code
+    (d / "config.json").write_text('{"parameters": {"top": "30"}}')
+    assert registry.code_fingerprint(d) != first                                 # parameters are
+    (d / "config.json").write_text('{"parameters": {"top": "20"}}')
+    (d / "signals.py").write_text("y = 2\n")
+    assert registry.code_fingerprint(d) != first                                 # so is any .py
+    assert registry.code_fingerprint(strategies_dir / "missing") is None
+
+
+def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "RSI plus volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
-    assert "Registered:" in out and "ql backtest rsi_volume" in out
+    assert "Generated" in out and "ql backtest rsi_volume" in out
     d = strategies_dir / "rsi_volume"
     assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
+    assert registry.info("rsi_volume") == {"name": "rsi_volume", "title": "RSI plus volume", "description": "buy oversold on a volume spike",
+                                           "owner": "member_b", "owner_email": "b@example.com"}
     assert main(["new", "rsi_volume", "again"]) == 2                          # the folder already exists
-    # the generated template runs as is, and the statistics of the finished run are saved into the registration
+    # the generated template runs as is; the run records who ran it, the statistics, the engine and the code fingerprints
     assert main(["backtest", "rsi_volume", "--start", "2023-01-01", "--end", "2024-06-28"]) == 0
     with connect() as conn:
-        [reg] = registry.all_strategies(conn)
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
-    assert reg["owner"] == "member_b" and reg["backtests"] == 1
-    assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"]
-    assert run["summary"]["engine"] == registry.engine_fingerprint()                 # engine fingerprint
+    assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"] and run["requested_by"] == "b@example.com"
+    assert run["summary"]["engine"] == registry.engine_fingerprint()
+    assert run["summary"]["code"] == registry.code_fingerprint(d)
     with connect() as conn:
         [c] = registry.curves(conn, [run["run_id"]])                                 # the equity curve was uploaded automatically
     assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 300
-
-
-def test_register_only_needs_an_existing_folder(pg, connect, strategies_dir, monkeypatch):
-    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
-    assert main(["new", "old_algo", "old one", "--register-only"]) == 2               # no main.py
-    (strategies_dir / "old_algo").mkdir()
-    (strategies_dir / "old_algo" / "main.py").write_text("x = 1\n")
-    assert main(["new", "old_algo", "old one", "--register-only"]) == 0
-    with connect() as conn:
-        assert registry.get(conn, "old_algo")["title"] == "old one"
 
 
 def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):

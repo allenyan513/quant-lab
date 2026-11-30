@@ -1,23 +1,23 @@
-"""Strategies: the ones registered with ql new (quantlab/engine/registry.py) and the live ones (strategies/*/config.json with "live": true,
-quantlab/outputs.py). The console's left side lists them; click one to see its backtests and, for a live one, its daily results.
+"""Strategies: the folders in this server's strategies/ (quantlab/engine/registry.py; 2026-11-29). A laptop's site lists its working copy, the
+online site lists main's, so a strategy shows online once it is merged. The console's left side lists them; click one to see its backtests and,
+for a live one (config.json "live": true, quantlab/outputs.py), its daily results.
 
-    GET  /api/team/strategies            every registered strategy plus every live one that is not registered: name, display name, author,
-                                         description, number of backtests, latest one; live, version (of a live strategy, from its config.json),
-                                         latest_result {as_of, generated_at, insights, up} (the latest result file) or null
-    GET  /api/team/strategies/{name}     one strategy (the same fields): registration info, each backtest (experiments, kind = backtest,
-                                         name = strategy name), newest first, with statistics (summary.statistics: annualized return,
-                                         Sharpe, max drawdown ...), has_curve (equity curve uploaded), engine_standard (the engine is the same
-                                         as this server's code: online runs main, so seen online it means "same as main"; old backtests without
-                                         a recorded fingerprint are null). A live strategy that is not registered works too
+    GET  /api/team/strategies            every strategy folder: name, title, author (owner, owner_email), description (from config.json),
+                                         number of backtests, latest one; live, version (of a live strategy), latest_result {as_of,
+                                         generated_at, insights, up} (the latest result file) or null
+    GET  /api/team/strategies/{name}     one strategy (the same fields), and each backtest (experiments, kind = backtest, name = strategy
+                                         name), newest first, with statistics (summary.statistics: annualized return, Sharpe, max drawdown ...),
+                                         has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code; old
+                                         backtests without a recorded fingerprint are null) and code_same (the strategy's code is the same as
+                                         this server's folder: summary.code against registry.code_fingerprint; null when not recorded).
+                                         404 when the folder is not in this server's code, even if backtests of it exist (they show once it is)
     GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
     GET  /api/team/strategies/{name}/results          results/<name>/index.json: {strategy, version, latest, days: [...]}; 404 if none
     GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/outputs.py); 404 if none
 
 The strategy detail also carries `code`: {version (this server's code version: a commit, or the Cloud Run revision), files, parameters (get_parameter defaults and
-config.json parameters), start (set_start_date in main.py), today (the latest end date a run may ask for), cash and
-benchmark (set_cash / set_benchmark in main.py, else the engine's defaults $100,000 and SPY; cash_set says which)} for the Code tab.
-
-Registration is by the command line ql new; the console cannot change it.
+config.json parameters), start (set_start_date in main.py), today, cash and benchmark (set_cash / set_benchmark in main.py, else the engine's
+defaults $100,000 and SPY; cash_set says which)} for the Code tab and the About panel.
 """
 import re
 from datetime import date
@@ -44,14 +44,6 @@ READABLE = (".py", ".json")
 def _check(name: str) -> None:
     if not registry.NAME.match(name):
         raise HTTPException(400, "Bad strategy name")
-
-
-def _unregistered(conn, s) -> dict:
-    """The row of a live strategy that nobody registered with ql new: the same keys as registry.all_strategies."""
-    got = conn.execute("select count(*)::int as n, max(started_at) as latest from experiments "
-                       "where kind = 'backtest' and name = %s", (s.id,)).fetchone()
-    return {"name": s.id, "title": s.id, "description": s.description, "owner": None, "owner_email": None,
-            "created_at": None, "backtests": got["n"], "latest": got["latest"]}
 
 
 def _with_results(p, row: dict, live: dict) -> dict:
@@ -90,33 +82,33 @@ def build(connect, settings, p):
     @router.get("/strategies")
     def strategies():
         live = {s.id: s for s in res.live(p)}
+        rows = registry.all_strategies(p.strategies_root)
         with connect() as conn:
-            rows = registry.all_strategies(conn)
-            known = {r["name"] for r in rows}
-            rows += [_unregistered(conn, s) for s in live.values() if s.id not in known]
+            counts = {r["name"]: r for r in conn.execute(
+                "select name, count(*)::int as backtests, max(started_at) as latest from experiments "
+                "where kind = 'backtest' and name = any(%s) group by name", ([r["name"] for r in rows],)).fetchall()}
+        rows = [{**r, "backtests": counts.get(r["name"], {}).get("backtests", 0), "latest": counts.get(r["name"], {}).get("latest")}
+                for r in rows]
         return {"strategies": plain([_with_results(p, r, live) for r in rows])}
 
     @router.get("/strategies/{name}")
     def strategy(name: str):
         _check(name)
+        row = registry.info(name, p.strategies_root)
+        if row is None:
+            raise HTTPException(404, f"{name} is not in this site's code (strategies/{name}/main.py)")
         live = {s.id: s for s in res.live(p)}
         with connect() as conn:
-            row = registry.get(conn, name)
-            if row is None:
-                if name not in live:
-                    raise HTTPException(404, f"{name} is not registered (register it with ql new)")
-                row = _unregistered(conn, live[name])
-                row.pop("backtests")
-                row.pop("latest")
             cols = ", ".join(f"e.{c.strip()}" for c in COLUMNS.split(","))
             runs = conn.execute(f"select {cols}, (c.run_id is not null) as has_curve from experiments e "
                                 "left join backtest_curves c on c.run_id = e.run_id "
                                 "where e.kind = 'backtest' and e.name = %s order by e.started_at desc limit %s",
                                 (name, LIMIT)).fetchall()
-        mine = registry.engine_fingerprint()
+        engine, code = registry.engine_fingerprint(), registry.code_fingerprint(p.strategies_root / name)
         for r in runs:
-            fp = (r["summary"] or {}).get("engine")
-            r["engine_standard"] = None if fp is None else fp == mine
+            got = r["summary"] or {}
+            r["engine_standard"] = None if got.get("engine") is None else got["engine"] == engine
+            r["code_same"] = None if got.get("code") is None else got["code"] == code
         return {"strategy": plain(_with_results(p, row, live)), "backtests": plain(runs), "code": _code(p, name, version)}
 
     @router.get("/strategies/{name}/curves")

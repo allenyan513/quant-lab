@@ -124,3 +124,22 @@ def _run(conn, product, as_of, model_version, status, data_version, error_kind=N
                  "values (%s, %s, %s, %s, 'primary', %s, %s, 'fixture', %s, %s, %s, %s, %s)",
                  (uuid.uuid4(), product, as_of, model_version, status, attempt, data_version, started,
                   started + timedelta(seconds=40), error_kind, error))
+
+
+def strategy_folders(root, extra: list[dict]):
+    """A strategies/ folder for tests and the fake-data server (2026-11-29: sites list folders): a copy of the repo's strategies plus `extra`,
+    each {name, title, author, author_email, description}, with a main.py that only needs to exist. Returns the folder."""
+    import shutil
+    from pathlib import Path
+
+    from quantlab.core.settings import REPO
+    root = Path(root)
+    if root.exists():
+        shutil.rmtree(root)
+    shutil.copytree(REPO / "strategies", root, ignore=shutil.ignore_patterns("__pycache__"))
+    for s in extra:
+        d = root / s["name"]
+        d.mkdir()
+        (d / "main.py").write_text(f"# {s['title']}: a fake strategy\n", encoding="utf-8")
+        (d / "config.json").write_text(json.dumps({k: v for k, v in s.items() if k != "name"}, indent=2) + "\n", encoding="utf-8")
+    return root
