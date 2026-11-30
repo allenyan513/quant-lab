@@ -135,11 +135,12 @@ peek into the future by accident. All components: `quantlab/engine/framework.py`
 uv run ql backtest rsi_dip --start 2020-01-01               # --end 2024-12-31, --param top=30, --evaluate 12 (score the insights with the ruler)
 ```
 
-It prints the run id, the run directory and the statistics:
+It prints the run id, the run directory, the run's link on your local dashboard and the statistics:
 
 ```
 Run 20261130T133546-658bba: completed
 Directory: data/runs/20261130T133546-658bba
+Dashboard: http://localhost:5173/dashboard/strategy/rsi_dip/backtests/20261130T133546-658bba   (while ./scripts/dev.sh runs)
   Total Return: …
   Annual Return: …
   Sharpe Ratio: …
@@ -155,8 +156,7 @@ The run directory has the details: `equity.csv`, `trades.csv`, `insights/<date>.
 `log.txt` (your `self.log` / `self.debug` lines) and `charts/`.
 
 Every run also records itself in the shared database (with your git email) and uploads its run directory, so it shows on the
-dashboard: open the strategy, tab **Backtests**, or go straight to
-`http://localhost:5173/dashboard/strategy/rsi_dip/backtests/<run id>` for the KPIs, equity curve, orders and log.
+dashboard: open the **Dashboard** link it printed (or the strategy's **Backtests** tab) for the KPIs, equity curve, orders and log.
 Tick several runs and **Compare** to overlay them. A run of code that differs from the site's copy of the strategy (another
 branch, unmerged changes) is flagged **Other code**; so is a run on a modified engine (fill rules or statistics:
 `quantlab/engine/brokerage.py`, `statistics.py`). That doesn't block you; it just tells everyone the run isn't comparable with the others.

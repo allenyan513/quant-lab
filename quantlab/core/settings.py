@@ -60,7 +60,7 @@ class Settings:
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: quant-lab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
-    dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to
+    dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to (ql new, ql backtest)
 
     def db_url(self) -> str:
         if not self.database_url:

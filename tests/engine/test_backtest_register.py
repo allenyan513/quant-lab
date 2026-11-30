@@ -6,7 +6,7 @@ from quantlab.cli import main
 from quantlab.research import experiments as E
 
 
-def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path, monkeypatch):
+def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
     origin = tmp_path / "origin"
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
@@ -20,6 +20,19 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     assert row["params"]["start"] == "2024-11-01" and row["data_version"] == fresh_store.version
     assert (fresh_store.root / "runs" / row["run_id"] / "run.json").exists()
     assert (origin / "runs" / row["run_id"] / "run.json").exists()
+    assert f"Dashboard: http://localhost:5173/dashboard/strategy/long_12m/backtests/{row['run_id']} " in capsys.readouterr().out
+
+
+def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_path, monkeypatch, capsys):
+    """Only a registered run is on the site: no link with --run-dir, nor without a database."""
+    monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    args = ["backtest", "long_12m", "--start", "2024-11-01", "--end", "2024-12-02"]
+    assert main([*args, "--run-dir", str(tmp_path / "own")]) == 0
+    monkeypatch.delenv("QCLAB_DATABASE_URL")
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert out.count(": completed") == 2 and "Dashboard:" not in out
 
 
 def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
