@@ -224,7 +224,7 @@ class C(QCAlgorithm):
     assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # Saturday
     out = capsys.readouterr().out
     assert "completed" in out and "not a trading day" in out
-    assert "Dashboard:" not in out                                                       # not registered (--run-dir, no database), and live never is
+    assert "Dashboard" not in out                                                       # not registered (--run-dir, no database), and live never is
 
 
 # -- Settings interfaces --
