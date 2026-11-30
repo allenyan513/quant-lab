@@ -2,7 +2,7 @@
 
     /api/..., /, /dashboard   API and pages: public site and dashboard (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
     GET  /health          no token needed
-    GET  /files/...       read-only data entry point (files.py): teammates' machines read the source of truth from here, and readers of the
+    GET  /files/...       data entry point (files.py; PUT adds files of a registered run): teammates' machines read the source of truth from here, and readers of the
                           daily results (results/<strategy>/<date>.json, e.g. sweetvaluelab.com) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
     POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by Cloud Scheduler)
 
@@ -46,9 +46,9 @@ def create_app(settings=None, connect=None):
     from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 
-    # read-only data entry point (no database needed)
+    # the data entry point: reading the source of truth, and adding files of a registered run (the PUT checks the database)
     from . import files
-    app.include_router(files.build(settings), dependencies=[Depends(require_reader(settings))])
+    app.include_router(files.build(settings, connect=connect), dependencies=[Depends(require_reader(settings))])
 
     @app.get("/health")
     def health():
