@@ -34,13 +34,13 @@ function ToCode() {
 function NewStrategy() {
   return (
     <>
-      <PageHead title="New strategy" lede="A strategy is a folder strategies/<name>/ in git. The site shows it as soon as it is registered, and runs it in the cloud once it is on main." />
+      <PageHead title="New strategy" lede="A strategy is a folder strategies/<name>/ in git. Your laptop's site shows it as soon as the folder exists; the online site once it is on main." />
       <PageSection pad="bottom">
         <div className="cx-stack cx-measure">
           <NewStrategyNote />
           <CodeLines
             lines={[
-              'uv run ql new my_idea "My idea" --description "How it makes money"   # registers it and writes strategies/my_idea/',
+              'uv run ql new my_idea "My idea" --description "How it makes money"   # writes strategies/my_idea/ (title and author in config.json)',
               "uv run ql backtest my_idea --start 2015-01-01                         # try it on your machine",
               "git switch -c feature/my-idea && git add strategies/my_idea && git commit   # then a PR into dev",
             ]}

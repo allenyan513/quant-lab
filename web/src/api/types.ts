@@ -321,7 +321,7 @@ export interface TeamCurves {
 }
 
 /** GET /api/team/strategies/{name} */
-/** The strategy's code in this server (main): null when strategies/<name>/ is not there (registered, not merged yet). */
+/** The strategy's code in this server (main): null when strategies/<name>/ is not there. */
 export interface StrategyCode {
   version: string;
   files: string[];

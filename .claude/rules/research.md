@@ -32,13 +32,14 @@ For the layout and existing studies see `research/README.md`; for how to use the
   then `ql features push data/stage/features` uploads it in one go (takes the pipeline lock, one data version; avoid 17:00–22:30 ET). For a few days, just use `--date`.
   `build_dataset` (the prototype) is kept only so notebooks 5–7 can be reproduced.
 - The monthly grid = the daily grid's rows on the first day of each month, included automatically when the daily grid is written; it isn't built separately.
-- `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory stays only on the local machine when the master is the read-only entry point, and is uploaded to the bucket when connected to the bucket directly.
+- `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory goes up through `PUT /files/runs/…` when the master is the data entry point (write-once), or straight to the bucket when connected to it.
   **For trial runs use `register=False`**; run it for real once settled.
   Figures written after leaving the `with`: `run.upload()`.
 - **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_factor`, `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
   the console lists studies grouped by name (`/studies`), not by strategy.
 - Ablation (`ql lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
-- Backtests (`ql backtest`) are registered in the database and uploaded to the bucket when done, visible on the console's backtests page.
+- Backtests (`ql backtest`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page
+  (online once the strategy's folder is on main).
 
 ## Mining factors from papers (`research/03_paper_factors/<author year_factor>/`)
 

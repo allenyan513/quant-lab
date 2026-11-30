@@ -23,7 +23,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 ```
 /                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
 /strategy/<name>[/code|/backtests|/results]   One strategy = one project (strategies/<name>/; 2026-11-28): Overview, Code (read only),
-                            Backtests, Daily results (live ones; ?day=<date> picks a day), and the Run backtest button (cloud)
+                            Backtests, Daily results (live ones; ?day=<date> picks a day)
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
 /backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
@@ -32,23 +32,25 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /account                                                Profile, password, sessions, role (also in the user menu, top right)
 ```
 
-- The "Strategies" group on the left lists `GET /api/team/strategies`: every strategy registered with `ql new` (`strategy_registry`)
-  plus every live strategy (`"live": true` in `strategies/<name>/config.json`), registered or not. The frontend never hard-codes strategy names.
+- The "Strategies" group on the left lists `GET /api/team/strategies`: the folders in this site's own `strategies/` (Allen 2026-11-29;
+  `quantlab/engine/registry.py`): a laptop's site shows its working copy, the online site main's. Title, author and description come from each
+  `config.json`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
+  "Other code" when their code fingerprint (`summary.code`) differs from the site's folder. The frontend never hard-codes strategy names.
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
-- **Run backtest** (`components/RunBacktest.tsx`, the `run` permission: every member) queues a cloud backtest of the code on `main`
-  (`POST /api/team/strategies/<name>/backtests`; the runner service, `quantlab/runner/`). Limits: one queued or running per person, two in the lab,
-  at most 20 years. The page polls `GET /api/backtests/<runId>` every 5 seconds; `experiment.progress` drives the progress bar.
+- **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
+  itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`
+  (`quantlab/api/files.py`). A running backtest's page polls `GET /api/backtests/<runId>` every 5 seconds; `experiment.progress` drives the bar.
 
 ## Sign-in protection (2026-11-28)
 
 - **The backend is the protection.** Every `/api` endpoint passes `identity.guard`: no credentials 401, not in the lab 403.
   `tests/web/test_identity.py::test_every_api_endpoint_needs_credentials` calls every endpoint without credentials, so a new one without the guard fails there.
-  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`, Run backtest `require("run")` (every member;
-  `test_every_write_route_needs_admin` lists it as the one member write).
+  Writes add `require_admin` (= `require("write")`), the Users endpoints `require("users")`; members write nothing through `/api`
+  (`test_every_write_route_needs_admin`).
 - **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
   Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
 - **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
