@@ -26,6 +26,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
                             Backtests, Daily results (live ones; ?day=<date> picks a day), and the Run backtest button (cloud)
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
 /backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
+/new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
 /factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
 /users                                                  Accounts and roles (the users permission)
 /account                                                Profile, password, sessions, role (also in the user menu, top right)
@@ -35,7 +36,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   plus every live strategy (`"live": true` in `strategies/<name>/config.json`), registered or not. The frontend never hard-codes strategy names.
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
-- A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The old `/algorithms` and
+- A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
+  pages follow the approved design canvas block by block (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
 - **Run backtest** (`components/RunBacktest.tsx`, the `run` permission: every member) queues a cloud backtest of the code on `main`
   (`POST /api/team/strategies/<name>/backtests`; the runner service, `quantlab/runner/`). Limits: one queued or running per person, two in the lab,

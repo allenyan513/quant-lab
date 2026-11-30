@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
-import { PageSection } from "./design/public-chrome";
+import { CodeLines } from "./components/console";
+import { PageHead, PageSection } from "./design/public-chrome";
 import { Empty } from "./design/ui";
 import BacktestCompare from "./pages/BacktestCompare";
 import BacktestDetail from "./pages/BacktestDetail";
@@ -12,7 +13,7 @@ import RunDetail from "./pages/RunDetail";
 import Runs from "./pages/Runs";
 import Security from "./pages/Security";
 import StudyDetail from "./pages/StudyDetail";
-import TeamStrategy from "./pages/TeamStrategy";
+import TeamStrategy, { NewStrategyNote } from "./pages/TeamStrategy";
 import Users from "./pages/Users";
 import Account from "./pages/Account";
 import type { LabMe } from "./api/types";
@@ -27,6 +28,27 @@ function Moved({ to }: { to: string }) {
 function ToCode() {
   const { name = "" } = useParams();
   return <Navigate to={`/strategy/${encodeURIComponent(name)}/code`} replace />;
+}
+
+/** "+ New strategy" in the left nav: strategies come from git, so this page says how. */
+function NewStrategy() {
+  return (
+    <>
+      <PageHead title="New strategy" lede="A strategy is a folder strategies/<name>/ in git. The site shows it as soon as it is registered, and runs it in the cloud once it is on main." />
+      <PageSection pad="bottom">
+        <div className="cx-stack cx-measure">
+          <NewStrategyNote />
+          <CodeLines
+            lines={[
+              'uv run ql new my_idea "My idea" --description "How it makes money"   # registers it and writes strategies/my_idea/',
+              "uv run ql backtest my_idea --start 2015-01-01                         # try it on your machine",
+              "git switch -c feature/my-idea && git add strategies/my_idea && git commit   # then a PR into dev",
+            ]}
+          />
+        </div>
+      </PageSection>
+    </>
+  );
 }
 
 /** Sign-in moved to the public site: an old /dashboard/login link goes there. */
@@ -51,6 +73,7 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/" element={<Overview />} />
       <Route path="/login" element={<ToLogin />} />
 
+      <Route path="/new-strategy" element={<NewStrategy />} />
       <Route path="/strategy/:name" element={<TeamStrategy />} />
       <Route path="/strategy/:name/backtests/:runId" element={<BacktestDetail />} />
       <Route path="/strategy/:name/:tab" element={<TeamStrategy />} />

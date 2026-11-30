@@ -75,3 +75,16 @@ export function params(p: Record<string, unknown>): string {
   const s = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ");
   return s || "(defaults)";
 }
+
+/** A code version for people: a git commit reads "main@<commit>"; a Cloud Run revision (the build passed no commit) reads
+ * "main (deployment <revision>)", so it is never mistaken for a commit. */
+export function codeLabel(v: string | null | undefined): string {
+  if (!v) return "—";
+  return /^[0-9a-f]{7,40}(-dirty)?$/.test(v) ? `main@${v}` : `main (deployment ${v})`;
+}
+
+/** Whole dollars with separators: $1,000,000; a minus sign for negatives. */
+export function dollars(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return (v < 0 ? "−$" : "$") + int(Math.round(Math.abs(v)));
+}

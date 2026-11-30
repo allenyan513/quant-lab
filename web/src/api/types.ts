@@ -331,6 +331,10 @@ export interface StrategyCode {
   start: string | null;
   /** the server's today (US Eastern): the latest end date a run may ask for */
   today: string;
+  /** set_cash / set_benchmark in main.py, else the engine's defaults ($100,000, SPY); cash_set says whether the code sets it */
+  cash: number;
+  cash_set: boolean;
+  benchmark: string;
 }
 export interface TeamStrategyDetail {
   strategy: TeamStrategy & StrategyLive;
