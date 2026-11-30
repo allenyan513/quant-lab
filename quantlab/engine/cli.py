@@ -14,6 +14,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from quantlab.core import console
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
@@ -57,22 +58,19 @@ def _params(items: list[str]) -> dict[str, str]:
     return out
 
 
-def _report(result, link: str | None = None) -> int:
-    print(f"Run {result.run_id}: {result.status}")
-    print(f"Directory: {result.run_dir}")
-    if link:
-        print(f"Dashboard: {link}   (while ./scripts/dev.sh runs)")
-    for k, v in result.statistics.items():
-        print(f"  {k}: {v}")
+def _report(result, kind: str, link: str | None = None) -> int:
+    """Status line, where the run is, its statistics, and on failure the error and the last lines of the log (quantlab/core/console.py)."""
+    ok = result.status == "completed"
+    console.status(ok, f"{kind} {result.status}", result.run_id)
+    console.fields([("Folder", console.rel(result.run_dir, folder=True)),
+                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
+    console.fields(list(result.statistics.items()), right=True)
     if result.error:
-        print(f"Error: {result.error}")
+        console.fields([("Error", result.error)])
         log = Path(result.run_dir) / "log.txt"
         if log.is_file():
-            tail = log.read_text(encoding="utf-8").splitlines()[-15:]
-            print("Last lines of the log:")
-            for line in tail:
-                print(f"  {line}")
-    return 0 if result.status == "completed" else 1
+            console.lines("Last lines of the log", log.read_text(encoding="utf-8").splitlines()[-15:])
+    return 0 if ok else 1
 
 
 def _new(args, settings) -> int:
@@ -87,9 +85,13 @@ def _new(args, settings) -> int:
         return 2
     owner, email = registry.git_author()
     d = registry.scaffold(args.name, args.title.strip(), args.description.strip(), owner, owner_email=email)
-    print(f"Generated {d}: main.py (the four steps), README.md, config.json (author {owner})")
-    print(f"Dashboard: {settings.dashboard_url}/strategy/{args.name}   (while ./scripts/dev.sh runs)")
-    print(f"Try a first run: uv run ql backtest {args.name} --start 2015-01-01")
+    console.status(True, f"Created strategy {args.name}", f'"{args.title.strip()}"')
+    console.fields([("Folder", console.rel(d, folder=True)),
+                    ("Files", "main.py  README.md  config.json"),
+                    ("Author", owner),
+                    ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])
+    console.steps([("Write your idea in", console.rel(d / "main.py")),
+                   ("Run a backtest:", f"uv run ql backtest {args.name} --start 2015-01-01")])
     return 0
 
 
@@ -110,7 +112,7 @@ def _backtest(args, settings) -> int:
                                   evaluate=args.evaluate, requested_by=who)
     registered = args.run_dir is None and settings.database_url is not None     # the same test as run_and_record: only those reach the site
     link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
-    return max(code, _report(result, link))
+    return max(code, _report(result, "Backtest", link))
 
 
 def _live(args, settings) -> int:
@@ -118,9 +120,9 @@ def _live(args, settings) -> int:
 
     day = args.date or cal.grading_day()
     if not cal.is_session(day):
-        print(f"{day} is not a trading day")
+        console.status(False, f"{day} is not a trading day")
         return 1
     store = Store(args.data or settings.data_root)
     result = run_algorithm(args.project, store=store, start=day, end=day, params=_params(args.param), live_mode=True,
                            run_dir=args.run_dir, objects_dir=args.objects_dir)
-    return _report(result)
+    return _report(result, "Live day")
