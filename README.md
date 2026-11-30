@@ -1,29 +1,17 @@
-# quant-lab
+# QuantLab
 
-Our own quant research platform: FMP data only, strategies written the QuantConnect way (same API and classes as
-QC's open-source LEAN engine), backtests run on your laptop. Its one output to the outside world is a daily result
-file per live strategy (today: `long_12m` and `short_7d`), served read-only at `/files/results/` where outside systems read it.
+QuantLab is a quant trading research platform. Download 20 years of US stock data to your laptop, research it there,
+write a trading strategy in QuantConnect's style, then submit it to the cloud for paper trading or live trading.
 
-- Where to start: the tutorial below, then [CLAUDE.md](CLAUDE.md) (rules, layout, how to run) and `.claude/rules/` (per-directory rules).
-- The repo is code-first: no separate design docs. Early design docs are archived as closed issues labelled "文档存档".
-- Research: [research/README.md](research/README.md).
-
-This repo is also a team project for a machine-learning course. You can do two things here:
-
-1. **Write trading strategies**: bring your own ideas, research and data, and build them into the four steps of a
-   quant strategy (alpha, portfolio construction, risk management, execution).
-2. **Co-maintain the core engine**: the backtest engine is written from scratch in QuantConnect's style
-   (`quantlab/engine/`). If something is wrong or missing, send code.
-
-## Tutorial: from zero to your first backtest
+## Tutorial
 
 The whole loop, in the order you will use it:
 
 ```
-1 set up  ->  2 open the dashboard  ->  3 research (optional)  ->  4 write a strategy  ->  5 backtest  ->  6 submit
+1 set up -> 2 dashboard -> 3 research (optional) -> 4 write a strategy -> 5 backtest -> 6 paper trading -> 7 live trading
 ```
 
-### 1. Set up (about 30 minutes, mostly the download)
+### 1. Set up
 
 ```bash
 git clone git@github.com:allenyan513/quant-lab.git && cd quant-lab
@@ -42,8 +30,7 @@ the production data or the website. Run `uv run ql data pull` again whenever you
 ```
 
 Open http://localhost:5173/ and click **Create account** (Google, or email and password; an email account confirms its
-address with a 6-digit code). Then sign in. The same account works on the online dashboard,
-https://lab.sweetvaluelab.com/dashboard. On your laptop everyone is a read-only member.
+address with a 6-digit code). Then sign in. On your laptop everyone is a read-only member.
 
 What to look at first:
 
@@ -58,78 +45,20 @@ Good strategies to read first: `momentum_top20` (the simplest: one scheduled reb
 
 ### 3. Research in a notebook (optional)
 
-Before writing a strategy you may want to test an idea: does this factor predict returns at all? Notebooks live in
+Test an idea before writing a strategy: does this factor predict returns at all? Notebooks live in
 `research/<topic>/<n>_<name>.ipynb`; open one in VS Code (or Cursor) and pick the project's `.venv` kernel, which `uv sync` installs.
-Read [research/README.md](research/README.md) for the studies so far and what they found.
-
-**Read data.** Three ways, all from the same data directory:
 
 ```python
 from AlgorithmImports import *
-from quantlab.research.read import read
-from quantlab.research.panel import load_panel
 
-f = read("features", columns=["sid", "date", "rsi_14", "momentum_12_1"], first="2020-01-01")   # any table, straight
-
-qb = QuantBook()                                    # the QuantConnect way, same calls as in a strategy
+qb = QuantBook()                                    # the same calls as in a strategy
 spy = qb.add_equity("SPY").symbol
 qb.history(spy, 252, Resolution.DAILY)
-qb.set_start_date(2021, 6, 30)                      # move "now": history stops at this day
 ```
 
-`load_panel` (below) gives one row per stock and rating date with the factors **and the answers** (the return over the next
-months, compared with SPY).
-
-**Measure a score with the ruler.** Don't invent your own metrics: `quantlab.research.grading` sorts the stocks by your
-score into grades S (top 10%), A, B, C, D on each date and measures how often grade S beats SPY compared with all stocks.
-A score passes when that main metric is above 0 with t ≥ 2.
-
-```python
-from datetime import date
-from quantlab.research import experiments
-from quantlab.research.grading import evaluate, summarise
-
-with experiments.study("single_factor", params={"factor": "momentum_12_1", "horizon": 3}, register=False) as run:
-    d = load_panel(run.store, horizons=(3,), first=date(2020, 1, 1))
-    numbers, checks = summarise(evaluate(d, d["momentum_12_1"], horizon=3))
-```
-
-`register=False` keeps a trial run on your laptop. Once the parameters are settled, run it once with registration on: it then
-shows on the dashboard under **Factors**. Name studies with a prefix by direction (`single_factor`, `short_`, `ml_lgbm_` …).
-
-**Shortcuts from the command line:**
-
-```bash
-uv run ql study factor momentum_12_1 --horizon 12     # the ruler on one factor
-uv run ql study baseline --horizon 12                 # what random scores get (the noise level)
-uv run ql lab ablate --add rsi_14                     # does adding a column improve the reference ML model?
-uv run ql study list                                  # registered studies
-```
-
-**The factor library** (columns of the `features` table, computed daily for about 3,000 US stocks):
-fundamentals `roic`, `earnings_yield`, `profit_stability`, `gross_profitability`, `sue`;
-price `momentum_12_1`, `reversal_1m`, `low_volatility`, `high_52w`, `range_20d`, `ret_1d|3d|5d|10d|63d`, `vol_20d`, `vol_60d`;
-technical `rsi_14`, `rsi_5`, `ma_20`, `ma_50`, `ma_200` (distance from the moving average);
-volume `volume_1d`, `volume_5d`, `down_volume_10d`; size `log_cap`. Definitions: `quantlab/factors/`.
-
-**Your own data goes in `data/mine/`.** Everything else under `data/` is managed by the program; `data/mine/` is yours
-(news, social media, data from other APIs, your own factors). The program never touches it and it's not in git.
-
-```python
-import pandas as pd
-from quantlab.core import settings
-from quantlab.data import mine
-
-df = pd.DataFrame({"sid": [...], "date": [...], "known_date": [...], "score": [...]})   # conventions: quantlab/data/mine.py
-mine.save("news_sentiment", df, settings.load().data_root)
-```
-
-`known_date` is "the day this row became known". Get it right and backtests can't peek into the future. To read it:
-`self.mine("news_sentiment")` in a strategy, `DataPortal(store).mine("news_sentiment")` in research. `uv run ql data mine` lists your tables.
-
-Two rules: **the part that computes factors and trains models may use only data known at the time** (research may look
-at the future only to compute the answers); and **put the conclusion in the first cell** and commit the notebook with its outputs,
-failures included. More: `.claude/rules/research.md`.
+Your own data (news, other APIs, your own factors) goes in `data/mine/`: the program never touches it and it's not in git.
+A full research guide (reading data, scoring an idea, the factor library, your own data) will come as a separate manual;
+until then see [research/README.md](research/README.md) and `.claude/rules/research.md`.
 
 ### 4. Write a strategy
 
@@ -190,7 +119,7 @@ for one run with `--param top=30`). Piece by piece:
 | Time window | `set_start_date`, `--start` / `--end` | Any range the data covers. Factors on the daily grid (`grid="D"`) are what the live `short_7d` backtests on from 2020; for longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `momentum_framework` |
 | Bars and interval | `Resolution.DAILY`; `every=5` | Daily bars only. The framework runs once a day after the close; orders fill at the next open. Rebalance every n trading days with `TopRankPortfolioConstructionModel(top, every)`, or emit insights only on some days in your alpha (`momentum_framework` does it monthly) |
 | Stock pool ("index") | the 500 largest by `log_cap` | There is no index-membership data (no historical S&P 500 lists). `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point-in-time. Narrow it by size or any other factor, as in the example |
-| Indicator / signal | `rsi_14`, `ma_200` from the factor library | Any factor column (list in step 3), your own table (`self.mine(...)`), or prices (`self.history(...)`). QC's indicator helpers (`self.rsi(...)`, `self.sma(...)`) are not implemented yet and raise `NotSupported`: use the factor columns or compute from `history` |
+| Indicator / signal | `rsi_14`, `ma_200` from the factor library | Any factor column (definitions: `quantlab/factors/`), your own table (`self.mine(...)`), or prices (`self.history(...)`). QC's indicator helpers (`self.rsi(...)`, `self.sma(...)`) are not implemented yet and raise `NotSupported`: use the factor columns or compute from `history` |
 | Portfolio | `TopRankPortfolioConstructionModel`: the `top` highest-`magnitude` insights, equal weight | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel`, or subclass `PortfolioConstructionModel` |
 | Risk | max 10% per stock; sell a stock down 15% from cost | `MaximumDrawdownPercentPortfolio` (sell everything on a portfolio drawdown), `MaximumUnrealizedProfitPercentPerSecurity` (take profit), or subclass `RiskManagementModel` |
 | Orders | `ImmediateExecutionModel`: market orders | Market orders fill at the next open with the engine's fees and slippage (`quantlab/engine/brokerage.py`). Limit and stop orders are not implemented yet |
@@ -232,7 +161,17 @@ branch, unmerged changes) is flagged **Other code**; so is a run on a modified e
 `quantlab/engine/brokerage.py`, `statistics.py`). That doesn't block you; it just tells everyone the run isn't comparable with the others.
 Online, a strategy's backtests show once the strategy is on `main`.
 
-### 6. Submit your work
+### 6. Paper trading (planned)
+
+Not built yet. The idea: once your strategy is on `main`, switch it on and the cloud runs it forward every trading day
+with simulated fills, on the same fill rules as backtests (`quantlab/engine/brokerage.py`). You watch how it trades on
+new days without risking money.
+
+### 7. Live trading (planned)
+
+Not built yet. The idea: a strategy that holds up in paper trading runs unchanged against a real broker account.
+
+## Submit your work
 
 - Just talk to your Claude; it reads [CLAUDE.md](CLAUDE.md) first.
 - Work on a branch from `dev` (`feature/<topic>`), run `uv run ruff check && uv run pytest` (CI doesn't run on PRs into `dev`),
@@ -240,9 +179,3 @@ Online, a strategy's backtests show once the strategy is on `main`.
   **Never push to `dev` or `main` directly.**
 - Allen reviews and merges. Once it reaches `main`, the strategy and its backtests show on the online dashboard.
 - Strategies live in `strategies/<name>/`. Big changes to the core in `quantlab/` (engine, data) start with an issue.
-
-## Roadmap
-
-- **Paper trading** (not built yet): run a strategy forward every day against simulated fills. The fill rules
-  (`quantlab/engine/brokerage.py`) are already written to be shared by backtests and paper trading.
-- **Live trading with a broker** (not built yet).
