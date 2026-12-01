@@ -99,7 +99,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
-- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from quant-lab's own Neon Auth
+- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth
   (Google, or email + password; 2026-11-28) with a verified email. The first visit adds the account to `lab_members` with the default role.
   **Roles are permission sets** (`ROLES`: member = read, run; admin = read, run, write, users). Endpoints ask for a permission, never a role name:
   **endpoints that change data add `dependencies=[Depends(require_admin)]`** (= `require("write")`), and record "who changed it" with `data.by(request)`.

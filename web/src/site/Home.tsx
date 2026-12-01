@@ -1,4 +1,4 @@
-/** The homepage (lab.sweetvaluelab.com/): what quant-lab is, how the work flows, what the platform holds, and how to join.
+/** The homepage (lab.sweetvaluelab.com/): what QuantLab is, how the work flows, what the platform holds, and how to join.
  * Structure follows the TideCount landing page (the_coastal_coders, tidecount/web/src/Landing.tsx): hero with a product picture, a facts strip,
  * steps, a feature grid, a call to join. Everything is static: the page is public and every API needs a signed-in account.
  * Each statement is true by how the platform works (README.md, CLAUDE.md); nothing here is a measured result. */
@@ -104,7 +104,7 @@ export default function Home() {
             <p className="st-eyebrow">Quant research lab · US equities</p>
             <h1>Research, backtest and run stock strategies in one lab</h1>
             <p className="st-lede">
-              quant-lab is a research platform on point-in-time market data. Write strategies the QuantConnect way, backtest them on your laptop, and
+              QuantLab is a research platform on point-in-time market data. Write strategies the QuantConnect way, backtest them on your laptop, and
               every live strategy publishes one result each trading day.
             </p>
             <div className="st-row">
@@ -120,7 +120,7 @@ export default function Home() {
         </PageSection>
       </section>
 
-      <section className="st-facts" aria-label="quant-lab in four numbers">
+      <section className="st-facts" aria-label="QuantLab in four numbers">
         {FACTS.map(([n, label]) => (
           <div key={label}>
             <b className="num">{n}</b>

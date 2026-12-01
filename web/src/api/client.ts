@@ -1,5 +1,5 @@
 /** Thin wrapper around fetch: adds credentials (Authorization: Bearer), redirects to the sign-in page on 401, turns errors into readable messages.
- * Credentials: use the master token if the browser has one (emergency, machines); otherwise the Neon Auth JWT (lib/auth.ts, quant-lab's own accounts). */
+ * Credentials: use the master token if the browser has one (emergency, machines); otherwise the Neon Auth JWT (lib/auth.ts, QuantLab's own accounts). */
 import { DASHBOARD, getJwt } from "../lib/auth";
 
 export class ApiError extends Error {

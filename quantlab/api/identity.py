@@ -1,6 +1,6 @@
-"""Who is calling the console API, and what they may do (Allen 2026-11-28: quant-lab has its own accounts, no invite code).
+"""Who is calling the console API, and what they may do (Allen 2026-11-28: QuantLab has its own accounts, no invite code).
 
-Accounts live in quant-lab's own Neon Auth (managed Better Auth on the Neon project that holds the qclab database, not sweetvaluelab's):
+Accounts live in QuantLab's own Neon Auth (managed Better Auth on the Neon project that holds the qclab database, not sweetvaluelab's):
 Google sign-in, or email and password with email verification and password reset (its emails go out through Resend, set up in Neon Auth).
 Sign-in happens between the browser and Neon; here we only verify the JWT it issues. The lab keeps one member table, lab_members: role and disabled.
 
@@ -173,7 +173,7 @@ class Identity:
 
     def enter(self, who: dict) -> dict | None:
         """The member row of a signed-in person, adding them on their first visit. None: their email is not verified yet (nothing is written).
-        Someone already in the table under the same email (an account from before quant-lab had its own Neon Auth, which had other ids)
+        Someone already in the table under the same email (an account from before QuantLab had its own Neon Auth, which had other ids)
         keeps that row, its role and its disabled flag: the row moves to the new id."""
         m = self.member(who["user_id"])
         if m is not None:

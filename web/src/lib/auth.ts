@@ -1,4 +1,4 @@
-/** Dashboard sign-in (2026-11-28: quant-lab's own accounts, separate from sweetvaluelab.com). Neon Auth (managed Better Auth) on the
+/** Dashboard sign-in (2026-11-28: QuantLab's own accounts, separate from sweetvaluelab.com). Neon Auth (managed Better Auth) on the
  * Neon project that holds the qclab database: Google sign-in, or email and password with a 6-digit verification code and a password reset link.
  * Its emails are sent by Neon Auth itself (its shared sender for now; a custom SMTP such as Resend can replace it in the Neon console with no code change,
  * since codes work with both; see .claude/rules/deploy.md "Accounts").
@@ -12,7 +12,7 @@
  * On a local console (dev database, no token configured) the backend does no check, so failing to get a JWT here does not matter.
  */
 
-/** quant-lab's Neon Auth URL (Neon project qclab, branch main, database qclab; turned on 2026-11-28). Not a secret: the browser has to reach it directly.
+/** QuantLab's Neon Auth URL (Neon project qclab, branch main, database qclab; turned on 2026-11-28). Not a secret: the browser has to reach it directly.
  * VITE_NEON_AUTH_URL (web/.env.production) can point a build elsewhere; the default is the same address. */
 const DEFAULT_AUTH_URL = "https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth";
 export const AUTH_URL: string = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) || DEFAULT_AUTH_URL;

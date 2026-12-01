@@ -1,4 +1,7 @@
-# quant-lab
+# QuantLab
+
+The product is called **QuantLab** everywhere people read it (UI, docs, comments; Allen 2026-12-01). `quant-lab` stays only in names
+that point at something: the GitHub repo, folder paths, cloud resources (`api-quant-lab`, the Worker `quant-lab-console`, alert policies).
 
 A quant research and backtesting platform on FMP data, with strategies written the QuantConnect way. What it is and how teammates
 use it: [README.md](README.md). Per-directory rules are in `.claude/rules/` and load automatically.

@@ -76,8 +76,8 @@ export function AppBar({ overview, me, onSignOut }: { overview?: Overview; me?: 
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
-        <a href="/" className="app-word" title="quant-lab home">
-          quant-lab
+        <a href="/" className="app-word" title="QuantLab home">
+          QuantLab
         </a>
         <span className="ui-meta hide-mobile">Dashboard</span>
         <div className="app-spacer" />

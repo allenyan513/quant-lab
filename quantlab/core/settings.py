@@ -5,7 +5,7 @@
                              locally it can be gs://bucket or the address of the online service https://... (the read-only data entry point, no Google Cloud account needed)
     QCLAB_DATABASE_URL       Postgres (the qclab database on Neon). Keeps the variable name already configured on the online service
     QCLAB_API_TOKEN          API token (shared by the website, the CLI and the web UI). Not set = no check locally
-    QCLAB_NEON_AUTH_URL      address of quant-lab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
+    QCLAB_NEON_AUTH_URL      address of QuantLab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
     QCLAB_ADMIN_EMAILS       these emails are admin when they first sign in (comma separated); everyone else gets the default role
     QCLAB_API_URL            the service `ql job start` calls (default: the production service, SERVICE_URL below)
     QUANTLAB_DASHBOARD_URL   the local dashboard the CLI links to (default http://localhost:5173/dashboard, what ./scripts/dev.sh serves;
@@ -57,7 +57,7 @@ class Settings:
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env, .env.prod...; if only .env.dev was read, that one); empty if none was read
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
-    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: quant-lab's own Neon Auth, for dashboard sign-in
+    neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
     dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to (ql new, ql backtest)
