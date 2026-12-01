@@ -23,7 +23,7 @@ SUBCOMMANDS = [
 
 
 def build_parser(modules=SUBCOMMANDS) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ql", description="quant-lab command line")
+    parser = argparse.ArgumentParser(prog="ql", description="QuantLab command line")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in modules:
         importlib.import_module(name).register(sub)

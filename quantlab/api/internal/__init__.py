@@ -3,7 +3,7 @@
 create_app calls mount to attach it.
 
     /api/lab/me, /api/lab/users          who am I (a new account joins here), the users admin (quantlab/api/identity.py)
-    /api/...                             must pass identity.guard: the master token, or a JWT from quant-lab's Neon Auth with a verified email;
+    /api/...                             must pass identity.guard: the master token, or a JWT from QuantLab's Neon Auth with a verified email;
                                          endpoints that change data need the write permission
     /, PAGES, /dashboard/...             the frontend build output (static/, written by a local pnpm build); one single-page app.
                                          Unknown paths under /dashboard return index.html; files that exist (assets/, favicon) are served as is
@@ -26,7 +26,7 @@ MODULES = (overview, runs, backtests, data, research, team)
 # the public site's pages (web/src/site/): served index.html like the dashboard
 PAGES = ("login", "signup", "forgot-password", "reset-password")
 
-NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>quant-lab</title>
+NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>QuantLab</title>
 <p style="font:14px system-ui;margin:40px">The frontend is not built yet: <code>cd web &amp;&amp; pnpm install &amp;&amp; pnpm build</code>
 (output goes to quantlab/api/internal/static/). For local development you can also open <code>pnpm dev</code> on port 5173.</p>"""
 

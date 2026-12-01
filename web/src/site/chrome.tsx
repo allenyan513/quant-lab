@@ -25,7 +25,7 @@ export function SiteBar({ sections }: { sections?: boolean }) {
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
         <Link to="/" className="app-word">
-          quant-lab
+          QuantLab
         </Link>
         {sections && (
           <nav className="st-links" aria-label="Sections">
@@ -60,14 +60,14 @@ export function SiteFooter() {
   return (
     <footer className="st-foot">
       <PageSection as="div" pad="flush" className="st-foot-in">
-        <span className="app-word">quant-lab</span>
+        <span className="app-word">QuantLab</span>
         <span>A quant research lab on point-in-time US equity data.</span>
         <span className="app-spacer" />
         <a href={DASHBOARD}>Dashboard</a>
         <Link to="/login">Sign in</Link>
         <Link to="/signup">Create account</Link>
         <a href="https://sweetvaluelab.com" rel="noopener">sweetvaluelab.com</a>
-        <span className="num">© {new Date().getFullYear()} quant-lab</span>
+        <span className="num">© {new Date().getFullYear()} QuantLab</span>
       </PageSection>
     </footer>
   );

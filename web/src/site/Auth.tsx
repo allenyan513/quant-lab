@@ -1,4 +1,4 @@
-/** The sign-in pages of the public site (2026-11-28: quant-lab's own accounts in its own Neon Auth; lib/auth.ts):
+/** The sign-in pages of the public site (2026-11-28: QuantLab's own accounts in its own Neon Auth; lib/auth.ts):
  *
  *   /login             Google, or email and password. Already signed in: straight on to ?next (a /dashboard path)
  *   /signup            Google, or name + email + password; then the 6-digit code from the email (Neon Auth sends it; valid 15 minutes)
@@ -188,7 +188,7 @@ export function Login() {
     <AuthPage>
       <form onSubmit={(e) => void submit(e)}>
         <Panel flush>
-          <PanelHead title="Sign in to quant-lab" />
+          <PanelHead title="Sign in to QuantLab" />
           <div className="cx-dialog-body st-form">
             <GoogleButton next={next} onError={setError} />
             <div className="st-or">or with email</div>
