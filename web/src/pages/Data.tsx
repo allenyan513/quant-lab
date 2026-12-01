@@ -1,4 +1,5 @@
 /** Data: dataset catalog and data versions. Checks, review and single security are on their own pages (same set of tabs). */
+import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Checks, Tables, Versions } from "../api/types";
@@ -50,9 +51,16 @@ export default function Data() {
 /** Tables that should have a row every trading day: if "to" is older than the latest trading day it is behind, shown in amber. */
 const DAILY = new Set(["calendar", "prices_daily", "market_cap", "fx_daily"]);
 /** Other tables are recorded by event (earnings, ticker changes, splits...): "to" is the day of the latest event, and being a bit old is normal. */
-const NOTES: Record<string, string> = {
+const NOTES: Record<string, ReactNode> = {
   estimates: "Snapshot of analyst estimates: replaced whole on every update, latest day only",
-  features: "Features table: scoring days (monthly grid plus the recent daily grid)",
+  features: (
+    <>
+      Feature values: one row per stock and scoring day (monthly grid plus the recent daily grid), one column per feature.{" "}
+      <Link to="/features" className="c-accent-ink">
+        What each feature is →
+      </Link>
+    </>
+  ),
 };
 const EVENT_NOTE = "Event-based: To = date of the latest event";
 

@@ -22,7 +22,7 @@ export const STEP_NAME: Record<string, string> = {
   features: "Build features",
   checks: "Data checks",
   suspects: "Suspect scan",
-  coverage: "Factor coverage",
+  coverage: "Feature coverage",
   results: "Results",
 };
 export const stepName = (step: string) => STEP_NAME[step] ?? step;

@@ -150,7 +150,7 @@ function Quarantined() {
           <p className="ui-meta">
             {!d.quarantined.length
               ? "No stock is quarantined: every stock passed the per-stock checks in the last data update."
-              : `${d.quarantined.length} stock(s) are left out of every read: factors, strategies, backtests and the daily result files. Each daily update refetches them from FMP and releases those whose data now adds up. Real lets a stock back at the next update; Wrong keeps it out until a refetch fixes it. Click a row to see 30 days either side.`}
+              : `${d.quarantined.length} stock(s) are left out of every read: features, strategies, backtests and the daily result files. Each daily update refetches them from FMP and releases those whose data now adds up. Real lets a stock back at the next update; Wrong keeps it out until a refetch fixes it. Click a row to see 30 days either side.`}
           </p>
           <DataTable
             rows={d.quarantined}
@@ -255,7 +255,7 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
             ? "Wrong: the split data is wrong. The stock stays out of every read; each daily update refetches it from FMP and lets it back once the split adds up."
             : "Real: the split did happen; the price just moved a lot that day. The stock is back in every read from the next data update. The data itself is not changed."
           : v.verdict === "wrong"
-            ? "Wrong: this value is dropped for these days whenever data is read (factors and strategies never see it)."
+            ? "Wrong: this value is dropped for these days whenever data is read (features and strategies never see it)."
             : "Real: the value is right (something big really happened). No more alerts for it."}
         {v.last_day && v.last_day !== v.day && " Every trading day in this stretch gets the same verdict."}
       </p>
