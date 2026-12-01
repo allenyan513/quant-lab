@@ -1,7 +1,7 @@
 # QuantLab
 
 QuantLab is a quant trading research platform. Download 20 years of US stock data to your laptop, research it there,
-write a trading strategy in QuantConnect's style, then submit it to the cloud for paper trading or live trading.
+write a trading strategy in QuantConnect's style and backtest it; paper trading and live trading are planned.
 
 ## Tutorial
 
@@ -43,7 +43,7 @@ What to look at first:
 - **Strategies** (left nav): one entry per folder in `strategies/`. Your local site lists your working copy, so a strategy
   you create shows up here at once; the online site lists `main`'s.
 - **A strategy's page** has five tabs: **Code** (the strategy's files, read-only), **Backtests** (every run, who ran it, filters;
-  tick several and **Compare**), **Paper trade** and **Live trade** (not built yet), **Outputs** (the daily result files, if outputs are on).
+  tick several to overlay their equity curves), **Paper trade** and **Live trade** (not built yet), **Outputs** (the daily result files, if outputs are on).
 - **Data**, **Features** and **Daily runs**: what data the platform has, the inputs every strategy can read (`algorithm.features`,
   code in `quantlab/features/`; their values are the `features` table) with each one's coverage and latest study (**All studies** lists
   every registered study), and how the daily pipeline went.
@@ -169,7 +169,7 @@ The run directory has the details: `equity.csv`, `trades.csv`, `insights/<date>.
 
 Every run also records itself in the shared database (with your git email) and uploads its run directory, so it shows on the
 dashboard: open the **Dashboard** link it printed (or the strategy's **Backtests** tab) for the KPIs, equity curve, orders and log.
-Tick several runs and **Compare** to overlay them. A run of code that differs from the site's copy of the strategy (another
+Tick several runs to overlay their equity curves. A run of code that differs from the site's copy of the strategy (another
 branch, unmerged changes) is flagged **Other code**; so is a run on a modified engine (fill rules or statistics:
 `quantlab/engine/brokerage.py`, `statistics.py`). That doesn't block you; it just tells everyone the run isn't comparable with the others.
 Online, a strategy's backtests show once the strategy is on `main`.

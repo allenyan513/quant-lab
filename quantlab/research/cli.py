@@ -7,7 +7,7 @@
         ql lab ablate --add sue --horizon 3          ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
         ql study short-train short_v1                train the official model of the short-term signal, written to <data directory>/models/short_v1/
 
-The feature must already be in the monthly grid of the features table (ql features build --grid M --from ... --to ...).
+The feature must already be in the features table (ql features build --grid D --from ... --to ...; the monthly grid comes with it).
 """
 import json
 import sys
@@ -58,7 +58,7 @@ def _feature(args, settings) -> int:
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
     if args.feature not in have:
-        print(f"Feature {args.feature} is not in the features table. Run ql features build --grid {args.grid} … first", file=sys.stderr)
+        print(f"Feature {args.feature} is not in the features table. Run ql features build --grid D … first", file=sys.stderr)
         return 1
     params = {"feature": args.feature, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
     with experiments.study("single_feature", params, store=store, settings=settings) as run:

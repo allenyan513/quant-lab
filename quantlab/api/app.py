@@ -55,7 +55,7 @@ def create_app(settings=None, connect=None):
         return {"ok": True}
 
     # console API and pages (/api, /, /dashboard). Built at startup like the rest: what made that slow was the data libraries its modules imported,
-    # not the routes (issue #268); tests/test_startup.py keeps them out
+    # not the routes (issue #268); tests/web/test_modules.py keeps them out
     from . import internal
     internal.mount(app, settings, connect)
     return app

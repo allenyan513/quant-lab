@@ -157,7 +157,7 @@ def _between(frames: list[pd.DataFrame], col: str, first: date, last: date, colu
 
 def fetch_cap_history(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> pd.DataFrame:
     """Market cap of each security on each day for first..last: columns sid, date, market_cap. One call per security
-    (one per date segment). Used when loading history."""
+    (one per date segment). Used when loading history and by the daily update."""
     frames = []
     for lo, hi in date_windows(first, last):
         params = [{"symbol": s, "from": lo.isoformat(), "to": hi.isoformat()} for s in symbols]

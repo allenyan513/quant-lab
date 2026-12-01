@@ -2,7 +2,7 @@
  * Source: services/web/components/ui.tsx at quant-trading commit c1f7bab4. Do not edit here: change it in quant-trading, then copy it over.
  * Differences from the original (only these):
  *   1. Site click tracking removed: PanelLink and Row no longer take TrackAttrs (@/lib/track-delegate is not copied).
- *   2. The <a href> of PanelLink and Row is replaced with react-router's <Link to> (the console is a single-page app, paths are prefixed with /console).
+ *   2. The <a href> of PanelLink and Row is replaced with react-router's <Link to> (the dashboard is a single-page app; the router's basename adds /dashboard).
  *   3. Loading's text is "Loading <what>..." in English (all UI text in the repo is English).
  */
 /**

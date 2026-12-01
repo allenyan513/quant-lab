@@ -15,7 +15,7 @@ function remember(path: string, data: unknown) {
 }
 
 /** Requests on their way, by path: two components asking for the same path at the same time (the top bar and the Overview both read
- * /overview, the left nav and a page /team/strategies) share one request instead of sending two (2026-12-01). */
+ * /overview) share one request instead of sending two (2026-12-01). */
 const inflight = new Map<string, Promise<unknown>>();
 
 export function shared<T>(key: string, start: () => Promise<T>): Promise<T> {

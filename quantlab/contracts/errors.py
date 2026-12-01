@@ -38,7 +38,7 @@ class DataCheckFailed(QuantLabError):
 
 
 class GradeError(QuantLabError):
-    """Error when generating grades (empty universe, duplicate tickers, etc.)."""
+    """Error producing scores: a model file missing, replaced (sha256) or in another format (models/_trained.py)."""
 
 
 TIERS = {2: "tier-2 API (orders and portfolio)", 3: "tier-3 API (other assets, intraday frequencies, brokers)"}

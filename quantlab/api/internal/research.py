@@ -1,6 +1,6 @@
 """Research: the feature library and the research registry.
 
-    GET /api/features                registered features (name, source, description, coverage) and the summary of each feature's latest ruler run
+    GET /api/features                registered features (name, source, note, coverage) and the summary of each feature's latest ruler run
     GET /api/studies?name=&limit=    the study registry (kind = study in the experiments table), grouped by name, with how many parameter sets were tried
     GET /api/studies/{run_id}        run.json, evaluation.json and the registration of one study
 
@@ -21,7 +21,7 @@ from .common import run_files, save_if_allowed
 
 
 def feature_list() -> list[dict]:
-    """Registered features: name, source, description (from features/catalog.json, so the implementations aren't imported)."""
+    """Registered features: name, source, note (from features/catalog.json, so the implementations aren't imported)."""
     return catalog.load()
 
 

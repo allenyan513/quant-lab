@@ -276,8 +276,8 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
 
     FMP sometimes records a split on the announcement date or an expected date, and it takes effect a day or two later
     (SOS on 2026-11-19: recorded as 20-for-1 that day, price did not jump).
-    Writing it as is would make adjustment wrong for all earlier prices by one ratio, and the block-level check
-    splits.consistent would block the whole update. So:
+    Writing it as is would make adjustment wrong for all earlier prices by one ratio, and the check splits.consistent
+    would quarantine the stock. So:
     - Already in the store (same day, or the same ratio within REDATE_SESSIONS trading days either side, i.e. re-dated
       earlier): keep the store's, do not write again.
     - Price jumped in proportion on the day FMP gave: write as is.
@@ -285,7 +285,7 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
       that day and record split_redated;
       if not found and FMP's day is within the last PENDING_SESSIONS trading days: do not write yet, record
       split_pending (look again on each daily refetch);
-      if not found and the day is earlier: write as is, let the block-level check stop it, and a human looks.
+      if not found and the day is earlier: write as is, let splits.consistent quarantine the stock, and a human looks.
     splits: sid, date, ratio, known_date. have: splits in the store (sid, date, ratio).
     closes: raw closes of these securities (sid, date, close), covering the days around the splits. sessions: trading
     days (ascending), up to today."""

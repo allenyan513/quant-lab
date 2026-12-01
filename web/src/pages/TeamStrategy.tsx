@@ -386,7 +386,7 @@ const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "
   flat: { label: "Flat", tone: "muted" },
 };
 
-/** The daily result files, the latest or the day in ?day= (the overview board links here; the picker lists every day in
+/** The daily result files, the latest or the day in ?day= (the picker lists every day in
  * results/<name>/index.json); right: the outputs section of config.json and how others read the files. */
 function Outputs({ d }: { d: TeamStrategyDetail }) {
   const name = d.strategy.name;

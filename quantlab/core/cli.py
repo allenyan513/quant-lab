@@ -1,4 +1,4 @@
-"""ql store, ql fixtures: look at and manage the versions of the data directory, make fake data.
+"""ql store, ql fixtures, ql db: look at and manage the versions of the data directory, make fake data.
 
     ql store versions                 list the data versions
     ql store info                     rows and date range of each table
