@@ -5,8 +5,9 @@ daily result files.
 
     GET  /api/team/strategies            every strategy folder: name, author (owner, owner_email), description (from config.json),
                                          outputs (outputs.enabled), config_error (why its config.json is refused, else null), number of
-                                         backtests, latest one; version (with outputs on), latest_result {as_of, generated_at, insights, up}
-                                         (the latest result file) or null
+                                         backtests, latest one; version (with outputs on, else null). No result files are read here
+                                         (2026-12-01: they were a bucket download per strategy on every call; the Outputs tab reads
+                                         them below)
     GET  /api/team/strategies/{name}     one strategy (the same fields), and each backtest (experiments, kind = backtest, name = strategy
                                          name), newest first, with statistics (summary.statistics: annualized return, Sharpe, max drawdown ...),
                                          has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code; old
@@ -52,7 +53,7 @@ def _check(name: str) -> None:
 
 def _with_results(p, row: dict, out: dict) -> dict:
     s = out.get(row["name"])
-    return {**row, "version": s.version if s else None, "latest_result": res.latest(p, s.id) if s else None}
+    return {**row, "version": s.version if s else None}
 
 
 def _config(p, name: str) -> dict | None:
