@@ -21,7 +21,8 @@ One build, two apps (`src/main.tsx` picks by the address; links between them are
 Inside the dashboard, one level, everything global (paths relative to /dashboard):
 
 ```
-/                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
+/                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
+                            one request, GET /api/overview (the 45-day board and latest runs live on Daily runs)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
                             default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window

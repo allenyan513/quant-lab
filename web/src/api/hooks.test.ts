@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { poll } from "./hooks";
+import { poll, shared } from "./hooks";
 
 /** A stand-in for document: hidden or not, and its visibilitychange listeners. */
 function fakeDoc(hidden = false) {
@@ -59,5 +59,20 @@ describe("poll: refresh only while the tab is visible", () => {
     expect(doc.listeners.size).toBe(0);
     vi.advanceTimersByTime(300_000);
     expect(tick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("shared: one request per path at a time", () => {
+  it("two callers of the same path while it is on its way get the same answer from one request; a later call starts a new one", async () => {
+    let calls = 0;
+    const start = () => new Promise<number>((resolve) => setTimeout(() => resolve(++calls), 0));
+    const [a, b] = await Promise.all([shared("/overview", start), shared("/overview", start)]);
+    expect([a, b, calls]).toEqual([1, 1, 1]);
+    expect(await shared("/overview", start)).toBe(2);
+  });
+
+  it("a failed request is not kept: the next call tries again", async () => {
+    await expect(shared("/x", () => Promise.reject(new Error("down")))).rejects.toThrow("down");
+    expect(await shared("/x", () => Promise.resolve("ok"))).toBe("ok");
   });
 });

@@ -57,19 +57,18 @@ export function sectionOf(pathname: string, all: Group[]): string {
   return items.sort((a, b) => b.to.length - a.to.length)[0]?.to ?? "/";
 }
 
-/** Today's results -> color of the top bar dot: every live strategy written = green, any failed today = orange-red, otherwise (not written yet) amber. */
+/** Today's result files -> color of the top bar dot: every strategy with outputs written = green, any failed today = orange-red,
+ * otherwise (not written yet) amber; no strategy with outputs = grey. */
 function dotTone(o: Overview | undefined): "up" | "warn" | "down" | "muted" {
-  const rs = o?.results ?? [];
+  const rs = (o?.strategies ?? []).filter((s) => s.outputs.enabled);
   if (!rs.length) return "muted";
-  if (rs.every((r) => r.written)) return "up";
-  const live = new Set(rs.map((r) => r.strategy));
-  const failed = (o?.board ?? []).some((c) => live.has(c.product) && c.as_of === o?.as_of && c.state.startsWith("failed"));
-  return failed ? "down" : "warn";
+  if (rs.every((s) => s.outputs.state === "written")) return "up";
+  return rs.some((s) => s.outputs.state === "failed") ? "down" : "warn";
 }
 
 /** The 56px top bar: wordmark; on the right the status dot plus the current data version (links to the overview), then the user menu. */
 export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; overview?: Overview; me?: LabMe }) {
-  const rs = overview?.results ?? [];
+  const rs = (overview?.strategies ?? []).filter((s) => s.outputs.enabled);
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -79,7 +78,7 @@ export function AppBar({ onSignOut, overview, me }: { onSignOut?: () => void; ov
         <span className="ui-meta hide-mobile">Dashboard</span>
         <div className="app-spacer" />
         {overview && (
-          <Link to="/" className="cx-status" title={rs.map((r) => `${r.strategy} ${r.as_of} ${r.version ?? ""}: ${r.written ? "written" : "not written"}`).join("\n") || undefined}>
+          <Link to="/" className="cx-status" title={rs.map((s) => `${s.name} ${overview?.as_of}: ${s.outputs.state}`).join("\n") || undefined}>
             <StatusDot tone={dotTone(overview)} />
             <span className="num ui-meta hide-mobile">Data {overview.data.version ?? "—"}</span>
           </Link>

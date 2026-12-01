@@ -883,3 +883,28 @@ body {
   border: 0;
   border-radius: 0;
 }
+
+/* -- Overview's Needs-you rows (2026-12-01): a pill, the sentence (wraps, never cut), an arrow; the whole row is the link -- */
+.cx-need {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-2);
+  color: var(--text);
+  line-height: 1.5;
+}
+.cx-need:hover {
+  background: var(--panel-2);
+}
+.cx-need-block {
+  background: var(--down-soft);
+}
+.cx-need-l {
+  flex: none;
+  min-width: 96px;
+}
+.cx-need-t {
+  flex: 1;
+  min-width: 0;
+}
