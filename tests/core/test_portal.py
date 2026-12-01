@@ -310,6 +310,8 @@ def test_truncated_store_gives_the_same_answers(store, tmp_path):
     small = Store.init(tmp_path / "cut")
     txn = small.begin("truncate")
     for name, spec in TABLES.items():
+        if not store.has(name):                               # quarantine: only there once a check isolates a stock
+            continue
         gate = "known_date" if "known_date" in spec.columns else "date"
         txn.write(name, store.read(name, where=f"{gate} <= ?", params=[cut]))
     txn.commit()

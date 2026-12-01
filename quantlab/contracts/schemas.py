@@ -163,6 +163,10 @@ _SPECS = [
     TableSpec("ratings", "core", ("sid", "date", "firm"), {
         "sid": INT, "date": D, "firm": S, "action": S, "from_grade": S, "to_grade": S, "known_date": D},
         date_col="date"),
+    # Stocks left out of every DataPortal read because a per-stock check failed (quantlab/data/quarantine.py). Written
+    # only by the daily update, so it is part of the data version: a backtest on the same version sees the same stocks.
+    TableSpec("quarantine", "core", ("sid",), {
+        "sid": INT, "since": D, "day": D, "check_name": S, "detail": S}, visible=False),
     TableSpec("features", "features", ("sid", "date", "grid"), {
         "sid": INT, "date": D, "grid": S, "symbol": S, "company_id": S, "price": F, "market_cap": F, "adv_60d": F,
         "universe_rank": INT, "in_universe": B, "stmt_age_days": INT, "known_date": D},

@@ -19,8 +19,14 @@ def close(store, sid):
     return store.read("prices_daily", ["date", "close"], "sid = ? order by date", [sid]).set_index("date")["close"]
 
 
+ONLY_WHEN_NEEDED = {"quarantine"}       # written only once a daily check isolates a stock: clean fake data has none
+
+
 def test_every_contract_table_is_there_and_valid(store):
     for name, spec in TABLES.items():
+        if name in ONLY_WHEN_NEEDED:
+            assert not store.has(name), name
+            continue
         assert store.has(name), name
         frame = store.read(name)
         assert len(frame) > 0, name
@@ -29,7 +35,7 @@ def test_every_contract_table_is_there_and_valid(store):
 
 def test_same_arguments_give_the_same_data(tmp_path, store):
     again = make_store(tmp_path / "again")
-    for name in TABLES:
+    for name in set(TABLES) - ONLY_WHEN_NEEDED:
         a, b = store.manifest["tables"][name]["partitions"], again.manifest["tables"][name]["partitions"]
         assert {k: v["sha256"] for k, v in a.items()} == {k: v["sha256"] for k, v in b.items()}, name
 
