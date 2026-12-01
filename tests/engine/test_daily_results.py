@@ -13,15 +13,15 @@ DAY = date(2025, 1, 2)
 NOW = datetime(2025, 1, 2, 12, 0, tzinfo=UTC)
 
 
-def test_live_strategies_are_the_two_in_the_repo():
-    got = {s.id: s for s in outputs.live_strategies()}
+def test_output_strategies_are_the_two_in_the_repo():
+    got = {s.id: s for s in outputs.output_strategies()}
     assert set(got) == {"long_12m", "short_7d"}
     assert got["long_12m"].version == "v5" and got["short_7d"].version == "short_v1"
     assert got["long_12m"].horizon == "12 个月"
 
 
-def _t1(strategy_id: str) -> outputs.LiveStrategy:
-    s = next(s for s in outputs.live_strategies() if s.id == strategy_id)
+def _t1(strategy_id: str) -> outputs.OutputStrategy:
+    s = next(s for s in outputs.output_strategies() if s.id == strategy_id)
     return replace(s, params={**s.params, "version": "t1"})
 
 
@@ -32,8 +32,8 @@ def long_t1(tmp_path):
     d = tmp_path / "strategies" / "long_12m"
     d.mkdir(parents=True)
     (d / "main.py").write_text((src.dir / "main.py").read_text())
-    (d / "config.json").write_text(json.dumps({"live": True, "horizon": src.horizon, "parameters": src.params}))
-    return outputs.live_strategies(tmp_path / "strategies")[0]
+    (d / "config.json").write_text(json.dumps({"parameters": src.params, "outputs": {"enabled": True, "horizon": "12m"}}))
+    return outputs.output_strategies(tmp_path / "strategies")[0]
 
 
 def test_produce_writes_once_and_keeps_an_index(fresh_store, fake_models, long_t1):
@@ -79,7 +79,7 @@ def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     with pytest.raises(outputs.OutputError, match="emitted no insights"):
         outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # the factor table does not have this day
     bad = replace(long_t1, params={"version": "nope"})
-    (long_t1.dir / "config.json").write_text(json.dumps({"live": True, "parameters": bad.params}))
+    (long_t1.dir / "config.json").write_text(json.dumps({"parameters": bad.params, "outputs": {"enabled": True, "horizon": "12m"}}))
     with pytest.raises(outputs.OutputError, match="run failed"):
         outputs.produce(settings, fresh_store, bad, DAY)
     assert not (fresh_store.root / "results" / "long_12m").exists()
@@ -153,12 +153,12 @@ INSIGHT_KEYS = ["symbol", "sid", "direction", "period_days", "magnitude", "confi
 
 
 @pytest.mark.parametrize("strategy_id, period", [("long_12m", 365.0), ("short_7d", None)])
-def test_result_file_shape_of_the_live_strategies(fresh_store, strategy_id, period):
+def test_result_file_shape_of_the_output_strategies(fresh_store, strategy_id, period):
     """The result file (format 1) is what readers outside depend on: the real live strategies,
     run on the fake data, write exactly these keys in this order, compactly, and the version from config.json.
     Changing any of this is an interface change (CLAUDE.md rule 3)."""
     from quantlab.testing.seed import fake_trained_models
-    s = next(x for x in outputs.live_strategies() if x.id == strategy_id)
+    s = next(x for x in outputs.output_strategies() if x.id == strategy_id)
     settings = Settings(data_root=fresh_store.root, code_version="test")
     with fake_trained_models(fresh_store.root):                                    # short_v1's trees: a fake file, never the real one
         assert outputs.produce(settings, fresh_store, s, DAY, now=NOW)[0] == "done"

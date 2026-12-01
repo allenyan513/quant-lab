@@ -1,11 +1,20 @@
 {
-  "title": "long_12m",
   "author": "ligangyan",
   "author_email": "wsyanligang@gmail.com",
   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
-  "live": true,
-  "horizon": "12 个月",
   "parameters": {
     "version": "v5"
+  },
+  "outputs": {
+    "enabled": true,
+    "schedule": "daily",
+    "format": 1,
+    "horizon": "12m"
+  },
+  "paper_trade": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
   }
 }

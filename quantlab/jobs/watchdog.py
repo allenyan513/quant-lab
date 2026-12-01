@@ -17,7 +17,7 @@ from .daily import NO_MODEL
 
 def check(deps, now: datetime | None = None) -> list[str]:
     """Returns a list of problems (empty = fine); each problem also fires one alert. One problem per live strategy
-    (deps.live_strategies) that has no results/<id>/<grading day>.json yet, with the reason from the run records;
+    (deps.output_strategies) that has no results/<id>/<grading day>.json yet, with the reason from the run records;
     and one if sql/ has migrations the database hasn't run (they are run by hand, so this is the reminder)."""
     now = now or deps.now()
     as_of = grading_day(now)
@@ -26,7 +26,7 @@ def check(deps, now: datetime | None = None) -> list[str]:
         missing = db.pending(conn)
         if missing:   # migrations are run by hand (ql db migrate); code that needs one fails until it is run
             problems.append(f"database migrations not run yet: {missing}. Run QUANTLAB_ENV_FILE=.env.prod uv run ql db migrate")
-        for s in deps.live_strategies():
+        for s in deps.output_strategies():
             if deps.has_result(s, as_of):
                 continue
             last = runs.last_run(conn, s.id, as_of, getattr(s, "version", None) or NO_MODEL)

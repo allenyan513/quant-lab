@@ -780,3 +780,106 @@ body {
   border-color: var(--down);
   background: var(--down-soft);
 }
+
+/* -- A strategy page fills the window below the top bar (Allen 2026-12-01, canvas https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e): only the
+      breadcrumbs and the tab strip on top; the tab's panels take the rest of the height and scroll inside, so the page itself does not scroll.
+      At <=1023px it falls back to one column and the page scrolls as usual. -- */
+.cx-page-fill {
+  height: calc(100vh - var(--appbar-h) - var(--page-top) - var(--page-bottom));
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cx-page-head {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.cx-page-head .crumbs {
+  margin-bottom: 2px;
+}
+.cx-page-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.cx-fill-row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 9fr) minmax(260px, 3fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.cx-fill-side .cx-kv dd {
+  overflow-wrap: anywhere;
+}
+/* a flex column, not a grid: panels are overflow-hidden, so grid rows would squash them to fit the height instead of scrolling */
+.cx-fill-side {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.cx-fill-side > * {
+  flex: none;
+}
+.cx-fill-grow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cx-fill-grow > .ui-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cx-fill-grow .cx-scroll,
+.cx-fill-grow .cx-code {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+.cx-fill-grow .cx-scroll thead th {
+  top: 0;
+}
+.cx-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.cx-dashed {
+  border: 1px dashed var(--accent-soft-2);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+@media (max-width: 1023px) {
+  .cx-page-fill {
+    height: auto;
+  }
+  .cx-fill-row,
+  .cx-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .cx-fill-grow .cx-scroll {
+    max-height: 70vh;
+  }
+}
+
+/* A KPI strip inside a panel (under its title bar): the panel already draws the frame, so the strip drops its own border and corners
+   (otherwise a second box sits inset inside the panel). */
+.ui-panel > .ui-kstrip {
+  border: 0;
+  border-radius: 0;
+}

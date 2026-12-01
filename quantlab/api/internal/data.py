@@ -161,7 +161,7 @@ def build(connect, settings, p):
         with connect() as conn:
             b = stuck(conn)
             if b is not None:
-                b["release"] = schedule.release_plan(p.runs_root.parent, p.now(), outputs.live_strategies(p.strategies_root))
+                b["release"] = schedule.release_plan(p.runs_root.parent, p.now(), outputs.output_strategies(p.strategies_root))
         return {"blocked": b}
 
     @router.get("/suspects")

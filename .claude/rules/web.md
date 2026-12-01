@@ -22,8 +22,9 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ```
 /                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
-/strategy/<name>[/code|/backtests|/results]   One strategy = one project (strategies/<name>/; 2026-11-28): Overview, Code (read only),
-                            Backtests, Daily results (live ones; ?day=<date> picks a day)
+/strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
+                            default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
+                            ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
 /backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
@@ -33,13 +34,15 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 ```
 
 - The "Strategies" group on the left lists `GET /api/team/strategies`: the folders in this site's own `strategies/` (Allen 2026-11-29;
-  `quantlab/engine/registry.py`): a laptop's site shows its working copy, the online site main's. Title, author and description come from each
-  `config.json`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
+  `quantlab/engine/registry.py`): a laptop's site shows its working copy, the online site main's. The folder name is the strategy's name
+  (no display title since 2026-12-01); author, description and outputs / paper_trade / live_trade come from each `config.json`, read only
+  through `quantlab/engine/strategy_config.py`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
   "Other code" when their code fingerprint (`summary.code`) differs from the site's folder. The frontend never hard-codes strategy names.
-- A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
+- A strategy's daily outputs come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
-  pages follow the approved design canvas block by block (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
+  pages follow the approved design canvas block by block (strategy page: https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e, 2026-12-01; backtest
+  page: https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
 - **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
   itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`

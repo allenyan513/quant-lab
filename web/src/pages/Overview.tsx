@@ -16,7 +16,7 @@ export default function Overview() {
   const q = useApi<O>("/overview", { refresh: 60 });
   return (
     <>
-      <PageHead title="Overview" lede="Whether each live strategy wrote today's result, how far the data goes, and the latest runs" />
+      <PageHead title="Overview" lede="Whether each strategy with outputs wrote today's result, how far the data goes, and the latest runs" />
       <PageSection pad="bottom">
         <Load q={q}>{(o) => <Today o={o} />}</Load>
       </PageSection>
@@ -74,9 +74,9 @@ function Today({ o }: { o: O }) {
         />
         <KpiCell
           label={`Results · ${o.as_of}`}
-          value={o.results.length ? `${written} of ${o.results.length} written` : "No live strategy"}
+          value={o.results.length ? `${written} of ${o.results.length} written` : "No strategy with outputs"}
           tone={!o.results.length ? undefined : waiting ? undefined : "up"}
-          sub="One file per live strategy per day: results/<id>/<date>.json"
+          sub="One file per strategy with outputs per day: results/<id>/<date>.json"
         />
         <KpiCell
           label="Next run"
@@ -136,12 +136,12 @@ function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; 
   const today = new Map(results.map((r) => [r.strategy, r]));
   // a live strategy the list doesn't know yet (list still loading or out of date): still draw it from the overview
   const rows = [
-    ...(team ?? []).map((t) => ({ name: t.name, title: t.title || t.name, live: t.live, version: t.version, backtests: t.backtests, latest: t.latest })),
-    ...results.filter((r) => !(team ?? []).some((t) => t.name === r.strategy)).map((r) => ({ name: r.strategy, title: r.title, live: true, version: r.version, backtests: null, latest: null })),
+    ...(team ?? []).map((t) => ({ name: t.name, description: t.description, outputs: t.outputs, version: t.version, backtests: t.backtests, latest: t.latest })),
+    ...results.filter((r) => !(team ?? []).some((t) => t.name === r.strategy)).map((r) => ({ name: r.strategy, description: "", outputs: true, version: r.version, backtests: null, latest: null })),
   ];
   return (
     <Panel flush>
-      <PanelHead title="Strategies" note={`${rows.length} · ${results.length} live`} />
+      <PanelHead title="Strategies" note={`${rows.length} · ${results.length} with outputs`} />
       {!rows.length ? (
         <Empty>No strategies yet: make one with ql new (a folder in strategies/).</Empty>
       ) : (
@@ -149,7 +149,7 @@ function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; 
           const r = today.get(s.name);
           return (
             <Row key={s.name} href={`/strategy/${s.name}`} height={64}>
-              <Stack grow primary={<b>{s.title}</b>} secondary={<span className="num">{s.name}</span>} />
+              <Stack grow primary={<b className="num">{s.name}</b>} secondary={s.description} />
               {r ? (
                 <Stack
                   align="right"
@@ -160,7 +160,7 @@ function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; 
                 <Stack align="right" primary={<span className="num">{s.backtests === null ? "—" : `${int(s.backtests)} backtests`}</span>} secondary={s.latest ? <span className="num">Latest {time(s.latest, false)}</span> : "No backtest yet"} />
               )}
               {r ? <Pill tone={r.written ? "up" : "warn"}>{r.written ? "Written" : "Not written"}</Pill> : null}
-              <Pill tone={s.live ? "accent" : "muted"}>{s.live ? "Live" : "Backtest only"}</Pill>
+              <Pill tone={s.outputs ? "accent" : "muted"}>{s.outputs ? "Outputs" : "Backtest only"}</Pill>
             </Row>
           );
         })
@@ -203,17 +203,16 @@ const SHARED = ["data", "features"];
  * Cells stretch with the width, one date label every 5 days. */
 function Board({ cells, asOf, results }: { cells: BoardCell[]; asOf: string; results: ResultStatus[] }) {
   const days = window45(asOf, cells);
-  const title = new Map(results.map((r) => [r.strategy, r.title]));
   const live = results.map((r) => r.strategy);
   // a row that has cells but is no longer live (or a step the frontend doesn't know): draw it anyway so a row does not silently disappear
   const other = [...new Set(cells.map((c) => c.product))].filter((r) => !SHARED.includes(r) && !live.includes(r)).sort();
   const groups = [
     { key: "shared", title: "Shared (all strategies)", rows: SHARED },
-    { key: "live", title: "Live strategies (result file)", rows: live },
+    { key: "live", title: "Strategies with outputs (result file)", rows: live },
     { key: "other", title: "Other", rows: other },
   ].filter((g) => g.rows.length > 0);
   const at = new Map(cells.map((c) => [`${c.product}|${c.as_of}`, c]));
-  const label = (row: string) => (SHARED.includes(row) ? stepName(row) : (title.get(row) ?? row));
+  const label = (row: string) => (SHARED.includes(row) ? stepName(row) : row);
   return (
     <Panel flush>
       <PanelHead title="Last 45 days" note="One cell per row per day. Click a strategy cell for that day's result, a shared cell for its run.">
@@ -260,7 +259,7 @@ function BoardRow({ row, label, days, at }: { row: string; label: string; days: 
         if (!c) return <span key={d} className="cx-cell" title={`${d} no run`} />;
         const s = resultState(c.state);
         // a written strategy day opens that day's result; anything else opens that day's runs
-        const to = !shared && c.state === "written" ? `/strategy/${encodeURIComponent(row)}${qs({ day: c.as_of })}` : `/daily${qs({ from: c.as_of, to: c.as_of })}`;
+        const to = !shared && c.state === "written" ? `/strategy/${encodeURIComponent(row)}/outputs${qs({ day: c.as_of })}` : `/daily${qs({ from: c.as_of, to: c.as_of })}`;
         return <Link key={d} to={to} className={cellClass(c.state)} title={`${c.as_of} ${label}: ${s.text}${c.attempt && c.attempt > 1 ? ` (attempt ${c.attempt})` : ""}`} />;
       })}
     </>

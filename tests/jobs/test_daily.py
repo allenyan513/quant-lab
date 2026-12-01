@@ -124,7 +124,7 @@ def test_a_failing_strategy_fails_the_run_but_not_the_others(deps, world, connec
     assert sorted(r["status"] for r in _records(connect, "long_12m")) == ["failed", "failed", "succeeded"]
 
 
-def test_no_live_strategies_is_done(deps, world):
+def test_no_output_strategies_is_done(deps, world):
     world.strategies = []
     out = daily.run(deps)
     assert out.state == "done" and [s["name"] for s in out.steps] == ["data", "features"]

@@ -104,7 +104,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])
         run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12), "M"))
-    folders = strategy_folders(root.parent / "strategies", [{"name": "news_test", "title": "News sentiment (test)", "author": "Member A",
+    folders = strategy_folders(root.parent / "strategies", [{"name": "news_test", "author": "Member A",
                                                                "author_email": "a@example.com", "description": "Picks stocks by news sentiment"}])
     return World(root, url, store, last, connect, settings, folders)
 

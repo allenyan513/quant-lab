@@ -1,10 +1,11 @@
 """Strategies (2026-11-29): a strategy is a folder strategies/<name>/ with a main.py. A site lists the folders in its own code, so a strategy
 shows on a laptop as soon as it is written, and online once it is merged into main. Nothing is registered in the database.
 
-    ql new <name> "<display name>" [--description "one line"]     generate strategies/<name>/ (main.py, README.md, config.json)
+    ql new <name> [--description "one line"]     generate strategies/<name>/ (main.py, README.md, config.json)
 
-Its config.json carries what the site shows: title, author, author_email (ql new takes them from git config user.name / user.email),
-description; a live strategy also has "live": true (quantlab/outputs.py), horizon and parameters. Every backtest of the strategy is in
+The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
+(read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
+description, parameters, and how the platform runs it: outputs, paper_trade, live_trade. Every backtest of the strategy is in
 experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
 """
 from __future__ import annotations
@@ -17,6 +18,8 @@ from pathlib import Path
 
 from quantlab.contracts.errors import QuantLabError
 from quantlab.core import settings as settings_mod
+
+from . import strategy_config
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
@@ -52,19 +55,23 @@ def _config(folder: Path) -> dict:
 
 
 def info(name: str, root: Path | None = None) -> dict | None:
-    """One strategy as the site shows it: {name, title, description, owner, owner_email}; None when strategies/<name>/ has no main.py."""
+    """One strategy as the site shows it: {name, description, owner, owner_email, outputs (bool), config_error (why its config.json is
+    refused, else None)}; None when strategies/<name>/ has no main.py. A refused config still shows its author and description."""
     if not NAME.match(name or ""):
         return None
     folder = Path(root or STRATEGIES) / name
     if not (folder / "main.py").is_file():
         return None
-    c = _config(folder)
-
-    def text(key: str) -> str | None:
-        v = c.get(key)
-        return str(v).strip() or None if isinstance(v, str | int | float) else None
-    return {"name": name, "title": text("title") or name, "description": text("description") or "",
-            "owner": text("author"), "owner_email": text("author_email")}
+    try:
+        c, error = strategy_config.load(folder), None
+    except strategy_config.ConfigError as e:
+        raw = _config(folder)
+        c = strategy_config.StrategyConfig(name, *(raw.get(k) if isinstance(raw.get(k), str) else None
+                                                  for k in ("author", "author_email")),
+                                           raw.get("description") if isinstance(raw.get("description"), str) else "")
+        error = str(e)
+    return {"name": name, "description": c.description, "owner": c.author, "owner_email": c.author_email,
+            "outputs": c.outputs.enabled, "config_error": error}
 
 
 def all_strategies(root: Path | None = None) -> list[dict]:
@@ -75,7 +82,7 @@ def all_strategies(root: Path | None = None) -> list[dict]:
 
 
 def code_fingerprint(folder: Path) -> str | None:
-    """A fingerprint of a strategy's code: its .py files and config.json's parameters (not its title, author or description). A backtest
+    """A fingerprint of a strategy's code: its .py files and config.json's parameters (not its author, description or other sections). A backtest
     records it; a site compares it with its own copy of the folder ("code differs from this site")."""
     folder = Path(folder)
     if not (folder / "main.py").is_file():
@@ -132,7 +139,7 @@ def curves(conn, run_ids: list[str]) -> list[dict]:
 
 # -- Generate the strategy folder --
 
-def scaffold(name: str, title: str, description: str, owner: str, root: Path | None = None, owner_email: str | None = None) -> Path:
+def scaffold(name: str, description: str, owner: str, root: Path | None = None, owner_email: str | None = None) -> Path:
     """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), README.md, config.json.
     root defaults to STRATEGIES (looked up at call time so tests can replace it)."""
     d = Path(root or STRATEGIES) / name
@@ -140,12 +147,13 @@ def scaffold(name: str, title: str, description: str, owner: str, root: Path | N
         raise QuantLabError(f"{d} already exists: pick another name")
     d.mkdir(parents=True)
     cls = "".join(p.capitalize() for p in name.split("_")) or "Strategy"
-    (d / "main.py").write_text(MAIN.format(cls=cls, name=name, title=title, description=description or "(not written yet)"), encoding="utf-8")
-    (d / "README.md").write_text(README.format(name=name, title=title, owner=owner,
+    (d / "main.py").write_text(MAIN.format(cls=cls, name=name, description=description or "(not written yet)"), encoding="utf-8")
+    (d / "README.md").write_text(README.format(name=name, owner=owner,
                                                description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
-    (d / "config.json").write_text(json.dumps({"title": title, "author": owner, "author_email": owner_email,
-                                               "description": description or title, "parameters": {"top": "20", "max_weight": "0.1"}},
+    (d / "config.json").write_text(json.dumps({"author": owner, "author_email": owner_email, "description": description,
+                                               "parameters": {"top": "20", "max_weight": "0.1"},
+                                               "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return d
 
@@ -185,7 +193,7 @@ class {cls}Alpha(AlphaModel):
 
 
 class {cls}(QCAlgorithm):
-    """{title}: {description}
+    """{name}: {description}
 
     Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
     so you only swap the piece you want to study:
@@ -222,7 +230,7 @@ class {cls}(QCAlgorithm):
         self.set_execution(ImmediateExecutionModel())                            # 4. execution
 '''
 
-README = '''# {title} (`{name}`)
+README = '''# `{name}`
 
 Author: {owner}
 

@@ -118,9 +118,9 @@ def seed(settings, connect, store) -> date:
 
 
 FAKE_STRATEGIES = [
-    {"name": "news_sentiment", "title": "News sentiment picks", "author": "Member A", "author_email": "a@example.com",
+    {"name": "news_sentiment", "author": "Member A", "author_email": "a@example.com",
      "description": "Fake: the 30 stocks with the most positive after-hours news"},
-    {"name": "rsi_volume", "title": "RSI plus volume", "author": "Member B", "description": "Fake: buy oversold names on rising volume"},
+    {"name": "rsi_volume", "author": "Member B", "description": "Fake: buy oversold names on rising volume"},
 ]
 
 
