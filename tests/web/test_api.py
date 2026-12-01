@@ -253,36 +253,67 @@ def test_create_app_mounts_internal(world):
 # -- a few points of the read endpoints --
 
 def test_overview(world):
+    """One request for the home page: what needs you, every strategy folder, the data's freshness, checks and issue queue."""
     o = world.client().get("/api/overview").json()
     assert o["as_of"] == str(world.last_day)
-    r = {x["strategy"]: x for x in o["results"]}
-    assert set(r) == {"long_12m", "short_7d"}
-    assert r["long_12m"]["written"] and r["long_12m"]["version"] == "v5" and r["long_12m"]["generated_at"]
-    assert r["long_12m"]["insights"] >= r["long_12m"]["up"] > 0
-    assert o["data"]["checks"]["warn_failed"] == 1 and o["data"]["checks"]["block_failed"] == 0
-    assert {c["product"] for c in o["board"]} == {"data", "features", "long_12m", "short_7d"}
-    cells = {(c["product"], c["as_of"]): c["state"] for c in o["board"]}
-    assert cells[("long_12m", str(world.last_day))] == "written"
-    assert len({tuple(sorted(c)) for c in o["board"]}) == 1                         # every row has the same keys
-    assert any(a["kind"] == "issues" for a in o["alerts"])
+    s = {x["name"]: x for x in o["strategies"]}
+    assert {"long_12m", "short_7d", "news_test"} <= set(s)                          # every folder, not only those with outputs
+    assert s["long_12m"]["outputs"]["state"] == "written" and s["long_12m"]["outputs"]["at"]
+    assert s["news_test"]["outputs"] == {"enabled": False, "state": "off", "at": None, "error_kind": None}
+    assert s["news_test"]["backtests"] == 2 and s["news_test"]["latest_backtest"]["status"] == "failed"
+    assert s["long_12m"]["config_error"] is None
+    d = o["data"]
+    assert d["updated_through"] and d["behind"] == 0 and d["version"]
+    assert d["checks"] == {"day": d["updated_through"], "total": 2, "passed": 1, "warned": 1, "blocked": 0}
+    assert d["coverage"] is None                                                     # the fake check's detail carries no counts
+    assert d["issues"] == {"open": 1, "by_kind": {"new_security": 1}} and d["quarantined"] == 0
+    kinds = [(n["level"], n["kind"], n["label"]) for n in o["needs_you"]]
+    assert kinds == [("warn", "check", "To judge"), ("info", "issues", "Data issues")]
+    assert o["needs_you"][0]["link"] == "/data/review?kind=cap" and "1 new security" in o["needs_you"][1]["text"]
 
 
-def test_overview_strategy_cells_missing_and_failed(fresh):
-    """A grading day without a file is missing; with a failed try of the results step it is failed:<kind>; today's failure is an alert."""
+def test_overview_reads_no_result_files_per_request(world, monkeypatch):
+    """The index of each outputs strategy is kept in memory for a minute (it was a bucket download on every call)."""
+    from quantlab import outputs
+    from quantlab.api.internal import results
+    results._indexes.clear()
+    calls = []
+    real = outputs.read_index
+    monkeypatch.setattr(outputs, "read_index", lambda root, sid: calls.append(sid) or real(root, sid))
+    c = world.client()
+    for _ in range(3):
+        assert c.get("/api/overview").status_code == 200
+    assert sorted(calls) == ["long_12m", "short_7d"]
+
+
+def test_overview_strategy_states(fresh):
+    """Not written yet is waiting; a failed try of today's results step is failed and needs you; a failed data update says so."""
     from datetime import datetime, time
 
+    from quantlab.api.internal import results
     from quantlab.core import NY, runs
     from quantlab.data import calendar as cal
+    results._indexes.clear()
     d = cal.next_session(fresh.last_day)
     with fresh.connect() as conn:
         run_id, _ = runs.start(conn, "short_7d", d, "short_v1", "primary", code_version="test")
         runs.finish(conn, run_id, "failed", "model_error", "OutputError: no insights")
-    o = fresh.client(now=lambda: datetime.combine(d, time(12), NY)).get("/api/overview").json()
-    cells = {(c["product"], c["as_of"]): c["state"] for c in o["board"]}
-    assert cells[("long_12m", str(d))] == "missing" and cells[("short_7d", str(d))] == "failed:model_error"
-    assert cells[("short_7d", str(fresh.last_day))] == "written"
-    assert not {x["strategy"]: x for x in o["results"]}["long_12m"]["written"]
-    assert any(a["kind"] == "results" and "short_7d" in a["text"] for a in o["alerts"])
+        run_id, _ = runs.start(conn, "data", d, "-", "primary", code_version="test")
+        runs.finish(conn, run_id, "failed", "data_not_ready", "FMP has no close yet")
+    o = fresh.client(now=lambda: datetime.combine(d, time(12), NY)).get("/api/overview").json()       # grading day d
+    s = {x["name"]: x["outputs"] for x in o["strategies"]}
+    assert s["long_12m"]["state"] == "waiting" and s["short_7d"] == {**s["short_7d"], "state": "failed", "error_kind": "model_error"}
+    assert o["data"]["behind"] == 1 and o["data"]["update"]["error_kind"] == "data_not_ready"   # the data stops a day short
+    first, second = o["needs_you"][:2]
+    assert (first["kind"], first["label"]) == ("results", "Failed") and "short_7d" in first["text"]
+    assert (second["kind"], second["label"], second["level"]) == ("data_update", "Waiting", "warn")
+
+
+def test_overview_coverage_from_the_check():
+    from quantlab.api.internal.overview import _coverage
+    row = {"name": "prices.coverage", "detail": "2026-11-30: 5,140 securities with prices, 5,147 on the previous trading day (99.9%)"}
+    assert _coverage([row], "2026-11-30") == {"day": "2026-11-30", "priced": 5140, "previous": 5147}
+    assert _coverage([], "2026-11-30") is None
 
 
 def test_runs_list_every_pipeline_run(world):
@@ -358,12 +389,11 @@ def test_output_strategies_and_their_results(world):
     from quantlab import outputs
     c = world.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
-    assert rows["news_test"]["outputs"] is False and rows["news_test"]["latest_result"] is None
+    assert rows["news_test"]["outputs"] is False and rows["news_test"]["version"] is None and "latest_result" not in rows["news_test"]
     long = rows["long_12m"]
     assert long["outputs"] is True and long["version"] == "v5" and long["owner"] == "ligangyan" and long["config_error"] is None
-    assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
     one = c.get("/api/team/strategies/long_12m").json()
-    assert one["strategy"]["outputs"] and one["strategy"]["latest_result"] == long["latest_result"]
+    assert one["strategy"]["outputs"] and one["strategy"]["version"] == "v5"
     assert one["config"] == {"outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
                              "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}}
     index = c.get("/api/team/strategies/long_12m/results").json()

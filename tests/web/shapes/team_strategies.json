@@ -9,13 +9,7 @@
    "config_error": null,
    "backtests": 3,
    "latest": "2025-01-03T08:00:00-04:00",
-   "version": "v5",
-   "latest_result": {
-    "as_of": "2025-01-02",
-    "generated_at": "2025-01-01T04:00:00Z",
-    "insights": 75,
-    "up": 73
-   }
+   "version": "v5"
   },
   {
    "name": "momentum_framework",
@@ -26,8 +20,7 @@
    "config_error": null,
    "backtests": 0,
    "latest": null,
-   "version": null,
-   "latest_result": null
+   "version": null
   }
  ]
 }

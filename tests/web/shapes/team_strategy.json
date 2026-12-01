@@ -6,8 +6,7 @@
   "owner_email": "a@example.com",
   "outputs": false,
   "config_error": null,
-  "version": null,
-  "latest_result": null
+  "version": null
  },
  "backtests": [
   {
@@ -31,7 +30,7 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-12-01T11:08:41.503573-04:00",
+   "finished_at": "2026-12-01T12:43:59.009565-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": false,
@@ -63,7 +62,7 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-12-01T11:08:41.503573-04:00",
+   "finished_at": "2026-12-01T12:43:59.009565-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": true,

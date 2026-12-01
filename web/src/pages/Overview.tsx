@@ -1,267 +1,147 @@
-/** Overview: "how are we doing today". The strategy list (each live strategy: is today's result file written), three numbers,
- * then an 8 + 4 workbench (the last 45 days board | recent runs and alerts). Refreshes every 60 seconds. */
-import { Fragment } from "react";
+/** Overview (2026-12-01, canvas https://claude.ai/artifact/H1cfLnUXJ6RBx8cjeUr2gV, Option A): what needs you, how every strategy
+ * stands, how fresh the data is. One request (GET /api/overview), shared with the top bar's status dot, refreshed every 60 seconds.
+ * The 45-day board and the latest runs moved to Daily runs; the blocked-data card stays on the Data page (a blocked update is a
+ * Needs-you row here). */
 import { Link } from "react-router-dom";
-import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { BoardCell, Overview as O, ResultStatus, Runs, TeamStrategies } from "../api/types";
-import { BlockedCard } from "../components/BlockedCard";
-import { Load, RunStatus } from "../components/console";
+import type { NeedsYou, Overview as O, OverviewStrategy } from "../api/types";
+import { DataTable, Load } from "../components/console";
 import { PageHead, PageSection } from "../design/public-chrome";
-import { Empty, KpiCell, KpiStrip, Panel, PanelHead, PanelLink, Pill, Row, Stack } from "../design/ui";
-import { int, time } from "../lib/format";
-import { resultState, stepName } from "../lib/status";
+import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
+import { day, int, time } from "../lib/format";
 
 export default function Overview() {
   const q = useApi<O>("/overview", { refresh: 60 });
   return (
     <>
-      <PageHead title="Overview" lede="Whether each strategy with outputs wrote today's result, how far the data goes, and the latest runs" />
+      <PageHead title="Overview" lede="What needs you, how every strategy stands, and how fresh the data is" />
       <PageSection pad="bottom">
-        <Load q={q}>{(o) => <Today o={o} />}</Load>
+        <Load q={q}>
+          {(o) => (
+            <div className="cx-stack">
+              <Needs items={o.needs_you} />
+              <Strategies rows={o.strategies} />
+              <DataTiles d={o.data} />
+            </div>
+          )}
+        </Load>
       </PageSection>
     </>
   );
 }
 
-/** The working day after a given day (holidays ignored: it is only a "next one" shown to people). */
-function nextWeekday(day: string): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  do d.setUTCDate(d.getUTCDate() + 1);
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
-  return d.toISOString().slice(0, 10);
-}
-const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const weekday = (day: string) => WEEK[new Date(`${day}T12:00:00Z`).getUTCDay()];
+const LEVEL_TONE: Record<NeedsYou["level"], "down" | "warn" | "muted"> = { block: "down", warn: "warn", info: "muted" };
 
-function Today({ o }: { o: O }) {
-  const runs = useApi<Runs>("/runs?limit=8", { refresh: 60 });
-  const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 });
-  const d = o.data;
-  const failed = d.checks.block_failed + d.checks.warn_failed;
-  const written = o.results.filter((r) => r.written).length;
-  const waiting = written < o.results.length;
-  return (
-    <div className="cx-stack">
-      <BlockedCard />
-      <StrategyList team={team.data?.strategies} results={o.results} />
-      <KpiStrip columns={3}>
-        <KpiCell
-          label="Data through"
-          value={d.updated_through ?? "—"}
-          tone={d.checks.block_failed > 0 ? "down" : undefined}
-          sub={
-            <>
-              {!d.checks.day ? (
-                <span className="ui-muted">No check results yet</span>
-              ) : failed === 0 ? (
-                <span className="c-up">All checks passed ✓</span>
-              ) : (
-                <Link to="/data/checks" className="c-down">
-                  {d.checks.block_failed > 0 ? `${d.checks.block_failed} blocking check(s) failed` : `${d.checks.warn_failed} warning(s)`} →
-                </Link>
-              )}
-              {d.quarantined > 0 && (
-                <>
-                  <br />
-                  <Link to="/data/review?kind=split&view=queue" className="c-warn">
-                    {d.quarantined} stock(s) quarantined →
-                  </Link>
-                </>
-              )}
-            </>
-          }
-        />
-        <KpiCell
-          label={`Results · ${o.as_of}`}
-          value={o.results.length ? `${written} of ${o.results.length} written` : "No strategy with outputs"}
-          tone={!o.results.length ? undefined : waiting ? undefined : "up"}
-          sub="One file per strategy with outputs per day: results/<id>/<date>.json"
-        />
-        <KpiCell
-          label="Next run"
-          value={waiting ? "Waiting for today" : `${nextWeekday(o.as_of).slice(5)} (${weekday(nextWeekday(o.as_of))})`}
-          tone={waiting ? undefined : "muted"}
-          sub="After the US close, tries every 30 min and runs once the data is in"
-        />
-      </KpiStrip>
-
-      <div className="cx-workbench grid-main-aside">
-        <div className="cx-main cx-stack">
-          <Board cells={o.board} asOf={o.as_of} results={o.results} />
-        </div>
-        <div className="cx-aside cx-stack">
-          <Panel flush>
-            <PanelHead title="Latest runs" />
-            <Load q={runs} what="runs">
-              {(r) =>
-                !r.runs.length ? (
-                  <Empty>No runs yet.</Empty>
-                ) : (
-                  <>
-                    {r.runs.map((x) => (
-                      <Row key={x.run_id} href={`/daily/${x.run_id}`}>
-                        <Stack grow primary={<span className="num">{`${x.as_of} · ${stepName(x.product)}`}</span>} secondary={time(x.started_at)} />
-                        <RunStatus status={x.status} errorKind={x.error_kind} />
-                      </Row>
-                    ))}
-                  </>
-                )
-              }
-            </Load>
-            <PanelLink href="/daily">All runs</PanelLink>
-          </Panel>
-          <Panel flush>
-            <PanelHead title="Needs attention" note={o.alerts.length ? `${o.alerts.length}` : undefined} />
-            {!o.alerts.length ? (
-              <Empty>Nothing to handle.</Empty>
-            ) : (
-              o.alerts.map((a, i) => (
-                <Row key={i} href={a.link ?? undefined} height={56}>
-                  <Pill tone={a.level === "block" ? "down" : "warn"}>{a.level === "block" ? "Action" : "Warning"}</Pill>
-                  <Stack grow primary={a.text} />
-                </Row>
-              ))
-            )}
-          </Panel>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** One row per strategy (GET /api/team/strategies). A live strategy shows whether today's result is written (GET /api/overview results),
- * its version and how many insights / how many up; a strategy that only backtests shows its backtest count. Clicking goes to the strategy page. */
-function StrategyList({ team, results }: { team?: TeamStrategies["strategies"]; results: ResultStatus[] }) {
-  const today = new Map(results.map((r) => [r.strategy, r]));
-  // a live strategy the list doesn't know yet (list still loading or out of date): still draw it from the overview
-  const rows = [
-    ...(team ?? []).map((t) => ({ name: t.name, description: t.description, outputs: t.outputs, version: t.version, backtests: t.backtests, latest: t.latest })),
-    ...results.filter((r) => !(team ?? []).some((t) => t.name === r.strategy)).map((r) => ({ name: r.strategy, description: "", outputs: true, version: r.version, backtests: null, latest: null })),
-  ];
+function Needs({ items }: { items: NeedsYou[] }) {
   return (
     <Panel flush>
-      <PanelHead title="Strategies" note={`${rows.length} · ${results.length} with outputs`} />
-      {!rows.length ? (
-        <Empty>No strategies yet: make one with ql new (a folder in strategies/).</Empty>
+      <PanelHead title="Needs you" note={items.length ? `${items.length}` : undefined} />
+      {!items.length ? (
+        <Empty>Nothing to do.</Empty>
       ) : (
-        rows.map((s) => {
-          const r = today.get(s.name);
-          return (
-            <Row key={s.name} href={`/strategy/${s.name}`} height={64}>
-              <Stack grow primary={<b className="num">{s.name}</b>} secondary={s.description} />
-              {r ? (
-                <Stack
-                  align="right"
-                  primary={<span className="num">{r.written ? `${int(r.insights)} insights · ${int(r.up)} up` : `${r.as_of} not written yet`}</span>}
-                  secondary={<span className="num">{`${r.version ?? "—"}${r.generated_at ? ` · ${time(r.generated_at, false)}` : ""}`}</span>}
-                />
-              ) : (
-                <Stack align="right" primary={<span className="num">{s.backtests === null ? "—" : `${int(s.backtests)} backtests`}</span>} secondary={s.latest ? <span className="num">Latest {time(s.latest, false)}</span> : "No backtest yet"} />
-              )}
-              {r ? <Pill tone={r.written ? "up" : "warn"}>{r.written ? "Written" : "Not written"}</Pill> : null}
-              <Pill tone={s.outputs ? "accent" : "muted"}>{s.outputs ? "Outputs" : "Backtest only"}</Pill>
-            </Row>
-          );
-        })
+        items.map((x, i) => (
+          <Link key={i} to={x.link} className={x.level === "block" ? "cx-need cx-need-block" : "cx-need"}>
+            <span className="cx-need-l">
+              <Pill tone={LEVEL_TONE[x.level]}>{x.label}</Pill>
+            </span>
+            <span className="cx-need-t">{x.text}</span>
+            <span className="c-accent-ink">→</span>
+          </Link>
+        ))
       )}
     </Panel>
   );
 }
 
-function cellClass(state: string): string {
-  if (state === "written" || state === "succeeded") return "cx-cell cx-cell-up";
-  if (state === "running" || state === "queued") return "cx-cell cx-cell-accent";
-  if (state.startsWith("failed")) return "cx-cell cx-cell-down";
-  if (state === "missing") return "cx-cell cx-cell-warn";
-  return "cx-cell";
-}
+const OUT: Record<OverviewStrategy["outputs"]["state"], { tone: "up" | "down" | "accent" | "warn" | "muted"; text: string }> = {
+  written: { tone: "up", text: "Written" },
+  failed: { tone: "down", text: "Failed" },
+  running: { tone: "accent", text: "Running" },
+  waiting: { tone: "warn", text: "Waiting" },
+  off: { tone: "muted", text: "Off" },
+};
+const signed = (v: string | null) => (!v ? undefined : v.startsWith("-") || v.startsWith("−") ? "c-down" : "c-up");
 
-function Legend() {
-  const items: [string, string][] = [
-    ["cx-cell-up", "Written / succeeded"],
-    ["cx-cell-down", "Failed"],
-    ["cx-cell-warn", "Missing"],
-    ["cx-cell-accent", "Running"],
-    ["", "No run"],
-  ];
+function Strategies({ rows }: { rows: OverviewStrategy[] }) {
+  const on = rows.filter((r) => r.outputs.enabled).length;
   return (
-    <span className="cx-inline cx-legend-row ui-meta">
-      {items.map(([c, t]) => (
-        <span key={t}>
-          <i className={`cx-cell cx-legend ${c}`} />
-          {t}
-        </span>
-      ))}
-    </span>
+    <DataTable
+      rows={rows}
+      rowKey={(r) => r.name}
+      head={<PanelHead title="Strategies" note={`${rows.length} · ${on} with daily outputs`} />}
+      empty="No strategies yet: make one with uv run ql new <name>."
+      cols={[
+        { key: "name", title: "Strategy", render: (r) => <Link to={`/strategy/${encodeURIComponent(r.name)}`} className="num fw6">{r.name}</Link> },
+        {
+          key: "outputs",
+          title: "Daily outputs",
+          sort: (r) => r.outputs.state,
+          render: (r) => (
+            <span className="cx-inline">
+              <Pill tone={OUT[r.outputs.state].tone}>{OUT[r.outputs.state].text}</Pill>
+              {r.outputs.at && <span className="num ui-meta">{time(r.outputs.at, false)}</span>}
+            </span>
+          ),
+        },
+        {
+          key: "latest",
+          title: "Latest backtest",
+          sort: (r) => r.latest_backtest?.started_at ?? "",
+          render: (r) =>
+            r.latest_backtest ? (
+              <Link to={`/strategy/${encodeURIComponent(r.name)}/backtests/${r.latest_backtest.run_id}`} className="num">
+                {day(r.latest_backtest.started_at)} · {r.latest_backtest.by ?? "—"}
+                {r.latest_backtest.status !== "completed" && ` · ${r.latest_backtest.status}`}
+              </Link>
+            ) : (
+              <span className="ui-meta">none yet</span>
+            ),
+        },
+        { key: "net", title: "Net profit", num: true, sort: false, render: (r) => <span className={signed(r.latest_backtest?.net ?? null)}>{r.latest_backtest?.net ?? "—"}</span> },
+        { key: "sharpe", title: "Sharpe", num: true, sort: false, render: (r) => r.latest_backtest?.sharpe ?? "—" },
+        { key: "backtests", title: "Backtests", num: true, render: (r) => int(r.backtests) },
+        {
+          key: "problems",
+          title: "Problems",
+          sort: false,
+          wrap: true,
+          render: (r) => (r.config_error ? <Pill tone="warn">config.json refused</Pill> : <span className="ui-meta">—</span>),
+        },
+      ]}
+    />
   );
 }
 
-const SHARED = ["data", "features"];
-
-/** Last 45 days. Rows: the two steps shared by all strategies (data, features), then one row per live strategy (its result file that day).
- * Cells stretch with the width, one date label every 5 days. */
-function Board({ cells, asOf, results }: { cells: BoardCell[]; asOf: string; results: ResultStatus[] }) {
-  const days = window45(asOf, cells);
-  const live = results.map((r) => r.strategy);
-  // a row that has cells but is no longer live (or a step the frontend doesn't know): draw it anyway so a row does not silently disappear
-  const other = [...new Set(cells.map((c) => c.product))].filter((r) => !SHARED.includes(r) && !live.includes(r)).sort();
-  const groups = [
-    { key: "shared", title: "Shared (all strategies)", rows: SHARED },
-    { key: "live", title: "Strategies with outputs (result file)", rows: live },
-    { key: "other", title: "Other", rows: other },
-  ].filter((g) => g.rows.length > 0);
-  const at = new Map(cells.map((c) => [`${c.product}|${c.as_of}`, c]));
-  const label = (row: string) => (SHARED.includes(row) ? stepName(row) : row);
+function DataTiles({ d }: { d: O["data"] }) {
+  const c = d.checks;
+  const cov = d.coverage;
   return (
     <Panel flush>
-      <PanelHead title="Last 45 days" note="One cell per row per day. Click a strategy cell for that day's result, a shared cell for its run.">
-        <Legend />
+      <PanelHead title="Data">
+        <Link to="/data" className="c-accent-ink">
+          Data →
+        </Link>
       </PanelHead>
-      <div className="cx-grid" style={{ gridTemplateColumns: `max-content repeat(${days.length}, minmax(8px, 1fr))` }}>
-        {groups.map((g) => (
-          <Fragment key={g.key}>
-            <span className="cx-grouprow">{g.title}</span>
-            {g.rows.map((r) => (
-              <BoardRow key={r} row={r} label={label(r)} days={days} at={at} />
-            ))}
-          </Fragment>
-        ))}
-        <span />
-        {days.map((d, i) => (
-          <span key={d} className="cx-daylabel">
-            {i % 5 === 0 || i === days.length - 1 ? d.slice(5) : ""}
-          </span>
-        ))}
-      </div>
+      <KpiStrip columns={4}>
+        <KpiCell
+          label="Data through"
+          value={d.updated_through ?? "—"}
+          tone={d.behind ? "down" : undefined}
+          sub={d.behind == null ? "No data yet" : d.behind === 0 ? "Up to date" : `${d.behind} trading day(s) behind`}
+        />
+        <KpiCell
+          label={`Checks${c.day ? ` · ${c.day.slice(5)}` : ""}`}
+          value={c.total ? `${c.passed} / ${c.total}` : "—"}
+          tone={c.blocked ? "down" : undefined}
+          sub={!c.total ? "No check results yet" : `${c.warned} warning(s), ${c.blocked} blocking`}
+        />
+        <KpiCell
+          label={`Stocks priced${cov ? ` · ${cov.day.slice(5)}` : ""}`}
+          value={cov ? int(cov.priced) : "—"}
+          sub={cov && cov.previous ? `${((cov.priced / cov.previous) * 100).toFixed(1)}% of the day before` : "From the prices.coverage check"}
+        />
+        <KpiCell label="Open data issues" value={int(d.issues.open)} sub={`${int(d.quarantined)} stock(s) quarantined`} />
+      </KpiStrip>
     </Panel>
-  );
-}
-
-/** The grid columns: every working day in the 45 days (days with no run still take a column, left empty), plus days in the data that fall on a weekend. */
-function window45(asOf: string, cells: BoardCell[]): string[] {
-  const out = new Set(cells.map((c) => c.as_of));
-  const d = new Date(`${asOf}T12:00:00Z`);
-  for (let i = 0; i < 45; i++) {
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.add(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() - 1);
-  }
-  return [...out].sort();
-}
-
-function BoardRow({ row, label, days, at }: { row: string; label: string; days: string[]; at: Map<string, BoardCell> }) {
-  const shared = SHARED.includes(row);
-  return (
-    <>
-      <span className="cx-rowlabel">{label}</span>
-      {days.map((d) => {
-        const c = at.get(`${row}|${d}`);
-        if (!c) return <span key={d} className="cx-cell" title={`${d} no run`} />;
-        const s = resultState(c.state);
-        // a written strategy day opens that day's result; anything else opens that day's runs
-        const to = !shared && c.state === "written" ? `/strategy/${encodeURIComponent(row)}/outputs${qs({ day: c.as_of })}` : `/daily${qs({ from: c.as_of, to: c.as_of })}`;
-        return <Link key={d} to={to} className={cellClass(c.state)} title={`${c.as_of} ${label}: ${s.text}${c.attempt && c.attempt > 1 ? ` (attempt ${c.attempt})` : ""}`} />;
-      })}
-    </>
   );
 }

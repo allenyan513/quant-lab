@@ -58,7 +58,7 @@ function ToLogin() {
 }
 
 /** Address structure, under /dashboard (2026-11-28; before that /console. 2026-11-27: grades and the /s/<product> section are gone):
- *    /                    Overview: strategies and today's results, data, the 45-day board
+ *    /                    Overview: needs you, every strategy, data (2026-12-01)
  *    /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy (= a project, strategies/<name>/; 2026-12-01): Code (the
  *                         default; /code too), Backtests, Paper trade, Live trade (not built yet), Outputs (daily result files; /results redirects)
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)

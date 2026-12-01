@@ -14,9 +14,22 @@ function remember(path: string, data: unknown) {
   while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
 }
 
+/** Requests on their way, by path: two components asking for the same path at the same time (the top bar and the Overview both read
+ * /overview, the left nav and a page /team/strategies) share one request instead of sending two (2026-12-01). */
+const inflight = new Map<string, Promise<unknown>>();
+
+export function shared<T>(key: string, start: () => Promise<T>): Promise<T> {
+  const got = inflight.get(key);
+  if (got) return got as Promise<T>;
+  const p = start().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
 /** For tests: clear the cache. */
 export function clearApiCache() {
   cache.clear();
+  inflight.clear();
 }
 
 type Visibility = Pick<Document, "hidden" | "addEventListener" | "removeEventListener">;
@@ -71,7 +84,7 @@ export function useApi<T>(path: string | null, opts: { refresh?: number; text?: 
     }
     const id = ++live.current;
     setState((s) => (s.path === path ? { ...s, loading: true } : { loading: true, path, data: cache.get(path) as T | undefined }));
-    const call = opts.text ? (getText(path) as Promise<unknown> as Promise<T>) : get<T>(path);
+    const call = opts.text ? shared<T>(`text:${path}`, () => getText(path) as Promise<unknown> as Promise<T>) : shared<T>(path, () => get<T>(path));
     call.then(
       (data) => {
         remember(path, data);
