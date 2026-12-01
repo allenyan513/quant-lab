@@ -18,8 +18,9 @@ Order:
   8. Delistings: prices stopped for 5 trading days and no longer in the list
   8.5. Fama-French factors (not FMP): first trading day of each week, or when the table does not exist yet. A failed
   fetch only records an issue and does not block the update
-  9. Checks (including sampling 200 securities to verify adjustment). A block-level failure: no commit, raises
-  DataCheckFailed
+  4.5 Quarantined stocks: refetch their splits and prices near the problem day (quantlab/data/quarantine.py)
+  9. Checks (including sampling 200 securities to verify adjustment). A per-stock failure (CheckResult.isolate)
+  quarantines that stock and the update carries on; a block-level failure: no commit, raises DataCheckFailed
   10. Commit
 
 This does not touch the database. Writing check results and run records to the database is the caller's job (the daily
@@ -35,6 +36,7 @@ from quantlab.contracts.errors import DataCheckFailed, DataNotReady, QuantLabErr
 from quantlab.core import NY
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
+from quantlab.data import quarantine
 from quantlab.data.fmp import FmpClient
 from quantlab.data.ingest import (
     Context,
@@ -174,6 +176,10 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
+        # quarantined stocks: refetch their splits and prices near the problem day, so a fix at FMP gets them released
+        listed = quarantine.current(store)
+        _refetch_quarantined(ctx, listed, symbols, day)
+
         # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (historical
         # market cap endpoint, the same one the loader uses).
         # Not market-capitalization-batch: like the live quote, 14% of securities disagree with the historical endpoint
@@ -224,8 +230,19 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust)
+        # per-stock failures quarantine those stocks instead of stopping the update (quantlab/data/quarantine.py)
+        isolated, notes, stop = quarantine.settle(txn.preview(), listed, checks, day, reviews)
+        if stop is not None:
+            checks.append(stop)
+        ctx.issues.extend(notes)
         if blocking_failures(checks):
             raise DataCheckFailed(checks, ctx.issues)
+        if len(isolated) or store.has("quarantine"):
+            txn.write("quarantine", isolated)
+        if len(isolated) or len(listed):
+            log(f"Quarantine: {len(isolated)} stocks left out of every read "
+                f"({sum(n['kind'] == 'quarantined' for n in notes)} new, "
+                f"{sum(n['kind'] == 'quarantine_released' for n in notes)} released)")
         recorder.flush(txn)
         version = txn.commit()
     except BaseException:
@@ -235,6 +252,22 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         if own:
             fmp.close()
     return UpdateReport(day, version, dict(ctx.rows), checks, fmp.calls, fmp.bytes, list(ctx.issues))
+
+
+def _refetch_quarantined(ctx: Context, listed: pd.DataFrame, symbols: dict[str, int], day: date) -> None:
+    """Refetch the splits (whole history, kept from the window on) and raw prices of quarantined stocks from
+    quarantine.REFETCH_DAYS before their problem day, replacing what the store has there. Untracked stocks are left as
+    they are."""
+    start = quarantine.window_start(listed)
+    mine = {s: sid for s, sid in symbols.items() if sid in set(listed["sid"].astype(int))}
+    if start is None or not mine:
+        return
+    fetched, _ = prices.fetch_actions(ctx.fmp, mine, start, day)
+    have = ctx.read("splits")
+    ctx.txn.write("splits", quarantine.replace_splits(have, fetched, mine.values(), start))
+    px, _ = prices.fetch_prices(ctx.fmp, mine, start, day)
+    ctx.write("prices_daily", px)
+    ctx.log(f"Quarantine: refetched splits and prices of {len(mine)} stocks from {start}")
 
 
 def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame,

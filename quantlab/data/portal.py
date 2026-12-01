@@ -13,6 +13,9 @@ quantlab/research/ and the engine's evaluation part.
 Conventions:
 - Dates in arguments accept datetime.date; date columns in returned tables are datetime64[ns].
 - sids=None means all securities.
+- Quarantined stocks (the `quarantine` table, quantlab/data/quarantine.py) are left out of every read: a stock whose
+  data failed a per-stock check does not exist for factors, models and algorithms until the daily update releases it.
+  DataPortal(store, quarantined=True) shows them anyway (the console's data pages, so a human can look at them).
 """
 import bisect
 from collections.abc import Sequence
@@ -43,19 +46,25 @@ class _Shared:
         self.events: pd.DataFrame | None = None           # multipliers of all corporate actions, see _events()
         # tables in data/mine/: name -> (file modification time, contents)
         self.mine: dict[str, tuple[float, pd.DataFrame]] = {}
+        # stocks left out of every read (quantlab/data/quarantine.py); fixed for the data version
+        self.quarantined: frozenset[int] = frozenset(
+            int(x) for x in store.read("quarantine", ["sid"])["sid"]) if store.has("quarantine") else frozenset()
 
 
 class DataPortal:
-    def __init__(self, store: Store, as_of: datetime | date | None = None, reviews=None, _shared: _Shared | None = None):
+    def __init__(self, store: Store, as_of: datetime | date | None = None, reviews=None, _shared: _Shared | None = None,
+                 quarantined: bool = False):
         """as_of: what time it is now (US Eastern).
         - datetime: that moment. Before the close (16:00, 13:00 on half days), that day's data is not visible. Without a
           timezone it counts as Eastern.
         - date: 00:00 of that day (before the open), so that day's data is not visible.
         - None: after the close of the last day of data, everything is visible (for research).
         reviews: manual review verdicts; if given, values judged "wrong" are dropped when reading market cap and
-        prices."""
+        prices.
+        quarantined: True also returns quarantined stocks (only for pages where a human inspects the data)."""
         self.store, self.reviews = store, reviews
         self._shared = _shared or _Shared(store)
+        self._hide = frozenset() if quarantined else self._shared.quarantined
         days = self._shared.calendar
         if as_of is None:
             self.as_of = datetime.combine(days[-1] if days else date.min, time(23, 59), NY)
@@ -74,7 +83,7 @@ class DataPortal:
 
     def at(self, as_of) -> "DataPortal":
         """Switch to another moment, sharing the cache underneath. Behaves exactly like constructing a new one."""
-        return DataPortal(self.store, as_of, self.reviews, _shared=self._shared)
+        return DataPortal(self.store, as_of, self.reviews, _shared=self._shared, quarantined=not self._hide)
 
     # -- Calendar --
 
@@ -124,7 +133,7 @@ class DataPortal:
                 from symbols where known_date <= ? and start_date <= ?
             ) y on y.sid = s.sid and y.rn = 1
             where s.known_date <= ?
-            order by s.sid""", [vt, vt, vt]).set_index("sid")
+            order by s.sid""", [vt, vt, vt]).pipe(self._drop).set_index("sid")
 
     def symbols(self, sids: Sequence[int] | None = None, kind: Literal["pub", "fmp"] = "pub") -> pd.Series:
         """sid -> the code at the time."""
@@ -166,7 +175,7 @@ class DataPortal:
             where.append("sid in (select unnest(?::integer[]))")
             args.append([int(s) for s in sids])
         need = list(dict.fromkeys(["sid", "date", *fields]))
-        px = self.store.read("prices_daily", need, " and ".join(where) + " order by sid, date", args)
+        px = self._drop(self.store.read("prices_daily", need, " and ".join(where) + " order by sid, date", args))
         if self.reviews is not None and len(px):
             px = _blank(px, self.reviews.verdicts("price"), [c for c in ("open", "high", "low", "close") if c in px])
         if adjust != "raw" and len(px):
@@ -249,7 +258,7 @@ class DataPortal:
         cap = self.store.sql(f"""
             select sid, date, market_cap, shares from market_cap
             where date <= ? and date >= ?::date - ?::integer and known_date <= ? {only}
-            order by sid, date""", args)
+            order by sid, date""", args).pipe(self._drop)
         if self.reviews is not None and len(cap):
             wrong = self.reviews.verdicts("cap")
             wrong = wrong[wrong["verdict"] == "wrong"]
@@ -283,7 +292,7 @@ class DataPortal:
                 select {cols}, (row_number() over (partition by sid order by period_end desc) - 1)::integer as q
                 from visible where rn = 1
             )
-            select * from ranked where q < ? order by sid, q""", args)
+            select * from ranked where q < ? order by sid, q""", args).pipe(self._drop)
 
     def earnings(self, sids: Sequence[int] | None = None, first: date | None = None,
                  last: date | None = None) -> pd.DataFrame:
@@ -309,7 +318,7 @@ class DataPortal:
             select * exclude (rn) from (
                 select *, row_number() over (partition by sid, freq, period_end order by date desc) as rn
                 from estimates where date <= ? and known_date <= ? {only}
-            ) where rn = 1 order by sid, freq, period_end""", args)
+            ) where rn = 1 order by sid, freq, period_end""", args).pipe(self._drop)
 
     def sectors(self, sids: Sequence[int] | None = None) -> pd.DataFrame:
         """Each security's sector at the time (the latest visible row). Row index sid, columns sector, industry,
@@ -323,7 +332,7 @@ class DataPortal:
             select sid, sector, industry, date from (
                 select *, row_number() over (partition by sid order by date desc) as rn
                 from sectors where known_date <= ? {only}
-            ) where rn = 1 order by sid""", args).set_index("sid")
+            ) where rn = 1 order by sid""", args).pipe(self._drop).set_index("sid")
 
     def _events_table(self, table, date_col, sids, first, last) -> pd.DataFrame:
         where, args = [], []
@@ -364,7 +373,7 @@ class DataPortal:
                 return TABLES["features"].empty().set_index("sid")
         where = "date = ? and grid = ? and known_date <= ?" + (" and in_universe" if only_universe else "")
         f = self.store.read("features", where=where + " order by sid", params=[on, grid, vt],
-                            partitions=[str(on.year)]).set_index("sid")
+                            partitions=[str(on.year)]).pipe(self._drop).set_index("sid")
         if names is not None:
             missing = [n for n in names if n not in f.columns]
             if missing:
@@ -403,7 +412,7 @@ class DataPortal:
         if columns is not None:
             keep = [c for c in ("date", "sid", "known_date") if c in out.columns]
             out = out[list(dict.fromkeys([*keep, *columns]))]
-        return out.reset_index(drop=True)
+        return self._drop(out).reset_index(drop=True)
 
     def table(self, name: str, columns: Sequence[str] | None = None, where: str | None = None,
               params: Sequence | None = None, order: str | None = None) -> pd.DataFrame:
@@ -419,7 +428,13 @@ class DataPortal:
         cond = f"({where}) and {gate}" if where else gate
         if order:
             cond += f" order by {order}"
-        return self.store.read(name, columns, cond, [*(params or []), self.visible_through])
+        return self._drop(self.store.read(name, columns, cond, [*(params or []), self.visible_through]))
+
+    def _drop(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Leave out quarantined stocks (rows whose sid is on the list). Tables without a sid column are unchanged."""
+        if not self._hide or "sid" not in df.columns or df.empty:
+            return df
+        return df[~df["sid"].isin(self._hide)]
 
 
 def _blank(px: pd.DataFrame, verdicts: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
