@@ -20,15 +20,13 @@ import { StatusDot } from "./console";
 import { initials, label } from "./me";
 import "../design/side-nav.css";
 
-/** note: a muted word after the label (a strategy with outputs on: "outputs"); accent: an action, not a page ("+ New strategy");
- * mono: the label is a name in code (a strategy's folder name). */
-type Group = { label: string; items: { to: string; label: string; note?: string; accent?: boolean; mono?: boolean }[] };
+/** accent: an action, not a page ("+ New strategy"); mono: the label is a name in code (a strategy's folder name). */
+type Group = { label: string; items: { to: string; label: string; accent?: boolean; mono?: boolean }[] };
 
 /** The sidebar groups: overview; strategies; data, factor library and daily runs shared by all strategies; Admin for those with the users permission;
  * and the account.
- * The strategy group lists every strategy from GET /api/team/strategies by its folder name (no display titles since 2026-12-01): the folders in
- * this site's strategies/, those with outputs on marked (outputs.enabled in config.json), a refused config.json flagged. Adding a strategy never
- * needs a change here. */
+ * The strategy group lists every strategy from GET /api/team/strategies by its folder name alone (no display titles, no marks; Allen 2026-12-01):
+ * the folders in this site's strategies/. Adding a strategy never needs a change here. */
 export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Group[] {
   const admin: Group[] = me?.permissions.includes("users") ? [{ label: "Admin", items: [{ to: "/users", label: "Users" }] }] : [];
   return [
@@ -36,7 +34,7 @@ export function groups(team: TeamStrategies["strategies"] = [], me?: LabMe): Gro
     {
       label: "Strategies",
       items: [
-        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.name, note: t.config_error ? "config error" : t.outputs ? "outputs" : undefined, mono: true })),
+        ...team.map((t) => ({ to: `/strategy/${t.name}`, label: t.name, mono: true })),
         { to: "/new-strategy", label: "+ New strategy", accent: true },
       ],
     },
@@ -152,7 +150,6 @@ export function SideNav({ me }: { me?: LabMe }) {
           {g.items.map((i) => (
             <Link key={i.to} to={i.to} aria-current={i.to === active ? "page" : undefined} style={i.accent ? { color: "var(--accent)" } : undefined}>
               {i.mono ? <span className="num">{i.label}</span> : i.label}
-              {i.note && <span className="ui-meta"> · {i.note}</span>}
             </Link>
           ))}
         </div>

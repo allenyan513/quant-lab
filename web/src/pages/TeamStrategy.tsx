@@ -3,7 +3,7 @@
  * Only the breadcrumbs and the tab strip sit on top; the tab below fills the window and its panels scroll inside (.cx-page-fill). Tabs:
  *    Code         (the default) left: the file's code (read only, this server's code = main); right: the files, About (config.json and
  *                 main.py: description, author, parameters, cash, benchmark, and whether outputs / paper / live trade are on), read only
- *    Backtests    the latest backtest's KPIs and the equity of the ticked backtests (?ids=; none ticked = the latest two), then the table
+ *    Backtests    the latest backtest's KPIs and the equity of the ticked backtests (?ids=; none ticked = the latest one), then the table
  *    Paper trade  not built yet: says so, what it will show, and its section in config.json
  *    Live trade   not built yet: the same
  *    Outputs      the daily result files (results/<name>/<date>.json; was "Daily results"), ?day= picks a day; right: config.json's outputs
@@ -181,11 +181,11 @@ function Curves({ name, runs, ticked }: { name: string; runs: TeamBacktest[]; ti
   }, [q.data]);
   return (
     <Lines
-      title={ticked ? "Equity of the ticked backtests" : "Equity of the latest backtests"}
-      note={ticked ? "Starts at 1; dashed = SPY" : "Starts at 1; dashed = SPY · tick backtests below to compare others"}
+      title={ticked ? "Equity of the ticked backtests" : "Equity of the latest backtest"}
+      note={ticked ? "Starts at 1; dashed = SPY" : "Starts at 1; dashed = SPY · tick backtests below to compare them"}
       data={data}
       yFormat={(v) => `${((v - 1) * 100).toFixed(0)}%`}
-      lines={[...runs.map((r) => ({ key: r.run_id, name: `${runParams(r)} · ${day(r.started_at)}` })), { key: "benchmark", name: "SPY", dashed: true }]}
+      lines={[...runs.map((r) => ({ key: r.run_id, name: `${runParams(r)} · ${time(r.started_at)}` })), { key: "benchmark", name: "SPY", dashed: true }]}
     />
   );
 }
@@ -234,7 +234,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
   const [mine, setMine] = useState(false);
   const picked = (sp.get("ids") ?? "").split(",").filter(Boolean);
   const latest = d.backtests.find((b) => b.status === "completed");
-  const curves = picked.length ? d.backtests.filter((b) => picked.includes(b.run_id) && b.has_curve) : d.backtests.filter((b) => b.has_curve).slice(0, 2);
+  const curves = picked.length ? d.backtests.filter((b) => picked.includes(b.run_id) && b.has_curve) : d.backtests.filter((b) => b.has_curve).slice(0, 1);
   const rows = d.backtests.filter(
     (b) =>
       (status === "all" || (status === "running" ? b.status === "running" || b.status === "queued" : b.status === status)) &&
@@ -260,7 +260,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
         <Curves name={name} runs={curves} ticked={picked.length > 0} />
       ) : (
         <Panel flush>
-          <PanelHead title="Equity of the latest backtests" />
+          <PanelHead title="Equity of the latest backtest" />
           <Empty>{latest && !traded(latest) ? "No equity curves: an insights-only strategy never holds positions." : "No backtest with an equity curve yet."}</Empty>
         </Panel>
       )}
