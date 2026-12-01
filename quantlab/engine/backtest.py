@@ -21,9 +21,10 @@ PROGRESS_EVERY = 5.0        # seconds between two progress writes
 def run_and_record(settings, project: str | Path, *, store: Store, start: date | None, end: date | None,
                    params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
                    run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
-                   where: str | None = None, requested_by: str | None = None, report=print):
+                   where: str | None = None, requested_by: str | None = None, report=print, on_day=None):
     """Returns (RunResult, exit code: 0 completed, 1 failed). where: default local (cloud in a Cloud Run job).
-    requested_by: who ran it (ql backtest records the git email). report: where the warnings go."""
+    requested_by: who ran it (ql backtest records the git email). report: where the warnings go.
+    on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest's progress bar)."""
     from quantlab.research import experiments as E
 
     from . import registry
@@ -40,9 +41,14 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             "run_id": run_id, "kind": "backtest", "name": name, "params": E._jsonable(asked),
             "code_version": settings.code_version, "data_version": store.version, "where": where, "status": "running",
             "execution": settings.execution, "requested_by": requested_by})
-    progress = _Progress(settings, run_id, report) if register else None
+    hooks = [h for h in (_Progress(settings, run_id, report) if register else None, on_day) if h is not None]
+
+    def each_day(done: int, total: int, day: date) -> None:
+        for hook in hooks:
+            hook(done, total, day)
+
     result = run_algorithm(project, store=store, start=start, end=end, params=params, run_dir=run_dir,
-                           objects_dir=objects_dir, run_id=run_id, on_day=progress, where=where)
+                           objects_dir=objects_dir, run_id=run_id, on_day=each_day if hooks else None, where=where)
     code = 0 if result.status == "completed" else 1
     summary, error = None, result.error
     if evaluate and result.status == "completed":

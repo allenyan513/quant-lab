@@ -37,7 +37,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   `config.json`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
   "Other code" when their code fingerprint (`summary.code`) differs from the site's folder. The frontend never hard-codes strategy names.
 - A live strategy's daily results come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
-  and `.../results/<date>` (one file, exactly as written). Grading into tiers is the reader's business (sweetvaluelab), not the console's.
+  and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.

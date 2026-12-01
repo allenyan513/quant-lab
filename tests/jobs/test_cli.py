@@ -1,6 +1,5 @@
 """Command line: python -m quantlab.jobs, ql job; and the Dockerfile matches the build triggers."""
 import argparse
-import fnmatch
 import json
 from datetime import date
 from pathlib import Path
@@ -44,23 +43,6 @@ def test_watchdog_exit_code(deps):
 def test_ql_job_is_registered():
     args = build_parser().parse_args(["job", "daily", "--as-of", "2026-11-20"])
     assert args.func is cli.run_daily and args.as_of == date(2026, 11, 20)
-
-
-def test_trigger_watches_every_dockerfile_source():
-    """Every path COPYed in the Dockerfile is in the include of build-triggers.json: only then does the trigger notice changes to the file (moved from the old project)."""
-    trigger = json.loads((ROOT / "build-triggers.json").read_text())["quantlab"]
-    include = trigger["include"]
-    sources = []
-    for line in (ROOT / trigger["dockerfile"]).read_text().splitlines():
-        parts = line.split()
-        if parts and parts[0] == "COPY" and not any(p.startswith("--from") for p in parts):
-            sources += [p.rstrip("/") for p in parts[1:-1]]
-    assert sources
-    for src in sources:
-        assert (ROOT / src).exists(), f"the Dockerfile copies {src}, but it is not in the repo"
-        probe = src if not (ROOT / src).is_dir() else f"{src}/x.py"
-        assert any(fnmatch.fnmatch(probe, pat) for pat in include), f"{src} goes into the image but is not in build-triggers.json"
-    assert {"Dockerfile", ".dockerignore"} <= set(include)
 
 
 def test_dockerignore_lets_in_what_the_dockerfile_copies():

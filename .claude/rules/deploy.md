@@ -2,7 +2,6 @@
 paths:
   - "Dockerfile"
   - ".dockerignore"
-  - "build-triggers.json"
   - ".github/**"
   - "web/wrangler.jsonc"
   - "web/worker/**"
@@ -15,16 +14,16 @@ paths:
 # Production: how it is deployed, what is configured, what to do when something breaks
 
 ```
-Website backend, Cloud Scheduler ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
-                                                     /files (data entry point: teammates' machines download the master and add their runs' files here, and the website
-                                                     reads the daily result files results/<strategy>/<date>.json, quantlab/api/files.py)
+Cloud Scheduler, laptops ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
+                                                     /files (data entry point: teammates' machines download the master and add their runs' files here;
+                                                     the daily result files results/<strategy>/<date>.json are read here too, quantlab/api/files.py)
 Browser ──> Cloudflare Worker "quant-lab-console" (lab.sweetvaluelab.com)  homepage and sign-in pages at /, dashboard at /dashboard; /api forwarded to Cloud Run
         ──> quant-lab's own Neon Auth (Google, or email + password)  gets a JWT and calls /api with it (quantlab/api/identity.py)
 Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: Neon project qclab, branch main, database qclab
 ```
 
 - **Cloud Run is managed by the owner (Allen) by hand in the console**: config changes and rollbacks happen in the console. The repo has no deploy config; don't deploy from a local machine.
-  After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it: `build-triggers.json`, a copy of the console setting).
+  After a merge to `main`, the console's "Continuous deployment" builds a new revision by itself (which paths trigger it is set in the console).
 - **The Cloudflare Worker** is connected to the repo and builds by itself when `web/` changes on `main` (build command `pnpm run build:cf`, root directory `web`).
   By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/dashboard` directly and seeing "The frontend is not built yet" is expected.
   The old address `/console/...` answers 301 to `/dashboard/...` (Worker and service both).
@@ -58,7 +57,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | Name | Value |
 |---|---|
 | `QCLAB_DATABASE_URL` | The Neon connection string; **the role must be `qclab_writer`** (the pipeline writes `job_runs`, `data_checks`…). The service does not migrate at startup (see the release steps above) |
-| `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the dashboard (`/api`, the "master token" entry under the sign-in form, stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console (and the website, if it still reads `/files` with it rather than `QCLAB_READ_TOKEN`) |
+| `QCLAB_API_TOKEN` | The master token: Cloud Scheduler (`/tasks`, in the jobs' header), `/files`, and the dashboard (`/api`, the "master token" entry under the sign-in form, stored in the browser). Changing it means updating Cloud Run, the local `.env.prod`, the scheduler jobs (rerun `scripts/scheduler.sh`), and entering it again in the console |
 | `QCLAB_NEON_AUTH_URL` | quant-lab's own Neon Auth (see "Accounts" below): `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on their first sign-in, comma-separated (the owner's). Everyone else joins as a member: can see everything, can't write. Later changes happen on the dashboard's Users page |
 | ~~`QCLAB_INVITE_CODE`~~ | Gone since 2026-11-28 (anyone with a verified email may sign up). Delete it from the service; left there it is ignored |

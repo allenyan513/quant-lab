@@ -7,8 +7,8 @@ States: running -> succeeded / failed.
 
 Values of product: data (data update), features (feature build), and one per live strategy (its id, e.g. long_12m: the results step of
 the daily pipeline, model_version = the strategy's version). data and features have model_version "-"; role is always "primary".
-The grade runs (grades, grades_short) and their publish columns were dropped by sql/041 after the grading moved to
-sweetvaluelab.com (2026-11-27).
+The grade runs (grades, grades_short) and their publish columns were dropped by sql/041 after the grading was
+removed from the platform (2026-11-27).
 """
 import uuid
 
