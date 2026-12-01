@@ -387,7 +387,7 @@ def test_repo_env_dev_holds_only_low_privilege_values():
     the image has no .env* at all (.dockerignore is a whitelist)."""
     values = settings.read_env_file(settings.REPO / ".env.dev")
     assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
-    assert values.get("QCLAB_NEON_AUTH_URL", "https://x.neonauth.y/qclab/auth").endswith("/qclab/auth")   # quant-lab's own Neon Auth
+    assert values.get("QCLAB_NEON_AUTH_URL", "https://x.neonauth.y/qclab/auth").endswith("/qclab/auth")   # QuantLab's own Neon Auth
     assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # a read-only entry point, not gs://
     from urllib.parse import urlsplit
     assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # member account, must never be qclab_writer

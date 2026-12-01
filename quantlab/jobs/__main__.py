@@ -11,7 +11,7 @@ from .cli import add_commands
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m quantlab.jobs", description="quant-lab cloud jobs")
+    parser = argparse.ArgumentParser(prog="python -m quantlab.jobs", description="QuantLab cloud jobs")
     add_commands(parser.add_subparsers(dest="job_command", required=True))
     args = parser.parse_args(argv)
     return args.func(args, settings_mod.load()) or 0

@@ -14,7 +14,7 @@ dependencies = [
     "uvicorn>=0.32",
     "psycopg[binary,pool]>=3.2",
     "google-cloud-storage>=2.18", # writes the storage bucket
-    "pyjwt[crypto]>=2.9",         # verifies JWTs issued by Neon Auth (quant-lab's own accounts, quantlab/api/identity.py)
+    "pyjwt[crypto]>=2.9",         # verifies JWTs issued by Neon Auth (QuantLab's own accounts, quantlab/api/identity.py)
 ]
 
 [project.scripts]
