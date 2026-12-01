@@ -51,15 +51,25 @@ function Today({ o }: { o: O }) {
           value={d.updated_through ?? "—"}
           tone={d.checks.block_failed > 0 ? "down" : undefined}
           sub={
-            !d.checks.day ? (
-              <span className="ui-muted">No check results yet</span>
-            ) : failed === 0 ? (
-              <span className="c-up">All checks passed ✓</span>
-            ) : (
-              <Link to="/data/checks" className="c-down">
-                {d.checks.block_failed > 0 ? `${d.checks.block_failed} blocking check(s) failed` : `${d.checks.warn_failed} warning(s)`} →
-              </Link>
-            )
+            <>
+              {!d.checks.day ? (
+                <span className="ui-muted">No check results yet</span>
+              ) : failed === 0 ? (
+                <span className="c-up">All checks passed ✓</span>
+              ) : (
+                <Link to="/data/checks" className="c-down">
+                  {d.checks.block_failed > 0 ? `${d.checks.block_failed} blocking check(s) failed` : `${d.checks.warn_failed} warning(s)`} →
+                </Link>
+              )}
+              {d.quarantined > 0 && (
+                <>
+                  <br />
+                  <Link to="/data/review?kind=split&view=queue" className="c-warn">
+                    {d.quarantined} stock(s) quarantined →
+                  </Link>
+                </>
+              )}
+            </>
           }
         />
         <KpiCell

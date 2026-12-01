@@ -3,12 +3,13 @@
  "now": "2025-01-02T12:00:00-05:00",
  "data": {
   "updated_through": "2024-12-31",
-  "version": "2026-11-27T0351Z-51f19a",
+  "version": "2026-12-01T1343Z-ec3a18",
   "checks": {
    "day": "2024-12-31",
    "block_failed": 0,
    "warn_failed": 1
-  }
+  },
+  "quarantined": 0
  },
  "results": [
   {
