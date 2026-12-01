@@ -72,7 +72,7 @@ class World:
         self.version = f"v-features-{as_of}"
         return self.version
 
-    def live_strategies(self):
+    def output_strategies(self):
         return list(self.strategies)
 
     def has_result(self, strategy, as_of):
@@ -94,7 +94,7 @@ def make_deps(world: World, connect, now=None, settings=None) -> Deps:
                 connect=connect, open_store=world.open_store, updated_through=world.updated_through,
                 update_data=world.update_data, record_checks=world.record_checks, record_issues=world.record_issues,
                 has_features=world.has_features, build_features=world.build_features,
-                live_strategies=world.live_strategies, has_result=world.has_result, produce=world.produce,
+                output_strategies=world.output_strategies, has_result=world.has_result, produce=world.produce,
                 now=lambda: now)
 
 

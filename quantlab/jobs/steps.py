@@ -39,7 +39,7 @@ def real_deps(settings: Settings) -> Deps:
     return Deps(settings=settings, connect=connect, open_store=open_store, updated_through=data_update.updated_through,
                 update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,
                 has_features=has_features, build_features=build_features,
-                live_strategies=outputs.live_strategies,
+                output_strategies=outputs.output_strategies,
                 has_result=lambda strategy, as_of: outputs.exists(settings.data_root, strategy.id, as_of),
                 produce=partial(outputs.produce, settings),
                 record_flags=quality.precompute_flags, record_coverage=coverage.precompute)

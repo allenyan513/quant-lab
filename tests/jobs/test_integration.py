@@ -32,8 +32,8 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
 
     # daily results: the fake data has no model file for short_v1 (online it is in the bucket), so only long_12m runs (v5 in config)
     from quantlab import outputs
-    long_only = [s for s in outputs.live_strategies() if s.id == "long_12m"]
-    monkeypatch.setattr(outputs, "live_strategies", lambda: long_only)
+    long_only = [s for s in outputs.output_strategies() if s.id == "long_12m"]
+    monkeypatch.setattr(outputs, "output_strategies", lambda: long_only)
 
     deps = real_deps(settings)
     out = daily.run(deps, as_of=AS_OF)

@@ -37,11 +37,11 @@ For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads
 
 - The insights an algorithm emits (`emit_insights` or the Alpha of the four-step framework) are written by the engine to one file per day: `insights/<date>.json` in the run directory.
   `ql backtest --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
-- The platform has only one output to the outside: for strategies with `"live": true` in `strategies/<ID>/config.json`, the daily pipeline runs live once a day
+- The platform has only one output to the outside: for strategies with `"outputs": {"enabled": true, ...}` in `strategies/<ID>/config.json`, the daily pipeline runs live once a day
   and writes that day's insights, wrapped, to `results/<ID>/<date>.json` in the bucket (never changed once written) and `results/<ID>/index.json`.
   Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
-- **Switching a live strategy's version** (e.g. v5 → v6), in this order, never reversed:
+- **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
   1. First backfill the factors the new version uses into the daily grid (`ql features build --grid D …`);
   2. `ql results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `.env.prod`),
      written to `results/<ID>/history/v6/`. Readers who see the version change go read it, so the stock-page charts stay continuous;

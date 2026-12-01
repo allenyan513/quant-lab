@@ -13,8 +13,9 @@ def data_root(p):
     return p.runs_root.parent
 
 
-def live(p) -> list[outputs.LiveStrategy]:
-    return outputs.live_strategies(p.strategies_root)
+def with_outputs(p) -> list[outputs.OutputStrategy]:
+    """The strategies with outputs on in this site's strategies/ (outputs.enabled in their config.json)."""
+    return outputs.output_strategies(p.strategies_root)
 
 
 def counts(body: dict) -> dict:

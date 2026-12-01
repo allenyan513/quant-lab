@@ -1,11 +1,20 @@
 {
-  "title": "short_7d",
   "author": "ligangyan",
   "author_email": "wsyanligang@gmail.com",
   "description": "Short term: ranking by return over the next 7 trading days; backtests trade the top-ranked stocks",
-  "live": true,
-  "horizon": "7 个交易日",
   "parameters": {
     "version": "short_v1"
+  },
+  "outputs": {
+    "enabled": true,
+    "schedule": "daily",
+    "format": 1,
+    "horizon": "7d"
+  },
+  "paper_trade": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
   }
 }

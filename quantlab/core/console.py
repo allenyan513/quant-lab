@@ -1,6 +1,6 @@
 """Command-line output in one shape: a status line, blocks of aligned label/value rows, numbered next steps.
 
-    ✓ Created strategy short_14  "Short 14 Days"
+    ✓ Created strategy short_14
 
       Files   main.py  README.md  config.json
       Author  Ligang Yan

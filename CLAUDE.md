@@ -3,7 +3,8 @@
 A quant research and backtesting platform on FMP data, with strategies written the QuantConnect way. What it is and how teammates
 use it: [README.md](README.md). Per-directory rules are in `.claude/rules/` and load automatically.
 
-Each live strategy (`"live": true` in `strategies/*/config.json`) writes one result file per day (`quantlab/outputs.py`); that is the platform's only output.
+Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
+writes one result file per day (`quantlab/outputs.py`); that is the platform's only output. A strategy's name is its folder name.
 
 ## Who can do what
 

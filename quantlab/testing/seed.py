@@ -65,7 +65,7 @@ def seed_results(settings, store: Store, days: int = 2, strategies=None) -> list
     settings = replace(settings, data_origin=None)
     out = []
     with fake_trained_models(store.root):
-        for s in outputs.live_strategies() if strategies is None else strategies:
+        for s in outputs.output_strategies() if strategies is None else strategies:
             for d in grid_days(store, days):
                 state, _ = outputs.produce(settings, store, s, d, now=datetime(2025, 1, 1, 0, 0))
                 if state == "done":
@@ -80,7 +80,7 @@ def seed_database(conn, store: Store, days: int = 30, strategies=None) -> dict:
     if conn.execute("select 1 from job_runs limit 1").fetchone():
         return {"days": [], "runs": 0}
     grid = grid_days(store, days)
-    live = outputs.live_strategies() if strategies is None else strategies
+    live = outputs.output_strategies() if strategies is None else strategies
     n = 0
     for d in grid:
         for product, day in (("data", prev_session(d)), ("features", d)):
@@ -128,7 +128,7 @@ def _run(conn, product, as_of, model_version, status, data_version, error_kind=N
 
 def strategy_folders(root, extra: list[dict]):
     """A strategies/ folder for tests and the fake-data server (2026-11-29: sites list folders): a copy of the repo's strategies plus `extra`,
-    each {name, title, author, author_email, description}, with a main.py that only needs to exist. Returns the folder."""
+    each {name, author, author_email, description}, with a main.py that only needs to exist. Returns the folder."""
     import shutil
     from pathlib import Path
 
@@ -140,6 +140,6 @@ def strategy_folders(root, extra: list[dict]):
     for s in extra:
         d = root / s["name"]
         d.mkdir()
-        (d / "main.py").write_text(f"# {s['title']}: a fake strategy\n", encoding="utf-8")
+        (d / "main.py").write_text(f"# {s['name']}: a fake strategy\n", encoding="utf-8")
         (d / "config.json").write_text(json.dumps({k: v for k, v in s.items() if k != "name"}, indent=2) + "\n", encoding="utf-8")
     return root

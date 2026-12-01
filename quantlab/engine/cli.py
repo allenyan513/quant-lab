@@ -23,8 +23,8 @@ from quantlab.data.store import Store
 
 def register(subparsers) -> None:
     n = subparsers.add_parser("new", help="create a strategy: generate strategies/<name>/ (the site lists the folders in its code)")
-    n.add_argument("name", help="the strategy ID: starts with a lowercase letter, then only lowercase letters, digits and underscores, e.g. news_sentiment")
-    n.add_argument("title", help="the display name in the console, e.g. \"News sentiment picks\"")
+    n.add_argument("name", help="the strategy's name, shown everywhere: starts with a lowercase letter, then only lowercase letters, digits and "
+                                "underscores, e.g. news_sentiment")
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.set_defaults(func=_new)
 
@@ -83,12 +83,9 @@ def _new(args, settings) -> int:
     if folder.exists():
         print(f"{folder} already exists: pick another name", file=sys.stderr)
         return 2
-    if not args.title.strip():
-        print("A display name is required (shown on the site)", file=sys.stderr)
-        return 2
     owner, email = registry.git_author()
-    d = registry.scaffold(args.name, args.title.strip(), args.description.strip(), owner, owner_email=email)
-    console.status(True, f"Created strategy {args.name}", f'"{args.title.strip()}"')
+    d = registry.scaffold(args.name, args.description.strip(), owner, owner_email=email)
+    console.status(True, f"Created strategy {args.name}")
     console.fields([("Files", "main.py  README.md  config.json"), ("Author", owner)])
     console.steps([("Write your idea in", console.rel(d / "main.py")),
                    ("Run a backtest:", f"uv run ql backtest {args.name}")])

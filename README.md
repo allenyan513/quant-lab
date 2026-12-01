@@ -69,11 +69,12 @@ until then see [research/README.md](research/README.md) and `.claude/rules/resea
 ### 4. Write a strategy
 
 ```bash
-uv run ql new rsi_dip "RSI dip" --description "Large caps in an uptrend that dipped hardest this week"
+uv run ql new rsi_dip --description "Large caps in an uptrend that dipped hardest this week"
 ```
 
-This generates `strategies/rsi_dip/` with `main.py` (a working momentum skeleton), `config.json` (title, author from your
-`git config`, description, parameters) and `README.md`, and prints the strategy's link on your local dashboard (open while
+The name (`rsi_dip`: lowercase letters, digits and underscores) is the strategy's name everywhere. This generates
+`strategies/rsi_dip/` with `main.py` (a working momentum skeleton), `config.json` (author from your `git config`,
+description, parameters; `outputs`, `paper_trade` and `live_trade` say how the platform runs it) and `README.md`, and prints the strategy's link on your local dashboard (open while
 `./scripts/dev.sh` runs). Now replace `main.py`
 with your idea. The example below fills in every piece of a basic strategy:
 

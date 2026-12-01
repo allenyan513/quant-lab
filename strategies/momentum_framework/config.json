@@ -1,10 +1,15 @@
 {
-  "title": "Momentum framework",
   "author": "ligangyan",
   "author_email": "wsyanligang@gmail.com",
   "description": "Momentum top 20 (framework example)",
   "parameters": {
     "top": "20",
     "max_weight": "0.1"
+  },
+  "paper_trade": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
   }
 }
