@@ -152,18 +152,18 @@ def seed_team(conn) -> None:
 
 
 def seed_studies(settings, connect, store) -> None:
-    """The research page needs something to show: when no studies are registered, run the ruler once on two factors (same as ql study factor does)."""
+    """The research page needs something to show: when no studies are registered, run the ruler once on two features (same as ql study feature does)."""
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
     with connect() as conn:
         if conn.execute("select 1 from experiments where kind = 'study' limit 1").fetchone():
             return
-    for factor in ("roic", "earnings_yield"):
-        params = {"factor": factor, "horizon": 12, "grid": "M", "negate": False}
-        with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
-            d = load_panel(store, horizons=(12,), grid="M", columns=[factor])
-            run.save_evaluation(to_evaluation(evaluate(d, d[factor], horizon=12), "M"))
+    for name in ("roic", "earnings_yield"):
+        params = {"feature": name, "horizon": 12, "grid": "M", "negate": False}
+        with experiments.study("single_feature", params, store=store, settings=settings, connect=connect) as run:
+            d = load_panel(store, horizons=(12,), grid="M", columns=[name])
+            run.save_evaluation(to_evaluation(evaluate(d, d[name], horizon=12), "M"))
 
 
 if __name__ == "__main__":

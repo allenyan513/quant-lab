@@ -37,16 +37,16 @@ def _run(argv, root, url=None):
 
 def test_ql_study(fresh_store, capsys):
     root = fresh_store.root
-    assert _run(["study", "factor", "roic"], root) == 0
+    assert _run(["study", "feature", "roic"], root) == 0
     out = capsys.readouterr().out
     assert "Main metric" in out and "Passes" in out
-    assert _run(["study", "factor", "not_a_factor"], root) == 1     # that column is not in the factor table
+    assert _run(["study", "feature", "not_a_feature"], root) == 1     # that column is not in the features table
     assert "ql features build" in capsys.readouterr().err
     assert _run(["study", "baseline", "--draws", "30"], root) == 0
     assert "95% range" in capsys.readouterr().out
     assert _run(["study", "list"], root) == 0
     out = capsys.readouterr().out
-    assert "single_factor" in out and "baseline" in out
+    assert "single_feature" in out and "baseline" in out
     runs = sorted((root / "runs").iterdir())
     ev = [json.loads((r / "evaluation.json").read_text()) for r in runs if (r / "evaluation.json").exists()
           and json.loads((r / "run.json").read_text()).get("kind") == "study"]
@@ -54,9 +54,9 @@ def test_ql_study(fresh_store, capsys):
 
 
 def test_ql_study_with_database(fresh_store, pg, capsys):
-    assert _run(["study", "factor", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
+    assert _run(["study", "feature", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
     assert "parameter set #1" in capsys.readouterr().out
-    assert _run(["study", "list", "--name", "single_factor"], fresh_store.root, pg) == 0
+    assert _run(["study", "list", "--name", "single_feature"], fresh_store.root, pg) == 0
     assert '"horizon": 1' in capsys.readouterr().out
 
 

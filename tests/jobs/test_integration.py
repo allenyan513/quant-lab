@@ -49,9 +49,9 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
         assert {r["kind"] for r in conn.execute("select kind from data_flags").fetchall()} == {"cap", "price"}
         run = conn.execute("select status, model_version from job_runs where product = 'long_12m'").fetchone()
         assert (run["status"], run["model_version"]) == ("succeeded", "v5")                  # one run record for the results step
-        assert conn.execute("select count(*) as n from factor_coverage").fetchone()["n"] == 1      # factor coverage
+        assert conn.execute("select count(*) as n from feature_coverage").fetchone()["n"] == 1      # feature coverage
 
-    again = daily.run(deps, as_of=AS_OF)                                     # idempotent: the second run skips everything (the feature table changed version, suspicious values need no recompute)
+    again = daily.run(deps, as_of=AS_OF)                                     # idempotent: the second run skips everything (the features table changed version, suspicious values need no recompute)
     assert [s["state"] for s in again.steps] == ["skipped"] * 5
 
     if settings.data_origin:                                                  # the commit of the feature-table step advanced the source of truth
@@ -59,7 +59,7 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
         origin, cache = Store(settings.data_origin), Store(settings.data_root)
         assert origin.version == cache.version and "daily pipeline" in origin.manifest["note"]
         years = {f.parent.name for f in (settings.data_root / "features").rglob("*.parquet")}
-        # the feature table downloaded only that year. When the daily result's algorithm looks for the "latest visible grading day" it peeks at the next year (only when backfilling past days;
+        # the features table downloaded only that year. When the daily result's algorithm looks for the "latest visible grading day" it peeks at the next year (only when backfilling past days;
         # on today's grading day the next year's file does not exist yet)
         assert years == {str(AS_OF.year), str(AS_OF.year + 1)} and len(origin.partitions("features")) > 2
 

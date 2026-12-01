@@ -1,7 +1,7 @@
-"""A fake "world" for pipeline tests: data warehouse, feature table, live strategies and their result files, all fakes in memory;
+"""A fake "world" for pipeline tests: data warehouse, features table, live strategies and their result files, all fakes in memory;
 run records are written to the real test database.
 
-Every step of the pipeline is an injected function (quantlab.jobs.daily.Deps), so this does not import the data, factor or engine code.
+Every step of the pipeline is an injected function (quantlab.jobs.daily.Deps), so this does not import the data, feature or engine code.
 """
 import threading
 from datetime import date, datetime

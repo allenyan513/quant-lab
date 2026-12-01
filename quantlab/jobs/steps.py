@@ -1,4 +1,4 @@
-"""The real implementation of each pipeline step: a thin layer that puts the data update, feature table and daily results functions into Deps (daily.py).
+"""The real implementation of each pipeline step: a thin layer that puts the data update, features table and daily results functions into Deps (daily.py).
 Tests pass a fake Deps and do not use this file.
 """
 from datetime import date
@@ -11,8 +11,8 @@ from quantlab.data import mirror, quality
 from quantlab.data import update as data_update
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-from quantlab.factors import api as factors
-from quantlab.factors import coverage
+from quantlab.features import api as features
+from quantlab.features import coverage
 
 from .daily import Deps
 
@@ -33,8 +33,8 @@ def real_deps(settings: Settings) -> Deps:
 
     def build_features(store, as_of: date) -> str:
         portal = DataPortal(store)
-        df = factors.with_month_rows(portal, factors.build_features(portal, [as_of], grid="D"))   # also write a monthly grid for the first day of the month
-        return factors.write_features(store, df, note=f"features {as_of} (daily pipeline)")
+        df = features.with_month_rows(portal, features.build_features(portal, [as_of], grid="D"))   # also write a monthly grid for the first day of the month
+        return features.write_features(store, df, note=f"features {as_of} (daily pipeline)")
 
     return Deps(settings=settings, connect=connect, open_store=open_store, updated_through=data_update.updated_through,
                 update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,

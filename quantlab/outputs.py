@@ -139,14 +139,14 @@ def produce(settings, store, strategy: OutputStrategy, day: date, now: datetime 
 class HistoryReport:
     written: list[date] = field(default_factory=list)
     skipped: list[date] = field(default_factory=list)       # already there locally or in the bucket
-    missing: list[date] = field(default_factory=list)       # the algorithm gave no views that day (mostly the feature table lacks the day)
+    missing: list[date] = field(default_factory=list)       # the algorithm gave no views that day (mostly the features table lacks the day)
 
 
 def produce_history(settings, store, strategy: OutputStrategy, version: str, first: date, last: date,
                     now: datetime | None = None) -> HistoryReport:
     """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
-    (the feature table's daily grid lacks that day: backfill with ql features build --grid D first).
+    (the features table's daily grid lacks that day: backfill with ql features build --grid D first).
     Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
     from quantlab.data import calendar as cal
     from quantlab.data import mirror

@@ -1,6 +1,6 @@
 {
  "on": "2025-01-02",
- "factors": [
+ "features": [
   {
    "name": "roic",
    "source": "qc-lab #7; model_v1",
@@ -9,8 +9,8 @@
    "bars": 0,
    "coverage": 97.3,
    "latest": {
-    "factor": "roic",
-    "run_id": "20261127T012322-9f8ffb",
+    "feature": "roic",
+    "run_id": "20261201T181702-5f233f",
     "status": "completed",
     "summary": {
      "s_d": 9.49,
@@ -30,7 +30,7 @@
      "main_2021": 10.0,
      "main_2008_2020": -16.83
     },
-    "started_at": "2026-11-26T21:23:22-04:00"
+    "started_at": "2026-12-01T14:17:02-04:00"
    }
   },
   {

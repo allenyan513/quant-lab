@@ -1,6 +1,6 @@
 """Panel and answers.
 
-Panel = one row per security in the stock pool on each rating date: the columns of the features table (factors,
+Panel = one row per security in the stock pool on each rating date: the columns of the features table (features,
 stock-pool columns), plus the "answers":
         ret_<h>m      total return (fully adjusted) from the rating-date close to the close h months later, capped at +1,000% x h
         spy_<h>m      total return of SPY over the same span

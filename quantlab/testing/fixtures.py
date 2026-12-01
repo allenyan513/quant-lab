@@ -13,8 +13,8 @@ Two companies report in a currency other than USD (cases.FOREIGN always uses CAD
 the end of 2021), so there is also an
 FX table fx_daily (CAD and EUR, one value per trading day).
 
-With with_features=True it also builds the features table on this fake data with the real factor code (build_features in
-quantlab/factors/):
+With with_features=True it also builds the features table on this fake data with the real feature code (build_features in
+quantlab/features/):
 a monthly grid (the first trading day of each month from 2020) and a daily grid (the last 30 trading days), both
 including the trading day after the last day of data.
 (During parallel development this was a simplified placeholder; on 2026-11-20 it was changed to use the real thing
@@ -53,9 +53,9 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
     txn.commit()
     store = Store(root)
     if with_features:
-        # placed here: when only data is wanted and no factor table, the factor code need not be loaded
+        # placed here: when only data is wanted and no features table, the feature code need not be loaded
         from quantlab.data.portal import DataPortal
-        from quantlab.factors.api import build_features
+        from quantlab.features.api import build_features
         portal = DataPortal(store)
         monthly, daily = world.grading_days()
         features = pd.concat([build_features(portal, [d.date() for d in monthly], "M"),
@@ -406,12 +406,12 @@ class _World:
                                         "rf": 0.03 / (12 if freq == "M" else 252), "known_date": days[-1]}))
         return pd.concat(frames, ignore_index=True)
 
-    # -- Rating days of the factor table --
+    # -- Rating days of the features table --
 
     def grading_days(self) -> tuple[list[pd.Timestamp], list[pd.Timestamp]]:
         """(monthly grid, daily grid). Monthly: the first trading day of each month from 2020. Daily: the last 30
         trading days.
-        Both grids include the trading day after the last day of data, so that "rate for tomorrow" has factors to
+        Both grids include the trading day after the last day of data, so that "rate for tomorrow" has features to
         read."""
         month_first = pd.Series(self.days, index=self.days).groupby([self.days.year, self.days.month]).first()
         monthly = [d for d in month_first if d >= pd.Timestamp("2020-01-01")]
@@ -425,16 +425,16 @@ class _World:
 # -- Fake backtest directories (fake database records and daily results are in quantlab/testing/seed.py) --
 
 
-def fake_insights(store: Store, as_of: date, factor: str = "roic", grid: str = "D", version: str = "t1") -> dict:
+def fake_insights(store: Store, as_of: date, feature: str = "roic", grid: str = "D", version: str = "t1") -> dict:
     """Build one day's insight file with the fake features table (the format of insights/<date>.json written by the
-    engine): score by one factor,
+    engine): score by one feature,
     those with a score are long (magnitude = score), those without are flat. Raises KeyError if features does not have
     this day."""
     x = store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
     if x.empty:
         raise KeyError(f"the fake features table has no {as_of} (grid={grid})")
     rows = []
-    for sid, symbol, v in zip(x["sid"], x["symbol"], x[factor], strict=True):
+    for sid, symbol, v in zip(x["sid"], x["symbol"], x[feature], strict=True):
         up = pd.notna(v)
         rows.append({"symbol": symbol, "sid": int(sid), "direction": "up" if up else "flat", "period_days": 365.0,
                      "magnitude": float(v) if up else None, "confidence": None, "weight": None,
@@ -456,11 +456,11 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
         run_dir = store.root / "runs" / run_id
         (run_dir / "insights").mkdir(parents=True, exist_ok=True)
         (run_dir / "charts").mkdir(exist_ok=True)
-        factor = ["roic", "earnings_yield", "profit_stability"][k % 3]
+        feature = ["roic", "earnings_yield", "profit_stability"][k % 3]
         used = days if not failed else days[:5]
         monthly = []
         for d in used:
-            body = fake_insights(store, d.date(), factor=factor, grid="M", version=f"t{k + 1}")
+            body = fake_insights(store, d.date(), feature=feature, grid="M", version=f"t{k + 1}")
             (run_dir / "insights" / f"{d.date()}.json").write_text(json.dumps(body, ensure_ascii=False))
             scored = sum(i["direction"] == "up" for i in body["insights"])
             base = float(rng.uniform(38, 50))

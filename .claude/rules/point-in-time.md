@@ -1,14 +1,14 @@
 ---
 paths:
-  - "quantlab/factors/**"
+  - "quantlab/features/**"
   - "quantlab/models/**"
   - "quantlab/engine/**"
   - "strategies/**"
 ---
 
-# Factors, models, algorithms: only data known "at the time" is visible
+# Features, models, algorithms: only data known "at the time" is visible
 
-For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/factors/api.py` (factor table), `quantlab/models/` (models), `quantlab/engine/` (engine).
+For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (models), `quantlab/engine/` (engine).
 
 ## Read data only through `DataPortal`
 
@@ -42,23 +42,23 @@ For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads
   Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
 - **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
-  1. First backfill the factors the new version uses into the daily grid (`ql features build --grid D …`);
+  1. First backfill the features the new version uses into the daily grid (`ql features build --grid D …`);
   2. `ql results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `.env.prod`),
      written to `results/<ID>/history/v6/`. Readers who see the version change go read it, so the stock-page charts stay continuous;
   3. Change `version` in `strategies/<ID>/config.json` and merge into `main`; if the switch happens later than planned, rerun the same command with `--to` moved to the day before the switch.
 - Results missing for a day: `ql results produce <ID> --date <date>` (skipped if already there).
 - Changing the results file format (`outputs.FORMAT`) changes the external interface: spell it out under "Risk" in the PR and notify the readers.
 
-## Writing a factor (`quantlab/factors/`)
+## Writing a feature (`quantlab/features/`)
 
 ```python
-@factor("name", quarters=8, bars=0, source="paper or old-research reference", note="how it differs from the old definition")
+@feature("name", quarters=8, bars=0, source="paper or old-research reference", note="how it differs from the old definition")
 def name(x: Inputs) -> pd.Series:      # row index sid, higher is better, empty where it can't be computed
     ...                                 # arithmetic only: the framework fetches the data by the point-in-time rules into x.q, x.close
 ```
 
 - The name is the column name in the `features` table; registering it twice raises an error.
-- Factors that use statements go through `fresh(x, s)`: if the latest statement's period end is more than 200 days old, it counts as unknown. There is no `late_filing`; a period that isn't visible yet naturally falls back to the previous one.
+- Features that use statements go through `fresh(x, s)`: if the latest statement's period end is more than 200 days old, it counts as unknown. There is no `late_filing`; a period that isn't visible yet naturally falls back to the previous one.
 
 ## Tests
 

@@ -17,7 +17,7 @@ def test_run_id_format():
 
 
 def test_study_without_database(fresh_store):
-    with E.study("single_factor", {"factor": "roic"}, store=fresh_store, settings=_settings(fresh_store)) as run:
+    with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=_settings(fresh_store)) as run:
         run.save_evaluation({"horizon": 12, "grid": "M", "summary": {"main": 1.5, "main_t": float("nan")},
                              "monthly": [], "yearly": []})
     meta = json.loads((run.run_dir / "run.json").read_text())
@@ -26,7 +26,7 @@ def test_study_without_database(fresh_store):
     ev = json.loads((run.run_dir / "evaluation.json").read_text())
     assert ev["summary"]["main_t"] is None                       # NaN is written as null
     assert run.summary["main"] == 1.5 and run.trial is None
-    assert [r["run_id"] for r in E.local_runs(fresh_store.root, name="single_factor")] == [run.run_id]
+    assert [r["run_id"] for r in E.local_runs(fresh_store.root, name="single_feature")] == [run.run_id]
 
 
 def test_study_failure_is_recorded(fresh_store):
@@ -65,18 +65,18 @@ def test_table_functions(db):
 
 def test_study_with_database(fresh_store, connect):
     s = _settings(fresh_store)
-    with E.study("single_factor", {"factor": "roic"}, store=fresh_store, settings=s, connect=connect) as run:
+    with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=s, connect=connect) as run:
         assert run.trial == 1
         run.summary = {"main": 2.0}
     with pytest.raises(RuntimeError):
-        with E.study("single_factor", {"factor": "sue"}, store=fresh_store, settings=s, connect=connect) as run2:
+        with E.study("single_feature", {"feature": "sue"}, store=fresh_store, settings=s, connect=connect) as run2:
             assert run2.trial == 2
             raise RuntimeError("on purpose")
     with connect() as conn:
         a, b = E.get(conn, run.run_id), E.get(conn, run2.run_id)
         assert a["status"] == "completed" and a["summary"] == {"main": 2.0} and a["kind"] == "study"
         assert b["status"] == "failed" and "on purpose" in b["error"]
-        assert E.trials(conn, "single_factor") == 2
+        assert E.trials(conn, "single_feature") == 2
 
 
 def test_seed_database_fills_experiments(connect, fresh_store):

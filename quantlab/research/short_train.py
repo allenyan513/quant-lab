@@ -1,6 +1,6 @@
 """Train the research model of the short-term signal into the official model file (quantlab/models/_trained.py).
 
-    data = SS.dataset(store, features=FEATURES)        # official factor table (short_v1 originally used the prototype build_dataset + to_production)
+    data = SS.dataset(store, features=FEATURES)        # official features table (short_v1 originally used the prototype build_dataset + to_production)
     d = data.d
     content = train(d, FEATURES, version="short_v1", meta={...})
     file, sha = save(store.root, "short_v1", content)  # sha goes into MODEL_SHA256 of the model module
@@ -10,7 +10,7 @@ revealed, with no held-out test year.
 So this model's historical performance must not be looked at (it has seen the answers); look at the rolling training
 results for performance (notebook 7).
 
-Training data: since 2026-11-22 uses the official factor table (short_signal.dataset), the same numbers as live scoring.
+Training data: since 2026-11-22 uses the official features table (short_signal.dataset), the same numbers as live scoring.
 short_v1 was trained on the prototype (build_dataset + to_production); notebook 7 measured the difference between the
 two; to_production is kept so it can be reproduced.
 """
@@ -25,7 +25,7 @@ RENAME = {"mom_12_1": "momentum_12_1"}
 
 
 def to_production(d: pd.DataFrame) -> pd.DataFrame:
-    """Columns of the research dataset -> column names of the official factor table (a few columns added, the original
+    """Columns of the research dataset -> column names of the official features table (a few columns added, the original
     ones unchanged)."""
     out = d.copy()
     out["reversal_1m"] = -out["ret_21d"]

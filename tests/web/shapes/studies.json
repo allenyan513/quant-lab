@@ -1,17 +1,17 @@
 {
  "studies": [
   {
-   "run_id": "20261129T005141-93d4dd",
+   "run_id": "20261201T181702-5f233f",
    "kind": "study",
-   "name": "single_factor",
+   "name": "single_feature",
    "params": {
     "grid": "M",
-    "factor": "roic",
     "negate": false,
+    "feature": "roic",
     "horizon": 12
    },
    "code_version": "test",
-   "data_version": "2026-11-29T0051Z-8092d1",
+   "data_version": "2026-12-01T1817Z-1c70a4",
    "place": "local",
    "status": "completed",
    "execution": null,
@@ -34,18 +34,18 @@
     "main_2008_2020": -16.83
    },
    "error": null,
-   "started_at": "2026-11-28T20:51:41-04:00",
-   "finished_at": "2026-11-28T20:51:41.113243-04:00",
+   "started_at": "2026-12-01T14:17:02-04:00",
+   "finished_at": "2026-12-01T14:17:02.219071-04:00",
    "requested_by": null,
    "progress": null
   }
  ],
  "groups": [
   {
-   "name": "single_factor",
+   "name": "single_feature",
    "runs": 1,
    "trials": 1,
-   "latest": "2026-11-28T20:51:41-04:00"
+   "latest": "2026-12-01T14:17:02-04:00"
   }
  ]
 }
