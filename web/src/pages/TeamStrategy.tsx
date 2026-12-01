@@ -124,14 +124,14 @@ function About({ d }: { d: TeamStrategyDetail }) {
   const s = d.strategy;
   const base = `/strategy/${encodeURIComponent(s.name)}`;
   return (
-    <Panel>
+    <Panel flush>
       <PanelHead as="div" title="About" note="config.json and main.py" />
       {s.config_error && (
-        <p className="tu-note c-down" style={{ marginTop: 8 }}>
+        <p className="tu-note c-down" style={{ padding: "12px 16px 0", margin: 0 }}>
           <Pill tone="down">config.json refused</Pill> {s.config_error}
         </p>
       )}
-      <dl className="cx-kv" style={{ gridTemplateColumns: "100px minmax(0, 1fr)", padding: "12px 0 0" }}>
+      <dl className="cx-kv" style={{ gridTemplateColumns: "100px minmax(0, 1fr)", padding: "12px 16px 16px" }}>
         <dt>Description</dt>
         <dd>{s.description || "—"}</dd>
         <dt>Author</dt>
@@ -427,9 +427,9 @@ function Outputs({ d }: { d: TeamStrategyDetail }) {
         {!none && picked && (q.error?.status === 404 ? <Panel flush><Empty>No result for {picked}.</Empty></Panel> : <Load q={q} what="result">{(r) => <ResultBody r={r} />}</Load>)}
       </div>
       <div className="cx-fill-side">
-        <Panel>
+        <Panel flush>
           <PanelHead as="div" title="Export" note="config.json · outputs" />
-          <dl className="cx-kv" style={{ gridTemplateColumns: "90px minmax(0, 1fr)", padding: "12px 0 0" }}>
+          <dl className="cx-kv" style={{ gridTemplateColumns: "90px minmax(0, 1fr)", padding: "12px 16px 16px" }}>
             <dt>Status</dt>
             <dd>{on ? <Pill tone="up">On</Pill> : <Pill tone="muted">Off</Pill>}</dd>
             {on && d.config && (

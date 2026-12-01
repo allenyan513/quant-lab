@@ -876,3 +876,10 @@ body {
     max-height: 70vh;
   }
 }
+
+/* A KPI strip inside a panel (under its title bar): the panel already draws the frame, so the strip drops its own border and corners
+   (otherwise a second box sits inset inside the panel). */
+.ui-panel > .ui-kstrip {
+  border: 0;
+  border-radius: 0;
+}
