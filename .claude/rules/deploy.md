@@ -28,7 +28,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
   By hand: `pnpm --dir web deploy:cf`. The image has no frontend, so opening `run.app/dashboard` directly and seeing "The frontend is not built yet" is expected.
   The old address `/console/...` answers 301 to `/dashboard/...` (Worker and service both).
   How the Worker handles `/api` (`web/worker/index.ts`): requests without `Authorization: Bearer` get a 401 at the edge;
-  GETs on the `EDGE_CACHE` list (e.g. the factor library) are cached at the edge for 5 minutes keyed by "URL + hash of the token",
+  GETs on the `EDGE_CACHE` list (e.g. the feature library) are cached at the edge for 5 minutes keyed by "URL + hash of the token",
   with the response header `x-edge-cache: HIT|MISS`. Before adding an endpoint to the list, make sure it changes only when the pipeline finishes.
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.

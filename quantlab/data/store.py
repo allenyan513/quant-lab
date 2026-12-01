@@ -122,7 +122,7 @@ class Store:
              params: Sequence | None = None, partitions: Sequence[str] | None = None) -> pd.DataFrame:
         """Read a table. where is a SQL condition (DuckDB syntax), params fill its placeholders. No point-in-time
         filtering.
-        partitions: read only these partitions (e.g. only this year's factor table; with a master, only these files are
+        partitions: read only these partitions (e.g. only this year's features table; with a master, only these files are
         downloaded)."""
         if table not in TABLES and table not in self.manifest["tables"]:
             raise KeyError(f"No such table: {table}")

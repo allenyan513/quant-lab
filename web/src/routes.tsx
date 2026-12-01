@@ -8,7 +8,7 @@ import Data from "./pages/Data";
 import DataChecks from "./pages/DataChecks";
 import DataReview from "./pages/DataReview";
 import Overview from "./pages/Overview";
-import Research from "./pages/Research";
+import { FeaturesPage, StudiesPage } from "./pages/Research";
 import RunDetail from "./pages/RunDetail";
 import Runs from "./pages/Runs";
 import Security from "./pages/Security";
@@ -64,7 +64,8 @@ function ToLogin() {
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
  *    /backtests/compare   Compare backtests side by side
  *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab
- *    /data, /factors, /studies/<id>, /daily   Shared by all strategies: data, factor library and studies, daily runs
+ *    /features, /studies[/<id>]   The feature library (in the sidebar's Data group; /factors redirects) and every study (reached from Features)
+ *    /data, /daily        Data (tabs: datasets, versions, checks, review, security) and the daily runs
  *    /users               Accounts and roles (the users permission)
  *    /account             Who is signed in, what the role allows, sign out */
 export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void }) {
@@ -85,7 +86,8 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/data/review" element={<DataReview />} />
       <Route path="/data/securities" element={<Security />} />
       <Route path="/data/securities/:symbol" element={<Security />} />
-      <Route path="/factors" element={<Research />} />
+      <Route path="/features" element={<FeaturesPage />} />
+      <Route path="/studies" element={<StudiesPage />} />
       <Route path="/studies/:runId" element={<StudyDetail />} />
       <Route path="/daily" element={<Runs />} />
       <Route path="/daily/:runId" element={<RunDetail />} />
@@ -98,7 +100,8 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/algorithms/:name" element={<ToCode />} />
       <Route path="/strategies/*" element={<Navigate to="/" replace />} />
       <Route path="/research/studies/*" element={<Moved to="/studies" />} />
-      <Route path="/research" element={<Navigate to="/factors" replace />} />
+      <Route path="/research" element={<Navigate to="/features" replace />} />
+      <Route path="/features" element={<Navigate to="/features" replace />} />
       <Route path="/runs/*" element={<Moved to="/daily" />} />
       <Route path="*" element={<PageSection pad="page"><Empty>No such page. Use the navigation on the left.</Empty></PageSection>} />
     </Routes>

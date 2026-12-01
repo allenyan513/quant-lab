@@ -13,7 +13,7 @@ from quantlab.core import settings as settings_mod
 SUBCOMMANDS = [
     "quantlab.core.cli",              # ql store, ql fixtures
     "quantlab.data.cli",              # ql data
-    "quantlab.factors.cli",           # ql features
+    "quantlab.features.cli",           # ql features
     "quantlab.research.cli",          # ql study, ql lab
     "quantlab.engine.cli",            # ql backtest, ql live
     "quantlab.outputs",               # ql results

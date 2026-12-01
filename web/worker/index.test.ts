@@ -119,7 +119,7 @@ describe("console Worker", () => {
     expect(o.calls.filter((c) => c.url.endsWith("/api/overview"))).toHaveLength(2);                     // not in the list: not cached
 
     const failing = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
-    const bad = () => handle(new Request("https://lab.example/api/factors", { headers: { authorization: "Bearer bad" } }), env(), failing, cache);
+    const bad = () => handle(new Request("https://lab.example/api/features", { headers: { authorization: "Bearer bad" } }), env(), failing, cache);
     await bad();
     expect((await bad()).headers.get("x-edge-cache")).toBe("MISS");                                       // a 401 is not cached
   });

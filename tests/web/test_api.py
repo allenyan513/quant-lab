@@ -339,24 +339,46 @@ def test_backtest_detail_files(world):
     assert all(x["start"] for x in listed)
 
 
-def test_factors_read_coverage_the_pipeline_saved(fresh):
-    """The pipeline stores coverage in factor_coverage: the factor library page reads it directly without touching the data directory (a cold instance need not download a whole year of the feature table)."""
-    from quantlab.factors import coverage
+def test_features_read_coverage_the_pipeline_saved(fresh):
+    """The pipeline stores coverage in feature_coverage: the feature library page reads it directly without touching the data directory (a cold instance need not download a whole year of the features table)."""
+    from quantlab.features import coverage
     with fresh.connect() as conn:
         assert coverage.precompute(conn, fresh.store) > 0
         assert coverage.precompute(conn, fresh.store) == 0                          # same result: skipped
     on, want = coverage.compute(fresh.store)
-    got = TestClient(fresh.app(open_store=lambda: None)).get("/api/factors").json()
-    assert got["on"] == str(on) and got["factors"]
-    assert all(x["coverage"] == want.get(x["name"]) for x in got["factors"])
+    got = TestClient(fresh.app(open_store=lambda: None)).get("/api/features").json()
+    assert got["on"] == str(on) and got["features"]
+    assert all(x["coverage"] == want.get(x["name"]) for x in got["features"])
 
 
-def test_factors_and_studies(world):
+def test_features_and_studies(world):
     c = world.client()
-    f = {x["name"]: x for x in c.get("/api/factors").json()["factors"]}
+    f = {x["name"]: x for x in c.get("/api/features").json()["features"]}
     assert f["roic"]["coverage"] > 0 and f["roic"]["latest"]["summary"]["main"] is not None
     s = c.get("/api/studies").json()
-    assert s["groups"][0]["name"] == "single_factor" and s["groups"][0]["trials"] == 1
+    assert s["groups"][0]["name"] == "single_feature" and s["groups"][0]["trials"] == 1
+
+
+def test_feature_studies_from_before_the_rename_still_count(fresh):
+    """Studies run before 2026-12-01 are registered as single_factor with parameter factor: the newest run of a feature counts, whichever name it has."""
+    c = fresh.client()
+    before = c.get("/api/features").json()["features"]
+    assert {x["name"]: x for x in before}["roic"]["latest"] is not None
+    with fresh.connect() as conn:
+        conn.execute("update experiments set name = 'single_factor', params = params - 'feature' || jsonb_build_object('factor', params->>'feature') "
+                     "where name = 'single_feature'")
+    got = {x["name"]: x for x in c.get("/api/features").json()["features"]}
+    assert got["roic"]["latest"]["run_id"] == {x["name"]: x for x in before}["roic"]["latest"]["run_id"]
+
+
+def test_old_coverage_table_name_still_takes_writes(connect):
+    """047 renames factor_coverage to feature_coverage and leaves a view under the old name, so the release still running while the
+    migration is run before it can read and upsert as before."""
+    with connect() as conn:
+        for v in (1, 2):
+            conn.execute("insert into factor_coverage (date, grid, coverage) values ('2026-11-02', 'M', %s::jsonb) "
+                         "on conflict (date, grid) do update set coverage = excluded.coverage, computed_at = now()", (f'{{"roic": {v}}}',))
+        assert conn.execute("select coverage from feature_coverage").fetchall() == [{"coverage": {"roic": 2}}]
 
 
 def test_security(world):

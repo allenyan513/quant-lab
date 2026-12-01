@@ -161,7 +161,7 @@ def load(version: str, expect_sha256: str, root: Path | str | None = None) -> Mo
 
 def score(x: pd.DataFrame, version: str, features: list[str], expect_sha256: str,
           root: Path | str | None = None) -> tuple[pd.Series, dict[int, str]]:
-    """The model module's score calls this. x: the factor table of one rating day (row index sid, pool only). Scores every stock: the trees handle missing factors themselves."""
+    """The model module's score calls this. x: the features table of one rating day (row index sid, pool only). Scores every stock: the trees handle missing features themselves."""
     model = load(version, expect_sha256, root)
     if list(model.features) != list(features):
         raise GradeError(f"{version}: the features in the model file differ from FEATURES in the module")

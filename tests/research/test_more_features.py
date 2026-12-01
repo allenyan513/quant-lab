@@ -1,12 +1,12 @@
-"""Five more factors: gross_profitability, sue (fundamental), momentum_12_1, reversal_1m, low_volatility (price)."""
+"""Five more features: gross_profitability, sue (fundamental), momentum_12_1, reversal_1m, low_volatility (price)."""
 from datetime import date
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from quantlab.factors.api import build_features, inputs
-from quantlab.factors.registry import FACTORS, Inputs
+from quantlab.features.api import build_features, inputs
+from quantlab.features.registry import FEATURES, Inputs
 from quantlab.testing import cases as K
 
 ON = date(2024, 11, 15)
@@ -21,7 +21,7 @@ def test_gross_profitability_hand_example():
     q = pd.DataFrame({"sid": [1] * 4 + [2] * 4, "period_end": list(ends) * 2, "q": list(range(4)) * 2,
                       "gross_profit": [10.0, 20.0, 30.0, 40.0] * 2,
                       "total_assets": [500.0, 1.0, 1.0, 1.0, -5.0, 1.0, 1.0, 1.0]})
-    s = FACTORS["gross_profitability"].func(Inputs(ON, _base([1, 2]), q))
+    s = FEATURES["gross_profitability"].func(Inputs(ON, _base([1, 2]), q))
     assert s[1] == pytest.approx(100 / 500)                      # only the latest period's total assets are used
     assert pd.isna(s[2])                                         # total assets <= 0
 
@@ -32,7 +32,7 @@ def test_sue_hand_example():
     ni2 = [5.0, 5, 5, 5, 5, 5, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan]   # year-over-year change has only 2 periods
     q = pd.DataFrame({"sid": [1] * 12 + [2] * 12, "period_end": list(ends) * 2, "q": list(range(12)) * 2,
                       "net_income": ni1 + ni2})
-    s = FACTORS["sue"].func(Inputs(ON, _base([1, 2]), q))
+    s = FEATURES["sue"].func(Inputs(ON, _base([1, 2]), q))
     change = np.array([20 - 10, 12 - 10, 11 - 10, 10 - 10, 0, 0, 0, 0], dtype=float)
     assert s[1] == pytest.approx(10 / change.std(ddof=1))
     assert pd.isna(s[2])
@@ -44,27 +44,27 @@ def _closes(n, growth):
     return pd.DataFrame({sid: (1 + g) ** np.arange(n) for sid, g in growth.items()}, index=days)
 
 
-def test_price_factors_hand_example():
+def test_price_features_hand_example():
     c = _closes(253, {1: 0.001, 2: -0.002})
     x = Inputs(ON, _base([1, 2, 3]), None, c)
-    mom = FACTORS["momentum_12_1"].func(x)
+    mom = FEATURES["momentum_12_1"].func(x)
     assert mom[1] == pytest.approx(1.001 ** 231 - 1)             # from 252 days ago to 21 days ago: 231 days
     assert mom[2] == pytest.approx(0.998 ** 231 - 1)
     assert pd.isna(mom[3])                                       # no price
-    rev = FACTORS["reversal_1m"].func(x)
+    rev = FEATURES["reversal_1m"].func(x)
     assert rev[1] == pytest.approx(-(1.001 ** 21 - 1))
-    vol = FACTORS["low_volatility"].func(x)
+    vol = FEATURES["low_volatility"].func(x)
     assert vol[1] == pytest.approx(0.0, abs=1e-9)                # rises the same every day: volatility 0
     noisy = c.copy()
     noisy[1] = noisy[1] * np.where(np.arange(253) % 2 == 0, 1.01, 1.0)
-    assert FACTORS["low_volatility"].func(Inputs(ON, _base([1]), None, noisy))[1] < -0.1
+    assert FEATURES["low_volatility"].func(Inputs(ON, _base([1]), None, noisy))[1] < -0.1
 
 
-def test_price_factors_need_enough_history():
+def test_price_features_need_enough_history():
     x = Inputs(ON, _base([1]), None, _closes(100, {1: 0.001}))
-    assert pd.isna(FACTORS["momentum_12_1"].func(x)[1])
-    assert pd.notna(FACTORS["reversal_1m"].func(x)[1])
-    assert pd.isna(FACTORS["low_volatility"].func(x)[1])         # 99 daily returns < 120
+    assert pd.isna(FEATURES["momentum_12_1"].func(x)[1])
+    assert pd.notna(FEATURES["reversal_1m"].func(x)[1])
+    assert pd.isna(FEATURES["low_volatility"].func(x)[1])         # 99 daily returns < 120
 
 
 def test_momentum_is_continuous_across_split(portal):
@@ -73,18 +73,18 @@ def test_momentum_is_continuous_across_split(portal):
     on = date(2022, 9, 1)
     x = inputs(portal, on, ["momentum_12_1", "reversal_1m"])
     assert x.close.index.min() < pd.Timestamp(2022, 6, 1) < x.close.index.max()
-    mom = FACTORS["momentum_12_1"].func(x)[K.SPLIT_4_FOR_1]
+    mom = FEATURES["momentum_12_1"].func(x)[K.SPLIT_4_FOR_1]
     raw = portal.at(on).prices([K.SPLIT_4_FOR_1], ("close",), bars=253, adjust="raw")["close"]
     raw_mom = raw.iloc[-22] / raw.iloc[0] - 1
     assert mom == pytest.approx((1 + raw_mom) * 4 - 1)          # the price before the split is continuous only after dividing by 4; this one pays no dividends
 
 
-def test_build_with_all_factors(monthly):
+def test_build_with_all_features(monthly):
     u = monthly[monthly["in_universe"] & (monthly["date"] >= pd.Timestamp(2021, 1, 1))]
     for n in ("gross_profitability", "sue", "momentum_12_1", "reversal_1m", "low_volatility"):
         assert u[n].notna().mean() > 0.9, n
     assert u.loc[u["sid"] == K.NO_STATEMENTS, ["gross_profitability", "sue"]].isna().all().all()
-    assert u.loc[u["sid"] == K.NO_STATEMENTS, "momentum_12_1"].notna().all()       # price factors need no statements
+    assert u.loc[u["sid"] == K.NO_STATEMENTS, "momentum_12_1"].notna().all()       # price features need no statements
 
 
 def test_ipo_has_no_momentum_until_a_year(portal):
@@ -94,7 +94,7 @@ def test_ipo_has_no_momentum_until_a_year(portal):
 
 
 def test_rows_on_non_session_days_are_ignored(fresh_store):
-    """Non-trading-day rows mixed into the daily bars (crypto weekend quotes have appeared in real data): price factors
+    """Non-trading-day rows mixed into the daily bars (crypto weekend quotes have appeared in real data): price features
     count only trading days, the result is unchanged."""
     from quantlab.data.portal import DataPortal
     on = date(2024, 6, 3)

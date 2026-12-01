@@ -3,7 +3,7 @@ on FMP data v5 passes the qualification line and v4 does not).
 
 The old definition is in legends/qc-lab/quantconnect/04_stock_grades/model_v3.py:
 - First compute v4's score and assign grades by schema 2: S + A = the top 30%.
-- Within that 30%, rank by profit stability (profit_stability) as a percentile; those without this factor go in the middle (0.5).
+- Within that 30%, rank by profit stability (profit_stability) as a percentile; those without this feature go in the middle (0.5).
 - The top 30%'s score = 1 + this percentile (v4's score is at most 1, so they still rank above the rest as a group); B, C, D are identical to v4, one by one.
 
 "Top 30%" uses the same ranking as contract.assign: scores from high to low, ties broken by symbol alphabetical order; the count uses the same integer arithmetic as
@@ -23,7 +23,7 @@ TOP_TENTHS = 3                     # top 30%: schema 2's S (10%) plus A (20%)
 
 
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
-    """x: the factor table of one rating day, row index sid, only in_universe rows. Returns (score, reason). Pure function.
+    """x: the features table of one rating day, row index sid, only in_universe rows. Returns (score, reason). Pure function.
     When x has a symbol column, ties are broken by symbol (consistent with contract.assign); otherwise by sid."""
     base, reasons = long_v4.score(x)
     graded = base.dropna()

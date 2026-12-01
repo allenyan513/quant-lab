@@ -170,16 +170,16 @@ export type Strategy = {
   live: boolean;
 };
 export type Strategies = { strategies: Strategy[] };
-export type Factor = {
+export type Feature = {
   name: string;
   source: string;
   note: string;
   quarters: number;
   bars: number;
   coverage: Num;
-  latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
+  latest: { feature: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
-export type Factors = { on: string | null; factors: Factor[] };
+export type Features = { on: string | null; features: Feature[] };
 export type Studies = {
   studies: Experiment[];
   groups: { name: string; runs: number; trials: number; latest: string }[];

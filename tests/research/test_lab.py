@@ -94,7 +94,7 @@ def test_prototype_cannot_see_the_future(store):
             portal.store                                     # noqa: B018
         with pytest.raises(PermissionError):
             portal.at(None)                                  # switch to the last day of the data: looking forward is not allowed
-        portal.at(on)                                        # the same moment (the factor library calls it this way): allowed
+        portal.at(on)                                        # the same moment (the feature library calls it this way): allowed
         return pd.Series(1.0, index=sids)
 
     panel = load_panel(store, horizons=(3,))
@@ -105,15 +105,15 @@ def test_prototype_cannot_see_the_future(store):
 
 
 def test_prototype_matches_existing_column(store):
-    """Rewrite an existing factor (roic) as a prototype column: the result is exactly the same as in the features
+    """Rewrite an existing feature (roic) as a prototype column: the result is exactly the same as in the features
     table."""
-    from quantlab.factors.api import inputs
-    from quantlab.factors.registry import FACTORS
+    from quantlab.features.api import inputs
+    from quantlab.features.registry import FEATURES
 
     @lab.column("_roic_again")
     def roic_again(portal, on, sids):
         x = inputs(portal, on, ["roic"])
-        return pd.Series(FACTORS["roic"].func(x), dtype="float64").reindex(sids)
+        return pd.Series(FEATURES["roic"].func(x), dtype="float64").reindex(sids)
 
     panel = load_panel(store, horizons=(3,)).sort_values(["date", "sid"]).reset_index(drop=True)
     panel = panel[panel["date"] <= pd.Timestamp(2021, 12, 31)].reset_index(drop=True)
@@ -144,7 +144,7 @@ def test_market_series_and_cache(store, tmp_path):
 def test_ablate_end_to_end_on_fake_store(fresh_store, monkeypatch):
     """The same path as the command line: read the panel, compute prototype columns, train both sides, register (no
     database configured, only the local run directory is written)."""
-    # The features table of the fake data has only 3 factors (from 2020)
+    # The features table of the fake data has only 3 features (from 2020)
     monkeypatch.setitem(PR.PRESETS, "test_fast", dataclasses.replace(
         FAST, features=("roic", "earnings_yield"), first_test_year=2021))
 

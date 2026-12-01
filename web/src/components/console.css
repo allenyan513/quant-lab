@@ -352,16 +352,26 @@ a.cx-cell:hover {
   padding-bottom: 0;
 }
 /* Where the sidebar sticks = its natural position (top bar + page top margin). In side-nav.css it is top bar + 16px, 8px higher than the natural position:
-   on first scroll the sidebar would jump up 8px and then stop, looking like it is not fixed. When the window is too short for the whole sidebar, the sidebar scrolls by itself. */
+   on first scroll the sidebar would jump up 8px and then stop, looking like it is not fixed. It fills the window's height so the user menu
+   sits at its bottom (2026-12-01); when the window is too short, only the groups scroll (.cx-side-groups), so the menu can open over the page. */
 .ops .shell > .side {
   top: calc(var(--appbar-h) + var(--page-top));
-  max-height: calc(100vh - var(--appbar-h) - var(--page-top) - 16px);
-  overflow-y: auto;
+  height: calc(100vh - var(--appbar-h) - var(--page-top) - var(--page-bottom)); /* = .cx-page-fill: never taller than the window */
+  z-index: 5; /* sticky makes it a stacking context: lift it so the open menu is above the page's tables */
+}
+/* The open-mode banner (40px, local and fake-data servers only) sits above the page: take it off every full-window height, or a short
+   page scrolls by the banner's height. */
+.cx-banner ~ .app-main {
+  min-height: calc(100vh - var(--appbar-h) - 40px);
+}
+.cx-banner ~ .app-main .ops .shell > .side,
+.cx-banner ~ .app-main .cx-page-fill {
+  height: calc(100vh - var(--appbar-h) - var(--page-top) - var(--page-bottom) - 40px);
 }
 @media (max-width: 767px) {
-  .ops .shell > .side {
-    max-height: none;
-    overflow-y: visible;
+  .ops .shell > .side,
+  .cx-banner ~ .app-main .ops .shell > .side {
+    height: auto;
   }
 }
 /* Ops console group names are English and do not wrap; Chinese group names would get one character per line at phone width, so they do not wrap. */
@@ -617,7 +627,7 @@ body {
   white-space: nowrap;
 }
 
-/* -- The user menu in the top bar (components/shell.tsx UserMenu): Terminal's .app-menu-pop and .app-menu-item, opened from an avatar -- */
+/* -- The user menu at the bottom of the sidebar (components/shell.tsx UserMenu): Terminal's .app-menu-pop and .app-menu-item, opened from an avatar -- */
 .cx-user {
   position: relative;
   display: flex;
@@ -685,6 +695,77 @@ body {
   text-align: left;
   font: inherit;
   color: var(--down-ink);
+}
+
+/* -- The sidebar's groups and the user menu at its bottom (its height: .ops .shell > .side above). The groups scroll if the strategies are many.
+      Overrides on side-nav.css (copied from quant-trading, not edited there): .ops .side a would restyle the menu's links. -- */
+.cx-side-groups {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden; /* a long strategy name is cut with an ellipsis (full name on hover), never a horizontal scroll bar */
+  overflow-y: auto;
+}
+.cx-side-groups a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-side-user {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.cx-side-user .cx-user-btn {
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px; /* the avatar lines up with the links' text above */
+}
+/* on Account or Users (pages of this menu, not in the sidebar) the button is the current item, like a sidebar link */
+.cx-side-user .cx-user-btn[data-current] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.cx-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-copy);
+}
+.cx-side-user .cx-user-pop {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: auto;
+  width: 240px;
+}
+.ops .side .cx-user-pop a.app-menu-item {
+  padding: 0 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ops .side .cx-user-pop a.app-menu-item:hover {
+  background: var(--panel-2);
+}
+/* The top bar's copy of the menu is for phones only: there the sidebar is one scrolling row and its end is out of reach. */
+.cx-bar-user {
+  display: none;
+}
+.cx-bar-user .cx-user-name {
+  display: none;
+}
+@media (max-width: 767px) {
+  .cx-side-groups {
+    flex-direction: row;
+    gap: 12px;
+    overflow: visible;
+  }
+  .cx-side-user {
+    display: none;
+  }
+  .cx-bar-user {
+    display: flex;
+  }
 }
 
 /* -- The open-mode banner under the top bar (no sign-in checked) -- */
@@ -864,7 +945,8 @@ body {
   align-content: start;
 }
 @media (max-width: 1023px) {
-  .cx-page-fill {
+  .cx-page-fill,
+  .cx-banner ~ .app-main .cx-page-fill {
     height: auto;
   }
   .cx-fill-row,

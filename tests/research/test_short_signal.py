@@ -51,8 +51,8 @@ def test_random_baseline_is_centred_on_zero():
 
 
 def test_build_dataset_on_fixture(store):
-    """A dataset can be built on the fake data: the features come only from tech and the monthly factor table, y is that
-    day's rank. Fake data without a factor table is skipped."""
+    """A dataset can be built on the fake data: the features come only from tech and the monthly features table, y is that
+    day's rank. Fake data without a features table is skipped."""
     if not store.has("features"):
         pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
@@ -66,8 +66,8 @@ def test_build_dataset_on_fixture(store):
 
 
 def test_dataset_reads_the_production_features(store):
-    """The new dataset reads the daily grid of the factor table directly: rows = that day's stock pool, features
-    identical to the factor table, fwd is the return over the next `horizon` days."""
+    """The new dataset reads the daily grid of the features table directly: rows = that day's stock pool, features
+    identical to the features table, fwd is the return over the next `horizon` days."""
     from quantlab.data.portal import DataPortal
     data = SS.dataset(store, horizon=3, first="2024-06-01", features=("roic", "rsi_14"))
     d = data.d
@@ -84,4 +84,4 @@ def test_dataset_reads_the_production_features(store):
     assert d["y"].between(0, 1).all() and d.groupby("date")["y"].max().eq(1.0).all()
     assert d["date"].max() <= data.days[-4]                                      # the last few days whose answers are not revealed are dropped
     with pytest.raises(KeyError, match="has no columns"):
-        SS.dataset(store, features=("roic", "no_such_factor"))
+        SS.dataset(store, features=("roic", "no_such_feature"))

@@ -1,7 +1,7 @@
 """FX rates (fx_daily table): how many dollars 1 unit of this currency is worth.
 
 Amounts in statements are in the statement currency (currency column; about 3% of companies are not in USD), while
-prices and market caps are in USD. Factors use this table to convert statement amounts to USD.
+prices and market caps are in USD. Features use this table to convert statement amounts to USD.
 
 Source: FMP's FX daily bars historical-price-eod/light, with code written as USD*** (how many *** per 1 dollar), and we
 store its reciprocal.

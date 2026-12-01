@@ -100,8 +100,8 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
             if annual:
                 registry.save_curve(conn, f"20250201T12000{k}-news{k:02d}", {
                     "dates": ["2020-01-02", "2020-01-03"], "strategy": [1.0, 1.01], "benchmark": [1.0, 1.005]})
-    params = {"factor": "roic", "horizon": 12, "grid": "M", "negate": False}
-    with experiments.study("single_factor", params, store=store, settings=settings, connect=connect) as run:
+    params = {"feature": "roic", "horizon": 12, "grid": "M", "negate": False}
+    with experiments.study("single_feature", params, store=store, settings=settings, connect=connect) as run:
         d = load_panel(store, horizons=(12,), grid="M", columns=["roic"])
         run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12), "M"))
     folders = strategy_folders(root.parent / "strategies", [{"name": "news_test", "author": "Member A",

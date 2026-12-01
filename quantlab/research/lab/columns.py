@@ -1,6 +1,6 @@
 """Three sources of new columns.
 
-A. Existing columns: columns of the features table (registered factors, or base columns like market_cap). Already in the
+A. Existing columns: columns of the features table (registered features, or base columns like market_cap). Already in the
 panel.
 B. Prototype columns: a function that gives every stock a number on each rating date, not yet written to the features
 table.
@@ -22,7 +22,7 @@ trend...).
 
 Point-in-time is guaranteed by the tool: the portal handed to the function for rating date D is DataPortal(store,
 as_of=D) (00:00 of D) and only sees data up to the D-1 close,
-the same rule as the factors in the features table. It cannot read the store directly, and at() can only move backward,
+the same rule as the features in the features table. It cannot read the store directly, and at() can only move backward,
 not forward, so it cannot peek at the future.
 Computed columns are cached by "data version + the function's source code"; if the function changes it is recomputed.
 """
@@ -82,7 +82,7 @@ def source_hash(func: Callable) -> str:
 class FrozenPortal:
     """The DataPortal a prototype function gets: it cannot read the store directly; at() can only move to a time no
     later than now (looking back is fine, looking forward is not).
-    Looking back is allowed because functions of the factor library (factors.api.inputs, universe) call portal.at(rating
+    Looking back is allowed because functions of the feature library (features.api.inputs, universe) call portal.at(rating
     date) internally."""
 
     def __init__(self, portal: DataPortal):

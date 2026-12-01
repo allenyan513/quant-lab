@@ -1,15 +1,15 @@
 """The console endpoints do not read the big tables in the data directory ("the console only reads Neon" in .claude/rules/web.md).
 
-When a cold instance touches a table for the first time, it downloads all years of its files from the bucket (prices 269 MB, market cap 161 MB, a year of the feature table about 220 MB).
-On 2026-11-25 the review page, the factor library page and the (since removed) grades page took ten to dozens of seconds to open because of this. Numbers that need these tables
-are computed by the daily pipeline and stored in Neon (data_flags, factor_coverage), and the endpoints read them directly.
+When a cold instance touches a table for the first time, it downloads all years of its files from the bucket (prices 269 MB, market cap 161 MB, a year of the features table about 220 MB).
+On 2026-11-25 the review page, the feature library page and the (since removed) grades page took ten to dozens of seconds to open because of this. Numbers that need these tables
+are computed by the daily pipeline and stored in Neon (data_flags, feature_coverage), and the endpoints read them directly.
 
 Here we first store what the pipeline would store, then call every console GET endpoint one by one (the same list as test_shapes.py) and record which big tables each endpoint touched.
 """
 import pytest
 
 from quantlab.data.store import Store
-from quantlab.factors import coverage
+from quantlab.features import coverage
 
 from .test_shapes import endpoints
 

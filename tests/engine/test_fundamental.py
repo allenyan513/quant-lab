@@ -103,7 +103,7 @@ def test_missing_is_nan(qb):
 
 
 def test_matches_feature_table(store):
-    """For the same rating day, the fundamental object's ROIC, earnings yield and the factor table agree.
+    """For the same rating day, the fundamental object's ROIC, earnings yield and the features table agree.
     The same for foreign-currency statements (FOREIGN, CURRENCY_SWITCH): statement amounts are all converted to USD at D-1's exchange rate."""
     d = date(2024, 6, 3)
     qb = QuantBook(store, as_of=datetime.combine(d, datetime.min.time()))

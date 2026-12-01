@@ -17,7 +17,7 @@ const FACTS: [string, string][] = [
 
 const STEPS = [
   { title: "Data", text: "Daily prices, statements and market caps from FMP, versioned and checked every day. Suspect values are reviewed by hand before a version is released." },
-  { title: "Research", text: "A shared factor library and studies on top of it. Bring your own data in data/mine/ with the day each row became known." },
+  { title: "Research", text: "A shared feature library and studies on top of it. Bring your own data in data/mine/ with the day each row became known." },
   { title: "Backtest", text: "Write the strategy in Python with QuantConnect's API and run it on your laptop. Every run is registered and its equity curve uploaded." },
   { title: "Daily result", text: "A live strategy writes one result file per trading day. It is published once and never rewritten." },
 ];
@@ -25,14 +25,14 @@ const STEPS = [
 const FEATURES = [
   { title: "Point-in-time data", text: "Every read goes through DataPortal, which returns only what was known at “now”.", code: "DataPortal(store, as_of)" },
   { title: "Reviewed, versioned data", text: "Blocking checks stop a bad update; suspect market caps and prices wait for a person's verdict.", code: "ql data check" },
-  { title: "Factor library and studies", text: "Factors are code with tests; each study records what it found and on which data version.", code: "quantlab/factors/" },
+  { title: "Feature library and studies", text: "Features are code with tests; each study records what it found and on which data version.", code: "quantlab/features/" },
   { title: "A QuantConnect-style engine", text: "The same classes and four-step framework as LEAN, written from scratch and open to change.", code: "ql backtest <strategy>" },
   { title: "Comparable backtests", text: "Annual return, Sharpe and drawdown for every run, overlaid on one chart. Runs on a changed engine are flagged.", code: "ql new <strategy>" },
   { title: "A pipeline that reports in", text: "Cloud Scheduler starts it after the close; a missing result or a failed check sends an email.", code: "/dashboard/daily" },
 ];
 
 const ROLES = [
-  { name: "Member", tone: "muted" as const, text: "Every page of the dashboard: data, factors, studies, backtests, daily runs and results." },
+  { name: "Member", tone: "muted" as const, text: "Every page of the dashboard: data, features, studies, backtests, daily runs and results." },
   { name: "Admin", tone: "accent" as const, text: "Also records data verdicts and handles issues, and manages accounts and roles on the Users page." },
 ];
 
@@ -53,9 +53,9 @@ function ProductShot() {
           <b>Strategies</b>
           <span>long_12m</span>
           <span>short_7d</span>
-          <b>Shared</b>
+          <b>Data</b>
           <span>Data</span>
-          <span>Factors</span>
+          <span>Features</span>
           <span>Daily runs</span>
         </div>
         <div className="st-shot-pane">

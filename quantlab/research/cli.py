@@ -1,13 +1,13 @@
 """ql study ...
 
-        ql study factor roic --horizon 12            run one factor through the ruler, print the result and register it
+        ql study feature roic --horizon 12           run one feature through the ruler, print the result and register it (single_feature)
         ql study model v5 --horizon 12               run one model (quantlab/models/) through the ruler, registered as long_model
         ql study baseline --draws 1000               random baseline: how large a main metric luck can give
-        ql study list [--name single_factor]         look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
+        ql study list [--name single_feature]        look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
         ql lab ablate --add sue --horizon 3          ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
         ql study short-train short_v1                train the official model of the short-term signal, written to <data directory>/models/short_v1/
 
-The factor must already be in the monthly grid of the features table (ql features build --grid M --from ... --to ...).
+The feature must already be in the monthly grid of the features table (ql features build --grid M --from ... --to ...).
 """
 import json
 import sys
@@ -19,12 +19,12 @@ _GUARD = {"正常": "ok", "破了": "broken"}
 def register(subparsers) -> None:
     study = subparsers.add_parser("study", help="Research: evaluation, random baseline, experiment registry").add_subparsers(
         dest="study_command", required=True)
-    f = study.add_parser("factor", help="Evaluate one factor")
-    f.add_argument("factor")
+    f = study.add_parser("feature", help="Evaluate one feature")
+    f.add_argument("feature")
     f.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
     f.add_argument("--grid", choices=["M", "D"], default="M")
-    f.add_argument("--negate", action="store_true", help="Negate the score (for factors where smaller is better)")
-    f.set_defaults(func=_factor)
+    f.add_argument("--negate", action="store_true", help="Negate the score (for features where smaller is better)")
+    f.set_defaults(func=_feature)
     m = study.add_parser("model", help="Evaluate one model")
     m.add_argument("version", help="Model version, e.g. v5")
     m.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
@@ -47,7 +47,7 @@ def register(subparsers) -> None:
     lab_cli.register(subparsers)
 
 
-def _factor(args, settings) -> int:
+def _feature(args, settings) -> int:
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
 
@@ -57,21 +57,21 @@ def _factor(args, settings) -> int:
 
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
-    if args.factor not in have:
-        print(f"Factor {args.factor} is not in the features table. Run ql features build --grid {args.grid} … first", file=sys.stderr)
+    if args.feature not in have:
+        print(f"Feature {args.feature} is not in the features table. Run ql features build --grid {args.grid} … first", file=sys.stderr)
         return 1
-    params = {"factor": args.factor, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
-    with experiments.study("single_factor", params, store=store, settings=settings) as run:
-        d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=[args.factor])
+    params = {"feature": args.feature, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
+    with experiments.study("single_feature", params, store=store, settings=settings) as run:
+        d = load_panel(store, horizons=(args.horizon,), grid=args.grid, columns=[args.feature])
         if d.empty:
             print("The panel is empty: no grading day has an answer yet", file=sys.stderr)
             raise SystemExit(1)
-        score = -d[args.factor] if args.negate else d[args.factor]
+        score = -d[args.feature] if args.negate else d[args.feature]
         ev = evaluate(d, score, horizon=args.horizon)
         run.save_evaluation(to_evaluation(ev, args.grid))
         r, checks = summarise(ev)
         run.statistics = {"Grading Days": str(ev["base"].size), "Rows": str(len(d))}
-    _print_summary(f"{args.factor} ({args.horizon} months)", r, checks, run)
+    _print_summary(f"{args.feature} ({args.horizon} months)", r, checks, run)
     return 0
 
 
@@ -183,7 +183,7 @@ def _short_train(args, settings) -> int:
     params = {"version": args.version, "features": model.FEATURES, "horizon_days": model.HORIZON_DAYS,
               "trees": SS.TREES, "rounds": SS.ROUNDS, "train_every": SS.TRAIN_EVERY, "phases": list(short_train.PHASES)}
     with experiments.study("short_train", params, store=store, settings=settings) as run:
-        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # official factor table: the same numbers as live scoring
+        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # official features table: the same numbers as live scoring
         d = data.d
         content = short_train.train(d, model.FEATURES, args.version,
                                     {"data_version": store.version, "code_version": settings.code_version,

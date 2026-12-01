@@ -31,7 +31,7 @@ def endpoints(w):
         "backtest_insights": f"/api/backtests/{bt}/insights/{_insight_day(w, bt)}",
         "backtest_compare": f"/api/backtests/compare?ids={bt},20250102T120000-000001",
         "strategies": "/api/strategies",
-        "factors": "/api/factors",
+        "features": "/api/features",
         "studies": "/api/studies",
         "study": f"/api/studies/{study}",
         "data_tables": "/api/data/tables",

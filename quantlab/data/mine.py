@@ -2,7 +2,7 @@
 
 Everything else under `data/` is downloaded from online and managed by the program (sync, version switch, cleanup), and
 is read-only. **`data/mine/` is your own territory**:
-things pulled from new data sources (news, social media, other APIs), tables you made, factors you computed. The program
+things pulled from new data sources (news, social media, other APIs), tables you made, features you computed. The program
 never touches it: no sync, no cleanup,
 and it is not in git (`data/` as a whole is not in git).
 

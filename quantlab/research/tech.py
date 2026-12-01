@@ -8,8 +8,8 @@ rating date D itself never enters the features.
 There is a test in test_tech.py for exactly this: change every price after a given day and the features of that day and
 earlier do not change at all.
 
-These are research prototypes. Whichever turns out useful and should go into the ratings is added to quantlab/factors/
-following the factor rules.
+These are research prototypes. Whichever turns out useful and should go into the ratings is added to quantlab/features/
+following the feature rules.
 """
 import numpy as np
 import pandas as pd
@@ -58,9 +58,9 @@ def own_history_percentile(x: pd.DataFrame, window: int = 3 * YEAR, min_periods:
 
 
 def carry_forward(monthly: pd.DataFrame, value: str, days: pd.DatetimeIndex, columns, limit: int = 25) -> pd.DataFrame:
-    """Monthly factor table (with columns date, sid and value) -> daily wide table: each trading day uses the value of
+    """Monthly features table (with columns date, sid and value) -> daily wide table: each trading day uses the value of
     the latest monthly rating date, carried forward at most `limit` days.
-    The factor of monthly rating date D only uses data up to D-1, so it is usable from day D itself."""
+    The feature of monthly rating date D only uses data up to D-1, so it is usable from day D itself."""
     wide = monthly.pivot(index="date", columns="sid", values=value)
     return wide.reindex(days).ffill(limit=limit).reindex(columns=columns)
 

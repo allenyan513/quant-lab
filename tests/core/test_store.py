@@ -208,7 +208,7 @@ def test_closed_transaction_refuses_more_work(root):
 
 
 def test_open_columns_union_across_partitions(root):
-    """features may carry factor columns; when different partitions have different factor columns they are aligned by column name on read."""
+    """features may carry feature columns; when different partitions have different feature columns they are aligned by column name on read."""
     base = {"sid": 1, "grid": "M", "symbol": "A", "company_id": "c", "price": 1.0, "market_cap": 1.0, "adv_60d": 1.0,
             "universe_rank": 1, "in_universe": True, "stmt_age_days": None}
     t = Store(root).begin()

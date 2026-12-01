@@ -24,7 +24,7 @@ from quantlab.data.portal import DataPortal
 
 FIELDS_CSV = Path(__file__).with_name("fields.csv")
 KINDS = ("number", "bool", "string", "date", "special")
-QUARTER_GAP_DAYS = (80, 100)          # same as the factors' Inputs.consecutive: two adjacent periods count as consecutive only if their period ends are 80-100 days apart
+QUARTER_GAP_DAYS = (80, 100)          # same as the features' Inputs.consecutive: two adjacent periods count as consecutive only if their period ends are 80-100 days apart
 FX_MAX_AGE_DAYS = 10                  # look back at most 10 days for the exchange rate
 
 FLOW_ITEMS = ["revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax",
@@ -109,7 +109,7 @@ def cross_section(portal: DataPortal) -> pd.DataFrame:
     """Row index sid: every security with a close price on the last visible trading day at that time.
     Columns: security attributes, the last day's raw price and traded value, market cap, the sum of each item over the latest four consecutive quarters (<item>_ttm),
     each item of the latest period (<item>_q0), the received date and period end of the latest period, a few ratios.
-    Amounts in financial statements are converted to USD at the exchange rate of the last visible trading day (looking back at most 10 days), consistent with the factors."""
+    Amounts in financial statements are converted to USD at the exchange rate of the last visible trading day (looking back at most 10 days), consistent with the features."""
     vt = portal.visible_through
     if vt.year < 1900:
         return pd.DataFrame(index=pd.Index([], name="sid", dtype="int32"))

@@ -9,6 +9,6 @@
         plots.py        charts (needs matplotlib, only used in the research environment)
     cli.py          ql study …
 
-Reads that look at the future always use DataPortal(store, as_of=None). Factors, models and algorithms must not read
+Reads that look at the future always use DataPortal(store, as_of=None). Features, models and algorithms must not read
 this way.
 """

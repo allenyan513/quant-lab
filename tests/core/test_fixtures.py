@@ -174,12 +174,12 @@ def test_statements_known_dates_follow_the_acceptance_rule(store):
     assert ((st["known_date"] - st["accepted_at"].dt.normalize()).dt.days <= 5).all()
 
 
-def test_features_built_by_real_factor_code(store):
-    """The fake data's features table is built with the real build_features: two grids, all registered factors."""
-    from quantlab.factors.api import factor_names
+def test_features_built_by_real_feature_code(store):
+    """The fake data's features table is built with the real build_features: two grids, all registered features."""
+    from quantlab.features.api import feature_names
     f = store.read("features")
     assert set(f["grid"]) == {"M", "D"}
-    assert set(factor_names()) <= set(f.columns)
+    assert set(feature_names()) <= set(f.columns)
     last = f[(f["grid"] == "D") & (f["date"] == f["date"].max())].set_index("sid")
     assert f["date"].max() == ts("2025-01-02")             # the next trading day after the last data day: "rate tomorrow" has features to read
     assert (last["known_date"] == ts("2024-12-31")).all()

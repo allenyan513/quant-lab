@@ -2,7 +2,7 @@
 data/mine/ yourself (mine(), quantlab/data/mine.py).
 
 A DataPortal carries a "now" (as_of, US Eastern time). Every row it returns satisfies known_date <= visible_through,
-that is, "already knowable at the time asked". Factors, models and algorithms all get data through it, so they cannot
+that is, "already knowable at the time asked". Features, models and algorithms all get data through it, so they cannot
 see the future even if they try.
 
 Apart from the writers (ingestion and updates in quantlab/data/) and Store's own tests, no code uses Store.read
@@ -14,7 +14,7 @@ Conventions:
 - Dates in arguments accept datetime.date; date columns in returned tables are datetime64[ns].
 - sids=None means all securities.
 - Quarantined stocks (the `quarantine` table, quantlab/data/quarantine.py) are left out of every read: a stock whose
-  data failed a per-stock check does not exist for factors, models and algorithms until the daily update releases it.
+  data failed a per-stock check does not exist for features, models and algorithms until the daily update releases it.
   DataPortal(store, quarantined=True) shows them anyway (the console's data pages, so a human can look at them).
 """
 import bisect
@@ -348,16 +348,16 @@ class DataPortal:
         return self.table(table, where=(" and ".join(where) or "true"), params=args,
                           order=f"sid, {date_col}")
 
-    # -- Factor table --
+    # -- Features table --
 
     def features(self, names: Sequence[str] | None = None, on: date | None = None,
                  grid: Literal["M", "D"] = "M", only_universe: bool = True) -> pd.DataFrame:
-        """The factor table for the rating day on, row index sid. on=None takes the latest visible rating day.
-        names only limits which factor columns are returned; base columns (symbol, company_id, price, market_cap,
+        """The features table for the rating day on, row index sid. on=None takes the latest visible rating day.
+        names only limits which feature columns are returned; base columns (symbol, company_id, price, market_cap,
         adv_60d, universe_rank,
         in_universe, stmt_age_days, date, grid, known_date) are always returned. If that day is not in the table (or not
         visible yet): returns an empty table.
-        A factor in names that the table does not have: KeyError."""
+        A feature in names that the table does not have: KeyError."""
         vt = self.visible_through
         # search from the latest year backwards and stop when found: read only (with a master, download only) the year
         # that is used
@@ -377,7 +377,7 @@ class DataPortal:
         if names is not None:
             missing = [n for n in names if n not in f.columns]
             if missing:
-                raise KeyError(f"These factors are not in the features table: {missing}")
+                raise KeyError(f"These features are not in the features table: {missing}")
             f = f[[c for c in FEATURE_BASE if c != "sid"] + list(names)]
         return f
 

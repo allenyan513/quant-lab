@@ -2,13 +2,13 @@
 
         ql features build --grid M --from 2008-01-01 --to 2026-11-01     monthly grid, rebuild the whole span
         ql features build --grid D --date 2026-11-19                     compute one day only (the daily pipeline calls the same function)
-        ql features build ... --only roic,earnings_yield                 compute only these factors, other factor columns already in the table are kept
+        ql features build ... --only roic,earnings_yield                 compute only these features, other feature columns already in the table are kept
         ql features build ... --dry-run                                  compute and print an overview, do not write the table
     ql features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
                                                                      large backfill: compute locally first, one file per
                                                                      year
     ql features push data/stage/features                             then upload in one go (takes the lock, one data version)
-    ql features list                                                 registered factors and descriptions
+    ql features list                                                 registered features and descriptions
 """
 import sys
 from datetime import date
@@ -23,7 +23,7 @@ def register(subparsers) -> None:
     build.add_argument("--date", type=date.fromisoformat, help="Build this one day only")
     build.add_argument("--from", dest="first", type=date.fromisoformat, help="First day (inclusive)")
     build.add_argument("--to", dest="last", type=date.fromisoformat, help="Last day (inclusive)")
-    build.add_argument("--only", help="Build only these factors, comma-separated")
+    build.add_argument("--only", help="Build only these features, comma-separated")
     build.add_argument("--dry-run", action="store_true", help="Build without writing")
     build.add_argument("--stage", type=Path, help="Large backfill: save one file per year into this directory, without writing the data "
                                                   "directory or the bucket; years already saved are skipped (rerun to resume). "
@@ -32,7 +32,7 @@ def register(subparsers) -> None:
     push.add_argument("stage", type=Path, help="The directory used by ql features build --stage")
     push.set_defaults(func=_push)
     build.set_defaults(func=_build)
-    features.add_parser("list", help="Registered factors and their descriptions").set_defaults(func=_list)
+    features.add_parser("list", help="Registered features and their descriptions").set_defaults(func=_list)
 
 
 def _build(args, settings) -> int:
@@ -123,7 +123,7 @@ def _stage(args, settings, dates, names, years) -> int:
 
 def _push(args, settings) -> int:
     """Write the staged results in one go: take the pipeline lock, align with the master copy, merge each year's result
-    into the factor table by primary key (new overwrites old), and commit only once at the end.
+    into the features table by primary key (new overwrites old), and commit only once at the end.
     When this machine holds a copy of the bucket, each file is first uploaded to the bucket (chunked upload) and then
     written locally. If the pipeline is running, it errors; push again after it finishes."""
     import time
@@ -158,8 +158,8 @@ def _nothing():
 
 
 def _summary(df, names) -> None:
-    from .api import factor_names
-    names = names or factor_names()
+    from .api import feature_names
+    names = names or feature_names()
     for on, g in df.groupby("date"):
         u = g[g["in_universe"]]
         cover = "  ".join(f"{n} {u[n].notna().mean():.0%}" for n in names) if len(u) else ""
@@ -167,10 +167,10 @@ def _summary(df, names) -> None:
 
 
 def _list(args, settings) -> int:
-    from .api import factor_names
-    from .registry import FACTORS
-    for n in factor_names():
-        f = FACTORS[n]
+    from .api import feature_names
+    from .registry import FEATURES
+    for n in feature_names():
+        f = FEATURES[n]
         need = ", ".join(s for s in (f"{f.quarters} quarters" if f.quarters else "", f"{f.bars} daily bars" if f.bars else "") if s)
         print(f"{n:<20} needs {need or '-'}  source: {f.source or '-'}")
         doc = (f.func.__doc__ or "").strip().splitlines()

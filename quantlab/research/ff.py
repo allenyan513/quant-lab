@@ -7,7 +7,7 @@
 
 The data is the ff_factors table (Ken French's data library). This table is invisible to algorithms (visible=False) and
 DataPortal cannot read it,
-so this uses Store.read directly. Only in research and evaluation; factors and models must not use it (CLAUDE.md rule
+so this uses Store.read directly. Only in research and evaluation; features and models must not use it (CLAUDE.md rule
 1).
 """
 from datetime import date

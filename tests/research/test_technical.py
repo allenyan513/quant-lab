@@ -1,4 +1,4 @@
-"""Technical factors of the short-term signal (quantlab/factors/technical.py): checked one by one against the research
+"""Technical features of the short-term signal (quantlab/features/technical.py): checked one by one against the research
 prototype (quantlab/research/tech.py)."""
 from datetime import date
 
@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 
 from quantlab.data.portal import DataPortal
-from quantlab.factors import technical  # noqa: F401
-from quantlab.factors.api import build_features, inputs
-from quantlab.factors.registry import FACTORS, Inputs
+from quantlab.features import technical  # noqa: F401
+from quantlab.features.api import build_features, inputs
+from quantlab.features.registry import FEATURES, Inputs
 from quantlab.research import tech as T
 from quantlab.testing import cases as K
 
@@ -39,16 +39,16 @@ def _random(days=400, names=8, seed=0, holes=True):
 
 @pytest.mark.parametrize("day", [399, 395, 388, 383])
 def test_matches_research_prototype(day):
-    """The prototype computes everything on the full history and then takes one row; the factor takes only the latest
+    """The prototype computes everything on the full history and then takes one row; the feature takes only the latest
     253 bars to compute the last day. The two sides are checked number by number."""
     close, volume = _random()
     want = T.technical(close, volume)                   # row day+1 uses data up to row day
     x = Inputs(ON, _base(close.columns), None, close.iloc[: day + 1].iloc[-253:], volume.iloc[: day + 1].iloc[-60:])
     for name in NAMES:
-        got = FACTORS[name].func(x)
+        got = FEATURES[name].func(x)
         expect = want[name].iloc[day + 1] if day + 1 < len(close) else _next_row(close, volume, name)
         np.testing.assert_allclose(got.to_numpy(), expect.to_numpy(), rtol=1e-6, atol=1e-9, equal_nan=True, err_msg=name)
-    assert FACTORS["ret_63d"].func(x).notna().sum() >= 5
+    assert FEATURES["ret_63d"].func(x).notna().sum() >= 5
 
 
 def _next_row(close, volume, name):
@@ -63,7 +63,7 @@ def _next_row(close, volume, name):
 def test_special_cases():
     close, volume = _random()
     x = Inputs(ON, _base(close.columns), None, close.iloc[-253:], volume.iloc[-60:])
-    f = {n: FACTORS[n].func(x) for n in NAMES}
+    f = {n: FEATURES[n].func(x) for n in NAMES}
     assert pd.isna(f["ma_200"][1]) and pd.notna(f["ma_50"][1]) and pd.isna(f["high_52w"][1])     # only 70 days
     assert pd.isna(f["ma_200"][5]) and pd.notna(f["high_52w"][5])                                # 140 days
     assert f["volume_1d"][3] == 0.0 and pd.isna(f["down_volume_10d"][3])                         # no trades for 10 days: the share cannot be computed
@@ -75,8 +75,8 @@ def test_special_cases():
     assert ((f["down_volume_10d"][ok] >= 0) & (f["down_volume_10d"][ok] <= 1)).all()
     short = Inputs(ON, _base(close.columns), None, close.iloc[-3:], volume.iloc[-3:])            # data just started: no error
     for n in NAMES:
-        assert len(FACTORS[n].func(short)) == len(close.columns), n
-    cap = FACTORS["log_cap"].func(Inputs(ON, pd.DataFrame({"market_cap": [np.e, 0.0, np.nan]}, index=[1, 2, 3])))
+        assert len(FEATURES[n].func(short)) == len(close.columns), n
+    cap = FEATURES["log_cap"].func(Inputs(ON, pd.DataFrame({"market_cap": [np.e, 0.0, np.nan]}, index=[1, 2, 3])))
     assert cap[1] == pytest.approx(1.0) and cap[[2, 3]].isna().all()
 
 
@@ -101,7 +101,7 @@ def test_on_fixture_matches_prototype(store):
 
 
 def test_no_lookahead_and_split(fresh_store):
-    """Change prices on the rating date and after: factors do not change; there is no fake -75% drop on the split day,
+    """Change prices on the rating date and after: features do not change; there is no fake -75% drop on the split day,
     and turnover does not jump either."""
     from quantlab.data.store import Store
     on = date(2022, 6, 3)                                # SPLIT_4_FOR_1 splits 4-for-1 on 2022-06-01

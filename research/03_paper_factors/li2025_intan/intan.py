@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 
 from quantlab.data.portal import DataPortal
-from quantlab.factors.registry import MAX_STMT_AGE, QUARTER_GAP_DAYS, Inputs
-from quantlab.factors.universe import universe
+from quantlab.features.registry import MAX_STMT_AGE, QUARTER_GAP_DAYS, Inputs
+from quantlab.features.universe import universe
 
 ITEMS = ["rd_expense", "sga_expense", "revenue", "net_income", "total_assets"]
 N_QUARTERS = 8          # revenue YoY needs two TTMs, and total assets from four quarters ago are used too
