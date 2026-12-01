@@ -122,7 +122,7 @@ def build(connect, settings, p):
         if key not in cache:
             from quantlab.data.portal import DataPortal
             cache.clear()
-            cache[key] = DataPortal(store)
+            cache[key] = DataPortal(store, quarantined=True)      # a human inspects the data: quarantined stocks too
         return cache[key]
 
     @router.get("/tables")
@@ -175,6 +175,15 @@ def build(connect, settings, p):
         since = q.review_since(store)
         s = q.suspects(store, kind, q.DbReviews(connect), first=since, flagged=flags_of(store, kind, since))
         return {"kind": kind, "since": since, "suspects": records(s)}
+
+    @router.get("/quarantine")
+    def quarantined():
+        """Stocks left out of every read because a per-stock check failed (quantlab/data/quarantine.py), with the
+        verdict a human gave each. A small table in the data plus data_reviews."""
+        from quantlab.data import quality as q
+        from quantlab.data import quarantine
+        store = need_store(p)
+        return {"version": store.version, "quarantined": plain(quarantine.listing(store, q.DbReviews(connect)))}
 
     @router.get("/window")
     def window(kind: ReviewKind, sid: int, day: date, last_day: date | None = None):

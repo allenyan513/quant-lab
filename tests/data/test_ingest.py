@@ -343,24 +343,29 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     no_caps = broken(store, tmp_path / "d", "market_cap", lambda d: d[~((d["sid"] > 60) & (d["date"] == ts(day)))])
     assert failing(no_caps) == ["caps.coverage"]
     wrong_split = broken(store, tmp_path / "e", "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
-    bad = blocking_failures(run_checks(wrong_split, date(2022, 6, 3)))
-    assert [c.name for c in bad] == ["splits.consistent"] and str(K.SPLIT_4_FOR_1) in bad[0].detail
+    checks = run_checks(wrong_split, date(2022, 6, 3))
+    split = {c.name: c for c in checks}["splits.consistent"]
+    assert not blocking_failures(checks)                                # a bad split isolates its stock (quarantine.py)
+    assert not split.ok and split.isolate and str(K.SPLIT_4_FOR_1) in split.detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 closing prices" in warn[0].detail
 
 
-def test_a_reviewed_split_no_longer_blocks(store, tmp_path):
-    """FMP's split does not match the price, and a person reviewed it and recorded a verdict (kind = split, day = split date): splits.consistent lets it through; verdicts of other kinds do not count."""
+def test_a_split_judged_real_passes(store, tmp_path):
+    """FMP's split does not match the price, and a person judged it real (kind = split, day = split date): splits.consistent passes.
+    "wrong" (the data is wrong) and verdicts of other kinds do not count: the stock stays quarantined until a refetch fixes it."""
     from quantlab.data.quality import MemoryReviews
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     day = date(2022, 6, 3)
     when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
     reviews = MemoryReviews()
+    split = lambda: {c.name: c for c in run_checks(wrong_split, day, reviews=reviews)}["splits.consistent"]   # noqa: E731
     reviews.set("cap", K.SPLIT_4_FOR_1, when.date(), "real")
-    assert [c.name for c in blocking_failures(run_checks(wrong_split, day, reviews=reviews))] == ["splits.consistent"]
+    assert not split().ok
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
-    check = {c.name: c for c in run_checks(wrong_split, day, reviews=reviews)}["splits.consistent"]
-    assert check.ok and "already reviewed" in check.detail
+    assert not split().ok
+    reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "real")
+    assert split().ok
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):

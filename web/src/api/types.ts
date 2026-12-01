@@ -34,6 +34,8 @@ export type Overview = {
     updated_through: string | null;
     version: string | null;
     checks: { day: string | null; block_failed: number; warn_failed: number };
+    /** stocks left out of every read because a per-stock check failed (quantlab/data/quarantine.py) */
+    quarantined: number;
   };
   results: ResultStatus[];
   board: BoardCell[];
@@ -214,6 +216,20 @@ export type Suspect = { sid: number; symbol: string | null; date: string; value:
 export type ReviewKind = "cap" | "price" | "split";
 /** since: cap and price only look at this day onward (the console only scans the last year; use `ql data suspects --from` for older); null for split. */
 export type Suspects = { kind: ReviewKind; since: string | null; suspects: Suspect[] };
+/** A stock left out of every read (quantlab/data/quarantine.py): day = the problem day (the split date), since = the day it went
+ * on the list, sessions = trading days on the list, verdict = a human's verdict on that split (null = not judged). */
+export type QuarantinedStock = {
+  sid: number;
+  symbol: string | null;
+  day: string;
+  since: string;
+  sessions: number;
+  check_name: string;
+  detail: string;
+  ratio: number | null;
+  verdict: "real" | "wrong" | null;
+};
+export type Quarantine = { version: string; quarantined: QuarantinedStock[] };
 export type Window = { sid: number; symbol: string | null; first: string; last: string; series: { date: string; close: Num; market_cap?: Num; shares?: Num }[] };
 export type Review = { kind: ReviewKind; sid: number; day: string; verdict: "real" | "wrong"; set_by: string; note: string; set_at: string; symbol?: string | null };
 export type Reviews = { reviews: Review[] };

@@ -1,11 +1,12 @@
-/** Review: three queues of suspicious market caps, suspicious prices and unmatched splits (judge "real" or "wrong", a run of consecutive days is judged together);
+/** Review: suspicious market caps and prices (judge "real" or "wrong", a run of consecutive days is judged together), and quarantined stocks;
  * judged ones can be looked up and changed; the queue of data issues (new securities, inferred ticker changes, pending splits, missing FX rates...) is marked handled or ignored.
- * An unmatched split blocks the whole data update: once judged (real or not) the next update lets it through; the data itself is not changed. */
+ * Quarantined (since 2026-12-01, quantlab/data/quarantine.py): a stock whose split does not add up is left out of every read and the daily update
+ * carries on; each update refetches it and lets it back once the data adds up. "Real" lets it back at the next update; "wrong" keeps it out. */
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { post } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Issue, Issues, ReviewKind, Reviews, Suspect, Suspects, Window } from "../api/types";
+import type { Issue, Issues, Quarantine, QuarantinedStock, ReviewKind, Reviews, Suspect, Suspects, Window } from "../api/types";
 import { Lines } from "../charts";
 import { ConfirmDialog, DataTable, Load, textStyle, Tools, useToast } from "../components/console";
 import { PageSection } from "../design/public-chrome";
@@ -21,7 +22,7 @@ type View = "queue" | "done" | "issues";
 const KINDS: { key: Kind; label: string }[] = [
   { key: "cap", label: "Suspect caps" },
   { key: "price", label: "Suspect prices" },
-  { key: "split", label: "Mismatched splits" },
+  { key: "split", label: "Quarantined" },
 ];
 type Verdict = { kind: Kind; sid: number; symbol: string | null; day: string; last_day?: string; verdict: "real" | "wrong" };
 
@@ -34,7 +35,7 @@ export default function DataReview() {
   const canWrite = useCan("write");
   return (
     <>
-      <DataHead lede="Look at suspect market caps, prices and mismatched splits, and judge each real or wrong. Caps and prices judged wrong are left out of every read; a judged split no longer blocks the update." />
+      <DataHead lede="Look at suspect market caps and prices, and at quarantined stocks. A stock whose data fails a per-stock check is left out of every read; the daily update carries on without it, refetches it each day, and lets it back once the data adds up or you judge it real." />
       <PageSection pad="bottom">
         <div className="cx-stack">
           <Tools>
@@ -52,7 +53,7 @@ export default function DataReview() {
             )}
             {!canWrite && <ReadOnlyNote what="record verdicts or handle issues" />}
           </Tools>
-          {view === "queue" && <Queue kind={kind} />}
+          {view === "queue" && (kind === "split" ? <Quarantined /> : <Queue kind={kind} />)}
           {view === "done" && <Done kind={kind} />}
           {view === "issues" && <IssueQueue />}
         </div>
@@ -129,6 +130,84 @@ function Queue({ kind }: { kind: Kind }) {
   );
 }
 
+const STATE: Record<"real" | "wrong" | "none", { label: string; tone: "up" | "muted" | "warn" }> = {
+  real: { label: "Judged real · back at next update", tone: "up" },
+  wrong: { label: "Judged wrong · waiting for a fix", tone: "muted" },
+  none: { label: "Not judged · refetched daily", tone: "warn" },
+};
+
+/** The quarantine list (GET /data/quarantine): what is left out of every read, why, since when, and what a human said. */
+function Quarantined() {
+  const q = useApi<Quarantine>("/data/quarantine");
+  const canWrite = useCan("write");
+  const [open, setOpen] = useState<QuarantinedStock>();
+  const [judge, setJudge] = useState<Verdict>();
+  const verdict = (x: QuarantinedStock, v: "real" | "wrong") => setJudge({ kind: "split", sid: x.sid, symbol: x.symbol, day: x.day, verdict: v });
+  return (
+    <Load q={q} what="quarantined stocks">
+      {(d) => (
+        <div className="cx-stack">
+          <p className="ui-meta">
+            {!d.quarantined.length
+              ? "No stock is quarantined: every stock passed the per-stock checks in the last data update."
+              : `${d.quarantined.length} stock(s) are left out of every read: factors, strategies, backtests and the daily result files. Each daily update refetches them from FMP and releases those whose data now adds up. Real lets a stock back at the next update; Wrong keeps it out until a refetch fixes it. Click a row to see 30 days either side.`}
+          </p>
+          <DataTable
+            rows={d.quarantined}
+            rowKey={(x) => String(x.sid)}
+            onRowClick={setOpen}
+            selected={(x) => x === open}
+            empty="No stock is quarantined."
+            cols={[
+              {
+                key: "symbol",
+                title: "Symbol",
+                render: (x) => (
+                  <Link to={`/data/securities/${x.symbol ?? x.sid}`} onClick={(e) => e.stopPropagation()} className="num c-accent-ink">
+                    {x.symbol ?? x.sid}
+                  </Link>
+                ),
+              },
+              { key: "day", title: "Problem day", render: (x) => <span className="num">{x.day}</span> },
+              { key: "check_name", title: "Check", render: (x) => <span className="num ui-muted">{x.check_name}</span> },
+              { key: "detail", title: "What doesn't add up", sort: false, wrap: true },
+              {
+                key: "since",
+                title: "Out since",
+                render: (x) => (
+                  <span>
+                    <span className="num">{x.since}</span> <span className="ui-meta">· <span className="num">{x.sessions}</span> trading day(s)</span>
+                  </span>
+                ),
+              },
+              { key: "verdict", title: "State", render: (x) => <Pill tone={STATE[x.verdict ?? "none"].tone}>{STATE[x.verdict ?? "none"].label}</Pill> },
+              {
+                key: "act",
+                title: "",
+                sort: false,
+                render: (x) =>
+                  canWrite ? (
+                    <span className="cx-inline" onClick={(e) => e.stopPropagation()}>
+                      <Chip onClick={() => verdict(x, "real")}>Real</Chip>
+                      <Chip onClick={() => verdict(x, "wrong")}>Wrong</Chip>
+                    </span>
+                  ) : null,
+              },
+            ]}
+          />
+          {open && (
+            <Around
+              kind="split"
+              s={{ sid: open.sid, symbol: open.symbol, date: open.day, last_date: open.day, days: 1, value: open.ratio, reason: open.detail }}
+            />
+          )}
+          {judge && <JudgeDialog v={judge} onClose={() => setJudge(undefined)} onDone={q.reload} />}
+        </div>
+      )}
+    </Load>
+  );
+}
+
 function Around({ kind, s }: { kind: Kind; s: Suspect }) {
   const q = useApi<Window>(`/data/window?kind=${kind}&sid=${s.sid}&day=${s.date}&last_day=${s.last_date}`);
   return (
@@ -173,8 +252,8 @@ function JudgeDialog({ v, onClose, onDone }: { v: Verdict; onClose: () => void; 
       <p className="ui-muted">
         {v.kind === "split"
           ? v.verdict === "wrong"
-            ? "Wrong: FMP got this split wrong. The split check stops blocking it and the next data update goes through. The data itself is not changed; fixing it is a separate job."
-            : "Real: the split did happen; FMP's date or prices just don't line up. The split check stops blocking it and the next data update goes through. The data itself is not changed."
+            ? "Wrong: the split data is wrong. The stock stays out of every read; each daily update refetches it from FMP and lets it back once the split adds up."
+            : "Real: the split did happen; the price just moved a lot that day. The stock is back in every read from the next data update. The data itself is not changed."
           : v.verdict === "wrong"
             ? "Wrong: this value is dropped for these days whenever data is read (factors and strategies never see it)."
             : "Real: the value is right (something big really happened). No more alerts for it."}

@@ -69,10 +69,13 @@ def build(connect, settings, p):
         as_of = calendar.grading_day(now)
         first = today - timedelta(days=BOARD_DAYS)
         store = p.open_store()
-        data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0}}
+        data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0},
+                "quarantined": 0}
         if store is not None:
             data["version"] = store.version
             data["updated_through"] = updated_through(store)
+            # stocks left out of every read (quantlab/data/quarantine.py): the count is in the manifest, no table read
+            data["quarantined"] = store.info("quarantine")["rows"]
         alerts, results, board = [], [], []
         live = res.live(p)
         with connect() as conn:

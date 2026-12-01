@@ -58,6 +58,29 @@ def test_judge_a_stuck_split(fresh):
     assert [x["kind"] for x in c.get("/api/data/reviews?kind=split").json()["reviews"]] == ["split"]
 
 
+def test_quarantined_stocks_are_listed_and_judged(fresh):
+    """A stock on the quarantine list (quantlab/data/quarantine.py): the review page lists it with its verdict, the overview counts it,
+    and the console's data pages still show its prices so a human can look."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    c = fresh.client()
+    assert c.get("/api/data/quarantine").json()["quarantined"] == [] and c.get("/api/overview").json()["data"]["quarantined"] == 0
+    store = Store(fresh.root)
+    split_day = store.read("splits", where="sid = 5")["date"].iloc[0]
+    txn = store.begin("quarantine")
+    through = pd.Timestamp(store.info("calendar")["max_date"])                  # put on the list by the last update
+    txn.write("quarantine", pd.DataFrame({"sid": [5], "since": [through], "day": [split_day],
+                                          "check_name": ["splits.consistent"], "detail": ["split 4 on the day: 9.00x"]}))
+    txn.commit()
+    [x] = c.get("/api/data/quarantine").json()["quarantined"]
+    assert (x["sid"], x["day"], x["ratio"], x["sessions"], x["verdict"]) == (5, f"{split_day:%Y-%m-%d}", 4.0, 1, None) and x["symbol"]
+    assert c.get("/api/overview").json()["data"]["quarantined"] == 1
+    assert c.get(f"/api/data/window?kind=split&sid=5&day={split_day:%Y-%m-%d}").json()["series"]
+    assert c.post("/api/data/reviews", json={"kind": "split", "sid": 5, "day": f"{split_day:%Y-%m-%d}", "verdict": "real"}).status_code == 200
+    assert c.get("/api/data/quarantine").json()["quarantined"][0]["verdict"] == "real"
+
+
 def test_blocked_card(fresh):
     """Data update stuck: the endpoint says which check, which security and how to release it; null when not stuck."""
     from quantlab.data import quality as q

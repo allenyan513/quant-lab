@@ -1,0 +1,142 @@
+"""Quarantine (quantlab/data/quarantine.py): a stock whose data fails a per-stock check is left out of every read, and the
+daily update carries on instead of stopping; a later refetch that fixes it, or a human judging the split real, releases it."""
+from datetime import date, datetime
+
+import pandas as pd
+import pytest
+from fake_fmp import FakeFmp
+
+from quantlab.contracts.errors import DataCheckFailed
+from quantlab.core import NY
+from quantlab.data import quarantine as Q
+from quantlab.data.load import load
+from quantlab.data.portal import DataPortal
+from quantlab.data.quality import CheckResult, MemoryReviews
+from quantlab.data.store import Store
+from quantlab.data.update import update
+from quantlab.testing import cases as K
+
+
+def _quarantine(store: Store, sids) -> Store:
+    txn = store.begin("quarantine")
+    txn.write("quarantine", pd.DataFrame({"sid": list(sids), "since": [date(2024, 12, 31)] * len(sids),
+                                          "day": [date(2024, 12, 30)] * len(sids), "check_name": "splits.consistent",
+                                          "detail": "test"}))
+    return Store(store.root, txn.commit())
+
+
+def test_a_quarantined_stock_is_left_out_of_every_read(fresh_store):
+    gone = K.SPLIT_4_FOR_1
+    s = _quarantine(fresh_store, [gone])
+    p, all_ = DataPortal(s), DataPortal(s, quarantined=True)
+    assert gone not in p.securities().index and gone in all_.securities().index
+    assert gone not in set(p.prices(fields=("close",)).index.get_level_values("sid"))
+    assert gone not in p.price_matrix().columns and gone in all_.price_matrix().columns
+    assert gone not in p.market_cap().index and gone not in set(p.statements()["sid"])
+    assert gone not in p.sectors().index and gone not in set(p.earnings()["sid"])
+    assert gone not in p.features(grid="M").index and gone in all_.features(grid="M", only_universe=False).index
+    assert p.sids([p.at(date(2024, 12, 31)).symbols([K.SPY]).iloc[0]]).tolist() == [K.SPY]       # others unaffected
+    assert gone not in p.at(date(2022, 6, 3)).securities().index                                  # at() keeps hiding it
+    assert gone in all_.at(date(2022, 6, 3)).securities().index
+    assert K.SPY in p.securities().index and len(p.securities()) == len(all_.securities()) - 1
+
+
+def test_replace_splits_keeps_rows_before_the_window():
+    have = pd.DataFrame({"sid": [5, 5, 6], "date": pd.to_datetime(["2020-01-02", "2022-06-01", "2022-06-01"]),
+                         "ratio": [2.0, 1.5, 0.1], "known_date": pd.to_datetime(["2020-01-02", "2022-06-01", "2022-06-01"])})
+    fetched = pd.DataFrame({"sid": [5, 5], "date": pd.to_datetime(["2019-12-31", "2022-06-02"]), "ratio": [3.0, 4.0],
+                            "known_date": pd.to_datetime(["2019-12-31", "2022-06-02"])})
+    out = Q.replace_splits(have, fetched, [5], date(2022, 5, 1)).sort_values(["sid", "date"])
+    assert out[["sid", "ratio"]].values.tolist() == [[5, 2.0], [5, 4.0], [6, 0.1]]   # old row kept, window replaced, other stock untouched
+
+
+def _failed(*sids, day="2022-06-01"):
+    items = tuple({"kind": "split", "sid": s, "symbol": f"S{s}", "day": day, "ratio": 1.5, "close": 10.0,
+                   "prev_close": 2.0, "move": 7.5} for s in sids)
+    return CheckResult("splits.consistent", "warn", False, "bad", items, isolate=True)
+
+
+def test_settle_adds_keeps_and_stops_when_too_many(store):
+    listed = Q.current(store)
+    out, issues, stop = Q.settle(store, listed, [_failed(5, 6)], date(2022, 6, 3))
+    assert out["sid"].tolist() == [5, 6] and stop is None
+    assert [i["kind"] for i in issues] == ["quarantined", "quarantined"] and "7.50x" in out["detail"].iloc[0]
+    # a non-isolating failed check names no stock to quarantine
+    assert Q.settle(store, listed, [CheckResult("prices.coverage", "block", False, "low")], date(2022, 6, 3))[0].empty
+    many = _failed(*range(100, 100 + Q.MAX_NEW + 1))
+    _, _, stop = Q.settle(store, listed, [many], date(2022, 6, 3))
+    assert stop is not None and stop.level == "block" and not stop.ok and f"at most {Q.MAX_NEW}" in stop.detail
+
+
+def test_settle_releases_a_listed_stock_whose_splits_now_add_up(store):
+    """The fake world's 4-for-1 split on 2022-06-01 adds up: a stock listed for it is released on the next update."""
+    listed = pd.DataFrame({"sid": [K.SPLIT_4_FOR_1], "since": pd.to_datetime(["2022-06-01"]),
+                           "day": pd.to_datetime(["2022-06-01"]), "check_name": "splits.consistent", "detail": "x"})
+    out, issues, _ = Q.settle(store, listed, [], date(2022, 6, 3))
+    assert out.empty and issues == [{"kind": "quarantine_released", "sid": K.SPLIT_4_FOR_1, "detail": {"day": "2022-06-03"}}]
+
+
+# -- End to end: fake FMP -> daily update --
+
+def _evening(d):
+    return datetime(d.year, d.month, d.day, 18, 30, tzinfo=NY)
+
+
+def _sid(store, symbol):
+    return int(store.read("symbols", where="symbol_fmp = ?", params=[symbol])["sid"].iloc[0])
+
+
+@pytest.fixture
+def loaded(store, tmp_path, settings):
+    """Loaded up to 2022-05-26, a few days before the world's 4-for-1 split on 2022-06-01."""
+    fake = FakeFmp(store, date(2022, 5, 26))
+    version = load(tmp_path / "data", settings, date(2021, 1, 4), date(2022, 5, 26), fmp=fake.client(), log=lambda m: None)
+    symbol = store.read("symbols", where="sid = ?", params=[K.SPLIT_4_FOR_1])["symbol_fmp"].iloc[0]
+    return Store(tmp_path / "data", version), fake, symbol
+
+
+def _run(got, fake, day, settings, **kw):
+    fake.today = day
+    report = update(got, day, settings, fmp=fake.client(), now=_evening(day), log=lambda m: None, **kw)
+    return report, Store(got.root, report.version)
+
+
+def test_a_wrong_split_quarantines_its_stock_and_the_update_goes_on(loaded, settings):
+    got, fake, symbol = loaded
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0       # FMP records the split wrongly (no day fits it)
+    report, s = _run(got, fake, date(2022, 6, 6), settings)                     # committed, not stopped
+    sid = _sid(s, symbol)
+    assert Q.current(s)["sid"].tolist() == [sid] and Q.current(s)["since"].tolist() == [pd.Timestamp("2022-06-06")]
+    assert [(i["kind"], i["sid"]) for i in report.issues if i["kind"].startswith("quarantine")] == [("quarantined", sid)]
+    assert sid not in DataPortal(s).securities().index and sid in DataPortal(s, quarantined=True).securities().index
+
+    report, s = _run(s, fake, date(2022, 6, 7), settings)                       # FMP still wrong: stays, since unchanged
+    assert Q.current(s)["since"].tolist() == [pd.Timestamp("2022-06-06")]
+    assert not [i for i in report.issues if i["kind"].startswith("quarantine")]
+
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 4.0        # FMP fixes it: the refetch picks it up
+    report, s = _run(s, fake, date(2022, 6, 8), settings)
+    assert Q.current(s).empty and ("quarantine_released", sid) in [(i["kind"], i["sid"]) for i in report.issues]
+    assert s.read("splits", where="sid = ?", params=[sid])["ratio"].tolist() == [4.0]
+    assert sid in DataPortal(s).securities().index
+
+
+def test_a_split_judged_real_releases_the_stock(loaded, settings):
+    got, fake, symbol = loaded
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
+    _, s = _run(got, fake, date(2022, 6, 6), settings)
+    sid = _sid(s, symbol)
+    reviews = MemoryReviews()
+    reviews.set("split", sid, date(2022, 6, 1), "real")                         # a human says the data is right
+    _, s = _run(s, fake, date(2022, 6, 7), settings, reviews=reviews)
+    assert Q.current(s).empty and sid in DataPortal(s).securities().index
+
+
+def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch):
+    got, fake, _ = loaded
+    monkeypatch.setattr(Q, "MAX_NEW", 0)
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
+    with pytest.raises(DataCheckFailed) as e:
+        _run(got, fake, date(2022, 6, 6), settings)
+    assert [c.name for c in e.value.checks if c.level == "block" and not c.ok] == ["quarantine.size"]
+    assert Store(got.root).version == got.version                                 # not committed
