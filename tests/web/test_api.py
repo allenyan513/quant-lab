@@ -351,19 +351,21 @@ def test_team_strategy_flags_and_curves(world):
     assert c.get("/api/team/strategies/no_such").status_code == 404
 
 
-def test_live_strategies_and_their_results(world):
-    """Live strategies are folders like any other (author from config.json); the result files are served as written."""
+def test_output_strategies_and_their_results(world):
+    """Strategies with outputs are folders like any other (author from config.json); the result files are served as written."""
     import json
 
     from quantlab import outputs
     c = world.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
-    assert rows["news_test"]["live"] is False and rows["news_test"]["latest_result"] is None
+    assert rows["news_test"]["outputs"] is False and rows["news_test"]["latest_result"] is None
     long = rows["long_12m"]
-    assert long["live"] is True and long["version"] == "v5" and long["owner"] == "ligangyan"
+    assert long["outputs"] is True and long["version"] == "v5" and long["owner"] == "ligangyan" and long["config_error"] is None
     assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
     one = c.get("/api/team/strategies/long_12m").json()
-    assert one["strategy"]["live"] and one["strategy"]["latest_result"] == long["latest_result"]
+    assert one["strategy"]["outputs"] and one["strategy"]["latest_result"] == long["latest_result"]
+    assert one["config"] == {"outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
+                             "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}}
     index = c.get("/api/team/strategies/long_12m/results").json()
     assert index["latest"] == str(world.last_day) and index["version"] == "v5" and len(index["days"]) == 2
     day = c.get(f"/api/team/strategies/long_12m/results/{world.last_day}").json()
