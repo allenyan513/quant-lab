@@ -3,7 +3,20 @@ import shutil
 from datetime import date
 
 from quantlab.cli import main
+from quantlab.engine.registry import STRATEGIES
 from quantlab.research import experiments as E
+
+
+def _long_12m(tmp_path):
+    """A copy of strategies/long_12m with its window cut to the fake data's weeks: the dates live only in the code (2026-11-30)."""
+    d = tmp_path / "long_12m"
+    shutil.copytree(STRATEGIES / "long_12m", d)
+    main_py = d / "main.py"
+    code = main_py.read_text(encoding="utf-8")
+    assert code.count("self.set_start_date(2008, 1, 1)") == 1
+    main_py.write_text(code.replace("self.set_start_date(2008, 1, 1)",
+                                    "self.set_start_date(2024, 11, 1)\n        self.set_end_date(2024, 12, 2)"), encoding="utf-8")
+    return str(d)
 
 
 def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
@@ -13,11 +26,11 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
-    assert main(["backtest", "long_12m", "--start", "2024-11-01", "--end", "2024-12-02"]) == 0
+    assert main(["backtest", _long_12m(tmp_path)]) == 0
     with connect() as conn:
         [row] = E.find(conn, kind="backtest")
     assert row["name"] == "long_12m" and row["status"] == "completed" and row["code_version"] == "test123"
-    assert row["params"]["start"] == "2024-11-01" and row["data_version"] == fresh_store.version
+    assert row["params"]["start"] is None and row["data_version"] == fresh_store.version              # the window came from the code
     assert (fresh_store.root / "runs" / row["run_id"] / "run.json").exists()
     assert (origin / "runs" / row["run_id"] / "run.json").exists()
     out = capsys.readouterr().out
@@ -30,12 +43,19 @@ def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_p
     """Only a registered run is on the site: no link with --run-dir, nor without a database."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
-    args = ["backtest", "long_12m", "--start", "2024-11-01", "--end", "2024-12-02"]
+    args = ["backtest", _long_12m(tmp_path)]
     assert main([*args, "--run-dir", str(tmp_path / "own")]) == 0
     monkeypatch.delenv("QCLAB_DATABASE_URL")
     assert main(args) == 0
     out = capsys.readouterr().out
     assert out.count("Backtest completed") == 2 and "Dashboard" not in out
+
+
+def test_start_and_end_are_gone(capsys):
+    """The window lives in the code only; the old flags stop with where to change it instead of running another window."""
+    assert main(["backtest", "long_12m", "--start", "2015-01-01"]) == 2
+    out = capsys.readouterr().out
+    assert "--start and --end are gone" in out and "set_start_date" in out
 
 
 def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):

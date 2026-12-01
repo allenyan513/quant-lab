@@ -2,9 +2,11 @@
 
     ql new <name> "<display name>" [--description ...]   generate strategies/<name>/ (registry.py): the site lists the folder
 
-    ql backtest <strategy> --start 2008-01-01 --end 2026-11-01 [--param k=v ...] [--evaluate 12]
+    ql backtest <strategy> [--param k=v ...] [--evaluate 12]
     ql live <strategy> [--date 2026-11-19] [--param k=v ...]        single-day run, not published, results in the run directory
 
+The backtest window lives only in the strategy's code (set_start_date / set_end_date; no end date = to the last day of data),
+so there is one place to read and change it (2026-11-30: --start / --end were dropped, they silently overrode the code).
 --evaluate calls evaluate_run of research.evaluate after the run.
 """
 from __future__ import annotations
@@ -26,10 +28,10 @@ def register(subparsers) -> None:
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.set_defaults(func=_new)
 
-    b = subparsers.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder)")
+    b = subparsers.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder) over the dates set in its code")
     b.add_argument("project", help="strategy: a name under strategies/, or a folder with a main.py")
-    b.add_argument("--start", type=date.fromisoformat, help="first day (YYYY-MM-DD); defaults to the one set in the algorithm")
-    b.add_argument("--end", type=date.fromisoformat, help="last day (YYYY-MM-DD); defaults to the one set in the algorithm")
+    for gone in ("--start", "--end"):                 # dropped 2026-11-30: caught only to say where the dates went
+        b.add_argument(gone, help=argparse.SUPPRESS)
     _common(b)
     b.add_argument("--evaluate", type=int, metavar="MONTHS", help="afterwards, evaluate the insights over this horizon in months (e.g. 12)")
     b.set_defaults(func=_backtest)
@@ -89,7 +91,7 @@ def _new(args, settings) -> int:
     console.status(True, f"Created strategy {args.name}", f'"{args.title.strip()}"')
     console.fields([("Files", "main.py  README.md  config.json"), ("Author", owner)])
     console.steps([("Write your idea in", console.rel(d / "main.py")),
-                   ("Run a backtest:", f"uv run ql backtest {args.name} --start 2015-01-01")])
+                   ("Run a backtest:", f"uv run ql backtest {args.name}")])
     console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
                     ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])
     return 0
@@ -101,6 +103,11 @@ def _backtest(args, settings) -> int:
     from .backtest import run_and_record
     from .registry import git_author
 
+    if args.start or args.end:
+        console.status(False, "--start and --end are gone: the dates live in the strategy's code")
+        console.fields([("Change", "set_start_date(...) / set_end_date(...) in initialize() of main.py"),
+                        ("Then run", f"uv run ql backtest {args.project}")])
+        return 2
     store = Store(args.data or settings.data_root)
     try:
         name, email = git_author()
@@ -114,7 +121,7 @@ def _backtest(args, settings) -> int:
         print(message)
 
     try:
-        result, code = run_and_record(settings, args.project, store=store, start=args.start, end=args.end, params=_params(args.param),
+        result, code = run_and_record(settings, args.project, store=store, start=None, end=None, params=_params(args.param),
                                       register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
                                       evaluate=args.evaluate, requested_by=who, report=report, on_day=bar)
     finally:
