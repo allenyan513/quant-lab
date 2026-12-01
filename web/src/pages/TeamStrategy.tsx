@@ -15,7 +15,8 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { InsightRow, ResultFile, ResultIndex, StrategyConfig, TeamBacktest, TeamCurves, TeamStrategyDetail } from "../api/types";
 import { Lines } from "../charts";
-import { CodeLines, DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
+import { CodeView } from "../components/CodeView";
+import { DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
 import { useMe } from "../components/me";
 import { Breadcrumbs, TabStrip } from "../design/public-chrome";
 import { Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
@@ -81,7 +82,7 @@ function Code({ d }: { d: TeamStrategyDetail }) {
         <Empty>strategies/{name}/ is not in this server's code.</Empty>
       </Panel>
     );
-  const lines = q.data?.split("\n");
+  const lines = q.data?.replace(/\n$/, "").split("\n");          // as CodeView counts them: a final newline is not a line
   return (
     <div className="cx-fill-row">
       <div className="cx-fill-grow">
@@ -89,7 +90,7 @@ function Code({ d }: { d: TeamStrategyDetail }) {
           <PanelHead as="div" title={<span className="num">{file}</span>}>
             <span className="ui-meta">Read only · {lines ? `${int(lines.length)} lines · ` : ""}edit it in git</span>
           </PanelHead>
-          {q.error ? <ErrorBox error={q.error} retry={q.reload} /> : !lines ? <Loading what="code" /> : <CodeLines lines={lines} />}
+          {q.error ? <ErrorBox error={q.error} retry={q.reload} /> : q.data === undefined ? <Loading what="code" /> : <CodeView file={file} code={q.data} />}
         </Panel>
       </div>
       <div className="cx-fill-side">
@@ -367,7 +368,7 @@ function NotBuilt({ name, mode }: { name: string; mode: keyof typeof NOT_BUILT }
       <div className="cx-fill-side">
         <Panel flush>
           <PanelHead title="In config.json" />
-          <CodeLines lines={[`"${m.key}": {`, `  "enabled": false`, "}"]} />
+          <CodeView file="config.json" code={`"${m.key}": {\n  "enabled": false\n}`} />
           <p className="tu-note" style={{ padding: "12px 16px" }}>
             {m.later}
           </p>
