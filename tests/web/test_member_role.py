@@ -66,3 +66,17 @@ def test_migration_lets_members_record_backtests(empty_pg):
     assert can == {("experiments", "insert"): True, ("experiments", "update"): True, ("experiments", "delete"): False,
                    ("backtest_curves", "insert"): True, ("backtest_curves", "update"): False, ("backtest_curves", "delete"): False}
     assert gone
+
+
+def test_migration_keeps_the_member_list_from_members(empty_pg):
+    """048: even if qclab_member was granted select on every table (as production's default privileges do), it can't read lab_members."""
+    with psycopg.connect(empty_pg, autocommit=True) as c:
+        c.execute("do $$ begin if not exists (select from pg_roles where rolname = 'qclab_member') "
+                  "then create role qclab_member login; end if; end $$")
+    db_mod.migrate(empty_pg)
+    with psycopg.connect(empty_pg, autocommit=True) as c:
+        c.execute("grant select on all tables in schema public to qclab_member")
+        c.execute(db_mod.SQL_DIR.joinpath("048_member_no_lab_members.sql").read_text())
+        can = {t: c.execute("select has_table_privilege('qclab_member', %s, 'select')", (t,)).fetchone()[0]
+               for t in ("lab_members", "experiments")}
+    assert can == {"lab_members": False, "experiments": True}

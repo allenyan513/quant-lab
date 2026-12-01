@@ -152,7 +152,7 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
                                                description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
     (d / "config.json").write_text(json.dumps({"author": owner, "author_email": owner_email, "description": description,
-                                               "parameters": {"top": "20", "max_weight": "0.1"},
+                                               "parameters": {"top": "20", "max_weight": "0.1"}, "outputs": {"enabled": False},
                                                "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return d

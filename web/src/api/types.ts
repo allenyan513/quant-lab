@@ -156,20 +156,6 @@ export type InsightRow = {
 export type InsightDay = { as_of: string; data_through: string | null; insights: InsightRow[] };
 export type Log = { total: number; lines: string[] };
 export type Charts = { charts: Record<string, Record<string, [string, number | null][]>> };
-export type BacktestCompare = {
-  backtests: { run_id: string; run: RunJson | null; summary: Summary | null; monthly: { date: string; main: Num }[] }[];
-};
-export type Strategy = {
-  name: string;
-  files: string[];
-  description: string;
-  params: Record<string, string>;
-  doc: string;
-  latest: { run_id: string; name: string; status: string; summary: Partial<Summary> | null; started_at: string; finished_at: string | null } | null;
-  backtests: number;
-  live: boolean;
-};
-export type Strategies = { strategies: Strategy[] };
 export type Feature = {
   name: string;
   source: string;

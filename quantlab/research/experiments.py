@@ -166,7 +166,7 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
     run_dir.mkdir(parents=True, exist_ok=False)
     meta = {"run_id": run_id, "kind": kind, "name": name, "params": params or {}, "start": None, "end": None,
             "code_version": settings.code_version, "data_version": store.version,
-            "where": "cloud" if settings.execution else "local", "execution": settings.execution,
+            "where": "local", "execution": None,                   # execution: kept in run.json, empty since Cloud Run Jobs are gone
             "status": "running", "started_at": _now(), "finished_at": None, "statistics": {}, "error": None}
     _write(run_dir, meta)
     run = Run(run_id, name, meta["params"], store, run_dir, settings=settings if register else None)

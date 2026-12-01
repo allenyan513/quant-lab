@@ -3,7 +3,6 @@
  * After JSON import strings are all plain string, so first widen the literals in the types ("S", "failed"...) to string and then compare. */
 import type * as T from "./types";
 import backtest from "../../../tests/web/shapes/backtest.json";
-import backtestCompare from "../../../tests/web/shapes/backtest_compare.json";
 import backtestInsights from "../../../tests/web/shapes/backtest_insights.json";
 import backtests from "../../../tests/web/shapes/backtests.json";
 import charts from "../../../tests/web/shapes/charts.json";
@@ -30,7 +29,6 @@ import resultFile from "../../../tests/web/shapes/result_file.json";
 import run from "../../../tests/web/shapes/run.json";
 import runs from "../../../tests/web/shapes/runs.json";
 import security from "../../../tests/web/shapes/security.json";
-import strategies from "../../../tests/web/shapes/strategies.json";
 import studies from "../../../tests/web/shapes/studies.json";
 import study from "../../../tests/web/shapes/study.json";
 
@@ -51,7 +49,6 @@ function check<X>(sample: Widen<X>): void {
 }
 
 check<T.Backtest>(backtest);
-check<T.BacktestCompare>(backtestCompare);
 check<T.InsightDay>(backtestInsights);
 check<T.Backtests>(backtests as unknown as Widen<T.Backtests>);          // params differ per strategy: JSON infers a union with `top?: undefined`
 check<T.Charts>(charts as unknown as Widen<T.Charts>);              // pairs of [date, value]; JSON cannot infer a tuple
@@ -78,6 +75,5 @@ check<T.ResultFile>(resultFile);
 check<T.Run>(run);
 check<T.Runs>(runs);
 check<T.Security>(security);
-check<T.Strategies>(strategies as unknown as Widen<T.Strategies>);       // same: params differ per strategy
 check<T.Studies>(studies);
 check<T.Study>(study);

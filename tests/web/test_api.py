@@ -193,8 +193,6 @@ def test_no_data_root(fresh, tmp_path):
 
 def test_strategy_files(world):
     c = world.client()
-    names = {s["name"] for s in c.get("/api/strategies").json()["strategies"]}
-    assert {"long_12m", "short_7d"} <= names
     ok = c.get("/api/strategies/long_12m/files/main.py")
     assert ok.status_code == 200 and "class Long12m" in ok.text
     for bad in ("/api/strategies/long_12m/files/..%2F..%2Fpyproject.toml",

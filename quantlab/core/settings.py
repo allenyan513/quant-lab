@@ -17,9 +17,6 @@
     QUANTLAB_FMP_BUDGET_GB   cap on FMP's rolling 30-day traffic; stop when exceeded (default 10)
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
-    CLOUD_RUN_EXECUTION      set automatically by Cloud Run Jobs, recorded on every run record
-    QUANTLAB_GCP_PROJECT     not set = local mode, jobs run as subprocesses
-    QUANTLAB_GCP_REGION      default us-east1
     QUANTLAB_ENV_FILE        which file to fill in environment variables from. Not set = <repo>/.env; set to empty = read no file; set to a path = read that file
 
 **`.env` files** (2026-11-21; made two layers on 2026-11-25): with no argument load() reads, in order
@@ -51,9 +48,6 @@ class Settings:
     fmp_rate: int = 120
     fmp_budget_gb: float = 10.0
     code_version: str = "dev"
-    execution: str | None = None
-    gcp_project: str | None = None
-    gcp_region: str = "us-east1"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env, .env.prod...; if only .env.dev was read, that one); empty if none was read
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
@@ -130,9 +124,6 @@ def load(environ=None) -> Settings:
         fmp_rate=int(env.get("QUANTLAB_FMP_RATE") or 120),
         fmp_budget_gb=float(env.get("QUANTLAB_FMP_BUDGET_GB") or 10.0),
         code_version=_code_version(env),
-        execution=env.get("CLOUD_RUN_EXECUTION") or None,
-        gcp_project=env.get("QUANTLAB_GCP_PROJECT") or None,
-        gcp_region=env.get("QUANTLAB_GCP_REGION") or "us-east1",
         env_file=env_file,
         read_token=env.get("QCLAB_READ_TOKEN") or None,
         neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,

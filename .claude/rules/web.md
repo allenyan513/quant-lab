@@ -27,7 +27,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
                             default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
-/backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
+/backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
 /data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
                             library (a computed input and its values in the features table; /factors and /research redirect), daily pipeline runs

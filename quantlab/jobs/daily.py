@@ -142,7 +142,7 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     s = deps.settings
     with deps.connect() as conn:
         run_id, attempt = runs.start(conn, "data", data_day, NO_MODEL, "primary", code_version=s.code_version,
-                                     data_version=store.version, execution=s.execution)
+                                     data_version=store.version)
     log("jobs.daily.data.start", day=data_day, attempt=attempt, base=store.version)
     try:
         report = deps.update_data(store, data_day)
@@ -235,7 +235,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
             log("jobs.daily.has_result_failed", severity="WARNING", strategy=strategy.id, error=f"{type(e).__name__}: {e}")
         with deps.connect() as conn:
             run_id, _ = runs.start(conn, strategy.id, as_of, getattr(strategy, "version", None) or NO_MODEL, "primary",
-                                   code_version=s.code_version, data_version=store.version, execution=s.execution)
+                                   code_version=s.code_version, data_version=store.version)
         try:
             state, detail = deps.produce(store, strategy, as_of)
         except Exception as e:  # noqa: BLE001 -- one strategy failing does not affect the others
@@ -258,7 +258,7 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
     s = deps.settings
     with deps.connect() as conn:
         run_id, attempt = runs.start(conn, "features", as_of, NO_MODEL, "primary", code_version=s.code_version,
-                                     data_version=store.version, execution=s.execution)
+                                     data_version=store.version)
     log("jobs.daily.features.start", as_of=as_of, attempt=attempt, base=store.version)
     try:
         version = deps.build_features(store, as_of)
