@@ -101,7 +101,7 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/strategies/*" element={<Navigate to="/" replace />} />
       <Route path="/research/studies/*" element={<Moved to="/studies" />} />
       <Route path="/research" element={<Navigate to="/features" replace />} />
-      <Route path="/features" element={<Navigate to="/features" replace />} />
+      <Route path="/factors" element={<Navigate to="/features" replace />} />
       <Route path="/runs/*" element={<Moved to="/daily" />} />
       <Route path="*" element={<PageSection pad="page"><Empty>No such page. Use the navigation on the left.</Empty></PageSection>} />
     </Routes>
