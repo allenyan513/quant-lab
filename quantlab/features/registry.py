@@ -1,19 +1,19 @@
-"""Factor registration and data-access helpers.
+"""Feature registration and data-access helpers.
 
-A factor = a function that only does arithmetic: the input is the Inputs the framework fetched under the point-in-time
+A feature = a function that only does arithmetic: the input is the Inputs the framework fetched under the point-in-time
 rules, the output is a Series indexed by sid,
-larger is better, empty when it cannot be computed. Register with @factor; the name is the column name in the features
+larger is better, empty when it cannot be computed. Register with @feature; the name is the column name in the features
 table.
 
 **Difference from the old system on "late statements"** (important): the old data was "one snapshot per month", and a
 statement published after the rating date
-was marked late_filing and the fundamental factors were voided entirely. The new data is point-in-time correct: on a
+was marked late_filing and the fundamental features were voided entirely. The new data is point-in-time correct: on a
 rating date an unpublished statement is not visible, so it naturally uses
 **the previous period**. So late_filing is gone, replaced by stmt_age_days and a 200-day freshness rule (fresh). This
 turns a small share of stocks
 (about 2%) from "not rated" into "rated on the previous period's numbers".
 
-pandas is imported inside the Inputs methods that compute: the console's factor library reads FACTORS (names, notes) at startup (issue #268).
+pandas is imported inside the Inputs methods that compute: the console's feature library reads FEATURES (names, notes) at startup (issue #268).
 """
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pandas as pd
 
-MAX_STMT_AGE = 200                  # period end of the latest statement is over 200 days old: fundamental factors count as unknown (old rule kept)
+MAX_STMT_AGE = 200                  # period end of the latest statement is over 200 days old: fundamental features count as unknown (old rule kept)
 QUARTER_GAP_DAYS = (80, 100)        # how many days apart the period ends of adjacent quarters may be to count as "consecutive"
 
 
 @dataclass(frozen=True)
-class Factor:
+class Feature:
     name: str
     func: Callable[[Inputs], pd.Series]     # returns a Series indexed by sid, larger is better, empty when it cannot be computed
     quarters: int = 0                         # how many recent quarterly statements are needed (0 = none)
@@ -40,26 +40,26 @@ class Factor:
     note: str = ""                            # difference from the old definition (Morningstar basis)
 
 
-FACTORS: dict[str, Factor] = {}
+FEATURES: dict[str, Feature] = {}
 
 
-def factor(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0, source: str = "", note: str = ""):
-    """Register a factor. A duplicate name is an error."""
+def feature(name: str, *, quarters: int = 0, bars: int = 0, volume_bars: int = 0, source: str = "", note: str = ""):
+    """Register a feature. A duplicate name is an error."""
     def wrap(func):
-        if name in FACTORS:
-            raise ValueError(f"Factor {name} is registered twice")
-        FACTORS[name] = Factor(name, func, quarters, bars, volume_bars, source, note)
+        if name in FEATURES:
+            raise ValueError(f"Feature {name} is registered twice")
+        FEATURES[name] = Feature(name, func, quarters, bars, volume_bars, source, note)
         return func
     return wrap
 
 
 @dataclass
 class Inputs:
-    """The inputs for one rating date. The framework fetches them under the point-in-time rules; factor functions only
+    """The inputs for one rating date. The framework fetches them under the point-in-time rules; feature functions only
     do arithmetic.
 
     on: the rating date D.
-    base: the result of universe(), indexed by sid. Factor results are all aligned to base.index.
+    base: the result of universe(), indexed by sid. Feature results are all aligned to base.index.
     q: long table of portal.statements(..., "Q", last=N), q=0 is the latest visible period; amounts are already in USD,
     with extra columns currency and usd_rate.
           None when no statements are needed.
@@ -116,5 +116,5 @@ class Inputs:
 
 
 def fresh(x: Inputs, s: pd.Series) -> pd.Series:
-    """If the period end of the latest statement is over 200 days old, fundamental factors count as unknown."""
+    """If the period end of the latest statement is over 200 days old, fundamental features count as unknown."""
     return s.where(x.age_days() <= MAX_STMT_AGE)

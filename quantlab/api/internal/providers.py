@@ -1,5 +1,5 @@
 """The few things in the API that tests and local development (dev.py) replace: the data directory, "now", the run directory and the algorithm directory.
-Other modules (data review, experiment registry, strategy registry, factor library, daily results) import them directly in their endpoint files.
+Other modules (data review, experiment registry, strategy registry, feature library, daily results) import them directly in their endpoint files.
 
     open_store       () -> current version of the data directory; None if the data directory is not built yet
     runs_root        run directory: <data_root>/runs

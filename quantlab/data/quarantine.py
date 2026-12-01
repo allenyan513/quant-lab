@@ -4,7 +4,7 @@ Since 2026-12-01. Before, one bad split (JAGX, RMTX on 2026-11-24) stopped the w
 wrote results until a human judged it. Now:
 
     check names the stock  ->  the stock goes on the list (the `quarantine` table, part of the data version)
-                           ->  DataPortal leaves it out: factors, universe, strategies and backtests never see it
+                           ->  DataPortal leaves it out: features, universe, strategies and backtests never see it
     each later update      ->  refetch its splits and prices near the problem day, check it again
                                fixed, or a human judged the split "real"  ->  off the list
     too many new at once   ->  looks systematic (FMP broken): stop the update as before

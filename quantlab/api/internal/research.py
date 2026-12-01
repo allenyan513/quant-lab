@@ -1,35 +1,37 @@
-"""Research: the factor library and the research registry.
+"""Research: the feature library and the research registry.
 
-    GET /api/factors                 registered factors (name, source, description, coverage) and the summary of each factor's latest ruler run
+    GET /api/features                registered features (name, source, description, coverage) and the summary of each feature's latest ruler run
     GET /api/studies?name=&limit=    the study registry (kind = study in the experiments table), grouped by name, with how many parameter sets were tried
     GET /api/studies/{run_id}        run.json, evaluation.json and the registration of one study
 
-"Latest ruler run" = the latest study whose name is single_factor and whose parameter factor equals this factor (ql study factor).
-Coverage = the share of the stock universe where this factor is not null on the latest monthly grading day (factors.coverage). The daily pipeline computes it and stores it in factor_coverage,
-read directly here; it is computed on the spot only when there are no rows at all (needs to read a whole year of the feature table).
+"Latest ruler run" = the latest study of one feature by `ql study feature` (name single_feature, parameter feature). Runs from before
+2026-12-01, when the code said factor, are registered as single_factor with parameter factor and count the same (records never change).
+Coverage = the share of the stock universe where this feature is not null on the latest monthly grading day (features.coverage). The daily
+pipeline computes it and stores it in feature_coverage, read directly here; it is computed on the spot only when there are no rows at all
+(needs to read a whole year of the features table).
 """
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from quantlab.factors import catalog, coverage
+from quantlab.features import catalog, coverage
 from quantlab.research import experiments as x
 
 from .common import run_files, save_if_allowed
 
 
-def factor_list() -> list[dict]:
-    """Registered factors: name, source, description (from factors/catalog.json, so the implementations aren't imported)."""
+def feature_list() -> list[dict]:
+    """Registered features: name, source, description (from features/catalog.json, so the implementations aren't imported)."""
     return catalog.load()
 
 
 def build(connect, settings, p):
     router = APIRouter()
 
-    @router.get("/factors")
-    def factors():
-        out = factor_list()
-        with connect() as conn:                       # what the pipeline stored (factor_coverage); compute once and store only if there are no rows at all
+    @router.get("/features")
+    def features():
+        out = feature_list()
+        with connect() as conn:                       # what the pipeline stored (feature_coverage); compute once and store only if there are no rows at all
             got = coverage.latest(conn)
         if got is None:
             store = p.open_store()
@@ -39,12 +41,12 @@ def build(connect, settings, p):
         on, cov = got
         with connect() as conn:
             studies = conn.execute(
-                "select distinct on (params->>'factor') params->>'factor' as factor, run_id, status, summary, "
-                "started_at from experiments where kind = 'study' and name = 'single_factor' "
-                "order by params->>'factor', started_at desc").fetchall()
-        latest = {s["factor"]: s for s in studies}
-        return {"on": on, "factors": [{**f, "coverage": cov.get(f["name"]), "latest": latest.get(f["name"])}
-                                      for f in out]}
+                "select distinct on (feature) * from (select coalesce(params->>'feature', params->>'factor') as feature, run_id, "
+                "status, summary, started_at from experiments where kind = 'study' and name in ('single_feature', 'single_factor')) s "
+                "order by feature, started_at desc").fetchall()
+        latest = {s["feature"]: s for s in studies}
+        return {"on": on, "features": [{**f, "coverage": cov.get(f["name"]), "latest": latest.get(f["name"])}
+                                       for f in out]}
 
     @router.get("/studies")
     def studies(name: str | None = None, limit: Annotated[int, Query(ge=1, le=1000)] = 200):

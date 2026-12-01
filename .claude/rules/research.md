@@ -20,14 +20,14 @@ For the layout and existing studies see `research/README.md`; for how to use the
 ## Reading data and measuring results
 
 - Read: `quantlab.research.read`, `quantlab.research.panel`. Here you may use `DataPortal(store, as_of=None)` to compute future returns,
-  but **the part that computes factors and trains models may use only data visible at the time** (point-in-time reads, rolling training); otherwise the conclusion is void.
+  but **the part that computes features and trains models may use only data visible at the time** (point-in-time reads, rolling training); otherwise the conclusion is void.
 - Measure: `quantlab.research.grading` (the ruler). Don't write another set of metrics; whatever the ruler lacks gets added to `quantlab/research/` (with tests).
 - Fama-French factors: `quantlab.research.ff`, for research and evaluation only, never in a live strategy.
 
 ## Registration and data
 
-- **Datasets for short-term research use `short_signal.dataset(store, horizon, first, features)`**: it reads the factor table's daily grid directly, the same numbers production scoring uses.
-  Adding a feature = registering a factor in `quantlab/factors/`, then backfilling its history. **One-off heavy jobs like backfills are done locally** (the service machine is small):
+- **Datasets for short-term research use `short_signal.dataset(store, horizon, first, features)`**: it reads the features table's daily grid directly, the same numbers production scoring uses.
+  Adding a feature = registering a feature in `quantlab/features/`, then backfilling its history. **One-off heavy jobs like backfills are done locally** (the service machine is small):
   `ql features build --grid D --from … --to … --stage data/stage/features` computes everything first (one file per year, doesn't touch the bucket or take the lock; rerunning after an interruption resumes),
   then `ql features push data/stage/features` uploads it in one go (takes the pipeline lock, one data version; avoid 17:00–22:30 ET). For a few days, just use `--date`.
   `build_dataset` (the prototype) is kept only so notebooks 5–7 can be reproduced.
@@ -35,7 +35,7 @@ For the layout and existing studies see `research/README.md`; for how to use the
 - `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory goes up through `PUT /files/runs/…` when the master is the data entry point (write-once), or straight to the bucket when connected to it.
   **For trial runs use `register=False`**; run it for real once settled.
   Figures written after leaving the `with`: `run.upload()`.
-- **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_factor`, `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
+- **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_feature` (`single_factor` before 2026-12-01), `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
   the console lists studies grouped by name (`/studies`), not by strategy.
 - Ablation (`ql lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
 - Backtests (`ql backtest`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page

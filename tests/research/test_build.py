@@ -1,4 +1,4 @@
-"""Building and writing the factor table: table schema, point-in-time (truncation test), write then read back, command
+"""Building and writing the features table: table schema, point-in-time (truncation test), write then read back, command
 line."""
 from datetime import date
 
@@ -11,7 +11,7 @@ from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-from quantlab.factors.api import UNIVERSE_NAME, build_features, factor_names, month_starts, write_features
+from quantlab.features.api import UNIVERSE_NAME, build_features, feature_names, month_starts, write_features
 from quantlab.testing import cases as K
 
 THREE = ["roic", "earnings_yield", "profit_stability"]
@@ -20,9 +20,9 @@ THREE = ["roic", "earnings_yield", "profit_stability"]
 def truncate(store: Store, root, cutoff: date) -> Store:
     """Make a data directory "only up to the close of cutoff": every table keeps only rows with known_date <= cutoff
     (calendar by date),
-    and securities whose delisting date is after cutoff count as not yet delisted. Used to verify the factor table does
+    and securities whose delisting date is after cutoff count as not yet delisted. Used to verify the features table does
     not look at the future: what is computed on truncated data should equal what is computed on the full data.
-    (This is test data-making, so it uses Store.read directly; the factor code itself only goes through DataPortal.)"""
+    (This is test data-making, so it uses Store.read directly; the feature code itself only goes through DataPortal.)"""
     out = Store.init(root)
     txn = out.begin(f"truncate to {cutoff}")
     cut = pd.Timestamp(cutoff)
@@ -43,12 +43,12 @@ def truncate(store: Store, root, cutoff: date) -> Store:
 
 
 def test_names_and_universe_name():
-    assert factor_names()[:3] == THREE
+    assert feature_names()[:3] == THREE
     assert UNIVERSE_NAME == "us_top3000_adv1m"
 
 
 def test_matches_schema(monthly):
-    assert list(monthly.columns) == FEATURE_BASE + factor_names()
+    assert list(monthly.columns) == FEATURE_BASE + feature_names()
     TABLES["features"].arrow(monthly)                            # no error means it matches the table schema
     assert not monthly.duplicated(["sid", "date", "grid"]).any()
 

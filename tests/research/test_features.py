@@ -1,4 +1,4 @@
-"""The three fundamental factors: hand-computed examples, plus the cases deliberately arranged in the fake data."""
+"""The three fundamental features: hand-computed examples, plus the cases deliberately arranged in the fake data."""
 from datetime import date
 
 import numpy as np
@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 
 from quantlab.data.portal import DataPortal
-from quantlab.factors.api import build_features, inputs
-from quantlab.factors.registry import FACTORS, Inputs, factor
+from quantlab.features.api import build_features, inputs
+from quantlab.features.registry import FEATURES, Inputs, feature
 from quantlab.testing import cases as K
 
 ON = date(2024, 11, 15)
@@ -45,8 +45,8 @@ def test_hand_example():
     # = 40 / 20
     rows += [(5, d, 10.0, ni, 10.0, 10.0) for d, ni in zip(QUARTERS, (1.0, np.nan, 1.0, 1.0), strict=True)]
     x = _x(rows, {1: 400.0, 2: 100.0, 3: 100.0, 4: 80.0, 5: 100.0, 6: 100.0})     # 6: no statements
-    roic = FACTORS["roic"].func(x)
-    ey = FACTORS["earnings_yield"].func(x)
+    roic = FEATURES["roic"].func(x)
+    ey = FEATURES["earnings_yield"].func(x)
     assert roic[1] == pytest.approx(0.2) and ey[1] == pytest.approx(0.05)
     assert roic[[2, 3, 4, 6]].isna().all() and roic[5] == pytest.approx(2.0)
     assert ey[[2, 3, 5, 6]].isna().all()
@@ -61,26 +61,26 @@ def test_profit_stability_hand_example():
     rows += [(2, d, 1.0, ni, 1.0, 1.0) for d, ni in zip(ends[:5], (10.0, 12.0, 8.0, 10.0, 11.0), strict=True)]
     rows += [(3, d, 1.0, ni, 1.0, 1.0) for d, ni in zip(ends, (-1.0, 1.0) * 4, strict=True)]
     x = _x(rows, {1: 1.0, 2: 1.0, 3: 1.0})
-    s = FACTORS["profit_stability"].func(x)
+    s = FEATURES["profit_stability"].func(x)
     assert s[1] == pytest.approx(-np.sqrt(2) / 10)               # mean 10, sum of squared deviations 10, sample variance 2
     assert pd.isna(s[2])                                         # only 5 quarters
     assert s[3] == pytest.approx(-np.std([-1.0, 1.0] * 4, ddof=1))
 
 
 def test_inf_becomes_null(portal):
-    @factor("_test_inf")
+    @feature("_test_inf")
     def _inf(x):
         return pd.Series(np.inf, index=x.base.index)
     try:
         df = build_features(portal, [date(2024, 6, 3)], names=["_test_inf"])
         assert df["_test_inf"].isna().all()
     finally:
-        del FACTORS["_test_inf"]
+        del FEATURES["_test_inf"]
 
 
 def test_duplicate_name_rejected():
     with pytest.raises(ValueError, match="registered twice"):
-        factor("roic")(lambda x: None)
+        feature("roic")(lambda x: None)
 
 
 def _row(df, sid, on):
@@ -121,20 +121,20 @@ def test_restated_changes_after_known(portal):
     assert qb["q"] < 4 and qa["q"] < 4                           # both days are within the last four quarters
     drop = xb.ttm("net_income")[K.RESTATED] - xa.ttm("net_income")[K.RESTATED]
     assert drop == pytest.approx(0.2 * qb["net_income"])
-    sb = FACTORS["profit_stability"].func(xb)[K.RESTATED]
-    sa = FACTORS["profit_stability"].func(xa)[K.RESTATED]
+    sb = FEATURES["profit_stability"].func(xb)[K.RESTATED]
+    sa = FEATURES["profit_stability"].func(xa)[K.RESTATED]
     assert sb != sa
 
 
 def test_stale_statements_are_unknown(portal):
-    """If the period end of the latest period is over 200 days old, all three factors are empty, and stmt_age_days is
+    """If the period end of the latest period is over 200 days old, all three features are empty, and stmt_age_days is
     still filled. Use a point in time where only very old statements are visible:
     putting the rating date far after the data is not allowed, so just use Inputs and swap in a different rating
     date."""
     x = inputs(portal, date(2024, 6, 3))
     late = Inputs(date(2025, 6, 3), x.base, x.q)
     for name in ("roic", "earnings_yield", "profit_stability"):
-        assert FACTORS[name].func(late).isna().all()
+        assert FEATURES[name].func(late).isna().all()
     assert (late.age_days().dropna() > 200).all()
 
 
@@ -173,11 +173,11 @@ def test_foreign_company_is_converted(store, portal):
     x = inputs(portal, on, ["roic", "earnings_yield"])
     vt = portal.at(on).visible_through
     raw, rate = _raw(store, K.FOREIGN, vt).head(4), _rate(store, "CAD", vt)
-    ey = FACTORS["earnings_yield"].func(x)[K.FOREIGN]
+    ey = FEATURES["earnings_yield"].func(x)[K.FOREIGN]
     assert ey == pytest.approx(raw["net_income"].sum() * rate / x.base.at[K.FOREIGN, "market_cap"], rel=1e-12)
     q0 = raw.iloc[0]
     roic = raw["operating_income"].sum() / (q0["total_debt"] + q0["total_equity"])
-    assert FACTORS["roic"].func(x)[K.FOREIGN] == pytest.approx(roic, rel=1e-12)
+    assert FEATURES["roic"].func(x)[K.FOREIGN] == pytest.approx(roic, rel=1e-12)
     assert set(x.q.loc[x.q["sid"] == K.FOREIGN, "usd_rate"]) == {rate}
 
 
@@ -193,12 +193,12 @@ def test_currency_switch_is_converted_quarter_by_quarter(store, portal):
     eur = _rate(store, "EUR", vt)
     op = sum(r["operating_income"] * (eur if r["currency"] == "EUR" else 1.0) for _, r in raw.iterrows())
     q0 = raw.iloc[0]
-    assert FACTORS["roic"].func(x)[K.CURRENCY_SWITCH] == pytest.approx(op / (q0["total_debt"] + q0["total_equity"]),
+    assert FEATURES["roic"].func(x)[K.CURRENCY_SWITCH] == pytest.approx(op / (q0["total_debt"] + q0["total_equity"]),
                                                                       rel=1e-12)
 
 
 def test_missing_fx_gives_nan(fresh_store):
-    """No exchange rate found (the CAD rate removed): all fundamental factors of FOREIGN are empty, USD companies are
+    """No exchange rate found (the CAD rate removed): all fundamental features of FOREIGN are empty, USD companies are
     unaffected."""
     from quantlab.data.store import Store
     on, names = date(2024, 6, 3), ["roic", "earnings_yield", "profit_stability"]
@@ -216,7 +216,7 @@ def test_stale_fx_is_not_used(fresh_store):
     """Exchange rates are searched back at most 10 days: if the rate table ends at 2024-05-01, May 7 can still use it,
     May 31 cannot."""
     from quantlab.data.store import Store
-    from quantlab.factors.api import fx_rates
+    from quantlab.features.api import fx_rates
     fx = fresh_store.read("fx_daily", where="date <= ?", params=[date(2024, 5, 1)])
     txn = fresh_store.begin("test: rates only through May 1")
     txn.write("fx_daily", fx)
@@ -249,7 +249,7 @@ def test_non_usd_company_in_store(fresh_store):
 
 
 def test_the_console_catalog_matches_the_registry():
-    """The console's factor list reads quantlab/factors/catalog.json so it doesn't import every factor (issue #268).
-    After adding or changing a factor: uv run python -m quantlab.factors.catalog"""
-    from quantlab.factors import catalog
-    assert catalog.load() == catalog.build(), "regenerate: uv run python -m quantlab.factors.catalog"
+    """The console's feature list reads quantlab/features/catalog.json so it doesn't import every feature (issue #268).
+    After adding or changing a feature: uv run python -m quantlab.features.catalog"""
+    from quantlab.features import catalog
+    assert catalog.load() == catalog.build(), "regenerate: uv run python -m quantlab.features.catalog"

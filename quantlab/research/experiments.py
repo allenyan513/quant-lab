@@ -7,7 +7,7 @@ database only the local directory is kept, no error.
 
 Usage in research:
 
-    with experiments.study("single_factor", params={"factor": "roic", "horizon": 12}) as run:
+    with experiments.study("single_feature", params={"feature": "roic", "horizon": 12}) as run:
         d = load_panel(run.store, horizons=(12,))
         ev = evaluate(d, d["roic"])
         run.save_evaluation(to_evaluation(ev))        # writes runs/<run_id>/evaluation.json, and summary is taken from it

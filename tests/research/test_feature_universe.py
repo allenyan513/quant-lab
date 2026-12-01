@@ -4,7 +4,7 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.factors import universe as U
+from quantlab.features import universe as U
 from quantlab.testing import cases as K
 
 

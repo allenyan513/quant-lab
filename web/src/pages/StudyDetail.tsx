@@ -20,7 +20,7 @@ export default function StudyDetail() {
         const error = r?.error ?? x?.error;
         return (
           <>
-            <PageHead title={`Study · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={<HeadAction href="/factors">All studies</HeadAction>} />
+            <PageHead title={`Study · ${r?.name ?? x?.name}`} lede={<span className="num">{s.run_id}</span>} action={<HeadAction href="/studies">All studies</HeadAction>} />
             <PageSection pad="bottom">
               <div className="cx-stack">
                 <Panel flush>

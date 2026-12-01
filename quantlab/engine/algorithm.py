@@ -383,7 +383,7 @@ class QCAlgorithm:
     # -- Platform extensions (QC has none; names do not clash with QC's) --
 
     def features(self, symbols=None, names=None, grid=None, only_universe: bool = True) -> pd.DataFrame:
-        """Latest rating-day factor table visible at the current time; row index is Symbol.
+        """Latest rating-day features table visible at the current time; row index is Symbol.
         symbols=None takes the whole pool (in_universe rows); with symbols given, only those (in the pool or not).
         grid: M or D; if not given, take whichever of the two grids has the newest visible date (on the same day, daily production uses D, backtest uses M)."""
         return self._ctx.features(symbols, names, grid, only_universe)

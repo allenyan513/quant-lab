@@ -1,7 +1,7 @@
 """The daily pipeline.
 
     (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
-    -> (3) build the feature table for grading day D -> coverage (precomputed for the factor page)
+    -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/outputs.py). That file is the platform's only output.
 
@@ -9,7 +9,7 @@ This module only decides "what order to call things in, what to do on failure, a
 another module, injected through Deps: the real ones in steps.real_deps(settings), fakes in tests.
 
 Why this is enough:
-- Idempotent: each step first checks whether it is already done (data updated, D in the feature table, the result file written) and skips if so.
+- Idempotent: each step first checks whether it is already done (data updated, D in the features table, the result file written) and skips if so.
   So the pipeline can be triggered as often as you like.
 - Retry: there is no retry logic. The schedule fires every 30 minutes and each run only does the steps that have not succeeded yet.
 - Mutual exclusion: one database lock. If it cannot be taken (the previous run is still going) exit at once with state busy.
@@ -49,13 +49,13 @@ class Deps:
     update_data      (store, day) -> UpdateReport (data.update; may raise DataNotReady, DataCheckFailed)
     record_checks    (conn, day, checks, data_version) -> None (writes data_checks)
     record_issues    (conn, issues) -> int (writes data_issues)
-    has_features     (store, as_of) -> whether the feature table has the day as_of (grid = D)
-    build_features   (store, as_of) -> new data version (build_features + write_features of factors.api)
+    has_features     (store, as_of) -> whether the features table has the day as_of (grid = D)
+    build_features   (store, as_of) -> new data version (build_features + write_features of features.api)
     output_strategies  () -> strategies with outputs on (outputs.output_strategies)
     has_result       (strategy, as_of) -> whether results/<id>/<as_of>.json exists (locally or in the bucket)
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
     record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values of the admin review page); None = skip
-    record_coverage  (conn, store, as_of) -> number of factors (factors.coverage.precompute: coverage on the factor library page); None = skip
+    record_coverage  (conn, store, as_of) -> number of features (features.coverage.precompute: coverage on the feature library page); None = skip
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -197,7 +197,7 @@ def _flags_step(deps: Deps, steps: list[dict]) -> None:
 
 
 def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
-    """Precompute the coverage of the factor library page into the database (factor_coverage). If it cannot be computed, only one log line is written: the console computes it itself and the results are not affected."""
+    """Precompute the coverage of the feature library page into the database (feature_coverage). If it cannot be computed, only one log line is written: the console computes it itself and the results are not affected."""
     if deps.record_coverage is None:
         return
     t0 = time.monotonic()
@@ -209,7 +209,7 @@ def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
         log("jobs.daily.coverage_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
         _step(steps, "coverage", "failed", f"{type(e).__name__}: {e} (results not affected; the console computes it on demand)", t0)
         return
-    _step(steps, "coverage", "done" if n else "skipped", f"factor coverage computed: {n} factors" if n else "no features yet", t0)
+    _step(steps, "coverage", "done" if n else "skipped", f"feature coverage computed: {n} features" if n else "no features yet", t0)
 
 
 def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:

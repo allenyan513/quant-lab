@@ -5,40 +5,34 @@
 export type Num = number | null;
 export type Grade = "S" | "A" | "B" | "C" | "D";
 
-// -- Overview --
-/** One cell of the 45-day board (only the fields the console reads). product = the row: "data", "features", or a live strategy id.
- * state: for data and features the run status (succeeded / running / failed:<kind> ...); for a strategy day written / missing / failed:<kind>. */
-export type BoardCell = {
-  product: string;
-  as_of: string;
-  model_version: string | null;
-  state: string;
-  attempt: number | null;
+// -- Overview (GET /api/overview, quantlab/api/internal/overview.py; 2026-12-01: needs you, strategies, data in one request) --
+export type NeedsYou = { level: "block" | "warn" | "info"; kind: string; label: string; text: string; link: string };
+export type OutputsState = "written" | "failed" | "running" | "waiting" | "off";
+export type OverviewStrategy = {
+  name: string;
+  /** today's result file (results/<name>/<as_of>.json); state off = outputs not enabled in config.json */
+  outputs: { enabled: boolean; state: OutputsState; at: string | null; error_kind: string | null };
+  latest_backtest: { run_id: string; status: string; started_at: string; by: string | null; net: string | null; sharpe: string | null } | null;
+  backtests: number;
+  config_error: string | null;
 };
-/** Today's result of one strategy with outputs on. as_of = grading day; written = that day's file exists; the rest comes from the file (null if not written). */
-export type ResultStatus = {
-  strategy: string;
-  version: string | null;
-  as_of: string;
-  written: boolean;
-  generated_at: string | null;
-  insights: number | null;
-  up: number | null;
-};
-export type Alert = { level: "block" | "warn"; kind: string; text: string; link: string | null };
 export type Overview = {
   as_of: string;
   now: string;
+  needs_you: NeedsYou[];
+  strategies: OverviewStrategy[];
   data: {
-    updated_through: string | null;
     version: string | null;
-    checks: { day: string | null; block_failed: number; warn_failed: number };
+    updated_through: string | null;
+    /** trading days the data lags the grading day: 0 = up to date */
+    behind: number | null;
+    update: { as_of: string; status: string; error_kind: string | null; attempt: number | null; finished_at: string | null } | null;
+    checks: { day: string | null; total: number; passed: number; warned: number; blocked: number };
+    coverage: { day: string; priced: number; previous: number } | null;
     /** stocks left out of every read because a per-stock check failed (quantlab/data/quarantine.py) */
     quarantined: number;
+    issues: { open: number; by_kind: Record<string, number> };
   };
-  results: ResultStatus[];
-  board: BoardCell[];
-  alerts: Alert[];
 };
 
 // -- Daily results (quantlab/outputs.py, format 1) --
@@ -176,16 +170,16 @@ export type Strategy = {
   live: boolean;
 };
 export type Strategies = { strategies: Strategy[] };
-export type Factor = {
+export type Feature = {
   name: string;
   source: string;
   note: string;
   quarters: number;
   bars: number;
   coverage: Num;
-  latest: { factor: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
+  latest: { feature: string; run_id: string; status: string; summary: Partial<Summary> | null; started_at: string } | null;
 };
-export type Factors = { on: string | null; factors: Factor[] };
+export type Features = { on: string | null; features: Feature[] };
 export type Studies = {
   studies: Experiment[];
   groups: { name: string; runs: number; trials: number; latest: string }[];
@@ -303,14 +297,11 @@ export interface StrategyConfig {
   live_trade: { enabled: boolean };
 }
 
-/** The newest daily result of a strategy with outputs on (null if none yet). insights / up: counts in that file. */
-export type LatestResult = { as_of: string; generated_at: string | null; insights: number; up: number };
 
-/** Fields every strategy carries in the list and the detail, for one with outputs on (results/<name>/<date>.json every day): version = the
- * version in config.json, latest_result = its newest file; both null otherwise. */
+/** Fields every strategy carries in the list and the detail: version = the version in config.json for one with outputs on
+ * (results/<name>/<date>.json every day), else null. */
 export interface StrategyResults {
   version: string | null;
-  latest_result: LatestResult | null;
 }
 
 /** GET /api/team/strategies */

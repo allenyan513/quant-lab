@@ -15,7 +15,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 from intan import ITEMS, compute_items, intan_from_items, reference  # noqa: E402
 
-from quantlab.factors.registry import Inputs  # noqa: E402
+from quantlab.features.registry import Inputs  # noqa: E402
 
 ON = date(2024, 6, 3)
 

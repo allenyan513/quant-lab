@@ -1,6 +1,6 @@
 """Research flow for the short-term trading signal: build the dataset, rolling training, turn scores into a wide table.
 
-    data = dataset(store)                              # one row per stock in the pool on each trading day: features, fwd, y (reads the official factor table)
+    data = dataset(store)                              # one row per stock in the pool on each trading day: features, fwd, y (reads the official features table)
     pred = walk_forward(data.d, data.features, data.days)
     table = DY.top_bottom(to_wide(data, pred), data.universe, data.px, None, data.horizon)
 
@@ -58,22 +58,22 @@ DEFAULT_FEATURES = ("ret_1d", "ret_3d", "ret_5d", "ret_10d", "reversal_1m", "ret
 
 
 def dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, features=DEFAULT_FEATURES) -> Dataset:
-    """Dataset for short-term research, **reading the official factor table directly** (the daily grid of the features
-    table): the stock pool and every factor are the same numbers the live daily scoring uses.
-    New research uses it (since 2026-11-22); adding a feature = add a factor in quantlab/factors/ and backfill the
-    factor table, no need to write it again in research.
+    """Dataset for short-term research, **reading the official features table directly** (the daily grid of the features
+    table): the stock pool and every feature are the same numbers the live daily scoring uses.
+    New research uses it (since 2026-11-22); adding a feature = add a feature in quantlab/features/ and backfill the
+    features table, no need to write it again in research.
 
     One row per stock in that day's pool on each trading day: date, sid, the features (float32), fwd (return over the
     next `horizon` trading days; a single stock is capped within +-100%,
     not capped otherwise, kept as is), y (rank of fwd within that day's stock pool, 0-1), dn (which trading day). Days
     whose answer is not yet revealed (the last `horizon` days) are dropped.
-    Days missing from the factor table have no rows: first run ql features build to backfill the daily grid to first."""
+    Days missing from the features table have no rows: first run ql features build to backfill the daily grid to first."""
     portal = DataPortal(store, as_of=None)
     cols = list(features)
     have = set(store.sql("select * from features limit 0").columns)
     missing = [c for c in cols if c not in have]
     if missing:
-        raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/factors/, then backfill with ql features build")
+        raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/features/, then backfill with ql features build")
     f = portal.table("features", ["date", "sid", "in_universe", *cols], where="grid = 'D' and date >= ?",
                      params=[pd.Timestamp(first).date()])
     if f.empty:

@@ -18,7 +18,7 @@ on their own; Allen's decision, 10/26):
   Comparison uses split-adjusted prices; a split itself is not a jump.
 Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed; values judged
 "wrong" are dropped when a DataPortal built with reviews reads them.
-**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so factors, models and the engine still read
+**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so features, models and the engine still read
 the original values; a verdict only stops the review page listing the value.
 Splits (kind = split, day is the split date): a split whose price did not jump in proportion blocks the whole update;
 once a human has looked at it and judged it (real or wrong) it passes, and the data itself is not changed.
@@ -357,7 +357,7 @@ def _statements_fresh(store: Store, day: date) -> CheckResult:
 
 def _fx_coverage(store: Store, day: date) -> CheckResult:
     """Currencies used in statements (excluding USD) all have an FX rate within the last FX_STALE_SESSIONS trading days.
-    Without it conversion is impossible and fundamentals factors would be empty."""
+    Without it conversion is impossible and fundamentals features would be empty."""
     used = store.sql("select distinct upper(currency) as c from statements "
                      "where currency is not null and upper(currency) <> 'USD'")["c"].tolist()
     if not used:
@@ -494,7 +494,7 @@ def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | N
 def flags_key(store: Store) -> str:
     """Fingerprint of the files of the tables suspect values use (FLAG_TABLES): if the files did not change, the
     computed flags are identical.
-    Not the data version: writing the factor table every day also changes the version, while suspect values stay the
+    Not the data version: writing the features table every day also changes the version, while suspect values stay the
     same."""
     parts = {t: sorted(p["sha256"] for p in store.manifest["tables"].get(t, {}).get("partitions", {}).values())
              for t in FLAG_TABLES}

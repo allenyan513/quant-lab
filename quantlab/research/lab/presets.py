@@ -7,7 +7,7 @@ column differs".
 """
 from dataclasses import dataclass, field
 
-# The 8 factors are hard-coded here, not factor_names(): when new factors are registered later, the baseline of old
+# The 8 features are hard-coded here, not feature_names(): when new features are registered later, the baseline of old
 # presets does not change silently
 BASE_8 = ("roic", "earnings_yield", "profit_stability", "gross_profitability", "sue", "momentum_12_1",
           "reversal_1m", "low_volatility")
@@ -40,7 +40,7 @@ class Preset:
 PRESETS: dict[str, Preset] = {
     "binary_v1": Preset(
         name="binary_v1",
-        description="The setup of research/01_grades_long/7_ml_classification: same-day ranks of 8 factors, learn whether a stock beats SPY (binary)",
+        description="The setup of research/01_grades_long/7_ml_classification: same-day ranks of 8 features, learn whether a stock beats SPY (binary)",
         features=BASE_8,
         objective="binary",
     ),

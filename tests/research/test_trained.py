@@ -6,7 +6,7 @@ import pytest
 
 from quantlab import models
 from quantlab.contracts.errors import GradeError
-from quantlab.factors.api import factor_names
+from quantlab.features.api import feature_names
 from quantlab.models import _trained as TR
 from quantlab.models import short_v1
 
@@ -14,7 +14,7 @@ from quantlab.models import short_v1
 def _data(rows=6000, cols=6, seed=0):
     rng = np.random.default_rng(seed)
     x = rng.normal(size=(rows, cols))
-    x[rng.random(x.shape) < 0.08] = np.nan                       # missing factors
+    x[rng.random(x.shape) < 0.08] = np.nan                       # missing features
     x[:, 4] = np.where(rng.random(rows) < 0.5, 0.0, x[:, 4])     # a column with many 0s
     x[:, 5] = np.round(x[:, 5])                                  # a column with only a few distinct values
     y = np.nan_to_num(x[:, 0]) * 0.5 - np.nan_to_num(x[:, 1]) ** 2 + (np.nan_to_num(x[:, 2]) > 0.3) + rng.normal(size=rows)
@@ -71,18 +71,18 @@ def test_hand_example_and_file_rules(tmp_path):
 
 def test_short_v1_module():
     assert models.get("short_v1") is short_v1 and models.all_versions("grades_short") == ["short_v1"]
-    assert set(short_v1.FEATURES) <= set(factor_names()) and len(set(short_v1.FEATURES)) == 25
+    assert set(short_v1.FEATURES) <= set(feature_names()) and len(set(short_v1.FEATURES)) == 25
     assert short_v1.SCHEMA == 2 and short_v1.HORIZON_DAYS == 7
 
 
 def test_train_on_fixture(store, tmp_path, monkeypatch):
     """Walk through on the fake data: build the dataset -> switch to the official column names -> train -> save ->
-    short_v1 scores with the official factor table."""
+    short_v1 scores with the official features table."""
     pytest.importorskip("lightgbm")
     from datetime import date
 
     from quantlab.data.portal import DataPortal
-    from quantlab.factors.api import build_features
+    from quantlab.features.api import build_features
     from quantlab.research import short_signal as SS
     from quantlab.research import short_train as ST
     if not store.has("features"):

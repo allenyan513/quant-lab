@@ -77,7 +77,7 @@ def test_produce_uploads_to_the_origin_and_never_rewrites(fresh_store, fake_mode
 def test_failed_strategy_raises(fresh_store, fake_models, long_t1):
     settings = Settings(data_root=fresh_store.root)
     with pytest.raises(outputs.OutputError, match="emitted no insights"):
-        outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # the factor table does not have this day
+        outputs.produce(settings, fresh_store, long_t1, date(2019, 6, 3))           # the features table does not have this day
     bad = replace(long_t1, params={"version": "nope"})
     (long_t1.dir / "config.json").write_text(json.dumps({"parameters": bad.params, "outputs": {"enabled": True, "horizon": "12m"}}))
     with pytest.raises(outputs.OutputError, match="run failed"):
@@ -113,7 +113,7 @@ def test_history_writes_a_range_once_and_matches_the_daily_result(fresh_store, f
 
 
 def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, long_t1):
-    """The factor table's daily grid has only the last 30 trading days: for earlier days the algorithm cannot issue insights; they are recorded in missing, the others are written as usual."""
+    """The features table's daily grid has only the last 30 trading days: for earlier days the algorithm cannot issue insights; they are recorded in missing, the others are written as usual."""
     settings = Settings(data_root=fresh_store.root)
     rep = outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 10, 1), date(2024, 12, 31))
     assert rep.missing and rep.missing[0] == date(2024, 10, 1) and rep.written
@@ -140,7 +140,7 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     assert main(args) == 0
     assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # uploaded to the canonical copy
     assert main(["results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
-                 "2024-10-02"]) == 1                                                           # not in the factor table: failure
+                 "2024-10-02"]) == 1                                                           # not in the features table: failure
     assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out

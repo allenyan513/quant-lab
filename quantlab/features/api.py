@@ -1,16 +1,16 @@
-"""Stock pool and factor table.
+"""Stock pool and features table.
 
-        build_features(portal, dates, grid, names)  compute the factor table for these rating dates (columns match the features table)
+        build_features(portal, dates, grid, names)  compute the features table for these rating dates (columns match the features table)
         write_features(store, df, note)             merge into the features table (by primary key) and commit
-        factor_names()                              all registered factors
+        feature_names()                              all registered features
         month_starts(portal, first, last)           first trading day of each month (monthly grid)
 
 For each rating date D, portal.at(D) (00:00 of D) is used internally, so only data up to the D-1 close is used; the
 as_of of the portal passed in
 does not affect the result.
 
-Note: when names computes only some factors, the result cannot go straight to write_features: append overwrites whole
-rows by primary key and would blank the factor columns not computed.
+Note: when names computes only some features, the result cannot go straight to write_features: append overwrites whole
+rows by primary key and would blank the feature columns not computed.
 ql features build --only first reads the existing rows, joins the new columns onto them, and then writes (see
 merge_existing).
 """
@@ -26,40 +26,40 @@ from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
-from . import fundamental, price, technical  # noqa: F401  importing registers the factors
-from .registry import FACTORS, Inputs
+from . import fundamental, price, technical  # noqa: F401  importing registers the features
+from .registry import FEATURES, Inputs
 from .universe import NAME as UNIVERSE_NAME
 from .universe import universe
 
 FX_MAX_AGE_DAYS = 10                  # look back at most 10 days for an FX rate (same as market cap)
 NOT_MONEY = {"shares_diluted"}        # statement items that are not money amounts, not converted
 
-__all__ = ["UNIVERSE_NAME", "build_features", "write_features", "factor_names", "month_starts", "inputs",
+__all__ = ["UNIVERSE_NAME", "build_features", "write_features", "feature_names", "month_starts", "inputs",
            "merge_existing", "with_month_rows"]
 
 
-def factor_names() -> list[str]:
-    """All registered factors, in registration order."""
-    return list(FACTORS)
+def feature_names() -> list[str]:
+    """All registered features, in registration order."""
+    return list(FEATURES)
 
 
 def inputs(portal: DataPortal, on: date, names: Sequence[str] | None = None) -> Inputs:
-    """Inputs for rating date on: the stock pool, plus the statements and daily bars the factors in names need. Shared
+    """Inputs for rating date on: the stock pool, plus the statements and daily bars the features in names need. Shared
     by build_features and tests."""
     names = _check_names(names)
     p = portal.at(on)
     base = universe(p, on)
-    need_q = max((FACTORS[n].quarters for n in names), default=0)
-    need_bars = max((FACTORS[n].bars for n in names), default=0)
+    need_q = max((FEATURES[n].quarters for n in names), default=0)
+    need_bars = max((FEATURES[n].bars for n in names), default=0)
     q = _to_usd(p, _with_currency(p, p.statements(base.index, "Q", last=need_q))) if need_q else None
     close = None
     if need_bars:
         first = p.session_offset(p.visible_through, -(need_bars - 1)) if need_bars > 1 else p.visible_through
-        # Keep only trading-day rows: price factors take the "N-th from last" bar, and non-trading-day rows mixed into
+        # Keep only trading-day rows: price features take the "N-th from last" bar, and non-trading-day rows mixed into
         # the data (e.g. crypto quotes) would shift the positions
         days = pd.DatetimeIndex(pd.to_datetime(p.sessions(first, p.visible_through)))
         close = p.price_matrix("close", first=first, adjust="total").reindex(index=days, columns=base.index)
-    return Inputs(on, base, q, close, _dollar_volume(p, base, max((FACTORS[n].volume_bars for n in names), default=0)))
+    return Inputs(on, base, q, close, _dollar_volume(p, base, max((FEATURES[n].volume_bars for n in names), default=0)))
 
 
 def _dollar_volume(p: DataPortal, base: pd.DataFrame, bars: int) -> pd.DataFrame | None:
@@ -76,8 +76,8 @@ def _dollar_volume(p: DataPortal, base: pd.DataFrame, bars: int) -> pd.DataFrame
 
 def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M", "D"] = "D",
                    names: Sequence[str] | None = None) -> pd.DataFrame:
-    """Compute the factor table for these rating dates, with columns matching the features table. names=None computes
-    all registered factors.
+    """Compute the features table for these rating dates, with columns matching the features table. names=None computes
+    all registered features.
     dates must be trading days and no later than the next trading day after the last day of data."""
     if grid not in ("M", "D"):
         raise ValueError(f"grid={grid!r}: must be M or D")
@@ -94,7 +94,7 @@ def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M",
         row = x.base.copy()
         row["stmt_age_days"] = x.age_days().round().astype("Int32") if x.q is not None else pd.NA
         for n in names:
-            v = pd.Series(FACTORS[n].func(x), dtype="float64").reindex(row.index)
+            v = pd.Series(FEATURES[n].func(x), dtype="float64").reindex(row.index)
             row[n] = v.replace([np.inf, -np.inf], np.nan)
         row["date"] = pd.Timestamp(on)
         row["grid"] = grid
@@ -128,7 +128,7 @@ def with_month_rows(portal: DataPortal, df: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_features(store: Store, df: pd.DataFrame, note: str = "") -> str:
-    """Merge the factor table into features (by primary key sid, date, grid; new rows overwrite old), commit, return the
+    """Merge the features table into features (by primary key sid, date, grid; new rows overwrite old), commit, return the
     new version name."""
     if df.empty:
         raise ValueError("The features table is empty: nothing to write")
@@ -143,10 +143,10 @@ def write_features(store: Store, df: pd.DataFrame, note: str = "") -> str:
 
 
 def merge_existing(portal: DataPortal, df: pd.DataFrame) -> pd.DataFrame:
-    """Take a result with only some factors computed and join the other factor columns already in the table, giving
+    """Take a result with only some features computed and join the other feature columns already in the table, giving
     whole rows that can be written directly.
     Existing rows are matched on (sid, date, grid); unmatched rows (securities newly in the candidates) get empty values
-    for the other factors."""
+    for the other features."""
     full = portal.at(None)
     keep = []
     for (on, grid), part in df.groupby(["date", "grid"], sort=True):
@@ -188,9 +188,9 @@ def _with_currency(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
 def _to_usd(p: DataPortal, q: pd.DataFrame) -> pd.DataFrame:
     """Convert the money items of the statements to USD: always at the latest rate on or before day D-1 (looking back at
     most 10 days), USD is 1.
-    All quarters of one company are multiplied by the same number, so ratio factors of single-currency companies are
+    All quarters of one company are multiplied by the same number, so ratio features of single-currency companies are
     unchanged; companies that changed currency can only be computed together after conversion.
-    No rate found: the amount becomes null and fundamental factors are empty. Adds a usd_rate column (which rate was
+    No rate found: the amount becomes null and fundamental features are empty. Adds a usd_rate column (which rate was
     used)."""
     rates = fx_rates(p)
     rate = q["currency"].map(rates).astype("float64")
@@ -214,8 +214,8 @@ def fx_rates(p: DataPortal) -> pd.Series:
 
 
 def _check_names(names: Sequence[str] | None) -> list[str]:
-    names = list(FACTORS) if names is None else list(dict.fromkeys(names))
-    unknown = [n for n in names if n not in FACTORS]
+    names = list(FEATURES) if names is None else list(dict.fromkeys(names))
+    unknown = [n for n in names if n not in FEATURES]
     if unknown:
-        raise KeyError(f"These factors are not registered: {unknown}; registered: {list(FACTORS)}")
+        raise KeyError(f"These features are not registered: {unknown}; registered: {list(FEATURES)}")
     return names

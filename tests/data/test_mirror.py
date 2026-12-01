@@ -60,7 +60,7 @@ def test_reading_downloads_only_what_it_touches(tmp_path, origin):
     years = local.partitions("features")
     assert len(years) > 1
     day = local.read("features", ["date"], partitions=[years[-1]])["date"].max().date()
-    f = DataPortal(local).features(on=day, grid="M", only_universe=False)                 # download only that year's factor table
+    f = DataPortal(local).features(on=day, grid="M", only_universe=False)                 # download only that year's features table
     assert len(f) == len(DataPortal(Store(origin)).features(on=day, grid="M", only_universe=False)) > 0
     got = {p for p in _files(s.data_root) if p.startswith("features/")}
     assert got == {local.manifest["tables"]["features"]["partitions"][years[-1]]["path"]}
@@ -129,7 +129,7 @@ def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
 def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
     """The local machine writes to the master copy (ql features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
     from quantlab.core.db import advisory_lock
-    from quantlab.factors.api import build_features, merge_existing, write_features
+    from quantlab.features.api import build_features, merge_existing, write_features
     from quantlab.jobs.daily import PIPELINE_LOCK
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)

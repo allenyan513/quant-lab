@@ -169,7 +169,7 @@ class {cls}Alpha(AlphaModel):
     (the last 12 months, skipping the most recent month) and emit an UP insight for each. Stocks picked last month
     but not this month get a FLAT insight, so portfolio construction sells them.
 
-    Replace this with your own signal. You can read the factor library (algorithm.features), your own data
+    Replace this with your own signal. You can read the feature library (algorithm.features), your own data
     (algorithm.mine, the tables in data/mine/) and price history (algorithm.history). You only ever see data
     that was known at that point in time, so you cannot peek into the future by accident."""
 

@@ -42,16 +42,18 @@ What to look at first:
 
 - **Strategies** (left nav): one entry per folder in `strategies/`. Your local site lists your working copy, so a strategy
   you create shows up here at once; the online site lists `main`'s.
-- **A strategy's page** has four tabs: **Overview** (latest backtest, equity curves, recent runs), **Code** (the strategy's
-  files, read-only), **Backtests** (every run, who ran it, filters; tick several and **Compare**), **Daily results** (live strategies only).
-- **Factors**: the factor library every strategy can use, with each factor's latest score, and every registered study.
-- **Data** and **Daily runs**: what data the platform has and how the daily pipeline went.
+- **A strategy's page** has five tabs: **Code** (the strategy's files, read-only), **Backtests** (every run, who ran it, filters;
+  tick several and **Compare**), **Paper trade** and **Live trade** (not built yet), **Outputs** (the daily result files, if outputs are on).
+- **Data**, **Features** and **Daily runs**: what data the platform has, the inputs every strategy can read (`algorithm.features`,
+  code in `quantlab/features/`; their values are the `features` table) with each one's coverage and latest study (**All studies** lists
+  every registered study), and how the daily pipeline went.
+- Your account, password and sign out are in the menu at the bottom of the left nav.
 
 Good strategies to read first: `momentum_top20` (the simplest: one scheduled rebalance), `momentum_framework` (the same idea in the four-step framework).
 
 ### 3. Research in a notebook (optional)
 
-Test an idea before writing a strategy: does this factor predict returns at all? Notebooks live in
+Test an idea before writing a strategy: does this feature predict returns at all? Notebooks live in
 `research/<topic>/<n>_<name>.ipynb`; open one in VS Code (or Cursor) and pick the project's `.venv` kernel, which `uv sync` installs.
 
 ```python
@@ -62,8 +64,8 @@ spy = qb.add_equity("SPY").symbol
 qb.history(spy, 252, Resolution.DAILY)
 ```
 
-Your own data (news, other APIs, your own factors) goes in `data/mine/`: the program never touches it and it's not in git.
-A full research guide (reading data, scoring an idea, the factor library, your own data) will come as a separate manual;
+Your own data (news, other APIs, your own features) goes in `data/mine/`: the program never touches it and it's not in git.
+A full research guide (reading data, scoring an idea, the feature library, your own data) will come as a separate manual;
 until then see [research/README.md](research/README.md) and `.claude/rules/research.md`.
 
 ### 4. Write a strategy
@@ -93,7 +95,7 @@ class RsiDipAlpha(AlphaModel):
         self.pool = pool
 
     def update(self, algorithm, data):
-        f = algorithm.features(names=["log_cap", "rsi_14", "ma_200"], grid="D")   # latest factors known now
+        f = algorithm.features(names=["log_cap", "rsi_14", "ma_200"], grid="D")   # latest features known now
         if f.empty:
             return []
         big = f.nlargest(self.pool, "log_cap")                 # the "index": the largest companies
@@ -124,10 +126,10 @@ for one run with `--param top=30`). Piece by piece:
 
 | Piece | In the example | What you can choose |
 |---|---|---|
-| Time window | `set_start_date`, `set_end_date` (in code only) | Any range the data covers. Factors on the daily grid (`grid="D"`) are what the live `short_7d` backtests on from 2020; for longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `momentum_framework` |
+| Time window | `set_start_date`, `set_end_date` (in code only) | Any range the data covers. Features on the daily grid (`grid="D"`) are what the live `short_7d` backtests on from 2020; for longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `momentum_framework` |
 | Bars and interval | `Resolution.DAILY`; `every=5` | Daily bars only. The framework runs once a day after the close; orders fill at the next open. Rebalance every n trading days with `TopRankPortfolioConstructionModel(top, every)`, or emit insights only on some days in your alpha (`momentum_framework` does it monthly) |
-| Stock pool ("index") | the 500 largest by `log_cap` | There is no index-membership data (no historical S&P 500 lists). `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point-in-time. Narrow it by size or any other factor, as in the example |
-| Indicator / signal | `rsi_14`, `ma_200` from the factor library | Any factor column (definitions: `quantlab/factors/`), your own table (`self.mine(...)`), or prices (`self.history(...)`). QC's indicator helpers (`self.rsi(...)`, `self.sma(...)`) are not implemented yet and raise `NotSupported`: use the factor columns or compute from `history` |
+| Stock pool ("index") | the 500 largest by `log_cap` | There is no index-membership data (no historical S&P 500 lists). `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point-in-time. Narrow it by size or any other feature, as in the example |
+| Indicator / signal | `rsi_14`, `ma_200` from the feature library | Any feature column (definitions: `quantlab/features/`), your own table (`self.mine(...)`), or prices (`self.history(...)`). QC's indicator helpers (`self.rsi(...)`, `self.sma(...)`) are not implemented yet and raise `NotSupported`: use the feature columns or compute from `history` |
 | Portfolio | `TopRankPortfolioConstructionModel`: the `top` highest-`magnitude` insights, equal weight | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel`, or subclass `PortfolioConstructionModel` |
 | Risk | max 10% per stock; sell a stock down 15% from cost | `MaximumDrawdownPercentPortfolio` (sell everything on a portfolio drawdown), `MaximumUnrealizedProfitPercentPerSecurity` (take profit), or subclass `RiskManagementModel` |
 | Orders | `ImmediateExecutionModel`: market orders | Market orders fill at the next open with the engine's fees and slippage (`quantlab/engine/brokerage.py`). Limit and stop orders are not implemented yet |

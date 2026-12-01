@@ -164,7 +164,7 @@ class Context(Resolver):
         return self.portal.prices(sids, ("open", "high", "low", "close", "volume"), first=day, last=day,
                                   adjust="raw").dropna(subset=["close"])
 
-    # -- Factor table (platform extension) --
+    # -- Features table (platform extension) --
 
     def features(self, symbols=None, names=None, grid=None, only_universe: bool = True) -> pd.DataFrame:
         p = self.portal

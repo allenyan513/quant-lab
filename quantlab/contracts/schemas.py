@@ -39,8 +39,8 @@ class TableSpec:
     columns: dict[str, str]               # column name -> type (F, S, D, B, INT, TS above)
     date_col: str | None = None           # which column is this table's "date": used to record the date range and also to partition
     by_year: bool = False                 # True = partition by the year of date_col; False = one partition for the whole table
-    visible: bool = True                  # False = only for evaluation and simulation, algorithms and factors cannot read it
-    open_columns: bool = False            # True = float64 columns beyond columns are allowed (the factor columns of features)
+    visible: bool = True                  # False = only for evaluation and simulation, algorithms and features cannot read it
+    open_columns: bool = False            # True = float64 columns beyond columns are allowed (the feature columns of features)
 
     def arrow(self, df: pd.DataFrame) -> pa.Table:
         """Validate and convert to a pyarrow table. On a mismatch raise SchemaError that names the table and column."""
@@ -122,7 +122,7 @@ STATEMENT_ITEMS = [   # statement line items of statements, all float64. Flow it
 ]
 
 FEATURE_BASE = ["sid", "date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d", "universe_rank",
-                "in_universe", "stmt_age_days", "known_date"]          # columns of features that are not factors
+                "in_universe", "stmt_age_days", "known_date"]          # columns of features that are not features
 
 _SPECS = [
     TableSpec("securities", "core", ("sid",), {

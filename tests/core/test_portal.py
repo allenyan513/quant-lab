@@ -133,7 +133,7 @@ def test_split_adjustment_is_continuous(portal):
     assert raw.iloc[i] / raw.iloc[i - 1] < 0.3                       # the raw price jumps
     assert 0.9 < adj.iloc[i] / adj.iloc[i - 1] < 1.1                 # after adjustment it is continuous
     assert adj.iloc[i - 1] == pytest.approx(raw.iloc[i - 1] / 4)     # the price before the split divided by 4
-    assert adj.iloc[-1] == raw.iloc[-1]                              # the factor on the last day is 1
+    assert adj.iloc[-1] == raw.iloc[-1]                              # the feature on the last day is 1
     pd.testing.assert_series_equal(adj, total)                       # this one pays no dividend: both adjustments are the same
 
 
@@ -249,7 +249,7 @@ def test_other_event_tables(store):
     assert (p.ratings()["date"] <= ts("2022-05-31")).all()
 
 
-# -- feature table --
+# -- features table --
 
 def test_features_of_a_day(store):
     p = DataPortal(store, date(2024, 12, 2))                         # before the open on the first trading day of December
@@ -268,7 +268,7 @@ def test_features_names(portal):
     assert list(f.columns) == ["date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d",
                                "universe_rank", "in_universe", "stmt_age_days", "known_date", "roic"]
     with pytest.raises(KeyError, match="not in the features table"):
-        portal.features(["no such factor"], on=date(2024, 12, 2), grid="M")
+        portal.features(["no such feature"], on=date(2024, 12, 2), grid="M")
 
 
 def test_features_for_tomorrow(store):

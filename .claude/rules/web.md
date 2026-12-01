@@ -21,16 +21,19 @@ One build, two apps (`src/main.tsx` picks by the address; links between them are
 Inside the dashboard, one level, everything global (paths relative to /dashboard):
 
 ```
-/                           Overview: data card, blocked card, each strategy (today's result written?) and the 45-day board
+/                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
+                            one request, GET /api/overview (the 45-day board and latest runs live on Daily runs)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
                             default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
 /backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
-/factors  /studies/<runId>  /data/*  /daily  /daily/<runId>   Factor library, studies, data, daily pipeline runs
-/users                                                  Accounts and roles (the users permission)
-/account                                                Profile, password, sessions, role (also in the user menu, top right)
+/data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
+                            library (a computed input and its values in the features table; /factors and /research redirect), daily pipeline runs
+/studies[/<runId>]          Every study; not in the sidebar, reached from Features ("All studies", each feature's latest study)
+/users                                                  Accounts and roles (the users permission; in the user menu)
+/account                                                Profile, password, sessions, role (in the user menu)
 ```
 
 - The "Strategies" group on the left lists `GET /api/team/strategies`: the folders in this site's own `strategies/` (Allen 2026-11-29;
@@ -60,7 +63,11 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
   account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
-- The user menu (avatar, top right) holds Account (`/dashboard/account`: name, sign-in method, password, sign out everywhere, role) and Sign out.
+- The sidebar holds only places to work: Today, Strategies, Data (Data, Features, Daily runs) (Allen 2026-12-01). Who you are is the user menu
+  pinned to the bottom of the sidebar (avatar and name; it opens upward): Account (`/dashboard/account`: name, sign-in method, password,
+  sign out everywhere, role), Users (only with the users permission) and Sign out. The top bar keeps only the wordmark and the status dot
+  (at phone width, where the sidebar is one scrolling row, the avatar moves to the top bar). The sidebar is exactly as tall as the window
+  (`--page-top`/`--page-bottom` as `.cx-page-fill`): a short page must not scroll.
 
 ## UI uses only the Terminal design system
 
@@ -79,16 +86,16 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ## Internal API
 
-- **The console reads only Neon, never the big tables in the data directory**: prices `prices_daily`, market cap `market_cap`, the factor table `features`,
+- **The console reads only Neon, never the big tables in the data directory**: prices `prices_daily`, market cap `market_cap`, the features table `features`,
   statements `statements`. A cold instance touching one of these tables for the first time downloads every year's file from the bucket (hundreds of MB), and the page waits tens of seconds.
   Numbers computed from these tables are computed by the daily pipeline and stored in Neon, and the API reads them directly; only when the database doesn't have them (earlier days, or the data changed) are they computed once and stored back.
-  Stored today: `data_flags` (suspect values on the review page), `factor_coverage` (factor coverage).
+  Stored today: `data_flags` (suspect values on the review page), `feature_coverage` (feature coverage).
   The daily result files (`results/…`) are small JSON and are read directly (`quantlab/api/internal/results.py`).
   `tests/web/test_no_heavy_reads.py` checks this; the only exception is the detail of one security (`/api/data/window`, `/api/data/securities/…`).
 - One module per page (`overview.py`, `team.py`…), each with `build(connect, settings, p)`, registered in `MODULES` in `__init__.py`.
 - **No data libraries at module level** (pandas, numpy, pyarrow, duckdb, exchange_calendars, jwt; 2026-11-27, issue #268): the console is built at service startup, and
   importing them cost about 4.4 s of every cold Cloud Run start. Import them inside the function that really computes with them; plain lists the console shows
-  come from small files or Neon (`data/nyse_calendar.json`, `factors/catalog.json`). `tests/web/test_modules.py` checks startup and each endpoint's first request
+  come from small files or Neon (`data/nyse_calendar.json`, `features/catalog.json`). `tests/web/test_modules.py` checks startup and each endpoint's first request
   against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
