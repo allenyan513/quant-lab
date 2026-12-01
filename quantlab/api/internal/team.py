@@ -1,16 +1,20 @@
 """Strategies: the folders in this server's strategies/ (quantlab/engine/registry.py; 2026-11-29). A laptop's site lists its working copy, the
-online site lists main's, so a strategy shows online once it is merged. The console's left side lists them; click one to see its backtests and,
-for a live one (config.json "live": true, quantlab/outputs.py), its daily results.
+online site lists main's, so a strategy shows online once it is merged. The folder name is the strategy's name (no display title since
+2026-12-01). The console's left side lists them; click one to see its code, backtests and, with outputs on (quantlab/outputs.py), its
+daily result files.
 
-    GET  /api/team/strategies            every strategy folder: name, title, author (owner, owner_email), description (from config.json),
-                                         number of backtests, latest one; live, version (of a live strategy), latest_result {as_of,
-                                         generated_at, insights, up} (the latest result file) or null
+    GET  /api/team/strategies            every strategy folder: name, author (owner, owner_email), description (from config.json),
+                                         outputs (outputs.enabled), config_error (why its config.json is refused, else null), number of
+                                         backtests, latest one; version (with outputs on), latest_result {as_of, generated_at, insights, up}
+                                         (the latest result file) or null
     GET  /api/team/strategies/{name}     one strategy (the same fields), and each backtest (experiments, kind = backtest, name = strategy
                                          name), newest first, with statistics (summary.statistics: annualized return, Sharpe, max drawdown ...),
                                          has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code; old
                                          backtests without a recorded fingerprint are null) and code_same (the strategy's code is the same as
                                          this server's folder: summary.code against registry.code_fingerprint; null when not recorded).
-                                         404 when the folder is not in this server's code, even if backtests of it exist (they show once it is)
+                                         404 when the folder is not in this server's code, even if backtests of it exist (they show once it is).
+                                         Plus config: {outputs {enabled, schedule, format, horizon}, paper_trade {enabled}, live_trade
+                                         {enabled}} from config.json (engine/strategy_config.py), null when it is refused
     GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
     GET  /api/team/strategies/{name}/results          results/<name>/index.json: {strategy, version, latest, days: [...]}; 404 if none
     GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/outputs.py); 404 if none
@@ -24,7 +28,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from quantlab.engine import registry
+from quantlab.engine import registry, strategy_config
 from quantlab.research.experiments import COLUMNS
 
 from . import results as res
@@ -46,10 +50,20 @@ def _check(name: str) -> None:
         raise HTTPException(400, "Bad strategy name")
 
 
-def _with_results(p, row: dict, live: dict) -> dict:
-    s = live.get(row["name"])
-    return {**row, "live": s is not None, "version": s.version if s else None,
-            "latest_result": res.latest(p, s.id) if s else None}
+def _with_results(p, row: dict, out: dict) -> dict:
+    s = out.get(row["name"])
+    return {**row, "version": s.version if s else None, "latest_result": res.latest(p, s.id) if s else None}
+
+
+def _config(p, name: str) -> dict | None:
+    """The sections of config.json that say how the platform runs the strategy; None when the reader refuses it."""
+    try:
+        c = strategy_config.load(p.strategies_root / name)
+    except strategy_config.ConfigError:
+        return None
+    return {"outputs": {"enabled": c.outputs.enabled, "schedule": c.outputs.schedule, "format": c.outputs.format,
+                        "horizon": c.outputs.horizon},
+            "paper_trade": {"enabled": c.paper_trade.enabled}, "live_trade": {"enabled": c.live_trade.enabled}}
 
 
 def _code(p, name: str, version: str) -> dict | None:
@@ -61,9 +75,8 @@ def _code(p, name: str, version: str) -> dict | None:
     text = main.read_text(encoding="utf-8", errors="replace")
     params = {m.group(1): (m.group(2) or "").strip().strip("\"'") for m in GET_PARAMETER.finditer(text)}
     try:
-        import json
-        params.update({k: str(v) for k, v in (json.loads((d / "config.json").read_text()).get("parameters") or {}).items()})
-    except (OSError, ValueError):
+        params.update(strategy_config.load(d).parameters)
+    except strategy_config.ConfigError:
         pass
     m = START_DATE.search(text)
     start = date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat() if m else None
@@ -81,7 +94,7 @@ def build(connect, settings, p):
 
     @router.get("/strategies")
     def strategies():
-        live = {s.id: s for s in res.live(p)}
+        out = {s.id: s for s in res.with_outputs(p)}
         rows = registry.all_strategies(p.strategies_root)
         with connect() as conn:
             counts = {r["name"]: r for r in conn.execute(
@@ -89,7 +102,7 @@ def build(connect, settings, p):
                 "where kind = 'backtest' and name = any(%s) group by name", ([r["name"] for r in rows],)).fetchall()}
         rows = [{**r, "backtests": counts.get(r["name"], {}).get("backtests", 0), "latest": counts.get(r["name"], {}).get("latest")}
                 for r in rows]
-        return {"strategies": plain([_with_results(p, r, live) for r in rows])}
+        return {"strategies": plain([_with_results(p, r, out) for r in rows])}
 
     @router.get("/strategies/{name}")
     def strategy(name: str):
@@ -97,7 +110,7 @@ def build(connect, settings, p):
         row = registry.info(name, p.strategies_root)
         if row is None:
             raise HTTPException(404, f"{name} is not in this site's code (strategies/{name}/main.py)")
-        live = {s.id: s for s in res.live(p)}
+        out = {s.id: s for s in res.with_outputs(p)}
         with connect() as conn:
             cols = ", ".join(f"e.{c.strip()}" for c in COLUMNS.split(","))
             runs = conn.execute(f"select {cols}, (c.run_id is not null) as has_curve from experiments e "
@@ -109,7 +122,8 @@ def build(connect, settings, p):
             got = r["summary"] or {}
             r["engine_standard"] = None if got.get("engine") is None else got["engine"] == engine
             r["code_same"] = None if got.get("code") is None else got["code"] == code
-        return {"strategy": plain(_with_results(p, row, live)), "backtests": plain(runs), "code": _code(p, name, version)}
+        return {"strategy": plain(_with_results(p, row, out)), "backtests": plain(runs), "code": _code(p, name, version),
+                "config": _config(p, name)}
 
     @router.get("/strategies/{name}/curves")
     def curves(name: str, ids: str):

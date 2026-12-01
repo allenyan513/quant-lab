@@ -82,6 +82,9 @@ class CheckResult:
     ok: bool
     detail: str
     items: tuple[dict, ...] = ()
+    # True: a failure names single stocks (items carry sid and day); the daily update quarantines those stocks instead
+    # of stopping (quantlab/data/quarantine.py). Not stored in data_checks: level stays "warn" there.
+    isolate: bool = False
 
 
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
@@ -211,36 +214,49 @@ def _known_dates(store: Store) -> CheckResult:
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
     """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
     was recorded wrongly, or the prices are already adjusted.
-    Splits a human has judged (data_reviews with kind = split, day = split date) no longer block: used when FMP is
-    inconsistent with itself and cannot be fixed
-    (SOS on 2026-11-24: the split date moved from 11-19 to 11-20, and the refetched raw prices changed too)."""
-    since = day - timedelta(days=10)
-    rows = store.sql("""
+    Per stock (isolate=True): the daily update quarantines the stocks named in items and carries on
+    (quantlab/data/quarantine.py), instead of stopping the whole update as it did until 2026-12-01.
+    A split a human judged "real" (data_reviews, kind = split, day = split date) is not a mismatch; "wrong" keeps the
+    stock quarantined until a refetch fixes it (RMTX on 2026-11-24: FMP moved the split to 11-25 afterwards)."""
+    bad = split_mismatches(store, day - timedelta(days=10), day, reviews=reviews)
+    if bad.attrs["checked"] == 0:
+        return CheckResult("splits.consistent", "warn", True, "No splits in the last 10 days", isolate=True)
+    if bad.empty:
+        return CheckResult("splits.consistent", "warn", True,
+                           f"Splits in the last 10 days: {bad.attrs['checked']}, all moved the price by the ratio", isolate=True)
+    names = _current_symbols(store)
+    items = tuple({"kind": "split", "sid": int(r.sid), "symbol": _plain_symbol(names.get(int(r.sid))),
+                   "day": f"{r.date:%Y-%m-%d}", "ratio": float(r.ratio), "close": float(r.close),
+                   "prev_close": float(r.prev_close), "move": float(r.move)}
+                  for r in bad.itertuples())
+    listed = ", ".join(f"{x['symbol'] or '?'} (sid {x['sid']}) {x['day']}" for x in items[:8])
+    return CheckResult("splits.consistent", "warn", False,
+                       f"{len(bad)} splits did not move the price by the ratio: {listed}. These stocks are quarantined "
+                       f"(left out of every read) until a refetch fixes them or a human judges the split real: "
+                       f"console Data → Review, or ql data review --kind split --symbol <symbol> --from <split day> "
+                       f"--verdict real --by <name>",
+                       items, isolate=True)
+
+
+def split_mismatches(store: Store, first: date, last: date, sids=None, reviews: "Reviews | None" = None) -> pd.DataFrame:
+    """Splits dated after first up to last whose raw close did not move by the ratio, leaving out those a human judged
+    real. Columns sid, date, ratio, close, prev_close, move; attrs["checked"] = how many splits were looked at.
+    sids: only these stocks (the daily recheck of quarantined ones)."""
+    only, args = "", [first, last]
+    if sids is not None:
+        only, args = "and s.sid in (select unnest(?::integer[]))", [*args, [int(x) for x in sids]]
+    rows = store.sql(f"""
         select s.sid, s.date, s.ratio, p.close, q.close as prev_close
         from splits s
         join prices_daily p on p.sid = s.sid and p.date = s.date
         asof join prices_daily q on q.sid = s.sid and q.date < s.date
-        where s.date > ? and s.date <= ?""", [since, day])
-    if rows.empty:
-        return CheckResult("splits.consistent", "block", True, "No splits in the last 10 days")
-    move = rows["close"] * rows["ratio"] / rows["prev_close"]
-    bad = rows[(move < SPLIT_RANGE[0]) | (move > SPLIT_RANGE[1])]
-    seen = _reviewed(bad, (reviews or MemoryReviews()).verdicts("split"))
-    passed = f" ({int(seen.sum())} mismatches already reviewed)" if seen.any() else ""
-    bad = bad[~seen]
-    if bad.empty:
-        return CheckResult("splits.consistent", "block", True, f"Splits in the last 10 days: {len(rows)}, all moved the price by the ratio{passed}")
-    names = _current_symbols(store)
-    items = tuple({"kind": "split", "sid": int(r.sid), "symbol": _plain_symbol(names.get(int(r.sid))),
-                   "day": f"{r.date:%Y-%m-%d}", "ratio": float(r.ratio), "close": float(r.close),
-                   "prev_close": float(r.prev_close), "move": float(r.close * r.ratio / r.prev_close)}
-                  for r in bad.itertuples())
-    listed = ", ".join(f"{x['symbol'] or '?'} (sid {x['sid']}) {x['day']}" for x in items[:8])
-    return CheckResult("splits.consistent", "block", False,
-                       f"{len(bad)} splits did not move the price by the ratio: {listed}{passed}. "
-                       f"Once checked, record a verdict to release: console Data → Review → Mismatched splits, "
-                       f"or ql data review --kind split --symbol <symbol> --from <split day> --verdict real|wrong --by <name>",
-                       items)
+        where s.date > ? and s.date <= ? {only}""", args)
+    rows = rows.assign(move=rows["close"] * rows["ratio"] / rows["prev_close"])
+    bad = rows[(rows["move"] < SPLIT_RANGE[0]) | (rows["move"] > SPLIT_RANGE[1])]
+    verdicts = (reviews or MemoryReviews()).verdicts("split")
+    bad = bad[~_reviewed(bad, verdicts[verdicts["verdict"] == "real"])].reset_index(drop=True)
+    bad.attrs["checked"] = len(rows)
+    return bad
 
 
 def _plain_symbol(x) -> str | None:
@@ -282,6 +298,8 @@ def _rows_jump(store: Store, history: int = 20) -> CheckResult:
         return CheckResult("rows.jump", "warn", True, f"Only {len(past)} earlier daily updates, not enough to compare")
     odd = []
     for table, n in sorted(now.items()):
+        if table == "quarantine":                   # grows and shrinks with the stocks isolated (quarantine.py)
+            continue
         before = [d.get(table, 0) for d in past]
         top = max(before)
         if n < 0 or n > 3 * top + 100:

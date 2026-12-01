@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders, TeamStrategies } from "../api/types";
+import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders } from "../api/types";
 import { Lines } from "../charts";
 import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
 import { EvaluationCharts } from "../components/Conclusion";
@@ -48,7 +48,6 @@ export default function BacktestDetail() {
   const [done, setDone] = useState(false);
   const [now, setNow] = useState(() => new Date().toISOString());
   const q = useApi<Backtest>(`/backtests/${runId}`, { refresh: done ? 0 : 5 });
-  const team = useApi<TeamStrategies>("/team/strategies");             // the display title (the left nav loads the same list)
   const status = q.data?.experiment?.status ?? q.data?.run?.status;
   useEffect(() => setDone(!!status && DONE.includes(status)), [status]);
   useEffect(() => {
@@ -61,7 +60,6 @@ export default function BacktestDetail() {
       {(b) => {
         const f = facts(b);
         const base = `/strategy/${encodeURIComponent(f.name)}`;
-        const title = team.data?.strategies.find((s) => s.name === f.name)?.title || f.name;
         const took = duration(f.started, f.finished ?? (done ? null : now));
         const pill = `${STATUS_WORD[f.status] ?? f.status} · ${f.status === "failed" ? "after " : ""}${took}`;
         return (
@@ -79,7 +77,7 @@ export default function BacktestDetail() {
               }
               title={
                 <span className="cx-inline">
-                  {title}
+                  <span className="num">{f.name}</span>
                   <Pill size="md" tone={f.status === "completed" ? "up" : f.status === "failed" ? "down" : f.status === "running" ? "accent" : "muted"}>
                     {pill}
                   </Pill>

@@ -38,6 +38,7 @@ def endpoints(w):
         "data_versions": "/api/data/versions",
         "data_checks": "/api/data/checks",
         "data_blocked": "/api/data/blocked",
+        "data_quarantine": "/api/data/quarantine",
         "data_suspects": "/api/data/suspects?kind=cap",
         "data_window": "/api/data/window?kind=cap&sid=5&day=2022-06-01",
         "data_reviews": "/api/data/reviews",

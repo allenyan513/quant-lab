@@ -58,6 +58,29 @@ def test_judge_a_stuck_split(fresh):
     assert [x["kind"] for x in c.get("/api/data/reviews?kind=split").json()["reviews"]] == ["split"]
 
 
+def test_quarantined_stocks_are_listed_and_judged(fresh):
+    """A stock on the quarantine list (quantlab/data/quarantine.py): the review page lists it with its verdict, the overview counts it,
+    and the console's data pages still show its prices so a human can look."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    c = fresh.client()
+    assert c.get("/api/data/quarantine").json()["quarantined"] == [] and c.get("/api/overview").json()["data"]["quarantined"] == 0
+    store = Store(fresh.root)
+    split_day = store.read("splits", where="sid = 5")["date"].iloc[0]
+    txn = store.begin("quarantine")
+    through = pd.Timestamp(store.info("calendar")["max_date"])                  # put on the list by the last update
+    txn.write("quarantine", pd.DataFrame({"sid": [5], "since": [through], "day": [split_day],
+                                          "check_name": ["splits.consistent"], "detail": ["split 4 on the day: 9.00x"]}))
+    txn.commit()
+    [x] = c.get("/api/data/quarantine").json()["quarantined"]
+    assert (x["sid"], x["day"], x["ratio"], x["sessions"], x["verdict"]) == (5, f"{split_day:%Y-%m-%d}", 4.0, 1, None) and x["symbol"]
+    assert c.get("/api/overview").json()["data"]["quarantined"] == 1
+    assert c.get(f"/api/data/window?kind=split&sid=5&day={split_day:%Y-%m-%d}").json()["series"]
+    assert c.post("/api/data/reviews", json={"kind": "split", "sid": 5, "day": f"{split_day:%Y-%m-%d}", "verdict": "real"}).status_code == 200
+    assert c.get("/api/data/quarantine").json()["quarantined"][0]["verdict"] == "real"
+
+
 def test_blocked_card(fresh):
     """Data update stuck: the endpoint says which check, which security and how to release it; null when not stuck."""
     from quantlab.data import quality as q
@@ -328,19 +351,21 @@ def test_team_strategy_flags_and_curves(world):
     assert c.get("/api/team/strategies/no_such").status_code == 404
 
 
-def test_live_strategies_and_their_results(world):
-    """Live strategies are folders like any other (author from config.json); the result files are served as written."""
+def test_output_strategies_and_their_results(world):
+    """Strategies with outputs are folders like any other (author from config.json); the result files are served as written."""
     import json
 
     from quantlab import outputs
     c = world.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
-    assert rows["news_test"]["live"] is False and rows["news_test"]["latest_result"] is None
+    assert rows["news_test"]["outputs"] is False and rows["news_test"]["latest_result"] is None
     long = rows["long_12m"]
-    assert long["live"] is True and long["version"] == "v5" and long["owner"] == "ligangyan"
+    assert long["outputs"] is True and long["version"] == "v5" and long["owner"] == "ligangyan" and long["config_error"] is None
     assert long["latest_result"]["as_of"] == str(world.last_day) and long["latest_result"]["up"] > 0
     one = c.get("/api/team/strategies/long_12m").json()
-    assert one["strategy"]["live"] and one["strategy"]["latest_result"] == long["latest_result"]
+    assert one["strategy"]["outputs"] and one["strategy"]["latest_result"] == long["latest_result"]
+    assert one["config"] == {"outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
+                             "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}}
     index = c.get("/api/team/strategies/long_12m/results").json()
     assert index["latest"] == str(world.last_day) and index["version"] == "v5" and len(index["days"]) == 2
     day = c.get(f"/api/team/strategies/long_12m/results/{world.last_day}").json()

@@ -15,10 +15,9 @@ export type BoardCell = {
   state: string;
   attempt: number | null;
 };
-/** Today's result of one live strategy. as_of = grading day; written = that day's file exists; the rest comes from the file (null if not written). */
+/** Today's result of one strategy with outputs on. as_of = grading day; written = that day's file exists; the rest comes from the file (null if not written). */
 export type ResultStatus = {
   strategy: string;
-  title: string;
   version: string | null;
   as_of: string;
   written: boolean;
@@ -34,6 +33,8 @@ export type Overview = {
     updated_through: string | null;
     version: string | null;
     checks: { day: string | null; block_failed: number; warn_failed: number };
+    /** stocks left out of every read because a per-stock check failed (quantlab/data/quarantine.py) */
+    quarantined: number;
   };
   results: ResultStatus[];
   board: BoardCell[];
@@ -214,6 +215,20 @@ export type Suspect = { sid: number; symbol: string | null; date: string; value:
 export type ReviewKind = "cap" | "price" | "split";
 /** since: cap and price only look at this day onward (the console only scans the last year; use `ql data suspects --from` for older); null for split. */
 export type Suspects = { kind: ReviewKind; since: string | null; suspects: Suspect[] };
+/** A stock left out of every read (quantlab/data/quarantine.py): day = the problem day (the split date), since = the day it went
+ * on the list, sessions = trading days on the list, verdict = a human's verdict on that split (null = not judged). */
+export type QuarantinedStock = {
+  sid: number;
+  symbol: string | null;
+  day: string;
+  since: string;
+  sessions: number;
+  check_name: string;
+  detail: string;
+  ratio: number | null;
+  verdict: "real" | "wrong" | null;
+};
+export type Quarantine = { version: string; quarantined: QuarantinedStock[] };
 export type Window = { sid: number; symbol: string | null; first: string; last: string; series: { date: string; close: Num; market_cap?: Num; shares?: Num }[] };
 export type Review = { kind: ReviewKind; sid: number; day: string; verdict: "real" | "wrong"; set_by: string; note: string; set_at: string; symbol?: string | null };
 export type Reviews = { reviews: Review[] };
@@ -269,29 +284,38 @@ export interface LabUsers {
   roles: { name: string; permissions: string[] }[];
 }
 
-/** A strategy: a folder strategies/<name>/ in this site's code (quantlab/engine/registry.py); title, author (owner) and description come from its
- * config.json, null when it has none. */
+/** A strategy: a folder strategies/<name>/ in this site's code (quantlab/engine/registry.py); the folder name is its name (no title since 2026-12-01).
+ * Author (owner) and description come from its config.json, null when it has none; outputs = outputs.enabled; config_error = why the
+ * config.json is refused (quantlab/engine/strategy_config.py), else null. */
 export interface TeamStrategy {
   name: string;
-  title: string;
   description: string;
   owner: string | null;
   owner_email: string | null;
+  outputs: boolean;
+  config_error: string | null;
 }
 
-/** The newest daily result of a live strategy (null if none yet). insights / up: counts in that file. */
+/** The sections of config.json that say how the platform runs a strategy (quantlab/engine/strategy_config.py). */
+export interface StrategyConfig {
+  outputs: { enabled: boolean; schedule: string; format: number; horizon: string | null };
+  paper_trade: { enabled: boolean };
+  live_trade: { enabled: boolean };
+}
+
+/** The newest daily result of a strategy with outputs on (null if none yet). insights / up: counts in that file. */
 export type LatestResult = { as_of: string; generated_at: string | null; insights: number; up: number };
 
-/** Fields every strategy carries in the list and the detail: live = runs every day and writes results/<name>/<date>.json; version = the version in config.json. */
-export interface StrategyLive {
-  live: boolean;
+/** Fields every strategy carries in the list and the detail, for one with outputs on (results/<name>/<date>.json every day): version = the
+ * version in config.json, latest_result = its newest file; both null otherwise. */
+export interface StrategyResults {
   version: string | null;
   latest_result: LatestResult | null;
 }
 
 /** GET /api/team/strategies */
 export interface TeamStrategies {
-  strategies: (TeamStrategy & StrategyLive & { backtests: number; latest: string | null })[];
+  strategies: (TeamStrategy & StrategyResults & { backtests: number; latest: string | null })[];
 }
 
 /** One backtest (a row of experiments). summary.statistics: the backtest statistics; keys are English (Annual Return, Sharpe Ratio, Max Drawdown...), values are strings. */
@@ -337,9 +361,11 @@ export interface StrategyCode {
   benchmark: string;
 }
 export interface TeamStrategyDetail {
-  strategy: TeamStrategy & StrategyLive;
+  strategy: TeamStrategy & StrategyResults;
   backtests: TeamBacktest[];
   code: StrategyCode | null;
+  /** null when config.json is refused (strategy.config_error says why) */
+  config: StrategyConfig | null;
 }
 /** The fills of a backtest (the engine's trades.csv), newest first */
 export type Order = { day: string; symbol: string; quantity: Num; price: Num; fee: Num; tag: string };

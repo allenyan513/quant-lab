@@ -1,11 +1,11 @@
 {
  "strategy": {
   "name": "news_test",
-  "title": "News sentiment (test)",
   "description": "Picks stocks by news sentiment",
   "owner": "Member A",
   "owner_email": "a@example.com",
-  "live": false,
+  "outputs": false,
+  "config_error": null,
   "version": null,
   "latest_result": null
  },
@@ -31,7 +31,7 @@
    },
    "error": "ValueError('on purpose')",
    "started_at": "2025-02-02T08:00:00-04:00",
-   "finished_at": "2026-11-29T20:57:53.144121-04:00",
+   "finished_at": "2026-12-01T11:08:41.503573-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": false,
@@ -63,7 +63,7 @@
    },
    "error": null,
    "started_at": "2025-02-01T08:00:00-04:00",
-   "finished_at": "2026-11-29T20:57:53.144121-04:00",
+   "finished_at": "2026-12-01T11:08:41.503573-04:00",
    "requested_by": null,
    "progress": null,
    "has_curve": true,
@@ -83,5 +83,19 @@
   "cash": 100000.0,
   "cash_set": false,
   "benchmark": "SPY"
+ },
+ "config": {
+  "outputs": {
+   "enabled": false,
+   "schedule": "daily",
+   "format": 1,
+   "horizon": null
+  },
+  "paper_trade": {
+   "enabled": false
+  },
+  "live_trade": {
+   "enabled": false
+  }
  }
 }

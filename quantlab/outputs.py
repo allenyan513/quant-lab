@@ -2,7 +2,8 @@
 
 The platform only says "who each strategy likes today, and how much". It does no grading, publishing or other business: whoever needs it reads the results by strategy ID and does the rest.
 
-    live_strategies()                         strategies with "live": true in strategies/*/config.json: the daily pipeline runs them every day
+    output_strategies()                       strategies with outputs.enabled in strategies/*/config.json (engine/strategy_config.py):
+                                              the daily pipeline runs them every day
     produce(settings, store, strategy, day)   run that day (engine live mode), wrap the views in a result file, write it into the data directory and upload it to the bucket;
                                               if it already exists it is not written again (written files never change)
     read(root, strategy_id, day)              read one day's result
@@ -36,6 +37,7 @@ Ranking strategies (long_12m, short_7d): the ones that got a score are up, magni
 from __future__ import annotations
 
 import json
+import logging
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -47,6 +49,7 @@ from quantlab.core.settings import REPO
 FORMAT = 1
 PREFIX = "results"
 STRATEGIES = REPO / "strategies"
+log = logging.getLogger(__name__)
 
 
 class OutputError(QuantLabError):
@@ -54,11 +57,11 @@ class OutputError(QuantLabError):
 
 
 @dataclass(frozen=True)
-class LiveStrategy:
+class OutputStrategy:
     id: str                         # strategy ID = folder name under strategies/, also the result path
     dir: Path
     description: str = ""
-    horizon: str = ""
+    horizon: str = ""               # as the result file writes it (format 1: "12 个月"), from outputs.horizon ("12m")
     params: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -66,15 +69,16 @@ class LiveStrategy:
         return self.params.get("version")
 
 
-def live_strategies(root: Path = STRATEGIES) -> list[LiveStrategy]:
-    """Strategies with "live": true in strategies/<ID>/config.json, sorted by ID."""
-    out = []
-    for cfg in sorted(Path(root).glob("*/config.json")):
-        c = json.loads(cfg.read_text(encoding="utf-8"))
-        if c.get("live") is True:
-            out.append(LiveStrategy(cfg.parent.name, cfg.parent, c.get("description", ""), c.get("horizon", ""),
-                                    {str(k): str(v) for k, v in (c.get("parameters") or {}).items()}))
-    return out
+def output_strategies(root: Path = STRATEGIES) -> list[OutputStrategy]:
+    """Strategies with outputs.enabled in strategies/<ID>/config.json, sorted by ID. A folder whose config.json is refused is
+    left out with a warning (one teammate's typo must not stop everyone's results); tests/engine/test_strategy_config.py keeps
+    every config.json in git readable, so main never has one."""
+    from quantlab.engine import strategy_config
+    good, bad = strategy_config.load_all(Path(root))
+    for why in bad.values():
+        log.warning("left out of the daily results: %s", why)
+    return [OutputStrategy(c.name, Path(root) / c.name, c.description, c.outputs.horizon_text(), c.parameters)
+            for c in good if c.outputs.enabled]
 
 
 def path(strategy_id: str, day: date) -> str:
@@ -112,7 +116,7 @@ def read_index(root: str | Path, strategy_id: str) -> dict | None:
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
-def produce(settings, store, strategy: LiveStrategy, day: date, now: datetime | None = None) -> tuple[str, str]:
+def produce(settings, store, strategy: OutputStrategy, day: date, now: datetime | None = None) -> tuple[str, str]:
     """Run one day and write the result file. Returns (state, detail): done = newly written; skipped = already there locally or in the bucket.
     Algorithm failed or no views for this day: raises OutputError (the pipeline records the step as failed and retries on the next trigger)."""
     from quantlab.data import mirror
@@ -138,7 +142,7 @@ class HistoryReport:
     missing: list[date] = field(default_factory=list)       # the algorithm gave no views that day (mostly the feature table lacks the day)
 
 
-def produce_history(settings, store, strategy: LiveStrategy, version: str, first: date, last: date,
+def produce_history(settings, store, strategy: OutputStrategy, version: str, first: date, last: date,
                     now: datetime | None = None) -> HistoryReport:
     """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
@@ -185,7 +189,7 @@ def _write(target: Path, body: dict) -> None:
     target.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def _run(settings, store, strategy: LiveStrategy, first: date, last: date, now: datetime | None, *, live: bool,
+def _run(settings, store, strategy: OutputStrategy, first: date, last: date, now: datetime | None, *, live: bool,
          params: dict[str, str] | None = None) -> dict[date, dict]:
     """Run first to last (live = a single-day daily production run; otherwise one backtest) and return {date: result file content}, only for days that gave views.
     Algorithm failure raises OutputError; a live day that gives no views raises too."""
@@ -246,9 +250,9 @@ def _tail(run_dir: Path, n: int = 5) -> str:
 # -- command line: ql results --
 
 def register(subparsers) -> None:
-    r = subparsers.add_parser("results", help="daily results: live strategies, fill in a day, backfill history before a version change").add_subparsers(
+    r = subparsers.add_parser("results", help="daily results: strategies with outputs on, fill in a day, backfill history before a version change").add_subparsers(
         dest="results_command", required=True)
-    r.add_parser("list", help="live strategies (live = true in config.json) and their current versions").set_defaults(func=_list)
+    r.add_parser("list", help="strategies with outputs on (outputs.enabled in config.json) and their current versions").set_defaults(func=_list)
     p = r.add_parser("produce", help="produce one day's result (what the daily pipeline does; skipped if it already exists)")
     p.add_argument("strategy", help="strategy ID, e.g. long_12m")
     p.add_argument("--date", type=date.fromisoformat, help="the day (YYYY-MM-DD); defaults to the next trading day that is due a result")
@@ -261,16 +265,16 @@ def register(subparsers) -> None:
     h.set_defaults(func=_history)
 
 
-def _strategy(strategy_id: str) -> LiveStrategy:
-    found = {s.id: s for s in live_strategies()}
+def _strategy(strategy_id: str) -> OutputStrategy:
+    found = {s.id: s for s in output_strategies()}
     if strategy_id not in found:
-        raise SystemExit(f"{strategy_id} is not a live strategy (strategies/<ID>/config.json needs \"live\": true). "
-                         f"Live strategies: {sorted(found)}")
+        raise SystemExit(f"{strategy_id} has no daily outputs (strategies/<ID>/config.json needs \"outputs\": {{\"enabled\": true, ...}}). "
+                         f"Strategies with outputs: {sorted(found)}")
     return found[strategy_id]
 
 
 def _list(args, settings) -> int:
-    for s in live_strategies():
+    for s in output_strategies():
         print(f"{s.id}  version {s.version}  {s.horizon}  {s.description}")
     return 0
 

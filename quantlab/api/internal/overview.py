@@ -2,7 +2,7 @@
 
 "Which day to do today" uses calendar.grading_day (the same as the daily pipeline).
 
-    results   one per live strategy (strategies/*/config.json with "live": true):
+    results   one per strategy with outputs on (outputs.enabled in strategies/*/config.json):
               {strategy, title, version, as_of, written, generated_at, insights, up}; as_of = the grading day, written = whether
               results/<strategy>/<as_of>.json exists (generated_at, insights and up are null until it does)
     board     rows of the grid: product data, features (their run records), then one row per live strategy and trading day
@@ -17,7 +17,6 @@ from fastapi import APIRouter
 from quantlab.core import runs
 from quantlab.data import calendar
 from quantlab.data.store import updated_through
-from quantlab.engine import registry
 
 from . import results as res
 
@@ -69,12 +68,15 @@ def build(connect, settings, p):
         as_of = calendar.grading_day(now)
         first = today - timedelta(days=BOARD_DAYS)
         store = p.open_store()
-        data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0}}
+        data = {"updated_through": None, "version": None, "checks": {"day": None, "block_failed": 0, "warn_failed": 0},
+                "quarantined": 0}
         if store is not None:
             data["version"] = store.version
             data["updated_through"] = updated_through(store)
+            # stocks left out of every read (quantlab/data/quarantine.py): the count is in the manifest, no table read
+            data["quarantined"] = store.info("quarantine")["rows"]
         alerts, results, board = [], [], []
-        live = res.live(p)
+        live = res.with_outputs(p)
         with connect() as conn:
             day, checks = latest_checks(conn)
             failed = [c for c in checks if not c["ok"]]
@@ -85,14 +87,13 @@ def build(connect, settings, p):
             for product in ("data", "features"):
                 board += [{**{k: r.get(k) for k in BOARD_KEYS}, "product": product, "state": _state(r)}
                           for r in runs.board(conn, product, first)]
-            titles = {s.id: (registry.info(s.id, p.strategies_root) or {}).get("title") for s in live}
             for s in live:
                 index = res.index(p, s.id)
                 rows = strategy_board(conn, s, index, first, as_of)
                 board += rows
                 body = res.read_day(p, s.id, as_of)
                 got = res.counts(body) if body else {"generated_at": None, "insights": None, "up": None}
-                results.append({"strategy": s.id, "title": titles.get(s.id) or s.id, "version": s.version,
+                results.append({"strategy": s.id, "version": s.version,
                                 "as_of": as_of, "written": body is not None, "generated_at": got["generated_at"],
                                 "insights": got["insights"], "up": got["up"]})
                 today_row = next((r for r in rows if r["as_of"] == as_of), None)

@@ -107,7 +107,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
   30 minutes, the pipeline takes about 40). The pipeline: update data → checks → suspects → features → coverage → one result file per live strategy
   (`results/<strategy>/<grading day>.json`, `quantlab/outputs.py`). Finished steps are skipped and a second run finds the lock taken ("busy"), so extra calls are harmless;
   when FMP is not complete it returns waiting and the next slot tries again. A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
-- `quantlab-watchdog`: 21:30 US Eastern on weekdays, `POST /tasks/watchdog`: if a live strategy (`"live": true` in `strategies/<ID>/config.json`) has no result file
+- `quantlab-watchdog`: 21:30 US Eastern on weekdays, `POST /tasks/watchdog`: if a strategy with outputs on (`outputs.enabled` in `strategies/<ID>/config.json`) has no result file
   for the next trading day, it fires a `deadline` alert.
 - **Alert emails** (Cloud Monitoring, also made by the script): "quant-lab: pipeline alert" on any `QUANTLAB_ALERT` log line (`deadline`, `data_check_failed`),
   and "quant-lab: scheduled call failed" when a scheduler attempt fails or a `/tasks/` request returns 5xx.

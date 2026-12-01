@@ -1,0 +1,9 @@
+{
+  "author": "Ligang Yan",
+  "author_email": "wsyanligang@gmail.com",
+  "description": "Short 14 Days",
+  "parameters": {
+    "top": "20",
+    "max_weight": "0.1"
+  }
+}

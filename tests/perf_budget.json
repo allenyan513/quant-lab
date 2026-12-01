@@ -7,6 +7,7 @@
   },
   "may_load_heavy": {
     "data_suspects": "the review page's suspect caps and prices: pandas over data_flags plus the symbols table (issue #268 part 2.2: precompute the final rows into Neon)",
+    "data_quarantine": "the review page's quarantined stocks: the small quarantine table plus symbols and splits from the data (quantlab/data/quarantine.py listing); the overview reads only the count, from the manifest",
     "data_window": "price and cap around one suspect day: reads prices_daily and market_cap through DataPortal (.claude/rules/web.md exception)",
     "security": "one security's detail: prices, caps, statements through DataPortal (.claude/rules/web.md exception)"
   }

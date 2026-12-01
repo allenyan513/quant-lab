@@ -40,7 +40,7 @@ function NewStrategy() {
           <NewStrategyNote />
           <CodeLines
             lines={[
-              'uv run ql new my_idea "My idea" --description "How it makes money"   # writes strategies/my_idea/ (title and author in config.json)',
+              'uv run ql new my_idea --description "How it makes money"   # writes strategies/my_idea/ (the folder name is its name)',
               "uv run ql backtest my_idea                                           # try it on your machine (dates are in main.py)",
               "git switch -c feature/my-idea && git add strategies/my_idea && git commit   # then a PR into dev",
             ]}
@@ -59,8 +59,8 @@ function ToLogin() {
 
 /** Address structure, under /dashboard (2026-11-28; before that /console. 2026-11-27: grades and the /s/<product> section are gone):
  *    /                    Overview: strategies and today's results, data, the 45-day board
- *    /strategy/<name>[/code|/backtests|/results]   One strategy (= a project, strategies/<name>/; 2026-11-28): Overview, Code, Backtests,
- *                         Daily results (live ones), and Run backtest (cloud)
+ *    /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy (= a project, strategies/<name>/; 2026-12-01): Code (the
+ *                         default; /code too), Backtests, Paper trade, Live trade (not built yet), Outputs (daily result files; /results redirects)
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
  *    /backtests/compare   Compare backtests side by side
  *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab

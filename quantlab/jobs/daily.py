@@ -2,7 +2,7 @@
 
     (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
     -> (3) build the feature table for grading day D -> coverage (precomputed for the factor page)
-    -> (4) daily results: each live strategy (live = true in strategies/*/config.json) runs for that day; the result goes to
+    -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/outputs.py). That file is the platform's only output.
 
 This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
@@ -51,7 +51,7 @@ class Deps:
     record_issues    (conn, issues) -> int (writes data_issues)
     has_features     (store, as_of) -> whether the feature table has the day as_of (grid = D)
     build_features   (store, as_of) -> new data version (build_features + write_features of factors.api)
-    live_strategies  () -> live strategies (outputs.live_strategies)
+    output_strategies  () -> strategies with outputs on (outputs.output_strategies)
     has_result       (strategy, as_of) -> whether results/<id>/<as_of>.json exists (locally or in the bucket)
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
     record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values of the admin review page); None = skip
@@ -66,7 +66,7 @@ class Deps:
     record_issues: Callable[..., int]
     has_features: Callable[[Any, date], bool]
     build_features: Callable[[Any, date], str]
-    live_strategies: Callable[[], list]
+    output_strategies: Callable[[], list]
     has_result: Callable[[Any, date], bool]
     produce: Callable[..., tuple[str, str]]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
@@ -217,7 +217,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
     otherwise one run record per try (job_runs: product = strategy id, model_version = its version). Returns "whether anything failed"."""
     t0 = time.monotonic()
     try:
-        todo = deps.live_strategies()
+        todo = deps.output_strategies()
         store = deps.open_store()
     except Exception as e:  # noqa: BLE001
         _step(steps, "results", "failed", f"{type(e).__name__}: {e}", t0)

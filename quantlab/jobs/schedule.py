@@ -59,7 +59,7 @@ def missing_results(root, now: datetime, strategies=None) -> list[date]:
     LOOKBACK_DAYS days; a strategy that has never written a result is not counted (it has not started yet)."""
     last = grading_day(now)
     out: set[date] = set()
-    for s in outputs.live_strategies() if strategies is None else strategies:
+    for s in outputs.output_strategies() if strategies is None else strategies:
         index = outputs.read_index(root, s.id)
         if not index or not index.get("latest"):
             continue
