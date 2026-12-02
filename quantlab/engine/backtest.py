@@ -1,6 +1,6 @@
 """One backtest, run and recorded: what `ql backtest` does (on a laptop; the site runs no backtests since 2026-11-29).
 
-    run_and_record(settings, project, store=..., start=..., end=...) -> (RunResult, exit code)
+    run_and_record(settings, project, store=..., start=None, end=None) -> (RunResult, exit code)
 
 Steps: register the run in experiments (kind = backtest) -> run_algorithm -> statistics and the engine fingerprint into the summary ->
 finish the row -> the equity curve into backtest_curves -> upload the run directory to the bucket. With no database configured, or a
@@ -22,7 +22,8 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
                    params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
                    run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
                    where: str | None = None, requested_by: str | None = None, report=print, on_day=None):
-    """Returns (RunResult, exit code: 0 completed, 1 failed). where: default local (cloud in a Cloud Run job).
+    """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest on a laptop; the window comes from the
+    strategy's code (start / end stay None). where: default local.
     requested_by: who ran it (ql backtest records the git email). report: where the warnings go.
     on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest's progress bar)."""
     from quantlab.research import experiments as E
@@ -33,14 +34,14 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     register = register and settings.database_url is not None
     run_id = run_id or E.new_run_id()
     name = Path(project).name
-    where = where or ("cloud" if settings.execution else "local")
+    where = where or "local"
     params = dict(params or {})
     if register:
         asked = {"start": start, "end": end, "params": params, "evaluate": evaluate}
         _record(settings, report, E.record_start, {
             "run_id": run_id, "kind": "backtest", "name": name, "params": E._jsonable(asked),
             "code_version": settings.code_version, "data_version": store.version, "where": where, "status": "running",
-            "execution": settings.execution, "requested_by": requested_by})
+            "requested_by": requested_by})
     hooks = [h for h in (_Progress(settings, run_id, report) if register else None, on_day) if h is not None]
 
     def each_day(done: int, total: int, day: date) -> None:

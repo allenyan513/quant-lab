@@ -55,11 +55,3 @@ export function runState(status: string, errorKind?: string | null): State {
       return { text: status, tone: "muted" };
   }
 }
-
-/** State of one day of a live strategy's result (a board cell): written / missing / failed:<kind>, plus the run states of the data and features rows. */
-export function resultState(state: string): State {
-  if (state === "written") return { text: "Written", tone: "up" };
-  if (state === "missing") return { text: "Missing", tone: "warn" };
-  if (state.startsWith("failed")) return runState("failed", state.split(":")[1] || null);
-  return runState(state);
-}

@@ -3,7 +3,6 @@ New backtests are made on a laptop (ql backtest <algorithm>, over the dates set 
 when done (through /files from a teammate's laptop, quantlab/api/files.py). The row carries requested_by (git email) and, while it runs, progress.
 
     GET  /api/backtests?name=&status=&limit=&before=
-    GET  /api/backtests/compare?ids=a,b,c
     GET  /api/backtests/{run_id}              run.json plus the summary of evaluation.json, and the days that have views (insight_days)
     GET  /api/backtests/{run_id}/evaluation   the whole evaluation.json
     GET  /api/backtests/{run_id}/log?tail=500
@@ -11,7 +10,6 @@ when done (through /files from a teammate's laptop, quantlab/api/files.py). The 
     GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
     GET  /api/backtests/{run_id}/orders?limit=&offset=&symbol=   the fills (the engine's trades.csv), newest first: {total, orders: [...]};
                                          symbol= keeps one symbol's (total counts those)
-    GET  /api/strategies
     GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
 import csv
@@ -48,16 +46,6 @@ def build(connect, settings, p):
             r["end"] = (run or {}).get("end") or asked.get("end")
         return {"backtests": rows, "names": names,
                 "next_before": rows[-1]["started_at"] if len(rows) == limit else None}
-
-    @router.get("/backtests/compare")
-    def compare(ids: str):
-        out = []
-        for run_id in [i.strip() for i in ids.split(",") if i.strip()][:8]:
-            f = run_files(p, run_id)
-            ev = f["evaluation"] or {}
-            out.append({"run_id": run_id, "run": f["run"], "summary": ev.get("summary"),
-                        "monthly": [{"date": m["date"], "main": m.get("main")} for m in ev.get("monthly", [])]})
-        return {"backtests": out}
 
     @router.get("/backtests/{run_id}")
     def one(run_id: str):
@@ -123,26 +111,6 @@ def build(connect, settings, p):
                 "fee": _num(r["fee"]), "tag": r.get("tag") or ""} for r in rows[offset:offset + limit]]
         return {"total": len(rows), "orders": out}
 
-    @router.get("/strategies")
-    def strategies():
-        root = p.strategies_root
-        with connect() as conn:
-            latest = {r["name"]: r for r in conn.execute(
-                "select distinct on (name) run_id, name, status, summary, started_at, finished_at from experiments "
-                "where kind = 'backtest' order by name, started_at desc").fetchall()}
-            live = {r["name"] for r in conn.execute("select distinct name from experiments where kind = 'live'").fetchall()}
-            counts = {r["name"]: r["n"] for r in conn.execute(
-                "select name, count(*)::int as n from experiments where kind = 'backtest' group by name").fetchall()}
-        out = []
-        for d in sorted(root.iterdir()) if root.is_dir() else []:
-            if not (d / "main.py").is_file():
-                continue
-            config = read_json(d / "config.json") or {}
-            out.append({"name": d.name, "files": _files(d), "description": config.get("description", ""),
-                        "params": config.get("parameters", {}), "doc": _docstring(d / "main.py"),
-                        "latest": latest.get(d.name), "backtests": counts.get(d.name, 0), "live": d.name in live})
-        return {"strategies": out}
-
     @router.get("/strategies/{name}/files/{path:path}", response_class=PlainTextResponse)
     def strategy_file(name: str, path: str):
         if not NAME.match(name) or ".." in path.split("/") or ".." in path or path.startswith("/"):
@@ -167,16 +135,3 @@ def _num(text: str) -> float | None:
 
 def _days(d) -> list[str]:
     return sorted(g.stem for g in d.glob("*.json")) if d.is_dir() else []
-
-
-def _files(d):
-    return sorted(str(f.relative_to(d)) for f in d.rglob("*")
-                  if f.is_file() and f.suffix in READABLE and "__pycache__" not in f.parts)
-
-
-def _docstring(path):
-    """The first paragraph of the description of the first class in main.py (one sentence shown in the list)."""
-    text = path.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'class \w+\(.*?\):\s*\n\s*"""(.*?)(?:\n\s*\n|""")', text, re.S)
-    return " ".join(m.group(1).split()) if m else ""
-

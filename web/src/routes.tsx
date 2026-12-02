@@ -2,7 +2,6 @@ import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { CodeLines } from "./components/console";
 import { PageHead, PageSection } from "./design/public-chrome";
 import { Empty } from "./design/ui";
-import BacktestCompare from "./pages/BacktestCompare";
 import BacktestDetail from "./pages/BacktestDetail";
 import Data from "./pages/Data";
 import DataChecks from "./pages/DataChecks";
@@ -62,7 +61,6 @@ function ToLogin() {
  *    /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy (= a project, strategies/<name>/; 2026-12-01): Code (the
  *                         default; /code too), Backtests, Paper trade, Live trade (not built yet), Outputs (daily result files; /results redirects)
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
- *    /backtests/compare   Compare backtests side by side
  *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab
  *    /features, /studies[/<id>]   The feature library (in the sidebar's Data group; /factors redirects) and every study (reached from Features)
  *    /data, /daily        Data (tabs: datasets, versions, checks, review, security) and the daily runs
@@ -78,7 +76,6 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/strategy/:name" element={<TeamStrategy />} />
       <Route path="/strategy/:name/backtests/:runId" element={<BacktestDetail />} />
       <Route path="/strategy/:name/:tab" element={<TeamStrategy />} />
-      <Route path="/backtests/compare" element={<BacktestCompare />} />
       <Route path="/backtests/:runId" element={<BacktestDetail />} />
       <Route path="/data" element={<Data />} />
       <Route path="/data/versions" element={<Data />} />

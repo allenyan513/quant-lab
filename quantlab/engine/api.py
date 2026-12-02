@@ -94,8 +94,8 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     run_dir defaults to <data_root>/runs/<run_id>/; objects_dir defaults to <data_root>/objects/<project name>/.
     If the algorithm raises: status="failed", error holds the exception message, and the products already written are kept.
     If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed.
-    on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: "local" / "cloud" in run.json
-    (default: cloud when this is a Cloud Run job)."""
+    on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: written to run.json
+    (default "local")."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
@@ -104,7 +104,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     settings = settings_mod.load()
     results = Results(run_dir, run_id, kind="live" if live_mode else "backtest", name=project_dir.name,
                       params=params, start=start, end=end, data_version=store.version,
-                      code_version=settings.code_version, where=where or ("cloud" if settings.execution else "local"))
+                      code_version=settings.code_version, where=where or "local")
     if live_mode:
         objects = ObjectStore(objects_dir, [objects_dir])
     else:

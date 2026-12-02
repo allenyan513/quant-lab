@@ -70,7 +70,7 @@ def dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, features=D
     Days missing from the features table have no rows: first run ql features build to backfill the daily grid to first."""
     portal = DataPortal(store, as_of=None)
     cols = list(features)
-    have = set(store.sql("select * from features limit 0").columns)
+    have = set(portal.table("features", where="false").columns)
     missing = [c for c in cols if c not in have]
     if missing:
         raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/features/, then backfill with ql features build")

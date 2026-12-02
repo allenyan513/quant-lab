@@ -27,7 +27,7 @@ def test_runs_every_step_in_order(deps, world, connect, capsys):
     [data] = _records(connect, "data")
     assert (data["as_of"], data["model_version"], data["status"], data["data_version"]) == (
         DATA_DAY, "-", "succeeded", f"v-data-{DATA_DAY}")
-    assert (data["code_version"], data["execution"], data["data_through"]) == ("test", "exec-1", DATA_DAY)
+    assert (data["code_version"], data["execution"], data["data_through"]) == ("test", None, DATA_DAY)
     [feat] = _records(connect, "features")
     assert (feat["as_of"], feat["status"], feat["data_version"]) == (AS_OF, "succeeded", f"v-features-{AS_OF}")
     # one run record per strategy: product = strategy id, model_version = its version

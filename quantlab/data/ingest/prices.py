@@ -24,7 +24,6 @@ from quantlab.data.fmp import FmpClient, date_windows
 
 PRICE_COLUMNS = ["sid", "date", "open", "high", "low", "close", "volume", "known_date"]
 CAP_COLUMNS = ["sid", "date", "market_cap", "shares", "known_date"]
-BAD_RETURN = (-0.9, 3.0)        # a fall of more than 90% or a rise of 3x in one day with no split: treated as bad data
 
 
 # -- Prices --
