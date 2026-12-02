@@ -4,8 +4,9 @@ There is one rule for clock advance: before each event the clock is set to the e
 The algorithm object cannot reach the Store, so it cannot see the future either.
 
 Daily production (single-day run): start == end == D, D is the next trading day, and the data does not have D yet. Rule: when the last day of data is before D,
-skip steps 5-7 (on_data and the after-close scheduled events are still queued as usual, but on_data and on_end_of_day are not called), and write one line to the log saying so.
-The rating algorithm's work is all in steps 1-3, so it is not affected.
+on_end_of_day is not called and there is no open or close; after-close scheduled events still run. on_data (and the four-step framework, which steps in it)
+runs at D's close slot with the last bar, D-1's, when the data ends on D-1: what it emits is what a backtest emits at D-1's close, filed under D,
+the day it is for (2026-12-02; before, it was skipped and set_alpha strategies emitted nothing live). With older data it is skipped. One line in the log says which.
 
 Trading (brokerage.py, 2026-11-26): on every trading day that has a daily bar, "open" runs before the first event at 09:30 or later (corporate actions, fill pending orders),
 and "close" runs after all events (mark to market at the close). On days with no daily bar (the daily production day) there is no open or close, and orders stay until the next time.
@@ -108,6 +109,15 @@ class Engine(Context):
     def plot(self, chart: str, series: str, day: date, value) -> None:
         self.results.plot(chart, series, day, value)
 
+    @property
+    def portal(self):
+        """initialize may read data only once the start date is known: until then the clock is at the end of the data,
+        and a read would see past the start."""
+        if self.start is None and self._kind == "initialize":
+            raise ValueError("initialize read data before set_start_date: call set_start_date first, so the read sees "
+                             "only data known before the start")
+        return super().portal
+
     # -- What trading needs (called by brokerage.Broker) --
 
     def market_portal(self, day: date):
@@ -131,6 +141,8 @@ class Engine(Context):
         label = "start date" if which == "start" else "end date"
         if fixed is None:
             setattr(self, which, d)
+            if which == "start" and self._kind == "initialize":
+                self.set_time(datetime.combine(d, time(0, 0)))   # the rest of initialize reads data as of the start, like the first day at 00:00
         elif fixed != d:
             self.log("LOG", f"Engine: ignoring the {label} {d} set in the algorithm; using {fixed} as passed in")
 
@@ -228,14 +240,21 @@ class Engine(Context):
             select = lambda: self._select(day)  # noqa: E731
         last = self.data_last_day
         has_bar = last is not None and day <= last
-        if not has_bar:
+        wants = _overrides(algo, "on_data") or algo._framework.used          # with the four-step framework: runs once at each close
+        bar_day = day if has_bar else None
+        if not has_bar and self.live_mode and wants and last is not None and last == cal.prev_session(day):
+            # a live day runs the evening before D: D has no bar yet, so on_data (and the four-step framework) gets the
+            # last one, D-1's. What it emits is what a backtest emits at D-1's close, filed under D (the day it is for).
+            bar_day = last
+            self._once("no-bar", f"Engine: data ends on {last}; no daily bar for {day} yet, so on_data runs with {last}'s "
+                                 "bar and on_end_of_day is skipped")
+        elif not has_bar:
             self._once("no-bar", f"Engine: data ends on {last}; no daily bars on or after {day}, so on_data and on_end_of_day are skipped")
         for ev in algo.schedule.events:
             if ev.time_rule.every is not None and ev.time_rule.every < MIN_EVERY:
                 self._once(f"every-{ev.seq}", f"Engine: scheduled event {ev.name} repeats every {ev.time_rule.every}, under 30 minutes; "
                                               "the daily engine uses 30 minutes")
-        wants = _overrides(algo, "on_data") or algo._framework.used          # with the four-step framework: runs once at each close
-        on_data = (lambda: self._on_data(day)) if has_bar and wants else None
+        on_data = (lambda: self._on_data(bar_day)) if bar_day is not None and wants else None
         eod = self._end_of_day if has_bar and _overrides(algo, "on_end_of_day") else None
         return clock.timeline(day, select=select, scheduled=algo.schedule.events, on_data=on_data, end_of_day=eod)
 

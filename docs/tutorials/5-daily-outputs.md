@@ -165,7 +165,7 @@ Ignore the statistics it prints; one day has none worth reading. Look in the fol
 | `log.txt` | Your `self.log` and `self.error` lines, and the engine's |
 
 > [!WARNING]
-> `ql live` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, tutorial 3's `set_alpha` version shows exactly that for 2025-01-02: no `insights/` folder, and `log.txt` ends with `no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped`.
+> `ql live` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
 
 Don't use `ql results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one from your local dashboard.
 
