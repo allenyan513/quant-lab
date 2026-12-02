@@ -48,7 +48,12 @@ def test_every_keeps_one_day_in_n(portal):
     whole = build(portal, FEATURES, Label.forward_return(5), grid="D")
     days, all_days = (sorted(set(d.x.index.get_level_values("date"))) for d in (every, whole))
     assert 0 < len(days) < len(all_days)
-    assert set(days) <= set(all_days)
+    # exactly the whole set's rows on every 3rd trading day (the 2nd of each 3) counted from the first rating day
+    sessions = portal.sessions(first=all_days[0].date())
+    want = {pd.Timestamp(d) for d in sessions[1::3]}
+    assert set(days) == want & set(all_days)
+    rows = whole.y.index[whole.y.index.get_level_values("date").isin(days)]
+    assert every.y.index.equals(rows)
     assert every.y.abs().max() <= 1.0                            # forward_return is capped
 
 
