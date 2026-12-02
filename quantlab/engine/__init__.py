@@ -17,6 +17,7 @@
     history.py     history()
     slice.py       Slice, TradeBar
     objectstore.py ObjectStore
+    training.py    training a model inside a strategy: self.train, self.training_data, self.models (backtests only)
     results.py     run.json, log.txt, charts/
     notify.py      notify.web etc.: only write to the log
     unsupported.py list of the layer 2/3 interfaces

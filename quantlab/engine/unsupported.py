@@ -15,7 +15,7 @@ ichimoku keltner_channels donchian_channel max min sum variance beta alpha sharp
 register_indicator warm_up_indicator consolidate resolve_consolidator subscription_manager insight_manager
 insights framework_universe set_benchmark_model set_fee_model set_slippage_model set_fill_model
 set_buying_power_model set_margin_model set_settlement_model set_risk_free_interest_rate_model
-risk_free_interest_rate_model train schedule_train download
+risk_free_interest_rate_model download
 """
 
 _TIER3 = """

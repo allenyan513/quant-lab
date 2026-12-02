@@ -67,6 +67,7 @@ from .symbol import (  # noqa: F401
     Symbol,
     TimeZones,
 )
+from .training import Label, TrainingData, TrainingError  # noqa: F401
 from .universe import SecurityChanges, Universe, UniverseSettings  # noqa: F401
 
 __all__ = [
@@ -82,5 +83,5 @@ __all__ = [
     "MaximumDrawdownPercentPerSecurity", "MaximumDrawdownPercentPortfolio", "MaximumSecurityWeight",
     "MaximumUnrealizedProfitPercentPerSecurity", "NullAlphaModel", "NullExecutionModel", "NullPortfolioConstructionModel",
     "NullRiskManagementModel", "PortfolioConstructionModel", "RiskManagementModel", "TopRankPortfolioConstructionModel",
-    "UniverseSelectionModel",
+    "UniverseSelectionModel", "Label", "TrainingData", "TrainingError",
 ]
