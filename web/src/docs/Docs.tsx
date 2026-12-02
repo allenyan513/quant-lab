@@ -29,10 +29,11 @@ export default function Docs() {
     if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [page, hash]);
+  useEffect(() => () => void (document.title = "QuantLab"), []);   // leaving the docs (e.g. a homepage tab): the site's own title again
 
   return (
     <div className="st">
-      <SiteBar />
+      <SiteBar sections />
       <main className="st-main">
         <PageSection pad="page" className="dz-shell">
           <button type="button" className="dz-navbtn" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>

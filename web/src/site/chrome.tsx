@@ -1,6 +1,6 @@
 /** The public site's frame: the top bar (the dashboard's 56px .app-bar, with section links and sign-in actions) and the footer. */
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { getToken } from "../api/client";
 import { PageSection } from "../design/public-chrome";
 import { DASHBOARD, getJwt } from "../lib/auth";
@@ -19,8 +19,19 @@ export function useSignedIn(): boolean {
   return yes;
 }
 
+/** The homepage's sections, then the docs: one group of tabs, the same on the homepage and on /docs. Off the homepage a
+ *  section link goes to "/#how" (Home scrolls to it). At phone width only Docs stays (site.css). */
+const SECTIONS = [
+  { id: "how", label: "How it works" },
+  { id: "platform", label: "Platform" },
+  { id: "join", label: "Join" },
+];
+
 export function SiteBar({ sections }: { sections?: boolean }) {
   const signedIn = useSignedIn();
+  const { pathname } = useLocation();
+  const home = pathname === "/";
+  const inDocs = pathname === "/docs" || pathname.startsWith("/docs/");
   return (
     <header className="app-bar">
       <PageSection as="div" pad="flush" className="app-bar-in">
@@ -29,16 +40,20 @@ export function SiteBar({ sections }: { sections?: boolean }) {
         </Link>
         {sections && (
           <nav className="st-links" aria-label="Sections">
-            <a className="nav-link" href="#how">How it works</a>
-            <a className="nav-link" href="#platform">Platform</a>
-            <a className="nav-link" href="#join">Join</a>
+            {SECTIONS.map((s) =>
+              home ? (
+                <a key={s.id} className="nav-link st-anchor" href={`#${s.id}`}>{s.label}</a>
+              ) : (
+                <Link key={s.id} className="nav-link st-anchor" to={`/#${s.id}`}>{s.label}</Link>
+              ),
+            )}
+            <Link className="nav-link" to="/docs" aria-current={inDocs ? "page" : undefined}>
+              Docs
+            </Link>
           </nav>
         )}
         <div className="app-spacer" />
         <div className="st-actions">
-          <Link className="nav-link" to="/docs">
-            Docs
-          </Link>
           {signedIn ? (
             <a className="st-btn st-btn-primary" href={DASHBOARD}>
               Open dashboard

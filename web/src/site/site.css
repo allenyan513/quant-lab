@@ -430,7 +430,7 @@
   }
 }
 @media (max-width: 767px) {
-  .st-links {
+  .st-anchor {
     display: none;
   }
   .st-hero-in {
@@ -455,7 +455,7 @@
     padding-top: 48px;
   }
 }
-/* the bar holds Docs, Sign in and Create account: below 480px "Create account" goes (the sign-in page links to it) */
+/* at phone width the bar holds Docs, Sign in and Create account: below 480px "Create account" goes (the sign-in page links to it) */
 @media (max-width: 479px) {
   .st-signup {
     display: none;
