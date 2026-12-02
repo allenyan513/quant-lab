@@ -1,0 +1,17 @@
+{
+  "author": "ligangyan",
+  "author_email": "wsyanligang@gmail.com",
+  "description": "short_7d retrained every January on the answers known by then (walk-forward), so every score is out of sample",
+  "parameters": {
+    "top": "10"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "paper_trade": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}

@@ -191,11 +191,15 @@ class ScheduledEvent:
         return self.time_rule.times(d)
 
 
+TRAIN_FIRST = 1_000_000
+
+
 class ScheduleManager:
     """self.schedule. on(date_rule, time_rule, function) registers an event; the engine puts it into each day's order by time."""
 
-    def __init__(self):
+    def __init__(self, live_mode: bool = False):
         self.events: list[ScheduledEvent] = []
+        self._live = live_mode
 
     def on(self, *args) -> ScheduledEvent:
         """on(date_rule, time_rule, callback) or on(name, date_rule, time_rule, callback)."""
@@ -217,6 +221,20 @@ class ScheduleManager:
     def remove(self, event: ScheduledEvent) -> None:
         event.enabled = False
 
-    def training(self, *args, **kwargs):
-        from quantlab.contracts.errors import NotSupported
-        raise NotSupported("schedule.training", 2)
+    def check_training(self) -> None:
+        if self._live:
+            from .training import TrainingError
+            raise TrainingError("training inside a strategy runs only in backtests; daily production scores with a "
+                                "frozen model from quantlab/models/ (one file per version)")
+
+    def training(self, *args) -> ScheduledEvent:
+        """schedule.training(date_rule, time_rule, callback): QC's name for a scheduled event that trains a model
+        (quantlab/engine/training.py). Same timing rules as on(); it runs before the other scheduled events at the
+        same time, so a model trained at 09:00 already scores at 09:00. Backtests only: in live mode (daily production) it raises."""
+        self.check_training()
+        if len(args) != 3:
+            raise TypeError("schedule.training takes (date_rule, time_rule, callback)")
+        date_rule, time_rule, callback = args
+        ev = self.on(f"train: {getattr(callback, '__name__', 'model')}", date_rule, time_rule, callback)
+        ev.seq -= TRAIN_FIRST                          # before the other events at the same time, whatever the order of registration
+        return ev

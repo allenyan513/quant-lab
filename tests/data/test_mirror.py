@@ -224,6 +224,22 @@ def test_upload_runs_and_models(tmp_path, origin):
     assert (origin / "models" / "m1" / "model.json.gz").read_bytes() == b"one"
 
 
+def test_trained_models_in_a_run_stay_local(tmp_path, origin):
+    s = _settings(tmp_path, origin)
+    mirror.ensure_fresh(s, log=lambda *_: None)
+    run = s.data_root / "runs" / "20261202T000000-abcdef"
+    models = run / "objects" / "models" / "lgbm"
+    models.mkdir(parents=True)
+    (run / "run.json").write_text("{}")
+    (models / "2020-01-02.pkl").write_bytes(b"model")
+    (models / "2020-01-02.json").write_text("{}")
+    said = []
+    assert mirror.upload(s, run, log=said.append) == 2
+    assert (origin / "runs" / run.name / "objects" / "models" / "lgbm" / "2020-01-02.json").is_file()
+    assert not (origin / "runs" / run.name / "objects" / "models" / "lgbm" / "2020-01-02.pkl").exists()
+    assert any("stay local" in m for m in said)
+
+
 def test_study_uploads_its_run_dir(tmp_path, origin):
     from quantlab.research import experiments as E
     s = _settings(tmp_path, origin)

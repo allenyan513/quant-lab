@@ -2,7 +2,8 @@
 
     run_and_record(settings, project, store=..., start=None, end=None) -> (RunResult, exit code)
 
-Steps: register the run in experiments (kind = backtest) -> run_algorithm -> statistics and the engine fingerprint into the summary ->
+Steps: register the run in experiments (kind = backtest) -> run_algorithm -> (models trained inside the strategy: in-sample against
+out-of-sample, research/evaluate.py evaluate_training) -> statistics and the engine fingerprint into the summary ->
 finish the row -> the equity curve into backtest_curves -> upload the run directory to the bucket. With no database configured, or a
 run directory given outside the data directory (register=False), only the local run directory is written.
 The database and the upload only warn when they fail: the backtest itself is done.
@@ -60,6 +61,9 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
         except (ImportError, ValueError) as e:
             report(f"Evaluation failed: {e}")
             error, code = f"Evaluation failed: {e}", 1
+    trained = _evaluate_training(result, store, project, report) if result.status == "completed" else None
+    if trained is not None:
+        summary = {**(summary or {}), "training": trained}
     if register:
         # the backtest's statistics (annual return, Sharpe, max drawdown ...) and the engine fingerprint go into the summary, and the
         # equity curve into its own table: the strategy page reads them directly (2026-11-26)
@@ -78,6 +82,36 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             report(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): "
                    "the console's run page will not show its charts and log")
     return result, code
+
+
+def _evaluate_training(result, store: Store, project, report) -> dict | None:
+    """A run that trained models inside the strategy (run.json "training"): each model's in-sample against out-of-sample
+    (research/evaluate.py evaluate_training), printed as a table. Failing only warns: the backtest itself is done."""
+    import json
+    run = json.loads((Path(result.run_dir) / "run.json").read_text(encoding="utf-8"))
+    if not run.get("training"):
+        return None
+    try:
+        from quantlab.research.evaluate import evaluate_training
+        res = evaluate_training(result.run_dir, store, project=project)
+    except Exception as e:  # noqa: BLE001
+        report(f"Could not compare the trained models in and out of sample ({type(e).__name__}: {e})")
+        return None
+    fmt = lambda v: "-" if v is None else f"{v:+.2f}"  # noqa: E731
+    report("Trained models: in sample (the rows it learned from) against out of sample (the days it then scored), "
+           "top 10% beating the median stock, pp")
+    for m in res["models"]:
+        note = f"  ({m['note']})" if m["note"] else ""
+        report(f"  {m['trained_on']}  learned {m['first']} to {m['last']}  in {fmt(m['in_sample'])}  "
+               f"out {fmt(m['out_of_sample'])}{note}")
+    report(f"  all days out of sample: {fmt(res['out_of_sample']['main'])} over {res['out_of_sample']['days']} days")
+    return {"models": len(res["models"]), "out_of_sample": res["out_of_sample"]["main"],
+            "in_sample": _mean([m["in_sample"] for m in res["models"]])}
+
+
+def _mean(values) -> float | None:
+    v = [x for x in values if x is not None]
+    return round(sum(v) / len(v), 2) if v else None
 
 
 class _Progress:

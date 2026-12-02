@@ -50,6 +50,18 @@ For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads
 - Results missing for a day: `ql results produce <ID> --date <date>` (skipped if already there).
 - Changing the results file format (`outputs.FORMAT`) changes the external interface: spell it out under "Risk" in the PR and notify the readers.
 
+## Training a model inside a strategy (`quantlab/engine/training.py`, 2026-12-02)
+
+- `self.train(date_rule, time_rule, fn)` (QC's name; also `self.schedule.training`) runs `fn` before the other events at that time; `self.train(fn)` in `initialize` runs on the first day at 00:00.
+- `self.training_data(names, Label.forward_rank(h), grid, first, every)` gives only rows whose answer is already known (rating day + h trading days <= the last visible close):
+  the point-in-time portal cuts it, the same cut as research's `short_signal.walk_forward`. Don't build labels any other way in a strategy.
+- `self.models.save(name, model, data)` keeps the model in the run's object store and adds a row to run.json `"training"`; `self.models.latest(name)` scores.
+  The `.pkl` files stay on the laptop (`mirror.upload` skips them); only their `.json` descriptions go up.
+- **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model from `quantlab/models/`
+  (one file per version, sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
+- `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`research/evaluate.py` `evaluate_training`,
+  written to `training_evaluation.json`). Reference strategy: `strategies/short_7d_wf/`.
+
 ## Writing a feature (`quantlab/features/`)
 
 ```python

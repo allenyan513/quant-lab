@@ -60,6 +60,8 @@ class Engine(Context):
         self.sessions: list[date] = []
         self.broker = Broker(self)
         self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
+        self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
+        self._frozen: dict[str, date] = {}            # model version -> TRAINED_THROUGH, for models the algorithm loaded
 
     # -- What the Context needs --
 
@@ -73,6 +75,35 @@ class Engine(Context):
 
     def set_statistic(self, name: str, value: str) -> None:
         self.results.set_statistic(name, value)
+
+    def note_model(self, module) -> None:
+        through = getattr(module, "TRAINED_THROUGH", None)
+        if through is not None:
+            self._frozen[module.VERSION] = through
+
+    def _warn_in_sample(self) -> None:
+        """A frozen model trained on data through day T, backtested from a start on or before T: say so once."""
+        if self.live_mode:
+            return
+        seen = {v: t for v, t in self._frozen.items() if self.start <= t}
+        for version, through in sorted(seen.items()):
+            self.log("LOG", f"Engine: model {version} was trained on answers through {through}; this backtest starts "
+                            f"{self.start}, so its scores up to {through} are in sample and say nothing about the future")
+        if seen:
+            self.set_statistic("In-Sample Model", ", ".join(f"{v} through {t}" for v, t in sorted(seen.items())))
+
+    def defer_training(self, callback) -> bool:
+        """train(callback) during initialize waits for the first trading day (returns True); otherwise it runs now."""
+        if self._kind != "initialize":
+            return False
+        self._train_first.append(callback)
+        return True
+
+    def record_training(self, meta: dict) -> None:
+        """self.models.save(...) saved a model: one row in run.json's "training" list and a line in the log."""
+        self.results.training.append(meta)
+        self.log("LOG", f"Model {meta['key']} trained on {meta.get('rows', '?')} rows, rating days "
+                        f"{meta.get('first')} to {meta.get('last')}")
 
     def plot(self, chart: str, series: str, day: date, value) -> None:
         self.results.plot(chart, series, day, value)
@@ -123,6 +154,7 @@ class Engine(Context):
             if self.end < self.start:
                 raise ValueError(f"end date {self.end} is before start date {self.start}")
             self.sessions = cal.sessions_between(self.start, self.end)
+            self._warn_in_sample()
             if not self.sessions:
                 self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
             day = None
@@ -146,6 +178,10 @@ class Engine(Context):
     def _day_events(self, day: date) -> None:
         trading = self.data_last_day is not None and day <= self.data_last_day
         opened = False
+        while self._train_first:
+            self.set_time(datetime.combine(day, time(0, 0)))
+            call = self._train_first.pop(0)
+            self._run_event(f"train: {getattr(call, '__name__', 'model')}", call)
         for ev in self._timeline(day):
             if trading and not opened and ev.at.time() >= OPEN_TIME:
                 self._market_open(day)

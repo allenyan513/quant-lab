@@ -1,6 +1,7 @@
 """The products of a run: run.json, log.txt, charts/<chart name>.json, insights/<date>.json.
 
-run.json is written with status: "running" at the start, and at the end with completed or failed, the statistics and the elapsed time.
+run.json is written with status: "running" at the start, and at the end with completed or failed, the statistics and the elapsed time;
+a run that trained models (self.models.save, training.py) also has "training": one description per model, oldest first.
 log.txt has one entry per line: "2024-03-01 09:00:00 [LOG] ...", the time being the algorithm's clock.
 charts/ is written at the end: {"series": {"series name": [[date, value], ...]}}.
 insights/ holds the insights the algorithm issues each day (emit_insights or the four-step framework's Alpha), one file per day, written when the day ends:
@@ -69,6 +70,7 @@ class Results:
     statistics: dict[str, str] = field(default_factory=dict)
     charts: dict[str, dict[str, list]] = field(default_factory=dict)
     insight_days: set[date] = field(default_factory=set)
+    training: list[dict] = field(default_factory=list)    # one row per model saved by self.models.save (training.py)
 
     def __post_init__(self):
         self.run_dir = Path(self.run_dir)
@@ -139,6 +141,8 @@ class Results:
                "status": status, "started_at": _utc(self._started),
                "finished_at": _utc(datetime.now(UTC)) if finished else None,
                "statistics": self.statistics, "error": error}
+        if self.training:
+            run["training"] = self.training                   # only runs that trained a model have it
         tmp = self.run_dir / "run.json.tmp"
         tmp.write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.run_dir / "run.json")
