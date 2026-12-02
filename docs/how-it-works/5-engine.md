@@ -181,9 +181,64 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
+| `objects/models/<name>/<day>.pkl`, `.json` | Models the strategy trained ([Training a model inside a backtest](#training-a-model-inside-a-backtest)); the `.pkl` files are never uploaded |
+| `training_evaluation.json` | Only when the strategy trained models: each model in sample against out of sample |
 | `evaluation.json` | Only with `--evaluate`: the ruler's verdict on your insights ([Research tools](8-research-tools.md#grading-a-backtest)) |
 
 If your code raises, the run is `failed`, the error and the last lines of the log are printed, and whatever was written stays. A `NotSupported` error is recorded and then raised, so you see exactly which call to change.
+
+## Training a model inside a backtest
+
+A strategy can train its own machine-learning model while the backtest runs, for example once a year, and score stocks with the newest model. The engine makes sure each model learns only from answers that were already known on its training day.
+
+```mermaid
+flowchart LR
+    K["Rows with a known answer:<br/>rating days up to V − h"] -->|training_data| M["Train on day T<br/>(V = the last close)"]
+    U["The newest h rating days:<br/>answer not known yet"] -.->|left out| M
+    M -->|models.save| S["Model file<br/>objects/models/lgbm/T.pkl"]
+    S -->|models.latest| P["Score each day<br/>until the next training"]
+```
+
+In plain words: a model learns from examples, and an example is "a stock's features on day D" together with "how the stock did over the next h trading days". On day T you can't know how a stock did over days that haven't happened yet, so the newest h rating days have no answer and are left out. `self.training_data` makes that cut for you through the point-in-time portal, the same cut as research's rolling training (`short_signal.walk_forward`). The model then scores the days after T, which it never saw: every score is out of sample, as if you had really run it back then.
+
+```python title="the shape of it (strategies/short_7d_wf/main.py is the full example)"
+def initialize(self):
+    spy = self.add_equity("SPY", Resolution.DAILY).symbol
+    self.train(self.date_rules.year_start(spy), self.time_rules.at(9, 0), self.retrain)   # every January, before the open
+    self.schedule.on(self.date_rules.every_day(spy), self.time_rules.at(9, 0), self.rank)
+
+def retrain(self):
+    data = self.training_data(FEATURES, Label.forward_rank(7), grid="D", first="2008-01-02", every=5)
+    model = lightgbm.train(PARAMS, lightgbm.Dataset(data.x, data.y), 300)
+    self.models.save("lgbm", model, data)       # kept in this run, with a description of what it learned from
+
+def rank(self):
+    model = self.models.latest("lgbm")          # the newest model
+    ...                                         # score today's features, emit_insights
+```
+
+| Piece | What it does |
+|---|---|
+| `self.train(date_rule, time_rule, fn)` | QC's name; the same as `self.schedule.training(...)`. Runs `fn` at that time, before your other events at the same time, so a model trained at 09:00 already scores at 09:00. `self.train(fn)` inside `initialize` runs on the first trading day at 00:00 |
+| `self.training_data(names, label, grid, first, every)` | The rows a model may learn from now: `x` (features, indexed by date and stock), `y` (the answer), `fwd` (the raw return). `Label.forward_rank(h)`: the stock's rank (0 to 1) by its return over the next h trading days; `Label.forward_return(h)`: that return itself. `every=5` keeps one rating day in five, because neighbouring days' answers overlap almost entirely |
+| `self.models.save(name, model, data)` | Pickles the model to `objects/models/<name>/<day>.pkl`, writes `<day>.json` (features, label, rows, first and last rating day, the last visible close) and adds a row to `run.json`'s `"training"` |
+| `self.models.latest(name)`, `name in self.models` | The newest saved model, and whether there is one yet |
+
+After the run, `ql backtest` compares each model in sample (re-scoring the rows it learned from) with out of sample (the days it really scored), on the 7-day ruler: the share of the top 10% by score that beat the day's median stock, minus 50%, in percentage points. It also writes `training_evaluation.json`. On the fake data there are too few days to measure, so it prints dashes:
+
+```text
+Trained models: in sample (the rows it learned from) against out of sample (the days it then scored), top 10% beating the median stock, pp
+  2024-12-02  learned 2024-11-18 to 2024-11-18  in -  out -
+  all days out of sample: - over 0 days
+```
+
+A big drop from "in" to "out" means the model memorised its training years instead of learning something that carries over.
+
+> [!IMPORTANT]
+> **Backtests only.** In live mode (the daily pipeline) `self.train` raises: a strategy with daily outputs scores with a frozen model from `quantlab/models/` (one file per version, checked by sha256), through `self.model(version)`. A backtest that starts on or before such a model's `TRAINED_THROUGH` day gets an **In-Sample Model** line in its statistics and a note in the log, because the model has seen those answers.
+
+> [!NOTE]
+> The `.pkl` model files stay on your laptop: the run folder's upload skips them and sends only their `.json` descriptions. `lightgbm` is a laptop (development) dependency.
 
 ## Single-day live mode
 
@@ -247,11 +302,11 @@ Names and arguments follow QuantConnect's Python API (snake_case), and strategie
 | `add_equity` (daily), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
 | `schedule.on` with `date_rules` (`every_day`, `every`, `on`, `week_start`/`week_end`, `month_start`/`month_end`, `year_start`/`year_end`) and `time_rules` (`at`, `midnight`, `noon`, `before_market_open`, `after_market_open`, `before_market_close`, `after_market_close`, `every`) | `date_rules.today` and `time_rules.now` (live trading only) |
 | `market_order`, `market_on_open_order`, `order`, `set_holdings`, `liquidate`, `calculate_order_quantity`, `portfolio`, `transactions` | `limit_order`, `stop_market_order`, `stop_limit_order`, `trailing_stop_order`, `market_on_close_order`, combo orders |
-| The four-step framework and its ready-made models; `emit_insights` | `insight_manager`, `insights` |
+| The four-step framework and its ready-made models; `emit_insights`; `train` and `schedule.training` (backtests only) | `insight_manager`, `insights` |
 | Per-security `set_fee_model` / `set_slippage_model`, `set_security_initializer` | Indicator helpers: `sma`, `ema`, `rsi`, `macd`, `bb`, `atr` and the rest; consolidators |
 | `log`, `debug`, `error`, `plot`, `record`, `set_runtime_statistic`, `object_store`, `notify` (writes to the log) | `set_time_zone` other than New York |
 
-QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model from `quantlab/models/`), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
+QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model from `quantlab/models/`), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
 
 In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
 

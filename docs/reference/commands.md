@@ -101,7 +101,7 @@ Strategies and the engine (`quantlab/engine/cli.py`). How they work: [The engine
 | Command | What it does | Who |
 |---|---|---|
 | `ql new <name> [--description …]` | Create `strategies/<name>/` with a working skeleton | anyone |
-| `ql backtest <name>` | Backtest over the window in the strategy's code; record it and upload its run folder | anyone |
+| `ql backtest <name>` | Backtest over the window in the strategy's code; record it and upload its run folder. A strategy that trains models also gets each model's in-sample against out-of-sample result | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
 | `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
 | `ql backtest <name> --run-dir <dir>` | Write the run folder there instead; then it is neither recorded nor uploaded | anyone |

@@ -194,7 +194,7 @@ flowchart TB
 The 7-day trading signal (`short_7d`) is a machine-learning model: it learns from past rows (features → how the stock then ranked) and scores new ones. `quantlab/research/short_signal.py` builds the data for it and tests it honestly.
 
 - **The dataset**, `dataset(store)`: one row per pool stock per trading day from the daily grid of the features table (the same numbers the live strategy reads), with `fwd` (the return over the next 7 trading days) and `y` (its rank within that day's pool, 0 to 1). The model learns to predict `y`.
-- **Rolling training**, `walk_forward(...)`: to score year Y, train only on rating days whose answers were already known before year Y began, then score year Y; move on a year and train again. Each year's scores come from a model that could have existed at the time.
+- **Rolling training**, `walk_forward(...)`: to score year Y, train only on rating days whose answers were already known before year Y began, then score year Y; move on a year and train again. Each year's scores come from a model that could have existed at the time. A strategy can do the same inside a backtest with `self.train` and `self.training_data`, which make the same cut: [Training a model inside a backtest](5-engine.md#training-a-model-inside-a-backtest).
 
 Why it matters: a model trained on all the data and then scored on the same data has seen the answers. It looks brilliant and is fiction, exactly like a backtest that reads tomorrow's prices. Rolling training keeps a wall between what the model learned from and what it is scored on. Training also uses only every 5th day, because neighbouring days' 7-day answers overlap almost entirely and add little new information.
 

@@ -159,6 +159,10 @@ Open the **Dashboard** link it printed. Every run records itself in the shared d
 - **No trades at all**: print `len(f)` in your alpha with `algorithm.log(...)` and read `log.txt`. On days before the daily grid starts, `features(grid="D")` is empty; use `grid="M"`, or start later.
 - **`ZeroDivisionError` in your own code**: a selection can come back empty on some days (a quiet data day, a small pool). Return early when it does.
 
+## Going further: a model instead of rules
+
+Instead of hand-written rules like `rsi_14 < 30`, a strategy can train a machine-learning model on many features while the backtest runs, for example every January, and score stocks with it. The engine gives the model only answers known at the time, and `ql backtest` then tells you how it did on days it never saw. `strategies/short_7d_wf` is the worked example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).
+
 ## Next
 
 [Study a feature](4-study-a-feature.md): check whether a signal like `rsi_14` predicts returns at all before you build a strategy on it.
