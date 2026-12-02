@@ -46,7 +46,7 @@ class World:
         over = {"now": lambda: datetime.combine(self.last_day, time(12), NY), "strategies_root": self.strategies}
         over.update({k: v for k, v in changes.items() if k not in SETTINGS_KEYS})
         p = replace(p, **over)
-        app = FastAPI()
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # as the service (api/app.py): /docs is the docs site
         kwargs = {"static": static} if static else {}
         mount(app, settings, self.connect, p, verifier=verifier, **kwargs)
         return app

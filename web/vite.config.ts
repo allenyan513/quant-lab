@@ -11,6 +11,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: { "/api": `http://127.0.0.1:${process.env.QUANTLAB_API_PORT ?? 8000}` },
+    // the docs pages read ../docs/*.md (src/docs/content.ts), outside web/
+    fs: { allow: [".", "../docs"] },
   },
   build: { outDir: "../quantlab/api/internal/static", emptyOutDir: true, chunkSizeWarningLimit: 1200 },
 });

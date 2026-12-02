@@ -8,7 +8,7 @@ paths:
 
 # Features, models, algorithms: only data known "at the time" is visible
 
-For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (models), `quantlab/engine/` (engine).
+How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`, `7-features.md`. For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (models), `quantlab/engine/` (engine).
 
 ## Read data only through `DataPortal`
 

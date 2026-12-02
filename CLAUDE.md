@@ -5,6 +5,8 @@ that point at something: the GitHub repo, folder paths, cloud resources (`api-qu
 
 A quant research and backtesting platform on FMP data, with strategies written the QuantConnect way. What it is and how teammates
 use it: [README.md](README.md). Per-directory rules are in `.claude/rules/` and load automatically.
+The docs for people (tutorials and how each part works) are `docs/*.md`, shown at `/docs` of the site (`web/src/docs/`); `.claude/rules/`
+keeps the rules, the docs explain. A change that makes a page untrue fixes the page in the same PR (`tests/test_docs.py` catches names that vanish).
 
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
 writes one result file per day (`quantlab/outputs.py`); that is the platform's only output. A strategy's name is its folder name.
@@ -34,7 +36,7 @@ writes one result file per day (`quantlab/outputs.py`); that is the platform's o
 ```
 quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
            features/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
-strategies/  research/  web/  sql/  tests/  scripts/
+strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pages)
 ```
 
 ## Running

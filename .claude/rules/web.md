@@ -15,6 +15,8 @@ One build, two apps (`src/main.tsx` picks by the address; links between them are
 
 ```
 /  /login  /signup  /forgot-password  /reset-password        the public site (src/site/): homepage, sign-in pages. Static: no API data
+/docs/...                                                   the docs (src/docs/, 2026-12-02): docs/*.md rendered with Terminal's tokens, Mermaid
+                                                            figures, public, no API data. Canvas: https://claude.ai/artifact/GxkC1XEcNigqZHanTigDcL
 /dashboard/...                                              the dashboard (src/App.tsx, src/routes.tsx; was /console until 2026-11-28)
 ```
 

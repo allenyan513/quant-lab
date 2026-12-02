@@ -221,7 +221,7 @@ def test_spa(world, tmp_path):
     (static / "assets" / "app.js").write_text("console.log(1)")
     c = TestClient(world.app(static=static))
     for path in ("/", "/login", "/signup", "/forgot-password", "/reset-password", "/dashboard", "/dashboard/",
-                 "/dashboard/strategy/long_12m", "/dashboard/data/review"):
+                 "/dashboard/strategy/long_12m", "/dashboard/data/review", "/docs", "/docs/tutorials/first-strategy"):
         r = c.get(path)
         assert r.status_code == 200 and "new UI" in r.text, path
     assert c.get("/assets/app.js").text == "console.log(1)"

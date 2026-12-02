@@ -13,6 +13,8 @@ paths:
 
 # Production: how it is deployed, what is configured, what to do when something breaks
 
+The overview for people is `docs/how-it-works/1-architecture.md`, `4-daily-pipeline.md` and `9-accounts-and-permissions.md`; this file keeps the owner's runbook.
+
 ```
 Cloud Scheduler, laptops ──> Cloud Run "api-quant-lab"  /tasks/* (daily pipeline), /api (console API),
                                                      /files (data entry point: teammates' machines download the master and add their runs' files here;

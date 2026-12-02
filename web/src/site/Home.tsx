@@ -2,7 +2,8 @@
  * Structure follows the TideCount landing page (the_coastal_coders, tidecount/web/src/Landing.tsx): hero with a product picture, a facts strip,
  * steps, a feature grid, a call to join. Everything is static: the page is public and every API needs a signed-in account.
  * Each statement is true by how the platform works (README.md, CLAUDE.md); nothing here is a measured result. */
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { PageSection } from "../design/public-chrome";
 import { Pill } from "../design/ui";
 import { DASHBOARD } from "../lib/auth";
@@ -96,6 +97,10 @@ function Head({ eyebrow, title, text }: { eyebrow: string; title: string; text?:
 }
 
 export default function Home() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();   // "/#how" from the docs' top bar
+  }, [hash]);
   return (
     <SitePage sections>
       <section className="st-hero">
