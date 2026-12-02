@@ -57,7 +57,7 @@ describe("console Worker", () => {
     const o = origin();
     expect(await (await handle(new Request("https://lab.example/assets/app.js"), env(), o.fetcher)).text()).toBe("js");
     expect(await (await handle(new Request("https://lab.example/favicon.svg"), env(), o.fetcher)).text()).toBe("svg");
-    for (const p of ["/", "/login", "/signup", "/forgot-password", "/reset-password?token=t", "/dashboard", "/dashboard/", "/dashboard/strategy/long_12m"]) {
+    for (const p of ["/", "/login", "/signup", "/forgot-password", "/reset-password?token=t", "/dashboard", "/dashboard/", "/dashboard/strategy/long_12m", "/docs", "/docs/tutorials/first-strategy"]) {
       const res = await handle(new Request(`https://lab.example${p}`), env(), o.fetcher);
       expect(res.status, p).toBe(200);
       expect(await res.text(), p).toContain("home");

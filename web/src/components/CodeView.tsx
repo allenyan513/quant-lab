@@ -4,7 +4,7 @@
 import { Highlight, type PrismTheme } from "prism-react-renderer";
 import { CodeLines } from "./console";
 
-const THEME: PrismTheme = {
+export const THEME: PrismTheme = {
   plain: { color: "var(--text)", backgroundColor: "var(--panel-2)" },
   styles: [
     { types: ["comment"], style: { color: "var(--muted)", fontStyle: "italic" } },
