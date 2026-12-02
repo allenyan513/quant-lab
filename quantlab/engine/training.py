@@ -129,24 +129,50 @@ def build(portal, names, label: Label, grid: str = "D", first: date | str | None
     if first is not None:
         where += " and date >= ?"
         params.append(since)
-    f = portal.table("features", ["date", "sid", *names], where=where, params=params)
     vt = portal.visible_through
     empty = _empty(names, label, grid, every, phase, vt, since)
-    if f.empty:
+    rating = portal.table("features", ["date"], where=where, params=params)["date"]       # one column: cheap
+    if rating.empty:
         return empty
+    start = pd.Timestamp(rating.min()).date()                  # trading days are counted from here
+    last = pd.Timestamp(rating.max()).date()
+    del rating
+    # only the kept rating days, one year at a time: the whole daily grid since 2008 is ~10M rows x the features, and
+    # one query over it peaked at ~4 GB inside DuckDB (2026-12-02: a retrain peaked at 10 GB before)
+    keep = portal.sessions(first=start)[phase::every]
+    parts = []
+    for year in range(start.year, last.year + 1):
+        days = [d for d in keep if d.year == year]
+        if not days:
+            continue
+        part = portal.table("features", ["date", "sid", *names], where=f"{where} and date in ({', '.join('?' * len(days))})",
+                            params=[*params, *days])
+        if not part.empty:
+            part[names] = part[names].astype("float32")
+            parts.append(part)
+    if not parts:
+        return empty
+    f = pd.concat(parts, ignore_index=True)
+    del parts
     f["date"] = pd.to_datetime(f["date"])
-    close = portal.price_matrix("close", first=f["date"].min().date(), adjust="total")
+    close = _closes(portal, start)
     if close.empty:
         return empty
     px = close.ffill()                                # after delisting keep the last price; rows = closes visible now only
-    fwd_wide = px.shift(-label.days) / px - 1         # empty where the close h days later is not visible yet
     pos = pd.Series(np.arange(len(px)), index=px.index)
     dn = f["date"].map(pos)
     f = f[dn.notna()].copy()                          # a rating day that is not a visible close (e.g. today) has no answer
     f["dn"] = dn[dn.notna()].astype("int64")
-    cols = fwd_wide.columns.get_indexer(f["sid"])
-    f = f[cols >= 0]
-    fwd = fwd_wide.to_numpy()[f["dn"].to_numpy(), cols[cols >= 0]]
+    cols = px.columns.get_indexer(f["sid"])
+    f, cols = f[cols >= 0], cols[cols >= 0]
+    # each row's return from its close to the close label.days rows later; empty where that close is not visible yet
+    # (the same numbers as px.shift(-h) / px - 1, without two more full price tables)
+    a, start_row = px.to_numpy(), f["dn"].to_numpy()
+    end_row = start_row + label.days
+    seen = end_row < len(a)
+    fwd = np.full(len(f), np.nan)
+    fwd[seen] = a[end_row[seen], cols[seen]] / a[start_row[seen], cols[seen]] - 1
+    del a, px, close
     f["fwd"] = fwd
     f = f[np.isfinite(f["fwd"])]
     if f.empty:
@@ -158,12 +184,25 @@ def build(portal, names, label: Label, grid: str = "D", first: date | str | None
     else:
         raise ValueError(f"unknown label kind {label.kind!r}")
     f["fwd"] = f["fwd"].clip(-CAP, CAP)
-    # one day out of `every`, counted in trading days from the first price row: with the same `first`, the same days
-    # as research's walk_forward (dn % train_every == phase)
+    # one day out of `every`, counted in trading days from the first rating day: with the same `first`, the same days
+    # as research's walk_forward (dn % train_every == phase). The read above already kept only those; this checks it.
     f = f[f["dn"] % every == phase].sort_values(["date", "sid"])
     f = f.set_index(["date", "sid"])
     return TrainingData(f[names].astype("float32"), f["y"].astype("float32").rename("y"),
                         f["fwd"].astype("float32").rename("fwd"), names, label, grid, every, phase, vt, since)
+
+
+def _closes(portal, start: date) -> pd.DataFrame:
+    """Fully adjusted closes from start to the last visible close (rows = days, columns = sid), read one year at a time:
+    all prices since 2008 in one read peak at ~5 GB while they are adjusted, the table itself is ~300 MB (2026-12-02).
+    A row's adjustment depends only on its date and visible_through, so the years join exactly."""
+    vt = portal.visible_through
+    parts = [portal.price_matrix("close", first=max(start, date(y, 1, 1)), last=date(y, 12, 31), adjust="total")
+             for y in range(start.year, vt.year + 1)]
+    parts = [p for p in parts if not p.empty]
+    if not parts:
+        return pd.DataFrame()
+    return pd.concat(parts).sort_index()
 
 
 def _empty(names, label, grid, every, phase, vt, since) -> TrainingData:
