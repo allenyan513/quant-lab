@@ -36,7 +36,7 @@ from . import results as res
 from .common import plain
 
 LIMIT = 200
-# get_parameter("name", <literal default>): only a number or a quoted string counts; a default computed in code is not shown in the form
+# get_parameter("name", <literal default>): only a number or a quoted string counts; a default computed in code is not shown
 GET_PARAMETER = re.compile(r"""get_parameter\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*,\s*(-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)""")
 SET_CASH = re.compile(r"set_cash\(\s*([\d_]+(?:\.\d+)?)\s*\)")
 SET_BENCHMARK = re.compile(r"""set_benchmark\(\s*["']([A-Za-z.]+)["']\s*\)""")
@@ -68,7 +68,7 @@ def _config(p, name: str) -> dict | None:
 
 
 def _code(p, name: str, version: str) -> dict | None:
-    """What the Code tab and the Run backtest form need; None when strategies/<name>/ is not in this server's code."""
+    """What the Code tab and the About panel need; None when strategies/<name>/ is not in this server's code."""
     d = p.strategies_root / name
     main = d / "main.py"
     if not main.is_file():

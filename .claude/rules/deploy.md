@@ -33,13 +33,13 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.
 - **One database, two accounts**: `qclab_writer` (owner of all tables; Cloud Run and the owner's `.env.prod`),
-  `qclab_member` (teammates, written in `.env.dev`: can read all tables except the member list, and can only insert into and update `experiments`;
+  `qclab_member` (teammates, written in `.env.dev`: can read all tables except the member list, and can only insert into and update `experiments` and insert into `backtest_curves`;
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
 - **A release that carries a new `sql/` file**: migrate first, by hand, then merge. `QUANTLAB_ENV_FILE=.env.prod uv run ql db status` shows what hasn't run,
   `... ql db migrate` runs it. The service never migrates at startup (2026-11-27: it cost 0.3-2.9 s of every cold start). Migrations only add, so the running old code is unaffected;
-  if one is forgotten, the new code fails where it needs it and the nightly deadline check reports `database migrations not run yet` (GitHub emails).
+  if one is forgotten, the new code fails where it needs it and the nightly deadline check reports `database migrations not run yet` (the Cloud Monitoring alert "quant-lab: pipeline alert" emails).
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
 
@@ -94,8 +94,7 @@ Neon Auth settings (Neon console → project qclab → Auth; set 2026-11-28):
 | Email provider | Neon's shared sender `auth@mail.myneon.app`, name `quant-lab`. Rate-limited and not for large volumes; codes and reset links work on it. To move to Resend: custom SMTP `smtp.resend.com:465`, user `resend`, password = a Resend API key, sender on a verified domain. No code change (codes work on both) |
 | Google | Neon's shared credentials (Google's screen names Neon). Own OAuth client: Google Cloud → Credentials → OAuth client (Web), redirect URI as Neon's Google page shows, id and secret into that page |
 
-Still to do at release: on Cloud Run set `QCLAB_NEON_AUTH_URL` to the address above and delete `QCLAB_INVITE_CODE`, **at the same time as** `dev` goes
-into `main` (set earlier, people signed in through the old pages are refused). Checking after release: sign up with an email (the code arrives, the dashboard opens),
+Done at release (checked 2026-12-01): Cloud Run has `QCLAB_NEON_AUTH_URL` and no `QCLAB_INVITE_CODE`. After changing the auth setup, check: sign up with an email (the code arrives, the dashboard opens),
 "Forgot password?" (the link arrives, the new password works), Continue with Google, and on `/dashboard/users` the owner's account shows as admin.
 
 ## Schedule (Cloud Scheduler, `scripts/scheduler.sh`)
@@ -122,7 +121,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 | Symptom | What to do |
 |---|---|
 | Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand (`ql job start daily --as-of <day>`) |
-| `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; splits that don't match are judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
+| `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; a split that doesn't match no longer blocks: it quarantines that stock, judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
 | The service did not return normally | Check the Cloud Run logs |
 | Need to pull the code of a release | Console → Revisions → Manage traffic, switch back to the previous one |
 

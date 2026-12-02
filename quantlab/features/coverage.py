@@ -2,7 +2,7 @@
 
 Computing it means reading the features table, and a cold instance must first download a whole year of the features table
 from the bucket, so the daily pipeline computes it as soon as the features table is built,
-stores it in the database table feature_coverage (sql/035), and the console feature library page reads it directly; when
+stores it in the database table feature_coverage (sql/035, renamed from factor_coverage in 047), and the console feature library page reads it directly; when
 the database has no rows at all, the console computes it once and stores it.
 
 DataPortal is imported inside compute(): latest() and save() are plain SQL, and the console imports this module at startup (issue #268).

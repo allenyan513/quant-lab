@@ -5,7 +5,7 @@
     GET  /api/data/checks?day=
     GET  /api/data/blocked      whether the data update is stuck, where, and how to release it ({"blocked": null} = not stuck);
                                 when stuck it carries release: the next scheduled run, grading days without results, which days need a manual rerun (jobs.schedule.release_plan)
-    GET  /api/data/suspects?kind=cap|price|split        suspicious values not yet judged; split means splits that blocked the latest check and are not yet judged.
+    GET  /api/data/suspects?kind=cap|price|split        suspicious values not yet judged; split means splits the latest check flagged (stock quarantined) and not yet judged.
                                 cap and price only look at the last q.REVIEW_DAYS days (since). First read what the pipeline precomputed into data_flags;
                                 if missing (or not for this data) compute on the spot and store it back; one kind is computed once at a time, and the result stays in memory
     GET  /api/data/window?kind=&sid=&day=&last_day=     prices and market caps for 30 trading days around a suspicious value (the small chart on the review page)
@@ -14,6 +14,7 @@
     GET  /api/data/issues?status=open   each row carries symbol (the current ticker of the sid)
     POST /api/data/issues/{id}  {status, note}
     GET  /api/data/securities/{symbol}
+    GET  /api/data/quarantine   stocks left out of every read by a per-stock check, with the verdict given each
 
 Tables for check results, verdicts and the issue queue are in sql/030; verdicts are written with set_verdict of data.quality. The data directory is read with
 DataPortal(store) (everything visible); Store is only used for manifest info (info, versions).

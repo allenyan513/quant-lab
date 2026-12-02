@@ -9,7 +9,7 @@ Backfill: fill the history before the first load (the last 3 years) back to 2006
 - Batched by securities (200 by default), one transaction and one commit per batch. Progress is recorded in <data
   dir>/raw/_backfill.json: which securities are done for each table.
   If interrupted, rerun and it continues with what is not done.
-- One run has a traffic limit (daily_budget_gb); it stops when reached and the next run continues.
+- One run may have a traffic limit (--budget-gb, budget_gb; default none); it stops when reached and the next run continues.
 """
 import json
 import re

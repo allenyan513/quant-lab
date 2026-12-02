@@ -1,6 +1,6 @@
 """ql features ...
 
-        ql features build --grid M --from 2008-01-01 --to 2026-11-01     monthly grid, rebuild the whole span
+        ql features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
         ql features build --grid D --date 2026-11-19                     compute one day only (the daily pipeline calls the same function)
         ql features build ... --only roic,earnings_yield                 compute only these features, other feature columns already in the table are kept
         ql features build ... --dry-run                                  compute and print an overview, do not write the table

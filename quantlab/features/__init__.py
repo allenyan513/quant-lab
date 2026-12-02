@@ -4,7 +4,10 @@
         registry.py     @feature, Feature, Inputs (data-access helpers: ttm, quarters, age_days)
         fundamental.py  fundamental features
         price.py        price features
+        technical.py    technical features (RSI, moving averages, volume, ...)
         api.py          build_features, write_features, feature_names, month_starts
+        catalog.py      catalog.json: name, source, note of every feature, read without importing the implementations
+        coverage.py     feature coverage (feature_coverage table), read by the dashboard's Features page
     cli.py          ql features …
 
 All reads go through DataPortal; for rating date D, portal.at(D) is always used internally, so only data up to the D-1

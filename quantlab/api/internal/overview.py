@@ -15,7 +15,7 @@ Option A): what needs you, how every strategy stands, how fresh the data is.
 
 Speed (the old page took 3-9 s on a cold instance): four queries on one connection, the manifest, the strategy folders, and each
 outputs strategy's results/<id>/index.json kept in memory for results.INDEX_TTL seconds (results.index_cached) instead of a bucket
-download per request. No table reads, no result files, no 45-day board (that lives on Daily runs).
+download per request. No table reads, no result files, no run list (that is Daily runs).
 """
 import re
 from datetime import date

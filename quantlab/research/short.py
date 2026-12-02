@@ -9,14 +9,15 @@ A factor (or model) is a candidate at h only if it meets all of these:
 1. Passes at h: main metric > 0, Newey-West t >= 2 (lag = h), both segments > 0;
 2. The curve makes sense: the main metric is also > 0 at another h (not a lone spike);
 3. Not the long-term grade under another name: rank correlation with the long-term main model score (averaged over
-  rating dates) <= 0.5, and at most 1/3 of its S is also in the long-term main model's S;
+  rating dates) <= 0.5, and at most 1/3 of its S is also in the long-term main model's S (v4, the main model when these
+  rules were fixed on 2026-11-13; v5 has been the main model since 2026-11-19);
 4. A grade must last as long as it promises: share changing grade on each rating date <= 100 / h % (no effect at 1
   month);
 5. With several candidates: the longest h wins, then compare t.
 No candidate: no short-term grade is issued.
 
 h is measured only at 1 month and 3 months (Allen, 2026-11-13).
-Differences from the old code: the long-term main model changed from v2 to v4 (same definition, data changed to FMP);
+Differences from the old code: the long-term main model then was v4 instead of v2 (same definition, data changed to FMP);
 month became date, ticker became symbol.
 """
 import pandas as pd

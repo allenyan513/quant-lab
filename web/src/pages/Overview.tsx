@@ -1,6 +1,6 @@
 /** Overview (2026-12-01, canvas https://claude.ai/artifact/H1cfLnUXJ6RBx8cjeUr2gV, Option A): what needs you, how every strategy
  * stands, how fresh the data is. One request (GET /api/overview), shared with the top bar's status dot, refreshed every 60 seconds.
- * The 45-day board and the latest runs moved to Daily runs; the blocked-data card stays on the Data page (a blocked update is a
+ * The latest runs moved to Daily runs; the blocked-data card stays on the Data page (a blocked update is a
  * Needs-you row here). */
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";

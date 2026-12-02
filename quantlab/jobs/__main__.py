@@ -1,4 +1,4 @@
-"""python -m quantlab.jobs <daily|watchdog|rollback> ...: the command-line entry of the jobs.
+"""python -m quantlab.jobs <start|daily|watchdog|rollback> ...: the command-line entry of the jobs.
 
 See quantlab/jobs/cli.py for the arguments. It uses the same handlers as `ql job ...`.
 """

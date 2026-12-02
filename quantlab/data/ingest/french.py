@@ -3,7 +3,7 @@ risk-free rate, monthly and daily.
 
 This is the only data in the platform that does not come from FMP (confirmed by Allen 2026-11-20). For research and
 evaluation only:
-the table is visible=False, DataPortal cannot read it, and factors and models cannot use it. Reason: French publishes
+the table is visible=False, DataPortal cannot read it, and features and models cannot use it. Reason: French publishes
 3-4 weeks late and rewrites history every year.
 
 Source: 4 zips (five factors and momentum, each monthly and daily), one CSV in each. The CSV looks like this:

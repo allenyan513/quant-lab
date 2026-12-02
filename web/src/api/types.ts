@@ -100,9 +100,9 @@ export type Experiment = {
   error: string | null;
   started_at: string;
   finished_at: string | null;
-  /** who pressed Run backtest on the site (email); null for a laptop run */
+  /** git email of whoever ran ql backtest */
   requested_by: string | null;
-  /** a cloud run while it runs: how far the algorithm clock has got */
+  /** while the run is going: how far the algorithm clock has got */
   progress: Progress | null;
 };
 export type Progress = { day: string; done: number; total: number };
@@ -344,7 +344,7 @@ export interface StrategyCode {
   parameters: Record<string, string>;
   /** set_start_date in main.py */
   start: string | null;
-  /** the server's today (US Eastern): the latest end date a run may ask for */
+  /** the server's today (US Eastern) */
   today: string;
   /** set_cash / set_benchmark in main.py, else the engine's defaults ($100,000, SPY); cash_set says whether the code sets it */
   cash: number;

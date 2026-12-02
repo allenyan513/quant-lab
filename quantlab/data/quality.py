@@ -20,8 +20,9 @@ Both only look at cap above $1 billion. Values a human has judged (real or wrong
 "wrong" are dropped when a DataPortal built with reviews reads them.
 **Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so features, models and the engine still read
 the original values; a verdict only stops the review page listing the value.
-Splits (kind = split, day is the split date): a split whose price did not jump in proportion blocks the whole update;
-once a human has looked at it and judged it (real or wrong) it passes, and the data itself is not changed.
+Splits (kind = split, day is the split date): a split whose price did not jump in proportion quarantines that stock (left
+out of every read; the update still commits) until a refetch fixes it or a human judges the split real; "wrong" keeps it
+quarantined. The data itself is not changed.
 
 Verdicts live in the data_reviews table in the database (sql/030). DbReviews is the database implementation for
 DataPortal, MemoryReviews the in-memory one.
@@ -742,11 +743,10 @@ SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days"
 
 
 def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
-    """Splits blocked by the latest split check and not yet judged, with the same columns as suspects (sid, symbol,
+    """Splits flagged by the latest split check (their stocks are quarantined) and not yet judged, with the same columns as suspects (sid, symbol,
     date, value, reason, last_date, days),
     plus ratio, close, prev_close, move. value is the ratio, date = last_date = split date.
-    Read from data_checks.items: a blocked split may exist only in that uncommitted data and cannot be computed from the
-    data directory.
+    Read from data_checks.items (what the check saw that day).
     Empty if the latest check passed."""
     row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
                        "order by checked_at desc, id desc limit 1").fetchone()
@@ -837,7 +837,8 @@ BIASES = """\
   Nothing before go-live.
 - **Earnings announcements**: no before/after market flag, so the known date is always the 2nd trading day after the announcement.
 - **Market cap**: FMP's historical market cap; FMP sometimes uses later share counts or preferred-share prices. These are
-  removed by human review (data_reviews), not by an automatic rule.
+  flagged for human review (data_reviews), not removed by an automatic rule; a verdict does not yet change what
+  strategies read.
 """
 
 

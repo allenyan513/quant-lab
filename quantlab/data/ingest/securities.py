@@ -4,7 +4,7 @@ Sources:
 - company-screener: securities trading on the three US exchanges (code, name, exchange, whether ETF / fund). **It misses
   some**:
   GOOGL was missing in a 2026-11-18 test. So there is a supplementary list, EXTRA.
-- profile: one call per security, giving CIK, whether it is an ADR, and listing date. Called only for newly seen codes.
+- profile: one call per security, giving CIK, whether it is an ADR, and listing date. Called for newly seen codes, and the daily update refreshes 1/20 of securities in rotation (sectors).
 - symbol-change: recent code changes.
 
 The rules are all in pure functions: classify (what kind of security this is), assign (how today's list maps to existing

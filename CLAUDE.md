@@ -18,8 +18,8 @@ writes one result file per day (`quantlab/outputs.py`); that is the platform's o
 ## Rules
 
 1. **Read data only through `DataPortal`** (`quantlab/data/portal.py`): it returns only rows knowable at "now". No `Store.read` or raw Parquet in features,
-   models or algorithms (only the writers in `quantlab/data/`). `DataPortal(store, as_of=None)` (sees the future) only in `quantlab/research/`
-   and the engine's evaluation.
+   models or algorithms (only the writers in `quantlab/data/`). `DataPortal(store, as_of=None)` (sees the future) only in `quantlab/research/`,
+   or elsewhere as the base that `.at(day)` portals are made from and for calendar/latest-day lookups; never handed to feature, model or algorithm code.
 2. **One copy of the data, in the bucket; only production code writes it.** Local `data/` is a read-only cache through `/files` (`quantlab/data/mirror.py`):
    to change production data, change the code and merge to `main`. One database (qclab). Details: `.claude/rules/deploy.md`.
 3. **Explain interface changes in the PR.** Changing a signature, deleting something, changing what a column means or anything agreed with the website:

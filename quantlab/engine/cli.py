@@ -1,6 +1,6 @@
 """Command line: ql new, ql backtest, ql live.
 
-    ql new <name> "<display name>" [--description ...]   generate strategies/<name>/ (registry.py): the site lists the folder
+    ql new <name> [--description ...]                    generate strategies/<name>/ (registry.py): the site lists the folder
 
     ql backtest <strategy> [--param k=v ...] [--evaluate 12]
     ql live <strategy> [--date 2026-11-19] [--param k=v ...]        single-day run, not published, results in the run directory

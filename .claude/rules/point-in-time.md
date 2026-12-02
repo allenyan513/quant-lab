@@ -15,8 +15,9 @@ For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads
 - Don't use `Store.read`, and don't open Parquet files yourself. `DataPortal` returns only rows with `known_date <= visible_through`.
 - When `as_of` is a `date`, that day's data is not visible (00:00 that day); when it is a `datetime`, that day's data is not visible before 16:00 (US Eastern).
 - The engine moves the clock each day with `portal.at(as_of)`, sharing the cache; don't construct a new one every day.
-- `DataPortal(store, as_of=None)` (everything visible, including the future) **is not allowed here**. It may be used only in `quantlab/research/`,
-  and `quantlab/engine/evaluate*`, for evaluations such as "returns afterwards".
+- `DataPortal(store, as_of=None)` (everything visible, including the future) **is not allowed here**. It may be used in `quantlab/research/`
+  for evaluations such as "returns afterwards" (`research/evaluate.py`), and elsewhere only as the base that `.at(day)` portals are made from
+  (engine `context.py`, `features/api.py`, `jobs/steps.py`) or for calendar/latest-day lookups; it is never handed to feature, model or algorithm code.
 - Returns use prices with `adjust="total"`; comparing prices only across a split uses `"split"`.
 
 ## Your own data (`data/mine/`, `quantlab/data/mine.py`)
