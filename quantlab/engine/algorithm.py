@@ -16,6 +16,7 @@ from quantlab.contracts.errors import NotSupported
 from . import brokerage as _brokerage
 from . import framework as _framework
 from . import history as _history
+from . import training as _training
 from . import unsupported
 from .notify import Notify
 from .schedule import DateRules, ScheduleManager, TimeRules
@@ -75,12 +76,13 @@ class QCAlgorithm:
     def _bind(self, ctx, params: dict[str, str] | None = None) -> None:
         self._ctx = ctx
         self._params = {str(k): str(v) for k, v in (params or {}).items()}
-        self.schedule = ScheduleManager()
+        self.schedule = ScheduleManager(live_mode=bool(getattr(ctx, "live_mode", False)))
         self.date_rules = DateRules()
         self.time_rules = TimeRules()
         self.universe_settings = UniverseSettings()
         self.securities = SecurityManager()
         self.object_store = ctx.objects
+        self.models = _training.ModelStore(ctx.objects, ctx)        # models trained in this run (training.py)
         self.notify = Notify(lambda m: self.log(m))
         self._universes: list[Universe] = []
         self._manual: set[Symbol] = set()
@@ -343,6 +345,30 @@ class QCAlgorithm:
     def history(self, *args, **kwargs) -> pd.DataFrame:
         return _history.history(self._ctx, *args, **kwargs)
 
+    # -- Training a model (training.py; backtests only) --
+
+    def train(self, *args):
+        """QC's train: train(callback) runs it now; train(date_rule, time_rule, callback) = schedule.training(...).
+        Called in initialize, train(callback) runs on the first trading day at 00:00 instead: initialize runs before
+        the clock is at the start date, so "now" would see data past the start."""
+        if len(args) == 1:
+            self.schedule.check_training()
+            if not callable(args[0]):
+                raise TypeError("train(callback): callback must be callable")
+            defer = getattr(self._ctx, "defer_training", None)
+            if defer is not None and defer(args[0]):
+                return None
+            return args[0]()
+        return self.schedule.training(*args)
+
+    def training_data(self, names, label: _training.Label, grid: str = "D", first=None, every: int = 1,
+                      phase: int = 0) -> _training.TrainingData:
+        """Extension: features (x) and labels (y) of the rows whose answer is already known now, index (date, sid).
+        A row's answer needs the close label.days trading days after its rating day, so the newest label.days rating
+        days are never in it: training on it cannot peek at the future. first: earliest rating day; every / phase: one
+        rating day out of `every` (neighbouring days' answers overlap)."""
+        return _training.build(self._ctx.portal, names, label, grid, first, every, phase)
+
     # -- Output --
 
     def log(self, message) -> None:
@@ -402,8 +428,13 @@ class QCAlgorithm:
         return df
 
     def model(self, version: str):
-        """quantlab.models.get(version)."""
-        return importlib.import_module("quantlab.models").get(version)
+        """quantlab.models.get(version). A trained model with TRAINED_THROUGH: a backtest that starts on or before
+        that day gets a warning (its scores up to then are in sample: the model has seen those answers)."""
+        module = importlib.import_module("quantlab.models").get(version)
+        note = getattr(self._ctx, "note_model", None)
+        if note is not None:
+            note(module)
+        return module
 
     @property
     def portal_visible_through(self) -> date:

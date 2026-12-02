@@ -227,6 +227,13 @@ def upload(settings, path: str | Path, log=_err) -> int:
         raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/ and results/ can")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
+    if rel.parts[0] == "runs":
+        # models a strategy trained during a backtest (objects/models/**/*.pkl) stay on the laptop; their .json descriptions go up
+        from quantlab.engine.training import is_local_only
+        local = [f for f in files if is_local_only(f.relative_to(root).parts)]
+        if local:
+            files = [f for f in files if f not in set(local)]
+            log(f"Data: {len(local)} model files of {rel} stay local (objects/models/*.pkl)")
     if read_only(settings):
         # a laptop with the read-only endpoint: a run directory goes through PUT /files (quantlab/api/files.py), write-once, a few at a time
         from concurrent.futures import ThreadPoolExecutor
