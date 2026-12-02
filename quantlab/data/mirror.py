@@ -23,7 +23,8 @@ directory. The master can also be written as a directory path (for tests).
 
 **Read-only master** (2026-11-25): a machine whose master is configured as the address of the online service
 (https://..., the read-only data entry /files) can only read.
-writing and rollback refuse outright; upload does not send, and things stay on the machine. Teammates' machines are all
+writing and rollback refuse outright; upload sends only runs/ (write-once, PUT /files/runs/...), everything else stays
+on the machine. Teammates' machines are all
 configured this way and cannot change the online data.
 """
 import json

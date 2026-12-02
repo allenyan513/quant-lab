@@ -21,7 +21,9 @@ RELEASE: dict[str, tuple[str, str]] = {
     "caps.coverage": ("wait", "Too many priced securities have no market cap, most likely FMP caps are not complete; wait for the next scheduled retry"),
     "keys.unique": ("code", "Duplicate primary keys: a bug in the code that writes data. Find the table, fix it, merge to main and rerun"),
     "known.not_null": ("code", "known_date is empty or not a trading day: a bug in the code that writes data. Fix it, merge to main and rerun"),
+    # Since 2026-12-01 splits.consistent only warns (the stock is quarantined), so this entry describes older block rows only.
     "splits.consistent": ("review", "The raw price did not move by the split ratio. Check each price chart and mark it real or wrong; once all are reviewed, the next scheduled run goes through (the data itself is not changed)"),
+    "quarantine.size": ("code", "Too many stocks would be quarantined in one update, which looks systematic (FMP or the update code). Read the first ones in the detail, find the cause, fix it, merge to main and rerun"),
 }
 
 

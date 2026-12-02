@@ -90,7 +90,7 @@ class World:
 
 def make_deps(world: World, connect, now=None, settings=None) -> Deps:
     now = now or datetime(2026, 11, 19, 18, 30, tzinfo=NY)   # Thursday after the close -> grading day Friday 11-20
-    return Deps(settings=settings or Settings(data_root="/nonexistent", code_version="test", execution="exec-1"),
+    return Deps(settings=settings or Settings(data_root="/nonexistent", code_version="test"),
                 connect=connect, open_store=world.open_store, updated_through=world.updated_through,
                 update_data=world.update_data, record_checks=world.record_checks, record_issues=world.record_issues,
                 has_features=world.has_features, build_features=world.build_features,

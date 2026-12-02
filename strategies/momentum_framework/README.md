@@ -2,7 +2,7 @@
 
 Author: Allen
 
-**Conclusion**: This is an example of how to write a strategy (it is exactly what `ql new` generates), not a good
+**Conclusion**: This is an example of how to write a strategy (it is what `ql new` generates, give or take comments), not a good
 strategy: the idea is the same as `momentum_top20`, and the results are just as weak.
 
 ## How it makes money

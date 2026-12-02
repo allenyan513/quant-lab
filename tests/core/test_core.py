@@ -21,14 +21,12 @@ D = date(2026, 11, 20)
 def test_settings_defaults_and_overrides():
     s = settings.load({})
     assert s.data_root == settings.REPO / "data" and s.database_url is None and s.api_token is None
-    assert (s.fmp_rate, s.fmp_budget_gb, s.gcp_region) == (120, 10.0, "us-east1")
-    assert s.gcp_project is None and s.data_origin is None and s.code_version
+    assert (s.fmp_rate, s.fmp_budget_gb) == (120, 10.0)
+    assert s.data_origin is None and s.code_version
     s = settings.load({"QUANTLAB_DATA": "/data", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",
-                       "QUANTLAB_FMP_BUDGET_GB": "2.5", "QUANTLAB_CODE_VERSION": "abc1234", "CLOUD_RUN_EXECUTION": "e1",
-                       "QUANTLAB_GCP_PROJECT": "p", "QUANTLAB_GCP_REGION": "us-west1"})
-    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 2.5, "abc1234", "e1", "p",
-                                  "us-west1")
+                       "QUANTLAB_FMP_BUDGET_GB": "2.5", "QUANTLAB_CODE_VERSION": "abc1234"})
+    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 2.5, "abc1234")
     assert s.db_url() == "postgres://x"
     with pytest.raises(RuntimeError, match="QCLAB_DATABASE_URL"):
         settings.load({}).db_url()

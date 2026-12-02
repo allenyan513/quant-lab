@@ -1,5 +1,5 @@
 /** The "data is blocked" card: when a blocking check of the daily update fails and the data is not committed, says which check, which security, and how to let it through.
- * Shows nothing when nothing is blocked. One sits on top of the overview and each data tab (GET /api/data/blocked). */
+ * Shows nothing when nothing is blocked. One sits on top of each data tab (GET /api/data/blocked). */
 import { Link } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Blocked, BlockedCheck, Release } from "../api/types";

@@ -1,12 +1,12 @@
 """Who is calling the console API, and what they may do (Allen 2026-11-28: QuantLab has its own accounts, no invite code).
 
 Accounts live in QuantLab's own Neon Auth (managed Better Auth on the Neon project that holds the qclab database, not sweetvaluelab's):
-Google sign-in, or email and password with email verification and password reset (its emails go out through Resend, set up in Neon Auth).
+Google sign-in, or email and password with email verification and password reset (its emails go out through Neon's shared sender, set up in Neon Auth; .claude/rules/deploy.md "Accounts").
 Sign-in happens between the browser and Neon; here we only verify the JWT it issues. The lab keeps one member table, lab_members: role and disabled.
 
 Two kinds of credentials, both sent in `Authorization: Bearer ...`:
 
-    master token QCLAB_API_TOKEN   machines (the website, scheduled jobs) and Allen in an emergency. Treated as admin
+    master token QCLAB_API_TOKEN   scheduled jobs (Cloud Scheduler) and Allen in an emergency. Treated as admin
     Neon Auth JWT                  obtained after browser sign-in (valid 15 minutes). Verify the signature and iss with Neon Auth's public keys (JWKS),
                                    take the user id (sub) and email, then look up lab_members
 

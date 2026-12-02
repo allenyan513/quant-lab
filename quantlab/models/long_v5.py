@@ -6,8 +6,8 @@ The old definition is in legends/qc-lab/quantconnect/04_stock_grades/model_v3.py
 - Within that 30%, rank by profit stability (profit_stability) as a percentile; those without this feature go in the middle (0.5).
 - The top 30%'s score = 1 + this percentile (v4's score is at most 1, so they still rank above the rest as a group); B, C, D are identical to v4, one by one.
 
-"Top 30%" uses the same ranking as contract.assign: scores from high to low, ties broken by symbol alphabetical order; the count uses the same integer arithmetic as
-grade_index. So this 30% is exactly the final S plus A grades.
+"Top 30%" uses the same ranking as research.grading.assign_grades: scores from high to low, ties broken by symbol alphabetical order; the count
+matches its cut at 0.3 (CUTS). So this 30% is exactly the S plus A grades.
 """
 import pandas as pd
 
@@ -24,7 +24,7 @@ TOP_TENTHS = 3                     # top 30%: schema 2's S (10%) plus A (20%)
 
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
     """x: the features table of one rating day, row index sid, only in_universe rows. Returns (score, reason). Pure function.
-    When x has a symbol column, ties are broken by symbol (consistent with contract.assign); otherwise by sid."""
+    When x has a symbol column, ties are broken by symbol (consistent with research.grading.assign_grades); otherwise by sid."""
     base, reasons = long_v4.score(x)
     graded = base.dropna()
     key = x["symbol"].astype(str) if "symbol" in x.columns else pd.Series(x.index.astype(str), index=x.index)
@@ -37,5 +37,5 @@ def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
 
 
 def _top_count(n: int) -> int:
-    """How many of n rated stocks are S or A: the count of i (from 0) with 10*i < 3*n (same integer arithmetic as grade_index)."""
+    """How many of n rated stocks are S or A: the count of i (from 0) with 10*i < 3*n (the same count as the 0.3 cut of research.grading.CUTS)."""
     return sum(10 * i < TOP_TENTHS * n for i in range(n))

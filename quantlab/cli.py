@@ -11,7 +11,7 @@ import sys
 from quantlab.core import settings as settings_mod
 
 SUBCOMMANDS = [
-    "quantlab.core.cli",              # ql store, ql fixtures
+    "quantlab.core.cli",              # ql store, ql fixtures, ql db
     "quantlab.data.cli",              # ql data
     "quantlab.features.cli",           # ql features
     "quantlab.research.cli",          # ql study, ql lab

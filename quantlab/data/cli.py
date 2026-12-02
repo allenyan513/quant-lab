@@ -11,7 +11,7 @@
     ql data backfill --from D [--tables ...] [--budget-gb G]
                                       fill in history before the load start (resumable after an interruption)
     ql data suspects --kind cap|price|split [--from D] [--to D]
-                                      list suspect caps, prices not yet judged, or splits blocking the update
+                                      list suspect caps, prices not yet judged, or splits keeping a stock quarantined
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
                                       record a verdict
     ql data pull [REMOTE] [--version V] [--tables ...]
@@ -23,6 +23,7 @@
                                       add companies on the three US exchanges from FMP's delisted list
     ql data catalog [--write FILE]    description of the data directory: each table's range, number of securities per
                                       year, known biases
+    ql data french                    fetch the Fama-French factors (the first run backfills the table)
 """
 import sys
 from datetime import date
@@ -60,9 +61,9 @@ def register(subparsers) -> None:
     bf.set_defaults(func=_backfill)
     bl = data.add_parser("blocked", help="Whether the data update is blocked, where, and how to release it")
     bl.set_defaults(func=_blocked)
-    sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits blocking the update")
+    sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits keeping a stock quarantined")
     sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
-                     help="split: unreviewed splits that blocked the last split check (needs the database)")
+                     help="split: unreviewed splits the last split check flagged (needs the database)")
     sus.add_argument("--from", dest="first", type=date.fromisoformat)
     sus.add_argument("--to", dest="last", type=date.fromisoformat)
     sus.set_defaults(func=_suspects)

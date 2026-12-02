@@ -22,12 +22,12 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ```
 /                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
-                            one request, GET /api/overview (the 45-day board and latest runs live on Daily runs)
+                            one request, GET /api/overview (the latest runs, day by day, are on Daily runs)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
                             default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
-/backtests/compare          Compare backtests (the old /backtests/<runId> still shows one backtest)
+/backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
 /data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
                             library (a computed input and its values in the features table; /factors and /research redirect), daily pipeline runs
@@ -65,7 +65,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
 - The sidebar holds only places to work: Today, Strategies, Data (Data, Features, Daily runs) (Allen 2026-12-01). Who you are is the user menu
   pinned to the bottom of the sidebar (avatar and name; it opens upward): Account (`/dashboard/account`: name, sign-in method, password,
-  sign out everywhere, role), Users (only with the users permission) and Sign out. The top bar keeps only the wordmark and the status dot
+  sign out everywhere, role), Users (only with the users permission) and Sign out. The top bar keeps only the wordmark, the status dot and the data version
   (at phone width, where the sidebar is one scrolling row, the avatar moves to the top bar). The sidebar is exactly as tall as the window
   (`--page-top`/`--page-bottom` as `.cx-page-fill`): a short page must not scroll.
 
@@ -101,7 +101,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth
   (Google, or email + password; 2026-11-28) with a verified email. The first visit adds the account to `lab_members` with the default role.
-  **Roles are permission sets** (`ROLES`: member = read, run; admin = read, run, write, users). Endpoints ask for a permission, never a role name:
+  **Roles are permission sets** (`ROLES`: member = read; admin = read, write, users). Endpoints ask for a permission, never a role name:
   **endpoints that change data add `dependencies=[Depends(require_admin)]`** (= `require("write")`), and record "who changed it" with `data.by(request)`.
   The frontend checks `me.permissions`, not `me.role`. A new role is one line in `ROLES` plus a migration widening the check on `lab_members.role`.
   Locally, with neither the master token nor Neon Auth configured, nothing is checked.

@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
 # duckdb, pandas and pyarrow are imported inside the methods that read or write data: manifest(), info(), versions() and tables() are plain
-# JSON, and the console API uses only those (2026-11-27, issue #268; tests/test_startup.py)
+# JSON, and the console API uses only those (2026-11-27, issue #268; tests/web/test_modules.py)
 
 _DUCK_TYPES = {"float64": "DOUBLE", "string": "VARCHAR", "date32": "DATE", "bool": "BOOLEAN", "int32": "INTEGER",
                "timestamp[s]": "TIMESTAMP_S"}

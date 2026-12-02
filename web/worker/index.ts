@@ -23,7 +23,7 @@ export interface EdgeCache {
   put(key: Request, res: Response): Promise<void>;
 }
 
-/** APIs cached at the edge: results change only when the daily pipeline finishes (a day's result file is never rewritten; feature coverage is only updated by the pipeline).
+/** APIs cached at the edge: results change only when the daily pipeline finishes (a day's result file is never rewritten; feature coverage is only updated by the pipeline; a new study shows on /api/features up to 5 minutes late).
  * Things that change on a click (verdicts, roles, run status) are not cached. */
 const EDGE_CACHE = [/^\/api\/team\/strategies\/[^/]+\/results\/\d{4}-\d{2}-\d{2}$/, /^\/api\/features$/];
 const EDGE_TTL = 300; // seconds

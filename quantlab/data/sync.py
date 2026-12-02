@@ -3,11 +3,11 @@ files, swap CURRENT; pull a whole version (ql data pull); clean up old versions 
 
 Remote spellings: gs://<bucket>[/<prefix>] is a storage bucket; http(s)://<service address> is the online service's
 read-only data entry (/files, quantlab/api/files.py:
-used by machines without a Google Cloud account; read only, no writes); anything else is treated as a local directory
+used by machines without a Google Cloud account; read only, except write-once runs/); anything else is treated as a local directory
 (used by tests and "a directory copied from another machine").
 Names of data files and manifests contain a content hash, so the same name means the same content: never changed once
 written, and what is already local need not be downloaded again.
-The only thing on the remote that gets rewritten is CURRENT, changed with swap: it is swapped only if it is still
+The only things on the remote that get rewritten are results/<id>/index.json (each day's list) and CURRENT, changed with swap: it is swapped only if it is still
 expect, otherwise StoreConflict.
 
 Pulling a whole version: read the remote CURRENT (or the given version) and the manifest, download only the data files

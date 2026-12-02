@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
 # numpy, pandas and pyarrow are imported inside the functions that convert data, not here: the console API reads TABLES (names, columns)
-# and must not pay for them (2026-11-27, issue #268; tests/test_startup.py)
+# and must not pay for them (2026-11-27, issue #268; tests/web/test_modules.py)
 
 F, S, D, B, INT, TS = "float64", "string", "date32", "bool", "int32", "timestamp[s]"
 
@@ -146,7 +146,7 @@ _SPECS = [
         "sid": INT, "date": D, "market_cap": F, "shares": F, "known_date": D}, date_col="date", by_year=True),
     TableSpec("fx_daily", "core", ("currency", "date"), {                 # what 1 unit of this currency is worth in USD; USD is not stored
         "currency": S, "date": D, "usd_per_unit": F, "known_date": D}, date_col="date"),
-    # Fama-French factors from the Ken French database: for research and evaluation only, factors and models cannot read them (2026-11-20)
+    # Fama-French factors from the Ken French database: for research and evaluation only, features and models cannot read them (2026-11-20)
     TableSpec("ff_factors", "core", ("freq", "date", "version"), {
         "freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F,
         "known_date": D}, date_col="date", visible=False),

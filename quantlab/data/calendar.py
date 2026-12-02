@@ -7,7 +7,7 @@ data check watches that.
 
 **A table, not the library, at run time** (2026-11-27, issue #268): exchange_calendars brings pandas and numpy (about 1 s of import on a cold
 Cloud Run instance) and builds the whole calendar from 1960 on first use, while the console's home page only asks "which days are trading days".
-So the NYSE's weekday closures and early closes from FIRST to LAST are written once into nyse_calendar.json (generated from
+So the NYSE's weekday closures and early closes from START to the file's last day are written once into nyse_calendar.json (generated from
 exchange_calendars), and every function here answers from it with the standard library. Dates outside that range fall back to
 exchange_calendars itself, so nothing answers differently. tests/core/test_calendar.py checks the table day by day against the
 installed exchange_calendars: after upgrading it, or when LAST gets near, regenerate:

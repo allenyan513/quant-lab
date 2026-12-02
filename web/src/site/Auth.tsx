@@ -489,7 +489,7 @@ export function ResetPassword() {
   );
 }
 
-/** Master token entry: it is QCLAB_API_TOKEN (the same one the website and the scheduler use), for Allen's emergencies only. Stored in this browser. */
+/** Master token entry: it is QCLAB_API_TOKEN (the same one the scheduler uses), for Allen's emergencies only. Stored in this browser. */
 function TokenEntry({ next }: { next: string }) {
   const [open, setOpen] = useState(false);
   const [token, setValue] = useState("");

@@ -5,10 +5,12 @@ A DataPortal carries a "now" (as_of, US Eastern time). Every row it returns sati
 that is, "already knowable at the time asked". Features, models and algorithms all get data through it, so they cannot
 see the future even if they try.
 
-Apart from the writers (ingestion and updates in quantlab/data/) and Store's own tests, no code uses Store.read
-directly.
-Evaluation and simulation that need to see the future use DataPortal(store, as_of=None); such code may only appear in
-quantlab/research/ and the engine's evaluation part.
+Apart from the writers (ingestion and updates in quantlab/data/), Store's own tests and test fixtures (quantlab/testing/),
+no code uses Store.read directly; the one exception is quantlab/research/ff.py, which reads ff_factors (visible=False, so
+DataPortal refuses it on purpose: research and evaluation only).
+Evaluation that needs to see the future uses DataPortal(store, as_of=None), only in quantlab/research/. Elsewhere an
+as_of=None portal is only the base that .at(day) portals are made from, or answers calendar/latest-day lookups; it is never
+handed to feature, model or algorithm code.
 
 Conventions:
 - Dates in arguments accept datetime.date; date columns in returned tables are datetime64[ns].
