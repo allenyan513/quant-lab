@@ -17,8 +17,8 @@ flowchart LR
 
 Before every event the engine moves the clock to the event's time and hands your algorithm a fresh `DataPortal` at that time. Your algorithm never touches the store, so it can't see the future. Why that works: [Point in time](3-point-in-time.md).
 
-> [!WARNING]
-> `initialize()` runs with the clock at the **last day of data**, not at your start date (the start date is only known once `initialize()` has set it). A `self.history(...)` or `self.features(...)` call inside `initialize()` reads data from the end of the backtest. Set things up in `initialize()`; read data only in the events below.
+> [!NOTE]
+> Call `set_start_date(...)` first in `initialize()`. From then on the clock is at 00:00 on the start date, so a `self.history(...)`, `self.features(...)` or `self.add_equity(...)` inside `initialize()` sees only data known before the start. Reading data before `set_start_date` stops the run with an error that says so, because the start isn't known yet.
 
 ## The timetable of a day
 
@@ -276,12 +276,16 @@ and its `log.txt`:
 
 ```text
 2025-01-02 00:00:00 [LOG] Engine: ignoring the start date 2008-01-01 set in the algorithm; using 2025-01-02 as passed in
-2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped
 2025-01-02 09:00:00 [LOG] 2025-01-02 v5: universe 75, scored 73
 ```
 
-> [!IMPORTANT]
-> A strategy whose insights come from an `AlphaModel` (like the `ql new` skeleton) emits nothing on a live day. To publish daily results, score in a scheduled event before the open and call `self.emit_insights(...)`.
+A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ql new` skeleton) works on a live day too. D has no bar yet, so `on_data` runs once with the last bar, D−1's, and the log says so:
+
+```text
+2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bar for 2025-01-02 yet, so on_data runs with 2024-12-31's bar and on_end_of_day is skipped
+```
+
+What it emits is what a backtest emits at D−1's close, filed under D, the day it is for. A strategy that scores in a scheduled event at 09:00 has no such shift: its backtest and its live day both file under D what it saw through D−1.
 
 ## What of QuantConnect works
 
