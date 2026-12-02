@@ -5,7 +5,7 @@ create_app calls mount to attach it.
     /api/lab/me, /api/lab/users          who am I (a new account joins here), the users admin (quantlab/api/identity.py)
     /api/...                             must pass identity.guard: the master token, or a JWT from QuantLab's Neon Auth with a verified email;
                                          endpoints that change data need the write permission
-    /, PAGES, /dashboard/...             the frontend build output (static/, written by a local pnpm build); one single-page app.
+    /, PAGES, /dashboard/..., /docs/...  the frontend build output (static/, written by a local pnpm build); one single-page app.
                                          Unknown paths under /dashboard return index.html; files that exist (assets/, favicon) are served as is
     /console/...                         the old address of the dashboard: redirects to /dashboard/...
 
@@ -70,6 +70,8 @@ def mount(app, settings, connect, providers: Providers | None = None, static: Pa
 
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/dashboard/{path:path}", include_in_schema=False)
+    @app.get("/docs", include_in_schema=False)
+    @app.get("/docs/{path:path}", include_in_schema=False)
     def dashboard(path: str = ""):
         return index()
 

@@ -1,0 +1,315 @@
+# The engine: a day in a backtest
+
+The engine walks a strategy forward one trading day at a time, calls your code at fixed moments of each day, and fills your orders by one set of rules. This page gives you the timetable of a day, the fill rules in full, what the statistics mean, and what of QuantConnect works.
+
+## The loop
+
+```mermaid
+flowchart LR
+    I["initialize()"] --> D["for each trading day<br/>from start to end"]
+    D --> T["run that day's<br/>timetable"]
+    T --> S["save the day's insights<br/>insights/&lt;date&gt;.json"]
+    S --> D
+    D -->|after the last day| E["on_end_of_algorithm()<br/>statistics, run folder"]
+```
+
+`ql backtest <name>` loads the folder's `main.py`, finds its one `QCAlgorithm` subclass, and calls `initialize()`. The window comes only from your code: `set_start_date(...)`, and `set_end_date(...)` if you want to stop early. With no end date the engine runs to the last day of data and says so in the log. The trading days come from the NYSE calendar, so holidays and half days are skipped and handled.
+
+Before every event the engine moves the clock to the event's time and hands your algorithm a fresh `DataPortal` at that time. Your algorithm never touches the store, so it can't see the future. Why that works: [Point in time](3-point-in-time.md).
+
+> [!WARNING]
+> `initialize()` runs with the clock at the **last day of data**, not at your start date (the start date is only known once `initialize()` has set it). A `self.history(...)` or `self.features(...)` call inside `initialize()` reads data from the end of the backtest. Set things up in `initialize()`; read data only in the events below.
+
+## The timetable of a day
+
+```mermaid
+flowchart LR
+    A["00:00<br/>universe selection<br/>on_securities_changed"] --> B["before 09:30<br/>scheduled events"]
+    B --> C["09:30 the open<br/>splits, dividends,<br/>fills"]
+    C --> D["09:30–16:00<br/>scheduled events"]
+    D --> E["16:00 the close<br/>on_data, then the<br/>four-step framework"]
+    E --> F["after the close<br/>scheduled events"]
+    F --> G["23:59<br/>on_end_of_day,<br/>mark at the close"]
+```
+
+All times are US Eastern. On a half day the close is 13:00.
+
+| Time | What runs | Your data reaches | Notes |
+|---|---|---|---|
+| 00:00 | Universe selection (`add_universe`), then `on_securities_changed` if the pool changed | the previous close | Runs every trading day by default; `self.universe_settings.schedule.on(...)` changes that |
+| before 09:30 | Your scheduled events (`self.schedule.on(...)`), by time | the previous close | Orders placed here fill at **today's** open |
+| 09:30 | The open: corporate actions, then pending orders fill | the previous close | Runs just before the first event at 09:30 or later, so an event at exactly 09:30 already sees the fills |
+| 09:30–16:00 | Scheduled events | the previous close | Orders fill at the **next** day's open |
+| 16:00 | `on_data(slice)` with today's daily bars, then the four-step framework | today's close | Only if your algorithm overrides `on_data` or uses the framework |
+| after the close | Scheduled events at or after the close (`before_market_close(0)`, `after_market_close(...)`) | today's close | |
+| 23:59 | `on_end_of_day`, then the broker marks holdings at today's close | today's close | |
+
+At the same moment the order is: selection, then `on_data`, then scheduled events in the order you registered them, then `on_end_of_day`. A time rule `every(...)` shorter than 30 minutes counts as 30 minutes: the engine has only daily bars.
+
+This is a real day from a probe strategy on the fake data. It buys 10 SPY at 09:00 on 2020-03-02:
+
+```text
+2020-03-02 09:00:00 [LOG] 09:00 event, visible through 2020-02-28
+2020-03-02 09:30:00 [LOG] 09:30 event, visible through 2020-02-28, SPY shares 10.0
+2020-03-02 16:00:00 [LOG] on_data, visible through 2020-03-02
+2020-03-02 16:00:00 [LOG] 16:00 event, visible through 2020-03-02
+2020-03-02 23:59:00 [LOG] on_end_of_day SPY
+```
+
+The order placed at 09:00 filled at that day's open, and from 16:00 on the algorithm sees that day's close.
+
+## The four-step framework after the close
+
+```mermaid
+flowchart TB
+    A["Alpha.update()<br/>new insights"] --> C{"did the active<br/>insights change?"}
+    C -->|yes, or the model<br/>wants every close| P["Portfolio<br/>new targets"]
+    C -->|no| R
+    P --> R["Risk<br/>every day: trims targets,<br/>may sell holdings"]
+    R --> X{"any targets<br/>left to act on?"}
+    X -->|yes| E["Execution<br/>market orders"]
+    X -->|no| N["nothing to do"]
+    E --> O["orders fill at the<br/>next day's open"]
+```
+
+If you call any of `set_alpha`, `set_portfolio_construction`, `add_risk_management`, `set_execution`, `set_universe_selection` or `emit_insights`, the engine runs the framework once a day, at the close, right after your own `on_data`:
+
+1. **Alpha.** Each alpha's `update(algorithm, data)` returns new `Insight`s. Each one gets a start time (now) and an end time (now plus its `period`). Expired insights drop out.
+2. **Portfolio** runs only when the active insights changed: a stock's latest direction, `weight` or `confidence` differs from last time, a new `FLAT` arrived, or an `UP` expired. Rebalancing to the same equal weights at every close would only pay fees. A model with `every_close = True` runs at every close and decides for itself (`TopRankPortfolioConstructionModel` does: a new batch of scores can keep the same directions). It returns targets in **shares**; anything held without an insight gets target 0.
+3. **Risk** runs every day, even when Portfolio didn't. It sees the new targets (empty on quiet days) and returns the ones to change: `MaximumDrawdownPercentPerSecurity` sells a stock that fell too far below its cost, `MaximumSecurityWeight` caps a target's weight.
+4. **Execution** turns the remaining targets into orders. `ImmediateExecutionModel` places one market order for "target minus holding minus orders already pending".
+
+Insights you emit with `self.emit_insights(...)` from a scheduled event join the same list and are handed to Portfolio at the next close. The ready-made models and how to pick them: [Write and backtest your first strategy](../tutorials/3-first-strategy.md#know-the-four-pieces).
+
+## How an order fills
+
+```mermaid
+sequenceDiagram
+    participant A as Your algorithm
+    participant B as Broker
+    participant M as Market data
+    A->>B: market_order / set_holdings<br/>(any time of day)
+    Note over B: the order waits
+    B->>M: next open: raw open price,<br/>previous close, splits today
+    M-->>B: prices
+    B->>B: checks, slippage, fee
+    B-->>A: on_order_event(fill or cancel)
+```
+
+There is one set of rules for every backtest. They live in `quantlab/engine/brokerage.py`; changing them changes the engine fingerprint, which flags new backtests as not comparable (see [Strategies are folders](6-strategies.md)).
+
+| Rule | What happens |
+|---|---|
+| When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open |
+| Price | The **raw** open (not adjusted for later splits), plus slippage |
+| Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()` |
+| Fees | Interactive Brokers' flat rate: $0.005 per share, at least $1, at most 1% of the trade value. `ConstantFeeModel(0)` means no fees |
+| Order of fills | Sells before buys, so sale proceeds come first |
+| No open price | The stock is halted or delisted that day: the order is cancelled, with the reason in the log and in `on_order_event` |
+| Price guard | The open is 5x or more away from the previous close and there is no split that day: the data is probably wrong, so the order is cancelled. Real data has such prices; without the guard one bad open could buy dozens of times the intended position |
+| Sizing | `set_holdings` and `PortfolioTarget.percent` size against 99.75% of total equity, at the latest close you can see, rounded toward zero shares. The 0.25% left over absorbs the gap between that close and the next open |
+| Cash | Can go negative, like a loan with no interest. Nothing stops a strategy from buying more than it has |
+| Order types | Market orders only. `market_on_open_order` is the same thing (every market order fills at an open anyway). Limit and stop orders raise `NotSupported` |
+
+To set fees or slippage for every stock, use a security initializer:
+
+```python
+def initialize(self):
+    self.set_security_initializer(lambda s: s.set_fee_model(ConstantFeeModel(0)))
+```
+
+## Corporate actions and delistings
+
+```mermaid
+flowchart LR
+    O["the open of day D"] --> S["splits on D:<br/>shares × ratio,<br/>cost ÷ ratio,<br/>pending orders × ratio"]
+    S --> V["dividends with ex-date D:<br/>cash += shares × amount<br/>(shorts pay)"]
+    V --> F["then fill<br/>pending orders"]
+```
+
+- **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. The log says `Split: …`.
+- **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
+- **Delisting**: a stock you hold that has no price for 5 trading days in a row is treated as delisted. It is sold at its last close, with no fee, and the log says `Delisted: …`. Its pending orders are cancelled.
+
+The broker reads open prices and corporate actions from a portal at the close of the day. That is the broker's view of the market, never handed to your algorithm: your algorithm's data still ends at the previous close until 16:00.
+
+## The close and the equity curve
+
+At 23:59, after every event, the broker prices each holding at that day's **raw close** and writes one row: cash, value of holdings, total equity. That series is the equity curve. Before the first order there is no holding, so a strategy that never trades stays at its starting cash (default $100,000; `self.set_cash(...)` changes it).
+
+## Statistics
+
+```mermaid
+flowchart LR
+    E["equity after<br/>each close"] --> R["daily returns"]
+    B["benchmark<br/>(default SPY)<br/>total-return prices"] --> BR["benchmark<br/>returns"]
+    R --> S["statistics"]
+    BR --> S
+    F["fills, fees,<br/>dividends"] --> S
+```
+
+A run that placed at least one order gets these (`quantlab/engine/statistics.py`). A year is 252 trading days; the first day's return counts from the starting cash.
+
+| Statistic | Means |
+|---|---|
+| Total Return | End equity ÷ starting cash − 1 |
+| Annual Return | Total growth per year: (end ÷ start) ^ (252 ÷ trading days) − 1 |
+| Annual Volatility | Standard deviation of daily returns × √252 |
+| Sharpe Ratio | Mean daily return ÷ its standard deviation × √252. The risk-free rate is taken as 0 |
+| Max Drawdown | The worst fall from a previous high (the high is at least the starting cash) |
+| Turnover (Annual) | Value traded ÷ average equity ÷ years. 300% means the portfolio was replaced about three times a year |
+| Fills | Number of filled orders (delisting sales not counted) |
+| Fees, Dividends, End Equity | In dollars |
+| Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
+| Excess Annual Return | Annual Return − Benchmark Annual Return |
+
+Every run also adds `Insight Days` (days with insights), `Elapsed` and `Peak Memory`, and anything you set with `self.set_runtime_statistic(name, value)`. A strategy that only emits insights and never orders gets no trading statistics and no `equity.csv`.
+
+> [!NOTE]
+> The whole window counts, including days before your data starts. On the fake data (2019–2024), `momentum_framework` starts in 2015, so its annual return is spread over ten years, four of them in cash. Start the window where your data and features start.
+
+## The run folder
+
+Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time plus six random characters, like `20261202T154959-30e305`.
+
+| File | What it holds |
+|---|---|
+| `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error |
+| `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
+| `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
+| `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
+| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
+| `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
+| `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
+| `evaluation.json` | Only with `--evaluate`: the ruler's verdict on your insights ([Research tools](8-research-tools.md#grading-a-backtest)) |
+
+If your code raises, the run is `failed`, the error and the last lines of the log are printed, and whatever was written stays. A `NotSupported` error is recorded and then raised, so you see exactly which call to change.
+
+## Single-day live mode
+
+```mermaid
+flowchart LR
+    D["day D = the next<br/>trading day due"] --> R["run the strategy<br/>start = end = D,<br/>live_mode = True"]
+    R --> Z["00:00 and 09:00 events run;<br/>no bar for D yet, so no open,<br/>no on_data, no framework"]
+    Z --> I["insights/D.json"]
+    I -->|the daily pipeline only| P["result file<br/>results/&lt;name&gt;/D.json"]
+```
+
+`ql live <name>` runs one day the way the daily pipeline does for a strategy with outputs on. The day defaults to the next trading day that is due a result, so the data stops at the close before it.
+
+- The start date in your code is ignored (the log says so); start and end are both D.
+- D has no daily bar yet, so there is no open, no close, no `on_data`, no `on_end_of_day`, and **no four-step framework** (it runs at the close). Orders are placed but never fill.
+- Scheduled events still run. That is why the strategies with outputs (`long_12m`, `short_7d`) score stocks in a scheduled event at 09:00 and hand them over with `self.emit_insights(...)`: their insights exist on a live day.
+- `self.live_mode` is `True`, and `self.object_store` reads and writes the strategy's shared folder directly.
+- `ql live` publishes nothing and records nothing: the result stays in the run folder. The daily pipeline does the same run and wraps `insights/<D>.json` into the strategy's result file. How: [Strategies are folders](6-strategies.md#daily-result-files).
+
+On the fake data, whose last day is 2024-12-31:
+
+```bash
+uv run ql live long_12m --date 2025-01-02
+```
+
+```text
+✓ Live day completed  20261202T155038-cd3b51
+
+  Last Day      2025-01-02
+  Insight Days           1
+  …
+```
+
+and its `log.txt`:
+
+```text
+2025-01-02 00:00:00 [LOG] Engine: ignoring the start date 2008-01-01 set in the algorithm; using 2025-01-02 as passed in
+2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped
+2025-01-02 09:00:00 [LOG] 2025-01-02 v5: universe 75, scored 73
+```
+
+> [!IMPORTANT]
+> A strategy whose insights come from an `AlphaModel` (like the `ql new` skeleton) emits nothing on a live day. To publish daily results, score in a scheduled event before the open and call `self.emit_insights(...)`.
+
+## What of QuantConnect works
+
+```mermaid
+flowchart LR
+    C["your call"] --> K{"in QuantLab?"}
+    K -->|yes| W["works like QC"]
+    K -->|"listed as not built"| N["NotSupported:<br/>names the call"]
+    K -->|unknown name| A["AttributeError"]
+```
+
+Names and arguments follow QuantConnect's Python API (snake_case), and strategies start with `from AlgorithmImports import *`, which also gives you `pd`, `np`, `datetime`, `timedelta` and `math`. A QC name that isn't built yet raises `NotSupported` with the name, so you know it is missing rather than misspelled.
+
+| Works | Raises `NotSupported` |
+|---|---|
+| `initialize`, `on_data`, `on_securities_changed`, `on_end_of_day`, `on_end_of_algorithm`, `on_order_event` | Callbacks `on_splits`, `on_dividends`, `on_delistings`, `on_margin_call`, brokerage events |
+| `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `get_parameter`, `quit` | `set_warm_up`, `warm_up`, `set_brokerage_model`, `set_fill_model`, margin and settlement models |
+| `add_equity` (daily), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
+| `schedule.on` with `date_rules` (`every_day`, `every`, `on`, `week_start`/`week_end`, `month_start`/`month_end`, `year_start`/`year_end`) and `time_rules` (`at`, `midnight`, `noon`, `before_market_open`, `after_market_open`, `before_market_close`, `after_market_close`, `every`) | `date_rules.today` and `time_rules.now` (live trading only) |
+| `market_order`, `market_on_open_order`, `order`, `set_holdings`, `liquidate`, `calculate_order_quantity`, `portfolio`, `transactions` | `limit_order`, `stop_market_order`, `stop_limit_order`, `trailing_stop_order`, `market_on_close_order`, combo orders |
+| The four-step framework and its ready-made models; `emit_insights` | `insight_manager`, `insights` |
+| Per-security `set_fee_model` / `set_slippage_model`, `set_security_initializer` | Indicator helpers: `sma`, `ema`, `rsi`, `macd`, `bb`, `atr` and the rest; consolidators |
+| `log`, `debug`, `error`, `plot`, `record`, `set_runtime_statistic`, `object_store`, `notify` (writes to the log) | `set_time_zone` other than New York |
+
+QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model from `quantlab/models/`), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
+
+In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
+
+## Try it
+
+On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql fixtures make`):
+
+```bash
+QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_framework
+```
+
+```text
+✓ Backtest completed  20261202T154959-30e305
+
+  Total Return                 52.63%
+  Annual Return                 4.33%
+  Annual Volatility            11.61%
+  Sharpe Ratio                   0.42
+  Max Drawdown                -40.79%
+  Turnover (Annual)           298.24%
+  Fills                          1427
+  Fees                         $6,347
+  Dividends                    $2,716
+  End Equity               $1,526,276
+  Benchmark Return             45.98%
+  Benchmark Annual Return       3.86%
+  Excess Annual Return          0.46%
+  Insight Days                     59
+  Elapsed                        16 s
+  Peak Memory                  213 MB
+
+  Folder  …/fake/runs/20261202T154959-30e305/
+```
+
+Its `log.txt` shows the fill rules at work: one company in the fake data is delisted in mid-2023.
+
+```text
+2024-12-31 00:00:00 [LOG] Engine: no end date; running to the last day of data, 2024-12-31
+2023-07-05 09:30:00 [LOG] Order 1013 (C008 +106): no open price on 2023-07-05 (halted or delisted); order canceled
+2023-07-10 23:59:00 [LOG] Delisted: C008 has had no price for 5 trading days in a row; selling 1693 shares at the last close 24.4428
+```
+
+With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
+
+## Where it lives in the code
+
+| File | What is there |
+|---|---|
+| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv` and `trades.csv` |
+| `quantlab/engine/clock.py` | The timetable of a day and the order of events at the same time |
+| `quantlab/engine/schedule.py` | `date_rules`, `time_rules`, `schedule.on` |
+| `quantlab/engine/context.py` | The clock, the portal at each event's time, `features()` |
+| `quantlab/engine/framework.py` | `Insight`, the four-step framework and its ready-made models |
+| `quantlab/engine/brokerage.py` | Orders, fills, fees, slippage, splits, dividends, delistings |
+| `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
+| `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
+| `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
+| `quantlab/engine/cli.py` | `ql new`, `ql backtest`, `ql live` |
+| `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
+| `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
+| `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

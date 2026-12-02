@@ -4,6 +4,7 @@
  *   /api/*        forwarded to Cloud Run (ORIGIN). Requests without a token get 401 right here, so scanners do not wake Cloud Run;
  *                 a few GETs that only change after the pipeline finishes (EDGE_CACHE) are cached at the edge for 5 minutes, keyed by "address + hash of the token"
  *   / and PAGES   the public site: homepage and sign-in pages (2026-11-28). Static, index.html of the one build of web/
+ *   /docs/*       the docs (2026-12-02): part of the public site, unknown paths return index.html (the page says "No such page")
  *   /dashboard/*  the dashboard; single-page app, unknown paths return index.html
  *   /assets/*, files at the root (favicon...)   build output as is; a missing hashed file is a real 404
  *   /console/*    the dashboard's old address: 301 to /dashboard/*
@@ -29,6 +30,7 @@ const EDGE_CACHE = [/^\/api\/team\/strategies\/[^/]+\/results\/\d{4}-\d{2}-\d{2}
 const EDGE_TTL = 300; // seconds
 
 const DASHBOARD = "/dashboard";
+const DOCS = "/docs";
 const OLD = "/console";
 /** The public site's pages (web/src/site/Site.tsx): each returns index.html. */
 const PAGES = new Set(["/", "/login", "/signup", "/forgot-password", "/reset-password"]);
@@ -44,7 +46,7 @@ export async function handle(request: Request, env: Env, fetcher: typeof fetch =
   if (path === OLD || path.startsWith(`${OLD}/`)) {
     return Response.redirect(`${url.origin}${DASHBOARD}${path.slice(OLD.length) || "/"}${url.search}`, 301);
   }
-  const app = PAGES.has(path) || path === DASHBOARD || path.startsWith(`${DASHBOARD}/`);
+  const app = PAGES.has(path) || [DASHBOARD, DOCS].some((p) => path === p || path.startsWith(`${p}/`));
   return page(request, url, env, app);
 }
 

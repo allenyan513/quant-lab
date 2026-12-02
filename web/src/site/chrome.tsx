@@ -36,6 +36,9 @@ export function SiteBar({ sections }: { sections?: boolean }) {
         )}
         <div className="app-spacer" />
         <div className="st-actions">
+          <Link className="nav-link" to="/docs">
+            Docs
+          </Link>
           {signedIn ? (
             <a className="st-btn st-btn-primary" href={DASHBOARD}>
               Open dashboard
@@ -45,7 +48,7 @@ export function SiteBar({ sections }: { sections?: boolean }) {
               <Link className="nav-link" to="/login">
                 Sign in
               </Link>
-              <Link className="st-btn st-btn-primary" to="/signup">
+              <Link className="st-btn st-btn-primary st-signup" to="/signup">
                 Create account
               </Link>
             </>
@@ -64,6 +67,7 @@ export function SiteFooter() {
         <span>A quant research lab on point-in-time US equity data.</span>
         <span className="app-spacer" />
         <a href={DASHBOARD}>Dashboard</a>
+        <Link to="/docs">Docs</Link>
         <Link to="/login">Sign in</Link>
         <Link to="/signup">Create account</Link>
         <a href="https://sweetvaluelab.com" rel="noopener">sweetvaluelab.com</a>
