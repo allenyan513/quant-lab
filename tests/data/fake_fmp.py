@@ -28,6 +28,7 @@ class FakeFmp:
         self.fail_symbols: set[str] = set()         # the history price endpoint returns 500 for these tickers
         self.fail_after: int | None = None          # after the Nth call everything returns 500 (simulates a cut-off midway)
         self.hide_from_screener: set[str] = set()   # the screener misses these tickers (like the real FMP missing GOOGL)
+        self.spoil: dict = {}                       # endpoint -> f(query, response) -> response: bad data on purpose
         r = world.read
         self.sec = r("securities").set_index("sid")
         self.sym = r("symbols")
@@ -75,6 +76,8 @@ class FakeFmp:
         if endpoint.endswith("-bulk") or handler is None:
             return httpx.Response(402, text="Restricted Endpoint")
         out = handler(q)
+        if endpoint in self.spoil:
+            out = self.spoil[endpoint](q, out)
         return out if isinstance(out, httpx.Response) else httpx.Response(200, content=json.dumps(out, default=str))
 
     def _company_screener(self, q):
