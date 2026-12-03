@@ -2,7 +2,7 @@
  * (https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL): 1 Running, 2 Off, 3 Starting tonight, 4 Warnings (last night failed, drift, an
  * ended account). One account per strategy runs forward every trading night on simulated money; a code change on main starts a new
  * segment that keeps the account; switching paper off ends it. Reads GET /api/team/strategies/<name>/paper[?account=] and one day file
- * at a time (/paper/<account>/<day>). ?account= picks an account, ?tab= overview | orders | log | days | night, ?day= a day on Days.
+ * at a time (/paper/<account>/<day>). ?account= picks an account, ?tab= overview | positions | orders | log | days | night, ?day= a day on Days.
  * A paper account and a backtest are the same engine and the same statistics: the headline, the charts, the statistics table, Orders and
  * Log are components/results.tsx, shared with the backtest page; this page adds what only a running account has (today, positions, the
  * next open, segments, day by day, last night). */
@@ -17,7 +17,7 @@ import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
 import { download, toCsv } from "../lib/csv";
 import { codeLabel, dollars, duration, int, num, pct, time } from "../lib/format";
 
-const VIEWS = ["overview", "orders", "log", "days", "night"] as const;
+const VIEWS = ["overview", "positions", "orders", "log", "days", "night"] as const;
 type View = (typeof VIEWS)[number];
 
 const weekday = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
@@ -92,13 +92,19 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
         }
         items={[
           { key: "overview", href: href("overview"), label: "Overview", on: view === "overview" },
+          { key: "positions", href: href("positions"), label: "Positions", count: p.latest?.positions.length ?? null, on: view === "positions" },
           { key: "orders", href: href("orders"), label: "Orders", count: p.totals.fills ?? null, on: view === "orders" },
           { key: "log", href: href("log"), label: "Log", count: p.days.reduce((n, r) => n + (r.log ?? 0), 0) || null, on: view === "log" },
           { key: "days", href: href("days"), label: "Days", count: p.days.length, on: view === "days" },
           { key: "night", href: href("night"), label: "Last night", on: view === "night" },
         ]}
       />
-      {view === "overview" && <Overview p={p} acct={acct} name={name} />}
+      {view === "overview" && <Overview p={p} acct={acct} />}
+      {view === "positions" && (
+        <div className="cx-fill-grow">
+          <Positions p={p} name={name} />
+        </div>
+      )}
       {view === "orders" && (
         <div className="cx-fill-grow">
           <OrdersPanel base={base} file={`${name}-${acct.id}`} empty="This account has no fills yet." />
@@ -137,7 +143,7 @@ function Kpis({ p, acct }: { p: Paper; acct: PaperAccount }) {
   );
 }
 
-function Overview({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string }) {
+function Overview({ p, acct }: { p: Paper; acct: PaperAccount }) {
   const seg = acct.segments[acct.segments.length - 1];
   return (
     <div className="cx-results-row">
@@ -147,9 +153,6 @@ function Overview({ p, acct, name }: { p: Paper; acct: PaperAccount; name: strin
           range={acct.segments.length > 1 && seg?.from ? { label: `Segment ${seg.n}`, from: seg.start } : undefined}
           marks={acct.segments.slice(1).map((s) => ({ x: s.start, label: `Segment ${s.n}` }))}
         />
-        <div className="cx-fill-grow">
-          <Positions p={p} name={name} />
-        </div>
       </div>
       <div className="cx-results-col">
         {acct.status === "running" && <NextOpen p={p} />}

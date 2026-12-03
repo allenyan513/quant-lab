@@ -100,7 +100,7 @@ Each night also leaves a run record (`job_runs`, product `paper:<strategy>`), sh
 
 A paper account and a backtest are the same engine and the same statistics, so the tab shows what a backtest's page shows, from the same components (`web/src/components/results.tsx`): the 8 headline numbers, equity against SPY, drawdown, returns by year, the statistics table, and the Orders and Log tabs. Two headline cells differ: **Today** (the last day's change) instead of the annual return, which means little over a few weeks, and **Trading days** instead of the excess annual return. Under 60 trading days the statistics carry a "short history" note.
 
-What only a running account has comes on top: the positions now, the orders for the next open, the segments (a "Segment" range on the equity chart, and a dashed mark where each one starts), **Days** (each stored day: its fills and its log), and **Last night** (the latest nightly runs).
+What only a running account has comes on top: **Positions** (what it holds now, a tab of its own so a long list has the whole window), the orders for the next open, the segments (a "Segment" range on the equity chart, and a dashed mark where each one starts), **Days** (each stored day: its fills and its log), and **Last night** (the latest nightly runs). The page fits the window: it never scrolls, its columns and tables scroll inside.
 
 ## Try it before you turn it on
 

@@ -858,11 +858,6 @@ body {
   display: flex;
   flex-direction: column;
 }
-/* a table that shares the column with the chart (paper positions): as tall as its rows, shrinking and scrolling inside when they are many */
-.cx-results-col > .cx-fill-grow {
-  flex: 0 1 auto;
-  min-height: 140px;
-}
 .cx-grow-chart > .ui-panel {
   flex: 1;
   min-height: 0;
