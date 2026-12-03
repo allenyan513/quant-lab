@@ -335,8 +335,7 @@ def test_env_file(tmp_path, monkeypatch):
                                          "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
     for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "missing.env.dev")      # this test only looks at the file QUANTLAB_ENV_FILE names
-    monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")
+    monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")         # this test only looks at the file QUANTLAB_ENV_FILE names
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
     s = settings.load()
@@ -353,21 +352,18 @@ def test_env_file(tmp_path, monkeypatch):
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # pass a dict: no file is read
 
 
-def test_env_layers(tmp_path, monkeypatch):
-    """.env.dev, then .env, then the file QUANTLAB_ENV_FILE points to (.env.prod); empty values in files do not override."""
-    dev, mine, prod = tmp_path / ".env.dev", tmp_path / ".env", tmp_path / ".env.prod"
-    dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQCLAB_NEON_AUTH_URL=https://auth\n")
+def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
+    """.env is the base, the file QUANTLAB_ENV_FILE points to (.env.prod) overrides it, and empty values in files do not override."""
+    mine, prod = tmp_path / ".env", tmp_path / ".env.prod"
     mine.write_text("QCLAB_DATABASE_URL=postgres://member\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
     prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\nFMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
     for name in ("QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "FMP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", dev)
     monkeypatch.setattr(settings, "BASE_FILE", mine)
     monkeypatch.setattr(settings, "REPO", tmp_path)
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     s = settings.load()
     assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://member", "https://svc", "r", None, mine)
-    assert s.neon_auth_url == "https://auth"                              # from .env.dev, which .env doesn't override
     monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # Allen: switch to the full-rights values explicitly
     s = settings.load()
     assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://prod", "gs://b", "r", "k", prod)
@@ -375,25 +371,17 @@ def test_env_layers(tmp_path, monkeypatch):
     assert settings.load().database_url is None                           # set to empty: no file is read
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     mine.unlink()
-    assert settings.load().env_file == dev                                # only .env.dev (until the repository goes public)
-    dev.unlink()
-    assert settings.load().env_file is None                               # after: a fresh clone has no file until .env is put in
+    assert settings.load().env_file is None                               # a fresh clone: no file yet
     monkeypatch.setenv("QCLAB_DATABASE_URL", "postgres://other")
     assert settings.load().database_url == "postgres://other"             # the environment variable in the terminal wins
 
 
-def test_settings_files_in_git():
-    """Until the repository goes public only .env.dev (low-privilege values: the member account, the read-only endpoint) and .env.example
-    (names only) are in git; then .env.dev goes too. The image has no .env* (.dockerignore is a whitelist)."""
+def test_no_settings_file_is_in_git():
+    """The repository is public (2026-12-03): every value lives in .env / .env.prod, which git ignores; the image has no .env* either
+    (.dockerignore is a whitelist). .env.example holds the names only."""
     import subprocess
-    from urllib.parse import urlsplit
     tracked = subprocess.run(["git", "ls-files", ".env*"], cwd=settings.REPO, capture_output=True, text=True, check=True).stdout.split()
-    assert set(tracked) <= {".env.dev", ".env.example"} and ".env.example" in tracked
-    if ".env.dev" in tracked:
-        values = settings.read_env_file(settings.REPO / ".env.dev")
-        assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
-        assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")      # a read-only entry point, not gs://
-        assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # never qclab_writer
+    assert tracked == [".env.example"]
     assert all(v == "" for v in settings.read_env_file(settings.REPO / ".env.example").values())
     ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
     assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"

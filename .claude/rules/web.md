@@ -69,7 +69,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
   Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
 - **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
-- **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
+- **Local development signs in for real**: the `.env` teammates get carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
   account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
 - The sidebar holds only places to work: Today, Strategies, Data (Data, Features), System (Pipeline; Users with the users permission)

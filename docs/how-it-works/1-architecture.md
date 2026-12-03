@@ -91,9 +91,9 @@ sequenceDiagram
     C-->>L: streamed, checked against the manifest's sha256
 ```
 
-Your laptop has no Google Cloud account. It reads the bucket through the service's `/files`, with the read token from `.env.dev`, at the service's own `run.app` address (`QUANTLAB_DATA_ORIGIN`). Only `CURRENT` and files under `manifests/`, `core/`, `features/`, `models/`, `runs/` and `results/` can be read; the raw FMP responses are not served. How the cache works: [Data: from FMP to your laptop](2-data.md).
+Your laptop has no Google Cloud account. It reads the bucket through the service's `/files`, with the read token from your `.env`, at the service's own `run.app` address (`QUANTLAB_DATA_ORIGIN`). Only `CURRENT` and files under `manifests/`, `core/`, `features/`, `models/`, `runs/` and `results/` can be read; the raw FMP responses are not served. How the cache works: [Data: from FMP to your laptop](2-data.md).
 
-Your laptop talks to the database directly (the member account in `.env.dev`), and your local dashboard (`./scripts/dev.sh`) runs its own copy of the API on your machine: it doesn't call Cloud Run's `/api`.
+Your laptop talks to the database directly (the member account in your `.env`), and your local dashboard (`./scripts/dev.sh`) runs its own copy of the API on your machine: it doesn't call Cloud Run's `/api`.
 
 ### Scheduler to the pipeline
 
@@ -105,11 +105,11 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 
 | Layer | Where | What is in it |
 |---|---|---|
-| 1. `.env.dev` | In git | Low-privilege values only: the member database account, the read-only data entry point and its token, the Neon Auth address |
-| 2. `.env` | Your laptop, not in git | Your own overrides (an FMP key if you need one) |
+| 1. `.env` | Your laptop, not in git: you get it from Allen | The member database account, the read-only data entry point and its token, the Neon Auth address (the names are in `.env.example`) |
+| 2. `.env.prod` | Allen's laptop only, not in git | The full-rights values, read on top of `.env` only with `QUANTLAB_ENV_FILE=.env.prod` |
 | 3. Environment variables | Your shell, or the Cloud Run service | Override both files. The cloud uses only these: the image contains no `.env` file |
 
-`QUANTLAB_ENV_FILE=` (empty) reads neither file: that is how tests and the fake data run with nothing online configured.
+No settings file is in git: the repository is public. `QUANTLAB_ENV_FILE=` (empty) reads no file: that is how tests and the fake data run with nothing online configured.
 
 ## Where things are in the repo
 

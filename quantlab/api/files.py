@@ -8,7 +8,7 @@
 
 Needs `Authorization: Bearer <QCLAB_READ_TOKEN>` (or QCLAB_API_TOKEN). The one write is the PUT above, confined to runs/<a registered run>/:
 the data itself (manifests, tables, models, daily results, paper accounts) cannot be changed from here, and HttpRemote (quantlab/data/sync.py) refuses every
-other write. Allen 2026-11-29: the read token is in .env.dev, so anyone with the repo can add files to a run directory; accepted for now.
+other write. Allen 2026-11-29: every teammate has the read token (in their .env, from Allen), so any of them can add files to a run directory; accepted for now.
 
 Only CURRENT and files under manifests/, core/, features/, models/, runs/ and results/ can be read; raw/ (raw FMP responses, large, not needed for research) is not served.
 results/ holds the daily results of the strategies (quantlab/live/outputs.py): anyone outside reads them from here with the read-only token.
