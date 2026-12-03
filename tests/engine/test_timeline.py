@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
@@ -153,6 +154,7 @@ def _files(d: Path) -> list[str]:
     return sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file())
 
 
+@pytest.mark.guard
 def test_truncation(runner, store, tmp_path):
     x = date(2023, 4, 10)                         # LATE_FILER's late-reported period has just become known; DELISTED is still there
     short = truncate(store, tmp_path / "short", x)

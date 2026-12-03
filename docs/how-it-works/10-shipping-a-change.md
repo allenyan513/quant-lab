@@ -42,12 +42,23 @@ Each layer only uses what the one before it already shipped, so every merge leav
 
 ## Check on your machine
 
+Tests run in three places, each a little wider than the last. Nothing runs the whole suite until the release.
+
+| When | What runs | Time |
+|---|---|---|
+| While writing | The fast tests of the area you are changing: `uv run pytest tests/engine -m "not slow"` | seconds |
+| Before the pull request | `./scripts/check.sh`: ruff, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | 10–60 s; about 1.5 min when a shared part changed |
+| At the release (`dev` → `main`) | CI: everything, slow tests and the database included | about 10 min |
+
 ```bash
-uv run ruff check && uv run pytest     # always
-pnpm --dir web test                    # if you touched web/
+uv run pytest tests/engine -m "not slow"   # while writing
+./scripts/check.sh                         # before the pull request; --all for every fast test
 ```
 
-Both must pass before you open the pull request: nobody else runs them for a PR into `dev`.
+`check.sh` must pass before you open the pull request: nobody else runs anything for a PR into `dev`. **With Claude Code it runs by itself**: a hook (`.claude/hooks/pre-pr.sh`, set in `.claude/settings.json`) runs it before `gh pr create` and blocks the pull request when it fails, showing Claude what failed. A commit that already passed is not checked again.
+
+- **Areas.** `scripts/check.sh` maps the changed paths to test folders: `quantlab/engine/` and `strategies/` to `tests/engine`, `quantlab/api/` and `web/` to `tests/web`, `quantlab/data/` to `tests/data` and `tests/core`, and so on. A change to a shared part (`quantlab/contracts/`, `quantlab/testing/`, `pyproject.toml`) or a path the map doesn't know runs every fast test. The guards in `tests/test_*.py` always run.
+- **Slow tests.** A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end runs of the daily update, long backtests): `check.sh` skips it and the release runs it. A guard against a past mistake that is slow anyway (the point-in-time truncation tests, the console's module budget) is marked `@pytest.mark.guard` and runs every time. In CI, a test with neither mark that takes over 6 s fails, so the fast tests stay fast.
 
 - **Tests never use real data, FMP or cloud services.** They run on fake data (`quantlab/testing/fixtures.py` makes 80 fake companies; `quantlab/testing/cases.py` holds hand-made cases such as a late statement or a ticker change) and the fixtures in `tests/conftest.py`. `tests/conftest.py` sets `QUANTLAB_ENV_FILE` to empty before anything else, so no `.env` file is read and no test can reach the online database or bucket.
 - **Tests that need a database** use `QUANTLAB_TEST_DATABASE_URL` if set, otherwise start a temporary Postgres with your local `initdb`, with every migration run. With neither, those tests are skipped.
@@ -65,7 +76,7 @@ The default branch on GitHub is `main`, so `--base dev` matters. The description
 |---|---|
 | What changed | In a sentence or two |
 | What it affects | Which tables, pages, strategies or result files |
-| How it was checked | For a PR into `dev`: the local run above, plus anything you tried by hand |
+| How it was checked | For a PR into `dev`: `./scripts/check.sh` (its last line), plus anything you tried by hand |
 | How to roll back | Revert the PR; or what else is needed (a migration can't simply be reverted) |
 
 Interface changes are spelled out under "Risk" for Allen's review: a changed signature, something deleted, a column that now means something else, the result file format, anything agreed with the website. Pure additions (a new table, a column, an optional parameter) just need a line.
@@ -107,11 +118,11 @@ Rolling back code is choosing the previous revision in the Cloud Run console. Ro
 
 ```mermaid
 flowchart TB
-    PR["PR into main<br/>(the dev → main release)"] --> PY["Python job: uv sync, ruff check,<br/>pytest with a Postgres 16 container"]
+    PR["PR into main<br/>(the dev → main release)"] --> PY["Python job: uv sync, ruff check,<br/>every test with a Postgres 16 container"]
     PR --> WEB["Web job: pnpm install,<br/>pnpm test, pnpm build"]
 ```
 
-`.github/workflows/ci.yml` runs only on pull requests into `main`, so once per release. Pull requests into `dev` don't run CI, to save GitHub Actions minutes; that is why the local run is required. CI uses no secrets and no real data, only fake data and a throwaway database.
+`.github/workflows/ci.yml` runs only on pull requests into `main`, so once per release. Pull requests into `dev` don't run CI, to save GitHub Actions minutes; that is why `check.sh` is required. This is the only place the slow tests run, and where an unmarked test over 6 s fails. CI uses no secrets and no real data, only fake data and a throwaway database.
 
 ## The web UI uses only the design system
 

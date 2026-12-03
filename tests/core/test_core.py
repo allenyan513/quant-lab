@@ -264,6 +264,7 @@ def test_cli_skips_milestones_that_are_not_there(capsys):
     assert "store" in out and "fixtures" in out
 
 
+@pytest.mark.slow
 def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))

@@ -165,6 +165,7 @@ class Q(QCAlgorithm):
 
 
 @pytest.mark.parametrize("name", ["momentum_framework", "momentum_top20"])
+@pytest.mark.slow
 def test_example_strategies_run(runner, name):
     from quantlab.engine.api import STRATEGIES
     r, out = runner.run(STRATEGIES / name, date(2023, 1, 1), date(2024, 6, 28), tag=f"ex-{name}")

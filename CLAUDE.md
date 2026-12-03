@@ -43,10 +43,15 @@ strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pag
 
 ```bash
 uv sync
-uv run ruff check && uv run pytest       # must pass on your machine before a PR: CI does not run on PRs into dev
-pnpm --dir web test                      # if you touched web/
+uv run pytest tests/engine -m "not slow" # while writing: the fast tests of the area you are changing (seconds)
+./scripts/check.sh                       # before a PR (a Claude Code hook runs it before `gh pr create`): ruff, the fast tests
+                                         # of every area the branch changed, tsc + vitest if web/ changed. CI does not run on PRs into dev
 ./scripts/dev.sh                         # local site at http://localhost:5173/ (dashboard: /dashboard/)
 ```
+
+Don't run the whole suite (`uv run pytest`, about 4 minutes) after each change: CI runs it on the `dev` -> `main` release PR.
+A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end; `check.sh` skips it) or `@pytest.mark.guard` (guards a past
+mistake, so it runs anyway); in CI an unmarked test over 6 s fails. The check's area map is in `scripts/check.sh`.
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).
 Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/core/settings.py` (see its docstring); secrets never go in `.env.dev`.
@@ -55,4 +60,4 @@ Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/cor
 
 Branch `feature|fix|chore/<topic>` from `dev`; `gh pr create --base dev` (the default branch is `main` = production). The PR description starts with
 "Risk": what changed, what it affects, how it was checked, how to roll back. No auto-deploy; never deploy from a local machine.
-CI (`.github/workflows/ci.yml`) runs the full tests only on the `dev` -> `main` PR; for a PR into `dev`, "how it was checked" means the local run above.
+CI (`.github/workflows/ci.yml`) runs the full tests only on the `dev` -> `main` PR; for a PR into `dev`, "how it was checked" means `./scripts/check.sh` (paste its last line).

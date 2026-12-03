@@ -141,8 +141,9 @@ The daily pipeline and its checks (`quantlab/jobs/cli.py`). In the cloud, Cloud 
 | Command | What it does |
 |---|---|
 | `./scripts/dev.sh` | The local site with live reload: API on port 8010, site on http://localhost:5173/ (dashboard at `/dashboard/`, these docs at `/docs`). `API_PORT=… WEB_PORT=…` change the ports |
-| `uv run ruff check && uv run pytest` | Lint and the Python tests: must pass before a pull request |
-| `pnpm --dir web test` | The web tests, if you changed `web/` |
+| `./scripts/check.sh` | The check before a pull request: ruff, the fast tests of every area the branch changed, and `tsc` + `vitest` if `web/` changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
+| `uv run pytest tests/engine -m "not slow"` | While writing: the fast tests of one area, in seconds |
+| `uv run pytest` | Every test, slow ones included (about 4 minutes). CI runs this on the release; rarely needed locally |
 
 Fake data, without any settings, for trying things safely:
 

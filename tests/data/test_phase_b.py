@@ -105,6 +105,7 @@ def updated(store, tmp_path_factory):
     return got, reports
 
 
+@pytest.mark.slow
 def test_update_fills_events_estimates_and_sectors(updated, store):
     got, reports = updated
     e = got.read("earnings")
@@ -122,6 +123,7 @@ def test_update_fills_events_estimates_and_sectors(updated, store):
     assert adjust.ok, adjust.detail
 
 
+@pytest.mark.slow
 def test_update_records_the_delisting(updated, store):
     got, reports = updated
     sid = sid_of(got, world_symbol(store, K.DELISTED))
@@ -233,6 +235,7 @@ def test_verdicts_in_the_database(connect, store, tmp_path):
     assert (row["name"], row["data_version"], row["ok"]) == ("prices.coverage", "v1", True)
 
 
+@pytest.mark.slow
 def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     spy = sid_of(got, "SPY")
@@ -354,6 +357,7 @@ def test_fx_rows_invert_and_keep_sessions():
     assert fx.used_currencies(st) == ["CAD", "EUR"]
 
 
+@pytest.mark.slow
 def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settings):
     """Loading brings the FX rates of the foreign currencies used in the statements; the daily update refetches the last few days; backfill fills back to the start; two checks watch it."""
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
@@ -438,6 +442,7 @@ def test_not_really_gone():
     assert not_really_gone(same, others.iloc[:0]) == {13}
 
 
+@pytest.mark.slow
 def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settings):
     """Loaded only at the end of 2023; the DELISTED company was delisted in June and is not on the list. After adding delisted companies it comes back, with prices equal to the world's, plus last_date and delistings."""
     from quantlab.data.backfill import add_delisted
