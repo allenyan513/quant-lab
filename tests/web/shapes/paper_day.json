@@ -17,7 +17,8 @@
    "avg_price": 380.858632,
    "price": 373.83335551740765,
    "value": 60934.83694933745,
-   "weight": 0.6165659358564419
+   "weight": 0.6165659358564419,
+   "since": "2024-11-01"
   }
  ],
  "fills": [
@@ -48,7 +49,7 @@
  "code": "a5aef3eb66e8",
  "engine": "2daf52b824d9",
  "commit": "test",
- "data_version": "2026-12-03T0037Z-39c468",
+ "data_version": "2026-12-03T0041Z-a08511",
  "generated_at": "2025-01-01T04:00:00Z",
  "backfilled": true,
  "drift": null

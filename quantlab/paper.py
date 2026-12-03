@@ -24,7 +24,7 @@ What the bucket looks like:
                                                            "dividends", "drift"}]}
     paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 1):
         {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark", "dividends",
-         "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight"}],
+         "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}],   since: held without a break from
          "fills": [{"order_id", "symbol", "sid", "quantity", "price", "fee", "tag"}],      filled at that day's open
          "orders_next": [{"order_id", "symbol", "sid", "quantity", "tag", "placed", "status"}], placed after that open, for the next one
          "log": [...], "code", "engine", "commit", "data_version", "generated_at", "backfilled", "drift"}
@@ -191,14 +191,17 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
             "fills": [],
             "orders_next": _orders_between(st["orders"], None, _at_open(first_day)),
             "log": _lines_between(log_lines, None, _at_open(first_day))}))
+    held = {p["sid"]: p.get("since") for p in read_day(root, strategy.id, acct["id"], last)["positions"]} if last else {}
     replayed = [r for r in st["days"] if last is None or date.fromisoformat(r["day"]) > last]
     for row in replayed:
         d = date.fromisoformat(row["day"])
         nxt = cal.next_session(d)
+        positions = [{**p, "since": held.get(p["sid"]) or d.isoformat()} for p in _weighted(row["positions"], row["equity"])]
+        held = {p["sid"]: p["since"] for p in positions}
         files.append((d, {
             "cash": row["cash"], "holdings": row["holdings"], "equity": row["equity"], "benchmark": row["benchmark"],
             "dividends": row["dividends"],
-            "positions": _weighted(row["positions"], row["equity"]),
+            "positions": positions,
             "fills": [_fill(f) for f in st["fills"] if f["day"] == row["day"]],
             "orders_next": _orders_between(st["orders"], _at_open(d), _at_open(nxt)),
             "log": _lines_between(log_lines, _at_open(d), _at_open(nxt))}))

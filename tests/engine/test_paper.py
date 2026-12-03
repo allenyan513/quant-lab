@@ -81,6 +81,7 @@ def test_a_new_account_then_one_day_per_night(night, strategies, fresh_store):
     got = {d: _day(fresh_store, "a1", date.fromisoformat(d)) for d in ("2024-12-03", "2024-12-04", "2024-12-05")}
     assert [got[d]["backfilled"] for d in got] == [True, True, False]
     assert [got[d]["positions"][0]["quantity"] for d in got] == [4, 6, 8]
+    assert {got[d]["positions"][0]["since"] for d in got} == {"2024-12-02"}           # held since the first fill, across nights
     assert got["2024-12-05"]["drift"] is None
 
 

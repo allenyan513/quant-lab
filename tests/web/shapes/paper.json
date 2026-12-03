@@ -79,7 +79,8 @@
     "avg_price": 385.522901,
     "price": 384.50774236457914,
     "value": 99587.505272426,
-    "weight": 0.9925813565726804
+    "weight": 0.9925813565726804,
+    "since": "2024-11-01"
    }
   ],
   "fills": [
@@ -111,7 +112,7 @@
   "code": "a5aef3eb66e8",
   "engine": "2daf52b824d9",
   "commit": "test",
-  "data_version": "2026-12-03T0037Z-39c468",
+  "data_version": "2026-12-03T0041Z-a08511",
   "generated_at": "2025-01-01T04:00:00Z",
   "backfilled": false,
   "drift": null
@@ -165,7 +166,7 @@
  "short_history": true,
  "nights": [
   {
-   "run_id": "0f1cf73b-818e-47ec-bf18-5bc52bb1cf8a",
+   "run_id": "05c26a76-4f05-421b-a875-71d7eeeeaeef",
    "product": "paper:paper_demo",
    "as_of": "2025-01-02",
    "model_version": "-",
@@ -173,13 +174,13 @@
    "status": "succeeded",
    "attempt": 1,
    "execution": null,
-   "started_at": "2026-12-02T20:37:01.957178-04:00",
-   "finished_at": "2026-12-02T20:37:01.957178-04:00",
+   "started_at": "2026-12-02T20:41:44.210159-04:00",
+   "finished_at": "2026-12-02T20:41:44.210159-04:00",
    "error_kind": null,
    "error": null,
    "data_through": null,
    "code_version": "test",
-   "data_version": "2026-12-03T0037Z-39c468"
+   "data_version": "2026-12-03T0041Z-a08511"
   }
  ]
 }

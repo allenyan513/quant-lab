@@ -4,7 +4,7 @@
  *    Code         (the default) left: the file's code (read only, this server's code = main); right: the files, About (config.json and
  *                 main.py: description, author, parameters, cash, benchmark, and whether outputs / paper / live trade are on), read only
  *    Backtests    the latest backtest's KPIs and the equity of the ticked backtests (?ids=; none ticked = the latest one), then the table
- *    Paper trade  not built yet: says so, what it will show, and its section in config.json
+ *    Paper trade  the strategy's paper account (PaperTrade.tsx, 2026-12-02): equity, positions, next open, segments, days, last night
  *    Live trade   not built yet: the same
  *    Outputs      the daily result files (results/<name>/<date>.json; was "Daily results"), ?day= picks a day; right: config.json's outputs
  * Backtests run on laptops (uv run ql backtest <name>) and show up here; the site runs none (2026-11-29). One backtest opens at
@@ -19,6 +19,7 @@ import { CodeView } from "../components/CodeView";
 import { DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
 import { useMe } from "../components/me";
 import { Breadcrumbs, TabStrip } from "../design/public-chrome";
+import { PaperTrade } from "./PaperTrade";
 import { Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { codeLabel, day, dollars, duration, int, num, params, time } from "../lib/format";
 
@@ -312,20 +313,9 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
   );
 }
 
-// -- Paper trade, Live trade: not built yet --
+// -- Live trade: not built yet --
 
 const NOT_BUILT = {
-  "paper-trade": {
-    key: "paper_trade",
-    title: "Paper trading",
-    what: "Paper trading will run this strategy every trading day against a simulated broker, with the same fill rules, fees and slippage as a backtest, and keep its cash, positions and orders from one day to the next. Nothing real is bought or sold.",
-    later: "Its other fields (starting cash, start day) come with the feature itself, not before.",
-    blocks: [
-      ["Equity since start", "One line per day against SPY, from the day it was switched on"],
-      ["Positions", "What it holds now: shares, cost, value, weight"],
-      ["Orders by day", "What it bought and sold each day, at what fill"],
-    ],
-  },
   "live-trade": {
     key: "live_trade",
     title: "Live trading",
@@ -530,7 +520,8 @@ export default function TeamStrategy() {
             <>
               {tab === "code" && <Code d={d} />}
               {tab === "backtests" && <Backtests d={d} />}
-              {(tab === "paper-trade" || tab === "live-trade") && <NotBuilt name={name} mode={tab} />}
+              {tab === "paper-trade" && <PaperTrade d={d} />}
+              {tab === "live-trade" && <NotBuilt name={name} mode={tab} />}
               {tab === "outputs" && <Outputs d={d} />}
             </>
           )}

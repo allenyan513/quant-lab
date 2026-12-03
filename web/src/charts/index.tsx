@@ -144,7 +144,7 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
   );
 }
 
-/** Generic line chart: each row of data has x and several columns. */
+/** Generic line chart: each row of data has x and several columns. marks: dashed vertical lines at these x values (e.g. a new paper segment). */
 export function Lines({
   title,
   note,
@@ -153,6 +153,7 @@ export function Lines({
   yFormat,
   size,
   zero,
+  marks,
 }: {
   title: ReactNode;
   note?: ReactNode;
@@ -161,6 +162,7 @@ export function Lines({
   yFormat?: (v: number) => string;
   size?: "sm" | "lg";
   zero?: boolean;
+  marks?: { x: string; label?: string }[];
 }) {
   const t = useTokens();
   return (
@@ -169,6 +171,9 @@ export function Lines({
         {axes(t, yFormat)}
         {lines.length > 1 && legend}
         {zero && <ReferenceLine y={0} stroke={t.muted} />}
+        {marks?.map((m) => (
+          <ReferenceLine key={m.x} x={m.x} stroke={t.muted} strokeDasharray="5 4" label={m.label ? { value: m.label, position: "insideTopLeft", fill: t.muted, fontSize: 11 } : undefined} />
+        ))}
         {lines.map((l, i) => (
           <Line
             key={l.key}
