@@ -37,6 +37,8 @@ class PaperBroker(Broker):
         for p in positions:
             h = self.portfolio[self.ctx.symbol_of(int(p["sid"]))]
             h.quantity, h.average_price = float(p["quantity"]), float(p["avg_price"])
+            if p.get("price"):                       # the last accepted close: the bad-close guard goes on across segments
+                self._mark[int(p["sid"])] = float(p["price"])
         self.start_cash = self.cash + sum(float(p["quantity"]) * float(p.get("price") or p["avg_price"]) for p in positions)
         self.seeded = True
 
