@@ -105,6 +105,9 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   come from small files or Neon (`data/nyse_calendar.json`, `features/catalog.json`). `tests/web/test_modules.py` checks startup and each endpoint's first request
   against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
   `tests/test_console_light.py` checks the module-level imports from the code alone (no database needed, every `check.sh`).
+- **Budget per endpoint** (`tests/web/test_endpoint_budget.py`, `tests/perf_budget.json` "endpoints"): the first request to each GET endpoint runs at most
+  `sql` statements, allocates at most `mb`, and asks the bucket for nothing unless `may_download` names it with a reason. A new endpoint is added to
+  `endpoints()` in `tests/web/test_shapes.py`, then `UPDATE_BUDGET=1 uv run pytest tests/web/test_endpoint_budget.py` records its budget; a raised one needs its reason in the PR.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth
