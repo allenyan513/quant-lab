@@ -96,16 +96,16 @@ class T(QCAlgorithm):
         s = [x for x in self.securities.keys() if x.id.sid == {sid}][0]
         self.market_order(s, 100)
 """])
-    r, out = runner(code, date(2023, 1, 3), date(2023, 12, 29))
+    r, out = runner(code, date(2023, 1, 3), date(2023, 6, 30))           # half a year: two dividends (a year took 12 s)
     assert r.status == "completed", r.error
     p = DataPortal(store)
     divs = p.table("dividends", ["ex_date", "amount"], "sid = ? and ex_date > ? and ex_date <= ?",
-                   [sid, date(2023, 1, 4), date(2023, 12, 29)])
-    assert len(divs) >= 3, "the fake data pays a dividend every quarter"
+                   [sid, date(2023, 1, 4), date(2023, 6, 30)])
+    assert len(divs) >= 2, "the fake data pays a dividend every quarter"
     buy = bar(store, sid, date(2023, 1, 4))
     cash = 100_000 - 100 * buy + 100 * float(divs["amount"].sum())
     eq = rows(out, "equity.csv")
-    last = bar(store, sid, date(2023, 12, 29), "close")
+    last = bar(store, sid, date(2023, 6, 30), "close")
     assert float(eq[-1]["cash"]) == pytest.approx(cash)
     assert float(eq[-1]["equity"]) == pytest.approx(cash + 100 * last)
     assert out.run_json()["statistics"]["Dividends"] == f"${100 * float(divs['amount'].sum()):,.0f}"
