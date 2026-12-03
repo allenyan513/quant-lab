@@ -86,8 +86,9 @@ def _new(args, settings) -> int:
     owner, email = registry.git_author()
     d = registry.scaffold(args.name, args.description.strip(), owner, owner_email=email)
     console.status(True, f"Created strategy {args.name}")
-    console.fields([("Files", "main.py  README.md  config.json"), ("Author", owner)])
-    console.steps([("Write your idea in", console.rel(d / "main.py")),
+    console.fields([("Files", "main.py  research.ipynb  README.md  config.json"), ("Author", owner)])
+    console.steps([("Try the idea in", console.rel(d / "research.ipynb")),
+                   ("Write it in", console.rel(d / "main.py")),
                    ("Run a backtest:", f"uv run ql backtest {args.name}")])
     console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
                     ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])

@@ -1,7 +1,7 @@
 """Strategies (2026-11-29): a strategy is a folder strategies/<name>/ with a main.py. A site lists the folders in its own code, so a strategy
 shows on a laptop as soon as it is written, and online once it is merged into main. Nothing is registered in the database.
 
-    ql new <name> [--description "one line"]     generate strategies/<name>/ (main.py, README.md, config.json)
+    ql new <name> [--description "one line"]     generate strategies/<name>/ (main.py, research.ipynb, README.md, config.json)
 
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
 (read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
@@ -28,7 +28,7 @@ STRATEGIES = settings_mod.REPO / "strategies"
 # Fingerprints are "2-<12 hex>" since 2026-12-03 (#332 item 65, #325 item 6). Older ones (12 hex: raw bytes of the .py files and two
 # engine files) can't be compared with these: same() says None for them, so old backtests and paper segments aren't flagged.
 FORMAT = "2"
-NOT_CODE = (".md",)                   # a strategy folder's notes; config.json counts only by its parameters
+NOT_CODE = (".md", ".ipynb")          # a strategy folder's notes and research notebooks; config.json counts only by its parameters
 
 
 def check_name(name: str) -> None:
@@ -114,7 +114,7 @@ def _digest(root: Path, files):
 
 def code_fingerprint(folder: Path) -> str | None:
     """A fingerprint of a strategy's code: every file in its folder (a data file it reads included) and config.json's parameters; not
-    comments, docstrings, its notes (.md), config.json's other sections, or hidden files and caches a laptop leaves there. A backtest
+    comments, docstrings, its notes (.md), its research notebooks (.ipynb), config.json's other sections, or hidden files and caches a laptop leaves there. A backtest
     records it; a site compares it with its own copy of the folder ("code differs from this site"); paper trading starts a new
     segment when it changes."""
     folder = Path(folder)
@@ -194,7 +194,8 @@ def curves(conn, run_ids: list[str]) -> list[dict]:
 # -- Generate the strategy folder --
 
 def scaffold(name: str, description: str, owner: str, root: Path | None = None, owner_email: str | None = None) -> Path:
-    """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), README.md, config.json.
+    """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), research.ipynb (a notebook
+    to try the idea first, as in a QuantConnect project; not part of the code fingerprint), README.md, config.json.
     root defaults to STRATEGIES (looked up at call time so tests can replace it)."""
     d = Path(root or STRATEGIES) / name
     if d.exists():
@@ -202,6 +203,7 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
     d.mkdir(parents=True)
     cls = "".join(p.capitalize() for p in name.split("_")) or "Strategy"
     (d / "main.py").write_text(MAIN.format(cls=cls, name=name, description=description or "(not written yet)"), encoding="utf-8")
+    (d / "research.ipynb").write_text(json.dumps(notebook(name), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     (d / "README.md").write_text(README.format(name=name, owner=owner,
                                                description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
@@ -210,6 +212,52 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
                                                "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return d
+
+
+def notebook(name: str) -> dict:
+    """The research notebook ql new puts next to main.py (nbformat 4): QuantBook, the QC way to look at the data in research."""
+    def cell(kind, text):
+        lines = text.strip("\n").format(name=name).split("\n")
+        c = {"cell_type": kind, "metadata": {}, "source": [line + "\n" for line in lines[:-1]] + lines[-1:]}
+        return c if kind == "markdown" else {**c, "execution_count": None, "outputs": []}
+    return {"cells": [cell(kind, text) for kind, text in NOTEBOOK],
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                         "language_info": {"name": "python"}},
+            "nbformat": 4, "nbformat_minor": 5}
+
+
+NOTEBOOK = [
+    ("markdown", """
+# {name}: research
+
+Try the idea here first, then put it into `main.py`, like the research notebook of a QuantConnect project.
+This notebook is not part of the strategy's code: changing or rerunning it changes nothing in its backtests or paper trading.
+Commit it with its outputs, so others can read what you found."""),
+    ("code", """
+from AlgorithmImports import *
+
+qb = QuantBook()          # opens the data on this laptop (uv run ql data pull first)
+qb.time                   # "now": just after the close of the last day of data"""),
+    ("markdown", """
+## Price history"""),
+    ("code", """
+spy = qb.add_equity("SPY").symbol
+h = qb.history(spy, 252, Resolution.DAILY)    # the same call as in main.py: one year of daily bars
+h.tail()"""),
+    ("markdown", """
+## The feature the strategy starts from
+
+`main.py` buys the stocks with the strongest 12-month momentum on the first trading day of each month.
+Set "now" to a past day to see what the strategy saw then: later data is hidden, as in a backtest."""),
+    ("code", """
+qb.set_start_date(2024, 12, 31)
+f = qb.features(names=["momentum_12_1"], grid="M")
+f["momentum_12_1"].nlargest(20)               # the 20 stocks main.py would pick"""),
+    ("markdown", """
+## Next
+
+When the idea looks right, write it into `main.py`, then run `uv run ql backtest {name}`."""),
+]
 
 
 MAIN = '''# region imports
