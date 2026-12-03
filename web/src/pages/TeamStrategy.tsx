@@ -39,11 +39,12 @@ export function runSpan(b: TeamBacktest): string {
 }
 
 /** A backtest of code that differs from this site's strategies/<name>/ (its fingerprint, summary.code): run from a branch or a working copy
- * not merged here; or on a changed engine (fill rules or statistics: engine_standard). Shown, but flagged (Allen 2026-11-29). */
+ * not merged here; or on a changed engine (engine_standard: the files that decide results, registry.engine_files). Shown, but flagged
+ * (Allen 2026-11-29). Fingerprints recorded before 2026-12-03 are not compared (null). */
 function OtherCode({ b }: { b: TeamBacktest }) {
   const why = [
     b.code_same === false && "the strategy's code differs from this site's copy (another branch or unmerged changes)",
-    b.engine_standard === false && "the engine's fill rules or statistics differ from this site's (quantlab/engine/brokerage.py, statistics.py)",
+    b.engine_standard === false && "the engine (fills, clock, loop, framework, statistics…) differs from this site's quantlab/engine/",
   ].filter(Boolean);
   return why.length ? (
     <span title={`This backtest is not comparable with the others: ${why.join("; ")}`}>

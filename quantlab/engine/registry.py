@@ -10,6 +10,8 @@ experiments (kind = 'backtest', name = folder name); ql backtest records it, wit
 """
 from __future__ import annotations
 
+import ast
+import functools
 import hashlib
 import json
 import re
@@ -23,7 +25,10 @@ from . import strategy_config
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 STRATEGIES = settings_mod.REPO / "strategies"
-CODE_FILES = (".py",)                 # what the code fingerprint covers, plus config.json's parameters
+# Fingerprints are "2-<12 hex>" since 2026-12-03 (#332 item 65, #325 item 6). Older ones (12 hex: raw bytes of the .py files and two
+# engine files) can't be compared with these: same() says None for them, so old backtests and paper segments aren't flagged.
+FORMAT = "2"
+NOT_CODE = (".md",)                   # a strategy folder's notes; config.json counts only by its parameters
 
 
 def check_name(name: str) -> None:
@@ -81,32 +86,81 @@ def all_strategies(root: Path | None = None) -> list[dict]:
     return [r for r in rows if r is not None]
 
 
+def _normalized(path: Path) -> bytes:
+    """A file as the fingerprints see it: Python as its syntax tree, so comments, docstrings and layout don't count; anything else
+    byte for byte. (The tree's text depends on the Python version: production and laptops both run 3.12, pyproject.toml.)"""
+    data = path.read_bytes()
+    if path.suffix != ".py":
+        return data
+    try:
+        tree = ast.parse(data)
+    except SyntaxError:
+        return data
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body \
+                and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+            node.body = body[1:]
+    return ast.dump(tree).encode()
+
+
+def _digest(root: Path, files):
+    """sha256 over each file's path and normalized contents, in path order."""
+    h = hashlib.sha256()
+    for f in sorted(files):
+        h.update(f.relative_to(root).as_posix().encode() + b"\0" + _normalized(f) + b"\0")
+    return h
+
+
 def code_fingerprint(folder: Path) -> str | None:
-    """A fingerprint of a strategy's code: its .py files and config.json's parameters (not its author, description or other sections). A backtest
-    records it; a site compares it with its own copy of the folder ("code differs from this site")."""
+    """A fingerprint of a strategy's code: every file in its folder (a data file it reads included) and config.json's parameters; not
+    comments, docstrings, its notes (.md), config.json's other sections, or hidden files and caches a laptop leaves there. A backtest
+    records it; a site compares it with its own copy of the folder ("code differs from this site"); paper trading starts a new
+    segment when it changes."""
     folder = Path(folder)
     if not (folder / "main.py").is_file():
         return None
-    h = hashlib.sha256()
-    for f in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix in CODE_FILES and "__pycache__" not in p.parts):
-        h.update(f.relative_to(folder).as_posix().encode() + b"\0" + f.read_bytes() + b"\0")
+    files = [p for p in folder.rglob("*") if p.is_file() and p.name != "config.json" and p.suffix not in (*NOT_CODE, ".pyc")
+             and not any(part.startswith(".") or part == "__pycache__" for part in p.relative_to(folder).parts)]
+    h = _digest(folder, files)
     h.update(json.dumps(_config(folder).get("parameters") or {}, sort_keys=True).encode())
-    return h.hexdigest()[:12]
+    return f"{FORMAT}-{h.hexdigest()[:12]}"
+
+
+def same(recorded: str | None, current: str | None) -> bool | None:
+    """Whether a recorded fingerprint (code or engine) is the current one; None when that can't be told: nothing recorded, or one in
+    the format before FORMAT (Allen 2026-12-03: old backtests and paper segments are not flagged for the change of format)."""
+    if not recorded or not current or not recorded.startswith(f"{FORMAT}-"):
+        return None
+    return recorded == current
 
 
 # -- Backtest equity curve and engine fingerprint (2026-11-26) --
 
 MAX_POINTS = 1500
-ENGINE_FILES = ("brokerage.py", "statistics.py")     # fill rules, fees, slippage, statistics: if they change, backtests are no longer comparable with others'
+ENGINE = Path(__file__).parent
+# Engine files that can't change a backtest's trades or statistics: recording the run (backtest.py, results.py, registry.py), the
+# command line, notebooks, paper bookkeeping, config parsing, messages. Every other file in quantlab/engine/ is in the engine
+# fingerprint, a new one too (#325 item 6: loop.py, framework.py and clock.py changed results without the "engine changed" flag).
+NOT_RESULTS = ("__init__.py", "backtest.py", "cli.py", "notify.py", "paper.py", "quantbook.py", "registry.py", "results.py",
+               "strategy_config.py", "unsupported.py")
+
+
+def engine_files() -> list[Path]:
+    return sorted(p for p in ENGINE.iterdir() if p.is_file() and p.suffix in (".py", ".csv") and p.name not in NOT_RESULTS)
 
 
 def engine_fingerprint() -> str:
-    """Fingerprint of the two files for fill rules and statistics. A backtest records it; the online service (running main) compares with its own, and a mismatch means the engine changed."""
-    import hashlib
-    h = hashlib.sha256()
-    for name in ENGINE_FILES:
-        h.update((Path(__file__).parent / name).read_bytes())
-    return h.hexdigest()[:12]
+    """Fingerprint of the engine files that decide results (fills, fees, the clock, the loop, the framework, statistics...). A backtest
+    records it; the online service (running main) compares with its own, and a mismatch means the engine changed. Parsing the files
+    takes a few MB, so it is worked out once per version of the files (the console asks on every strategy page)."""
+    files = engine_files()
+    return _engine_digest(str(ENGINE), tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in files))
+
+
+@functools.lru_cache(maxsize=4)
+def _engine_digest(root: str, stamp: tuple) -> str:
+    return f"{FORMAT}-{_digest(Path(root), [Path(root) / name for name, _, _ in stamp]).hexdigest()[:12]}"
 
 
 def curve_of(run_dir: Path) -> dict | None:

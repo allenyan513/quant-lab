@@ -163,8 +163,8 @@
     },
     "team_strategy": {
       "sql": 2,
-      "mb": 2,
-      "measured": "sql 1, 0.1 MB"
+      "mb": 4,
+      "measured": "sql 1, 2.9 MB; the engine fingerprint is parsed once per instance, here (#332 item 65)"
     },
     "team_curves": {
       "sql": 3,

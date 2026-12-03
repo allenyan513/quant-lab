@@ -442,9 +442,9 @@ export interface TeamBacktest {
   finished_at: string | null;
   /** curve uploaded (backtest_curves) */
   has_curve: boolean;
-  /** The engine (fill rules, statistics) is the same as this server's code; online this reads as "same as main". null for old backtests with no fingerprint */
+  /** The engine (the files that decide results) is the same as this server's code; online this reads as "same as main". null when not recorded, or recorded before 2026-12-03 */
   engine_standard: boolean | null;
-  code_same: boolean | null; // the strategy's code fingerprint equals this site's folder (null: not recorded)
+  code_same: boolean | null; // the strategy's code fingerprint equals this site's folder (null: not recorded, or recorded before 2026-12-03)
   requested_by: string | null;
   progress: Progress | null;
 }

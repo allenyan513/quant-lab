@@ -466,17 +466,19 @@ def test_strategies_come_from_folders(fresh):
     from quantlab.engine import registry
     from quantlab.research import experiments
     with fresh.connect() as conn:
-        for run_id, name, code in (("20261129T100000-ghost0", "ghost", "x"), ("20261129T100001-news02", "news_test", "0ld0ld0ld0ld"),
-                                   ("20261129T100002-news03", "news_test", registry.code_fingerprint(fresh.strategies / "news_test"))):
+        for run_id, name, code in (("20261129T100000-ghost0", "ghost", "x"), ("20261129T100001-news02", "news_test", "2-0ld0ld0ld0ld"),
+                                   ("20261129T100002-news03", "news_test", registry.code_fingerprint(fresh.strategies / "news_test")),
+                                   ("20261129T100003-news04", "news_test", "0ld0ld0ld0ld")):     # the format before 2026-12-03
             experiments.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": name, "code_version": "abc1234", "where": "local",
                                             "status": "running", "requested_by": "a@example.com"})
             experiments.record_finish(conn, run_id, "completed", {"statistics": {}, "code": code})
     c = fresh.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
-    assert "ghost" not in rows and rows["news_test"]["backtests"] == 4 and rows["news_test"]["owner"] == "Member A"
+    assert "ghost" not in rows and rows["news_test"]["backtests"] == 5 and rows["news_test"]["owner"] == "Member A"
     assert c.get("/api/team/strategies/ghost").status_code == 404
     same = {b["run_id"]: b["code_same"] for b in c.get("/api/team/strategies/news_test").json()["backtests"]}
     assert same["20261129T100001-news02"] is False and same["20261129T100002-news03"] is True and same["20250201T120000-news00"] is None
+    assert same["20261129T100003-news04"] is None                              # an old fingerprint can't be compared: not flagged
     (fresh.strategies / "ghost").mkdir()                                       # the folder arrives (merged): its backtest shows
     (fresh.strategies / "ghost" / "main.py").write_text("# ghost\n")
     assert c.get("/api/team/strategies/ghost").json()["backtests"][0]["run_id"] == "20261129T100000-ghost0"

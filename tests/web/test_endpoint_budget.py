@@ -68,6 +68,8 @@ def measure(world, monkeypatch) -> dict:
             conn.cursor_factory = _CountingCursor
             yield conn
 
+    from quantlab.engine import registry
+    registry._engine_digest.cache_clear()          # a cold instance works the engine fingerprint out on its first strategy page
     buckets: dict[str, _RecordingBucket] = {}
     monkeypatch.setattr(mirror, "_origin_of", lambda root: buckets.setdefault(str(root), _RecordingBucket(root)))
     client = replace(world, connect=counting).client()

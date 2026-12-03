@@ -66,11 +66,13 @@ timeline
     Segment 2 (code B) : the night after B reaches main : starts from the account of the last stored day : … one day per night
 ```
 
-The pipeline compares the strategy's **code fingerprint** (its `.py` files and its `parameters`, the same one backtests record: [Strategies are folders](6-strategies.md#the-code-fingerprint-and-other-code)) with the one the running segment started with. When it differs:
+The pipeline compares the strategy's **code fingerprint** (its folder's code and data files and its `parameters`, not comments; the same one backtests record: [Strategies are folders](6-strategies.md#the-code-fingerprint-and-other-code)) with the one the running segment started with. When it differs:
 
 1. the old segment ends at the last stored day;
 2. a new segment starts the next trading day, from that day's cash and positions (the cash `set_cash` gives is not used);
 3. the new code's `initialize` runs, then it trades from that open.
+
+A segment started before 2026-12-03 recorded its fingerprint the old way. The first night after this change records the new one and the segment goes on: there is nothing to compare it with, so the pipeline doesn't treat it as a change.
 
 > [!WARNING]
 > The new segment keeps every position it inherits. Code that only ever changes the stocks it picks (for example with `EqualWeightingPortfolioConstructionModel`, which emits targets only for its own insights) never sells a holding it doesn't know about. To clear them, liquidate on the first day: `self.liquidate()` in a scheduled event, or start over with a new account.

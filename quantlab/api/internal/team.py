@@ -10,9 +10,9 @@ daily result files.
                                          them below)
     GET  /api/team/strategies/{name}     one strategy (the same fields), and each backtest (experiments, kind = backtest, name = strategy
                                          name), newest first, with statistics (summary.statistics: annualized return, Sharpe, max drawdown ...),
-                                         has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code; old
-                                         backtests without a recorded fingerprint are null) and code_same (the strategy's code is the same as
-                                         this server's folder: summary.code against registry.code_fingerprint; null when not recorded).
+                                         has_curve (equity curve uploaded), engine_standard (the engine is the same as this server's code) and
+                                         code_same (the strategy's code is the same as this server's folder: summary.code against
+                                         registry.code_fingerprint); both null when not recorded or recorded before 2026-12-03 (registry.same).
                                          404 when the folder is not in this server's code, even if backtests of it exist (they show once it is).
                                          Plus config: {outputs {enabled, schedule, format, horizon}, paper_trade {enabled}, live_trade
                                          {enabled}} from config.json (engine/strategy_config.py), null when it is refused
@@ -121,8 +121,8 @@ def build(connect, settings, p):
         engine, code = registry.engine_fingerprint(), registry.code_fingerprint(p.strategies_root / name)
         for r in runs:
             got = r["summary"] or {}
-            r["engine_standard"] = None if got.get("engine") is None else got["engine"] == engine
-            r["code_same"] = None if got.get("code") is None else got["code"] == code
+            r["engine_standard"] = registry.same(got.get("engine"), engine)
+            r["code_same"] = registry.same(got.get("code"), code)
         return {"strategy": plain(_with_results(p, row, out)), "backtests": plain(runs), "code": _code(p, name, version),
                 "config": _config(p, name)}
 
