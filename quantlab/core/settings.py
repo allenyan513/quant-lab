@@ -7,25 +7,21 @@
     QCLAB_API_TOKEN          API token (shared by the website, the CLI and the web UI). Not set = no check locally
     QCLAB_NEON_AUTH_URL      address of QuantLab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
     QCLAB_ADMIN_EMAILS       these emails are admin when they first sign in (comma separated); everyone else gets the default role
-    QCLAB_API_URL            the service `ql admin job start` calls (default: the production service, SERVICE_URL below)
-    QUANTLAB_DASHBOARD_URL   the local dashboard the CLI links to (default http://localhost:5173/dashboard, what ./scripts/dev.sh serves;
-                             set it when you run dev.sh with another WEB_PORT)
     QCLAB_READ_TOKEN         token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QCLAB_API_TOKEN is too);
                              when the local source of truth is the https:// data entry point, it is used to download
     FMP_API_KEY              the FMP key
     QUANTLAB_FMP_RATE        maximum FMP calls per minute (default 120)
-    QUANTLAB_FMP_BUDGET_GB   cap on FMP's rolling 30-day traffic; stop when exceeded (default 10)
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
-    QUANTLAB_ENV_FILE        which file to fill in environment variables from. Not set = <repo>/.env; set to empty = read no file; set to a path = read that file
+    QUANTLAB_ENV_FILE        a second file read on top of .env, e.g. .env.prod (Allen's). Set to empty = read no file at all
 
-**`.env` files** (2026-11-21; made two layers on 2026-11-25): with no argument load() reads, in order
-    1. `.env.dev`: in git, only low-privilege values: the database member account (qclab_member), the read-only data entry point and its token. Works right after cloning
-    2. `.env` (or the file QUANTLAB_ENV_FILE points to, e.g. .env.prod): not in git, personal values, overrides `.env.dev`
+**`.env` files** (2026-12-03: no settings file in git any more; the repository is public): with no argument load() reads, in order
+    1. `.env`: not in git. A teammate gets it from Allen (the member database account, the read-only data endpoint and its token,
+       the sign-in address); the names are in `.env.example`. Missing = no data source: `ql doctor` says what to do
+    2. the file QUANTLAB_ENV_FILE points to (`.env.prod`: Allen's full-rights values), overriding `.env`
     3. real environment variables: override the files (if not empty)
 Files exist only on the local machine: not in the image (.dockerignore is a whitelist), in the cloud everything comes from the service's environment variables;
-tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: neither layer is read), so tests cannot touch the online database.
-See `.env.example` in the repo root for the file format.
+tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: no file is read), so tests cannot touch the online database.
 """
 import os
 import subprocess
@@ -49,12 +45,12 @@ class Settings:
     fmp_budget_gb: float = 10.0
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
-    env_file: Path | None = None             # the highest-priority file this config read (.env, .env.prod...; if only .env.dev was read, that one); empty if none was read
+    env_file: Path | None = None             # the highest-priority file this config read (.env or .env.prod); empty if none was read
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
-    api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql admin job start` (default: the production service)
-    dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to (ql new, ql backtest)
+    api_url: str = SERVICE_URL            # the service, for `ql admin job start`
+    dashboard_url: str = LOCAL_DASHBOARD  # the local dashboard the CLI prints links to (ql new, ql backtest)
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -63,7 +59,7 @@ class Settings:
 
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
-DEV_FILE = REPO / ".env.dev"             # the layer in git: database member account, read-only data entry point
+BASE_FILE = REPO / ".env"                # not in git: the values Allen hands out (format: .env.example)
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -84,22 +80,19 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 def _env_files(environ) -> list[Path]:
     """Which files to read this time, in order (later ones override earlier ones). QUANTLAB_ENV_FILE set to empty: read none.
-    Not set: .env.dev, then .env (skipped if missing). Set to a path: .env.dev, then that file (a relative path is from the repo root),
-    and if it is missing, raise, so you don't think it was read."""
+    Otherwise .env (skipped if missing), then the file QUANTLAB_ENV_FILE points to (a relative path is from the repo root);
+    that one missing raises, so you don't think it was read."""
     chosen = environ.get(ENV_FILE_VAR)
     if chosen is not None and not chosen.strip():
         return []
-    files = [DEV_FILE] if DEV_FILE.is_file() else []
+    files = [BASE_FILE] if BASE_FILE.is_file() else []
     if chosen is None:
-        path = REPO / ".env"
-        if not path.is_file():
-            return files
-    else:
-        path = Path(chosen).expanduser()
-        path = path if path.is_absolute() else REPO / path
-        if not path.is_file():
-            raise RuntimeError(f"the file {ENV_FILE_VAR} points to does not exist: {path}")
-    return files + ([path] if path != DEV_FILE else [])
+        return files
+    path = Path(chosen).expanduser()
+    path = path if path.is_absolute() else REPO / path
+    if not path.is_file():
+        raise RuntimeError(f"the file {ENV_FILE_VAR} points to does not exist: {path}")
+    return files + ([path] if path != BASE_FILE else [])
 
 
 def load(environ=None) -> Settings:
@@ -122,14 +115,11 @@ def load(environ=None) -> Settings:
         api_token=env.get("QCLAB_API_TOKEN") or None,
         fmp_api_key=env.get("FMP_API_KEY") or None,
         fmp_rate=int(env.get("QUANTLAB_FMP_RATE") or 120),
-        fmp_budget_gb=float(env.get("QUANTLAB_FMP_BUDGET_GB") or 10.0),
         code_version=_code_version(env),
         env_file=env_file,
         read_token=env.get("QCLAB_READ_TOKEN") or None,
         neon_auth_url=env.get("QCLAB_NEON_AUTH_URL") or None,
         admin_emails=tuple(e.strip().lower() for e in (env.get("QCLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
-        api_url=(env.get("QCLAB_API_URL") or SERVICE_URL).rstrip("/"),
-        dashboard_url=(env.get("QUANTLAB_DASHBOARD_URL") or LOCAL_DASHBOARD).rstrip("/"),
     )
 
 

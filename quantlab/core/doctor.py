@@ -46,12 +46,18 @@ def _python() -> Check:
 
 
 def _settings_files(settings) -> Check:
-    from quantlab.core.settings import DEV_FILE, REPO
-    if not DEV_FILE.is_file():
-        return Check("Settings", FAIL, f"{DEV_FILE.name} is missing: it holds the read-only data address and token",
-                     "git checkout .env.dev (it is in git)")
-    personal = " and .env" if (REPO / ".env").is_file() else ""
-    return Check("Settings", OK, f".env.dev{personal}; data in {settings.data_root}")
+    """.env is not in git: a teammate gets it from Allen. What matters is a data source: its address and, for the online
+    service's https:// endpoint, the read-only token."""
+    from quantlab.core.settings import BASE_FILE, REPO
+    fix = f"put the .env file you were given in {REPO}/ (the names it needs are in .env.example)"
+    origin = settings.data_origin
+    if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
+        missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_DATA_ORIGIN"
+        return Check("Settings", WARN, f"{missing}: no address to download the data from", fix)
+    if origin.startswith("http") and not settings.read_token:
+        return Check("Settings", FAIL, "QCLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
+    used = settings.env_file.name if settings.env_file else "environment variables"
+    return Check("Settings", OK, f"{used}; data in {settings.data_root}")
 
 
 def _data(settings, today: date) -> list[Check]:
@@ -84,7 +90,7 @@ def _data(settings, today: date) -> list[Check]:
 def _origin(settings) -> Check:
     origin = getattr(settings, "data_origin", None)
     if not origin:
-        return Check("Data source", WARN, "none configured: the data stays as it is here", "set QUANTLAB_DATA_ORIGIN in .env to pull updates")
+        return Check("Data source", WARN, "none configured: the data stays as it is here", "put the .env file you were given in the repo root")
     try:
         from quantlab.data import sync
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()

@@ -24,8 +24,8 @@ def test_settings_defaults_and_overrides():
     assert s.data_origin is None and s.code_version
     s = settings.load({"QUANTLAB_DATA": "/data", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",
-                       "QUANTLAB_FMP_BUDGET_GB": "2.5", "QUANTLAB_CODE_VERSION": "abc1234"})
-    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 2.5, "abc1234")
+                       "QUANTLAB_CODE_VERSION": "abc1234"})
+    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 10.0, "abc1234")
     assert s.db_url() == "postgres://x"
     with pytest.raises(RuntimeError, match="QCLAB_DATABASE_URL"):
         settings.load({}).db_url()
@@ -335,7 +335,7 @@ def test_env_file(tmp_path, monkeypatch):
                                          "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
     for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "missing.env.dev")      # this test only looks at the second layer
+    monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")         # this test only looks at the file QUANTLAB_ENV_FILE names
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
     s = settings.load()
@@ -352,42 +352,37 @@ def test_env_file(tmp_path, monkeypatch):
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # pass a dict: no file is read
 
 
-def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
-    """.env.dev is the base, .env (or the file QUANTLAB_ENV_FILE points to) overrides it, and empty values in files do not override."""
-    dev, mine = tmp_path / ".env.dev", tmp_path / ".env"
-    dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
-    mine.write_text("FMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
+def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
+    """.env is the base, the file QUANTLAB_ENV_FILE points to (.env.prod) overrides it, and empty values in files do not override."""
+    mine, prod = tmp_path / ".env", tmp_path / ".env.prod"
+    mine.write_text("QCLAB_DATABASE_URL=postgres://member\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
+    prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\nFMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
     for name in ("QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "FMP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", dev)
+    monkeypatch.setattr(settings, "BASE_FILE", mine)
     monkeypatch.setattr(settings, "REPO", tmp_path)
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     s = settings.load()
-    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key) == ("postgres://dev", "https://svc", "r", "k")
-    assert s.env_file == mine
-    mine.unlink()
-    assert settings.load().env_file == dev                                # only .env.dev
-    prod = tmp_path / ".env.prod"
-    prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\n")
-    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # emergency: switch to online explicitly
+    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://member", "https://svc", "r", None, mine)
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # Allen: switch to the full-rights values explicitly
     s = settings.load()
-    assert (s.database_url, s.data_origin, s.read_token) == ("postgres://prod", "gs://b", "r")
+    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://prod", "gs://b", "r", "k", prod)
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
-    assert settings.load().database_url is None                           # set to empty: neither layer is read
+    assert settings.load().database_url is None                           # set to empty: no file is read
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
+    mine.unlink()
+    assert settings.load().env_file is None                               # a fresh clone: no file yet
     monkeypatch.setenv("QCLAB_DATABASE_URL", "postgres://other")
     assert settings.load().database_url == "postgres://other"             # the environment variable in the terminal wins
 
 
-def test_repo_env_dev_holds_only_low_privilege_values():
-    """The .env.dev in git may only have the database member account, the read-only data entry point and the sign-in address (not a secret);
-    the image has no .env* at all (.dockerignore is a whitelist)."""
-    values = settings.read_env_file(settings.REPO / ".env.dev")
-    assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
-    assert values.get("QCLAB_NEON_AUTH_URL", "https://x.neonauth.y/qclab/auth").endswith("/qclab/auth")   # QuantLab's own Neon Auth
-    assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # a read-only entry point, not gs://
-    from urllib.parse import urlsplit
-    assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # member account, must never be qclab_writer
+def test_no_settings_file_is_in_git():
+    """The repository is public (2026-12-03): every value lives in .env / .env.prod, which git ignores; the image has no .env* either
+    (.dockerignore is a whitelist). .env.example holds the names only."""
+    import subprocess
+    tracked = subprocess.run(["git", "ls-files", ".env*"], cwd=settings.REPO, capture_output=True, text=True, check=True).stdout.split()
+    assert tracked == [".env.example"]
+    assert all(v == "" for v in settings.read_env_file(settings.REPO / ".env.example").values())
     ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
     assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"
     assert not any(ln.strip().startswith("!") and ".env" in ln for ln in ignore)
