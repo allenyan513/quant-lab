@@ -41,6 +41,11 @@
       "mb": 2,
       "measured": "sql 2, 0.1 MB"
     },
+    "pipeline": {
+      "sql": 5,
+      "mb": 2,
+      "measured": "sql 4, 0.4 MB"
+    },
     "run": {
       "sql": 2,
       "mb": 1,

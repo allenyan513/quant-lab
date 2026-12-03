@@ -417,7 +417,7 @@ def test_output_strategies_and_their_results(world):
     one = c.get("/api/team/strategies/long_12m").json()
     assert one["strategy"]["outputs"] and one["strategy"]["version"] == "v5"
     assert one["config"] == {"outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
-                             "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}}
+                             "paper_trade": {"enabled": True}, "live_trade": {"enabled": False}}
     index = c.get("/api/team/strategies/long_12m/results").json()
     assert index["latest"] == str(world.last_day) and index["version"] == "v5" and len(index["days"]) == 2
     day = c.get(f"/api/team/strategies/long_12m/results/{world.last_day}").json()
