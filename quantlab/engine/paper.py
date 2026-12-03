@@ -67,10 +67,14 @@ def state(engine) -> dict:
     fills     every fill (trades.csv's rows, delisting liquidations included)
     orders    every order placed, with where it ended up (filled at an open, canceled, invalid, or still open)
     open_orders  the orders waiting for the next open (placed on the last day, before its open, or earlier and not filled yet)
-    benchmark_start  the benchmark's total-return price at the close before the first day (None if unknown)"""
+    benchmark_start  the benchmark's total-return price at the close before the first day (None if unknown)
+    benchmark_last   its price at the last close in the data (a new account's first night has no trading day yet)
+    positions, cash  the account now"""
     b: PaperBroker = engine.broker
     days = [d.day for d in b.days]
-    bench = engine._benchmark_prices(days) if days else None
+    last = engine.data_last_day
+    want = days or ([last] if last is not None else [])
+    bench = engine._benchmark_prices(want) if want else None
     bench_at = {} if bench is None else {t.date(): float(v) for t, v in bench.items() if math.isfinite(v)}
     rows = [{"day": d.day.isoformat(), "cash": d.cash, "holdings": d.holdings, "equity": d.equity,
              "benchmark": bench_at.get(d.day), "positions": b.positions_by_day.get(d.day, [])} for d in b.days]
@@ -82,7 +86,8 @@ def state(engine) -> dict:
               "price": f.price, "fee": f.fee, "tag": f.tag} for f in b.fills]
     return {"days": rows, "fills": fills, "orders": [_order_row(o) for o in b.orders.values()],
             "open_orders": [_order_row(o) for o in b.pending], "benchmark_start": first_bench,
-            "positions": b.positions(), "cash": b.cash, "seeded": b.seeded}
+            "positions": b.positions(), "cash": b.cash, "seeded": b.seeded,
+            "benchmark_last": bench_at.get(last) if last is not None else None}
 
 
 def before_open(at: datetime) -> bool:

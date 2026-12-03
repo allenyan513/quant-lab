@@ -211,7 +211,7 @@ def test_upload_runs_and_models(tmp_path, origin):
     (run / "sub" / "x.txt").write_text("content")
     assert mirror.upload(s, run, log=lambda *_: None) == 2
     assert (origin / "runs" / run.name / "sub" / "x.txt").read_text() == "content"
-    with pytest.raises(QuantLabError, match="only files under runs/, models/ and results/"):
+    with pytest.raises(QuantLabError, match="only files under runs/, models/, results/ and paper/"):
         mirror.upload(s, s.data_root / "core")
     model = s.data_root / "models" / "m1" / "model.json.gz"                               # model file: once written it is not changed
     model.parent.mkdir(parents=True)

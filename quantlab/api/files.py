@@ -7,7 +7,7 @@
                              an existing file with other content is 409 (the same content again is fine, so a retried upload passes).
 
 Needs `Authorization: Bearer <QCLAB_READ_TOKEN>` (or QCLAB_API_TOKEN). The one write is the PUT above, confined to runs/<a registered run>/:
-the data itself (manifests, tables, models, daily results) cannot be changed from here, and HttpRemote (quantlab/data/sync.py) refuses every
+the data itself (manifests, tables, models, daily results, paper accounts) cannot be changed from here, and HttpRemote (quantlab/data/sync.py) refuses every
 other write. Allen 2026-11-29: the read token is in .env.dev, so anyone with the repo can add files to a run directory; accepted for now.
 
 Only CURRENT and files under manifests/, core/, features/, models/, runs/ and results/ can be read; raw/ (raw FMP responses, large, not needed for research) is not served.
@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 
 from quantlab.data import sync
 
-PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/", "results/")
+PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/", "results/", "paper/")
 MAX_PUT = 30 * 1024 * 1024           # under Cloud Run's 32 MB request limit; the biggest run file (a day of insights) is under 1 MB
 RUN_FILE = re.compile(r"^runs/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})/[A-Za-z0-9_.-]+(/[A-Za-z0-9_. -]+)*$")
 
