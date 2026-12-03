@@ -11,6 +11,8 @@ Migrations only add, so the old code keeps working on the migrated database. If 
 
 - **Only add new files; never change a single character of an existing migration file**, not even a typo. To change a table, add another migration.
 - **Number on from the current highest**: look at the highest number in `sql/` and add one. No number ranges.
+- **A migration that loses data** (drops a table or a column, `delete from`, `truncate`) carries a comment line `-- Irreversible: what is lost`, repeated under Risk.
+- `scripts/check_files.py` checks these from the git diff (in `check.sh`, and in CI against `main`): existing files unchanged, the numbers, the guarded grant, the Irreversible line.
 - Don't renumber existing files either: the production database's `schema_migrations` records which ones ran by number, and renumbering makes them run again.
 - **The teammate account `qclab_member`**: new tables are readable automatically (default privileges). Tables teammates must write get their own grant in the migration, and it must also run in the tests' temporary database
   (which has no such role): `do $$ begin if exists (select from pg_roles where rolname = 'qclab_member') then grant insert on … to qclab_member; end if; end $$;`

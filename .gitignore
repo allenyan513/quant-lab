@@ -28,6 +28,7 @@ __pycache__/
 
 # Frontend
 node_modules/
+.pnpm-store/
 /web/dist/
 /quantlab/api/internal/static/
 
