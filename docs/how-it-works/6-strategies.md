@@ -141,7 +141,7 @@ Two backtests of one strategy are only comparable if they ran the same code unde
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
 | `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
-| `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `cli.py`, `paper.py`…) |
+| `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `paper.py`…) |
 
 Each site recomputes both from its own copy of the code and compares. A backtest whose code or engine fingerprint differs gets an **Other code** pill on the strategy's Backtests tab; hover it for the reason. It still shows, it just isn't comparable with the others.
 

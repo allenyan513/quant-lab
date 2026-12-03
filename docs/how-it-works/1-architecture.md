@@ -125,6 +125,7 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 | `quantlab/outputs.py` | The daily result files: the platform's only output |
 | `quantlab/jobs/` | The daily pipeline, the deadline check, alerts, the `/tasks` endpoints |
 | `quantlab/api/` | The HTTP service: `/files`, tokens and sign-in, and the dashboard API in `quantlab/api/internal/` |
+| `quantlab/cli/` | The `ql` command line, one file per group of commands. It only reads arguments, calls the packages above and prints; none of them imports it |
 | `quantlab/testing/` | The fake data generator and test cases |
 | `strategies/` | One folder per strategy (`main.py`, `config.json`, `README.md`); the folder name is the strategy's name |
 | `research/` | Notebooks, one folder per topic |

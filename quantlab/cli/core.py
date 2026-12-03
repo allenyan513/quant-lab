@@ -1,5 +1,5 @@
 """ql admin store, ql admin fixtures, ql admin db: look at the versions of the data directory, make fake data, migrations.
-All admin commands (quantlab/cli.py). To point the data back to an old version: ql admin job rollback (it holds the pipeline lock).
+All admin commands (quantlab/cli/__init__.py). To point the data back to an old version: ql admin job rollback (it holds the pipeline lock).
 
     ql admin store versions     list the data versions
     ql admin store info         rows and date range of each table

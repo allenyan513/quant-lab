@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     import uvicorn
     from fastapi import FastAPI
 
-    from quantlab.api.cli import is_local
+    from quantlab.core.db import is_local
     from quantlab.data.store import Store
     from quantlab.testing.fixtures import make_store
 

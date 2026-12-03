@@ -147,8 +147,8 @@ def test_due_on_first_session_of_week_or_when_missing():
 
 
 def test_cli_french(tmp_path, capsys, store):
+    from quantlab.cli import data as cli
     from quantlab.core.settings import load
-    from quantlab.data import cli
     root = tmp_path / "copy"
     shutil.copytree(store.root, root)
     settings = load({"QUANTLAB_DATA": str(root)})

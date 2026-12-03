@@ -42,8 +42,7 @@ def _build(args, settings) -> int:
     from quantlab.data import mirror
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import month_starts
+    from quantlab.features.api import month_starts
     if bool(args.date) == bool(args.first or args.last):
         print("Give either --date or --from/--to", file=sys.stderr)
         return 2
@@ -73,8 +72,7 @@ def _build_part(args, settings, dates, names, quiet: bool) -> None:
 
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import build_features, merge_existing, with_month_rows, write_features
+    from quantlab.features.api import build_features, merge_existing, with_month_rows, write_features
     t0 = time.monotonic()
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -98,8 +96,7 @@ def _stage(args, settings, dates, names, years) -> int:
 
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import build_features, merge_existing, with_month_rows
+    from quantlab.features.api import build_features, merge_existing, with_month_rows
     args.stage.mkdir(parents=True, exist_ok=True)
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -160,7 +157,7 @@ def _nothing():
 
 
 def _summary(df, names) -> None:
-    from .api import feature_names
+    from quantlab.features.api import feature_names
     names = names or feature_names()
     for on, g in df.groupby("date"):
         u = g[g["in_universe"]]
@@ -169,8 +166,8 @@ def _summary(df, names) -> None:
 
 
 def _list(args, settings) -> int:
-    from .api import feature_names
-    from .registry import FEATURES
+    from quantlab.features.api import feature_names
+    from quantlab.features.registry import FEATURES
     for n in feature_names():
         f = FEATURES[n]
         need = ", ".join(s for s in (f"{f.quarters} quarters" if f.quarters else "", f"{f.bars} daily bars" if f.bars else "") if s)

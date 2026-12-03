@@ -1,13 +1,12 @@
 """python -m quantlab.jobs <start|daily|watchdog|rollback> ...: the command-line entry of the jobs.
 
-See quantlab/jobs/cli.py for the arguments. It uses the same handlers as `ql admin job ...`.
+See quantlab/cli/jobs.py for the arguments. It uses the same handlers as `ql admin job ...`.
 """
 import argparse
 import sys
 
+from quantlab.cli.jobs import add_commands
 from quantlab.core import settings as settings_mod
-
-from .cli import add_commands
 
 
 def main(argv=None) -> int:

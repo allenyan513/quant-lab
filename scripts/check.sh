@@ -33,7 +33,7 @@ AREAS=(
   "quantlab/api/ tests/web"
   "web/ tests/web"
   "quantlab/jobs/ tests/jobs"
-  "quantlab/cli.py tests/core"
+  "quantlab/cli/ tests/core tests/data tests/engine tests/jobs tests/research"
   "sql/ tests/core tests/web"
   "tests/core/ tests/core"  "tests/data/ tests/data"  "tests/engine/ tests/engine"  "tests/jobs/ tests/jobs"
   "tests/research/ tests/research"  "tests/web/ tests/web"  "tests/perf_budget.json tests/web"

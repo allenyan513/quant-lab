@@ -14,7 +14,7 @@ COMPUTE = ("quantlab/features", "quantlab/models", "strategies")
 # Files in those folders that build and save rather than compute; they are allowed to open the store. Each with its reason.
 BUILDERS = {
     "quantlab/features/api.py": "builds the features table day by day (portal.at(day)) and writes it",
-    "quantlab/features/cli.py": "the `ql features` commands: open the store, run the build, push a backfill",
+    "quantlab/cli/features.py": "the `ql features` commands: open the store, run the build, push a backfill",
     "quantlab/features/coverage.py": "counts how full each feature is, for the data quality page",
 }
 # Modules the code that computes must not import.
@@ -40,7 +40,8 @@ FULL_PORTALS = {
     "quantlab/api/internal/data.py": (1, "the data quality page: what is stored, quarantined rows included"),
     "quantlab/data/update.py": (1, "the daily update checks the staged data before publishing it"),
     "quantlab/engine/context.py": (1, "the engine's base portal; the algorithm only gets .at(now) views of it"),
-    "quantlab/features/cli.py": (3, "the base the feature build makes portal.at(day) from"),
+    "quantlab/cli/features.py": (3, "the base the feature build makes portal.at(day) from"),
+    "quantlab/cli/research.py": (1, "ql study feature: which columns the features table has (was in quantlab/research/ until 2026-12-03)"),
     "quantlab/features/coverage.py": (1, "coverage of the whole features table"),
     "quantlab/jobs/steps.py": (2, "the pipeline's base portal (calendar, latest day), handed to the feature build"),
     "quantlab/testing/fixtures.py": (1, "fake data for tests"),

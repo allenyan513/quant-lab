@@ -77,7 +77,7 @@ def _report(result, kind: str, link: str | None = None) -> int:
 
 
 def _new(args, settings) -> int:
-    from . import registry
+    from quantlab.engine import registry
     registry.check_name(args.name)
     folder = registry.STRATEGIES / args.name
     if folder.exists():
@@ -97,8 +97,8 @@ def _new(args, settings) -> int:
 def _backtest(args, settings) -> int:
     """Run, then register in the database and upload the run directory (quantlab/engine/backtest.py). With no database configured, only the
     local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
-    from .backtest import run_and_record
-    from .registry import git_author
+    from quantlab.engine.backtest import run_and_record
+    from quantlab.engine.registry import git_author
 
     if args.start or args.end:
         console.status(False, "--start and --end are gone: the dates live in the strategy's code")
@@ -129,7 +129,7 @@ def _backtest(args, settings) -> int:
 
 
 def _live(args, settings) -> int:
-    from .api import run_algorithm
+    from quantlab.engine.api import run_algorithm
 
     day = args.date or cal.grading_day()
     if not cal.is_session(day):

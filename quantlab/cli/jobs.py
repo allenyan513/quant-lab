@@ -40,7 +40,7 @@ def add_commands(sub) -> None:
 
 
 def run_daily(args, settings, deps=None) -> int:
-    from .daily import run
+    from quantlab.jobs.daily import run
     deps = deps or _real(settings)
     try:
         outcome = run(deps, as_of=args.as_of)
@@ -52,7 +52,7 @@ def run_daily(args, settings, deps=None) -> int:
 
 
 def run_watchdog(args, settings, deps=None) -> int:
-    from .watchdog import check
+    from quantlab.jobs.watchdog import check
     deps = deps or _real(settings)
     return 1 if check(deps) else 0
 
@@ -81,33 +81,15 @@ def run_start(args, settings, post=None) -> int:
 
 def _real(settings):
     """The real steps. The database is not migrated here: migrations are run by hand (ql admin db migrate)."""
-    from .steps import real_deps
+    from quantlab.jobs.steps import real_deps
     return real_deps(settings)
 
 
 def run_rollback(args, settings, connect=None) -> int:
-    from functools import partial
-
-    from quantlab.contracts.errors import QuantLabError
-    from quantlab.core import db
-    from quantlab.data import mirror
-    from quantlab.data.store import Store
-
-    from .daily import PIPELINE_LOCK
-    connect = connect or partial(db.connect, settings.db_url())
-    if mirror.enabled(settings):                     # there is a source of truth: change the CURRENT of the source of truth
-        try:
-            mirror.rollback(settings, args.version, connect)
-        except QuantLabError as e:
-            print(str(e), file=sys.stderr)
-            return 1
-    else:
-        with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
-            if not got:
-                print("The pipeline is running (lock held); roll back after it finishes", file=sys.stderr)
-                return 1
-            Store.rollback(settings.data_root, args.version)
+    from quantlab.jobs.rollback import rollback
+    problem = rollback(settings, args.version, connect)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     print(f"Data directory {settings.data_root} now points back to version {args.version}", flush=True)
     return 0
-
-

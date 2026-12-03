@@ -17,8 +17,8 @@ each alert is also one log line (jobs/alerts.py), and a Cloud Monitoring alert o
 Cloud Run only gives CPU while there is a request, so it cannot return first and run in the background: /daily/start keeps the run inside a
 second request to /tasks/daily instead (jobs/start.py). Not finishing is fine: the next call continues with the step that was not done.
 """
+import sys
 from datetime import date
-from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -95,10 +95,11 @@ def build(settings, deps_factory=None, starter=None) -> APIRouter:
 
     @router.post("/rollback")
     def rollback(version: str):
-        from .cli import run_rollback
+        from .rollback import rollback as roll_back
         d = deps()
-        code = run_rollback(SimpleNamespace(version=version), settings, connect=d.connect)
-        if code != 0:
+        problem = roll_back(settings, version, connect=d.connect)
+        if problem:
+            print(problem, file=sys.stderr)
             raise HTTPException(409, "Not rolled back: the pipeline is running, or the version does not exist (see the service log)")
         return {"version": version}
 
