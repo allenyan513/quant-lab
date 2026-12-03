@@ -212,6 +212,34 @@ def test_quantbook_cannot_trade(store):
         qb.market_order("SPY", 1)
 
 
+def test_split_keeps_whole_shares_and_pays_the_fraction_in_cash(runner, store):
+    """1005 shares through a 1-for-10 reverse split: 100 shares stay, the 0.5 share is paid in cash at the last close x 10 (brokers' cash in lieu)."""
+    sid = K.REVERSE_SPLIT
+    code = NO_COST.join(["""
+class T(QCAlgorithm):
+    def initialize(self):
+""", f"""
+        self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
+        self.schedule.on(self.date_rules.on(2021, 2, 25), self.time_rules.at(9, 0), self.buy)
+        self.schedule.on(self.date_rules.on(2021, 3, 1), self.time_rules.at(9, 0), self.look)
+        self.schedule.on(self.date_rules.on(2021, 3, 1), self.time_rules.at(12, 0), self.look)
+    def sym(self):
+        return [x for x in self.securities.keys() if x.id.sid == {sid}][0]
+    def buy(self):
+        self.market_order(self.sym(), 1005)
+    def look(self):
+        self.log(f"held {{self.portfolio[self.sym()].quantity:g}} cash {{self.portfolio.cash:.6f}}")
+"""])
+    r, out = runner(code, date(2021, 2, 24), date(2021, 3, 2))
+    assert r.status == "completed", r.error
+    said = [line.split("held ")[1] for line in out.log().splitlines() if "held " in line]
+    (q0, c0), (q1, c1) = [(float(x.split()[0]), float(x.split()[2])) for x in said]
+    assert (q0, q1) == (1005, 100)
+    last_close = bar(store, sid, date(2021, 2, 26), "close")
+    assert c1 - c0 == pytest.approx(0.5 * last_close * 10, rel=1e-6)
+    assert "share paid in cash" in out.log()
+
+
 def test_order_filled_on_split_day_is_resized_not_blocked(runner, store):
     """An order that fills at the open on the 10-for-1 reverse-split day: shares shrink to 1/10 with the split (QC does the same), and the price guard does not block (there is a split record that day)."""
     sid = K.REVERSE_SPLIT
