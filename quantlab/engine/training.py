@@ -36,7 +36,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 MODELS = "models"                                    # object store prefix of the models
 LOCAL_ONLY = ("objects", MODELS)                     # run-directory files under objects/models/ ending in .pkl are not uploaded

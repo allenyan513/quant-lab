@@ -36,7 +36,7 @@ also runs it forward every night on simulated money (`quantlab/live/paper.py`, b
 ## Layout
 
 ```
-quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
+quantlab/  core/ (settings, db, run records, errors)  data/ (table schemas, store, portal, FMP ingest, checks)  testing/ (fake data)
            features/ models/ research/  engine/ (QC-style backtest and trading)  live/ (daily result files, paper trading)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
            cli/ (the whole `ql` command line: one file per group, it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pages)

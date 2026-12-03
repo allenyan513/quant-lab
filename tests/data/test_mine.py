@@ -5,8 +5,8 @@ from datetime import date, datetime, time
 import pandas as pd
 import pytest
 
-from quantlab.contracts.errors import QuantLabError
 from quantlab.core import NY
+from quantlab.core.errors import QuantLabError
 from quantlab.data import mine, sync
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import REPO
 from quantlab.data import calendar as cal
 

@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 import pytest
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 from quantlab.data import calendar as cal
 from quantlab.engine.exports import DataNormalizationMode, QuantBook, Resolution, Symbol
 from quantlab.testing import cases as K

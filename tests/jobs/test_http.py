@@ -35,7 +35,7 @@ def test_daily_runs_the_pipeline(deps, world):
 
 
 def test_daily_returns_the_alerts_it_fired(deps, world):
-    from quantlab.contracts.errors import DataCheckFailed
+    from quantlab.core.errors import DataCheckFailed
     bad = type("C", (), {"name": "prices.coverage", "level": "block", "ok": False, "detail": "half missing"})()
     world.update_error = DataCheckFailed([bad])
     client, auth = _client(deps)

@@ -11,7 +11,7 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 

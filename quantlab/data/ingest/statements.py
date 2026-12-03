@@ -19,9 +19,9 @@ from datetime import date, datetime, time, timedelta
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import STATEMENT_ITEMS, TABLES
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
+from quantlab.data.schemas import STATEMENT_ITEMS, TABLES
 
 # PLACEHOLDER_DAYS = 10                    # receipt time less than 10 days after the period end = placeholder
 PLACEHOLDER_DAYS = 10

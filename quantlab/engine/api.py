@@ -12,8 +12,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from quantlab.contracts.errors import NotSupported
 from quantlab.core import settings as settings_mod
+from quantlab.core.errors import NotSupported
 from quantlab.data.store import Store
 
 from .algorithm import QCAlgorithm

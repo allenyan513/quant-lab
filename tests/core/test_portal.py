@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quantlab.contracts.errors import NotVisible
-from quantlab.contracts.schemas import TABLES
+from quantlab.core.errors import NotVisible
 from quantlab.data.portal import DataPortal
+from quantlab.data.schemas import TABLES
 from quantlab.testing import cases as K
 
 

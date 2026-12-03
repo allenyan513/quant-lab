@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
+from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 
 # files larger than 8 MB are uploaded in chunks (a slow network will not time out on the whole file, and a drop retries
 # by chunk)

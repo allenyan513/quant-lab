@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.errors import GradeError
+from quantlab.core.errors import GradeError
 
 FORMAT = 1
 MISSING = {"None": 0, "Zero": 1, "NaN": 2}       # LightGBM's three ways of handling missing values

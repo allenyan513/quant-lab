@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from quantlab.cli import build_parser
-from quantlab.contracts.errors import NotVisible
+from quantlab.core.errors import NotVisible
 from quantlab.core.settings import Settings
 from quantlab.research import read as R
 

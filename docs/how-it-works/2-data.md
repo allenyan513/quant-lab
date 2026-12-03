@@ -35,7 +35,7 @@ Every successful FMP response of an update is archived next to the tables, as `r
 
 ## The tables
 
-The table specs are in `quantlab/contracts/schemas.py`; every write is checked against them (columns, types, unique keys, `known_date` never empty). Columns can only be added, never renamed or given a new meaning.
+The table specs are in `quantlab/data/schemas.py`; every write is checked against them (columns, types, unique keys, `known_date` never empty). Columns can only be added, never renamed or given a new meaning.
 
 | Table | One row is | Notes |
 |---|---|---|
@@ -228,7 +228,7 @@ Run it again and it prints `downloaded 0 files (0.0 MB), 44 already local`.
 | `quantlab/data/ingest/` | One ingester per dataset; `securities.py` issues sids and follows renames |
 | `quantlab/data/update.py` | The daily update, step by step |
 | `quantlab/data/load.py` | The first load of history |
-| `quantlab/contracts/schemas.py` | Every table's columns, key and partitioning |
+| `quantlab/data/schemas.py` | Every table's columns, key and partitioning |
 | `quantlab/data/store.py` | Versions: manifests, `CURRENT`, content-hashed files, commit |
 | `quantlab/data/mirror.py` | The local cache of the master: freshness, read-only, uploads |
 | `quantlab/data/sync.py` | Moving files: bucket, `/files`, local folder; `ql data pull`, `ql admin data gc` |

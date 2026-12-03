@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from google.api_core.exceptions import PreconditionFailed
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
+from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, sync
 from quantlab.data.portal import DataPortal

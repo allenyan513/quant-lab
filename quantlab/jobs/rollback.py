@@ -3,8 +3,8 @@ Used by ql admin job rollback (quantlab/cli/jobs.py) and the service's POST /tas
 When there is a source of truth (the bucket), its CURRENT is changed (quantlab/data/mirror.py)."""
 from functools import partial
 
-from quantlab.contracts.errors import QuantLabError
 from quantlab.core import db
+from quantlab.core.errors import QuantLabError
 from quantlab.data import mirror
 from quantlab.data.store import Store
 

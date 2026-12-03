@@ -126,7 +126,7 @@ class TimeRules:
 
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
-            from quantlab.contracts.errors import NotSupported
+            from quantlab.core.errors import NotSupported
             raise NotSupported(f"time zone {time_zone} in time_rules.at", 3)
         t = time(hour, minute, second)
         return TimeRule(f"at({t:%H:%M:%S})", lambda d: [t])

@@ -20,7 +20,7 @@ from typing import Literal
 
 import httpx
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 BASE = "https://financialmodelingprep.com/stable/"
 RETRIES = 5

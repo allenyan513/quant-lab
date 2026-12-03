@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 
 from . import brokerage as _brokerage
 from . import framework as _framework

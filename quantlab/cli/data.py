@@ -29,7 +29,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady
+from quantlab.core.errors import DataCheckFailed, DataNotReady
 
 
 def register(user, admin) -> None:

@@ -5,7 +5,7 @@ import json
 import pytest
 
 from quantlab.cli import main
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.engine import registry
 from quantlab.research import experiments as E
 

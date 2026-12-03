@@ -3,7 +3,7 @@
 QCAlgorithm.__getattr__ looks up this table: a name in the table raises NotSupported, a name not in it is an ordinary AttributeError.
 To add a name, add a line below.
 """
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 
 _TIER2 = """
 limit_order stop_market_order stop_limit_order limit_if_touched_order market_on_close_order trailing_stop_order

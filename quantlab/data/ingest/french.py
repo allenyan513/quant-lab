@@ -35,7 +35,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 
 from . import Context
 

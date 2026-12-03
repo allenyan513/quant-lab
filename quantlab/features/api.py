@@ -21,9 +21,9 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import FEATURE_BASE, STATEMENT_ITEMS
 from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
+from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS
 from quantlab.data.store import Store
 
 from . import fundamental, price, technical  # noqa: F401  importing registers the features

@@ -16,7 +16,7 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 
 COLUMNS = list(TABLES["sectors"].columns)
 GROUPS = 20

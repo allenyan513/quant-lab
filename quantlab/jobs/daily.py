@@ -28,9 +28,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady
 from quantlab.core import NY, runs
 from quantlab.core.db import advisory_lock
+from quantlab.core.errors import DataCheckFailed, DataNotReady
 from quantlab.core.log import log
 from quantlab.core.settings import Settings
 from quantlab.data.calendar import grading_day, is_session, prev_session

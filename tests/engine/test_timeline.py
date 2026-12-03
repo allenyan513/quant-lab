@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
+from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
 from quantlab.testing import cases as K
 

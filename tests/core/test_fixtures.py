@@ -7,7 +7,7 @@ import json
 import pandas as pd
 import pytest
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 from quantlab.testing import cases as K
 from quantlab.testing.fixtures import make_runs, make_store
 
