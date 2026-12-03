@@ -1,5 +1,31 @@
 # Paper trading
 
+> [!NOTE]
+> The cloud's nightly paper trading is off for now (2026-12-03): `CLOUD = False` in `quantlab/live/paper.py`. Paper trading runs on your laptop, in `ql paper` nodes; the daily pipeline skips its paper step, and `ql admin paper` is not there. Setting it to `True` brings back what this page describes. The account rules below (segments, one file per day, the replay) are the same for a laptop node.
+
+## On your laptop: ql paper nodes
+
+```mermaid
+flowchart LR
+    S["ql paper start rsi_dip"] -->|first tick now| A["account a1 opens<br/>first orders placed"]
+    S --> N["node: a background<br/>Python process"]
+    N -->|every 10 min| T["tick, in a child process:<br/>newest data? trade every<br/>day not stored yet"]
+    T --> F["data/paper/rsi_dip/<br/>a1/&lt;day&gt;.json, report.html"]
+    T --> N
+```
+
+| Command | What it does |
+|---|---|
+| `ql paper start <name> [--every 10m]` | One tick now (so a strategy that fails says so at once, and no node starts), then the node in the background. A second `start` while it runs does nothing |
+| `ql paper list` | Every node: `running` (heartbeat fresh), `crashed` (killed or the laptop restarted), `stopped`; and its account |
+| `ql paper logs <name> [-n 30]` | The node's log: one line per tick, and any error |
+| `ql paper stop <name>` | Stop it after the tick in progress; the account stays |
+
+A tick runs in a child process, so the memory a replay takes is returned when it ends, and `main.py` is read fresh each
+time. A tick takes a lock: one per strategy at a time. The node's files sit next to the account in `data/paper/<name>/`:
+`node.json` (its process, heartbeat, last tick), `node.log`, `lock` while a tick runs, `report.html`. The code:
+`quantlab/live/node.py`.
+
 A strategy with paper trading on runs forward every trading night on simulated money. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a night works, what happens when the code changes, and where every day is kept.
 
 ## One account per strategy

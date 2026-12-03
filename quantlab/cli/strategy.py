@@ -369,11 +369,24 @@ def _list_strategies(args, settings) -> int:
         when = str((r or {}).get("started_at") or "")[:10] or "-"
         notebook = "yes" if (registry.STRATEGIES / s["name"] / "research.ipynb").is_file() else "-"
         about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or "-"
-        table.append([s["name"], notebook, when, stats.get("Annual Return", "-"), stats.get("Sharpe Ratio", "-"), about])
+        table.append([s["name"], notebook, when, stats.get("Annual Return", "-"), stats.get("Sharpe Ratio", "-"),
+                      _paper_cell(settings, s["name"]), about])
     console.table([("NAME", "<"), ("NOTEBOOK", "<"), ("LAST BACKTEST", "<"), ("ANNUAL", ">"), ("SHARPE", ">"),
-                   ("DESCRIPTION", "<")], table)
+                   ("PAPER", "<"), ("DESCRIPTION", "<")], table)
     console.steps([("Research one:", "uv run ql research <name>"), ("Backtest one:", "uv run ql backtest <name>")])
     return 0
+
+
+def _paper_cell(settings, name: str) -> str:
+    """ql list's PAPER column: the paper account's return since it opened and its node's state, e.g. "+1.23% running"."""
+    from quantlab.live import node, paper
+    state = node.status(settings, name)
+    if state == node.NEVER:
+        return "-"
+    acct = paper.running(paper.read_accounts(settings.data_root, name))
+    index = paper.read_days(settings.data_root, name, acct["id"]) if acct else None
+    total = ((index or {}).get("statistics") or {}).get("Total Return")
+    return f"{total} {state}" if total else state
 
 
 def _list(args, settings) -> int:

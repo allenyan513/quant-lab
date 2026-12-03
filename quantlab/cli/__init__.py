@@ -39,13 +39,13 @@ SUBCOMMANDS = [
     "quantlab.cli.doctor",            # ql doctor
     "quantlab.cli.strategy",          # ql new, ql list, ql research, ql backtest, ql admin backtest, ql admin live
     "quantlab.cli.results",           # ql admin results
-    "quantlab.cli.paper",             # ql admin paper
+    "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper while paper.CLOUD is on
     "quantlab.cli.web",               # ql admin web
     "quantlab.cli.jobs",              # ql admin job
 ]
 
 
-ORDER = ("doctor", "data", "new", "list", "research", "backtest", "admin")      # ql --help lists the user commands in the order they are used
+ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "admin")      # ql --help lists the user commands in the order they are used
 
 STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
@@ -54,6 +54,8 @@ STEPS = """The steps, in order:
                    uv run ql list                   your strategies and their last backtests
   3. Research      uv run ql research rsi_dip       run its research.ipynb: train the model and save it
   4. Backtest      uv run ql backtest rsi_dip       run its main.py: statistics here, the full report in report.html
+  5. Paper trade   uv run ql paper start rsi_dip    a background node trades it forward on simulated money, day by day
+                   uv run ql paper list             every node and its account (also: ql paper logs, ql paper stop)
 
 Each command finds its file in strategies/<name>/ by name: main.py, research.ipynb, config.json.
 More: ql <command> --help.  Operations commands: ql admin --help."""

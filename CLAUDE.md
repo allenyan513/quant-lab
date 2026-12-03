@@ -9,8 +9,8 @@ The docs for people (tutorials and how each part works) are `docs/*.md`, shown a
 keeps the rules, the docs explain. A change that makes a page untrue fixes the page in the same PR (`tests/test_docs.py` catches names that vanish).
 
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
-writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. With `"paper_trade": {"enabled": true}` the pipeline
-also runs it forward every night on simulated money (`quantlab/live/paper.py`, bucket `paper/`). A strategy's name is its folder name.
+writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Paper trading runs on laptops for now: `ql paper start <name>`
+leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/`; the cloud's nightly paper step is off (`CLOUD` in `quantlab/live/paper.py`). A strategy's name is its folder name.
 
 ## Who can do what
 

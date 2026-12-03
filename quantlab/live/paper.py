@@ -44,6 +44,11 @@ from quantlab.data import calendar as cal
 
 FORMAT = 1
 PREFIX = "paper"
+# Off since 2026-12-03 (Allen: finish the course's final project first). Paper trading runs only on a laptop, in `ql paper`
+# nodes (quantlab/live/node.py): accounts are read and written in <data>/paper/ only, never fetched from or uploaded to
+# the bucket, and the daily pipeline skips its paper step (quantlab/jobs/steps.py). True brings the cloud back as it was:
+# the pipeline's nightly step, the bucket as the accounts' home, ql admin paper.
+CLOUD = False
 STRATEGIES = REPO / "strategies"
 OPEN = time(9, 30)
 DRIFT = 0.01                        # dollars: a stored day whose replayed equity differs by more than this has drifted
@@ -98,21 +103,27 @@ def day_path(strategy_id: str, account: str, day: date) -> str:
     return f"{PREFIX}/{strategy_id}/{account}/{day.isoformat()}.json"
 
 
-def read_accounts(root: str | Path, strategy_id: str) -> dict | None:
+def _file(root: str | Path, rel: str, fresh: bool) -> Path:
+    """Where a stored file is read from: with the cloud on, the bucket's copy (fresh: downloaded again, for index files that
+    change); with it off, the local file only, so a laptop's accounts are never replaced by the bucket's."""
+    if not CLOUD:
+        return Path(root) / rel
     from quantlab.data import mirror
-    f = mirror.fresh_file(root, accounts_path(strategy_id))
+    return mirror.fresh_file(root, rel) if fresh else mirror.local_file(root, rel)
+
+
+def read_accounts(root: str | Path, strategy_id: str) -> dict | None:
+    f = _file(root, accounts_path(strategy_id), fresh=True)
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def read_days(root: str | Path, strategy_id: str, account: str) -> dict | None:
-    from quantlab.data import mirror
-    f = mirror.fresh_file(root, days_path(strategy_id, account))
+    f = _file(root, days_path(strategy_id, account), fresh=True)
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def read_day(root: str | Path, strategy_id: str, account: str, day: date) -> dict:
-    from quantlab.data import mirror
-    f = mirror.local_file(root, day_path(strategy_id, account, day))
+    f = _file(root, day_path(strategy_id, account, day), fresh=False)
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} account {account} has no stored day {day}")
     return json.loads(f.read_text(encoding="utf-8"))
@@ -380,6 +391,8 @@ def _write(root: Path, rel: str, body: dict) -> Path:
 
 
 def _upload(settings, files: list[Path]) -> None:
+    if not CLOUD:                                  # laptop only: the files stay in <data>/paper/
+        return
     from quantlab.data import mirror
     for f in files:
         mirror.upload(settings, f, log=lambda *_: None)
