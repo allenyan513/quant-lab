@@ -1,29 +1,29 @@
-"""ql data: load, daily update, checks.
+"""ql data (pull, status, catalog, mine) and ql admin data (load, daily update, checks, reviews).
 
-    ql data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
+    ql admin data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
                                       first load or backfill a stretch of history
-    ql data update [--date D] [--no-discover]
+    ql admin data update [--date D] [--no-discover]
                                       bring data up to the close of D (default: last closed trading day)
     ql data status                    which day the data is updated to, how many rows in each table
-    ql data check [--date D]          run the checks on the current data
-    ql data blocked                   whether the data update is stuck, where, and how to release it
+    ql admin data check [--date D]    run the checks on the current data
+    ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest check in the database)
-    ql data backfill --from D [--tables ...] [--budget-gb G]
+    ql admin data backfill --from D [--tables ...] [--budget-gb G]
                                       fill in history before the load start (resumable after an interruption)
-    ql data suspects --kind cap|price|split [--from D] [--to D]
+    ql admin data suspects --kind cap|price|split [--from D] [--to D]
                                       list suspect caps, prices not yet judged, or splits keeping a stock quarantined
-    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
+    ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
                                       record a verdict
     ql data pull [REMOTE] [--version V] [--tables ...]
                                       pull a version of the remote to local; without REMOTE use the configured master
-    ql data gc [--keep-days 30] [--yes]
+    ql admin data gc [--keep-days 30] [--yes]
                                       clean up old versions (lists first, deletes only with --yes)
     ql data mine                      list the tables you put in data/mine/ yourself (quantlab/data/mine.py)
-    ql data add-delisted [--from D] [--budget-gb G]
+    ql admin data add-delisted [--from D] [--budget-gb G]
                                       add companies on the three US exchanges from FMP's delisted list
     ql data catalog [--write FILE]    description of the data directory: each table's range, number of securities per
                                       year, known biases
-    ql data french                    fetch the Fama-French factors (the first run backfills the table)
+    ql admin data french              fetch the Fama-French factors (the first run backfills the table)
 """
 import sys
 from datetime import date
@@ -32,8 +32,10 @@ from pathlib import Path
 from quantlab.contracts.errors import DataCheckFailed, DataNotReady
 
 
-def register(subparsers) -> None:
-    data = subparsers.add_parser("data", help="Data store: load, update, check").add_subparsers(dest="data_command", required=True)
+def register(user, admin) -> None:
+    user_data = user.add_parser("data", help="Data: pull it to this laptop, how far it is updated, what it holds").add_subparsers(
+        dest="data_command", required=True)
+    data = admin.add_parser("data", help="Data store: load, update, check, review").add_subparsers(dest="data_command", required=True)
     load = data.add_parser("load", help="First load, or load a span of history")
     load.add_argument("--years", type=int, default=3, help="How many years back to load (default 3)")
     load.add_argument("--from", dest="first", type=date.fromisoformat, help="Start date (overrides --years)")
@@ -45,7 +47,7 @@ def register(subparsers) -> None:
     update.add_argument("--date", type=date.fromisoformat)
     update.add_argument("--no-discover", action="store_true", help="Skip the market-wide symbol list, only update known securities (for test stores)")
     update.set_defaults(func=_update)
-    data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
+    user_data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
     data.add_parser("french", help="Fetch Fama-French factors once (Ken French library; the first run backfills the table)").set_defaults(
         func=_french)
     check = data.add_parser("check", help="Run the checks on the current data")
@@ -76,13 +78,13 @@ def register(subparsers) -> None:
     rv.add_argument("--by", required=True)
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
-    pl = data.add_parser("pull", help="Pull a remote version to local")
+    pl = user_data.add_parser("pull", help="Pull a remote version to local")
     pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>], the online service URL https://…, or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
     pl.set_defaults(func=_pull)
-    m = data.add_parser("mine", help="List your own tables in data/mine/")
+    m = user_data.add_parser("mine", help="List your own tables in data/mine/")
     m.set_defaults(func=_mine)
     g = data.add_parser("gc", help="Clean up old versions")
     g.add_argument("--keep-days", type=int, default=30)
@@ -94,7 +96,7 @@ def register(subparsers) -> None:
     ad.add_argument("--symbols", help="Only these symbols, comma separated. For trial runs")
     ad.add_argument("--batch", type=int, default=200)
     ad.set_defaults(func=_add_delisted)
-    cat = data.add_parser("catalog", help="Data catalog: range of each table, securities per year, known biases")
+    cat = user_data.add_parser("catalog", help="Data catalog: range of each table, securities per year, known biases")
     cat.add_argument("--write", type=Path, help="Write to this file (Markdown); prints if not given")
     cat.set_defaults(func=_catalog)
 
@@ -145,7 +147,7 @@ def _french(args, settings, get=None) -> int:
     store = Store(settings.data_root)
     day = updated_through(store)
     if day is None:
-        print("The data store is empty. Do the first load first: ql data load", file=sys.stderr)
+        print("The data store is empty. Do the first load first: ql admin data load", file=sys.stderr)
         return 1
     txn = store.begin(note=f"Fama-French factors ({day})")
     ctx = Context(store=store, txn=txn, fmp=None, day=day)

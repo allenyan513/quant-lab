@@ -1,5 +1,5 @@
 """Moving files between the master copy (the bucket) and the local data directory: download one file on demand, push new
-files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql data gc).
+files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql admin data gc).
 
 Remote spellings: gs://<bucket>[/<prefix>] is a storage bucket; http(s)://<service address> is the online service's
 read-only data entry (/files, quantlab/api/files.py:

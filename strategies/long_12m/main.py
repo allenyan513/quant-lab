@@ -29,7 +29,7 @@ class Long12m(QCAlgorithm):
       top      how many stocks to hold; default 20
       every    rebalance on every n-th scoring day; default 1 with grid M (monthly), 21 with grid D (about monthly)
 
-    The features table is part of the data (ql features build); the engine does not compute it mid-backtest.
+    The features table is part of the data (ql admin features build); the engine does not compute it mid-backtest.
     If the table has no row for a day, that day logs an error and is skipped.
     """
 

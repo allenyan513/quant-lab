@@ -1,9 +1,9 @@
-"""Command line: ql new, ql backtest, ql live.
+"""Command line: ql new, ql backtest, ql admin live.
 
     ql new <name> [--description ...]                    generate strategies/<name>/ (registry.py): the site lists the folder
 
     ql backtest <strategy> [--param k=v ...] [--evaluate 12]
-    ql live <strategy> [--date 2026-11-19] [--param k=v ...]        single-day run, not published, results in the run directory
+    ql admin live <strategy> [--date 2026-11-19] [--param k=v ...]  single-day run, not published, results in the run directory
 
 The backtest window lives only in the strategy's code (set_start_date / set_end_date; no end date = to the last day of data),
 so there is one place to read and change it (2026-11-30: --start / --end were dropped, they silently overrode the code).
@@ -21,14 +21,14 @@ from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
 
-def register(subparsers) -> None:
-    n = subparsers.add_parser("new", help="create a strategy: generate strategies/<name>/ (the site lists the folders in its code)")
+def register(user, admin) -> None:
+    n = user.add_parser("new", help="create a strategy: generate strategies/<name>/ (the site lists the folders in its code)")
     n.add_argument("name", help="the strategy's name, shown everywhere: starts with a lowercase letter, then only lowercase letters, digits and "
                                 "underscores, e.g. news_sentiment")
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.set_defaults(func=_new)
 
-    b = subparsers.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder) over the dates set in its code")
+    b = user.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder) over the dates set in its code")
     b.add_argument("project", help="strategy: a name under strategies/, or a folder with a main.py")
     for gone in ("--start", "--end"):                 # dropped 2026-11-30: caught only to say where the dates went
         b.add_argument(gone, help=argparse.SUPPRESS)
@@ -36,7 +36,7 @@ def register(subparsers) -> None:
     b.add_argument("--evaluate", type=int, metavar="MONTHS", help="afterwards, evaluate the insights over this horizon in months (e.g. 12)")
     b.set_defaults(func=_backtest)
 
-    v = subparsers.add_parser("live", help="run a single day (the daily production day) without publishing; results stay in the run directory")
+    v = admin.add_parser("live", help="run a single day (the daily production day) without publishing; results stay in the run directory")
     v.add_argument("project", help="strategy: a name under strategies/, or a folder with a main.py")
     v.add_argument("--date", type=date.fromisoformat, help="the day to run (YYYY-MM-DD); defaults to the next trading day that is due")
     _common(v)

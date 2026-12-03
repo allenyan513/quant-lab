@@ -220,9 +220,9 @@ class C(QCAlgorithm):
     assert cli.main(["backtest", str(project), "--run-dir", str(tmp_path / "bt"), *base]) == 0
     assert sorted(p.name for p in (tmp_path / "bt" / "insights").iterdir()) == [
         "2024-03-01.json", "2024-03-04.json", "2024-03-05.json"]
-    assert cli.main(["live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0
+    assert cli.main(["admin", "live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0
     assert (tmp_path / "lv" / "insights" / "2024-03-06.json").exists()
-    assert cli.main(["live", str(project), "--date", "2024-03-09", *base]) == 1          # Saturday
+    assert cli.main(["admin", "live", str(project), "--date", "2024-03-09", *base]) == 1          # Saturday
     out = capsys.readouterr().out
     assert "completed" in out and "not a trading day" in out
     assert "Dashboard" not in out                                                       # not registered (--run-dir, no database), and live never is

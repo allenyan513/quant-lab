@@ -11,7 +11,7 @@ does not affect the result.
 
 Note: when names computes only some features, the result cannot go straight to write_features: append overwrites whole
 rows by primary key and would blank the feature columns not computed.
-ql features build --only first reads the existing rows, joins the new columns onto them, and then writes (see
+ql admin features build --only first reads the existing rows, joins the new columns onto them, and then writes (see
 merge_existing).
 """
 from collections.abc import Sequence
@@ -116,7 +116,7 @@ def build_features(portal: DataPortal, dates: Sequence[date], grid: Literal["M",
 def with_month_rows(portal: DataPortal, df: pd.DataFrame) -> pd.DataFrame:
     """Copy the grid D rows that fall on the first trading day of a month, label the copies grid M, and append them.
     The monthly grid is no longer computed separately (2026-11-22): what is computed on the same day is identical, grid
-    is only a label. The daily pipeline and ql features build
+    is only a label. The daily pipeline and ql admin features build
     both call this when writing the daily grid, so the monthly grid follows the daily grid and never breaks."""
     d = df[df["grid"] == "D"]
     if d.empty:

@@ -233,7 +233,7 @@ def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckR
     return CheckResult("splits.consistent", "warn", False,
                        f"{len(bad)} splits did not move the price by the ratio: {listed}. These stocks are quarantined "
                        f"(left out of every read) until a refetch fixes them or a human judges the split real: "
-                       f"console Data → Review, or ql data review --kind split --symbol <symbol> --from <split day> "
+                       f"console Data → Review, or ql admin data review --kind split --symbol <symbol> --from <split day> "
                        f"--verdict real --by <name>",
                        items, isolate=True)
 
@@ -809,7 +809,7 @@ def open_issues(conn) -> int:
     return int(conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"])
 
 
-# -- Stuck: the console card and ql data blocked: in quantlab/data/blocked.py (plain SQL, no pandas), re-exported here --
+# -- Stuck: the console card and ql admin data blocked: in quantlab/data/blocked.py (plain SQL, no pandas), re-exported here --
 
 # -- Import of the old review table --
 
@@ -818,7 +818,7 @@ def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
     what = {"cap": "market caps", "price": "prices", "split": "splits (blocking the update)"}[kind]
     if s.empty:
         return f"No unreviewed suspect {what}"
-    lines = [f"{len(s)} runs of suspect {what} waiting for review (record verdicts with ql data review):"]
+    lines = [f"{len(s)} runs of suspect {what} waiting for review (record verdicts with ql admin data review):"]
     for r in s.itertuples():
         span = f"{r.date:%Y-%m-%d}" + (f" to {r.last_date:%Y-%m-%d} ({r.days} days)" if r.days > 1 else "")
         lines.append(f"  {r.symbol or '?':<8} sid {r.sid:<6} {span}  {r.reason}")
@@ -843,7 +843,7 @@ BIASES = """\
 ## Known biases
 
 - **Survivorship bias (only partly fixed)**: the security list is what was trading on the load day, plus new listings from
-  daily updates, plus delisted names added back from FMP's delisted list by `ql data add-delisted` (2,550, 2026-11-19).
+  daily updates, plus delisted names added back from FMP's delisted list by `ql admin data add-delisted` (2,550, 2026-11-19).
   FMP's delisted list is fairly complete after 2021 (900–3,500 a year), has only 100–230 a year for 2016–2020, and almost
   nothing before 2016 (TIF, EMC, YHOO, LNKD, RHT and Lehman are all missing). So most companies delisted in 2006–2020 are
   still missing, more so the earlier you go. Label backtest results with this; check main conclusions on 2021 onwards.

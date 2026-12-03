@@ -116,7 +116,7 @@ It replays the strategy from that day up to the next open, under the paper rules
 |---|---|---|
 | `ql paper list` | Strategies with paper on, and their running account | anyone |
 | `ql paper try <name> --from <day>` | The replay above, nothing stored | anyone |
-| `ql paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
+| `ql admin paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
 
 ## Where it lives in the code
 

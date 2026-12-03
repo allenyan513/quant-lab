@@ -41,10 +41,10 @@ def test_ql_study(fresh_store, capsys):
     out = capsys.readouterr().out
     assert "Main metric" in out and "Passes" in out
     assert _run(["study", "feature", "not_a_feature"], root) == 1     # that column is not in the features table
-    assert "ql features build" in capsys.readouterr().err
-    assert _run(["study", "baseline", "--draws", "30"], root) == 0
+    assert "ql admin features build" in capsys.readouterr().err
+    assert _run(["admin", "study", "baseline", "--draws", "30"], root) == 0
     assert "95% range" in capsys.readouterr().out
-    assert _run(["study", "list"], root) == 0
+    assert _run(["admin", "study", "list"], root) == 0
     out = capsys.readouterr().out
     assert "single_feature" in out and "baseline" in out
     runs = sorted((root / "runs").iterdir())
@@ -56,7 +56,7 @@ def test_ql_study(fresh_store, capsys):
 def test_ql_study_with_database(fresh_store, pg, capsys):
     assert _run(["study", "feature", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
     assert "parameter set #1" in capsys.readouterr().out
-    assert _run(["study", "list", "--name", "single_feature"], fresh_store.root, pg) == 0
+    assert _run(["admin", "study", "list", "--name", "single_feature"], fresh_store.root, pg) == 0
     assert '"horizon": 1' in capsys.readouterr().out
 
 
@@ -115,14 +115,14 @@ def test_plot_fonts_survive_after_context(store, recwarn):
 
 
 def test_ql_study_model(fresh_store, capsys):
-    """ql study model: the model's score equals "call score on each rating date directly", registered as long_model."""
+    """ql admin study model: the model's score equals "call score on each rating date directly", registered as long_model."""
     from quantlab import models
     from quantlab.research import grading as G
     from quantlab.research.panel import load_panel, model_scores
     root = fresh_store.root
-    assert _run(["study", "model", "v5"], root) == 0
+    assert _run(["admin", "study", "model", "v5"], root) == 0
     assert "Model v5" in capsys.readouterr().out
-    assert _run(["study", "model", "v9"], root) == 1
+    assert _run(["admin", "study", "model", "v9"], root) == 1
     run = [r for r in sorted((root / "runs").iterdir()) if json.loads((r / "run.json").read_text()).get("name") == "long_model"]
     assert len(run) == 1
     got = json.loads((run[0] / "evaluation.json").read_text())["summary"]

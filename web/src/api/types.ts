@@ -326,7 +326,7 @@ export type Blocked = {
 };
 export type Suspect = { sid: number; symbol: string | null; date: string; value: Num; reason: string; last_date: string; days: number };
 export type ReviewKind = "cap" | "price" | "split";
-/** since: cap and price only look at this day onward (the console only scans the last year; use `ql data suspects --from` for older); null for split. */
+/** since: cap and price only look at this day onward (the console only scans the last year; use `ql admin data suspects --from` for older); null for split. */
 export type Suspects = { kind: ReviewKind; since: string | null; suspects: Suspect[] };
 /** A stock left out of every read (quantlab/data/quarantine.py): day = the problem day (the split date), since = the day it went
  * on the list, sessions = trading days on the list, verdict = a human's verdict on that split (null = not judged). */

@@ -136,8 +136,8 @@ On the fake data:
 
 ```bash
 export QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/fake   # fake data: nothing online
-uv run ql store versions
-uv run ql store info
+uv run ql admin store versions
+uv run ql admin store info
 ```
 
 ```text
@@ -231,6 +231,6 @@ Run it again and it prints `downloaded 0 files (0.0 MB), 44 already local`.
 | `quantlab/contracts/schemas.py` | Every table's columns, key and partitioning |
 | `quantlab/data/store.py` | Versions: manifests, `CURRENT`, content-hashed files, commit |
 | `quantlab/data/mirror.py` | The local cache of the master: freshness, read-only, uploads |
-| `quantlab/data/sync.py` | Moving files: bucket, `/files`, local folder; `ql data pull`, `ql data gc` |
+| `quantlab/data/sync.py` | Moving files: bucket, `/files`, local folder; `ql data pull`, `ql admin data gc` |
 | `quantlab/data/portal.py` | `DataPortal`: sids, symbols, adjusted prices, point in time |
 | `tests/core/test_store.py` | The tests that pin the version rules down |

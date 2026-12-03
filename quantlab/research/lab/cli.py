@@ -1,8 +1,8 @@
-"""ql lab: the command line of the ablation tool. Mounted by quantlab/research/cli.py.
+"""ql admin lab: the command line of the ablation tool. Mounted by quantlab/research/cli.py.
 
-    ql lab ablate --add sue --horizon 3              # a column already in the features table
-    ql lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
-    ql lab presets                                   # which presets exist
+    ql admin lab ablate --add sue --horizon 3        # a column already in the features table
+    ql admin lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
+    ql admin lab presets                             # which presets exist
 
 Charts are stored in the directory of this run (data/runs/<run id>/figures/). lightgbm and matplotlib are dev
 dependencies, imported only when used.

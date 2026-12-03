@@ -1,4 +1,4 @@
-"""Command line: python -m quantlab.jobs, ql job; and the Dockerfile matches the build triggers."""
+"""Command line: python -m quantlab.jobs, ql admin job; and the Dockerfile matches the build triggers."""
 import argparse
 import json
 from datetime import date
@@ -41,7 +41,7 @@ def test_watchdog_exit_code(deps):
 
 
 def test_ql_job_is_registered():
-    args = build_parser().parse_args(["job", "daily", "--as-of", "2026-11-20"])
+    args = build_parser().parse_args(["admin", "job", "daily", "--as-of", "2026-11-20"])
     assert args.func is cli.run_daily and args.as_of == date(2026, 11, 20)
 
 

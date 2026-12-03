@@ -387,11 +387,12 @@ def _upload(settings, files: list[Path]) -> None:
 
 # -- command line: ql paper --
 
-def register(subparsers) -> None:
-    p = subparsers.add_parser("paper", help="paper trading: strategies with it on, run a night, try one on this laptop").add_subparsers(
+def register(user, admin) -> None:
+    p = user.add_parser("paper", help="paper trading: strategies with it on, try one on this laptop").add_subparsers(
         dest="paper_command", required=True)
     p.add_parser("list", help="strategies with paper_trade.enabled and their running account").set_defaults(func=_list)
-    r = p.add_parser("run", help="run one night for a strategy (what the daily pipeline does; needs write access to the bucket)")
+    r = admin.add_parser("paper", help="paper trading: run a night (the daily pipeline's step)").add_subparsers(
+        dest="paper_command", required=True).add_parser("run", help="run one night for a strategy (what the daily pipeline does; needs write access to the bucket)")
     r.add_argument("strategy", help="strategy ID, e.g. momentum_top20")
     r.add_argument("--date", type=date.fromisoformat, help="D, the next trading day (default: the one due now)")
     r.set_defaults(func=_run_cmd)

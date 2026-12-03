@@ -1,13 +1,13 @@
 """ql features ...
 
-        ql features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
-        ql features build --grid D --date 2026-11-19                     compute one day only (the daily pipeline calls the same function)
-        ql features build ... --only roic,earnings_yield                 compute only these features, other feature columns already in the table are kept
-        ql features build ... --dry-run                                  compute and print an overview, do not write the table
-    ql features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
+        ql admin features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
+        ql admin features build --grid D --date 2026-11-19               compute one day only (the daily pipeline calls the same function)
+        ql admin features build ... --only roic,earnings_yield           compute only these features, other feature columns already in the table are kept
+        ql admin features build ... --dry-run                            compute and print an overview, do not write the table
+    ql admin features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
                                                                      large backfill: compute locally first, one file per
                                                                      year
-    ql features push data/stage/features                             then upload in one go (takes the lock, one data version)
+    ql admin features push data/stage/features                       then upload in one go (takes the lock, one data version)
     ql features list                                                 registered features and descriptions
 """
 import sys
@@ -15,8 +15,8 @@ from datetime import date
 from pathlib import Path
 
 
-def register(subparsers) -> None:
-    features = subparsers.add_parser("features", help="Universe and features").add_subparsers(
+def register(user, admin) -> None:
+    features = admin.add_parser("features", help="Build features (writes the data)").add_subparsers(
         dest="features_command", required=True)
     build = features.add_parser("build", help="Build features and write them into the data directory")
     build.add_argument("--grid", choices=["M", "D"], default="D", help="M = first trading day of each month; D = every day")
@@ -27,12 +27,14 @@ def register(subparsers) -> None:
     build.add_argument("--dry-run", action="store_true", help="Build without writing")
     build.add_argument("--stage", type=Path, help="Large backfill: save one file per year into this directory, without writing the data "
                                                   "directory or the bucket; years already saved are skipped (rerun to resume). "
-                                                  "Then upload them all at once with ql features push")
+                                                  "Then upload them all at once with ql admin features push")
     push = features.add_parser("push", help="Write the files saved by --stage into the data directory (into the bucket when the local copy mirrors it), as one data version")
-    push.add_argument("stage", type=Path, help="The directory used by ql features build --stage")
+    push.add_argument("stage", type=Path, help="The directory used by ql admin features build --stage")
     push.set_defaults(func=_push)
     build.set_defaults(func=_build)
-    features.add_parser("list", help="Registered features and their descriptions").set_defaults(func=_list)
+    user.add_parser("features", help="The features table: which features exist").add_subparsers(
+        dest="features_command", required=True).add_parser(
+        "list", help="Registered features and their descriptions").set_defaults(func=_list)
 
 
 def _build(args, settings) -> int:
@@ -117,7 +119,7 @@ def _stage(args, settings, dates, names, years) -> int:
         tmp.rename(out)                                    # rename only after the write finishes: an interruption never leaves half a file
         print(f"{year}: {len(part)} days, {len(df):,} rows, {out.stat().st_size / 1e6:,.0f} MB, "
               f"{time.monotonic() - t0:.0f} s (data version {store.version})", flush=True)
-    print(f"All built. Upload with: ql features push {args.stage}")
+    print(f"All built. Upload with: ql admin features push {args.stage}")
     return 0
 
 

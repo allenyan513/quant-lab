@@ -10,7 +10,7 @@ The platform only says "who each strategy likes today, and how much". It does no
     exists(root, strategy_id, day)            whether that day's result file is there (locally or in the bucket)
     read_index(root, strategy_id)             index.json of a strategy, re-read from the bucket on every call (it changes daily); None if there is none
     produce_history(settings, store, strategy, version, first, last)
-                                              results of a past stretch for a version (backfilled before a version switch; ql results history)
+                                              results of a past stretch for a version (backfilled before a version switch; ql admin results history)
 
 What the bucket looks like:
     results/<strategy ID>/<date>.json      one per day, never changed once written
@@ -19,7 +19,7 @@ What the bucket looks like:
     results/<strategy ID>/history/<version>/index.json    {"strategy", "version", "days": [...], "first", "last"}
 How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/api/files.py).
 
-Switching version (for example v5 -> v6): first run ql results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
+Switching version (for example v5 -> v6): first run ql admin results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
 .env.prod) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day
 reads history/<new version>/ and stores that stretch of history (not displayed, only so the chart on the stock page connects).
 If the switch is a few days later than planned: run the same command again with --to moved to the day before the switch; days that already exist are skipped.
@@ -146,7 +146,7 @@ def produce_history(settings, store, strategy: OutputStrategy, version: str, fir
                     now: datetime | None = None) -> HistoryReport:
     """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
-    (the features table's daily grid lacks that day: backfill with ql features build --grid D first).
+    (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first).
     Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
     from quantlab.data import calendar as cal
     from quantlab.data import mirror
@@ -249,10 +249,11 @@ def _tail(run_dir: Path, n: int = 5) -> str:
 
 # -- command line: ql results --
 
-def register(subparsers) -> None:
-    r = subparsers.add_parser("results", help="daily results: strategies with outputs on, fill in a day, backfill history before a version change").add_subparsers(
+def register(user, admin) -> None:
+    user.add_parser("results", help="daily results: strategies with outputs on").add_subparsers(
+        dest="results_command", required=True).add_parser("list", help="strategies with outputs on (outputs.enabled in config.json) and their current versions").set_defaults(func=_list)
+    r = admin.add_parser("results", help="daily results: fill in a day, backfill history before a version change").add_subparsers(
         dest="results_command", required=True)
-    r.add_parser("list", help="strategies with outputs on (outputs.enabled in config.json) and their current versions").set_defaults(func=_list)
     p = r.add_parser("produce", help="produce one day's result (what the daily pipeline does; skipped if it already exists)")
     p.add_argument("strategy", help="strategy ID, e.g. long_12m")
     p.add_argument("--date", type=date.fromisoformat, help="the day (YYYY-MM-DD); defaults to the next trading day that is due a result")
@@ -300,6 +301,6 @@ def _history(args, settings) -> int:
     if rep.missing:
         shown = ", ".join(str(d) for d in rep.missing[:10]) + ("..." if len(rep.missing) > 10 else "")
         print(f"No insights on {len(rep.missing)} days: {shown}. Most likely the daily grid of the features table lacks them: "
-              "backfill with ql features build --grid D first")
+              "backfill with ql admin features build --grid D first")
         return 1
     return 0

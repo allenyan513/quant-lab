@@ -199,7 +199,7 @@ class Store:
         if self.origin and not (self.writable or _write_ok):
             from quantlab.contracts.errors import StoreReadOnly
             raise StoreReadOnly(f"{self.root} is a copy of {self.origin} and is normally read-only. Writing the source of truth needs "
-                                "the pipeline lock: use quantlab.data.mirror.writing() (as ql features push does)")
+                                "the pipeline lock: use quantlab.data.mirror.writing() (as ql admin features push does)")
         return Txn(self, note)
 
     # -- Versions --
@@ -236,7 +236,7 @@ class Store:
         root = Path(root)
         if (root / MARK).exists():
             from quantlab.contracts.errors import StoreReadOnly
-            raise StoreReadOnly(f"{root} is a copy of the source of truth: a rollback changes the source of truth, use ql job rollback")
+            raise StoreReadOnly(f"{root} is a copy of the source of truth: a rollback changes the source of truth, use ql admin job rollback")
         if not (root / "manifests" / f"{version}.json").exists():
             raise FileNotFoundError(f"Data directory {root} has no version {version}")
         _put(root / "CURRENT", version.encode(), overwrite=True)

@@ -1,13 +1,13 @@
 """ql study ...
 
         ql study feature roic --horizon 12           run one feature through the ruler, print the result and register it (single_feature)
-        ql study model v5 --horizon 12               run one model (quantlab/models/) through the ruler, registered as long_model
-        ql study baseline --draws 1000               random baseline: how large a main metric luck can give
-        ql study list [--name single_feature]        look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
-        ql lab ablate --add sue --horizon 3          ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
+        ql admin study model v5 --horizon 12         run one model (quantlab/models/) through the ruler, registered as long_model
+        ql admin study baseline --draws 1000         random baseline: how large a main metric luck can give
+        ql admin study list [--name single_feature]  look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
+        ql admin lab ablate --add sue --horizon 3    ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
         ql study short-train short_v1                train the official model of the short-term signal, written to <data directory>/models/short_v1/
 
-The feature must already be in the features table (ql features build --grid D --from ... --to ...; the monthly grid comes with it).
+The feature must already be in the features table (ql admin features build --grid D --from ... --to ...; the monthly grid comes with it).
 """
 import json
 import sys
@@ -16,8 +16,10 @@ _YES_NO = {"是": "yes", "否": "no"}            # values from grading.summarise
 _GUARD = {"正常": "ok", "破了": "broken"}
 
 
-def register(subparsers) -> None:
-    study = subparsers.add_parser("study", help="Research: evaluation, random baseline, experiment registry").add_subparsers(
+def register(user, admin) -> None:
+    study = user.add_parser("study", help="Research: evaluate a feature, train the short-term model").add_subparsers(
+        dest="study_command", required=True)
+    extra = admin.add_parser("study", help="More research: evaluate a model, random baseline, experiment registry").add_subparsers(
         dest="study_command", required=True)
     f = study.add_parser("feature", help="Evaluate one feature")
     f.add_argument("feature")
@@ -25,26 +27,26 @@ def register(subparsers) -> None:
     f.add_argument("--grid", choices=["M", "D"], default="M")
     f.add_argument("--negate", action="store_true", help="Negate the score (for features where smaller is better)")
     f.set_defaults(func=_feature)
-    m = study.add_parser("model", help="Evaluate one model")
+    m = extra.add_parser("model", help="Evaluate one model")
     m.add_argument("version", help="Model version, e.g. v5")
     m.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
     m.add_argument("--grid", choices=["M", "D"], default="M")
     m.set_defaults(func=_model)
-    b = study.add_parser("baseline", help="Random baseline")
+    b = extra.add_parser("baseline", help="Random baseline")
     b.add_argument("--draws", type=int, default=1000)
     b.add_argument("--horizon", type=int, default=12)
     b.add_argument("--grid", choices=["M", "D"], default="M")
     b.add_argument("--seed", type=int, default=0)
     b.set_defaults(func=_baseline)
-    ls = study.add_parser("list", help="List registered studies")
+    ls = extra.add_parser("list", help="List registered studies")
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
     st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
     st.add_argument("version", help="Model version, e.g. short_v1 (the module must exist in quantlab/models/)")
     st.set_defaults(func=_short_train)
-    from .lab import cli as lab_cli  # ql lab: ablation tool
-    lab_cli.register(subparsers)
+    from .lab import cli as lab_cli  # ql admin lab: ablation tool
+    lab_cli.register(admin)
 
 
 def _feature(args, settings) -> int:
@@ -58,7 +60,7 @@ def _feature(args, settings) -> int:
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
     if args.feature not in have:
-        print(f"Feature {args.feature} is not in the features table. Run ql features build --grid D … first", file=sys.stderr)
+        print(f"Feature {args.feature} is not in the features table. Run ql admin features build --grid D … first", file=sys.stderr)
         return 1
     params = {"feature": args.feature, "horizon": args.horizon, "grid": args.grid, "negate": args.negate}
     with experiments.study("single_feature", params, store=store, settings=settings) as run:

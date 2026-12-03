@@ -58,7 +58,7 @@ def test_watchdog_reports_problems(deps, world):
 
 
 def test_starting_the_app_touches_no_database(tmp_path):
-    # the database is migrated by hand (ql db migrate), so startup must work even when the database can't be reached
+    # the database is migrated by hand (ql admin db migrate), so startup must work even when the database can't be reached
     from quantlab.api.app import create_app
     app = create_app(Settings(data_root=tmp_path, database_url="postgresql://nobody@127.0.0.1:9/none?connect_timeout=1", api_token="x"))
     with TestClient(app) as client:

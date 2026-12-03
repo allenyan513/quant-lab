@@ -136,7 +136,7 @@ def _run(argv, root):
 
 
 def test_cli_build_one_day(fresh_store, capsys):
-    assert _run(["features", "build", "--grid", "D", "--date", "2025-01-02"], fresh_store.root) == 0
+    assert _run(["admin", "features", "build", "--grid", "D", "--date", "2025-01-02"], fresh_store.root) == 0
     store = Store(fresh_store.root)
     assert store.version != fresh_store.version
     x = DataPortal(store).features(on=date(2025, 1, 2), grid="D")
@@ -152,7 +152,7 @@ def test_cli_build_splits_by_year(fresh_store, capsys):
     """A range spanning years is committed in per-year segments: one data version per segment, and if it fails midway
     the earlier years are already written. Days that are not month starts get no monthly grid."""
     before = len(Store.versions(fresh_store.root))
-    assert _run(["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02"], fresh_store.root) == 0
+    assert _run(["admin", "features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02"], fresh_store.root) == 0
     assert len(Store.versions(fresh_store.root)) == before + 2
     out = capsys.readouterr().out
     assert "2024-12-30 to 2024-12-31" in out and "2025-01-02 to 2025-01-02" in out
@@ -164,7 +164,7 @@ def test_cli_build_splits_by_year(fresh_store, capsys):
 def test_cli_only_keeps_other_columns(fresh_store):
     on = date(2024, 12, 31)
     old = DataPortal(fresh_store).features(on=on, grid="D", only_universe=False)
-    assert _run(["features", "build", "--grid", "D", "--date", str(on), "--only", "roic"], fresh_store.root) == 0
+    assert _run(["admin", "features", "build", "--grid", "D", "--date", str(on), "--only", "roic"], fresh_store.root) == 0
     new = DataPortal(Store(fresh_store.root)).features(on=on, grid="D", only_universe=False)
     pd.testing.assert_series_equal(new["earnings_yield"], old["earnings_yield"])   # columns not computed are kept as they were
     assert new["roic"].notna().sum() > 40
@@ -172,12 +172,12 @@ def test_cli_only_keeps_other_columns(fresh_store):
 
 def test_cli_monthly_range_and_dry_run(fresh_store, capsys):
     v = fresh_store.version
-    assert _run(["features", "build", "--grid", "M", "--from", "2024-10-01", "--to", "2024-12-31", "--dry-run"],
+    assert _run(["admin", "features", "build", "--grid", "M", "--from", "2024-10-01", "--to", "2024-12-31", "--dry-run"],
                 fresh_store.root) == 0
     out = capsys.readouterr().out
     assert "2024-10-01" in out and "2024-12-02" in out
     assert Store(fresh_store.root).version == v
-    assert _run(["features", "build", "--grid", "M"], fresh_store.root) == 2   # no date given
+    assert _run(["admin", "features", "build", "--grid", "M"], fresh_store.root) == 2   # no date given
 
 
 def test_cli_list(capsys, tmp_path):
@@ -191,12 +191,12 @@ def test_stage_then_push(fresh_store, capsys):
     go, adding only one data version; years already computed are skipped on rerun."""
     stage = fresh_store.root.parent / "stage"
     before = len(Store.versions(fresh_store.root))
-    argv = ["features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02", "--stage", str(stage)]
+    argv = ["admin", "features", "build", "--grid", "D", "--from", "2024-12-30", "--to", "2025-01-02", "--stage", str(stage)]
     assert _run(argv, fresh_store.root) == 0
     assert sorted(f.name for f in stage.glob("*.parquet")) == ["D-2024.parquet", "D-2025.parquet"]
     assert len(Store.versions(fresh_store.root)) == before                         # nothing is written to the data directory while computing
     assert _run(argv, fresh_store.root) == 0 and "already built, skipped" in capsys.readouterr().out
-    assert _run(["features", "push", str(stage)], fresh_store.root) == 0
+    assert _run(["admin", "features", "push", str(stage)], fresh_store.root) == 0
     assert len(Store.versions(fresh_store.root)) == before + 1                     # pushed in one go: one version
     p = DataPortal(Store(fresh_store.root))
     d = p.features(on=date(2025, 1, 2), grid="D", only_universe=False)

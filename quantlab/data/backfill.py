@@ -55,7 +55,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     store = Store(root)
     start = store.info("calendar")["min_date"]
     if start is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
     progress = _BackfillProgress(store.root / "raw" / "_backfill.json", first, date.fromisoformat(start))
     # load start: only what is earlier belongs to backfill. Fixed at the first backfill
     cutoff = progress.cutoff
@@ -392,7 +392,7 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     store = Store(root)
     last_day = store.info("calendar")["max_date"]
     if last_day is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),

@@ -28,8 +28,8 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
 
 - **Datasets for short-term research use `short_signal.dataset(store, horizon, first, features)`**: it reads the features table's daily grid directly, the same numbers production scoring uses.
   Adding a feature = registering a feature in `quantlab/features/`, then backfilling its history. **One-off heavy jobs like backfills are done locally** (the service machine is small):
-  `ql features build --grid D --from … --to … --stage data/stage/features` computes everything first (one file per year, doesn't touch the bucket or take the lock; rerunning after an interruption resumes),
-  then `ql features push data/stage/features` uploads it in one go (takes the pipeline lock, one data version; avoid 17:00–22:30 ET). For one day use `--date`; for a few days, `--from … --to …` without `--stage`.
+  `ql admin features build --grid D --from … --to … --stage data/stage/features` computes everything first (one file per year, doesn't touch the bucket or take the lock; rerunning after an interruption resumes),
+  then `ql admin features push data/stage/features` uploads it in one go (takes the pipeline lock, one data version; avoid 17:00–22:30 ET). For one day use `--date`; for a few days, `--from … --to …` without `--stage`.
   `build_dataset` (the prototype) is kept only so notebooks 5–7 can be reproduced.
 - The monthly grid = the daily grid's rows on the first day of each month, included automatically when the daily grid is written; it isn't built separately.
 - `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory goes up through `PUT /files/runs/…` when the master is the data entry point (write-once), or straight to the bucket when connected to it.
@@ -39,7 +39,7 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
   the console lists studies grouped by name (`/studies`), not by strategy.
 - Models trained inside a backtest (`self.train`, `quantlab/engine/training.py`) are measured in and out of sample by `quantlab/research/evaluate.py` `evaluate_training`
   on the short-horizon ruler (`daily.py`); `ql backtest` runs it by itself.
-- Ablation (`ql lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
+- Ablation (`ql admin lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
 - Backtests (`ql backtest`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page
   (online once the strategy's folder is on main).
 
