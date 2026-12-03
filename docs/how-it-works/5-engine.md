@@ -17,8 +17,8 @@ flowchart LR
 
 Before every event the engine moves the clock to the event's time and hands your algorithm a fresh `DataPortal` at that time. Your algorithm never touches the store, so it can't see the future. Why that works: [Point in time](3-point-in-time.md).
 
-> [!WARNING]
-> `initialize()` runs with the clock at the **last day of data**, not at your start date (the start date is only known once `initialize()` has set it). A `self.history(...)` or `self.features(...)` call inside `initialize()` reads data from the end of the backtest. Set things up in `initialize()`; read data only in the events below.
+> [!NOTE]
+> Call `set_start_date(...)` first in `initialize()`. From then on the clock is at 00:00 on the start date, so a `self.history(...)`, `self.features(...)` or `self.add_equity(...)` inside `initialize()` sees only data known before the start. Reading data before `set_start_date` stops the run with an error that says so, because the start isn't known yet.
 
 ## The timetable of a day
 
@@ -100,7 +100,7 @@ There is one set of rules for every backtest. They live in `quantlab/engine/brok
 
 | Rule | What happens |
 |---|---|
-| When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open |
+| When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open. The data is daily, so there is no price at 10:00: an order placed during market hours (`time_rules.after_market_open(…)`, for example) waits a whole day, and the log says so once |
 | Price | The **raw** open (not adjusted for later splits), plus slippage |
 | Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()` |
 | Fees | Interactive Brokers' flat rate: $0.005 per share, at least $1, at most 1% of the trade value. `ConstantFeeModel(0)` means no fees |
@@ -127,15 +127,17 @@ flowchart LR
     V --> F["then fill<br/>pending orders"]
 ```
 
-- **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. The log says `Split: …`.
+- **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. Holdings stay whole shares: a split that leaves a fraction (a 5% stock dividend turns 867 shares into 910.35) keeps 910 and pays the 0.35 share in cash at the last close, adjusted for the split, as brokers do. The log says `Split: …`.
 - **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
-- **Delisting**: a stock you hold that has no price for 5 trading days in a row is treated as delisted. It is sold at its last close, with no fee, and the log says `Delisted: …`. Its pending orders are cancelled.
+- **Delisting**: a stock you hold that has no price after the last trading day in its delisting record (the `delistings` table) is sold on the first such day, at its last close, with the usual fee and slippage, and the log says `Delisted: …`. Its pending orders are cancelled. With no record (a halt, a gap in the data) it is kept, valued at its last close, and sold the same way only after 60 trading days in a row with no price. A day whose price a reviewer judged wrong doesn't count: the holding is valued at its last close.
 
 The broker reads open prices and corporate actions from a portal at the close of the day. That is the broker's view of the market, never handed to your algorithm: your algorithm's data still ends at the previous close until 16:00.
 
 ## The close and the equity curve
 
 At 23:59, after every event, the broker prices each holding at that day's **raw close** and writes one row: cash, value of holdings, total equity. That series is the equity curve. Before the first order there is no holding, so a strategy that never trades stays at its starting cash (default $100,000; `self.set_cash(...)` changes it).
+
+A close 5× or more away from the holding's last accepted close (adjusted for splits) is held back: the holding keeps its last accepted close, and the log says `the data may be wrong; marked at …`. Real data has such ticks (USDE jumped between $13 and $1 in 2025), and one would move the equity curve, the statistics and risk rules such as maximum drawdown. A close that stays outside that band for 3 closes in a row is taken as a real move. Cash can go negative (it is borrowed at no interest; the log says when it first does), and shorts pay no borrow fee.
 
 ## Statistics
 
@@ -178,7 +180,8 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
-| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
+| `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The backtest page's Positions tab |
+| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight. The backtest page's Insights tab |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
 | `objects/models/<name>/<day>.pkl`, `.json` | Models the strategy trained ([Training a model inside a backtest](#training-a-model-inside-a-backtest)); the `.pkl` files are never uploaded |
@@ -276,12 +279,16 @@ and its `log.txt`:
 
 ```text
 2025-01-02 00:00:00 [LOG] Engine: ignoring the start date 2008-01-01 set in the algorithm; using 2025-01-02 as passed in
-2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped
 2025-01-02 09:00:00 [LOG] 2025-01-02 v5: universe 75, scored 73
 ```
 
-> [!IMPORTANT]
-> A strategy whose insights come from an `AlphaModel` (like the `ql new` skeleton) emits nothing on a live day. To publish daily results, score in a scheduled event before the open and call `self.emit_insights(...)`.
+A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ql new` skeleton) works on a live day too. D has no bar yet, so `on_data` runs once with the last bar, D−1's, and the log says so:
+
+```text
+2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bar for 2025-01-02 yet, so on_data runs with 2024-12-31's bar and on_end_of_day is skipped
+```
+
+What it emits is what a backtest emits at D−1's close, filed under D, the day it is for. A strategy that scores in a scheduled event at 09:00 has no such shift: its backtest and its live day both file under D what it saw through D−1.
 
 ## What of QuantConnect works
 
@@ -319,34 +326,35 @@ QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_fra
 ```
 
 ```text
-✓ Backtest completed  20261202T154959-30e305
+✓ Backtest completed  20261203T002932-4aaeae
 
   Total Return                 52.63%
   Annual Return                 4.33%
   Annual Volatility            11.61%
   Sharpe Ratio                   0.42
   Max Drawdown                -40.79%
-  Turnover (Annual)           298.24%
+  Turnover (Annual)           298.66%
   Fills                          1427
-  Fees                         $6,347
+  Fees                         $6,356
   Dividends                    $2,716
-  End Equity               $1,526,276
+  End Equity               $1,526,324
   Benchmark Return             45.98%
   Benchmark Annual Return       3.86%
   Excess Annual Return          0.46%
   Insight Days                     59
-  Elapsed                        16 s
-  Peak Memory                  213 MB
+  Elapsed                        17 s
+  Peak Memory                  202 MB
 
-  Folder  …/fake/runs/20261202T154959-30e305/
+  Folder  …/fake/runs/20261203T002932-4aaeae/
 ```
 
-Its `log.txt` shows the fill rules at work: one company in the fake data is delisted in mid-2023.
+Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has no security on the start date and is taken from the end of the data (only which security it is; its prices come day by day). And one company in the fake data is delisted in mid-2023.
 
 ```text
-2024-12-31 00:00:00 [LOG] Engine: no end date; running to the last day of data, 2024-12-31
-2023-07-05 09:30:00 [LOG] Order 1013 (C008 +106): no open price on 2023-07-05 (halted or delisted); order canceled
-2023-07-10 23:59:00 [LOG] Delisted: C008 has had no price for 5 trading days in a row; selling 1693 shares at the last close 24.4428
+2015-01-01 00:00:00 [LOG] Engine: no security has the ticker SPY on 2015-01-01; using the one that has it at the end of the data, from its first day with a price
+2015-01-01 00:00:00 [LOG] Engine: no end date; running to the last day of data, 2024-12-31
+2023-07-03 23:59:00 [LOG] Delisted: C008: its last trading day was 2023-06-30; selling 1693 shares at the last close 24.4428
+2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
 With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
@@ -355,7 +363,7 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv` and `trades.csv` |
+| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv`, `trades.csv` and `positions.json` |
 | `quantlab/engine/clock.py` | The timetable of a day and the order of events at the same time |
 | `quantlab/engine/schedule.py` | `date_rules`, `time_rules`, `schedule.on` |
 | `quantlab/engine/context.py` | The clock, the portal at each event's time, `features()` |

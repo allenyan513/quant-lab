@@ -114,7 +114,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
   and "quant-lab: scheduled call failed" when a scheduler attempt fails or a `/tasks/` request returns 5xx.
 - The jobs carry the master token in their Authorization header: after changing `QCLAB_API_TOKEN`, run `QUANTLAB_ENV_FILE=.env.prod ./scripts/scheduler.sh <email>` again.
 - Pause / resume / run now: `gcloud scheduler jobs pause|resume|run quantlab-daily --location us-east1 --project default-allen`.
-- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the dashboard's Daily runs page.
+- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the dashboard's System › Pipeline page (it shows as a manual call).
 - One pipeline run takes about 40 minutes, mostly data: prices and market caps each call FMP once per security (about 5,000).
 - The old Cloud Scheduler jobs `qclab-*` in the project call the retired `api-qc-lab` service; they are not part of this.
 

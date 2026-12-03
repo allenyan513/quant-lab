@@ -51,6 +51,81 @@ export type ResultFile = {
   insights: InsightRow[];
 };
 
+// -- Paper trading (quantlab/paper.py, format 1) --
+export type PaperSegment = {
+  n: number;
+  start: string;
+  end: string | null;
+  from: string | null;
+  code: string;
+  params: Record<string, string>;
+  commit: string | null;
+};
+export type PaperAccount = {
+  id: string;
+  start: string;
+  end: string | null;
+  status: "running" | "ended";
+  cash: number | null;
+  reason: string | null;
+  segments: PaperSegment[];
+};
+export type PaperDayRow = {
+  day: string;
+  segment: number;
+  cash: number;
+  equity: number;
+  benchmark: number | null;
+  fills: number;
+  fees: number;
+  dividends: number;
+  traded?: number;
+  log?: number;
+  drift: boolean;
+};
+export type PaperPosition = { symbol: string; sid: number; quantity: number; avg_price: number; price: number | null; value: number | null; weight: number | null; since: string | null };
+/** Holdings at one day's close: a paper day, or a backtest's last day (GET /api/backtests/<id>/positions; day null when the run has none). */
+export type Holdings = { day: string | null; cash: number | null; equity: number | null; positions: PaperPosition[] };
+export type PaperFill = { order_id: number; symbol: string; sid: number; quantity: number; price: number; fee: number; tag: string };
+export type PaperOrder = { order_id: number; symbol: string; sid: number; quantity: number; tag: string; placed: string; status: string };
+export type PaperDay = {
+  format: number;
+  strategy: string;
+  account: string;
+  segment: number;
+  day: string;
+  cash: number;
+  holdings: number;
+  equity: number;
+  benchmark: number | null;
+  dividends: number;
+  positions: PaperPosition[];
+  fills: PaperFill[];
+  orders_next: PaperOrder[];
+  log: string[];
+  code: string;
+  engine: string;
+  commit: string | null;
+  data_version: string | null;
+  generated_at: string;
+  backfilled: boolean;
+  drift: { first_day: string; stored_equity: number; replay_equity: number } | null;
+};
+export type Paper = {
+  strategy: string;
+  enabled: boolean | null;
+  accounts: PaperAccount[];
+  account: string | null;
+  days: PaperDayRow[];
+  latest: PaperDay | null;
+  next_open: string | null;
+  totals: { trading_days?: number; fills?: number; fees?: number; dividends?: number; traded?: number };
+  statistics: Record<string, string>;
+  charts: Charts["charts"];
+  short_history: boolean;
+  nights: Run[];
+};
+
 // -- Jobs --
 /** A run record (core.runs). product: the pipeline step ("data", "features", or the results step of a live strategy). */
 export type Run = {
@@ -71,6 +146,64 @@ export type Run = {
   data_version: string | null;
 };
 export type Runs = { runs: Run[]; models?: string[]; next_before: string | null };
+
+/** One call to a scheduled task (task_calls). state is what it did, in the timeline's words:
+ * daily ran | nothing | busy | waiting | running | failed; watchdog ok | problems | running | failed. */
+export type TaskCall = {
+  call_id: string;
+  task: "daily" | "watchdog" | string;
+  source: "scheduler" | "manual" | string;
+  called_at: string;
+  finished_at: string | null;
+  as_of: string | null;
+  http_status: number | null;
+  raw_state: string;
+  state: string;
+  steps: { name: string; state: string; detail: string; seconds: number }[];
+  problems: string[] | null;
+  error: string | null;
+  seconds?: number;
+};
+/** An expected call (from quantlab/jobs/schedule.py) and the call that came, if one did. state adds upcoming | missed | unrecorded. */
+export type Tick = { job: string; task: string; at: string; state: string; call: TaskCall | null };
+export type PipelineJob = {
+  name: string;
+  task: string;
+  path: string;
+  about: string;
+  when: string;
+  cron: string;
+  per_night: number;
+  next: string;
+  last: TaskCall | null;
+  nights: { night: string; state: string }[];
+};
+export type PipelineStep = {
+  key: "data" | "checks" | "features" | "results" | "paper" | string;
+  status: string;
+  span: { from: string | null; to: string | null };
+  attempts: number;
+  done: number;
+  of: number;
+  items: { id: string; status: string; finished_at: string | null; error: string | null }[];
+  error: string | null;
+};
+export type NightRun = Pick<Run, "run_id" | "product" | "as_of" | "model_version" | "status" | "attempt" | "started_at" | "finished_at" | "error_kind" | "error">;
+/** GET /api/pipeline?night= (System > Pipeline, Tonight). */
+export type Pipeline = {
+  now: string;
+  tonight: string;
+  records: number;
+  jobs: PipelineJob[];
+  night: { day: string; grading_day: string; data_day: string; prev: string; next: string | null };
+  ticks: Tick[];
+  others: TaskCall[];
+  runs: NightRun[];
+  steps: PipelineStep[];
+  watchdog: TaskCall | null;
+  strategies: string[];
+  paper: string[];
+};
 
 // -- Backtests and research --
 export type Summary = {

@@ -45,7 +45,11 @@ include = ["quantlab*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
-markers = ["integration: integration tests that run the whole pipeline end to end with the real modules"]
+markers = [
+    "integration: integration tests that run the whole pipeline end to end with the real modules",
+    "slow: an end-to-end run of 2 s or more; skipped by scripts/check.sh, run at release (CI runs everything)",
+    "guard: a guard against a past mistake that runs in scripts/check.sh even though it takes 2 s or more",
+]
 filterwarnings = [
     # deprecation warning raised inside pd.Timedelta with pandas 2.2 on numpy 2.x; unrelated to our code
     "ignore:The 'generic' unit for NumPy timedelta:DeprecationWarning",
@@ -57,5 +61,11 @@ target-version = "py312"
 extend-exclude = ["legends", "research"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]                          # line width is left to formatting; lines with Chinese give false positives when counted by characters
+# Beyond the basics, rules that find real bugs (#332 item 58): blind excepts, files left open, implicit string concatenation
+# (a missing comma), mutable class defaults, regex metacharacters in pytest.raises(match=), the machine's date.
+select = ["E", "F", "I", "B", "UP", "BLE", "SIM115", "RUF", "PIE", "PGH", "ICN", "ISC", "DTZ011"]
+ignore = [
+  "E501",                                  # line width is left to formatting; lines with Chinese give false positives when counted by characters
+  "RUF001", "RUF002", "RUF100",            # ambiguous characters in strings/docstrings (Chinese values); unused noqa
+  "RUF005", "RUF007", "RUF022", "RUF023",  # style only: list unpacking, pairwise, sorted __all__ / __slots__
+]

@@ -37,8 +37,9 @@ def test_settings_defaults_and_overrides():
 def test_every_table_has_a_sane_spec():
     for name, spec in TABLES.items():
         assert spec.name == name and set(spec.key) <= set(spec.columns)
-        # calendar is the clock; quarantine is not dated data but a list of stocks every read leaves out (quarantine.py)
-        assert name in ("calendar", "quarantine") or "known_date" in spec.columns
+        # calendar is the clock; quarantine and wrong_values are not dated data but lists every read leaves out
+        # (quarantine.py; values a reviewer judged wrong, quality.wrong_values)
+        assert name in ("calendar", "quarantine", "wrong_values") or "known_date" in spec.columns
         assert spec.date_col is None or spec.date_col in spec.columns
         assert not spec.by_year or spec.date_col
         assert list(spec.empty().columns) == list(spec.columns)
@@ -136,7 +137,7 @@ def test_migration_file_names_are_checked(tmp_path):
     with pytest.raises(ValueError, match="share a number"):
         db.migrations(tmp_path)
     (tmp_path / "1_b.sql").rename(tmp_path / "x_b.sql")
-    with pytest.raises(ValueError, match="NNN_name.sql"):
+    with pytest.raises(ValueError, match=r"NNN_name\.sql"):
         db.migrations(tmp_path)
 
 
@@ -263,6 +264,7 @@ def test_cli_skips_milestones_that_are_not_there(capsys):
     assert "store" in out and "fixtures" in out
 
 
+@pytest.mark.slow
 def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))

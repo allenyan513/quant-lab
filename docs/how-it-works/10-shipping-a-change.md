@@ -42,12 +42,25 @@ Each layer only uses what the one before it already shipped, so every merge leav
 
 ## Check on your machine
 
+Tests run in three places, each a little wider than the last. Nothing runs the whole suite until the release.
+
+| When | What runs | Time |
+|---|---|---|
+| While writing | The fast tests of the area you are changing: `uv run pytest tests/engine -m "not slow"` | seconds |
+| Before the pull request | `./scripts/check.sh`: ruff, the file rules, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | about 25 s for one area; about 1.5 min when a shared part changed |
+| At the release (`dev` → `main`) | CI: everything, slow tests and the database included | about 10 min |
+
 ```bash
-uv run ruff check && uv run pytest     # always
-pnpm --dir web test                    # if you touched web/
+uv run pytest tests/engine -m "not slow"   # while writing
+./scripts/check.sh                         # before the pull request; --all for every fast test
 ```
 
-Both must pass before you open the pull request: nobody else runs them for a PR into `dev`.
+`check.sh` must pass before you open the pull request: nobody else runs anything for a PR into `dev`. **With Claude Code it runs by itself**: a hook (`.claude/hooks/pre-pr.sh`, set in `.claude/settings.json`) runs it before `gh pr create` and blocks the pull request when it fails, showing Claude what failed. It checks the checkout the command runs in, so a pull request opened from a git worktree is checked there, not in the project root. A commit that already passed is not checked again. Before that, the same hook checks the pull request itself (`scripts/check_pr.py`): `--base dev`, a `feature|fix|chore/` branch, a body that starts with Risk, the branch pushed and not already merged, and a line in the body when the branch changes the result file format, a budget, an API sample or a migration.
+
+- **Areas.** `scripts/check.sh` maps the changed paths to test folders: `quantlab/engine/` and `strategies/` to `tests/engine`, `quantlab/api/` and `web/` to `tests/web`, `quantlab/data/` to `tests/data` and `tests/core`, and so on. A change to a shared part (`quantlab/contracts/`, `quantlab/testing/`, `pyproject.toml`) or a path the map doesn't know runs every fast test. The guards in `tests/test_*.py` always run; among them `tests/test_point_in_time.py` (features, models and strategies read data only through `DataPortal`) `tests/test_repo_files.py` (nothing imports `legends/`, no data files in git), `tests/test_console_light.py` (the console loads no data library when it starts), `tests/test_settings_and_threads.py` (settings read only in `settings.py`; shared things built under a lock) and `tests/test_contracts.py` (table columns only appended, trading switches off, English text, documented settings exist).
+- **File rules.** `scripts/check_files.py` looks at which files the branch changed: an existing migration edited, renamed or deleted, a new one numbered wrong, a teammate grant outside its guard, a migration that loses data without an `-- Irreversible:` line, or a change inside `web/src/design/` stops the check. The release CI runs it again against `main`.
+- **Slow tests.** A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end runs of the daily update, long backtests): `check.sh` skips it and the release runs it. A guard against a past mistake that is slow anyway (the point-in-time truncation tests, the console's module budget) is marked `@pytest.mark.guard` and runs every time. In CI, a test with neither mark that takes over 6 s fails, so the fast tests stay fast.
+- **Release guards.** Among the slow tests, a few run only at the release because they replay whole days: one bad stock's data never stops the daily update (`tests/data/test_one_bad_stock.py`), and every strategy folder runs on the fake data, trades or emits, and gives the same files when the data after its last day is cut off (`tests/engine/test_every_strategy.py`). The console's budget per endpoint (SQL statements, memory, bucket downloads; `tests/web/test_endpoint_budget.py`, budgets in `tests/perf_budget.json`) is a guard and runs every time. In CI a skipped test fails the run (`QUANTLAB_NO_SKIPS`), so the database guards can't pass by being skipped.
 
 - **Tests never use real data, FMP or cloud services.** They run on fake data (`quantlab/testing/fixtures.py` makes 80 fake companies; `quantlab/testing/cases.py` holds hand-made cases such as a late statement or a ticker change) and the fixtures in `tests/conftest.py`. `tests/conftest.py` sets `QUANTLAB_ENV_FILE` to empty before anything else, so no `.env` file is read and no test can reach the online database or bucket.
 - **Tests that need a database** use `QUANTLAB_TEST_DATABASE_URL` if set, otherwise start a temporary Postgres with your local `initdb`, with every migration run. With neither, those tests are skipped.
@@ -65,7 +78,7 @@ The default branch on GitHub is `main`, so `--base dev` matters. The description
 |---|---|
 | What changed | In a sentence or two |
 | What it affects | Which tables, pages, strategies or result files |
-| How it was checked | For a PR into `dev`: the local run above, plus anything you tried by hand |
+| How it was checked | For a PR into `dev`: `./scripts/check.sh` (its last line), plus anything you tried by hand |
 | How to roll back | Revert the PR; or what else is needed (a migration can't simply be reverted) |
 
 Interface changes are spelled out under "Risk" for Allen's review: a changed signature, something deleted, a column that now means something else, the result file format, anything agreed with the website. Pure additions (a new table, a column, an optional parameter) just need a line.
@@ -83,6 +96,8 @@ Database tables change only through numbered files in `sql/`:
 
 - **Only add new files.** Never edit a migration that exists, not even a typo: the production database records which numbers ran (`schema_migrations`), so an edited file never runs again. To change a table, add another migration.
 - **Number it one above the highest** in `sql/`, and don't renumber old ones: a renumbered file would run twice.
+- **Say when data is lost.** A migration that drops a table or a column, or deletes rows, has a comment line `-- Irreversible: what is lost`, and the PR repeats it under Risk.
+- `check.sh` checks all of these (`scripts/check_files.py`).
 - **The owner runs them by hand, before merging the release** that needs them. The service never migrates when it starts.
 
 ```bash
@@ -107,11 +122,11 @@ Rolling back code is choosing the previous revision in the Cloud Run console. Ro
 
 ```mermaid
 flowchart TB
-    PR["PR into main<br/>(the dev → main release)"] --> PY["Python job: uv sync, ruff check,<br/>pytest with a Postgres 16 container"]
+    PR["PR into main<br/>(the dev → main release)"] --> PY["Python job: uv sync, ruff check,<br/>every test with a Postgres 16 container"]
     PR --> WEB["Web job: pnpm install,<br/>pnpm test, pnpm build"]
 ```
 
-`.github/workflows/ci.yml` runs only on pull requests into `main`, so once per release. Pull requests into `dev` don't run CI, to save GitHub Actions minutes; that is why the local run is required. CI uses no secrets and no real data, only fake data and a throwaway database.
+`.github/workflows/ci.yml` runs only on pull requests into `main`, so once per release. Pull requests into `dev` don't run CI, to save GitHub Actions minutes; that is why `check.sh` is required. This is the only place the slow tests run, and where an unmarked test over 6 s fails. CI uses no secrets and no real data, only fake data and a throwaway database.
 
 ## The web UI uses only the design system
 

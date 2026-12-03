@@ -425,12 +425,14 @@ class _World:
 # -- Fake backtest directories (fake database records and daily results are in quantlab/testing/seed.py) --
 
 
-def fake_insights(store: Store, as_of: date, feature: str = "roic", grid: str = "D", version: str = "t1") -> dict:
+def fake_insights(store: Store, as_of: date, feature: str = "roic", grid: str = "D", version: str = "t1",
+                  rows_of_day: pd.DataFrame | None = None) -> dict:
     """Build one day's insight file with the fake features table (the format of insights/<date>.json written by the
     engine): score by one feature,
     those with a score are long (magnitude = score), those without are flat. Raises KeyError if features does not have
-    this day."""
-    x = store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
+    this day. rows_of_day: that day's rows of the features table, already read (make_runs reads them all at once)."""
+    x = rows_of_day if rows_of_day is not None else \
+        store.read("features", where="date = ? and grid = ? and in_universe", params=[as_of, grid])
     if x.empty:
         raise KeyError(f"the fake features table has no {as_of} (grid={grid})")
     rows = []
@@ -448,6 +450,7 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
     The first n-1 are finished, the last one failed. Insights come from fake_insights, and the numbers of the evaluation
     results are made up."""
     days = store.sql("select distinct date from features where grid = 'M' order by date")["date"]
+    by_day = dict(iter(store.read("features", where="grid = 'M' and in_universe").groupby("date")))   # one read, not one per day
     rng = np.random.default_rng(1)
     out = []
     for k in range(n):
@@ -460,7 +463,7 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
         used = days if not failed else days[:5]
         monthly = []
         for d in used:
-            body = fake_insights(store, d.date(), feature=feature, grid="M", version=f"t{k + 1}")
+            body = fake_insights(store, d.date(), feature=feature, grid="M", version=f"t{k + 1}", rows_of_day=by_day.get(d))
             (run_dir / "insights" / f"{d.date()}.json").write_text(json.dumps(body, ensure_ascii=False))
             scored = sum(i["direction"] == "up" for i in body["insights"])
             base = float(rng.uniform(38, 50))

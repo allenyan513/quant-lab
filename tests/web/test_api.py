@@ -1,4 +1,6 @@
 """Internal API: authentication, write operations, missing data directory, algorithm files, the single-page app, and assembly with create_app."""
+import json
+
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
@@ -316,7 +318,7 @@ def test_overview_coverage_from_the_check():
 
 def test_runs_list_every_pipeline_run(world):
     got = world.client().get("/api/runs?limit=1000").json()
-    assert {r["product"] for r in got["runs"]} == {"data", "features", "long_12m", "short_7d"}
+    assert {r["product"] for r in got["runs"]} == {"data", "features", "long_12m", "short_7d", "paper:paper_demo"}
     assert "v5" in got["models"] and "-" in got["models"]
 
 
@@ -415,7 +417,7 @@ def test_output_strategies_and_their_results(world):
     one = c.get("/api/team/strategies/long_12m").json()
     assert one["strategy"]["outputs"] and one["strategy"]["version"] == "v5"
     assert one["config"] == {"outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
-                             "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}}
+                             "paper_trade": {"enabled": True}, "live_trade": {"enabled": False}}
     index = c.get("/api/team/strategies/long_12m/results").json()
     assert index["latest"] == str(world.last_day) and index["version"] == "v5" and len(index["days"]) == 2
     day = c.get(f"/api/team/strategies/long_12m/results/{world.last_day}").json()
@@ -424,6 +426,38 @@ def test_output_strategies_and_their_results(world):
     assert c.get("/api/team/strategies/long_12m/results/2001-01-02").status_code == 404
     assert c.get("/api/team/strategies/news_test/results").status_code == 404
     assert c.get("/api/team/strategies/Bad..name/results").status_code == 400
+
+
+def test_paper_trade_tab(world):
+    """paper_demo has one running account with two segments (quantlab/testing/seed.py seed_paper); its day files are served as written."""
+    c = world.client()
+    got = c.get("/api/team/strategies/paper_demo/paper").json()
+    assert got["enabled"] is True and got["account"] == "a1" and [s["n"] for s in got["accounts"][0]["segments"]] == [1, 2]
+    assert got["days"][0]["day"] == "2024-10-31" and got["latest"]["day"] == got["days"][-1]["day"] == "2024-12-31"
+    assert got["totals"]["trading_days"] == len(got["days"]) - 1 and got["short_history"] is True
+    assert got["statistics"]["Sharpe Ratio"] and set(got["charts"]["Equity"]) == {"Strategy", "Benchmark"}
+    assert set(got["charts"]["Drawdown"]) == {"Strategy"} and got["statistics"]["Turnover (Annual)"] != "—"
+    assert [n["status"] for n in got["nights"]] == ["succeeded"] and got["next_open"] == "2025-01-02"
+    assert c.get("/api/team/strategies/paper_demo/paper?account=a1").json()["account"] == "a1"
+    assert c.get("/api/team/strategies/paper_demo/paper?account=a9").status_code == 404
+    assert c.get("/api/team/strategies/paper_demo/paper?account=../x").status_code == 400
+    day = c.get("/api/team/strategies/paper_demo/paper/a1/2024-12-02").json()
+    assert day["segment"] == 2 and day["day"] == "2024-12-02"
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/2001-01-02").status_code == 404
+    # Orders and Log: the backtest shapes, newest fills first, read day file by day file
+    every = c.get("/api/team/strategies/paper_demo/paper/a1/orders?limit=5000").json()
+    assert every["total"] == got["totals"]["fills"] == len(every["orders"]) and every["orders"][0]["day"] == "2024-12-31"
+    assert [o["day"] for o in every["orders"]] == sorted((o["day"] for o in every["orders"]), reverse=True)
+    page = c.get("/api/team/strategies/paper_demo/paper/a1/orders?limit=3&offset=2").json()
+    assert page["total"] == every["total"] and page["orders"] == every["orders"][2:5]
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/orders?symbol=spy").json()["total"] == every["total"]
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/orders?symbol=ZZZ").json() == {"total": 0, "orders": []}
+    log = c.get("/api/team/strategies/paper_demo/paper/a1/log?tail=4").json()
+    assert len(log["lines"]) == 4 and log["total"] == sum(r["log"] for r in got["days"]) > 4
+    assert log["lines"] == c.get("/api/team/strategies/paper_demo/paper/a1/log?tail=200000").json()["lines"][-4:]
+    assert c.get("/api/team/strategies/paper_demo/paper/a9/orders").status_code == 404
+    none = c.get("/api/team/strategies/news_test/paper").json()                 # paper never on: nothing yet
+    assert (none["enabled"], none["accounts"], none["account"], none["latest"]) == (False, [], None, None)
 
 
 def test_strategies_come_from_folders(fresh):
@@ -463,6 +497,11 @@ def test_strategy_code_and_orders(fresh):
     assert c.get(f"/api/backtests/{run}/orders?symbol=aaa").json()["total"] == 2
     assert c.get(f"/api/backtests/{run}/orders?symbol=BBB").json()["total"] == 0
     assert c.get("/api/backtests/20261128T140000-0000cd/orders").json() == {"total": 0, "orders": []}
+    assert c.get(f"/api/backtests/{run}/positions").json()["day"] is None        # a run without positions.json
+    held = {"day": "2024-02-01", "cash": 100.0, "equity": 155.0, "positions": [{"symbol": "AAA", "sid": 1, "quantity": 10.0,
+            "avg_price": 5.5, "price": 5.5, "value": 55.0, "weight": 0.35, "since": "2024-01-02"}]}
+    (d / "positions.json").write_text(json.dumps(held))
+    assert c.get(f"/api/backtests/{run}/positions").json() == held
 
 
 def test_code_reads_parameters_and_start(world):

@@ -1,5 +1,8 @@
 """End to end: fake FMP -> load / daily update -> data warehouse. Compared item by item with the "world" that the fake FMP was built from."""
+import shutil
+import tempfile
 from datetime import date, datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -26,9 +29,25 @@ def evening(d):
     return datetime(d.year, d.month, d.day, 18, 30, tzinfo=NY)
 
 
+_LOADS: dict = {}           # the arguments of a load -> (its data directory, version, the calls it made), once per test process
+
+
 def loaded(world, tmp_path, settings, last, first=FIRST, **kw):
+    """Load the fake FMP's world from first to last into tmp_path/data. The same load (same arguments, same patched
+    module settings) runs once per test process, and each test gets its own copy: a load takes about 2.4 s, a copy a few ms.
+    The returned FakeFmp has the calls of the load in .calls, as if it had made them."""
+    from quantlab.data.ingest import sectors, securities
+    key = (str(world.root), first, last, repr(sorted(kw.items())),
+           update_mod.RECHECK_GROUPS, sectors.GROUPS, securities.MAX_NEW)
+    if key not in _LOADS:
+        src = Path(tempfile.mkdtemp(prefix="ql-load-")) / "data"
+        fake = FakeFmp(world, last)
+        version = load(src, settings, first, last, fmp=fake.client(), log=lambda m: None, **kw)
+        _LOADS[key] = (src, version, list(fake.calls))
+    src, version, calls = _LOADS[key]
+    shutil.copytree(src, tmp_path / "data")
     fake = FakeFmp(world, last)
-    version = load(tmp_path / "data", settings, first, last, fmp=fake.client(), log=lambda m: None, **kw)
+    fake.calls = list(calls)
     return Store(tmp_path / "data", version), fake
 
 
@@ -151,6 +170,7 @@ def test_loaded_store_works_through_the_portal(after_load, store):
     pd.testing.assert_series_equal(total, world["close"].droplevel("sid"), rtol=1e-12)     # the same after adjustment
 
 
+@pytest.mark.slow
 def test_load_resumes_after_an_interruption(store, tmp_path, settings):
     last = date(2021, 3, 31)
     fake = FakeFmp(store, last)
@@ -186,6 +206,7 @@ def test_last_settled_session():
 
 # -- Daily update --
 
+@pytest.mark.slow
 def test_update_one_day(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)
@@ -211,6 +232,7 @@ def test_update_one_day(store, tmp_path, settings):
     assert again.version == new.version and again.rows == {} and Store(got.root).version == new.version
 
 
+@pytest.mark.slow
 def test_update_fills_several_missed_days(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 9)                                   # 4 trading days missed in between
@@ -227,6 +249,7 @@ def test_update_fills_several_missed_days(store, tmp_path, settings):
     pd.testing.assert_frame_equal(caps, want, rtol=1e-9)     # for the missed days: shares carried over, market cap = shares x close
 
 
+@pytest.mark.slow
 def test_update_refuses_before_the_close_has_settled(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)
@@ -237,6 +260,7 @@ def test_update_refuses_before_the_close_has_settled(store, tmp_path, settings):
     assert fake.calls == [] and Store(got.root).version == got.version         # no API call at all
 
 
+@pytest.mark.slow
 def test_update_waits_when_fmp_has_no_data_for_the_day(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)                                   # the fake FMP is still at 12-30: no data for 1-3
@@ -245,12 +269,13 @@ def test_update_waits_when_fmp_has_no_data_for_the_day(store, tmp_path, settings
     assert Store(got.root).version == got.version
 
 
+@pytest.mark.slow
 def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)
     fake.today = day
     fake.fail_symbols = {"C030", "C031", "C032", "C033"}     # 4 of 82 cannot be fetched: more than 2%
-    with pytest.raises(DataCheckFailed, match="4 of .* could not be fetched") as e:
+    with pytest.raises(DataCheckFailed, match=r"4 of .* could not be fetched") as e:
         update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
     assert [c.name for c in e.value.checks if not c.ok] == ["prices.fetch_failures"]
     assert Store(got.root).version == got.version            # not committed
@@ -262,12 +287,14 @@ def test_update_needs_a_loaded_store_and_a_session(tmp_path, settings):
         update(empty, date(2023, 1, 3), settings, fmp=object())
 
 
+@pytest.mark.slow
 def test_update_rejects_a_holiday(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     with pytest.raises(QuantLabError, match="not a trading day"):
         update(got, date(2023, 1, 2), settings, fmp=fake.client(), now=evening(date(2023, 1, 2)))
 
 
+@pytest.mark.slow
 def test_update_follows_a_rename(store, tmp_path, settings):
     """From 2021-06-01 OLDN is renamed NEWN: same sid, prices continue, and the old ticker's row ends on the previous trading day."""
     got, fake = loaded(store, tmp_path, settings, date(2021, 5, 28))
@@ -286,6 +313,7 @@ def test_update_follows_a_rename(store, tmp_path, settings):
     assert p.symbols([sid]).iloc[0] == "NEWN" and DataPortal(new, date(2021, 5, 28)).symbols([sid]).iloc[0] == K.OLD_SYMBOL
 
 
+@pytest.mark.slow
 def test_update_picks_up_a_new_listing(store, tmp_path, settings):
     """The one listed on 2023-09-01: gets a new sid, has prices, market cap and statements from its listing day, and records a "new security" issue."""
     got, fake = loaded(store, tmp_path, settings, date(2023, 8, 31), first=date(2022, 1, 3))
@@ -304,6 +332,7 @@ def test_update_picks_up_a_new_listing(store, tmp_path, settings):
     assert [(i["kind"], i["sid"], i["detail"]["symbol"]) for i in report.issues] == [("new_security", sid, symbol)]
 
 
+@pytest.mark.slow
 def test_update_survives_a_delisting(store, tmp_path, settings):
     """The delisted one has no prices after 2023-06-30: the update goes on as usual, and the coverage check is not affected by one security."""
     got, fake = loaded(store, tmp_path, settings, date(2023, 6, 30), first=date(2022, 1, 3))
@@ -316,6 +345,7 @@ def test_update_survives_a_delisting(store, tmp_path, settings):
     assert next(c for c in report.checks if c.name == "prices.coverage").ok
 
 
+@pytest.mark.slow
 def test_update_records_a_restatement_as_a_new_version(store, tmp_path, settings, monkeypatch):
     """The world's company restates its 2021 Q2 statement on 2022-03-15. That day's update notices the numbers changed: it appends version 2, with the known date being the discovery day."""
     monkeypatch.setattr(update_mod, "RECHECK_GROUPS", 1)     # recheck all securities every day (normally 1/60 per day)
@@ -371,6 +401,7 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     assert len([1 for e, _ in fake.calls if e == "historical-market-capitalization"]) == 6
 
 
+@pytest.mark.slow
 def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, settings):
     """Stopped half-way through loading, run again a few days later: the default start and end have moved later, but loading still continues, reusing the previous range."""
     import json
@@ -428,6 +459,7 @@ def test_settle_splits():
     assert again.empty and notes == []
 
 
+@pytest.mark.slow
 def test_update_fetches_fama_french_weekly_and_never_blocks(store, tmp_path, settings):
     """Fetch Fama-French once on the first trading day of each week (or when the table does not exist yet); not on other days of the same week; if it cannot be fetched only an issue is recorded, and the update is still committed."""
     from test_french import TEXTS, zipped

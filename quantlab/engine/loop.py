@@ -4,8 +4,9 @@ There is one rule for clock advance: before each event the clock is set to the e
 The algorithm object cannot reach the Store, so it cannot see the future either.
 
 Daily production (single-day run): start == end == D, D is the next trading day, and the data does not have D yet. Rule: when the last day of data is before D,
-skip steps 5-7 (on_data and the after-close scheduled events are still queued as usual, but on_data and on_end_of_day are not called), and write one line to the log saying so.
-The rating algorithm's work is all in steps 1-3, so it is not affected.
+on_end_of_day is not called and there is no open or close; after-close scheduled events still run. on_data (and the four-step framework, which steps in it)
+runs at D's close slot with the last bar, D-1's, when the data ends on D-1: what it emits is what a backtest emits at D-1's close, filed under D,
+the day it is for (2026-12-02; before, it was skipped and set_alpha strategies emitted nothing live). With older data it is skipped. One line in the log says which.
 
 Trading (brokerage.py, 2026-11-26): on every trading day that has a daily bar, "open" runs before the first event at 09:30 or later (corporate actions, fill pending orders),
 and "close" runs after all events (mark to market at the close). On days with no daily bar (the daily production day) there is no open or close, and orders stay until the next time.
@@ -25,6 +26,7 @@ from .algorithm import QCAlgorithm, StopAlgorithm
 from .brokerage import OPEN_TIME, Broker, OrderEvent
 from .context import Context
 from .objectstore import ObjectStore
+from .paper import PaperBroker, before_open, holdings_of
 from .results import Results
 from .schedule import MIN_EVERY
 from .slice import Slice, TradeBar
@@ -46,7 +48,8 @@ def _overrides(algo, name: str) -> bool:
 
 class Engine(Context):
     def __init__(self, algorithm: QCAlgorithm, store: Store, start: date | None, end: date | None, live_mode: bool,
-                 results: Results, objects: ObjectStore, params: dict[str, str] | None = None):
+                 results: Results, objects: ObjectStore, params: dict[str, str] | None = None, *, paper: bool = False,
+                 initial: dict | None = None):
         super().__init__(store)
         self.algo = algorithm
         self.start, self.end = start, end
@@ -58,7 +61,9 @@ class Engine(Context):
         self._kind = "initialize"
         self._said: set[str] = set()                  # logs that are said only once
         self.sessions: list[date] = []
-        self.broker = Broker(self)
+        self.paper = paper                            # paper trading (engine/paper.py): live_mode for the algorithm, a replay for the engine
+        self.initial = initial                        # paper, a new segment: the account the previous one left ({"cash", "positions"})
+        self.broker = PaperBroker(self) if paper else Broker(self)
         self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
         self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
         self._frozen: dict[str, date] = {}            # model version -> TRAINED_THROUGH, for models the algorithm loaded
@@ -108,6 +113,28 @@ class Engine(Context):
     def plot(self, chart: str, series: str, day: date, value) -> None:
         self.results.plot(chart, series, day, value)
 
+    @property
+    def portal(self):
+        """initialize may read data only once the start date is known: until then the clock is at the end of the data,
+        and a read would see past the start."""
+        if self.start is None and self._kind == "initialize":
+            raise ValueError("initialize read data before set_start_date: call set_start_date first, so the read sees "
+                             "only data known before the start")
+        return super().portal
+
+    def sid(self, ticker: str) -> int | None:
+        """A ticker that has no security on the start date (listed later, or the data starts later) is taken from the end
+        of the data during initialize, as before 2026-12-02: only its identity, its prices still come day by day."""
+        found = super().sid(ticker)
+        if found is None and self._kind == "initialize" and self.start is not None:
+            later = self.base.sids([str(ticker).upper()])
+            if len(later):
+                found = int(later.iloc[0])
+                self._symbols.setdefault(found, Symbol(found, str(ticker).upper()))
+                self._once(f"later-{ticker}", f"Engine: no security has the ticker {ticker} on {self.start}; using the one "
+                                              "that has it at the end of the data, from its first day with a price")
+        return found
+
     # -- What trading needs (called by brokerage.Broker) --
 
     def market_portal(self, day: date):
@@ -131,6 +158,8 @@ class Engine(Context):
         label = "start date" if which == "start" else "end date"
         if fixed is None:
             setattr(self, which, d)
+            if which == "start" and self._kind == "initialize":
+                self.set_time(datetime.combine(d, time(0, 0)))   # the rest of initialize reads data as of the start, like the first day at 00:00
         elif fixed != d:
             self.log("LOG", f"Engine: ignoring the {label} {d} set in the algorithm; using {fixed} as passed in")
 
@@ -141,9 +170,13 @@ class Engine(Context):
         algo._bind(self, self.params)
         old = set_resolver(self)
         try:
-            first = self.start or self.end or self.data_last_day or date.today()
+            first = self.start or self.end or self.data_last_day or date.today()  # noqa: DTZ011 -- no data and no dates: any day
             self.set_time(datetime.combine(first, time(0, 0)))
             self._run_event("initialize", algo.initialize)
+            if self.initial is not None:
+                self.broker.seed(self.initial["cash"], self.initial.get("positions") or [])
+                self.log("LOG", f"Engine: paper segment starts from the previous segment's account: {len(self.initial.get('positions') or [])} "
+                                f"positions and {self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
             if self.end is None and self.start is not None and self.data_last_day is not None:
                 self.end = self.data_last_day                 # no end date given: run to the last day of data (QC defaults to running to today)
                 self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
@@ -183,16 +216,27 @@ class Engine(Context):
             call = self._train_first.pop(0)
             self._run_event(f"train: {getattr(call, '__name__', 'model')}", call)
         for ev in self._timeline(day):
+            if self.paper and not trading and not before_open(ev.at):
+                break                                  # paper, the day the data does not reach yet: only what happens before its open
             if trading and not opened and ev.at.time() >= OPEN_TIME:
                 self._market_open(day)
                 opened = True
             self.set_time(ev.at)
             self._run_event(ev.kind, ev.call)
+            if trading and OPEN_TIME <= ev.at.time() < cal.close_time(day):
+                self._intraday_orders(ev)
         if trading:
             if not opened:
                 self._market_open(day)
             self.set_time(datetime.combine(day, clock.END_OF_DAY))
             self.broker.market_close(day)
+
+    def _intraday_orders(self, ev: clock.Event) -> None:
+        """An order placed during market hours fills at the next trading day's open (daily data only): say so, once per event."""
+        if any(o.time == ev.at for o in self.broker.pending):
+            self._once(f"intraday:{ev.kind}",
+                       f"{ev.kind} placed orders at {ev.at.time():%H:%M}, during market hours: with daily data they fill at the "
+                       f"next trading day's open, not now. To trade at today's open, place them before 09:30")
 
     def _save_insights(self, day: date) -> None:
         """Record the insights newly issued this day in the run directory (insights/<date>.json)."""
@@ -228,14 +272,21 @@ class Engine(Context):
             select = lambda: self._select(day)  # noqa: E731
         last = self.data_last_day
         has_bar = last is not None and day <= last
-        if not has_bar:
+        wants = _overrides(algo, "on_data") or algo._framework.used          # with the four-step framework: runs once at each close
+        bar_day = day if has_bar else None
+        if not has_bar and self.live_mode and not self.paper and wants and last is not None and last == cal.prev_session(day):
+            # a live day runs the evening before D: D has no bar yet, so on_data (and the four-step framework) gets the
+            # last one, D-1's. What it emits is what a backtest emits at D-1's close, filed under D (the day it is for).
+            bar_day = last
+            self._once("no-bar", f"Engine: data ends on {last}; no daily bar for {day} yet, so on_data runs with {last}'s "
+                                 "bar and on_end_of_day is skipped")
+        elif not has_bar:
             self._once("no-bar", f"Engine: data ends on {last}; no daily bars on or after {day}, so on_data and on_end_of_day are skipped")
         for ev in algo.schedule.events:
             if ev.time_rule.every is not None and ev.time_rule.every < MIN_EVERY:
                 self._once(f"every-{ev.seq}", f"Engine: scheduled event {ev.name} repeats every {ev.time_rule.every}, under 30 minutes; "
                                               "the daily engine uses 30 minutes")
-        wants = _overrides(algo, "on_data") or algo._framework.used          # with the four-step framework: runs once at each close
-        on_data = (lambda: self._on_data(day)) if has_bar and wants else None
+        on_data = (lambda: self._on_data(bar_day)) if bar_day is not None and wants else None
         eod = self._end_of_day if has_bar and _overrides(algo, "on_end_of_day") else None
         return clock.timeline(day, select=select, scheduled=algo.schedule.events, on_data=on_data, end_of_day=eod)
 
@@ -310,7 +361,8 @@ class Engine(Context):
     # -- End --
 
     def trading_report(self) -> dict[str, str]:
-        """A run that placed orders: write each day's account to equity.csv and fills to trades.csv, compute statistics and charts (statistics.py).
+        """A run that placed orders: write each day's account to equity.csv, fills to trades.csv and the holdings at the end to positions.json,
+        compute statistics and charts (statistics.py).
         A run that placed no orders (rating-type algorithm) writes nothing and returns empty."""
         b = self.broker
         if not b.orders:
@@ -329,6 +381,7 @@ class Engine(Context):
                      ).to_csv(run_dir / "trades.csv", index=False)
         if eq.empty:
             return {"Fills": str(len(b.fills))}
+        _write_positions(run_dir / "positions.json", b)
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
@@ -351,3 +404,23 @@ class Engine(Context):
         if px.empty:
             return None
         return px["close"].droplevel("sid")
+
+
+def _write_positions(path, b: Broker) -> None:
+    """The holdings at the last day's close, as a paper day file has them (2026-12-02): {"day", "cash", "equity", "positions":
+    [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}]}. since: the day of the fill that opened the
+    holding this time (held without a break since)."""
+    import json
+    since, qty = {}, {}
+    for f in b.fills:
+        before = qty.get(f.sid, 0.0)
+        qty[f.sid] = before + f.quantity
+        if abs(before) < 1e-9 <= abs(qty[f.sid]):
+            since[f.sid] = str(f.day)
+    last = b.days[-1]
+    rows = []
+    for p in holdings_of(b):
+        value = p["quantity"] * p["price"] if p["price"] is not None else None
+        rows.append({**p, "value": value, "weight": value / last.equity if value is not None and last.equity else None,
+                     "since": since.get(p["sid"])})
+    path.write_text(json.dumps({"day": str(last.day), "cash": last.cash, "equity": last.equity, "positions": rows}), encoding="utf-8")

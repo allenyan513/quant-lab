@@ -100,7 +100,7 @@ Every `/api` endpoint checks the caller: no credentials is a 401, not verified o
 
 Your local dashboard (`./scripts/dev.sh`) signs in with the same account, because `.env.dev` carries the Neon Auth address. But it connects to the database as `qclab_member`, which can't read `lab_members`. So locally everyone is a read-only member: the dashboard knows your email, not your role, and the Users page isn't there.
 
-With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner.
+With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner. A local `./scripts/dev.sh` started with `.env.dev`'s values but without `QCLAB_NEON_AUTH_URL` runs open too, to look at pages on real data without signing in; its database account is still the read-only `qclab_member`, so writes are refused. The production site always signs in.
 
 ## What your laptop can and can't do
 

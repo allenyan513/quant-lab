@@ -24,17 +24,21 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ```
 /                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
-                            one request, GET /api/overview (the latest runs, day by day, are on Daily runs)
+                            one request, GET /api/overview (the latest runs, day by day, are on Pipeline › Records)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
-                            default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
+                            default, read only), Backtests, Paper trade (its paper account, 2026-12-02; canvas
+                            https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL), Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
-/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
+/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Positions / Insights (only if it emitted any) / Orders / Log / Code
 /backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
-/data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
-                            library (a computed input and its values in the features table; /factors and /research redirect), daily pipeline runs
+/data/*  /features           The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
+                            library (a computed input and its values in the features table; /factors and /research redirect)
 /studies[/<runId>]          Every study; not in the sidebar, reached from Features ("All studies", each feature's latest study)
-/users                                                  Accounts and roles (the users permission; in the user menu)
+/pipeline[/records[/<runId>]]   System > Pipeline (2026-12-03; canvas https://claude.ai/artifact/69B8B8rep2pwbxLo1LN6xq): Tonight (one night's
+                            scheduled calls from task_calls against quantlab/jobs/schedule.py, its five steps, the watchdog; ?night=) and Records
+                            (every run record; /daily[/<runId>] redirects here). One request, GET /api/pipeline
+/users                                                  System > Users: accounts and roles (only shown with the users permission)
 /account                                                Profile, password, sessions, role (in the user menu)
 ```
 
@@ -47,7 +51,9 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (strategy page: https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e, 2026-12-01; backtest
-  page: https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
+  page: https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. Exception (Allen 2026-12-02, compared by
+  screenshot): a backtest's page and the Paper trade tab share one compact results layout that fills the window, the page itself never
+  scrolling (`components/results.tsx`, console.css `.cx-results`): headline, tabs, two columns that scroll inside, equity with its drawdown in one panel. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
 - **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
   itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`
@@ -65,9 +71,10 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
   account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
-- The sidebar holds only places to work: Today, Strategies, Data (Data, Features, Daily runs) (Allen 2026-12-01). Who you are is the user menu
+- The sidebar holds only places to work: Today, Strategies, Data (Data, Features), System (Pipeline; Users with the users permission)
+  (Allen 2026-12-01, System 2026-12-03). Who you are is the user menu
   pinned to the bottom of the sidebar (avatar and name; it opens upward): Account (`/dashboard/account`: name, sign-in method, password,
-  sign out everywhere, role), Users (only with the users permission) and Sign out. The top bar keeps only the wordmark, the status dot and the data version
+  sign out everywhere, role) and Sign out. The top bar keeps only the wordmark, the status dot and the data version
   (at phone width, where the sidebar is one scrolling row, the avatar moves to the top bar). The sidebar is exactly as tall as the window
   (`--page-top`/`--page-bottom` as `.cx-page-fill`): a short page must not scroll.
 
@@ -79,6 +86,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   1. `design/ui.tsx`: `Panel`, `PanelHead`, `Kpi`, `KpiStrip`, `StatTile`, `Chip`, `Segmented`, `Pill`, `Bar`, `Th`, `Td`, `Row`, `Stack`, `Grid`, `Facts`, `Empty`…
   2. `design/public-chrome.tsx`: `PageSection` (the page frame), `PageHead`, `EntityHead`, `TabStrip`, `Breadcrumbs`
   3. `components/console.tsx`: the console's own composites, `DataTable`, `Button`, `ConfirmDialog`, `Load`, `ErrorBox`, `RunStatus`, `useToast`…
+     A run's results (headline KPIs, equity / drawdown / yearly charts, statistics, orders, log) are `components/results.tsx`, shared by a
+     backtest and a paper account (2026-12-02): change them there, never copy them into a page.
   4. None of these: build it from Terminal's tokens (`var(--…)`) and the atoms above, and put it in `components/`.
 - The public site (`src/site/`, styles in `site/site.css`) follows the same rules: Terminal's tokens and atoms, `PageSection` for every band.
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);
@@ -99,6 +108,10 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   importing them cost about 4.4 s of every cold Cloud Run start. Import them inside the function that really computes with them; plain lists the console shows
   come from small files or Neon (`data/nyse_calendar.json`, `features/catalog.json`). `tests/web/test_modules.py` checks startup and each endpoint's first request
   against `tests/perf_budget.json`; an endpoint that really reads big tables goes in its `may_load_heavy` with a reason.
+  `tests/test_console_light.py` checks the module-level imports from the code alone (no database needed, every `check.sh`).
+- **Budget per endpoint** (`tests/web/test_endpoint_budget.py`, `tests/perf_budget.json` "endpoints"): the first request to each GET endpoint runs at most
+  `sql` statements, allocates at most `mb`, and asks the bucket for nothing unless `may_download` names it with a reason. A new endpoint is added to
+  `endpoints()` in `tests/web/test_shapes.py`, then `UPDATE_BUDGET=1 uv run pytest tests/web/test_endpoint_budget.py` records its budget; a raised one needs its reason in the PR.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
 - Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth

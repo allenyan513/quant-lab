@@ -1,25 +1,27 @@
 /** One backtest, under its strategy (/strategy/<name>/backtests/<runId>; the old /backtests/<runId> shows the same page), laid out as on the
- * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7). Three states:
+ * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7), made compact on 2026-12-02 (Allen): one head line,
+ * and the results fill the window without the page scrolling (components/results.tsx, shared with the Paper trade tab). Three states:
  *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest), the log placeholder; right: the run
  *    failed             left: the error, where it stopped in the strategy's code, the log; right: the run, other ways a run fails
- *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, returns by year | statistics, the run),
+ *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, the algorithm's own charts, returns by year |
+ *                       statistics, the run), Positions (at the end), Insights (one day's insights; only for a run that emitted some),
  *                       Orders (the fills, trades.csv), Log, Code (the strategy's code on main)
- * An insights-only algorithm (no orders) has no trading statistics: its Overview shows the algorithm's own charts and the daily insights. */
-import { useEffect, useMemo, useState } from "react";
+ * An insights-only algorithm (no orders) has no trading statistics: its Overview shows the algorithm's own charts and the evaluation. */
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders } from "../api/types";
+import type { Backtest, Charts, Evaluation, Holdings, InsightDay, InsightRow, Log, Orders } from "../api/types";
 import { Lines } from "../charts";
-import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
+import { CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
 import { EvaluationCharts } from "../components/Conclusion";
-import { Breadcrumbs, HeadAction, PageHead, PageSection, TabStrip } from "../design/public-chrome";
-import { Bar, Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
-import { codeLabel, day, dollars, duration, int, num, params, time } from "../lib/format";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, PositionsTable, ResultsTabs, rowsOf, StatsTable, YearlyReturns } from "../components/results";
+import { Breadcrumbs, HeadAction } from "../design/public-chrome";
+import { Bar, Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
+import { codeLabel, day, duration, int, num, params, time } from "../lib/format";
 
 const DONE = ["completed", "failed"];
 const STATUS_WORD: Record<string, string> = { queued: "Queued", running: "Running", completed: "Succeeded", failed: "Failed" };
-type Tab = "overview" | "orders" | "log" | "code";
+type Tab = "overview" | "positions" | "insights" | "orders" | "log" | "code";
 
 /** What every state needs about the run, from run.json (written by the engine) or, before it exists, the experiments row. */
 function facts(b: Backtest) {
@@ -63,46 +65,33 @@ export default function BacktestDetail() {
         const took = duration(f.started, f.finished ?? (done ? null : now));
         const pill = `${STATUS_WORD[f.status] ?? f.status} · ${f.status === "failed" ? "after " : ""}${took}`;
         return (
-          <>
-            <PageHead
-              crumbs={
-                <Breadcrumbs
-                  items={[
-                    { label: "Strategies" },
-                    { href: base, label: <span className="num">{f.name}</span> },
-                    { href: `${base}/backtests`, label: "Backtests" },
-                    { label: <span className="num">{b.run_id}</span> },
-                  ]}
-                />
-              }
-              title={
-                <span className="cx-inline">
-                  <span className="num">{f.name}</span>
-                  <Pill size="md" tone={f.status === "completed" ? "up" : f.status === "failed" ? "down" : f.status === "running" ? "accent" : "muted"}>
-                    {pill}
-                  </Pill>
-                </span>
-              }
-              lede={
-                <span className="num">
+          <div className="cx-page-fill">
+            <div className="cx-page-head">
+              <Breadcrumbs
+                items={[
+                  { label: "Strategies" },
+                  { href: base, label: <span className="num">{f.name}</span> },
+                  { href: `${base}/backtests`, label: "Backtests" },
+                  { label: <span className="num">{b.run_id}</span> },
+                ]}
+              />
+              <div className="cx-results-head">
+                <h1 className="cx-results-title num">{f.name}</h1>
+                <Pill tone={f.status === "completed" ? "up" : f.status === "failed" ? "down" : f.status === "running" ? "accent" : "muted"}>{pill}</Pill>
+                <span className="ui-meta num">
                   {f.period} · {f.params} · {codeLabel(f.code)} · by {f.who}
                 </span>
-              }
-              action={
-                f.status === "completed" ? (
-                  <HeadAction href={`${base}/backtests`}>Compare</HeadAction>
-                ) : (
-                  <HeadAction href={base}>Back to strategy</HeadAction>
-                )
-              }
-            />
-            <PageSection pad="bottom">
+                <span className="cx-grow" />
+                {f.status === "completed" ? <HeadAction href={`${base}/backtests`}>Compare</HeadAction> : <HeadAction href={base}>Back to strategy</HeadAction>}
+              </div>
+            </div>
+            <div className="cx-page-body">
               {f.status === "completed" ? (
                 <Finished b={b} f={f} took={took} />
               ) : (
-                <div className="cx-main-aside grid-main-aside">
-                  <div className="cx-stack">{f.status === "failed" ? <Failure b={b} f={f} /> : <Progress b={b} />}</div>
-                  <div className="cx-stack">
+                <div className="cx-results-row">
+                  <div className="cx-results-col">{f.status === "failed" ? <Failure b={b} f={f} /> : <Progress b={b} />}</div>
+                  <div className="cx-results-col">
                     <RunPanel b={b} f={f} took={took} />
                     <Panel>
                       <h3 className="tu-note-t">{f.status === "failed" ? "Run it again" : "Runs on a laptop"}</h3>
@@ -117,8 +106,8 @@ export default function BacktestDetail() {
                   </div>
                 </div>
               )}
-            </PageSection>
-          </>
+            </div>
+          </div>
         );
       }}
     </Load>
@@ -128,9 +117,9 @@ export default function BacktestDetail() {
 /** The run's facts: the right rail of every state. */
 function RunPanel({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   return (
-    <Panel>
-      <PanelHead as="div" title="Run" />
-      <dl className="cx-kv" style={{ gridTemplateColumns: "110px minmax(0, 1fr)", gap: "8px 12px", paddingTop: 12 }}>
+    <Panel flush>
+      <PanelHead title="Run" />
+      <dl className="cx-kv" style={{ gridTemplateColumns: "110px minmax(0, 1fr)", gap: "8px 12px", padding: "12px 16px 16px" }}>
         <dt>Run ID</dt>
         <dd className="num">{b.run_id}</dd>
         <dt>Strategy</dt>
@@ -280,7 +269,7 @@ function Failure({ b, f }: { b: Backtest; f: Facts }) {
           <CodeLines lines={excerpt} first={first} error={(l) => l === excerpt[at.line - first]} />
         </Panel>
       )}
-      {b.has_log && <LogPanel runId={b.run_id} />}
+      {b.has_log && <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} />}
     </>
   );
 }
@@ -288,233 +277,86 @@ function Failure({ b, f }: { b: Backtest; f: Facts }) {
 function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   const [sp] = useSearchParams();
   const path = useLocation().pathname;
-  const tab = (["orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
+  const tab = (["positions", "insights", "orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
   const stats = b.run?.statistics ?? {};
   const traded = !!stats["End Equity"];
   const orders = useApi<Orders>(`/backtests/${b.run_id}/orders?limit=1`);
   const log = useApi<Log>(b.has_log ? `/backtests/${b.run_id}/log?tail=1` : null);
+  const charts = useApi<Charts>(traded ? `/backtests/${b.run_id}/charts` : null);
+  const held = useApi<Holdings>(`/backtests/${b.run_id}/positions`);
   return (
-    <div className="cx-stack">
+    <div className="cx-results">
       {traded && <Headline stats={stats} />}
-      <TabStrip
+      <ResultsTabs
         items={[
           { key: "overview", href: path, label: "Overview", on: tab === "overview" },
+          { key: "positions", href: `${path}?tab=positions`, label: "Positions", count: held.data?.positions.length ?? null, on: tab === "positions" },
+          ...(b.insight_days.length > 0 ? [{ key: "insights", href: `${path}?tab=insights`, label: "Insights", count: b.insight_days.length, on: tab === "insights" }] : []),
           { key: "orders", href: `${path}?tab=orders`, label: "Orders", count: orders.data?.total ?? null, on: tab === "orders" },
           { key: "log", href: `${path}?tab=log`, label: "Log", count: log.data?.total ?? null, on: tab === "log" },
           { key: "code", href: `${path}?tab=code`, label: "Code", on: tab === "code" },
         ]}
       />
       {tab === "overview" && (
-        <div className="cx-main-aside grid-main-aside">
-          <div className="cx-stack">
-            {traded ? <TradingCharts runId={b.run_id} /> : <AlgoCharts runId={b.run_id} skip={[]} />}
+        <div className="cx-results-row">
+          <div className="cx-results-col">
+            {traded ? charts.data ? <PerformanceCharts charts={charts.data.charts} /> : <Loading what="charts" /> : <AlgoCharts runId={b.run_id} skip={[]} />}
             {traded && <AlgoCharts runId={b.run_id} skip={["Equity", "Drawdown"]} />}
             {b.has_evaluation && <Evals runId={b.run_id} />}
-            {b.insight_days.length > 0 && <InsightDayPanel runId={b.run_id} days={b.insight_days} />}
           </div>
-          <div className="cx-stack">
+          <div className="cx-results-col">
             <StatsTable stats={stats} />
+            {charts.data && <YearlyReturns charts={charts.data.charts} />}
             <RunPanel b={b} f={f} took={took} />
           </div>
         </div>
       )}
-      {tab === "orders" && <OrdersPanel runId={b.run_id} />}
-      {tab === "log" &&
-        (b.has_log ? (
-          <LogPanel runId={b.run_id} download />
-        ) : (
-          <Panel flush>
-            <Empty>This run wrote no log.</Empty>
-          </Panel>
-        ))}
-      {tab === "code" && <CodeTab name={f.name} used={f.code} />}
-    </div>
-  );
-}
-
-/** The headline statistics (the engine's statistics.py, as in run.json). The canvas's "win rate" is not computed by the engine: excess
- * annual return over SPY stands in its place. */
-function Headline({ stats }: { stats: Record<string, string> }) {
-  const s = (k: string) => stats[k] ?? "—";
-  const sign = (k: string) => (stats[k]?.startsWith("-") ? "down" : stats[k] ? "up" : undefined);
-  return (
-    <KpiStrip columns={8}>
-      <KpiCell size="sm" label="Equity" value={s("End Equity")} />
-      <KpiCell size="sm" label="Net profit" value={s("Total Return")} tone={sign("Total Return")} sub={stats["Benchmark Return"] && `SPY ${stats["Benchmark Return"]}`} />
-      <KpiCell size="sm" label="Annual return" value={s("Annual Return")} tone={sign("Annual Return")} sub={stats["Benchmark Annual Return"] && `SPY ${stats["Benchmark Annual Return"]}`} />
-      <KpiCell size="sm" label="Sharpe" value={s("Sharpe Ratio")} sub={`volatility ${s("Annual Volatility")}`} />
-      <KpiCell size="sm" label="Max drawdown" value={s("Max Drawdown")} tone="down" />
-      <KpiCell size="sm" label="Excess annual" value={s("Excess Annual Return")} tone={sign("Excess Annual Return")} sub="vs SPY" />
-      <KpiCell size="sm" label="Orders" value={s("Fills")} sub={`turnover ${s("Turnover (Annual)")}/yr`} />
-      <KpiCell size="sm" label="Fees" value={s("Fees")} sub={`dividends ${s("Dividends")}`} />
-    </KpiStrip>
-  );
-}
-
-type Row = Record<string, unknown> & { x: string };
-function rowsOf(series: Record<string, [string, number | null][]>): Row[] {
-  const rows = new Map<string, Row>();
-  for (const [s, points] of Object.entries(series)) for (const [d, v] of points) rows.set(d, { ...(rows.get(d) ?? { x: d }), [s]: v });
-  return [...rows.values()].sort((a, b) => a.x.localeCompare(b.x));
-}
-
-/** Equity vs SPY (with a range), drawdown, and returns by year, from the engine's charts. */
-function TradingCharts({ runId }: { runId: string }) {
-  const q = useApi<Charts>(`/backtests/${runId}/charts`);
-  const [range, setRange] = useState<"1y" | "5y" | "all">("all");
-  const equity = useMemo(() => rowsOf(q.data?.charts.Equity ?? {}), [q.data]);
-  const drawdown = useMemo(() => rowsOf(q.data?.charts.Drawdown ?? {}), [q.data]);
-  if (!q.data) return <Loading what="charts" />;
-  const last = equity.length ? equity[equity.length - 1].x : "";
-  const cut = range === "all" || !last ? "" : `${Number(last.slice(0, 4)) - (range === "1y" ? 1 : 5)}${last.slice(4)}`;
-  const shown = equity.filter((r) => r.x >= cut);
-  return (
-    <>
-      <Lines
-        title={
-          <span className="cx-inline">
-            Equity vs benchmark
-            {(["1y", "5y", "all"] as const).map((k) => (
-              <Chip key={k} pressed={range === k} onClick={() => setRange(k)}>
-                {k === "all" ? "All" : k}
-              </Chip>
-            ))}
-          </span>
-        }
-        note="Starts at 1; dashed = SPY (total return)"
-        data={shown}
-        size="lg"
-        lines={[
-          { key: "Strategy", name: "Strategy" },
-          { key: "Benchmark", name: "SPY", dashed: true },
-        ]}
-      />
-      <Lines title="Drawdown" note="From the running peak" data={drawdown} size="sm" yFormat={(v) => `${(v * 100).toFixed(0)}%`} lines={[{ key: "Strategy", name: "Drawdown" }]} />
-      <YearlyReturns equity={equity} />
-    </>
-  );
-}
-
-/** Returns by year, strategy and SPY, from the equity curve: the last value of each year over the last of the year before. */
-function YearlyReturns({ equity }: { equity: Row[] }) {
-  const years = useMemo(() => {
-    const end = new Map<string, Row>();
-    for (const r of equity) end.set(r.x.slice(0, 4), r);
-    const out: { year: string; s: number | null; b: number | null }[] = [];
-    let prev: Row | undefined = equity[0];
-    for (const [year, r] of end) {
-      const ret = (k: string) => (prev && typeof prev[k] === "number" && typeof r[k] === "number" ? (r[k] as number) / (prev[k] as number) - 1 : null);
-      out.push({ year, s: ret("Strategy"), b: ret("Benchmark") });
-      prev = r;
-    }
-    return out;
-  }, [equity]);
-  if (!years.length) return null;
-  const pct = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`);
-  return (
-    <DataTable
-      head={<PanelHead title="Returns by year" note="strategy vs SPY" />}
-      rows={years}
-      rowKey={(y) => y.year}
-      scroll
-      cols={[
-        { key: "year", title: "Year", render: (y) => <span className="num">{y.year}</span> },
-        { key: "s", title: "Strategy", num: true, render: (y) => <span className={y.s !== null && y.s < 0 ? "c-down" : "c-up"}>{pct(y.s)}</span> },
-        { key: "b", title: "SPY", num: true, render: (y) => <span className="ui-meta">{pct(y.b)}</span> },
-        { key: "x", title: "Excess", num: true, sort: false, render: (y) => (y.s === null || y.b === null ? "—" : pct(y.s - y.b)) },
-      ]}
-    />
-  );
-}
-
-function StatsTable({ stats }: { stats: Record<string, string> }) {
-  const rows = Object.entries(stats);
-  if (!rows.length) return null;
-  return (
-    <Panel flush>
-      <PanelHead title="Statistics" />
-      <table>
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k}>
-              <td className="ui-tdl">{k}</td>
-              <td className="ui-td ui-tdn num">{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function OrdersPanel({ runId }: { runId: string }) {
-  const PAGE = 100;
-  const [offset, setOffset] = useState(0);
-  const [symbol, setSymbol] = useState("");
-  const sym = symbol.trim();
-  const filter = sym ? `&symbol=${encodeURIComponent(sym)}` : "";
-  const q = useApi<Orders>(`/backtests/${runId}/orders?limit=${PAGE}&offset=${offset}${filter}`);
-  const csv = async () => {
-    const all = await api<Orders>(`/backtests/${runId}/orders?limit=5000${filter}`);
-    const lines = ["day,symbol,quantity,price,value,fee,tag", ...all.orders.map((o) => [o.day, o.symbol, o.quantity, o.price, (o.quantity ?? 0) * (o.price ?? 0), o.fee, o.tag].join(","))];
-    download(`orders-${runId}.csv`, lines.join("\n"), "text/csv");
-  };
-  return (
-    <Load q={q} what="orders">
-      {(o) => (
-        <DataTable
-          rows={o.orders}
-          rowKey={(_x, i) => `${offset + i}`}
-          scroll
-          head={
-            <PanelHead title="Orders" note="fills at the open after the order">
-              <input
-                aria-label="Filter orders by symbol"
-                placeholder="Symbol"
-                value={symbol}
-                onChange={(e) => {
-                  setSymbol(e.target.value);
-                  setOffset(0);
-                }}
-                style={{ ...fieldStyle, width: 140 }}
+      {tab === "positions" && (
+        <div className="cx-fill-grow">
+          <Load q={held}>
+            {(h) => (
+              <PositionsTable
+                h={h}
+                file={b.run_id}
+                empty={h.day ? "No positions: the backtest ended in cash." : traded ? "This run kept no positions (backtests from before 2026-12-02): run it again to see them." : "This backtest placed no orders (an insights-only algorithm)."}
               />
-              <Button onClick={csv}>Download CSV</Button>
-            </PanelHead>
-          }
-          empty={sym ? `No orders for ${sym}.` : "This backtest placed no orders (an insights-only algorithm)."}
-          cols={[
-            { key: "day", title: "Time", width: 110, render: (x) => <span className="num">{x.day}</span> },
-            { key: "symbol", title: "Symbol", width: 90, render: (x) => <span className="num fw6">{x.symbol}</span> },
-            { key: "side", title: "Side", width: 70, sort: false, render: (x) => ((x.quantity ?? 0) >= 0 ? <Pill tone="up">Buy</Pill> : <Pill tone="down">Sell</Pill>) },
-            { key: "quantity", title: "Quantity", num: true, width: 100, render: (x) => num(x.quantity, 0) },
-            { key: "price", title: "Fill price", num: true, width: 100, render: (x) => num(x.price, 2) },
-            { key: "value", title: "Value", num: true, width: 130, sort: false, render: (x) => dollars((x.quantity ?? 0) * (x.price ?? 0)) },
-            { key: "fee", title: "Fee", num: true, width: 80, render: (x) => num(x.fee, 2) },
-            { key: "status", title: "Status", width: 80, sort: false, render: () => "Filled" },
-            { key: "tag", title: "Tag", render: (x) => <span className="ui-meta">{x.tag}</span> },
-          ]}
-          foot={
-            <span className="cx-inline">
-              <span>
-                {int(o.orders.length ? offset + 1 : 0)}–{int(offset + o.orders.length)} of {int(o.total)} orders
-              </span>
-              <span className="cx-grow" />
-              {offset > 0 && <Chip onClick={() => setOffset(Math.max(0, offset - PAGE))}>← Newer</Chip>}
-              {offset + PAGE < o.total && <Chip onClick={() => setOffset(offset + PAGE)}>Older →</Chip>}
-            </span>
-          }
-        />
+            )}
+          </Load>
+        </div>
       )}
-    </Load>
+      {tab === "insights" && (
+        <div className="cx-fill-grow">
+          {b.insight_days.length > 0 ? (
+            <InsightDayPanel runId={b.run_id} days={b.insight_days} />
+          ) : (
+            <Panel flush>
+              <Empty>This backtest emitted no insights.</Empty>
+            </Panel>
+          )}
+        </div>
+      )}
+      {tab === "orders" && (
+        <div className="cx-fill-grow">
+          <OrdersPanel base={`/backtests/${b.run_id}`} file={b.run_id} empty="This backtest placed no orders (an insights-only algorithm)." />
+        </div>
+      )}
+      {tab === "log" && (
+        <div className="cx-fill-grow">
+          {b.has_log ? (
+            <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} download />
+          ) : (
+            <Panel flush>
+              <Empty>This run wrote no log.</Empty>
+            </Panel>
+          )}
+        </div>
+      )}
+      {tab === "code" && (
+        <div className="cx-fill-grow">
+          <CodeTab name={f.name} used={f.code} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -565,66 +407,49 @@ const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "
   flat: { label: "Flat", tone: "muted" },
 };
 
-/** Views issued on one day (the engine's insights/<date>.json): ranking strategies sorted by score (magnitude) from high to low. */
+/** The insights issued on one day (the engine's insights/<date>.json), highest score first, in one panel that fills the tab. An insight
+ * dated D is issued before D's open, so it could see closes up to the trading day before ("saw closes through"). Picking another day keeps
+ * the current table until the new one arrives. */
 function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   const [d, setD] = useState(days[days.length - 1]);
   const q = useApi<InsightDay>(`/backtests/${runId}/insights/${d}`);
+  const [shown, setShown] = useState<InsightDay>();
+  useEffect(() => {
+    if (q.data) setShown(q.data);
+  }, [q.data]);
+  if (!shown) return <Load q={q} what="insights">{() => null}</Load>;
   return (
-    <div className="cx-stack">
-      <Panel flush>
-        <PanelHead title="Daily insights" note={`Insights on ${days.length} days`}>
+    <DataTable
+      rows={shown.insights}
+      rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
+      sort={{ key: "magnitude", desc: true }}
+      scroll
+      empty="No insights on this day."
+      head={
+        <PanelHead
+          title="Insights"
+          note={
+            <>
+              <span className="num">{int(shown.insights.length)}</span> issued before the <span className="num">{d}</span> open · saw closes through{" "}
+              <span className="num">{shown.data_through ?? "—"}</span> · insights on <span className="num">{days.length}</span> days
+            </>
+          }
+        >
           <select value={d} onChange={(e) => setD(e.target.value)} style={fieldStyle} aria-label="Insight day">
             {[...days].reverse().map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </PanelHead>
-      </Panel>
-      <Load q={q} what="insights">
-        {(p) => (
-          <DataTable
-            rows={p.insights}
-            rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
-            sort={{ key: "magnitude", desc: true }}
-            scroll
-            head={<span className="num">Data through {p.data_through ?? "—"} · {int(p.insights.length)} insights</span>}
-            cols={[
-              { key: "symbol", title: "Symbol", render: (r) => <span className="num">{r.symbol}</span> },
-              { key: "direction", title: "Insight", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
-              { key: "magnitude", title: "Score", num: true, render: (r) => num(r.magnitude, 4) },
-              { key: "period_days", title: "Period (days)", num: true, render: (r) => num(r.period_days, 0) },
-              { key: "tag", title: "Tag", render: (r) => r.tag ?? "" },
-            ]}
-          />
-        )}
-      </Load>
-    </div>
+      }
+      cols={[
+        { key: "symbol", title: "Symbol", render: (r) => <span className="num">{r.symbol}</span> },
+        { key: "direction", title: "Insight", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
+        { key: "magnitude", title: "Score", num: true, render: (r) => num(r.magnitude, 4) },
+        { key: "period_days", title: "Period (days)", num: true, render: (r) => num(r.period_days, 0) },
+        { key: "tag", title: "Tag", render: (r) => r.tag ?? "" },
+      ]}
+    />
   );
 }
 
-function LogPanel({ runId, download: canDownload }: { runId: string; download?: boolean }) {
-  const [all, setAll] = useState(false);
-  const q = useApi<Log>(`/backtests/${runId}/log?tail=${all ? 200000 : 500}`);
-  const save = async () => {
-    const full = await api<Log>(`/backtests/${runId}/log?tail=200000`);
-    download(`log-${runId}.txt`, full.lines.join("\n"), "text/plain");
-  };
-  return (
-    <Panel flush>
-      <PanelHead
-        title="Log"
-        note={q.data && (q.data.lines.length < q.data.total ? `Last ${q.data.lines.length} of ${q.data.total} lines` : `${q.data.total} lines`)}
-      >
-        {q.data && q.data.lines.length < q.data.total && <Chip onClick={() => setAll(true)}>Show all</Chip>}
-        {canDownload && <Button onClick={save}>Download</Button>}
-      </PanelHead>
-      {q.error ? (
-        <ErrorBox error={q.error} retry={q.reload} />
-      ) : !q.data ? (
-        <Loading what="log" />
-      ) : (
-        <CodeLines lines={q.data.lines} first={q.data.total - q.data.lines.length + 1} error={(l) => l.includes("[ERROR]")} />
-      )}
-    </Panel>
-  );
-}

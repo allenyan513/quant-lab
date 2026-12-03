@@ -120,7 +120,8 @@ class RsiDip(QCAlgorithm):
 | `outputs.format` | Only `1` exists |
 | `outputs.horizon` | Required when enabled: `<n>m` for months or `<n>d` for trading days |
 | `parameters.version` | Required when enabled: written into every file |
-| `paper_trade`, `live_trade` | Not built yet: leave them out or `false` |
+| `paper_trade` | Paper trading, separate from outputs: [Paper trading](../how-it-works/11-paper-trading.md) |
+| `live_trade` | Not built yet: leave it out or `false` |
 
 The reader is strict: an unknown key, or a key dropped earlier (`title`, `live`, a top-level `horizon`), is an error that names the file and the fix, so a typo can't silently drop a strategy from the daily run. `quantlab/engine/strategy_config.py` holds the rules, and `tests/engine/test_strategy_config.py` checks every `config.json` in git.
 
@@ -165,7 +166,7 @@ Ignore the statistics it prints; one day has none worth reading. Look in the fol
 | `log.txt` | Your `self.log` and `self.error` lines, and the engine's |
 
 > [!WARNING]
-> `ql live` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, tutorial 3's `set_alpha` version shows exactly that for 2025-01-02: no `insights/` folder, and `log.txt` ends with `no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped`.
+> `ql live` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
 
 Don't use `ql results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one from your local dashboard.
 
@@ -180,7 +181,7 @@ flowchart LR
 
 Open the PR into `dev` as usual. Once Allen merges and releases it to `main`, the online pipeline picks up your `config.json`: from the next weekday evening it writes `results/rsi_dip/<next trading day>.json`, and your strategy's **Outputs** tab on the online dashboard shows the latest file. The overview's **Daily outputs** column says `Written` for the day, or why not.
 
-If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. The Daily runs page shows each try and its error.
+If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. System › Pipeline shows each call and each try with its error.
 
 ## 5. How others read the files
 

@@ -1,7 +1,7 @@
 # QuantLab
 
 QuantLab is a quant trading research platform. Download 20 years of US stock data to your laptop, research it there,
-write a trading strategy in QuantConnect's style and backtest it; paper trading and live trading are planned.
+write a trading strategy in QuantConnect's style and backtest it; paper trading runs strategies forward every night on simulated money; live trading is planned.
 
 ## Docs
 
@@ -29,7 +29,7 @@ and add your own study and backtest records), so nothing you do locally can touc
 ## Submit your work
 
 - Just talk to your Claude; it reads [CLAUDE.md](CLAUDE.md) first.
-- Work on a branch from `dev` (`feature/<topic>`), run `uv run ruff check && uv run pytest` (CI doesn't run on PRs into `dev`),
+- Work on a branch from `dev` (`feature/<topic>`), run `./scripts/check.sh` (CI doesn't run on PRs into `dev`; Claude runs it by itself before opening a PR),
   and open the PR against `dev` (`gh pr create --base dev`). The description starts with "Risk": what changed, what it affects, how you checked it.
   **Never push to `dev` or `main` directly.**
 - Allen reviews and merges. Once it reaches `main`, the strategy and its backtests show on the online dashboard.

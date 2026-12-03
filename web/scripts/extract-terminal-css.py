@@ -10,7 +10,8 @@ import sys
 
 SRC = sys.argv[1]
 OUT = sys.argv[2]
-lines = open(SRC).read().split("\n")
+with open(SRC) as f:
+    lines = f.read().split("\n")
 
 # (start, end) are 1-based line numbers, both inclusive
 RANGES = [
@@ -103,5 +104,6 @@ for a, b in RANGES:
 css = "".join(pieces)
 css = css.replace('url("/fonts/', 'url("./fonts/')
 css = re.sub(r"\n{3,}", "\n\n", css)
-open(OUT, "w").write(css)
+with open(OUT, "w") as f:
+    f.write(css)
 print(len(css.splitlines()), "lines")

@@ -76,7 +76,7 @@ class Results:
         self.run_dir = Path(self.run_dir)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self._started = datetime.now(UTC)
-        self._log = open(self.run_dir / "log.txt", "a", encoding="utf-8", buffering=1)
+        self._log = open(self.run_dir / "log.txt", "a", encoding="utf-8", buffering=1)  # noqa: SIM115 -- open for the run, closed in close()
         self._write_run("running")
 
     # -- Writing --

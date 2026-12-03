@@ -35,6 +35,47 @@ for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLA
     os.environ.pop(_name, None)
 
 
+# Keeps the fast tests fast. CI sets QUANTLAB_SLOW_LIMIT (seconds): a test that is marked neither `slow` nor `guard` and
+# whose own run (not its fixtures) takes longer fails the session. Locally unset: nothing is checked.
+_SLOW_LIMIT = float(os.environ.get("QUANTLAB_SLOW_LIMIT") or 0)
+_too_slow: list[tuple[str, float]] = []
+
+# Nothing is skipped quietly in CI (#332 item 59): the strongest guards (API shapes, sign-in, heavy reads, the module budget)
+# need Postgres and skip without it, which would let a release through unchecked. CI sets QUANTLAB_NO_SKIPS: a skip whose
+# reason is not below fails the session. Locally unset: a laptop without Postgres still runs the rest.
+_NO_SKIPS = bool(os.environ.get("QUANTLAB_NO_SKIPS"))
+ALLOWED_SKIPS = (
+    "No legends/",          # the old code is on Allen's laptop only (tests/research/test_grading.py)
+    "No CJK font",          # a chart test needs a Chinese font, which CI's runner lacks (tests/research/test_read_cli.py)
+    "not a git checkout",   # repo-file rules outside a checkout
+)
+_skipped: list[tuple[str, str]] = []
+
+
+def pytest_runtest_logreport(report):
+    if _SLOW_LIMIT and report.when == "call" and report.duration > _SLOW_LIMIT \
+            and "slow" not in report.keywords and "guard" not in report.keywords:
+        _too_slow.append((report.nodeid, report.duration))
+    if _NO_SKIPS and report.skipped and not hasattr(report, "wasxfail"):
+        reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+        if not any(a in reason for a in ALLOWED_SKIPS):
+            _skipped.append((report.nodeid, reason))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if _skipped:
+        lines = "\n".join(f"  {n}: {r}" for n, r in _skipped)
+        print(f"\n{len(_skipped)} test(s) were skipped, and QUANTLAB_NO_SKIPS says nothing may be (a skipped guard checks "
+              f"nothing). Fix what is missing (Postgres: QUANTLAB_TEST_DATABASE_URL), or add the reason to ALLOWED_SKIPS in "
+              f"tests/conftest.py with why:\n{lines}")
+        session.exitstatus = 1
+    if _too_slow:
+        lines = "\n".join(f"  {s:5.1f} s  {n}" for n, s in _too_slow)
+        print(f"\n{len(_too_slow)} unmarked test(s) took over {_SLOW_LIMIT:g} s. Mark each @pytest.mark.slow "
+              f"(skipped by scripts/check.sh), or make it faster:\n{lines}")
+        session.exitstatus = 1
+
+
 @pytest.fixture(scope="session")
 def store(tmp_path_factory) -> Store:
     return make_store(tmp_path_factory.mktemp("store"))

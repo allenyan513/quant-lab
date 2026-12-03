@@ -4,12 +4,11 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
-from fake_fmp import FakeFmp
+from test_pipeline import loaded as load_world
 
 from quantlab.contracts.errors import DataCheckFailed
 from quantlab.core import NY
 from quantlab.data import quarantine as Q
-from quantlab.data.load import load
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, MemoryReviews
 from quantlab.data.store import Store
@@ -89,10 +88,9 @@ def _sid(store, symbol):
 @pytest.fixture
 def loaded(store, tmp_path, settings):
     """Loaded up to 2022-05-26, a few days before the world's 4-for-1 split on 2022-06-01."""
-    fake = FakeFmp(store, date(2022, 5, 26))
-    version = load(tmp_path / "data", settings, date(2021, 1, 4), date(2022, 5, 26), fmp=fake.client(), log=lambda m: None)
+    got, fake = load_world(store, tmp_path, settings, date(2022, 5, 26), first=date(2021, 1, 4))    # loaded once, copied per test
     symbol = store.read("symbols", where="sid = ?", params=[K.SPLIT_4_FOR_1])["symbol_fmp"].iloc[0]
-    return Store(tmp_path / "data", version), fake, symbol
+    return got, fake, symbol
 
 
 def _run(got, fake, day, settings, **kw):
@@ -101,6 +99,7 @@ def _run(got, fake, day, settings, **kw):
     return report, Store(got.root, report.version)
 
 
+@pytest.mark.slow
 def test_a_wrong_split_quarantines_its_stock_and_the_update_goes_on(loaded, settings):
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0       # FMP records the split wrongly (no day fits it)
@@ -121,6 +120,7 @@ def test_a_wrong_split_quarantines_its_stock_and_the_update_goes_on(loaded, sett
     assert sid in DataPortal(s).securities().index
 
 
+@pytest.mark.slow
 def test_a_split_judged_real_releases_the_stock(loaded, settings):
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
@@ -132,6 +132,7 @@ def test_a_split_judged_real_releases_the_stock(loaded, settings):
     assert Q.current(s).empty and sid in DataPortal(s).securities().index
 
 
+@pytest.mark.slow
 def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch):
     got, fake, _ = loaded
     monkeypatch.setattr(Q, "MAX_NEW", 0)
@@ -140,3 +141,38 @@ def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch)
         _run(got, fake, date(2022, 6, 6), settings)
     assert [c.name for c in e.value.checks if c.level == "block" and not c.ok] == ["quarantine.size"]
     assert Store(got.root).version == got.version                                 # not committed
+
+
+# -- Values a reviewer judged wrong (the wrong_values table) --
+
+@pytest.mark.slow
+def test_a_value_judged_wrong_is_blank_in_every_read_after_the_next_update(loaded, settings):
+    """The verdict lives in the database; the daily update copies it into the data version, so every DataPortal (the
+    pipeline's features, a laptop's backtest) leaves the value out, with no reviews argument."""
+    got, fake, symbol = loaded
+    sid = _sid(got, symbol)
+    day = date(2022, 5, 25)
+    reviews = MemoryReviews()
+    reviews.set("price", sid, day, "wrong")
+    reviews.set("cap", sid, day, "wrong")
+    reviews.set("price", sid, date(2022, 5, 24), "real")                       # only "wrong" verdicts count
+
+    def close(s):
+        return DataPortal(s).prices([sid], ("close",), first=day, last=day, adjust="raw")["close"]
+
+    assert close(got).notna().all()                                             # judged, but not yet in the data
+    _, s = _run(got, fake, date(2022, 5, 27), settings, reviews=reviews)
+    assert s.read("wrong_values")[["kind", "sid"]].values.tolist() == [["cap", sid], ["price", sid]]
+    assert close(s).isna().all()
+    assert DataPortal(s, date(2022, 5, 26)).market_cap([sid]).at[sid, "date"] == pd.Timestamp("2022-05-24")   # the day before
+    neighbours = DataPortal(s).prices([sid], ("close",), first=date(2022, 5, 24), last=date(2022, 5, 26), adjust="raw")
+    assert neighbours["close"].notna().sum() == 2                                # only the judged day is blank
+
+    reviews.set("price", sid, day, "real")                                       # a reviewer changes their mind
+    reviews.set("cap", sid, day, "real")
+    _, s = _run(s, fake, date(2022, 5, 31), settings, reviews=reviews)
+    assert s.read("wrong_values").empty and close(s).notna().all()
+
+
+def test_without_the_table_nothing_is_blanked(store):
+    assert not store.has("wrong_values") and DataPortal(store).reviews is None

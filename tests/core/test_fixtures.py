@@ -5,6 +5,7 @@ This reads with Store.read directly (not through DataPortal): what is checked is
 import json
 
 import pandas as pd
+import pytest
 
 from quantlab.contracts.schemas import TABLES
 from quantlab.testing import cases as K
@@ -19,7 +20,7 @@ def close(store, sid):
     return store.read("prices_daily", ["date", "close"], "sid = ? order by date", [sid]).set_index("date")["close"]
 
 
-ONLY_WHEN_NEEDED = {"quarantine"}       # written only once a daily check isolates a stock: clean fake data has none
+ONLY_WHEN_NEEDED = {"quarantine", "wrong_values"}   # written only by the daily update (an isolated stock, a "wrong" verdict): clean fake data has none
 
 
 def test_every_contract_table_is_there_and_valid(store):
@@ -33,6 +34,7 @@ def test_every_contract_table_is_there_and_valid(store):
         spec.arrow(frame)                                  # validate again after reading back: it matches the table schema
 
 
+@pytest.mark.slow
 def test_same_arguments_give_the_same_data(tmp_path, store):
     again = make_store(tmp_path / "again")
     for name in set(TABLES) - ONLY_WHEN_NEEDED:

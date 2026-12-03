@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from .test_shapes import endpoints
 
 TESTS = Path(__file__).resolve().parents[1]
@@ -29,6 +31,7 @@ def test_starting_the_service(tmp_path):
                                       "Find what new import came in; if it's needed, re-measure and reset the budget with a reason in the PR")
 
 
+@pytest.mark.guard
 def test_first_request_to_each_endpoint(world):
     world.client().get("/api/features")       # the pipeline normally fills feature_coverage; warm the database, not the process
     allowed = BUDGET["may_load_heavy"]

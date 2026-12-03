@@ -288,7 +288,7 @@ tr.cx-sel > td {
   height: calc(100vh - var(--appbar-h) - var(--page-top) - var(--page-bottom)); /* = .cx-page-fill: never taller than the window */
   z-index: 5; /* sticky makes it a stacking context: lift it so the open menu is above the page's tables */
 }
-/* The open-mode banner (40px, local and fake-data servers only) sits above the page: take it off every full-window height, or a short
+/* The open-mode banner (40px, local servers with no sign-in only) sits above the page: take it off every full-window height, or a short
    page scrolls by the banner's height. */
 .cx-banner ~ .app-main {
   min-height: calc(100vh - var(--appbar-h) - 40px);
@@ -511,9 +511,10 @@ body {
   white-space: nowrap;
 }
 
-/* -- Short mono text such as the code version does not wrap -- */
+/* -- Short mono text such as the code version does not wrap; on a .cx-inline row, its items stay on one line (a table cell's pills) -- */
 .cx-nowrap {
   white-space: nowrap;
+  flex-wrap: nowrap;
 }
 
 /* -- The user menu at the bottom of the sidebar (components/shell.tsx UserMenu): Terminal's .app-menu-pop and .app-menu-item, opened from an avatar -- */
@@ -817,8 +818,96 @@ body {
   max-height: none;
   overflow: auto;
 }
-.cx-fill-grow .cx-scroll thead th {
-  top: 0;
+.cx-fill-grow .cx-scroll thead th,
+.cx-results-col .cx-scroll thead th {
+  top: 0; /* these scroll inside their own box, not with the page: stick to its top, not under the top bar */
+}
+/* -- A run's results filling the window: the backtest page and the Paper trade tab (Allen 2026-12-02: compact, no page scroll). Headline and
+      tabs on top, 12px apart; below, two columns (8 + 4) that scroll inside; the equity chart takes the height the column has left. -- */
+.cx-results {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cx-results > * {
+  flex: none;
+}
+.cx-results > .cx-results-row,
+.cx-results > .cx-fill-grow {
+  flex: 1;
+}
+.cx-results-row {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+.cx-results-col {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cx-results-col > * {
+  flex: none;
+}
+.cx-results-col > .cx-grow-chart {
+  flex: 1 0 320px;
+  display: flex;
+  flex-direction: column;
+}
+.cx-grow-chart > .ui-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cx-grow-chart .cx-chart-main {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.cx-chart-main {
+  height: 300px;
+  padding-bottom: 0;
+}
+.cx-chart-dd {
+  height: 84px;
+  padding-top: 0;
+  border-top: 1px dashed var(--border);
+}
+.cx-results-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.cx-results-tabs > .tab-nav {
+  flex: 1;
+  min-width: 0;
+}
+.cx-results-tabs .tab-strip {
+  border-bottom: 0;
+}
+.cx-results-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 2px 0 6px;
+}
+.cx-results-head .cx-grow {
+  flex: 1;
+}
+.cx-results-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
 }
 .cx-grid-3 {
   display: grid;
@@ -839,9 +928,16 @@ body {
     height: auto;
   }
   .cx-fill-row,
+  .cx-results-row,
   .cx-grid-3 {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+  }
+  .cx-results-col {
+    overflow: visible;
+  }
+  .cx-grow-chart .cx-chart-main {
+    height: 300px;
   }
   .cx-fill-grow .cx-scroll {
     max-height: 70vh;
@@ -878,4 +974,194 @@ body {
 .cx-need-t {
   flex: 1;
   min-width: 0;
+}
+
+/* -- System > Pipeline, Tonight (pages/Pipeline.tsx; canvas https://claude.ai/artifact/69B8B8rep2pwbxLo1LN6xq, 2026-12-03):
+   one night on a 16:00–23:00 axis, a lane per job with a square per expected call, and the runs as bars -- */
+.cx-tl {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.cx-tl-axis {
+  position: relative;
+  height: 22px;
+}
+.cx-tl-axis > span {
+  position: absolute;
+  top: 2px;
+  font-size: 11px;
+}
+.cx-tl-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.cx-tl-label b {
+  font-size: 13px;
+}
+.cx-tl-track {
+  position: relative;
+  height: 56px;
+  border-top: 1px solid var(--border);
+}
+.cx-tl-alt {
+  background: var(--panel-2);
+}
+.cx-tl-end {
+  border-bottom: 1px solid var(--border);
+}
+.cx-tl-hour {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--border);
+}
+.cx-tl-close {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+.cx-tl-now {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 0;
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+}
+.cx-tl-nowlabel {
+  position: absolute;
+  top: -2px;
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.cx-tick {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cx-tick-manual {
+  border-radius: 50%;
+}
+.cx-tick[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--text);
+}
+.cx-tl-bar {
+  position: absolute;
+  top: 14px;
+  height: 14px;
+  min-width: 3px;
+  border-radius: 3px;
+}
+.cx-tl-retry {
+  position: absolute;
+  top: 14px;
+  height: 14px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--down);
+}
+.cx-tl-note {
+  position: absolute;
+  top: 32px;
+  white-space: nowrap;
+}
+/* a call's (or a night's) state: the squares, the legend and the last-10-nights strip share these */
+.cx-sq {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 2px solid transparent;
+}
+.cx-st-ran,
+.cx-st-running {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.cx-st-busy {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.cx-st-nothing,
+.cx-st-waiting {
+  background: var(--border-2);
+  border-color: var(--border-2);
+}
+.cx-st-failed {
+  background: var(--down);
+  border-color: var(--down);
+}
+.cx-st-ok {
+  background: var(--up);
+  border-color: var(--up);
+}
+.cx-st-problems {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+.cx-st-upcoming {
+  background: var(--panel);
+  border: 2px dashed var(--muted-2);
+}
+.cx-st-missed {
+  background: var(--panel);
+  border: 2px dashed var(--warn);
+}
+.cx-st-unrecorded {
+  background: var(--panel);
+  border: 2px dotted var(--border-2);
+}
+.cx-call {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.cx-call-time {
+  font-size: 18px;
+}
+.cx-warnbox {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  font-size: 13px;
+}
+.cx-cmd {
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 12px;
+  white-space: normal;
+}
+@media (max-width: 1023px) {
+  .cx-call {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cx-tl {
+    grid-template-columns: 110px minmax(560px, 1fr);
+    overflow-x: auto;
+  }
 }

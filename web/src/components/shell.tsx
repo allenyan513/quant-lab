@@ -23,13 +23,13 @@ import "../design/side-nav.css";
 /** accent: an action, not a page ("+ New strategy"); mono: the label is a name in code (a strategy's folder name). */
 type Group = { label: string; items: { to: string; label: string; accent?: boolean; mono?: boolean }[] };
 
-/** The sidebar holds only places to work (Allen 2026-12-01): today's overview, the strategies, and Data (the data with its checks, review
- * and securities in tabs, the features computed from it, and the daily runs that update it and write the result files). Who you are
- * (Account, sign out, Users for those with the users permission) is the menu at the bottom of the sidebar, not a group.
+/** The sidebar holds only places to work (Allen 2026-12-01): today's overview, the strategies, Data (the data with its checks, review
+ * and securities in tabs, and the features computed from it) and System (2026-12-03: Pipeline, the nightly jobs and their records; Users,
+ * only with the users permission). Who you are (Account, sign out) is the menu at the bottom of the sidebar, not a group.
  * Studies are not listed: they are reached from the Features page (each feature's latest study, "All studies").
  * The strategy group lists every strategy from GET /api/team/strategies by its folder name alone (no display titles, no marks; Allen 2026-12-01):
  * the folders in this site's strategies/. Adding a strategy never needs a change here. */
-export function groups(team: TeamStrategies["strategies"] = []): Group[] {
+export function groups(team: TeamStrategies["strategies"] = [], canUsers = false): Group[] {
   return [
     { label: "Today", items: [{ to: "/", label: "Overview" }] },
     {
@@ -44,8 +44,11 @@ export function groups(team: TeamStrategies["strategies"] = []): Group[] {
       items: [
         { to: "/data", label: "Data" },
         { to: "/features", label: "Features" },
-        { to: "/daily", label: "Daily runs" },
       ],
+    },
+    {
+      label: "System",
+      items: [{ to: "/pipeline", label: "Pipeline" }, ...(canUsers ? [{ to: "/users", label: "Users" }] : [])],
     },
   ];
 }
@@ -94,8 +97,8 @@ export function AppBar({ overview, me, onSignOut }: { overview?: Overview; me?: 
 }
 
 /** The user menu, pinned to the bottom of the sidebar like most dashboards (Allen 2026-12-01; before that at the right of the top bar):
- * an avatar with initials and the name; it opens upward with the email, the role, Account (profile, password, sessions), Users (with
- * the users permission) and Sign out. Closes on a click elsewhere, on Escape, and when a page is picked. */
+ * an avatar with initials and the name; it opens upward with the email, the role, Account (profile, password, sessions) and Sign out.
+ * It is about "me"; Users moved to the System group (2026-12-03). Closes on a click elsewhere, on Escape, and when a page is picked. */
 export function UserMenu({ me, onSignOut, place = "side" }: { me: LabMe; onSignOut?: () => void; place?: "side" | "bar" }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -120,7 +123,7 @@ export function UserMenu({ me, onSignOut, place = "side" }: { me: LabMe; onSignO
         className="cx-user-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        data-current={path === "/account" || path === "/users" ? "" : undefined}
+        data-current={path === "/account" ? "" : undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <span className="cx-avatar" aria-hidden>
@@ -138,11 +141,6 @@ export function UserMenu({ me, onSignOut, place = "side" }: { me: LabMe; onSignO
           <Link to="/account" className="app-menu-item" role="menuitem">
             Account and password
           </Link>
-          {me.permissions.includes("users") && (
-            <Link to="/users" className="app-menu-item" role="menuitem">
-              Users
-            </Link>
-          )}
           {onSignOut && (
             <button type="button" className="app-menu-item cx-user-out" role="menuitem" onClick={onSignOut}>
               Sign out
@@ -156,7 +154,7 @@ export function UserMenu({ me, onSignOut, place = "side" }: { me: LabMe; onSignO
 
 export function SideNav({ me, onSignOut }: { me?: LabMe; onSignOut?: () => void }) {
   const team = useApi<TeamStrategies>("/team/strategies", { refresh: 300 }).data?.strategies;
-  const all = groups(team);
+  const all = groups(team, !!me?.permissions.includes("users"));
   const active = sectionOf(useLocation().pathname, all);
   return (
     <nav className="side" aria-label="Console sections">
@@ -194,8 +192,8 @@ export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; 
           <PageSection as="div" pad="flush" className="cx-inline">
             <Pill tone="warn">Open</Pill>
             <span>
-              This server checks no sign-in (no <span className="num">QCLAB_NEON_AUTH_URL</span> and no token): everyone is admin here. Only tests and the
-              fake-data server run like this.
+              This server checks no sign-in (no <span className="num">QCLAB_NEON_AUTH_URL</span> and no token): everyone is admin here. Only local servers run like
+              this: tests, the fake-data server, or a local site started without the sign-in address. The production site always signs in.
             </span>
           </PageSection>
         </div>

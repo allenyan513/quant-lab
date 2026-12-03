@@ -63,7 +63,7 @@ def test_the_table_matches_exchange_calendars_day_by_day():
 def test_the_table_reaches_at_least_two_years_ahead():
     """Past the table the functions fall back to exchange_calendars, whose own default end is about a year ahead. Regenerate well before then."""
     _, last, _, _ = cal._table()
-    assert (last - date.today()).days > 730, "regenerate: uv run python -m quantlab.data.calendar <a later last date>"
+    assert (last - date.today()).days > 730  # noqa: DTZ011 -- about the real today on purpose, "regenerate: uv run python -m quantlab.data.calendar <a later last date>"
 
 
 def test_answers_need_no_pandas():

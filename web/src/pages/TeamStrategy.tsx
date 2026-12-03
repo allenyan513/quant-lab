@@ -4,7 +4,7 @@
  *    Code         (the default) left: the file's code (read only, this server's code = main); right: the files, About (config.json and
  *                 main.py: description, author, parameters, cash, benchmark, and whether outputs / paper / live trade are on), read only
  *    Backtests    the latest backtest's KPIs and the equity of the ticked backtests (?ids=; none ticked = the latest one), then the table
- *    Paper trade  not built yet: says so, what it will show, and its section in config.json
+ *    Paper trade  the strategy's paper account (PaperTrade.tsx, 2026-12-02): equity, positions, next open, segments, days, last night
  *    Live trade   not built yet: the same
  *    Outputs      the daily result files (results/<name>/<date>.json; was "Daily results"), ?day= picks a day; right: config.json's outputs
  * Backtests run on laptops (uv run ql backtest <name>) and show up here; the site runs none (2026-11-29). One backtest opens at
@@ -17,9 +17,9 @@ import type { InsightRow, ResultFile, ResultIndex, StrategyConfig, TeamBacktest,
 import { Lines } from "../charts";
 import { CodeView } from "../components/CodeView";
 import { DataTable, ErrorBox, fieldStyle, Load, RunStatus } from "../components/console";
-import { useMe } from "../components/me";
 import { Breadcrumbs, TabStrip } from "../design/public-chrome";
-import { Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
+import { PaperTrade } from "./PaperTrade";
+import { Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { codeLabel, day, dollars, duration, int, num, params, time } from "../lib/format";
 
 const TABS = ["code", "backtests", "paper-trade", "live-trade", "outputs"] as const;
@@ -230,21 +230,14 @@ function LatestKpis({ name, latest }: { name: string; latest: TeamBacktest | und
   );
 }
 
-type StatusFilter = "all" | "running" | "completed" | "failed";
+/** No status / started-by filters while a strategy has only a handful of backtests (Allen 2026-12-02); bring them back when lists grow. */
 function Backtests({ d }: { d: TeamStrategyDetail }) {
-  const me = useMe();
   const name = d.strategy.name;
   const [sp, setSp] = useSearchParams();
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [mine, setMine] = useState(false);
   const picked = (sp.get("ids") ?? "").split(",").filter(Boolean);
   const latest = d.backtests.find((b) => b.status === "completed");
   const curves = picked.length ? d.backtests.filter((b) => picked.includes(b.run_id) && b.has_curve) : d.backtests.filter((b) => b.has_curve).slice(0, 1);
-  const rows = d.backtests.filter(
-    (b) =>
-      (status === "all" || (status === "running" ? b.status === "running" || b.status === "queued" : b.status === status)) &&
-      (!mine || (b.requested_by ?? "") === (me?.email ?? "")),
-  );
+  const rows = d.backtests;
   const toggle = (id: string) => {
     const next = new URLSearchParams(sp);
     const ids = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
@@ -252,12 +245,6 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
     else next.delete("ids");
     setSp(next, { replace: true });
   };
-  const chips = <T extends string>(value: T, set: (v: T) => void, options: [T, string][]) =>
-    options.map(([k, label]) => (
-      <Chip key={k} pressed={value === k} onClick={() => set(k)}>
-        {label}
-      </Chip>
-    ));
   return (
     <>
       <LatestKpis name={name} latest={latest} />
@@ -269,23 +256,13 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
           <Empty>{latest && !traded(latest) ? "No equity curves: an insights-only strategy never holds positions." : "No backtest with an equity curve yet."}</Empty>
         </Panel>
       )}
-      <div className="cx-toolbar">
-        <div className="cx-inline">
-          <span className="ui-meta">Status</span>
-          {chips(status, setStatus, [["all", "All"], ["running", "Running"], ["completed", "Completed"], ["failed", "Failed"]])}
-        </div>
-        <div className="cx-inline">
-          <span className="ui-meta">Started by</span>
-          {chips(mine ? "me" : "any", (v) => setMine(v === "me"), [["any", "Anyone"], ["me", "Me"]])}
-        </div>
-      </div>
       <div className="cx-fill-grow">
         <DataTable
           rows={rows}
           rowKey={(b) => b.run_id}
           scroll
           empty={`No backtests here. Run one on your laptop: uv run ql backtest ${name}`}
-          foot={<span>{int(rows.length)} of {int(d.backtests.length)} backtests · tick the ones with an equity curve to compare them above</span>}
+          foot={<span>{int(rows.length)} backtests · tick the ones with an equity curve to compare them above</span>}
           cols={[
             {
               key: "pick",
@@ -296,7 +273,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
                 <input type="checkbox" aria-label="Compare this backtest" disabled={!b.has_curve} checked={picked.includes(b.run_id)} onChange={() => toggle(b.run_id)} />
               ),
             },
-            { key: "status", title: "Status", width: 150, render: (b) => <span className="cx-inline"><Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link><OtherCode b={b} /></span> },
+            { key: "status", title: "Status", width: 200, render: (b) => <span className="cx-inline cx-nowrap"><Link to={runPath(name, b.run_id)}><RunStatus status={b.status} /></Link><OtherCode b={b} /></span> },
             { key: "span", title: "Period", sort: false, render: (b) => <Link to={runPath(name, b.run_id)} className="num">{runSpan(b)}</Link> },
             { key: "params", title: "Params", sort: false, render: (b) => <span className="num">{runParams(b)}</span> },
             { key: "by", title: "Started by", sort: false, render: (b) => by(b) },
@@ -312,20 +289,9 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
   );
 }
 
-// -- Paper trade, Live trade: not built yet --
+// -- Live trade: not built yet --
 
 const NOT_BUILT = {
-  "paper-trade": {
-    key: "paper_trade",
-    title: "Paper trading",
-    what: "Paper trading will run this strategy every trading day against a simulated broker, with the same fill rules, fees and slippage as a backtest, and keep its cash, positions and orders from one day to the next. Nothing real is bought or sold.",
-    later: "Its other fields (starting cash, start day) come with the feature itself, not before.",
-    blocks: [
-      ["Equity since start", "One line per day against SPY, from the day it was switched on"],
-      ["Positions", "What it holds now: shares, cost, value, weight"],
-      ["Orders by day", "What it bought and sold each day, at what fill"],
-    ],
-  },
   "live-trade": {
     key: "live_trade",
     title: "Live trading",
@@ -530,7 +496,8 @@ export default function TeamStrategy() {
             <>
               {tab === "code" && <Code d={d} />}
               {tab === "backtests" && <Backtests d={d} />}
-              {(tab === "paper-trade" || tab === "live-trade") && <NotBuilt name={name} mode={tab} />}
+              {tab === "paper-trade" && <PaperTrade d={d} />}
+              {tab === "live-trade" && <NotBuilt name={name} mode={tab} />}
               {tab === "outputs" && <Outputs d={d} />}
             </>
           )}

@@ -43,6 +43,10 @@ def test_a_full_config():
     assert c.outputs == sc.Outputs(True, "daily", 1, "12m")
 
 
+def test_paper_trade_can_be_on():
+    assert sc.parse("algo", {"paper_trade": {"enabled": True}}).paper_trade.enabled
+
+
 @pytest.mark.parametrize("raw, why", [
     ({"title": "Long 12m"}, '"title" was dropped on 2026-12-01: the folder name is the name'),
     ({"live": True}, '"live" was dropped'),
@@ -55,7 +59,6 @@ def test_a_full_config():
     ({"outputs": {"horizon": "12 months"}}, '"outputs.horizon" must look like'),
     ({"outputs": {"enabled": True, "horizon": "12m"}}, 'needs "parameters.version"'),
     ({"parameters": {"version": "v5"}, "outputs": {"enabled": True}}, 'needs "outputs.horizon"'),
-    ({"paper_trade": {"enabled": True}}, '"paper_trade" is not built yet'),
     ({"live_trade": {"enabled": True}}, '"live_trade" is not built yet'),
     ({"parameters": {"top": [1]}}, '"parameters" must be an object of strings or numbers'),
     ([], "must be a JSON object"),

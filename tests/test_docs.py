@@ -8,6 +8,8 @@ A page that names something that no longer exists fails here, so renaming a file
 - every link to another page points at a page that exists, and its #anchor at a heading on it
 - every mermaid block names a diagram type
 - no value from .env.dev (database password, read token) is printed: the docs are public
+The paths and `ql` commands are also checked in the pages for Claude and newcomers: CLAUDE.md, README.md, .claude/rules/*.md
+(#147, #189: rules that pointed at files that had moved).
 """
 import argparse
 import importlib
@@ -26,6 +28,8 @@ PAGES = sorted(DOCS.rglob("*.md"))
 
 # paths the tutorials create on the way (they don't exist in the repo until the reader runs the step)
 EXAMPLES = ("strategies/rsi_dip", "strategies/my_feature_study", "research/my_topic")
+GENERATED = ("quantlab/api/internal/static",)   # build outputs, not in git
+AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
 ROOTS = ("quantlab/", "strategies/", "tests/", "web/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
 TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.dev", ".env.example", "Dockerfile", "uv.lock"}
 MERMAID = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "timeline", "gantt", "classDiagram", "erDiagram")
@@ -85,10 +89,10 @@ def repo_paths(text: str) -> set[str]:
     return out
 
 
-@pytest.mark.parametrize("page", PAGES, ids=rel)
+@pytest.mark.parametrize("page", PAGES + AGENT_PAGES, ids=rel)
 def test_named_paths_exist(page: Path):
     missing = sorted(p for p in repo_paths(page.read_text())
-                     if not (REPO / p).exists() and not p.startswith(EXAMPLES))
+                     if not (REPO / p).exists() and not p.startswith(EXAMPLES + GENERATED))
     assert not missing, f"{rel(page)} names paths that don't exist: {missing}"
 
 
@@ -137,7 +141,7 @@ def commands(text: str) -> list[list[str]]:
     return out
 
 
-@pytest.mark.parametrize("page", PAGES, ids=rel)
+@pytest.mark.parametrize("page", PAGES + AGENT_PAGES, ids=rel)
 def test_ql_commands_exist(page: Path):
     wrong = [w for cmd in commands(page.read_text()) if (w := check_command(cmd))]
     assert not wrong, f"{rel(page)}: {wrong}"

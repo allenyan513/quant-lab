@@ -1,0 +1,56 @@
+{
+ "format": 1,
+ "strategy": "paper_demo",
+ "account": "a1",
+ "segment": 2,
+ "day": "2024-12-02",
+ "cash": 37894.5556681704,
+ "holdings": 60934.83694933745,
+ "equity": 98829.39261750784,
+ "benchmark": 372.3379776964095,
+ "dividends": 0.0,
+ "positions": [
+  {
+   "symbol": "SPY",
+   "sid": 1,
+   "quantity": 163.0,
+   "avg_price": 380.858632,
+   "price": 373.83335551740765,
+   "value": 60934.83694933745,
+   "weight": 0.6165659358564419,
+   "since": "2024-11-01"
+  }
+ ],
+ "fills": [
+  {
+   "order_id": 1,
+   "symbol": "SPY",
+   "sid": 1,
+   "quantity": 8.0,
+   "price": 377.73145371803145,
+   "fee": 1.0,
+   "tag": "add"
+  }
+ ],
+ "orders_next": [
+  {
+   "order_id": 2,
+   "symbol": "SPY",
+   "sid": 1,
+   "quantity": 8.0,
+   "tag": "add",
+   "placed": "2024-12-03T09:00",
+   "status": "filled"
+  }
+ ],
+ "log": [
+  "2024-12-03 09:00:00 [LOG] morning 2024-12-03: 163 SPY"
+ ],
+ "code": "a5aef3eb66e8",
+ "engine": "0caccb36b207",
+ "commit": "test",
+ "data_version": "2026-12-03T0120Z-a54148",
+ "generated_at": "2025-01-01T04:00:00Z",
+ "backfilled": true,
+ "drift": null
+}

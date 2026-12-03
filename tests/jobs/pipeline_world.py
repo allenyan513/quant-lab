@@ -31,6 +31,10 @@ class World:
         self.checks_saved: list[tuple] = []
         self.issues_saved: list[dict] = []
         self.seq = 100
+        self.paper = [SimpleNamespace(id="daily_spy")]     # strategies with paper_trade.enabled
+        self.paper_days: set[tuple] = set()              # (strategy id, D) whose night is done
+        self.paper_broken: dict[str, Exception] = {}
+        self.paper_off: list[str] = []                   # ids close_off ends (once)
 
     # -- the functions of Deps --
 
@@ -88,14 +92,35 @@ class World:
         return "done", f"results/{strategy.id}/{as_of}.json: 3 insights (up 2), version {strategy.version}"
 
 
-def make_deps(world: World, connect, now=None, settings=None) -> Deps:
+    def paper_strategies(self):
+        return list(self.paper)
+
+    def paper_has_day(self, strategy, as_of):
+        return (strategy.id, as_of) in self.paper_days
+
+    def paper_step(self, store, strategy, as_of):
+        self.calls.append(f"paper:{strategy.id}")
+        if strategy.id in self.paper_broken:
+            raise self.paper_broken[strategy.id]
+        self.paper_days.add((strategy.id, as_of))
+        return "done", f"paper/{strategy.id}/a1/{as_of}: equity 100,000.00"
+
+    def paper_close_off(self):
+        ended, self.paper_off = self.paper_off, []
+        return ended
+
+
+def make_deps(world: World, connect, now=None, settings=None, paper=False) -> Deps:
+    """paper=True also wires the paper step (5); without it the pipeline stops after the results, as before paper trading."""
     now = now or datetime(2026, 11, 19, 18, 30, tzinfo=NY)   # Thursday after the close -> grading day Friday 11-20
+    extra = dict(paper_strategies=world.paper_strategies, paper_has_day=world.paper_has_day, paper_step=world.paper_step,
+                 paper_close_off=world.paper_close_off) if paper else {}
     return Deps(settings=settings or Settings(data_root="/nonexistent", code_version="test"),
                 connect=connect, open_store=world.open_store, updated_through=world.updated_through,
                 update_data=world.update_data, record_checks=world.record_checks, record_issues=world.record_issues,
                 has_features=world.has_features, build_features=world.build_features,
                 output_strategies=world.output_strategies, has_result=world.has_result, produce=world.produce,
-                now=lambda: now)
+                now=lambda: now, **extra)
 
 
 def alerts_in(text: str) -> list[str]:

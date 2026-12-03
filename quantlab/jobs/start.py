@@ -15,14 +15,16 @@ import httpx
 UNDER_WAY_SECONDS = 10.0       # wait this long for an answer: an error or a quick "nothing to do" comes back in time, a real run doesn't
 
 
-def start(url: str, authorization: str | None, as_of: date | None = None) -> dict:
-    """POST <url>/tasks/daily (?as_of=) and return without waiting for the pipeline.
+def start(url: str, authorization: str | None, as_of: date | None = None, call=None) -> dict:
+    """POST <url>/tasks/daily (?as_of=, ?call= the task_calls record of the call that started it) and return without waiting for the pipeline.
     {"started": True} when the request is under way and no answer came within UNDER_WAY_SECONDS;
     {"started": False, "status": code, "body": ...} when the service answered within that time (a quick "done" / "busy", or an error)."""
-    params = {"as_of": as_of.isoformat()} if as_of else None
+    params = {"as_of": as_of.isoformat()} if as_of else {}
+    if call is not None:
+        params["call"] = str(call)
     headers = {"Authorization": authorization} if authorization else {}
     try:
-        r = httpx.post(f"{url.rstrip('/')}/tasks/daily", params=params, headers=headers,
+        r = httpx.post(f"{url.rstrip('/')}/tasks/daily", params=params or None, headers=headers,
                        timeout=httpx.Timeout(UNDER_WAY_SECONDS, connect=10.0))
     except httpx.ReadTimeout:
         return {"started": True}

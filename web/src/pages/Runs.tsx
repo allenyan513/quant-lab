@@ -1,22 +1,25 @@
-/** Run records, filterable. Cloud Scheduler starts the pipeline (quantlab/jobs/schedule.py); reruns and backfills are started by the owner with ql job start. */
-import { Fragment } from "react";
+/** System > Pipeline > Records (was Daily runs, /daily): every run record, filterable. Cloud Scheduler starts the pipeline
+ * (quantlab/jobs/schedule.py); reruns and backfills are started by the owner with ql job start. */
+import { Fragment, type ReactElement, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Run, Runs as R } from "../api/types";
-import { fieldStyle, InlineField, Load, RunStatus, textStyle, Tools } from "../components/console";
-import { PageHead, PageSection } from "../design/public-chrome";
+import { Button, fieldStyle, InlineField, Load, RunStatus, textStyle, Tools } from "../components/console";
 import { Chip, Empty, Panel, Td, Th } from "../design/ui";
 import { duration, time } from "../lib/format";
 import { runState, stepName } from "../lib/status";
 
 const STATUSES = ["", "running", "succeeded", "failed"];
 
-export default function Runs() {
+export const RECORDS = "/pipeline/records";
+
+/** The Records tab: filters on top, the runs grouped by day below. Its page head and tabs are Pipeline's. */
+export default function RunRecords() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const f = Object.fromEntries(params.entries());
-  const here = "/daily";
+  const here = RECORDS;
   const q = useApi<R>(`/runs${qs({ status: f.status, model: f.model, from: f.from, to: f.to, before: f.before, limit: 100 })}`, { refresh: 30 });
   const models = q.data?.models ?? [];
   const set = (k: string, v: string) => {
@@ -25,17 +28,6 @@ export default function Runs() {
     nav(`${here}${qs(next)}`);
   };
   return (
-    <>
-      <PageHead
-        title="Daily runs"
-        lede="Each day's pipeline: data update, checks, features, coverage, and every live strategy's result file"
-        action={
-          <span className="ui-meta">
-            Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of DAY</code>
-          </span>
-        }
-      />
-      <PageSection pad="bottom">
         <div className="cx-stack">
           <Tools>
             <InlineField label="Status">
@@ -64,19 +56,44 @@ export default function Runs() {
               <input type="date" value={f.to ?? ""} onChange={(e) => set("to", e.target.value)} style={fieldStyle} />
             </InlineField>
             {Object.keys(f).length > 0 && <Chip onClick={() => nav(here)}>Clear filters</Chip>}
+            <span className="ui-meta" style={{ marginLeft: "auto" }}>
+              Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of DAY</code>
+            </span>
           </Tools>
           <Load q={q} what="runs">
             {(d) => <Grouped runs={d.runs} more={d.next_before ? `${here}${qs({ ...f, before: d.next_before })}` : null} />}
           </Load>
         </div>
-      </PageSection>
-    </>
   );
+}
+
+/** Consecutive failures of the same step with the same error, newest first. A streak of 4 or more keeps its newest two and its
+ * oldest one and folds the rest into one row ("Attempts 2–7: same error · show 6 more"). */
+const isRun = (x: Run | ReactElement): x is Run => "run_id" in x;
+
+export type Folded = { kind: "run"; run: Run } | { kind: "fold"; key: string; runs: Run[] };
+export function fold(runs: Run[]): Folded[] {
+  const out: Folded[] = [];
+  const same = (a: Run, b: Run) =>
+    a.status === "failed" && b.status === "failed" && a.product === b.product && a.model_version === b.model_version && a.error === b.error;
+  for (let i = 0; i < runs.length; ) {
+    let j = i + 1;
+    while (j < runs.length && same(runs[i], runs[j])) j++;
+    const streak = runs.slice(i, j);
+    if (streak.length >= 4) {
+      out.push({ kind: "run", run: streak[0] }, { kind: "run", run: streak[1] });
+      out.push({ kind: "fold", key: streak[2].run_id, runs: streak.slice(2, -1) });
+      out.push({ kind: "run", run: streak[streak.length - 1] });
+    } else streak.forEach((run) => out.push({ kind: "run", run }));
+    i = j;
+  }
+  return out;
 }
 
 /** Grouped by day: each group has a date row ("2026-11-20 · 5 runs · all succeeded"), with that day's runs below. */
 function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
   const nav = useNavigate();
+  const [open, setOpen] = useState<Set<string>>(new Set());
   if (!runs.length)
     return (
       <Panel flush>
@@ -120,9 +137,23 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                       <span className="num c-text">{day}</span> · {rs.length} run(s) · {summary(rs)}
                     </Td>
                   </tr>
-                  {rs.map((r) => (
+                  {fold(rs).flatMap((x): (Run | ReactElement)[] => {
+                    if (x.kind === "run") return [x.run];
+                    if (open.has(x.key)) return x.runs;
+                    const attempts = x.runs.map((r) => r.attempt);
+                    return [
+                      <tr key={x.key}>
+                        <Td />
+                        <Td colSpan={cols - 1}>
+                          <Button onClick={() => setOpen(new Set(open).add(x.key))}>
+                            Attempts {Math.min(...attempts)}–{Math.max(...attempts)}: same error · show {x.runs.length} more
+                          </Button>
+                        </Td>
+                      </tr>,
+                    ];
+                  }).map((r) => !isRun(r) ? r : (
                     <Fragment key={r.run_id}>
-                    <tr className="cx-click" onClick={() => nav(`/daily/${r.run_id}`)}>
+                    <tr className="cx-click" onClick={() => nav(`${RECORDS}/${r.run_id}`)}>
                       <Td className="num">{time(r.started_at, false)}</Td>
                       <Td className="ui-nw">
                         <span className="num">{stepName(r.product)}</span>
@@ -140,7 +171,7 @@ function Grouped({ runs, more }: { runs: Run[]; more: string | null }) {
                       <Td className="cx-fill" />
                     </tr>
                     {failed(r) && (
-                      <tr className="cx-click" onClick={() => nav(`/daily/${r.run_id}`)}>
+                      <tr className="cx-click" onClick={() => nav(`${RECORDS}/${r.run_id}`)}>
                         <Td />
                         <Td colSpan={cols - 1} className="cx-wrap" color="var(--down-ink)">
                           {r.error}

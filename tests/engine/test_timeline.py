@@ -1,9 +1,11 @@
 """Timeline and point-in-time correctness: order of events, which day each event can see, truncation test, single-day run."""
 import filecmp
+import json
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
@@ -81,7 +83,7 @@ def test_order_and_visibility(runner):
 
 
 def test_prices_seen_at_open_are_previous_close(runner, portal):
-    r, out = runner(RECORDER, date(2024, 3, 4), date(2024, 3, 5))
+    _r, out = runner(RECORDER, date(2024, 3, 4), date(2024, 3, 5))
     rec = out.json("rec.json")
     raw = portal.prices([K.SPY], ("close",), first=date(2024, 3, 1), last=date(2024, 3, 5), adjust="raw")["close"]
     raw = raw.droplevel("sid")
@@ -152,6 +154,7 @@ def _files(d: Path) -> list[str]:
     return sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file())
 
 
+@pytest.mark.guard
 def test_truncation(runner, store, tmp_path):
     x = date(2023, 4, 10)                         # LATE_FILER's late-reported period has just become known; DELISTED is still there
     short = truncate(store, tmp_path / "short", x)
@@ -189,7 +192,8 @@ class Live(QCAlgorithm):
             "last": str(h.index.get_level_values("time")[-1])}))
 
     def on_data(self, data):
-        raise RuntimeError("data has no D, on_data must not be called")
+        bar = data.bars[self.spy]
+        self.object_store.save("on_data.json", json.dumps({"time": str(self.time), "bar_end": str(bar.end_time)}))
 
     def on_end_of_day(self, symbol):
         raise RuntimeError("data has no D, on_end_of_day must not be called")
@@ -202,8 +206,72 @@ def test_live_day_after_data(runner, store):
     assert r.status == "completed", r.error
     seen = out.json("seen.json")
     assert seen == {"time": f"{d} 09:00:00", "live": True, "last": "2024-12-31 16:00:00"}
-    assert "on_data and on_end_of_day are skipped" in out.log()
+    # D has no bar yet: on_data gets the last one (D-1's), on_end_of_day is skipped
+    assert out.json("on_data.json") == {"time": f"{d} 16:00:00", "bar_end": "2024-12-31 16:00:00"}
+    assert "on_data runs with 2024-12-31's bar and on_end_of_day is skipped" in out.log()
     assert out.run_json()["kind"] == "live"
+
+
+def test_live_day_with_stale_data_skips_on_data(runner):
+    d = cal.next_session(cal.next_session(date(2024, 12, 31)))   # the data is a day behind: no bar is fresh enough
+    r, out = runner(LIVE, d, d, live_mode=True)
+    assert r.status == "completed", r.error
+    assert not (out.objects / "on_data.json").exists()
+    assert "on_data and on_end_of_day are skipped" in out.log()
+
+
+ALPHA = """
+class Rising(AlphaModel):
+    def update(self, algorithm, data):
+        return [Insight.price(s, timedelta(days=5), InsightDirection.UP, magnitude=1.0) for s in data.bars]
+
+
+class Framework(QCAlgorithm):
+    def initialize(self):
+        self.add_equity("SPY")
+        self.set_alpha(Rising())
+"""
+
+
+def test_a_set_alpha_strategy_emits_on_a_live_day(runner):
+    """The four-step framework steps in on_data: on a live day it runs with D-1's bar, so the day has insights."""
+    d = cal.next_session(date(2024, 12, 31))
+    r, out = runner(ALPHA, d, d, live_mode=True)
+    assert r.status == "completed", r.error
+    day = json.loads((out.run_dir / "insights" / f"{d}.json").read_text())
+    assert {i["symbol"] for i in day["insights"]} == {"SPY"}
+
+
+START = """
+class Start(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2023, 3, 1)
+        self.set_end_date(2023, 3, 3)
+        spy = self.add_equity("SPY").symbol
+        h = self.history(spy, 1)
+        self.object_store.save("init.json", json.dumps({"time": str(self.time),
+                                                        "last": str(h.index.get_level_values("time")[-1])}))
+"""
+
+
+def test_initialize_reads_data_as_of_the_start(runner):
+    """Dates from the code: once set_start_date is called, initialize sees only what was known before the start
+    (it used to run with the clock at the end of the data)."""
+    r, out = runner(START, None, None)
+    assert r.status == "completed", r.error
+    assert out.json("init.json") == {"time": "2023-03-01 00:00:00", "last": "2023-02-28 16:00:00"}
+
+
+def test_reading_before_set_start_date_says_so(runner):
+    code = """
+class Early(QCAlgorithm):
+    def initialize(self):
+        self.add_equity("SPY")
+        self.set_start_date(2023, 3, 1)
+"""
+    r, _ = runner(code, None, None)
+    assert r.status == "failed"
+    assert "before set_start_date" in r.error
 
 
 def test_no_events_day_does_not_touch_data(runner, monkeypatch):
@@ -223,3 +291,50 @@ class Monthly(QCAlgorithm):
     assert r.status == "completed", r.error
     assert {c.date() for c in calls} <= {date(2024, 1, 2), date(2024, 2, 1), date(2024, 3, 1), date(2024, 1, 1),
                                           date(2024, 3, 28)}
+
+
+def test_a_ticker_listed_after_the_start_is_still_found(runner):
+    """The fake data starts in 2020: SPY has no security on 2015-01-01, so initialize takes it from the end of the data
+    (identity only) and its prices come once they exist."""
+    code = """
+class Early(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2015, 1, 1)
+        self.set_end_date(2020, 1, 10)
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.on(2020, 1, 9), self.time_rules.at(9, 0), self.look)
+
+    def look(self):
+        self.object_store.save("seen.json", json.dumps({"symbol": str(self.spy), "bars": len(self.history(self.spy, 3))}))
+"""
+    r, out = runner(code, None, None)
+    assert r.status == "completed", r.error
+    assert out.json("seen.json") == {"symbol": "SPY", "bars": 3}
+    assert "no security has the ticker SPY on 2015-01-01" in out.log()
+
+
+def test_an_order_during_market_hours_says_when_it_fills(runner):
+    """Daily data: an order placed at 10:00 fills at the next open. The log says so once per event; orders before the open and at
+    the close say nothing."""
+    code = """
+class Intraday(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2024, 1, 2)
+        self.set_end_date(2024, 1, 5)
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.early)
+        self.schedule.on(self.date_rules.every_day(), self.time_rules.after_market_open(self.spy, 30), self.late)
+
+    def early(self):
+        self.market_order(self.spy, 1)
+
+    def late(self):
+        self.market_order(self.spy, 1)
+
+    def on_data(self, data):
+        self.market_order(self.spy, 1)
+"""
+    r, out = runner(code, None, None)
+    assert r.status == "completed", r.error
+    said = [line for line in out.log().splitlines() if "during market hours" in line]
+    assert len(said) == 1 and "10:00" in said[0] and "next trading day's open" in said[0]

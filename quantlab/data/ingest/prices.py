@@ -40,6 +40,7 @@ def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: dat
             elif got:
                 frames.append(price_rows(symbols[p["symbol"]], got))
     out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PRICE_COLUMNS)
+    out = out[pd.to_datetime(out["date"]) <= pd.Timestamp(last)]      # FMP has served a row dated years ahead (#332 item 61)
     return out, sorted(set(failed))
 
 

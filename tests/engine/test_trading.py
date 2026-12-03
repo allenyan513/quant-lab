@@ -1,6 +1,7 @@
 """Trading (quantlab/engine/brokerage.py): orders, fills at the open price, fees and slippage, splits, dividends, delisting, equity and statistics.
 Prices are all looked up from the fake data (DataPortal fully visible: used in the tests to compute "what it should be")."""
 import csv
+import json
 import math
 from datetime import date
 
@@ -54,6 +55,10 @@ class T(QCAlgorithm):
     assert "holding at close 10" in log and log.count("FILLED") == 2
     st = out.run_json()["statistics"]
     assert st["Fills"] == "2" and "Sharpe Ratio" in st and "Benchmark Return" in st
+    held = json.loads((out.run_dir / "positions.json").read_text())          # the holdings at the end, as a paper day has them
+    assert held["day"] == "2024-03-06" and [(x["symbol"], x["quantity"], x["since"]) for x in held["positions"]] == [("SPY", 6.0, "2024-03-04")]
+    x = held["positions"][0]
+    assert x["value"] == pytest.approx(6 * x["price"]) and x["weight"] == pytest.approx(x["value"] / held["equity"])
 
 
 def test_set_holdings_and_liquidate(runner, store):
@@ -81,6 +86,7 @@ class T(QCAlgorithm):
     assert "weight 0.4" in out.log() or "weight 0.5" in out.log()
 
 
+@pytest.mark.slow
 def test_buy_and_hold_equals_shares_times_close_plus_dividends(runner, store):
     """With no fees and slippage, each day's total assets = cash + shares x close, and dividends go into cash on the ex-date."""
     sid = K.DIVIDEND_PAYER
@@ -95,16 +101,16 @@ class T(QCAlgorithm):
         s = [x for x in self.securities.keys() if x.id.sid == {sid}][0]
         self.market_order(s, 100)
 """])
-    r, out = runner(code, date(2023, 1, 3), date(2023, 12, 29))
+    r, out = runner(code, date(2023, 1, 3), date(2023, 6, 30))           # half a year: two dividends (a year took 12 s)
     assert r.status == "completed", r.error
     p = DataPortal(store)
     divs = p.table("dividends", ["ex_date", "amount"], "sid = ? and ex_date > ? and ex_date <= ?",
-                   [sid, date(2023, 1, 4), date(2023, 12, 29)])
-    assert len(divs) >= 3, "the fake data pays a dividend every quarter"
+                   [sid, date(2023, 1, 4), date(2023, 6, 30)])
+    assert len(divs) >= 2, "the fake data pays a dividend every quarter"
     buy = bar(store, sid, date(2023, 1, 4))
     cash = 100_000 - 100 * buy + 100 * float(divs["amount"].sum())
     eq = rows(out, "equity.csv")
-    last = bar(store, sid, date(2023, 12, 29), "close")
+    last = bar(store, sid, date(2023, 6, 30), "close")
     assert float(eq[-1]["cash"]) == pytest.approx(cash)
     assert float(eq[-1]["equity"]) == pytest.approx(cash + 100 * last)
     assert out.run_json()["statistics"]["Dividends"] == f"${100 * float(divs['amount'].sum()):,.0f}"
@@ -139,7 +145,7 @@ class T(QCAlgorithm):
 
 
 def test_delisted_holding_is_cleared_and_late_orders_cancel(runner, store):
-    """After delisting, 5 trading days in a row with no price: closed at the last close. An order placed after delisting has no open price and is cancelled."""
+    """A delisting record (last trading day 2023-06-30): closed out on the first day after it with no price, at the last close. An order placed after delisting has no open price and is cancelled."""
     sid = K.DELISTED
     code = NO_COST.join(["""
 class T(QCAlgorithm):
@@ -158,7 +164,7 @@ class T(QCAlgorithm):
     log = out.log()
     assert "Delisted:" in log and "last holding 0" in log
     t = rows(out, "trades.csv")
-    assert t[-1]["tag"] == "delisting liquidation" and float(t[-1]["quantity"]) == -10
+    assert t[-1]["tag"] == "delisting liquidation" and float(t[-1]["quantity"]) == -10 and t[-1]["day"] == "2023-07-03"
     assert float(t[-1]["price"]) == pytest.approx(bar(store, sid, K.DELIST_DATE, "close"))
 
     late = """
@@ -204,6 +210,34 @@ def test_quantbook_cannot_trade(store):
     qb = QuantBook(store)
     with pytest.raises(NotSupported):
         qb.market_order("SPY", 1)
+
+
+def test_split_keeps_whole_shares_and_pays_the_fraction_in_cash(runner, store):
+    """1005 shares through a 1-for-10 reverse split: 100 shares stay, the 0.5 share is paid in cash at the last close x 10 (brokers' cash in lieu)."""
+    sid = K.REVERSE_SPLIT
+    code = NO_COST.join(["""
+class T(QCAlgorithm):
+    def initialize(self):
+""", f"""
+        self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
+        self.schedule.on(self.date_rules.on(2021, 2, 25), self.time_rules.at(9, 0), self.buy)
+        self.schedule.on(self.date_rules.on(2021, 3, 1), self.time_rules.at(9, 0), self.look)
+        self.schedule.on(self.date_rules.on(2021, 3, 1), self.time_rules.at(12, 0), self.look)
+    def sym(self):
+        return [x for x in self.securities.keys() if x.id.sid == {sid}][0]
+    def buy(self):
+        self.market_order(self.sym(), 1005)
+    def look(self):
+        self.log(f"held {{self.portfolio[self.sym()].quantity:g}} cash {{self.portfolio.cash:.6f}}")
+"""])
+    r, out = runner(code, date(2021, 2, 24), date(2021, 3, 2))
+    assert r.status == "completed", r.error
+    said = [line.split("held ")[1] for line in out.log().splitlines() if "held " in line]
+    (q0, c0), (q1, c1) = [(float(x.split()[0]), float(x.split()[2])) for x in said]
+    assert (q0, q1) == (1005, 100)
+    last_close = bar(store, sid, date(2021, 2, 26), "close")
+    assert c1 - c0 == pytest.approx(0.5 * last_close * 10, rel=1e-6)
+    assert "share paid in cash" in out.log()
 
 
 def test_order_filled_on_split_day_is_resized_not_blocked(runner, store):
@@ -253,3 +287,87 @@ class T(QCAlgorithm):
     assert r.status == "completed", r.error
     last = DataPortal(store).sessions()[-1]
     assert out.run_json()["end"] == last.isoformat() and "running to the last day of data" in out.log()
+
+
+# -- The close: bad-price guard, blanked prices, halts and delistings (#325 items 39, 40) --
+
+HOLD_RSP = NO_COST.join(["""
+class T(QCAlgorithm):
+    def initialize(self):
+""", """
+        self.s = self.add_equity("RSP").symbol
+        self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), lambda: self.market_order(self.s, 10))
+"""])
+
+
+def _edit_closes(store, sid, days, change):
+    """A copy of the fake store where `sid`'s rows on `days` are changed: change(row frame) -> frame (or drops them)."""
+    from quantlab.data.store import Store
+    year = str(days[0].year)
+    px = store.read("prices_daily", where="date >= ? and date <= ?", params=[date(int(year), 1, 1), date(int(year), 12, 31)])
+    hit = (px["sid"] == sid) & px["date"].dt.date.isin(days)
+    px = change(px, hit)
+    txn = store.begin("test edit")
+    txn.write("prices_daily", px, partition=year)
+    return Store(store.root, txn.commit())
+
+
+def _marks(out):
+    return {x["day"]: float(x["holdings"]) for x in rows(out, "equity.csv")}
+
+
+def test_a_bad_close_is_held_back_and_equity_keeps_the_last_good_one(runner, fresh_store, store):
+    bad = date(2024, 3, 6)
+    s = _edit_closes(fresh_store, K.RSP, [bad], lambda px, hit: px.assign(close=px["close"].where(~hit, px["close"] * 10)))
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 8), store=s)
+    assert r.status == "completed", r.error
+    eq = _marks(out)
+    assert eq["2024-03-06"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 5), "close"))   # yesterday's close, not 10x
+    assert eq["2024-03-07"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 7), "close"))   # back to normal
+    assert "the data may be wrong; marked at" in out.log()
+
+
+def test_a_close_that_stays_outside_the_band_is_accepted_as_a_real_move(runner, fresh_store, store):
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8)]
+    s = _edit_closes(fresh_store, K.RSP, days, lambda px, hit: px.assign(close=px["close"].where(~hit, px["close"] / 10)))
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 8), store=s)
+    assert r.status == "completed", r.error
+    eq, good = _marks(out), bar(store, K.RSP, date(2024, 3, 5), "close")
+    assert eq["2024-03-06"] == eq["2024-03-07"] == pytest.approx(10 * good)
+    assert eq["2024-03-08"] == pytest.approx(bar(store, K.RSP, date(2024, 3, 8), "close"))      # 10 shares at a tenth
+    assert "taking" in out.log() and "as a real move" in out.log()
+
+
+def test_prices_judged_wrong_dont_look_like_a_delisting(runner, fresh_store, store, monkeypatch):
+    """Blanked by a reviewer (wrong_values) for more days than a halt may last: still held, valued at the last close."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    from quantlab.engine import brokerage
+    monkeypatch.setattr(brokerage, "HALT_LIMIT", 2)
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8)]
+    txn = fresh_store.begin("verdicts")
+    txn.write("wrong_values", pd.DataFrame({"kind": "price", "sid": K.RSP, "date": pd.to_datetime(days)}))
+    s = Store(fresh_store.root, txn.commit())
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 11), store=s)
+    assert r.status == "completed", r.error
+    eq = _marks(out)
+    assert eq["2024-03-08"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 5), "close"))
+    assert eq["2024-03-11"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 11), "close"))
+    assert "Delisted" not in out.log()
+
+
+def test_a_halt_with_no_delisting_record_is_held_then_closed_out_with_costs(runner, fresh_store, store, monkeypatch):
+    from quantlab.engine import brokerage
+    monkeypatch.setattr(brokerage, "HALT_LIMIT", 3)
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8), date(2024, 3, 11)]
+    s = _edit_closes(fresh_store, K.RSP, days, lambda px, hit: px[~hit])
+    code = HOLD_RSP.replace(NO_COST, "\n")                                   # default fees and slippage
+    r, out = runner(code, date(2024, 3, 1), date(2024, 3, 12), store=s)
+    assert r.status == "completed", r.error
+    last = bar(store, K.RSP, date(2024, 3, 5), "close")
+    assert _marks(out)["2024-03-07"] == pytest.approx(10 * last)            # day 2 of the halt: still held at the last close
+    t = rows(out, "trades.csv")[-1]
+    assert (t["day"], t["tag"], float(t["quantity"])) == ("2024-03-08", "delisting liquidation", -10)
+    assert float(t["price"]) < last and float(t["fee"]) > 0                  # slippage and the usual fee
+    assert "no delisting record" in out.log()

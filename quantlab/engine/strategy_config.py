@@ -13,7 +13,7 @@ The folder name is the strategy's name (registry.NAME); config.json says who wro
         "format": 1,                         the result file format (outputs.FORMAT); a new format is a new number
         "horizon": "12m"                     what the views are about: <n>m months or <n>d trading days
       },
-      "paper_trade": {"enabled": false},     not built yet: must stay false
+      "paper_trade": {"enabled": false},     true: run forward every night on simulated money (quantlab/paper.py)
       "live_trade": {"enabled": false}       not built yet: must stay false
     }
 
@@ -131,7 +131,7 @@ def parse(name: str, raw) -> StrategyConfig:
     modes = {}
     for key in ("paper_trade", "live_trade"):
         modes[key] = Mode(section(key, ("enabled",)).get("enabled", False))
-        if modes[key].enabled:
+        if key == "live_trade" and modes[key].enabled:
             fail(f'"{key}" is not built yet: "enabled" must stay false')
     return StrategyConfig(name, text("author"), text("author_email"), text("description") or "", params, outputs,
                           modes["paper_trade"], modes["live_trade"])

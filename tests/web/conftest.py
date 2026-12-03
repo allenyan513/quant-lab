@@ -70,7 +70,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel
-    from quantlab.testing.seed import grid_days, seed_database, seed_results, strategy_folders
+    from quantlab.testing.seed import grid_days, seed_database, seed_paper, seed_results, strategy_folders
 
     shutil.copytree(source.root, root)
     store = Store(root)
@@ -106,6 +106,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
         run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12), "M"))
     folders = strategy_folders(root.parent / "strategies", [{"name": "news_test", "author": "Member A",
                                                                "author_email": "a@example.com", "description": "Picks stocks by news sentiment"}])
+    seed_paper(settings, store, folders, connect)                    # strategies/paper_demo: a paper account with two segments
     return World(root, url, store, last, connect, settings, folders)
 
 

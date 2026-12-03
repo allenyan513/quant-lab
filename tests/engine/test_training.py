@@ -117,7 +117,7 @@ def test_a_strategy_retrains_each_month(runner):
 
 
 def test_training_is_for_backtests_only(runner):
-    r, out = runner(STRATEGY, date(2024, 12, 31), date(2024, 12, 31), live_mode=True)
+    r, _out = runner(STRATEGY, date(2024, 12, 31), date(2024, 12, 31), live_mode=True)
     assert r.status == "failed"
     assert "only in backtests" in r.error
 
