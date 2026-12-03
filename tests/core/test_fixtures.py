@@ -19,7 +19,7 @@ def close(store, sid):
     return store.read("prices_daily", ["date", "close"], "sid = ? order by date", [sid]).set_index("date")["close"]
 
 
-ONLY_WHEN_NEEDED = {"quarantine"}       # written only once a daily check isolates a stock: clean fake data has none
+ONLY_WHEN_NEEDED = {"quarantine", "wrong_values"}   # written only by the daily update (an isolated stock, a "wrong" verdict): clean fake data has none
 
 
 def test_every_contract_table_is_there_and_valid(store):

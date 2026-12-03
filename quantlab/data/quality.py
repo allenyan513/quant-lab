@@ -16,10 +16,9 @@ on their own; Allen's decision, 10/26):
   and the old rule found only the 17 next-day-return days of the past year, now it finds 71; QNC (2015-2016) jumps
   between 0.08 dollars and several thousand dollars.
   Comparison uses split-adjusted prices; a split itself is not a jump.
-Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed; values judged
-"wrong" are dropped when a DataPortal built with reviews reads them.
-**Note (2026-11-26): no DataPortal is built with reviews anywhere yet**, so features, models and the engine still read
-the original values; a verdict only stops the review page listing the value.
+Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed. Values judged
+"wrong" are copied by the daily update into the wrong_values table (wrong_values below), and every DataPortal leaves
+them out (2026-12-02): features, models, the engine and research all read the same, per data version.
 Splits (kind = split, day is the split date): a split whose price did not jump in proportion quarantines that stock (left
 out of every read; the update still commits) until a refetch fixes it or a human judges the split real; "wrong" keeps it
 quarantined. The data itself is not changed.
@@ -299,7 +298,7 @@ def _rows_jump(store: Store, history: int = 20) -> CheckResult:
         return CheckResult("rows.jump", "warn", True, f"Only {len(past)} earlier daily updates, not enough to compare")
     odd = []
     for table, n in sorted(now.items()):
-        if table == "quarantine":                   # grows and shrinks with the stocks isolated (quarantine.py)
+        if table in ("quarantine", "wrong_values"):   # grow and shrink with the stocks isolated / the verdicts
             continue
         before = [d.get(table, 0) for d in past]
         top = max(before)
@@ -457,6 +456,31 @@ class MemoryReviews:
         keep = ~((self.rows["kind"] == kind) & (self.rows["sid"] == sid) & (pd.to_datetime(self.rows["date"]) == pd.Timestamp(day)))
         new = pd.DataFrame([{"kind": kind, "sid": sid, "date": pd.Timestamp(day), "verdict": verdict}])
         self.rows = pd.concat([self.rows[keep], new], ignore_index=True) if keep.any() else new
+
+
+def wrong_values(reviews: Reviews) -> pd.DataFrame:
+    """The "wrong" verdicts of both kinds, as the wrong_values table (kind, sid, date): what DataPortal blanks."""
+    parts = []
+    for kind in ("cap", "price"):
+        v = reviews.verdicts(kind)
+        v = v[v["verdict"] == "wrong"]
+        parts.append(pd.DataFrame({"kind": kind, "sid": v["sid"].astype("int64"), "date": pd.to_datetime(v["date"])}))
+    out = pd.concat(parts, ignore_index=True).drop_duplicates(["kind", "sid", "date"])
+    return out.sort_values(["kind", "sid", "date"]).reset_index(drop=True)
+
+
+class StoreReviews:
+    """The verdicts in the data version itself (the wrong_values table): every DataPortal applies them by default."""
+
+    def __init__(self, table: pd.DataFrame):
+        self._by_kind = {k: pd.DataFrame({"sid": g["sid"].astype("int64"), "date": pd.to_datetime(g["date"]),
+                                          "verdict": "wrong"}).reset_index(drop=True)
+                         for k, g in table.groupby("kind")}
+
+    def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
+        return self._by_kind.get(kind, pd.DataFrame({"sid": pd.Series(dtype="int64"),
+                                                     "date": pd.Series(dtype="datetime64[ns]"),
+                                                     "verdict": pd.Series(dtype=object)}))
 
 
 class DbReviews:

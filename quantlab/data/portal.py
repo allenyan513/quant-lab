@@ -18,6 +18,8 @@ Conventions:
 - Quarantined stocks (the `quarantine` table, quantlab/data/quarantine.py) are left out of every read: a stock whose
   data failed a per-stock check does not exist for features, models and algorithms until the daily update releases it.
   DataPortal(store, quarantined=True) shows them anyway (the console's data pages, so a human can look at them).
+- Values a reviewer judged "wrong" (the `wrong_values` table, copied from the database by the daily update) are blank
+  in every price and market-cap read: prices become NaN, the market cap falls back to the day before.
 """
 import bisect
 from collections.abc import Sequence
@@ -51,6 +53,9 @@ class _Shared:
         # stocks left out of every read (quantlab/data/quarantine.py); fixed for the data version
         self.quarantined: frozenset[int] = frozenset(
             int(x) for x in store.read("quarantine", ["sid"])["sid"]) if store.has("quarantine") else frozenset()
+        # values a reviewer judged "wrong"; fixed for the data version (quality.wrong_values)
+        from .quality import StoreReviews
+        self.reviews = StoreReviews(store.read("wrong_values")) if store.has("wrong_values") else None
 
 
 class DataPortal:
@@ -61,11 +66,12 @@ class DataPortal:
           timezone it counts as Eastern.
         - date: 00:00 of that day (before the open), so that day's data is not visible.
         - None: after the close of the last day of data, everything is visible (for research).
-        reviews: manual review verdicts; if given, values judged "wrong" are dropped when reading market cap and
-        prices.
+        reviews: manual review verdicts; values judged "wrong" are dropped when reading market cap and prices.
+        Default: the verdicts in the data version (the wrong_values table), so every read leaves them out.
         quarantined: True also returns quarantined stocks (only for pages where a human inspects the data)."""
-        self.store, self.reviews = store, reviews
+        self.store = store
         self._shared = _shared or _Shared(store)
+        self.reviews = reviews if reviews is not None else self._shared.reviews
         self._hide = frozenset() if quarantined else self._shared.quarantined
         days = self._shared.calendar
         if as_of is None:
@@ -262,11 +268,7 @@ class DataPortal:
             where date <= ? and date >= ?::date - ?::integer and known_date <= ? {only}
             order by sid, date""", args).pipe(self._drop)
         if self.reviews is not None and len(cap):
-            wrong = self.reviews.verdicts("cap")
-            wrong = wrong[wrong["verdict"] == "wrong"]
-            if len(wrong):
-                bad = pd.MultiIndex.from_frame(wrong[["sid", "date"]].assign(date=pd.to_datetime(wrong["date"])))
-                cap = cap[~pd.MultiIndex.from_frame(cap[["sid", "date"]]).isin(bad)]
+            cap = cap[~_judged_wrong(cap, self.reviews.verdicts("cap"))]
         return cap.drop_duplicates("sid", keep="last").set_index("sid")[["market_cap", "shares", "date"]]
 
     # -- Statements --
@@ -441,11 +443,23 @@ class DataPortal:
 
 def _blank(px: pd.DataFrame, verdicts: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     """Blank out prices that a human judged "wrong"."""
-    wrong = verdicts[verdicts["verdict"] == "wrong"]
-    if wrong.empty or not cols:
+    if not cols:
         return px
-    bad = pd.MultiIndex.from_frame(wrong[["sid", "date"]].assign(date=pd.to_datetime(wrong["date"])))
-    hit = pd.MultiIndex.from_frame(px[["sid", "date"]]).isin(bad)
+    hit = _judged_wrong(px, verdicts)
     if hit.any():
         px.loc[hit, cols] = np.nan
     return px
+
+
+def _judged_wrong(rows: pd.DataFrame, verdicts: pd.DataFrame) -> np.ndarray:
+    """Which rows (columns sid, date) were judged "wrong". Only the few stocks with a verdict are matched by (sid, date),
+    so a read of millions of rows stays cheap."""
+    hit = np.zeros(len(rows), dtype=bool)
+    wrong = verdicts[verdicts["verdict"] == "wrong"]
+    if wrong.empty or rows.empty:
+        return hit
+    near = rows["sid"].isin(wrong["sid"].unique()).to_numpy()
+    if near.any():
+        bad = pd.MultiIndex.from_frame(wrong[["sid", "date"]].assign(date=pd.to_datetime(wrong["date"])))
+        hit[near] = pd.MultiIndex.from_frame(rows.loc[near, ["sid", "date"]]).isin(bad)
+    return hit

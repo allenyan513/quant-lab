@@ -194,8 +194,10 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 
 They are listed on the dashboard's Review page (precomputed by the suspects step into `data_flags`), and an admin marks each one real or wrong (`data_reviews`).
 
+A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
+
 > [!NOTE]
-> Today a verdict on a suspect price or cap only takes it off the Review list: features, strategies and backtests still read the original value. Only split verdicts change what is read, through quarantine.
+> A verdict takes effect at the next daily update, not the moment it is saved. Features already written for past days keep the old value until they are rebuilt.
 
 ## Features and result files
 

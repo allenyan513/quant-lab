@@ -167,6 +167,9 @@ _SPECS = [
     # only by the daily update, so it is part of the data version: a backtest on the same version sees the same stocks.
     TableSpec("quarantine", "core", ("sid",), {
         "sid": INT, "since": D, "day": D, "check_name": S, "detail": S}, visible=False),
+    # Values a reviewer judged "wrong" on the console's Review page (data_reviews, verdict "wrong"): DataPortal blanks them
+    # in every read. Copied from the database by the daily update, so verdicts travel with the data version (2026-12-02).
+    TableSpec("wrong_values", "core", ("kind", "sid", "date"), {"kind": S, "sid": INT, "date": D}, visible=False),
     TableSpec("features", "features", ("sid", "date", "grid"), {
         "sid": INT, "date": D, "grid": S, "symbol": S, "company_id": S, "price": F, "market_cap": F, "adv_60d": F,
         "universe_rank": INT, "in_universe": B, "stmt_age_days": INT, "known_date": D},
