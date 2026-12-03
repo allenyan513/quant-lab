@@ -37,7 +37,7 @@ def test_replay_equals_backtest_and_stops_at_the_open(store, tmp_path, runner):
     bt = _run(tmp_path, project, START, LAST, "bt", store=store)
     pp = _run(tmp_path, project, START, D, "pp", store=store, paper=True)
     state = json.loads((pp.run_dir / "paper.json").read_text())
-    equity_bt = [r["equity"] for r in csv.DictReader(open(bt.run_dir / "equity.csv"))]
+    equity_bt = [r["equity"] for r in csv.DictReader((bt.run_dir / "equity.csv").read_text().splitlines())]
     assert [d["equity"] for d in state["days"]] == pytest.approx([float(x) for x in equity_bt])
     assert state["days"][-1]["day"] == "2024-12-31" and state["days"][-1]["positions"][0]["symbol"] == "SPY"
     assert [o["placed"][:10] for o in state["open_orders"]] == ["2025-01-02"]          # D's 09:00 order waits for D's open

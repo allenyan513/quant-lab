@@ -88,7 +88,7 @@ def test_a_new_account_then_one_day_per_night(night, strategies, fresh_store):
 def test_a_code_change_starts_a_segment_that_keeps_the_account(night, strategies, fresh_store):
     night(date(2024, 12, 2), strategies(qty=2))
     night(date(2024, 12, 4), strategies(qty=2))                       # holds 4 after 12-03
-    state, detail = night(date(2024, 12, 6), strategies(qty=10))      # the code changed on main
+    _state, detail = night(date(2024, 12, 6), strategies(qty=10))      # the code changed on main
     assert "segment 1 ended, segment 2 starts" in detail
     accounts = paper.read_accounts(fresh_store.root, "daily")
     [a1] = accounts["accounts"]
