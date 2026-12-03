@@ -49,7 +49,7 @@ uv run pytest tests/engine -m "not slow" # while writing: the fast tests of the 
 ./scripts/dev.sh                         # local site at http://localhost:5173/ (dashboard: /dashboard/)
 ```
 
-Don't run the whole suite (`uv run pytest`, about 4 minutes) after each change: CI runs it on the `dev` -> `main` release PR.
+Don't run the whole suite (`uv run pytest`, about 3 minutes) after each change: CI runs it on the `dev` -> `main` release PR.
 A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end; `check.sh` skips it) or `@pytest.mark.guard` (guards a past
 mistake, so it runs anyway); in CI an unmarked test over 6 s fails. The check's area map is in `scripts/check.sh`.
 
