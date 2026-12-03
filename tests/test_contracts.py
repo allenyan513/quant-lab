@@ -133,6 +133,7 @@ NOT_SETTINGS = {
     "QUANTLAB_ALERT": "the marker on alert log lines (quantlab/jobs/alerts.py)",
     "QUANTLAB_TEST_DATABASE_URL": "the tests' database (tests/conftest.py)",
     "QUANTLAB_SLOW_LIMIT": "the CI limit for unmarked tests (tests/conftest.py)",
+    "QUANTLAB_NO_SKIPS": "CI: a skipped test fails the run (tests/conftest.py)",
     "QCLAB_INVITE_CODE": "retired 2026-11-28; the deploy notes say to delete it",
     "QCLAB_RUNNER_URL": "retired with the runner service (2026-11-29)",
     "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
