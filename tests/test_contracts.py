@@ -67,11 +67,11 @@ def test_the_column_check_catches_what_it_is_for():
     assert changed_columns(old, {}) == ["t: the table is gone"]
 
 
-def test_every_strategy_config_reads_with_trading_off():
+def test_every_strategy_config_reads_with_live_trading_off():
     good, bad = strategy_config.load_all(ROOT / "strategies")
     assert not bad, f"these config.json files are refused: {bad}"
-    on = [c.name for c in good if c.paper_trade.enabled or c.live_trade.enabled]
-    assert not on, f"paper and live trading are not built yet; enabled must stay false: {on}"
+    on = [c.name for c in good if c.live_trade.enabled]
+    assert not on, f"live trading is not built yet; live_trade.enabled must stay false: {on}"
 
 
 CJK = re.compile(r"[　-〿一-鿿＀-￯]")
