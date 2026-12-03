@@ -120,7 +120,8 @@ class RsiDip(QCAlgorithm):
 | `outputs.format` | Only `1` exists |
 | `outputs.horizon` | Required when enabled: `<n>m` for months or `<n>d` for trading days |
 | `parameters.version` | Required when enabled: written into every file |
-| `paper_trade`, `live_trade` | Not built yet: leave them out or `false` |
+| `paper_trade` | Paper trading, separate from outputs: [Paper trading](../how-it-works/11-paper-trading.md) |
+| `live_trade` | Not built yet: leave it out or `false` |
 
 The reader is strict: an unknown key, or a key dropped earlier (`title`, `live`, a top-level `horizon`), is an error that names the file and the fix, so a typo can't silently drop a strategy from the daily run. `quantlab/engine/strategy_config.py` holds the rules, and `tests/engine/test_strategy_config.py` checks every `config.json` in git.
 

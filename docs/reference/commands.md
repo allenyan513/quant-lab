@@ -119,6 +119,16 @@ Daily result files of strategies with outputs on (`quantlab/outputs.py`).
 | `ql results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
 | `ql results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |
 
+## ql paper
+
+Paper trading: one account per strategy, run forward every night by the pipeline (`quantlab/paper.py`, [Paper trading](../how-it-works/11-paper-trading.md)).
+
+| Command | What it does | Who |
+|---|---|---|
+| `ql paper list` | Strategies with paper on, and their running account | anyone |
+| `ql paper try <name> --from <day>` | Replay it from that day to the next open under the paper rules, on your laptop; nothing is stored | anyone |
+| `ql paper run <name> [--date …]` | One night, as the pipeline runs it. Refused with the read-only endpoint | owner |
+
 ## ql web
 
 | Command | What it does | Who |

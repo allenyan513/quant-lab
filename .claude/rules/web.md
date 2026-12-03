@@ -26,7 +26,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
                             one request, GET /api/overview (the latest runs, day by day, are on Daily runs)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
-                            default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
+                            default, read only), Backtests, Paper trade (its paper account, 2026-12-02; canvas
+                            https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL), Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
 /backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
