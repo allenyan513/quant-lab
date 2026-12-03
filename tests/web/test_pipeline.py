@@ -25,6 +25,19 @@ def test_default_night_and_night_of():
     assert pipeline.default_night(at(MON, 9)) == date(2026, 12, 4)                # Monday morning: Friday night
     assert pipeline.default_night(at(date(2026, 12, 6), 20)) == date(2026, 12, 4)  # Sunday
     assert pipeline.night_of(at(date(2026, 12, 8), 2)) == MON                      # after midnight: still Monday's night
+    assert pipeline.night_of(at(date(2026, 12, 8), 11)) == MON                     # a manual call the next morning: Monday's work again
+    assert pipeline.night_of(at(MON, 16)) == MON                                    # from the close on: that day's night
+    assert pipeline.night_of(at(date(2026, 12, 5), 12)) == date(2026, 12, 4)        # Saturday: Friday's night
+    assert pipeline.night_of(at(MON, 10)) == date(2026, 12, 4)                     # Monday morning: Friday's night
+
+
+def test_the_night_calls_began_is_unrecorded_not_missed():
+    """Calls were first kept at 11:00 the next morning (a manual call, 2026-12-03): that night's scheduled calls were not missed."""
+    cron = "30 21 * * 1-5"
+    manual = {"task": "daily", "source": "manual", "state": "done", "called_at": at(date(2026, 12, 8), 11), "detail": {"steps": []}}
+    now = at(date(2026, 12, 8), 11, 30)
+    assert pipeline._night_state("watchdog", MON, [manual], cron, now, first_call=manual["called_at"]) == "unrecorded"
+    assert pipeline._night_state("watchdog", MON, [manual], cron, now, first_call=at(MON, 17)) == "missed"
 
 
 def test_call_states():
