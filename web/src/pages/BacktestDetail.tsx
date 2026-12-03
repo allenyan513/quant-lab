@@ -1,5 +1,6 @@
 /** One backtest, under its strategy (/strategy/<name>/backtests/<runId>; the old /backtests/<runId> shows the same page), laid out as on the
- * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7). Three states:
+ * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7), made compact on 2026-12-02 (Allen): one head line,
+ * and the results fill the window without the page scrolling (components/results.tsx, shared with the Paper trade tab). Three states:
  *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest), the log placeholder; right: the run
  *    failed             left: the error, where it stopped in the strategy's code, the log; right: the run, other ways a run fails
  *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, returns by year | statistics, the run),
@@ -12,8 +13,8 @@ import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders 
 import { Lines } from "../charts";
 import { CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
 import { EvaluationCharts } from "../components/Conclusion";
-import { Headline, LogPanel, OrdersPanel, PerformanceCharts, rowsOf, StatsTable } from "../components/results";
-import { Breadcrumbs, HeadAction, PageHead, PageSection, TabStrip } from "../design/public-chrome";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, ResultsTabs, rowsOf, StatsTable, YearlyReturns } from "../components/results";
+import { Breadcrumbs, HeadAction } from "../design/public-chrome";
 import { Bar, Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { codeLabel, day, duration, int, num, params, time } from "../lib/format";
 
@@ -63,46 +64,33 @@ export default function BacktestDetail() {
         const took = duration(f.started, f.finished ?? (done ? null : now));
         const pill = `${STATUS_WORD[f.status] ?? f.status} · ${f.status === "failed" ? "after " : ""}${took}`;
         return (
-          <>
-            <PageHead
-              crumbs={
-                <Breadcrumbs
-                  items={[
-                    { label: "Strategies" },
-                    { href: base, label: <span className="num">{f.name}</span> },
-                    { href: `${base}/backtests`, label: "Backtests" },
-                    { label: <span className="num">{b.run_id}</span> },
-                  ]}
-                />
-              }
-              title={
-                <span className="cx-inline">
-                  <span className="num">{f.name}</span>
-                  <Pill size="md" tone={f.status === "completed" ? "up" : f.status === "failed" ? "down" : f.status === "running" ? "accent" : "muted"}>
-                    {pill}
-                  </Pill>
-                </span>
-              }
-              lede={
-                <span className="num">
+          <div className="cx-page-fill">
+            <div className="cx-page-head">
+              <Breadcrumbs
+                items={[
+                  { label: "Strategies" },
+                  { href: base, label: <span className="num">{f.name}</span> },
+                  { href: `${base}/backtests`, label: "Backtests" },
+                  { label: <span className="num">{b.run_id}</span> },
+                ]}
+              />
+              <div className="cx-results-head">
+                <h1 className="cx-results-title num">{f.name}</h1>
+                <Pill tone={f.status === "completed" ? "up" : f.status === "failed" ? "down" : f.status === "running" ? "accent" : "muted"}>{pill}</Pill>
+                <span className="ui-meta num">
                   {f.period} · {f.params} · {codeLabel(f.code)} · by {f.who}
                 </span>
-              }
-              action={
-                f.status === "completed" ? (
-                  <HeadAction href={`${base}/backtests`}>Compare</HeadAction>
-                ) : (
-                  <HeadAction href={base}>Back to strategy</HeadAction>
-                )
-              }
-            />
-            <PageSection pad="bottom">
+                <span className="cx-grow" />
+                {f.status === "completed" ? <HeadAction href={`${base}/backtests`}>Compare</HeadAction> : <HeadAction href={base}>Back to strategy</HeadAction>}
+              </div>
+            </div>
+            <div className="cx-page-body">
               {f.status === "completed" ? (
                 <Finished b={b} f={f} took={took} />
               ) : (
-                <div className="cx-main-aside grid-main-aside">
-                  <div className="cx-stack">{f.status === "failed" ? <Failure b={b} f={f} /> : <Progress b={b} />}</div>
-                  <div className="cx-stack">
+                <div className="cx-results-row">
+                  <div className="cx-results-col">{f.status === "failed" ? <Failure b={b} f={f} /> : <Progress b={b} />}</div>
+                  <div className="cx-results-col">
                     <RunPanel b={b} f={f} took={took} />
                     <Panel>
                       <h3 className="tu-note-t">{f.status === "failed" ? "Run it again" : "Runs on a laptop"}</h3>
@@ -117,8 +105,8 @@ export default function BacktestDetail() {
                   </div>
                 </div>
               )}
-            </PageSection>
-          </>
+            </div>
+          </div>
         );
       }}
     </Load>
@@ -293,10 +281,11 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   const traded = !!stats["End Equity"];
   const orders = useApi<Orders>(`/backtests/${b.run_id}/orders?limit=1`);
   const log = useApi<Log>(b.has_log ? `/backtests/${b.run_id}/log?tail=1` : null);
+  const charts = useApi<Charts>(traded ? `/backtests/${b.run_id}/charts` : null);
   return (
-    <div className="cx-stack">
+    <div className="cx-results">
       {traded && <Headline stats={stats} />}
-      <TabStrip
+      <ResultsTabs
         items={[
           { key: "overview", href: path, label: "Overview", on: tab === "overview" },
           { key: "orders", href: `${path}?tab=orders`, label: "Orders", count: orders.data?.total ?? null, on: tab === "orders" },
@@ -305,37 +294,43 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
         ]}
       />
       {tab === "overview" && (
-        <div className="cx-main-aside grid-main-aside">
-          <div className="cx-stack">
-            {traded ? <TradingCharts runId={b.run_id} /> : <AlgoCharts runId={b.run_id} skip={[]} />}
+        <div className="cx-results-row">
+          <div className="cx-results-col">
+            {traded ? charts.data ? <PerformanceCharts charts={charts.data.charts} /> : <Loading what="charts" /> : <AlgoCharts runId={b.run_id} skip={[]} />}
             {traded && <AlgoCharts runId={b.run_id} skip={["Equity", "Drawdown"]} />}
             {b.has_evaluation && <Evals runId={b.run_id} />}
             {b.insight_days.length > 0 && <InsightDayPanel runId={b.run_id} days={b.insight_days} />}
           </div>
-          <div className="cx-stack">
+          <div className="cx-results-col">
             <StatsTable stats={stats} />
+            {charts.data && <YearlyReturns charts={charts.data.charts} />}
             <RunPanel b={b} f={f} took={took} />
           </div>
         </div>
       )}
-      {tab === "orders" && <OrdersPanel base={`/backtests/${b.run_id}`} file={b.run_id} empty="This backtest placed no orders (an insights-only algorithm)." />}
-      {tab === "log" &&
-        (b.has_log ? (
-          <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} download />
-        ) : (
-          <Panel flush>
-            <Empty>This run wrote no log.</Empty>
-          </Panel>
-        ))}
-      {tab === "code" && <CodeTab name={f.name} used={f.code} />}
+      {tab === "orders" && (
+        <div className="cx-fill-grow">
+          <OrdersPanel base={`/backtests/${b.run_id}`} file={b.run_id} empty="This backtest placed no orders (an insights-only algorithm)." />
+        </div>
+      )}
+      {tab === "log" && (
+        <div className="cx-fill-grow">
+          {b.has_log ? (
+            <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} download />
+          ) : (
+            <Panel flush>
+              <Empty>This run wrote no log.</Empty>
+            </Panel>
+          )}
+        </div>
+      )}
+      {tab === "code" && (
+        <div className="cx-fill-grow">
+          <CodeTab name={f.name} used={f.code} />
+        </div>
+      )}
     </div>
   );
-}
-
-/** Equity vs SPY, drawdown and returns by year, from the engine's charts (components/results.tsx, shared with the Paper trade tab). */
-function TradingCharts({ runId }: { runId: string }) {
-  const q = useApi<Charts>(`/backtests/${runId}/charts`);
-  return q.data ? <PerformanceCharts charts={q.data.charts} /> : <Loading what="charts" />;
 }
 
 /** The strategy's code on main. The site keeps no copy per run, so this says which version the run used. */

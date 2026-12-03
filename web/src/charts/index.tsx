@@ -148,46 +148,70 @@ export function YearlyBars({ ev }: { ev: Evaluation }) {
 export function Lines({
   title,
   note,
-  data,
-  lines,
-  yFormat,
   size,
-  zero,
-  marks,
+  ...plot
 }: {
   title: ReactNode;
   note?: ReactNode;
+  size?: "sm" | "lg";
+} & LinePlotProps) {
+  return (
+    <ChartFrame title={title} note={note} size={size}>
+      {linePlot(plot)}
+    </ChartFrame>
+  );
+}
+
+type LinePlotProps = {
   data: Record<string, unknown>[];
   lines: { key: string; name: string; dashed?: boolean }[];
   yFormat?: (v: number) => string;
-  size?: "sm" | "lg";
   zero?: boolean;
   marks?: { x: string; label?: string }[];
-}) {
+  legend?: boolean;
+  /** false: no x axis (a plot whose x axis is the one drawn below it) */
+  xAxis?: boolean;
+};
+
+/** The plot alone, for a panel that holds more than one chart (components/results.tsx: equity with its drawdown below). Give it a box with
+ * a height (.cx-chart). */
+export function LinePlot({ className, ...plot }: LinePlotProps & { className?: string }) {
+  return (
+    <div className={cx("cx-chart", className)}>
+      <ResponsiveContainer width="100%" height="100%">
+        {linePlot(plot)}
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function linePlot({ data, lines, yFormat, zero, marks, legend: showLegend, xAxis }: LinePlotProps) {
+  return <LinePlotChart data={data} lines={lines} yFormat={yFormat} zero={zero} marks={marks} legend={showLegend} xAxis={xAxis} />;
+}
+
+function LinePlotChart({ data, lines, yFormat, zero, marks, legend: showLegend, xAxis, ...rest }: LinePlotProps) {
   const t = useTokens();
   return (
-    <ChartFrame title={title} note={note} size={size}>
-      <LineChart data={data}>
-        {axes(t, yFormat)}
-        {lines.length > 1 && legend}
-        {zero && <ReferenceLine y={0} stroke={t.muted} />}
-        {marks?.map((m) => (
-          <ReferenceLine key={m.x} x={m.x} stroke={t.muted} strokeDasharray="5 4" label={m.label ? { value: m.label, position: "insideTopLeft", fill: t.muted, fontSize: 11 } : undefined} />
-        ))}
-        {lines.map((l, i) => (
-          <Line
-            key={l.key}
-            dataKey={l.key}
-            name={l.name}
-            stroke={t.series[i % t.series.length]}
-            strokeDasharray={l.dashed ? "4 3" : undefined}
-            dot={false}
-            strokeWidth={1.6}
-            isAnimationActive={false}
-            connectNulls
-          />
-        ))}
-      </LineChart>
-    </ChartFrame>
+    <LineChart data={data} {...rest}>
+      {axes(t, yFormat).map((a) => (a.key === "x" && xAxis === false ? <XAxis key="x" dataKey="x" hide /> : a))}
+      {(showLegend ?? lines.length > 1) && legend}
+      {zero && <ReferenceLine y={0} stroke={t.muted} />}
+      {marks?.map((m) => (
+        <ReferenceLine key={m.x} x={m.x} stroke={t.muted} strokeDasharray="5 4" label={m.label ? { value: m.label, position: "insideTopLeft", fill: t.muted, fontSize: 11 } : undefined} />
+      ))}
+      {lines.map((l, i) => (
+        <Line
+          key={l.key}
+          dataKey={l.key}
+          name={l.name}
+          stroke={t.series[i % t.series.length]}
+          strokeDasharray={l.dashed ? "4 3" : undefined}
+          dot={false}
+          strokeWidth={1.6}
+          isAnimationActive={false}
+          connectNulls
+        />
+      ))}
+    </LineChart>
   );
 }

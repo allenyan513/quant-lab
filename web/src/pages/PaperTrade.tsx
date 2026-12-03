@@ -12,8 +12,7 @@ import { useApi } from "../api/hooks";
 import type { Paper, PaperAccount, PaperDay, PaperDayRow, PaperOrder, TeamStrategyDetail } from "../api/types";
 import { CodeView } from "../components/CodeView";
 import { Button, DataTable, fieldStyle, Load } from "../components/console";
-import { Headline, LogPanel, OrdersPanel, PerformanceCharts, StatsTable } from "../components/results";
-import { TabStrip } from "../design/public-chrome";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, ResultsTabs, StatsTable, YearlyReturns } from "../components/results";
 import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
 import { download, toCsv } from "../lib/csv";
 import { codeLabel, dollars, duration, int, num, pct, time } from "../lib/format";
@@ -53,7 +52,6 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
   const [sp, setSp] = useSearchParams();
   const view: View = VIEWS.includes(sp.get("tab") as View) ? (sp.get("tab") as View) : "overview";
   const ended = acct.status === "ended";
-  const seg = acct.segments[acct.segments.length - 1];
   const last = p.nights[0];
   const failed = !ended && last?.status === "failed" && (!p.next_open || last.as_of > p.next_open);
   const base = `/team/strategies/${encodeURIComponent(name)}/paper/${acct.id}`;
@@ -72,48 +70,26 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
     setSp(next, { replace: true });
   };
   return (
-    <div className="cx-stack">
+    <div className="cx-results">
       {failed && last && <FailedNight name={name} night={last} through={p.latest?.day ?? null} />}
       {p.latest?.drift && <Drift day={p.latest} />}
-      <div className="cx-inline" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-        <span className="cx-inline" style={{ flexWrap: "wrap" }}>
-          {ended ? <Pill tone="muted" size="md">Ended</Pill> : <Pill tone="up" size="md">Running</Pill>}
-          <span className="ui-meta">
-            Account <span className="num">{acct.id}</span>
-            {ended ? (
-              <>
-                {" "}· <span className="num">{acct.start} → {acct.end ?? "—"}</span>
-                {acct.reason && <> · ended: {acct.reason}</>}
-              </>
-            ) : (
-              <>
-                {" "}· since <span className="num">{acct.start}</span> with <span className="num">{dollars(acct.cash)}</span> · segment {seg?.n}
-                {seg && <> on <span className="num">{codeLabel(seg.commit)}</span></>}
-                {last && (
-                  <>
-                    {" "}· last night <span className="num">{last.as_of}</span> {last.status === "succeeded" ? "done" : last.status} in{" "}
-                    <span className="num">{duration(last.started_at, last.finished_at)}</span>
-                  </>
-                )}
-              </>
-            )}
-          </span>
-        </span>
-        {p.accounts.length > 1 && (
-          <label className="cx-inline ui-meta">
-            Account
-            <select aria-label="Paper account" value={acct.id} onChange={(e) => pickAccount(e.target.value)} style={fieldStyle}>
-              {[...p.accounts].reverse().map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.id} · {a.status === "running" ? `since ${a.start} · running` : `${a.start} → ${a.end ?? "—"} · ended`}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
       <Kpis p={p} acct={acct} />
-      <TabStrip
+      <ResultsTabs
+        right={
+          <span className="cx-inline">
+            {p.accounts.length > 1 && (
+              <select aria-label="Paper account" value={acct.id} onChange={(e) => pickAccount(e.target.value)} style={{ ...fieldStyle, height: 28 }}>
+                {[...p.accounts].reverse().map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.id} · {a.status === "running" ? `since ${a.start} · running` : `${a.start} → ${a.end ?? "—"} · ended`}
+                  </option>
+                ))}
+              </select>
+            )}
+            {ended ? <Pill tone="muted">Ended</Pill> : <Pill tone="up">Running</Pill>}
+            <span className="ui-meta num">{acct.id}</span>
+          </span>
+        }
         items={[
           { key: "overview", href: href("overview"), label: "Overview", on: view === "overview" },
           { key: "orders", href: href("orders"), label: "Orders", count: p.totals.fills ?? null, on: view === "orders" },
@@ -123,8 +99,16 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
         ]}
       />
       {view === "overview" && <Overview p={p} acct={acct} name={name} />}
-      {view === "orders" && <OrdersPanel base={base} file={`${name}-${acct.id}`} empty="This account has no fills yet." />}
-      {view === "log" && <LogPanel base={base} file={`${name}-${acct.id}`} download />}
+      {view === "orders" && (
+        <div className="cx-fill-grow">
+          <OrdersPanel base={base} file={`${name}-${acct.id}`} empty="This account has no fills yet." />
+        </div>
+      )}
+      {view === "log" && (
+        <div className="cx-fill-grow">
+          <LogPanel base={base} file={`${name}-${acct.id}`} download />
+        </div>
+      )}
       {view === "days" && <Days p={p} acct={acct} name={name} />}
       {view === "night" && <LastNight p={p} acct={acct} name={name} />}
     </div>
@@ -147,7 +131,7 @@ function Kpis({ p, acct }: { p: Paper; acct: PaperAccount }) {
         )
       }
       excess={
-        <KpiCell size="sm" label="Trading days" value={int(t.trading_days ?? 0)} sub={`${plural(acct.segments.length, "segment")}${p.short_history ? " · short history" : ""}`} />
+        <KpiCell size="sm" label="Trading days" value={int(t.trading_days ?? 0)} sub={plural(acct.segments.length, "segment")} />
       }
     />
   );
@@ -156,18 +140,21 @@ function Kpis({ p, acct }: { p: Paper; acct: PaperAccount }) {
 function Overview({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string }) {
   const seg = acct.segments[acct.segments.length - 1];
   return (
-    <div className="cx-main-aside grid-main-aside">
-      <div className="cx-stack">
+    <div className="cx-results-row">
+      <div className="cx-results-col">
         <PerformanceCharts
           charts={p.charts}
           range={acct.segments.length > 1 && seg?.from ? { label: `Segment ${seg.n}`, from: seg.start } : undefined}
           marks={acct.segments.slice(1).map((s) => ({ x: s.start, label: `Segment ${s.n}` }))}
         />
-        <Positions p={p} name={name} />
+        <div className="cx-fill-grow">
+          <Positions p={p} name={name} />
+        </div>
       </div>
-      <div className="cx-stack">
+      <div className="cx-results-col">
         {acct.status === "running" && <NextOpen p={p} />}
         <StatsTable stats={p.statistics} note={p.short_history ? `short history: ${plural(p.totals.trading_days ?? 0, "trading day")}` : undefined} />
+        <YearlyReturns charts={p.charts} />
         <Segments p={p} acct={acct} />
         <AccountFacts p={p} acct={acct} />
       </div>
@@ -191,6 +178,7 @@ function Positions({ p, name }: { p: Paper; name: string }) {
       rows={rows}
       rowKey={(r) => String(r.sid)}
       sort={{ key: "value", desc: true }}
+      scroll
       empty="No positions: the account holds only cash."
       head={
         <PanelHead
@@ -327,6 +315,15 @@ function AccountFacts({ p, acct }: { p: Paper; acct: PaperAccount }) {
         <dd>
           <span className="num">{acct.start}</span>, <span className="num">{dollars(acct.cash)}</span> from <span className="num">set_cash</span>
         </dd>
+        {acct.status === "ended" && (
+          <>
+            <dt>Ended</dt>
+            <dd>
+              <span className="num">{acct.end ?? "—"}</span>
+              {acct.reason && <>: {acct.reason}</>}
+            </dd>
+          </>
+        )}
         <dt>Fills</dt>
         <dd>Same rules as backtests</dd>
         {last && (
@@ -368,7 +365,8 @@ function Days({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string })
     setSp(next, { replace: true });
   };
   return (
-    <div className="cx-main-aside grid-main-aside" style={{ gridTemplateColumns: "minmax(0, 5fr) minmax(0, 7fr)" }}>
+    <div className="cx-results-row" style={{ gridTemplateColumns: "minmax(0, 5fr) minmax(0, 7fr)" }}>
+      <div className="cx-fill-grow">
       <DataTable
         rows={[...p.days].reverse()}
         rowKey={(r) => r.day}
@@ -399,7 +397,10 @@ function Days({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string })
           },
         ]}
       />
-      {picked && <Load q={q} what="day">{(day) => <DayDetail day={day} name={name} acct={acct} change={chg.get(day.day) ?? null} />}</Load>}
+      </div>
+      <div className="cx-results-col">
+        {picked && <Load q={q} what="day">{(day) => <DayDetail day={day} name={name} acct={acct} change={chg.get(day.day) ?? null} />}</Load>}
+      </div>
     </div>
   );
 }
@@ -496,7 +497,8 @@ function LastNight({ p, acct, name }: { p: Paper; acct: PaperAccount; name: stri
       ]
     : [];
   return (
-    <div className="cx-stack">
+    <div className="cx-results-row" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div className="cx-results-col">
       <Panel flush>
         <PanelHead title="Last night" note={<>step <span className="num">paper</span> of the daily pipeline{last && <> · <span className="num">{last.as_of}</span></>}</>}>
           <Link to="/daily" className="ui-meta c-accent-ink">
@@ -524,6 +526,7 @@ function LastNight({ p, acct, name }: { p: Paper; acct: PaperAccount; name: stri
           { key: "error", title: "Error", wrap: true, render: (r) => <span className="num c-down">{r.error ?? ""}</span> },
         ]}
       />
+    </div>
     </div>
   );
 }

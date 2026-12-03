@@ -2,15 +2,20 @@
  * headline, charts, statistics table, orders and log. BacktestDetail reads them from GET /backtests/<id>/…, PaperTrade from
  * GET /team/strategies/<name>/paper/<account>/…: both answer in the same shapes, so these take data or a base address, never a run id.
  *    Headline           the 8 headline KPIs; a page may swap two cells for its own (paper: Today, Trading days)
- *    PerformanceCharts  equity vs SPY (1y / 5y / All, plus a page's own range and marks), drawdown, returns by year
+ *    ResultsTabs        the tab strip, with the page's own things on its right
+ *    PerformanceCharts  equity vs SPY (1y / 5y / All, plus a page's own range and marks; it grows to fill its column), drawdown
+ *    YearlyReturns      returns by year, strategy vs SPY
  *    StatsTable         every statistic, as the engine wrote them
  *    OrdersPanel        the fills, newest first, filter by symbol, CSV  (base + "/orders")
- *    LogPanel           the log's last lines, show all, download        (base + "/log") */
+ *    LogPanel           the log's last lines, show all, download        (base + "/log")
+ * The layout (2026-12-02, Allen: compact, the page does not scroll) is console.css .cx-results: headline, tabs, then .cx-results-row with two
+ * .cx-results-col columns that scroll inside; Orders and Log sit in .cx-fill-grow and scroll inside too. */
 import { type ReactNode, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Charts, Log, Orders } from "../api/types";
-import { Lines } from "../charts";
+import { LinePlot } from "../charts";
+import { TabStrip } from "../design/public-chrome";
 import { Chip, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { dollars, int, num } from "../lib/format";
 import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "./console";
@@ -56,8 +61,19 @@ export function rowsOf(series: Record<string, [string, number | null][]>): Row[]
 
 const yearsBefore = (d: string, n: number) => `${Number(d.slice(0, 4)) - n}${d.slice(4)}`;
 
-/** Equity vs SPY, drawdown and returns by year from the engine's charts ({Equity: {Strategy, Benchmark}, Drawdown: {Strategy}}).
- * 1y / 5y show only when the curve is longer than that. `range`: one more chip (a paper segment); `marks`: dashed lines (segment starts). */
+/** The tab strip of a run's results, with the page's own things on its right (a paper account: its status and account picker). */
+export function ResultsTabs({ items, right }: { items: Parameters<typeof TabStrip>[0]["items"]; right?: ReactNode }) {
+  return (
+    <div className="cx-results-tabs">
+      <TabStrip items={items} />
+      {right}
+    </div>
+  );
+}
+
+/** Equity vs SPY and drawdown from the engine's charts ({Equity: {Strategy, Benchmark}, Drawdown: {Strategy}}); the equity chart grows to
+ * the height its column has left (.cx-results-col). 1y / 5y show only when the curve is longer than that. `range`: one more chip (a paper
+ * segment); `marks`: dashed lines (segment starts). Returns by year are YearlyReturns, for the right column. */
 export function PerformanceCharts({ charts, range, marks }: {
   charts: Charts["charts"];
   range?: { label: string; from: string };
@@ -76,36 +92,47 @@ export function PerformanceCharts({ charts, range, marks }: {
   const from = chips.find((c) => c.key === pick)?.from ?? "";
   const shown = equity.filter((r) => r.x >= from);
   return (
-    <>
-      <Lines
-        title={
-          <span className="cx-inline">
-            Equity vs benchmark
-            {chips.length > 1 &&
-              chips.map((c) => (
-                <Chip key={c.key} pressed={pick === c.key} onClick={() => setPick(c.key)}>
-                  {c.label}
-                </Chip>
-              ))}
-          </span>
-        }
-        note={`Starts at 1; dashed = SPY (total return)${marks?.length ? "; a dashed mark = a new segment" : ""}`}
-        data={shown}
-        size="lg"
-        marks={marks?.filter((m) => m.x >= from)}
-        lines={[
-          { key: "Strategy", name: "Strategy" },
-          { key: "Benchmark", name: "SPY", dashed: true },
-        ]}
-      />
-      <Lines title="Drawdown" note="From the running peak" data={drawdown.filter((r) => r.x >= from)} size="sm" yFormat={(v) => `${(v * 100).toFixed(0)}%`} lines={[{ key: "Strategy", name: "Drawdown" }]} />
-      <YearlyReturns equity={equity} />
-    </>
+    <div className="cx-grow-chart">
+      <Panel flush>
+        <PanelHead
+          title={
+            <span className="cx-inline">
+              Equity vs benchmark
+              {chips.length > 1 &&
+                chips.map((c) => (
+                  <Chip key={c.key} pressed={pick === c.key} onClick={() => setPick(c.key)}>
+                    {c.label}
+                  </Chip>
+                ))}
+            </span>
+          }
+          note={`from 1; dashed = SPY${marks?.length ? "; a mark = a new segment" : ""}; below: drawdown`}
+        />
+        <LinePlot
+          className="cx-chart-main"
+          xAxis={false}
+          data={shown}
+          marks={marks?.filter((m) => m.x >= from)}
+          lines={[
+            { key: "Strategy", name: "Strategy" },
+            { key: "Benchmark", name: "SPY", dashed: true },
+          ]}
+        />
+        <LinePlot
+          className="cx-chart-dd"
+          data={drawdown.filter((r) => r.x >= from)}
+          yFormat={(v) => `${(v * 100).toFixed(0)}%`}
+          lines={[{ key: "Strategy", name: "Drawdown" }]}
+          legend={false}
+        />
+      </Panel>
+    </div>
   );
 }
 
 /** Returns by year, strategy and SPY, from the equity curve: the last value of each year over the last of the year before. */
-function YearlyReturns({ equity }: { equity: Row[] }) {
+export function YearlyReturns({ charts }: { charts: Charts["charts"] }) {
+  const equity = useMemo(() => rowsOf(charts.Equity ?? {}), [charts]);
   const years = useMemo(() => {
     const end = new Map<string, Row>();
     for (const r of equity) end.set(r.x.slice(0, 4), r);
