@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.contracts.errors import GradeError
+from quantlab.core.errors import GradeError
 from quantlab.features.api import feature_names
 from quantlab.models import _trained as TR
 from quantlab.models import short_v1

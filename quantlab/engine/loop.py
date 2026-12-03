@@ -17,7 +17,7 @@ import inspect
 import traceback
 from datetime import date, datetime, time
 
-from quantlab.contracts.errors import NotSupported, QuantLabError
+from quantlab.core.errors import NotSupported, QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 

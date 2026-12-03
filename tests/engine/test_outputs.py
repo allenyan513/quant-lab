@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from quantlab import cli
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 from quantlab.engine.objectstore import ObjectStore
 from quantlab.engine.results import new_run_id
 

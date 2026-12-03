@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 KNOWN = ("author", "author_email", "description", "parameters", "outputs", "paper_trade", "live_trade")
 DROPPED = {

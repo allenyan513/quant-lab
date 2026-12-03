@@ -18,8 +18,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
 from quantlab.core import settings as settings_mod
+from quantlab.core.errors import QuantLabError
 
 from . import strategy_config
 

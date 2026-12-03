@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple  # noqa: F401, UP035
 import numpy as np  # noqa: F401
 import pandas as pd  # noqa: F401
 
-from quantlab.contracts.errors import NotSupported  # noqa: F401
+from quantlab.core.errors import NotSupported  # noqa: F401
 
 from .algorithm import QCAlgorithm  # noqa: F401
 from .brokerage import (  # noqa: F401

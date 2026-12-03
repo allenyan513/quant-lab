@@ -1,5 +1,5 @@
 """Ingesters: one module per dataset, responsible for "which endpoint to call" and "how the returned content becomes the
-table the schema (quantlab/contracts/schemas.py) specifies".
+table the schema (quantlab/data/schemas.py) specifies".
 
 Each module has two halves:
 - fetch_*: calls FMP, has side effects, hard to test. Only fetches, does no cleaning at all.

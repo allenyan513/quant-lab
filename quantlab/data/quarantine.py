@@ -20,7 +20,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 
 from .quality import CheckResult, split_mismatches
 from .store import Store

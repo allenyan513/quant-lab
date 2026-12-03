@@ -21,7 +21,7 @@ changed=$({ [[ -n $base ]] && git diff --name-only "$base"; git diff --name-only
 
 # Path prefix -> test folders. The first matching prefix wins; "ALL" = every fast test; "" = only the always-run guards.
 AREAS=(
-  "quantlab/contracts/ ALL"  "quantlab/testing/ ALL"  "tests/conftest.py ALL"  "pyproject.toml ALL"  "uv.lock ALL"
+  "quantlab/data/schemas.py ALL"  "quantlab/core/errors.py ALL"  "quantlab/testing/ ALL"  "tests/conftest.py ALL"  "pyproject.toml ALL"  "uv.lock ALL"
   "quantlab/data/ tests/data tests/core"
   "quantlab/core/ tests/core tests/jobs tests/web"
   "quantlab/engine/ tests/engine tests/jobs"

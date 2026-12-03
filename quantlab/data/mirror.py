@@ -33,7 +33,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError, StoreReadOnly
+from quantlab.core.errors import QuantLabError, StoreReadOnly
 
 from . import store as store_mod
 from . import sync

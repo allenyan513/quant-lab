@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from enum import IntEnum
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 
 
 class Resolution(IntEnum):

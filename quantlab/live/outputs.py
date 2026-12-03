@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import REPO
 
 FORMAT = 1

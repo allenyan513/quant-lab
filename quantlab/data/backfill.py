@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, chunks
@@ -217,7 +217,7 @@ def _new_keys(ctx: Context, table: str, df: pd.DataFrame) -> pd.DataFrame:
     """Keep only primary keys not yet in the table: backfill does not change existing rows."""
     if df.empty:
         return df
-    from quantlab.contracts.schemas import TABLES as SPECS
+    from quantlab.data.schemas import TABLES as SPECS
     key = list(SPECS[table].key)
     have = ctx.read(table, key, "sid in (select unnest(?::integer[]))", [sorted(set(df["sid"].astype(int)))])
     if have.empty:

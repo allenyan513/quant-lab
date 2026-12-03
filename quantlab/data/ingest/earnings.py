@@ -16,9 +16,9 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
+from quantlab.data.schemas import TABLES
 
 COLUMNS = list(TABLES["earnings"].columns)
 

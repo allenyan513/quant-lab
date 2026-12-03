@@ -19,8 +19,8 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
 from quantlab.core import NY
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, FmpError, chunks

@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 from fake_fmp import FakeFmp
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core import NY
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import update as update_mod
 from quantlab.data.fmp import FmpError
 from quantlab.data.load import last_settled_session, load

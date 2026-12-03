@@ -6,8 +6,8 @@ from datetime import date, datetime
 import pytest
 from pipeline_world import AS_OF, DATA_DAY, alerts_in, make_deps
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady, StoreConflict
 from quantlab.core import NY, runs
+from quantlab.core.errors import DataCheckFailed, DataNotReady, StoreConflict
 from quantlab.jobs import daily
 
 

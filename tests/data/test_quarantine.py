@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 from test_pipeline import loaded as load_world
 
-from quantlab.contracts.errors import DataCheckFailed
 from quantlab.core import NY
+from quantlab.core.errors import DataCheckFailed
 from quantlab.data import quarantine as Q
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, MemoryReviews

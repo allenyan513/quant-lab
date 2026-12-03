@@ -1,6 +1,6 @@
 """Small contracts (#332 item 57), each from a slip that cost a PR or more.
 
-- Table columns are only added, never removed, renamed, retyped or moved (quantlab/contracts/schemas.py): readers of old
+- Table columns are only added, never removed, renamed, retyped or moved (quantlab/data/schemas.py): readers of old
   files and the website rely on them. tests/tables.json is the committed snapshot; a new table or column is recorded with
   `UPDATE_TABLES=1 uv run pytest tests/test_contracts.py` (a removal or change still fails: say it under Risk and ask Allen).
 - Every strategy's config.json is read cleanly, with paper and live trading off (not built yet).
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 from quantlab.engine import strategy_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +47,7 @@ def test_table_columns_are_only_appended():
     now = _snapshot_now()
     old = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}
     broken = changed_columns(old, now)
-    assert not broken, ("table columns are only added (quantlab/contracts/schemas.py); this changes what old files and readers "
+    assert not broken, ("table columns are only added (quantlab/data/schemas.py); this changes what old files and readers "
                         "rely on. If it is really meant, say it under Risk for Allen:\n  " + "\n  ".join(broken))
     if os.environ.get("UPDATE_TABLES"):
         SNAPSHOT.write_text(json.dumps(now, indent=1) + "\n")

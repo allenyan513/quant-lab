@@ -44,9 +44,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from quantlab.contracts.errors import SchemaError, StoreConflict
-from quantlab.contracts.schemas import TABLES, D, TableSpec, normalize
-from quantlab.contracts.schemas import TS as TIMESTAMP
+from quantlab.core.errors import SchemaError, StoreConflict
+from quantlab.data.schemas import TABLES, D, TableSpec, normalize
+from quantlab.data.schemas import TS as TIMESTAMP
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -197,7 +197,7 @@ class Store:
 
     def begin(self, note: str = "") -> Txn:
         if self.origin and not (self.writable or _write_ok):
-            from quantlab.contracts.errors import StoreReadOnly
+            from quantlab.core.errors import StoreReadOnly
             raise StoreReadOnly(f"{self.root} is a copy of {self.origin} and is normally read-only. Writing the source of truth needs "
                                 "the pipeline lock: use quantlab.data.mirror.writing() (as ql admin features push does)")
         return Txn(self, note)
@@ -235,7 +235,7 @@ class Store:
         A data directory with a master is not rolled back here: use mirror.rollback (which changes the master)."""
         root = Path(root)
         if (root / MARK).exists():
-            from quantlab.contracts.errors import StoreReadOnly
+            from quantlab.core.errors import StoreReadOnly
             raise StoreReadOnly(f"{root} is a copy of the source of truth: a rollback changes the source of truth, use ql admin job rollback")
         if not (root / "manifests" / f"{version}.json").exists():
             raise FileNotFoundError(f"Data directory {root} has no version {version}")
@@ -417,7 +417,7 @@ class Txn:
 
 def _spec(table: str) -> TableSpec:
     if table not in TABLES:
-        raise SchemaError(f"Unregistered table: {table} (table schemas are in quantlab/contracts/schemas.py)")
+        raise SchemaError(f"Unregistered table: {table} (table schemas are in quantlab/data/schemas.py)")
     return TABLES[table]
 
 

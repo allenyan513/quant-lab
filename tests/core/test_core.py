@@ -8,9 +8,9 @@ import pandas as pd
 import pytest
 
 from quantlab import cli
-from quantlab.contracts.errors import DataCheckFailed, NotSupported, SchemaError
-from quantlab.contracts.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 from quantlab.core import db, runs, settings
+from quantlab.core.errors import DataCheckFailed, NotSupported, SchemaError
+from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 
 D = date(2026, 11, 20)
 

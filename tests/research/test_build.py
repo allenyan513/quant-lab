@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from quantlab.cli import build_parser
-from quantlab.contracts.schemas import FEATURE_BASE, TABLES
+from quantlab.data.schemas import FEATURE_BASE, TABLES
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal

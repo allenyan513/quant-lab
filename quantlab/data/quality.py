@@ -36,9 +36,9 @@ from typing import Literal, Protocol
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
 from quantlab.data.blocked import RELEASE, blocked, describe_blocked  # noqa: F401  (re-exported)
+from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
 
 MIN_COVERAGE = 0.90            # securities with a price today must be at least this share of the previous trading day

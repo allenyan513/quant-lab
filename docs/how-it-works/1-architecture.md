@@ -115,9 +115,8 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 
 | Folder | What it holds |
 |---|---|
-| `quantlab/contracts/` | Table schemas (`schemas.py`) and error types: the shared vocabulary |
-| `quantlab/core/` | Settings, database connections and migrations, run records, logging |
-| `quantlab/data/` | The store and its versions, `DataPortal`, the FMP client and ingesters, the daily update, checks, quarantine, the bucket cache |
+| `quantlab/core/` | Settings, database connections and migrations, run records, logging, the platform's error types (`errors.py`) |
+| `quantlab/data/` | Every table's schema (`schemas.py`), the store and its versions, `DataPortal`, the FMP client and ingesters, the daily update, checks, quarantine, the bucket cache |
 | `quantlab/features/` | The stock universe, feature definitions, building the features table |
 | `quantlab/models/` | Scoring models, one module per version |
 | `quantlab/research/` | Research tools: panels, evaluation, the experiment registry; the only package allowed to see the future |

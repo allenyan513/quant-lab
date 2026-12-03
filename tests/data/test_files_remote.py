@@ -9,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
-from quantlab.contracts.errors import QuantLabError, StoreReadOnly
 from quantlab.core import settings as settings_mod
+from quantlab.core.errors import QuantLabError, StoreReadOnly
 from quantlab.data import mirror, sync
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store

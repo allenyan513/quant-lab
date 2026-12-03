@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 from quantlab.data.portal import DataPortal
 from quantlab.testing import cases as K
 
