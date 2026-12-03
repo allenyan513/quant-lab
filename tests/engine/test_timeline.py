@@ -289,3 +289,23 @@ class Monthly(QCAlgorithm):
     assert r.status == "completed", r.error
     assert {c.date() for c in calls} <= {date(2024, 1, 2), date(2024, 2, 1), date(2024, 3, 1), date(2024, 1, 1),
                                           date(2024, 3, 28)}
+
+
+def test_a_ticker_listed_after_the_start_is_still_found(runner):
+    """The fake data starts in 2020: SPY has no security on 2015-01-01, so initialize takes it from the end of the data
+    (identity only) and its prices come once they exist."""
+    code = """
+class Early(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2015, 1, 1)
+        self.set_end_date(2020, 1, 10)
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.on(2020, 1, 9), self.time_rules.at(9, 0), self.look)
+
+    def look(self):
+        self.object_store.save("seen.json", json.dumps({"symbol": str(self.spy), "bars": len(self.history(self.spy, 3))}))
+"""
+    r, out = runner(code, None, None)
+    assert r.status == "completed", r.error
+    assert out.json("seen.json") == {"symbol": "SPY", "bars": 3}
+    assert "no security has the ticker SPY on 2015-01-01" in out.log()

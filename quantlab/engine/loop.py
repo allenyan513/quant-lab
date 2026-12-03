@@ -118,6 +118,19 @@ class Engine(Context):
                              "only data known before the start")
         return super().portal
 
+    def sid(self, ticker: str) -> int | None:
+        """A ticker that has no security on the start date (listed later, or the data starts later) is taken from the end
+        of the data during initialize, as before 2026-12-02: only its identity, its prices still come day by day."""
+        found = super().sid(ticker)
+        if found is None and self._kind == "initialize" and self.start is not None:
+            later = self.base.sids([str(ticker).upper()])
+            if len(later):
+                found = int(later.iloc[0])
+                self._symbols.setdefault(found, Symbol(found, str(ticker).upper()))
+                self._once(f"later-{ticker}", f"Engine: no security has the ticker {ticker} on {self.start}; using the one "
+                                              "that has it at the end of the data, from its first day with a price")
+        return found
+
     # -- What trading needs (called by brokerage.Broker) --
 
     def market_portal(self, day: date):

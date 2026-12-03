@@ -434,6 +434,17 @@ class DataPortal:
             cond += f" order by {order}"
         return self._drop(self.store.read(name, columns, cond, [*(params or []), self.visible_through]))
 
+    def delistings(self, sids: Sequence[int]) -> dict[int, date]:
+        """sid -> last trading day, for those of these securities with a delisting record known by now.
+        delistings is visible=False: only the brokerage simulation reads it (through engine.market_portal, to close out a
+        holding that stopped trading); never features, models or algorithms."""
+        if not sids or not self.store.has("delistings"):
+            return {}
+        d = self._drop(self.store.read("delistings", ["sid", "last_date"],
+                                       "sid in (select unnest(?::integer[])) and known_date <= ?",
+                                       [[int(s) for s in sids], self.visible_through]))
+        return {int(r.sid): r.last_date.date() for r in d.itertuples()}
+
     def _drop(self, df: pd.DataFrame) -> pd.DataFrame:
         """Leave out quarantined stocks (rows whose sid is on the list). Tables without a sid column are unchanged."""
         if not self._hide or "sid" not in df.columns or df.empty:
