@@ -13,14 +13,13 @@
     QUANTLAB_FMP_RATE        maximum FMP calls per minute (default 120)
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
-    QUANTLAB_ENV_FILE        a file read on top of .env, e.g. .env.prod (Allen's). Set to empty = read no file at all
+    QUANTLAB_ENV_FILE        a second file read on top of .env, e.g. .env.prod (Allen's). Set to empty = read no file at all
 
-**`.env` files**: with no argument load() reads, in order
-    1. `.env.dev`: in git **until the repository goes public** (2026-12-03), then deleted: low-privilege values only (the member database
-       account, the read-only data endpoint and its token, the sign-in address). Its values move to `.env`
-    2. `.env`: not in git. Once `.env.dev` is gone a teammate gets it from Allen; the names are in `.env.example`
-    3. the file QUANTLAB_ENV_FILE points to (`.env.prod`: Allen's full-rights values), overriding both
-    4. real environment variables: override the files (if not empty)
+**`.env` files** (2026-12-03: no settings file in git any more; the repository is public): with no argument load() reads, in order
+    1. `.env`: not in git. A teammate gets it from Allen (the member database account, the read-only data endpoint and its token,
+       the sign-in address); the names are in `.env.example`. Missing = no data source: `ql doctor` says what to do
+    2. the file QUANTLAB_ENV_FILE points to (`.env.prod`: Allen's full-rights values), overriding `.env`
+    3. real environment variables: override the files (if not empty)
 Files exist only on the local machine: not in the image (.dockerignore is a whitelist), in the cloud everything comes from the service's environment variables;
 tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: no file is read), so tests cannot touch the online database.
 """
@@ -48,7 +47,7 @@ class Settings:
     fmp_budget_gb: float = 10.0
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
-    env_file: Path | None = None             # the highest-priority file this config read (.env.dev, .env or .env.prod); empty if none was read
+    env_file: Path | None = None             # the highest-priority file this config read (.env or .env.prod); empty if none was read
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
@@ -62,7 +61,6 @@ class Settings:
 
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
-DEV_FILE = REPO / ".env.dev"             # in git until the repository goes public, then deleted (its values move to .env)
 BASE_FILE = REPO / ".env"                # not in git: the values Allen hands out (format: .env.example)
 
 
@@ -84,12 +82,12 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 def _env_files(environ) -> list[Path]:
     """Which files to read this time, in order (later ones override earlier ones). QUANTLAB_ENV_FILE set to empty: read none.
-    Otherwise .env.dev and .env (each skipped if missing), then the file QUANTLAB_ENV_FILE points to (a relative path is from the
-    repo root); that one missing raises, so you don't think it was read."""
+    Otherwise .env (skipped if missing), then the file QUANTLAB_ENV_FILE points to (a relative path is from the repo root);
+    that one missing raises, so you don't think it was read."""
     chosen = environ.get(ENV_FILE_VAR)
     if chosen is not None and not chosen.strip():
         return []
-    files = [f for f in (DEV_FILE, BASE_FILE) if f.is_file()]
+    files = [BASE_FILE] if BASE_FILE.is_file() else []
     if chosen is None:
         return files
     path = Path(chosen).expanduser()

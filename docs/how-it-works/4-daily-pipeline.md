@@ -181,7 +181,7 @@ uv run ql admin data suspects --kind split                                  # sp
 uv run ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real --by <name>
 ```
 
-Writing a verdict needs write access to the database (the owner's account, or an admin on the online dashboard): the member account in `.env.dev` can't.
+Writing a verdict needs write access to the database (the owner's account, or an admin on the online dashboard): the member account in `.env` can't.
 
 ## When the data is blocked
 

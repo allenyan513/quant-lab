@@ -24,7 +24,7 @@ Both accounts open the same Neon database, `qclab`. There is no separate develop
 | Account | Who has it | What it may do |
 |---|---|---|
 | `qclab_writer` | The Cloud Run service, and the owner's `.env.prod` | Owns every table: reads, writes, runs migrations |
-| `qclab_member` | Every teammate: it is in `.env.dev`, in git | Reads every table except the member list; adds and updates backtest and study records; adds backtest curves. Nothing else |
+| `qclab_member` | Every teammate: it is in the `.env` Allen hands out (not in git) | Reads every table except the member list; adds and updates backtest and study records; adds backtest curves. Nothing else |
 
 The member account's write grants, table by table:
 
@@ -47,7 +47,7 @@ Machines prove who they are with a token in `Authorization: Bearer ...`. The val
 | Token | Who has it | Opens |
 |---|---|---|
 | `QCLAB_API_TOKEN`, the master token | Cloud Scheduler, the owner (`.env.prod`) | `/tasks` (run the pipeline), `/files` (read, and add run files), `/api` (treated as an admin) |
-| `QCLAB_READ_TOKEN`, the read token | Every teammate: it is in `.env.dev` | `/files` only: download the data, and add the files of a registered run |
+| `QCLAB_READ_TOKEN`, the read token | Every teammate: it is in the `.env` Allen hands out | `/files` only: download the data, and add the files of a registered run |
 
 ```mermaid
 flowchart LR
@@ -98,9 +98,9 @@ Every `/api` endpoint checks the caller: no credentials is a 401, not verified o
 
 ### On your laptop
 
-Your local dashboard (`./scripts/dev.sh`) signs in with the same account, because `.env.dev` carries the Neon Auth address. But it connects to the database as `qclab_member`, which can't read `lab_members`. So locally everyone is a read-only member: the dashboard knows your email, not your role, and the Users page isn't there.
+Your local dashboard (`./scripts/dev.sh`) signs in with the same account, because your `.env` carries the Neon Auth address. But it connects to the database as `qclab_member`, which can't read `lab_members`. So locally everyone is a read-only member: the dashboard knows your email, not your role, and the Users page isn't there.
 
-With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner. A local `./scripts/dev.sh` started with `.env.dev`'s values but without `QCLAB_NEON_AUTH_URL` runs open too, to look at pages on real data without signing in; its database account is still the read-only `qclab_member`, so writes are refused. The production site always signs in.
+With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner. A local `./scripts/dev.sh` started with your `.env` but without `QCLAB_NEON_AUTH_URL` runs open too, to look at pages on real data without signing in; its database account is still the read-only `qclab_member`, so writes are refused. The production site always signs in.
 
 ## What your laptop can and can't do
 
@@ -142,7 +142,7 @@ flowchart TB
 | `quantlab/api/identity.py` | Sign-in: JWT checks, `lab_members`, `ROLES`, open mode |
 | `quantlab/data/mirror.py` | A laptop's read-only copy: which writes are refused |
 | `quantlab/data/sync.py` | `HttpRemote`: the client for `/files` |
-| `quantlab/core/settings.py` | Where each token and account comes from (`.env.dev`, `.env`, environment) |
+| `quantlab/core/settings.py` | Where each token and account comes from (`.env`, `.env.prod`, environment) |
 | `sql/043_cloud_backtests.sql`, `sql/040_backtest_curves.sql`, `sql/048_member_no_lab_members.sql` | The member account's grants and revokes |
 | `tests/web/test_identity.py` | Every endpoint needs credentials; every write needs the permission |
 | `tests/web/test_member_role.py` | The member account can read pages but not write |
