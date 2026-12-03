@@ -18,7 +18,7 @@ export default function RunDetail() {
           <PageHead
             title={`${stepName(r.product)} · ${r.as_of}${r.model_version === "-" ? "" : ` · ${r.model_version}`}`}
             lede={<span className="num">{r.run_id}</span>}
-            action={<HeadAction href="/daily">Back to list</HeadAction>}
+            action={<HeadAction href="/pipeline/records">Back to list</HeadAction>}
           />
           <PageSection pad="bottom">
             <div className="cx-stack">

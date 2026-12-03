@@ -10,6 +10,6 @@ describe("dashboard addresses", () => {
   });
 
   it("old addresses still lead somewhere (2026-12-01: a bulk rename once turned the /factors redirect into a second /features)", () => {
-    expect(paths).toEqual(expect.arrayContaining(["/features", "/studies", "/factors", "/research", "/overview", "/runs/*"]));
+    expect(paths).toEqual(expect.arrayContaining(["/features", "/studies", "/factors", "/research", "/overview", "/runs/*", "/daily/*"]));
   });
 });
