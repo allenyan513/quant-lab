@@ -76,7 +76,8 @@ class QCAlgorithm:
     def _bind(self, ctx, params: dict[str, str] | None = None) -> None:
         self._ctx = ctx
         self._params = {str(k): str(v) for k, v in (params or {}).items()}
-        self.schedule = ScheduleManager(live_mode=bool(getattr(ctx, "live_mode", False)))
+        # training is refused only in daily production; a paper run replays like a backtest, so it may train (engine/paper.py)
+        self.schedule = ScheduleManager(live_mode=bool(getattr(ctx, "live_mode", False)) and not getattr(ctx, "paper", False))
         self.date_rules = DateRules()
         self.time_rules = TimeRules()
         self.universe_settings = UniverseSettings()

@@ -87,7 +87,8 @@ class _Loaded:
 def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
                   params: dict[str, str] | None = None, live_mode: bool = False,
                   run_dir: Path | None = None, objects_dir: Path | None = None,
-                  run_id: str | None = None, on_day=None, where: str | None = None) -> RunResult:
+                  run_id: str | None = None, on_day=None, where: str | None = None,
+                  paper: bool = False, initial: dict | None = None) -> RunResult:
     """Run a strategy written in QC style. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
     start, end: the first and last trading day the algorithm clock passes. Daily production is start == end == rating day, live_mode=True.
     (Extension: start / end can be None, in which case the ones set by set_start_date / set_end_date in the algorithm are used.)
@@ -95,24 +96,27 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     If the algorithm raises: status="failed", error holds the exception message, and the products already written are kept.
     If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed.
     on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: written to run.json
-    (default "local")."""
+    (default "local").
+    paper=True: a paper-trading replay (engine/paper.py, called by quantlab/paper.py): live_mode for the algorithm, training allowed,
+    objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"})."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
     objects_dir = Path(objects_dir or store.root / "objects" / project_dir.name)
     params = {**_config_params(project_dir), **{str(k): str(v) for k, v in (params or {}).items()}}
     settings = settings_mod.load()
-    results = Results(run_dir, run_id, kind="live" if live_mode else "backtest", name=project_dir.name,
+    live_mode = live_mode or paper
+    results = Results(run_dir, run_id, kind="paper" if paper else "live" if live_mode else "backtest", name=project_dir.name,
                       params=params, start=start, end=end, data_version=store.version,
                       code_version=settings.code_version, where=where or "local")
-    if live_mode:
+    if live_mode and not paper:
         objects = ObjectStore(objects_dir, [objects_dir])
     else:
         objects = ObjectStore(run_dir / "objects", [objects_dir])
     engine = None
     try:
         with _Loaded(project_dir) as cls:
-            engine = Engine(cls(), store, start, end, live_mode, results, objects, params)
+            engine = Engine(cls(), store, start, end, live_mode, results, objects, params, paper=paper, initial=initial)
             engine.on_day = on_day
             engine.run()
         return _finish(results, engine, objects, live_mode, "completed")
@@ -133,6 +137,9 @@ def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_
             engine.log("ERROR", f"Engine: could not compute the trading statistics: {e!r}")
     if results.insight_days:
         extra["Insight Days"] = str(len(results.insight_days))
+    if engine is not None and engine.paper and status == "completed":
+        from .paper import state
+        (results.run_dir / "paper.json").write_text(json.dumps(state(engine), ensure_ascii=False, default=str), encoding="utf-8")
     if error is not None and engine is not None:
         engine.log("ERROR", f"Engine: run failed: {error}")
     return results.finish(status, error=error, extra=extra)
