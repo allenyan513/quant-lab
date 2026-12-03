@@ -7,6 +7,12 @@
     qb.fundamentals([spy])
     qb.set_start_date(2021, 6, 30)                   # sets "now" to just after this day's close: later history only goes up to this day
     qb.portal, qb.store                              # extension: the underlying DataPortal and Store
+    qb.object_store.save("model.pkl", data)          # the strategy's object store: main.py reads the same key in a backtest
+
+Object store (2026-12-03): run in a strategy folder (a folder with a main.py, where `ql research <name>` and Jupyter both run
+strategies/<name>/research.ipynb), QuantBook opens that strategy's shared store, <data dir>/objects/<name>/: what research saves,
+a backtest of the strategy reads, the way a QuantConnect project's research and algorithm share one object store.
+Anywhere else it is <data dir>/objects/research/. QuantBook(project="name") picks one explicitly.
 
 QuantBook inherits QCAlgorithm and has no engine loop. The clock defaults to just after the close of the last day of data.
 In research, research.read and load_panel (read tables directly, fast) are used more often; QuantBook is there so that people who know QC can use that style directly.
@@ -14,6 +20,7 @@ In research, research.read and load_panel (read tables directly, fast) are used 
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from pathlib import Path
 
 import pandas as pd
 
@@ -53,10 +60,13 @@ class _BookContext(Context):
 
 
 class QuantBook(QCAlgorithm):
-    def __init__(self, store: Store | None = None, as_of: datetime | date | None = None):
+    def __init__(self, store: Store | None = None, as_of: datetime | date | None = None, project: str | None = None):
         if store is None:
             store = Store(settings_mod.load().data_root)
-        objects_dir = store.root / "objects" / "research"
+        if project is None:
+            here = Path.cwd()
+            project = here.name if (here / "main.py").is_file() else "research"
+        objects_dir = store.root / "objects" / project
         ctx = _BookContext(store, ObjectStore(objects_dir, [objects_dir]))
         self._bind(ctx)
         set_resolver(ctx)                                 # in the research environment Symbol.value follows qb's clock

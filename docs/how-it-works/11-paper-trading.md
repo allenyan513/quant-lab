@@ -17,7 +17,7 @@ flowchart LR
 There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Turn it on with
 
 ```bash
-uv run ql paper enable <name>
+uv run ql admin paper enable <name>
 ```
 
 which sets this in the strategy's `config.json` (you can also write it by hand), then commit it:
@@ -30,7 +30,7 @@ That is the only field. Starting cash comes from `set_cash` in the code (the eng
 
 | You do | What happens |
 |---|---|
-| `ql paper enable <name>` (sets `enabled` to `true`) and Allen merges it | The next night opens account `a1` and stores its first orders |
+| `ql admin paper enable <name>` (sets `enabled` to `true`) and Allen merges it | The next night opens account `a1` and stores its first orders |
 | Change the strategy's code or its `parameters` on `main` | The account goes on; a new **segment** starts the next night |
 | Set `enabled` to `false` | The running account ends. It stays readable on the Paper trade tab |
 | Set it back to `true` | A new account (`a2`, `a3`…) opens with fresh cash |
@@ -120,8 +120,8 @@ It replays the strategy from that day up to the next open, under the paper rules
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql paper enable <name>` | Turn paper trading on in `config.json`; it runs once merged into `main` | anyone |
-| `ql paper list` | Strategies with paper on, and their running account | anyone |
+| `ql admin paper enable <name>` | Turn paper trading on in `config.json`; it runs once merged into `main` | anyone |
+| `ql admin paper list` | Strategies with paper on, and their running account | anyone |
 | `ql admin paper try <name> --from <day>` | The replay above, nothing stored | anyone |
 | `ql admin paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
 

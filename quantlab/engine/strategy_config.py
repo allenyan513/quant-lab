@@ -166,7 +166,7 @@ def load_all(root: Path) -> tuple[list[StrategyConfig], dict[str, str]]:
 
 def set_paper_trade(folder: Path, enabled: bool = True) -> bool:
     """Turn paper trading on (or off) in strategies/<name>/config.json, keeping every other key and its order; the file is checked
-    by parse() before it is written. Returns False if it was already so. ql paper enable. The nightly run picks it up only once the
+    by parse() before it is written. Returns False if it was already so. ql admin paper enable. The nightly run picks it up only once the
     change is merged into main."""
     folder = Path(folder)
     f = folder / "config.json"

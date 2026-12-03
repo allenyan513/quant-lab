@@ -18,7 +18,7 @@ where it comes from, and how its `known_date` is set.)
 ## Results
 
 ```bash
-uv run ql backtest run momentum_framework
+uv run ql backtest momentum_framework
 ```
 
 (Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading

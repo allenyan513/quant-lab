@@ -18,7 +18,7 @@ where it comes from, and how its `known_date` is set.)
 ## Results
 
 ```bash
-uv run ql backtest run short_14
+uv run ql backtest short_14
 ```
 
 (Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading

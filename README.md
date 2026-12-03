@@ -18,10 +18,22 @@ Start here:
 
 ```bash
 git clone git@github.com:allenyan513/quant-lab.git && cd quant-lab
-uv sync                      # install dependencies (Python and the notebook kernel)
+uv sync                      # install dependencies (Python, the notebook kernel, scikit-learn)
+uv run ql doctor             # is everything in place? each problem comes with the command that fixes it
 uv run ql data pull          # download the data to data/ (about 4 GB, a few minutes)
-./scripts/dev.sh             # the local site: http://localhost:5173/ (docs at /docs, dashboard at /dashboard)
 ```
+
+Then the whole workflow is four commands around one strategy (`uv run ql` alone prints them):
+
+```bash
+uv run ql new my_idea        # strategies/my_idea/: research.ipynb trains a model, main.py trades with it
+                             # (ql new alone asks each step: name, author, template, parameters)
+uv run ql research my_idea   # run research.ipynb: split by time, train, test, save the model (it prints the test numbers)
+uv run ql backtest my_idea   # run main.py from 2024 with the saved model: statistics, and report.html to open in a browser
+uv run ql list               # every strategy and its last backtest
+```
+
+Everything runs on your laptop. `./scripts/dev.sh` adds the local site: http://localhost:5173/ (docs at /docs, dashboard at /dashboard).
 
 Nothing to configure: `.env.dev` in the repo already has the data endpoint (read-only) and the database account (it can read,
 and add your own study and backtest records), so nothing you do locally can touch the production data or the website.

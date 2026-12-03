@@ -7,7 +7,7 @@
  *    Paper trade  the strategy's paper account (PaperTrade.tsx, 2026-12-02): equity, positions, next open, segments, days, last night
  *    Live trade   not built yet: the same
  *    Outputs      the daily result files (results/<name>/<date>.json; was "Daily results"), ?day= picks a day; right: config.json's outputs
- * Backtests run on laptops (uv run ql backtest run <name>) and show up here; the site runs none (2026-11-29). One backtest opens at
+ * Backtests run on laptops (uv run ql backtest <name>) and show up here; the site runs none (2026-11-29). One backtest opens at
  * /strategy/<name>/backtests/<runId> (BacktestDetail). Old addresses: /results goes to /outputs, and the old Overview's ?ids= / ?day= to
  * Backtests / Outputs. An insights-only strategy (no orders) has no trading statistics or equity: its blocks say so instead of showing dashes. */
 import { useMemo, useState } from "react";
@@ -53,7 +53,7 @@ function OtherCode({ b }: { b: TeamBacktest }) {
   ) : null;
 }
 
-/** Who ran it: ql backtest run records the git email (older runs: "laptop"). */
+/** Who ran it: ql backtest records the git email (older runs: "laptop"). */
 const by = (b: TeamBacktest) => b.requested_by ?? (b.place === "cloud" ? "cloud" : "laptop");
 
 /** "daily · format 1 · 12m" for outputs that are on, else "off". */
@@ -68,7 +68,7 @@ export function NewStrategyNote({ name }: { name?: string }) {
         A strategy is a folder in <span className="num">strategies/</span>, and the folder name is its name: the site lists the folders in its own
         code. A new one starts with <span className="num">uv run ql new my_idea</span> and shows on your laptop's site right away; it shows online once
         it is merged into <span className="num">main</span>. Backtest on your laptop with{" "}
-        <span className="num">uv run ql backtest run {name ?? "my_idea"}</span>: the result is saved online too, and shows there with the strategy.
+        <span className="num">uv run ql backtest {name ?? "my_idea"}</span>: the result is saved online too, and shows there with the strategy.
       </p>
     </Panel>
   );
@@ -211,7 +211,7 @@ function LatestKpis({ name, latest }: { name: string; latest: TeamBacktest | und
         )}
       </PanelHead>
       {!latest ? (
-        <Empty>No finished backtest yet. Run one on your laptop: uv run ql backtest run {name}</Empty>
+        <Empty>No finished backtest yet. Run one on your laptop: uv run ql backtest {name}</Empty>
       ) : traded(latest) ? (
         <KpiStrip columns={5}>
           <KpiCell label="Net profit" value={s["Total Return"] ?? "—"} tone={tone(s["Total Return"])} sub={s["Benchmark Return"] && `SPY ${s["Benchmark Return"]}`} />
@@ -262,7 +262,7 @@ function Backtests({ d }: { d: TeamStrategyDetail }) {
           rows={rows}
           rowKey={(b) => b.run_id}
           scroll
-          empty={`No backtests here. Run one on your laptop: uv run ql backtest run ${name}`}
+          empty={`No backtests here. Run one on your laptop: uv run ql backtest ${name}`}
           foot={<span>{int(rows.length)} backtests · tick the ones with an equity curve to compare them above</span>}
           cols={[
             {

@@ -38,9 +38,9 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
 - **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_feature` (`single_factor` before 2026-12-01), `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
   the console lists studies grouped by name (`/studies`), not by strategy.
 - Models trained inside a backtest (`self.train`, `quantlab/engine/training.py`) are measured in and out of sample by `quantlab/research/evaluate.py` `evaluate_training`
-  on the short-horizon ruler (`daily.py`); `ql backtest run` runs it by itself.
+  on the short-horizon ruler (`daily.py`); `ql backtest` runs it by itself.
 - Ablation (`ql admin lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
-- Backtests (`ql backtest run`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page
+- Backtests (`ql backtest`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page
   (online once the strategy's folder is on main).
 
 ## Mining factors from papers (`research/03_paper_factors/<author year_factor>/`)

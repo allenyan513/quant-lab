@@ -7,7 +7,7 @@
 
     Next
       1. Write your idea in  strategies/short_14/main.py
-      2. Run a backtest:     uv run ql backtest run short_14
+      2. Run a backtest:     uv run ql backtest short_14
 
       Folder     strategies/short_14/
       Dashboard  http://localhost:5173/dashboard/strategy/short_14
@@ -18,7 +18,7 @@ Where things are (Folder, Dashboard) always comes last, right above the prompt, 
 Colour (green ✓, red ✗, bold titles, dim notes) only when the output is a terminal, so files, pipes and tests get plain text.
 Every function takes `out` (default: sys.stdout at call time, so pytest's capsys sees it).
 
-Progress: a one-line bar redrawn in place on stderr while a long loop runs (ql backtest run), cleared when done;
+Progress: a one-line bar redrawn in place on stderr while a long loop runs (ql backtest), cleared when done;
 nothing at all when stderr is not a terminal.
 
       Backtest  ██████████░░░░░░░░░░  1250/2993  2019-12-18  57s, ~1m 20s left

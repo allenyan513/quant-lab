@@ -8,7 +8,7 @@ A strategy is a folder in `strategies/`. Its name is the folder's name, its code
 flowchart LR
     F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
     F -->|"pull request merged<br/>into main"| O["the online site<br/>lists main's folders"]
-    F --> B["ql backtest run my_idea"]
+    F --> B["ql backtest my_idea"]
     B --> E[("experiments<br/>kind = backtest,<br/>name = my_idea")]
     E --> L
     E --> O
@@ -23,14 +23,14 @@ Nothing is registered anywhere: each site lists the folders in its own copy of t
 | Other `.py` files and packages in the folder can be imported from `main.py` (`import grades`) | Same as QuantConnect's project layout. They are unloaded after the run, so two strategies can both have a `grades.py` |
 | The folder name is the name everywhere: the site, backtests, result files | There is no separate display title |
 
-`ql backtest run` also takes a path to any folder with a `main.py` (`ql backtest run ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
+`ql backtest` also takes a path to any folder with a `main.py` (`ql backtest ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
 
 ## config.json, field by field
 
 ```mermaid
 flowchart LR
     C["config.json"] --> R["one reader:<br/>strategy_config.py"]
-    R -->|ok| U["the site, ql backtest run,<br/>the daily pipeline"]
+    R -->|ok| U["the site, ql backtest,<br/>the daily pipeline"]
     R -->|"unknown key,<br/>wrong type"| X["ConfigError<br/>naming the file and the key"]
 ```
 
@@ -67,17 +67,34 @@ On the site, a folder whose `config.json` is refused still shows its author and 
 ## Create one: ql new
 
 ```bash
-uv run ql new my_idea --description "One sentence: how it makes money"
+uv run ql new                                                       # asks each step
+uv run ql new my_idea --description "One sentence: how it makes money"   # or says it all at once
 ```
 
-It writes `strategies/<name>/` (here `my_idea`) with four files and prints the link to its page on your local dashboard:
+With no name it asks, in order, and checks each answer before the next question (quantlab/engine/templates.py; the course
+rubric's "bad input gets a clear message and a new prompt"):
 
-| File | Starts as |
+| Step | Asks | Refused, with the reason |
+|---|---|---|
+| 1 | Name | Spaces or dashes (it suggests `rsi_dip` for `RSI Dip`), a first character that isn't a letter, other symbols, a folder that exists. Upper case is lowered |
+| 2 | Author, email | An empty author; an email without `@` and a dot. Both default to your `git config` |
+| 3 | Template | Anything but a number or name from the list |
+| 4 | Description | Empty, or longer than 200 characters |
+| 5 | Each parameter of the template | A whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number, a `version` with no `model_<version>.py` |
+| 6 | Paper trading | Anything but y or n |
+
+Then it prints the answers and asks `Create it?`. Ctrl-C at any point stops with nothing written. Off a terminal it never
+asks: give the name and options (`--template`, `--author`, `--email`, `--param k=v`, `--paper-trade`), which go through
+the same checks.
+
+The templates:
+
+| Template | What `strategies/<name>/` gets |
 |---|---|
-| `main.py` | A working four-step strategy: monthly 12-1 momentum, top 20, equal weight, capped at 10% a stock, starting 2015 |
-| `research.ipynb` | A research notebook, as in a QuantConnect project: `QuantBook` opens the data, shows price history and the stocks the skeleton would pick on a past day. Try the idea here before writing it into `main.py` |
-| `config.json` | Your git name and email, the description, parameters `top` and `max_weight`, everything else off |
-| `README.md` | Headings for your conclusion, the idea and the results |
+| `ml` (default) | `research.ipynb`: load the features, split by time (train to 2023-11, test from 2024), train a classifier, print the test numbers, save `model.pkl` to the strategy's object store. `main.py`: load `model.pkl` (never retrain), refuse a model trained past its start date, buy the top 20 each month from 2024. Plus `config.json` and `README.md` |
+| Any strategy's name | A copy of its `main.py` (and other `.py` files, and `research.ipynb` if it has one), with a new `config.json` and `README.md`. Its `model_<version>.py` files are not copied: a version is unique across strategies, and `main.py` finds the original's by version. Outputs are always off in a copy, so it never publishes next to the original |
+
+`config.json` gets your answers: author, email, description, parameters, paper trading, outputs and live trading off.
 
 The notebook is not part of the strategy's code (see the code fingerprint below): rerunning it changes nothing in backtests or paper trading. Commit it with its outputs.
 Research that is not about one strategy (a factor, the data) goes in `research/`.
@@ -96,7 +113,7 @@ flowchart LR
 Parameters are strings. `self.get_parameter(name, default)` turns the string into the type of the default you pass: `get_parameter("top", 20)` gives an int, `get_parameter("weight", 0.1)` a float, `get_parameter("short", False)` a bool (`1`, `true`, `yes` count as true). With no default you get the string, or `None` if the parameter isn't set anywhere.
 
 ```bash
-uv run ql backtest run momentum_framework --param top=30 --param max_weight=0.05
+uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 ```
 
 `--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so the site can show which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
@@ -105,7 +122,7 @@ uv run ql backtest run momentum_framework --param top=30 --param max_weight=0.05
 
 ```mermaid
 sequenceDiagram
-    participant Q as ql backtest run
+    participant Q as ql backtest
     participant D as Database (experiments)
     participant E as Engine
     participant F as /files (the bucket)
@@ -212,9 +229,10 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/registry.py` | The name rule, `ql new`'s skeleton, the code and engine fingerprints, the equity curve |
+| `quantlab/engine/registry.py` | The name rule, the `ml` template's files, the code and engine fingerprints, the equity curve |
+| `quantlab/engine/templates.py` | `ql new`'s templates, the check of each answer, and making the folder from the answers |
 | `quantlab/engine/strategy_config.py` | The one reader of `config.json` |
-| `quantlab/engine/backtest.py` | What `ql backtest run` does: record, run, finish, upload |
+| `quantlab/engine/backtest.py` | What `ql backtest` does: record, run, finish, upload |
 | `quantlab/engine/api.py` | Loading a strategy folder, merging parameters |
 | `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
 | `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |

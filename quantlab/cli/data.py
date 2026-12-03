@@ -1,10 +1,10 @@
-"""ql data (pull, status) and ql admin data (load, daily update, checks, reviews, catalog, your own tables).
+"""ql data pull and ql admin data (status, (load, daily update, checks, reviews, catalog, your own tables).
 
     ql admin data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
                                       first load or backfill a stretch of history
     ql admin data update [--date D] [--no-discover]
                                       bring data up to the close of D (default: last closed trading day)
-    ql data status                    which day the data is updated to, how many rows in each table
+    ql admin data status              which day the data is updated to, how many rows in each table
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest check in the database)
@@ -34,7 +34,7 @@ from quantlab.core.errors import DataCheckFailed, DataNotReady
 
 
 def register(user, admin) -> None:
-    user_data = user.add_parser("data", help="Data: pull it to this laptop, how far it is updated").add_subparsers(
+    user_data = user.add_parser("data", help="Data: pull it to this laptop").add_subparsers(
         dest="data_command", required=True)
     data = admin.add_parser("data", help="Data store: load, update, check, review, catalog").add_subparsers(dest="data_command", required=True)
     load = data.add_parser("load", help="First load, or load a span of history")
@@ -48,7 +48,7 @@ def register(user, admin) -> None:
     update.add_argument("--date", type=date.fromisoformat)
     update.add_argument("--no-discover", action="store_true", help="Skip the market-wide symbol list, only update known securities (for test stores)")
     update.set_defaults(func=_update)
-    user_data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
+    data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
     data.add_parser("french", help="Fetch Fama-French factors once (Ken French library; the first run backfills the table)").set_defaults(
         func=_french)
     check = data.add_parser("check", help="Run the checks on the current data")

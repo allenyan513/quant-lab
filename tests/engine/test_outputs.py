@@ -217,7 +217,7 @@ class C(QCAlgorithm):
 """
     project = runner.project(code)
     base = ["--data", str(store.root), "--objects-dir", str(tmp_path / "pub")]
-    assert cli.main(["backtest", "run", str(project), "--run-dir", str(tmp_path / "bt"), *base]) == 0
+    assert cli.main(["backtest", str(project), "--run-dir", str(tmp_path / "bt"), *base]) == 0
     assert sorted(p.name for p in (tmp_path / "bt" / "insights").iterdir()) == [
         "2024-03-01.json", "2024-03-04.json", "2024-03-05.json"]
     assert cli.main(["admin", "live", str(project), "--date", "2024-03-06", "--run-dir", str(tmp_path / "lv"), *base]) == 0

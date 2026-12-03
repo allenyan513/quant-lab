@@ -40,7 +40,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 | **portfolio construction** | The second framework step: turns the active insights into target positions (in shares) | [The engine](../how-it-works/5-engine.md) |
 | **risk model** (risk management) | The third framework step, run every day: trims targets or sells holdings (a stop-loss, a cap per stock) | [The engine](../how-it-works/5-engine.md) |
 | **execution** | The fourth framework step: turns targets into market orders. Orders fill at the next open | [The engine](../how-it-works/5-engine.md) |
-| **backtest** | One run of a strategy over its window in the past, with simulated fills, statistics and an equity curve. `ql backtest run <name>` | [The engine](../how-it-works/5-engine.md) |
+| **backtest** | One run of a strategy over its window in the past, with simulated fills, statistics and an equity curve. `ql backtest <name>` | [The engine](../how-it-works/5-engine.md) |
 | **live day** (live mode) | A run of a single day that has no prices yet, the way the daily pipeline runs strategies with outputs on. `ql admin live <name>`. Not live trading, which is not built yet | [The engine](../how-it-works/5-engine.md#single-day-live-mode) |
 | **paper account** | A strategy's simulated account while paper trading is on (`a1`, `a2`…): one running per strategy, run forward every night, each day stored once | [Paper trading](../how-it-works/11-paper-trading.md) |
 | **segment** | A stretch of a paper account run by one version of the code; a code change on `main` starts the next segment from the same cash and positions | [Paper trading](../how-it-works/11-paper-trading.md#a-code-change-a-new-segment) |

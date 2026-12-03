@@ -95,7 +95,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     run_dir defaults to <data_root>/runs/<run_id>/; objects_dir defaults to <data_root>/objects/<project name>/.
     If the algorithm raises: status="failed", error holds the exception message, and the products already written are kept.
     If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed.
-    on_day(done, total, day): called after each trading day (ql backtest run writes the progress to the run's row with it). where: written to run.json
+    on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: written to run.json
     (default "local").
     paper=True: a paper-trading replay (engine/paper.py, called by quantlab/live/paper.py): live_mode for the algorithm, training allowed,
     objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"})."""

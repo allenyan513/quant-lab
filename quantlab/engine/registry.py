@@ -6,7 +6,7 @@ shows on a laptop as soon as it is written, and online once it is merged into ma
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
 (read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
 description, parameters, and how the platform runs it: outputs, paper_trade, live_trade. Every backtest of the strategy is in
-experiments (kind = 'backtest', name = folder name); ql backtest run records it, with the code fingerprint of the folder (code_fingerprint).
+experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
 """
 from __future__ import annotations
 
@@ -220,7 +220,7 @@ def notebook(name: str) -> dict:
         lines = text.strip("\n").format(name=name).split("\n")
         c = {"cell_type": kind, "metadata": {}, "source": [line + "\n" for line in lines[:-1]] + lines[-1:]}
         return c if kind == "markdown" else {**c, "execution_count": None, "outputs": []}
-    return {"cells": [cell(kind, text) for kind, text in NOTEBOOK],
+    return {"cells": [{"id": f"cell-{i}", **cell(kind, text)} for i, (kind, text) in enumerate(NOTEBOOK, 1)],
             "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                          "language_info": {"name": "python"}},
             "nbformat": 4, "nbformat_minor": 5}
@@ -230,53 +230,106 @@ NOTEBOOK = [
     ("markdown", """
 # {name}: research
 
-Try the idea here first, then put it into `main.py`, like the research notebook of a QuantConnect project.
-This notebook is not part of the strategy's code: changing or rerunning it changes nothing in its backtests or paper trading.
-Commit it with its outputs, so others can read what you found."""),
+**Conclusion**: (write it here once it has run: does the model beat chance on the test years? Copy the three numbers from step 4.)
+
+This notebook trains the model `main.py` trades with, in the steps a machine-learning project takes:
+
+1. **Load and clean** the data: one row per stock per month, six features and the answer
+2. **Split by time**: learn from 2010 to November 2023, test on 2024 and after
+3. **Train** a model on the training rows only
+4. **Evaluate** it on the test rows it never saw
+5. **Save** it: `main.py` loads it in the backtest and never retrains it
+
+Run it from the terminal with `uv run ql research {name}` (it saves the outputs into this file), or Run All in Jupyter."""),
     ("code", """
 from AlgorithmImports import *
+import pickle
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import accuracy_score, roc_auc_score
+from quantlab.research.panel import load_panel
 
-qb = QuantBook()          # opens the data on this laptop (uv run ql data pull first)
-qb.time                   # "now": just after the close of the last day of data"""),
+qb = QuantBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
+
+FEATURES = ["momentum_12_1", "reversal_1m", "low_volatility", "earnings_yield", "roic", "log_cap"]
+TRAIN_END = date(2023, 11, 30)     # the last month the model learns from
+TEST_START = date(2024, 1, 1)      # the first month it is tested on; the backtest in main.py starts here too"""),
     ("markdown", """
-## Price history"""),
+## 1. Load and clean
+
+`load_panel` gives one row per stock on the first trading day of each month: the six features as they were known that day,
+and the answer, `beat_1m`: 1 if the stock beat SPY over the next month, 0 if not.
+Cleaning: a row is kept only when every feature and the answer are there (a young company has no 12-month momentum yet)."""),
     ("code", """
-spy = qb.add_equity("SPY").symbol
-h = qb.history(spy, 252, Resolution.DAILY)    # the same call as in main.py: one year of daily bars
-h.tail()"""),
+panel = load_panel(qb.store, horizons=(1,), grid="M", first=date(2010, 1, 1), columns=FEATURES)
+data = panel.dropna(subset=FEATURES + ["beat_1m"])
+print(f"Loaded {{len(panel):,}} rows; kept {{len(data):,}} with every feature and a known answer")
+data[FEATURES + ["beat_1m"]].describe().T.round(3)"""),
     ("markdown", """
-## The feature the strategy starts from
+## 2. Split by time
 
-`main.py` buys the stocks with the strongest 12-month momentum on the first trading day of each month.
-Set "now" to a past day to see what the strategy saw then: later data is hidden, as in a backtest."""),
+Not at random: a random split would let the model learn from months that come after the ones it is tested on, and look
+better than it can ever be in real use. The training rows end in November 2023 (their answers are known by the end of
+December); December 2023 is left out as a gap, so no answer the model learned from reaches into the test months."""),
     ("code", """
-qb.set_start_date(2024, 12, 31)
-f = qb.features(names=["momentum_12_1"], grid="M")
-f["momentum_12_1"].nlargest(20)               # the 20 stocks main.py would pick"""),
+train = data[data["date"] <= pd.Timestamp(TRAIN_END)]
+test = data[data["date"] >= pd.Timestamp(TEST_START)]
+print(f"Train: {{len(train):,}} rows, {{train['date'].min():%Y-%m}} to {{train['date'].max():%Y-%m}}")
+print(f"Test:  {{len(test):,}} rows, {{test['date'].min():%Y-%m}} to {{test['date'].max():%Y-%m}}")"""),
     ("markdown", """
-## Next
+## 3. Train
 
-When the idea looks right, write it into `main.py`, then run `uv run ql backtest run {name}`."""),
+A gradient-boosted tree classifier: a few hundred small decision trees, each one fixing what the trees before it got
+wrong. Shallow trees (depth 3) and a small learning rate keep it from memorising the training months."""),
+    ("code", """
+model = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=200, random_state=0)
+model.fit(train[FEATURES], train["beat_1m"].astype(int))
+print(f"Trained on {{len(train):,}} rows and {{len(FEATURES)}} features")"""),
+    ("markdown", """
+## 4. Evaluate on the test years
+
+Three numbers, from the plainest to the one the strategy lives on:
+- **Accuracy** against the base rate: always guessing the more common answer already scores the base rate.
+- **ROC AUC**: how well the model ranks winners above losers; 0.5 is a coin toss.
+- **Top 20 each month**: what `main.py` buys. Their average return over SPY, against all the stocks'."""),
+    ("code", """
+y = test["beat_1m"].astype(int)
+p = model.predict_proba(test[FEATURES])[:, 1]
+base = max(y.mean(), 1 - y.mean())
+top = test.assign(p=p).sort_values("p", ascending=False).groupby("date").head(20)
+print(f"Accuracy {{accuracy_score(y, p > 0.5):.3f}}  (guessing the common answer: {{base:.3f}})")
+print(f"ROC AUC  {{roc_auc_score(y, p):.3f}}  (0.5 = chance)")
+print(f"Top 20 each month: {{top['excess_1m'].mean():+.2%}} a month over SPY; all stocks: {{test['excess_1m'].mean():+.2%}}")"""),
+    ("markdown", """
+## 5. Save the model
+
+Into this strategy's object store, with the features it needs and the last month it learned from. `main.py` reads it
+back in `initialize()`; the backtest loads it and never retrains it."""),
+    ("code", """
+saved = {{"model": model, "features": FEATURES, "trained_through": TRAIN_END, "test_start": TEST_START}}
+qb.object_store.save("model.pkl", pickle.dumps(saved))
+print(f"Saved model.pkl to {{qb.object_store.get_file_path('model.pkl')}}")
+print("Next: uv run ql backtest {name}")"""),
 ]
 
 
 MAIN = '''# region imports
 from AlgorithmImports import *
+import pickle
 
 # endregion
 
+MODEL = "model.pkl"           # research.ipynb trains the model and saves it under this key in this strategy's object store
+
 
 class {cls}Alpha(AlphaModel):
-    """Step 1, alpha: on the first trading day of each month, pick the `top` stocks with the strongest momentum
-    (the last 12 months, skipping the most recent month) and emit an UP insight for each. Stocks picked last month
-    but not this month get a FLAT insight, so portfolio construction sells them.
+    """Step 1, alpha: on the first trading day of each month, the model research.ipynb trained gives every stock the
+    chance that it beats SPY over the next month; the `top` most likely get an UP insight. Stocks picked last month but
+    not this month get a FLAT insight, so portfolio construction sells them.
 
-    Replace this with your own signal. You can read the feature library (algorithm.features), your own data
-    (algorithm.mine, the tables in data/mine/) and price history (algorithm.history). You only ever see data
-    that was known at that point in time, so you cannot peek into the future by accident."""
+    The features are read as they were known that day (algorithm.features), so the model never sees the future."""
 
-    def __init__(self, top: int = 20):
-        self.top = top
+    def __init__(self, model, features: list, top: int = 20):
+        self.model, self.features, self.top = model, features, top
         self.month = None
         self.held: set = set()
 
@@ -284,10 +337,11 @@ class {cls}Alpha(AlphaModel):
         if algorithm.time.month == self.month:
             return []                                  # emit insights once a month
         self.month = algorithm.time.month
-        f = algorithm.features(names=["momentum_12_1"], grid="M")
+        f = algorithm.features(names=self.features, grid="M").dropna()
         if f.empty:
             return []
-        best = set(f["momentum_12_1"].dropna().nlargest(self.top).index)
+        chance = pd.Series(self.model.predict_proba(f[self.features])[:, 1], index=f.index)
+        best = set(chance.nlargest(self.top).index)
         insights = [Insight.price(s, timedelta(days=40), InsightDirection.UP) for s in best]
         insights += [Insight.price(s, timedelta(days=40), InsightDirection.FLAT) for s in self.held - best]
         self.held = best
@@ -297,35 +351,34 @@ class {cls}Alpha(AlphaModel):
 class {cls}(QCAlgorithm):
     """{name}: {description}
 
-    Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
-    so you only swap the piece you want to study:
-      1. Alpha                    {cls}Alpha (above)
-                                  emits insights: which stocks to be long, and for how long
-      2. Portfolio construction   EqualWeightingPortfolioConstructionModel
-                                  turns insights into target weights: equal weight
-      3. Risk management          MaximumSecurityWeight, MaximumDrawdownPercentPerSecurity
+    The model comes from research.ipynb (uv run ql research {name}): this file only loads it, it never trains.
+    Written in QuantConnect's four-step framework (quantlab/engine/framework.py), one component per step:
+      1. Alpha                    {cls}Alpha (above): the model's top picks each month
+      2. Portfolio construction   EqualWeightingPortfolioConstructionModel: equal weight
+      3. Risk management          MaximumSecurityWeight, MaximumDrawdownPercentPerSecurity:
                                   caps each stock at max_weight; sells a stock that is down 25%
-      4. Execution                ImmediateExecutionModel
-                                  trades to the targets at once (orders fill at the next open)
-    The framework runs once a day after the close. Other ready-made components: InsightWeighting /
-    ConfidenceWeighting (size by the insight's weight or confidence), MaximumDrawdownPercentPortfolio
-    (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
-    To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
+      4. Execution                ImmediateExecutionModel: trades to the targets (orders fill at the next open)
 
-    Run it:  uv run ql backtest run {name}       (over the dates set in initialize below)
+    Run it:  uv run ql backtest {name}
     Parameters (defaults in config.json; override on the command line with --param top=30):
       top          how many stocks to pick
       max_weight   the largest weight one stock may have
     """
 
     def initialize(self):
-        self.set_start_date(2015, 1, 1)                                          # the backtest window: change it here
+        if not self.object_store.contains_key(MODEL):
+            raise FileNotFoundError(f"No {{MODEL}} yet: run `uv run ql research {name}` first (research.ipynb trains and saves it)")
+        saved = pickle.loads(self.object_store.read_bytes(MODEL))
+        # Test only on months the model never learned from: starting earlier would grade it on its own homework.
+        self.set_start_date(2024, 1, 1)                                          # the backtest window: change it here
+        if saved["trained_through"] >= self.start_date.date():
+            raise ValueError(f"The model learned from data up to {{saved['trained_through']}}: start the backtest after that")
         self.set_cash(1_000_000)                                                 # (add set_end_date to stop early; default: the last day of data)
         self.set_benchmark("SPY")
         self.add_equity("SPY")
         top = self.get_parameter("top", 20)
         max_weight = self.get_parameter("max_weight", 0.1)
-        self.set_alpha({cls}Alpha(top))                                         # 1. alpha
+        self.set_alpha({cls}Alpha(saved["model"], saved["features"], top))     # 1. alpha
         self.set_portfolio_construction(EqualWeightingPortfolioConstructionModel())  # 2. portfolio construction
         self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. risk management
         self.add_risk_management(MaximumDrawdownPercentPerSecurity(0.25))
@@ -352,9 +405,10 @@ where it comes from, and how its `known_date` is set.)
 ## Results
 
 ```bash
-uv run ql backtest run {name}
+uv run ql research {name}      # train the model (research.ipynb), it prints the test-set numbers
+uv run ql backtest {name}      # trade with it from 2024: statistics here, the full report in report.html
 ```
 
-(Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading
-of the results here: which periods made money, which lost, and why.)
+(Write your reading of the results here: what the model scored on the test years, which months made money, which lost,
+and why.)
 '''

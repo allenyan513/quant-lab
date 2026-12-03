@@ -70,7 +70,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 
 ## No cloud backtests (since 2026-11-29)
 
-Backtests run on laptops (`ql backtest run`); the runner service `quant-lab-runner` (2026-11-28) was removed with the site's Run backtest. A laptop
+Backtests run on laptops (`ql backtest`); the runner service `quant-lab-runner` (2026-11-28) was removed with the site's Run backtest. A laptop
 records the run in the database (member account) and sends its run directory through `PUT /files/runs/<run_id>/…` with `QCLAB_READ_TOKEN`:
 only a run registered in `experiments`, write-once, nothing outside `runs/` (`quantlab/api/files.py`). To remove the old runner by hand: delete the
 Cloud Run service `quant-lab-runner` and its service account `quantlab-runner`, and the variables `QCLAB_RUNNER_URL`, `QCLAB_RUNNER_TOKEN` on `api-quant-lab`.
@@ -132,5 +132,5 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 
 ## Not done yet
 
-- The console doesn't start tasks: reruns and backfills are started by the owner with `ql admin job start daily --as-of <day>`, backtests locally with `ql backtest run`
+- The console doesn't start tasks: reruns and backfills are started by the owner with `ql admin job start daily --as-of <day>`, backtests locally with `ql backtest`
   (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: an admin-only endpoint calling `/tasks/daily/start`.

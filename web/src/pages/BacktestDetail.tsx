@@ -1,7 +1,7 @@
 /** One backtest, under its strategy (/strategy/<name>/backtests/<runId>; the old /backtests/<runId> shows the same page), laid out as on the
  * approved canvas (https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU, artboards 6a, 6b, 7), made compact on 2026-12-02 (Allen): one head line,
  * and the results fill the window without the page scrolling (components/results.tsx, shared with the Paper trade tab). Three states:
- *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest run), the log placeholder; right: the run
+ *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest), the log placeholder; right: the run
  *    failed             left: the error, where it stopped in the strategy's code, the log; right: the run, other ways a run fails
  *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, the algorithm's own charts, returns by year |
  *                       statistics, the run), Positions (at the end), Insights (one day's insights; only for a run that emitted some),
@@ -97,7 +97,7 @@ export default function BacktestDetail() {
                       <h3 className="tu-note-t">{f.status === "failed" ? "Run it again" : "Runs on a laptop"}</h3>
                       <p className="tu-note">
                         {f.status === "failed" ? "Fix the code, then on your laptop: " : "Started with "}
-                        <span className="num">uv run ql backtest run {f.name}</span>
+                        <span className="num">uv run ql backtest {f.name}</span>
                         {f.status === "failed"
                           ? ". Each run is a new backtest here."
                           : ". This page follows it; a run stopped on the laptop (Ctrl-C, a closed lid) stays running here."}
@@ -145,7 +145,7 @@ function RunPanel({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
               A cloud job
             </>
           ) : (
-            "A laptop (ql backtest run)"
+            "A laptop (ql backtest)"
           )}
         </dd>
         <dt>Took</dt>
@@ -175,7 +175,7 @@ function Progress({ b }: { b: Backtest }) {
             <span>
               <b>Started</b>
               <br />
-              <span className="ui-meta">ql backtest run registered the run</span>
+              <span className="ui-meta">ql backtest registered the run</span>
             </span>
             <span className="num ui-meta">{time(x?.started_at)}</span>
           </li>

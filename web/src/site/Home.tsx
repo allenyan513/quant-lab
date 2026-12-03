@@ -27,7 +27,7 @@ const FEATURES = [
   { title: "Point-in-time data", text: "Every read goes through DataPortal, which returns only what was known at “now”.", code: "DataPortal(store, as_of)" },
   { title: "Reviewed, versioned data", text: "Blocking checks stop a bad update; suspect market caps and prices wait for a person's verdict.", code: "ql admin data check" },
   { title: "Feature library and studies", text: "Features are code with tests; each study records what it found and on which data version.", code: "quantlab/features/" },
-  { title: "A QuantConnect-style engine", text: "The same classes and four-step framework as LEAN, written from scratch and open to change.", code: "ql backtest run <strategy>" },
+  { title: "A QuantConnect-style engine", text: "The same classes and four-step framework as LEAN, written from scratch and open to change.", code: "ql backtest <strategy>" },
   { title: "Comparable backtests", text: "Annual return, Sharpe and drawdown for every run, overlaid on one chart. Runs on a changed engine are flagged.", code: "ql new <strategy>" },
   { title: "A pipeline that reports in", text: "Cloud Scheduler starts it after the close; a missing result or a failed check sends an email.", code: "/dashboard/pipeline" },
 ];

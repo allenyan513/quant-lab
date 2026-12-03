@@ -266,7 +266,7 @@ The **alpha** is the return left after removing what the known factors explain. 
 ## Grading a backtest
 
 ```bash
-uv run ql backtest run long_12m --evaluate 12
+uv run ql backtest long_12m --evaluate 12
 ```
 
 ```mermaid
@@ -298,6 +298,6 @@ This is how the ranking strategies are checked: the trading statistics say wheth
 | `quantlab/research/events.py` | Event studies |
 | `quantlab/research/lab/` | `ql admin lab ablate`: presets, columns, training, comparison |
 | `quantlab/research/ff.py` | Fama-French factors and alpha |
-| `quantlab/research/evaluate.py` | `ql backtest run --evaluate` |
+| `quantlab/research/evaluate.py` | `ql backtest --evaluate` |
 | `quantlab/cli/research.py` | `ql admin study …` |
 | `research/` | The notebooks, by topic |

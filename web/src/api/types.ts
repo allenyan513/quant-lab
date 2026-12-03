@@ -233,7 +233,7 @@ export type Experiment = {
   error: string | null;
   started_at: string;
   finished_at: string | null;
-  /** git email of whoever ran ql backtest run */
+  /** git email of whoever ran ql backtest */
   requested_by: string | null;
   /** while the run is going: how far the algorithm clock has got */
   progress: Progress | null;

@@ -13,7 +13,7 @@ flowchart LR
     D -->|after the last day| E["on_end_of_algorithm()<br/>statistics, run folder"]
 ```
 
-`ql backtest run <name>` loads the folder's `main.py`, finds its one `QCAlgorithm` subclass, and calls `initialize()`. The window comes only from your code: `set_start_date(...)`, and `set_end_date(...)` if you want to stop early. With no end date the engine runs to the last day of data and says so in the log. The trading days come from the NYSE calendar, so holidays and half days are skipped and handled.
+`ql backtest <name>` loads the folder's `main.py`, finds its one `QCAlgorithm` subclass, and calls `initialize()`. The window comes only from your code: `set_start_date(...)`, and `set_end_date(...)` if you want to stop early. With no end date the engine runs to the last day of data and says so in the log. The trading days come from the NYSE calendar, so holidays and half days are skipped and handled.
 
 Before every event the engine moves the clock to the event's time and hands your algorithm a fresh `DataPortal` at that time. Your algorithm never touches the store, so it can't see the future. Why that works: [Point in time](3-point-in-time.md).
 
@@ -227,7 +227,7 @@ def rank(self):
 | `self.models.save(name, model, data)` | Pickles the model to `objects/models/<name>/<day>.pkl`, writes `<day>.json` (features, label, rows, first and last rating day, the last visible close) and adds a row to `run.json`'s `"training"` |
 | `self.models.latest(name)`, `name in self.models` | The newest saved model, and whether there is one yet |
 
-After the run, `ql backtest run` compares each model in sample (re-scoring the rows it learned from) with out of sample (the days it really scored), on the 7-day ruler: the share of the top 10% by score that beat the day's median stock, minus 50%, in percentage points. It also writes `training_evaluation.json`. On the fake data there are too few days to measure, so it prints dashes:
+After the run, `ql backtest` compares each model in sample (re-scoring the rows it learned from) with out of sample (the days it really scored), on the 7-day ruler: the share of the top 10% by score that beat the day's median stock, minus 50%, in percentage points. It also writes `training_evaluation.json`. On the fake data there are too few days to measure, so it prints dashes:
 
 ```text
 Trained models: in sample (the rows it learned from) against out of sample (the days it then scored), top 10% beating the median stock, pp
@@ -322,7 +322,7 @@ In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with
 On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql admin fixtures make`):
 
 ```bash
-QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest run momentum_framework
+QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_framework
 ```
 
 ```text
@@ -372,7 +372,8 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 | `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
 | `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
 | `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
-| `quantlab/cli/engine.py` | `ql new`, `ql backtest run`, `ql admin live` |
+| `quantlab/cli/strategy.py` | `ql new`, `ql list`, `ql research`, `ql backtest`, `ql admin backtest`, `ql admin live` |
+| `quantlab/engine/report.py` | `report.html` in each backtest's run folder |
 | `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
 | `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
 | `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

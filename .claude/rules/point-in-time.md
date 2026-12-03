@@ -40,7 +40,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 ## Daily insights and results (`quantlab/engine/results.py`, `quantlab/live/outputs.py`)
 
 - The insights an algorithm emits (`emit_insights` or the Alpha of the four-step framework) are written by the engine to one file per day: `insights/<date>.json` in the run directory.
-  `ql backtest run --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
+  `ql backtest --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
 - The platform has only one output to the outside: for strategies with `"outputs": {"enabled": true, ...}` in `strategies/<ID>/config.json`, the daily pipeline runs live once a day
   and writes that day's insights, wrapped, to `results/<ID>/<date>.json` in the bucket (never changed once written) and `results/<ID>/index.json`.
   Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
@@ -62,7 +62,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   The `.pkl` files stay on the laptop (`mirror.upload` skips them); only their `.json` descriptions go up.
 - **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model: `strategies/<name>/model_<version>.py`, loaded by `quantlab/models/`
   (one file per version; a trained one is sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
-- `ql backtest run` prints each model's in-sample against out-of-sample result when the run trained models (`quantlab/research/evaluate.py` `evaluate_training`,
+- `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`quantlab/research/evaluate.py` `evaluate_training`,
   written to `training_evaluation.json`). Reference strategy: `strategies/short_7d_wf/`.
 
 ## Writing a feature (`quantlab/features/`)

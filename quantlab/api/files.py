@@ -85,7 +85,7 @@ def build(settings, remote: sync.Remote | None = None, connect=None) -> APIRoute
         with connect() as conn:
             known = conn.execute("select 1 from experiments where run_id = %s", (m.group(1),)).fetchone()
         if not known:
-            raise HTTPException(404, f"run {m.group(1)} is not registered: ql backtest run records it before uploading")
+            raise HTTPException(404, f"run {m.group(1)} is not registered: ql backtest records it before uploading")
         body = await request.body()
         if len(body) > MAX_PUT:
             raise HTTPException(413, f"{rel} is over {MAX_PUT // 2**20} MB")

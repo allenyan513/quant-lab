@@ -1,12 +1,13 @@
-"""One backtest, run and recorded: what `ql backtest run` does (on a laptop; the site runs no backtests since 2026-11-29).
+"""One backtest, run and recorded: what `ql backtest` does (on a laptop; the site runs no backtests since 2026-11-29).
 
     run_and_record(settings, project, store=..., start=None, end=None) -> (RunResult, exit code)
 
 Steps: register the run in experiments (kind = backtest) -> run_algorithm -> (models trained inside the strategy: in-sample against
-out-of-sample, research/evaluate.py evaluate_training) -> statistics and the engine fingerprint into the summary ->
-finish the row -> the equity curve into backtest_curves -> upload the run directory to the bucket. With no database configured, or a
-run directory given outside the data directory (register=False), only the local run directory is written.
-The database and the upload only warn when they fail: the backtest itself is done.
+out-of-sample, research/evaluate.py evaluate_training) -> report.html in the run directory (engine/report.py, opens offline) ->
+statistics and the engine fingerprint into the summary -> finish the row -> the equity curve into backtest_curves -> upload the
+run directory to the bucket. With no database configured, one that can't be reached (checked once, up front, with a short
+timeout: on one laptop offline is normal, 2026-12-03), or a run directory given outside the data directory (register=False),
+only the local run directory is written. The database and the upload only warn when they fail: the backtest itself is done.
 """
 from __future__ import annotations
 
@@ -23,16 +24,16 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
                    params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
                    run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
                    where: str | None = None, requested_by: str | None = None, report=print, on_day=None):
-    """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest run on a laptop; the window comes from the
+    """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest on a laptop; the window comes from the
     strategy's code (start / end stay None). where: default local.
-    requested_by: who ran it (ql backtest run records the git email). report: where the warnings go.
-    on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest run's progress bar)."""
+    requested_by: who ran it (ql backtest records the git email). report: where the warnings go.
+    on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest's progress bar)."""
     from quantlab.research import experiments as E
 
     from . import registry
     from .api import run_algorithm
 
-    register = register and settings.database_url is not None
+    register = register and settings.database_url is not None and _reachable(settings, report)
     run_id = run_id or E.new_run_id()
     name = Path(project).name
     where = where or "local"
@@ -62,6 +63,11 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             report(f"Evaluation failed: {e}")
             error, code = f"Evaluation failed: {e}", 1
     trained = _evaluate_training(result, store, project, report) if result.status == "completed" else None
+    try:
+        from .report import write as write_report
+        write_report(result.run_dir)
+    except Exception as e:  # noqa: BLE001 -- the report is a view of the run: never fail the backtest over it
+        report(f"Could not write report.html ({type(e).__name__}: {e})")
     if trained is not None:
         summary = {**(summary or {}), "training": trained}
     if register:
@@ -82,6 +88,18 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             report(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): "
                    "the console's run page will not show its charts and log")
     return result, code
+
+
+def _reachable(settings, report) -> bool:
+    """One quick connection before the run, so an offline laptop gets one line instead of a warning at every step."""
+    try:
+        import psycopg
+        with psycopg.connect(settings.db_url(), connect_timeout=5) as conn:
+            conn.execute("select 1")
+        return True
+    except Exception as e:  # noqa: BLE001
+        report(f"The database can't be reached ({type(e).__name__}): this backtest is kept on this laptop only")
+        return False
 
 
 def _evaluate_training(result, store: Store, project, report) -> dict | None:
@@ -148,7 +166,7 @@ def _record(settings, report, fn, *args) -> None:
 
 
 def recorded(settings, strategy: str | None = None, limit: int = 20) -> tuple[list[dict], str]:
-    """Past backtests, newest first: (rows, where they came from). ql backtest list.
+    """Past backtests, newest first: (rows, where they came from). ql admin backtest list.
     From the database when one is configured (everyone's backtests, as the site shows them); with none, or when it can't be
     reached, from the run.json files in the local runs directory (this laptop's only)."""
     from quantlab.research import experiments as E
@@ -165,7 +183,7 @@ def recorded(settings, strategy: str | None = None, limit: int = 20) -> tuple[li
 
 
 def one(settings, run_id: str) -> dict | None:
-    """One backtest by run id, for ql backtest show: the database row (who ran it, the summary) merged over the local run.json
+    """One backtest by run id, for ql admin backtest show: the database row (who ran it, the summary) merged over the local run.json
     (window, statistics, error) when this laptop has the run directory. None if neither knows it."""
     import json
 

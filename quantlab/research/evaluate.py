@@ -1,6 +1,6 @@
 """Evaluator: the views emitted by a backtest -> evaluation.json.
 
-`ql backtest run --evaluate` calls evaluate_run after the engine finishes.
+`ql backtest --evaluate` calls evaluate_run after the engine finishes.
 The engine stores the views emitted each day in run_dir/insights/<date>.json (quantlab/engine/results.py).
 Here the magnitude of a bullish (up) view is read back as the score (ranking-type strategies put the model score here,
 larger = more bullish), matched with the answers in the panel (panel.load_panel),
@@ -9,7 +9,7 @@ a score (flat) count as not rated.
 
 evaluate_training: for backtests that trained models inside the strategy (quantlab/engine/training.py), each model's
 in-sample score against its out-of-sample score on the short-horizon ruler (daily.py) -> training_evaluation.json.
-`ql backtest run` runs it by itself when the run trained a model.
+`ql backtest` runs it by itself when the run trained a model.
 """
 import json
 from datetime import date

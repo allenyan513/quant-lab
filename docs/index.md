@@ -26,7 +26,7 @@ flowchart LR
     P -->|one new data version| B[(Bucket<br/>the only copy of the data)]
     B -->|ql data pull| L[Your laptop<br/>data/ is a read-only cache]
     L --> N[Notebooks<br/>research/]
-    L --> S[Backtests<br/>ql backtest run]
+    L --> S[Backtests<br/>ql backtest]
     S -->|run record| D[(Neon database)]
     S -->|run files| B
     P -->|one result file per strategy per day| B
