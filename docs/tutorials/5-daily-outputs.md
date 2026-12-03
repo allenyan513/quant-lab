@@ -185,7 +185,7 @@ If a day fails (your code raised, or emitted nothing), the pipeline marks the ru
 
 ## 5. How others read the files
 
-Anyone outside the team reads them from the online service with the read-only token (`QCLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
+Anyone outside the team reads them from the online service with the read-only token (`QCLAB_READ_TOKEN`: teammates have it in `.env.dev`; outsiders get it from Allen):
 
 ```bash
 curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
@@ -220,7 +220,7 @@ Your laptop can't write the bucket, by design, so these steps are his:
 | Step | Why it needs him |
 |---|---|
 | Merge into `dev`, release to `main` | Only the code on `main` runs in the pipeline |
-| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env` |
+| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env.dev` |
 | Rerun a missed day (`ql admin job start daily --as-of <day>`) | It needs the service's master token |
 | Give an outsider the read token | It is shared by hand |
 

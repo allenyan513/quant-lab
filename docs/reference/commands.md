@@ -7,14 +7,14 @@ Every `ql` command, in two groups: the user commands `ql --help` lists, and the 
 ```mermaid
 flowchart LR
     C["a ql command"] --> R{"what does it touch?"}
-    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(the .env from Allen)"]
+    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(.env.dev, which every clone has)"]
     R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(.env.prod)"]
     R -->|"fetches from FMP"| F["needs an FMP key<br/>(and owner, to write)"]
 ```
 
 | Mark | Means |
 |---|---|
-| **anyone** | Works on your laptop with the `.env` you got from Allen. Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
+| **anyone** | Works on your laptop with the settings in git (`.env.dev`). Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
 | **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=.env.prod` |
 | **FMP** | Downloads from FMP: needs `FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
 | **local** | Works only on a data directory or database of your own (the fake data), never the shared one |

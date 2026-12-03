@@ -6,8 +6,8 @@
 #
 # A port already in use is freed first: whatever listens on it is stopped (usually an earlier dev.sh).
 #
-# Database: by default the member account on the production DB, from .env (read by quantlab/core/settings.py).
-# Pages work; write operations are refused.
+# Database: by default the member account on the production DB from .env.dev (read by quantlab/core/settings.py;
+# .env overrides it). Pages work; write operations are refused.
 # Ctrl-C stops both.
 # If you only use the console and don't change the frontend, `uv run ql admin web` alone is enough (it serves the built pages).
 set -euo pipefail
@@ -42,7 +42,7 @@ for port in "$API_PORT" "$WEB_PORT"; do
   free_port "$port"
 done
 
-echo "Database: settings from .env (by default the member account on the production DB)"
+echo "Database: settings from .env.dev / .env (by default the member account on the production DB)"
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 

@@ -45,6 +45,8 @@ SECRET_PATTERNS = {
     "a database URL with a password": re.compile(r"postgres(?:ql)?://[^:\s/@]+:[^@\s]{4,}@(?!localhost|127\.0\.0\.1)"),
 }
 
+ALLOWED = {".env.dev"}      # the member account and read-only token, until the repository goes public (then it leaves git and the keys change)
+
 
 def test_no_secrets_in_git():
     """Patterns everywhere; on a laptop also the literal tokens and passwords of its own .env / .env.prod (CI has neither file)."""
@@ -57,7 +59,7 @@ def test_no_secrets_in_git():
     found = []
     for rel in _tracked():
         path = ROOT / rel
-        if rel.startswith("legends/") or not path.is_file() or path.stat().st_size > 5_000_000:
+        if rel in ALLOWED or rel.startswith("legends/") or not path.is_file() or path.stat().st_size > 5_000_000:
             continue
         text = path.read_bytes().decode("utf-8", errors="ignore")
         found += [f"{rel}: {what}" for what, rx in SECRET_PATTERNS.items() if rx.search(text)]

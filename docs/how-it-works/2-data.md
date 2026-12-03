@@ -189,7 +189,7 @@ How files move (`quantlab/data/sync.py`) depends on how the master is spelled:
 
 | Master spelled as | Who uses it | Can write |
 |---|---|---|
-| `https://...` (the service's `/files`) | Laptops (`.env`) | Only `runs/<run_id>/` files, write-once |
+| `https://...` (the service's `/files`) | Laptops (`.env.dev`) | Only `runs/<run_id>/` files, write-once |
 | `gs://quantlab-data-703253475033` | The Cloud Run service, the owner in an emergency | Yes, under the pipeline lock |
 | A local folder | Tests, a copy of a data directory | Yes |
 

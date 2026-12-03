@@ -19,10 +19,9 @@ cd quant-lab
 uv sync                      # Python 3.12 and the dependencies, into .venv/ (a minute or two)
 ```
 
-**Put the `.env` file you were given in the `quant-lab` folder.**
-It holds the address of the data and its read-only token, and is not in git because this repository is public.
-Graders find it with our submission; teammates get it from Allen.
-The names it needs are listed in [.env.example](.env.example).
+Nothing to configure for now: `.env.dev` in the repo holds the address of the data and its read-only token.
+When the repository goes public, that file leaves git, and you put the `.env` file you were given in the `quant-lab` folder instead.
+Graders find it with our submission; teammates get it from Allen. The names it needs are listed in [.env.example](.env.example).
 
 ```bash
 uv run ql doctor             # checks settings, data, strategies; every problem comes with the command that fixes it

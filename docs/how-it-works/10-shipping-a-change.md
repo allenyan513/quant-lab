@@ -158,7 +158,7 @@ These pages live in `docs/` and are checked by `tests/test_docs.py`, which runs 
 - imports a name from `quantlab` in a python block that doesn't exist;
 - links to a page or a heading that doesn't exist, or links to a repo file (the repo is private; files are named in `code`, not linked);
 - has a mermaid block that doesn't name a diagram type, or not exactly one `#` title;
-- prints the database password or the read token from `.env` (the repository is public).
+- prints the database password or the read token from `.env.dev`.
 
 So a pull request that renames a file, a command or a function fixes the pages that mention it in the same pull request. `web/src/docs/content.test.ts` checks the other half: each page gets one address on the site and links between pages resolve.
 

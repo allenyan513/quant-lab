@@ -35,9 +35,9 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.
 - **One database, two accounts**: `qclab_writer` (owner of all tables; Cloud Run and the owner's `.env.prod`),
-  `qclab_member` (teammates, in the `.env` Allen hands out: can read all tables except the member list, and can only insert into and update `experiments` and insert into `backtest_curves`;
+  `qclab_member` (teammates, written in `.env.dev`: can read all tables except the member list, and can only insert into and update `experiments` and insert into `backtest_curves`;
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
-  so variables not set on Cloud Run are not filled in from any file; the database must be configured in the console.
+  so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
 - **A release that carries a new `sql/` file**: migrate first, by hand, then merge. `QUANTLAB_ENV_FILE=.env.prod uv run ql admin db status` shows what hasn't run,
   `... ql admin db migrate` runs it. The service never migrates at startup (2026-11-27: it cost 0.3-2.9 s of every cold start). Migrations only add, so the running old code is unaffected;
@@ -63,7 +63,7 @@ Environment variables (names exactly as written; descriptions in `.env.example`)
 | `QCLAB_NEON_AUTH_URL` | QuantLab's own Neon Auth (see "Accounts" below): `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`. Not set = the dashboard accepts only the master token. Until 2026-11-28 it was sweetvaluelab's shared one (`https://ep-wandering-water-aqttp7tz.neonauth.c-8.us-east-1.aws.neon.tech/neondb/auth`) |
 | `QCLAB_ADMIN_EMAILS` | Emails that are admin on their first sign-in, comma-separated (the owner's). Everyone else joins as a member: can see everything, can't write. Later changes happen on the dashboard's Users page |
 | ~~`QCLAB_INVITE_CODE`~~ | Gone since 2026-11-28 (anyone with a verified email may sign up). Delete it from the service; left there it is ignored |
-| `QCLAB_READ_TOKEN` | The teammates' token (in the `.env` Allen hands out): can only call `/files`, to download data and to add the files of a registered run (`PUT /files/runs/…`, write-once). Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send teammates a new `.env` |
+| `QCLAB_READ_TOKEN` | The teammates' token (in `.env.dev`): can only call `/files`, to download data and to add the files of a registered run (`PUT /files/runs/…`, write-once). Not set = `/files` accepts only `QCLAB_API_TOKEN`. After changing it, send it to teammates again |
 | `FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
 | `QUANTLAB_FMP_RATE` | `600` (the plan's limit is 750 per minute; leave headroom) |
@@ -79,7 +79,7 @@ Cloud Run service `quant-lab-runner` and its service account `quantlab-runner`, 
 
 Since 2026-11-28 QuantLab has its own accounts, separate from sweetvaluelab.com: Neon Auth (managed Better Auth) on the Neon project qclab
 (`rough-mouse-16052385`), branch main, database qclab. Address: `https://ep-winter-waterfall-b7mk4e0o.neonauth.c-13.us-east-1.aws.neon.tech/qclab/auth`
-(in `web/src/lib/auth.ts`, `web/.env.production`, the teammates' `.env` for local work, and Cloud Run's `QCLAB_NEON_AUTH_URL`).
+(in `web/src/lib/auth.ts`, `web/.env.production`, `.env.dev` for local work, and Cloud Run's `QCLAB_NEON_AUTH_URL`).
 
 Sign-in: Google, or email + password. An email account is verified with a **6-digit code** Neon Auth emails at sign-up (and again on each sign-in
 attempt while unverified; valid 15 minutes); a forgotten password gets a reset link (valid 1 hour). Who may enter and with which role is ours
