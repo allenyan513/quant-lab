@@ -12,7 +12,7 @@ class Short7d(QCAlgorithm):
     to rank near the top; only the order matters); one FLAT per unscored stock, with tag = the reason.
     Insights last 10 days (about 7 trading days).
     Daily production (live = true in config.json) publishes each day's insights to results/short_7d/<date>.json
-    in the bucket (quantlab/outputs.py).
+    in the bucket (quantlab/live/outputs.py).
 
     Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
     framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published

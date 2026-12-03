@@ -293,7 +293,7 @@ If bad data was committed, the owner can point the bucket's `CURRENT` back to an
 | `quantlab/data/quality.py` | Every check, suspect values, verdicts |
 | `quantlab/data/quarantine.py` | The quarantine list and its rules |
 | `quantlab/data/blocked.py` | "Data is blocked": where and how to release |
-| `quantlab/outputs.py` | Result files: produce, write once, index |
+| `quantlab/live/outputs.py` | Result files: produce, write once, index |
 | `quantlab/jobs/watchdog.py` | The 21:30 deadline check |
 | `quantlab/jobs/alerts.py` | The two alert kinds and their log line |
 | `quantlab/core/runs.py` | The `job_runs` records |

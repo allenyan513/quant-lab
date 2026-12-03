@@ -5,7 +5,7 @@ and a pure function score(x) -> (score, reason).
     all_versions(product)     all versions (optionally for one product only)
 
 Models only score; the live strategies (strategies/long_12m, strategies/short_7d) turn the scores into insights and the daily results
-(quantlab/outputs.py). PRODUCT is only a label of which line a version belongs to (grades = 12-month ranking, grades_short = 7-day signal).
+(quantlab/live/outputs.py). PRODUCT is only a label of which line a version belongs to (grades = 12-month ranking, grades_short = 7-day signal).
 Adding a model = adding a module in this package; nothing here needs to change.
 """
 import importlib

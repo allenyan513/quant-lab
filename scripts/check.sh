@@ -25,7 +25,7 @@ AREAS=(
   "quantlab/data/ tests/data tests/core"
   "quantlab/core/ tests/core tests/jobs tests/web"
   "quantlab/engine/ tests/engine tests/jobs"
-  "quantlab/outputs.py tests/engine tests/jobs tests/web"
+  "quantlab/live/ tests/engine tests/jobs tests/web"
   "strategies/ tests/engine"
   "quantlab/features/ tests/research"
   "quantlab/research/ tests/research"

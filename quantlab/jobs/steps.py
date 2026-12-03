@@ -4,7 +4,6 @@ Tests pass a fake Deps and do not use this file.
 from datetime import date
 from functools import partial
 
-from quantlab import outputs, paper
 from quantlab.core import db
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, quality
@@ -13,6 +12,7 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.features import api as features
 from quantlab.features import coverage
+from quantlab.live import outputs, paper
 
 from .daily import Deps
 

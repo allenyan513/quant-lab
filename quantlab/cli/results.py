@@ -1,4 +1,4 @@
-"""ql results and ql admin results: the daily result files of strategies with outputs on (the core is quantlab/outputs.py).
+"""ql results and ql admin results: the daily result files of strategies with outputs on (the core is quantlab/live/outputs.py).
 
     ql results list                                   strategies with outputs on and their current versions
     ql admin results produce <ID> [--date D]          produce one day's result (what the daily pipeline does; skipped if it exists)
@@ -7,7 +7,7 @@
 """
 from datetime import date
 
-from quantlab.outputs import OutputStrategy, output_strategies, produce, produce_history
+from quantlab.live.outputs import OutputStrategy, output_strategies, produce, produce_history
 
 
 def register(user, admin) -> None:

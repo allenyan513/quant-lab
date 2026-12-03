@@ -49,7 +49,7 @@ Here is `long_12m`'s file for one day on the fake data (the list of 75 insights 
 | `params` | The parameters the run used |
 | `insights` | One per stock: `direction` (`up`, `down`, `flat`), how long the view lasts, `magnitude` (bigger = more bullish), and a `tag` saying why when there is no score |
 
-Each strategy also has `results/<name>/index.json`, rewritten daily: the days that exist, the latest one, and the current version. Readers check it to see what's new. The format is described at the top of `quantlab/outputs.py`.
+Each strategy also has `results/<name>/index.json`, rewritten daily: the days that exist, the latest one, and the current version. Readers check it to see what's new. The format is described at the top of `quantlab/live/outputs.py`.
 
 ## 1. Emit your views before the open
 

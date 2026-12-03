@@ -1,6 +1,6 @@
 """Strategies: the folders in this server's strategies/ (quantlab/engine/registry.py; 2026-11-29). A laptop's site lists its working copy, the
 online site lists main's, so a strategy shows online once it is merged. The folder name is the strategy's name (no display title since
-2026-12-01). The console's left side lists them; click one to see its code, backtests and, with outputs on (quantlab/outputs.py), its
+2026-12-01). The console's left side lists them; click one to see its code, backtests and, with outputs on (quantlab/live/outputs.py), its
 daily result files.
 
     GET  /api/team/strategies            every strategy folder: name, author (owner, owner_email), description (from config.json),
@@ -18,7 +18,7 @@ daily result files.
                                          {enabled}} from config.json (engine/strategy_config.py), null when it is refused
     GET  /api/team/strategies/{name}/curves?ids=a,b   the equity curves (backtest_curves) of these backtests, overlaid for comparison
     GET  /api/team/strategies/{name}/results          results/<name>/index.json: {strategy, version, latest, days: [...]}; 404 if none
-    GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/outputs.py); 404 if none
+    GET  /api/team/strategies/{name}/results/{date}   results/<name>/<date>.json exactly as written (format 1, quantlab/live/outputs.py); 404 if none
 
 The strategy detail also carries `code`: {version (this server's code version: a commit, or the Cloud Run revision), files, parameters (get_parameter defaults and
 config.json parameters), start (set_start_date in main.py), today, cash and benchmark (set_cash / set_benchmark in main.py, else the engine's

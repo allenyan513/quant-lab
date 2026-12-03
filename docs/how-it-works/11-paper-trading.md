@@ -86,7 +86,7 @@ flowchart TB
     I --> D2["paper/&lt;strategy&gt;/a1/2026-12-31.json<br/>written once"]
 ```
 
-All in the bucket, next to `results/`, written only by the pipeline (`quantlab/paper.py`):
+All in the bucket, next to `results/`, written only by the pipeline (`quantlab/live/paper.py`):
 
 | File | Holds | Changes |
 |---|---|---|
@@ -122,7 +122,7 @@ It replays the strategy from that day up to the next open, under the paper rules
 
 | File | What |
 |---|---|
-| `quantlab/paper.py` | Accounts, segments, the nightly step, the files, `ql paper` |
+| `quantlab/live/paper.py` | Accounts, segments, the nightly step, the files, `ql paper` |
 | `quantlab/engine/paper.py` | The engine side: `PaperBroker` (starts from an inherited account, keeps each day's positions) and the state one replay returns |
 | `quantlab/jobs/daily.py` | Step 5 of the pipeline, after the results |
 | `quantlab/api/internal/paper.py` | The Paper trade tab's endpoints |

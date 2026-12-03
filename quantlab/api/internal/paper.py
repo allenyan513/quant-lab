@@ -1,4 +1,4 @@
-"""A strategy's Paper trade tab (quantlab/paper.py, 2026-12-02): its accounts, the days stored, the statistics so far, and last night's runs.
+"""A strategy's Paper trade tab (quantlab/live/paper.py, 2026-12-02): its accounts, the days stored, the statistics so far, and last night's runs.
 
     GET  /api/team/strategies/{name}/paper?account=a1   {strategy, enabled (paper_trade.enabled in this site's config.json),
                                          accounts (paper/<name>/index.json: every account, newest last, with its segments; [] if none),
@@ -23,9 +23,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from quantlab import paper
 from quantlab.core import runs
 from quantlab.engine import strategy_config
+from quantlab.live import paper
 
 from .common import plain
 from .results import data_root

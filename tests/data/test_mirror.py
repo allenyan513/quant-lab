@@ -187,7 +187,7 @@ def test_result_index_is_read_fresh_and_day_files_once(tmp_path, origin):
     import json
     from datetime import date
 
-    from quantlab import outputs
+    from quantlab.live import outputs
     d = origin / "results" / "long_12m"
     d.mkdir(parents=True)
     (d / "index.json").write_text(json.dumps({"strategy": "long_12m", "days": ["2025-01-02"], "latest": "2025-01-02"}))

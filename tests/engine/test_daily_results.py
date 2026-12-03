@@ -1,13 +1,13 @@
-"""Daily results (quantlab/outputs.py): a live strategy runs for a day -> results/<strategy ID>/<date>.json, never changed once written; uploaded to the canonical copy (bucket)."""
+"""Daily results (quantlab/live/outputs.py): a live strategy runs for a day -> results/<strategy ID>/<date>.json, never changed once written; uploaded to the canonical copy (bucket)."""
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
 
-from quantlab import outputs
 from quantlab.core.settings import Settings
 from quantlab.data import mirror
+from quantlab.live import outputs
 
 DAY = date(2025, 1, 2)
 NOW = datetime(2025, 1, 2, 12, 0, tzinfo=UTC)

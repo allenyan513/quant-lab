@@ -12,7 +12,7 @@ class Long12m(QCAlgorithm):
     the order matters); one FLAT per unscored stock, with tag = the reason (missing_data, ...). Insights last 365 days.
     The engine writes each day's insights to insights/<date>.json in the run directory. Daily production
     (live = true in config.json) publishes them to results/long_12m/<date>.json in the bucket, for anyone to read
-    (quantlab/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
+    (quantlab/live/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
 
     Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
     framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published

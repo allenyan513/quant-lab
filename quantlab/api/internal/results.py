@@ -1,4 +1,4 @@
-"""Reading the daily result files (quantlab/outputs.py) for the console: the overview and the strategy pages share these helpers.
+"""Reading the daily result files (quantlab/live/outputs.py) for the console: the overview and the strategy pages share these helpers.
 
 The files are read the way the pipeline wrote them: a day's file through outputs.read (downloaded from the bucket once, it never changes),
 index.json through outputs.read_index (re-read from the bucket on every call, it changes daily); the overview reads it through
@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import date
 
-from quantlab import outputs
+from quantlab.live import outputs
 
 INDEX_TTL = 60                      # seconds a results/<id>/index.json is kept in memory for the overview (it changes once a day)
 _indexes: dict[tuple[str, str], tuple[float, dict | None]] = {}

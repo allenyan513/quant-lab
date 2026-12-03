@@ -1,4 +1,4 @@
-/** A strategy's Paper trade tab (quantlab/paper.py, 2026-12-02), built to the approved canvas
+/** A strategy's Paper trade tab (quantlab/live/paper.py, 2026-12-02), built to the approved canvas
  * (https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL): 1 Running, 2 Off, 3 Starting tonight, 4 Warnings (last night failed, drift, an
  * ended account). One account per strategy runs forward every trading night on simulated money; a code change on main starts a new
  * segment that keeps the account; switching paper off ends it. Reads GET /api/team/strategies/<name>/paper[?account=] and one day file

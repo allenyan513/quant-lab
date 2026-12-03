@@ -1,4 +1,4 @@
-"""ql paper and ql admin paper: paper trading (the core is quantlab/paper.py).
+"""ql paper and ql admin paper: paper trading (the core is quantlab/live/paper.py).
 
     ql paper list                          strategies with paper_trade.enabled and their running account
     ql paper try <strategy> --from D       replay a strategy from a day you pick up to the next open, on this laptop only (nothing is stored)
@@ -7,7 +7,7 @@
 from datetime import date
 
 from quantlab.data import calendar as cal
-from quantlab.paper import PaperStrategy, _replay, paper_strategies, read_accounts, running, step
+from quantlab.live.paper import PaperStrategy, _replay, paper_strategies, read_accounts, running, step
 
 
 def register(user, admin) -> None:

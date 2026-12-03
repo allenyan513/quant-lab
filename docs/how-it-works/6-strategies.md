@@ -219,5 +219,5 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 | `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
 | `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |
 | `quantlab/api/internal/team.py` | The strategy pages' API, where the fingerprints are compared |
-| `quantlab/outputs.py` | Result files, `index.json`, history, `ql results` |
+| `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql results` |
 | `tests/engine/test_strategy_config.py`, `tests/engine/test_registry.py` | The tests for `config.json` and the fingerprints |

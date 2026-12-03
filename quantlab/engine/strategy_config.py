@@ -7,13 +7,13 @@ The folder name is the strategy's name (registry.NAME); config.json says who wro
       "author_email": "...",
       "description": "one sentence",         shown on the site
       "parameters": {"version": "v5"},       defaults for get_parameter (strings)
-      "outputs": {                           the daily result file (quantlab/outputs.py), the platform's only output
+      "outputs": {                           the daily result file (quantlab/live/outputs.py), the platform's only output
         "enabled": true,                     the daily pipeline writes results/<name>/<date>.json every trading day
         "schedule": "daily",                 when: only "daily" (each trading day after the US close) for now
         "format": 1,                         the result file format (outputs.FORMAT); a new format is a new number
         "horizon": "12m"                     what the views are about: <n>m months or <n>d trading days
       },
-      "paper_trade": {"enabled": false},     true: run forward every night on simulated money (quantlab/paper.py)
+      "paper_trade": {"enabled": false},     true: run forward every night on simulated money (quantlab/live/paper.py)
       "live_trade": {"enabled": false}       not built yet: must stay false
     }
 

@@ -86,7 +86,7 @@ def test_load_all_keeps_the_good_and_names_the_bad(tmp_path):
 
 def test_output_strategies_leave_out_a_refused_config(tmp_path, caplog):
     """One teammate's broken config.json must not stop the others' results: it is left out, with a warning."""
-    from quantlab import outputs
+    from quantlab.live import outputs
     for name, cfg in (("long_12m", {"parameters": {"version": "v5"}, "outputs": {"enabled": True, "horizon": "12m"}}),
                       ("typo", {"parameters": {"version": "v1"}, "output": {"enabled": True}})):
         (tmp_path / name).mkdir()

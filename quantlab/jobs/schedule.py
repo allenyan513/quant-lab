@@ -13,9 +13,9 @@ After it is stuck:
 """
 from datetime import date, datetime, time, timedelta
 
-from quantlab import outputs
 from quantlab.core import NY
 from quantlab.data.calendar import grading_day, next_session, sessions_between
+from quantlab.live import outputs
 
 TIME_ZONE = "America/New_York"                                 # Cloud Scheduler's time zone for both jobs; NY is the same zone
 DAILY_CRON = "0,30 17-22 * * 1-5"                              # POST /tasks/daily/start
