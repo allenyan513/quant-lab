@@ -6,7 +6,7 @@ shows on a laptop as soon as it is written, and online once it is merged into ma
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
 (read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
 description, parameters, and how the platform runs it: outputs, paper_trade, live_trade. Every backtest of the strategy is in
-experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
+experiments (kind = 'backtest', name = folder name); ql backtest run records it, with the code fingerprint of the folder (code_fingerprint).
 """
 from __future__ import annotations
 
@@ -256,7 +256,7 @@ f["momentum_12_1"].nlargest(20)               # the 20 stocks main.py would pick
     ("markdown", """
 ## Next
 
-When the idea looks right, write it into `main.py`, then run `uv run ql backtest {name}`."""),
+When the idea looks right, write it into `main.py`, then run `uv run ql backtest run {name}`."""),
 ]
 
 
@@ -312,7 +312,7 @@ class {cls}(QCAlgorithm):
     (sell everything on a portfolio drawdown), MaximumUnrealizedProfitPercentPerSecurity (take profit), ...
     To write your own, subclass AlphaModel, PortfolioConstructionModel, RiskManagementModel or ExecutionModel.
 
-    Run it:  uv run ql backtest {name}       (over the dates set in initialize below)
+    Run it:  uv run ql backtest run {name}       (over the dates set in initialize below)
     Parameters (defaults in config.json; override on the command line with --param top=30):
       top          how many stocks to pick
       max_weight   the largest weight one stock may have
@@ -352,7 +352,7 @@ where it comes from, and how its `known_date` is set.)
 ## Results
 
 ```bash
-uv run ql backtest {name}
+uv run ql backtest run {name}
 ```
 
 (Every backtest is registered automatically and shows up on this strategy's page in the console. Write your reading

@@ -8,7 +8,7 @@ A strategy is a folder in `strategies/`. Its name is the folder's name, its code
 flowchart LR
     F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
     F -->|"pull request merged<br/>into main"| O["the online site<br/>lists main's folders"]
-    F --> B["ql backtest my_idea"]
+    F --> B["ql backtest run my_idea"]
     B --> E[("experiments<br/>kind = backtest,<br/>name = my_idea")]
     E --> L
     E --> O
@@ -23,14 +23,14 @@ Nothing is registered anywhere: each site lists the folders in its own copy of t
 | Other `.py` files and packages in the folder can be imported from `main.py` (`import grades`) | Same as QuantConnect's project layout. They are unloaded after the run, so two strategies can both have a `grades.py` |
 | The folder name is the name everywhere: the site, backtests, result files | There is no separate display title |
 
-`ql backtest` also takes a path to any folder with a `main.py` (`ql backtest ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
+`ql backtest run` also takes a path to any folder with a `main.py` (`ql backtest run ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
 
 ## config.json, field by field
 
 ```mermaid
 flowchart LR
     C["config.json"] --> R["one reader:<br/>strategy_config.py"]
-    R -->|ok| U["the site, ql backtest,<br/>the daily pipeline"]
+    R -->|ok| U["the site, ql backtest run,<br/>the daily pipeline"]
     R -->|"unknown key,<br/>wrong type"| X["ConfigError<br/>naming the file and the key"]
 ```
 
@@ -96,7 +96,7 @@ flowchart LR
 Parameters are strings. `self.get_parameter(name, default)` turns the string into the type of the default you pass: `get_parameter("top", 20)` gives an int, `get_parameter("weight", 0.1)` a float, `get_parameter("short", False)` a bool (`1`, `true`, `yes` count as true). With no default you get the string, or `None` if the parameter isn't set anywhere.
 
 ```bash
-uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
+uv run ql backtest run momentum_framework --param top=30 --param max_weight=0.05
 ```
 
 `--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so the site can show which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
@@ -105,7 +105,7 @@ uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 
 ```mermaid
 sequenceDiagram
-    participant Q as ql backtest
+    participant Q as ql backtest run
     participant D as Database (experiments)
     participant E as Engine
     participant F as /files (the bucket)
@@ -197,7 +197,7 @@ The rules:
 - **Missing at the deadline.** The watchdog checks at 21:30 US Eastern on weekdays that every strategy with outputs on has its file for the next trading day, and alerts if not.
 
 ```bash
-uv run ql results list
+uv run ql admin results list
 ```
 
 ```text
@@ -214,10 +214,10 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 |---|---|
 | `quantlab/engine/registry.py` | The name rule, `ql new`'s skeleton, the code and engine fingerprints, the equity curve |
 | `quantlab/engine/strategy_config.py` | The one reader of `config.json` |
-| `quantlab/engine/backtest.py` | What `ql backtest` does: record, run, finish, upload |
+| `quantlab/engine/backtest.py` | What `ql backtest run` does: record, run, finish, upload |
 | `quantlab/engine/api.py` | Loading a strategy folder, merging parameters |
 | `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
 | `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |
 | `quantlab/api/internal/team.py` | The strategy pages' API, where the fingerprints are compared |
-| `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql results` |
+| `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql admin results` |
 | `tests/engine/test_strategy_config.py`, `tests/engine/test_registry.py` | The tests for `config.json` and the fingerprints |

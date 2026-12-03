@@ -1,4 +1,4 @@
-"""Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
+"""Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest run records the run with its fingerprints."""
 
 import json
 
@@ -16,7 +16,7 @@ def strategies_dir(tmp_path, monkeypatch):
     d.mkdir()
     monkeypatch.setattr(registry, "STRATEGIES", d)
     from quantlab.engine import api
-    monkeypatch.setattr(api, "STRATEGIES", d)               # ql backtest <name> also looks here
+    monkeypatch.setattr(api, "STRATEGIES", d)               # ql backtest run <name> also looks here
     monkeypatch.setattr(registry, "git_author", lambda cwd=None: ("member_b", "b@example.com"))
     return d
 
@@ -104,7 +104,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("✓ Created strategy rsi_volume\n") and "uv run ql backtest rsi_volume" in out
+    assert out.startswith("✓ Created strategy rsi_volume\n") and "uv run ql backtest run rsi_volume" in out
     assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
                         "             (needs ./scripts/dev.sh running)\n")
     d = strategies_dir / "rsi_volume"
@@ -121,7 +121,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     main_py = d / "main.py"                                                   # change the window in the code, as a teammate would
     main_py.write_text(main_py.read_text(encoding="utf-8").replace(
         "self.set_start_date(2015, 1, 1)", "self.set_start_date(2023, 1, 1)\n        self.set_end_date(2024, 6, 28)"), encoding="utf-8")
-    assert main(["backtest", "rsi_volume"]) == 0
+    assert main(["backtest", "run", "rsi_volume"]) == 0
     with connect() as conn:
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
     assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"] and run["requested_by"] == "b@example.com"

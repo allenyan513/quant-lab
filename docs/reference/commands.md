@@ -25,48 +25,51 @@ Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-
 
 ```bash
 uv run ql data pull                                  # first time: copy the data to your laptop
-uv run ql new my_idea --description "One sentence"   # a new strategy folder
-uv run ql backtest my_idea                           # backtest it
-uv run ql backtest my_idea --param top=30            # one run with another parameter
-uv run ql study feature roic --horizon 12            # put a feature on the ruler
-uv run ql features list                              # every feature and its definition
+uv run ql new my_idea --description "One sentence"   # a new strategy folder (with a research notebook)
+uv run ql backtest run my_idea                       # backtest it
+uv run ql backtest list                              # past backtests, newest first
+uv run ql backtest show <run_id>                     # one of them in full
+uv run ql paper enable my_idea                       # paper trade it every night (once merged into main)
 ./scripts/dev.sh                                     # your local site: http://localhost:5173/ and /dashboard/
 ```
 
 ## User commands: ql --help
 
-What a teammate does with the read-only data. `ql --help` lists only these.
+What a teammate does with the read-only data, in four steps: get the data, research (in notebooks, no command), write and
+backtest a strategy, paper trade it. `ql --help` lists only these.
 
 | Command | What it does | Who |
 |---|---|---|
 | `ql data pull [<remote>] [--version …] [--tables …]` | Copy a data version to your laptop; without a remote, from the master in your settings | anyone |
 | `ql data status` | Which day the data reaches, and rows per table | anyone |
-| `ql data catalog [--write <file>]` | Describe the data: each table's range, securities per year, known biases | anyone |
-| `ql data mine` | List your own tables in `data/mine/` | anyone |
-| `ql features list` | Every registered feature: what it needs, its source, its definition | anyone |
-| `ql study feature <name> [--horizon 12] [--grid M] [--negate]` | Put one feature on the ruler and record the study | anyone |
-| `ql new <name> [--description …]` | Create `strategies/<name>/` with a working skeleton | anyone |
-| `ql backtest <name>` | Backtest over the window in the strategy's code; record it and upload its run folder. A strategy that trains models also gets each model's in-sample against out-of-sample result | anyone |
-| `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
-| `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
-| `ql backtest <name> --run-dir <dir>` | Write the run folder there instead; then it is neither recorded nor uploaded | anyone |
-| `ql results list` | Strategies with outputs on, their versions and horizons | anyone |
+| `ql new <name> [--description …]` | Create `strategies/<name>/` with a working skeleton and a research notebook | anyone |
+| `ql backtest run <name>` | Backtest over the window in the strategy's code; record it and upload its run folder. A strategy that trains models also gets each model's in-sample against out-of-sample result | anyone |
+| `ql backtest run <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
+| `ql backtest run <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
+| `ql backtest run <name> --run-dir <dir>` | Write the run folder there instead; then it is neither recorded nor uploaded | anyone |
+| `ql backtest list [<name>] [--limit 20]` | Past backtests, newest first, with annual return and Sharpe: everyone's from the database, or this laptop's when there is none | anyone |
+| `ql backtest show <run_id>` | One backtest: who ran it, the window, parameters, code and data versions, every statistic, its folder and dashboard page | anyone |
+| `ql paper enable <name>` | Turn paper trading on in the strategy's `config.json`; commit it, and it runs every night once merged into `main` | anyone |
 | `ql paper list` | Strategies with paper on, and their running account | anyone |
-| `ql paper try <name> --from <day>` | Replay it from that day to the next open under the paper rules, on your laptop; nothing is stored | anyone |
-| `ql web [--port 8000] [--reload]` | Run the API and the built site locally. `./scripts/dev.sh` runs it for you | anyone |
 
-`ql backtest` also takes `--data <dir>` (another data directory) and `--objects-dir <dir>` (another shared `object_store` folder). The backtest window is not an option: it lives in `set_start_date` / `set_end_date`.
-How they work: [The engine](../how-it-works/5-engine.md), [Strategies are folders](../how-it-works/6-strategies.md), [Research tools](../how-it-works/8-research-tools.md), [Paper trading](../how-it-works/11-paper-trading.md).
+`ql backtest run` also takes `--data <dir>` (another data directory) and `--objects-dir <dir>` (another shared `object_store` folder). The backtest window is not an option: it lives in `set_start_date` / `set_end_date`.
+How they work: [The engine](../how-it-works/5-engine.md), [Strategies are folders](../how-it-works/6-strategies.md), [Paper trading](../how-it-works/11-paper-trading.md).
+
+Until 2026-12-03 `ql backtest <name>` ran a backtest; it is now `ql backtest run <name>`. The other former user commands
+(`data catalog`, `data mine`, `features list`, `study feature`, `results list`, `paper try`, `web`) moved under `ql admin`, unchanged.
 
 ## Admin commands: ql admin --help
 
-Running production (the data, the features, the daily pipeline, the database), fake data, and the extra research tools.
+Running production (the data, the features, the daily pipeline, the database), fake data, the local server, and the research tools.
 Most write the shared data, so they are owner only; the "anyone" ones read or work on your own copy.
 
 ### Data and features
 
 | Command | What it does | Who |
 |---|---|---|
+| `ql admin data catalog [--write <file>]` | Describe the data: each table's range, securities per year, known biases | anyone |
+| `ql admin data mine` | List your own tables in `data/mine/` | anyone |
+| `ql admin features list` | Every registered feature: what it needs, its source, its definition | anyone |
 | `ql admin store versions` | List the data versions; `*` marks the current one | anyone |
 | `ql admin store info` | Rows and date range of each table | anyone |
 | `ql admin data check [--date …]` | Run the data checks on the current version | anyone |
@@ -96,24 +99,30 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin job watchdog` | Is every result file for the next trading day there? Prints the problems | anyone (alerts only from the cloud) |
 | `ql admin job start <daily or watchdog> [--as-of …]` | Ask the online service to run it (reruns, backfills) | owner |
 | `ql admin job rollback <version>` | Point the data's current version back, holding the pipeline lock | owner (or a local data directory) |
-| `ql admin live <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
+| `ql admin live <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest run` | anyone |
+| `ql admin results list` | Strategies with outputs on, their versions and horizons | anyone |
 | `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
 | `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |
 | `ql admin paper run <name> [--date …]` | One night of paper trading, as the pipeline runs it. Refused with the read-only endpoint | owner |
+| `ql admin paper try <name> --from <day>` | Replay it from that day to the next open under the paper rules, on your laptop; nothing is stored | anyone |
 
-### Database and fake data
+### Local server, database and fake data
 
 | Command | What it does | Who |
 |---|---|---|
+| `ql admin web [--port 8000] [--reload]` | Run the API and the built site locally. `./scripts/dev.sh` runs it for you | anyone |
 | `ql admin db status` | Which migrations in `sql/` the database hasn't run | anyone |
 | `ql admin db migrate` | Run them. The online database is migrated only this way, before the release that needs it | owner (or a local database) |
 | `ql admin fixtures make <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
 | `ql admin fixtures seed [--days 30]` | Put fake pipeline runs and result files into a database, for the fake-data site | local |
 
-### More research
+### Research tools
+
+Research itself happens in notebooks ([Research tools](../how-it-works/8-research-tools.md)); these put a feature or a model on the ruler from the command line and record it.
 
 | Command | What it does | Who |
 |---|---|---|
+| `ql admin study feature <name> [--horizon 12] [--grid M] [--negate]` | Put one feature on the ruler and record the study | anyone |
 | `ql admin study model <version> [--horizon 12]` | Put a model (`strategies/<name>/model_<version>.py`) on the ruler | anyone |
 | `ql admin study baseline [--draws 1000] [--horizon 12]` | The random baseline: how large a main metric luck gives | anyone |
 | `ql admin study list [--name …] [--limit 30]` | Recorded studies, newest first | anyone |
@@ -133,5 +142,5 @@ Fake data, without any settings, for trying things safely:
 
 ```bash
 QUANTLAB_ENV_FILE= uv run ql admin fixtures make <dir>
-QUANTLAB_ENV_FILE= QUANTLAB_DATA=<dir> uv run ql backtest momentum_framework
+QUANTLAB_ENV_FILE= QUANTLAB_DATA=<dir> uv run ql backtest run momentum_framework
 ```

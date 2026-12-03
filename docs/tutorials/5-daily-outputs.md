@@ -128,7 +128,7 @@ The reader is strict: an unknown key, or a key dropped earlier (`title`, `live`,
 See which strategies have outputs on in your working copy:
 
 ```bash
-uv run ql results list
+uv run ql admin results list
 ```
 
 ```text

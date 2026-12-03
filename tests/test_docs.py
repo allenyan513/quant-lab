@@ -148,10 +148,10 @@ def test_ql_commands_exist(page: Path):
 
 
 def test_command_checker_catches_mistakes():
-    assert check_command(["backtest", "momentum_top20", "--param", "top=30"]) is None
+    assert check_command(["backtest", "run", "momentum_top20", "--param", "top=30"]) is None
     assert check_command(["admin", "job", "start", "daily", "--as-of", "<day>"]) is None
     assert check_command(["backtets", "x"]) is not None
-    assert check_command(["backtest", "x", "--nope"]) is not None
+    assert check_command(["backtest", "run", "x", "--nope"]) is not None
     assert commands("```bash\nQUANTLAB_ENV_FILE= uv run ql data pull   # note\n```\n") == [["data", "pull"]]
 
 

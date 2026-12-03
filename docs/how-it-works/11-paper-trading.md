@@ -14,7 +14,13 @@ flowchart LR
     E -->|enabled true again| N3["a2 opens<br/>with fresh cash"]
 ```
 
-There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Turn it on in the strategy's `config.json`:
+There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Turn it on with
+
+```bash
+uv run ql paper enable <name>
+```
+
+which sets this in the strategy's `config.json` (you can also write it by hand), then commit it:
 
 ```json title="strategies/<name>/config.json"
 "paper_trade": {"enabled": true}
@@ -24,7 +30,7 @@ That is the only field. Starting cash comes from `set_cash` in the code (the eng
 
 | You do | What happens |
 |---|---|
-| Set `enabled` to `true` and Allen merges it | The next night opens account `a1` and stores its first orders |
+| `ql paper enable <name>` (sets `enabled` to `true`) and Allen merges it | The next night opens account `a1` and stores its first orders |
 | Change the strategy's code or its `parameters` on `main` | The account goes on; a new **segment** starts the next night |
 | Set `enabled` to `false` | The running account ends. It stays readable on the Paper trade tab |
 | Set it back to `true` | A new account (`a2`, `a3`…) opens with fresh cash |
@@ -107,22 +113,23 @@ Both also have a **Positions** tab (a tab of its own so a long list has the whol
 ## Try it before you turn it on
 
 ```bash
-uv run ql paper try my_idea --from 2026-10-01
+uv run ql admin paper try my_idea --from 2026-10-01
 ```
 
-It replays the strategy from that day up to the next open, under the paper rules, on your laptop, and stores nothing: you see the equity, the number of fills and the orders it would place tonight. Two more commands:
+It replays the strategy from that day up to the next open, under the paper rules, on your laptop, and stores nothing: you see the equity, the number of fills and the orders it would place tonight. The commands:
 
 | Command | What it does | Who |
 |---|---|---|
+| `ql paper enable <name>` | Turn paper trading on in `config.json`; it runs once merged into `main` | anyone |
 | `ql paper list` | Strategies with paper on, and their running account | anyone |
-| `ql paper try <name> --from <day>` | The replay above, nothing stored | anyone |
+| `ql admin paper try <name> --from <day>` | The replay above, nothing stored | anyone |
 | `ql admin paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
 
 ## Where it lives in the code
 
 | File | What |
 |---|---|
-| `quantlab/live/paper.py` | Accounts, segments, the nightly step, the files, `ql paper` |
+| `quantlab/live/paper.py` | Accounts, segments, the nightly step, the files (the commands: `quantlab/cli/paper.py`) |
 | `quantlab/engine/paper.py` | The engine side: `PaperBroker` (starts from an inherited account, keeps each day's positions) and the state one replay returns |
 | `quantlab/jobs/daily.py` | Step 5 of the pipeline, after the results |
 | `quantlab/api/internal/paper.py` | The Paper trade tab's endpoints |

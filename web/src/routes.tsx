@@ -41,7 +41,7 @@ function NewStrategy() {
           <CodeLines
             lines={[
               'uv run ql new my_idea --description "How it makes money"   # writes strategies/my_idea/ (the folder name is its name)',
-              "uv run ql backtest my_idea                                           # try it on your machine (dates are in main.py)",
+              "uv run ql backtest run my_idea                                           # try it on your machine (dates are in main.py)",
               "git switch -c feature/my-idea && git add strategies/my_idea && git commit   # then a PR into dev",
             ]}
           />

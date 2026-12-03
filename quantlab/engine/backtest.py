@@ -1,4 +1,4 @@
-"""One backtest, run and recorded: what `ql backtest` does (on a laptop; the site runs no backtests since 2026-11-29).
+"""One backtest, run and recorded: what `ql backtest run` does (on a laptop; the site runs no backtests since 2026-11-29).
 
     run_and_record(settings, project, store=..., start=None, end=None) -> (RunResult, exit code)
 
@@ -23,10 +23,10 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
                    params: dict[str, str] | None = None, run_id: str | None = None, register: bool = True,
                    run_dir: Path | None = None, objects_dir: Path | None = None, evaluate: int | None = None,
                    where: str | None = None, requested_by: str | None = None, report=print, on_day=None):
-    """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest on a laptop; the window comes from the
+    """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest run on a laptop; the window comes from the
     strategy's code (start / end stay None). where: default local.
-    requested_by: who ran it (ql backtest records the git email). report: where the warnings go.
-    on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest's progress bar)."""
+    requested_by: who ran it (ql backtest run records the git email). report: where the warnings go.
+    on_day(done, total, day): also called after each trading day, besides the progress written to the run's row (ql backtest run's progress bar)."""
     from quantlab.research import experiments as E
 
     from . import registry
@@ -145,3 +145,46 @@ def _record(settings, report, fn, *args) -> None:
             fn(conn, *args)
     except Exception as e:  # noqa: BLE001
         report(f"Could not record the run in the database ({type(e).__name__}: {e}): the console's backtests page will not show it")
+
+
+def recorded(settings, strategy: str | None = None, limit: int = 20) -> tuple[list[dict], str]:
+    """Past backtests, newest first: (rows, where they came from). ql backtest list.
+    From the database when one is configured (everyone's backtests, as the site shows them); with none, or when it can't be
+    reached, from the run.json files in the local runs directory (this laptop's only)."""
+    from quantlab.research import experiments as E
+    if settings.database_url:
+        from quantlab.core import db
+        try:
+            with db.connect(settings.db_url()) as conn:
+                return E.find(conn, kind="backtest", name=strategy, limit=limit), "database"
+        except Exception as e:  # noqa: BLE001 -- offline: fall back to this laptop's runs
+            where = f"this laptop (the database could not be reached: {type(e).__name__})"
+    else:
+        where = "this laptop (no database configured)"
+    return E.local_runs(settings.data_root, name=strategy, kind="backtest")[:limit], where
+
+
+def one(settings, run_id: str) -> dict | None:
+    """One backtest by run id, for ql backtest show: the database row (who ran it, the summary) merged over the local run.json
+    (window, statistics, error) when this laptop has the run directory. None if neither knows it."""
+    import json
+
+    from quantlab.research import experiments as E
+    row = None
+    if settings.database_url:
+        from quantlab.core import db
+        try:
+            with db.connect(settings.db_url()) as conn:
+                row = E.get(conn, run_id)
+        except Exception:  # noqa: BLE001 -- offline: the local run.json is enough
+            row = None
+    path = Path(settings.data_root) / "runs" / run_id / "run.json"
+    local = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if row is None and local is None:
+        return None
+    out = {**(local or {}), **{k: v for k, v in (row or {}).items() if v is not None}}
+    if not out.get("statistics"):
+        out["statistics"] = ((row or {}).get("summary") or {}).get("statistics") or {}
+    out["run_dir"] = str(path.parent) if local is not None else None
+    out["in_database"] = row is not None
+    return out

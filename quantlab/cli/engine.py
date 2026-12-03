@@ -1,8 +1,10 @@
-"""Command line: ql new, ql backtest, ql admin live.
+"""Command line: ql new, ql backtest run/list/show, ql admin live.
 
     ql new <name> [--description ...]                    generate strategies/<name>/ (registry.py): the site lists the folder
 
-    ql backtest <strategy> [--param k=v ...] [--evaluate 12]
+    ql backtest run <strategy> [--param k=v ...] [--evaluate 12]
+    ql backtest list [strategy] [--limit 20]            past backtests, newest first (the database; with none, this laptop's runs)
+    ql backtest show <run_id>                            one backtest: what was run, its statistics, where its files are
     ql admin live <strategy> [--date 2026-11-19] [--param k=v ...]  single-day run, not published, results in the run directory
 
 The backtest window lives only in the strategy's code (set_start_date / set_end_date; no end date = to the last day of data),
@@ -28,13 +30,21 @@ def register(user, admin) -> None:
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.set_defaults(func=_new)
 
-    b = user.add_parser("backtest", help="backtest a QC-style strategy (a name under strategies/ or a folder) over the dates set in its code")
+    bt = user.add_parser("backtest", help="backtests: run one, list them, show one").add_subparsers(dest="backtest_command", required=True)
+    b = bt.add_parser("run", help="backtest a QC-style strategy (a name under strategies/ or a folder) over the dates set in its code")
     b.add_argument("project", help="strategy: a name under strategies/, or a folder with a main.py")
     for gone in ("--start", "--end"):                 # dropped 2026-11-30: caught only to say where the dates went
         b.add_argument(gone, help=argparse.SUPPRESS)
     _common(b)
     b.add_argument("--evaluate", type=int, metavar="MONTHS", help="afterwards, evaluate the insights over this horizon in months (e.g. 12)")
     b.set_defaults(func=_backtest)
+    ls = bt.add_parser("list", help="past backtests, newest first (everyone's, from the database; with none, this laptop's)")
+    ls.add_argument("strategy", nargs="?", help="only this strategy's")
+    ls.add_argument("--limit", type=int, default=20)
+    ls.set_defaults(func=_list)
+    sh = bt.add_parser("show", help="one backtest: what was run, its statistics, where its files are")
+    sh.add_argument("run_id", help="the run id, as ql backtest list prints it")
+    sh.set_defaults(func=_show)
 
     v = admin.add_parser("live", help="run a single day (the daily production day) without publishing; results stay in the run directory")
     v.add_argument("project", help="strategy: a name under strategies/, or a folder with a main.py")
@@ -89,7 +99,7 @@ def _new(args, settings) -> int:
     console.fields([("Files", "main.py  research.ipynb  README.md  config.json"), ("Author", owner)])
     console.steps([("Try the idea in", console.rel(d / "research.ipynb")),
                    ("Write it in", console.rel(d / "main.py")),
-                   ("Run a backtest:", f"uv run ql backtest {args.name}")])
+                   ("Run a backtest:", f"uv run ql backtest run {args.name}")])
     console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
                     ("Dashboard", f"{settings.dashboard_url}/strategy/{args.name}", "(needs ./scripts/dev.sh running)")])
     return 0
@@ -104,7 +114,7 @@ def _backtest(args, settings) -> int:
     if args.start or args.end:
         console.status(False, "--start and --end are gone: the dates live in the strategy's code")
         console.fields([("Change", "set_start_date(...) / set_end_date(...) in initialize() of main.py"),
-                        ("Then run", f"uv run ql backtest {args.project}")])
+                        ("Then run", f"uv run ql backtest run {args.project}")])
         return 2
     store = Store(args.data or settings.data_root)
     try:
@@ -127,6 +137,46 @@ def _backtest(args, settings) -> int:
     registered = args.run_dir is None and settings.database_url is not None     # the same test as run_and_record: only those reach the site
     link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
     return max(code, _report(result, "Backtest", link))
+
+
+def _list(args, settings) -> int:
+    from quantlab.engine.backtest import recorded
+    rows, where = recorded(settings, args.strategy, args.limit)
+    if not rows:
+        console.status(True, "No backtests yet", f"({where})")
+        console.steps([("Run one:", "uv run ql backtest run <strategy>")])
+        return 0
+    print(f"Backtests, newest first ({where})")
+    for r in rows:
+        stats = (r.get("summary") or {}).get("statistics") or r.get("statistics") or {}
+        started = str(r.get("started_at") or "")[:16].replace("T", " ")
+        print(f"  {r['run_id']}  {r['name']:<20} {r['status']:<9} {started:<16}  "
+              f"annual {stats.get('Annual Return', '-'):>8}  sharpe {stats.get('Sharpe Ratio', '-'):>6}  {r.get('requested_by') or ''}")
+    console.steps([("Details of one:", "uv run ql backtest show <run_id>")])
+    return 0
+
+
+def _show(args, settings) -> int:
+    from quantlab.engine.backtest import one
+    r = one(settings, args.run_id)
+    if r is None:
+        console.status(False, f"No backtest {args.run_id}", "(not in the database, nor in this laptop's runs directory)")
+        return 1
+    ok = r.get("status") == "completed"
+    console.status(ok, f"Backtest {r.get('name')} {r.get('status')}", r["run_id"])
+    window = f"{r['start']} .. {r['end']}" if r.get("start") else None
+    params = r.get("params") or {}
+    params = params.get("params", params) if isinstance(params.get("params"), dict) else params   # the database keeps them nested
+    console.fields([("Started", str(r.get("started_at") or "")[:19].replace("T", " ")), ("By", r.get("requested_by")),
+                    ("Window", window), ("Parameters", ", ".join(f"{k}={v}" for k, v in params.items())),
+                    ("Code", r.get("code_version")), ("Data", r.get("data_version"))])
+    console.fields(list((r.get("statistics") or {}).items()), right=True)
+    if r.get("error"):
+        console.fields([("Error", r["error"])])
+    link = f"{settings.dashboard_url}/strategy/{r.get('name')}/backtests/{r['run_id']}" if r["in_database"] else None
+    console.fields([("Folder", console.rel(r["run_dir"], folder=True) if r.get("run_dir") else None),
+                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
+    return 0
 
 
 def _live(args, settings) -> int:

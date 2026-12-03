@@ -119,7 +119,7 @@ flowchart TB
 | I want to … | Can I? | How |
 |---|---|---|
 | Read the data on my laptop | Yes | Just open it; files download when read. `uv run ql data pull` gets everything for offline work |
-| Backtest a strategy and show it to the team | Yes | `uv run ql backtest <name>`: it records the run in `experiments` and uploads its files |
+| Backtest a strategy and show it to the team | Yes | `uv run ql backtest run <name>`: it records the run in `experiments` and uploads its files |
 | Replace a run's files after uploading | No | Files of a run are written once. Run the backtest again: a new run |
 | Delete one of my backtests | No | The member account can't delete. Ask the owner |
 | Fix a wrong price or statement | Not directly | Change the code that fetches or cleans it, open a pull request; the pipeline applies it once merged |

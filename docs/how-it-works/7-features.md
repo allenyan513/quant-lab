@@ -134,10 +134,10 @@ flowchart LR
 | Price | `quantlab/features/price.py` | `momentum_12_1` (return from 12 months to 1 month ago), `reversal_1m` (last month's return, negated), `low_volatility` (a year's volatility, negated) | Larger is better: the two "negated" ones are flipped so that holds |
 | Technical | `quantlab/features/technical.py` | `ret_5d`, `rsi_14`, `ma_200`, `high_52w`, `range_20d`, `vol_20d`, `volume_1d`, `down_volume_10d`, `log_cap` | Raw material for machine-learning models: **not** "larger is better" |
 
-The full list with each definition: `ql features list`, or the dashboard's Features page.
+The full list with each definition: `ql admin features list`, or the dashboard's Features page.
 
 ```bash
-uv run ql features list
+uv run ql admin features list
 ```
 
 ```text

@@ -232,7 +232,7 @@ On the morning of December 3 the row about December 3 is not visible yet: withou
 A strategy reads the same table with `self.mine("news_sentiment")`. List your tables with:
 
 ```bash
-uv run ql data mine
+uv run ql admin data mine
 ```
 
 ```text

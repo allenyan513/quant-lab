@@ -16,7 +16,7 @@ Anyone with an account and a verified email may enter: the first signed-in reque
 Roles are a table of permissions (ROLES below). Endpoints ask for a permission, never a role name, so a new role is one line here plus the
 lab_members.role check in a new migration:
 
-    member   read     every page of the dashboard (backtests run on laptops, ql backtest; the site runs none since 2026-11-29)
+    member   read     every page of the dashboard (backtests run on laptops, ql backtest run; the site runs none since 2026-11-29)
     admin    + write  endpoints that change data (verdicts, issues)
              + users  the Users page: change roles, disable accounts
 

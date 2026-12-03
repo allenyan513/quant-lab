@@ -77,7 +77,7 @@ This starts two things and stops both on Ctrl-C:
 
 | Port | What |
 |---|---|
-| 8010 | The API (`ql web`): reads the database with the member account from `.env.dev`, and the data in `data/` |
+| 8010 | The API (`ql admin web`): reads the database with the member account from `.env.dev`, and the data in `data/` |
 | 5173 | The web pages (Vite), reloading when you edit `web/` |
 
 The first run installs the web packages (`pnpm --dir web install`). When it is ready it prints:

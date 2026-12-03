@@ -1,6 +1,6 @@
-"""ql web: start the service locally (equivalent to scripts/dev.sh of the old project).
+"""ql admin web: start the service locally (./scripts/dev.sh runs it together with the site; nobody types it by hand).
 
-    ql web [--port 8000] [--reload] [--migrate]
+    ql admin web [--port 8000] [--reload] [--migrate]
 
 It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is migrated before starting.
 The **online database** is not: its migrations are run by hand with `ql admin db migrate` (needs .env.prod). --migrate migrates whatever database it is first.
@@ -12,7 +12,7 @@ from quantlab.core.db import is_local, member
 
 
 def register(user, admin) -> None:
-    w = user.add_parser("web", help="Run the local server: /tasks, /files and the console")
+    w = admin.add_parser("web", help="Run the local server: /tasks, /files and the console")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--reload", action="store_true")

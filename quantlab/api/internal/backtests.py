@@ -1,5 +1,5 @@
 """Backtests and algorithms. The list comes from the experiments table (kind = backtest), details read the run directory runs/<run_id>/.
-New backtests are made on a laptop (ql backtest <algorithm>, over the dates set in its code): registered in the database and the run directory uploaded
+New backtests are made on a laptop (ql backtest run <algorithm>, over the dates set in its code): registered in the database and the run directory uploaded
 when done (through /files from a teammate's laptop, quantlab/api/files.py). The row carries requested_by (git email) and, while it runs, progress.
 
     GET  /api/backtests?name=&status=&limit=&before=

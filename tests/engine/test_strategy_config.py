@@ -95,3 +95,25 @@ def test_output_strategies_leave_out_a_refused_config(tmp_path, caplog):
     got = outputs.output_strategies(tmp_path)
     assert [(s.id, s.horizon, s.version) for s in got] == [("long_12m", "12 个月", "v5")]
     assert "strategies/typo/config.json: unknown key(s) output" in caplog.text
+
+
+def test_ql_paper_enable_sets_only_that_field(tmp_path, monkeypatch, capsys):
+    """ql paper enable (2026-12-03) turns paper_trade on in config.json, keeps every other key in its order, and says what is next."""
+    from quantlab.cli import main
+    from quantlab.engine import registry
+    monkeypatch.setattr(registry, "STRATEGIES", tmp_path)
+    d = tmp_path / "idea"
+    d.mkdir()
+    (d / "main.py").write_text("x = 1\n")
+    raw = {"author": "member_a", "description": "one sentence", "parameters": {"top": "20"}, "live_trade": {"enabled": False}}
+    (d / "config.json").write_text(json.dumps(raw, indent=2) + "\n")
+    assert main(["paper", "enable", "idea"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("✓ Paper trading turned on for idea\n") and "uv run ql paper list" in out
+    got = json.loads((d / "config.json").read_text())
+    assert list(got) == [*raw, "paper_trade"] and got["paper_trade"] == {"enabled": True} and sc.load(d).paper_trade.enabled
+    assert main(["paper", "enable", "idea"]) == 0 and "was already on" in capsys.readouterr().out
+    assert main(["paper", "enable", "no_such"]) == 1
+    (tmp_path / "bare").mkdir()
+    (tmp_path / "bare" / "main.py").write_text("x = 1\n")                     # no config.json yet: one is written
+    assert sc.set_paper_trade(tmp_path / "bare") is True and sc.load(tmp_path / "bare").paper_trade.enabled

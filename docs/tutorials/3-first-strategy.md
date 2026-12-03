@@ -109,13 +109,13 @@ You don't have to use the framework: `strategies/momentum_top20` does the same k
 ## 4. Run the backtest
 
 ```bash
-uv run ql backtest rsi_dip
+uv run ql backtest run rsi_dip
 ```
 
 Change a parameter for one run without editing `config.json`:
 
 ```bash
-uv run ql backtest rsi_dip --param top=30
+uv run ql backtest run rsi_dip --param top=30
 ```
 
 It prints the run id, the statistics and where to look next:
@@ -155,6 +155,23 @@ Open the **Dashboard** link it printed. Every run records itself in the shared d
 > [!WARNING]
 > A run of code that differs from the site's copy of the strategy (another branch, unmerged changes) is flagged **Other code**; so is a run on a changed engine (fill rules or statistics). It still shows, it just isn't comparable with the others. Why: [Strategies are folders](../how-it-works/6-strategies.md).
 
+The same records from the terminal:
+
+```bash
+uv run ql backtest list rsi_dip        # this strategy's backtests, newest first, with annual return and Sharpe
+uv run ql backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
+```
+
+## 6. Paper trade it
+
+When a backtest looks right, let it run forward every night on simulated money:
+
+```bash
+uv run ql paper enable rsi_dip
+```
+
+This sets `"paper_trade": {"enabled": true}` in its `config.json`. Commit it and open a pull request into `dev`; once Allen releases it to `main`, the nightly pipeline opens its account, and `uv run ql paper list` (or the strategy's **Paper trade** tab) follows it. How it works: [Paper trading](../how-it-works/11-paper-trading.md).
+
 ## If something goes wrong
 
 - **`NotSupported` on `self.rsi(...)` or `self.sma(...)`**: QuantConnect's indicator helpers are not built. Use the feature columns, or compute from `self.history(...)`.
@@ -163,7 +180,7 @@ Open the **Dashboard** link it printed. Every run records itself in the shared d
 
 ## Going further: a model instead of rules
 
-Instead of hand-written rules like `rsi_14 < 30`, a strategy can train a machine-learning model on many features while the backtest runs, for example every January, and score stocks with it. The engine gives the model only answers known at the time, and `ql backtest` then tells you how it did on days it never saw. `strategies/short_7d_wf` is the worked example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).
+Instead of hand-written rules like `rsi_14 < 30`, a strategy can train a machine-learning model on many features while the backtest runs, for example every January, and score stocks with it. The engine gives the model only answers known at the time, and `ql backtest run` then tells you how it did on days it never saw. `strategies/short_7d_wf` is the worked example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).
 
 ## Next
 

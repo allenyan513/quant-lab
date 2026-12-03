@@ -64,7 +64,7 @@ class Engine(Context):
         self.paper = paper                            # paper trading (engine/paper.py): live_mode for the algorithm, a replay for the engine
         self.initial = initial                        # paper, a new segment: the account the previous one left ({"cash", "positions"})
         self.broker = PaperBroker(self) if paper else Broker(self)
-        self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
+        self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest run writes it to the run's row)
         self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
         self._frozen: dict[str, date] = {}            # model version -> TRAINED_THROUGH, for models the algorithm loaded
 
