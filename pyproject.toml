@@ -49,6 +49,7 @@ markers = [
     "integration: integration tests that run the whole pipeline end to end with the real modules",
     "slow: an end-to-end run of 2 s or more; skipped by scripts/check.sh, run at release (CI runs everything)",
     "guard: a guard against a past mistake that runs in scripts/check.sh even though it takes 2 s or more",
+    "laptop: needs a dev dependency (matplotlib, lightgbm): laptop-only code. Release CI runs the rest without dev dependencies, as production has none, then these with them",
 ]
 filterwarnings = [
     # deprecation warning raised inside pd.Timedelta with pandas 2.2 on numpy 2.x; unrelated to our code

@@ -57,7 +57,7 @@ class PaperError(QuantLabError):
 class PaperStrategy:
     id: str                         # = folder name under strategies/
     dir: Path
-    code: str                       # engine/registry.code_fingerprint: .py files + config parameters; a change starts a new segment
+    code: str                       # engine/registry.code_fingerprint: the folder's code + config parameters; a change starts a new segment
     params: dict[str, str] = field(default_factory=dict)
 
 
@@ -153,6 +153,10 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
 
     notes = []
     seg = acct["segments"][-1] if acct["segments"] else None
+    from quantlab.engine import registry
+    if seg is not None and seg["code"] != strategy.code and registry.same(seg["code"], strategy.code) is None:
+        seg["code"] = strategy.code                 # recorded before fingerprints changed format (2026-12-03): the same segment goes on
+        notes.append("code fingerprint recorded in the new format; segment goes on")
     if seg is None or seg["code"] != strategy.code:
         if seg is not None:
             seg["end"] = last.isoformat() if last else None
@@ -168,9 +172,8 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
                                                        for p in prev["positions"]]}
 
     st, log_lines = _replay(store, strategy, date.fromisoformat(seg["start"]), as_of, initial)
-    from quantlab.engine.registry import engine_fingerprint
     stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    common = {"code": strategy.code, "engine": engine_fingerprint(), "commit": settings.code_version,
+    common = {"code": strategy.code, "engine": registry.engine_fingerprint(), "commit": settings.code_version,
               "data_version": store.version, "generated_at": stamp}
 
     drift = None

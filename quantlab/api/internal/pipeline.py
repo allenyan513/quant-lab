@@ -24,7 +24,7 @@ MATCH_BEFORE, MATCH_AFTER = timedelta(minutes=2), timedelta(minutes=10)   # a ca
 GRACE = timedelta(minutes=3)              # an expected call not yet seen this soon after its time is still "due", not missed
 NO_ANSWER = timedelta(minutes=65)         # a run still "running" after this was cut off (the service's request timeout is 60 min)
 NIGHTS = 10                               # nights in the jobs table
-WINDOW = (time(12), time(6))              # a night's calls: noon of X to 06:00 the next morning
+NIGHT_START = time(16)                     # a night's calls: 16:00 of X (the close) to 16:00 of the next weekday
 
 
 def build(connect, settings, p):
@@ -121,17 +121,21 @@ def next_weekday(d: date) -> date:
 
 
 def _night_start(night: date) -> datetime:
-    return datetime.combine(night, WINDOW[0], NY)
+    return datetime.combine(night, NIGHT_START, NY)
 
 
 def _night_end(night: date) -> datetime:
-    return datetime.combine(night + timedelta(days=1), WINDOW[1], NY)
+    return datetime.combine(next_weekday(night), NIGHT_START, NY)
 
 
 def night_of(t: datetime) -> date:
-    """The night a call belongs to: calls before 06:00 belong to the night before."""
+    """The night a call belongs to: the data day it works on. A call before the close (16:00) on a weekday, or on a weekend,
+    belongs to the last weekday's night: a manual call at 11:00 reruns last night's work (2026-12-03: such a call showed on no night)."""
     t = t.astimezone(NY)
-    return t.date() - timedelta(days=1) if t.time() < WINDOW[1] else t.date()
+    d = t.date()
+    if d.weekday() <= 4 and t.time() >= NIGHT_START:
+        return d
+    return prev_weekday(d)
 
 
 def _match(calls, task, at):
@@ -172,11 +176,11 @@ def _night_state(task, night, calls, cron, now, first_call) -> str:
     expected = schedule.times_on(cron, night)
     if expected and expected[0] + GRACE > now:
         return "upcoming"
-    if first_call is None or _night_end(night) < first_call:
-        return "unrecorded"
     states = [call_state(c, now) for c in calls if c["task"] == task]
     if not states:
-        return "missed"
+        # unrecorded: the night's expected calls came before calls were kept (as the timeline judges each one, _tick_state)
+        last = expected[-1] if expected else _night_end(night)
+        return "unrecorded" if first_call is None or last < first_call else "missed"
     if task == "watchdog":
         return states[-1] if states[-1] in ("ok", "problems", "running") else "failed"
     if any(s in ("ran", "nothing") for s in states):

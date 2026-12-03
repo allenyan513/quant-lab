@@ -100,6 +100,23 @@ def test_a_code_change_starts_a_segment_that_keeps_the_account(night, strategies
     assert before["segment"] == 1 and before["positions"][0]["quantity"] == 4          # stored days never change
 
 
+def test_a_segment_with_an_old_fingerprint_goes_on(night, strategies, fresh_store):
+    """Segments recorded before fingerprints changed format (2026-12-03) can't be compared: the segment goes on, with the new one
+    recorded, rather than every account starting a segment for a change nobody made (Allen 2026-12-03)."""
+    root = strategies(qty=2)
+    night(date(2024, 12, 2), root)
+    path = fresh_store.root / paper.accounts_path("daily")
+    accounts = json.loads(path.read_text())
+    accounts["accounts"][0]["segments"][0]["code"] = "3dec662f8de8"           # the format before 2026-12-03
+    path.write_text(json.dumps(accounts))
+    _state, detail = night(date(2024, 12, 4), root)
+    assert "new format" in detail and "segment 2" not in detail
+    [a1] = paper.read_accounts(fresh_store.root, "daily")["accounts"]
+    assert [s["n"] for s in a1["segments"]] == [1] and a1["segments"][0]["code"].startswith("2-")
+    _state, detail = night(date(2024, 12, 6), strategies(qty=10))            # a real change after that still starts one
+    assert "segment 1 ended, segment 2 starts" in detail
+
+
 def test_switched_off_ends_the_account_and_on_again_opens_a_new_one(night, strategies, fresh_store):
     settings = Settings(data_root=fresh_store.root, code_version="test")
     night(date(2024, 12, 2), strategies())

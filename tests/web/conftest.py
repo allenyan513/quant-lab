@@ -95,7 +95,7 @@ def build_world(source: Store, root: Path, server: str, days: int = 6) -> World:
                                             "started_at": f"2025-02-0{k + 1}T12:00:00Z"})
             stats = {"Annual Return": annual, "Sharpe Ratio": "0.80", "Max Drawdown": "-20.00%"} if annual else {}
             experiments.record_finish(conn, f"20250201T12000{k}-news{k:02d}", status,
-                                      {"statistics": stats, "engine": registry.engine_fingerprint() if annual else "0ld0ld0ld0ld"},
+                                      {"statistics": stats, "engine": registry.engine_fingerprint() if annual else "2-0ld0ld0ld0ld"},
                                       None if annual else "ValueError('on purpose')")
             if annual:
                 registry.save_curve(conn, f"20250201T12000{k}-news{k:02d}", {

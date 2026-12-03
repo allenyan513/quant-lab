@@ -22,6 +22,7 @@ MENTION = [
     ("quantlab/outputs.py", ("outputs.py", "result file"), "the daily result file format (what third parties read)"),
     ("tests/perf_budget.json", ("perf_budget", "budget"), "a raised budget needs its reason (#274)"),
     ("tests/web/shapes/", ("shapes", "sample"), "a changed API sample is an interface change for the website"),
+    ("tests/engine/golden/", ("golden",), "the core strategies' results moved: say why (#332 item 66)"),
     ("sql/", ("migration", "sql/"), "a migration, which Allen runs by hand before the release"),
 ]
 

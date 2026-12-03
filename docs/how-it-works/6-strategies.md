@@ -129,19 +129,19 @@ Studies are recorded the same way (`kind = study`): [Research tools](8-research-
 
 ```mermaid
 flowchart TB
-    R["a backtest records<br/>code = fingerprint of the folder it ran<br/>engine = fingerprint of the fill rules"] --> S{"the site compares with<br/>its own copy"}
+    R["a backtest records<br/>code = fingerprint of the folder it ran<br/>engine = fingerprint of the engine"] --> S{"the site compares with<br/>its own copy"}
     S -->|both match| OK["shown as comparable"]
     S -->|code differs| OC["Other code"]
     S -->|engine differs| OC
-    S -->|"nothing recorded<br/>(older runs)"| N["no flag"]
+    S -->|"nothing recorded, or recorded<br/>before 2026-12-03"| N["no flag"]
 ```
 
-Two backtests of one strategy are only comparable if they ran the same code under the same rules. So every backtest records two short fingerprints (12 hex characters of a SHA-256):
+Two backtests of one strategy are only comparable if they ran the same code under the same rules. So every backtest records two short fingerprints (`2-` and 12 hex characters of a SHA-256). Python files count by their syntax tree, so comments, docstrings and blank lines don't change them; any other file counts byte for byte.
 
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
-| `code` (`registry.code_fingerprint`) | Every `.py` file in the strategy folder (with its path, subfolders included) and the `parameters` section of `config.json` | `README.md`, author, description, the `outputs` section, and any non-`.py` file (a CSV or JSON your code reads) |
-| `engine` (`registry.engine_fingerprint`) | `quantlab/engine/brokerage.py` and `quantlab/engine/statistics.py`: fill rules, fees, slippage, statistics | The rest of the engine |
+| `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
+| `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `cli.py`, `paper.py`…) |
 
 Each site recomputes both from its own copy of the code and compares. A backtest whose code or engine fingerprint differs gets an **Other code** pill on the strategy's Backtests tab; hover it for the reason. It still shows, it just isn't comparable with the others.
 
@@ -149,11 +149,11 @@ What this means in practice:
 
 - **Your unmerged changes.** On your laptop's site a fresh backtest matches your working copy, so no flag. On the online site it is flagged until a `main` with the same code is deployed; then the flag goes away by itself.
 - **A changed strategy.** When someone merges a change to a strategy's `.py` files or parameters, every earlier backtest of it becomes "Other code" online. That is the point: their numbers came from other code. Run a fresh backtest.
-- **A changed engine.** A pull request that changes the fill rules or the statistics flags every older backtest of every strategy.
+- **A changed engine.** A pull request that changes how the engine trades or counts flags every older backtest of every strategy. A comment or a docstring does not.
 - **A `--param` run** is not flagged: the fingerprint covers the defaults in `config.json`, not the values you pass on the command line.
 
 > [!NOTE]
-> A data file in the strategy folder (say `weights.csv`) is not in the fingerprint. Change it, and old and new backtests still look comparable.
+> Fingerprints recorded before 2026-12-03 were made another way (the `.py` files byte for byte, two engine files). They can't be compared with today's, so those backtests show no flag either way.
 
 ## Daily result files
 

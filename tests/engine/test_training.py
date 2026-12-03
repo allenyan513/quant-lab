@@ -223,6 +223,7 @@ def test_a_frozen_model_that_saw_the_backtest_years_is_flagged(runner, fake_mode
     assert "In-Sample Model" not in r.statistics
 
 
+@pytest.mark.laptop                                                     # lightgbm
 def test_reference_strategy_short_7d_wf(runner, store):
     r, out = runner.run("short_7d_wf", date(2024, 12, 2), date(2024, 12, 31), tag="wf")
     assert r.status == "completed", r.error
