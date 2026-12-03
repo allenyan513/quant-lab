@@ -123,7 +123,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     except NotSupported as e:
         _finish(results, engine, objects, live_mode, "failed", error=f"{e}")
         raise
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- the strategy's own error: the run is recorded as failed with it
         return _finish(results, engine, objects, live_mode, "failed", error=repr(e))
 
 

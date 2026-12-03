@@ -98,7 +98,7 @@ class TrainingData:
 
     def describe(self) -> dict:
         return {"features": list(self.features), "label": asdict(self.label), "grid": self.grid, "every": self.every,
-                "phase": self.phase, "since": _iso(self.since), "rows": int(len(self.y)),
+                "phase": self.phase, "since": _iso(self.since), "rows": len(self.y),
                 "days": int(self.x.index.get_level_values("date").nunique()) if len(self.x) else 0,
                 "first": _iso(self.first), "last": _iso(self.last), "visible_through": _iso(self.visible_through)}
 

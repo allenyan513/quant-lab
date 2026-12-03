@@ -85,6 +85,7 @@ class Store:
         self.manifest = json.loads(path.read_text())
         self._duck, self._views, self._remote = None, set(), None
         self._lock = threading.Lock()
+        self._remote_lock = threading.Lock()        # its own: _origin can be reached while _lock is held (building a view)
 
     @classmethod
     def _staged(cls, parent: Store, manifest: dict) -> Store:
@@ -94,6 +95,7 @@ class Store:
         self.root, self.version, self.manifest = parent.root, "(uncommitted)", manifest
         self.origin, self.writable, self._remote = parent.origin, False, parent._remote
         self._duck, self._views, self._lock = None, set(), threading.Lock()
+        self._remote_lock = threading.Lock()
         return self
 
     # -- Read --
@@ -185,9 +187,10 @@ class Store:
         return path
 
     def _origin(self):
-        if self._remote is None:
-            from . import sync
-            self._remote = sync.remote_of(self.origin)
+        with self._remote_lock:                     # concurrent first requests share one client (#277)
+            if self._remote is None:
+                from . import sync
+                self._remote = sync.remote_of(self.origin)
         return self._remote
 
     # -- Write --

@@ -61,5 +61,11 @@ target-version = "py312"
 extend-exclude = ["legends", "research"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]                          # line width is left to formatting; lines with Chinese give false positives when counted by characters
+# Beyond the basics, rules that find real bugs (#332 item 58): blind excepts, files left open, implicit string concatenation
+# (a missing comma), mutable class defaults, regex metacharacters in pytest.raises(match=), the machine's date.
+select = ["E", "F", "I", "B", "UP", "BLE", "SIM115", "RUF", "PIE", "PGH", "ICN", "ISC", "DTZ011"]
+ignore = [
+  "E501",                                  # line width is left to formatting; lines with Chinese give false positives when counted by characters
+  "RUF001", "RUF002", "RUF100",            # ambiguous characters in strings/docstrings (Chinese values); unused noqa
+  "RUF005", "RUF007", "RUF022", "RUF023",  # style only: list unpacking, pairwise, sorted __all__ / __slots__
+]

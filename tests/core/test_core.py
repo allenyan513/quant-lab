@@ -137,7 +137,7 @@ def test_migration_file_names_are_checked(tmp_path):
     with pytest.raises(ValueError, match="share a number"):
         db.migrations(tmp_path)
     (tmp_path / "1_b.sql").rename(tmp_path / "x_b.sql")
-    with pytest.raises(ValueError, match="NNN_name.sql"):
+    with pytest.raises(ValueError, match=r"NNN_name\.sql"):
         db.migrations(tmp_path)
 
 

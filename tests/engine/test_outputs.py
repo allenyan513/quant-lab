@@ -197,7 +197,7 @@ class P(QCAlgorithm):
             self.get_parameter("n", 3), self.get_parameter("missing")]))
 """
     project = runner.project(code, params={"a": "config", "n": "7"})
-    r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), params={"a": "cli"})
+    _r, out = runner.run(project, date(2024, 3, 1), date(2024, 3, 1), params={"a": "cli"})
     assert out.json("p.json") == ["cli", "default", 7, None]
     assert out.run_json()["params"] == {"a": "cli", "n": "7"}
 

@@ -16,7 +16,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 - When `as_of` is a `date`, that day's data is not visible (00:00 that day); when it is a `datetime`, that day's data is not visible before 16:00 (US Eastern).
 - The engine moves the clock each day with `portal.at(as_of)`, sharing the cache; don't construct a new one every day.
 - `DataPortal(store, as_of=None)` (everything visible, including the future) **is not allowed here**. It may be used in `quantlab/research/`
-  for evaluations such as "returns afterwards" (`research/evaluate.py`), and elsewhere only as the base that `.at(day)` portals are made from
+  for evaluations such as "returns afterwards" (`quantlab/research/evaluate.py`), and elsewhere only as the base that `.at(day)` portals are made from
   (engine `context.py`, `features/api.py`, `jobs/steps.py`) or for calendar/latest-day lookups; it is never handed to feature, model or algorithm code.
 - `tests/test_point_in_time.py` checks all of this from the code (well under a second, every `check.sh`): in features, models and strategies no
   store, Parquet, DuckDB or `quantlab.research` imports, no `portal.store`, `market_portal`, `.at(None)` or `date.today()` / `now()`;
@@ -62,7 +62,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   The `.pkl` files stay on the laptop (`mirror.upload` skips them); only their `.json` descriptions go up.
 - **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model from `quantlab/models/`
   (one file per version, sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
-- `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`research/evaluate.py` `evaluate_training`,
+- `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`quantlab/research/evaluate.py` `evaluate_training`,
   written to `training_evaluation.json`). Reference strategy: `strategies/short_7d_wf/`.
 
 ## Writing a feature (`quantlab/features/`)

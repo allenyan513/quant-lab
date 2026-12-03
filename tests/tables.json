@@ -1,0 +1,304 @@
+{
+ "calendar": {
+  "key": [
+   "date"
+  ],
+  "columns": {
+   "date": "date32",
+   "is_half_day": "bool"
+  }
+ },
+ "delistings": {
+  "key": [
+   "sid"
+  ],
+  "columns": {
+   "sid": "int32",
+   "last_date": "date32",
+   "kind": "string",
+   "known_date": "date32"
+  }
+ },
+ "dividends": {
+  "key": [
+   "sid",
+   "ex_date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "ex_date": "date32",
+   "amount": "float64",
+   "known_date": "date32"
+  }
+ },
+ "earnings": {
+  "key": [
+   "sid",
+   "announce_date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "announce_date": "date32",
+   "period_end": "date32",
+   "when": "string",
+   "eps_actual": "float64",
+   "eps_estimate": "float64",
+   "revenue_actual": "float64",
+   "revenue_estimate": "float64",
+   "known_date": "date32"
+  }
+ },
+ "estimates": {
+  "key": [
+   "sid",
+   "date",
+   "freq",
+   "period_end"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "freq": "string",
+   "period_end": "date32",
+   "eps_avg": "float64",
+   "eps_high": "float64",
+   "eps_low": "float64",
+   "revenue_avg": "float64",
+   "n_analysts": "int32",
+   "known_date": "date32"
+  }
+ },
+ "features": {
+  "key": [
+   "sid",
+   "date",
+   "grid"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "grid": "string",
+   "symbol": "string",
+   "company_id": "string",
+   "price": "float64",
+   "market_cap": "float64",
+   "adv_60d": "float64",
+   "universe_rank": "int32",
+   "in_universe": "bool",
+   "stmt_age_days": "int32",
+   "known_date": "date32"
+  }
+ },
+ "ff_factors": {
+  "key": [
+   "freq",
+   "date",
+   "version"
+  ],
+  "columns": {
+   "freq": "string",
+   "date": "date32",
+   "version": "int32",
+   "mkt_rf": "float64",
+   "smb": "float64",
+   "hml": "float64",
+   "rmw": "float64",
+   "cma": "float64",
+   "mom": "float64",
+   "rf": "float64",
+   "known_date": "date32"
+  }
+ },
+ "fx_daily": {
+  "key": [
+   "currency",
+   "date"
+  ],
+  "columns": {
+   "currency": "string",
+   "date": "date32",
+   "usd_per_unit": "float64",
+   "known_date": "date32"
+  }
+ },
+ "market_cap": {
+  "key": [
+   "sid",
+   "date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "market_cap": "float64",
+   "shares": "float64",
+   "known_date": "date32"
+  }
+ },
+ "prices_daily": {
+  "key": [
+   "sid",
+   "date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "open": "float64",
+   "high": "float64",
+   "low": "float64",
+   "close": "float64",
+   "volume": "float64",
+   "known_date": "date32"
+  }
+ },
+ "quarantine": {
+  "key": [
+   "sid"
+  ],
+  "columns": {
+   "sid": "int32",
+   "since": "date32",
+   "day": "date32",
+   "check_name": "string",
+   "detail": "string"
+  }
+ },
+ "ratings": {
+  "key": [
+   "sid",
+   "date",
+   "firm"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "firm": "string",
+   "action": "string",
+   "from_grade": "string",
+   "to_grade": "string",
+   "known_date": "date32"
+  }
+ },
+ "sectors": {
+  "key": [
+   "sid",
+   "date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "sector": "string",
+   "industry": "string",
+   "known_date": "date32"
+  }
+ },
+ "securities": {
+  "key": [
+   "sid"
+  ],
+  "columns": {
+   "sid": "int32",
+   "company_id": "string",
+   "name": "string",
+   "exchange": "string",
+   "security_type": "string",
+   "is_adr": "bool",
+   "share_class": "string",
+   "cik": "string",
+   "first_date": "date32",
+   "last_date": "date32",
+   "known_date": "date32"
+  }
+ },
+ "splits": {
+  "key": [
+   "sid",
+   "date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "date": "date32",
+   "ratio": "float64",
+   "known_date": "date32"
+  }
+ },
+ "statements": {
+  "key": [
+   "sid",
+   "freq",
+   "period_end",
+   "version"
+  ],
+  "columns": {
+   "sid": "int32",
+   "freq": "string",
+   "period_end": "date32",
+   "version": "int32",
+   "fiscal_year": "int32",
+   "fiscal_period": "string",
+   "currency": "string",
+   "accepted_at": "timestamp[s]",
+   "known_date": "date32",
+   "known_imputed": "bool",
+   "revenue": "float64",
+   "cost_of_revenue": "float64",
+   "gross_profit": "float64",
+   "operating_income": "float64",
+   "pretax_income": "float64",
+   "income_tax": "float64",
+   "net_income": "float64",
+   "ebitda": "float64",
+   "interest_expense": "float64",
+   "rd_expense": "float64",
+   "sga_expense": "float64",
+   "eps_diluted": "float64",
+   "shares_diluted": "float64",
+   "total_assets": "float64",
+   "total_current_assets": "float64",
+   "cash_and_equivalents": "float64",
+   "receivables": "float64",
+   "inventory": "float64",
+   "goodwill_intangibles": "float64",
+   "total_liabilities": "float64",
+   "total_current_liabilities": "float64",
+   "short_term_debt": "float64",
+   "long_term_debt": "float64",
+   "total_debt": "float64",
+   "total_equity": "float64",
+   "minority_interest": "float64",
+   "retained_earnings": "float64",
+   "cfo": "float64",
+   "capex": "float64",
+   "fcf": "float64",
+   "depreciation": "float64",
+   "stock_comp": "float64",
+   "dividends_paid": "float64",
+   "buybacks": "float64"
+  }
+ },
+ "symbols": {
+  "key": [
+   "sid",
+   "start_date"
+  ],
+  "columns": {
+   "sid": "int32",
+   "start_date": "date32",
+   "end_date": "date32",
+   "symbol_fmp": "string",
+   "symbol_pub": "string",
+   "known_date": "date32"
+  }
+ },
+ "wrong_values": {
+  "key": [
+   "kind",
+   "sid",
+   "date"
+  ],
+  "columns": {
+   "kind": "string",
+   "sid": "int32",
+   "date": "date32"
+  }
+ }
+}

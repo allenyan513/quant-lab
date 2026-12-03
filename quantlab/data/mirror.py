@@ -89,8 +89,7 @@ def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
             log(f"Data: synced with {origin} to {latest} ({got} new manifests; data files download when used)")
             local = latest
         stamp.touch()
-    # noqa: BLE001 -- offline, not logged in to gcloud: do not block work, just say which version is in use
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- offline, not logged in to gcloud: don't block work, say which version is in use
         log(f"Data: could not reach the source of truth {origin} ({type(e).__name__}: {str(e)[:120]}), using local version {local or '(none yet)'}")
     return local
 

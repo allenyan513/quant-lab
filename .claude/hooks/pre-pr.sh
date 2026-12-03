@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Claude Code hook (PreToolUse on Bash, set in .claude/settings.json): before `gh pr create`, run scripts/check.sh.
+# Claude Code hook (PreToolUse on Bash, set in .claude/settings.json): before `gh pr create`, check the pull request itself
+# (scripts/check_pr.py), then run scripts/check.sh.
 # Every other command passes straight through. A commit that already passed (clean tree) is not checked again.
 # Exit 2 blocks the command, and what this prints on stderr goes back to Claude, so it can fix the failure and retry.
 input=$(cat)
@@ -7,6 +8,9 @@ input=$(cat)
 
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 head=$(git rev-parse HEAD 2>/dev/null) || exit 0
+
+# The pull request itself first (base, branch name, Risk, pushed): seconds, and every time
+printf '%s' "$input" | uv run --quiet python scripts/check_pr.py || exit 2
 stamp=$(git rev-parse --git-path "quantlab-checked/$head")
 clean=false
 [[ -z $(git status --porcelain) ]] && clean=true

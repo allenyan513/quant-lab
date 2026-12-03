@@ -170,7 +170,7 @@ class Engine(Context):
         algo._bind(self, self.params)
         old = set_resolver(self)
         try:
-            first = self.start or self.end or self.data_last_day or date.today()
+            first = self.start or self.end or self.data_last_day or date.today()  # noqa: DTZ011 -- no data and no dates: any day
             self.set_time(datetime.combine(first, time(0, 0)))
             self._run_event("initialize", algo.initialize)
             if self.initial is not None:
