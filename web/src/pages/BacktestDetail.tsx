@@ -3,9 +3,10 @@
  * and the results fill the window without the page scrolling (components/results.tsx, shared with the Paper trade tab). Three states:
  *    running            left: the steps with a progress bar (the algorithm's date, written by ql backtest), the log placeholder; right: the run
  *    failed             left: the error, where it stopped in the strategy's code, the log; right: the run, other ways a run fails
- *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, returns by year | statistics, the run),
+ *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, the algorithm's own charts, returns by year |
+ *                       statistics, the run), Positions (at the end), Insights (one day's insights; only for a run that emitted some),
  *                       Orders (the fills, trades.csv), Log, Code (the strategy's code on main)
- * An insights-only algorithm (no orders) has no trading statistics: its Overview shows the algorithm's own charts and the daily insights. */
+ * An insights-only algorithm (no orders) has no trading statistics: its Overview shows the algorithm's own charts and the evaluation. */
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
@@ -20,7 +21,7 @@ import { codeLabel, day, duration, int, num, params, time } from "../lib/format"
 
 const DONE = ["completed", "failed"];
 const STATUS_WORD: Record<string, string> = { queued: "Queued", running: "Running", completed: "Succeeded", failed: "Failed" };
-type Tab = "overview" | "positions" | "orders" | "log" | "code";
+type Tab = "overview" | "positions" | "insights" | "orders" | "log" | "code";
 
 /** What every state needs about the run, from run.json (written by the engine) or, before it exists, the experiments row. */
 function facts(b: Backtest) {
@@ -276,7 +277,7 @@ function Failure({ b, f }: { b: Backtest; f: Facts }) {
 function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   const [sp] = useSearchParams();
   const path = useLocation().pathname;
-  const tab = (["positions", "orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
+  const tab = (["positions", "insights", "orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
   const stats = b.run?.statistics ?? {};
   const traded = !!stats["End Equity"];
   const orders = useApi<Orders>(`/backtests/${b.run_id}/orders?limit=1`);
@@ -290,6 +291,7 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
         items={[
           { key: "overview", href: path, label: "Overview", on: tab === "overview" },
           { key: "positions", href: `${path}?tab=positions`, label: "Positions", count: held.data?.positions.length ?? null, on: tab === "positions" },
+          ...(b.insight_days.length > 0 ? [{ key: "insights", href: `${path}?tab=insights`, label: "Insights", count: b.insight_days.length, on: tab === "insights" }] : []),
           { key: "orders", href: `${path}?tab=orders`, label: "Orders", count: orders.data?.total ?? null, on: tab === "orders" },
           { key: "log", href: `${path}?tab=log`, label: "Log", count: log.data?.total ?? null, on: tab === "log" },
           { key: "code", href: `${path}?tab=code`, label: "Code", on: tab === "code" },
@@ -301,7 +303,6 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
             {traded ? charts.data ? <PerformanceCharts charts={charts.data.charts} /> : <Loading what="charts" /> : <AlgoCharts runId={b.run_id} skip={[]} />}
             {traded && <AlgoCharts runId={b.run_id} skip={["Equity", "Drawdown"]} />}
             {b.has_evaluation && <Evals runId={b.run_id} />}
-            {b.insight_days.length > 0 && <InsightDayPanel runId={b.run_id} days={b.insight_days} />}
           </div>
           <div className="cx-results-col">
             <StatsTable stats={stats} />
@@ -321,6 +322,17 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
               />
             )}
           </Load>
+        </div>
+      )}
+      {tab === "insights" && (
+        <div className="cx-fill-grow">
+          {b.insight_days.length > 0 ? (
+            <InsightDayPanel runId={b.run_id} days={b.insight_days} />
+          ) : (
+            <Panel flush>
+              <Empty>This backtest emitted no insights.</Empty>
+            </Panel>
+          )}
         </div>
       )}
       {tab === "orders" && (
@@ -395,40 +407,49 @@ const DIRECTION: Record<InsightRow["direction"], { label: string; tone: "up" | "
   flat: { label: "Flat", tone: "muted" },
 };
 
-/** Views issued on one day (the engine's insights/<date>.json): ranking strategies sorted by score (magnitude) from high to low. */
+/** The insights issued on one day (the engine's insights/<date>.json), highest score first, in one panel that fills the tab. An insight
+ * dated D is issued before D's open, so it could see closes up to the trading day before ("saw closes through"). Picking another day keeps
+ * the current table until the new one arrives. */
 function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   const [d, setD] = useState(days[days.length - 1]);
   const q = useApi<InsightDay>(`/backtests/${runId}/insights/${d}`);
+  const [shown, setShown] = useState<InsightDay>();
+  useEffect(() => {
+    if (q.data) setShown(q.data);
+  }, [q.data]);
+  if (!shown) return <Load q={q} what="insights">{() => null}</Load>;
   return (
-    <div className="cx-stack">
-      <Panel flush>
-        <PanelHead title="Daily insights" note={`Insights on ${days.length} days`}>
+    <DataTable
+      rows={shown.insights}
+      rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
+      sort={{ key: "magnitude", desc: true }}
+      scroll
+      empty="No insights on this day."
+      head={
+        <PanelHead
+          title="Insights"
+          note={
+            <>
+              <span className="num">{int(shown.insights.length)}</span> issued before the <span className="num">{d}</span> open · saw closes through{" "}
+              <span className="num">{shown.data_through ?? "—"}</span> · insights on <span className="num">{days.length}</span> days
+            </>
+          }
+        >
           <select value={d} onChange={(e) => setD(e.target.value)} style={fieldStyle} aria-label="Insight day">
             {[...days].reverse().map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </PanelHead>
-      </Panel>
-      <Load q={q} what="insights">
-        {(p) => (
-          <DataTable
-            rows={p.insights}
-            rowKey={(r, i) => `${r.sid ?? r.symbol}-${i}`}
-            sort={{ key: "magnitude", desc: true }}
-            scroll
-            head={<span className="num">Data through {p.data_through ?? "—"} · {int(p.insights.length)} insights</span>}
-            cols={[
-              { key: "symbol", title: "Symbol", render: (r) => <span className="num">{r.symbol}</span> },
-              { key: "direction", title: "Insight", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
-              { key: "magnitude", title: "Score", num: true, render: (r) => num(r.magnitude, 4) },
-              { key: "period_days", title: "Period (days)", num: true, render: (r) => num(r.period_days, 0) },
-              { key: "tag", title: "Tag", render: (r) => r.tag ?? "" },
-            ]}
-          />
-        )}
-      </Load>
-    </div>
+      }
+      cols={[
+        { key: "symbol", title: "Symbol", render: (r) => <span className="num">{r.symbol}</span> },
+        { key: "direction", title: "Insight", render: (r) => <Pill tone={DIRECTION[r.direction].tone}>{DIRECTION[r.direction].label}</Pill> },
+        { key: "magnitude", title: "Score", num: true, render: (r) => num(r.magnitude, 4) },
+        { key: "period_days", title: "Period (days)", num: true, render: (r) => num(r.period_days, 0) },
+        { key: "tag", title: "Tag", render: (r) => r.tag ?? "" },
+      ]}
+    />
   );
 }
 
