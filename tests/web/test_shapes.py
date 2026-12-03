@@ -49,6 +49,8 @@ def endpoints(w):
         "team_curves": "/api/team/strategies/news_test/curves?ids=20250201T120000-news00",
         "result_index": "/api/team/strategies/long_12m/results",
         "result_file": f"/api/team/strategies/long_12m/results/{w.last_day}",
+        "paper": "/api/team/strategies/paper_demo/paper",
+        "paper_day": "/api/team/strategies/paper_demo/paper/a1/2024-12-02",
     }
 
 

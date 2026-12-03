@@ -316,7 +316,7 @@ def test_overview_coverage_from_the_check():
 
 def test_runs_list_every_pipeline_run(world):
     got = world.client().get("/api/runs?limit=1000").json()
-    assert {r["product"] for r in got["runs"]} == {"data", "features", "long_12m", "short_7d"}
+    assert {r["product"] for r in got["runs"]} == {"data", "features", "long_12m", "short_7d", "paper:paper_demo"}
     assert "v5" in got["models"] and "-" in got["models"]
 
 
@@ -424,6 +424,25 @@ def test_output_strategies_and_their_results(world):
     assert c.get("/api/team/strategies/long_12m/results/2001-01-02").status_code == 404
     assert c.get("/api/team/strategies/news_test/results").status_code == 404
     assert c.get("/api/team/strategies/Bad..name/results").status_code == 400
+
+
+def test_paper_trade_tab(world):
+    """paper_demo has one running account with two segments (quantlab/testing/seed.py seed_paper); its day files are served as written."""
+    c = world.client()
+    got = c.get("/api/team/strategies/paper_demo/paper").json()
+    assert got["enabled"] is True and got["account"] == "a1" and [s["n"] for s in got["accounts"][0]["segments"]] == [1, 2]
+    assert got["days"][0]["day"] == "2024-10-31" and got["latest"]["day"] == got["days"][-1]["day"] == "2024-12-31"
+    assert got["totals"]["trading_days"] == len(got["days"]) - 1 and got["short_history"] is True
+    assert got["statistics"]["Sharpe Ratio"] and set(got["charts"]["Equity"]) == {"Strategy", "Benchmark"}
+    assert [n["status"] for n in got["nights"]] == ["succeeded"] and got["next_open"] == "2025-01-02"
+    assert c.get("/api/team/strategies/paper_demo/paper?account=a1").json()["account"] == "a1"
+    assert c.get("/api/team/strategies/paper_demo/paper?account=a9").status_code == 404
+    assert c.get("/api/team/strategies/paper_demo/paper?account=../x").status_code == 400
+    day = c.get("/api/team/strategies/paper_demo/paper/a1/2024-12-02").json()
+    assert day["segment"] == 2 and day["day"] == "2024-12-02"
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/2001-01-02").status_code == 404
+    none = c.get("/api/team/strategies/news_test/paper").json()                 # paper never on: nothing yet
+    assert (none["enabled"], none["accounts"], none["account"], none["latest"]) == (False, [], None, None)
 
 
 def test_strategies_come_from_folders(fresh):

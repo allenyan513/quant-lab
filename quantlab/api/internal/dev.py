@@ -65,6 +65,8 @@ def main(argv=None) -> int:
     noon = datetime.combine(last_day, dtime(12, 0), NY)
     from quantlab.testing.seed import strategy_folders
     folders = strategy_folders(root.parent / "strategies-dev", FAKE_STRATEGIES)       # the repo's strategies plus two fake ones
+    from quantlab.testing.seed import seed_paper
+    seed_paper(settings, store, folders, connect)                                     # plus paper_demo, with a paper account
     p = replace(p, now=lambda: noon, strategies_root=folders)
     app = FastAPI(title="quantlab-dev", docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, settings, connect, p)

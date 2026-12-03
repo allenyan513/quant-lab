@@ -19,10 +19,11 @@ already stored no longer gives the same equity (corrected data, a changed engine
 What the bucket looks like:
     paper/<strategy>/index.json                {"strategy", "accounts": [{"id", "start", "end", "status", "cash", "reason",
                                                  "segments": [{"n", "start", "end", "from", "code", "params", "commit"}]}]}
-    paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open",
-                                                 "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "drift"}]}
+    paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
+                                                 "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "fees",
+                                                           "dividends", "drift"}]}
     paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 1):
-        {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark",
+        {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark", "dividends",
          "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight"}],
          "fills": [{"order_id", "symbol", "sid", "quantity", "price", "fee", "tag"}],      filled at that day's open
          "orders_next": [{"order_id", "symbol", "sid", "quantity", "tag", "placed", "status"}], placed after that open, for the next one
@@ -182,18 +183,21 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
 
     files: list[tuple[date, dict]] = []
     if last is None:                                      # a new account: the night before its first day
-        cash = st["cash"]
+        first_day = date.fromisoformat(seg["start"])
+        cash = st["start_cash"]
         acct["cash"] = cash
-        files.append((last_close, {
-            "cash": cash, "holdings": 0.0, "equity": cash, "benchmark": st["benchmark_last"], "positions": [], "fills": [],
-            "orders_next": _orders_between(st["orders"], None, _at_open(as_of)),
-            "log": _lines_between(log_lines, None, _at_open(as_of))}))
+        files.append((cal.prev_session(first_day), {
+            "cash": cash, "holdings": 0.0, "equity": cash, "benchmark": st["benchmark_last"], "dividends": 0.0, "positions": [],
+            "fills": [],
+            "orders_next": _orders_between(st["orders"], None, _at_open(first_day)),
+            "log": _lines_between(log_lines, None, _at_open(first_day))}))
     replayed = [r for r in st["days"] if last is None or date.fromisoformat(r["day"]) > last]
     for row in replayed:
         d = date.fromisoformat(row["day"])
         nxt = cal.next_session(d)
         files.append((d, {
             "cash": row["cash"], "holdings": row["holdings"], "equity": row["equity"], "benchmark": row["benchmark"],
+            "dividends": row["dividends"],
             "positions": _weighted(row["positions"], row["equity"]),
             "fills": [_fill(f) for f in st["fills"] if f["day"] == row["day"]],
             "orders_next": _orders_between(st["orders"], _at_open(d), _at_open(nxt)),
@@ -206,8 +210,11 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
                **body, **common, "backfilled": not is_last, "drift": drift if is_last else None}
         written.append(_write(root, day_path(strategy.id, acct["id"], d), doc))
         index["days"].append({"day": d.isoformat(), "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
-                              "benchmark": doc["benchmark"], "fills": len(doc["fills"]), "drift": doc["drift"] is not None})
+                              "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
+                              "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
+                              "drift": doc["drift"] is not None})
     index["days"].sort(key=lambda r: r["day"])
+    index["totals"], index["statistics"] = summary(acct, index["days"])
     index["latest"], index["next_open"] = index["days"][-1]["day"] if index["days"] else None, as_of.isoformat()
     written.append(_write(root, days_path(strategy.id, acct["id"]), index))
     written.append(_write(root, accounts_path(strategy.id), accounts))
@@ -243,6 +250,26 @@ def close_off(settings, root: str | Path, strategy_ids: list[str], now: datetime
 
 
 # -- Pieces --
+
+def summary(account: dict, days: list[dict]) -> tuple[dict, dict]:
+    """(totals, statistics) of an account from its days index rows, computed each night and kept in the index (the console reads
+    them without pandas). The first row is the night before the first trading day; statistics: engine/statistics.summarize."""
+    trading = [r for r in days if r["day"] >= account["start"]]
+    totals = {"trading_days": len(trading), "fills": sum(r["fills"] for r in trading),
+              "fees": round(sum((r.get("fees") or 0.0 for r in trading), 0.0), 2),
+              "dividends": round(sum((r.get("dividends") or 0.0 for r in trading), 0.0), 2)}
+    if not trading or not account.get("cash"):
+        return totals, {}
+    import pandas as pd
+
+    from quantlab.engine.statistics import summarize
+    equity = pd.Series([r["equity"] for r in trading], index=[date.fromisoformat(r["day"]) for r in trading])
+    marks = [r for r in days if r.get("benchmark") is not None]
+    bench = pd.Series([r["benchmark"] for r in marks], index=[date.fromisoformat(r["day"]) for r in marks]) if marks else None
+    stats, _ = summarize(equity, float(account["cash"]), bench, fees=totals["fees"], dividends=totals["dividends"],
+                         fills=totals["fills"])
+    return totals, stats
+
 
 def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
     from quantlab.engine.api import run_algorithm

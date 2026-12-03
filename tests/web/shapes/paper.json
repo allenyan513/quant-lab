@@ -1,0 +1,185 @@
+{
+ "strategy": "paper_demo",
+ "enabled": true,
+ "accounts": [
+  {
+   "id": "a1",
+   "start": "2024-11-01",
+   "end": null,
+   "status": "running",
+   "cash": 100000.0,
+   "reason": null,
+   "segments": [
+    {
+     "n": 1,
+     "start": "2024-11-01",
+     "end": "2024-11-29",
+     "from": null,
+     "code": "3dec662f8de8",
+     "params": {
+      "qty": "5"
+     },
+     "commit": "test"
+    },
+    {
+     "n": 2,
+     "start": "2024-12-02",
+     "end": null,
+     "from": "2024-11-29",
+     "code": "a5aef3eb66e8",
+     "params": {
+      "qty": "8"
+     },
+     "commit": "test"
+    }
+   ]
+  }
+ ],
+ "account": "a1",
+ "days": [
+  {
+   "day": "2024-10-31",
+   "segment": 1,
+   "cash": 100000.0,
+   "equity": 100000.0,
+   "benchmark": 379.1846910959752,
+   "fills": 0,
+   "fees": 0.0,
+   "dividends": 0.0,
+   "drift": false
+  },
+  {
+   "day": "2024-11-01",
+   "segment": 1,
+   "cash": 61986.59329077718,
+   "equity": 99541.57573948256,
+   "benchmark": 375.5498244870539,
+   "fills": 1,
+   "fees": 1.0,
+   "dividends": 0.0,
+   "drift": false
+  }
+ ],
+ "latest": {
+  "format": 1,
+  "strategy": "paper_demo",
+  "account": "a1",
+  "segment": 2,
+  "day": "2024-12-31",
+  "cash": 744.3260812226831,
+  "holdings": 99587.505272426,
+  "equity": 100331.83135364868,
+  "benchmark": 384.50774236457914,
+  "dividends": 0.0,
+  "positions": [
+   {
+    "symbol": "SPY",
+    "sid": 1,
+    "quantity": 259.0,
+    "avg_price": 385.522901,
+    "price": 384.50774236457914,
+    "value": 99587.505272426,
+    "weight": 0.9925813565726804
+   }
+  ],
+  "fills": [
+   {
+    "order_id": 21,
+    "symbol": "SPY",
+    "sid": 1,
+    "quantity": 8.0,
+    "price": 382.0740787990752,
+    "fee": 1.0,
+    "tag": "add"
+   }
+  ],
+  "orders_next": [
+   {
+    "order_id": 22,
+    "symbol": "SPY",
+    "sid": 1,
+    "quantity": 8.0,
+    "tag": "add",
+    "placed": "2025-01-02T09:00",
+    "status": "open"
+   }
+  ],
+  "log": [
+   "2024-12-31 23:59:00 [LOG] Engine: data ends on 2024-12-31; no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped",
+   "2025-01-02 09:00:00 [LOG] morning 2025-01-02: 259 SPY"
+  ],
+  "code": "a5aef3eb66e8",
+  "engine": "2daf52b824d9",
+  "commit": "test",
+  "data_version": "2026-12-03T0037Z-39c468",
+  "generated_at": "2025-01-01T04:00:00Z",
+  "backfilled": false,
+  "drift": null
+ },
+ "next_open": "2025-01-02",
+ "totals": {
+  "trading_days": 41,
+  "fills": 41,
+  "fees": 41.0,
+  "dividends": 320.62
+ },
+ "statistics": {
+  "Total Return": "0.33%",
+  "Annual Return": "2.06%",
+  "Annual Volatility": "13.69%",
+  "Sharpe Ratio": "0.22",
+  "Max Drawdown": "-5.08%",
+  "Turnover (Annual)": "0.00%",
+  "Fills": "41",
+  "Fees": "$41",
+  "Dividends": "$321",
+  "End Equity": "$100,332",
+  "Benchmark Return": "1.40%",
+  "Benchmark Annual Return": "8.95%",
+  "Excess Annual Return": "-6.89%"
+ },
+ "charts": {
+  "Equity": {
+   "Strategy": [
+    [
+     "2024-10-31",
+     1.0
+    ],
+    [
+     "2024-11-01",
+     0.995416
+    ]
+   ],
+   "Benchmark": [
+    [
+     "2024-10-31",
+     1.0
+    ],
+    [
+     "2024-11-01",
+     0.990414
+    ]
+   ]
+  }
+ },
+ "short_history": true,
+ "nights": [
+  {
+   "run_id": "0f1cf73b-818e-47ec-bf18-5bc52bb1cf8a",
+   "product": "paper:paper_demo",
+   "as_of": "2025-01-02",
+   "model_version": "-",
+   "role": "primary",
+   "status": "succeeded",
+   "attempt": 1,
+   "execution": null,
+   "started_at": "2026-12-02T20:37:01.957178-04:00",
+   "finished_at": "2026-12-02T20:37:01.957178-04:00",
+   "error_kind": null,
+   "error": null,
+   "data_through": null,
+   "code_version": "test",
+   "data_version": "2026-12-03T0037Z-39c468"
+  }
+ ]
+}

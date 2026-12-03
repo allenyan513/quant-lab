@@ -26,6 +26,7 @@ class PaperBroker(Broker):
     def __init__(self, ctx, cash: float = 100_000.0):
         super().__init__(ctx, cash)
         self.positions_by_day: dict[date, list[dict]] = {}
+        self.dividends_by_day: dict[date, float] = {}         # dividends credited at that day's open (shorts paying: negative)
         self.seeded = False
 
     def seed(self, cash: float, positions: list[dict]) -> None:
@@ -48,8 +49,10 @@ class PaperBroker(Broker):
         return out
 
     def market_close(self, day: date) -> None:
+        before = sum(self.dividends_by_day.values())
         super().market_close(day)
         self.positions_by_day[day] = self.positions()
+        self.dividends_by_day[day] = self.dividends - before
 
 
 def _order_row(o) -> dict:
@@ -63,13 +66,13 @@ def _order_row(o) -> dict:
 
 def state(engine) -> dict:
     """One replay, as quantlab/paper.py reads it (paper.json in the run directory):
-    days      [{"day", "cash", "holdings", "equity", "benchmark", "positions": [...]}, ...]  one per trading day replayed
+    days      [{"day", "cash", "holdings", "equity", "benchmark", "dividends", "positions": [...]}, ...]  one per trading day replayed
     fills     every fill (trades.csv's rows, delisting liquidations included)
     orders    every order placed, with where it ended up (filled at an open, canceled, invalid, or still open)
     open_orders  the orders waiting for the next open (placed on the last day, before its open, or earlier and not filled yet)
     benchmark_start  the benchmark's total-return price at the close before the first day (None if unknown)
     benchmark_last   its price at the last close in the data (a new account's first night has no trading day yet)
-    positions, cash  the account now"""
+    positions, cash  the account now; start_cash what it started with (set_cash, or the seeded account's value)"""
     b: PaperBroker = engine.broker
     days = [d.day for d in b.days]
     last = engine.data_last_day
@@ -77,7 +80,8 @@ def state(engine) -> dict:
     bench = engine._benchmark_prices(want) if want else None
     bench_at = {} if bench is None else {t.date(): float(v) for t, v in bench.items() if math.isfinite(v)}
     rows = [{"day": d.day.isoformat(), "cash": d.cash, "holdings": d.holdings, "equity": d.equity,
-             "benchmark": bench_at.get(d.day), "positions": b.positions_by_day.get(d.day, [])} for d in b.days]
+             "benchmark": bench_at.get(d.day), "dividends": round(b.dividends_by_day.get(d.day, 0.0), 6),
+             "positions": b.positions_by_day.get(d.day, [])} for d in b.days]
     first_bench = None
     if bench is not None and days:
         before = [v for t, v in bench_at.items() if t < days[0]]
@@ -86,7 +90,7 @@ def state(engine) -> dict:
               "price": f.price, "fee": f.fee, "tag": f.tag} for f in b.fills]
     return {"days": rows, "fills": fills, "orders": [_order_row(o) for o in b.orders.values()],
             "open_orders": [_order_row(o) for o in b.pending], "benchmark_start": first_bench,
-            "positions": b.positions(), "cash": b.cash, "seeded": b.seeded,
+            "positions": b.positions(), "cash": b.cash, "start_cash": b.start_cash, "seeded": b.seeded,
             "benchmark_last": bench_at.get(last) if last is not None else None}
 
 
