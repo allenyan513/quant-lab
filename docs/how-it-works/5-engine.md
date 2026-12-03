@@ -181,7 +181,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
 | `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The backtest page's Positions tab |
-| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
+| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight. The backtest page's Insights tab |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
 | `objects/models/<name>/<day>.pkl`, `.json` | Models the strategy trained ([Training a model inside a backtest](#training-a-model-inside-a-backtest)); the `.pkl` files are never uploaded |

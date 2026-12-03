@@ -29,7 +29,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
                             default, read only), Backtests, Paper trade (its paper account, 2026-12-02; canvas
                             https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL), Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
-/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Positions / Orders / Log / Code
+/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Positions / Insights (only if it emitted any) / Orders / Log / Code
 /backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
 /data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
