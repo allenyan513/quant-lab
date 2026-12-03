@@ -10,7 +10,8 @@
 
 The questions themselves (and their order) are in quantlab/cli/strategy.py: this module never reads input or prints.
 
-A copy of a strategy takes its code (main.py and any other .py file) and its research.ipynb, but not:
+A copy of a strategy takes its code (main.py and any other .py file) and its research.ipynb (with none, it gets
+registry.STUDY: a notebook that studies the features the strategy reads and saves nothing), but not:
   - its model_<version>.py files: a version is unique across all strategies (quantlab/models), and main.py finds the
     original's file by version, so the copy scores with the same frozen model;
   - its outputs: a copy never publishes daily results (outputs.enabled false), so it can't clash with the original's.
@@ -164,6 +165,9 @@ def create(spec: Spec, root: Path | None = None) -> Path:
         for f in sorted(src.iterdir()):
             if f.is_file() and ((f.suffix == ".py" and not f.name.startswith("model_")) or f.name == "research.ipynb"):
                 shutil.copy2(f, d / f.name)
+        if not (d / "research.ipynb").is_file():        # every strategy has one, so ql research <name> always finds it
+            nb = registry.notebook(spec.name, registry.STUDY, template=spec.template)
+            (d / "research.ipynb").write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (d / "README.md").write_text(COPY_README.format(name=spec.name, owner=spec.author, template=spec.template,
                                                         description=spec.description or "(One sentence: how does this strategy make money?)"),
                                      encoding="utf-8")

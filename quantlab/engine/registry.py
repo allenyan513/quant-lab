@@ -214,13 +214,15 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
     return d
 
 
-def notebook(name: str) -> dict:
-    """The research notebook ql new puts next to main.py (nbformat 4): QuantBook, the QC way to look at the data in research."""
+def notebook(name: str, cells: list | None = None, **fill) -> dict:
+    """A research notebook for strategies/<name>/ (nbformat 4), as in a QuantConnect project: QuantBook opens the data.
+    cells defaults to NOTEBOOK (the ml template: trains the model main.py loads); STUDY is the one a copied strategy gets.
+    Each cell's text is filled with .format(name=name, **fill)."""
     def cell(kind, text):
-        lines = text.strip("\n").format(name=name).split("\n")
+        lines = text.strip("\n").format(name=name, **fill).split("\n")
         c = {"cell_type": kind, "metadata": {}, "source": [line + "\n" for line in lines[:-1]] + lines[-1:]}
         return c if kind == "markdown" else {**c, "execution_count": None, "outputs": []}
-    return {"cells": [{"id": f"cell-{i}", **cell(kind, text)} for i, (kind, text) in enumerate(NOTEBOOK, 1)],
+    return {"cells": [{"id": f"cell-{i}", **cell(kind, text)} for i, (kind, text) in enumerate(cells or NOTEBOOK, 1)],
             "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                          "language_info": {"name": "python"}},
             "nbformat": 4, "nbformat_minor": 5}
@@ -310,6 +312,86 @@ saved = {{"model": model, "features": FEATURES, "trained_through": TRAIN_END, "t
 qb.object_store.save("model.pkl", pickle.dumps(saved))
 print(f"Saved model.pkl to {{qb.object_store.get_file_path('model.pkl')}}")
 print("Next: uv run ql backtest {name}")"""),
+]
+
+
+# The notebook a copied strategy gets when the original has none (ql new --template <strategy>, 2026-12-03). It studies the
+# features the strategy reads, split by time, and saves nothing: main.py keeps scoring the way it did.
+STUDY = [
+    ("markdown", """
+# {name}: research
+
+**Conclusion**: (write it here once it has run: which features ranked stocks well in the test years, and does that agree
+with what `main.py` does?)
+
+`{name}` started as a copy of `{template}`. This notebook studies its idea; it changes nothing in the backtest (`main.py`
+reads nothing from here):
+
+1. **Load** the features this strategy reads: one row per stock per month, and what each stock did the next month
+2. **Split by time**: the years before 2024, and 2024 on
+3. **Measure** each feature: did stocks it ranked higher do better the next month, before 2024 and after?
+4. **Try your idea**: a new feature, a filter, a model
+
+Run it from the terminal with `uv run ql research {name}` (it saves the outputs into this file), or Run All in Jupyter."""),
+    ("code", """
+import json
+from pathlib import Path
+
+from AlgorithmImports import *
+from quantlab import models
+from quantlab.research.panel import load_panel
+
+qb = QuantBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
+
+params = json.loads(Path("config.json").read_text(encoding="utf-8")).get("parameters", {{}})
+FEATURES = ["momentum_12_1", "reversal_1m", "low_volatility", "earnings_yield", "roic", "log_cap"]
+if params.get("version"):                      # the strategy scores with a frozen model: study the features that model reads
+    FEATURES = list(models.get(params["version"]).FEATURES)
+SPLIT = date(2024, 1, 1)
+print(f"Parameters: {{params}}")
+print(f"Features ({{len(FEATURES)}}): {{', '.join(FEATURES)}}")"""),
+    ("markdown", """
+## 1. Load
+
+`load_panel` gives one row per stock on the first trading day of each month: the features as they were known that day,
+and `excess_1m`, how much the stock beat (or trailed) SPY over the next month. That return is the answer: research may
+look ahead to it, a strategy never can."""),
+    ("code", """
+data = load_panel(qb.store, horizons=(1,), grid="M", first=date(2010, 1, 1), columns=FEATURES).dropna(subset=["excess_1m"])
+print(f"{{len(data):,}} rows, {{data['date'].min():%Y-%m}} to {{data['date'].max():%Y-%m}}")
+data[FEATURES].describe().T.round(3)"""),
+    ("markdown", """
+## 2. Split by time
+
+Before 2024 and from 2024 on. A feature that only worked in the early years is a warning: the later years are the ones a
+strategy would have traded."""),
+    ("code", """
+before = data[data["date"] < pd.Timestamp(SPLIT)]
+after = data[data["date"] >= pd.Timestamp(SPLIT)]
+print(f"Before 2024: {{len(before):,}} rows;  2024 on: {{len(after):,}} rows")"""),
+    ("markdown", """
+## 3. Measure each feature
+
+The rank correlation, each month, between a feature and the next month's return over SPY (the information coefficient):
++1 if the stocks it ranked highest always did best, 0 if it says nothing, negative if higher was worse. Its average over
+the months is the column below; a few hundredths is already a useful signal."""),
+    ("code", """
+def ic(rows, feature):
+    monthly = rows.dropna(subset=[feature]).groupby("date").apply(
+        lambda g: g[feature].rank().corr(g["excess_1m"].rank()), include_groups=False)
+    return monthly.mean()
+
+
+table = pd.DataFrame({{"before 2024": [ic(before, f) for f in FEATURES], "2024 on": [ic(after, f) for f in FEATURES]}},
+                     index=FEATURES)
+print("Average monthly rank correlation with the next month's return over SPY:")
+print(table.round(3).to_string())"""),
+    ("markdown", """
+## 4. Try your idea
+
+Add cells here: another feature from the features table, a filter (only large companies, only one sector), or a model
+trained on the years before 2024 and tested on 2024 on, as the `ml` template's notebook does. To use what you find in a
+backtest, write it into `main.py`, or save it with `qb.object_store.save(...)` and read it there with `self.object_store`."""),
 ]
 
 

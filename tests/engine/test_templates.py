@@ -130,9 +130,20 @@ def test_a_copy_takes_the_code_not_the_models_or_the_outputs(strategies_dir, mon
     monkeypatch.setattr(models, "all_versions", lambda product=None: ["vx"])
     assert main(["new", "my_long", "--template", "long_x", "--param", "top=10", "--paper-trade", "--description", "Mine"]) == 0
     d = strategies_dir / "my_long"
-    assert sorted(p.name for p in d.iterdir()) == ["README.md", "config.json", "helpers.py", "main.py"]
+    assert sorted(p.name for p in d.iterdir()) == ["README.md", "config.json", "helpers.py", "main.py", "research.ipynb"]
+    nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))           # long_x has none: it gets the study notebook
+    code = "".join("".join(c["source"]) + "\n" for c in nb["cells"] if c["cell_type"] == "code")
+    compile(code, "research.ipynb", "exec")
+    assert "models.get(params[\"version\"]).FEATURES" in code and "object_store.save" not in code     # studies, saves nothing
+    assert "a copy of `long_x`" in "".join(nb["cells"][0]["source"])
     assert (d / "main.py").read_text(encoding="utf-8") == "class LongX: pass\n"
     assert json.loads((d / "config.json").read_text(encoding="utf-8")) == {
         "author": "member_b", "author_email": "b@example.com", "description": "Mine", "parameters": {"version": "vx", "top": "10"},
         "outputs": {"enabled": False}, "paper_trade": {"enabled": True}, "live_trade": {"enabled": False}}
     assert "Copied from `strategies/long_x/`" in (d / "README.md").read_text(encoding="utf-8")
+
+
+def test_a_copy_keeps_the_original_notebook(strategies_dir):
+    (strategies_dir / "long_x" / "research.ipynb").write_text('{"cells": []}', encoding="utf-8")
+    assert main(["new", "my_long", "--template", "long_x"]) == 0
+    assert (strategies_dir / "my_long" / "research.ipynb").read_text(encoding="utf-8") == '{"cells": []}'

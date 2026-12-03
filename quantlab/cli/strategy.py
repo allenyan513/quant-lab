@@ -175,8 +175,8 @@ def _new(args, settings) -> int:
     console.status(True, f"Created strategy {spec.name}", f"from {spec.template}")
     files = "  ".join(sorted(p.name for p in d.iterdir() if p.is_file()))
     console.fields([("Files", files), ("Author", spec.author)])
-    next_steps = ([("Train the model:", f"uv run ql research {spec.name}      (runs research.ipynb)")]
-                  if (d / "research.ipynb").is_file() else [])
+    what = "Train the model:" if spec.template == tpl.BUILTIN else "Study its features:"
+    next_steps = [(what, f"uv run ql research {spec.name}      (runs research.ipynb)")] if (d / "research.ipynb").is_file() else []
     console.steps(next_steps + [("Backtest it:", f"uv run ql backtest {spec.name}"),
                                 ("Make it yours in", console.rel(d / "main.py") + ("  and research.ipynb" if next_steps else ""))])
     console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
