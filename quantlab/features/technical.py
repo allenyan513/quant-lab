@@ -1,7 +1,7 @@
 """Technical features for the short-term trading signal (issue #145 item one): recent returns, RSI, moving averages,
 position vs highs and lows, volatility, volume.
 
-Source is the research prototype quantlab/research/tech.py (notebooks research/02_grades_short/5, 6). The prototype
+Source is the research prototype research/02_grades_short/tech.py (notebooks research/02_grades_short/5, 6). The prototype
 computes everything at once on wide tables of the full history,
 here each rating date takes only the latest 253 daily bars to compute the last day's value; the two sides share no
 computation, and test_technical.py checks them against each other one by one.

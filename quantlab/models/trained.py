@@ -8,7 +8,7 @@ Rules (set by Allen 2026-11-22):
 - **One file per version, never changed once written**. Retraining = a new version number (short_v2 ...) and a new model module.
 - The model module hard-codes this file's sha256 (MODEL_SHA256). It is checked on read and a mismatch is an error: if the file were swapped, ratings would change silently,
   and published ratings must not change.
-- The file is not in git. Train on the laptop (ql study short-train), then upload to the cloud bucket.
+- The file is not in git. Train on the laptop (research/02_grades_short/short_train.py), then upload to the cloud bucket.
 - Scoring does not depend on LightGBM: at training time the trees are exported to a few arrays, and here numpy walks the trees itself. The online image does not need LightGBM installed;
   the tests compare against LightGBM's own predictions one by one (tests/research/test_trained.py).
 
@@ -129,7 +129,7 @@ class Model:
 def read(file: Path | str, expect_sha256: str | None = None) -> Model:
     file = Path(file)
     if not file.exists():
-        raise GradeError(f"Model file not found: {file}. Train it locally (ql study short-train) or fetch it from the bucket")
+        raise GradeError(f"Model file not found: {file}. Train it locally (research/02_grades_short/short_train.py) or fetch it from the bucket")
     if expect_sha256 is not None:
         got = sha256(file)
         if got != expect_sha256:

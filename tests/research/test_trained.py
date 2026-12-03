@@ -84,8 +84,8 @@ def test_train_on_fixture(store, tmp_path, monkeypatch):
 
     from quantlab.data.portal import DataPortal
     from quantlab.features.api import build_features
-    from quantlab.research import short_signal as SS
-    from quantlab.research import short_train as ST
+    import short_signal as SS
+    import short_train as ST
     if not store.has("features"):
         pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
