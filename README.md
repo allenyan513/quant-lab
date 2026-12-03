@@ -31,6 +31,7 @@ uv run ql new my_idea        # strategies/my_idea/: research.ipynb trains a mode
 uv run ql research my_idea   # run research.ipynb: split by time, train, test, save the model (it prints the test numbers)
 uv run ql backtest my_idea   # run main.py from 2024 with the saved model: statistics, and report.html to open in a browser
 uv run ql list               # every strategy and its last backtest
+uv run ql paper start my_idea  # then trade it forward on simulated money, day by day, in a background node
 ```
 
 Everything runs on your laptop. `./scripts/dev.sh` adds the local site: http://localhost:5173/ (docs at /docs, dashboard at /dashboard).

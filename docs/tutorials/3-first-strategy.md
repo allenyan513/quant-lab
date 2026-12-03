@@ -173,13 +173,37 @@ uv run ql admin backtest show <run_id>       # one of them: window, parameters, 
 
 ## 6. Paper trade it
 
-When a backtest looks right, let it run forward every night on simulated money:
+When a backtest looks right, let it trade forward on simulated money, one day at a time, from today on:
 
 ```bash
-uv run ql admin paper enable rsi_dip
+uv run ql paper start rsi_dip
 ```
 
-This sets `"paper_trade": {"enabled": true}` in its `config.json`. Commit it and open a pull request into `dev`; once Allen releases it to `main`, the nightly pipeline opens its account, and `uv run ql admin paper list` (or the strategy's **Paper trade** tab) follows it. How it works: [Paper trading](../how-it-works/11-paper-trading.md).
+It trades what is due now (the first time: it opens an account with the strategy's `set_cash` and places the first orders),
+then leaves a **node** running in the background: a small Python process that wakes every 10 minutes and, once a new
+day's data is there, trades that day. Orders placed after a close fill at the next open, as in a backtest. Days already
+traded are never changed, so unlike a backtest this result can't be tuned after the fact.
+
+```bash
+uv run ql paper list             # every node: running, stopped or crashed, and its account
+uv run ql paper logs rsi_dip     # what the node did, tick by tick
+uv run ql paper stop rsi_dip     # stop it; the account stays, and start carries it on
+```
+
+```text
+NAME     NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK
+rsi_dip  running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done
+```
+
+The account and the node's files are in `data/paper/rsi_dip/`, with a `report.html` updated after every new day.
+
+- **The laptop slept or was off:** the next tick trades every day it missed, in order.
+- **You changed `main.py`:** from the next day the node trades the new code, as a new segment of the same account (cash and
+  positions carry on).
+- **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
+  account on. `ql doctor` warns about it too.
+
+How an account works: [Paper trading](../how-it-works/11-paper-trading.md).
 
 ## If something goes wrong
 
