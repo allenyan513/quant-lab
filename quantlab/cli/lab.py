@@ -39,9 +39,6 @@ def _ablate(args, settings) -> int:
     print(r.headline())
     print()
     print(r.summary().to_string(float_format=lambda v: f"{v:+.2f}"))
-    if r.comparison.short is not None:
-        print("\nShort-term grading rules:")
-        print(r.comparison.short.to_string(float_format=lambda v: f"{v:.2f}"))
     if r.run_id and not args.no_figures:
         out = store.root / "runs" / r.run_id / "figures"
         out.mkdir(parents=True, exist_ok=True)
