@@ -11,7 +11,7 @@
     watchdog
         Deadline check: alert for every live strategy without results/<id>/<next trading day>.json. Exit code 1 when there is a problem.
     start daily [--as-of YYYY-MM-DD] | start watchdog
-        Not run here: ask the online service to run it (POST <QCLAB_API_URL>/tasks/daily/start or /tasks/watchdog, with QCLAB_API_TOKEN), the same
+        Not run here: ask the online service to run it (POST <the service>/tasks/daily/start or /tasks/watchdog, with QCLAB_API_TOKEN), the same
         requests Cloud Scheduler sends. For reruns and backfills: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of 2026-11-30
     rollback <version>
         Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
@@ -58,7 +58,7 @@ def run_watchdog(args, settings, deps=None) -> int:
 
 
 def run_start(args, settings, post=None) -> int:
-    """POST <QCLAB_API_URL>/tasks/daily/start (returns at once; the run goes on in the service) or /tasks/watchdog (waits, a few seconds).
+    """POST <the service>/tasks/daily/start (returns at once; the run goes on in the service) or /tasks/watchdog (waits, a few seconds).
     The same requests Cloud Scheduler sends (scripts/scheduler.sh). Follow a daily run in the console's Daily runs page."""
     import json
 

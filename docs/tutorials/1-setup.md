@@ -109,7 +109,7 @@ Homepage: http://localhost:5173/    Dashboard: http://localhost:5173/dashboard/ 
 ```
 
 > [!WARNING]
-> If something already listens on 8010 or 5173 (usually a `dev.sh` from another terminal), `dev.sh` stops it first and says which program it stopped. To run on other ports: `API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh`. If you move the web port, also set `QUANTLAB_DASHBOARD_URL=http://localhost:5174/dashboard` in `.env`, so the links `ql` prints point at it.
+> If something already listens on 8010 or 5173 (usually a `dev.sh` from another terminal), `dev.sh` stops it first and says which program it stopped. To run on other ports: `API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh`. The links `ql` prints still say port 5173.
 
 These docs are on the same site, at `http://localhost:5173/docs`.
 

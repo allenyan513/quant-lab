@@ -40,3 +40,12 @@ def test_ql_doctor_exits_1_on_a_failure(tmp_path, monkeypatch, capsys):
     assert main(["doctor"]) == 1
     out = capsys.readouterr().out
     assert "✗ Data" in out and "→ uv run ql data pull" in out and "problem(s) to fix first" in out
+
+
+def test_settings_name_the_env_file_when_there_is_no_data_source(settings):
+    """No .env (a fresh clone): a warning that says where the file goes; the https:// endpoint without its token fails."""
+    got = by_name(doctor.checks(settings))["Settings"]
+    assert got.level == doctor.WARN and "no address to download the data from" in got.detail and ".env" in got.fix
+    no_token = replace(settings, data_origin="https://svc", read_token=None)
+    assert doctor._settings_files(no_token).level == doctor.FAIL
+    assert doctor._settings_files(replace(settings, data_origin="https://svc", read_token="r")).level == doctor.OK

@@ -91,10 +91,9 @@ def test_old_fingerprints_are_not_compared():
     assert registry.same("5ca1ab1e0000", now) is None and registry.same(None, now) is None
 
 
-def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypatch, capsys):
-    monkeypatch.setenv("QUANTLAB_DASHBOARD_URL", "http://localhost:5174/dashboard/")       # dev.sh on another WEB_PORT
+def test_ql_new_links_to_the_local_dashboard(strategies_dir, capsys):
     assert main(["new", "news_one"]) == 0
-    assert "Dashboard  http://localhost:5174/dashboard/strategy/news_one\n" in capsys.readouterr().out
+    assert "Dashboard  http://localhost:5173/dashboard/strategy/news_one\n" in capsys.readouterr().out   # what ./scripts/dev.sh serves
 
 
 @pytest.mark.slow
