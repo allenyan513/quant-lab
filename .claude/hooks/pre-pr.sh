@@ -6,7 +6,10 @@
 input=$(cat)
 [[ $input == *"gh pr create"* ]] || exit 0
 
-cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
+# Check the checkout the command runs in: the hook's input carries it as cwd, and it can be a git worktree under
+# .claude/worktrees/ rather than the project root (2026-12-02: a worktree's PR was blocked by the main checkout's state).
+dir=$(printf '%s' "$input" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("cwd") or "")' 2>/dev/null)
+cd "${dir:-${CLAUDE_PROJECT_DIR:-.}}" || exit 0
 head=$(git rev-parse HEAD 2>/dev/null) || exit 0
 
 # The pull request itself first (base, branch name, Risk, pushed): seconds, and every time
