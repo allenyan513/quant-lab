@@ -13,11 +13,12 @@ You will create a strategy that buys large companies in an uptrend that dipped h
 uv run ql new rsi_dip --description "Large caps in an uptrend that dipped hardest this week"
 ```
 
-The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, the site, its backtests. The command writes three files and prints the strategy's link on your local dashboard:
+The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, the site, its backtests. The command writes four files and prints the strategy's link on your local dashboard:
 
 | File | What it is |
 |---|---|
 | `main.py` | The algorithm. It starts as a working momentum skeleton; you replace it in step 3 |
+| `research.ipynb` | A notebook to look at the data before writing code (`qb = QuantBook()`, as on QuantConnect). Open it in VS Code or Jupyter with the project's Python |
 | `config.json` | Author (from your `git config`), the description, default parameters, and whether the platform runs it daily |
 | `README.md` | Your notes on the idea and its results |
 

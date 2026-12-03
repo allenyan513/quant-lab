@@ -6,7 +6,7 @@ A strategy is a folder in `strategies/`. Its name is the folder's name, its code
 
 ```mermaid
 flowchart LR
-    F["strategies/my_idea/<br/>main.py · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
+    F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
     F -->|"pull request merged<br/>into main"| O["the online site<br/>lists main's folders"]
     F --> B["ql backtest my_idea"]
     B --> E[("experiments<br/>kind = backtest,<br/>name = my_idea")]
@@ -70,13 +70,17 @@ On the site, a folder whose `config.json` is refused still shows its author and 
 uv run ql new my_idea --description "One sentence: how it makes money"
 ```
 
-It writes `strategies/<name>/` (here `my_idea`) with three files and prints the link to its page on your local dashboard:
+It writes `strategies/<name>/` (here `my_idea`) with four files and prints the link to its page on your local dashboard:
 
 | File | Starts as |
 |---|---|
 | `main.py` | A working four-step strategy: monthly 12-1 momentum, top 20, equal weight, capped at 10% a stock, starting 2015 |
+| `research.ipynb` | A research notebook, as in a QuantConnect project: `QuantBook` opens the data, shows price history and the stocks the skeleton would pick on a past day. Try the idea here before writing it into `main.py` |
 | `config.json` | Your git name and email, the description, parameters `top` and `max_weight`, everything else off |
 | `README.md` | Headings for your conclusion, the idea and the results |
+
+The notebook is not part of the strategy's code (see the code fingerprint below): rerunning it changes nothing in backtests or paper trading. Commit it with its outputs.
+Research that is not about one strategy (a factor, the data) goes in `research/`.
 
 It refuses a name that breaks the rule above or a folder that already exists. A step-by-step walk-through: [Write and backtest your first strategy](../tutorials/3-first-strategy.md).
 
@@ -140,7 +144,7 @@ Two backtests of one strategy are only comparable if they ran the same code unde
 
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
-| `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
+| `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), research notebooks (`.ipynb`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
 | `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `paper.py`…) |
 
 Each site recomputes both from its own copy of the code and compares. A backtest whose code or engine fingerprint differs gets an **Other code** pill on the strategy's Backtests tab; hover it for the reason. It still shows, it just isn't comparable with the others.

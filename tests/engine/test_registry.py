@@ -1,5 +1,7 @@
 """Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
 
+import json
+
 import pytest
 
 from quantlab.cli import main
@@ -69,6 +71,7 @@ def test_code_fingerprint_follows_the_code_not_the_labels(strategies_dir):
     keeps(lambda: (d / "main.py").write_text('"""Buys the best 20."""\nx = 1   # one\n\ndef f(a):\n    """Other."""\n'
                                              '    # add\n    return a + x\n'))
     keeps(lambda: (d / "README.md").write_text("notes"))
+    keeps(lambda: (d / "research.ipynb").write_text('{"cells": []}'))           # a research notebook is not the strategy's code
     keeps(lambda: (d / ".DS_Store").write_bytes(b"\0"))
     keeps(lambda: ((d / "__pycache__").mkdir(), (d / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"\1")))
     restore = lambda: (d / "main.py").write_text(main_py)                         # noqa: E731
@@ -105,7 +108,11 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
                         "             (needs ./scripts/dev.sh running)\n")
     d = strategies_dir / "rsi_volume"
-    assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
+    assert {p.name for p in d.iterdir()} == {"main.py", "research.ipynb", "README.md", "config.json"}
+    nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))
+    code = "".join("".join(c["source"]) + "\n" for c in nb["cells"] if c["cell_type"] == "code")
+    assert nb["nbformat"] == 4 and "qb = QuantBook()" in code
+    compile(code, "research.ipynb", "exec")                                   # the notebook's code is valid Python
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
     assert registry.info("rsi_volume") == {"name": "rsi_volume", "description": "buy oversold on a volume spike",
                                            "owner": "member_b", "owner_email": "b@example.com", "outputs": False, "config_error": None}
