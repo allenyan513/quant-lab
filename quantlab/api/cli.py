@@ -3,7 +3,7 @@
     ql web [--port 8000] [--reload] [--migrate]
 
 It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is migrated before starting.
-The **online database** is not: its migrations are run by hand with `ql db migrate` (needs .env.prod). --migrate migrates whatever database it is first.
+The **online database** is not: its migrations are run by hand with `ql admin db migrate` (needs .env.prod). --migrate migrates whatever database it is first.
 With the member account the pages can be viewed, and write operations (data review) are refused by the database, which the page says clearly.
 """
 import sys
@@ -26,8 +26,8 @@ def member(url: str) -> bool:
     return urlsplit(url).username == "qclab_member"
 
 
-def register(subparsers) -> None:
-    w = subparsers.add_parser("web", help="Run the local server: /tasks, /files and the console")
+def register(user, admin) -> None:
+    w = user.add_parser("web", help="Run the local server: /tasks, /files and the console")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--reload", action="store_true")

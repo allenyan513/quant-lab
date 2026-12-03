@@ -39,8 +39,8 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from `.env.dev`; the database must be configured in the console.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
-- **A release that carries a new `sql/` file**: migrate first, by hand, then merge. `QUANTLAB_ENV_FILE=.env.prod uv run ql db status` shows what hasn't run,
-  `... ql db migrate` runs it. The service never migrates at startup (2026-11-27: it cost 0.3-2.9 s of every cold start). Migrations only add, so the running old code is unaffected;
+- **A release that carries a new `sql/` file**: migrate first, by hand, then merge. `QUANTLAB_ENV_FILE=.env.prod uv run ql admin db status` shows what hasn't run,
+  `... ql admin db migrate` runs it. The service never migrates at startup (2026-11-27: it cost 0.3-2.9 s of every cold start). Migrations only add, so the running old code is unaffected;
   if one is forgotten, the new code fails where it needs it and the nightly deadline check reports `database migrations not run yet` (the Cloud Monitoring alert "quant-lab: pipeline alert" emails).
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
@@ -114,7 +114,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
   and "quant-lab: scheduled call failed" when a scheduler attempt fails or a `/tasks/` request returns 5xx.
 - The jobs carry the master token in their Authorization header: after changing `QCLAB_API_TOKEN`, run `QUANTLAB_ENV_FILE=.env.prod ./scripts/scheduler.sh <email>` again.
 - Pause / resume / run now: `gcloud scheduler jobs pause|resume|run quantlab-daily --location us-east1 --project default-allen`.
-- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>` (or `ql job start watchdog`); follow it on the dashboard's System › Pipeline page (it shows as a manual call).
+- Manual runs and backfills: `QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <grading day>` (or `ql admin job start watchdog`); follow it on the dashboard's System › Pipeline page (it shows as a manual call).
 - One pipeline run takes about 40 minutes, mostly data: prices and market caps each call FMP once per security (about 5,000).
 - The old Cloud Scheduler jobs `qclab-*` in the project call the retired `api-qc-lab` service; they are not part of this.
 
@@ -122,8 +122,8 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 
 | Symptom | What to do |
 |---|---|
-| Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand (`ql job start daily --as-of <day>`) |
-| `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; a split that doesn't match no longer blocks: it quarantines that stock, judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
+| Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand (`ql admin job start daily --as-of <day>`) |
+| `data_check_failed` | The data was not committed and no result files are written. The "Data is blocked" card at the top of the console overview (CLI `ql admin data blocked`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; a split that doesn't match no longer blocks: it quarantines that stock, judged under Data → Review. Results are in the `data_checks` table in the database. If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
 | The service did not return normally | Check the Cloud Run logs |
 | Need to pull the code of a release | Console → Revisions → Manage traffic, switch back to the previous one |
 
@@ -132,5 +132,5 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 
 ## Not done yet
 
-- The console doesn't start tasks: reruns and backfills are started by the owner with `ql job start daily --as-of <day>`, backtests locally with `ql backtest`
+- The console doesn't start tasks: reruns and backfills are started by the owner with `ql admin job start daily --as-of <day>`, backtests locally with `ql backtest`
   (registered in the database and uploaded to the bucket when done, visible in the console). When a console button is really needed: an admin-only endpoint calling `/tasks/daily/start`.

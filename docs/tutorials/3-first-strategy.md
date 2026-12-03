@@ -96,7 +96,7 @@ Parameters are strings in `config.json`; `get_parameter` turns them into the typ
 
 | Piece | In the example | Your options |
 |---|---|---|
-| Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql store info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
+| Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql admin store info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
 | Stock pool | the 500 largest by `log_cap` | `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point in time. There is no index-membership data (no historical S&P 500 lists) |
 | Signal | `rsi_14`, `ma_200` | Any feature column, your own table (`self.mine(...)`), or prices (`self.history(...)`) |
 | Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel`, or your own subclass |

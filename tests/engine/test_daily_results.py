@@ -136,12 +136,12 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
-    args = ["results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
+    args = ["admin", "results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
     assert main(args) == 0
     assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # uploaded to the canonical copy
-    assert main(["results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
+    assert main(["admin", "results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
                  "2024-10-02"]) == 1                                                           # not in the features table: failure
-    assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
+    assert main(["admin", "results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
     assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out

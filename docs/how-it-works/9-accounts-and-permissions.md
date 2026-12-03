@@ -130,8 +130,8 @@ flowchart TB
 | Judge a suspect value or a split | Admins only | Online dashboard, Data → Review |
 | Change someone's role | Admins only | Online dashboard, Users |
 | See who is in the lab | Admins only | Online dashboard, Users |
-| Rerun or backfill the pipeline | Owner only | `ql job start daily --as-of <day>` needs the master token |
-| Run a database migration | Owner only | `ql db migrate` with `.env.prod`, before the release that needs it |
+| Rerun or backfill the pipeline | Owner only | `ql admin job start daily --as-of <day>` needs the master token |
+| Run a database migration | Owner only | `ql admin db migrate` with `.env.prod`, before the release that needs it |
 
 ## Where it lives in the code
 

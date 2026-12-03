@@ -209,7 +209,7 @@ def _finish(connect, run_id, status, summary, error=None) -> None:
 
 
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
-    """run.json files in the local run directory, newest first. ql study list uses this when no database is
+    """run.json files in the local run directory, newest first. ql admin study list uses this when no database is
     configured."""
     out = []
     for path in sorted((Path(root) / "runs").glob("*/run.json"), reverse=True):

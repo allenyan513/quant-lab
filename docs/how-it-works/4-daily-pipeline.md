@@ -109,7 +109,7 @@ The dashboard's **System › Pipeline** page shows these records on its **Record
 A run record exists only when a step ran. A call that found nothing left to do, a call that found the pipeline busy, and every
 watchdog check leave none, so each call to `/tasks/daily/start`, `/tasks/daily` and `/tasks/watchdog` also writes one row in
 `task_calls` (`quantlab/core/task_calls.py`): who called (Cloud Scheduler, recognised by its `User-Agent: Google-Cloud-Scheduler`, or
-a manual `ql job start`), when, the HTTP answer, and what it did (the run's steps, or the watchdog's problems). `/daily/start` hands its
+a manual `ql admin job start`), when, the HTTP answer, and what it did (the run's steps, or the watchdog's problems). `/daily/start` hands its
 row to the run it starts (`call=`), so one call is one row. A row that can't be written logs a warning; the task goes on.
 
 The **Tonight** tab of System › Pipeline draws one night from these rows: a square per call the schedule expected (the crons in
@@ -139,7 +139,7 @@ The update runs every check on what the data **would** look like if committed (`
 Every check's result is written to the database table `data_checks`. You can run the checks yourself on any data directory:
 
 ```bash
-uv run ql data check
+uv run ql admin data check
 ```
 
 On the fake data:
@@ -177,8 +177,8 @@ flowchart TB
 - Going on and off the list is recorded in `data_issues`, so the history stays visible.
 
 ```bash
-uv run ql data suspects --kind split                                  # splits keeping a stock quarantined
-uv run ql data review --kind split --symbol <symbol> --from <split day> --verdict real --by <name>
+uv run ql admin data suspects --kind split                                  # splits keeping a stock quarantined
+uv run ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real --by <name>
 ```
 
 Writing a verdict needs write access to the database (the owner's account, or an admin on the online dashboard): the member account in `.env.dev` can't.
@@ -188,13 +188,13 @@ Writing a verdict needs write access to the database (the owner's account, or an
 ```mermaid
 flowchart LR
     B[A block check fails] --> A["Alert email<br/>(once per day)"]
-    B --> K["'Data is blocked' card<br/>ql data blocked"]
+    B --> K["'Data is blocked' card<br/>ql admin data blocked"]
     K --> W["wait:<br/>FMP incomplete,<br/>next call retries"]
     K --> R["review:<br/>judge items<br/>on the dashboard"]
     K --> C["code:<br/>fix, merge to main,<br/>next call retries"]
 ```
 
-The dashboard's overview shows a "Data is blocked" card (`ql data blocked` prints the same, `quantlab/data/blocked.py`): which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
+The dashboard's overview shows a "Data is blocked" card (`ql admin data blocked` prints the same, `quantlab/data/blocked.py`): which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
 
 Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; the card lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
 
@@ -226,7 +226,7 @@ results/long_12m/index.json          the list of days and the latest one; update
 A result file is written once. Producing it again is a no-op, which you can see on your own copy of the fake data:
 
 ```bash
-QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/my-fake uv run ql results produce long_12m --date 2024-12-31
+QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/my-fake uv run ql admin results produce long_12m --date 2024-12-31
 ```
 
 ```text
@@ -269,16 +269,16 @@ Ordinary failures don't alert: the next call retries them. A second email policy
 Starting a run by hand needs the master token, which only the owner has (`.env.prod`):
 
 ```bash
-QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <grading day>   # same request Cloud Scheduler sends
-QUANTLAB_ENV_FILE=.env.prod uv run ql job start watchdog
+QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <grading day>   # same request Cloud Scheduler sends
+QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start watchdog
 ```
 
-`ql job start` asks the online service to run it; nothing runs on the laptop. A past grading day skips the data step (the data is already further along) and builds features and results from the data known at that time.
+`ql admin job start` asks the online service to run it; nothing runs on the laptop. A past grading day skips the data step (the data is already further along) and builds features and results from the data known at that time.
 
-If bad data was committed, the owner can point the bucket's `CURRENT` back to an older version: `POST /tasks/rollback?version=<version>`, or `ql job rollback <version>` with `.env.prod`. It takes the pipeline lock, so it can't happen during a run. Nothing is deleted; only the pointer moves.
+If bad data was committed, the owner can point the bucket's `CURRENT` back to an older version: `POST /tasks/rollback?version=<version>`, or `ql admin job rollback <version>` with `.env.prod`. It takes the pipeline lock, so it can't happen during a run. Nothing is deleted; only the pointer moves.
 
 > [!NOTE]
-> `ql job daily` runs the whole pipeline on your machine, but it needs a database for the lock and the run records, so it doesn't work on the fake data alone. The pipeline's tests (`tests/jobs/`) run it against fake steps and a temporary Postgres instead.
+> `ql admin job daily` runs the whole pipeline on your machine, but it needs a database for the lock and the run records, so it doesn't work on the fake data alone. The pipeline's tests (`tests/jobs/`) run it against fake steps and a temporary Postgres instead.
 
 ## Where it lives in the code
 

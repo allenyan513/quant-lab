@@ -1,5 +1,5 @@
 /** System > Pipeline > Records (was Daily runs, /daily): every run record, filterable. Cloud Scheduler starts the pipeline
- * (quantlab/jobs/schedule.py); reruns and backfills are started by the owner with ql job start. */
+ * (quantlab/jobs/schedule.py); reruns and backfills are started by the owner with ql admin job start. */
 import { Fragment, type ReactElement, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { qs } from "../api/client";
@@ -57,7 +57,7 @@ export default function RunRecords() {
             </InlineField>
             {Object.keys(f).length > 0 && <Chip onClick={() => nav(here)}>Clear filters</Chip>}
             <span className="ui-meta" style={{ marginLeft: "auto" }}>
-              Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of DAY</code>
+              Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of DAY</code>
             </span>
           </Tools>
           <Load q={q} what="runs">

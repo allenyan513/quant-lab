@@ -22,5 +22,5 @@
     notify.py      notify.web etc.: only write to the log
     unsupported.py list of the layer 2/3 interfaces
     quantbook.py   QuantBook
-    cli.py         ql backtest, ql live
+    cli.py         ql backtest, ql admin live
 """

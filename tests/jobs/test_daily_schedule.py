@@ -33,10 +33,10 @@ def test_next_daily_run():
 def test_describe_release():
     plan = {"next_run": at(2026, 11, 25, 17, 0), "next_as_of": date(2026, 11, 26), "missed": [date(2026, 11, 25), date(2026, 11, 24)],
             "manual": [date(2026, 11, 25), date(2026, 11, 24)],
-            "manual_commands": ["ql job start daily --as-of 2026-11-25", "ql job start daily --as-of 2026-11-24"]}
+            "manual_commands": ["ql admin job start daily --as-of 2026-11-25", "ql admin job start daily --as-of 2026-11-24"]}
     text = describe_release(plan)
     assert "11-25 17:00" in text and "2026-11-26" in text and "2026-11-25 -> 2026-11-24" in text
-    assert "ql job start daily --as-of 2026-11-24" in text
+    assert "ql admin job start daily --as-of 2026-11-24" in text
     assert "2 item(s) still need a verdict" in describe_release(plan, pending=2)
     assert "needs a code fix" in describe_release({**plan, "manual": []}, needs_code=True)
     assert "rerun them by hand" not in describe_release({**plan, "manual": []})

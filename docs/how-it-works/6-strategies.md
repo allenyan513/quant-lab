@@ -159,7 +159,7 @@ What this means in practice:
 
 ```mermaid
 flowchart LR
-    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql live)"]
+    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql admin live)"]
     L --> I["insights/D.json"]
     I --> W["wrap: format, version,<br/>as_of, data_through, …"]
     W --> R["results/&lt;name&gt;/D.json<br/>written once"]
@@ -188,8 +188,8 @@ The rules:
 
 - **Written once, never rewritten.** If D's file exists (locally or in the bucket), the pipeline skips it; the bucket refuses to overwrite one with different content. To correct results, switch to a new version.
 - **`index.json`** lists the days and the latest one and version; readers poll it to see whether there is something new.
-- **A missed day** can be filled with `ql results produce <name> --date <day>` (owner only: it writes to the bucket).
-- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql results history <name> --version v6 --from <a year before the switch> --to <the day before>` (owner only), which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
+- **A missed day** can be filled with `ql admin results produce <name> --date <day>` (owner only: it writes to the bucket).
+- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql admin results history <name> --version v6 --from <a year before the switch> --to <the day before>` (owner only), which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
 - **Missing at the deadline.** The watchdog checks at 21:30 US Eastern on weekdays that every strategy with outputs on has its file for the next trading day, and alerts if not.
 
 ```bash
@@ -202,7 +202,7 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 ```
 
 > [!IMPORTANT]
-> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql live <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
+> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql admin live <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
 
 ## Where it lives in the code
 

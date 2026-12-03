@@ -11,7 +11,6 @@ from quantlab import cli
 from quantlab.contracts.errors import DataCheckFailed, NotSupported, SchemaError
 from quantlab.contracts.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 from quantlab.core import db, runs, settings
-from quantlab.data.store import Store
 
 D = date(2026, 11, 20)
 
@@ -261,20 +260,18 @@ def test_cli_skips_milestones_that_are_not_there(capsys):
         cli.main(["--help"])
     assert e.value.code == 0
     out = capsys.readouterr().out
-    assert "store" in out and "fixtures" in out
+    assert "backtest" in out and "admin" in out and "fixtures" not in out
 
 
 @pytest.mark.slow
 def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))
-    assert cli.main(["fixtures", "make", str(root), "--companies", "20"]) == 0
-    assert cli.main(["fixtures", "make", str(root)]) == 1           # already exists: not overwritten
-    assert cli.main(["store", "info"]) == 0 and cli.main(["store", "versions"]) == 0
+    assert cli.main(["admin", "fixtures", "make", str(root), "--companies", "20"]) == 0
+    assert cli.main(["admin", "fixtures", "make", str(root)]) == 1           # already exists: not overwritten
+    assert cli.main(["admin", "store", "info"]) == 0 and cli.main(["admin", "store", "versions"]) == 0
     out = capsys.readouterr().out
     assert "prices_daily" in out and "Fake data: features" in out
-    first = Store.versions(root)[-1]["version"]
-    assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
 
 
 def test_pool_is_one_transaction_per_use(pg):

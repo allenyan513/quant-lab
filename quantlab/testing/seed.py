@@ -1,4 +1,4 @@
-"""Fake database records and daily results: for tests and local console development (quantlab/api/internal/dev.py, ql fixtures seed).
+"""Fake database records and daily results: for tests and local console development (quantlab/api/internal/dev.py, ql admin fixtures seed).
 
     seed_database(conn, store, days)    run records of the daily pipeline (data, features, each live strategy's results step) for the
                                         last `days` days of the daily feature grid, two failed data updates, one failed results run,

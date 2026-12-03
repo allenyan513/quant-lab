@@ -1,7 +1,7 @@
 """The command line of the jobs. Two entry points use the same arguments and handlers:
 
     python -m quantlab.jobs <job> ...     command-line entry
-    ql job <job> ...                      run manually on this machine
+    ql admin job <job> ...                run manually on this machine
     In the cloud the command line is not used: the service's /tasks/... endpoints call the same functions (quantlab/jobs/http.py)
 
     daily [--as-of YYYY-MM-DD]
@@ -12,7 +12,7 @@
         Deadline check: alert for every live strategy without results/<id>/<next trading day>.json. Exit code 1 when there is a problem.
     start daily [--as-of YYYY-MM-DD] | start watchdog
         Not run here: ask the online service to run it (POST <QCLAB_API_URL>/tasks/daily/start or /tasks/watchdog, with QCLAB_API_TOKEN), the same
-        requests Cloud Scheduler sends. For reruns and backfills: QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of 2026-11-30
+        requests Cloud Scheduler sends. For reruns and backfills: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of 2026-11-30
     rollback <version>
         Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
 """
@@ -20,8 +20,8 @@ import sys
 from datetime import date
 
 
-def register(subparsers) -> None:
-    job = subparsers.add_parser("job", help="Daily pipeline and deadline check (same code as the cloud jobs)")
+def register(user, admin) -> None:
+    job = admin.add_parser("job", help="Daily pipeline and deadline check (same code as the cloud jobs)")
     add_commands(job.add_subparsers(dest="job_command", required=True))
 
 
@@ -64,7 +64,7 @@ def run_start(args, settings, post=None) -> int:
 
     import httpx
     if not settings.api_token:
-        print("No QCLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily", file=sys.stderr)
+        print("No QCLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily", file=sys.stderr)
         return 2
     path = "/tasks/daily/start" if args.task == "daily" else "/tasks/watchdog"
     params = {"as_of": args.as_of.isoformat()} if args.task == "daily" and args.as_of else None
@@ -80,7 +80,7 @@ def run_start(args, settings, post=None) -> int:
 
 
 def _real(settings):
-    """The real steps. The database is not migrated here: migrations are run by hand (ql db migrate)."""
+    """The real steps. The database is not migrated here: migrations are run by hand (ql admin db migrate)."""
     from .steps import real_deps
     return real_deps(settings)
 

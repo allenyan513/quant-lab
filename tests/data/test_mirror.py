@@ -88,7 +88,7 @@ def test_read_only_unless_writing_or_writable(tmp_path, origin):
     local = Store(s.data_root)
     with pytest.raises(StoreReadOnly, match="normally read-only"):
         local.begin("local wants to write")
-    with pytest.raises(StoreReadOnly, match="ql job rollback"):
+    with pytest.raises(StoreReadOnly, match="ql admin job rollback"):
         Store.rollback(s.data_root, local.version)
     Store(s.data_root, writable=True).begin("pipeline: holds the lock itself").abort()
     Store(origin).begin("master copy is writable as usual").abort()
@@ -127,7 +127,7 @@ def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
 
 
 def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
-    """The local machine writes to the master copy (ql features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
+    """The local machine writes to the master copy (ql admin features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
     from quantlab.core.db import advisory_lock
     from quantlab.features.api import build_features, merge_existing, write_features
     from quantlab.jobs.daily import PIPELINE_LOCK

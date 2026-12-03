@@ -7,7 +7,7 @@
     QCLAB_API_TOKEN          API token (shared by the website, the CLI and the web UI). Not set = no check locally
     QCLAB_NEON_AUTH_URL      address of QuantLab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
     QCLAB_ADMIN_EMAILS       these emails are admin when they first sign in (comma separated); everyone else gets the default role
-    QCLAB_API_URL            the service `ql job start` calls (default: the production service, SERVICE_URL below)
+    QCLAB_API_URL            the service `ql admin job start` calls (default: the production service, SERVICE_URL below)
     QUANTLAB_DASHBOARD_URL   the local dashboard the CLI links to (default http://localhost:5173/dashboard, what ./scripts/dev.sh serves;
                              set it when you run dev.sh with another WEB_PORT)
     QCLAB_READ_TOKEN         token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QCLAB_API_TOKEN is too);
@@ -53,7 +53,7 @@ class Settings:
     read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
-    api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql job start` (default: the production service)
+    api_url: str = SERVICE_URL            # QCLAB_API_URL; the service, for `ql admin job start` (default: the production service)
     dashboard_url: str = LOCAL_DASHBOARD  # QUANTLAB_DASHBOARD_URL; the local dashboard the CLI prints links to (ql new, ql backtest)
 
     def db_url(self) -> str:

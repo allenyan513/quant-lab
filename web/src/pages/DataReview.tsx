@@ -76,7 +76,7 @@ function Queue({ kind }: { kind: Kind }) {
               ? !d.suspects.length
                 ? "No splits waiting for a verdict (judged ones are under “Judged”)."
                 : `The last data update was blocked by ${d.suspects.length} split(s) (the raw price did not jump by the ratio on the split date). Click a row to see 30 days either side. Once judged (real or wrong), the next update lets it through.`
-              : `${d.suspects.length} unjudged stretch(es)${d.since ? ` since ${d.since}` : ""} (consecutive suspect trading days count as one). Click a row to see 30 days either side. For older ones use ql data suspects --from <date>.`}
+              : `${d.suspects.length} unjudged stretch(es)${d.since ? ` since ${d.since}` : ""} (consecutive suspect trading days count as one). Click a row to see 30 days either side. For older ones use ql admin data suspects --from <date>.`}
           </p>
           <DataTable
             rows={d.suspects}

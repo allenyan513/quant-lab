@@ -6,7 +6,7 @@
                           daily results (results/<strategy>/<date>.json) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
     POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by Cloud Scheduler)
 
-/tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql db migrate), not at startup.
+/tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql admin db migrate), not at startup.
 
 Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
 to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
@@ -28,7 +28,7 @@ def create_app(settings=None, connect=None):
     (default is core.db.Pool bound to QCLAB_DATABASE_URL: a connection pool, so each request does not open a new database connection).
     Tests pass their own.
 
-    The database is not migrated here (2026-11-27, like quant-trading): Allen runs `ql db migrate` with .env.prod by hand before a release that
+    The database is not migrated here (2026-11-27, like quant-trading): Allen runs `ql admin db migrate` with .env.prod by hand before a release that
     carries a migration, so starting an instance touches no database. A migration left unrun is caught by the nightly deadline check (jobs/watchdog.py)."""
     settings = settings or settings_mod.load()
     pool = None if connect else db.Pool(settings.db_url())

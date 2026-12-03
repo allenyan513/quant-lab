@@ -9,7 +9,7 @@
         events.py       event studies (earnings, rating changes)
         tech.py         indicators of the short-signal prototype
         ff.py           Fama-French factors (research and evaluation only)
-        lab/            ablation tool (ql lab ablate)
+        lab/            ablation tool (ql admin lab ablate)
         evaluate.py     evaluator: the ratings of one backtest -> evaluation.json
         read.py         table-reading interface for notebooks
         experiments.py  experiment registry (experiments table, runs/<run_id>/)
