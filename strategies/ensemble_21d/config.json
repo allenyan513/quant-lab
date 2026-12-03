@@ -1,0 +1,17 @@
+{
+  "author": "Hyunsook Youn",
+  "author_email": "kokoyhs@gmail.com",
+  "description": "Buy the top 10% of stocks by an ensemble of LightGBM and logistic regression rankings of the next 21 trading days, holding each pick about 21 trading days",
+  "parameters": {
+    "top": "0.10",
+    "hold_days": "30",
+    "max_weight": "0.1",
+    "band": "0.5"
+  },
+  "paper_trade": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
