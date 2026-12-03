@@ -215,7 +215,7 @@ Before building a strategy on a new feature, check it predicts anything: [Study 
 | `quantlab/features/universe.py` | The stock pool `us_top3000_adv1m` |
 | `quantlab/features/fundamental.py`, `quantlab/features/price.py`, `quantlab/features/technical.py` | The features |
 | `quantlab/features/api.py` | `build_features`, `with_month_rows`, `write_features` |
-| `quantlab/features/cli.py` | `ql admin features build`, `push`, `list` |
+| `quantlab/cli/features.py` | `ql admin features build`, `push`, `list` |
 | `quantlab/features/catalog.py`, `quantlab/features/catalog.json` | The catalog the dashboard reads |
 | `quantlab/features/coverage.py` | Coverage for the dashboard |
 | `quantlab/engine/context.py` | `self.features(...)` in a strategy |

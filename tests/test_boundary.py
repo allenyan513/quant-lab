@@ -19,7 +19,7 @@ def _imports_gone(path: Path) -> bool:
             if node.module == "quantlab" and any(a.name == "sweetvaluelab" for a in node.names):
                 return True
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(GONE):
-            return True                                   # imported by name (SUBCOMMANDS in quantlab/cli.py)
+            return True                                   # imported by name (SUBCOMMANDS in quantlab/cli/__init__.py)
     return False
 
 
@@ -28,3 +28,24 @@ def test_the_grades_package_is_gone():
     found = [p.relative_to(ROOT).as_posix() for root in ("quantlab", "strategies", "tests", "scripts")
              for p in sorted((ROOT / root).rglob("*.py")) if p != Path(__file__).resolve() and _imports_gone(p)]
     assert found == [], f"these files import {GONE}, which no longer exists: {found}"
+
+
+def _imports_cli(path: Path) -> bool:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name == "quantlab.cli" or a.name.startswith("quantlab.cli.") for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module and (
+                node.module == "quantlab.cli" or node.module.startswith("quantlab.cli.")):
+            return True
+    return False
+
+
+def test_core_code_never_imports_the_command_line():
+    """The command line (quantlab/cli/) only parses, calls the core and prints (2026-12-03). The core never imports it, so it can
+    run under another interface (the service, a notebook). The one exception is another command-line entry: python -m quantlab.jobs."""
+    allowed = {"quantlab/jobs/__main__.py"}
+    found = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "quantlab").rglob("*.py"))
+             if "cli" not in p.relative_to(ROOT / "quantlab").parts[:1] and p.relative_to(ROOT).as_posix() not in allowed
+             and _imports_cli(p)]
+    assert found == [], f"core code imports quantlab.cli: {found}"

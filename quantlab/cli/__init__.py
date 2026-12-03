@@ -6,8 +6,9 @@ Two kinds of commands (Allen 2026-12-03):
 - admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
   fake data, and the extra research tools. Most need write access (.env.prod).
 
-Each package puts register(user, admin) in its own cli.py, adding its commands to one or both, and the list below says where to find them.
-To add a command, change that package's cli.py.
+The whole command line lives in this folder (2026-12-03), one file per group of commands. Each file has register(user, admin), adding its
+commands to one tree or both, and handlers that only read the arguments, call the core code (quantlab/data, engine, research, ...) and
+print. Core code never imports quantlab.cli. To add a command, change the file of its group; a new file goes into SUBCOMMANDS.
 
 Signature of a subcommand handler: (args, settings) -> exit code. Attach it with set_defaults(func=...).
 """
@@ -18,15 +19,16 @@ import sys
 from quantlab.core import settings as settings_mod
 
 SUBCOMMANDS = [
-    "quantlab.core.cli",              # ql admin store, ql admin fixtures, ql admin db
-    "quantlab.data.cli",              # ql data, ql admin data
-    "quantlab.features.cli",          # ql features, ql admin features
-    "quantlab.research.cli",          # ql study, ql admin study, ql admin lab
-    "quantlab.engine.cli",            # ql new, ql backtest, ql admin live
-    "quantlab.outputs",               # ql results, ql admin results
-    "quantlab.paper",                 # ql paper, ql admin paper
-    "quantlab.api.cli",               # ql web
-    "quantlab.jobs.cli",              # ql admin job
+    "quantlab.cli.core",              # ql admin store, ql admin fixtures, ql admin db
+    "quantlab.cli.data",              # ql data, ql admin data
+    "quantlab.cli.features",          # ql features, ql admin features
+    "quantlab.cli.research",          # ql study, ql admin study
+    "quantlab.cli.lab",               # ql admin lab
+    "quantlab.cli.engine",            # ql new, ql backtest, ql admin live
+    "quantlab.cli.results",           # ql results, ql admin results
+    "quantlab.cli.paper",             # ql paper, ql admin paper
+    "quantlab.cli.web",               # ql web
+    "quantlab.cli.jobs",              # ql admin job
 ]
 
 

@@ -372,7 +372,7 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 | `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
 | `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
 | `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
-| `quantlab/engine/cli.py` | `ql new`, `ql backtest`, `ql admin live` |
+| `quantlab/cli/engine.py` | `ql new`, `ql backtest`, `ql admin live` |
 | `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
 | `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
 | `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

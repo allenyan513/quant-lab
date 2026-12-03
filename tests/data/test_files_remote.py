@@ -165,7 +165,7 @@ def test_remote_of_and_read_only():
 def test_ql_data_pull_defaults_to_the_configured_origin(client, origin, tmp_path, monkeypatch, capsys):
     import argparse
 
-    from quantlab.data import cli
+    from quantlab.cli import data as cli
     real = sync.remote_of
     monkeypatch.setattr(sync, "remote_of", lambda spec: _remote(client) if spec == URL else real(spec))
     s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=URL, code_version="t")

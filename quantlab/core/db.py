@@ -7,6 +7,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 from psycopg.rows import dict_row
@@ -163,3 +164,22 @@ def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = 
                 from .log import log
                 log("db.advisory_lock.lost", severity="WARNING", key=key, error=f"{type(e).__name__}: {e}"[:300])
                 conn.close()                                 # mark the broken connection as closed so the outer with does not try to commit it
+
+
+# -- what a connection string points at (ql web, the local console) --
+
+LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
+
+
+def is_local(url: str) -> bool:
+    """Whether the database address points to this machine (including Unix sockets: host is a path). Only the host name is looked at, the address is not printed."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if "host=/" in (parts.query or ""):
+        return True
+    return host in LOCAL_HOSTS
+
+
+def member(url: str) -> bool:
+    """Whether it is connected as the member account (qclab_member: can read, can only write research and backtest results)."""
+    return urlsplit(url).username == "qclab_member"

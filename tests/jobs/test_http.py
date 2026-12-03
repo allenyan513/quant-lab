@@ -132,8 +132,8 @@ def test_ql_job_start(tmp_path, capsys):
 
     import httpx
 
+    from quantlab.cli.jobs import run_start
     from quantlab.core.settings import Settings
-    from quantlab.jobs.cli import run_start
     sent = []
     post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731
     s = Settings(data_root=tmp_path, api_token="t0ken", api_url="https://svc")

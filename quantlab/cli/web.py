@@ -7,23 +7,8 @@ The **online database** is not: its migrations are run by hand with `ql admin db
 With the member account the pages can be viewed, and write operations (data review) are refused by the database, which the page says clearly.
 """
 import sys
-from urllib.parse import urlsplit
 
-LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
-
-
-def is_local(url: str) -> bool:
-    """Whether the database address points to this machine (including Unix sockets: host is a path). Only the host name is looked at, the address is not printed."""
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    if "host=/" in (parts.query or ""):
-        return True
-    return host in LOCAL_HOSTS
-
-
-def member(url: str) -> bool:
-    """Whether it is connected as the member account (qclab_member: can read, can only write research and backtest results)."""
-    return urlsplit(url).username == "qclab_member"
+from quantlab.core.db import is_local, member
 
 
 def register(user, admin) -> None:
@@ -38,7 +23,7 @@ def register(user, admin) -> None:
 def _web(args, settings) -> int:
     import uvicorn
 
-    from .app import create_app
+    from quantlab.api.app import create_app
     url = settings.db_url()
     local = is_local(url)
     if member(url):

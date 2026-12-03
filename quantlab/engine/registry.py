@@ -142,7 +142,7 @@ ENGINE = Path(__file__).parent
 # Engine files that can't change a backtest's trades or statistics: recording the run (backtest.py, results.py, registry.py), the
 # command line, notebooks, paper bookkeeping, config parsing, messages. Every other file in quantlab/engine/ is in the engine
 # fingerprint, a new one too (#325 item 6: loop.py, framework.py and clock.py changed results without the "engine changed" flag).
-NOT_RESULTS = ("__init__.py", "backtest.py", "cli.py", "notify.py", "paper.py", "quantbook.py", "registry.py", "results.py",
+NOT_RESULTS = ("__init__.py", "backtest.py", "notify.py", "paper.py", "quantbook.py", "registry.py", "results.py",
                "strategy_config.py", "unsupported.py")
 
 

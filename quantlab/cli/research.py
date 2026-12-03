@@ -45,17 +45,14 @@ def register(user, admin) -> None:
     st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
     st.add_argument("version", help="Model version, e.g. short_v1 (the module must exist in quantlab/models/)")
     st.set_defaults(func=_short_train)
-    from .lab import cli as lab_cli  # ql admin lab: ablation tool
-    lab_cli.register(admin)
 
 
 def _feature(args, settings) -> int:
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from . import experiments
-    from .grading import evaluate, summarise, to_evaluation
-    from .panel import load_panel
+    from quantlab.research import experiments
+    from quantlab.research.grading import evaluate, summarise, to_evaluation
+    from quantlab.research.panel import load_panel
 
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
@@ -80,10 +77,9 @@ def _feature(args, settings) -> int:
 def _model(args, settings) -> int:
     from quantlab import models
     from quantlab.data.store import Store
-
-    from . import experiments
-    from .grading import evaluate, summarise, to_evaluation
-    from .panel import load_panel, model_scores
+    from quantlab.research import experiments
+    from quantlab.research.grading import evaluate, summarise, to_evaluation
+    from quantlab.research.panel import load_panel, model_scores
 
     try:
         m = models.get(args.version)
@@ -107,10 +103,9 @@ def _model(args, settings) -> int:
 
 def _baseline(args, settings) -> int:
     from quantlab.data.store import Store
-
-    from . import experiments
-    from .grading import random_grading
-    from .panel import load_panel
+    from quantlab.research import experiments
+    from quantlab.research.grading import random_grading
+    from quantlab.research.panel import load_panel
 
     store = Store(settings.data_root)
     params = {"draws": args.draws, "horizon": args.horizon, "grid": args.grid, "seed": args.seed}
@@ -133,7 +128,7 @@ def _baseline(args, settings) -> int:
 
 
 def _list(args, settings) -> int:
-    from . import experiments
+    from quantlab.research import experiments
     if settings.database_url:
         from quantlab.core import db
         with db.connect(settings.database_url) as conn:
@@ -176,9 +171,8 @@ def _print_summary(title, r, checks, run) -> None:
 def _short_train(args, settings) -> int:
     from quantlab import models
     from quantlab.data.store import Store
-
-    from . import experiments, short_train
-    from . import short_signal as SS
+    from quantlab.research import experiments, short_train
+    from quantlab.research import short_signal as SS
 
     model = models.get(args.version)
     store = Store(settings.data_root)
