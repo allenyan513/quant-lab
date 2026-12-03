@@ -81,6 +81,7 @@ class T(QCAlgorithm):
     assert "weight 0.4" in out.log() or "weight 0.5" in out.log()
 
 
+@pytest.mark.slow
 def test_buy_and_hold_equals_shares_times_close_plus_dividends(runner, store):
     """With no fees and slippage, each day's total assets = cash + shares x close, and dividends go into cash on the ex-date."""
     sid = K.DIVIDEND_PAYER

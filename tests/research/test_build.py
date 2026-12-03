@@ -65,6 +65,7 @@ def test_coverage_on_fake_data(monthly):
     assert u["roic"].notna().mean() > 0.8
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("cutoff", [K.RESTATED_KNOWN, K.LATE_KNOWN, date(2023, 9, 14)])
 def test_truncated_data_gives_same_features(store, tmp_path, cutoff):
     """Point-in-time: truncate the data to the close of cutoff, then compute the rating dates up to the first trading

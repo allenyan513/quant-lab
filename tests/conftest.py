@@ -35,6 +35,26 @@ for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLA
     os.environ.pop(_name, None)
 
 
+# Keeps the fast tests fast. CI sets QUANTLAB_SLOW_LIMIT (seconds): a test that is marked neither `slow` nor `guard` and
+# whose own run (not its fixtures) takes longer fails the session. Locally unset: nothing is checked.
+_SLOW_LIMIT = float(os.environ.get("QUANTLAB_SLOW_LIMIT") or 0)
+_too_slow: list[tuple[str, float]] = []
+
+
+def pytest_runtest_logreport(report):
+    if _SLOW_LIMIT and report.when == "call" and report.duration > _SLOW_LIMIT \
+            and "slow" not in report.keywords and "guard" not in report.keywords:
+        _too_slow.append((report.nodeid, report.duration))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if _too_slow:
+        lines = "\n".join(f"  {s:5.1f} s  {n}" for n, s in _too_slow)
+        print(f"\n{len(_too_slow)} unmarked test(s) took over {_SLOW_LIMIT:g} s. Mark each @pytest.mark.slow "
+              f"(skipped by scripts/check.sh), or make it faster:\n{lines}")
+        session.exitstatus = 1
+
+
 @pytest.fixture(scope="session")
 def store(tmp_path_factory) -> Store:
     return make_store(tmp_path_factory.mktemp("store"))

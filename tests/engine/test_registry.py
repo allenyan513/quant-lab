@@ -67,6 +67,7 @@ def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypa
     assert "Dashboard  http://localhost:5174/dashboard/strategy/news_one\n" in capsys.readouterr().out
 
 
+@pytest.mark.slow
 def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)

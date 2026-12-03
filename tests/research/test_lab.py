@@ -43,6 +43,7 @@ def synthetic():
     return _synthetic()
 
 
+@pytest.mark.slow
 def test_informative_column_is_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["good"])
     c = r.comparison
@@ -51,6 +52,7 @@ def test_informative_column_is_found(synthetic):
     assert r.add_fit.importance["good"].mean() > r.add_fit.importance[list(PR.BASE_8)].mean().max()
 
 
+@pytest.mark.slow
 def test_noise_column_is_not_found(synthetic):
     r = lab.ablate_panel(synthetic, FAST, 3, ["noise"])
     assert not r.comparison.rules["diff>0,t>=2"], r.headline()
@@ -74,6 +76,7 @@ def test_split_leaves_a_gap():
         assert (dates[test].dt.year == 2014).all()
 
 
+@pytest.mark.slow
 def test_figures_render(synthetic):
     r = lab.ablate_panel(synthetic.assign(rate=synthetic["date"].dt.month.astype(float)), FAST, 3, ["good"], ["rate"])
     figs = r.figures()

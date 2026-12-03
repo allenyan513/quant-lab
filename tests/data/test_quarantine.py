@@ -101,6 +101,7 @@ def _run(got, fake, day, settings, **kw):
     return report, Store(got.root, report.version)
 
 
+@pytest.mark.slow
 def test_a_wrong_split_quarantines_its_stock_and_the_update_goes_on(loaded, settings):
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0       # FMP records the split wrongly (no day fits it)
@@ -121,6 +122,7 @@ def test_a_wrong_split_quarantines_its_stock_and_the_update_goes_on(loaded, sett
     assert sid in DataPortal(s).securities().index
 
 
+@pytest.mark.slow
 def test_a_split_judged_real_releases_the_stock(loaded, settings):
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
@@ -132,6 +134,7 @@ def test_a_split_judged_real_releases_the_stock(loaded, settings):
     assert Q.current(s).empty and sid in DataPortal(s).securities().index
 
 
+@pytest.mark.slow
 def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch):
     got, fake, _ = loaded
     monkeypatch.setattr(Q, "MAX_NEW", 0)
@@ -144,6 +147,7 @@ def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch)
 
 # -- Values a reviewer judged wrong (the wrong_values table) --
 
+@pytest.mark.slow
 def test_a_value_judged_wrong_is_blank_in_every_read_after_the_next_update(loaded, settings):
     """The verdict lives in the database; the daily update copies it into the data version, so every DataPortal (the
     pipeline's features, a laptop's backtest) leaves the value out, with no reviews argument."""
