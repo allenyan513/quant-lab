@@ -140,3 +140,37 @@ def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch)
         _run(got, fake, date(2022, 6, 6), settings)
     assert [c.name for c in e.value.checks if c.level == "block" and not c.ok] == ["quarantine.size"]
     assert Store(got.root).version == got.version                                 # not committed
+
+
+# -- Values a reviewer judged wrong (the wrong_values table) --
+
+def test_a_value_judged_wrong_is_blank_in_every_read_after_the_next_update(loaded, settings):
+    """The verdict lives in the database; the daily update copies it into the data version, so every DataPortal (the
+    pipeline's features, a laptop's backtest) leaves the value out, with no reviews argument."""
+    got, fake, symbol = loaded
+    sid = _sid(got, symbol)
+    day = date(2022, 5, 25)
+    reviews = MemoryReviews()
+    reviews.set("price", sid, day, "wrong")
+    reviews.set("cap", sid, day, "wrong")
+    reviews.set("price", sid, date(2022, 5, 24), "real")                       # only "wrong" verdicts count
+
+    def close(s):
+        return DataPortal(s).prices([sid], ("close",), first=day, last=day, adjust="raw")["close"]
+
+    assert close(got).notna().all()                                             # judged, but not yet in the data
+    _, s = _run(got, fake, date(2022, 5, 27), settings, reviews=reviews)
+    assert s.read("wrong_values")[["kind", "sid"]].values.tolist() == [["cap", sid], ["price", sid]]
+    assert close(s).isna().all()
+    assert DataPortal(s, date(2022, 5, 26)).market_cap([sid]).at[sid, "date"] == pd.Timestamp("2022-05-24")   # the day before
+    neighbours = DataPortal(s).prices([sid], ("close",), first=date(2022, 5, 24), last=date(2022, 5, 26), adjust="raw")
+    assert neighbours["close"].notna().sum() == 2                                # only the judged day is blank
+
+    reviews.set("price", sid, day, "real")                                       # a reviewer changes their mind
+    reviews.set("cap", sid, day, "real")
+    _, s = _run(s, fake, date(2022, 5, 31), settings, reviews=reviews)
+    assert s.read("wrong_values").empty and close(s).notna().all()
+
+
+def test_without_the_table_nothing_is_blanked(store):
+    assert not store.has("wrong_values") and DataPortal(store).reviews is None

@@ -53,7 +53,7 @@ from quantlab.data.ingest import (
     statements,
 )
 from quantlab.data.portal import DataPortal
-from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks
+from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks, wrong_values
 from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-exported: jobs/steps.py uses data_update.updated_through)
 
 HEAL_SESSIONS = 5                  # refetch prices for this many recent trading days every day
@@ -239,6 +239,10 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             raise DataCheckFailed(checks, ctx.issues)
         if len(isolated) or store.has("quarantine"):
             txn.write("quarantine", isolated)
+        if reviews is not None:                             # verdicts travel with the data: every DataPortal blanks these
+            wrong = wrong_values(reviews)
+            if len(wrong) or store.has("wrong_values"):
+                txn.write("wrong_values", wrong)
         if len(isolated) or len(listed):
             log(f"Quarantine: {len(isolated)} stocks left out of every read "
                 f"({sum(n['kind'] == 'quarantined' for n in notes)} new, "
@@ -511,7 +515,7 @@ def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: dat
     theirs = pd.concat(frames, ignore_index=True)[["sid", "date", "ret"]]
     own = DataPortal(staged).prices(sample, ("close",), first=first, last=day, adjust="total").reset_index()
     own = own.sort_values(["sid", "date"])
-    own["ret"] = own.groupby("sid")["close"].pct_change()
+    own["ret"] = own.groupby("sid")["close"].pct_change(fill_method=None)   # a value judged wrong is blank: no return across it
     return compare_adjusted(own[["sid", "date", "ret"]], theirs, len(sample))
 
 
