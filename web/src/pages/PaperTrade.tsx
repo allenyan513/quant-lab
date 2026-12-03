@@ -14,7 +14,7 @@ import { CodeView } from "../components/CodeView";
 import { DataTable, fieldStyle, Load } from "../components/console";
 import { Headline, LogPanel, OrdersPanel, PerformanceCharts, PositionsTable, ResultsTabs, StatsTable, YearlyReturns } from "../components/results";
 import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
-import { codeLabel, dollars, duration, int, num, time } from "../lib/format";
+import { codeLabel, dollars, duration, int, num, pct, time } from "../lib/format";
 
 const VIEWS = ["overview", "positions", "orders", "log", "days", "night"] as const;
 type View = (typeof VIEWS)[number];
@@ -125,9 +125,14 @@ function Kpis({ p, acct }: { p: Paper; acct: PaperAccount }) {
   const ended = acct.status === "ended";
   const rows = p.days.filter((r) => r.day >= acct.start);
   const change = rows.length ? changes(p.days).get(rows[rows.length - 1].day) : null;
+  // Before the first trading day there are no statistics yet (the engine needs two days): show the account's equity from its
+  // latest file, against its starting cash, rather than dashes.
+  const stats = p.statistics["End Equity"] || !p.latest
+    ? p.statistics
+    : { ...p.statistics, "End Equity": dollars(p.latest.equity), "Total Return": acct.cash ? pct(p.latest.equity / acct.cash - 1, 2) : "—" };
   return (
     <Headline
-      stats={p.statistics}
+      stats={stats}
       annual={
         ended ? (
           <KpiCell size="sm" label="Last day" value={p.latest?.day ?? "—"} />
