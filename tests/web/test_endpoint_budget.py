@@ -97,6 +97,8 @@ def measure(world, monkeypatch) -> dict:
 
 @pytest.mark.guard
 def test_each_endpoint_stays_within_its_budget(world, monkeypatch):
+    from quantlab.live import paper
+    monkeypatch.setattr(paper, "CLOUD", True)          # the paper endpoints' downloads are the cloud's behaviour (off for now)
     got = measure(world, monkeypatch)
     assert all(g["status"] == 200 for g in got.values()), {k: g["status"] for k, g in got.items() if g["status"] != 200}
     budget = json.loads(BUDGET_FILE.read_text())
