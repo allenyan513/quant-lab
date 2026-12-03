@@ -275,7 +275,7 @@ def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
     day = date(2023, 1, 3)
     fake.today = day
     fake.fail_symbols = {"C030", "C031", "C032", "C033"}     # 4 of 82 cannot be fetched: more than 2%
-    with pytest.raises(DataCheckFailed, match="4 of .* could not be fetched") as e:
+    with pytest.raises(DataCheckFailed, match=r"4 of .* could not be fetched") as e:
         update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
     assert [c.name for c in e.value.checks if not c.ok] == ["prices.fetch_failures"]
     assert Store(got.root).version == got.version            # not committed

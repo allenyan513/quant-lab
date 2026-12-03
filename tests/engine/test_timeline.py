@@ -83,7 +83,7 @@ def test_order_and_visibility(runner):
 
 
 def test_prices_seen_at_open_are_previous_close(runner, portal):
-    r, out = runner(RECORDER, date(2024, 3, 4), date(2024, 3, 5))
+    _r, out = runner(RECORDER, date(2024, 3, 4), date(2024, 3, 5))
     rec = out.json("rec.json")
     raw = portal.prices([K.SPY], ("close",), first=date(2024, 3, 1), last=date(2024, 3, 5), adjust="raw")["close"]
     raw = raw.droplevel("sid")

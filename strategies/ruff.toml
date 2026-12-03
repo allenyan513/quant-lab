@@ -2,4 +2,4 @@
 extend = "../pyproject.toml"
 
 [lint.per-file-ignores]
-"*/main.py" = ["F403", "F405"]
+"*/main.py" = ["F403", "F405", "RUF012"]   # QC style: settings as class attributes (FEATURES = [...])

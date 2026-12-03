@@ -11,10 +11,10 @@ from quantlab.core import NY
 # likely FMP has not caught up yet, wait for the next scheduled retry;
 # code = the data or the code itself is wrong, find out, fix, merge to main and rerun.
 RELEASE: dict[str, tuple[str, str]] = {
-    "calendar.matches_exchange": ("wait", "Trading days in the data don't match the NYSE calendar. If FMP missed a day, wait for it; "
+    "calendar.matches_exchange": ("wait", ("Trading days in the data don't match the NYSE calendar. If FMP missed a day, wait for it; "
                                           "the next scheduled run retries. If it persists, the calendar is probably out of date: "
                                           "upgrade exchange_calendars, regenerate quantlab/data/nyse_calendar.json "
-                                          "(uv run python -m quantlab.data.calendar) and merge to main"),
+                                          "(uv run python -m quantlab.data.calendar) and merge to main")),
     "prices.has_day": ("wait", "SPY has no price for this day yet, most likely FMP is not complete; wait for the next scheduled retry"),
     "prices.coverage": ("wait", "Over 10% fewer securities have prices than the day before, most likely FMP is not complete; wait for the next scheduled retry. If it persists, check FMP's status"),
     "prices.fetch_failures": ("wait", "Too many securities could not be fetched, most likely FMP errors or rate limits; wait for the next scheduled retry"),
@@ -72,8 +72,8 @@ def describe_blocked(b: dict | None) -> str:
     if b is None:
         return "Data is not blocked (the last check had no blocking failures, or it was committed)"
     when = lambda t: t.astimezone(NY).strftime("%m-%d %H:%M")          # noqa: E731
-    lines = [f"Data is blocked for {b['day']}: {b['attempts']} attempts not committed (first {when(b['first_failed_at'])}, "
-             f"last {when(b['last_failed_at'])}, New York time). The data was not committed, so no result files will be written."]
+    lines = [(f"Data is blocked for {b['day']}: {b['attempts']} attempts not committed (first {when(b['first_failed_at'])}, "
+             f"last {when(b['last_failed_at'])}, New York time). The data was not committed, so no result files will be written.")]
     for c in b["checks"]:
         lines += [f"  ✗ {c['name']}: {c['detail']}", f"    How to release: {c['how']}"]
         for i in c["items"]:
