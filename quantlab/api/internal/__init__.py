@@ -18,11 +18,11 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import identity as identity_mod
-from . import backtests, data, overview, research, runs, team
+from . import backtests, data, overview, paper, research, runs, team
 from .providers import Providers, Unavailable, real_providers
 
 STATIC = Path(__file__).parent / "static"
-MODULES = (overview, runs, backtests, data, research, team)
+MODULES = (overview, runs, backtests, data, research, team, paper)
 # the public site's pages (web/src/site/): served index.html like the dashboard
 PAGES = ("login", "signup", "forgot-password", "reset-password")
 

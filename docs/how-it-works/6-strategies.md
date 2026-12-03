@@ -57,7 +57,8 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | `outputs.schedule` | `"daily"` | When. Only `daily` exists: each trading day after the US close |
 | `outputs.format` | `1` | The result file format. A new format will be a new number |
 | `outputs.horizon` | `"12m"` or `"7d"` | What the views are about: `<n>m` months or `<n>d` trading days. Required when outputs are on |
-| `paper_trade.enabled`, `live_trade.enabled` | must be false | Paper and live trading are not built yet |
+| `paper_trade.enabled` | true / false | Whether the daily pipeline runs it forward every night on simulated money: [Paper trading](11-paper-trading.md). Default false |
+| `live_trade.enabled` | must be false | Live trading is not built yet |
 
 Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Three old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`) and `horizon` (now `outputs.horizon`).
 

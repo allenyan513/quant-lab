@@ -121,7 +121,7 @@ The left sidebar has three groups; who you are is the menu at its bottom.
 | Page | Address under `/dashboard` | What you see |
 |---|---|---|
 | **Overview** | `/` | What needs attention (data issues), every strategy with today's result file and its latest backtest, and how fresh the data is |
-| **A strategy** | `/strategy/<name>` | One page per folder in `strategies/`, with tabs: **Code** (read only), **Backtests** (tick several to compare their curves), **Paper trade** and **Live trade** (not built yet), **Outputs** (its daily result files, if they are on) |
+| **A strategy** | `/strategy/<name>` | One page per folder in `strategies/`, with tabs: **Code** (read only), **Backtests** (tick several to compare their curves), **Paper trade** (its paper account, if paper trading is on), **Live trade** (not built yet), **Outputs** (its daily result files, if they are on) |
 | **+ New strategy** | `/new-strategy` | How a strategy gets here: it is a folder in git, made with `ql new` ([tutorial 3](3-first-strategy.md)) |
 | **Data** | `/data` | Tabs: **Datasets** (each table's range and size), **Versions**, **Checks** (the daily data checks), **Review** (suspect values), **Security** (one stock's data) |
 | **Features** | `/features` | Every feature a strategy can read, how much of the stock pool it covers, and its latest study. **All studies** lists every study |

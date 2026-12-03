@@ -59,7 +59,7 @@ function ToLogin() {
 /** Address structure, under /dashboard (2026-11-28; before that /console. 2026-11-27: grades and the /s/<product> section are gone):
  *    /                    Overview: needs you, every strategy, data (2026-12-01)
  *    /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy (= a project, strategies/<name>/; 2026-12-01): Code (the
- *                         default; /code too), Backtests, Paper trade, Live trade (not built yet), Outputs (daily result files; /results redirects)
+ *                         default; /code too), Backtests, Paper trade (PaperTrade.tsx), Live trade (not built yet), Outputs (daily result files; /results redirects)
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
  *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab
  *    /features, /studies[/<id>]   The feature library (in the sidebar's Data group; /factors redirects) and every study (reached from Features)

@@ -214,7 +214,7 @@ def local_dir(root: str | Path, rel: str) -> Path:
 def upload(settings, path: str | Path, log=_err) -> int:
     """Send a file or directory under the data directory to the master (same relative path). Returns how many files were
     sent. Returns 0 if no master is configured.
-    Only for things like runs/, models/, results/ that are "made locally and not in the manifest"; table data is pushed
+    Only for things like runs/, models/, results/, paper/ that are "made locally and not in the manifest"; table data is pushed
     by Store on commit."""
     if not enabled(settings):
         return 0
@@ -223,8 +223,8 @@ def upload(settings, path: str | Path, log=_err) -> int:
     if read_only(settings) and rel.parts[0] != "runs":
         log(f"Data: {rel} stays local (the source of truth {settings.data_origin} is a read-only endpoint, nothing is uploaded)")
         return 0
-    if rel.parts[0] not in ("runs", "models", "results"):
-        raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/ and results/ can")
+    if rel.parts[0] not in ("runs", "models", "results", "paper"):
+        raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/, results/ and paper/ can")
     remote = sync.remote_of(settings.data_origin)
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     if rel.parts[0] == "runs":
@@ -251,9 +251,10 @@ def upload(settings, path: str | Path, log=_err) -> int:
         return len(files) - len(kept)
     for f in files:
         # model files and the strategies' daily results are never changed once written: if the bucket already has one
-        # with different content, raise an error and do not overwrite (except results/ index.json)
+        # with different content, raise an error and do not overwrite (except the index.json files of results/ and paper/;
+        # a paper account's day files are written once, like results)
         name = f.relative_to(root).as_posix()
-        keep = rel.parts[0] == "models" or (rel.parts[0] == "results" and f.name != "index.json")
+        keep = rel.parts[0] == "models" or (rel.parts[0] in ("results", "paper") and f.name != "index.json")
         remote.write(name, f.read_bytes(), overwrite=not keep)
     log(f"Data: uploaded {rel} to {settings.data_origin} ({len(files)} files)")
     return len(files)

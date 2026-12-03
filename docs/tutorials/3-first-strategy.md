@@ -142,6 +142,7 @@ The run folder holds the details:
 |---|---|
 | `equity.csv` | The portfolio's value every day |
 | `trades.csv` | Every fill: price, shares, fee |
+| `positions.json` | What it held at the end (the Positions tab) |
 | `insights/<date>.json` | What your alpha said each day |
 | `log.txt` | Your `self.log` and `self.debug` lines, and the engine's |
 | `charts/` | Your `self.plot` series |

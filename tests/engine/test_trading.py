@@ -1,6 +1,7 @@
 """Trading (quantlab/engine/brokerage.py): orders, fills at the open price, fees and slippage, splits, dividends, delisting, equity and statistics.
 Prices are all looked up from the fake data (DataPortal fully visible: used in the tests to compute "what it should be")."""
 import csv
+import json
 import math
 from datetime import date
 
@@ -54,6 +55,10 @@ class T(QCAlgorithm):
     assert "holding at close 10" in log and log.count("FILLED") == 2
     st = out.run_json()["statistics"]
     assert st["Fills"] == "2" and "Sharpe Ratio" in st and "Benchmark Return" in st
+    held = json.loads((out.run_dir / "positions.json").read_text())          # the holdings at the end, as a paper day has them
+    assert held["day"] == "2024-03-06" and [(x["symbol"], x["quantity"], x["since"]) for x in held["positions"]] == [("SPY", 6.0, "2024-03-04")]
+    x = held["positions"][0]
+    assert x["value"] == pytest.approx(6 * x["price"]) and x["weight"] == pytest.approx(x["value"] / held["equity"])
 
 
 def test_set_holdings_and_liquidate(runner, store):

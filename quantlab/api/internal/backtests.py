@@ -10,9 +10,12 @@ when done (through /files from a teammate's laptop, quantlab/api/files.py). The 
     GET  /api/backtests/{run_id}/insights/{date}  the views issued that day (the engine's insights/<date>.json)
     GET  /api/backtests/{run_id}/orders?limit=&offset=&symbol=   the fills (the engine's trades.csv), newest first: {total, orders: [...]};
                                          symbol= keeps one symbol's (total counts those)
+    GET  /api/backtests/{run_id}/positions    the holdings at the last day's close (the engine's positions.json, 2026-12-02):
+                                         {day, cash, equity, positions: [...]} as a paper day has them; day None for a run without it
     GET  /api/strategies/{name}/files/{path}  read only; only .py and .json under strategies/<name>/ are allowed
 """
 import csv
+import json
 import re
 from collections import deque
 from datetime import date, datetime
@@ -110,6 +113,13 @@ def build(connect, settings, p):
         out = [{"day": r["day"], "symbol": r["symbol"], "quantity": _num(r["quantity"]), "price": _num(r["price"]),
                 "fee": _num(r["fee"]), "tag": r.get("tag") or ""} for r in rows[offset:offset + limit]]
         return {"total": len(rows), "orders": out}
+
+    @router.get("/backtests/{run_id}/positions")
+    def positions(run_id: str):
+        path = run_file(p, run_id, "positions.json")
+        if not path.is_file():                 # no orders, or a run from before 2026-12-02
+            return {"day": None, "cash": None, "equity": None, "positions": []}
+        return json.loads(path.read_text(encoding="utf-8"))
 
     @router.get("/strategies/{name}/files/{path:path}", response_class=PlainTextResponse)
     def strategy_file(name: str, path: str):

@@ -820,6 +820,93 @@ body {
 .cx-fill-grow .cx-scroll thead th {
   top: 0;
 }
+/* -- A run's results filling the window: the backtest page and the Paper trade tab (Allen 2026-12-02: compact, no page scroll). Headline and
+      tabs on top, 12px apart; below, two columns (8 + 4) that scroll inside; the equity chart takes the height the column has left. -- */
+.cx-results {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cx-results > * {
+  flex: none;
+}
+.cx-results > .cx-results-row,
+.cx-results > .cx-fill-grow {
+  flex: 1;
+}
+.cx-results-row {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+.cx-results-col {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cx-results-col > * {
+  flex: none;
+}
+.cx-results-col > .cx-grow-chart {
+  flex: 1 0 320px;
+  display: flex;
+  flex-direction: column;
+}
+.cx-grow-chart > .ui-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cx-grow-chart .cx-chart-main {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.cx-chart-main {
+  height: 300px;
+  padding-bottom: 0;
+}
+.cx-chart-dd {
+  height: 84px;
+  padding-top: 0;
+  border-top: 1px dashed var(--border);
+}
+.cx-results-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.cx-results-tabs > .tab-nav {
+  flex: 1;
+  min-width: 0;
+}
+.cx-results-tabs .tab-strip {
+  border-bottom: 0;
+}
+.cx-results-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 2px 0 6px;
+}
+.cx-results-head .cx-grow {
+  flex: 1;
+}
+.cx-results-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
 .cx-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -839,9 +926,16 @@ body {
     height: auto;
   }
   .cx-fill-row,
+  .cx-results-row,
   .cx-grid-3 {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+  }
+  .cx-results-col {
+    overflow: visible;
+  }
+  .cx-grow-chart .cx-chart-main {
+    height: 300px;
   }
   .cx-fill-grow .cx-scroll {
     max-height: 70vh;

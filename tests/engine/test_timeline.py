@@ -311,3 +311,30 @@ class Early(QCAlgorithm):
     assert r.status == "completed", r.error
     assert out.json("seen.json") == {"symbol": "SPY", "bars": 3}
     assert "no security has the ticker SPY on 2015-01-01" in out.log()
+
+
+def test_an_order_during_market_hours_says_when_it_fills(runner):
+    """Daily data: an order placed at 10:00 fills at the next open. The log says so once per event; orders before the open and at
+    the close say nothing."""
+    code = """
+class Intraday(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2024, 1, 2)
+        self.set_end_date(2024, 1, 5)
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.early)
+        self.schedule.on(self.date_rules.every_day(), self.time_rules.after_market_open(self.spy, 30), self.late)
+
+    def early(self):
+        self.market_order(self.spy, 1)
+
+    def late(self):
+        self.market_order(self.spy, 1)
+
+    def on_data(self, data):
+        self.market_order(self.spy, 1)
+"""
+    r, out = runner(code, None, None)
+    assert r.status == "completed", r.error
+    said = [line for line in out.log().splitlines() if "during market hours" in line]
+    assert len(said) == 1 and "10:00" in said[0] and "next trading day's open" in said[0]

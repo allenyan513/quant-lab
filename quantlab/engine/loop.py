@@ -26,6 +26,7 @@ from .algorithm import QCAlgorithm, StopAlgorithm
 from .brokerage import OPEN_TIME, Broker, OrderEvent
 from .context import Context
 from .objectstore import ObjectStore
+from .paper import PaperBroker, before_open, holdings_of
 from .results import Results
 from .schedule import MIN_EVERY
 from .slice import Slice, TradeBar
@@ -47,7 +48,8 @@ def _overrides(algo, name: str) -> bool:
 
 class Engine(Context):
     def __init__(self, algorithm: QCAlgorithm, store: Store, start: date | None, end: date | None, live_mode: bool,
-                 results: Results, objects: ObjectStore, params: dict[str, str] | None = None):
+                 results: Results, objects: ObjectStore, params: dict[str, str] | None = None, *, paper: bool = False,
+                 initial: dict | None = None):
         super().__init__(store)
         self.algo = algorithm
         self.start, self.end = start, end
@@ -59,7 +61,9 @@ class Engine(Context):
         self._kind = "initialize"
         self._said: set[str] = set()                  # logs that are said only once
         self.sessions: list[date] = []
-        self.broker = Broker(self)
+        self.paper = paper                            # paper trading (engine/paper.py): live_mode for the algorithm, a replay for the engine
+        self.initial = initial                        # paper, a new segment: the account the previous one left ({"cash", "positions"})
+        self.broker = PaperBroker(self) if paper else Broker(self)
         self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
         self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
         self._frozen: dict[str, date] = {}            # model version -> TRAINED_THROUGH, for models the algorithm loaded
@@ -169,6 +173,10 @@ class Engine(Context):
             first = self.start or self.end or self.data_last_day or date.today()
             self.set_time(datetime.combine(first, time(0, 0)))
             self._run_event("initialize", algo.initialize)
+            if self.initial is not None:
+                self.broker.seed(self.initial["cash"], self.initial.get("positions") or [])
+                self.log("LOG", f"Engine: paper segment starts from the previous segment's account: {len(self.initial.get('positions') or [])} "
+                                f"positions and {self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
             if self.end is None and self.start is not None and self.data_last_day is not None:
                 self.end = self.data_last_day                 # no end date given: run to the last day of data (QC defaults to running to today)
                 self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
@@ -208,16 +216,27 @@ class Engine(Context):
             call = self._train_first.pop(0)
             self._run_event(f"train: {getattr(call, '__name__', 'model')}", call)
         for ev in self._timeline(day):
+            if self.paper and not trading and not before_open(ev.at):
+                break                                  # paper, the day the data does not reach yet: only what happens before its open
             if trading and not opened and ev.at.time() >= OPEN_TIME:
                 self._market_open(day)
                 opened = True
             self.set_time(ev.at)
             self._run_event(ev.kind, ev.call)
+            if trading and OPEN_TIME <= ev.at.time() < cal.close_time(day):
+                self._intraday_orders(ev)
         if trading:
             if not opened:
                 self._market_open(day)
             self.set_time(datetime.combine(day, clock.END_OF_DAY))
             self.broker.market_close(day)
+
+    def _intraday_orders(self, ev: clock.Event) -> None:
+        """An order placed during market hours fills at the next trading day's open (daily data only): say so, once per event."""
+        if any(o.time == ev.at for o in self.broker.pending):
+            self._once(f"intraday:{ev.kind}",
+                       f"{ev.kind} placed orders at {ev.at.time():%H:%M}, during market hours: with daily data they fill at the "
+                       f"next trading day's open, not now. To trade at today's open, place them before 09:30")
 
     def _save_insights(self, day: date) -> None:
         """Record the insights newly issued this day in the run directory (insights/<date>.json)."""
@@ -255,7 +274,7 @@ class Engine(Context):
         has_bar = last is not None and day <= last
         wants = _overrides(algo, "on_data") or algo._framework.used          # with the four-step framework: runs once at each close
         bar_day = day if has_bar else None
-        if not has_bar and self.live_mode and wants and last is not None and last == cal.prev_session(day):
+        if not has_bar and self.live_mode and not self.paper and wants and last is not None and last == cal.prev_session(day):
             # a live day runs the evening before D: D has no bar yet, so on_data (and the four-step framework) gets the
             # last one, D-1's. What it emits is what a backtest emits at D-1's close, filed under D (the day it is for).
             bar_day = last
@@ -342,7 +361,8 @@ class Engine(Context):
     # -- End --
 
     def trading_report(self) -> dict[str, str]:
-        """A run that placed orders: write each day's account to equity.csv and fills to trades.csv, compute statistics and charts (statistics.py).
+        """A run that placed orders: write each day's account to equity.csv, fills to trades.csv and the holdings at the end to positions.json,
+        compute statistics and charts (statistics.py).
         A run that placed no orders (rating-type algorithm) writes nothing and returns empty."""
         b = self.broker
         if not b.orders:
@@ -361,6 +381,7 @@ class Engine(Context):
                      ).to_csv(run_dir / "trades.csv", index=False)
         if eq.empty:
             return {"Fills": str(len(b.fills))}
+        _write_positions(run_dir / "positions.json", b)
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
@@ -383,3 +404,23 @@ class Engine(Context):
         if px.empty:
             return None
         return px["close"].droplevel("sid")
+
+
+def _write_positions(path, b: Broker) -> None:
+    """The holdings at the last day's close, as a paper day file has them (2026-12-02): {"day", "cash", "equity", "positions":
+    [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}]}. since: the day of the fill that opened the
+    holding this time (held without a break since)."""
+    import json
+    since, qty = {}, {}
+    for f in b.fills:
+        before = qty.get(f.sid, 0.0)
+        qty[f.sid] = before + f.quantity
+        if abs(before) < 1e-9 <= abs(qty[f.sid]):
+            since[f.sid] = str(f.day)
+    last = b.days[-1]
+    rows = []
+    for p in holdings_of(b):
+        value = p["quantity"] * p["price"] if p["price"] is not None else None
+        rows.append({**p, "value": value, "weight": value / last.equity if value is not None and last.equity else None,
+                     "since": since.get(p["sid"])})
+    path.write_text(json.dumps({"day": str(last.day), "cash": last.cash, "equity": last.equity, "positions": rows}), encoding="utf-8")

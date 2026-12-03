@@ -26,9 +26,10 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
                             one request, GET /api/overview (the latest runs, day by day, are on Daily runs)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
-                            default, read only), Backtests, Paper trade and Live trade (not built yet), Outputs (daily result files;
+                            default, read only), Backtests, Paper trade (its paper account, 2026-12-02; canvas
+                            https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL), Live trade (not built yet), Outputs (daily result files;
                             ?day=<date> picks a day; /results redirects). Only breadcrumbs + tabs on top; the tab fills the window
-/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Orders / Log
+/strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Positions / Orders / Log / Code
 /backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
 /data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
@@ -47,7 +48,9 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (strategy page: https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e, 2026-12-01; backtest
-  page: https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. The old `/algorithms` and
+  page: https://claude.ai/artifact/9v4sqqhavZwnga1LmpMywU): change the canvas first, then the page. Exception (Allen 2026-12-02, compared by
+  screenshot): a backtest's page and the Paper trade tab share one compact results layout that fills the window, the page itself never
+  scrolling (`components/results.tsx`, console.css `.cx-results`): headline, tabs, two columns that scroll inside, equity with its drawdown in one panel. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
 - **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
   itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`
@@ -79,6 +82,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   1. `design/ui.tsx`: `Panel`, `PanelHead`, `Kpi`, `KpiStrip`, `StatTile`, `Chip`, `Segmented`, `Pill`, `Bar`, `Th`, `Td`, `Row`, `Stack`, `Grid`, `Facts`, `Empty`…
   2. `design/public-chrome.tsx`: `PageSection` (the page frame), `PageHead`, `EntityHead`, `TabStrip`, `Breadcrumbs`
   3. `components/console.tsx`: the console's own composites, `DataTable`, `Button`, `ConfirmDialog`, `Load`, `ErrorBox`, `RunStatus`, `useToast`…
+     A run's results (headline KPIs, equity / drawdown / yearly charts, statistics, orders, log) are `components/results.tsx`, shared by a
+     backtest and a paper account (2026-12-02): change them there, never copy them into a page.
   4. None of these: build it from Terminal's tokens (`var(--…)`) and the atoms above, and put it in `components/`.
 - The public site (`src/site/`, styles in `site/site.css`) follows the same rules: Terminal's tokens and atoms, `PageSection` for every band.
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);

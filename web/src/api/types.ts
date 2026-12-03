@@ -51,6 +51,81 @@ export type ResultFile = {
   insights: InsightRow[];
 };
 
+// -- Paper trading (quantlab/paper.py, format 1) --
+export type PaperSegment = {
+  n: number;
+  start: string;
+  end: string | null;
+  from: string | null;
+  code: string;
+  params: Record<string, string>;
+  commit: string | null;
+};
+export type PaperAccount = {
+  id: string;
+  start: string;
+  end: string | null;
+  status: "running" | "ended";
+  cash: number | null;
+  reason: string | null;
+  segments: PaperSegment[];
+};
+export type PaperDayRow = {
+  day: string;
+  segment: number;
+  cash: number;
+  equity: number;
+  benchmark: number | null;
+  fills: number;
+  fees: number;
+  dividends: number;
+  traded?: number;
+  log?: number;
+  drift: boolean;
+};
+export type PaperPosition = { symbol: string; sid: number; quantity: number; avg_price: number; price: number | null; value: number | null; weight: number | null; since: string | null };
+/** Holdings at one day's close: a paper day, or a backtest's last day (GET /api/backtests/<id>/positions; day null when the run has none). */
+export type Holdings = { day: string | null; cash: number | null; equity: number | null; positions: PaperPosition[] };
+export type PaperFill = { order_id: number; symbol: string; sid: number; quantity: number; price: number; fee: number; tag: string };
+export type PaperOrder = { order_id: number; symbol: string; sid: number; quantity: number; tag: string; placed: string; status: string };
+export type PaperDay = {
+  format: number;
+  strategy: string;
+  account: string;
+  segment: number;
+  day: string;
+  cash: number;
+  holdings: number;
+  equity: number;
+  benchmark: number | null;
+  dividends: number;
+  positions: PaperPosition[];
+  fills: PaperFill[];
+  orders_next: PaperOrder[];
+  log: string[];
+  code: string;
+  engine: string;
+  commit: string | null;
+  data_version: string | null;
+  generated_at: string;
+  backfilled: boolean;
+  drift: { first_day: string; stored_equity: number; replay_equity: number } | null;
+};
+export type Paper = {
+  strategy: string;
+  enabled: boolean | null;
+  accounts: PaperAccount[];
+  account: string | null;
+  days: PaperDayRow[];
+  latest: PaperDay | null;
+  next_open: string | null;
+  totals: { trading_days?: number; fills?: number; fees?: number; dividends?: number; traded?: number };
+  statistics: Record<string, string>;
+  charts: Charts["charts"];
+  short_history: boolean;
+  nights: Run[];
+};
+
 // -- Jobs --
 /** A run record (core.runs). product: the pipeline step ("data", "features", or the results step of a live strategy). */
 export type Run = {

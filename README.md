@@ -1,7 +1,7 @@
 # QuantLab
 
 QuantLab is a quant trading research platform. Download 20 years of US stock data to your laptop, research it there,
-write a trading strategy in QuantConnect's style and backtest it; paper trading and live trading are planned.
+write a trading strategy in QuantConnect's style and backtest it; paper trading runs strategies forward every night on simulated money; live trading is planned.
 
 ## Docs
 

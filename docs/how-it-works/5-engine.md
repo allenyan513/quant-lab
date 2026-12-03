@@ -100,7 +100,7 @@ There is one set of rules for every backtest. They live in `quantlab/engine/brok
 
 | Rule | What happens |
 |---|---|
-| When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open |
+| When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open. The data is daily, so there is no price at 10:00: an order placed during market hours (`time_rules.after_market_open(…)`, for example) waits a whole day, and the log says so once |
 | Price | The **raw** open (not adjusted for later splits), plus slippage |
 | Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()` |
 | Fees | Interactive Brokers' flat rate: $0.005 per share, at least $1, at most 1% of the trade value. `ConstantFeeModel(0)` means no fees |
@@ -180,6 +180,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
+| `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The backtest page's Positions tab |
 | `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
@@ -362,7 +363,7 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv` and `trades.csv` |
+| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv`, `trades.csv` and `positions.json` |
 | `quantlab/engine/clock.py` | The timetable of a day and the order of events at the same time |
 | `quantlab/engine/schedule.py` | `date_rules`, `time_rules`, `schedule.on` |
 | `quantlab/engine/context.py` | The clock, the portal at each event's time, `features()` |
