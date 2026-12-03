@@ -181,7 +181,7 @@ flowchart LR
 
 Open the PR into `dev` as usual. Once Allen merges and releases it to `main`, the online pipeline picks up your `config.json`: from the next weekday evening it writes `results/rsi_dip/<next trading day>.json`, and your strategy's **Outputs** tab on the online dashboard shows the latest file. The overview's **Daily outputs** column says `Written` for the day, or why not.
 
-If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. The Daily runs page shows each try and its error.
+If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. System › Pipeline shows each call and each try with its error.
 
 ## 5. How others read the files
 

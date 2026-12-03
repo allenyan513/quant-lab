@@ -30,6 +30,7 @@ import paper from "../../../tests/web/shapes/paper.json";
 import paperDay from "../../../tests/web/shapes/paper_day.json";
 import paperLog from "../../../tests/web/shapes/paper_log.json";
 import paperOrders from "../../../tests/web/shapes/paper_orders.json";
+import pipeline from "../../../tests/web/shapes/pipeline.json";
 import run from "../../../tests/web/shapes/run.json";
 import runs from "../../../tests/web/shapes/runs.json";
 import security from "../../../tests/web/shapes/security.json";
@@ -78,6 +79,7 @@ check<T.ResultIndex>(resultIndex);
 check<T.ResultFile>(resultFile);
 check<T.Paper>(paper as unknown as Widen<T.Paper>);                 // chart points are [date, value] pairs; JSON cannot infer a tuple
 check<T.PaperDay>(paperDay);
+check<T.Pipeline>(pipeline);
 check<T.Log>(paperLog);                                            // the same shapes as a backtest's log and orders
 check<T.Orders>(paperOrders);
 check<T.Run>(run);

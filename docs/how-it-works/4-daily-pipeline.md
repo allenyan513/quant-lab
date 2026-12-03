@@ -102,7 +102,20 @@ Every attempt leaves a record in the database table `job_runs`, one per product 
 | `error_kind`, `error` | `data_not_ready`, `data_check_failed`, `fmp_error`, `model_error`, `internal`, and the message |
 | `code_version`, `data_version` | Which code (the Cloud Run revision) and which data version |
 
-The dashboard's **Daily runs** page shows these records.
+The dashboard's **System › Pipeline** page shows these records on its **Records** tab.
+
+### Every call, including the ones that do nothing
+
+A run record exists only when a step ran. A call that found nothing left to do, a call that found the pipeline busy, and every
+watchdog check leave none, so each call to `/tasks/daily/start`, `/tasks/daily` and `/tasks/watchdog` also writes one row in
+`task_calls` (`quantlab/core/task_calls.py`): who called (Cloud Scheduler, recognised by its `User-Agent: Google-Cloud-Scheduler`, or
+a manual `ql job start`), when, the HTTP answer, and what it did (the run's steps, or the watchdog's problems). `/daily/start` hands its
+row to the run it starts (`call=`), so one call is one row. A row that can't be written logs a warning; the task goes on.
+
+The **Tonight** tab of System › Pipeline draws one night from these rows: a square per call the schedule expected (the crons in
+`quantlab/jobs/schedule.py`, not Cloud Scheduler itself), coloured by what it did, the steps that ran as bars, and the watchdog's check.
+An expected call with no row within ten minutes shows as **No call received**: the job was paused, or the call never reached the
+service. Nights before the first recorded call show as not recorded.
 
 ## Data checks: block, warn, isolate
 
@@ -284,4 +297,6 @@ If bad data was committed, the owner can point the bucket's `CURRENT` back to an
 | `quantlab/jobs/watchdog.py` | The 21:30 deadline check |
 | `quantlab/jobs/alerts.py` | The two alert kinds and their log line |
 | `quantlab/core/runs.py` | The `job_runs` records |
+| `quantlab/core/task_calls.py` | One row per call to a scheduled task (`task_calls`) |
+| `quantlab/api/internal/pipeline.py` | System › Pipeline: one night's expected calls against the recorded ones |
 | `tests/jobs/test_daily.py` | The tests of the pipeline's order, skips and states |

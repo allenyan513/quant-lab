@@ -448,8 +448,8 @@ function LastNight({ p, acct, name }: { p: Paper; acct: PaperAccount; name: stri
     <div className="cx-results-col">
       <Panel flush>
         <PanelHead title="Last night" note={<>step <span className="num">paper</span> of the daily pipeline{last && <> · <span className="num">{last.as_of}</span></>}</>}>
-          <Link to="/daily" className="ui-meta c-accent-ink">
-            All nights in Daily runs →
+          <Link to="/pipeline/records" className="ui-meta c-accent-ink">
+            All nights in Pipeline records →
           </Link>
         </PanelHead>
         {lines.length ? (
@@ -466,7 +466,7 @@ function LastNight({ p, acct, name }: { p: Paper; acct: PaperAccount; name: stri
         empty="No paper night recorded yet."
         head={<PanelHead title="Recent nights" note={<>job_runs, product <span className="num">paper:{name}</span></>} />}
         cols={[
-          { key: "as_of", title: "For", width: 110, render: (r) => <Link to={`/daily/${r.run_id}`} className="num c-accent-ink">{r.as_of}</Link> },
+          { key: "as_of", title: "For", width: 110, render: (r) => <Link to={`/pipeline/records/${r.run_id}`} className="num c-accent-ink">{r.as_of}</Link> },
           { key: "status", title: "Status", width: 110, render: (r) => <Pill tone={r.status === "succeeded" ? "up" : r.status === "failed" ? "down" : "muted"}>{r.status}</Pill> },
           { key: "started_at", title: "Started (ET)", width: 150, render: (r) => <span className="num">{time(r.started_at)}</span> },
           { key: "took", title: "Took", num: true, width: 90, sort: false, render: (r) => duration(r.started_at, r.finished_at) },
@@ -485,8 +485,8 @@ function FailedNight({ name, night, through }: { name: string; night: Paper["nig
     <Panel className="cx-failure">
       <div className="cx-inline" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
         <h2 className="ui-ph-t c-down">Last night's run failed: the day before <span className="num">{night.as_of}</span> is not stored yet</h2>
-        <Link to={`/daily/${night.run_id}`} className="ui-meta c-accent-ink">
-          This night in Daily runs →
+        <Link to={`/pipeline/records/${night.run_id}`} className="ui-meta c-accent-ink">
+          This night in Pipeline records →
         </Link>
       </div>
       <p className="num c-down" style={{ margin: "8px 0" }}>

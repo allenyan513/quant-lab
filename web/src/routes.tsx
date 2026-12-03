@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { CodeLines } from "./components/console";
 import { PageHead, PageSection } from "./design/public-chrome";
 import { Empty } from "./design/ui";
@@ -9,7 +9,7 @@ import DataReview from "./pages/DataReview";
 import Overview from "./pages/Overview";
 import { FeaturesPage, StudiesPage } from "./pages/Research";
 import RunDetail from "./pages/RunDetail";
-import Runs from "./pages/Runs";
+import Pipeline from "./pages/Pipeline";
 import Security from "./pages/Security";
 import StudyDetail from "./pages/StudyDetail";
 import TeamStrategy, { NewStrategyNote } from "./pages/TeamStrategy";
@@ -17,10 +17,11 @@ import Users from "./pages/Users";
 import Account from "./pages/Account";
 import type { LabMe } from "./api/types";
 
-/** An old address: keep the part after the prefix and move it under `to`. */
+/** An old address: keep the part after the prefix and the query (filters) and move it under `to`. */
 function Moved({ to }: { to: string }) {
   const rest = useParams()["*"];
-  return <Navigate to={rest ? `${to}/${rest}` : to} replace />;
+  const { search } = useLocation();
+  return <Navigate to={`${rest ? `${to}/${rest}` : to}${search}`} replace />;
 }
 
 /** The old algorithm page: the strategy's Code tab now. */
@@ -63,8 +64,10 @@ function ToLogin() {
  *    /strategy/<name>/backtests/<runId>             One backtest, under its strategy (the old /backtests/<runId> shows the same page)
  *    The old /backtests list and /algorithms pages are gone (2026-11-28): /algorithms/<name> goes to the strategy's Code tab
  *    /features, /studies[/<id>]   The feature library (in the sidebar's Data group; /factors redirects) and every study (reached from Features)
- *    /data, /daily        Data (tabs: datasets, versions, checks, review, security) and the daily runs
- *    /users               Accounts and roles (the users permission)
+ *    /data                Data (tabs: datasets, versions, checks, review, security)
+ *    /pipeline[/records[/<runId>]]   System > Pipeline (2026-12-03): Tonight (the scheduled calls of one night, ?night=) and Records (every
+ *                         run record; was Daily runs at /daily, which redirects)
+ *    /users               System > Users: accounts and roles (the users permission)
  *    /account             Who is signed in, what the role allows, sign out */
 export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void }) {
   return (
@@ -86,8 +89,9 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/features" element={<FeaturesPage />} />
       <Route path="/studies" element={<StudiesPage />} />
       <Route path="/studies/:runId" element={<StudyDetail />} />
-      <Route path="/daily" element={<Runs />} />
-      <Route path="/daily/:runId" element={<RunDetail />} />
+      <Route path="/pipeline" element={<Pipeline />} />
+      <Route path="/pipeline/records" element={<Pipeline />} />
+      <Route path="/pipeline/records/:runId" element={<RunDetail />} />
       <Route path="/users" element={<Users me={me} />} />
       <Route path="/account" element={<Account me={me} onSignOut={onSignOut} />} />
 
@@ -99,7 +103,8 @@ export function AppRoutes({ me, onSignOut }: { me: LabMe; onSignOut?: () => void
       <Route path="/research/studies/*" element={<Moved to="/studies" />} />
       <Route path="/research" element={<Navigate to="/features" replace />} />
       <Route path="/factors" element={<Navigate to="/features" replace />} />
-      <Route path="/runs/*" element={<Moved to="/daily" />} />
+      <Route path="/runs/*" element={<Moved to="/pipeline/records" />} />
+      <Route path="/daily/*" element={<Moved to="/pipeline/records" />} />
       <Route path="*" element={<PageSection pad="page"><Empty>No such page. Use the navigation on the left.</Empty></PageSection>} />
     </Routes>
   );

@@ -11,7 +11,7 @@ After it is stuck:
   Go from latest to earliest: run the latest day first and the data is updated once to the day it needs; the data step is skipped for the earlier days, so FMP is not fetched twice.
   If you do not want to wait for the schedule, you can also start the manual runs now, from the latest day.
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from quantlab import outputs
 from quantlab.core import NY
@@ -26,14 +26,25 @@ LOOKBACK_DAYS = 30                                             # look back at mo
 
 def next_daily_run(now: datetime) -> datetime:
     """The time of the next scheduled call to /tasks/daily/start after now (including the minute of now), in US Eastern."""
+    return next_run(DAILY_CRON, now)
+
+
+def next_run(cron: str, now: datetime) -> datetime:
+    """The next time cron fires after now (including the minute of now), in US Eastern."""
     t = now.astimezone(NY).replace(second=0, microsecond=0)
     if t < now:
         t += timedelta(minutes=1)
     for _ in range(8 * 24 * 60):                               # look at most 8 days ahead
-        if _matches(DAILY_CRON, t):
+        if _matches(cron, t):
             return t
         t += timedelta(minutes=1)
-    raise ValueError("no scheduled run within 8 days: is DAILY_CRON wrong?")
+    raise ValueError(f"no scheduled run within 8 days: is {cron!r} wrong?")
+
+
+def times_on(cron: str, day: date) -> list[datetime]:
+    """Every time cron fires on a calendar day, in US Eastern."""
+    start = datetime.combine(day, time(0), NY)
+    return [t for t in (start + timedelta(minutes=i) for i in range(24 * 60)) if _matches(cron, t)]
 
 
 def _matches(cron: str, t: datetime) -> bool:

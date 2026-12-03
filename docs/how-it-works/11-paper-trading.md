@@ -94,7 +94,7 @@ All in the bucket, next to `results/`, written only by the pipeline (`quantlab/p
 
 An account's first file is the night before its first trading day: the starting cash and the first orders. Teammates read the files through `/files/paper/…` like the result files; the dashboard reads them through `GET /api/team/strategies/<name>/paper`.
 
-Each night also leaves a run record (`job_runs`, product `paper:<strategy>`), shown on Daily runs and on the tab's "Last night". A night that fails (the strategy raises) changes no stored day: the run is `failed`, the next call 30 minutes later tries again, and the tab shows the error until a night succeeds.
+Each night also leaves a run record (`job_runs`, product `paper:<strategy>`), shown on System › Pipeline (Records) and on the tab's "Last night". A night that fails (the strategy raises) changes no stored day: the run is `failed`, the next call 30 minutes later tries again, and the tab shows the error until a night succeeds.
 
 ## The Paper trade tab
 
