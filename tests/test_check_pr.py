@@ -39,6 +39,7 @@ def test_each_rule():
     assert "already merged" in one(merged=True)
     assert "outputs.py" in one(changed=["quantlab/outputs.py"])
     assert "budget" in one(changed=["tests/perf_budget.json"])
+    assert "golden" in one(changed=["tests/engine/golden/long_12m.json"])
     assert "migration" in one(changed=["sql/049_x.sql"])
     assert cp.problems("fix/y", "dev", RISK + "Adds migration 049.", ["sql/049_x.sql"], True, False) == []
     assert cp.problems("fix/y", "dev", "**Risk**\n" + "budget raised: why", ["tests/perf_budget.json"], True, False) == []
