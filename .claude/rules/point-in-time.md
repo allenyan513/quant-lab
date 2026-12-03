@@ -18,6 +18,9 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 - `DataPortal(store, as_of=None)` (everything visible, including the future) **is not allowed here**. It may be used in `quantlab/research/`
   for evaluations such as "returns afterwards" (`research/evaluate.py`), and elsewhere only as the base that `.at(day)` portals are made from
   (engine `context.py`, `features/api.py`, `jobs/steps.py`) or for calendar/latest-day lookups; it is never handed to feature, model or algorithm code.
+- `tests/test_point_in_time.py` checks all of this from the code (well under a second, every `check.sh`): in features, models and strategies no
+  store, Parquet, DuckDB or `quantlab.research` imports, no `portal.store`, `market_portal`, `.at(None)` or `date.today()` / `now()`;
+  a new `DataPortal(...)` with no `as_of` outside `quantlab/research/` fails until it is added to `FULL_PORTALS` with its reason (say so under Risk).
 - Returns use prices with `adjust="total"`; comparing prices only across a split uses `"split"`.
 
 ## Your own data (`data/mine/`, `quantlab/data/mine.py`)
