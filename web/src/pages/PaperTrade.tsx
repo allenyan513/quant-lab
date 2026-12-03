@@ -581,7 +581,7 @@ function Off({ p, d }: { p: Paper; d: TeamStrategyDetail }) {
                 <b>Try it on your laptop</b>
                 <span className="ui-meta">The same nightly replay over a stretch you pick, nothing stored: it prints the equity, fills and the orders it would place tonight.</span>
                 <span className="num" style={{ fontSize: 13 }}>
-                  uv run ql paper try {name} --from &lt;YYYY-MM-DD&gt;
+                  uv run ql admin paper try {name} --from &lt;YYYY-MM-DD&gt;
                 </span>
               </span>
               <span />
@@ -707,7 +707,7 @@ function Starting({ p, d }: { p: Paper; d: TeamStrategyDetail }) {
             <h3 className="tu-note-t">Good to know</h3>
             <p className="tu-note">A strategy that trains a model inside retrains on every nightly replay, so its nights take longer.</p>
             <p className="tu-note">
-              Want a preview first? <span className="num">uv run ql paper try {name} --from &lt;YYYY-MM-DD&gt;</span> on your laptop.
+              Want a preview first? <span className="num">uv run ql admin paper try {name} --from &lt;YYYY-MM-DD&gt;</span> on your laptop.
             </p>
           </Panel>
           <EarlierAccounts p={p} />

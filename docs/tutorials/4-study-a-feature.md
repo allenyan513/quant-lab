@@ -33,7 +33,7 @@ Two **guardrails** are checked but don't decide the verdict: S's average excess 
 ## 1. Score an existing feature
 
 ```bash
-uv run ql study feature roic --horizon 3
+uv run ql admin study feature roic --horizon 3
 ```
 
 On the real data leave out `--horizon` (the default is 12 months). The fake data spans only five years, so this page uses 3. It prints:
@@ -53,7 +53,7 @@ Read it top down: S beat SPY 46.9% of the time against 45.6% for everyone, so th
 Use `--negate` for a feature where smaller is better (low volatility, low RSI).
 
 > [!WARNING]
-> `ql study feature` always registers the study in the shared database: it shows on the dashboard for everyone and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
+> `ql admin study feature` always registers the study in the shared database: it shows on the dashboard for everyone and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
 
 ## 2. Compare with luck: the random baseline
 
@@ -105,7 +105,7 @@ Then refresh the feature list the dashboard reads, and check it is registered:
 
 ```bash
 uv run python -m quantlab.features.catalog
-uv run ql features list
+uv run ql admin features list
 ```
 
 ```text
@@ -215,7 +215,7 @@ sequenceDiagram
     A->>A: review, merge, release to main
     P->>P: every trading day from then on:<br/>computes momentum_6_1 for that day
     A->>P: backfills the history<br/>(ql admin features build --stage, then push)
-    Note over You,P: now everyone's features table has the column,<br/>and ql study feature momentum_6_1 works
+    Note over You,P: now everyone's features table has the column,<br/>and ql admin study feature momentum_6_1 works
 ```
 
 The pull request carries the feature, the regenerated `quantlab/features/catalog.json` (a test fails if you forget it) and your notebook. Run `./scripts/check.sh` before you open it (Claude does this by itself).
@@ -252,7 +252,7 @@ No single feature passes the 7-day ruler; a machine-learning model that combines
 
 ## If something goes wrong
 
-- **`Feature momentum_6_1 is not in the features table. Run ql admin features build --grid D … first`** from `ql study feature`: the feature is only in your code, not in the shared table, until it is merged and backfilled. Score it from your staged files (step 5).
+- **`Feature momentum_6_1 is not in the features table. Run ql admin features build --grid D … first`** from `ql admin study feature`: the feature is only in your code, not in the shared table, until it is merged and backfilled. Score it from your staged files (step 5).
 - **`StoreReadOnly: Local data is a read-only copy of https://…`** (after a traceback): you ran `ql admin features build` without `--dry-run` or `--stage`, or `ql admin features push`. That is the read-only copy doing its job.
 - **`ValueError: Feature momentum_6_1 is registered twice`**: two features share a name, or a notebook cell that defines a feature with `@feature` ran twice. Restart the kernel.
 - **`KeyError: The features table has no columns [...]`** from `short_signal.dataset`: same cause as the first item; it reads only the shared table.

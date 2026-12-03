@@ -69,3 +69,15 @@ def test_no_time_left_before_two_percent(monkeypatch):
 
 def test_durations():
     assert [console._duration(x) for x in (0.4, 59, 80, 3599, 3720)] == ["0s", "59s", "1m 20s", "59m 59s", "1h 02m"]
+
+
+def test_table_cuts_the_last_column_to_the_terminal(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "40")
+    out = io.StringIO()
+    console.table([("NAME", "<"), ("SHARPE", ">"), ("DESCRIPTION", "<")],
+                  [["long_12m", "1.49", "Long term: ranking of the stocks most likely to beat SPY"], ["x", "-", "short"]], out=out)
+    lines = out.getvalue().splitlines()
+    assert lines == ["NAME      SHARPE  DESCRIPTION",
+                     "long_12m    1.49  Long term: ranking o…",
+                     "x              -  short"]
+    assert all(len(line) < 40 for line in lines)

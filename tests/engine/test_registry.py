@@ -98,13 +98,15 @@ def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypa
 
 
 @pytest.mark.slow
+@pytest.mark.laptop                                                           # ql research needs nbclient, ipykernel, scikit-learn
 def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
+    """The ml template end to end: ql new, then ql research trains and saves the model, then ql backtest loads it and trades."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("✓ Created strategy rsi_volume\n") and "uv run ql backtest rsi_volume" in out
+    assert out.startswith("✓ Created strategy rsi_volume  from ml\n") and "uv run ql research rsi_volume" in out
     assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
                         "             (needs ./scripts/dev.sh running)\n")
     d = strategies_dir / "rsi_volume"
@@ -117,10 +119,13 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert registry.info("rsi_volume") == {"name": "rsi_volume", "description": "buy oversold on a volume spike",
                                            "owner": "member_b", "owner_email": "b@example.com", "outputs": False, "config_error": None}
     assert main(["new", "rsi_volume"]) == 2                                   # the folder already exists
-    # the generated template runs as is; the run records who ran it, the statistics, the engine and the code fingerprints
-    main_py = d / "main.py"                                                   # change the window in the code, as a teammate would
-    main_py.write_text(main_py.read_text(encoding="utf-8").replace(
-        "self.set_start_date(2015, 1, 1)", "self.set_start_date(2023, 1, 1)\n        self.set_end_date(2024, 6, 28)"), encoding="utf-8")
+    assert main(["backtest", "rsi_volume", "--run-dir", str(fresh_store.root / "no_model")]) == 1   # no model.pkl yet: says so
+    assert "ql research rsi_volume" in capsys.readouterr().out
+    # research trains and saves the model into the strategy's object store; the backtest loads it from there
+    assert main(["research", "rsi_volume"]) == 0, capsys.readouterr()
+    from quantlab.engine import backtest
+    monkeypatch.setattr(backtest, "SHARE", True)                              # recorded and uploaded, as when sharing is on
+    assert (fresh_store.root / "objects" / "rsi_volume" / "model.pkl").is_file()
     assert main(["backtest", "rsi_volume"]) == 0
     with connect() as conn:
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
@@ -129,7 +134,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert run["summary"]["code"] == registry.code_fingerprint(d)
     with connect() as conn:
         [c] = registry.curves(conn, [run["run_id"]])                                 # the equity curve was uploaded automatically
-    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 300
+    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 100
 
 
 def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):

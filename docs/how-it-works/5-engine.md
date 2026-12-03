@@ -357,7 +357,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
+For now a run is neither recorded nor uploaded, and there is no Dashboard line, whatever the settings (`SHARE` in `quantlab/engine/backtest.py`, off since 2026-12-03). With sharing on and your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
 
 ## Where it lives in the code
 
@@ -372,7 +372,8 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 | `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
 | `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
 | `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
-| `quantlab/cli/engine.py` | `ql new`, `ql backtest`, `ql admin live` |
+| `quantlab/cli/strategy.py` | `ql new`, `ql list`, `ql research`, `ql backtest`, `ql admin backtest`, `ql admin live` |
+| `quantlab/engine/report.py` | `report.html` in each backtest's run folder |
 | `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
 | `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
 | `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

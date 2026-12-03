@@ -1,10 +1,10 @@
-"""ql data (pull, status, catalog, mine) and ql admin data (load, daily update, checks, reviews).
+"""ql data pull and ql admin data (status, (load, daily update, checks, reviews, catalog, your own tables).
 
     ql admin data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
                                       first load or backfill a stretch of history
     ql admin data update [--date D] [--no-discover]
                                       bring data up to the close of D (default: last closed trading day)
-    ql data status                    which day the data is updated to, how many rows in each table
+    ql admin data status              which day the data is updated to, how many rows in each table
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest check in the database)
@@ -18,10 +18,11 @@
                                       pull a version of the remote to local; without REMOTE use the configured master
     ql admin data gc [--keep-days 30] [--yes]
                                       clean up old versions (lists first, deletes only with --yes)
-    ql data mine                      list the tables you put in data/mine/ yourself (quantlab/data/mine.py)
+    ql admin data mine                list the tables you put in data/mine/ yourself (quantlab/data/mine.py)
     ql admin data add-delisted [--from D] [--budget-gb G]
                                       add companies on the three US exchanges from FMP's delisted list
-    ql data catalog [--write FILE]    description of the data directory: each table's range, number of securities per
+    ql admin data catalog [--write FILE]
+                                      description of the data directory: each table's range, number of securities per
                                       year, known biases
     ql admin data french              fetch the Fama-French factors (the first run backfills the table)
 """
@@ -33,9 +34,9 @@ from quantlab.core.errors import DataCheckFailed, DataNotReady
 
 
 def register(user, admin) -> None:
-    user_data = user.add_parser("data", help="Data: pull it to this laptop, how far it is updated, what it holds").add_subparsers(
+    user_data = user.add_parser("data", help="Data: pull it to this laptop").add_subparsers(
         dest="data_command", required=True)
-    data = admin.add_parser("data", help="Data store: load, update, check, review").add_subparsers(dest="data_command", required=True)
+    data = admin.add_parser("data", help="Data store: load, update, check, review, catalog").add_subparsers(dest="data_command", required=True)
     load = data.add_parser("load", help="First load, or load a span of history")
     load.add_argument("--years", type=int, default=3, help="How many years back to load (default 3)")
     load.add_argument("--from", dest="first", type=date.fromisoformat, help="Start date (overrides --years)")
@@ -47,7 +48,7 @@ def register(user, admin) -> None:
     update.add_argument("--date", type=date.fromisoformat)
     update.add_argument("--no-discover", action="store_true", help="Skip the market-wide symbol list, only update known securities (for test stores)")
     update.set_defaults(func=_update)
-    user_data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
+    data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
     data.add_parser("french", help="Fetch Fama-French factors once (Ken French library; the first run backfills the table)").set_defaults(
         func=_french)
     check = data.add_parser("check", help="Run the checks on the current data")
@@ -84,7 +85,7 @@ def register(user, admin) -> None:
     pl.add_argument("--version")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
     pl.set_defaults(func=_pull)
-    m = user_data.add_parser("mine", help="List your own tables in data/mine/")
+    m = data.add_parser("mine", help="List your own tables in data/mine/")
     m.set_defaults(func=_mine)
     g = data.add_parser("gc", help="Clean up old versions")
     g.add_argument("--keep-days", type=int, default=30)
@@ -96,7 +97,7 @@ def register(user, admin) -> None:
     ad.add_argument("--symbols", help="Only these symbols, comma separated. For trial runs")
     ad.add_argument("--batch", type=int, default=200)
     ad.set_defaults(func=_add_delisted)
-    cat = user_data.add_parser("catalog", help="Data catalog: range of each table, securities per year, known biases")
+    cat = data.add_parser("catalog", help="Data catalog: range of each table, securities per year, known biases")
     cat.add_argument("--write", type=Path, help="Write to this file (Markdown); prints if not given")
     cat.set_defaults(func=_catalog)
 

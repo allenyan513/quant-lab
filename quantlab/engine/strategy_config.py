@@ -162,3 +162,18 @@ def load_all(root: Path) -> tuple[list[StrategyConfig], dict[str, str]]:
         except ConfigError as e:
             bad[d.name] = str(e)
     return good, bad
+
+
+def set_paper_trade(folder: Path, enabled: bool = True) -> bool:
+    """Turn paper trading on (or off) in strategies/<name>/config.json, keeping every other key and its order; the file is checked
+    by parse() before it is written. Returns False if it was already so. ql admin paper enable. The nightly run picks it up only once the
+    change is merged into main."""
+    folder = Path(folder)
+    f = folder / "config.json"
+    raw = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    if (raw.get("paper_trade") or {}).get("enabled", False) is enabled:
+        return False
+    raw["paper_trade"] = {**(raw.get("paper_trade") or {}), "enabled": enabled}
+    parse(folder.name, raw)
+    f.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return True

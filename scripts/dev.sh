@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local development: one command starts the API (ql web) and the frontend (Vite, reloads on code changes).
+# Local development: one command starts the API (ql admin web) and the frontend (Vite, reloads on code changes).
 #
 #   ./scripts/dev.sh                            # homepage http://localhost:5173/, dashboard /dashboard/, API on 8010
 #   API_PORT=8011 WEB_PORT=5174 ./scripts/dev.sh
@@ -9,7 +9,7 @@
 # Database: by default the member account on the production DB from .env.dev (read by quantlab/core/settings.py;
 # .env overrides it). Pages work; write operations are refused.
 # Ctrl-C stops both.
-# If you only use the console and don't change the frontend, `uv run ql web` alone is enough (it serves the built pages).
+# If you only use the console and don't change the frontend, `uv run ql admin web` alone is enough (it serves the built pages).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -46,7 +46,7 @@ echo "Database: settings from .env.dev / .env (by default the member account on 
 
 [[ -d web/node_modules ]] || pnpm --dir web install
 
-uv run ql web --port "$API_PORT" &
+uv run ql admin web --port "$API_PORT" &
 api=$!
 trap 'kill "$api" 2>/dev/null || true; wait "$api" 2>/dev/null || true' EXIT
 trap 'exit 130' INT TERM

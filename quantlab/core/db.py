@@ -166,7 +166,7 @@ def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = 
                 conn.close()                                 # mark the broken connection as closed so the outer with does not try to commit it
 
 
-# -- what a connection string points at (ql web, the local console) --
+# -- what a connection string points at (ql admin web, the local console) --
 
 LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
 

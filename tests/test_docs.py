@@ -27,7 +27,7 @@ DOCS = REPO / "docs"
 PAGES = sorted(DOCS.rglob("*.md"))
 
 # paths the tutorials create on the way (they don't exist in the repo until the reader runs the step)
-EXAMPLES = ("strategies/rsi_dip", "strategies/my_feature_study", "research/my_topic")
+EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_study", "research/my_topic")
 GENERATED = ("quantlab/api/internal/static",)   # build outputs, not in git
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
 ROOTS = ("quantlab/", "strategies/", "tests/", "web/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")

@@ -3,10 +3,11 @@
     run_and_record(settings, project, store=..., start=None, end=None) -> (RunResult, exit code)
 
 Steps: register the run in experiments (kind = backtest) -> run_algorithm -> (models trained inside the strategy: in-sample against
-out-of-sample, research/evaluate.py evaluate_training) -> statistics and the engine fingerprint into the summary ->
-finish the row -> the equity curve into backtest_curves -> upload the run directory to the bucket. With no database configured, or a
-run directory given outside the data directory (register=False), only the local run directory is written.
-The database and the upload only warn when they fail: the backtest itself is done.
+out-of-sample, research/evaluate.py evaluate_training) -> report.html in the run directory (engine/report.py, opens offline) ->
+statistics and the engine fingerprint into the summary -> finish the row -> the equity curve into backtest_curves -> upload the
+run directory to the bucket. With no database configured, one that can't be reached (checked once, up front, with a short
+timeout: on one laptop offline is normal, 2026-12-03), or a run directory given outside the data directory (register=False),
+only the local run directory is written. The database and the upload only warn when they fail: the backtest itself is done.
 """
 from __future__ import annotations
 
@@ -17,6 +18,10 @@ from pathlib import Path
 from quantlab.data.store import Store
 
 PROGRESS_EVERY = 5.0        # seconds between two progress writes
+# Off since 2026-12-03 (Allen): for now QuantLab is worked on one laptop, so `ql backtest` writes only the local run folder
+# and its report.html. It records nothing in the database and uploads nothing, and prints no dashboard link. True brings
+# all of that back as it was (the register=True path below is unchanged and still tested).
+SHARE = False
 
 
 def run_and_record(settings, project: str | Path, *, store: Store, start: date | None, end: date | None,
@@ -32,7 +37,7 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     from . import registry
     from .api import run_algorithm
 
-    register = register and settings.database_url is not None
+    register = register and settings.database_url is not None and _reachable(settings, report)
     run_id = run_id or E.new_run_id()
     name = Path(project).name
     where = where or "local"
@@ -62,6 +67,11 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             report(f"Evaluation failed: {e}")
             error, code = f"Evaluation failed: {e}", 1
     trained = _evaluate_training(result, store, project, report) if result.status == "completed" else None
+    try:
+        from .report import write as write_report
+        write_report(result.run_dir)
+    except Exception as e:  # noqa: BLE001 -- the report is a view of the run: never fail the backtest over it
+        report(f"Could not write report.html ({type(e).__name__}: {e})")
     if trained is not None:
         summary = {**(summary or {}), "training": trained}
     if register:
@@ -82,6 +92,18 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
             report(f"Could not upload the run directory to the source of truth ({type(e).__name__}: {e}): "
                    "the console's run page will not show its charts and log")
     return result, code
+
+
+def _reachable(settings, report) -> bool:
+    """One quick connection before the run, so an offline laptop gets one line instead of a warning at every step."""
+    try:
+        import psycopg
+        with psycopg.connect(settings.db_url(), connect_timeout=5) as conn:
+            conn.execute("select 1")
+        return True
+    except Exception as e:  # noqa: BLE001
+        report(f"The database can't be reached ({type(e).__name__}): this backtest is kept on this laptop only")
+        return False
 
 
 def _evaluate_training(result, store: Store, project, report) -> dict | None:
@@ -145,3 +167,48 @@ def _record(settings, report, fn, *args) -> None:
             fn(conn, *args)
     except Exception as e:  # noqa: BLE001
         report(f"Could not record the run in the database ({type(e).__name__}: {e}): the console's backtests page will not show it")
+
+
+def recorded(settings, strategy: str | None = None, limit: int = 20, local: bool = False) -> tuple[list[dict], str]:
+    """Past backtests, newest first: (rows, where they came from). ql admin backtest list, ql list (local=not SHARE).
+    From the database when one is configured (everyone's backtests, as the site shows them); with none, when it can't be
+    reached, or with local=True, from the run.json files in the local runs directory (this laptop's only)."""
+    from quantlab.research import experiments as E
+    if local:
+        where = "this laptop"
+    elif settings.database_url:
+        from quantlab.core import db
+        try:
+            with db.connect(settings.db_url()) as conn:
+                return E.find(conn, kind="backtest", name=strategy, limit=limit), "database"
+        except Exception as e:  # noqa: BLE001 -- offline: fall back to this laptop's runs
+            where = f"this laptop (the database could not be reached: {type(e).__name__})"
+    else:
+        where = "this laptop (no database configured)"
+    return E.local_runs(settings.data_root, name=strategy, kind="backtest")[:limit], where
+
+
+def one(settings, run_id: str) -> dict | None:
+    """One backtest by run id, for ql admin backtest show: the database row (who ran it, the summary) merged over the local run.json
+    (window, statistics, error) when this laptop has the run directory. None if neither knows it."""
+    import json
+
+    from quantlab.research import experiments as E
+    row = None
+    if settings.database_url:
+        from quantlab.core import db
+        try:
+            with db.connect(settings.db_url()) as conn:
+                row = E.get(conn, run_id)
+        except Exception:  # noqa: BLE001 -- offline: the local run.json is enough
+            row = None
+    path = Path(settings.data_root) / "runs" / run_id / "run.json"
+    local = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if row is None and local is None:
+        return None
+    out = {**(local or {}), **{k: v for k, v in (row or {}).items() if v is not None}}
+    if not out.get("statistics"):
+        out["statistics"] = ((row or {}).get("summary") or {}).get("statistics") or {}
+    out["run_dir"] = str(path.parent) if local is not None else None
+    out["in_database"] = row is not None
+    return out

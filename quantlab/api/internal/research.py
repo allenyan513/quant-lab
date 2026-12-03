@@ -4,7 +4,7 @@
     GET /api/studies?name=&limit=    the study registry (kind = study in the experiments table), grouped by name, with how many parameter sets were tried
     GET /api/studies/{run_id}        run.json, evaluation.json and the registration of one study
 
-"Latest ruler run" = the latest study of one feature by `ql study feature` (name single_feature, parameter feature). Runs from before
+"Latest ruler run" = the latest study of one feature by `ql admin study feature` (name single_feature, parameter feature). Runs from before
 2026-12-01, when the code said factor, are registered as single_factor with parameter factor and count the same (records never change).
 Coverage = the share of the stock universe where this feature is not null on the latest monthly grading day (features.coverage). The daily
 pipeline computes it and stores it in feature_coverage, read directly here; it is computed on the spot only when there are no rows at all

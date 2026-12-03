@@ -67,6 +67,28 @@ uv run ql admin store info
 
 It prints each table with its row count and date range; [tutorial 2](2-explore-data.md) walks through it.
 
+Then check the whole laptop at once:
+
+```bash
+uv run ql doctor
+```
+
+```text
+✓ Python           3.12.14
+✓ Settings         .env.dev; data in …/quant-lab/data
+✓ Data             version 2026-12-02T2227Z-81b05e, up to 2026-12-02
+✓ Features         the features table is here
+✓ Data source      reachable, latest version 2026-12-02T2227Z-81b05e
+✓ Database         not used for now: backtests stay on this laptop
+✓ Strategies       6 in strategies/, every config.json reads
+✓ Notebook runner  nbclient, ipykernel and scikit-learn are installed
+
+✓ Ready
+```
+
+A `✗` line is something to fix first, and the `→` line under it says how (usually `uv run ql data pull` or `uv sync`).
+A `!` line only limits you: offline, the data stays at the version you have. That is fine for working alone.
+
 ## 3. Start the local site
 
 ```bash
@@ -77,7 +99,7 @@ This starts two things and stops both on Ctrl-C:
 
 | Port | What |
 |---|---|
-| 8010 | The API (`ql web`): reads the database with the member account from `.env.dev`, and the data in `data/` |
+| 8010 | The API (`ql admin web`): reads the database with the member account from `.env.dev`, and the data in `data/` |
 | 5173 | The web pages (Vite), reloading when you edit `web/` |
 
 The first run installs the web packages (`pnpm --dir web install`). When it is ready it prints:

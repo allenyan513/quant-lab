@@ -1,10 +1,20 @@
 """The command-line entry point: ql. It only dispatches.
 
 Two kinds of commands (Allen 2026-12-03):
-- user commands, `ql <command>`: what a teammate does with read-only data (pull data, backtest, try paper trading, study a feature).
-  `ql --help` lists only these.
+- user commands, `ql <command>`: built around a strategy, the steps a teammate (or the course's grader) takes on one laptop, and
+  `ql --help` lists only these (the course version, 2026-12-03; the rest waits under admin until after the course):
+      ql doctor                  is this laptop set up: settings, data, strategies, the notebook runner
+      ql data pull               copy the data here
+      ql new <name>              a strategy folder whose main.py and research.ipynb run as they are
+      ql list                    the strategies, with their last backtest
+      ql research <name>         run strategies/<name>/research.ipynb (it trains the model and saves it)
+      ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
 - admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
-  fake data, and the extra research tools. Most need write access (.env.prod).
+  past backtests, paper trading, fake data, the local server (ql admin web, which ./scripts/dev.sh starts), and the research tools.
+  Most need write access (.env.prod).
+
+Following https://clig.dev and how git and gh behave: `ql` alone prints the help, the help is grouped by step with examples, an unknown
+command gets the nearest ones ("did you mean"), and a strategy name that doesn't exist is asked for again on a terminal (cli/strategy.py).
 
 The whole command line lives in this folder (2026-12-03), one file per group of commands. Each file has register(user, admin), adding its
 commands to one tree or both, and handlers that only read the arguments, call the core code (quantlab/data, engine, research, ...) and
@@ -13,38 +23,76 @@ print. Core code never imports quantlab.cli. To add a command, change the file o
 Signature of a subcommand handler: (args, settings) -> exit code. Attach it with set_defaults(func=...).
 """
 import argparse
+import difflib
 import importlib
+import re
 import sys
 
 from quantlab.core import settings as settings_mod
 
 SUBCOMMANDS = [
     "quantlab.cli.core",              # ql admin store, ql admin fixtures, ql admin db
-    "quantlab.cli.data",              # ql data, ql admin data
-    "quantlab.cli.features",          # ql features, ql admin features
-    "quantlab.cli.research",          # ql study, ql admin study
+    "quantlab.cli.data",              # ql data pull, ql admin data
+    "quantlab.cli.features",          # ql admin features
+    "quantlab.cli.research",          # ql admin study
     "quantlab.cli.lab",               # ql admin lab
-    "quantlab.cli.engine",            # ql new, ql backtest, ql admin live
-    "quantlab.cli.results",           # ql results, ql admin results
-    "quantlab.cli.paper",             # ql paper, ql admin paper
-    "quantlab.cli.web",               # ql web
+    "quantlab.cli.doctor",            # ql doctor
+    "quantlab.cli.strategy",          # ql new, ql list, ql research, ql backtest, ql admin backtest, ql admin live
+    "quantlab.cli.results",           # ql admin results
+    "quantlab.cli.paper",             # ql admin paper
+    "quantlab.cli.web",               # ql admin web
     "quantlab.cli.jobs",              # ql admin job
 ]
 
 
+ORDER = ("doctor", "data", "new", "list", "research", "backtest", "admin")      # ql --help lists the user commands in the order they are used
+
+STEPS = """The steps, in order:
+  1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
+                   uv run ql data pull              copy the data to this laptop
+  2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
+                   uv run ql list                   your strategies and their last backtests
+  3. Research      uv run ql research rsi_dip       run its research.ipynb: train the model and save it
+  4. Backtest      uv run ql backtest rsi_dip       run its main.py: statistics here, the full report in report.html
+
+Each command finds its file in strategies/<name>/ by name: main.py, research.ipynb, config.json.
+More: ql <command> --help.  Operations commands: ql admin --help."""
+
+_INVALID = re.compile(r"invalid choice: '([^']*)' \(choose from (.*)\)")
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse with a "did you mean" on an unknown command, as git does (`git statu` -> "The most similar command is status")."""
+
+    def error(self, message):
+        m = _INVALID.search(message)
+        if m:
+            choices = [c.strip(" '") for c in m.group(2).split(",")]
+            near = difflib.get_close_matches(m.group(1), choices, n=2)
+            message = f"unknown command {m.group(1)!r}" + (f": did you mean {' or '.join(near)}?" if near else "") + \
+                      f" (one of {', '.join(choices)})"
+        super().error(message)
+
+
 def build_parser(modules=SUBCOMMANDS) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ql", description="QuantLab command line. Operations commands: ql admin --help")
-    user = parser.add_subparsers(dest="command", required=True)
-    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, the database, fake data, extra research tools"
+    parser = Parser(prog="ql", description="QuantLab: write a trading strategy, research it in a notebook, backtest it.",
+                    epilog=STEPS, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"QuantLab {settings_mod.load().code_version}")
+    user = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, the database, fake data, the local server, research tools"
                             ).add_subparsers(dest="admin_command", required=True)
     for name in modules:
         importlib.import_module(name).register(user, admin)
-    user.choices["admin"] = user.choices.pop("admin")             # list admin last in ql --help
-    user._choices_actions.append(user._choices_actions.pop(0))
+    rank = {name: i for i, name in enumerate(ORDER)}
+    user._choices_actions.sort(key=lambda a: rank.get(a.dest, len(ORDER)))
     return parser
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:                           # `ql` alone: the help, not an error (clig.dev)
+        build_parser().print_help()
+        return 0
     args = build_parser().parse_args(argv)
     settings = settings_mod.load()
     from quantlab.data import mirror

@@ -1,8 +1,11 @@
-"""After ql backtest: registered in the database (the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
+"""ql backtest keeps a run on this laptop while sharing is off (backtest.SHARE, 2026-12-03). With it on: registered in the database
+(the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
+import json
 import shutil
 from datetime import date
 
 from quantlab.cli import main
+from quantlab.engine import backtest
 from quantlab.engine.registry import STRATEGIES
 from quantlab.research import experiments as E
 
@@ -26,6 +29,7 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
+    monkeypatch.setattr(backtest, "SHARE", True)
     assert main(["backtest", _long_12m(tmp_path)]) == 0
     with connect() as conn:
         [row] = E.find(conn, kind="backtest")
@@ -43,12 +47,31 @@ def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_p
     """Only a registered run is on the site: no link with --run-dir, nor without a database."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    monkeypatch.setattr(backtest, "SHARE", True)
     args = ["backtest", _long_12m(tmp_path)]
     assert main([*args, "--run-dir", str(tmp_path / "own")]) == 0
     monkeypatch.delenv("QCLAB_DATABASE_URL")
     assert main(args) == 0
     out = capsys.readouterr().out
     assert out.count("Backtest completed") == 2 and "Dashboard" not in out
+
+
+def test_while_sharing_is_off_a_run_stays_on_the_laptop(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
+    """backtest.SHARE off (2026-12-03): a database and a data origin are configured, yet nothing is recorded or uploaded, and
+    the output ends with the local report instead of a dashboard link."""
+    origin = tmp_path / "origin"
+    shutil.copytree(fresh_store.root, origin)
+    monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
+    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    assert backtest.SHARE is False
+    assert main(["backtest", _long_12m(tmp_path)]) == 0
+    with connect() as conn:
+        assert E.find(conn, kind="backtest") == []
+    [run] = list((fresh_store.root / "runs").iterdir())
+    assert (run / "report.html").is_file() and not (origin / "runs").exists()
+    out = capsys.readouterr().out
+    assert "Dashboard" not in out and "uploaded" not in out and "  Report  " in out and out.endswith("(open it in a browser: no server needed)\n")
 
 
 def test_start_and_end_are_gone(capsys):
@@ -99,3 +122,59 @@ def test_progress_is_written_while_it_runs(fresh_store, pg, connect, monkeypatch
         row = E.get(conn, result.run_id)
     assert row["status"] == "completed" and row["place"] == "cloud" and row["requested_by"] == "a@x.com"
     assert row["progress"]["done"] == row["progress"]["total"] > 0 and row["progress"]["day"] == "2024-11-29"
+
+
+def _run_json(root, run_id, name, status="completed", **extra):
+    d = root / "runs" / run_id
+    d.mkdir(parents=True)
+    run = {"run_id": run_id, "kind": "backtest", "name": name, "params": {"top": "30"}, "start": "2024-11-01", "end": "2024-12-02",
+           "code_version": "abc1234", "data_version": "v1", "where": "local", "status": status,
+           "started_at": f"2026-12-0{run_id[-1]}T10:00:00Z", "statistics": {"Annual Return": "12.50%", "Sharpe Ratio": "0.91"}, **extra}
+    (d / "run.json").write_text(json.dumps(run), encoding="utf-8")
+
+
+def test_backtest_list_and_show_without_a_database(tmp_path, monkeypatch, capsys):
+    """No database configured: ql admin backtest list and show read this laptop's run.json files (2026-12-03)."""
+    monkeypatch.setattr(backtest, "SHARE", True)                 # sharing on: the database is asked first, and there is none
+    monkeypatch.setenv("QUANTLAB_DATA", str(tmp_path))
+    _run_json(tmp_path, "20261201T100000-aaaaa1", "momentum_top20")
+    _run_json(tmp_path, "20261202T100000-bbbbb2", "short_14", status="failed", error="ZeroDivisionError: division by zero")
+    (tmp_path / "runs" / "20261203T100000-ccccc3").mkdir()                       # a study's folder without run.json: skipped
+    assert main(["admin", "backtest", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "(this laptop (no database configured))" in out
+    assert out.index("20261202T100000-bbbbb2") < out.index("20261201T100000-aaaaa1")            # newest first
+    assert main(["admin", "backtest", "list", "momentum_top20"]) == 0
+    out = capsys.readouterr().out
+    assert "20261201T100000-aaaaa1  momentum_top20" in out and "short_14" not in out and "12.50%" in out
+    assert main(["admin", "backtest", "show", "20261202T100000-bbbbb2"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("✗ Backtest short_14 failed  20261202T100000-bbbbb2\n")
+    assert "Window      2024-11-01 .. 2024-12-02" in out and "Parameters  top=30" in out and "ZeroDivisionError" in out
+    assert "Folder" in out and "Dashboard" not in out                         # not in a database: no page on the site
+    assert main(["admin", "backtest", "show", "20261130T000000-zzzzzz"]) == 1
+
+
+def test_backtest_list_and_show_from_the_database(tmp_path, pg, connect, monkeypatch, capsys):
+    """With a database: everyone's backtests, who ran each, and a link to its page; the window still comes from a local run.json."""
+    monkeypatch.setattr(backtest, "SHARE", True)
+    monkeypatch.setenv("QUANTLAB_DATA", str(tmp_path))
+    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    with connect() as conn:
+        for run_id, who in (("20261201T100000-aaaaa1", "a@example.com"), ("20261202T100000-bbbbb2", "b@example.com")):
+            E.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": "momentum_top20", "params": {"params": {"top": "30"}},
+                                  "code_version": "abc1234", "where": "local", "status": "running", "requested_by": who})
+            E.record_finish(conn, run_id, "completed", {"statistics": {"Annual Return": "7.00%", "Sharpe Ratio": "0.40"}})
+        E.record_start(conn, {"run_id": "20261202T110000-study1", "kind": "study", "name": "single_feature", "code_version": "x",
+                              "where": "local", "status": "running"})
+    _run_json(tmp_path, "20261201T100000-aaaaa1", "momentum_top20")             # only this one ran on this laptop
+    assert main(["admin", "backtest", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "(database)" in out and "b@example.com" in out and "a@example.com" in out and "study1" not in out
+    assert main(["admin", "backtest", "show", "20261202T100000-bbbbb2"]) == 0
+    out = capsys.readouterr().out
+    assert "By          b@example.com" in out and "Parameters  top=30" in out and "Annual Return  7.00%" in out
+    assert "/strategy/momentum_top20/backtests/20261202T100000-bbbbb2" in out and "Folder" not in out
+    assert main(["admin", "backtest", "show", "20261201T100000-aaaaa1"]) == 0
+    out = capsys.readouterr().out
+    assert "Window      2024-11-01 .. 2024-12-02" in out and "Folder" in out and "Dashboard" in out

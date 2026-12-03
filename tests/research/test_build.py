@@ -181,7 +181,7 @@ def test_cli_monthly_range_and_dry_run(fresh_store, capsys):
 
 
 def test_cli_list(capsys, tmp_path):
-    assert _run(["features", "list"], tmp_path) == 0
+    assert _run(["admin", "features", "list"], tmp_path) == 0
     out = capsys.readouterr().out
     assert all(n in out for n in THREE)
 

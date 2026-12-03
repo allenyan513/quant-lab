@@ -1,6 +1,6 @@
-"""ql results and ql admin results: the daily result files of strategies with outputs on (the core is quantlab/live/outputs.py).
+"""ql admin results and ql admin results: the daily result files of strategies with outputs on (the core is quantlab/live/outputs.py).
 
-    ql results list                                   strategies with outputs on and their current versions
+    ql admin results list                             strategies with outputs on and their current versions
     ql admin results produce <ID> [--date D]          produce one day's result (what the daily pipeline does; skipped if it exists)
     ql admin results history <ID> --version V --from D --to D
                                                       before a version change: backfill this version's results over a past period
@@ -11,10 +11,9 @@ from quantlab.live.outputs import OutputStrategy, output_strategies, produce, pr
 
 
 def register(user, admin) -> None:
-    user.add_parser("results", help="daily results: strategies with outputs on").add_subparsers(
-        dest="results_command", required=True).add_parser("list", help="strategies with outputs on (outputs.enabled in config.json) and their current versions").set_defaults(func=_list)
-    r = admin.add_parser("results", help="daily results: fill in a day, backfill history before a version change").add_subparsers(
-        dest="results_command", required=True)
+    r = admin.add_parser("results", help="daily results: which strategies have them, fill in a day, backfill history before a version change"
+                         ).add_subparsers(dest="results_command", required=True)
+    r.add_parser("list", help="strategies with outputs on (outputs.enabled in config.json) and their current versions").set_defaults(func=_list)
     p = r.add_parser("produce", help="produce one day's result (what the daily pipeline does; skipped if it already exists)")
     p.add_argument("strategy", help="strategy ID, e.g. long_12m")
     p.add_argument("--date", type=date.fromisoformat, help="the day (YYYY-MM-DD); defaults to the next trading day that is due a result")

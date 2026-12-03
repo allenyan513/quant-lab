@@ -30,6 +30,9 @@ dev = [
     "fg-data-profiling>=4.20.0",
     "ipywidgets>=8.1.9",
     "lightgbm>=4.7.0",
+    "nbclient>=0.10",
+    "nbformat>=5.10",
+    "scikit-learn>=1.5",
 ]
 
 [build-system]

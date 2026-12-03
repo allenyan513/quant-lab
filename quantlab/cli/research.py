@@ -1,6 +1,6 @@
-"""ql study ...
+"""ql admin study ... (all admin since 2026-12-03: a teammate researches in notebooks)
 
-        ql study feature roic --horizon 12           run one feature through the ruler, print the result and register it (single_feature)
+        ql admin study feature roic --horizon 12          run one feature through the ruler, print the result and register it (single_feature)
         ql admin study model v5 --horizon 12         run one model (strategies/<name>/model_<version>.py) through the ruler, registered as long_model
         ql admin study baseline --draws 1000         random baseline: how large a main metric luck can give
         ql admin study list [--name single_feature]  look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
@@ -16,11 +16,9 @@ _GUARD = {"正常": "ok", "破了": "broken"}
 
 
 def register(user, admin) -> None:
-    study = user.add_parser("study", help="Research: evaluate a feature").add_subparsers(
-        dest="study_command", required=True)
-    extra = admin.add_parser("study", help="More research: evaluate a model, random baseline, experiment registry").add_subparsers(
-        dest="study_command", required=True)
-    f = study.add_parser("feature", help="Evaluate one feature")
+    extra = admin.add_parser("study", help="Research tools: evaluate a feature or a model, random baseline, experiment registry"
+                             ).add_subparsers(dest="study_command", required=True)
+    f = extra.add_parser("feature", help="Evaluate one feature")
     f.add_argument("feature")
     f.add_argument("--horizon", type=int, default=12, help="Horizon in months (default 12)")
     f.add_argument("--grid", choices=["M", "D"], default="M")

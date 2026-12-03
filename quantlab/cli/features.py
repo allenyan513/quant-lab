@@ -1,4 +1,4 @@
-"""ql features ...
+"""ql admin features ... (all admin since 2026-12-03: a teammate's research reads the features table in a notebook)
 
         ql admin features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
         ql admin features build --grid D --date 2026-11-19               compute one day only (the daily pipeline calls the same function)
@@ -8,7 +8,7 @@
                                                                      large backfill: compute locally first, one file per
                                                                      year
     ql admin features push data/stage/features                       then upload in one go (takes the lock, one data version)
-    ql features list                                                 registered features and descriptions
+    ql admin features list                                           registered features and descriptions
 """
 import sys
 from datetime import date
@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 def register(user, admin) -> None:
-    features = admin.add_parser("features", help="Build features (writes the data)").add_subparsers(
+    features = admin.add_parser("features", help="Features: which exist, build them (writes the data)").add_subparsers(
         dest="features_command", required=True)
     build = features.add_parser("build", help="Build features and write them into the data directory")
     build.add_argument("--grid", choices=["M", "D"], default="D", help="M = first trading day of each month; D = every day")
@@ -32,9 +32,7 @@ def register(user, admin) -> None:
     push.add_argument("stage", type=Path, help="The directory used by ql admin features build --stage")
     push.set_defaults(func=_push)
     build.set_defaults(func=_build)
-    user.add_parser("features", help="The features table: which features exist").add_subparsers(
-        dest="features_command", required=True).add_parser(
-        "list", help="Registered features and their descriptions").set_defaults(func=_list)
+    features.add_parser("list", help="Registered features and their descriptions").set_defaults(func=_list)
 
 
 def _build(args, settings) -> int:

@@ -247,4 +247,4 @@ def _tail(run_dir: Path, n: int = 5) -> str:
     return " | ".join(log.read_text(encoding="utf-8").splitlines()[-n:])
 
 
-# -- command line: ql results --
+# -- command line: ql admin results --

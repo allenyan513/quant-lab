@@ -1,7 +1,9 @@
-"""ql paper and ql admin paper: paper trading (the core is quantlab/live/paper.py).
+"""ql admin paper: paper trading (the core is quantlab/live/paper.py). Under admin while the course version shows only the
+strategy commands (2026-12-03).
 
-    ql paper list                          strategies with paper_trade.enabled and their running account
-    ql paper try <strategy> --from D       replay a strategy from a day you pick up to the next open, on this laptop only (nothing is stored)
+    ql admin paper enable <strategy>       turn paper trading on in strategies/<strategy>/config.json; it runs every night once merged into main
+    ql admin paper list                    strategies with paper_trade.enabled and their running account
+    ql admin paper try <strategy> --from D replay a strategy from a day you pick up to the next open, on this laptop only (nothing is stored)
     ql admin paper run <ID> [--date D]     run one night for a strategy (what the daily pipeline does; needs write access to the bucket)
 """
 from datetime import date
@@ -11,18 +13,35 @@ from quantlab.live.paper import PaperStrategy, _replay, paper_strategies, read_a
 
 
 def register(user, admin) -> None:
-    p = user.add_parser("paper", help="paper trading: strategies with it on, try one on this laptop").add_subparsers(
-        dest="paper_command", required=True)
-    p.add_parser("list", help="strategies with paper_trade.enabled and their running account").set_defaults(func=_list)
-    r = admin.add_parser("paper", help="paper trading: run a night (the daily pipeline's step)").add_subparsers(
-        dest="paper_command", required=True).add_parser("run", help="run one night for a strategy (what the daily pipeline does; needs write access to the bucket)")
+    a = admin.add_parser("paper", help="paper trading: turn it on, the accounts, run a night (the daily pipeline's step), try one on this laptop"
+                         ).add_subparsers(dest="paper_command", required=True)
+    e = a.add_parser("enable", help="turn paper trading on for a strategy (config.json); it runs every night once merged into main")
+    e.add_argument("strategy", help="strategy name, a folder under strategies/")
+    e.set_defaults(func=_enable)
+    a.add_parser("list", help="strategies with paper_trade.enabled and their running account").set_defaults(func=_list)
+    r = a.add_parser("run", help="run one night for a strategy (what the daily pipeline does; needs write access to the bucket)")
     r.add_argument("strategy", help="strategy ID, e.g. momentum_top20")
     r.add_argument("--date", type=date.fromisoformat, help="D, the next trading day (default: the one due now)")
     r.set_defaults(func=_run_cmd)
-    t = p.add_parser("try", help="replay a strategy from a day you pick up to the next open, on this laptop only (nothing is stored)")
+    t = a.add_parser("try", help="replay a strategy from a day you pick up to the next open, on this laptop only (nothing is stored)")
     t.add_argument("strategy", help="strategy ID or folder")
     t.add_argument("--from", dest="first", type=date.fromisoformat, required=True, help="first trading day")
     t.set_defaults(func=_try)
+
+
+def _enable(args, settings) -> int:
+    from quantlab.core import console
+    from quantlab.engine import registry, strategy_config
+    folder = registry.STRATEGIES / args.strategy
+    if not (folder / "main.py").is_file():
+        console.status(False, f"No strategy {args.strategy}", "(a folder under strategies/ with a main.py)")
+        return 1
+    changed = strategy_config.set_paper_trade(folder, True)
+    console.status(True, f"Paper trading {'turned on' if changed else 'was already on'} for {args.strategy}")
+    console.steps([("Commit it:", console.rel(folder / "config.json")),
+                   ("Merge it:", "a pull request into dev; it runs every night once released to main"),
+                   ("Follow it:", "uv run ql admin paper list")])
+    return 0
 
 
 def _list(args, settings) -> int:
@@ -38,7 +57,7 @@ def _run_cmd(args, settings) -> int:
     from quantlab.data.store import Store
     if mirror.read_only(settings):
         raise SystemExit(f"the source of truth {settings.data_origin} is a read-only endpoint, so nothing could be stored: "
-                         "use `ql paper try` on a laptop")
+                         "use `ql admin paper try` on a laptop")
     found = {s.id: s for s in paper_strategies()}
     if args.strategy not in found:
         raise SystemExit(f"{args.strategy} does not have paper_trade.enabled; strategies with it: {sorted(found)}")

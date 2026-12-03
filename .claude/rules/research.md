@@ -40,8 +40,8 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
 - Models trained inside a backtest (`self.train`, `quantlab/engine/training.py`) are measured in and out of sample by `quantlab/research/evaluate.py` `evaluate_training`
   on the short-horizon ruler (`daily.py`); `ql backtest` runs it by itself.
 - Ablation (`ql admin lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
-- Backtests (`ql backtest`, laptops only) are registered in the database and their run directory uploaded when done, visible on the strategy's page
-  (online once the strategy's folder is on main).
+- Backtests (`ql backtest`, laptops only) stay on the laptop for now: run directory and report.html only (`SHARE = False` in `quantlab/engine/backtest.py`,
+  Allen 2026-12-03). With it on they are registered in the database and their run directory uploaded, visible on the strategy's page.
 
 ## Mining factors from papers (`research/03_paper_factors/<author year_factor>/`)
 

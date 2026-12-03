@@ -144,7 +144,7 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     assert main(["admin", "results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
-    assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out
+    assert main(["admin", "results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out
 
 
 TOP_KEYS = ["format", "strategy", "version", "as_of", "data_through", "horizon", "generated_at", "code_version",
