@@ -47,7 +47,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   (no display title since 2026-12-01); author, description and outputs / paper_trade / live_trade come from each `config.json`, read only
   through `quantlab/engine/strategy_config.py`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
   "Other code" when their code fingerprint (`summary.code`) differs from the site's folder. The frontend never hard-codes strategy names.
-- A strategy's daily outputs come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
+- A strategy's daily outputs come from its result files (`quantlab/live/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (strategy page: https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e, 2026-12-01; backtest

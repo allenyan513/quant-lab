@@ -3,8 +3,8 @@
     (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
     -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
-    results/<strategy id>/<date>.json in the bucket (quantlab/outputs.py). That file is the platform's only output.
-    -> (5) paper trading: each strategy with paper_trade.enabled is run forward on simulated money up to D's open (quantlab/paper.py);
+    results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
+    -> (5) paper trading: each strategy with paper_trade.enabled is run forward on simulated money up to D's open (quantlab/live/paper.py);
     the day just closed goes to paper/<strategy id>/<account>/<day>.json. Strategies switched off get their running account ended.
 
 This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
@@ -265,7 +265,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
 
 
 def _paper_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
-    """Run every strategy with paper on up to D's open (quantlab/paper.py). One run record per try (job_runs: product = paper:<id>);
+    """Run every strategy with paper on up to D's open (quantlab/live/paper.py). One run record per try (job_runs: product = paper:<id>);
     T already stored = skipped without a record (the schedule calls every 30 minutes). Returns "whether anything failed"; one strategy failing does not affect the others."""
     if deps.paper_strategies is None or deps.paper_step is None:
         return False

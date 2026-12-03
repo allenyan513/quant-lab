@@ -79,7 +79,7 @@ CJK = re.compile(r"[　-〿一-鿿＀-￯]")
 # the number is how many lines may hold it. A new line with Chinese anywhere else fails.
 CHINESE_VALUES = {
     "quantlab/engine/strategy_config.py": (2, "result files format 1 write the horizon as 12 个月 / 7 个交易日"),
-    "quantlab/outputs.py": (2, "the same horizon, in the format's docs"),
+    "quantlab/live/outputs.py": (2, "the same horizon, in the format's docs"),
     "docs/how-it-works/6-strategies.md": (4, "the same horizon, shown to readers"),
     "docs/tutorials/5-daily-outputs.md": (4, "the same horizon, shown to readers"),
     "quantlab/data/quality.py": (1, "notes written by older daily updates"),

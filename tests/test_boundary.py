@@ -1,5 +1,5 @@
 """QuantLab is a general quant platform (2026-11-27): grading into tiers, publishing and /v1 were sweetvaluelab.com's business and are gone
-(handed over to quant-trading). The platform's only output is one result file per live strategy per day (quantlab/outputs.py).
+(handed over to quant-trading). The platform's only output is one result file per live strategy per day (quantlab/live/outputs.py).
 Nothing may bring the grades package back."""
 import ast
 from pathlib import Path

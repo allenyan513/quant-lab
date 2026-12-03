@@ -35,7 +35,7 @@ export type Overview = {
   };
 };
 
-// -- Daily results (quantlab/outputs.py, format 1) --
+// -- Daily results (quantlab/live/outputs.py, format 1) --
 export type ResultIndex = { strategy: string; version: string | null; latest: string | null; days: string[] };
 export type ResultFile = {
   format: number;
@@ -51,7 +51,7 @@ export type ResultFile = {
   insights: InsightRow[];
 };
 
-// -- Paper trading (quantlab/paper.py, format 1) --
+// -- Paper trading (quantlab/live/paper.py, format 1) --
 export type PaperSegment = {
   n: number;
   start: string;

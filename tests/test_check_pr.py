@@ -37,7 +37,7 @@ def test_each_rule():
     assert "no body" in one(body=None)
     assert "not pushed" in one(pushed=False)
     assert "already merged" in one(merged=True)
-    assert "outputs.py" in one(changed=["quantlab/outputs.py"])
+    assert "outputs.py" in one(changed=["quantlab/live/outputs.py"])
     assert "budget" in one(changed=["tests/perf_budget.json"])
     assert "golden" in one(changed=["tests/engine/golden/long_12m.json"])
     assert "migration" in one(changed=["sql/049_x.sql"])

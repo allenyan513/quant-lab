@@ -33,9 +33,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from quantlab import outputs
 from quantlab.contracts.schemas import TABLES
 from quantlab.data.store import Store
+from quantlab.live import outputs
 
 from ..identity import require_admin
 from .common import need_store, plain, records, save_if_allowed

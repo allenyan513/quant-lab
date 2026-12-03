@@ -106,7 +106,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 - `quantlab-daily`: US Eastern weekdays 17:00-22:30, every 30 minutes, `POST /tasks/daily/start`. It returns 202 within about 10 s; the run itself is a second request
   the service sends to its own `/tasks/daily`, which keeps CPU while in flight, up to the 3600 s request timeout (`quantlab/jobs/start.py`: Cloud Scheduler waits at most
   30 minutes, the pipeline takes about 40). The pipeline: update data → checks → suspects → features → coverage → one result file per live strategy
-  (`results/<strategy>/<grading day>.json`, `quantlab/outputs.py`). Finished steps are skipped and a second run finds the lock taken ("busy"), so extra calls are harmless;
+  (`results/<strategy>/<grading day>.json`, `quantlab/live/outputs.py`). Finished steps are skipped and a second run finds the lock taken ("busy"), so extra calls are harmless;
   when FMP is not complete it returns waiting and the next slot tries again. A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
 - `quantlab-watchdog`: 21:30 US Eastern on weekdays, `POST /tasks/watchdog`: if a strategy with outputs on (`outputs.enabled` in `strategies/<ID>/config.json`) has no result file
   for the next trading day, it fires a `deadline` alert.

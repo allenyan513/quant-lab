@@ -11,7 +11,7 @@ the data itself (manifests, tables, models, daily results, paper accounts) canno
 other write. Allen 2026-11-29: the read token is in .env.dev, so anyone with the repo can add files to a run directory; accepted for now.
 
 Only CURRENT and files under manifests/, core/, features/, models/, runs/ and results/ can be read; raw/ (raw FMP responses, large, not needed for research) is not served.
-results/ holds the daily results of the strategies (quantlab/outputs.py): anyone outside reads them from here with the read-only token.
+results/ holds the daily results of the strategies (quantlab/live/outputs.py): anyone outside reads them from here with the read-only token.
 Source of truth: if the service has QUANTLAB_DATA_ORIGIN set (online it is gs://bucket) read that; if not (local development) read the local data directory.
 """
 import re

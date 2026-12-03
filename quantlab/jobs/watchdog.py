@@ -6,10 +6,10 @@ Each problem logs one alert line (alerts.fire("deadline", ...)), and the "quant-
 """
 from datetime import datetime
 
-from quantlab import outputs
 from quantlab.core import db, runs
 from quantlab.core.log import log
 from quantlab.data.calendar import grading_day, prev_session
+from quantlab.live import outputs
 
 from . import alerts
 from .daily import NO_MODEL

@@ -6,7 +6,7 @@ keeps each day's positions, so one replay can rebuild every stored day. The fill
     broker.positions()                 what it holds now: [{"symbol", "sid", "quantity", "avg_price", "price"}, ...]
     broker.positions_by_day            {day: positions at that day's close}
     holdings_of(broker)                the same for any Broker (a backtest writes its holdings at the end with it)
-    state(engine)                      everything quantlab/paper.py needs from one replay; written to paper.json in the run directory
+    state(engine)                      everything quantlab/live/paper.py needs from one replay; written to paper.json in the run directory
 
 How a paper run differs from a backtest (loop.Engine with paper=True):
 - The algorithm sees live_mode = True (it behaves as in daily production), but training inside the strategy is allowed: the
@@ -74,7 +74,7 @@ def _order_row(o) -> dict:
 
 
 def state(engine) -> dict:
-    """One replay, as quantlab/paper.py reads it (paper.json in the run directory):
+    """One replay, as quantlab/live/paper.py reads it (paper.json in the run directory):
     days      [{"day", "cash", "holdings", "equity", "benchmark", "dividends", "positions": [...]}, ...]  one per trading day replayed
     fills     every fill (trades.csv's rows, delisting liquidations included)
     orders    every order placed, with where it ended up (filled at an open, canceled, invalid, or still open)

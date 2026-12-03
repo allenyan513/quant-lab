@@ -31,7 +31,7 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
     app_mod = pytest.importorskip("quantlab.api.app")
 
     # daily results: the fake data has no model file for short_v1 (online it is in the bucket), so only long_12m runs (v5 in config)
-    from quantlab import outputs
+    from quantlab.live import outputs
     long_only = [s for s in outputs.output_strategies() if s.id == "long_12m"]
     monkeypatch.setattr(outputs, "output_strategies", lambda: long_only)
 

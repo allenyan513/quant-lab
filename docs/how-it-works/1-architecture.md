@@ -122,7 +122,7 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 | `quantlab/models/` | Scoring models, one module per version |
 | `quantlab/research/` | Research tools: panels, evaluation, the experiment registry; the only package allowed to see the future |
 | `quantlab/engine/` | The QuantConnect-style engine: algorithms, backtests, the framework models |
-| `quantlab/outputs.py` | The daily result files: the platform's only output |
+| `quantlab/live/` | Running strategies forward every day: the daily result files (`outputs.py`, the platform's only output) and paper trading (`paper.py`). The engine computes; this package decides what runs and stores it |
 | `quantlab/jobs/` | The daily pipeline, the deadline check, alerts, the `/tasks` endpoints |
 | `quantlab/api/` | The HTTP service: `/files`, tokens and sign-in, and the dashboard API in `quantlab/api/internal/` |
 | `quantlab/cli/` | The `ql` command line, one file per group of commands. It only reads arguments, calls the packages above and prints; none of them imports it |

@@ -274,8 +274,8 @@ def test_overview(world):
 
 def test_overview_reads_no_result_files_per_request(world, monkeypatch):
     """The index of each outputs strategy is kept in memory for a minute (it was a bucket download on every call)."""
-    from quantlab import outputs
     from quantlab.api.internal import results
+    from quantlab.live import outputs
     results._indexes.clear()
     calls = []
     real = outputs.read_index
@@ -408,7 +408,7 @@ def test_output_strategies_and_their_results(world):
     """Strategies with outputs are folders like any other (author from config.json); the result files are served as written."""
     import json
 
-    from quantlab import outputs
+    from quantlab.live import outputs
     c = world.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
     assert rows["news_test"]["outputs"] is False and rows["news_test"]["version"] is None and "latest_result" not in rows["news_test"]
