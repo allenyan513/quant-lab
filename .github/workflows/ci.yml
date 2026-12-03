@@ -41,11 +41,22 @@ jobs:
       - run: uv run ruff check
       # migrations only added, numbered on; design system unchanged (scripts/check_files.py), against what main has
       - run: uv run python scripts/check_files.py origin/main
-      # everything, slow tests included; an unmarked test over 6 s fails (about 2-3 s on a Mac: tests/conftest.py)
-      - run: uv run pytest -q
+      # Everything, slow tests included, WITHOUT the dev dependencies (only pytest added): production installs none
+      # (Dockerfile: uv sync --no-dev), so a package only the dev group brings fails here as it would online (#332 item 64,
+      # #250: scipy). An unmarked test over 6 s fails (about 2-3 s on a Mac), and so does a skipped one or a changed checkout (tests/conftest.py).
+      - run: uv sync --frozen --no-dev
+      - run: uv run --frozen --no-dev --with "pytest>=8.3" pytest -q -m "not laptop"
         env:
           QUANTLAB_SLOW_LIMIT: "6"
           QUANTLAB_NO_SKIPS: "1"               # a skipped test fails the run (tests/conftest.py, ALLOWED_SKIPS)
+          QUANTLAB_CLEAN_TREE: "1"             # git status after the tests must equal git status before
+      # Then the few tests that need a dev dependency (charts with matplotlib, training with lightgbm: laptop-only code)
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest -q -m laptop
+        env:
+          QUANTLAB_SLOW_LIMIT: "6"
+          QUANTLAB_NO_SKIPS: "1"
+          QUANTLAB_CLEAN_TREE: "1"
 
   # Frontend (web/): type check (including the samples in tests/web/shapes/), vitest, build
   web:
