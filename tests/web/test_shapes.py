@@ -22,6 +22,7 @@ def endpoints(w):
     return {
         "overview": "/api/overview",
         "runs": "/api/runs?limit=5",
+        "pipeline": "/api/pipeline",
         "run": f"/api/runs/{_run_id(w)}",
         "backtests": "/api/backtests",
         "backtest": f"/api/backtests/{bt}",
@@ -59,6 +60,28 @@ def endpoints(w):
 def _run_id(w):
     with w.connect() as conn:
         return str(conn.execute("select run_id from job_runs where product = 'long_12m' limit 1").fetchone()["run_id"])
+
+
+def _night_calls(w):
+    """A few calls on the night /api/pipeline shows by default, so its sample has a call of each kind."""
+    import json
+    import uuid
+    from datetime import datetime, time, timedelta
+
+    from quantlab.api.internal.pipeline import default_night
+    from quantlab.core import NY
+    night = default_night(datetime.combine(w.last_day, time(12), NY))
+    step = {"name": "data", "state": "done", "detail": "version v1", "seconds": 1.0}
+    with w.connect() as conn:
+        if conn.execute("select 1 from task_calls limit 1").fetchone():
+            return
+        for task, source, hh, state, detail in (("daily", "scheduler", 17, "done", {"steps": [step]}),
+                                                ("daily", "manual", 23, "failed", {"steps": [step], "error": "x"}),
+                                                ("watchdog", "scheduler", 21.5, "ok", {"problems": ["x"]})):
+            t = datetime.combine(night, time(int(hh), int(hh % 1 * 60)), NY)
+            conn.execute("insert into task_calls (call_id, task, source, called_at, as_of, state, http_status, finished_at, detail) "
+                         "values (%s, %s, %s, %s, %s, %s, 200, %s, %s::jsonb)",
+                         (uuid.uuid4(), task, source, t, night, state, t + timedelta(seconds=1), json.dumps(detail)))
 
 
 def _study_id(w):
@@ -108,6 +131,7 @@ def test_shapes(world):
     with world.connect() as conn:                     # one account, so the users sample has a row (sign-in itself is tested in test_identity.py)
         conn.execute("insert into lab_members (user_id, email, name, role, last_seen_at) values ('shape-1', 'ann@x.com', 'Ann', 'member', now()) "
                      "on conflict (user_id) do nothing")
+    _night_calls(world)
     update = os.environ.get("UPDATE_SHAPES") == "1"
     SHAPES.mkdir(exist_ok=True)
     for name, path in endpoints(world).items():
