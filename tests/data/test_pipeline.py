@@ -1,5 +1,8 @@
 """End to end: fake FMP -> load / daily update -> data warehouse. Compared item by item with the "world" that the fake FMP was built from."""
+import shutil
+import tempfile
 from datetime import date, datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -26,9 +29,25 @@ def evening(d):
     return datetime(d.year, d.month, d.day, 18, 30, tzinfo=NY)
 
 
+_LOADS: dict = {}           # the arguments of a load -> (its data directory, version, the calls it made), once per test process
+
+
 def loaded(world, tmp_path, settings, last, first=FIRST, **kw):
+    """Load the fake FMP's world from first to last into tmp_path/data. The same load (same arguments, same patched
+    module settings) runs once per test process, and each test gets its own copy: a load takes about 2.4 s, a copy a few ms.
+    The returned FakeFmp has the calls of the load in .calls, as if it had made them."""
+    from quantlab.data.ingest import sectors, securities
+    key = (str(world.root), first, last, repr(sorted(kw.items())),
+           update_mod.RECHECK_GROUPS, sectors.GROUPS, securities.MAX_NEW)
+    if key not in _LOADS:
+        src = Path(tempfile.mkdtemp(prefix="ql-load-")) / "data"
+        fake = FakeFmp(world, last)
+        version = load(src, settings, first, last, fmp=fake.client(), log=lambda m: None, **kw)
+        _LOADS[key] = (src, version, list(fake.calls))
+    src, version, calls = _LOADS[key]
+    shutil.copytree(src, tmp_path / "data")
     fake = FakeFmp(world, last)
-    version = load(tmp_path / "data", settings, first, last, fmp=fake.client(), log=lambda m: None, **kw)
+    fake.calls = list(calls)
     return Store(tmp_path / "data", version), fake
 
 

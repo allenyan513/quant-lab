@@ -47,7 +47,7 @@ Tests run in three places, each a little wider than the last. Nothing runs the w
 | When | What runs | Time |
 |---|---|---|
 | While writing | The fast tests of the area you are changing: `uv run pytest tests/engine -m "not slow"` | seconds |
-| Before the pull request | `./scripts/check.sh`: ruff, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | 10–60 s; about 1.5 min when a shared part changed |
+| Before the pull request | `./scripts/check.sh`: ruff, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | about 25 s for one area; about 1.5 min when a shared part changed |
 | At the release (`dev` → `main`) | CI: everything, slow tests and the database included | about 10 min |
 
 ```bash

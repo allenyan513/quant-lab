@@ -4,12 +4,11 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
-from fake_fmp import FakeFmp
+from test_pipeline import loaded as load_world
 
 from quantlab.contracts.errors import DataCheckFailed
 from quantlab.core import NY
 from quantlab.data import quarantine as Q
-from quantlab.data.load import load
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, MemoryReviews
 from quantlab.data.store import Store
@@ -89,10 +88,9 @@ def _sid(store, symbol):
 @pytest.fixture
 def loaded(store, tmp_path, settings):
     """Loaded up to 2022-05-26, a few days before the world's 4-for-1 split on 2022-06-01."""
-    fake = FakeFmp(store, date(2022, 5, 26))
-    version = load(tmp_path / "data", settings, date(2021, 1, 4), date(2022, 5, 26), fmp=fake.client(), log=lambda m: None)
+    got, fake = load_world(store, tmp_path, settings, date(2022, 5, 26), first=date(2021, 1, 4))    # loaded once, copied per test
     symbol = store.read("symbols", where="sid = ?", params=[K.SPLIT_4_FOR_1])["symbol_fmp"].iloc[0]
-    return Store(tmp_path / "data", version), fake, symbol
+    return got, fake, symbol
 
 
 def _run(got, fake, day, settings, **kw):
