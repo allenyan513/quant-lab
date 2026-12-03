@@ -116,7 +116,7 @@ Locally, everyone who signs in with a verified email is a **member**: you can op
 
 ## 5. A short tour
 
-The left sidebar has three groups; who you are is the menu at its bottom.
+The left sidebar has four groups; who you are is the menu at its bottom.
 
 | Page | Address under `/dashboard` | What you see |
 |---|---|---|
@@ -125,7 +125,8 @@ The left sidebar has three groups; who you are is the menu at its bottom.
 | **+ New strategy** | `/new-strategy` | How a strategy gets here: it is a folder in git, made with `ql new` ([tutorial 3](3-first-strategy.md)) |
 | **Data** | `/data` | Tabs: **Datasets** (each table's range and size), **Versions**, **Checks** (the daily data checks), **Review** (suspect values), **Security** (one stock's data) |
 | **Features** | `/features` | Every feature a strategy can read, how much of the stock pool it covers, and its latest study. **All studies** lists every study |
-| **Daily runs** | `/daily` | Each run of the daily pipeline, step by step |
+| **Pipeline** | `/pipeline` | Under **System**. **Tonight**: what Cloud Scheduler called and when, what each call did, the night's five steps and the 21:30 check. **Records**: each run of each step (was Daily runs, `/daily`) |
+| **Users** | `/users` | Under **System**, only with the users permission: accounts and roles |
 | **Account** | `/account` (user menu) | Your name, sign-in method, password, sessions and role |
 
 Your local site lists the strategy folders in **your** working copy, so a strategy you just created shows at once. The online site lists the folders on `main`.

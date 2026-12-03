@@ -24,7 +24,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 
 ```
 /                           Overview (2026-12-01): Needs you, every strategy (today's result file, latest backtest), data tiles;
-                            one request, GET /api/overview (the latest runs, day by day, are on Daily runs)
+                            one request, GET /api/overview (the latest runs, day by day, are on Pipeline › Records)
 /strategy/<name>[/backtests|/paper-trade|/live-trade|/outputs]   One strategy = one project (strategies/<name>/; 2026-12-01): Code (the
                             default, read only), Backtests, Paper trade (its paper account, 2026-12-02; canvas
                             https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL), Live trade (not built yet), Outputs (daily result files;
@@ -32,10 +32,13 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 /strategy/<name>/backtests/<runId>             One backtest under its strategy: progress while it runs, then KPIs, Overview / Positions / Orders / Log / Code
 /backtests/<runId>          The old address of one backtest, still shows it (comparing = ticking runs on a strategy's Backtests tab)
 /new-strategy               "+ New strategy" in the left nav: how a strategy reaches the site (git, `ql new`)
-/data/*  /features  /daily[/<runId>]   The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
-                            library (a computed input and its values in the features table; /factors and /research redirect), daily pipeline runs
+/data/*  /features           The sidebar's Data group: data (tabs: datasets, versions, checks, review, security), the feature
+                            library (a computed input and its values in the features table; /factors and /research redirect)
 /studies[/<runId>]          Every study; not in the sidebar, reached from Features ("All studies", each feature's latest study)
-/users                                                  Accounts and roles (the users permission; in the user menu)
+/pipeline[/records[/<runId>]]   System > Pipeline (2026-12-03; canvas https://claude.ai/artifact/69B8B8rep2pwbxLo1LN6xq): Tonight (one night's
+                            scheduled calls from task_calls against quantlab/jobs/schedule.py, its five steps, the watchdog; ?night=) and Records
+                            (every run record; /daily[/<runId>] redirects here). One request, GET /api/pipeline
+/users                                                  System > Users: accounts and roles (only shown with the users permission)
 /account                                                Profile, password, sessions, role (in the user menu)
 ```
 
@@ -68,9 +71,10 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - **Local development signs in for real**: `.env.dev` carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
   account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
-- The sidebar holds only places to work: Today, Strategies, Data (Data, Features, Daily runs) (Allen 2026-12-01). Who you are is the user menu
+- The sidebar holds only places to work: Today, Strategies, Data (Data, Features), System (Pipeline; Users with the users permission)
+  (Allen 2026-12-01, System 2026-12-03). Who you are is the user menu
   pinned to the bottom of the sidebar (avatar and name; it opens upward): Account (`/dashboard/account`: name, sign-in method, password,
-  sign out everywhere, role), Users (only with the users permission) and Sign out. The top bar keeps only the wordmark, the status dot and the data version
+  sign out everywhere, role) and Sign out. The top bar keeps only the wordmark, the status dot and the data version
   (at phone width, where the sidebar is one scrolling row, the avatar moves to the top bar). The sidebar is exactly as tall as the window
   (`--page-top`/`--page-bottom` as `.cx-page-fill`): a short page must not scroll.
 
