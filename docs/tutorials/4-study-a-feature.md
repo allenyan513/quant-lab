@@ -228,7 +228,7 @@ The short-term product ranks stocks by their return over the next **7 trading da
 
 ```python
 import quantlab.research.daily as DY
-import quantlab.research.short_signal as SS
+import short_signal as SS          # research/02_grades_short/short_signal.py: run this in a notebook in that folder
 
 data = SS.dataset(store, first="2024-11-18")     # one row per stock per day, with the answer y
 t = DY.top_bottom(SS.to_wide(data, data.d["rsi_14"]), data.universe, data.px, None, data.horizon, min_names=50)

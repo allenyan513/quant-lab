@@ -1,9 +1,9 @@
-"""Features of the short-term signal (quantlab/research/tech.py)."""
+"""Features of the short-term signal (research/02_grades_short/tech.py)."""
 import numpy as np
 import pandas as pd
 import pytest
 
-from quantlab.research import tech as T
+import tech as T                                  # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 
 def _data(days=320, names=6, seed=0):

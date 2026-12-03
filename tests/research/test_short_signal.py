@@ -1,11 +1,11 @@
-"""Research flow of the short-term trading signal (quantlab/research/short_signal.py) and the random baseline
+"""Research flow of the short-term trading signal (research/02_grades_short/short_signal.py) and the random baseline
 (daily.random_baseline)."""
 import numpy as np
 import pandas as pd
 import pytest
 
 from quantlab.research import daily as DY
-from quantlab.research import short_signal as SS
+import short_signal as SS                      # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 pytest.importorskip("lightgbm")
 SMALL = dict(SS.TREES, min_data_in_leaf=20, num_threads=1)

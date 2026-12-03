@@ -45,7 +45,6 @@ What a teammate does with the read-only data. `ql --help` lists only these.
 | `ql data mine` | List your own tables in `data/mine/` | anyone |
 | `ql features list` | Every registered feature: what it needs, its source, its definition | anyone |
 | `ql study feature <name> [--horizon 12] [--grid M] [--negate]` | Put one feature on the ruler and record the study | anyone |
-| `ql study short-train <version>` | Train the 7-day signal's model file. On a laptop the file stays local | anyone (production file: owner) |
 | `ql new <name> [--description …]` | Create `strategies/<name>/` with a working skeleton | anyone |
 | `ql backtest <name>` | Backtest over the window in the strategy's code; record it and upload its run folder. A strategy that trains models also gets each model's in-sample against out-of-sample result | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |

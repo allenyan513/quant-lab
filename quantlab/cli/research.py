@@ -5,7 +5,6 @@
         ql admin study baseline --draws 1000         random baseline: how large a main metric luck can give
         ql admin study list [--name single_feature]  look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
         ql admin lab ablate --add sue --horizon 3    ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
-        ql study short-train short_v1                train the official model of the short-term signal, written to <data directory>/models/short_v1/
 
 The feature must already be in the features table (ql admin features build --grid D --from ... --to ...; the monthly grid comes with it).
 """
@@ -17,7 +16,7 @@ _GUARD = {"正常": "ok", "破了": "broken"}
 
 
 def register(user, admin) -> None:
-    study = user.add_parser("study", help="Research: evaluate a feature, train the short-term model").add_subparsers(
+    study = user.add_parser("study", help="Research: evaluate a feature").add_subparsers(
         dest="study_command", required=True)
     extra = admin.add_parser("study", help="More research: evaluate a model, random baseline, experiment registry").add_subparsers(
         dest="study_command", required=True)
@@ -42,9 +41,6 @@ def register(user, admin) -> None:
     ls.add_argument("--name")
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
-    st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
-    st.add_argument("version", help="Model version, e.g. short_v1 (its file must exist: strategies/<name>/model_<version>.py)")
-    st.set_defaults(func=_short_train)
 
 
 def _feature(args, settings) -> int:
@@ -166,29 +162,3 @@ def _print_summary(title, r, checks, run) -> None:
     print(f"  Passes: {_YES_NO.get(r['过线'], r['过线'])}; guardrails: {_GUARD.get(r['护栏'], r['护栏'])}")
     trial = f", parameter set #{run.trial}" if run.trial else ""
     print(f"  Registered as {run.run_id}{trial}")
-
-
-def _short_train(args, settings) -> int:
-    from quantlab import models
-    from quantlab.data.store import Store
-    from quantlab.research import experiments, short_train
-    from quantlab.research import short_signal as SS
-
-    model = models.get(args.version)
-    store = Store(settings.data_root)
-    params = {"version": args.version, "features": model.FEATURES, "horizon_days": model.HORIZON_DAYS,
-              "trees": SS.TREES, "rounds": SS.ROUNDS, "train_every": SS.TRAIN_EVERY, "phases": list(short_train.PHASES)}
-    with experiments.study("short_train", params, store=store, settings=settings) as run:
-        data = SS.dataset(store, horizon=model.HORIZON_DAYS, features=model.FEATURES)   # official features table: the same numbers as live scoring
-        d = data.d
-        content = short_train.train(d, model.FEATURES, args.version,
-                                    {"data_version": store.version, "code_version": settings.code_version,
-                                     "horizon_days": model.HORIZON_DAYS, "run_id": run.run_id})
-        file, sha = short_train.save(store.root, args.version, content)
-        from quantlab.data import mirror
-        mirror.upload(settings, file.parent)       # when this machine holds a copy of the bucket, the model file goes straight into the master copy (live scoring reads it from the bucket)
-        run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
-    print(f"Model file: {file}\nsha256: {sha}\nTrained through {content['meta']['last_date']}, {content['meta']['rows']:,} rows")
-    if sha != getattr(model, "MODEL_SHA256", None):
-        print(f"Set MODEL_SHA256 in {model.__file__} to the value above", file=sys.stderr)
-    return 0

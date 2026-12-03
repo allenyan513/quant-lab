@@ -38,6 +38,7 @@ AREAS=(
   "tests/core/ tests/core"  "tests/data/ tests/data"  "tests/engine/ tests/engine"  "tests/jobs/ tests/jobs"
   "tests/research/ tests/research"  "tests/web/ tests/web"  "tests/perf_budget.json tests/web"
   "tests/test_ "  "tests/tables.json "                 # the repo-wide guards: always run anyway
+  "research/02_grades_short/ tests/research tests/engine"
   "docs/ "  "research/ "  ".claude/ "  "CLAUDE.md "  "README.md "  "scripts/ "  ".github/ "  "Dockerfile tests/jobs tests/core"
 )
 

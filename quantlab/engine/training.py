@@ -14,7 +14,7 @@ close before D). Its label (the answer) needs the close of D + h trading days, s
 close is V, only rows with D + h <= V have a label. `build` gets that for free: it reads prices through the portal of
 the moment, so a later close simply is not there, and a row whose answer is not revealed yet is dropped. That is the
 "gap" between training data and the day the model is used (walk-forward with an embargo): the same cut as
-`quantlab.research.short_signal.walk_forward`.
+`walk_forward` in research/02_grades_short/short_signal.py.
 
 Models. `self.models.save(name, model, data)` pickles the model into the run's object store
 (`objects/models/<name>/<day>.pkl`, plus `<day>.json` describing what it was trained on) and adds one row to

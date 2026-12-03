@@ -15,12 +15,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+import tech as T
 
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-
-from . import tech as T
-from .panel import BENCHMARK
+from quantlab.research.panel import BENCHMARK
 
 HORIZON = 7
 FIRST = "2008-01-02"
