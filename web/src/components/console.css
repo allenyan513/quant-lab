@@ -511,9 +511,10 @@ body {
   white-space: nowrap;
 }
 
-/* -- Short mono text such as the code version does not wrap -- */
+/* -- Short mono text such as the code version does not wrap; on a .cx-inline row, its items stay on one line (a table cell's pills) -- */
 .cx-nowrap {
   white-space: nowrap;
+  flex-wrap: nowrap;
 }
 
 /* -- The user menu at the bottom of the sidebar (components/shell.tsx UserMenu): Terminal's .app-menu-pop and .app-menu-item, opened from an avatar -- */
@@ -817,8 +818,9 @@ body {
   max-height: none;
   overflow: auto;
 }
-.cx-fill-grow .cx-scroll thead th {
-  top: 0;
+.cx-fill-grow .cx-scroll thead th,
+.cx-results-col .cx-scroll thead th {
+  top: 0; /* these scroll inside their own box, not with the page: stick to its top, not under the top bar */
 }
 /* -- A run's results filling the window: the backtest page and the Paper trade tab (Allen 2026-12-02: compact, no page scroll). Headline and
       tabs on top, 12px apart; below, two columns (8 + 4) that scroll inside; the equity chart takes the height the column has left. -- */
