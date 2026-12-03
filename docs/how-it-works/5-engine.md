@@ -127,7 +127,7 @@ flowchart LR
     V --> F["then fill<br/>pending orders"]
 ```
 
-- **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. The log says `Split: …`.
+- **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. Holdings stay whole shares: a split that leaves a fraction (a 5% stock dividend turns 867 shares into 910.35) keeps 910 and pays the 0.35 share in cash at the last close, adjusted for the split, as brokers do. The log says `Split: …`.
 - **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
 - **Delisting**: a stock you hold that has no price after the last trading day in its delisting record (the `delistings` table) is sold on the first such day, at its last close, with the usual fee and slippage, and the log says `Delisted: …`. Its pending orders are cancelled. With no record (a halt, a gap in the data) it is kept, valued at its last close, and sold the same way only after 60 trading days in a row with no price. A day whose price a reviewer judged wrong doesn't count: the holding is valued at its last close.
 

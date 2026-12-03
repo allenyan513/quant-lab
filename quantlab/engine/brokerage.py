@@ -14,7 +14,7 @@
   scheduled events at 09:00) fill at that day's open; orders placed after the open (intraday scheduled events, on_data at the close, after the close) fill at the next trading day's open.
 - The price is the unadjusted raw open, plus slippage (default 5 bps: buy higher, sell lower). Fees default to IB: 0.005 USD per share,
   minimum 1 USD, at most 1% of the trade value. An order with no open price that day (halted, delisted) is cancelled, with the reason given in the callback.
-- At the open, corporate actions are handled first: splits (shares x ratio, cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
+- At the open, corporate actions are handled first: splits (shares x ratio rounded toward 0, the fraction paid in cash at the split-adjusted last close; cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
 - The close is marked at the closing price, with a guard (below). A day whose price a reviewer judged wrong (the wrong_values table) is marked at the last
   accepted close and doesn't count as a missing day.
 - Delisting (2026-12-03): a held security with no price after the last trading day of its `delistings` record is closed out on the first such day, at the
@@ -569,9 +569,16 @@ class Broker:
                 if int(r.sid) in ref:
                     ref[int(r.sid)] /= ratio
             if h is not None:
-                h.quantity *= ratio
+                exact = h.quantity * ratio
+                h.quantity = float(math.trunc(round(exact, 9)))    # whole shares; round first so 10 x 0.1 stays 1
                 h.average_price /= ratio
                 self.ctx.log("LOG", f"Split: {h.symbol.value} 1 share becomes {ratio:g}; now {h.quantity:g} shares")
+                part = exact - h.quantity
+                if abs(part) > 1e-9:                  # the fraction of a share is paid in cash (cash in lieu, as QC and brokers do)
+                    sid = int(r.sid)
+                    price = self._mark.get(sid) or self._kept.get(sid) or h.average_price
+                    self.cash += part * price
+                    self.ctx.log("LOG", f"Split: {h.symbol.value} {part:+.4g} share paid in cash at {price:.4f}")
             for o in self.pending:                    # pending orders are also adjusted for the split (QC does this too)
                 if o.symbol.id.sid == int(r.sid):
                     o.quantity = math.trunc(o.quantity * ratio)
