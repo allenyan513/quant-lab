@@ -83,7 +83,9 @@ export type PaperDayRow = {
   log?: number;
   drift: boolean;
 };
-export type PaperPosition = { symbol: string; sid: number; quantity: number; avg_price: number; price: number | null; value: number | null; weight: number | null; since: string };
+export type PaperPosition = { symbol: string; sid: number; quantity: number; avg_price: number; price: number | null; value: number | null; weight: number | null; since: string | null };
+/** Holdings at one day's close: a paper day, or a backtest's last day (GET /api/backtests/<id>/positions; day null when the run has none). */
+export type Holdings = { day: string | null; cash: number | null; equity: number | null; positions: PaperPosition[] };
 export type PaperFill = { order_id: number; symbol: string; sid: number; quantity: number; price: number; fee: number; tag: string };
 export type PaperOrder = { order_id: number; symbol: string; sid: number; quantity: number; tag: string; placed: string; status: string };
 export type PaperDay = {

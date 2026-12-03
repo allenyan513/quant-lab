@@ -26,7 +26,7 @@ from .algorithm import QCAlgorithm, StopAlgorithm
 from .brokerage import OPEN_TIME, Broker, OrderEvent
 from .context import Context
 from .objectstore import ObjectStore
-from .paper import PaperBroker, before_open
+from .paper import PaperBroker, before_open, holdings_of
 from .results import Results
 from .schedule import MIN_EVERY
 from .slice import Slice, TradeBar
@@ -361,7 +361,8 @@ class Engine(Context):
     # -- End --
 
     def trading_report(self) -> dict[str, str]:
-        """A run that placed orders: write each day's account to equity.csv and fills to trades.csv, compute statistics and charts (statistics.py).
+        """A run that placed orders: write each day's account to equity.csv, fills to trades.csv and the holdings at the end to positions.json,
+        compute statistics and charts (statistics.py).
         A run that placed no orders (rating-type algorithm) writes nothing and returns empty."""
         b = self.broker
         if not b.orders:
@@ -380,6 +381,7 @@ class Engine(Context):
                      ).to_csv(run_dir / "trades.csv", index=False)
         if eq.empty:
             return {"Fills": str(len(b.fills))}
+        _write_positions(run_dir / "positions.json", b)
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
@@ -402,3 +404,23 @@ class Engine(Context):
         if px.empty:
             return None
         return px["close"].droplevel("sid")
+
+
+def _write_positions(path, b: Broker) -> None:
+    """The holdings at the last day's close, as a paper day file has them (2026-12-02): {"day", "cash", "equity", "positions":
+    [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}]}. since: the day of the fill that opened the
+    holding this time (held without a break since)."""
+    import json
+    since, qty = {}, {}
+    for f in b.fills:
+        before = qty.get(f.sid, 0.0)
+        qty[f.sid] = before + f.quantity
+        if abs(before) < 1e-9 <= abs(qty[f.sid]):
+            since[f.sid] = str(f.day)
+    last = b.days[-1]
+    rows = []
+    for p in holdings_of(b):
+        value = p["quantity"] * p["price"] if p["price"] is not None else None
+        rows.append({**p, "value": value, "weight": value / last.equity if value is not None and last.equity else None,
+                     "since": since.get(p["sid"])})
+    path.write_text(json.dumps({"day": str(last.day), "cash": last.cash, "equity": last.equity, "positions": rows}), encoding="utf-8")

@@ -5,6 +5,7 @@ keeps each day's positions, so one replay can rebuild every stored day. The fill
     broker.seed(cash, positions)       start from a previous segment's account instead of set_cash; called right after initialize
     broker.positions()                 what it holds now: [{"symbol", "sid", "quantity", "avg_price", "price"}, ...]
     broker.positions_by_day            {day: positions at that day's close}
+    holdings_of(broker)                the same for any Broker (a backtest writes its holdings at the end with it)
     state(engine)                      everything quantlab/paper.py needs from one replay; written to paper.json in the run directory
 
 How a paper run differs from a backtest (loop.Engine with paper=True):
@@ -43,18 +44,24 @@ class PaperBroker(Broker):
         self.seeded = True
 
     def positions(self) -> list[dict]:
-        out = []
-        for h in sorted((h for h in self.portfolio.values() if h.invested), key=lambda h: h.symbol.value):
-            p = self.price_of(h.symbol)
-            out.append({"symbol": h.symbol.value, "sid": h.symbol.id.sid, "quantity": h.quantity,
-                        "avg_price": round(h.average_price, 6), "price": p if math.isfinite(p) else None})
-        return out
+        return holdings_of(self)
 
     def market_close(self, day: date) -> None:
         before = sum(self.dividends_by_day.values())
         super().market_close(day)
         self.positions_by_day[day] = self.positions()
         self.dividends_by_day[day] = self.dividends - before
+
+
+def holdings_of(broker: Broker) -> list[dict]:
+    """What a broker holds now, by symbol: [{"symbol", "sid", "quantity", "avg_price", "price"}]; price is the last accepted close
+    (None if it has none). Used by a paper account each night and by a backtest for its holdings at the end (positions.json)."""
+    out = []
+    for h in sorted((h for h in broker.portfolio.values() if h.invested), key=lambda h: h.symbol.value):
+        p = broker.price_of(h.symbol)
+        out.append({"symbol": h.symbol.value, "sid": h.symbol.id.sid, "quantity": h.quantity,
+                    "avg_price": round(h.average_price, 6), "price": p if math.isfinite(p) else None})
+    return out
 
 
 def _order_row(o) -> dict:

@@ -9,18 +9,18 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
-import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders } from "../api/types";
+import type { Backtest, Charts, Evaluation, Holdings, InsightDay, InsightRow, Log, Orders } from "../api/types";
 import { Lines } from "../charts";
 import { CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
 import { EvaluationCharts } from "../components/Conclusion";
-import { Headline, LogPanel, OrdersPanel, PerformanceCharts, ResultsTabs, rowsOf, StatsTable, YearlyReturns } from "../components/results";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, PositionsTable, ResultsTabs, rowsOf, StatsTable, YearlyReturns } from "../components/results";
 import { Breadcrumbs, HeadAction } from "../design/public-chrome";
 import { Bar, Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
 import { codeLabel, day, duration, int, num, params, time } from "../lib/format";
 
 const DONE = ["completed", "failed"];
 const STATUS_WORD: Record<string, string> = { queued: "Queued", running: "Running", completed: "Succeeded", failed: "Failed" };
-type Tab = "overview" | "orders" | "log" | "code";
+type Tab = "overview" | "positions" | "orders" | "log" | "code";
 
 /** What every state needs about the run, from run.json (written by the engine) or, before it exists, the experiments row. */
 function facts(b: Backtest) {
@@ -276,18 +276,20 @@ function Failure({ b, f }: { b: Backtest; f: Facts }) {
 function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   const [sp] = useSearchParams();
   const path = useLocation().pathname;
-  const tab = (["orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
+  const tab = (["positions", "orders", "log", "code"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "overview") as Tab;
   const stats = b.run?.statistics ?? {};
   const traded = !!stats["End Equity"];
   const orders = useApi<Orders>(`/backtests/${b.run_id}/orders?limit=1`);
   const log = useApi<Log>(b.has_log ? `/backtests/${b.run_id}/log?tail=1` : null);
   const charts = useApi<Charts>(traded ? `/backtests/${b.run_id}/charts` : null);
+  const held = useApi<Holdings>(`/backtests/${b.run_id}/positions`);
   return (
     <div className="cx-results">
       {traded && <Headline stats={stats} />}
       <ResultsTabs
         items={[
           { key: "overview", href: path, label: "Overview", on: tab === "overview" },
+          { key: "positions", href: `${path}?tab=positions`, label: "Positions", count: held.data?.positions.length ?? null, on: tab === "positions" },
           { key: "orders", href: `${path}?tab=orders`, label: "Orders", count: orders.data?.total ?? null, on: tab === "orders" },
           { key: "log", href: `${path}?tab=log`, label: "Log", count: log.data?.total ?? null, on: tab === "log" },
           { key: "code", href: `${path}?tab=code`, label: "Code", on: tab === "code" },
@@ -306,6 +308,19 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
             {charts.data && <YearlyReturns charts={charts.data.charts} />}
             <RunPanel b={b} f={f} took={took} />
           </div>
+        </div>
+      )}
+      {tab === "positions" && (
+        <div className="cx-fill-grow">
+          <Load q={held}>
+            {(h) => (
+              <PositionsTable
+                h={h}
+                file={b.run_id}
+                empty={h.day ? "No positions: the backtest ended in cash." : traded ? "This run kept no positions (backtests from before 2026-12-02): run it again to see them." : "This backtest placed no orders (an insights-only algorithm)."}
+              />
+            )}
+          </Load>
         </div>
       )}
       {tab === "orders" && (

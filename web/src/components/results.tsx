@@ -8,16 +8,18 @@
  *    StatsTable         every statistic, as the engine wrote them
  *    OrdersPanel        the fills, newest first, filter by symbol, CSV  (base + "/orders")
  *    LogPanel           the log's last lines, show all, download        (base + "/log")
+ *    PositionsTable     holdings at one close: a paper day, or a backtest's end (GET /backtests/<id>/positions), CSV
  * The layout (2026-12-02, Allen: compact, the page does not scroll) is console.css .cx-results: headline, tabs, then .cx-results-row with two
  * .cx-results-col columns that scroll inside; Orders and Log sit in .cx-fill-grow and scroll inside too. */
 import { type ReactNode, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { useApi } from "../api/hooks";
-import type { Charts, Log, Orders } from "../api/types";
+import type { Charts, Holdings, Log, Orders } from "../api/types";
 import { LinePlot } from "../charts";
 import { TabStrip } from "../design/public-chrome";
 import { Chip, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
-import { dollars, int, num } from "../lib/format";
+import { download, toCsv } from "../lib/csv";
+import { dollars, int, num, pct } from "../lib/format";
 import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "./console";
 
 export type Stats = Record<string, string>;
@@ -271,5 +273,68 @@ export function LogPanel({ base, file, download }: { base: string; file: string;
         <CodeLines lines={q.data.lines} first={q.data.total - q.data.lines.length + 1} error={(l) => l.includes("[ERROR]")} />
       )}
     </Panel>
+  );
+}
+
+/** Holdings at one close (a paper account's last day, or a backtest's end): shares, cost, close, value, weight, unrealized, held since.
+ * file names the CSV download (<file>-positions-<day>.csv). */
+export function PositionsTable({ h, file, empty }: { h: Holdings; file: string; empty: string }) {
+  const rows = h.positions;
+  const csv = () =>
+    download(
+      `${file}-positions-${h.day}.csv`,
+      toCsv(
+        rows.map((r) => ({ ...r })),
+        ["symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"],
+      ),
+    );
+  const unrealized = (r: Holdings["positions"][number]) => (r.price === null ? null : (r.price - r.avg_price) * r.quantity);
+  return (
+    <DataTable
+      rows={rows}
+      rowKey={(r) => String(r.sid)}
+      sort={{ key: "value", desc: true }}
+      scroll
+      empty={empty}
+      head={
+        <PanelHead
+          title="Positions"
+          note={
+            h.day && (
+              <>
+                at the <span className="num">{h.day}</span> close · {rows.length} holding{rows.length === 1 ? "" : "s"}
+                {h.cash !== null && (
+                  <>
+                    {" "}
+                    · cash <span className="num">{dollars(h.cash)}</span>
+                  </>
+                )}
+              </>
+            )
+          }
+        >
+          {rows.length > 0 && <Button onClick={csv}>Download CSV</Button>}
+        </PanelHead>
+      }
+      cols={[
+        { key: "symbol", title: "Symbol", width: 90, render: (r) => <span className="num fw6">{r.symbol}</span> },
+        { key: "quantity", title: "Shares", num: true, render: (r) => int(r.quantity) },
+        { key: "avg_price", title: "Avg cost", num: true, render: (r) => num(r.avg_price) },
+        { key: "price", title: "Close", num: true, render: (r) => num(r.price) },
+        { key: "value", title: "Value", num: true, render: (r) => dollars(r.value) },
+        { key: "weight", title: "Weight", num: true, render: (r) => pct(r.weight) },
+        {
+          key: "unrealized",
+          title: "Unrealized",
+          num: true,
+          sort: unrealized,
+          render: (r) => {
+            const v = unrealized(r);
+            return <span className={v === null ? undefined : v >= 0 ? "c-up" : "c-down"}>{v === null ? "—" : `${v >= 0 ? "+" : ""}${dollars(v)}`}</span>;
+          },
+        },
+        { key: "since", title: "Held since", num: true, render: (r) => r.since ?? "—" },
+      ]}
+    />
   );
 }

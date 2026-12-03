@@ -11,11 +11,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Paper, PaperAccount, PaperDay, PaperDayRow, PaperOrder, TeamStrategyDetail } from "../api/types";
 import { CodeView } from "../components/CodeView";
-import { Button, DataTable, fieldStyle, Load } from "../components/console";
-import { Headline, LogPanel, OrdersPanel, PerformanceCharts, ResultsTabs, StatsTable, YearlyReturns } from "../components/results";
+import { DataTable, fieldStyle, Load } from "../components/console";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, PositionsTable, ResultsTabs, StatsTable, YearlyReturns } from "../components/results";
 import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
-import { download, toCsv } from "../lib/csv";
-import { codeLabel, dollars, duration, int, num, pct, time } from "../lib/format";
+import { codeLabel, dollars, duration, int, num, time } from "../lib/format";
 
 const VIEWS = ["overview", "positions", "orders", "log", "days", "night"] as const;
 type View = (typeof VIEWS)[number];
@@ -102,7 +101,7 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
       {view === "overview" && <Overview p={p} acct={acct} />}
       {view === "positions" && (
         <div className="cx-fill-grow">
-          <Positions p={p} name={name} />
+          <PositionsTable h={p.latest ?? { day: null, cash: null, equity: null, positions: [] }} file={`${name}-${p.account}`} empty="No positions: the account holds only cash." />
         </div>
       )}
       {view === "orders" && (
@@ -162,61 +161,6 @@ function Overview({ p, acct }: { p: Paper; acct: PaperAccount }) {
         <AccountFacts p={p} acct={acct} />
       </div>
     </div>
-  );
-}
-
-function Positions({ p, name }: { p: Paper; name: string }) {
-  const day = p.latest;
-  const rows = day?.positions ?? [];
-  const csv = () =>
-    download(
-      `${name}-${p.account}-positions-${day?.day}.csv`,
-      toCsv(
-        rows.map((r) => ({ ...r })),
-        ["symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"],
-      ),
-    );
-  return (
-    <DataTable
-      rows={rows}
-      rowKey={(r) => String(r.sid)}
-      sort={{ key: "value", desc: true }}
-      scroll
-      empty="No positions: the account holds only cash."
-      head={
-        <PanelHead
-          title="Positions"
-          note={
-            day && (
-              <>
-                at the <span className="num">{day.day}</span> close · {rows.length} holding{rows.length === 1 ? "" : "s"} · cash <span className="num">{dollars(day.cash)}</span>
-              </>
-            )
-          }
-        >
-          {rows.length > 0 && <Button onClick={csv}>Download CSV</Button>}
-        </PanelHead>
-      }
-      cols={[
-        { key: "symbol", title: "Symbol", width: 90, render: (r) => <span className="num fw6">{r.symbol}</span> },
-        { key: "quantity", title: "Shares", num: true, render: (r) => int(r.quantity) },
-        { key: "avg_price", title: "Avg cost", num: true, render: (r) => num(r.avg_price) },
-        { key: "price", title: "Close", num: true, render: (r) => num(r.price) },
-        { key: "value", title: "Value", num: true, render: (r) => dollars(r.value) },
-        { key: "weight", title: "Weight", num: true, render: (r) => pct(r.weight) },
-        {
-          key: "unrealized",
-          title: "Unrealized",
-          num: true,
-          sort: (r) => (r.price === null ? null : (r.price - r.avg_price) * r.quantity),
-          render: (r) => {
-            const v = r.price === null ? null : (r.price - r.avg_price) * r.quantity;
-            return <span className={v === null ? undefined : v >= 0 ? "c-up" : "c-down"}>{v === null ? "—" : `${v >= 0 ? "+" : ""}${dollars(v)}`}</span>;
-          },
-        },
-        { key: "since", title: "Held since", num: true, render: (r) => r.since },
-      ]}
-    />
   );
 }
 

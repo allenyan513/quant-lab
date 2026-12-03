@@ -1,4 +1,6 @@
 """Internal API: authentication, write operations, missing data directory, algorithm files, the single-page app, and assembly with create_app."""
+import json
+
 from fastapi.testclient import TestClient
 
 from quantlab.api.app import create_app
@@ -495,6 +497,11 @@ def test_strategy_code_and_orders(fresh):
     assert c.get(f"/api/backtests/{run}/orders?symbol=aaa").json()["total"] == 2
     assert c.get(f"/api/backtests/{run}/orders?symbol=BBB").json()["total"] == 0
     assert c.get("/api/backtests/20261128T140000-0000cd/orders").json() == {"total": 0, "orders": []}
+    assert c.get(f"/api/backtests/{run}/positions").json()["day"] is None        # a run without positions.json
+    held = {"day": "2024-02-01", "cash": 100.0, "equity": 155.0, "positions": [{"symbol": "AAA", "sid": 1, "quantity": 10.0,
+            "avg_price": 5.5, "price": 5.5, "value": 55.0, "weight": 0.35, "since": "2024-01-02"}]}
+    (d / "positions.json").write_text(json.dumps(held))
+    assert c.get(f"/api/backtests/{run}/positions").json() == held
 
 
 def test_code_reads_parameters_and_start(world):

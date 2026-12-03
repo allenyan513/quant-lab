@@ -180,6 +180,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
+| `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The backtest page's Positions tab |
 | `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
@@ -362,7 +363,7 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv` and `trades.csv` |
+| `quantlab/engine/loop.py` | The day loop, the open and the close, live-day rules, `equity.csv`, `trades.csv` and `positions.json` |
 | `quantlab/engine/clock.py` | The timetable of a day and the order of events at the same time |
 | `quantlab/engine/schedule.py` | `date_rules`, `time_rules`, `schedule.on` |
 | `quantlab/engine/context.py` | The clock, the portal at each event's time, `features()` |
