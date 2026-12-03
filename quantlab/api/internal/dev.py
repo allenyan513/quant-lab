@@ -147,7 +147,7 @@ def seed_team(conn) -> None:
                                             "started_at": f"2025-03-0{k + 1}T12:00:00Z"})
             experiments.record_finish(conn, run_id, "completed", {"statistics": {
                 "Annual Return": annual, "Excess Annual Return": excess, "Sharpe Ratio": sharpe, "Max Drawdown": dd,
-                "Annual Volatility": "18.00%", "Turnover (Annual)": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "5ca1ab1e0000"})
+                "Annual Volatility": "18.00%", "Turnover (Annual)": "240.00%"}, "engine": registry.engine_fingerprint() if k == 0 else "2-5ca1ab1e0000"})
             mine = np.cumprod(1 + rng.normal(0.0018 + 0.0004 * k, 0.025, len(days)))
             registry.save_curve(conn, run_id, {"dates": days, "strategy": [round(float(v), 4) for v in mine],
                                                "benchmark": [round(float(v), 4) for v in bench]})

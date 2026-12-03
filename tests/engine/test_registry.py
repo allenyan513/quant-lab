@@ -1,5 +1,4 @@
 """Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
-from pathlib import Path
 
 import pytest
 
@@ -46,19 +45,47 @@ def test_strategies_are_folders(strategies_dir):
 
 
 def test_code_fingerprint_follows_the_code_not_the_labels(strategies_dir):
+    """#332 item 65: a comment, docstring, note or the folder's laptop clutter keeps the fingerprint; any code, data file or
+    parameter changes it. Past (repeated): #246, #306, #315, where a comment flagged every old backtest "Other code"."""
     d = strategies_dir / "algo"
     d.mkdir()
-    (d / "main.py").write_text("x = 1\n")
+    (d / "main.py").write_text('"""Buys the top 20."""\nx = 1\n\n\ndef f(a):\n    """Doc."""\n    return a + x\n')
     (d / "config.json").write_text('{"description": "A", "parameters": {"top": "20"}}')
     first = registry.code_fingerprint(d)
-    (d / "config.json").write_text('{"description": "B", "author": "me", "parameters": {"top": "20"}}')
-    assert registry.code_fingerprint(d) == first                                 # description and author are not code
-    (d / "config.json").write_text('{"parameters": {"top": "30"}}')
-    assert registry.code_fingerprint(d) != first                                 # parameters are
-    (d / "config.json").write_text('{"parameters": {"top": "20"}}')
-    (d / "signals.py").write_text("y = 2\n")
-    assert registry.code_fingerprint(d) != first                                 # so is any .py
+    assert first.startswith(f"{registry.FORMAT}-")
+
+    def keeps(write):
+        write()
+        assert registry.code_fingerprint(d) == first
+
+    def changes(write, undo):
+        write()
+        assert registry.code_fingerprint(d) != first
+        undo()
+        assert registry.code_fingerprint(d) == first
+
+    main_py = (d / "main.py").read_text()
+    keeps(lambda: (d / "config.json").write_text('{"description": "B", "author": "me", "parameters": {"top": "20"}}'))
+    keeps(lambda: (d / "main.py").write_text('"""Buys the best 20."""\nx = 1   # one\n\ndef f(a):\n    """Other."""\n'
+                                             '    # add\n    return a + x\n'))
+    keeps(lambda: (d / "README.md").write_text("notes"))
+    keeps(lambda: (d / ".DS_Store").write_bytes(b"\0"))
+    keeps(lambda: ((d / "__pycache__").mkdir(), (d / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"\1")))
+    restore = lambda: (d / "main.py").write_text(main_py)                         # noqa: E731
+    changes(lambda: (d / "main.py").write_text(main_py.replace("a + x", "a - x")), restore)
+    changes(lambda: (d / "config.json").write_text('{"parameters": {"top": "30"}}'),
+            lambda: (d / "config.json").write_text('{"parameters": {"top": "20"}}'))
+    changes(lambda: (d / "signals.py").write_text("y = 2\n"), lambda: (d / "signals.py").unlink())
+    changes(lambda: (d / "weights.csv").write_text("sid,w\n1,0.5\n"), lambda: (d / "weights.csv").unlink())   # a data file it reads
     assert registry.code_fingerprint(strategies_dir / "missing") is None
+
+
+def test_old_fingerprints_are_not_compared():
+    """Fingerprints recorded before 2026-12-03 (12 hex, another recipe) can't be compared: unknown, not "differs" (Allen 2026-12-03)."""
+    now = registry.engine_fingerprint()
+    assert registry.same(now, now) is True
+    assert registry.same(f"{registry.FORMAT}-000000000000", now) is False
+    assert registry.same("5ca1ab1e0000", now) is None and registry.same(None, now) is None
 
 
 def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypatch, capsys):
@@ -110,16 +137,26 @@ def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):
     assert registry.curve_of(tmp_path / "missing") is None
 
 
-def test_engine_fingerprint_changes_with_the_rules(monkeypatch, tmp_path):
-    """If the fill rules file changes, the fingerprint changes (online this is used to flag "engine changed")."""
+def test_engine_fingerprint_covers_every_file_that_decides_results(monkeypatch, tmp_path):
+    """#332 item 65, #325 item 6: a change in loop.py, framework.py or clock.py changed results without the "engine changed" flag.
+    Now every engine file but the ones that only record or present a run counts, a new one too; comments don't."""
     import shutil
 
     from quantlab.engine import registry as R
     fake = tmp_path / "engine"
-    fake.mkdir()
-    for f in R.ENGINE_FILES:
-        shutil.copy(Path(R.__file__).parent / f, fake / f)
-    monkeypatch.setattr(R, "__file__", str(fake / "registry.py"))
+    shutil.copytree(R.ENGINE, fake, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(R, "ENGINE", fake)
     same = R.engine_fingerprint()
-    (fake / "brokerage.py").write_text((fake / "brokerage.py").read_text() + "\nDEFAULT_SLIPPAGE = 0.0\n")
-    assert same != R.engine_fingerprint()
+    for f in ("loop.py", "framework.py", "clock.py", "brokerage.py", "statistics.py", "algorithm.py", "fields.csv"):
+        assert (fake / f).is_file() and f not in R.NOT_RESULTS
+        text = (fake / f).read_text()
+        (fake / f).write_text(text + ("\nEXTRA = 1\n" if f.endswith(".py") else "x,y\n"))
+        assert R.engine_fingerprint() != same, f
+        if f.endswith(".py"):
+            (fake / f).write_text(text + "\n# a comment\n")
+            assert R.engine_fingerprint() == same, f"{f}: a comment changed the engine fingerprint"
+        (fake / f).write_text(text)
+    (fake / "registry.py").write_text((fake / "registry.py").read_text() + "\nEXTRA = 1\n")    # records runs: not results
+    assert R.engine_fingerprint() == same
+    (fake / "margin.py").write_text("RATE = 0.5\n")                                          # a new file counts by default
+    assert R.engine_fingerprint() != same
