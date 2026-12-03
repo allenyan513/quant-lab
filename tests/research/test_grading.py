@@ -134,6 +134,7 @@ def _old_grading():
     return ns
 
 
+@pytest.mark.laptop                                                    # the old code draws with matplotlib
 @pytest.mark.skipif(not LEGENDS.exists(), reason="No legends/ (not in CI): skip the comparison with the old code")
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")            # the old code takes the mean of an empty slice when there is only one segment
 def test_same_numbers_as_old_code():

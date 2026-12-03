@@ -201,5 +201,19 @@
       "mb": 2,
       "measured": "sql 0, 0.1 MB"
     }
+  },
+  "backtests": {
+    "long_12m": {
+      "reads": 381,
+      "rows": 18641,
+      "mb": 3,
+      "measured": "346 reads, 16946 rows, 1.7 MB"
+    },
+    "short_7d_wf": {
+      "reads": 273,
+      "rows": 35293,
+      "mb": 18,
+      "measured": "248 reads, 32084 rows, 15.7 MB"
+    }
   }
 }

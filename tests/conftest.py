@@ -51,6 +51,23 @@ ALLOWED_SKIPS = (
 )
 _skipped: list[tuple[str, str]] = []
 
+# The tests leave the checkout as they found it (#332 item 67; #238: a test wrote into the repo's own folders). CI sets
+# QUANTLAB_CLEAN_TREE: `git status` after the session must equal `git status` before. Locally unset: files change as you edit.
+_CLEAN_TREE = bool(os.environ.get("QUANTLAB_CLEAN_TREE"))
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_tree_before: set[str] = set()
+
+
+def _git_status() -> set[str]:
+    out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=_REPO, capture_output=True,
+                         text=True, check=True)
+    return set(out.stdout.splitlines())
+
+
+def pytest_sessionstart(session):
+    if _CLEAN_TREE:
+        _tree_before.update(_git_status())
+
 
 def pytest_runtest_logreport(report):
     if _SLOW_LIMIT and report.when == "call" and report.duration > _SLOW_LIMIT \
@@ -63,6 +80,10 @@ def pytest_runtest_logreport(report):
 
 
 def pytest_sessionfinish(session, exitstatus):
+    if _CLEAN_TREE and (changed := sorted(_git_status() ^ _tree_before)):
+        lines = "\n".join(f"  {c}" for c in changed)
+        print(f"\nThe tests changed the checkout (QUANTLAB_CLEAN_TREE). A test writes into the repo instead of tmp_path:\n{lines}")
+        session.exitstatus = 1
     if _skipped:
         lines = "\n".join(f"  {n}: {r}" for n, r in _skipped)
         print(f"\n{len(_skipped)} test(s) were skipped, and QUANTLAB_NO_SKIPS says nothing may be (a skipped guard checks "

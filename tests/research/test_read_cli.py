@@ -60,6 +60,7 @@ def test_ql_study_with_database(fresh_store, pg, capsys):
     assert '"horizon": 1' in capsys.readouterr().out
 
 
+@pytest.mark.laptop                                  # matplotlib
 def test_plots(store):
     import matplotlib
     matplotlib.use("Agg")
@@ -91,6 +92,7 @@ def test_plots(store):
     plt.close("all")
 
 
+@pytest.mark.laptop                                  # matplotlib
 def test_plot_fonts_survive_after_context(store, recwarn):
     """A notebook draws after the rc_context has exited: the CJK font must still be there then and must not fall back to
     the default font (CJK once turned into boxes)."""

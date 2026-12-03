@@ -13,6 +13,7 @@ import pytest
 from test_timeline import _files, truncate
 
 from quantlab.data import calendar as cal
+from quantlab.engine import strategy_config
 from quantlab.engine.api import STRATEGIES
 
 DEFAULT = (date(2023, 2, 27), date(2023, 4, 10), None)      # LATE_FILER's late period has just become known
@@ -22,6 +23,10 @@ RUNS = {
     "short_7d_wf": (date(2024, 12, 2), date(2024, 12, 20), None),    # trains on daily features: the fake data has them in Dec 2024
 }
 NAMES = sorted(p.name for p in STRATEGIES.iterdir() if (p / "main.py").exists())
+# Strategies that need a dev dependency, so they can never run online (production installs none: #332 item 64). Their tests are
+# marked laptop; release CI runs them after the rest, with the dev dependencies.
+NEEDS_DEV = {"short_7d_wf": "trains with lightgbm"}
+CASES = [pytest.param(n, marks=pytest.mark.laptop) if n in NEEDS_DEV else n for n in NAMES]
 
 
 def _without_version(x):
@@ -44,8 +49,16 @@ def _same(a: Path, b: Path) -> list[str]:
     return [f for f in files if not _equal(a / f, b / f)]
 
 
+def test_laptop_strategies_never_run_online():
+    """A strategy that needs a dev dependency would fail online: none of outputs, paper_trade, live_trade may be on."""
+    for name in NEEDS_DEV:
+        c = strategy_config.load(STRATEGIES / name)
+        assert not (c.outputs.enabled or c.paper_trade.enabled or c.live_trade.enabled), (
+            f"{name} {NEEDS_DEV[name]} (a dev dependency, not installed online): it can't run every day")
+
+
 @pytest.mark.slow
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", CASES)
 def test_strategy_trades_or_emits_and_ignores_the_future(name, runner, store, tmp_path, request):
     start, cut, params = RUNS.get(name, DEFAULT)
     if (params or {}).get("version") == "t1":
