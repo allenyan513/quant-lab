@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The check before a pull request into dev. The Claude Code hook (.claude/hooks/pre-pr.sh) runs it before `gh pr create`.
 #
-#   ./scripts/check.sh          ruff, then the fast tests of the areas this branch changed, then the web checks if web/ or docs/ changed
+#   ./scripts/check.sh          ruff, the file rules (scripts/check_files.py), the fast tests of the areas this branch changed,
+#                               then the web checks if web/ or docs/ changed
 #   ./scripts/check.sh --all    ruff, every fast test, the web checks
 #
 # "Fast" = not marked @pytest.mark.slow (end-to-end runs of 2 s or more). The whole suite, slow tests included, runs in CI
@@ -58,6 +59,11 @@ fi
 
 echo "== ruff"
 uv run ruff check
+
+if [[ -n $base ]]; then
+  echo "== file rules (migrations, design system)"
+  uv run python scripts/check_files.py "$base"
+fi
 
 echo "== pytest (fast tests)"
 if $all; then
