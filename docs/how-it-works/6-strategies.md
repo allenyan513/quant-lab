@@ -138,7 +138,7 @@ sequenceDiagram
     Q->>F: PUT /files/runs/… (each file, write-once)
 ```
 
-With your normal settings (`.env.dev`, which every clone has) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
+With your normal settings (the `.env` you got from Allen) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
 
 - **The row** in `experiments`: `kind = backtest`, `name` = the folder name, the parameters, the code and data versions, who ran it (your git email), status, and at the end a summary with the statistics and two fingerprints (next section).
 - **Progress** while it runs, at most every 5 seconds: the run's page on the site shows a progress bar.

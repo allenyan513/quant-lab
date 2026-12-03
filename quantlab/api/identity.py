@@ -20,7 +20,7 @@ lab_members.role check in a new migration:
     admin    + write  endpoints that change data (verdicts, issues)
              + users  the Users page: change roles, disable accounts
 
-Local development signs in for real too (.env.dev carries QCLAB_NEON_AUTH_URL). Its database account (qclab_member) may not read lab_members
+Local development signs in for real too (the teammates' .env carries QCLAB_NEON_AUTH_URL). Its database account (qclab_member) may not read lab_members
 (members' emails stay private), so there everyone with a verified email is a member (read only) and the Users page is not available:
 `managed` is false in /api/lab/me. With .env.prod the roles are the real ones.
 Neither a master token nor Neon Auth configured (tests, the fake-data server, a local site started without QCLAB_NEON_AUTH_URL): no check ("open"), treated as admin; the dashboard shows a banner.
