@@ -1,7 +1,7 @@
 """The first model of the short-term trading signal (issue #145): where the return over the next 7 trading days ranks within the pool.
 
 A trained model (LightGBM, average of 5 models), with the trees at <data dir>/models/short_v1/model.json.gz
-(format and rules in _trained.py). Research and results are in notebooks 5, 6, 7 of research/02_grades_short.
+(format and rules in quantlab/models/trained.py). Research and results are in notebooks 5, 6, 7 of research/02_grades_short.
 
 Differences from the research prototype (26 features): no ey_own_pct (the earnings yield's position within its own past 3 years; not yet in the official features table);
 ret_21d and mom_12_1 are replaced by the existing reversal_1m (opposite sign, no effect on trees) and momentum_12_1.
@@ -12,8 +12,7 @@ Every stock is scored (the trees handle missing features themselves), so there i
 from datetime import date
 
 import pandas as pd
-
-from . import _trained
+from quantlab.models import trained
 
 VERSION = "short_v1"
 PRODUCT = "grades_short"
@@ -30,4 +29,4 @@ TRAINED_THROUGH = date(2026, 11, 10)      # training has seen rating days up to 
 
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
     """x: the features table of one rating day, row index sid, only in_universe rows. Returns (score, reason); the higher the score, the more likely to rank near the front over the next 7 days."""
-    return _trained.score(x, VERSION, FEATURES, MODEL_SHA256)
+    return trained.score(x, VERSION, FEATURES, MODEL_SHA256)

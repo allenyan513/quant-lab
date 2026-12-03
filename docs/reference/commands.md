@@ -115,7 +115,7 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin study model <version> [--horizon 12]` | Put a model from `quantlab/models/` on the ruler | anyone |
+| `ql admin study model <version> [--horizon 12]` | Put a model (`strategies/<name>/model_<version>.py`) on the ruler | anyone |
 | `ql admin study baseline [--draws 1000] [--horizon 12]` | The random baseline: how large a main metric luck gives | anyone |
 | `ql admin study list [--name …] [--limit 30]` | Recorded studies, newest first | anyone |
 | `ql admin lab ablate --add <column> [--horizon 3]` | Does adding a column help the preset's model? Trains both, compares, records | anyone |

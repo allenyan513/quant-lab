@@ -87,7 +87,7 @@ One complication: with a 12-month horizon, the answers of neighbouring months ov
 
 ```bash
 uv run ql study feature momentum_12_1 --horizon 12   # one feature (add --negate if smaller is better)
-uv run ql admin study model v5 --horizon 12                # a model in quantlab/models/
+uv run ql admin study model v5 --horizon 12                # a model file: strategies/<name>/model_<version>.py
 ```
 
 On the fake data, with a 3-month horizon:

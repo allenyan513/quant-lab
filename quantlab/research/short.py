@@ -36,7 +36,7 @@ def max_changed(h: int) -> float:
 
 
 def v4_score(u: pd.DataFrame) -> pd.Series:
-    """The v4 score on the panel (definition in quantlab/models/long_v4.py, computed per rating date): the average of
+    """The v4 score on the panel (definition in strategies/long_12m/model_v4.py, computed per rating date): the average of
     the day's
     percentiles of ROIC and earnings yield; those without ROIC are not rated."""
     pct = u[["roic", "earnings_yield"]].groupby(u["date"]).rank(pct=True)

@@ -10,8 +10,7 @@ The old definition is in legends/qc-lab/quantconnect/04_stock_grades/model_v3.py
 matches its cut at 0.3 (CUTS). So this 30% is exactly the S plus A grades.
 """
 import pandas as pd
-
-from . import long_v4
+from quantlab import models
 
 VERSION = "v5"
 PRODUCT = "grades"
@@ -25,7 +24,7 @@ TOP_TENTHS = 3                     # top 30%: schema 2's S (10%) plus A (20%)
 def score(x: pd.DataFrame) -> tuple[pd.Series, dict[int, str]]:
     """x: the features table of one rating day, row index sid, only in_universe rows. Returns (score, reason). Pure function.
     When x has a symbol column, ties are broken by symbol (consistent with research.grading.assign_grades); otherwise by sid."""
-    base, reasons = long_v4.score(x)
+    base, reasons = models.get("v4").score(x)          # v4 is in this folder: model_v4.py
     graded = base.dropna()
     key = x["symbol"].astype(str) if "symbol" in x.columns else pd.Series(x.index.astype(str), index=x.index)
     order = sorted(graded.index, key=lambda s: (-graded[s], key[s]))

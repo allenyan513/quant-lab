@@ -24,7 +24,7 @@ class Long12m(QCAlgorithm):
       Execution   ImmediateExecutionModel: market orders, filled at the next open with the engine's fees and slippage
 
     Parameters (defaults in config.json; top and every only in the code, so the published params stay as they are):
-      version  model version, quantlab.models.get(version); currently v5
+      version  model version, quantlab.models.get(version), the file model_<version>.py in this folder; currently v5
       grid     M = first trading day of each month (backtest default); D = every day (daily production default)
       top      how many stocks to hold; default 20
       every    rebalance on every n-th scoring day; default 1 with grid M (monthly), 21 with grid D (about monthly)

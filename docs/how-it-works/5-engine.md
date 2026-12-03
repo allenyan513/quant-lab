@@ -238,7 +238,7 @@ Trained models: in sample (the rows it learned from) against out of sample (the 
 A big drop from "in" to "out" means the model memorised its training years instead of learning something that carries over.
 
 > [!IMPORTANT]
-> **Backtests only.** In live mode (the daily pipeline) `self.train` raises: a strategy with daily outputs scores with a frozen model from `quantlab/models/` (one file per version, checked by sha256), through `self.model(version)`. A backtest that starts on or before such a model's `TRAINED_THROUGH` day gets an **In-Sample Model** line in its statistics and a note in the log, because the model has seen those answers.
+> **Backtests only.** In live mode (the daily pipeline) `self.train` raises: a strategy with daily outputs scores with a frozen model (`strategies/<name>/model_<version>.py`, one per version; a trained one checked by sha256), through `self.model(version)`. A backtest that starts on or before such a model's `TRAINED_THROUGH` day gets an **In-Sample Model** line in its statistics and a note in the log, because the model has seen those answers.
 
 > [!NOTE]
 > The `.pkl` model files stay on your laptop: the run folder's upload skips them and sends only their `.json` descriptions. `lightgbm` is a laptop (development) dependency.
@@ -313,7 +313,7 @@ Names and arguments follow QuantConnect's Python API (snake_case), and strategie
 | Per-security `set_fee_model` / `set_slippage_model`, `set_security_initializer` | Indicator helpers: `sma`, `ema`, `rsi`, `macd`, `bb`, `atr` and the rest; consolidators |
 | `log`, `debug`, `error`, `plot`, `record`, `set_runtime_statistic`, `object_store`, `notify` (writes to the log) | `set_time_zone` other than New York |
 
-QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model from `quantlab/models/`), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
+QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model file `model_<version>.py` from a strategy folder), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
 
 In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
 

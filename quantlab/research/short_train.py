@@ -1,4 +1,4 @@
-"""Train the research model of the short-term signal into the official model file (quantlab/models/_trained.py).
+"""Train the research model of the short-term signal into the official model file (quantlab/models/trained.py).
 
     data = SS.dataset(store, features=FEATURES)        # official features table (short_v1 originally used the prototype build_dataset + to_production)
     d = data.d
@@ -16,7 +16,7 @@ two; to_production is kept so it can be reproduced.
 """
 import pandas as pd
 
-from quantlab.models import _trained
+from quantlab.models import trained as _trained
 
 from . import short_signal as SS
 

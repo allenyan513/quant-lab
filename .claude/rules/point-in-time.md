@@ -8,7 +8,7 @@ paths:
 
 # Features, models, algorithms: only data known "at the time" is visible
 
-How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`, `7-features.md`. For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (models), `quantlab/engine/` (engine).
+How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`, `7-features.md`. For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (how models are found; the models themselves are `strategies/<name>/model_<version>.py`), `quantlab/engine/` (engine).
 
 ## Read data only through `DataPortal`
 
@@ -60,8 +60,8 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   the point-in-time portal cuts it, the same cut as research's `short_signal.walk_forward`. Don't build labels any other way in a strategy.
 - `self.models.save(name, model, data)` keeps the model in the run's object store and adds a row to run.json `"training"`; `self.models.latest(name)` scores.
   The `.pkl` files stay on the laptop (`mirror.upload` skips them); only their `.json` descriptions go up.
-- **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model from `quantlab/models/`
-  (one file per version, sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
+- **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model: `strategies/<name>/model_<version>.py`, loaded by `quantlab/models/`
+  (one file per version; a trained one is sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
 - `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`quantlab/research/evaluate.py` `evaluate_training`,
   written to `training_evaluation.json`). Reference strategy: `strategies/short_7d_wf/`.
 
