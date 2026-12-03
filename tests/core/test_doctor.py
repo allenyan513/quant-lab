@@ -14,7 +14,6 @@ def by_name(found):
 def test_no_data_yet_fails_with_the_fix(settings):
     got = by_name(doctor.checks(settings))
     assert got["Data"].level == doctor.FAIL and got["Data"].fix == "uv run ql data pull"
-    assert got["Database"].level == doctor.WARN                        # optional: backtests stay on the laptop
     assert got["Data source"].level == doctor.WARN
 
 
@@ -27,7 +26,10 @@ def test_data_here_is_ok_and_old_data_only_warns(settings, fresh_store):
     assert by_name(doctor.checks(s))["Features"].level == doctor.OK
 
 
-def test_unreachable_database_only_warns(settings):
+def test_unreachable_database_only_warns(settings, monkeypatch):
+    from quantlab.engine import backtest
+    assert by_name(doctor.checks(settings))["Database"].level == doctor.OK   # sharing off: the database isn't used at all
+    monkeypatch.setattr(backtest, "SHARE", True)
     s = replace(settings, database_url="postgresql://nobody@127.0.0.1:1/none")
     got = by_name(doctor.checks(s))["Database"]
     assert got.level == doctor.WARN and "can't reach it" in got.detail

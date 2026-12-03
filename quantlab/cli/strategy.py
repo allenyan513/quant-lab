@@ -276,9 +276,9 @@ def _short(text: str, width: int = 90) -> str:
 
 
 def _backtest(args, settings) -> int:
-    """Run, then register in the database and upload the run directory (quantlab/engine/backtest.py). With no database configured, only the
-    local run directory is written. With --run-dir given (not under the data directory's runs/), it is also neither registered nor uploaded."""
-    from quantlab.engine.backtest import run_and_record
+    """Run and write the local run directory with report.html (quantlab/engine/backtest.py). Sharing (register in the database, upload
+    the run directory, the dashboard link) is off for now: backtest.SHARE. With it on, --run-dir still keeps a run local."""
+    from quantlab.engine import backtest
     from quantlab.engine.registry import git_author
 
     if args.start or args.end:
@@ -300,12 +300,14 @@ def _backtest(args, settings) -> int:
         print(message)
 
     try:
-        result, code = run_and_record(settings, args.project, store=store, start=None, end=None, params=_params(args.param),
-                                      register=args.run_dir is None, run_dir=args.run_dir, objects_dir=args.objects_dir,
-                                      evaluate=args.evaluate, requested_by=who, report=report, on_day=bar)
+        share = backtest.SHARE and args.run_dir is None    # off for now: local only (backtest.SHARE)
+        result, code = backtest.run_and_record(settings, args.project, store=store, start=None, end=None,
+                                               params=_params(args.param), register=share, run_dir=args.run_dir,
+                                               objects_dir=args.objects_dir, evaluate=args.evaluate, requested_by=who,
+                                               report=report, on_day=bar)
     finally:
         bar.clear()
-    registered = args.run_dir is None and settings.database_url is not None     # the same test as run_and_record: only those reach the site
+    registered = share and settings.database_url is not None     # the same test as run_and_record: only those reach the site
     link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
     return max(code, _report(result, "Backtest", link))
 
@@ -349,13 +351,13 @@ def _research(args, settings) -> int:
 def _list_strategies(args, settings) -> int:
     """ql list: one row per strategy folder, with its last backtest on this laptop or in the database (quantlab/engine/registry.py)."""
     from quantlab.engine import registry
-    from quantlab.engine.backtest import recorded
+    from quantlab.engine.backtest import SHARE, recorded
     found = registry.all_strategies()
     if not found:
         console.status(True, "No strategies yet")
         console.steps([("Create one:", "uv run ql new <name>")])
         return 0
-    rows, _ = recorded(settings, limit=500)
+    rows, _ = recorded(settings, limit=500, local=not SHARE)
     last = {}
     for r in rows:                                       # newest first: keep the first finished one per strategy
         if r.get("status") == "completed":
@@ -375,8 +377,8 @@ def _list_strategies(args, settings) -> int:
 
 
 def _list(args, settings) -> int:
-    from quantlab.engine.backtest import recorded
-    rows, where = recorded(settings, args.strategy, args.limit)
+    from quantlab.engine.backtest import SHARE, recorded
+    rows, where = recorded(settings, args.strategy, args.limit, local=not SHARE)
     if not rows:
         console.status(True, "No backtests yet", f"({where})")
         console.steps([("Run one:", "uv run ql backtest <name>")])

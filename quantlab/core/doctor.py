@@ -95,6 +95,9 @@ def _origin(settings) -> Check:
 
 
 def _database(settings) -> Check:
+    from quantlab.engine.backtest import SHARE
+    if not SHARE:                               # 2026-12-03: backtests stay on this laptop, the database isn't used by the six commands
+        return Check("Database", OK, "not used for now: backtests stay on this laptop")
     if not settings.database_url:
         return Check("Database", WARN, "none configured: backtests are kept on this laptop only", "")
     try:

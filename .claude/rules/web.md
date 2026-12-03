@@ -55,7 +55,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   screenshot): a backtest's page and the Paper trade tab share one compact results layout that fills the window, the page itself never
   scrolling (`components/results.tsx`, console.css `.cx-results`): headline, tabs, two columns that scroll inside, equity with its drawdown in one panel. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
-- **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
+- **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29), and for now stay there
+  (`SHARE = False` in `quantlab/engine/backtest.py`, 2026-12-03: no new backtests reach the site). With it on, the run records
   itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`
   (`quantlab/api/files.py`). A running backtest's page polls `GET /api/backtests/<runId>` every 5 seconds; `experiment.progress` drives the bar.
 

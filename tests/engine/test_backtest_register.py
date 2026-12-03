@@ -1,9 +1,11 @@
-"""After ql backtest: registered in the database (the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
+"""ql backtest keeps a run on this laptop while sharing is off (backtest.SHARE, 2026-12-03). With it on: registered in the database
+(the console's backtest page reads it), and the run directory uploaded to the canonical copy (the console's detail page reads it)."""
 import json
 import shutil
 from datetime import date
 
 from quantlab.cli import main
+from quantlab.engine import backtest
 from quantlab.engine.registry import STRATEGIES
 from quantlab.research import experiments as E
 
@@ -27,6 +29,7 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
+    monkeypatch.setattr(backtest, "SHARE", True)
     assert main(["backtest", _long_12m(tmp_path)]) == 0
     with connect() as conn:
         [row] = E.find(conn, kind="backtest")
@@ -44,12 +47,31 @@ def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_p
     """Only a registered run is on the site: no link with --run-dir, nor without a database."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    monkeypatch.setattr(backtest, "SHARE", True)
     args = ["backtest", _long_12m(tmp_path)]
     assert main([*args, "--run-dir", str(tmp_path / "own")]) == 0
     monkeypatch.delenv("QCLAB_DATABASE_URL")
     assert main(args) == 0
     out = capsys.readouterr().out
     assert out.count("Backtest completed") == 2 and "Dashboard" not in out
+
+
+def test_while_sharing_is_off_a_run_stays_on_the_laptop(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
+    """backtest.SHARE off (2026-12-03): a database and a data origin are configured, yet nothing is recorded or uploaded, and
+    the output ends with the local report instead of a dashboard link."""
+    origin = tmp_path / "origin"
+    shutil.copytree(fresh_store.root, origin)
+    monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
+    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    assert backtest.SHARE is False
+    assert main(["backtest", _long_12m(tmp_path)]) == 0
+    with connect() as conn:
+        assert E.find(conn, kind="backtest") == []
+    [run] = list((fresh_store.root / "runs").iterdir())
+    assert (run / "report.html").is_file() and not (origin / "runs").exists()
+    out = capsys.readouterr().out
+    assert "Dashboard" not in out and "uploaded" not in out and "  Report  " in out and out.endswith("(open it in a browser: no server needed)\n")
 
 
 def test_start_and_end_are_gone(capsys):
@@ -113,6 +135,7 @@ def _run_json(root, run_id, name, status="completed", **extra):
 
 def test_backtest_list_and_show_without_a_database(tmp_path, monkeypatch, capsys):
     """No database configured: ql admin backtest list and show read this laptop's run.json files (2026-12-03)."""
+    monkeypatch.setattr(backtest, "SHARE", True)                 # sharing on: the database is asked first, and there is none
     monkeypatch.setenv("QUANTLAB_DATA", str(tmp_path))
     _run_json(tmp_path, "20261201T100000-aaaaa1", "momentum_top20")
     _run_json(tmp_path, "20261202T100000-bbbbb2", "short_14", status="failed", error="ZeroDivisionError: division by zero")
@@ -134,6 +157,7 @@ def test_backtest_list_and_show_without_a_database(tmp_path, monkeypatch, capsys
 
 def test_backtest_list_and_show_from_the_database(tmp_path, pg, connect, monkeypatch, capsys):
     """With a database: everyone's backtests, who ran each, and a link to its page; the window still comes from a local run.json."""
+    monkeypatch.setattr(backtest, "SHARE", True)
     monkeypatch.setenv("QUANTLAB_DATA", str(tmp_path))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     with connect() as conn:

@@ -1,9 +1,9 @@
 # Write and backtest your first strategy
 
-You will create a strategy that buys large companies in an uptrend that dipped hardest this week, backtest it from 2020, and open the run on your dashboard.
+You will create a strategy that buys large companies in an uptrend that dipped hardest this week, backtest it from 2020, and open its report in your browser.
 
 > [!TIP]
-> **You get:** a folder `strategies/rsi_dip/`, one backtest with its statistics in your terminal, and the same run with its equity curve on the dashboard.
+> **You get:** a folder `strategies/rsi_dip/`, one backtest with its statistics in your terminal, and the same run on one page, `report.html`, with its equity curve.
 >
 > **You need:** [tutorial 1](1-setup.md) done: the data pulled and `./scripts/dev.sh` running in another terminal.
 
@@ -137,11 +137,9 @@ It prints the run id, the statistics and where to look next:
   Benchmark Return           …
   Excess Annual Return       …
 
-  Folder     data/runs/20261130T133546-658bba/
-  Report     data/runs/20261130T133546-658bba/report.html
-             (open it in a browser: no server needed)
-  Dashboard  http://localhost:5173/dashboard/strategy/rsi_dip/backtests/20261130T133546-658bba
-             (needs ./scripts/dev.sh running)
+  Folder  data/runs/20261130T133546-658bba/
+  Report  data/runs/20261130T133546-658bba/report.html
+          (open it in a browser: no server needed)
 ```
 
 `report.html` is the whole run on one page: the headline numbers, equity against SPY, the drawdown, every statistic, the
@@ -159,19 +157,19 @@ The run folder holds the details:
 | `report.html` | All of the above on one page, for a browser |
 | `charts/` | Your `self.plot` series |
 
-## 5. See it on the dashboard
+## 5. Find your past runs
 
-Open the **Dashboard** link it printed. Every run records itself in the shared database (with your git email) and uploads its folder, so the strategy's **Backtests** tab lists it for everyone: tick several runs to overlay their equity curves. The run's own page shows the statistics, the equity curve, the orders and the log.
-
-> [!WARNING]
-> A run of code that differs from the site's copy of the strategy (another branch, unmerged changes) is flagged **Other code**; so is a run on a changed engine (fill rules or statistics). It still shows, it just isn't comparable with the others. Why: [Strategies are folders](../how-it-works/6-strategies.md).
-
-The same records from the terminal:
+Every run stays in `data/runs/` on your laptop, each with its `report.html`. `uv run ql list` shows each strategy's last
+backtest; the runs one by one:
 
 ```bash
 uv run ql admin backtest list rsi_dip        # this strategy's backtests, newest first, with annual return and Sharpe
 uv run ql admin backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
 ```
+
+> [!NOTE]
+> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what the team's view needs: runs recorded with your git email, their folders uploaded, and the strategy's **Backtests** tab on the dashboard listing them for everyone.
+
 
 ## 6. Paper trade it
 

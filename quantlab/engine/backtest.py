@@ -18,6 +18,10 @@ from pathlib import Path
 from quantlab.data.store import Store
 
 PROGRESS_EVERY = 5.0        # seconds between two progress writes
+# Off since 2026-12-03 (Allen): for now QuantLab is worked on one laptop, so `ql backtest` writes only the local run folder
+# and its report.html. It records nothing in the database and uploads nothing, and prints no dashboard link. True brings
+# all of that back as it was (the register=True path below is unchanged and still tested).
+SHARE = False
 
 
 def run_and_record(settings, project: str | Path, *, store: Store, start: date | None, end: date | None,
@@ -165,12 +169,14 @@ def _record(settings, report, fn, *args) -> None:
         report(f"Could not record the run in the database ({type(e).__name__}: {e}): the console's backtests page will not show it")
 
 
-def recorded(settings, strategy: str | None = None, limit: int = 20) -> tuple[list[dict], str]:
-    """Past backtests, newest first: (rows, where they came from). ql admin backtest list.
-    From the database when one is configured (everyone's backtests, as the site shows them); with none, or when it can't be
-    reached, from the run.json files in the local runs directory (this laptop's only)."""
+def recorded(settings, strategy: str | None = None, limit: int = 20, local: bool = False) -> tuple[list[dict], str]:
+    """Past backtests, newest first: (rows, where they came from). ql admin backtest list, ql list (local=not SHARE).
+    From the database when one is configured (everyone's backtests, as the site shows them); with none, when it can't be
+    reached, or with local=True, from the run.json files in the local runs directory (this laptop's only)."""
     from quantlab.research import experiments as E
-    if settings.database_url:
+    if local:
+        where = "this laptop"
+    elif settings.database_url:
         from quantlab.core import db
         try:
             with db.connect(settings.db_url()) as conn:

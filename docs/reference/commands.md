@@ -14,7 +14,7 @@ flowchart LR
 
 | Mark | Means |
 |---|---|
-| **anyone** | Works on your laptop with the settings in git (`.env.dev`). Backtests and studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do |
+| **anyone** | Works on your laptop with the settings in git (`.env.dev`). Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
 | **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=.env.prod` |
 | **FMP** | Downloads from FMP: needs `FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
 | **local** | Works only on a data directory or database of your own (the fake data), never the shared one |
@@ -51,10 +51,10 @@ an option. `ql --help` lists only these (the course version, 2026-12-03; the res
 | `ql new <name> [--template ml] [--description …] [--param k=v] [--paper-trade]` | The same without questions (also `--author`, `--email`). Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other template is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
 | `ql list` | Every strategy: whether it has a research notebook, its last finished backtest (annual return, Sharpe), its description | anyone |
 | `ql research <name> [--timeout 600]` | Run `research.ipynb` on this environment's Python kernel, in the strategy's folder, and save the outputs into it. What it prints is shown as it runs; a cell that fails stops it and says which | anyone |
-| `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). With a database it is also recorded and uploaded for the team; without one, or offline, it stays on this laptop | anyone |
+| `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: for now nothing is recorded or uploaded (`SHARE` in `quantlab/engine/backtest.py`) | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
 | `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
-| `ql backtest <name> --run-dir <dir>` | Write the run folder there instead; then it is neither recorded nor uploaded | anyone |
+| `ql backtest <name> --run-dir <dir>` | Write the run folder there instead (with sharing on, such a run is still neither recorded nor uploaded) | anyone |
 
 A name that doesn't exist gets the nearest names (`did you mean momentum_top20?`) and, on a terminal, a prompt to type it
 again. An unknown command gets the same help (`ql backtst` → `did you mean backtest?`). `ql` alone prints the help.
@@ -118,7 +118,7 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin backtest list [<name>] [--limit 20]` | Past backtests, newest first, with annual return and Sharpe: everyone's from the database, or this laptop's when there is none | anyone |
+| `ql admin backtest list [<name>] [--limit 20]` | Past backtests, newest first, with annual return and Sharpe: this laptop's while sharing is off; with it on, everyone's from the database | anyone |
 | `ql admin backtest show <run_id>` | One backtest: who ran it, the window, parameters, code and data versions, every statistic, its folder and dashboard page | anyone |
 | `ql admin paper enable <name>` | Turn paper trading on in the strategy's `config.json`; commit it, and it runs every night once merged into `main` | anyone |
 | `ql admin paper list` | Strategies with paper on, and their running account | anyone |

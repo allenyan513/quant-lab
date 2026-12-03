@@ -357,7 +357,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
+For now a run is neither recorded nor uploaded, and there is no Dashboard line, whatever the settings (`SHARE` in `quantlab/engine/backtest.py`, off since 2026-12-03). With sharing on and your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
 
 ## Where it lives in the code
 

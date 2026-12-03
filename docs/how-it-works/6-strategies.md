@@ -120,6 +120,9 @@ uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 
 ## How a backtest is recorded
 
+> [!NOTE]
+> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what this section describes.
+
 ```mermaid
 sequenceDiagram
     participant Q as ql backtest

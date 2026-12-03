@@ -123,6 +123,8 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert "ql research rsi_volume" in capsys.readouterr().out
     # research trains and saves the model into the strategy's object store; the backtest loads it from there
     assert main(["research", "rsi_volume"]) == 0, capsys.readouterr()
+    from quantlab.engine import backtest
+    monkeypatch.setattr(backtest, "SHARE", True)                              # recorded and uploaded, as when sharing is on
     assert (fresh_store.root / "objects" / "rsi_volume" / "model.pkl").is_file()
     assert main(["backtest", "rsi_volume"]) == 0
     with connect() as conn:

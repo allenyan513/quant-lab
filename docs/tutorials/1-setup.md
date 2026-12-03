@@ -79,7 +79,7 @@ uv run ql doctor
 ✓ Data             version 2026-12-02T2227Z-81b05e, up to 2026-12-02
 ✓ Features         the features table is here
 ✓ Data source      reachable, latest version 2026-12-02T2227Z-81b05e
-✓ Database         reachable: backtests are shared with the team
+✓ Database         not used for now: backtests stay on this laptop
 ✓ Strategies       6 in strategies/, every config.json reads
 ✓ Notebook runner  nbclient, ipykernel and scikit-learn are installed
 
@@ -87,8 +87,7 @@ uv run ql doctor
 ```
 
 A `✗` line is something to fix first, and the `→` line under it says how (usually `uv run ql data pull` or `uv sync`).
-A `!` line only limits you: offline, the data stays at the version you have; with no database, backtests stay on your
-laptop. Both are fine for working alone.
+A `!` line only limits you: offline, the data stays at the version you have. That is fine for working alone.
 
 ## 3. Start the local site
 
