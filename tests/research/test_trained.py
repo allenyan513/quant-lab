@@ -1,4 +1,4 @@
-"""Trained model (quantlab/models/_trained.py): the score from walking the trees ourselves is checked against LightGBM
+"""Trained model (quantlab/models/trained.py): the score from walking the trees ourselves is checked against LightGBM
 one by one; the file is written only once and the hash checked."""
 import numpy as np
 import pandas as pd
@@ -7,8 +7,9 @@ import pytest
 from quantlab import models
 from quantlab.core.errors import GradeError
 from quantlab.features.api import feature_names
-from quantlab.models import _trained as TR
-from quantlab.models import short_v1
+from quantlab.models import trained as TR
+
+short_v1 = models.get("short_v1")      # strategies/short_7d/model_short_v1.py
 
 
 def _data(rows=6000, cols=6, seed=0):

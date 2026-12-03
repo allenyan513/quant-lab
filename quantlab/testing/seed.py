@@ -42,7 +42,9 @@ def fake_trained_models(root):
     a laptop), never in fake data. Inside this block it reads a tiny file of the same format written to root instead
     (two trees: short-term return and ROIC, so scores differ between stocks), with MODEL_SHA256 set to that file's hash.
     Everything is put back on exit. Tests and local fake data must never depend on the real file."""
-    from quantlab.models import _trained, short_v1
+    from quantlab import models
+    from quantlab.models import trained as _trained
+    short_v1 = models.get("short_v1")
     f = short_v1.FEATURES
     dump = {"feature_names": list(f), "tree_info": [_split(f.index("ret_5d"), 0.0, -0.2, 0.3),
                                                     _split(f.index("roic"), 0.1, -0.1, 0.15)]}

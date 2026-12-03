@@ -1,7 +1,7 @@
 """ql study ...
 
         ql study feature roic --horizon 12           run one feature through the ruler, print the result and register it (single_feature)
-        ql admin study model v5 --horizon 12         run one model (quantlab/models/) through the ruler, registered as long_model
+        ql admin study model v5 --horizon 12         run one model (strategies/<name>/model_<version>.py) through the ruler, registered as long_model
         ql admin study baseline --draws 1000         random baseline: how large a main metric luck can give
         ql admin study list [--name single_feature]  look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
         ql admin lab ablate --add sue --horizon 3    ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
@@ -43,7 +43,7 @@ def register(user, admin) -> None:
     ls.add_argument("--limit", type=int, default=30)
     ls.set_defaults(func=_list)
     st = study.add_parser("short-train", help="Train the production model file of the short-term signal")
-    st.add_argument("version", help="Model version, e.g. short_v1 (the module must exist in quantlab/models/)")
+    st.add_argument("version", help="Model version, e.g. short_v1 (its file must exist: strategies/<name>/model_<version>.py)")
     st.set_defaults(func=_short_train)
 
 
@@ -190,5 +190,5 @@ def _short_train(args, settings) -> int:
         run.summary = {"sha256": sha, "rows": content["meta"]["rows"], "last_date": content["meta"]["last_date"]}
     print(f"Model file: {file}\nsha256: {sha}\nTrained through {content['meta']['last_date']}, {content['meta']['rows']:,} rows")
     if sha != getattr(model, "MODEL_SHA256", None):
-        print(f"Set MODEL_SHA256 in quantlab/models/{model.__name__.rsplit('.', 1)[-1]}.py to the value above", file=sys.stderr)
+        print(f"Set MODEL_SHA256 in {model.__file__} to the value above", file=sys.stderr)
     return 0

@@ -22,7 +22,7 @@ run.json's "training" list. `latest(name)` is the newest one. The .pkl files sta
 them when it sends the run directory (`LOCAL_ONLY`), only the .json descriptions go up.
 
 Only in backtests: in live mode (daily production) `self.train` raises; a strategy with daily outputs scores with a
-frozen model from `quantlab/models/` (one file per version, checked by sha256).
+frozen model (`strategies/<name>/model_<version>.py`, one per version; a trained one checked by sha256).
 Measuring in-sample against out-of-sample after the run: `quantlab.research.evaluate.evaluate_training`.
 """
 from __future__ import annotations

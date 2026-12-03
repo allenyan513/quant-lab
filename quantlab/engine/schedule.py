@@ -225,7 +225,7 @@ class ScheduleManager:
         if self._live:
             from .training import TrainingError
             raise TrainingError("training inside a strategy runs only in backtests; daily production scores with a "
-                                "frozen model from quantlab/models/ (one file per version)")
+                                "frozen model (strategies/<name>/model_<version>.py, one per version)")
 
     def training(self, *args) -> ScheduledEvent:
         """schedule.training(date_rule, time_rule, callback): QC's name for a scheduled event that trains a model
