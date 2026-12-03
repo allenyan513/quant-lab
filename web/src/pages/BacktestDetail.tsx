@@ -117,9 +117,9 @@ export default function BacktestDetail() {
 /** The run's facts: the right rail of every state. */
 function RunPanel({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   return (
-    <Panel>
-      <PanelHead as="div" title="Run" />
-      <dl className="cx-kv" style={{ gridTemplateColumns: "110px minmax(0, 1fr)", gap: "8px 12px", paddingTop: 12 }}>
+    <Panel flush>
+      <PanelHead title="Run" />
+      <dl className="cx-kv" style={{ gridTemplateColumns: "110px minmax(0, 1fr)", gap: "8px 12px", padding: "12px 16px 16px" }}>
         <dt>Run ID</dt>
         <dd className="num">{b.run_id}</dd>
         <dt>Strategy</dt>
