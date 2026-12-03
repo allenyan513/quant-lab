@@ -2,6 +2,8 @@
 
     write(run_dir) -> Path        read what the run left (run.json, charts/Equity.json, charts/Drawdown.json, trades.csv,
                                   positions.json) and write <run_dir>/report.html
+    write_paper(data_root, name, account) -> Path | None
+                                  the same page for a paper account (quantlab/live/paper.py), in <data>/paper/<name>/report.html
 
 What it shows: the status, window and parameters; the headline numbers; equity against the benchmark (both start at 1) and the
 drawdown, drawn as inline SVG; the statistics table; the positions at the end; the last fills. No scripts, no fonts, no
@@ -13,6 +15,7 @@ from __future__ import annotations
 import csv
 import html
 import json
+from datetime import date
 from pathlib import Path
 
 HEADLINE = ("Total Return", "Annual Return", "Sharpe Ratio", "Max Drawdown", "Benchmark Annual Return", "Excess Annual Return")
@@ -24,15 +27,52 @@ def write(run_dir: Path) -> Path:
     run_dir = Path(run_dir)
     run = _json(run_dir / "run.json") or {}
     stats = run.get("statistics") or {}
-    equity = _series(run_dir / "charts" / "Equity.json")
-    drawdown = _series(run_dir / "charts" / "Drawdown.json")
-    ok = run.get("status") == "completed"
-    title = f"{run.get('name', run_dir.name)}: backtest {run.get('status', '')}"
-    parts = [f"<h1>{_e(title)}</h1>",
-             f"<p class=meta>{_e(run.get('run_id', run_dir.name))} · {_e(run.get('start', '?'))} to {_e(run.get('end', '?'))}"
-             + "".join(f" · {_e(k)}={_e(v)}" for k, v in (run.get("params") or {}).items()) + "</p>"]
-    if run.get("error"):
-        parts.append(f"<p class=error>{_e(run['error'])}</p>")
+    meta = (f"{run.get('run_id', run_dir.name)} · {run.get('start', '?')} to {run.get('end', '?')}"
+            + "".join(f" · {k}={v}" for k, v in (run.get("params") or {}).items()))
+    positions = _json(run_dir / "positions.json")
+    page = _page(f"{run.get('name', run_dir.name)}: backtest {run.get('status', '')}", run.get("status") == "completed", meta,
+                 run.get("error"), stats, _series(run_dir / "charts" / "Equity.json"), _series(run_dir / "charts" / "Drawdown.json"),
+                 positions if isinstance(positions, list) else [], _csv(run_dir / "trades.csv"), "ql backtest",
+                 "The run folder next to this file holds every number.")
+    out = run_dir / "report.html"
+    out.write_text(page, encoding="utf-8")
+    return out
+
+
+def write_paper(data_root: Path, name: str, account: str) -> Path | None:
+    """report.html of a paper account, in <data>/paper/<name>/ (quantlab/live/paper.py's files; ql paper nodes write it after
+    every tick): the same page as a backtest's, from the account's index, its last day and its fills, plus its segments
+    (a new one each time the code changed). None when the account has no days yet."""
+    from quantlab.live import paper
+    index = paper.read_days(data_root, name, account)
+    accounts = paper.read_accounts(data_root, name) or {}
+    acct = next((a for a in accounts.get("accounts", []) if a["id"] == account), {})
+    if not index or not index.get("days"):
+        return None
+    last = paper.read_day(data_root, name, account, date.fromisoformat(index["days"][-1]["day"]))
+    got = paper.fills(data_root, name, account, index["days"], limit=LAST_FILLS)
+    fills = list(reversed(got["orders"]))                                 # oldest first, as trades.csv
+    charts = index.get("charts") or {}
+    segments = [[s["n"], s["start"], s.get("end") or "now", s["code"], " ".join(f"{k}={v}" for k, v in (s.get("params") or {}).items())]
+                for s in acct.get("segments", [])]
+    meta = (f"account {account} · since {acct.get('start', '?')} · last day {index.get('latest')} · next open {index.get('next_open')}"
+            f" · starting cash ${float(acct.get('cash') or 0):,.0f}")
+    extra = ("<h2>Segments (a new one when the code changed; cash and positions carry on)</h2>"
+             + _table(["#", "from", "to", "code", "parameters"], segments)) if segments else ""
+    out = Path(data_root) / paper.PREFIX / name / "report.html"
+    page = _page(f"{name}: paper trading", acct.get("status", "running") == "running", meta, None, index.get("statistics") or {},
+                 charts.get("Equity") or {}, charts.get("Drawdown") or {}, last.get("positions") or [], fills, "ql paper",
+                 f"Orders waiting for the next open: {len(last.get('orders_next') or [])}. Every day is in the a*/ folders next to this file.",
+                 extra, total_fills=got["total"])
+    out.write_text(page, encoding="utf-8")
+    return out
+
+
+def _page(title: str, ok: bool, meta: str, error, stats: dict, equity: dict, drawdown: dict, positions: list, fills: list,
+          by: str, footer: str, extra: str = "", total_fills: int | None = None) -> str:
+    parts = [f"<h1>{_e(title)}</h1>", f"<p class=meta>{_e(meta)}</p>"]
+    if error:
+        parts.append(f"<p class=error>{_e(error)}</p>")
     heads = [(k, stats[k]) for k in HEADLINE if k in stats]
     if heads:
         parts.append("<div class=tiles>" + "".join(f"<div><b>{_e(v)}</b><span>{_e(k)}</span></div>" for k, v in heads) + "</div>")
@@ -42,22 +82,18 @@ def write(run_dir: Path) -> Path:
         parts.append("<h2>Drawdown</h2>" + _chart(drawdown, tuple(drawdown)[:1], floor_zero=True))
     if stats:
         parts.append("<h2>Statistics</h2>" + _table(["", ""], list(stats.items())))
-    positions = _json(run_dir / "positions.json")
-    if isinstance(positions, list) and positions:
-        cols = [c for c in ("symbol", "quantity", "price", "value", "weight") if c in positions[0]]
+    if positions:
+        cols = [c for c in ("symbol", "quantity", "price", "value", "weight", "since") if c in positions[0]]
         parts.append(f"<h2>Positions at the end ({len(positions)})</h2>" + _table(cols, [[p.get(c) for c in cols] for p in positions]))
-    fills = _csv(run_dir / "trades.csv")
     if fills:
         cols = [c for c in ("day", "symbol", "quantity", "price", "fee", "tag") if c in fills[0]]
         last = fills[-LAST_FILLS:]
-        parts.append(f"<h2>Fills: the last {len(last)} of {len(fills)} (all in trades.csv)</h2>"
-                     + _table(cols, [[f.get(c) for c in cols] for f in last]))
-    page = (f"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><title>{_e(title)}</title><style>{CSS}</style></head>"
+        total = len(fills) if total_fills is None else total_fills
+        parts.append(f"<h2>Fills: the last {len(last)} of {total}</h2>" + _table(cols, [[f.get(c) for c in cols] for f in last]))
+    parts.append(extra)
+    return (f"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><title>{_e(title)}</title><style>{CSS}</style></head>"
             f"<body class={'ok' if ok else 'failed'}>{''.join(parts)}"
-            "<p class=meta>Written by QuantLab (ql backtest). The run folder next to this file holds every number.</p></body></html>")
-    out = run_dir / "report.html"
-    out.write_text(page, encoding="utf-8")
-    return out
+            f"<p class=meta>Written by QuantLab ({_e(by)}). {_e(footer)}</p></body></html>")
 
 
 def _chart(series: dict, names: tuple, floor_zero: bool = False) -> str:

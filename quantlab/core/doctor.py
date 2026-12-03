@@ -34,7 +34,7 @@ def checks(settings, today: date | None = None) -> list[Check]:
     today = today or datetime.now(NY).date()        # data days are US Eastern dates
     out = [_python(), _settings_files(settings)]
     out += _data(settings, today)
-    out += [_origin(settings), _database(settings), _strategies(), _notebook_runner()]
+    out += [_origin(settings), _database(settings), _strategies(), _notebook_runner(), _paper_nodes(settings)]
     return out
 
 
@@ -119,6 +119,18 @@ def _strategies() -> Check:
     if not good:
         return Check("Strategies", WARN, "none yet", "uv run ql new <name>")
     return Check("Strategies", OK, f"{len(good)} in strategies/, every config.json reads")
+
+
+def _paper_nodes(settings) -> Check:
+    """ql paper nodes: a crashed one (killed, or the laptop restarted) has stopped trading its account."""
+    from quantlab.live import node
+    states = {name: node.status(settings, name) for name in node.nodes(settings)}
+    crashed = sorted(n for n, s in states.items() if s == node.CRASHED)
+    running = sum(s == node.RUNNING for s in states.values())
+    if crashed:
+        return Check("Paper nodes", WARN, f"{len(crashed)} stopped without being asked ({', '.join(crashed)}): not trading",
+                     f"uv run ql paper start {crashed[0]}")
+    return Check("Paper nodes", OK, f"{running} running" if states else "none started (uv run ql paper start <name>)")
 
 
 def _notebook_runner() -> Check:
