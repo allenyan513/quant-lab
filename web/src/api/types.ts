@@ -79,6 +79,8 @@ export type PaperDayRow = {
   fills: number;
   fees: number;
   dividends: number;
+  traded?: number;
+  log?: number;
   drift: boolean;
 };
 export type PaperPosition = { symbol: string; sid: number; quantity: number; avg_price: number; price: number | null; value: number | null; weight: number | null; since: string };
@@ -115,9 +117,9 @@ export type Paper = {
   days: PaperDayRow[];
   latest: PaperDay | null;
   next_open: string | null;
-  totals: { trading_days?: number; fills?: number; fees?: number; dividends?: number };
+  totals: { trading_days?: number; fills?: number; fees?: number; dividends?: number; traded?: number };
   statistics: Record<string, string>;
-  charts: { Equity?: Record<string, [string, number | null][]> };
+  charts: Charts["charts"];
   short_history: boolean;
   nights: Run[];
 };

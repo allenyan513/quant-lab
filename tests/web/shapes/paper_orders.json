@@ -1,0 +1,21 @@
+{
+ "total": 41,
+ "orders": [
+  {
+   "day": "2024-12-31",
+   "symbol": "SPY",
+   "quantity": 8.0,
+   "price": 382.0740787990752,
+   "fee": 1.0,
+   "tag": "add"
+  },
+  {
+   "day": "2024-12-30",
+   "symbol": "SPY",
+   "quantity": 8.0,
+   "price": 381.5197315229921,
+   "fee": 1.0,
+   "tag": "add"
+  }
+ ]
+}

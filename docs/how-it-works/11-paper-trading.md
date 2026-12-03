@@ -89,12 +89,18 @@ All in the bucket, next to `results/`, written only by the pipeline (`quantlab/p
 | File | Holds | Changes |
 |---|---|---|
 | `paper/<strategy>/index.json` | Every account: id, start, end, status, starting cash, its segments (start, end, the day it took over from, code fingerprint, parameters, commit) | Every night |
-| `paper/<strategy>/<account>/index.json` | One row per day (cash, equity, SPY, fills, fees, dividends, drift), totals, and the statistics so far (computed each night with the same code as a backtest's) | Every night |
+| `paper/<strategy>/<account>/index.json` | One row per day (cash, equity, SPY, fills, fees, dividends, value traded, log lines, drift), totals, and the statistics and charts so far (computed each night with the same code as a backtest's) | Every night |
 | `paper/<strategy>/<account>/<day>.json` | One trading day: cash, holdings, equity, positions (with weight and the day each was first held), the fills at that open, the orders placed for the next open, that day's log, and the code, engine and data versions | Never: written once |
 
 An account's first file is the night before its first trading day: the starting cash and the first orders. Teammates read the files through `/files/paper/…` like the result files; the dashboard reads them through `GET /api/team/strategies/<name>/paper`.
 
 Each night also leaves a run record (`job_runs`, product `paper:<strategy>`), shown on Daily runs and on the tab's "Last night". A night that fails (the strategy raises) changes no stored day: the run is `failed`, the next call 30 minutes later tries again, and the tab shows the error until a night succeeds.
+
+## The Paper trade tab
+
+A paper account and a backtest are the same engine and the same statistics, so the tab shows what a backtest's page shows, from the same components (`web/src/components/results.tsx`): the 8 headline numbers, equity against SPY, drawdown, returns by year, the statistics table, and the Orders and Log tabs. Two headline cells differ: **Today** (the last day's change) instead of the annual return, which means little over a few weeks, and **Trading days** instead of the excess annual return. Under 60 trading days the statistics carry a "short history" note.
+
+What only a running account has comes on top: the positions now, the orders for the next open, the segments (a "Segment" range on the equity chart, and a dashed mark where each one starts), **Days** (each stored day: its fills and its log), and **Last night** (the latest nightly runs).
 
 ## Try it before you turn it on
 

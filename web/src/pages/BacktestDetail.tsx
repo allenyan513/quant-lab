@@ -5,17 +5,17 @@
  *    completed          headline KPIs, then tabs (?tab=) Overview (equity vs SPY, drawdown, returns by year | statistics, the run),
  *                       Orders (the fills, trades.csv), Log, Code (the strategy's code on main)
  * An insights-only algorithm (no orders) has no trading statistics: its Overview shows the algorithm's own charts and the daily insights. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
 import { useApi } from "../api/hooks";
 import type { Backtest, Charts, Evaluation, InsightDay, InsightRow, Log, Orders } from "../api/types";
 import { Lines } from "../charts";
-import { Button, CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
+import { CodeLines, DataTable, ErrorBox, fieldStyle, Load } from "../components/console";
 import { EvaluationCharts } from "../components/Conclusion";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, rowsOf, StatsTable } from "../components/results";
 import { Breadcrumbs, HeadAction, PageHead, PageSection, TabStrip } from "../design/public-chrome";
-import { Bar, Chip, Empty, KpiCell, KpiStrip, Loading, Panel, PanelHead, Pill } from "../design/ui";
-import { codeLabel, day, dollars, duration, int, num, params, time } from "../lib/format";
+import { Bar, Empty, Loading, Panel, PanelHead, Pill } from "../design/ui";
+import { codeLabel, day, duration, int, num, params, time } from "../lib/format";
 
 const DONE = ["completed", "failed"];
 const STATUS_WORD: Record<string, string> = { queued: "Queued", running: "Running", completed: "Succeeded", failed: "Failed" };
@@ -280,7 +280,7 @@ function Failure({ b, f }: { b: Backtest; f: Facts }) {
           <CodeLines lines={excerpt} first={first} error={(l) => l === excerpt[at.line - first]} />
         </Panel>
       )}
-      {b.has_log && <LogPanel runId={b.run_id} />}
+      {b.has_log && <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} />}
     </>
   );
 }
@@ -318,10 +318,10 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
           </div>
         </div>
       )}
-      {tab === "orders" && <OrdersPanel runId={b.run_id} />}
+      {tab === "orders" && <OrdersPanel base={`/backtests/${b.run_id}`} file={b.run_id} empty="This backtest placed no orders (an insights-only algorithm)." />}
       {tab === "log" &&
         (b.has_log ? (
-          <LogPanel runId={b.run_id} download />
+          <LogPanel base={`/backtests/${b.run_id}`} file={b.run_id} download />
         ) : (
           <Panel flush>
             <Empty>This run wrote no log.</Empty>
@@ -332,190 +332,10 @@ function Finished({ b, f, took }: { b: Backtest; f: Facts; took: string }) {
   );
 }
 
-/** The headline statistics (the engine's statistics.py, as in run.json). The canvas's "win rate" is not computed by the engine: excess
- * annual return over SPY stands in its place. */
-function Headline({ stats }: { stats: Record<string, string> }) {
-  const s = (k: string) => stats[k] ?? "—";
-  const sign = (k: string) => (stats[k]?.startsWith("-") ? "down" : stats[k] ? "up" : undefined);
-  return (
-    <KpiStrip columns={8}>
-      <KpiCell size="sm" label="Equity" value={s("End Equity")} />
-      <KpiCell size="sm" label="Net profit" value={s("Total Return")} tone={sign("Total Return")} sub={stats["Benchmark Return"] && `SPY ${stats["Benchmark Return"]}`} />
-      <KpiCell size="sm" label="Annual return" value={s("Annual Return")} tone={sign("Annual Return")} sub={stats["Benchmark Annual Return"] && `SPY ${stats["Benchmark Annual Return"]}`} />
-      <KpiCell size="sm" label="Sharpe" value={s("Sharpe Ratio")} sub={`volatility ${s("Annual Volatility")}`} />
-      <KpiCell size="sm" label="Max drawdown" value={s("Max Drawdown")} tone="down" />
-      <KpiCell size="sm" label="Excess annual" value={s("Excess Annual Return")} tone={sign("Excess Annual Return")} sub="vs SPY" />
-      <KpiCell size="sm" label="Orders" value={s("Fills")} sub={`turnover ${s("Turnover (Annual)")}/yr`} />
-      <KpiCell size="sm" label="Fees" value={s("Fees")} sub={`dividends ${s("Dividends")}`} />
-    </KpiStrip>
-  );
-}
-
-type Row = Record<string, unknown> & { x: string };
-function rowsOf(series: Record<string, [string, number | null][]>): Row[] {
-  const rows = new Map<string, Row>();
-  for (const [s, points] of Object.entries(series)) for (const [d, v] of points) rows.set(d, { ...(rows.get(d) ?? { x: d }), [s]: v });
-  return [...rows.values()].sort((a, b) => a.x.localeCompare(b.x));
-}
-
-/** Equity vs SPY (with a range), drawdown, and returns by year, from the engine's charts. */
+/** Equity vs SPY, drawdown and returns by year, from the engine's charts (components/results.tsx, shared with the Paper trade tab). */
 function TradingCharts({ runId }: { runId: string }) {
   const q = useApi<Charts>(`/backtests/${runId}/charts`);
-  const [range, setRange] = useState<"1y" | "5y" | "all">("all");
-  const equity = useMemo(() => rowsOf(q.data?.charts.Equity ?? {}), [q.data]);
-  const drawdown = useMemo(() => rowsOf(q.data?.charts.Drawdown ?? {}), [q.data]);
-  if (!q.data) return <Loading what="charts" />;
-  const last = equity.length ? equity[equity.length - 1].x : "";
-  const cut = range === "all" || !last ? "" : `${Number(last.slice(0, 4)) - (range === "1y" ? 1 : 5)}${last.slice(4)}`;
-  const shown = equity.filter((r) => r.x >= cut);
-  return (
-    <>
-      <Lines
-        title={
-          <span className="cx-inline">
-            Equity vs benchmark
-            {(["1y", "5y", "all"] as const).map((k) => (
-              <Chip key={k} pressed={range === k} onClick={() => setRange(k)}>
-                {k === "all" ? "All" : k}
-              </Chip>
-            ))}
-          </span>
-        }
-        note="Starts at 1; dashed = SPY (total return)"
-        data={shown}
-        size="lg"
-        lines={[
-          { key: "Strategy", name: "Strategy" },
-          { key: "Benchmark", name: "SPY", dashed: true },
-        ]}
-      />
-      <Lines title="Drawdown" note="From the running peak" data={drawdown} size="sm" yFormat={(v) => `${(v * 100).toFixed(0)}%`} lines={[{ key: "Strategy", name: "Drawdown" }]} />
-      <YearlyReturns equity={equity} />
-    </>
-  );
-}
-
-/** Returns by year, strategy and SPY, from the equity curve: the last value of each year over the last of the year before. */
-function YearlyReturns({ equity }: { equity: Row[] }) {
-  const years = useMemo(() => {
-    const end = new Map<string, Row>();
-    for (const r of equity) end.set(r.x.slice(0, 4), r);
-    const out: { year: string; s: number | null; b: number | null }[] = [];
-    let prev: Row | undefined = equity[0];
-    for (const [year, r] of end) {
-      const ret = (k: string) => (prev && typeof prev[k] === "number" && typeof r[k] === "number" ? (r[k] as number) / (prev[k] as number) - 1 : null);
-      out.push({ year, s: ret("Strategy"), b: ret("Benchmark") });
-      prev = r;
-    }
-    return out;
-  }, [equity]);
-  if (!years.length) return null;
-  const pct = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`);
-  return (
-    <DataTable
-      head={<PanelHead title="Returns by year" note="strategy vs SPY" />}
-      rows={years}
-      rowKey={(y) => y.year}
-      scroll
-      cols={[
-        { key: "year", title: "Year", render: (y) => <span className="num">{y.year}</span> },
-        { key: "s", title: "Strategy", num: true, render: (y) => <span className={y.s !== null && y.s < 0 ? "c-down" : "c-up"}>{pct(y.s)}</span> },
-        { key: "b", title: "SPY", num: true, render: (y) => <span className="ui-meta">{pct(y.b)}</span> },
-        { key: "x", title: "Excess", num: true, sort: false, render: (y) => (y.s === null || y.b === null ? "—" : pct(y.s - y.b)) },
-      ]}
-    />
-  );
-}
-
-function StatsTable({ stats }: { stats: Record<string, string> }) {
-  const rows = Object.entries(stats);
-  if (!rows.length) return null;
-  return (
-    <Panel flush>
-      <PanelHead title="Statistics" />
-      <table>
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k}>
-              <td className="ui-tdl">{k}</td>
-              <td className="ui-td ui-tdn num">{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function OrdersPanel({ runId }: { runId: string }) {
-  const PAGE = 100;
-  const [offset, setOffset] = useState(0);
-  const [symbol, setSymbol] = useState("");
-  const sym = symbol.trim();
-  const filter = sym ? `&symbol=${encodeURIComponent(sym)}` : "";
-  const q = useApi<Orders>(`/backtests/${runId}/orders?limit=${PAGE}&offset=${offset}${filter}`);
-  const csv = async () => {
-    const all = await api<Orders>(`/backtests/${runId}/orders?limit=5000${filter}`);
-    const lines = ["day,symbol,quantity,price,value,fee,tag", ...all.orders.map((o) => [o.day, o.symbol, o.quantity, o.price, (o.quantity ?? 0) * (o.price ?? 0), o.fee, o.tag].join(","))];
-    download(`orders-${runId}.csv`, lines.join("\n"), "text/csv");
-  };
-  return (
-    <Load q={q} what="orders">
-      {(o) => (
-        <DataTable
-          rows={o.orders}
-          rowKey={(_x, i) => `${offset + i}`}
-          scroll
-          head={
-            <PanelHead title="Orders" note="fills at the open after the order">
-              <input
-                aria-label="Filter orders by symbol"
-                placeholder="Symbol"
-                value={symbol}
-                onChange={(e) => {
-                  setSymbol(e.target.value);
-                  setOffset(0);
-                }}
-                style={{ ...fieldStyle, width: 140 }}
-              />
-              <Button onClick={csv}>Download CSV</Button>
-            </PanelHead>
-          }
-          empty={sym ? `No orders for ${sym}.` : "This backtest placed no orders (an insights-only algorithm)."}
-          cols={[
-            { key: "day", title: "Time", width: 110, render: (x) => <span className="num">{x.day}</span> },
-            { key: "symbol", title: "Symbol", width: 90, render: (x) => <span className="num fw6">{x.symbol}</span> },
-            { key: "side", title: "Side", width: 70, sort: false, render: (x) => ((x.quantity ?? 0) >= 0 ? <Pill tone="up">Buy</Pill> : <Pill tone="down">Sell</Pill>) },
-            { key: "quantity", title: "Quantity", num: true, width: 100, render: (x) => num(x.quantity, 0) },
-            { key: "price", title: "Fill price", num: true, width: 100, render: (x) => num(x.price, 2) },
-            { key: "value", title: "Value", num: true, width: 130, sort: false, render: (x) => dollars((x.quantity ?? 0) * (x.price ?? 0)) },
-            { key: "fee", title: "Fee", num: true, width: 80, render: (x) => num(x.fee, 2) },
-            { key: "status", title: "Status", width: 80, sort: false, render: () => "Filled" },
-            { key: "tag", title: "Tag", render: (x) => <span className="ui-meta">{x.tag}</span> },
-          ]}
-          foot={
-            <span className="cx-inline">
-              <span>
-                {int(o.orders.length ? offset + 1 : 0)}–{int(offset + o.orders.length)} of {int(o.total)} orders
-              </span>
-              <span className="cx-grow" />
-              {offset > 0 && <Chip onClick={() => setOffset(Math.max(0, offset - PAGE))}>← Newer</Chip>}
-              {offset + PAGE < o.total && <Chip onClick={() => setOffset(offset + PAGE)}>Older →</Chip>}
-            </span>
-          }
-        />
-      )}
-    </Load>
-  );
+  return q.data ? <PerformanceCharts charts={q.data.charts} /> : <Loading what="charts" />;
 }
 
 /** The strategy's code on main. The site keeps no copy per run, so this says which version the run used. */
@@ -602,29 +422,3 @@ function InsightDayPanel({ runId, days }: { runId: string; days: string[] }) {
   );
 }
 
-function LogPanel({ runId, download: canDownload }: { runId: string; download?: boolean }) {
-  const [all, setAll] = useState(false);
-  const q = useApi<Log>(`/backtests/${runId}/log?tail=${all ? 200000 : 500}`);
-  const save = async () => {
-    const full = await api<Log>(`/backtests/${runId}/log?tail=200000`);
-    download(`log-${runId}.txt`, full.lines.join("\n"), "text/plain");
-  };
-  return (
-    <Panel flush>
-      <PanelHead
-        title="Log"
-        note={q.data && (q.data.lines.length < q.data.total ? `Last ${q.data.lines.length} of ${q.data.total} lines` : `${q.data.total} lines`)}
-      >
-        {q.data && q.data.lines.length < q.data.total && <Chip onClick={() => setAll(true)}>Show all</Chip>}
-        {canDownload && <Button onClick={save}>Download</Button>}
-      </PanelHead>
-      {q.error ? (
-        <ErrorBox error={q.error} retry={q.reload} />
-      ) : !q.data ? (
-        <Loading what="log" />
-      ) : (
-        <CodeLines lines={q.data.lines} first={q.data.total - q.data.lines.length + 1} error={(l) => l.includes("[ERROR]")} />
-      )}
-    </Panel>
-  );
-}

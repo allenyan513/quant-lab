@@ -2,25 +2,27 @@
  * (https://claude.ai/artifact/41jkovENmDPoJAmYEXeTdL): 1 Running, 2 Off, 3 Starting tonight, 4 Warnings (last night failed, drift, an
  * ended account). One account per strategy runs forward every trading night on simulated money; a code change on main starts a new
  * segment that keeps the account; switching paper off ends it. Reads GET /api/team/strategies/<name>/paper[?account=] and one day file
- * at a time (/paper/<account>/<day>). ?account= picks an account, ?view= overview | days | log, ?day= a day on the Days view. */
-import { useMemo, useState } from "react";
+ * at a time (/paper/<account>/<day>). ?account= picks an account, ?tab= overview | orders | log | days | night, ?day= a day on Days.
+ * A paper account and a backtest are the same engine and the same statistics: the headline, the charts, the statistics table, Orders and
+ * Log are components/results.tsx, shared with the backtest page; this page adds what only a running account has (today, positions, the
+ * next open, segments, day by day, last night). */
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/hooks";
 import type { Paper, PaperAccount, PaperDay, PaperDayRow, PaperOrder, TeamStrategyDetail } from "../api/types";
-import { Lines } from "../charts";
 import { CodeView } from "../components/CodeView";
 import { Button, DataTable, fieldStyle, Load } from "../components/console";
+import { Headline, LogPanel, OrdersPanel, PerformanceCharts, StatsTable } from "../components/results";
 import { TabStrip } from "../design/public-chrome";
-import { Chip, Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
+import { Empty, KpiCell, KpiStrip, Panel, PanelHead, Pill } from "../design/ui";
 import { download, toCsv } from "../lib/csv";
 import { codeLabel, dollars, duration, int, num, pct, time } from "../lib/format";
 
-const VIEWS = ["overview", "days", "log"] as const;
+const VIEWS = ["overview", "orders", "log", "days", "night"] as const;
 type View = (typeof VIEWS)[number];
 
 const weekday = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
 const signedPct = (v: number | null | undefined, digits = 2) => (v === null || v === undefined || Number.isNaN(v) ? "—" : `${v >= 0 ? "+" : "−"}${num(Math.abs(v) * 100, digits)}%`);
-const toneOf = (s: string | null | undefined) => (!s || s === "—" ? undefined : s.startsWith("-") || s.startsWith("−") ? "down" : "up");
 const side = (q: number) => (q >= 0 ? <Pill tone="up">Buy</Pill> : <Pill tone="down">Sell</Pill>);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const dayFile = (name: string, a: string, d: string) => `paper/${name}/${a}/${d}.json`;
@@ -28,19 +30,6 @@ const dayFile = (name: string, a: string, d: string) => `paper/${name}/${a}/${d}
 /** Change of each day's equity against the row before it (the first row has none). */
 function changes(days: PaperDayRow[]): Map<string, number | null> {
   return new Map(days.map((r, i) => [r.day, i ? r.equity / days[i - 1].equity - 1 : null]));
-}
-
-/** The day of the deepest drawdown, the high counted from the starting cash (as engine/statistics.py does). */
-function worstDay(days: PaperDayRow[], cash: number | null): string | null {
-  let peak = cash ?? 0;
-  let worst = 0;
-  let at: string | null = null;
-  for (const r of days) {
-    peak = Math.max(peak, r.equity);
-    const dd = peak ? r.equity / peak - 1 : 0;
-    if (dd < worst) [worst, at] = [dd, r.day];
-  }
-  return at;
 }
 
 export function PaperTrade({ d }: { d: TeamStrategyDetail }) {
@@ -62,15 +51,16 @@ function PaperBody({ p, d, picked }: { p: Paper; d: TeamStrategyDetail; picked: 
 
 function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string }) {
   const [sp, setSp] = useSearchParams();
-  const view: View = VIEWS.includes(sp.get("view") as View) ? (sp.get("view") as View) : "overview";
+  const view: View = VIEWS.includes(sp.get("tab") as View) ? (sp.get("tab") as View) : "overview";
   const ended = acct.status === "ended";
   const seg = acct.segments[acct.segments.length - 1];
   const last = p.nights[0];
   const failed = !ended && last?.status === "failed" && (!p.next_open || last.as_of > p.next_open);
+  const base = `/team/strategies/${encodeURIComponent(name)}/paper/${acct.id}`;
   const href = (v: View) => {
     const next = new URLSearchParams(sp);
-    if (v === "overview") next.delete("view");
-    else next.set("view", v);
+    if (v === "overview") next.delete("tab");
+    else next.set("tab", v);
     next.delete("day");
     return `?${next}`;
   };
@@ -126,91 +116,62 @@ function AccountView({ p, acct, name }: { p: Paper; acct: PaperAccount; name: st
       <TabStrip
         items={[
           { key: "overview", href: href("overview"), label: "Overview", on: view === "overview" },
+          { key: "orders", href: href("orders"), label: "Orders", count: p.totals.fills ?? null, on: view === "orders" },
+          { key: "log", href: href("log"), label: "Log", count: p.days.reduce((n, r) => n + (r.log ?? 0), 0) || null, on: view === "log" },
           { key: "days", href: href("days"), label: "Days", count: p.days.length, on: view === "days" },
-          { key: "log", href: href("log"), label: "Last night", on: view === "log" },
+          { key: "night", href: href("night"), label: "Last night", on: view === "night" },
         ]}
       />
       {view === "overview" && <Overview p={p} acct={acct} name={name} />}
+      {view === "orders" && <OrdersPanel base={base} file={`${name}-${acct.id}`} empty="This account has no fills yet." />}
+      {view === "log" && <LogPanel base={base} file={`${name}-${acct.id}`} download />}
       {view === "days" && <Days p={p} acct={acct} name={name} />}
-      {view === "log" && <LastNight p={p} acct={acct} name={name} />}
+      {view === "night" && <LastNight p={p} acct={acct} name={name} />}
     </div>
   );
 }
 
 function Kpis({ p, acct }: { p: Paper; acct: PaperAccount }) {
-  const s = p.statistics;
   const t = p.totals;
   const ended = acct.status === "ended";
   const rows = p.days.filter((r) => r.day >= acct.start);
   const change = rows.length ? changes(p.days).get(rows[rows.length - 1].day) : null;
-  const worst = worstDay(rows, acct.cash);
   return (
-    <KpiStrip columns={8}>
-      <KpiCell size="sm" label={ended ? "End equity" : "Equity"} value={dollars(p.latest?.equity)} sub={`from ${dollars(acct.cash)}`} />
-      <KpiCell size="sm" label={ended ? "Whole run" : "Since start"} value={s["Total Return"] ?? "—"} tone={toneOf(s["Total Return"])} sub={`SPY ${s["Benchmark Return"] ?? "—"}`} />
-      {ended ? (
-        <KpiCell size="sm" label="Last day" value={p.latest?.day ?? "—"} />
-      ) : (
-        <KpiCell size="sm" label="Today" value={signedPct(change)} tone={change == null ? undefined : change >= 0 ? "up" : "down"} sub={p.latest?.day} />
-      )}
-      <KpiCell size="sm" label="Sharpe" value={s["Sharpe Ratio"] ?? "—"} sub={p.short_history ? "short history" : undefined} />
-      <KpiCell size="sm" label="Max drawdown" value={s["Max Drawdown"] ?? "—"} tone={s["Max Drawdown"] && s["Max Drawdown"] !== "0.00%" ? "down" : undefined} sub={worst ?? undefined} />
-      <KpiCell size="sm" label="Trading days" value={int(t.trading_days ?? 0)} sub={`${acct.segments.length} segment${acct.segments.length === 1 ? "" : "s"}`} />
-      <KpiCell size="sm" label="Orders" value={int(t.fills ?? 0)} sub="filled" />
-      <KpiCell size="sm" label="Fees" value={dollars(t.fees ?? 0)} sub={`dividends ${dollars(t.dividends ?? 0)}`} />
-    </KpiStrip>
+    <Headline
+      stats={p.statistics}
+      annual={
+        ended ? (
+          <KpiCell size="sm" label="Last day" value={p.latest?.day ?? "—"} />
+        ) : (
+          <KpiCell size="sm" label="Today" value={signedPct(change)} tone={change == null ? undefined : change >= 0 ? "up" : "down"} sub={p.latest?.day} />
+        )
+      }
+      excess={
+        <KpiCell size="sm" label="Trading days" value={int(t.trading_days ?? 0)} sub={`${plural(acct.segments.length, "segment")}${p.short_history ? " · short history" : ""}`} />
+      }
+    />
   );
 }
 
 function Overview({ p, acct, name }: { p: Paper; acct: PaperAccount; name: string }) {
+  const seg = acct.segments[acct.segments.length - 1];
   return (
     <div className="cx-main-aside grid-main-aside">
       <div className="cx-stack">
-        <EquityChart p={p} acct={acct} />
+        <PerformanceCharts
+          charts={p.charts}
+          range={acct.segments.length > 1 && seg?.from ? { label: `Segment ${seg.n}`, from: seg.start } : undefined}
+          marks={acct.segments.slice(1).map((s) => ({ x: s.start, label: `Segment ${s.n}` }))}
+        />
         <Positions p={p} name={name} />
       </div>
       <div className="cx-stack">
         {acct.status === "running" && <NextOpen p={p} />}
+        <StatsTable stats={p.statistics} note={p.short_history ? `short history: ${plural(p.totals.trading_days ?? 0, "trading day")}` : undefined} />
         <Segments p={p} acct={acct} />
         <AccountFacts p={p} acct={acct} />
       </div>
     </div>
-  );
-}
-
-function EquityChart({ p, acct }: { p: Paper; acct: PaperAccount }) {
-  const [range, setRange] = useState<"all" | "seg">("all");
-  const seg = acct.segments[acct.segments.length - 1];
-  const rows = useMemo(() => {
-    const m = new Map<string, Record<string, unknown> & { x: string }>();
-    for (const [k, pts] of Object.entries(p.charts.Equity ?? {})) for (const [x, v] of pts) m.set(x, { ...(m.get(x) ?? { x }), [k]: v });
-    return [...m.values()].sort((a, b) => a.x.localeCompare(b.x));
-  }, [p.charts]);
-  const from = range === "seg" && seg?.from ? seg.from : "";
-  const shown = rows.filter((r) => r.x >= from);
-  const marks = acct.segments.slice(1).map((s) => ({ x: s.start, label: `Segment ${s.n}` }));
-  return (
-    <Lines
-      title={
-        <span className="cx-inline">
-          Equity vs SPY
-          <Chip pressed={range === "all"} onClick={() => setRange("all")}>Since start</Chip>
-          {acct.segments.length > 1 && (
-            <Chip pressed={range === "seg"} onClick={() => setRange("seg")}>
-              Segment {seg.n}
-            </Chip>
-          )}
-        </span>
-      }
-      note="Starts at 1; dashed = SPY (total return), same start; a dashed mark = a new segment"
-      data={shown}
-      size="lg"
-      marks={marks.filter((m) => m.x >= from)}
-      lines={[
-        { key: "Strategy", name: "Account" },
-        { key: "Benchmark", name: "SPY", dashed: true },
-      ]}
-    />
   );
 }
 

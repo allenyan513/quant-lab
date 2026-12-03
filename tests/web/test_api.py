@@ -434,6 +434,7 @@ def test_paper_trade_tab(world):
     assert got["days"][0]["day"] == "2024-10-31" and got["latest"]["day"] == got["days"][-1]["day"] == "2024-12-31"
     assert got["totals"]["trading_days"] == len(got["days"]) - 1 and got["short_history"] is True
     assert got["statistics"]["Sharpe Ratio"] and set(got["charts"]["Equity"]) == {"Strategy", "Benchmark"}
+    assert set(got["charts"]["Drawdown"]) == {"Strategy"} and got["statistics"]["Turnover (Annual)"] != "—"
     assert [n["status"] for n in got["nights"]] == ["succeeded"] and got["next_open"] == "2025-01-02"
     assert c.get("/api/team/strategies/paper_demo/paper?account=a1").json()["account"] == "a1"
     assert c.get("/api/team/strategies/paper_demo/paper?account=a9").status_code == 404
@@ -441,6 +442,18 @@ def test_paper_trade_tab(world):
     day = c.get("/api/team/strategies/paper_demo/paper/a1/2024-12-02").json()
     assert day["segment"] == 2 and day["day"] == "2024-12-02"
     assert c.get("/api/team/strategies/paper_demo/paper/a1/2001-01-02").status_code == 404
+    # Orders and Log: the backtest shapes, newest fills first, read day file by day file
+    every = c.get("/api/team/strategies/paper_demo/paper/a1/orders?limit=5000").json()
+    assert every["total"] == got["totals"]["fills"] == len(every["orders"]) and every["orders"][0]["day"] == "2024-12-31"
+    assert [o["day"] for o in every["orders"]] == sorted((o["day"] for o in every["orders"]), reverse=True)
+    page = c.get("/api/team/strategies/paper_demo/paper/a1/orders?limit=3&offset=2").json()
+    assert page["total"] == every["total"] and page["orders"] == every["orders"][2:5]
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/orders?symbol=spy").json()["total"] == every["total"]
+    assert c.get("/api/team/strategies/paper_demo/paper/a1/orders?symbol=ZZZ").json() == {"total": 0, "orders": []}
+    log = c.get("/api/team/strategies/paper_demo/paper/a1/log?tail=4").json()
+    assert len(log["lines"]) == 4 and log["total"] == sum(r["log"] for r in got["days"]) > 4
+    assert log["lines"] == c.get("/api/team/strategies/paper_demo/paper/a1/log?tail=200000").json()["lines"][-4:]
+    assert c.get("/api/team/strategies/paper_demo/paper/a9/orders").status_code == 404
     none = c.get("/api/team/strategies/news_test/paper").json()                 # paper never on: nothing yet
     assert (none["enabled"], none["accounts"], none["account"], none["latest"]) == (False, [], None, None)
 

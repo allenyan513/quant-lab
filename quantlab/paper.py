@@ -215,9 +215,10 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
         index["days"].append({"day": d.isoformat(), "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
-                              "drift": doc["drift"] is not None})
+                              "traded": round(sum((abs(f["quantity"] * f["price"]) for f in doc["fills"]), 0.0), 2),
+                              "log": len(doc["log"]), "drift": doc["drift"] is not None})
     index["days"].sort(key=lambda r: r["day"])
-    index["totals"], index["statistics"] = summary(acct, index["days"])
+    index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
     index["latest"], index["next_open"] = index["days"][-1]["day"] if index["days"] else None, as_of.isoformat()
     written.append(_write(root, days_path(strategy.id, acct["id"]), index))
     written.append(_write(root, accounts_path(strategy.id), accounts))
@@ -254,24 +255,68 @@ def close_off(settings, root: str | Path, strategy_ids: list[str], now: datetime
 
 # -- Pieces --
 
-def summary(account: dict, days: list[dict]) -> tuple[dict, dict]:
-    """(totals, statistics) of an account from its days index rows, computed each night and kept in the index (the console reads
-    them without pandas). The first row is the night before the first trading day; statistics: engine/statistics.summarize."""
+def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
+    """(totals, statistics, charts) of an account from its days index rows, computed each night and kept in the index (the console
+    reads them without pandas). The first row is the night before the first trading day. Statistics and charts (Equity, Drawdown)
+    come from engine/statistics.summarize, the same function and the same shapes as a backtest's."""
     trading = [r for r in days if r["day"] >= account["start"]]
     totals = {"trading_days": len(trading), "fills": sum(r["fills"] for r in trading),
               "fees": round(sum((r.get("fees") or 0.0 for r in trading), 0.0), 2),
-              "dividends": round(sum((r.get("dividends") or 0.0 for r in trading), 0.0), 2)}
+              "dividends": round(sum((r.get("dividends") or 0.0 for r in trading), 0.0), 2),
+              "traded": round(sum((r.get("traded") or 0.0 for r in trading), 0.0), 2)}
     if not trading or not account.get("cash"):
-        return totals, {}
+        return totals, {}, {}
     import pandas as pd
 
     from quantlab.engine.statistics import summarize
     equity = pd.Series([r["equity"] for r in trading], index=[date.fromisoformat(r["day"]) for r in trading])
     marks = [r for r in days if r.get("benchmark") is not None]
     bench = pd.Series([r["benchmark"] for r in marks], index=[date.fromisoformat(r["day"]) for r in marks]) if marks else None
-    stats, _ = summarize(equity, float(account["cash"]), bench, fees=totals["fees"], dividends=totals["dividends"],
-                         fills=totals["fills"])
-    return totals, stats
+    stats, charts = summarize(equity, float(account["cash"]), bench, traded=totals["traded"], fees=totals["fees"],
+                              dividends=totals["dividends"], fills=totals["fills"])
+    return totals, stats, charts
+
+
+# -- Reading an account the way a backtest's run directory is read (the console's Orders and Log tabs) --
+
+def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], limit: int, offset: int = 0,
+          symbol: str | None = None) -> dict:
+    """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows (api/internal/backtests.py).
+    Reads only the day files the page needs (the days index counts each day's fills); a symbol filter reads every day with fills."""
+    want = symbol.strip().upper() if symbol else None
+    rows = [r for r in reversed(days) if r.get("fills")]
+    out: list[dict] = []
+
+    def of(r: dict) -> list[dict]:
+        doc = read_day(root, strategy_id, account, date.fromisoformat(r["day"]))
+        return [{"day": r["day"], "symbol": f["symbol"], "quantity": f["quantity"], "price": f["price"], "fee": f["fee"],
+                 "tag": f.get("tag") or ""} for f in reversed(doc["fills"])]
+
+    if want:
+        every = [f for r in rows for f in of(r) if f["symbol"].upper() == want]
+        return {"total": len(every), "orders": every[offset:offset + limit]}
+    total, seen = sum(r["fills"] for r in rows), 0
+    for r in rows:
+        if seen + r["fills"] > offset and len(out) < limit:
+            got = of(r)
+            out.extend(got[max(0, offset - seen):])
+        seen += r["fills"]
+        if len(out) >= limit:
+            break
+    return {"total": total, "orders": out[:limit]}
+
+
+def log_tail(root: str | Path, strategy_id: str, account: str, days: list[dict], tail: int) -> dict:
+    """{total, lines}: the last `tail` lines of the account's log, oldest first (a backtest's log.txt, day file by day file)."""
+    total = sum(r.get("log") or 0 for r in days)
+    lines: list[str] = []
+    for r in reversed(days):
+        if len(lines) >= tail:
+            break
+        if r.get("log") == 0:
+            continue
+        lines = read_day(root, strategy_id, account, date.fromisoformat(r["day"])).get("log", []) + lines
+    return {"total": max(total, len(lines)), "lines": lines[-tail:]}
 
 
 def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:

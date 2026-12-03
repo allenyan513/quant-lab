@@ -80,6 +80,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   1. `design/ui.tsx`: `Panel`, `PanelHead`, `Kpi`, `KpiStrip`, `StatTile`, `Chip`, `Segmented`, `Pill`, `Bar`, `Th`, `Td`, `Row`, `Stack`, `Grid`, `Facts`, `Empty`…
   2. `design/public-chrome.tsx`: `PageSection` (the page frame), `PageHead`, `EntityHead`, `TabStrip`, `Breadcrumbs`
   3. `components/console.tsx`: the console's own composites, `DataTable`, `Button`, `ConfirmDialog`, `Load`, `ErrorBox`, `RunStatus`, `useToast`…
+     A run's results (headline KPIs, equity / drawdown / yearly charts, statistics, orders, log) are `components/results.tsx`, shared by a
+     backtest and a paper account (2026-12-02): change them there, never copy them into a page.
   4. None of these: build it from Terminal's tokens (`var(--…)`) and the atoms above, and put it in `components/`.
 - The public site (`src/site/`, styles in `site/site.css`) follows the same rules: Terminal's tokens and atoms, `PageSection` for every band.
 - `web/src/design-system.test.ts` checks (outside `design/`): light theme only; no hex colours; no hand-written centred containers (use `PageSection`);

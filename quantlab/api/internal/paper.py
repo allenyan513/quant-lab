@@ -6,17 +6,22 @@
                                          days (that account's days index rows), latest (its newest day file: positions, fills,
                                          orders_next, log), next_open, totals {trading_days, fills, fees, dividends} and
                                          statistics (Total Return, Sharpe Ratio, Max Drawdown, Benchmark Return ...: computed each night by
-                                         paper.summary, kept in the days index), charts {Equity: {Strategy, Benchmark}} (growth of 1 since
-                                         the night before the account's first day), short_history (fewer than SHORT trading days: the statistics mean little yet),
+                                         paper.summary, kept in the days index), charts {Equity: {Strategy, Benchmark}, Drawdown: {Strategy}}
+                                         (engine/statistics.summarize, the same shapes as GET /backtests/{id}/charts), short_history (fewer than SHORT trading days: the statistics mean little yet),
                                          nights (the latest job_runs of product paper:<name>, newest first)}
+    GET  /api/team/strategies/{name}/paper/{account}/orders?limit=&offset=&symbol=   the account's fills, newest first, shaped like
+                                         GET /backtests/{id}/orders: {total, orders: [{day, symbol, quantity, price, fee, tag}]}
+    GET  /api/team/strategies/{name}/paper/{account}/log?tail=500   the account's log, day file by day file, shaped like
+                                         GET /backtests/{id}/log: {total, lines}
     GET  /api/team/strategies/{name}/paper/{account}/{day}   paper/<name>/<account>/<day>.json exactly as written; 404 if none
 
 Reads only small JSON files (and job_runs); no data libraries.
 """
 import re
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from quantlab import paper
 from quantlab.core import runs
@@ -47,15 +52,6 @@ def _pick(accounts: list[dict], want: str | None) -> dict | None:
     return paper.running({"accounts": accounts}) or (accounts[-1] if accounts else None)
 
 
-def curve(account: dict, days: list[dict]) -> dict:
-    """{Strategy, Benchmark}: growth of 1 since the account's start, [[day, value], ...] (the night before the first day is 1)."""
-    cash = account.get("cash")
-    marks = [r for r in days if r.get("benchmark") is not None]
-    base = marks[0]["benchmark"] if marks else None
-    return {"Strategy": [[r["day"], round(r["equity"] / cash, 6)] for r in days] if cash else [],
-            "Benchmark": [[r["day"], round(r["benchmark"] / base, 6)] for r in marks] if base else []}
-
-
 def build(connect, settings, p):
     router = APIRouter(prefix="/team")
 
@@ -70,15 +66,32 @@ def build(connect, settings, p):
         index = paper.read_days(root, name, acct["id"]) if acct else None
         days = (index or {}).get("days", [])
         latest = paper.read_day(root, name, acct["id"], date.fromisoformat(days[-1]["day"])) if days else None
-        charts = {"Equity": curve(acct, days)} if acct else {}
         with connect() as conn:
             nights = runs.search(conn, f"paper:{name}", limit=NIGHTS)
         return plain({"strategy": name, "enabled": _enabled(p, name), "accounts": accounts,
                       "account": acct["id"] if acct else None, "days": days, "latest": latest,
                       "next_open": (index or {}).get("next_open"), "totals": (index or {}).get("totals") or {},
-                      "statistics": (index or {}).get("statistics") or {}, "charts": charts,
+                      "statistics": (index or {}).get("statistics") or {}, "charts": (index or {}).get("charts") or {},
                       "short_history": bool(acct) and ((index or {}).get("totals") or {}).get("trading_days", 0) < SHORT,
                       "nights": nights})
+
+    def _days(name: str, account: str) -> list[dict]:
+        _check(name)
+        if not ACCOUNT.match(account):
+            raise HTTPException(400, "Bad account id")
+        index = paper.read_days(data_root(p), name, account)
+        if index is None:
+            raise HTTPException(404, f"{name} has no paper account {account}")
+        return index.get("days", [])
+
+    @router.get("/strategies/{name}/paper/{account}/orders")
+    def orders(name: str, account: str, limit: Annotated[int, Query(ge=1, le=5000)] = 100,
+               offset: Annotated[int, Query(ge=0)] = 0, symbol: str | None = None):
+        return paper.fills(data_root(p), name, account, _days(name, account), limit, offset, symbol)
+
+    @router.get("/strategies/{name}/paper/{account}/log")
+    def log(name: str, account: str, tail: Annotated[int, Query(ge=1, le=200000)] = 500):
+        return paper.log_tail(data_root(p), name, account, _days(name, account), tail)
 
     @router.get("/strategies/{name}/paper/{account}/{day}")
     def day_file(name: str, account: str, day: date):
