@@ -223,11 +223,20 @@ class Engine(Context):
                 opened = True
             self.set_time(ev.at)
             self._run_event(ev.kind, ev.call)
+            if trading and OPEN_TIME <= ev.at.time() < cal.close_time(day):
+                self._intraday_orders(ev)
         if trading:
             if not opened:
                 self._market_open(day)
             self.set_time(datetime.combine(day, clock.END_OF_DAY))
             self.broker.market_close(day)
+
+    def _intraday_orders(self, ev: clock.Event) -> None:
+        """An order placed during market hours fills at the next trading day's open (daily data only): say so, once per event."""
+        if any(o.time == ev.at for o in self.broker.pending):
+            self._once(f"intraday:{ev.kind}",
+                       f"{ev.kind} placed orders at {ev.at.time():%H:%M}, during market hours: with daily data they fill at the "
+                       f"next trading day's open, not now. To trade at today's open, place them before 09:30")
 
     def _save_insights(self, day: date) -> None:
         """Record the insights newly issued this day in the run directory (insights/<date>.json)."""
