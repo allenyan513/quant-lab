@@ -47,7 +47,7 @@ Tests run in three places, each a little wider than the last. Nothing runs the w
 | When | What runs | Time |
 |---|---|---|
 | While writing | The fast tests of the area you are changing: `uv run pytest tests/engine -m "not slow"` | seconds |
-| Before the pull request | `./scripts/check.sh`: ruff, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | about 25 s for one area; about 1.5 min when a shared part changed |
+| Before the pull request | `./scripts/check.sh`: ruff, the file rules, the fast tests of every area the branch changed, `tsc` + `vitest` if `web/` or `docs/` changed | about 25 s for one area; about 1.5 min when a shared part changed |
 | At the release (`dev` → `main`) | CI: everything, slow tests and the database included | about 10 min |
 
 ```bash
@@ -57,7 +57,8 @@ uv run pytest tests/engine -m "not slow"   # while writing
 
 `check.sh` must pass before you open the pull request: nobody else runs anything for a PR into `dev`. **With Claude Code it runs by itself**: a hook (`.claude/hooks/pre-pr.sh`, set in `.claude/settings.json`) runs it before `gh pr create` and blocks the pull request when it fails, showing Claude what failed. A commit that already passed is not checked again.
 
-- **Areas.** `scripts/check.sh` maps the changed paths to test folders: `quantlab/engine/` and `strategies/` to `tests/engine`, `quantlab/api/` and `web/` to `tests/web`, `quantlab/data/` to `tests/data` and `tests/core`, and so on. A change to a shared part (`quantlab/contracts/`, `quantlab/testing/`, `pyproject.toml`) or a path the map doesn't know runs every fast test. The guards in `tests/test_*.py` always run.
+- **Areas.** `scripts/check.sh` maps the changed paths to test folders: `quantlab/engine/` and `strategies/` to `tests/engine`, `quantlab/api/` and `web/` to `tests/web`, `quantlab/data/` to `tests/data` and `tests/core`, and so on. A change to a shared part (`quantlab/contracts/`, `quantlab/testing/`, `pyproject.toml`) or a path the map doesn't know runs every fast test. The guards in `tests/test_*.py` always run; among them `tests/test_point_in_time.py` (features, models and strategies read data only through `DataPortal`) and `tests/test_repo_files.py` (nothing imports `legends/`, no data files in git).
+- **File rules.** `scripts/check_files.py` looks at which files the branch changed: an existing migration edited, renamed or deleted, a new one numbered wrong, a teammate grant outside its guard, a migration that loses data without an `-- Irreversible:` line, or a change inside `web/src/design/` stops the check. The release CI runs it again against `main`.
 - **Slow tests.** A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end runs of the daily update, long backtests): `check.sh` skips it and the release runs it. A guard against a past mistake that is slow anyway (the point-in-time truncation tests, the console's module budget) is marked `@pytest.mark.guard` and runs every time. In CI, a test with neither mark that takes over 6 s fails, so the fast tests stay fast.
 
 - **Tests never use real data, FMP or cloud services.** They run on fake data (`quantlab/testing/fixtures.py` makes 80 fake companies; `quantlab/testing/cases.py` holds hand-made cases such as a late statement or a ticker change) and the fixtures in `tests/conftest.py`. `tests/conftest.py` sets `QUANTLAB_ENV_FILE` to empty before anything else, so no `.env` file is read and no test can reach the online database or bucket.
@@ -94,6 +95,8 @@ Database tables change only through numbered files in `sql/`:
 
 - **Only add new files.** Never edit a migration that exists, not even a typo: the production database records which numbers ran (`schema_migrations`), so an edited file never runs again. To change a table, add another migration.
 - **Number it one above the highest** in `sql/`, and don't renumber old ones: a renumbered file would run twice.
+- **Say when data is lost.** A migration that drops a table or a column, or deletes rows, has a comment line `-- Irreversible: what is lost`, and the PR repeats it under Risk.
+- `check.sh` checks all of these (`scripts/check_files.py`).
 - **The owner runs them by hand, before merging the release** that needs them. The service never migrates when it starts.
 
 ```bash
