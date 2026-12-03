@@ -136,5 +136,8 @@ def test_a_failing_strategy_raises_and_stores_nothing(night, strategies, fresh_s
     assert paper.read_accounts(fresh_store.root, "daily") is None
 
 
-def test_the_repo_strategies_have_paper_off():
-    assert paper.paper_strategies() == []
+def test_the_repo_paper_strategies_are_the_configs_that_turn_it_on():
+    """The nightly paper step runs exactly the strategies whose config.json has paper_trade.enabled (long_12m since 2026-12-02)."""
+    from quantlab.engine import strategy_config
+    good, _ = strategy_config.load_all(paper.STRATEGIES)
+    assert [s.id for s in paper.paper_strategies()] == sorted(c.name for c in good if c.paper_trade.enabled)

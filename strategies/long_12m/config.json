@@ -12,7 +12,7 @@
     "horizon": "12m"
   },
   "paper_trade": {
-    "enabled": false
+    "enabled": true
   },
   "live_trade": {
     "enabled": false
