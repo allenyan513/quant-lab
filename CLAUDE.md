@@ -53,7 +53,7 @@ uv run pytest tests/engine -m "not slow" # while writing: the fast tests of the 
 
 Don't run the whole suite (`uv run pytest`, about 3 minutes) after each change: CI runs it on the `dev` -> `main` release PR.
 A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end; `check.sh` skips it) or `@pytest.mark.guard` (guards a past
-mistake, so it runs anyway); in CI an unmarked test over 6 s fails. The check's area map is in `scripts/check.sh`.
+mistake, so it runs anyway); in CI an unmarked test over 6 s fails, and so does a skipped one (`QUANTLAB_NO_SKIPS`). The check's area map is in `scripts/check.sh`.
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).
 Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks); secrets never go in `.env.dev`.

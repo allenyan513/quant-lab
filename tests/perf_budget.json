@@ -1,6 +1,16 @@
 {
   "rule": "Budgets are counts, not seconds (they don't jitter). Set a budget to the measured value + 10%, at least + 1, rounded up. Raising one or widening a list needs a reason in the PR (a release PR: a '## Performance budget' section). Lowering one is progress: just do it. Issues #268 and #270.",
-  "heavy": ["pandas", "numpy", "pyarrow", "duckdb", "exchange_calendars", "jwt", "cryptography", "scipy", "statsmodels"],
+  "heavy": [
+    "pandas",
+    "numpy",
+    "pyarrow",
+    "duckdb",
+    "exchange_calendars",
+    "jwt",
+    "cryptography",
+    "scipy",
+    "statsmodels"
+  ],
   "startup_modules": {
     "budget": 680,
     "measured": "618 on 2026-11-27 (macOS, Python 3.12): create_app + GET /health"
@@ -10,5 +20,181 @@
     "data_quarantine": "the review page's quarantined stocks: the small quarantine table plus symbols and splits from the data (quantlab/data/quarantine.py listing); the overview reads only the count, from the manifest",
     "data_window": "price and cap around one suspect day: reads prices_daily and market_cap through DataPortal (.claude/rules/web.md exception)",
     "security": "one security's detail: prices, caps, statements through DataPortal (.claude/rules/web.md exception)"
+  },
+  "may_download": {
+    "overview": "each outputs strategy's results/<id>/index.json (changes in place once a day); kept in memory for 60 s after (results.index_cached)",
+    "result_index": "results/<id>/index.json, as the overview",
+    "backtests": "run.json of runs that are only in the bucket (laptop backtests sent through PUT /files); local_file keeps them after",
+    "backtest": "the run directory, the first time it is opened (local_dir marks it .fetched, never asked again)",
+    "paper": "paper/<id>/index.json and the account's index (change in place each night); no memory cache yet: asked on every request",
+    "paper_orders": "the account's paper index, as paper",
+    "paper_log": "the account's paper index, as paper"
+  },
+  "endpoints": {
+    "overview": {
+      "sql": 5,
+      "mb": 2,
+      "measured": "sql 4, 0.1 MB"
+    },
+    "runs": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "run": {
+      "sql": 2,
+      "mb": 1,
+      "measured": "sql 1, 0.0 MB"
+    },
+    "backtests": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "backtest": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "evaluation": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.2 MB"
+    },
+    "log": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "charts": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "backtest_insights": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "features": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "studies": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "study": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.2 MB"
+    },
+    "data_tables": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.2 MB"
+    },
+    "data_versions": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.2 MB"
+    },
+    "data_checks": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "data_blocked": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.3 MB"
+    },
+    "data_quarantine": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.6 MB"
+    },
+    "data_suspects": {
+      "sql": 4,
+      "mb": 7,
+      "measured": "sql 3, 6.0 MB"
+    },
+    "data_window": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.7 MB"
+    },
+    "data_reviews": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.1 MB"
+    },
+    "data_issues": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.1 MB"
+    },
+    "security": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.5 MB"
+    },
+    "lab_me": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "lab_users": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.1 MB"
+    },
+    "team_strategies": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.1 MB"
+    },
+    "team_strategy": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.1 MB"
+    },
+    "team_curves": {
+      "sql": 3,
+      "mb": 2,
+      "measured": "sql 2, 0.1 MB"
+    },
+    "result_index": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "result_file": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.2 MB"
+    },
+    "paper": {
+      "sql": 2,
+      "mb": 2,
+      "measured": "sql 1, 0.2 MB"
+    },
+    "paper_day": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "paper_orders": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    },
+    "paper_log": {
+      "sql": 1,
+      "mb": 2,
+      "measured": "sql 0, 0.1 MB"
+    }
   }
 }
