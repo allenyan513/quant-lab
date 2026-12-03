@@ -15,10 +15,17 @@
 - The price is the unadjusted raw open, plus slippage (default 5 bps: buy higher, sell lower). Fees default to IB: 0.005 USD per share,
   minimum 1 USD, at most 1% of the trade value. An order with no open price that day (halted, delisted) is cancelled, with the reason given in the callback.
 - At the open, corporate actions are handled first: splits (shares x ratio, cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
-- The close is marked at the closing price. A held security with no price for 5 trading days in a row is treated as delisted and closed at its last close.
-- Price guard: if the open differs from the previous close by 5x or more and there is no split record that day, the order is cancelled (reason in the log). Real data has such bad prices
+- The close is marked at the closing price, with a guard (below). A day whose price a reviewer judged wrong (the wrong_values table) is marked at the last
+  accepted close and doesn't count as a missing day.
+- Delisting (2026-12-03): a held security with no price after the last trading day of its `delistings` record is closed out on the first such day, at the
+  last accepted close, with the usual fee and slippage. With no record (a halt, a gap) it is held at the last price, and closed out the same way only after
+  HALT_LIMIT (60) trading days in a row with no price.
+- Price guard at the open: if the open differs from the previous close by 5x or more and there is no split record that day, the order is cancelled (reason in the log). Real data has such bad prices
   (in 2025 USDE jumped between 13 USD and 1 USD, apparently mixed up with a same-named stablecoin); without the guard the order would buy dozens of times the intended position at the wrong price.
-- Cash can be negative (like borrowing, no interest). set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage),
+- Price guard at the close (2026-12-03): a close 5x or more away from the holding's last accepted close (split-adjusted) is held back: the holding is
+  marked at the last accepted close instead, and the log says so. A close that stays outside the band for BAND_DAYS (3) closes in a row is taken as a
+  real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
+- Cash can be negative (like borrowing, no interest; the log says when it first goes below zero). Shorts pay no borrow fee. set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage),
   leaving a margin for the gap between the open and the close price.
 
 **Point in time**: fills and corporate actions use the DataPortal at the "close of that day" (the known_date of the open price, splits and dividends is that day),
@@ -35,8 +42,9 @@ from .symbol import Symbol
 
 OPEN_TIME = time(9, 30)
 FREE_PORTFOLIO_VALUE_PERCENTAGE = 0.0025
-DELIST_AFTER = 5                      # a held security with no price for this many trading days in a row: treated as delisted
+HALT_LIMIT = 60                       # a held security with no price this many trading days in a row and no delisting record: closed out
 PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
+BAND_DAYS = 3                         # a close outside the band from the last accepted close is held back until it has stayed there this many closes
 
 
 # -- Enums (values are the same as QC) --
@@ -430,6 +438,10 @@ class Broker:
         self._next_id = 1
         self._missing: dict[Symbol, int] = {}     # days in a row a holding has had no price
         self._close: dict[int, float] = {}        # today's close (sid -> price), available only after the close
+        self._mark: dict[int, float] = {}         # each holding's last accepted close (split-adjusted): the guard's reference
+        self._kept: dict[int, float] = {}         # holdings whose last close was held back or missing: the price they are valued at
+        self._outside: dict[int, int] = {}        # closes in a row outside the band, per holding
+        self._said_negative = False
 
     # -- For holdings and the account --
 
@@ -440,6 +452,8 @@ class Broker:
         sid = symbol.id.sid
         if sid is not None and sid in self._close:
             return self._close[sid]
+        if sid is not None and sid in self._kept:     # its last close was held back or missing: not the raw last bar
+            return self._kept[sid]
         if sid is not None and hasattr(self.ctx, "prefetch_bars"):
             held = [h.symbol.id.sid for h in self.portfolio.values() if h.quantity]
             self.ctx.prefetch_bars([sid, *held])     # fetch all holdings in one query; later lookups use the cache
@@ -532,6 +546,7 @@ class Broker:
         price = open_price + slip if o.quantity > 0 else open_price - slip
         fee = (sec.fee_model if sec else InteractiveBrokersFeeModel()).get_order_fee(o.quantity, price)
         self.cash -= o.quantity * price + fee
+        self._mark.setdefault(o.symbol.id.sid, open_price)    # a new holding's first reference: its open (already guarded)
         self.portfolio[o.symbol]._apply_fill(o.quantity, price, fee)
         self.traded += abs(o.quantity * price)
         o.status, o.price, o.fee, o.filled_on = OrderStatus.FILLED, price, fee, day
@@ -550,6 +565,9 @@ class Broker:
             if ratio is None:
                 continue
             h = held.get(int(r.sid))
+            for ref in (self._mark, self._kept):
+                if int(r.sid) in ref:
+                    ref[int(r.sid)] /= ratio
             if h is not None:
                 h.quantity *= ratio
                 h.average_price /= ratio
@@ -574,27 +592,89 @@ class Broker:
             portal = self.ctx.market_portal(day)
             sids = [h.symbol.id.sid for h in held if h.symbol.id.sid is not None]
             px = portal.prices(sids, ("close",), first=day, last=day, adjust="raw")
-            self._close = {int(sid): float(r["close"]) for (sid, _), r in px.iterrows() if math.isfinite(r["close"])}
+            closes = {int(sid): float(r["close"]) for (sid, _), r in px.iterrows() if math.isfinite(r["close"])}
+            self._close = {}
+            judged = self._judged_wrong(portal, sids, day)
+            ends = None
             for h in held:
-                if h.symbol.id.sid in self._close:
+                sid = h.symbol.id.sid
+                ref = self._mark.get(sid)
+                if sid in closes:
                     self._missing.pop(h.symbol, None)
+                    self._close[sid] = self._guard(h, day, closes[sid], ref)
                     continue
+                if ref is not None:                   # no close today: valued at the last accepted close until one comes
+                    self._close[sid] = self._kept[sid] = ref
+                if sid in judged:
+                    continue                          # a reviewer blanked it: not a sign of delisting
                 n = self._missing[h.symbol] = self._missing.get(h.symbol, 0) + 1
-                if n >= DELIST_AFTER:
-                    self._delist(h, day)
+                if ends is None:
+                    ends = portal.delistings([s for s in sids if s not in closes])
+                last = ends.get(sid)
+                if last is not None and last < day:
+                    self._delist(h, day, f"its last trading day was {last}")
+                elif n >= HALT_LIMIT:
+                    self._delist(h, day, f"it has had no price for {n} trading days in a row and no delisting record")
+            for sid in [s for s in self._mark if s not in sids]:
+                self._mark.pop(sid, None)
+                self._kept.pop(sid, None)
+                self._outside.pop(sid, None)
+        if self.cash < 0 and not self._said_negative:
+            self._said_negative = True
+            self.ctx.log("LOG", f"Cash went below zero on {day} ({self.cash:,.2f}): it is borrowed at no interest in this "
+                                "simulation")
         holdings = self.portfolio.total_holdings_value
         self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings))
 
-    def _delist(self, h: SecurityHolding, day: date) -> None:
-        last = self.ctx.last_bar(h.symbol)
-        price = last["close"] if last else 0.0
-        self.ctx.log("LOG", f"Delisted: {h.symbol.value} has had no price for {DELIST_AFTER} trading days in a row; selling "
-                            f"{h.quantity:g} shares at the last close {price:g}")
+    def _guard(self, h: SecurityHolding, day: date, close: float, ref: float | None) -> float:
+        """The price a holding is marked at: its close, unless the close is PRICE_BAND times away from the last accepted
+        close; then the last accepted close, until the new level has held for BAND_DAYS closes."""
+        sid = h.symbol.id.sid
+        if ref and close > 0 and max(close / ref, ref / close) > PRICE_BAND:
+            n = self._outside[sid] = self._outside.get(sid, 0) + 1
+            if n < BAND_DAYS:
+                self._kept[sid] = ref
+                self.ctx.log("LOG", f"{day} close of {h.symbol.value} {close:g} is {max(close / ref, ref / close):.1f}x away "
+                                    f"from its last accepted close {ref:g}: the data may be wrong; marked at {ref:g}")
+                return ref
+            self.ctx.log("LOG", f"{h.symbol.value} has closed {n} days in a row away from {ref:g}; taking {close:g} as a "
+                                "real move")
+        self._outside.pop(sid, None)
+        self._kept.pop(sid, None)
+        self._mark[sid] = close
+        return close
+
+    @staticmethod
+    def _judged_wrong(portal, sids: list[int], day: date) -> set[int]:
+        """Holdings whose price on `day` a reviewer judged wrong (blank in every read)."""
+        if portal.reviews is None:
+            return set()
+        import pandas as pd
+        v = portal.reviews.verdicts("price")
+        v = v[(v["verdict"] == "wrong") & (v["date"] == pd.Timestamp(day)) & v["sid"].isin(sids)]
+        return set(v["sid"].astype(int))
+
+    def _delist(self, h: SecurityHolding, day: date, why: str) -> None:
+        """Close out a holding that no longer trades: at its last accepted close, with the usual fee and slippage."""
+        sid = h.symbol.id.sid
+        last = self._mark.get(sid)
+        if last is None:
+            bar = self.ctx.last_bar(h.symbol)
+            last = bar["close"] if bar else 0.0
         q = h.quantity
-        self.cash += q * price
-        h._apply_fill(-q, price, 0.0)
-        self.fills.append(Fill(day, 0, h.symbol.value, h.symbol.id.sid, -q, price, 0.0, "delisting liquidation"))
+        sec = self.ctx.security_of(h.symbol)
+        slip = (sec.slippage_model if sec else ConstantSlippageModel(DEFAULT_SLIPPAGE)).get_slippage_approximation(last) if last else 0.0
+        price = max(last - slip, 0.0) if q > 0 else last + slip
+        fee = (sec.fee_model if sec else InteractiveBrokersFeeModel()).get_order_fee(-q, price) if price else 0.0
+        self.ctx.log("LOG", f"Delisted: {h.symbol.value}: {why}; selling {q:g} shares at the last close {last:g}")
+        self.cash += q * price - fee
+        h._apply_fill(-q, price, fee)
+        self.traded += abs(q * price)
+        self.fills.append(Fill(day, 0, h.symbol.value, sid, -q, price, fee, "delisting liquidation"))
         self._missing.pop(h.symbol, None)
+        self._close[sid] = price
+        for ref in (self._mark, self._kept, self._outside):
+            ref.pop(sid, None)
         for o in [o for o in self.pending if o.symbol == h.symbol]:
             self.cancel(o.id, "delisted; order canceled")
 

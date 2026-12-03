@@ -29,7 +29,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 ## Trading (`quantlab/engine/brokerage.py`)
 
 - There is one set of fill rules, shared by backtests and later paper trading: an order placed at time t fills at the raw open of the first open after t, plus slippage and commission;
-  at the open the day's splits and dividends are applied first, and at the close equity is marked at the close price; a position with no price for 5 consecutive trading days is treated as delisted and cleared. Changing the rules means changing this one file, with tests.
+  at the open the day's splits and dividends are applied first, and at the close equity is marked at the close price; a close 5x away from the last accepted close is held back (accepted after 3 closes in a row); a position is closed out the first day with no price after its `delistings` record, or after 60 days with no price and no record, with the usual costs; a price judged wrong doesn't count as missing. Changing the rules means changing this one file, with tests.
 - The brokerage simulation uses `engine.market_portal(day)` (the portal at that day's close) for open prices and corporate actions; **it is for the brokerage only, not for algorithms**.
 - The four-step framework (`framework.py`) runs once every day at the close: portfolio construction emits new targets only when the active insights change; risk management looks every day; orders still fill at the next open.
 - Algorithms that don't trade (insights only) don't write trading outputs (`equity.csv`, `trades.csv`, trading statistics) and don't touch extra data.

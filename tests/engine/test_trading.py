@@ -139,7 +139,7 @@ class T(QCAlgorithm):
 
 
 def test_delisted_holding_is_cleared_and_late_orders_cancel(runner, store):
-    """After delisting, 5 trading days in a row with no price: closed at the last close. An order placed after delisting has no open price and is cancelled."""
+    """A delisting record (last trading day 2023-06-30): closed out on the first day after it with no price, at the last close. An order placed after delisting has no open price and is cancelled."""
     sid = K.DELISTED
     code = NO_COST.join(["""
 class T(QCAlgorithm):
@@ -158,7 +158,7 @@ class T(QCAlgorithm):
     log = out.log()
     assert "Delisted:" in log and "last holding 0" in log
     t = rows(out, "trades.csv")
-    assert t[-1]["tag"] == "delisting liquidation" and float(t[-1]["quantity"]) == -10
+    assert t[-1]["tag"] == "delisting liquidation" and float(t[-1]["quantity"]) == -10 and t[-1]["day"] == "2023-07-03"
     assert float(t[-1]["price"]) == pytest.approx(bar(store, sid, K.DELIST_DATE, "close"))
 
     late = """
@@ -253,3 +253,87 @@ class T(QCAlgorithm):
     assert r.status == "completed", r.error
     last = DataPortal(store).sessions()[-1]
     assert out.run_json()["end"] == last.isoformat() and "running to the last day of data" in out.log()
+
+
+# -- The close: bad-price guard, blanked prices, halts and delistings (#325 items 39, 40) --
+
+HOLD_RSP = NO_COST.join(["""
+class T(QCAlgorithm):
+    def initialize(self):
+""", """
+        self.s = self.add_equity("RSP").symbol
+        self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), lambda: self.market_order(self.s, 10))
+"""])
+
+
+def _edit_closes(store, sid, days, change):
+    """A copy of the fake store where `sid`'s rows on `days` are changed: change(row frame) -> frame (or drops them)."""
+    from quantlab.data.store import Store
+    year = str(days[0].year)
+    px = store.read("prices_daily", where="date >= ? and date <= ?", params=[date(int(year), 1, 1), date(int(year), 12, 31)])
+    hit = (px["sid"] == sid) & px["date"].dt.date.isin(days)
+    px = change(px, hit)
+    txn = store.begin("test edit")
+    txn.write("prices_daily", px, partition=year)
+    return Store(store.root, txn.commit())
+
+
+def _marks(out):
+    return {x["day"]: float(x["holdings"]) for x in rows(out, "equity.csv")}
+
+
+def test_a_bad_close_is_held_back_and_equity_keeps_the_last_good_one(runner, fresh_store, store):
+    bad = date(2024, 3, 6)
+    s = _edit_closes(fresh_store, K.RSP, [bad], lambda px, hit: px.assign(close=px["close"].where(~hit, px["close"] * 10)))
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 8), store=s)
+    assert r.status == "completed", r.error
+    eq = _marks(out)
+    assert eq["2024-03-06"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 5), "close"))   # yesterday's close, not 10x
+    assert eq["2024-03-07"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 7), "close"))   # back to normal
+    assert "the data may be wrong; marked at" in out.log()
+
+
+def test_a_close_that_stays_outside_the_band_is_accepted_as_a_real_move(runner, fresh_store, store):
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8)]
+    s = _edit_closes(fresh_store, K.RSP, days, lambda px, hit: px.assign(close=px["close"].where(~hit, px["close"] / 10)))
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 8), store=s)
+    assert r.status == "completed", r.error
+    eq, good = _marks(out), bar(store, K.RSP, date(2024, 3, 5), "close")
+    assert eq["2024-03-06"] == eq["2024-03-07"] == pytest.approx(10 * good)
+    assert eq["2024-03-08"] == pytest.approx(bar(store, K.RSP, date(2024, 3, 8), "close"))      # 10 shares at a tenth
+    assert "taking" in out.log() and "as a real move" in out.log()
+
+
+def test_prices_judged_wrong_dont_look_like_a_delisting(runner, fresh_store, store, monkeypatch):
+    """Blanked by a reviewer (wrong_values) for more days than a halt may last: still held, valued at the last close."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    from quantlab.engine import brokerage
+    monkeypatch.setattr(brokerage, "HALT_LIMIT", 2)
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8)]
+    txn = fresh_store.begin("verdicts")
+    txn.write("wrong_values", pd.DataFrame({"kind": "price", "sid": K.RSP, "date": pd.to_datetime(days)}))
+    s = Store(fresh_store.root, txn.commit())
+    r, out = runner(HOLD_RSP, date(2024, 3, 1), date(2024, 3, 11), store=s)
+    assert r.status == "completed", r.error
+    eq = _marks(out)
+    assert eq["2024-03-08"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 5), "close"))
+    assert eq["2024-03-11"] == pytest.approx(10 * bar(store, K.RSP, date(2024, 3, 11), "close"))
+    assert "Delisted" not in out.log()
+
+
+def test_a_halt_with_no_delisting_record_is_held_then_closed_out_with_costs(runner, fresh_store, store, monkeypatch):
+    from quantlab.engine import brokerage
+    monkeypatch.setattr(brokerage, "HALT_LIMIT", 3)
+    days = [date(2024, 3, 6), date(2024, 3, 7), date(2024, 3, 8), date(2024, 3, 11)]
+    s = _edit_closes(fresh_store, K.RSP, days, lambda px, hit: px[~hit])
+    code = HOLD_RSP.replace(NO_COST, "\n")                                   # default fees and slippage
+    r, out = runner(code, date(2024, 3, 1), date(2024, 3, 12), store=s)
+    assert r.status == "completed", r.error
+    last = bar(store, K.RSP, date(2024, 3, 5), "close")
+    assert _marks(out)["2024-03-07"] == pytest.approx(10 * last)            # day 2 of the halt: still held at the last close
+    t = rows(out, "trades.csv")[-1]
+    assert (t["day"], t["tag"], float(t["quantity"])) == ("2024-03-08", "delisting liquidation", -10)
+    assert float(t["price"]) < last and float(t["fee"]) > 0                  # slippage and the usual fee
+    assert "no delisting record" in out.log()

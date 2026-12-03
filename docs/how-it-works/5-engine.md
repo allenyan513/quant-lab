@@ -129,13 +129,15 @@ flowchart LR
 
 - **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. The log says `Split: …`.
 - **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
-- **Delisting**: a stock you hold that has no price for 5 trading days in a row is treated as delisted. It is sold at its last close, with no fee, and the log says `Delisted: …`. Its pending orders are cancelled.
+- **Delisting**: a stock you hold that has no price after the last trading day in its delisting record (the `delistings` table) is sold on the first such day, at its last close, with the usual fee and slippage, and the log says `Delisted: …`. Its pending orders are cancelled. With no record (a halt, a gap in the data) it is kept, valued at its last close, and sold the same way only after 60 trading days in a row with no price. A day whose price a reviewer judged wrong doesn't count: the holding is valued at its last close.
 
 The broker reads open prices and corporate actions from a portal at the close of the day. That is the broker's view of the market, never handed to your algorithm: your algorithm's data still ends at the previous close until 16:00.
 
 ## The close and the equity curve
 
 At 23:59, after every event, the broker prices each holding at that day's **raw close** and writes one row: cash, value of holdings, total equity. That series is the equity curve. Before the first order there is no holding, so a strategy that never trades stays at its starting cash (default $100,000; `self.set_cash(...)` changes it).
+
+A close 5× or more away from the holding's last accepted close (adjusted for splits) is held back: the holding keeps its last accepted close, and the log says `the data may be wrong; marked at …`. Real data has such ticks (USDE jumped between $13 and $1 in 2025), and one would move the equity curve, the statistics and risk rules such as maximum drawdown. A close that stays outside that band for 3 closes in a row is taken as a real move. Cash can go negative (it is borrowed at no interest; the log says when it first does), and shorts pay no borrow fee.
 
 ## Statistics
 
@@ -323,34 +325,35 @@ QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_fra
 ```
 
 ```text
-✓ Backtest completed  20261202T154959-30e305
+✓ Backtest completed  20261203T002932-4aaeae
 
   Total Return                 52.63%
   Annual Return                 4.33%
   Annual Volatility            11.61%
   Sharpe Ratio                   0.42
   Max Drawdown                -40.79%
-  Turnover (Annual)           298.24%
+  Turnover (Annual)           298.66%
   Fills                          1427
-  Fees                         $6,347
+  Fees                         $6,356
   Dividends                    $2,716
-  End Equity               $1,526,276
+  End Equity               $1,526,324
   Benchmark Return             45.98%
   Benchmark Annual Return       3.86%
   Excess Annual Return          0.46%
   Insight Days                     59
-  Elapsed                        16 s
-  Peak Memory                  213 MB
+  Elapsed                        17 s
+  Peak Memory                  202 MB
 
-  Folder  …/fake/runs/20261202T154959-30e305/
+  Folder  …/fake/runs/20261203T002932-4aaeae/
 ```
 
-Its `log.txt` shows the fill rules at work: one company in the fake data is delisted in mid-2023.
+Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has no security on the start date and is taken from the end of the data (only which security it is; its prices come day by day). And one company in the fake data is delisted in mid-2023.
 
 ```text
-2024-12-31 00:00:00 [LOG] Engine: no end date; running to the last day of data, 2024-12-31
-2023-07-05 09:30:00 [LOG] Order 1013 (C008 +106): no open price on 2023-07-05 (halted or delisted); order canceled
-2023-07-10 23:59:00 [LOG] Delisted: C008 has had no price for 5 trading days in a row; selling 1693 shares at the last close 24.4428
+2015-01-01 00:00:00 [LOG] Engine: no security has the ticker SPY on 2015-01-01; using the one that has it at the end of the data, from its first day with a price
+2015-01-01 00:00:00 [LOG] Engine: no end date; running to the last day of data, 2024-12-31
+2023-07-03 23:59:00 [LOG] Delisted: C008: its last trading day was 2023-06-30; selling 1693 shares at the last close 24.4428
+2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
 With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
