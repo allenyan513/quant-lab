@@ -288,7 +288,7 @@ tr.cx-sel > td {
   height: calc(100vh - var(--appbar-h) - var(--page-top) - var(--page-bottom)); /* = .cx-page-fill: never taller than the window */
   z-index: 5; /* sticky makes it a stacking context: lift it so the open menu is above the page's tables */
 }
-/* The open-mode banner (40px, local and fake-data servers only) sits above the page: take it off every full-window height, or a short
+/* The open-mode banner (40px, local servers with no sign-in only) sits above the page: take it off every full-window height, or a short
    page scrolls by the banner's height. */
 .cx-banner ~ .app-main {
   min-height: calc(100vh - var(--appbar-h) - 40px);
