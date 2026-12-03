@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from quantlab.research import short as S
+import short_ruler as S                         # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 
 def _u(months=6, n=40, seed=0):

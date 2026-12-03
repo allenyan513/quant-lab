@@ -1,4 +1,5 @@
-"""Extra rules for the short-term grades. Moved from
+"""Extra rules for the old 3-month short-term grades (replaced by the 7-day signal on 2026-11-20; kept for notebooks 1-3 and
+01_grades_long/6-7, next to them since 2026-12-03). Moved from
 legends/qc-lab/quantconnect/00_research/02_grades_short/short_ruler.py, logic unchanged.
 
 Short-term grade: S = the 10% most likely to beat SPY over the next h months. The stock pool, answers, grading, main
@@ -22,7 +23,7 @@ month became date, ticker became symbol.
 """
 import pandas as pd
 
-from .grading import assign_grades
+from quantlab.research.grading import assign_grades
 
 HORIZONS = (1, 3)
 MAX_SHORT = 3
