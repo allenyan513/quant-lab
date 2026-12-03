@@ -79,7 +79,7 @@ rubric's "bad input gets a clear message and a new prompt"):
 | 1 | Name | Spaces or dashes (it suggests `rsi_dip` for `RSI Dip`), a first character that isn't a letter, other symbols, a folder that exists. Upper case is lowered |
 | 2 | Author, email | An empty author; an email without `@` and a dot. Both default to your `git config` |
 | 3 | Template | Anything but a number or name from the list |
-| 4 | Description | Empty, or longer than 200 characters |
+| 4 | Description (optional) | Longer than 200 characters |
 | 5 | Each parameter of the template | A whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number, a `version` with no `model_<version>.py` |
 | 6 | Paper trading | Anything but y or n |
 

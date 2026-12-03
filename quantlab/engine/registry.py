@@ -242,11 +242,12 @@ This notebook trains the model `main.py` trades with, in the steps a machine-lea
 
 Run it from the terminal with `uv run ql research {name}` (it saves the outputs into this file), or Run All in Jupyter."""),
     ("code", """
-from AlgorithmImports import *
 import pickle
+
+from AlgorithmImports import *
+from quantlab.research.panel import load_panel
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import accuracy_score, roc_auc_score
-from quantlab.research.panel import load_panel
 
 qb = QuantBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
 
@@ -313,8 +314,9 @@ print("Next: uv run ql backtest {name}")"""),
 
 
 MAIN = '''# region imports
-from AlgorithmImports import *
 import pickle
+
+from AlgorithmImports import *
 
 # endregion
 

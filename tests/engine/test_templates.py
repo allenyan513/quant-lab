@@ -64,10 +64,9 @@ def test_email_and_description():
     assert tpl.check_email("") is None and tpl.check_email(" a@b.co ") == "a@b.co"
     with pytest.raises(ValueError, match="not an email"):
         tpl.check_email("a@b")
-    assert tpl.check_description("  two   spaces ") == "two spaces"
-    for bad in ("", "x" * (tpl.MAX_DESCRIPTION + 1)):
-        with pytest.raises(ValueError):
-            tpl.check_description(bad)
+    assert tpl.check_description("  two   spaces ") == "two spaces" and tpl.check_description("") == ""   # optional
+    with pytest.raises(ValueError, match="one sentence"):
+        tpl.check_description("x" * (tpl.MAX_DESCRIPTION + 1))
 
 
 def test_templates_are_ml_then_every_strategy(strategies_dir):
@@ -84,21 +83,21 @@ def test_questions_ask_again_until_each_answer_is_right(strategies_dir, monkeypa
         "",                                      # 2 author: git's
         "nope", "",                              #   email: not one, then git's
         "9", "long_x",                           # 3 template: out of range, then by name
-        "", "Buys the dip",                      # 4 description: empty, then one sentence
+        "x" * 201, "Buys the dip",               # 4 description: too long, then one sentence (empty is fine too)
         "v9", "",                                # 5 version: no such model, then the default
         "abc", "30",                             #   top: not a number, then 30
         "maybe", "y",                            # 6 paper trading
         ""))                                     # create it: yes
     assert spec == tpl.Spec("rsi_dip", "long_x", "member_b", "b@example.com", "Buys the dip", {"version": "vx", "top": "30"}, True)
     err = capsys.readouterr().err
-    for why in ("e.g. rsi_dip", "not an email", "type a number from 1 to 2", "one sentence is needed", "no model version 'v9': one of vx, vy", "whole number",
+    for why in ("e.g. rsi_dip", "not an email", "type a number from 1 to 2", "keep it to one sentence", "no model version 'v9': one of vx, vy", "whole number",
                 "type y or n"):
         assert why in err
 
 
 def test_refusing_the_summary_writes_nothing(strategies_dir, monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", answers("idea", "", "", "1", "An idea", "", "", "", "n"))
+    monkeypatch.setattr("builtins.input", answers("idea", "", "", "1", "", "", "", "", "n"))   # no description: fine
     assert main(["new"]) == 1
     assert not (strategies_dir / "idea").exists()
 

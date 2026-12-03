@@ -203,7 +203,7 @@ def _spec_from_options(args, tpl):
     git_name, git_email = _git_author()
     author = tpl.check_author(args.author if args.author is not None else git_name or "")
     email = tpl.check_email(args.email if args.email is not None else git_email or "")
-    description = tpl.check_description(args.description) if args.description.strip() else ""
+    description = tpl.check_description(args.description)
     params = dict(template.parameters)
     for k, v in _params(args.param).items():
         params[k] = tpl.check_param(k, template.parameters.get(k, ""), v)
@@ -244,7 +244,7 @@ def _ask_spec(tpl, read=None):
                 return t
         raise ValueError(f"type a number from 1 to {len(choices)}, or a template's name")
     template = ask("    Template", pick, "1", read=read)
-    description = ask("4/6 Description (one sentence: how does it make money?)", tpl.check_description, read=read)
+    description = ask("4/6 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
     params = {}
     if template.parameters:
         print("5/6 Parameters (main.py reads them with get_parameter; Enter keeps each default):")
@@ -255,7 +255,7 @@ def _ask_spec(tpl, read=None):
     paper = ask("6/6 Paper trade it every night on simulated money? (y/n)", _yes_no, "n", read=read)
     print()
     console.fields([("Name", name), ("Author", author + (f" <{email}>" if email else "")), ("Template", template.name),
-                    ("Description", description), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none"),
+                    ("Description", description or "(none)"), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none"),
                     ("Paper trade", "yes" if paper else "no")])
     if not ask("Create it? (y/n)", _yes_no, "y", read=read):
         return None
@@ -360,16 +360,16 @@ def _list_strategies(args, settings) -> int:
     for r in rows:                                       # newest first: keep the first finished one per strategy
         if r.get("status") == "completed":
             last.setdefault(r["name"], r)
-    width = max(len(s["name"]) for s in found)
-    print(f"{'NAME':<{width}}  {'RESEARCH':<8}  {'LAST BACKTEST':<13}  {'ANNUAL':>8}  {'SHARPE':>6}  DESCRIPTION")
+    table = []
     for s in found:
         r = last.get(s["name"])
         stats = ((r or {}).get("summary") or {}).get("statistics") or (r or {}).get("statistics") or {}
         when = str((r or {}).get("started_at") or "")[:10] or "-"
         notebook = "yes" if (registry.STRATEGIES / s["name"] / "research.ipynb").is_file() else "-"
-        about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or ""
-        print(f"{s['name']:<{width}}  {notebook:<8}  {when:<13}  {stats.get('Annual Return', '-'):>8}  "
-              f"{stats.get('Sharpe Ratio', '-'):>6}  {about[:60]}")
+        about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or "-"
+        table.append([s["name"], notebook, when, stats.get("Annual Return", "-"), stats.get("Sharpe Ratio", "-"), about])
+    console.table([("NAME", "<"), ("NOTEBOOK", "<"), ("LAST BACKTEST", "<"), ("ANNUAL", ">"), ("SHARPE", ">"),
+                   ("DESCRIPTION", "<")], table)
     console.steps([("Research one:", "uv run ql research <name>"), ("Backtest one:", "uv run ql backtest <name>")])
     return 0
 

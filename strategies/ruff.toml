@@ -3,3 +3,4 @@ extend = "../pyproject.toml"
 
 [lint.per-file-ignores]
 "*/main.py" = ["F403", "F405", "RUF012"]   # QC style: settings as class attributes (FEATURES = [...])
+"*/research.ipynb" = ["F403", "F405"]           # the same star import, as a QuantConnect research notebook starts

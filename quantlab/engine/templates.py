@@ -109,9 +109,8 @@ def check_email(raw: str) -> str | None:
 
 
 def check_description(raw: str) -> str:
+    """Optional: empty is fine (the README and main.py then say it is not written yet)."""
     text = " ".join((raw or "").split())
-    if not text:
-        raise ValueError("one sentence is needed: how does this strategy make money?")
     if len(text) > MAX_DESCRIPTION:
         raise ValueError(f"{len(text)} characters: keep it to one sentence of {MAX_DESCRIPTION} at most")
     return text
@@ -165,7 +164,8 @@ def create(spec: Spec, root: Path | None = None) -> Path:
         for f in sorted(src.iterdir()):
             if f.is_file() and ((f.suffix == ".py" and not f.name.startswith("model_")) or f.name == "research.ipynb"):
                 shutil.copy2(f, d / f.name)
-        (d / "README.md").write_text(COPY_README.format(name=spec.name, owner=spec.author, template=spec.template, description=spec.description),
+        (d / "README.md").write_text(COPY_README.format(name=spec.name, owner=spec.author, template=spec.template,
+                                                        description=spec.description or "(One sentence: how does this strategy make money?)"),
                                      encoding="utf-8")
     config = {"author": spec.author, "author_email": spec.email, "description": spec.description,
               "parameters": dict(spec.parameters), "outputs": {"enabled": False},
