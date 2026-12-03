@@ -26,7 +26,8 @@ also runs it forward every night on simulated money (`quantlab/paper.py`, bucket
 2. **One copy of the data, in the bucket; only production code writes it.** Local `data/` is a read-only cache through `/files` (`quantlab/data/mirror.py`):
    to change production data, change the code and merge to `main`. One database (qclab). Details: `.claude/rules/deploy.md`.
 3. **Explain interface changes in the PR.** Changing a signature, deleting something, changing what a column means or anything agreed with the website:
-   write it under "Risk" for Allen's review. Pure additions (table, column, optional parameter): just do it.
+   write it under "Risk" for Allen's review. Pure additions (table, column, optional parameter): just do it
+   (a new column is recorded with `UPDATE_TABLES=1 uv run pytest tests/test_contracts.py`; a removed or changed one fails there).
 4. **One thing per PR, in order** (table → data → features/research → UI). Migrations only add new files, numbered on; existing ones never change (`scripts/check_files.py` checks).
 5. **What is published never changes**: daily result files are written once per strategy and day and never rewritten (to correct, switch to a new version).
 6. **`legends/` is read-only**: reference only; don't change, import or commit it (`tests/test_repo_files.py` checks).
@@ -55,7 +56,7 @@ A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end; `check.sh` skip
 mistake, so it runs anyway); in CI an unmarked test over 6 s fails. The check's area map is in `scripts/check.sh`.
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).
-Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/core/settings.py` (see its docstring); secrets never go in `.env.dev`.
+Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks); secrets never go in `.env.dev`.
 
 ## Git
 
