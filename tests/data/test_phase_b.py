@@ -12,7 +12,7 @@ from quantlab.data import quality as Q
 from quantlab.data.backfill import backfill
 from quantlab.data.ingest import delistings, earnings, estimates, ratings, sectors
 from quantlab.data.store import Store
-from quantlab.data.sync import gc, pull
+from quantlab.data.sync import gc, pull, pull_raw, raw_names, remote_of
 from quantlab.data.update import update
 from quantlab.testing import cases as K
 
@@ -318,6 +318,34 @@ def test_pull_refuses_a_corrupted_file(store, tmp_path):
     with pytest.raises(Exception, match="checksum"):
         pull(str(remote), tmp_path / "local", log=lambda m: None)
     assert not (tmp_path / "local" / "CURRENT").exists()
+
+
+def test_pull_raw_takes_what_the_store_archived_filtered_by_endpoint_and_day(store, tmp_path):
+    """ql data pull --raw: the names Store.raw writes are the names pull_raw finds; progress files are not responses."""
+    remote = tmp_path / "remote"
+    shutil.copytree(store.root, remote)
+    txn = Store(remote).begin("archive two responses")
+    txn.raw("historical-price-eod/non-split-adjusted", [{"symbol": "AAA", "close": 1.0}])
+    txn.raw("profile", [{"symbol": "AAA"}])
+    txn.commit()
+    old = remote / "raw" / "fmp" / "profile" / "20240102T220000Z-0000.jsonl.gz"
+    old.write_bytes((next((remote / "raw" / "fmp" / "profile").glob("*.jsonl.gz"))).read_bytes())
+    (remote / "raw" / "_load.json").write_text("{}")
+    src = remote_of(str(remote))
+    today = datetime.now(UTC).date()
+    assert len(raw_names(src)) == 3                                               # _load.json is not an archived response
+    assert [n.split("/")[2] for n in raw_names(src, ["historical-price-eod"])] == ["historical-price-eod"]
+    assert raw_names(src, ["profile"], last=date(2024, 1, 2)) == ["raw/fmp/profile/20240102T220000Z-0000.jsonl.gz"]
+    assert len(raw_names(src, first=today)) == 2
+    local = tmp_path / "local"
+    got = pull_raw(src, local, ["profile"], log=lambda m: None)
+    assert got.downloaded == 2 and got.endpoints == ["profile"] and not (local / "raw" / "fmp" / "historical-price-eod").exists()
+    assert pull_raw(src, local, log=lambda m: None).downloaded == 1                 # only the one not here yet
+    old.write_bytes(old.read_bytes()[:10])                                         # a broken copy on the remote
+    (local / old.relative_to(remote)).unlink()
+    with pytest.raises(Exception, match="gzip"):
+        pull_raw(src, local, ["profile"], log=lambda m: None)
+    assert not (local / old.relative_to(remote)).exists()
 
 
 def test_gc_deletes_only_what_no_kept_version_uses(store, tmp_path):

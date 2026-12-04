@@ -1,7 +1,9 @@
 """The data entry: the online /files (quantlab/api/files.py) and the local HttpRemote (quantlab/data/sync.py). Read only, except adding the files
 of a registered run (PUT /files/runs/<run_id>/..., write-once).
 The master copy is a directory standing in for the bucket; HttpRemote connects to the assembled service through FastAPI's TestClient."""
+import gzip
 import hashlib
+import json
 import shutil
 from contextlib import contextmanager
 
@@ -16,15 +18,23 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
 URL = "http://testserver"
+RAW = ("raw/fmp/historical-price-eod/non-split-adjusted/20261201T222631Z-0003.jsonl.gz",
+       "raw/fmp/profile/20261203T222733Z-0000.jsonl.gz")
+
+
+def _put_gz(path, lines):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(b"".join(json.dumps(x).encode() + b"\n" for x in lines)))
 
 
 @pytest.fixture
 def origin(store, tmp_path):
-    """The master copy: a copy of the fake data directory, plus a raw/ file and a model file."""
+    """The master copy: a copy of the fake data directory, plus two archived responses, a progress file and a model file."""
     root = tmp_path / "origin"
     shutil.copytree(store.root, root)
-    (root / "raw").mkdir(exist_ok=True)
-    (root / "raw" / "secret.json").write_text("{}")
+    for rel in RAW:
+        _put_gz(root / rel, [{"symbol": "AAA", "close": 1.0}])
+    (root / "raw" / "_load.json").write_text("{}")
     (root / "models" / "m1").mkdir(parents=True)
     (root / "models" / "m1" / "model.json").write_text('{"w": 1}')
     return root
@@ -83,12 +93,12 @@ def test_tokens_paths_and_missing_files(client):
     assert client.get("/files/CURRENT").status_code == 401                                       # no token
     assert client.post("/tasks/watchdog", headers={"Authorization": "Bearer r"}).status_code == 401  # the read-only token can only read data
     r = _remote(client)
-    for bad in ("raw/secret.json", "manifests/../raw/secret.json", "pyproject.toml"):
+    for bad in ("manifests/../pyproject.toml", "raw/../../pyproject.toml", "pyproject.toml"):
         with pytest.raises(FileNotFoundError):
             r.read(bad)
     with pytest.raises(FileNotFoundError):
         r.read("manifests/no-such-version.json")
-    assert client.get("/files", params={"prefix": "raw/"}, headers={"Authorization": "Bearer r"}).status_code == 404
+    assert client.get("/files", params={"prefix": "../"}, headers={"Authorization": "Bearer r"}).status_code == 404
     assert r.names("models/") == ["models/m1/model.json"]
     assert r.read("models/m1/model.json") == b'{"w": 1}'
 
@@ -169,8 +179,32 @@ def test_ql_data_pull_defaults_to_the_configured_origin(client, origin, tmp_path
     real = sync.remote_of
     monkeypatch.setattr(sync, "remote_of", lambda spec: _remote(client) if spec == URL else real(spec))
     s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=URL, code_version="t")
-    assert cli._pull(argparse.Namespace(remote=None, version=None, tables=None), s) == 0
+
+    def args(**kw):
+        return argparse.Namespace(**{"remote": None, "version": None, "tables": None, "raw": False, "endpoint": None,
+                                     "first": None, "last": None, **kw})
+
+    assert cli._pull(args(), s) == 0
     assert Store(s.data_root).version == Store(origin).version and "Pulled version" in capsys.readouterr().out
     assert (s.data_root / mirror.MARK).read_text().strip() == URL                 # models and run directories used later are also downloaded from the entry
+    assert not (s.data_root / "raw").exists()
+    assert cli._pull(args(endpoint="profile"), s) == 2                            # a raw filter without --raw is a mistake
+    assert cli._pull(args(raw=True, endpoint="profile"), s) == 0
+    assert "Raw: downloaded 1 files" in capsys.readouterr().out and (s.data_root / RAW[1]).exists() and not (s.data_root / RAW[0]).exists()
     none = settings_mod.Settings(data_root=tmp_path / "x", code_version="t")
-    assert cli._pull(argparse.Namespace(remote=None, version=None, tables=None), none) == 2
+    assert cli._pull(args(), none) == 2
+
+
+def test_raw_is_readable_but_not_writable_and_pull_takes_it_only_with_raw(client, origin, tmp_path):
+    """raw/ (archived FMP responses) is served since 2026-12-04: ql data pull --raw fetches it, plain pull does not."""
+    local = tmp_path / "local"
+    sync.pull(_remote(client), local, log=lambda *_: None)
+    assert not (local / "raw").exists()                                                       # plain pull: tables only
+    report = sync.pull_raw(_remote(client), local, log=lambda *_: None)
+    assert report.downloaded == 2 and {p.relative_to(local).as_posix() for p in (local / "raw").rglob("*") if p.is_file()} == set(RAW)
+    assert (local / RAW[0]).read_bytes() == (origin / RAW[0]).read_bytes()
+    assert sync.pull_raw(_remote(client), local, log=lambda *_: None).skipped == 2             # again: already here
+    with pytest.raises(StoreReadOnly):
+        _remote(client).write(RAW[1], b"x")
+    put = client.put(f"/files/{RAW[1]}", content=b"x", headers={"Authorization": "Bearer r"})
+    assert put.status_code == 404 and (origin / RAW[1]).read_bytes() != b"x"

@@ -84,6 +84,11 @@ def register(user, admin) -> None:
                     "default QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
+    pl.add_argument("--raw", action="store_true",
+                    help="Also download the archived FMP / Ken French responses (raw/, ~850 MB in all on 2026-12-04)")
+    pl.add_argument("--endpoint", help="With --raw: only these endpoints, comma separated (e.g. historical-price-eod)")
+    pl.add_argument("--from", dest="first", type=date.fromisoformat, help="With --raw: archived on or after this day (UTC)")
+    pl.add_argument("--to", dest="last", type=date.fromisoformat, help="With --raw: archived on or before this day (UTC)")
     pl.set_defaults(func=_pull)
     m = data.add_parser("mine", help="List your own tables in data/mine/")
     m.set_defaults(func=_mine)
@@ -277,18 +282,26 @@ def _review(args, settings) -> int:
 
 def _pull(args, settings) -> int:
     from quantlab.data import mirror
-    from quantlab.data.sync import pull
+    from quantlab.data.sync import pull, pull_raw, remote_of
     remote = args.remote or settings.data_origin
     if not remote:
         print("No remote: pass a REMOTE, or set QUANTLAB_DATA_ORIGIN in .env", file=sys.stderr)
         return 2
-    report = pull(remote, settings.data_root, args.version, _split(args.tables))
+    if not args.raw and (args.endpoint or args.first or args.last):
+        print("--endpoint, --from and --to choose raw files: add --raw", file=sys.stderr)
+        return 2
+    src = remote_of(remote)
+    report = pull(src, settings.data_root, args.version, _split(args.tables))
     # we pulled the master itself: remember it, so other files used later (models, run directories) are also downloaded
     # from it
     if remote == settings.data_origin:
         (Path(settings.data_root) / mirror.MARK).write_text(remote + "\n")
     print(f"Pulled version {report.version}: downloaded {report.downloaded:,} files ({report.bytes / 1e6:,.1f} MB), "
           f"{report.skipped:,} already local")
+    if args.raw:
+        raw = pull_raw(src, settings.data_root, _split(args.endpoint), args.first, args.last)
+        print(f"Raw: downloaded {raw.downloaded:,} files ({raw.bytes / 1e6:,.1f} MB), {raw.skipped:,} already local, "
+              f"under {Path(settings.data_root) / 'raw'}")
     return 0
 
 
