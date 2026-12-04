@@ -80,6 +80,7 @@ CJK = re.compile(r"[　-〿一-鿿＀-￯]")
 CHINESE_VALUES = {
     "quantlab/engine/strategy_config.py": (2, "result files format 1 write the horizon as 12 个月 / 7 个交易日"),
     "quantlab/live/outputs.py": (2, "the same horizon, in the format's docs"),
+    "quantlab/data/sync.py": (4, "the notes of the manifests written before 2026-11-26, translated when ql data versions shows them"),
     "docs/how-it-works/6-strategies.md": (4, "the same horizon, shown to readers"),
     "docs/tutorials/5-daily-outputs.md": (4, "the same horizon, shown to readers"),
     "quantlab/data/quality.py": (1, "notes written by older daily updates"),

@@ -328,9 +328,27 @@ def versions(remote: str | Remote, limit: int | None = 20) -> list[dict]:
     out = []
     for name in names:
         m = json.loads(src.read(f"manifests/{name}.json"))
-        out.append({"version": m["version"], "created_at": m["created_at"], "note": m.get("note", ""),
+        out.append({"version": m["version"], "created_at": m["created_at"], "note": english_note(m.get("note", "")),
                     "current": m["version"] == current})
     return sorted(out, key=lambda v: (v["created_at"], v["version"]), reverse=True)[:limit]
+
+
+# Manifests written before the repo went English (2026-11-26) carry Chinese notes. A manifest never changes (its name is its
+# content's hash), so the notes are translated when shown. These are every shape the writers of that time used.
+_OLD_NOTES = (
+    (re.compile(r"^每日更新 (.+)$"), r"Daily update \1"),
+    (re.compile(r"^因子表 (.+)（每日流水线）$"), r"features \1 (daily pipeline)"),
+    (re.compile(r"^因子表 (.+)（([DM])）$"), r"features \1 (\2)"),
+    (re.compile(r"^回补因子表：(.+)（本机算，一次推上去）$"), r"features backfill: \1 (computed on a laptop, pushed at once)"),
+)
+
+
+def english_note(note: str) -> str:
+    """A version's note in English: the old Chinese ones translated, anything else as it is."""
+    for pattern, english in _OLD_NOTES:
+        if pattern.match(note):
+            return pattern.sub(english, note)
+    return note
 
 
 RAW = "raw/"

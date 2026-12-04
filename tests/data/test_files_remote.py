@@ -241,3 +241,16 @@ def test_ql_data_info_shows_the_tables_or_says_to_pull(store, tmp_path, capsys):
     assert "prices_daily" in out and f"version {store.version}" in out and "Your tables" in out
     assert cli._info(argparse.Namespace(), settings_mod.Settings(data_root=tmp_path / "empty", code_version="t")) == 1
     assert "ql data pull" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("old, new", [
+    ("每日更新 2026-11-25", "Daily update 2026-11-25"),
+    ("因子表 2026-11-27（每日流水线）", "features 2026-11-27 (daily pipeline)"),
+    ("因子表 2026-11-02..2026-11-02（M）", "features 2026-11-02..2026-11-02 (M)"),
+    ("因子表 2025-11-20..2026-11-19（D）", "features 2025-11-20..2026-11-19 (D)"),
+    ("回补因子表：D-2008 … D-2026（本机算，一次推上去）", "features backfill: D-2008 … D-2026 (computed on a laptop, pushed at once)"),
+    ("features 2026-12-04 (daily pipeline)", "features 2026-12-04 (daily pipeline)"),
+])
+def test_old_chinese_version_notes_are_shown_in_english(old, new):
+    """The 12 manifests on the bucket from before 2026-11-26 have these note shapes (ql data versions shows them)."""
+    assert sync.english_note(old) == new
