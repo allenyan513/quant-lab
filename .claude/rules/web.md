@@ -47,7 +47,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   (no display title since 2026-12-01); author, description and outputs / paper_trade / live_trade come from each `config.json`, read only
   through `quantlab/engine/strategy_config.py`; nothing is registered in the database. A strategy's backtests (experiments, by name) show wherever its folder is, flagged
   "Other code" when their code fingerprint (`summary.code`) differs from the site's folder. The frontend never hard-codes strategy names.
-- A strategy's daily outputs come from its result files (`quantlab/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
+- A strategy's daily outputs come from its result files (`quantlab/live/outputs.py`): `GET /api/team/strategies/<name>/results` (the index)
   and `.../results/<date>` (one file, exactly as written). Grading into tiers is not the console's business.
 - A strategy, a project and an algorithm are one thing (Allen, 2026-11-28): every backtest hangs under its strategy. The strategy and backtest
   pages follow the approved design canvas block by block (strategy page: https://claude.ai/artifact/33NZcnhRoKQHHbYt5SVA2e, 2026-12-01; backtest
@@ -55,7 +55,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   screenshot): a backtest's page and the Paper trade tab share one compact results layout that fills the window, the page itself never
   scrolling (`components/results.tsx`, console.css `.cx-results`): headline, tabs, two columns that scroll inside, equity with its drawdown in one panel. The old `/algorithms` and
   `/backtests` list pages are gone; `/algorithms/<name>` goes to the strategy's Code tab.
-- **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29). The run records
+- **Backtests run on laptops only** (`ql backtest`; the site's Run backtest and the runner service were removed 2026-11-29), and for now stay there
+  (`SHARE = False` in `quantlab/engine/backtest.py`, 2026-12-03: no new backtests reach the site). With it on, the run records
   itself, its progress and who ran it (git email) in `experiments`, and sends its run directory through `PUT /files/runs/<run_id>/…`
   (`quantlab/api/files.py`). A running backtest's page polls `GET /api/backtests/<runId>` every 5 seconds; `experiment.progress` drives the bar.
 

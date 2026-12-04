@@ -1,4 +1,4 @@
-"""Is the data update stuck, and how to release it: the console's "Data is blocked" card (/api/data/blocked) and `ql data blocked`.
+"""Is the data update stuck, and how to release it: the console's "Data is blocked" card (/api/data/blocked) and `ql admin data blocked`.
 
 Plain SQL over data_checks, data_reviews and data_issues. Moved out of quality.py (which re-exports it) so the console doesn't import
 pandas for it (2026-11-27, issue #268).
@@ -83,5 +83,5 @@ def describe_blocked(b: dict | None) -> str:
                 lines.append(f"      Open issue for the same security #{x['id']} {x['kind']} ({x['created_at']:%Y-%m-%d}): {x['detail']}")
     if b["pending"]:
         lines.append(f"{b['pending']} not reviewed yet: console Data → Review → Mismatched splits, "
-                     f"or ql data review --kind split --symbol <symbol> --from <split day> --verdict real|wrong --by <name>")
+                     f"or ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real|wrong --by <name>")
     return "\n".join(lines)

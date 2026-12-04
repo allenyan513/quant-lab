@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 
 from . import brokerage as _brokerage
 from . import framework as _framework
@@ -429,7 +429,7 @@ class QCAlgorithm:
         return df
 
     def model(self, version: str):
-        """quantlab.models.get(version). A trained model with TRAINED_THROUGH: a backtest that starts on or before
+        """quantlab.models.get(version): the file model_<version>.py in a strategy folder. A trained model with TRAINED_THROUGH: a backtest that starts on or before
         that day gets a warning (its scores up to then are in sample: the model has seen those answers)."""
         module = importlib.import_module("quantlab.models").get(version)
         note = getattr(self._ctx, "note_model", None)

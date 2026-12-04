@@ -17,10 +17,10 @@ from datetime import date, datetime, time
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.core import NY
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
+from quantlab.data.schemas import TABLES
 
 COLUMNS = list(TABLES["ratings"].columns)
 NEWS_PAGE = 100

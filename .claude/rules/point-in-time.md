@@ -8,7 +8,7 @@ paths:
 
 # Features, models, algorithms: only data known "at the time" is visible
 
-How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`, `7-features.md`. For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (models), `quantlab/engine/` (engine).
+How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`, `7-features.md`. For the interfaces read the code: `quantlab/data/portal.py` (point-in-time reads), `quantlab/features/api.py` (features table), `quantlab/models/` (how models are found; the models themselves are `strategies/<name>/model_<version>.py`), `quantlab/engine/` (engine).
 
 ## Read data only through `DataPortal`
 
@@ -31,13 +31,13 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 
 ## Trading (`quantlab/engine/brokerage.py`)
 
-- There is one set of fill rules, shared by backtests and paper trading (`quantlab/paper.py` replays with the same Broker; `engine/paper.py` only adds an inherited account and per-day positions): an order placed at time t fills at the raw open of the first open after t, plus slippage and commission;
+- There is one set of fill rules, shared by backtests and paper trading (`quantlab/live/paper.py` replays with the same Broker; `engine/paper.py` only adds an inherited account and per-day positions): an order placed at time t fills at the raw open of the first open after t, plus slippage and commission;
   at the open the day's splits and dividends are applied first, and at the close equity is marked at the close price; a close 5x away from the last accepted close is held back (accepted after 3 closes in a row); a position is closed out the first day with no price after its `delistings` record, or after 60 days with no price and no record, with the usual costs; a price judged wrong doesn't count as missing. Changing the rules means changing this one file, with tests.
 - The brokerage simulation uses `engine.market_portal(day)` (the portal at that day's close) for open prices and corporate actions; **it is for the brokerage only, not for algorithms**.
 - The four-step framework (`framework.py`) runs once every day at the close: portfolio construction emits new targets only when the active insights change; risk management looks every day; orders still fill at the next open.
 - Algorithms that don't trade (insights only) don't write trading outputs (`equity.csv`, `trades.csv`, trading statistics) and don't touch extra data.
 
-## Daily insights and results (`quantlab/engine/results.py`, `quantlab/outputs.py`)
+## Daily insights and results (`quantlab/engine/results.py`, `quantlab/live/outputs.py`)
 
 - The insights an algorithm emits (`emit_insights` or the Alpha of the four-step framework) are written by the engine to one file per day: `insights/<date>.json` in the run directory.
   `ql backtest --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
@@ -46,11 +46,11 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
 - **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
-  1. First backfill the features the new version uses into the daily grid (`ql features build --grid D …`);
-  2. `ql results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `.env.prod`),
+  1. First backfill the features the new version uses into the daily grid (`ql admin features build --grid D …`);
+  2. `ql admin results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `.env.prod`),
      written to `results/<ID>/history/v6/`. Readers who see the version change go read it, so the stock-page charts stay continuous;
   3. Change `version` in `strategies/<ID>/config.json` and merge into `main`; if the switch happens later than planned, rerun the same command with `--to` moved to the day before the switch.
-- Results missing for a day: `ql results produce <ID> --date <date>` (skipped if already there).
+- Results missing for a day: `ql admin results produce <ID> --date <date>` (skipped if already there).
 - Changing the results file format (`outputs.FORMAT`) changes the external interface: spell it out under "Risk" in the PR and notify the readers.
 
 ## Training a model inside a strategy (`quantlab/engine/training.py`, 2026-12-02)
@@ -60,8 +60,8 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   the point-in-time portal cuts it, the same cut as research's `short_signal.walk_forward`. Don't build labels any other way in a strategy.
 - `self.models.save(name, model, data)` keeps the model in the run's object store and adds a row to run.json `"training"`; `self.models.latest(name)` scores.
   The `.pkl` files stay on the laptop (`mirror.upload` skips them); only their `.json` descriptions go up.
-- **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model from `quantlab/models/`
-  (one file per version, sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
+- **Backtests only**: in live mode `self.train` raises. Strategies with daily outputs score with a frozen model: `strategies/<name>/model_<version>.py`, loaded by `quantlab/models/`
+  (one file per version; a trained one is sha256-checked); a backtest that starts on or before such a model's `TRAINED_THROUGH` is flagged "In-Sample Model".
 - `ql backtest` prints each model's in-sample against out-of-sample result when the run trained models (`quantlab/research/evaluate.py` `evaluate_training`,
   written to `training_evaluation.json`). Reference strategy: `strategies/short_7d_wf/`.
 

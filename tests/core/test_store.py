@@ -5,7 +5,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from quantlab.contracts.errors import SchemaError, StoreConflict
+from quantlab.core.errors import SchemaError, StoreConflict
 from quantlab.data import store as store_mod
 from quantlab.data.store import Store
 

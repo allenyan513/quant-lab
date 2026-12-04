@@ -72,7 +72,7 @@ The features table holds two grids, told apart by the `grid` column:
 | `D` | every trading day | strategies that rebalance daily or weekly, the daily results, short-horizon research |
 | `M` | the first trading day of each month | monthly strategies and the ruler's monthly studies |
 
-The monthly rows are copies of the daily rows on month starts (`with_month_rows`): the same day computed twice gives the same numbers, so the grid is just a label. How far back each grid goes depends on how far it was backfilled; `ql store info` shows the features table's date range. On the fake test data the monthly grid starts in January 2020 and the daily grid only covers its last few weeks (from 2024-11-18).
+The monthly rows are copies of the daily rows on month starts (`with_month_rows`): the same day computed twice gives the same numbers, so the grid is just a label. How far back each grid goes depends on how far it was backfilled; `ql admin store info` shows the features table's date range. On the fake test data the monthly grid starts in January 2020 and the daily grid only covers its last few weeks (from 2024-11-18).
 
 **Which data a row uses.** The row for day D is built from data up to the D−1 close, and its `known_date` is D−1. So it becomes readable at the D−1 close, the evening before D.
 
@@ -97,7 +97,7 @@ One row per candidate stock, rating day and grid. Key: `sid`, `date`, `grid`.
 ```mermaid
 flowchart LR
     P["daily pipeline<br/>(every trading day)"] --> B["build_features<br/>for the next trading day,<br/>grid D"]
-    O["ql features build<br/>(owner: backfills)"] --> B
+    O["ql admin features build<br/>(owner: backfills)"] --> B
     B --> W["with_month_rows<br/>(copies month starts as M)"]
     W --> X["write_features:<br/>merge by key,<br/>one new data version"]
     X --> C["feature_coverage<br/>(for the dashboard)"]
@@ -105,14 +105,14 @@ flowchart LR
 
 Every trading day, after the data update and its checks, the daily pipeline builds grid D for the next trading day and writes it as part of a new data version ([The daily pipeline](4-daily-pipeline.md)). Rows written for the same key replace the old ones.
 
-Backfills, a new feature's history, or a rebuilt range are done with `ql features build`:
+Backfills, a new feature's history, or a rebuilt range are done with `ql admin features build`:
 
 ```bash
-uv run ql features build --grid D --from 2024-01-02 --to 2024-12-31 --dry-run   # compute and print coverage, write nothing
-uv run ql features build --grid D --date 2024-12-02 --only rsi_14,ma_200          # only these columns; the others in the table are kept
+uv run ql admin features build --grid D --from 2024-01-02 --to 2024-12-31 --dry-run   # compute and print coverage, write nothing
+uv run ql admin features build --grid D --date 2024-12-02 --only rsi_14,ma_200          # only these columns; the others in the table are kept
 ```
 
-Writing the table writes the shared data, so on your laptop (a read-only copy) only `--dry-run` and `--stage` work; the rest is refused. Production data changes only through code merged into `main` and run by the owner or the pipeline ([Accounts and permissions](9-accounts-and-permissions.md)). `--stage <dir>` computes year by year into local files without writing, and `ql features push <dir>` writes them as one version; that is how long backfills are done.
+Writing the table writes the shared data, so on your laptop (a read-only copy) only `--dry-run` and `--stage` work; the rest is refused. Production data changes only through code merged into `main` and run by the owner or the pipeline ([Accounts and permissions](9-accounts-and-permissions.md)). `--stage <dir>` computes year by year into local files without writing, and `ql admin features push <dir>` writes them as one version; that is how long backfills are done.
 
 ## The catalog and coverage
 
@@ -134,10 +134,10 @@ flowchart LR
 | Price | `quantlab/features/price.py` | `momentum_12_1` (return from 12 months to 1 month ago), `reversal_1m` (last month's return, negated), `low_volatility` (a year's volatility, negated) | Larger is better: the two "negated" ones are flipped so that holds |
 | Technical | `quantlab/features/technical.py` | `ret_5d`, `rsi_14`, `ma_200`, `high_52w`, `range_20d`, `vol_20d`, `volume_1d`, `down_volume_10d`, `log_cap` | Raw material for machine-learning models: **not** "larger is better" |
 
-The full list with each definition: `ql features list`, or the dashboard's Features page.
+The full list with each definition: `ql admin features list`, or the dashboard's Features page.
 
 ```bash
-uv run ql features list
+uv run ql admin features list
 ```
 
 ```text
@@ -203,7 +203,7 @@ In a notebook you may read the whole table at once (research is allowed to see e
 1. Write a registered function in `quantlab/features/` (the family's file).
 2. Regenerate the catalog: `uv run python -m quantlab.features.catalog`.
 3. Add a test in `tests/research/` and open a pull request.
-4. Once merged, the daily pipeline computes it from then on. Its history is backfilled by the owner with `ql features build`.
+4. Once merged, the daily pipeline computes it from then on. Its history is backfilled by the owner with `ql admin features build`.
 
 Before building a strategy on a new feature, check it predicts anything: [Study a feature](../tutorials/4-study-a-feature.md).
 
@@ -215,7 +215,7 @@ Before building a strategy on a new feature, check it predicts anything: [Study 
 | `quantlab/features/universe.py` | The stock pool `us_top3000_adv1m` |
 | `quantlab/features/fundamental.py`, `quantlab/features/price.py`, `quantlab/features/technical.py` | The features |
 | `quantlab/features/api.py` | `build_features`, `with_month_rows`, `write_features` |
-| `quantlab/features/cli.py` | `ql features build`, `push`, `list` |
+| `quantlab/cli/features.py` | `ql admin features build`, `push`, `list` |
 | `quantlab/features/catalog.py`, `quantlab/features/catalog.json` | The catalog the dashboard reads |
 | `quantlab/features/coverage.py` | Coverage for the dashboard |
 | `quantlab/engine/context.py` | `self.features(...)` in a strategy |

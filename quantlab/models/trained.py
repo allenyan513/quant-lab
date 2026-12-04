@@ -8,7 +8,7 @@ Rules (set by Allen 2026-11-22):
 - **One file per version, never changed once written**. Retraining = a new version number (short_v2 ...) and a new model module.
 - The model module hard-codes this file's sha256 (MODEL_SHA256). It is checked on read and a mismatch is an error: if the file were swapped, ratings would change silently,
   and published ratings must not change.
-- The file is not in git. Train on the laptop (ql study short-train), then upload to the cloud bucket.
+- The file is not in git. Train on the laptop (research/02_grades_short/short_train.py), then upload to the cloud bucket.
 - Scoring does not depend on LightGBM: at training time the trees are exported to a few arrays, and here numpy walks the trees itself. The online image does not need LightGBM installed;
   the tests compare against LightGBM's own predictions one by one (tests/research/test_trained.py).
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.errors import GradeError
+from quantlab.core.errors import ModelFileError
 
 FORMAT = 1
 MISSING = {"None": 0, "Zero": 1, "NaN": 2}       # LightGBM's three ways of handling missing values
@@ -129,14 +129,14 @@ class Model:
 def read(file: Path | str, expect_sha256: str | None = None) -> Model:
     file = Path(file)
     if not file.exists():
-        raise GradeError(f"Model file not found: {file}. Train it locally (ql study short-train) or fetch it from the bucket")
+        raise ModelFileError(f"Model file not found: {file}. Train it locally (research/02_grades_short/short_train.py) or fetch it from the bucket")
     if expect_sha256 is not None:
         got = sha256(file)
         if got != expect_sha256:
-            raise GradeError(f"Model file {file} has sha256 {got[:12]}…, the model module says {expect_sha256[:12]}…: the file was replaced")
+            raise ModelFileError(f"Model file {file} has sha256 {got[:12]}…, the model module says {expect_sha256[:12]}…: the file was replaced")
     c = json.loads(gzip.decompress(file.read_bytes()))
     if c.get("format") != FORMAT:
-        raise GradeError(f"Model file {file} has format {c.get('format')}; this code only reads {FORMAT}")
+        raise ModelFileError(f"Model file {file} has format {c.get('format')}; this code only reads {FORMAT}")
     t = c["trees"]
     ints = {k: np.asarray(t[k], dtype="int64") for k in ("feature", "left", "right", "default_left", "missing", "roots")}
     return Model(c["version"], tuple(c["features"]), int(c["boosters"]), c["meta"], ints["feature"],
@@ -164,5 +164,5 @@ def score(x: pd.DataFrame, version: str, features: list[str], expect_sha256: str
     """The model module's score calls this. x: the features table of one rating day (row index sid, pool only). Scores every stock: the trees handle missing features themselves."""
     model = load(version, expect_sha256, root)
     if list(model.features) != list(features):
-        raise GradeError(f"{version}: the features in the model file differ from FEATURES in the module")
+        raise ModelFileError(f"{version}: the features in the model file differ from FEATURES in the module")
     return pd.Series(model.predict(x[list(features)].to_numpy("float64")), index=x.index, dtype="float64"), {}

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from google.api_core.exceptions import PreconditionFailed
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
+from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, sync
 from quantlab.data.portal import DataPortal
@@ -88,7 +88,7 @@ def test_read_only_unless_writing_or_writable(tmp_path, origin):
     local = Store(s.data_root)
     with pytest.raises(StoreReadOnly, match="normally read-only"):
         local.begin("local wants to write")
-    with pytest.raises(StoreReadOnly, match="ql job rollback"):
+    with pytest.raises(StoreReadOnly, match="ql admin job rollback"):
         Store.rollback(s.data_root, local.version)
     Store(s.data_root, writable=True).begin("pipeline: holds the lock itself").abort()
     Store(origin).begin("master copy is writable as usual").abort()
@@ -127,7 +127,7 @@ def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
 
 
 def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
-    """The local machine writes to the master copy (ql features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
+    """The local machine writes to the master copy (ql admin features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
     from quantlab.core.db import advisory_lock
     from quantlab.features.api import build_features, merge_existing, write_features
     from quantlab.jobs.daily import PIPELINE_LOCK
@@ -187,7 +187,7 @@ def test_result_index_is_read_fresh_and_day_files_once(tmp_path, origin):
     import json
     from datetime import date
 
-    from quantlab import outputs
+    from quantlab.live import outputs
     d = origin / "results" / "long_12m"
     d.mkdir(parents=True)
     (d / "index.json").write_text(json.dumps({"strategy": "long_12m", "days": ["2025-01-02"], "latest": "2025-01-02"}))

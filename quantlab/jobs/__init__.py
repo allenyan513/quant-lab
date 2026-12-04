@@ -5,5 +5,5 @@
     watchdog.py  deadline check: every live strategy has its result file
     schedule.py  when the schedule runs, which days need a manual rerun after the data was stuck
     alerts.py    alerts: one log line in an agreed format
-    cli.py       python -m quantlab.jobs ..., ql job ...
+    cli.py       python -m quantlab.jobs ..., ql admin job ...
 """

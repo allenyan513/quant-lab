@@ -33,9 +33,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from quantlab import outputs
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
+from quantlab.live import outputs
 
 from ..identity import require_admin
 from .common import need_store, plain, records, save_if_allowed
@@ -56,7 +56,7 @@ def by(request: Request) -> str:
 WINDOW = 30
 HISTORY_VERSIONS = 60           # when computing "last change of each table", look back at most this many versions
 # The review page's suspicious market caps and prices only scan the last this-many days. Scanning the whole history of peaks needs 5 GB of memory; on 2026-11-25 several requests together blew up the 8 GiB online instance
-# (about 0.7 GB per year, about 1.4 GB for two years). For older ones look locally on the command line: ql data suspects --kind cap --from <date>
+# (about 0.7 GB per year, about 1.4 GB for two years). For older ones look locally on the command line: ql admin data suspects --kind cap --from <date>
 
 
 ReviewKind = Literal["cap", "price", "split"]

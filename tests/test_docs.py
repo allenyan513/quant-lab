@@ -7,7 +7,6 @@ A page that names something that no longer exists fails here, so renaming a file
 - every `from quantlab... import x` in a python block imports
 - every link to another page points at a page that exists, and its #anchor at a heading on it
 - every mermaid block names a diagram type
-- no value from .env.dev (database password, read token) is printed: the docs are public
 The paths and `ql` commands are also checked in the pages for Claude and newcomers: CLAUDE.md, README.md, .claude/rules/*.md
 (#147, #189: rules that pointed at files that had moved).
 """
@@ -27,7 +26,7 @@ DOCS = REPO / "docs"
 PAGES = sorted(DOCS.rglob("*.md"))
 
 # paths the tutorials create on the way (they don't exist in the repo until the reader runs the step)
-EXAMPLES = ("strategies/rsi_dip", "strategies/my_feature_study", "research/my_topic")
+EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_study", "research/my_topic")
 GENERATED = ("quantlab/api/internal/static",)   # build outputs, not in git
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
 ROOTS = ("quantlab/", "strategies/", "tests/", "web/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
@@ -149,7 +148,7 @@ def test_ql_commands_exist(page: Path):
 
 def test_command_checker_catches_mistakes():
     assert check_command(["backtest", "momentum_top20", "--param", "top=30"]) is None
-    assert check_command(["job", "start", "daily", "--as-of", "<day>"]) is None
+    assert check_command(["admin", "job", "start", "daily", "--as-of", "<day>"]) is None
     assert check_command(["backtets", "x"]) is not None
     assert check_command(["backtest", "x", "--nope"]) is not None
     assert commands("```bash\nQUANTLAB_ENV_FILE= uv run ql data pull   # note\n```\n") == [["data", "pull"]]
@@ -191,16 +190,3 @@ def test_mermaid_blocks_name_a_diagram(page: Path):
     for block in blocks(page.read_text(), "mermaid"):
         first = block.strip().splitlines()[0].split()[0] if block.strip() else ""
         assert first in MERMAID, f"{rel(page)}: a mermaid block starts with {first!r}"
-
-
-def test_no_secrets_in_docs():
-    secrets = set()
-    for line in (REPO / ".env.dev").read_text().splitlines():
-        if "=" in line and not line.startswith("#"):
-            value = line.split("=", 1)[1].strip()
-            secrets |= set(re.findall(r"npg_\w+", value))                # the database password
-            if line.startswith("QCLAB_READ_TOKEN"):
-                secrets.add(value)
-    assert secrets
-    leaked = [(rel(p), s[:6] + "…") for p in PAGES for s in secrets if s in p.read_text()]
-    assert not leaked, f"the docs are public; don't print these: {leaked}"

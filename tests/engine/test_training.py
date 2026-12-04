@@ -5,9 +5,9 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+import short_signal as SS  # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 from quantlab.engine.training import Label, build
-from quantlab.research import short_signal as SS
 
 FEATURES = ["roic", "momentum_12_1"]
 

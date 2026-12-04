@@ -51,7 +51,7 @@ flowchart LR
 A score can look good by chance. The baseline shows how good chance looks: it grades the same pool at random, many times, and runs the ruler on each random grading. The spread of those main metrics is what luck alone produces. Your score is only interesting if it beats nearly all of them.
 
 ```bash
-uv run ql study baseline --draws 1000 --horizon 12
+uv run ql admin study baseline --draws 1000 --horizon 12
 ```
 
 On the fake data (80 companies, so luck has a lot of room):
@@ -86,8 +86,8 @@ One complication: with a 12-month horizon, the answers of neighbouring months ov
 ## Run the ruler
 
 ```bash
-uv run ql study feature momentum_12_1 --horizon 12   # one feature (add --negate if smaller is better)
-uv run ql study model v5 --horizon 12                # a model in quantlab/models/
+uv run ql admin study feature momentum_12_1 --horizon 12   # one feature (add --negate if smaller is better)
+uv run ql admin study model v5 --horizon 12                # a model file: strategies/<name>/model_<version>.py
 ```
 
 On the fake data, with a 3-month horizon:
@@ -133,7 +133,7 @@ with study("single_feature", params={"feature": "roic", "horizon": 12}) as run:
 - Database unreachable: one warning, the study still runs, it just isn't recorded this time.
 
 ```bash
-uv run ql study list --name single_feature
+uv run ql admin study list --name single_feature
 ```
 
 ## Panels and reads
@@ -191,14 +191,14 @@ flowchart TB
     Y1 --> Y2
 ```
 
-The 7-day trading signal (`short_7d`) is a machine-learning model: it learns from past rows (features → how the stock then ranked) and scores new ones. `quantlab/research/short_signal.py` builds the data for it and tests it honestly.
+The 7-day trading signal (`short_7d`) is a machine-learning model: it learns from past rows (features → how the stock then ranked) and scores new ones. `research/02_grades_short/short_signal.py` (the product's own research code, next to its notebooks) builds the data for it and tests it honestly.
 
 - **The dataset**, `dataset(store)`: one row per pool stock per trading day from the daily grid of the features table (the same numbers the live strategy reads), with `fwd` (the return over the next 7 trading days) and `y` (its rank within that day's pool, 0 to 1). The model learns to predict `y`.
 - **Rolling training**, `walk_forward(...)`: to score year Y, train only on rating days whose answers were already known before year Y began, then score year Y; move on a year and train again. Each year's scores come from a model that could have existed at the time. A strategy can do the same inside a backtest with `self.train` and `self.training_data`, which make the same cut: [Training a model inside a backtest](5-engine.md#training-a-model-inside-a-backtest).
 
 Why it matters: a model trained on all the data and then scored on the same data has seen the answers. It looks brilliant and is fiction, exactly like a backtest that reads tomorrow's prices. Rolling training keeps a wall between what the model learned from and what it is scored on. Training also uses only every 5th day, because neighbouring days' 7-day answers overlap almost entirely and add little new information.
 
-`uv run ql study short-train short_v1` trains the production model file on all the data so far. On your laptop the file stays local; the production model is trained and uploaded by the owner.
+`uv run python research/02_grades_short/short_train.py short_v1` trains the production model file on all the data so far. On your laptop the file stays local; the production model is trained and uploaded by the owner.
 
 ## Event studies
 
@@ -230,12 +230,12 @@ flowchart LR
     D --> V["useful if: mean > 0, t ≥ 2,<br/>> 0 in both periods,<br/>grade changes within the guardrail"]
 ```
 
-Adding a feature to a model is the commonest research question, and the easiest to fool yourself with. `ql lab ablate` (`quantlab/research/lab/`) answers it the same way every time: it trains the preset's baseline model and the baseline plus your column, both with rolling training and several random seeds, scores both with the ruler, and compares them **rating day by rating day**. Subtracting on the same days cancels out "was it a good year for stocks", so the t of the difference is much more reliable than either model's own t.
+Adding a feature to a model is the commonest research question, and the easiest to fool yourself with. `ql admin lab ablate` (`quantlab/research/lab/`) answers it the same way every time: it trains the preset's baseline model and the baseline plus your column, both with rolling training and several random seeds, scores both with the ruler, and compares them **rating day by rating day**. Subtracting on the same days cancels out "was it a good year for stocks", so the t of the difference is much more reliable than either model's own t.
 
 ```bash
-uv run ql lab presets                          # what the baseline is
-uv run ql lab ablate --add sue --horizon 3     # a column already in the features table
-uv run ql lab ablate --add-file research/cols/<file>.py --horizon 3   # a prototype column defined with @column or @market
+uv run ql admin lab presets                          # what the baseline is
+uv run ql admin lab ablate --add sue --horizon 3     # a column already in the features table
+uv run ql admin lab ablate --add-file research/cols/<file>.py --horizon 3   # a prototype column defined with @column or @market
 ```
 
 On the fake data (where nothing is real):
@@ -294,10 +294,10 @@ This is how the ranking strategies are checked: the trading statistics say wheth
 | `quantlab/research/read.py` | `read`, `open_store` for notebooks |
 | `quantlab/research/experiments.py` | `study`, the `experiments` table |
 | `quantlab/research/daily.py` | Short horizons in trading days |
-| `quantlab/research/short_signal.py`, `quantlab/research/short_train.py` | The 7-day signal's dataset, rolling training, the production model file |
+| `research/02_grades_short/short_signal.py`, `short_train.py` | The 7-day signal's dataset, rolling training, the production model file: the product's own research code, next to its notebooks, not part of the platform |
 | `quantlab/research/events.py` | Event studies |
-| `quantlab/research/lab/` | `ql lab ablate`: presets, columns, training, comparison |
+| `quantlab/research/lab/` | `ql admin lab ablate`: presets, columns, training, comparison |
 | `quantlab/research/ff.py` | Fama-French factors and alpha |
 | `quantlab/research/evaluate.py` | `ql backtest --evaluate` |
-| `quantlab/research/cli.py` | `ql study …` |
+| `quantlab/cli/research.py` | `ql admin study …` |
 | `research/` | The notebooks, by topic |

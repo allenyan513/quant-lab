@@ -17,9 +17,9 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, date_windows
+from quantlab.data.schemas import TABLES
 
 COLUMNS = list(TABLES["fx_daily"].columns)
 FX_START = date(2006, 1, 1)

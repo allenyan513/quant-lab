@@ -35,7 +35,7 @@ def test_daily_runs_the_pipeline(deps, world):
 
 
 def test_daily_returns_the_alerts_it_fired(deps, world):
-    from quantlab.contracts.errors import DataCheckFailed
+    from quantlab.core.errors import DataCheckFailed
     bad = type("C", (), {"name": "prices.coverage", "level": "block", "ok": False, "detail": "half missing"})()
     world.update_error = DataCheckFailed([bad])
     client, auth = _client(deps)
@@ -58,7 +58,7 @@ def test_watchdog_reports_problems(deps, world):
 
 
 def test_starting_the_app_touches_no_database(tmp_path):
-    # the database is migrated by hand (ql db migrate), so startup must work even when the database can't be reached
+    # the database is migrated by hand (ql admin db migrate), so startup must work even when the database can't be reached
     from quantlab.api.app import create_app
     app = create_app(Settings(data_root=tmp_path, database_url="postgresql://nobody@127.0.0.1:9/none?connect_timeout=1", api_token="x"))
     with TestClient(app) as client:
@@ -132,8 +132,8 @@ def test_ql_job_start(tmp_path, capsys):
 
     import httpx
 
+    from quantlab.cli.jobs import run_start
     from quantlab.core.settings import Settings
-    from quantlab.jobs.cli import run_start
     sent = []
     post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731
     s = Settings(data_root=tmp_path, api_token="t0ken", api_url="https://svc")

@@ -1,4 +1,4 @@
-"""Paper trading nights (quantlab/paper.py): a new account starts the night before its first day, each trading day is written
+"""Paper trading nights (quantlab/live/paper.py): a new account starts the night before its first day, each trading day is written
 once, missed nights are filled from the same replay, a code change starts a new segment that keeps the account, and turning
 paper off ends the account (on again = a new one).
 
@@ -9,10 +9,10 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from quantlab import paper
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.engine import context
+from quantlab.live import paper
 
 CODE = """from AlgorithmImports import *
 

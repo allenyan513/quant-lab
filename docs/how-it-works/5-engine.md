@@ -238,7 +238,7 @@ Trained models: in sample (the rows it learned from) against out of sample (the 
 A big drop from "in" to "out" means the model memorised its training years instead of learning something that carries over.
 
 > [!IMPORTANT]
-> **Backtests only.** In live mode (the daily pipeline) `self.train` raises: a strategy with daily outputs scores with a frozen model from `quantlab/models/` (one file per version, checked by sha256), through `self.model(version)`. A backtest that starts on or before such a model's `TRAINED_THROUGH` day gets an **In-Sample Model** line in its statistics and a note in the log, because the model has seen those answers.
+> **Backtests only.** In live mode (the daily pipeline) `self.train` raises: a strategy with daily outputs scores with a frozen model (`strategies/<name>/model_<version>.py`, one per version; a trained one checked by sha256), through `self.model(version)`. A backtest that starts on or before such a model's `TRAINED_THROUGH` day gets an **In-Sample Model** line in its statistics and a note in the log, because the model has seen those answers.
 
 > [!NOTE]
 > The `.pkl` model files stay on your laptop: the run folder's upload skips them and sends only their `.json` descriptions. `lightgbm` is a laptop (development) dependency.
@@ -253,18 +253,18 @@ flowchart LR
     I -->|the daily pipeline only| P["result file<br/>results/&lt;name&gt;/D.json"]
 ```
 
-`ql live <name>` runs one day the way the daily pipeline does for a strategy with outputs on. The day defaults to the next trading day that is due a result, so the data stops at the close before it.
+`ql admin live <name>` runs one day the way the daily pipeline does for a strategy with outputs on. The day defaults to the next trading day that is due a result, so the data stops at the close before it.
 
 - The start date in your code is ignored (the log says so); start and end are both D.
 - D has no daily bar yet, so there is no open, no close, no `on_data`, no `on_end_of_day`, and **no four-step framework** (it runs at the close). Orders are placed but never fill.
 - Scheduled events still run. That is why the strategies with outputs (`long_12m`, `short_7d`) score stocks in a scheduled event at 09:00 and hand them over with `self.emit_insights(...)`: their insights exist on a live day.
 - `self.live_mode` is `True`, and `self.object_store` reads and writes the strategy's shared folder directly.
-- `ql live` publishes nothing and records nothing: the result stays in the run folder. The daily pipeline does the same run and wraps `insights/<D>.json` into the strategy's result file. How: [Strategies are folders](6-strategies.md#daily-result-files).
+- `ql admin live` publishes nothing and records nothing: the result stays in the run folder. The daily pipeline does the same run and wraps `insights/<D>.json` into the strategy's result file. How: [Strategies are folders](6-strategies.md#daily-result-files).
 
 On the fake data, whose last day is 2024-12-31:
 
 ```bash
-uv run ql live long_12m --date 2025-01-02
+uv run ql admin live long_12m --date 2025-01-02
 ```
 
 ```text
@@ -313,13 +313,13 @@ Names and arguments follow QuantConnect's Python API (snake_case), and strategie
 | Per-security `set_fee_model` / `set_slippage_model`, `set_security_initializer` | Indicator helpers: `sma`, `ema`, `rsi`, `macd`, `bb`, `atr` and the rest; consolidators |
 | `log`, `debug`, `error`, `plot`, `record`, `set_runtime_statistic`, `object_store`, `notify` (writes to the log) | `set_time_zone` other than New York |
 
-QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model from `quantlab/models/`), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
+QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model file `model_<version>.py` from a strategy folder), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
 
 In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
 
 ## Try it
 
-On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql fixtures make`):
+On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql admin fixtures make`):
 
 ```bash
 QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_framework
@@ -357,7 +357,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded nor uploaded, and there is no Dashboard line. With your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
+For now a run is neither recorded nor uploaded, and there is no Dashboard line, whatever the settings (`SHARE` in `quantlab/engine/backtest.py`, off since 2026-12-03). With sharing on and your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
 
 ## Where it lives in the code
 
@@ -372,7 +372,8 @@ With `QUANTLAB_ENV_FILE=` nothing is configured, so the run is neither recorded 
 | `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
 | `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
 | `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
-| `quantlab/engine/cli.py` | `ql new`, `ql backtest`, `ql live` |
+| `quantlab/cli/strategy.py` | `ql new`, `ql list`, `ql research`, `ql backtest`, `ql admin backtest`, `ql admin live` |
+| `quantlab/engine/report.py` | `report.html` in each backtest's run folder |
 | `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
 | `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
 | `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 from test_pipeline import loaded as load_world
 
-from quantlab.contracts.errors import DataCheckFailed
 from quantlab.core import NY
+from quantlab.core.errors import DataCheckFailed
 from quantlab.data import quarantine as Q
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import CheckResult, MemoryReviews
@@ -176,3 +176,23 @@ def test_a_value_judged_wrong_is_blank_in_every_read_after_the_next_update(loade
 
 def test_without_the_table_nothing_is_blanked(store):
     assert not store.has("wrong_values") and DataPortal(store).reviews is None
+
+
+@pytest.mark.slow
+def test_a_stock_still_listed_with_a_price_gap_is_not_delisted(loaded, settings):
+    """Prices stop for 5+ sessions but the ticker is still on FMP's list (a halt): a price_gap issue, no delisting.
+    Guards the 2026-12-01 bug where the quarantine table overwrote the list of today's tickers, so every gap looked delisted."""
+    got, fake, _ = loaded
+    gap = K.DIVIDEND_PAYER
+    symbol = fake.sym[fake.sym["sid"] == gap]["symbol_fmp"].iloc[-1]
+    fake.px = fake.px[~((fake.px["sid"] == gap) & (fake.px["date"] > pd.Timestamp("2022-05-26")))]
+    s, issues = got, []
+    for day in (date(2022, 5, 27), date(2022, 5, 31), date(2022, 6, 1), date(2022, 6, 2), date(2022, 6, 3),
+                date(2022, 6, 6), date(2022, 6, 7)):
+        report, s = _run(s, fake, day, settings)
+        issues += report.issues
+    sid = _sid(s, symbol)
+    assert sid not in set(s.read("delistings")["sid"])
+    assert pd.isna(s.read("securities").set_index("sid").at[sid, "last_date"])
+    assert ("price_gap", sid) in [(i["kind"], i["sid"]) for i in issues]
+    assert "delisted" not in [i["kind"] for i in issues]

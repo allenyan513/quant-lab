@@ -8,10 +8,9 @@ import pandas as pd
 import pytest
 
 from quantlab import cli
-from quantlab.contracts.errors import DataCheckFailed, NotSupported, SchemaError
-from quantlab.contracts.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 from quantlab.core import db, runs, settings
-from quantlab.data.store import Store
+from quantlab.core.errors import ConfigError, DataCheckFailed, NotSupported, SchemaError
+from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 
 D = date(2026, 11, 20)
 
@@ -25,10 +24,11 @@ def test_settings_defaults_and_overrides():
     assert s.data_origin is None and s.code_version
     s = settings.load({"QUANTLAB_DATA": "/data", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",
-                       "QUANTLAB_FMP_BUDGET_GB": "2.5", "QUANTLAB_CODE_VERSION": "abc1234"})
-    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 2.5, "abc1234")
+                       "QUANTLAB_CODE_VERSION": "abc1234"})
+    assert s == settings.Settings(data_root=Path("/data"), database_url="postgres://x", api_token="t", fmp_api_key="k", fmp_rate=300,
+                                  code_version="abc1234")
     assert s.db_url() == "postgres://x"
-    with pytest.raises(RuntimeError, match="QCLAB_DATABASE_URL"):
+    with pytest.raises(ConfigError, match="QCLAB_DATABASE_URL"):
         settings.load({}).db_url()
 
 
@@ -96,7 +96,7 @@ def test_pending_lists_what_migrate_would_run(empty_pg):
 def test_ql_db_status_and_migrate(empty_pg, tmp_path, capsys):
     from argparse import Namespace
 
-    from quantlab.core.cli import _db_migrate, _db_status
+    from quantlab.cli.core import _db_migrate, _db_status
     from quantlab.core.settings import Settings
     s = Settings(data_root=tmp_path, database_url=empty_pg)
     assert _db_status(Namespace(), s) == 0 and "not run yet: [1, 2" in capsys.readouterr().out
@@ -226,17 +226,13 @@ def test_run_lifecycle(db):
 
 def test_run_failures_and_attempts(db):
     first, _ = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
-    runs.finish(db, first, "failed", "model_error", "x" * 5000)
+    runs.fail(db, first, "model_error", "x" * 5000)
     second, attempt = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
     assert attempt == 2
-    runs.finish(db, second, "failed", "data_not_ready", "not here yet")
+    runs.fail(db, second, "data_not_ready", "not here yet")
     last = runs.last_run(db, "long_12m", D, "v5")
     assert last["run_id"] == second and last["error"] == "not here yet"
     assert sorted(len(r["error"]) for r in runs.search(db, "long_12m", status="failed")) == [12, 4000]    # cut to 4000 characters
-    assert runs.failed_attempts(db, "long_12m", D, "v5") == 2
-    assert runs.failed_attempts(db, "long_12m", D, "v5", not_counted=["data_not_ready"]) == 1
-    with pytest.raises(ValueError):
-        runs.finish(db, second, "succeeded")
     with pytest.raises(ValueError, match="not job_runs fields"):
         runs.note(db, second, counts={"S": 1})
 
@@ -244,37 +240,42 @@ def test_run_failures_and_attempts(db):
 def test_error_kinds_and_products(db):
     for kind in ("fmp_error", "data_check_failed", "model_error", "internal", "data_not_ready"):
         run_id, _ = runs.start(db, "data", D, "-", "primary", code_version="c")
-        runs.finish(db, run_id, "failed", kind, "reason")
+        runs.fail(db, run_id, kind, "reason")
     run_id, _ = runs.start(db, "features", D, "-", "primary", code_version="c")
     runs.succeed(db, run_id)
     assert runs.last_run(db, "features", D, "-")["status"] == "succeeded"
     assert len(runs.search(db, "data")) == 5 and len(runs.search(db, "data", first=D, last=D, limit=3)) == 3
-    board = runs.board(db, "features", D)
-    assert len(board) == 1 and board[0]["status"] == "succeeded"
 
 
 
 # -- command line --
+
+def test_cli_prints_a_platform_error_with_its_fix_and_no_traceback(monkeypatch, tmp_path, capsys):
+    """P4: a QuantLabError reaching the command line is one ✗ line and the → fix, exit 1; anything else stays a traceback (a bug)."""
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
+    assert cli.main(["list"]) == 1
+    err = capsys.readouterr().err
+    assert "✗ the file QUANTLAB_ENV_FILE points to does not exist" in err and "→ create nope.env" in err
+    assert "Traceback" not in err
+
 
 def test_cli_skips_milestones_that_are_not_there(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["--help"])
     assert e.value.code == 0
     out = capsys.readouterr().out
-    assert "store" in out and "fixtures" in out
+    assert "backtest" in out and "admin" in out and "fixtures" not in out
 
 
 @pytest.mark.slow
 def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))
-    assert cli.main(["fixtures", "make", str(root), "--companies", "20"]) == 0
-    assert cli.main(["fixtures", "make", str(root)]) == 1           # already exists: not overwritten
-    assert cli.main(["store", "info"]) == 0 and cli.main(["store", "versions"]) == 0
+    assert cli.main(["admin", "fixtures", "make", str(root), "--companies", "20"]) == 0
+    assert cli.main(["admin", "fixtures", "make", str(root)]) == 1           # already exists: not overwritten
+    assert cli.main(["admin", "store", "info"]) == 0 and cli.main(["admin", "store", "versions"]) == 0
     out = capsys.readouterr().out
     assert "prices_daily" in out and "Fake data: features" in out
-    first = Store.versions(root)[-1]["version"]
-    assert cli.main(["store", "rollback", first]) == 0 and Store(root).version == first
 
 
 def test_pool_is_one_transaction_per_use(pg):
@@ -338,7 +339,8 @@ def test_env_file(tmp_path, monkeypatch):
                                          "QCLAB_API_TOKEN": "file-token", "QUANTLAB_FMP_RATE": "77"}
     for name in ("QCLAB_DATABASE_URL", "FMP_API_KEY", "QUANTLAB_FMP_RATE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "missing.env.dev")      # this test only looks at the second layer
+    monkeypatch.setattr(settings, "DEV_FILE", tmp_path / "missing.env.dev")      # this test only looks at the file QUANTLAB_ENV_FILE names
+    monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QCLAB_API_TOKEN", "real-token")
     s = settings.load()
@@ -350,47 +352,53 @@ def test_env_file(tmp_path, monkeypatch):
     s = settings.load()
     assert s.database_url is None and s.env_file is None
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
-    with pytest.raises(RuntimeError, match="does not exist"):
+    with pytest.raises(ConfigError, match="does not exist"):
         settings.load()
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # pass a dict: no file is read
 
 
-def test_env_dev_is_the_base_layer(tmp_path, monkeypatch):
-    """.env.dev is the base, .env (or the file QUANTLAB_ENV_FILE points to) overrides it, and empty values in files do not override."""
-    dev, mine = tmp_path / ".env.dev", tmp_path / ".env"
-    dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
-    mine.write_text("FMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
+def test_env_layers(tmp_path, monkeypatch):
+    """.env.dev, then .env, then the file QUANTLAB_ENV_FILE points to (.env.prod); empty values in files do not override."""
+    dev, mine, prod = tmp_path / ".env.dev", tmp_path / ".env", tmp_path / ".env.prod"
+    dev.write_text("QCLAB_DATABASE_URL=postgres://dev\nQCLAB_NEON_AUTH_URL=https://auth\n")
+    mine.write_text("QCLAB_DATABASE_URL=postgres://member\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
+    prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\nFMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
     for name in ("QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "FMP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "DEV_FILE", dev)
+    monkeypatch.setattr(settings, "BASE_FILE", mine)
     monkeypatch.setattr(settings, "REPO", tmp_path)
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     s = settings.load()
-    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key) == ("postgres://dev", "https://svc", "r", "k")
-    assert s.env_file == mine
-    mine.unlink()
-    assert settings.load().env_file == dev                                # only .env.dev
-    prod = tmp_path / ".env.prod"
-    prod.write_text("QCLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\n")
-    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # emergency: switch to online explicitly
+    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://member", "https://svc", "r", None, mine)
+    assert s.neon_auth_url == "https://auth"                              # from .env.dev, which .env doesn't override
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # Allen: switch to the full-rights values explicitly
     s = settings.load()
-    assert (s.database_url, s.data_origin, s.read_token) == ("postgres://prod", "gs://b", "r")
+    assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://prod", "gs://b", "r", "k", prod)
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
-    assert settings.load().database_url is None                           # set to empty: neither layer is read
+    assert settings.load().database_url is None                           # set to empty: no file is read
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
+    mine.unlink()
+    assert settings.load().env_file == dev                                # only .env.dev (until the repository goes public)
+    dev.unlink()
+    assert settings.load().env_file is None                               # after: a fresh clone has no file until .env is put in
     monkeypatch.setenv("QCLAB_DATABASE_URL", "postgres://other")
     assert settings.load().database_url == "postgres://other"             # the environment variable in the terminal wins
 
 
-def test_repo_env_dev_holds_only_low_privilege_values():
-    """The .env.dev in git may only have the database member account, the read-only data entry point and the sign-in address (not a secret);
-    the image has no .env* at all (.dockerignore is a whitelist)."""
-    values = settings.read_env_file(settings.REPO / ".env.dev")
-    assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
-    assert values.get("QCLAB_NEON_AUTH_URL", "https://x.neonauth.y/qclab/auth").endswith("/qclab/auth")   # QuantLab's own Neon Auth
-    assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")          # a read-only entry point, not gs://
+def test_settings_files_in_git():
+    """Until the repository goes public only .env.dev (low-privilege values: the member account, the read-only endpoint) and .env.example
+    (names only) are in git; then .env.dev goes too. The image has no .env* (.dockerignore is a whitelist)."""
+    import subprocess
     from urllib.parse import urlsplit
-    assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # member account, must never be qclab_writer
+    tracked = subprocess.run(["git", "ls-files", ".env*"], cwd=settings.REPO, capture_output=True, text=True, check=True).stdout.split()
+    assert set(tracked) <= {".env.dev", ".env.example"} and ".env.example" in tracked
+    if ".env.dev" in tracked:
+        values = settings.read_env_file(settings.REPO / ".env.dev")
+        assert set(values) <= {"QCLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QCLAB_READ_TOKEN", "QCLAB_NEON_AUTH_URL"}
+        assert values["QUANTLAB_DATA_ORIGIN"].startswith("https://")      # a read-only entry point, not gs://
+        assert urlsplit(values["QCLAB_DATABASE_URL"]).username == "qclab_member"   # never qclab_writer
+    assert all(v == "" for v in settings.read_env_file(settings.REPO / ".env.example").values())
     ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
     assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"
     assert not any(ln.strip().startswith("!") and ".env" in ln for ln in ignore)

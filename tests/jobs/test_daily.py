@@ -6,8 +6,8 @@ from datetime import date, datetime
 import pytest
 from pipeline_world import AS_OF, DATA_DAY, alerts_in, make_deps
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady, StoreConflict
 from quantlab.core import NY, runs
+from quantlab.core.errors import DataCheckFailed, DataNotReady, StoreConflict
 from quantlab.jobs import daily
 
 
@@ -108,7 +108,7 @@ def test_features_failure_stops_before_results(deps, world, connect):
 
 def test_a_failing_strategy_fails_the_run_but_not_the_others(deps, world, connect, capsys):
     """One strategy failing: this run is failed (the next trigger retries), the other strategy writes its file, and no alert (the watchdog alerts at the deadline)."""
-    from quantlab import outputs
+    from quantlab.live import outputs
     world.broken["long_12m"] = outputs.OutputError("long_12m 2026-11-20 emitted no insights")
     out = daily.run(deps)
     assert (out.state, out.exit_code()) == ("failed", 1)
@@ -225,7 +225,7 @@ def test_paper_runs_after_the_results_and_once_per_night(world, connect):
 
 
 def test_a_failing_paper_strategy_fails_the_run(world, connect):
-    from quantlab import paper
+    from quantlab.live import paper
     world.paper_broken["daily_spy"] = paper.PaperError("daily_spy replay failed: ZeroDivisionError")
     out = daily.run(make_deps(world, connect, paper=True))
     assert out.state == "failed" and out.steps[-1]["name"] == "paper:daily_spy"

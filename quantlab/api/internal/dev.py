@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     import uvicorn
     from fastapi import FastAPI
 
-    from quantlab.api.cli import is_local
+    from quantlab.core.db import is_local
     from quantlab.data.store import Store
     from quantlab.testing.fixtures import make_store
 
@@ -154,7 +154,7 @@ def seed_team(conn) -> None:
 
 
 def seed_studies(settings, connect, store) -> None:
-    """The research page needs something to show: when no studies are registered, run the ruler once on two features (same as ql study feature does)."""
+    """The research page needs something to show: when no studies are registered, run the ruler once on two features (same as ql admin study feature does)."""
     from quantlab.research import experiments
     from quantlab.research.grading import evaluate, to_evaluation
     from quantlab.research.panel import load_panel

@@ -21,11 +21,12 @@ DEFAULT = (date(2023, 2, 27), date(2023, 4, 10), None)      # LATE_FILER's late 
 RUNS = {
     "short_7d": (date(2023, 2, 27), date(2023, 4, 10), {"grid": "M", "version": "t1"}),   # fake data: monthly features, model t1
     "short_7d_wf": (date(2024, 12, 2), date(2024, 12, 20), None),    # trains on daily features: the fake data has them in Dec 2024
+    "ensemble_21d": (date(2024, 12, 2), date(2024, 12, 30), None),   # trains on daily features with a 21-day label: the first answers come in mid-December
 }
 NAMES = sorted(p.name for p in STRATEGIES.iterdir() if (p / "main.py").exists())
 # Strategies that need a dev dependency, so they can never run online (production installs none: #332 item 64). Their tests are
 # marked laptop; release CI runs them after the rest, with the dev dependencies.
-NEEDS_DEV = {"short_7d_wf": "trains with lightgbm"}
+NEEDS_DEV = {"short_7d_wf": "trains with lightgbm", "ensemble_21d": "trains with lightgbm and scikit-learn"}
 CASES = [pytest.param(n, marks=pytest.mark.laptop) if n in NEEDS_DEV else n for n in NAMES]
 
 
@@ -73,7 +74,7 @@ def test_strategy_trades_or_emits_and_ignores_the_future(name, runner, store, tm
     assert cut_r.status == "completed", cut_r.error
     assert _same(full.run_dir, part.run_dir) == [], f"{name}: data after {cut} changed these files"
 
-    if name == "short_7d_wf":
+    if name in NEEDS_DEV:
         return                                                   # trains: backtests only (self.train raises live)
     live = cal.next_session(cut)                                 # a live day runs after its close, with that day's data
     upto = truncate(store, tmp_path / "live", live)

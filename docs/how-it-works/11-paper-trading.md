@@ -1,5 +1,31 @@
 # Paper trading
 
+> [!NOTE]
+> The cloud's nightly paper trading is off for now (2026-12-03): `CLOUD = False` in `quantlab/live/paper.py`. Paper trading runs on your laptop, in `ql paper` nodes; the daily pipeline skips its paper step, and `ql admin paper` is not there. Setting it to `True` brings back what this page describes. The account rules below (segments, one file per day, the replay) are the same for a laptop node.
+
+## On your laptop: ql paper nodes
+
+```mermaid
+flowchart LR
+    S["ql paper start rsi_dip"] -->|first tick now| A["account a1 opens<br/>first orders placed"]
+    S --> N["node: a background<br/>Python process"]
+    N -->|every 10 min| T["tick, in a child process:<br/>newest data? trade every<br/>day not stored yet"]
+    T --> F["data/paper/rsi_dip/<br/>a1/&lt;day&gt;.json, report.html"]
+    T --> N
+```
+
+| Command | What it does |
+|---|---|
+| `ql paper start <name> [--every 10m]` | One tick now (so a strategy that fails says so at once, and no node starts), then the node in the background. A second `start` while it runs does nothing |
+| `ql paper list` | Every node: `running` (heartbeat fresh), `crashed` (killed or the laptop restarted), `stopped`; and its account |
+| `ql paper logs <name> [-n 30]` | The node's log: one line per tick, and any error |
+| `ql paper stop <name>` | Stop it after the tick in progress; the account stays |
+
+A tick runs in a child process, so the memory a replay takes is returned when it ends, and `main.py` is read fresh each
+time. A tick takes a lock: one per strategy at a time. The node's files sit next to the account in `data/paper/<name>/`:
+`node.json` (its process, heartbeat, last tick), `node.log`, `lock` while a tick runs, `report.html`. The code:
+`quantlab/live/node.py`.
+
 A strategy with paper trading on runs forward every trading night on simulated money. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a night works, what happens when the code changes, and where every day is kept.
 
 ## One account per strategy
@@ -14,7 +40,13 @@ flowchart LR
     E -->|enabled true again| N3["a2 opens<br/>with fresh cash"]
 ```
 
-There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Turn it on in the strategy's `config.json`:
+There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Turn it on with
+
+```bash
+uv run ql admin paper enable <name>
+```
+
+which sets this in the strategy's `config.json` (you can also write it by hand), then commit it:
 
 ```json title="strategies/<name>/config.json"
 "paper_trade": {"enabled": true}
@@ -24,7 +56,7 @@ That is the only field. Starting cash comes from `set_cash` in the code (the eng
 
 | You do | What happens |
 |---|---|
-| Set `enabled` to `true` and Allen merges it | The next night opens account `a1` and stores its first orders |
+| `ql admin paper enable <name>` (sets `enabled` to `true`) and Allen merges it | The next night opens account `a1` and stores its first orders |
 | Change the strategy's code or its `parameters` on `main` | The account goes on; a new **segment** starts the next night |
 | Set `enabled` to `false` | The running account ends. It stays readable on the Paper trade tab |
 | Set it back to `true` | A new account (`a2`, `a3`…) opens with fresh cash |
@@ -86,7 +118,7 @@ flowchart TB
     I --> D2["paper/&lt;strategy&gt;/a1/2026-12-31.json<br/>written once"]
 ```
 
-All in the bucket, next to `results/`, written only by the pipeline (`quantlab/paper.py`):
+All in the bucket, next to `results/`, written only by the pipeline (`quantlab/live/paper.py`):
 
 | File | Holds | Changes |
 |---|---|---|
@@ -107,22 +139,23 @@ Both also have a **Positions** tab (a tab of its own so a long list has the whol
 ## Try it before you turn it on
 
 ```bash
-uv run ql paper try my_idea --from 2026-10-01
+uv run ql admin paper try my_idea --from 2026-10-01
 ```
 
-It replays the strategy from that day up to the next open, under the paper rules, on your laptop, and stores nothing: you see the equity, the number of fills and the orders it would place tonight. Two more commands:
+It replays the strategy from that day up to the next open, under the paper rules, on your laptop, and stores nothing: you see the equity, the number of fills and the orders it would place tonight. The commands:
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql paper list` | Strategies with paper on, and their running account | anyone |
-| `ql paper try <name> --from <day>` | The replay above, nothing stored | anyone |
-| `ql paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
+| `ql admin paper enable <name>` | Turn paper trading on in `config.json`; it runs once merged into `main` | anyone |
+| `ql admin paper list` | Strategies with paper on, and their running account | anyone |
+| `ql admin paper try <name> --from <day>` | The replay above, nothing stored | anyone |
+| `ql admin paper run <name> [--date D]` | One night, as the pipeline runs it. Refused on a laptop with the read-only endpoint | owner |
 
 ## Where it lives in the code
 
 | File | What |
 |---|---|
-| `quantlab/paper.py` | Accounts, segments, the nightly step, the files, `ql paper` |
+| `quantlab/live/paper.py` | Accounts, segments, the nightly step, the files (the commands: `quantlab/cli/paper.py`) |
 | `quantlab/engine/paper.py` | The engine side: `PaperBroker` (starts from an inherited account, keeps each day's positions) and the state one replay returns |
 | `quantlab/jobs/daily.py` | Step 5 of the pipeline, after the results |
 | `quantlab/api/internal/paper.py` | The Paper trade tab's endpoints |

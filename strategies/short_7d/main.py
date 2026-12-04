@@ -12,7 +12,7 @@ class Short7d(QCAlgorithm):
     to rank near the top; only the order matters); one FLAT per unscored stock, with tag = the reason.
     Insights last 10 days (about 7 trading days).
     Daily production (live = true in config.json) publishes each day's insights to results/short_7d/<date>.json
-    in the bucket (quantlab/outputs.py).
+    in the bucket (quantlab/live/outputs.py).
 
     Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
     framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published
@@ -24,7 +24,7 @@ class Short7d(QCAlgorithm):
       Execution   ImmediateExecutionModel: market orders, filled at the next open with the engine's fees and slippage
 
     Parameters (defaults in config.json; top and every only in the code, so the published params stay as they are):
-      version  model version, quantlab.models.get(version); currently short_v1 (trees in <data dir>/models/short_v1/)
+      version  model version, quantlab.models.get(version), the file model_<version>.py in this folder; currently short_v1 (trees in <data dir>/models/short_v1/)
       grid     D = every trading day (default); M = only the first trading day of each month (for faster backtests)
       top      how many stocks to hold; default 10
       every    rebalance on every n-th scoring day; default 7 with grid D, 1 with grid M

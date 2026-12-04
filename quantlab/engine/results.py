@@ -8,7 +8,7 @@ insights/ holds the insights the algorithm issues each day (emit_insights or the
     {"as_of": "2024-03-01", "data_through": "2024-02-29",
      "insights": [{"symbol", "sid", "direction": "up|down|flat", "period_days", "magnitude", "confidence",
                    "weight", "tag", "source_model"}, ...]}
-  data_through = the last trading day visible when the insights were issued. Daily production (quantlab/outputs.py) wraps this file and publishes it.
+  data_through = the last trading day visible when the insights were issued. Daily production (quantlab/live/outputs.py) wraps this file and publishes it.
 """
 from __future__ import annotations
 

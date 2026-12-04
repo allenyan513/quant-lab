@@ -57,126 +57,126 @@
  },
  {
   "name": "ret_1d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 2
  },
  {
   "name": "ret_3d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 4
  },
  {
   "name": "ret_5d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 6
  },
  {
   "name": "ret_10d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 11
  },
  {
   "name": "ret_63d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 64
  },
  {
   "name": "rsi_14",
-  "source": "Wilder 1978; research/tech.py",
+  "source": "Wilder 1978; research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 253
  },
  {
   "name": "rsi_5",
-  "source": "Wilder 1978; research/tech.py",
+  "source": "Wilder 1978; research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 253
  },
  {
   "name": "ma_20",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 20
  },
  {
   "name": "ma_50",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 50
  },
  {
   "name": "ma_200",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 200
  },
  {
   "name": "high_52w",
-  "source": "George & Hwang 2004; research/tech.py",
+  "source": "George & Hwang 2004; research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 252
  },
  {
   "name": "range_20d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 20
  },
  {
   "name": "vol_20d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 21
  },
  {
   "name": "vol_60d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 61
  },
  {
   "name": "volume_1d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 0
  },
  {
   "name": "volume_5d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 0
  },
  {
   "name": "down_volume_10d",
-  "source": "research/tech.py",
+  "source": "research/02_grades_short/tech.py",
   "note": "",
   "quarters": 0,
   "bars": 11
  },
  {
   "name": "log_cap",
-  "source": "research/short_signal.py",
+  "source": "research/02_grades_short/short_signal.py",
   "note": "The prototype rolled the monthly market cap forward by price; this uses the D−1 market cap directly",
   "quarters": 0,
   "bars": 0

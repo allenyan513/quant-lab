@@ -39,7 +39,7 @@ print("Data version", store.version)
 ## 3. See what is there
 
 ```bash
-uv run ql store info
+uv run ql admin store info
 ```
 
 On the fake test data it prints this; on the real data the rows run into the millions and the dates go back to the 2000s:
@@ -232,7 +232,7 @@ On the morning of December 3 the row about December 3 is not visible yet: withou
 A strategy reads the same table with `self.mine("news_sentiment")`. List your tables with:
 
 ```bash
-uv run ql data mine
+uv run ql admin data mine
 ```
 
 ```text
@@ -245,7 +245,7 @@ uv run ql data mine
 
 ## If something goes wrong
 
-- **`No table prices; available: [...]`**: `read` takes the table names `ql store info` prints (`prices_daily`, not `prices`).
+- **`No table prices; available: [...]`**: `read` takes the table names `ql admin store info` prints (`prices_daily`, not `prices`).
 - **`These features are not in the features table: [...]`**: a misspelled feature, or one that isn't registered yet. The **Features** page lists the real names.
 - **`features()` returns an empty table**: that day is not in the grid you asked for (`grid="D"` vs `"M"`), or not visible yet at the portal's moment.
 - **A sudden −50% or −90% in a price series**: you used `read("prices_daily")`, which is not adjusted for splits. Use `portal.prices(...)`.

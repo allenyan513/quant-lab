@@ -6,7 +6,7 @@ A strategy is a folder in `strategies/`. Its name is the folder's name, its code
 
 ```mermaid
 flowchart LR
-    F["strategies/my_idea/<br/>main.py · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
+    F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
     F -->|"pull request merged<br/>into main"| O["the online site<br/>lists main's folders"]
     F --> B["ql backtest my_idea"]
     B --> E[("experiments<br/>kind = backtest,<br/>name = my_idea")]
@@ -67,16 +67,37 @@ On the site, a folder whose `config.json` is refused still shows its author and 
 ## Create one: ql new
 
 ```bash
-uv run ql new my_idea --description "One sentence: how it makes money"
+uv run ql new                                                       # asks each step
+uv run ql new my_idea --description "One sentence: how it makes money"   # or says it all at once
 ```
 
-It writes `strategies/<name>/` (here `my_idea`) with three files and prints the link to its page on your local dashboard:
+With no name it asks, in order, and checks each answer before the next question (quantlab/engine/templates.py; the course
+rubric's "bad input gets a clear message and a new prompt"):
 
-| File | Starts as |
+| Step | Asks | Refused, with the reason |
+|---|---|---|
+| 1 | Name | Spaces or dashes (it suggests `rsi_dip` for `RSI Dip`), a first character that isn't a letter, other symbols, a folder that exists. Upper case is lowered |
+| 2 | Author, email | An empty author; an email without `@` and a dot. Both default to your `git config` |
+| 3 | Template | Anything but a number or name from the list |
+| 4 | Description (optional) | Longer than 200 characters |
+| 5 | Each parameter of the template | A whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number, a `version` with no `model_<version>.py` |
+| 6 | Paper trading | Anything but y or n |
+
+Then it prints the answers and asks `Create it?`. Ctrl-C at any point stops with nothing written. Off a terminal it never
+asks: give the name and options (`--template`, `--author`, `--email`, `--param k=v`, `--paper-trade`), which go through
+the same checks.
+
+The templates:
+
+| Template | What `strategies/<name>/` gets |
 |---|---|
-| `main.py` | A working four-step strategy: monthly 12-1 momentum, top 20, equal weight, capped at 10% a stock, starting 2015 |
-| `config.json` | Your git name and email, the description, parameters `top` and `max_weight`, everything else off |
-| `README.md` | Headings for your conclusion, the idea and the results |
+| `ml` (default) | `research.ipynb`: load the features, split by time (train to 2023-11, test from 2024), train a classifier, print the test numbers, save `model.pkl` to the strategy's object store. `main.py`: load `model.pkl` (never retrain), refuse a model trained past its start date, buy the top 20 each month from 2024. Plus `config.json` and `README.md` |
+| Any strategy's name | A copy of its `main.py` (and other `.py` files), with a new `config.json` and `README.md`. Its `research.ipynb` if it has one; if not, a study notebook: the features the strategy reads (its model's, when `parameters.version` names one), split before and from 2024, and each feature's monthly rank correlation with the next month's return over SPY. It saves nothing, so the backtest is unchanged. Its `model_<version>.py` files are not copied: a version is unique across strategies, and `main.py` finds the original's by version. Outputs are always off in a copy, so it never publishes next to the original |
+
+`config.json` gets your answers: author, email, description, parameters, paper trading, outputs and live trading off.
+
+The notebook is not part of the strategy's code (see the code fingerprint below): rerunning it changes nothing in backtests or paper trading. Commit it with its outputs.
+Research that is not about one strategy (a factor, the data) goes in `research/`.
 
 It refuses a name that breaks the rule above or a folder that already exists. A step-by-step walk-through: [Write and backtest your first strategy](../tutorials/3-first-strategy.md).
 
@@ -98,6 +119,9 @@ uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 `--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so the site can show which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
 
 ## How a backtest is recorded
+
+> [!NOTE]
+> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what this section describes.
 
 ```mermaid
 sequenceDiagram
@@ -140,8 +164,8 @@ Two backtests of one strategy are only comparable if they ran the same code unde
 
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
-| `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
-| `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `cli.py`, `paper.py`…) |
+| `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), research notebooks (`.ipynb`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
+| `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `paper.py`…) |
 
 Each site recomputes both from its own copy of the code and compares. A backtest whose code or engine fingerprint differs gets an **Other code** pill on the strategy's Backtests tab; hover it for the reason. It still shows, it just isn't comparable with the others.
 
@@ -159,7 +183,7 @@ What this means in practice:
 
 ```mermaid
 flowchart LR
-    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql live)"]
+    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql admin live)"]
     L --> I["insights/D.json"]
     I --> W["wrap: format, version,<br/>as_of, data_through, …"]
     W --> R["results/&lt;name&gt;/D.json<br/>written once"]
@@ -188,12 +212,12 @@ The rules:
 
 - **Written once, never rewritten.** If D's file exists (locally or in the bucket), the pipeline skips it; the bucket refuses to overwrite one with different content. To correct results, switch to a new version.
 - **`index.json`** lists the days and the latest one and version; readers poll it to see whether there is something new.
-- **A missed day** can be filled with `ql results produce <name> --date <day>` (owner only: it writes to the bucket).
-- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql results history <name> --version v6 --from <a year before the switch> --to <the day before>` (owner only), which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
+- **A missed day** can be filled with `ql admin results produce <name> --date <day>` (owner only: it writes to the bucket).
+- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql admin results history <name> --version v6 --from <a year before the switch> --to <the day before>` (owner only), which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
 - **Missing at the deadline.** The watchdog checks at 21:30 US Eastern on weekdays that every strategy with outputs on has its file for the next trading day, and alerts if not.
 
 ```bash
-uv run ql results list
+uv run ql admin results list
 ```
 
 ```text
@@ -202,18 +226,19 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 ```
 
 > [!IMPORTANT]
-> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql live <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
+> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql admin live <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
 
 ## Where it lives in the code
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/registry.py` | The name rule, `ql new`'s skeleton, the code and engine fingerprints, the equity curve |
+| `quantlab/engine/registry.py` | The name rule, the `ml` template's files, the code and engine fingerprints, the equity curve |
+| `quantlab/engine/templates.py` | `ql new`'s templates, the check of each answer, and making the folder from the answers |
 | `quantlab/engine/strategy_config.py` | The one reader of `config.json` |
 | `quantlab/engine/backtest.py` | What `ql backtest` does: record, run, finish, upload |
 | `quantlab/engine/api.py` | Loading a strategy folder, merging parameters |
 | `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
 | `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |
 | `quantlab/api/internal/team.py` | The strategy pages' API, where the fingerprints are compared |
-| `quantlab/outputs.py` | Result files, `index.json`, history, `ql results` |
+| `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql admin results` |
 | `tests/engine/test_strategy_config.py`, `tests/engine/test_registry.py` | The tests for `config.json` and the fingerprints |

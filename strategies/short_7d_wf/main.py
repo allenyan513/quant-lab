@@ -12,7 +12,7 @@ class Short7dWalkForward(QCAlgorithm):
     their answers are not known yet). That model then scores the universe every day of the year. So, unlike short_7d's
     frozen short_v1 (trained once on everything through 2026-11-10), no score here has seen its answer.
 
-    It is the same cut as research's rolling training (quantlab.research.short_signal.walk_forward, phase 0): the
+    It is the same cut as research's rolling training (walk_forward in research/02_grades_short/short_signal.py, phase 0): the
     scores of a year should match notebook 7's walk-forward scores for that year.
 
     After the run, `ql backtest` prints each yearly model's in-sample against out-of-sample result

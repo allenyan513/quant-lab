@@ -113,7 +113,7 @@ def test_blocked_card_says_when_it_takes_effect(fresh):
     r = c.get("/api/data/blocked").json()["blocked"]["release"]
     assert r["missed"] == [str(d2), str(d1)] and r["manual"] == [str(d2), str(d1)]   # noon: the schedule rates the next trading day
     assert r["next_run"].startswith(str(d2)) and r["next_as_of"] == str(cal.next_session(d2))
-    assert r["manual_commands"] == [f"QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of {d}" for d in r["manual"]]
+    assert r["manual_commands"] == [f"QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of {d}" for d in r["manual"]]
 
 
 def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):
@@ -274,8 +274,8 @@ def test_overview(world):
 
 def test_overview_reads_no_result_files_per_request(world, monkeypatch):
     """The index of each outputs strategy is kept in memory for a minute (it was a bucket download on every call)."""
-    from quantlab import outputs
     from quantlab.api.internal import results
+    from quantlab.live import outputs
     results._indexes.clear()
     calls = []
     real = outputs.read_index
@@ -297,9 +297,9 @@ def test_overview_strategy_states(fresh):
     d = cal.next_session(fresh.last_day)
     with fresh.connect() as conn:
         run_id, _ = runs.start(conn, "short_7d", d, "short_v1", "primary", code_version="test")
-        runs.finish(conn, run_id, "failed", "model_error", "OutputError: no insights")
+        runs.fail(conn, run_id, "model_error", "OutputError: no insights")
         run_id, _ = runs.start(conn, "data", d, "-", "primary", code_version="test")
-        runs.finish(conn, run_id, "failed", "data_not_ready", "FMP has no close yet")
+        runs.fail(conn, run_id, "data_not_ready", "FMP has no close yet")
     o = fresh.client(now=lambda: datetime.combine(d, time(12), NY)).get("/api/overview").json()       # grading day d
     s = {x["name"]: x["outputs"] for x in o["strategies"]}
     assert s["long_12m"]["state"] == "waiting" and s["short_7d"] == {**s["short_7d"], "state": "failed", "error_kind": "model_error"}
@@ -408,7 +408,7 @@ def test_output_strategies_and_their_results(world):
     """Strategies with outputs are folders like any other (author from config.json); the result files are served as written."""
     import json
 
-    from quantlab import outputs
+    from quantlab.live import outputs
     c = world.client()
     rows = {r["name"]: r for r in c.get("/api/team/strategies").json()["strategies"]}
     assert rows["news_test"]["outputs"] is False and rows["news_test"]["version"] is None and "latest_result" not in rows["news_test"]

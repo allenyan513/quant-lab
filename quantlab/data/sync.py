@@ -1,5 +1,5 @@
 """Moving files between the master copy (the bucket) and the local data directory: download one file on demand, push new
-files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql data gc).
+files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql admin data gc).
 
 Remote spellings: gs://<bucket>[/<prefix>] is a storage bucket; http(s)://<service address> is the online service's
 read-only data entry (/files, quantlab/api/files.py:
@@ -12,7 +12,8 @@ expect, otherwise StoreConflict.
 
 Pulling a whole version: read the remote CURRENT (or the given version) and the manifest, download only the data files
 not present locally, and write the local manifest and CURRENT last.
-The raw layer is not synced (large, and research does not need it).
+The raw layer (raw/<source>/<endpoint>/<time>.jsonl.gz, the archived FMP and Ken French responses) is not part of a
+version: pull leaves it out, and pull_raw (ql data pull --raw) fetches it on request, filtered by endpoint and day.
 
 Cleanup: keep all manifests of the last keep_days days, then keep the last one of each month further back, and always
 keep the one CURRENT points to. Manifests not kept are deleted;
@@ -20,16 +21,19 @@ files under core/ and features/ that no kept manifest references and are older t
 ones may have just been written by an update in progress).
 It first lists what would be deleted, and deletes for real only with yes=True. Cleans the local directory only.
 """
+import gzip
 import hashlib
 import json
 import os
+import re
 import threading
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError, StoreConflict, StoreReadOnly
+from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 
 # files larger than 8 MB are uploaded in chunks (a slow network will not time out on the whole file, and a drop retries
 # by chunk)
@@ -304,6 +308,66 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
         log(f"  {name}: {len(t['partitions'])} files")
     _put(local / "manifests" / f"{version}.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
     _put(local / "CURRENT", version.encode())               # last step: switch only when all files have arrived
+    return report
+
+
+RAW = "raw/"
+RAW_NAME = re.compile(r"^raw/(?P<source>[^/]+)/(?P<endpoint>.+)/(?P<stamp>\d{8}T\d{6}Z)-\d+\.jsonl\.gz$")
+
+
+@dataclass
+class RawReport:
+    downloaded: int = 0
+    skipped: int = 0
+    bytes: int = 0
+    endpoints: list[str] = field(default_factory=list)
+
+
+def raw_names(remote: Remote, endpoints: Sequence[str] | None = None, first: date | None = None,
+              last: date | None = None) -> list[str]:
+    """The archived responses on the remote, as relative paths: raw/<source>/<endpoint>/<time>-<n>.jsonl.gz.
+    endpoints: only these (an endpoint also takes the folders under it: historical-price-eod includes
+    historical-price-eod/non-split-adjusted). first / last: only files archived on these UTC days (inclusive).
+    Progress files such as raw/_load.json are not archived responses and are left out."""
+    want = [e.strip("/") for e in endpoints or []]
+    out = []
+    for rel in remote.names(RAW):
+        m = RAW_NAME.match(rel)
+        if m is None:
+            continue
+        if want and not any(m["endpoint"] == e or m["endpoint"].startswith(e + "/") for e in want):
+            continue
+        day = datetime.strptime(m["stamp"], "%Y%m%dT%H%M%SZ").date()
+        if (first and day < first) or (last and day > last):
+            continue
+        out.append(rel)
+    return out
+
+
+def pull_raw(remote: str | Remote, local: Path, endpoints: Sequence[str] | None = None, first: date | None = None,
+             last: date | None = None, log=print) -> RawReport:
+    """Download the archived responses (raw_names) not already in local. A raw file is written once under a name with
+    its time, so one already here is the same file. The manifest has no checksum for them: each download must
+    decompress whole before it is written."""
+    src = remote if isinstance(remote, Remote) else remote_of(remote)
+    local = Path(local)
+    names = raw_names(src, endpoints, first, last)
+    count = Counter(RAW_NAME.match(n)["endpoint"] for n in names)
+    report = RawReport(endpoints=sorted(count))
+    for rel in names:
+        if (local / rel).exists():
+            report.skipped += 1
+            continue
+        data = src.read(rel)
+        try:
+            gzip.decompress(data)
+        except (OSError, EOFError) as e:
+            raise QuantLabError(f"Downloaded {rel} is not a whole gzip file ({e}): run the pull again") from None
+        _put(local / rel, data)
+        report.downloaded += 1
+        report.bytes += len(data)
+    for e in report.endpoints:
+        log(f"  raw {e}: {count[e]} files")
     return report
 
 

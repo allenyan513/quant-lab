@@ -14,7 +14,7 @@ close before D). Its label (the answer) needs the close of D + h trading days, s
 close is V, only rows with D + h <= V have a label. `build` gets that for free: it reads prices through the portal of
 the moment, so a later close simply is not there, and a row whose answer is not revealed yet is dropped. That is the
 "gap" between training data and the day the model is used (walk-forward with an embargo): the same cut as
-`quantlab.research.short_signal.walk_forward`.
+`walk_forward` in research/02_grades_short/short_signal.py.
 
 Models. `self.models.save(name, model, data)` pickles the model into the run's object store
 (`objects/models/<name>/<day>.pkl`, plus `<day>.json` describing what it was trained on) and adds one row to
@@ -22,7 +22,7 @@ run.json's "training" list. `latest(name)` is the newest one. The .pkl files sta
 them when it sends the run directory (`LOCAL_ONLY`), only the .json descriptions go up.
 
 Only in backtests: in live mode (daily production) `self.train` raises; a strategy with daily outputs scores with a
-frozen model from `quantlab/models/` (one file per version, checked by sha256).
+frozen model (`strategies/<name>/model_<version>.py`, one per version; a trained one checked by sha256).
 Measuring in-sample against out-of-sample after the run: `quantlab.research.evaluate.evaluate_training`.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 MODELS = "models"                                    # object store prefix of the models
 LOCAL_ONLY = ("objects", MODELS)                     # run-directory files under objects/models/ ending in .pkl are not uploaded

@@ -1,14 +1,15 @@
-"""Trained model (quantlab/models/_trained.py): the score from walking the trees ourselves is checked against LightGBM
+"""Trained model (quantlab/models/trained.py): the score from walking the trees ourselves is checked against LightGBM
 one by one; the file is written only once and the hash checked."""
 import numpy as np
 import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.contracts.errors import GradeError
+from quantlab.core.errors import ModelFileError
 from quantlab.features.api import feature_names
-from quantlab.models import _trained as TR
-from quantlab.models import short_v1
+from quantlab.models import trained as TR
+
+short_v1 = models.get("short_v1")      # strategies/short_7d/model_short_v1.py
 
 
 def _data(rows=6000, cols=6, seed=0):
@@ -22,6 +23,7 @@ def _data(rows=6000, cols=6, seed=0):
     return pd.DataFrame(x, columns=names), y, names
 
 
+@pytest.mark.laptop                                                         # lightgbm is a dev dependency
 @pytest.mark.parametrize("extra", [{}, {"use_missing": False}, {"zero_as_missing": True}, {"num_leaves": 2}])
 def test_predict_equals_lightgbm(extra, tmp_path):
     """Three kinds of missing-value handling, small trees with a single split: the result of walking trees in numpy
@@ -39,7 +41,7 @@ def test_predict_equals_lightgbm(extra, tmp_path):
     assert model.boosters == 2 and model.meta["note"] == "test" and len(model.roots) == 80 and (model.feature >= 0).sum() == (40 if extra.get('num_leaves') == 2 else (model.feature >= 0).sum()) * (2 if extra.get('num_leaves') == 2 else 1)
     s, reasons = TR.score(fresh.set_axis(range(100, 100 + len(fresh))), "t1", names, sha, root=tmp_path)
     assert reasons == {} and s.notna().all() and s.index[0] == 100 and np.allclose(s, want)
-    with pytest.raises(GradeError, match="features"):
+    with pytest.raises(ModelFileError, match="features"):
         TR.score(fresh, "t1", names[::-1], sha, root=tmp_path)
 
 
@@ -59,9 +61,9 @@ def test_hand_example_and_file_rules(tmp_path):
     assert TR.save(tmp_path, "t2", content) == (file, sha)                       # write the same content again: nothing changes
     with pytest.raises(FileExistsError, match="written only once"):
         TR.save(tmp_path, "t2", TR.pack("t2", ["a"], [_tiny(2.0)]))
-    with pytest.raises(GradeError, match="was replaced"):
+    with pytest.raises(ModelFileError, match="was replaced"):
         TR.read(file, "0" * 64)
-    with pytest.raises(GradeError, match="not found"):
+    with pytest.raises(ModelFileError, match="not found"):
         TR.load("no_such_version", sha, root=tmp_path)
     bad = _tiny()
     bad["tree_info"][0]["tree_structure"]["decision_type"] = "=="
@@ -75,6 +77,7 @@ def test_short_v1_module():
     assert short_v1.SCHEMA == 2 and short_v1.HORIZON_DAYS == 7
 
 
+@pytest.mark.laptop                                                         # lightgbm is a dev dependency
 def test_train_on_fixture(store, tmp_path, monkeypatch):
     """Walk through on the fake data: build the dataset -> switch to the official column names -> train -> save ->
     short_v1 scores with the official features table."""
@@ -83,8 +86,8 @@ def test_train_on_fixture(store, tmp_path, monkeypatch):
 
     from quantlab.data.portal import DataPortal
     from quantlab.features.api import build_features
-    from quantlab.research import short_signal as SS
-    from quantlab.research import short_train as ST
+    import short_signal as SS
+    import short_train as ST
     if not store.has("features"):
         pytest.skip("The fake data has no features table")
     data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")

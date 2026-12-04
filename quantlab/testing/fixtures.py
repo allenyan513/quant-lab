@@ -1,6 +1,6 @@
 """Fake data. Used by all tests and by the console's local development (quantlab/api/internal/dev.py).
 
-make_store generates a data directory that matches quantlab/contracts/schemas.py: the real NYSE calendar, a few dozen
+make_store generates a data directory that matches quantlab/data/schemas.py: the real NYSE calendar, a few dozen
 randomly generated companies,
 then arranges the special cases listed in quantlab/testing/cases.py into it one by one. The same parameters always
 produce the same data.
@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import STATEMENT_ITEMS
 from quantlab.data import calendar as cal
+from quantlab.data.schemas import STATEMENT_ITEMS
 from quantlab.data.store import Store
 
 from . import cases as K

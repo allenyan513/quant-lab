@@ -115,18 +115,18 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 
 | Folder | What it holds |
 |---|---|
-| `quantlab/contracts/` | Table schemas (`schemas.py`) and error types: the shared vocabulary |
-| `quantlab/core/` | Settings, database connections and migrations, run records, logging |
-| `quantlab/data/` | The store and its versions, `DataPortal`, the FMP client and ingesters, the daily update, checks, quarantine, the bucket cache |
+| `quantlab/core/` | Settings, database connections and migrations, run records, logging, the platform's error types (`errors.py`) |
+| `quantlab/data/` | Every table's schema (`schemas.py`), the store and its versions, `DataPortal`, the FMP client and ingesters, the daily update, checks, quarantine, the bucket cache |
 | `quantlab/features/` | The stock universe, feature definitions, building the features table |
-| `quantlab/models/` | Scoring models, one module per version |
-| `quantlab/research/` | Research tools: panels, evaluation, the experiment registry; the only package allowed to see the future |
+| `quantlab/models/` | How the platform finds a scoring model and scores a trained one (`trained.py`). The models themselves live with their strategy: `strategies/<name>/model_<version>.py` |
+| `quantlab/research/` | Research tools for any strategy: panels, evaluation, the experiment registry; the only package allowed to see the future. A product's own research code lives with its notebooks in `research/` |
 | `quantlab/engine/` | The QuantConnect-style engine: algorithms, backtests, the framework models |
-| `quantlab/outputs.py` | The daily result files: the platform's only output |
+| `quantlab/live/` | Running strategies forward every day: the daily result files (`outputs.py`, the platform's only output) and paper trading (`paper.py`). The engine computes; this package decides what runs and stores it |
 | `quantlab/jobs/` | The daily pipeline, the deadline check, alerts, the `/tasks` endpoints |
 | `quantlab/api/` | The HTTP service: `/files`, tokens and sign-in, and the dashboard API in `quantlab/api/internal/` |
+| `quantlab/cli/` | The `ql` command line, one file per group of commands. It only reads arguments, calls the packages above and prints; none of them imports it |
 | `quantlab/testing/` | The fake data generator and test cases |
-| `strategies/` | One folder per strategy (`main.py`, `config.json`, `README.md`); the folder name is the strategy's name |
+| `strategies/` | One folder per strategy (`main.py`, `research.ipynb`, `config.json`, `README.md`); the folder name is the strategy's name |
 | `research/` | Notebooks, one folder per topic |
 | `web/` | The website: the public pages, `/docs` and the dashboard (React), plus the Cloudflare Worker in `web/worker/` |
 | `sql/` | Database migrations, numbered, add-only |

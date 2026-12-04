@@ -15,12 +15,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+import tech as T
 
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-
-from . import tech as T
-from .panel import BENCHMARK
+from quantlab.research.panel import BENCHMARK
 
 HORIZON = 7
 FIRST = "2008-01-02"
@@ -67,17 +66,17 @@ def dataset(store: Store, horizon: int = HORIZON, first: str = FIRST, features=D
     next `horizon` trading days; a single stock is capped within +-100%,
     not capped otherwise, kept as is), y (rank of fwd within that day's stock pool, 0-1), dn (which trading day). Days
     whose answer is not yet revealed (the last `horizon` days) are dropped.
-    Days missing from the features table have no rows: first run ql features build to backfill the daily grid to first."""
+    Days missing from the features table have no rows: first run ql admin features build to backfill the daily grid to first."""
     portal = DataPortal(store, as_of=None)
     cols = list(features)
     have = set(portal.table("features", where="false").columns)
     missing = [c for c in cols if c not in have]
     if missing:
-        raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/features/, then backfill with ql features build")
+        raise KeyError(f"The features table has no columns {missing}. Register them in quantlab/features/, then backfill with ql admin features build")
     f = portal.table("features", ["date", "sid", "in_universe", *cols], where="grid = 'D' and date >= ?",
                      params=[pd.Timestamp(first).date()])
     if f.empty:
-        raise ValueError(f"The daily grid of the features table has no rows after {first}: run ql features build --grid D --from {first} first")
+        raise ValueError(f"The daily grid of the features table has no rows after {first}: run ql admin features build --grid D --from {first} first")
     f["date"] = pd.to_datetime(f["date"])
     universe = f.pivot(index="date", columns="sid", values="in_universe").fillna(False).astype(bool)
     close = portal.price_matrix("close", first=f["date"].min().date(), adjust="total")

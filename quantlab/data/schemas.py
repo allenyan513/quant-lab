@@ -1,7 +1,8 @@
 """Table schemas.
 
 Used to validate writes (Txn.write in quantlab/data/store.py). The fake-data generator and the FMP ingester both produce data according to it.
-Columns can only be added: never deleted, renamed or given a different meaning.
+Columns can only be added: never deleted, renamed or given a different meaning; a change other than an addition goes under "Risk" in the PR
+for Allen (CLAUDE.md rule 3; tests/test_contracts.py checks).
 
 Conventions in a DataFrame:
 - Date columns (date32) accept datetime.date, strings and datetime64 on write; they read back as datetime64[ns] (midnight).
@@ -14,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from .errors import SchemaError
+from quantlab.core.errors import SchemaError
 
 if TYPE_CHECKING:
     import pandas as pd

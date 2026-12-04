@@ -1,8 +1,8 @@
-"""ql lab: the command line of the ablation tool. Mounted by quantlab/research/cli.py.
+"""ql admin lab: the command line of the ablation tool. Mounted by quantlab/cli/research.py.
 
-    ql lab ablate --add sue --horizon 3              # a column already in the features table
-    ql lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
-    ql lab presets                                   # which presets exist
+    ql admin lab ablate --add sue --horizon 3        # a column already in the features table
+    ql admin lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
+    ql admin lab presets                             # which presets exist
 
 Charts are stored in the directory of this run (data/runs/<run id>/figures/). lightgbm and matplotlib are dev
 dependencies, imported only when used.
@@ -10,8 +10,8 @@ dependencies, imported only when used.
 import sys
 
 
-def register(subparsers) -> None:
-    lab = subparsers.add_parser("lab", help="Ablation: add a column and compare against the model without it").add_subparsers(
+def register(user, admin) -> None:
+    lab = admin.add_parser("lab", help="Ablation: add a column and compare against the model without it").add_subparsers(
         dest="lab_command", required=True)
     a = lab.add_parser("ablate", help="Run one ablation")
     a.add_argument("--add", action="append", default=[], help="A column of the features table (repeatable)")
@@ -28,8 +28,7 @@ def register(subparsers) -> None:
 
 def _ablate(args, settings) -> int:
     from quantlab.data.store import Store
-
-    from . import ablate
+    from quantlab.research.lab import ablate
 
     if not args.add and not args.add_file:
         print("Give at least one --add or --add-file", file=sys.stderr)
@@ -40,9 +39,6 @@ def _ablate(args, settings) -> int:
     print(r.headline())
     print()
     print(r.summary().to_string(float_format=lambda v: f"{v:+.2f}"))
-    if r.comparison.short is not None:
-        print("\nShort-term grading rules:")
-        print(r.comparison.short.to_string(float_format=lambda v: f"{v:.2f}"))
     if r.run_id and not args.no_figures:
         out = store.root / "runs" / r.run_id / "figures"
         out.mkdir(parents=True, exist_ok=True)
@@ -54,7 +50,7 @@ def _ablate(args, settings) -> int:
 
 
 def _presets(args, settings) -> int:
-    from .presets import PRESETS
+    from quantlab.research.lab.presets import PRESETS
 
     for p in PRESETS.values():
         print(f"{p.name}  {p.description}")

@@ -56,7 +56,7 @@ function FeatureList() {
               <div className="cx-banner">
                 <Pill tone="muted">None yet</Pill>
                 <span>
-                  No evaluation results yet: run <code className="num">ql study feature &lt;name&gt;</code> and results show up here.
+                  No evaluation results yet: run <code className="num">ql admin study feature &lt;name&gt;</code> and results show up here.
                 </span>
               </div>
             )}
@@ -119,7 +119,7 @@ function StudyList() {
           <DataTable
             rows={d.studies}
             rowKey={(s) => s.run_id}
-            empty="No studies yet. Run ql study … on your machine; it shows up here when done."
+            empty="No studies yet. Run ql admin study … on your machine; it shows up here when done."
             cols={[
               { key: "started_at", title: "Started", render: (s) => <Link to={`/studies/${s.run_id}`} className="num c-accent-ink">{time(s.started_at)}</Link> },
               { key: "name", title: "Name", render: (s) => <span className="num">{s.name}</span> },

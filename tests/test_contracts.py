@@ -1,6 +1,6 @@
 """Small contracts (#332 item 57), each from a slip that cost a PR or more.
 
-- Table columns are only added, never removed, renamed, retyped or moved (quantlab/contracts/schemas.py): readers of old
+- Table columns are only added, never removed, renamed, retyped or moved (quantlab/data/schemas.py): readers of old
   files and the website rely on them. tests/tables.json is the committed snapshot; a new table or column is recorded with
   `UPDATE_TABLES=1 uv run pytest tests/test_contracts.py` (a removal or change still fails: say it under Risk and ask Allen).
 - Every strategy's config.json is read cleanly, with paper and live trading off (not built yet).
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 from quantlab.engine import strategy_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +47,7 @@ def test_table_columns_are_only_appended():
     now = _snapshot_now()
     old = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}
     broken = changed_columns(old, now)
-    assert not broken, ("table columns are only added (quantlab/contracts/schemas.py); this changes what old files and readers "
+    assert not broken, ("table columns are only added (quantlab/data/schemas.py); this changes what old files and readers "
                         "rely on. If it is really meant, say it under Risk for Allen:\n  " + "\n  ".join(broken))
     if os.environ.get("UPDATE_TABLES"):
         SNAPSHOT.write_text(json.dumps(now, indent=1) + "\n")
@@ -79,13 +79,13 @@ CJK = re.compile(r"[　-〿一-鿿＀-￯]")
 # the number is how many lines may hold it. A new line with Chinese anywhere else fails.
 CHINESE_VALUES = {
     "quantlab/engine/strategy_config.py": (2, "result files format 1 write the horizon as 12 个月 / 7 个交易日"),
-    "quantlab/outputs.py": (2, "the same horizon, in the format's docs"),
+    "quantlab/live/outputs.py": (2, "the same horizon, in the format's docs"),
     "docs/how-it-works/6-strategies.md": (4, "the same horizon, shown to readers"),
     "docs/tutorials/5-daily-outputs.md": (4, "the same horizon, shown to readers"),
     "quantlab/data/quality.py": (1, "notes written by older daily updates"),
     "quantlab/research/grading.py": (3, "evaluation.json check keys and their values"),
     "quantlab/research/lab/compare.py": (7, "the same evaluation values, translated for display"),
-    "quantlab/research/cli.py": (4, "the same evaluation values"),
+    "quantlab/cli/research.py": (4, "the same evaluation values"),
     "quantlab/research/daily.py": (1, "the same evaluation values"),
     "quantlab/research/plots.py": (1, "the same evaluation values"),
     "quantlab/testing/fixtures.py": (1, "fake evaluation.json keys"),

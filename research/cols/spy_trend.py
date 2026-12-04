@@ -1,6 +1,6 @@
 """Example market series: SPY's total return over the past ~3 months (63 trading days). The same for all stocks on a given day.
 
-    ql lab ablate --add-file research/cols/spy_trend.py --horizon 3
+    ql admin lab ablate --add-file research/cols/spy_trend.py --horizon 3
 
 The ablation tool supplies portal point-in-time (on grade date D it sees only up to the D-1 close); see quantlab/research/lab/columns.py.
 """

@@ -52,11 +52,6 @@ def between(conn, first, last):
                         (first, last)).fetchall()
 
 
-def last_call(conn, task):
-    """The most recent call of a task; None if there is none."""
-    return conn.execute(f"select {COLUMNS} from task_calls where task = %s order by called_at desc limit 1", (task,)).fetchone()
-
-
 def first_called_at(conn):
     """When the first call was recorded (nights before it have no call records); None if there is none."""
     return conn.execute("select min(called_at) as t from task_calls").fetchone()["t"]

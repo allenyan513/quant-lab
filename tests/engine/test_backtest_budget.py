@@ -6,6 +6,7 @@ memory it takes, which do not jitter like seconds do:
   mb      peak Python memory (tracemalloc), in MB
 within tests/perf_budget.json "backtests". Budgets are the measured value + 10%, at least + 1; `UPDATE_BUDGET=1 uv run pytest
 tests/engine/test_backtest_budget.py` rewrites them from a run, and a raised one needs its reason in the PR (scripts/check_pr.py)."""
+import importlib
 import json
 import math
 import os
@@ -41,6 +42,11 @@ def measure(runner, name, monkeypatch) -> dict:
     for m in ("read", "sql"):
         monkeypatch.setattr(Store, m, counting(getattr(Store, m)))
     start, end, params = RUNS.get(name, DEFAULT)
+    for library in ("lightgbm", "sklearn"):   # imported before measuring: their import is not the backtest's reading (lightgbm
+        try:                                  # pulls in scikit-learn when it is installed, about 85 MB, 2026-12-03)
+            importlib.import_module(library)
+        except ImportError:
+            pass
     tracemalloc.start()
     try:
         r, _ = runner.run(STRATEGIES / name, start, end, params=params, tag=f"budget-{name}")

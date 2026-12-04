@@ -10,8 +10,10 @@ Needs `Authorization: Bearer <QCLAB_READ_TOKEN>` (or QCLAB_API_TOKEN). The one w
 the data itself (manifests, tables, models, daily results, paper accounts) cannot be changed from here, and HttpRemote (quantlab/data/sync.py) refuses every
 other write. Allen 2026-11-29: the read token is in .env.dev, so anyone with the repo can add files to a run directory; accepted for now.
 
-Only CURRENT and files under manifests/, core/, features/, models/, runs/ and results/ can be read; raw/ (raw FMP responses, large, not needed for research) is not served.
-results/ holds the daily results of the strategies (quantlab/outputs.py): anyone outside reads them from here with the read-only token.
+Only CURRENT and files under manifests/, core/, features/, models/, runs/, results/, paper/ and raw/ can be read. raw/ holds the archived
+FMP and Ken French responses (~850 MB on 2026-12-04): served since 2026-12-04 so teammates can check "what did FMP say that day"
+(`ql data pull --raw`); `ql data pull` without --raw still leaves it out.
+results/ holds the daily results of the strategies (quantlab/live/outputs.py): anyone outside reads them from here with the read-only token.
 Source of truth: if the service has QUANTLAB_DATA_ORIGIN set (online it is gs://bucket) read that; if not (local development) read the local data directory.
 """
 import re
@@ -22,7 +24,7 @@ from fastapi.responses import StreamingResponse
 
 from quantlab.data import sync
 
-PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/", "results/", "paper/")
+PREFIXES = ("manifests/", "core/", "features/", "models/", "runs/", "results/", "paper/", "raw/")
 MAX_PUT = 30 * 1024 * 1024           # under Cloud Run's 32 MB request limit; the biggest run file (a day of insights) is under 1 MB
 RUN_FILE = re.compile(r"^runs/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})/[A-Za-z0-9_.-]+(/[A-Za-z0-9_. -]+)*$")
 

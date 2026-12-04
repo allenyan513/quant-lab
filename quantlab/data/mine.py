@@ -35,7 +35,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 DIR = "mine"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")

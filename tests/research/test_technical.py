@@ -1,5 +1,5 @@
 """Technical features of the short-term signal (quantlab/features/technical.py): checked one by one against the research
-prototype (quantlab/research/tech.py)."""
+prototype (research/02_grades_short/tech.py)."""
 from datetime import date
 
 import numpy as np
@@ -10,7 +10,7 @@ from quantlab.data.portal import DataPortal
 from quantlab.features import technical  # noqa: F401
 from quantlab.features.api import build_features, inputs
 from quantlab.features.registry import FEATURES, Inputs
-from quantlab.research import tech as T
+import tech as T                                  # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 from quantlab.testing import cases as K
 
 ON = date(2024, 6, 3)

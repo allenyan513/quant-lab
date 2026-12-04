@@ -13,6 +13,8 @@
       Dashboard  http://localhost:5173/dashboard/strategy/short_14
                  (needs ./scripts/dev.sh running)
 
+A table (ql list): a bold header, columns as wide as their widest cell, the last one cut with … to the terminal width.
+
 Where things are (Folder, Dashboard) always comes last, right above the prompt, so it is the first thing in sight.
 
 Colour (green ✓, red ✗, bold titles, dim notes) only when the output is a terminal, so files, pipes and tests get plain text.
@@ -65,6 +67,29 @@ def fields(rows, out=None, right: bool = False) -> None:
         print(f"{INDENT}{label:<{width}}  {value}", file=out)
         if note and note[0]:
             print(f"{INDENT}{'':<{width}}  {_paint(note[0], _DIM, out)}", file=out)
+
+
+def table(columns, rows, out=None) -> None:
+    """Rows under a bold header, each column as wide as its widest cell; columns are (title, "<" or ">"). The last column is cut
+    with … to fit the terminal's width, so a long description never wraps under the next row. A cell "-" is dim (nothing there)."""
+    import shutil
+    out = _out(out)
+    rows = [[str(c) for c in r] for r in rows]
+    widths = [max([len(t)] + [len(r[i]) for r in rows]) for i, (t, _) in enumerate(columns)]
+    room = max(20, shutil.get_terminal_size((100, 24)).columns - sum(widths[:-1]) - 2 * (len(columns) - 1) - 1)
+    widths[-1] = min(widths[-1], room)
+
+    def line(cells, paint=None):
+        parts = []
+        for i, ((_, align), cell, w) in enumerate(zip(columns, cells, widths, strict=True)):
+            if i == len(columns) - 1:
+                cell = cell if len(cell) <= w else cell[:w - 1] + "…"
+            text = f"{cell:{align}{w}}" if i < len(columns) - 1 else cell
+            parts.append(_paint(text, paint or _DIM, out) if paint or cell == "-" else text)
+        return "  ".join(parts)
+    print(line([t for t, _ in columns], _BOLD), file=out)
+    for r in rows:
+        print(line(r), file=out)
 
 
 def steps(items, title: str = "Next", out=None) -> None:

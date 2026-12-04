@@ -32,10 +32,10 @@ def build(connect, settings, p):
 
     @router.get("/pipeline")
     def pipeline(night: date | None = None):
-        from quantlab import outputs, paper
         from quantlab.core import task_calls
         from quantlab.data.calendar import next_session
         from quantlab.jobs import schedule
+        from quantlab.live import outputs, paper
 
         now = p.now().astimezone(NY)
         tonight = default_night(now)

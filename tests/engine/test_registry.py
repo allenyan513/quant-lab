@@ -1,9 +1,11 @@
 """Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
 
+import json
+
 import pytest
 
 from quantlab.cli import main
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.engine import registry
 from quantlab.research import experiments as E
 
@@ -69,6 +71,7 @@ def test_code_fingerprint_follows_the_code_not_the_labels(strategies_dir):
     keeps(lambda: (d / "main.py").write_text('"""Buys the best 20."""\nx = 1   # one\n\ndef f(a):\n    """Other."""\n'
                                              '    # add\n    return a + x\n'))
     keeps(lambda: (d / "README.md").write_text("notes"))
+    keeps(lambda: (d / "research.ipynb").write_text('{"cells": []}'))           # a research notebook is not the strategy's code
     keeps(lambda: (d / ".DS_Store").write_bytes(b"\0"))
     keeps(lambda: ((d / "__pycache__").mkdir(), (d / "__pycache__" / "main.cpython-312.pyc").write_bytes(b"\1")))
     restore = lambda: (d / "main.py").write_text(main_py)                         # noqa: E731
@@ -88,32 +91,40 @@ def test_old_fingerprints_are_not_compared():
     assert registry.same("5ca1ab1e0000", now) is None and registry.same(None, now) is None
 
 
-def test_ql_new_links_to_the_local_dashboard_it_is_told(strategies_dir, monkeypatch, capsys):
-    monkeypatch.setenv("QUANTLAB_DASHBOARD_URL", "http://localhost:5174/dashboard/")       # dev.sh on another WEB_PORT
+def test_ql_new_links_to_the_local_dashboard(strategies_dir, capsys):
     assert main(["new", "news_one"]) == 0
-    assert "Dashboard  http://localhost:5174/dashboard/strategy/news_one\n" in capsys.readouterr().out
+    assert "Dashboard  http://localhost:5173/dashboard/strategy/news_one\n" in capsys.readouterr().out   # what ./scripts/dev.sh serves
 
 
 @pytest.mark.slow
+@pytest.mark.laptop                                                           # ql research needs nbclient, ipykernel, scikit-learn
 def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
+    """The ml template end to end: ql new, then ql research trains and saves the model, then ql backtest loads it and trades."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("✓ Created strategy rsi_volume\n") and "uv run ql backtest rsi_volume" in out
+    assert out.startswith("✓ Created strategy rsi_volume  from ml\n") and "uv run ql research rsi_volume" in out
     assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
                         "             (needs ./scripts/dev.sh running)\n")
     d = strategies_dir / "rsi_volume"
-    assert {p.name for p in d.iterdir()} == {"main.py", "README.md", "config.json"}
+    assert {p.name for p in d.iterdir()} == {"main.py", "research.ipynb", "README.md", "config.json"}
+    nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))
+    code = "".join("".join(c["source"]) + "\n" for c in nb["cells"] if c["cell_type"] == "code")
+    assert nb["nbformat"] == 4 and "qb = QuantBook()" in code
+    compile(code, "research.ipynb", "exec")                                   # the notebook's code is valid Python
     assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
     assert registry.info("rsi_volume") == {"name": "rsi_volume", "description": "buy oversold on a volume spike",
                                            "owner": "member_b", "owner_email": "b@example.com", "outputs": False, "config_error": None}
     assert main(["new", "rsi_volume"]) == 2                                   # the folder already exists
-    # the generated template runs as is; the run records who ran it, the statistics, the engine and the code fingerprints
-    main_py = d / "main.py"                                                   # change the window in the code, as a teammate would
-    main_py.write_text(main_py.read_text(encoding="utf-8").replace(
-        "self.set_start_date(2015, 1, 1)", "self.set_start_date(2023, 1, 1)\n        self.set_end_date(2024, 6, 28)"), encoding="utf-8")
+    assert main(["backtest", "rsi_volume", "--run-dir", str(fresh_store.root / "no_model")]) == 1   # no model.pkl yet: says so
+    assert "ql research rsi_volume" in capsys.readouterr().out
+    # research trains and saves the model into the strategy's object store; the backtest loads it from there
+    assert main(["research", "rsi_volume"]) == 0, capsys.readouterr()
+    from quantlab.engine import backtest
+    monkeypatch.setattr(backtest, "SHARE", True)                              # recorded and uploaded, as when sharing is on
+    assert (fresh_store.root / "objects" / "rsi_volume" / "model.pkl").is_file()
     assert main(["backtest", "rsi_volume"]) == 0
     with connect() as conn:
         [run] = E.find(conn, kind="backtest", name="rsi_volume")
@@ -122,7 +133,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert run["summary"]["code"] == registry.code_fingerprint(d)
     with connect() as conn:
         [c] = registry.curves(conn, [run["run_id"]])                                 # the equity curve was uploaded automatically
-    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 300
+    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 100
 
 
 def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):

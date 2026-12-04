@@ -1,4 +1,5 @@
-"""Extra rules for the short-term grades. Moved from
+"""Extra rules for the old 3-month short-term grades (replaced by the 7-day signal on 2026-11-20; kept for notebooks 1-3 and
+01_grades_long/6-7, next to them since 2026-12-03). Moved from
 legends/qc-lab/quantconnect/00_research/02_grades_short/short_ruler.py, logic unchanged.
 
 Short-term grade: S = the 10% most likely to beat SPY over the next h months. The stock pool, answers, grading, main
@@ -22,7 +23,7 @@ month became date, ticker became symbol.
 """
 import pandas as pd
 
-from .grading import assign_grades
+from quantlab.research.grading import assign_grades
 
 HORIZONS = (1, 3)
 MAX_SHORT = 3
@@ -36,7 +37,7 @@ def max_changed(h: int) -> float:
 
 
 def v4_score(u: pd.DataFrame) -> pd.Series:
-    """The v4 score on the panel (definition in quantlab/models/long_v4.py, computed per rating date): the average of
+    """The v4 score on the panel (definition in strategies/long_12m/model_v4.py, computed per rating date): the average of
     the day's
     percentiles of ROIC and earnings yield; those without ROIC are not rated."""
     pct = u[["roic", "earnings_yield"]].groupby(u["date"]).rank(pct=True)

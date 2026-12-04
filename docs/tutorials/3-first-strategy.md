@@ -1,9 +1,9 @@
 # Write and backtest your first strategy
 
-You will create a strategy that buys large companies in an uptrend that dipped hardest this week, backtest it from 2020, and open the run on your dashboard.
+You will create a strategy that buys large companies in an uptrend that dipped hardest this week, backtest it from 2020, and open its report in your browser.
 
 > [!TIP]
-> **You get:** a folder `strategies/rsi_dip/`, one backtest with its statistics in your terminal, and the same run with its equity curve on the dashboard.
+> **You get:** a folder `strategies/rsi_dip/`, one backtest with its statistics in your terminal, and the same run on one page, `report.html`, with its equity curve.
 >
 > **You need:** [tutorial 1](1-setup.md) done: the data pulled and `./scripts/dev.sh` running in another terminal.
 
@@ -13,11 +13,17 @@ You will create a strategy that buys large companies in an uptrend that dipped h
 uv run ql new rsi_dip --description "Large caps in an uptrend that dipped hardest this week"
 ```
 
-The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, the site, its backtests. The command writes three files and prints the strategy's link on your local dashboard:
+> [!TIP]
+> `uv run ql new` with no name asks instead, one question at a time: the name, the author, a template (`ml`, or a copy of
+> any strategy already in `strategies/`), the description, the parameters and paper trading. Each answer is checked before
+> the next question, and nothing is written until you confirm. This tutorial uses the `ml` template, the default.
+
+The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, the site, its backtests. The command writes four files and prints the strategy's link on your local dashboard:
 
 | File | What it is |
 |---|---|
-| `main.py` | The algorithm. It starts as a working momentum skeleton; you replace it in step 3 |
+| `main.py` | The algorithm. It starts as a strategy that trades with the model `research.ipynb` trains; in step 3 you replace it with rules |
+| `research.ipynb` | A notebook (`qb = QuantBook()`, as on QuantConnect) that trains that model: load the data, split by time, train, test, save. `uv run ql research rsi_dip` runs it; this tutorial's rules don't need it ([the model path](#going-further-a-model-instead-of-rules)) |
 | `config.json` | Author (from your `git config`), the description, default parameters, and whether the platform runs it daily |
 | `README.md` | Your notes on the idea and its results |
 
@@ -96,7 +102,7 @@ Parameters are strings in `config.json`; `get_parameter` turns them into the typ
 
 | Piece | In the example | Your options |
 |---|---|---|
-| Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql store info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
+| Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql admin store info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
 | Stock pool | the 500 largest by `log_cap` | `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point in time. There is no index-membership data (no historical S&P 500 lists) |
 | Signal | `rsi_14`, `ma_200` | Any feature column, your own table (`self.mine(...)`), or prices (`self.history(...)`) |
 | Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel`, or your own subclass |
@@ -131,10 +137,13 @@ It prints the run id, the statistics and where to look next:
   Benchmark Return           …
   Excess Annual Return       …
 
-  Folder     data/runs/20261130T133546-658bba/
-  Dashboard  http://localhost:5173/dashboard/strategy/rsi_dip/backtests/20261130T133546-658bba
-             (needs ./scripts/dev.sh running)
+  Folder  data/runs/20261130T133546-658bba/
+  Report  data/runs/20261130T133546-658bba/report.html
+          (open it in a browser: no server needed)
 ```
+
+`report.html` is the whole run on one page: the headline numbers, equity against SPY, the drawdown, every statistic, the
+positions at the end and the last fills. It opens in any browser, offline.
 
 The run folder holds the details:
 
@@ -145,14 +154,56 @@ The run folder holds the details:
 | `positions.json` | What it held at the end (the Positions tab) |
 | `insights/<date>.json` | What your alpha said each day (the Insights tab) |
 | `log.txt` | Your `self.log` and `self.debug` lines, and the engine's |
+| `report.html` | All of the above on one page, for a browser |
 | `charts/` | Your `self.plot` series |
 
-## 5. See it on the dashboard
+## 5. Find your past runs
 
-Open the **Dashboard** link it printed. Every run records itself in the shared database (with your git email) and uploads its folder, so the strategy's **Backtests** tab lists it for everyone: tick several runs to overlay their equity curves. The run's own page shows the statistics, the equity curve, the orders and the log.
+Every run stays in `data/runs/` on your laptop, each with its `report.html`. `uv run ql list` shows each strategy's last
+backtest; the runs one by one:
 
-> [!WARNING]
-> A run of code that differs from the site's copy of the strategy (another branch, unmerged changes) is flagged **Other code**; so is a run on a changed engine (fill rules or statistics). It still shows, it just isn't comparable with the others. Why: [Strategies are folders](../how-it-works/6-strategies.md).
+```bash
+uv run ql admin backtest list rsi_dip        # this strategy's backtests, newest first, with annual return and Sharpe
+uv run ql admin backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
+```
+
+> [!NOTE]
+> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what the team's view needs: runs recorded with your git email, their folders uploaded, and the strategy's **Backtests** tab on the dashboard listing them for everyone.
+
+
+## 6. Paper trade it
+
+When a backtest looks right, let it trade forward on simulated money, one day at a time, from today on:
+
+```bash
+uv run ql paper start rsi_dip
+```
+
+It trades what is due now (the first time: it opens an account with the strategy's `set_cash` and places the first orders),
+then leaves a **node** running in the background: a small Python process that wakes every 10 minutes and, once a new
+day's data is there, trades that day. Orders placed after a close fill at the next open, as in a backtest. Days already
+traded are never changed, so unlike a backtest this result can't be tuned after the fact.
+
+```bash
+uv run ql paper list             # every node: running, stopped or crashed, and its account
+uv run ql paper logs rsi_dip     # what the node did, tick by tick
+uv run ql paper stop rsi_dip     # stop it; the account stays, and start carries it on
+```
+
+```text
+NAME     NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK
+rsi_dip  running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done
+```
+
+The account and the node's files are in `data/paper/rsi_dip/`, with a `report.html` updated after every new day.
+
+- **The laptop slept or was off:** the next tick trades every day it missed, in order.
+- **You changed `main.py`:** from the next day the node trades the new code, as a new segment of the same account (cash and
+  positions carry on).
+- **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
+  account on. `ql doctor` warns about it too.
+
+How an account works: [Paper trading](../how-it-works/11-paper-trading.md).
 
 ## If something goes wrong
 
@@ -162,7 +213,18 @@ Open the **Dashboard** link it printed. Every run records itself in the shared d
 
 ## Going further: a model instead of rules
 
-Instead of hand-written rules like `rsi_14 < 30`, a strategy can train a machine-learning model on many features while the backtest runs, for example every January, and score stocks with it. The engine gives the model only answers known at the time, and `ql backtest` then tells you how it did on days it never saw. `strategies/short_7d_wf` is the worked example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).
+Instead of hand-written rules like `rsi_14 < 30`, a strategy can score stocks with a machine-learning model. The folder `ql new` makes does exactly that before you replace `main.py`: make a second one and run it as it is.
+
+```bash
+uv run ql new ml_idea
+uv run ql research ml_idea     # research.ipynb: train on 2010–2023, print the test numbers for 2024 on, save model.pkl
+uv run ql backtest ml_idea     # main.py loads model.pkl (never retrains) and trades its top 20 from 2024
+```
+
+The notebook and `main.py` share the strategy's object store, as a QuantConnect project's research and algorithm do: the
+notebook saves `model.pkl`, `main.py` reads it. The backtest starts where the test years start, so the model is never graded on
+months it learned from. A model can also be retrained while the backtest runs, for example every January:
+`strategies/short_7d_wf` is that example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).
 
 ## Next
 

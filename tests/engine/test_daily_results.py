@@ -1,13 +1,13 @@
-"""Daily results (quantlab/outputs.py): a live strategy runs for a day -> results/<strategy ID>/<date>.json, never changed once written; uploaded to the canonical copy (bucket)."""
+"""Daily results (quantlab/live/outputs.py): a live strategy runs for a day -> results/<strategy ID>/<date>.json, never changed once written; uploaded to the canonical copy (bucket)."""
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
 
-from quantlab import outputs
 from quantlab.core.settings import Settings
 from quantlab.data import mirror
+from quantlab.live import outputs
 
 DAY = date(2025, 1, 2)
 NOW = datetime(2025, 1, 2, 12, 0, tzinfo=UTC)
@@ -136,15 +136,15 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
-    args = ["results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
+    args = ["admin", "results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
     assert main(args) == 0
     assert (origin / "results" / "long_12m" / "history" / "t1" / "2024-12-31.json").is_file()   # uploaded to the canonical copy
-    assert main(["results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
+    assert main(["admin", "results", "history", "long_12m", "--version", "t1", "--from", "2024-10-01", "--to",
                  "2024-10-02"]) == 1                                                           # not in the features table: failure
-    assert main(["results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
+    assert main(["admin", "results", "produce", "long_12m", "--date", "2024-12-28"]) == 1                # Saturday
     out = capsys.readouterr().out
     assert "Wrote 2 days" in out and "No insights on 2 days" in out and "not a trading day" in out
-    assert main(["results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out
+    assert main(["admin", "results", "list"]) == 0 and "long_12m  version v5" in capsys.readouterr().out
 
 
 TOP_KEYS = ["format", "strategy", "version", "as_of", "data_through", "horizon", "generated_at", "code_version",

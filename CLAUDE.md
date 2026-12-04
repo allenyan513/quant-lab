@@ -9,8 +9,8 @@ The docs for people (tutorials and how each part works) are `docs/*.md`, shown a
 keeps the rules, the docs explain. A change that makes a page untrue fixes the page in the same PR (`tests/test_docs.py` catches names that vanish).
 
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
-writes one result file per day (`quantlab/outputs.py`); that is the platform's only output. With `"paper_trade": {"enabled": true}` the pipeline
-also runs it forward every night on simulated money (`quantlab/paper.py`, bucket `paper/`). A strategy's name is its folder name.
+writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Paper trading runs on laptops for now: `ql paper start <name>`
+leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/`; the cloud's nightly paper step is off (`CLOUD` in `quantlab/live/paper.py`). A strategy's name is its folder name.
 
 ## Who can do what
 
@@ -36,8 +36,9 @@ also runs it forward every night on simulated money (`quantlab/paper.py`, bucket
 ## Layout
 
 ```
-quantlab/  contracts/ (schemas, errors)  core/ (settings, db, run records)  data/ (store, portal, FMP ingest, checks)  testing/ (fake data)
-           features/ models/ research/  engine/ (QC-style backtest and trading)  outputs.py (daily results)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
+quantlab/  core/ (settings, db, run records, errors)  data/ (table schemas, store, portal, FMP ingest, checks)  testing/ (fake data)
+           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (QC-style backtest and trading)  live/ (daily result files, paper trading)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
+           cli/ (the whole `ql` command line: one file per group, it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pages)
 ```
 

@@ -7,13 +7,13 @@ The folder name is the strategy's name (registry.NAME); config.json says who wro
       "author_email": "...",
       "description": "one sentence",         shown on the site
       "parameters": {"version": "v5"},       defaults for get_parameter (strings)
-      "outputs": {                           the daily result file (quantlab/outputs.py), the platform's only output
+      "outputs": {                           the daily result file (quantlab/live/outputs.py), the platform's only output
         "enabled": true,                     the daily pipeline writes results/<name>/<date>.json every trading day
         "schedule": "daily",                 when: only "daily" (each trading day after the US close) for now
         "format": 1,                         the result file format (outputs.FORMAT); a new format is a new number
         "horizon": "12m"                     what the views are about: <n>m months or <n>d trading days
       },
-      "paper_trade": {"enabled": false},     true: run forward every night on simulated money (quantlab/paper.py)
+      "paper_trade": {"enabled": false},     true: run forward every night on simulated money (quantlab/live/paper.py)
       "live_trade": {"enabled": false}       not built yet: must stay false
     }
 
@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 
 KNOWN = ("author", "author_email", "description", "parameters", "outputs", "paper_trade", "live_trade")
 DROPPED = {
@@ -162,3 +162,18 @@ def load_all(root: Path) -> tuple[list[StrategyConfig], dict[str, str]]:
         except ConfigError as e:
             bad[d.name] = str(e)
     return good, bad
+
+
+def set_paper_trade(folder: Path, enabled: bool = True) -> bool:
+    """Turn paper trading on (or off) in strategies/<name>/config.json, keeping every other key and its order; the file is checked
+    by parse() before it is written. Returns False if it was already so. ql admin paper enable. The nightly run picks it up only once the
+    change is merged into main."""
+    folder = Path(folder)
+    f = folder / "config.json"
+    raw = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    if (raw.get("paper_trade") or {}).get("enabled", False) is enabled:
+        return False
+    raw["paper_trade"] = {**(raw.get("paper_trade") or {}), "enabled": enabled}
+    parse(folder.name, raw)
+    f.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return True

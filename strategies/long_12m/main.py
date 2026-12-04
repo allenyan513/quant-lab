@@ -12,7 +12,7 @@ class Long12m(QCAlgorithm):
     the order matters); one FLAT per unscored stock, with tag = the reason (missing_data, ...). Insights last 365 days.
     The engine writes each day's insights to insights/<date>.json in the run directory. Daily production
     (live = true in config.json) publishes them to results/long_12m/<date>.json in the bucket, for anyone to read
-    (quantlab/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
+    (quantlab/live/outputs.py). Grading into tiers or promising to beat SPY is up to the reader.
 
     Trading (2026-11-29), so a backtest has equity, orders and statistics: the insights are turned into positions by the
     framework (quantlab/engine/framework.py). It only reads the insights and never changes them, so the published
@@ -24,12 +24,12 @@ class Long12m(QCAlgorithm):
       Execution   ImmediateExecutionModel: market orders, filled at the next open with the engine's fees and slippage
 
     Parameters (defaults in config.json; top and every only in the code, so the published params stay as they are):
-      version  model version, quantlab.models.get(version); currently v5
+      version  model version, quantlab.models.get(version), the file model_<version>.py in this folder; currently v5
       grid     M = first trading day of each month (backtest default); D = every day (daily production default)
       top      how many stocks to hold; default 20
       every    rebalance on every n-th scoring day; default 1 with grid M (monthly), 21 with grid D (about monthly)
 
-    The features table is part of the data (ql features build); the engine does not compute it mid-backtest.
+    The features table is part of the data (ql admin features build); the engine does not compute it mid-backtest.
     If the table has no row for a day, that day logs an error and is skipped.
     """
 

@@ -1,11 +1,11 @@
-"""Fake database records and daily results: for tests and local console development (quantlab/api/internal/dev.py, ql fixtures seed).
+"""Fake database records and daily results: for tests and local console development (quantlab/api/internal/dev.py, ql admin fixtures seed).
 
     seed_database(conn, store, days)    run records of the daily pipeline (data, features, each live strategy's results step) for the
                                         last `days` days of the daily feature grid, two failed data updates, one failed results run,
                                         and the experiment registrations of make_runs. Does nothing if job_runs already has rows
     seed_results(settings, store, days) the real daily result files (outputs.produce) of every live strategy for the last `days`
                                         days of the daily feature grid (skipped where they exist), with fake_trained_models
-    seed_paper(settings, store, root)   a paper account of strategies/paper_demo with two segments (quantlab/paper.py)
+    seed_paper(settings, store, root)   a paper account of strategies/paper_demo with two segments (quantlab/live/paper.py)
     fake_trained_models(root)           context manager: the trained models (short_v1) read a tiny fake tree file under root
                                         instead of the real one (which only the bucket has), so the same fake data gives the
                                         same results on every machine
@@ -18,9 +18,9 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 
-from quantlab import outputs
 from quantlab.data.calendar import prev_session
 from quantlab.data.store import Store
+from quantlab.live import outputs
 
 from .fixtures import make_runs
 
@@ -42,7 +42,9 @@ def fake_trained_models(root):
     a laptop), never in fake data. Inside this block it reads a tiny file of the same format written to root instead
     (two trees: short-term return and ROIC, so scores differ between stocks), with MODEL_SHA256 set to that file's hash.
     Everything is put back on exit. Tests and local fake data must never depend on the real file."""
-    from quantlab.models import _trained, short_v1
+    from quantlab import models
+    from quantlab.models import trained as _trained
+    short_v1 = models.get("short_v1")
     f = short_v1.FEATURES
     dump = {"feature_names": list(f), "tree_info": [_split(f.index("ret_5d"), 0.0, -0.2, 0.3),
                                                     _split(f.index("roic"), 0.1, -0.1, 0.15)]}
@@ -183,14 +185,14 @@ def _data_through(day: date):
 
 
 def seed_paper(settings, store: Store, strategies_root, connect=None) -> list[str]:
-    """A paper account for the Paper trade tab (quantlab/paper.py): strategies/paper_demo with paper on, opened 2024-11-01, its
+    """A paper account for the Paper trade tab (quantlab/live/paper.py): strategies/paper_demo with paper on, opened 2024-11-01, its
     parameters changed for the last night (a second segment from 2024-12-02), run every night to the fake data's end. Nothing is uploaded. With connect, one
     succeeded job_runs record (product paper:paper_demo) for the last night. Skipped when the account exists. Returns the steps' details."""
     from pathlib import Path
 
-    from quantlab import paper
     from quantlab.core import runs
     from quantlab.data.calendar import next_session
+    from quantlab.live import paper
     settings = replace(settings, data_origin=None)
     d = Path(strategies_root) / PAPER_DEMO
     d.mkdir(parents=True, exist_ok=True)

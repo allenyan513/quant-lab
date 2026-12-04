@@ -126,7 +126,7 @@ class TimeRules:
 
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
-            from quantlab.contracts.errors import NotSupported
+            from quantlab.core.errors import NotSupported
             raise NotSupported(f"time zone {time_zone} in time_rules.at", 3)
         t = time(hour, minute, second)
         return TimeRule(f"at({t:%H:%M:%S})", lambda d: [t])
@@ -225,7 +225,7 @@ class ScheduleManager:
         if self._live:
             from .training import TrainingError
             raise TrainingError("training inside a strategy runs only in backtests; daily production scores with a "
-                                "frozen model from quantlab/models/ (one file per version)")
+                                "frozen model (strategies/<name>/model_<version>.py, one per version)")
 
     def training(self, *args) -> ScheduledEvent:
         """schedule.training(date_rule, time_rule, callback): QC's name for a scheduled event that trains a model

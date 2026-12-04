@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quantlab.contracts.schemas import TABLES
 from quantlab.data.ingest import current_symbols, prices, securities, statements
 from quantlab.data.quality import blocking_failures, run_checks
+from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
 from quantlab.testing import cases as K
 

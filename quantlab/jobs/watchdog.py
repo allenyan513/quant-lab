@@ -6,10 +6,10 @@ Each problem logs one alert line (alerts.fire("deadline", ...)), and the "quant-
 """
 from datetime import datetime
 
-from quantlab import outputs
 from quantlab.core import db, runs
 from quantlab.core.log import log
 from quantlab.data.calendar import grading_day, prev_session
+from quantlab.live import outputs
 
 from . import alerts
 from .daily import NO_MODEL
@@ -24,8 +24,8 @@ def check(deps, now: datetime | None = None) -> list[str]:
     problems = []
     with deps.connect() as conn:
         missing = db.pending(conn)
-        if missing:   # migrations are run by hand (ql db migrate); code that needs one fails until it is run
-            problems.append(f"database migrations not run yet: {missing}. Run QUANTLAB_ENV_FILE=.env.prod uv run ql db migrate")
+        if missing:   # migrations are run by hand (ql admin db migrate); code that needs one fails until it is run
+            problems.append(f"database migrations not run yet: {missing}. Run QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate")
         for s in deps.output_strategies():
             if deps.has_result(s, as_of):
                 continue

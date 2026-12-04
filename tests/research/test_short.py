@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from quantlab.research import short as S
+import short_ruler as S                         # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 
 def _u(months=6, n=40, seed=0):
@@ -17,7 +17,8 @@ def _u(months=6, n=40, seed=0):
 
 
 def test_v4_score_matches_model():
-    from quantlab.models import long_v4
+    from quantlab import models
+    long_v4 = models.get("v4")
     u = _u()
     s = S.v4_score(u)
     one = u[u["date"] == u["date"].iloc[0]].set_index("sid")

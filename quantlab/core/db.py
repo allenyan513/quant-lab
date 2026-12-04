@@ -7,6 +7,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 from psycopg.rows import dict_row
@@ -96,7 +97,7 @@ MIGRATE_LOCK = 7_310_001       # key of pg_advisory_xact_lock: only one migratio
 
 def migrate(url, sql_dir=SQL_DIR):
     """Run the migrations that have no record in schema_migrations. All in one transaction, under one lock: if two run at once, the later one
-    waits for the earlier one to finish, then finds nothing to do. The online database is migrated by hand (ql db migrate), never at startup.
+    waits for the earlier one to finish, then finds nothing to do. The online database is migrated by hand (ql admin db migrate), never at startup.
 
     Decided by "which numbers have not run yet", not by "the largest number": if two branches merge one after the other and the smaller number arrives later, it still runs.
     Returns the numbers run this time."""
@@ -163,3 +164,22 @@ def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = 
                 from .log import log
                 log("db.advisory_lock.lost", severity="WARNING", key=key, error=f"{type(e).__name__}: {e}"[:300])
                 conn.close()                                 # mark the broken connection as closed so the outer with does not try to commit it
+
+
+# -- what a connection string points at (ql admin web, the local console) --
+
+LOCAL_HOSTS = ("", "localhost", "127.0.0.1", "::1")
+
+
+def is_local(url: str) -> bool:
+    """Whether the database address points to this machine (including Unix sockets: host is a path). Only the host name is looked at, the address is not printed."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if "host=/" in (parts.query or ""):
+        return True
+    return host in LOCAL_HOSTS
+
+
+def member(url: str) -> bool:
+    """Whether it is connected as the member account (qclab_member: can read, can only write research and backtest results)."""
+    return urlsplit(url).username == "qclab_member"

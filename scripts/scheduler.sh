@@ -16,7 +16,7 @@
 #   gcloud scheduler jobs pause  quantlab-daily --location us-east1 --project default-allen
 #   gcloud scheduler jobs resume quantlab-daily --location us-east1 --project default-allen
 #   gcloud scheduler jobs run    quantlab-daily --location us-east1 --project default-allen
-# A past grading day: QUANTLAB_ENV_FILE=.env.prod uv run ql job start daily --as-of <day>
+# A past grading day: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <day>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

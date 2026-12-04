@@ -21,7 +21,7 @@ that row (any number differs),
 add a row with version n+1, and known_date is the day the change was found. Old versions are never deleted or changed.
 
 Updates: the daily update calls ingest on the first trading day of each week (also when the table does not exist yet,
-which is the first backfill); `ql data french` can be run manually at any time.
+which is the first backfill); `ql admin data french` can be run manually at any time.
 Download, parse, compare with the latest version in the table; if nothing changed write nothing, and only write a new
 version when something changed, archiving the raw CSV under raw/french/.
 """
@@ -35,7 +35,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.schemas import TABLES
+from quantlab.data.schemas import TABLES
 
 from . import Context
 

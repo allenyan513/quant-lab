@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, chunks
@@ -55,7 +55,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     store = Store(root)
     start = store.info("calendar")["min_date"]
     if start is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
     progress = _BackfillProgress(store.root / "raw" / "_backfill.json", first, date.fromisoformat(start))
     # load start: only what is earlier belongs to backfill. Fixed at the first backfill
     cutoff = progress.cutoff
@@ -217,7 +217,7 @@ def _new_keys(ctx: Context, table: str, df: pd.DataFrame) -> pd.DataFrame:
     """Keep only primary keys not yet in the table: backfill does not change existing rows."""
     if df.empty:
         return df
-    from quantlab.contracts.schemas import TABLES as SPECS
+    from quantlab.data.schemas import TABLES as SPECS
     key = list(SPECS[table].key)
     have = ctx.read(table, key, "sid in (select unnest(?::integer[]))", [sorted(set(df["sid"].astype(int)))])
     if have.empty:
@@ -392,7 +392,7 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     store = Store(root)
     last_day = store.info("calendar")["max_date"]
     if last_day is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql data load")
+        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),

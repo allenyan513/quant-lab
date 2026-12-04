@@ -16,7 +16,7 @@ from datetime import date, datetime, time, timedelta
 
 import pandas as pd
 
-from quantlab.contracts.errors import NotSupported
+from quantlab.core.errors import NotSupported
 
 from .symbol import Symbol, adjust_of, check_resolution
 

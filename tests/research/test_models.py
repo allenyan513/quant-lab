@@ -1,10 +1,14 @@
-"""Models v4 and v5."""
+"""Models v4 and v5 (strategies/long_12m/)."""
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.models import long_v4, long_v5
+from quantlab.core.settings import REPO
+
+long_v4, long_v5 = models.get("v4"), models.get("v5")     # strategies/long_12m/model_v4.py, model_v5.py
 
 REASONS = ("not_found", "missing_data")
 
@@ -23,6 +27,10 @@ def test_registry():
     assert models.get("v4") is long_v4 and models.get("v5") is long_v5
     with pytest.raises(KeyError):
         models.get("v2")
+    # each model lives with the strategy that uses it, its file named after its version (2026-12-03)
+    where = {v: Path(models.get(v).__file__).relative_to(REPO).as_posix() for v in models.all_versions()}
+    assert where == {"short_v1": "strategies/short_7d/model_short_v1.py", "v4": "strategies/long_12m/model_v4.py",
+                     "v5": "strategies/long_12m/model_v5.py"}
 
 
 @pytest.mark.parametrize("m", [long_v4, long_v5])

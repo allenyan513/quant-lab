@@ -21,23 +21,25 @@ changed=$({ [[ -n $base ]] && git diff --name-only "$base"; git diff --name-only
 
 # Path prefix -> test folders. The first matching prefix wins; "ALL" = every fast test; "" = only the always-run guards.
 AREAS=(
-  "quantlab/contracts/ ALL"  "quantlab/testing/ ALL"  "tests/conftest.py ALL"  "pyproject.toml ALL"  "uv.lock ALL"
+  "quantlab/data/schemas.py ALL"  "quantlab/core/errors.py ALL"  "quantlab/testing/ ALL"  "tests/conftest.py ALL"  "pyproject.toml ALL"  "uv.lock ALL"
   "quantlab/data/ tests/data tests/core"
   "quantlab/core/ tests/core tests/jobs tests/web"
+  "quantlab/doctor.py tests/core"
   "quantlab/engine/ tests/engine tests/jobs"
-  "quantlab/outputs.py tests/engine tests/jobs tests/web"
-  "strategies/ tests/engine"
+  "quantlab/live/ tests/engine tests/jobs tests/web"
+  "strategies/ tests/engine tests/research"
   "quantlab/features/ tests/research"
   "quantlab/research/ tests/research"
   "quantlab/models/ tests/research tests/engine"
   "quantlab/api/ tests/web"
   "web/ tests/web"
   "quantlab/jobs/ tests/jobs"
-  "quantlab/cli.py tests/core"
+  "quantlab/cli/ tests/core tests/data tests/engine tests/jobs tests/research"
   "sql/ tests/core tests/web"
   "tests/core/ tests/core"  "tests/data/ tests/data"  "tests/engine/ tests/engine"  "tests/jobs/ tests/jobs"
   "tests/research/ tests/research"  "tests/web/ tests/web"  "tests/perf_budget.json tests/web"
   "tests/test_ "  "tests/tables.json "                 # the repo-wide guards: always run anyway
+  "research/02_grades_short/ tests/research tests/engine"
   "docs/ "  "research/ "  ".claude/ "  "CLAUDE.md "  "README.md "  "scripts/ "  ".github/ "  "Dockerfile tests/jobs tests/core"
 )
 

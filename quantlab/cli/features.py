@@ -1,22 +1,22 @@
-"""ql features ...
+"""ql admin features ... (all admin since 2026-12-03: a teammate's research reads the features table in a notebook)
 
-        ql features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
-        ql features build --grid D --date 2026-11-19                     compute one day only (the daily pipeline calls the same function)
-        ql features build ... --only roic,earnings_yield                 compute only these features, other feature columns already in the table are kept
-        ql features build ... --dry-run                                  compute and print an overview, do not write the table
-    ql features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
+        ql admin features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
+        ql admin features build --grid D --date 2026-11-19               compute one day only (the daily pipeline calls the same function)
+        ql admin features build ... --only roic,earnings_yield           compute only these features, other feature columns already in the table are kept
+        ql admin features build ... --dry-run                            compute and print an overview, do not write the table
+    ql admin features build --grid D --from 2008-01-02 --to 2026-11-23 --stage data/stage/features
                                                                      large backfill: compute locally first, one file per
                                                                      year
-    ql features push data/stage/features                             then upload in one go (takes the lock, one data version)
-    ql features list                                                 registered features and descriptions
+    ql admin features push data/stage/features                       then upload in one go (takes the lock, one data version)
+    ql admin features list                                           registered features and descriptions
 """
 import sys
 from datetime import date
 from pathlib import Path
 
 
-def register(subparsers) -> None:
-    features = subparsers.add_parser("features", help="Universe and features").add_subparsers(
+def register(user, admin) -> None:
+    features = admin.add_parser("features", help="Features: which exist, build them (writes the data)").add_subparsers(
         dest="features_command", required=True)
     build = features.add_parser("build", help="Build features and write them into the data directory")
     build.add_argument("--grid", choices=["M", "D"], default="D", help="M = first trading day of each month; D = every day")
@@ -27,9 +27,9 @@ def register(subparsers) -> None:
     build.add_argument("--dry-run", action="store_true", help="Build without writing")
     build.add_argument("--stage", type=Path, help="Large backfill: save one file per year into this directory, without writing the data "
                                                   "directory or the bucket; years already saved are skipped (rerun to resume). "
-                                                  "Then upload them all at once with ql features push")
+                                                  "Then upload them all at once with ql admin features push")
     push = features.add_parser("push", help="Write the files saved by --stage into the data directory (into the bucket when the local copy mirrors it), as one data version")
-    push.add_argument("stage", type=Path, help="The directory used by ql features build --stage")
+    push.add_argument("stage", type=Path, help="The directory used by ql admin features build --stage")
     push.set_defaults(func=_push)
     build.set_defaults(func=_build)
     features.add_parser("list", help="Registered features and their descriptions").set_defaults(func=_list)
@@ -40,8 +40,7 @@ def _build(args, settings) -> int:
     from quantlab.data import mirror
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import month_starts
+    from quantlab.features.api import month_starts
     if bool(args.date) == bool(args.first or args.last):
         print("Give either --date or --from/--to", file=sys.stderr)
         return 2
@@ -71,8 +70,7 @@ def _build_part(args, settings, dates, names, quiet: bool) -> None:
 
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import build_features, merge_existing, with_month_rows, write_features
+    from quantlab.features.api import build_features, merge_existing, with_month_rows, write_features
     t0 = time.monotonic()
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -96,8 +94,7 @@ def _stage(args, settings, dates, names, years) -> int:
 
     from quantlab.data.portal import DataPortal
     from quantlab.data.store import Store
-
-    from .api import build_features, merge_existing, with_month_rows
+    from quantlab.features.api import build_features, merge_existing, with_month_rows
     args.stage.mkdir(parents=True, exist_ok=True)
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -117,7 +114,7 @@ def _stage(args, settings, dates, names, years) -> int:
         tmp.rename(out)                                    # rename only after the write finishes: an interruption never leaves half a file
         print(f"{year}: {len(part)} days, {len(df):,} rows, {out.stat().st_size / 1e6:,.0f} MB, "
               f"{time.monotonic() - t0:.0f} s (data version {store.version})", flush=True)
-    print(f"All built. Upload with: ql features push {args.stage}")
+    print(f"All built. Upload with: ql admin features push {args.stage}")
     return 0
 
 
@@ -158,7 +155,7 @@ def _nothing():
 
 
 def _summary(df, names) -> None:
-    from .api import feature_names
+    from quantlab.features.api import feature_names
     names = names or feature_names()
     for on, g in df.groupby("date"):
         u = g[g["in_universe"]]
@@ -167,8 +164,8 @@ def _summary(df, names) -> None:
 
 
 def _list(args, settings) -> int:
-    from .api import feature_names
-    from .registry import FEATURES
+    from quantlab.features.api import feature_names
+    from quantlab.features.registry import FEATURES
     for n in feature_names():
         f = FEATURES[n]
         need = ", ".join(s for s in (f"{f.quarters} quarters" if f.quarters else "", f"{f.bars} daily bars" if f.bars else "") if s)

@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from quantlab.contracts.errors import QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.data.portal import DataPortal
 
 FIELDS_CSV = Path(__file__).with_name("fields.csv")

@@ -4,7 +4,6 @@ Tests pass a fake Deps and do not use this file.
 from datetime import date
 from functools import partial
 
-from quantlab import outputs, paper
 from quantlab.core import db
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, quality
@@ -13,6 +12,7 @@ from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.features import api as features
 from quantlab.features import coverage
+from quantlab.live import outputs, paper
 
 from .daily import Deps
 
@@ -43,7 +43,8 @@ def real_deps(settings: Settings) -> Deps:
                 has_result=lambda strategy, as_of: outputs.exists(settings.data_root, strategy.id, as_of),
                 produce=partial(outputs.produce, settings),
                 record_flags=quality.precompute_flags, record_coverage=coverage.precompute,
-                paper_strategies=paper.paper_strategies,
-                paper_has_day=lambda strategy, as_of: paper.has_day(settings.data_root, strategy.id, as_of),
-                paper_step=partial(paper.step, settings),
-                paper_close_off=lambda: paper.close_off(settings, settings.data_root, paper.off_strategies()))
+                # paper trading is laptop-only for now (paper.CLOUD): None = the pipeline has no paper step
+                paper_strategies=paper.paper_strategies if paper.CLOUD else None,
+                paper_has_day=(lambda strategy, as_of: paper.has_day(settings.data_root, strategy.id, as_of)) if paper.CLOUD else None,
+                paper_step=partial(paper.step, settings) if paper.CLOUD else None,
+                paper_close_off=(lambda: paper.close_off(settings, settings.data_root, paper.off_strategies())) if paper.CLOUD else None)

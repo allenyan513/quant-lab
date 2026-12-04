@@ -1,8 +1,8 @@
-"""Technical features for the short-term trading signal (issue #145 item one): recent returns, RSI, moving averages,
-position vs highs and lows, volatility, volume.
+"""Technical features: recent returns, RSI, moving averages, position vs highs and lows, volatility, volume. Any strategy
+reads them from the features table like every other feature.
 
-Source is the research prototype quantlab/research/tech.py (notebooks research/02_grades_short/5, 6). The prototype
-computes everything at once on wide tables of the full history,
+They were first added for the 7-day signal (issue #145 item one). Source is the research prototype
+research/02_grades_short/tech.py (notebooks research/02_grades_short/5, 6). The prototype computes everything at once on wide tables of the full history,
 here each rating date takes only the latest 253 daily bars to compute the last day's value; the two sides share no
 computation, and test_technical.py checks them against each other one by one.
 
@@ -53,7 +53,7 @@ def _ret(n: int):
 
 
 for _n in (1, 3, 5, 10, 63):
-    feature(f"ret_{_n}d", bars=_n + 1, source="research/tech.py")(_ret(_n))
+    feature(f"ret_{_n}d", bars=_n + 1, source="research/02_grades_short/tech.py")(_ret(_n))
 
 
 def _rsi(n: int):
@@ -92,7 +92,7 @@ def _wilder(v: np.ndarray, n: int) -> np.ndarray:
 
 
 for _n in (14, 5):
-    feature(f"rsi_{_n}", bars=BARS, source="Wilder 1978; research/tech.py")(_rsi(_n))
+    feature(f"rsi_{_n}", bars=BARS, source="Wilder 1978; research/02_grades_short/tech.py")(_rsi(_n))
 
 
 def _ma(n: int):
@@ -107,10 +107,10 @@ def _ma(n: int):
 
 
 for _n in (20, 50, 200):
-    feature(f"ma_{_n}", bars=_n, source="research/tech.py")(_ma(_n))
+    feature(f"ma_{_n}", bars=_n, source="research/02_grades_short/tech.py")(_ma(_n))
 
 
-@feature("high_52w", bars=YEAR, source="George & Hwang 2004; research/tech.py")
+@feature("high_52w", bars=YEAR, source="George & Hwang 2004; research/02_grades_short/tech.py")
 def high_52w(x):
     """How far the D−1 close is from the highest close of the latest 252 trading days (≤ 0). Needs prices on at least 120 days."""
     c = x.close
@@ -121,7 +121,7 @@ def high_52w(x):
     return _out(x, a[-1] / top - 1, c.columns)
 
 
-@feature("range_20d", bars=20, source="research/tech.py")
+@feature("range_20d", bars=20, source="research/02_grades_short/tech.py")
 def range_20d(x):
     """Where the D−1 close sits between the lowest and highest close of the latest 20 trading days (0 = lowest, 1 = highest). Needs prices on at least 15 days; empty when high equals low."""
     c = x.close
@@ -153,8 +153,8 @@ def _std(r: np.ndarray, least: int) -> np.ndarray:
     return np.where(k >= max(least, 2), np.sqrt(ss / np.maximum(k - 1, 1)), np.nan)
 
 
-feature("vol_20d", bars=21, source="research/tech.py")(_vol(20, 15))
-feature("vol_60d", bars=61, source="research/tech.py")(_vol(60, 40))
+feature("vol_20d", bars=21, source="research/02_grades_short/tech.py")(_vol(20, 15))
+feature("vol_60d", bars=61, source="research/02_grades_short/tech.py")(_vol(60, 40))
 
 
 def _usual(dv: np.ndarray) -> np.ndarray:
@@ -169,7 +169,7 @@ def _usual(dv: np.ndarray) -> np.ndarray:
     return np.where(med > 0, med, np.nan)
 
 
-@feature("volume_1d", volume_bars=60, source="research/tech.py")
+@feature("volume_1d", volume_bars=60, source="research/02_grades_short/tech.py")
 def volume_1d(x):
     """D−1 dollar volume as a multiple of usual (60-day median)."""
     v = x.dollar_volume
@@ -179,7 +179,7 @@ def volume_1d(x):
     return _out(x, a[-1] / _usual(a), v.columns)
 
 
-@feature("volume_5d", volume_bars=60, source="research/tech.py")
+@feature("volume_5d", volume_bars=60, source="research/02_grades_short/tech.py")
 def volume_5d(x):
     """Average dollar volume over the latest 5 days as a multiple of usual (60-day median). Needs data on at least 3 of the 5 days."""
     v = x.dollar_volume
@@ -192,7 +192,7 @@ def volume_5d(x):
     return _out(x, mean / _usual(a), v.columns)
 
 
-@feature("down_volume_10d", bars=11, volume_bars=10, source="research/tech.py")
+@feature("down_volume_10d", bars=11, volume_bars=10, source="research/02_grades_short/tech.py")
 def down_volume_10d(x):
     """Share of the latest 10 days' dollar volume traded on down days (0–1). High = selling on heavy volume. Needs data on at least 7 of the 10 days."""
     c, v = x.close, x.dollar_volume
@@ -211,7 +211,7 @@ def down_volume_10d(x):
         return _out(x, np.where(total > 0, part / total, np.nan), cols)
 
 
-@feature("log_cap", source="research/short_signal.py", note="The prototype rolled the monthly market cap forward by price; this uses the D−1 market cap directly")
+@feature("log_cap", source="research/02_grades_short/short_signal.py", note="The prototype rolled the monthly market cap forward by price; this uses the D−1 market cap directly")
 def log_cap(x):
     """Natural log of market cap (D−1)."""
     cap = x.base["market_cap"].astype("float64")

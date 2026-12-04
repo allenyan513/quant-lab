@@ -3,8 +3,8 @@
     (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
     -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
-    results/<strategy id>/<date>.json in the bucket (quantlab/outputs.py). That file is the platform's only output.
-    -> (5) paper trading: each strategy with paper_trade.enabled is run forward on simulated money up to D's open (quantlab/paper.py);
+    results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
+    -> (5) paper trading: each strategy with paper_trade.enabled is run forward on simulated money up to D's open (quantlab/live/paper.py);
     the day just closed goes to paper/<strategy id>/<account>/<day>.json. Strategies switched off get their running account ended.
 
 This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
@@ -28,9 +28,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
-from quantlab.contracts.errors import DataCheckFailed, DataNotReady
 from quantlab.core import NY, runs
 from quantlab.core.db import advisory_lock
+from quantlab.core.errors import DataCheckFailed, DataNotReady
 from quantlab.core.log import log
 from quantlab.core.settings import Settings
 from quantlab.data.calendar import grading_day, is_session, prev_session
@@ -265,7 +265,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
 
 
 def _paper_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
-    """Run every strategy with paper on up to D's open (quantlab/paper.py). One run record per try (job_runs: product = paper:<id>);
+    """Run every strategy with paper on up to D's open (quantlab/live/paper.py). One run record per try (job_runs: product = paper:<id>);
     T already stored = skipped without a record (the schedule calls every 30 minutes). Returns "whether anything failed"; one strategy failing does not affect the others."""
     if deps.paper_strategies is None or deps.paper_step is None:
         return False
@@ -359,7 +359,7 @@ def _step(steps, name, state, detail, t0, **extra):
 
 def _finish(deps, run_id, kind, error):
     with deps.connect() as conn:
-        runs.finish(conn, run_id, "failed", kind, f"{type(error).__name__}: {error}")
+        runs.fail(conn, run_id, kind, f"{type(error).__name__}: {error}")
 
 
 def _save(deps, fn, *args):
