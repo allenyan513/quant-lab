@@ -1,19 +1,22 @@
 # region imports
 from AlgorithmImports import *
+from ensemble import FEATURES, Ensemble
 
 # endregion
 
-SCORES = "ensemble_21d_scores"         # data/mine/ensemble_21d_scores.parquet, made by build_scores.py
+H = 21                          # horizon: the label is the rank of the return over the next 21 trading days
+FIRST = "2008-01-02"            # earliest rating day trained on (the daily features grid starts here)
+EVERY = 5                       # one rating day in five (neighbouring days' answers overlap); phases 0..4 averaged
 
 
 class Ensemble21dAlpha(AlphaModel):
-    """Step 1, alpha: every trading day, take the newest day of ensemble scores in data/mine/ensemble_21d_scores
-    (out-of-sample LightGBM + logistic regression ranks of the next 21 trading days, see build_scores.py) and emit an UP
-    insight for each stock in the top `top` share. Each insight lasts `hold_days` calendar days (about 21 trading days),
-    so a pick is held for about four weeks unless it is picked again, which extends it.
+    """Step 1, alpha: every trading day, score the day's universe with the newest yearly model (ensemble.py: LightGBM +
+    logistic regression, trained inside this backtest on answers already known) and emit an UP insight for each stock
+    in the top `top` share. Each insight lasts `hold_days` calendar days (about 21 trading days), so a pick is held
+    for about four weeks unless it is picked again, which extends it.
 
-    The scores of a day are known after that day's close (no known_date in the table), so they are read the next time
-    the framework runs and orders fill at the following open: nothing from the future is used."""
+    algorithm.features() gives only the newest rating day visible now, and orders fill at the next open: nothing from
+    the future is used."""
 
     def __init__(self, top: float = 0.10, hold_days: int = 30):
         self.top = top
@@ -21,19 +24,22 @@ class Ensemble21dAlpha(AlphaModel):
         self.last = None
 
     def update(self, algorithm, data):
-        # algorithm.mine() attaches a Symbol to every row it returns, and this table returns all past days (millions of
-        # rows), which made a 15-year backtest take hours. So read through the same point-in-time portal without
-        # Symbols, keep only the newest day's picks, and turn just those ~240 sids into Symbols.
-        s = algorithm._ctx.portal.mine(SCORES, ["rank_pct"])
-        if s.empty:
+        if "ensemble" not in algorithm.models:         # a backtest that starts after January: train on its first day
+            algorithm.retrain()
+            if "ensemble" not in algorithm.models:
+                return []                              # no answers known yet to learn from
+        x = algorithm.features(names=FEATURES, grid="D")
+        if x.empty:
             return []
-        day = s["date"].max()
+        day = x["date"].iloc[0]
         if day == self.last:
-            return []                                  # no new score day yet (weekend, holiday or end of the table)
+            return []                                  # no new rating day yet
         self.last = day
-        sids = s.loc[(s["date"] == day) & (s["rank_pct"] > 1 - self.top), "sid"]
-        symbols = [algorithm._ctx.symbol_of(int(sid)) for sid in sids]
-        return [Insight.price(sym, self.hold, InsightDirection.UP) for sym in symbols if sym is not None]
+        key = algorithm.models.latest_info("ensemble")["key"]
+        score = pd.Series(algorithm.models.latest("ensemble").predict(x), index=x.index)
+        picks = score[score.rank(pct=True) > 1 - self.top]
+        return [Insight.price(s, self.hold, InsightDirection.UP, magnitude=float(v), source_model=key)
+                for s, v in picks.items()]
 
 
 FREE_CASH = 0.0025          # same margin as PortfolioTarget.percent (FREE_PORTFOLIO_VALUE_PERCENTAGE in the engine)
@@ -92,8 +98,8 @@ class Ensemble21d(QCAlgorithm):
       3. Risk management          MaximumSecurityWeight(max_weight); no stop loss (the research had none)
       4. Execution                ImmediateExecutionModel: orders fill at the next open
 
-    Before a backtest, build the scores once (about 20 minutes):
-      uv run --with scikit-learn python strategies/ensemble_21d/build_scores.py
+    Every January (and on the first day) it trains a new model inside the backtest (retrain, ensemble.py), on rows whose
+    21-day answer was already known, so every score is out of sample. Needs the dev dependencies (lightgbm, scikit-learn).
     Run it:  uv run ql backtest ensemble_21d
     Parameters (defaults in config.json; override with --param top=0.05):
       top          share of the universe to buy each day (0.10 = top 10%)
@@ -110,12 +116,29 @@ class Ensemble21d(QCAlgorithm):
             self.set_end_date(*(int(x) for x in end.split("-")))
         self.set_cash(1_000_000)
         self.set_benchmark("SPY")
-        self.add_equity("SPY")
+        spy = self.add_equity("SPY").symbol
         top = float(self.get_parameter("top", 0.10))
         hold_days = int(self.get_parameter("hold_days", 30))
         max_weight = float(self.get_parameter("max_weight", 0.1))
         band = float(self.get_parameter("band", 0.5))
+        self.train(self.date_rules.year_start(spy), self.time_rules.at(9, 0), self.retrain)   # every January
         self.set_alpha(Ensemble21dAlpha(top, hold_days))                         # 1. alpha
         self.set_portfolio_construction(BandedEqualWeighting(band))             # 2. portfolio construction
         self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. risk management
         self.set_execution(ImmediateExecutionModel())                            # 4. execution
+
+    def retrain(self):
+        """A new yearly model: for each phase, the rows whose 21-day answer is already known (training_data leaves out
+        the newest 21 rating days), one rating day in five; the same cut as research's walk_forward."""
+        model, described = Ensemble(), None
+        for phase in range(EVERY):
+            data = self.training_data(FEATURES, Label.forward_rank(H), grid="D", first=FIRST, every=EVERY, phase=phase)
+            if len(data.y) == 0:
+                continue
+            model.fit_phase(data.x, data.y)
+            if described is None:
+                described = data                       # the json describes phase 0 (the others differ only in phase)
+        if described is None:
+            return
+        key = self.models.save("ensemble", model, described, phases=len(model.lgbm))
+        self.log(f"{self.time.date()}: trained {key} ({len(model.lgbm)} phases), rating days to {described.last}")

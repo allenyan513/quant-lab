@@ -14,7 +14,7 @@ logistic regression the steadier ones), so their average is steadier than either
 
 ## How it works
 
-1. **Alpha** (`Ensemble21dAlpha`): every trading day it reads the newest day of `data/mine/ensemble_21d_scores` and
+1. **Alpha** (`Ensemble21dAlpha`): every trading day it scores the day's universe with the newest yearly model and
    emits an UP insight lasting 30 calendar days (about 21 trading days) for each stock in the top 10% by ensemble.
 2. **Portfolio construction** (`BandedEqualWeighting`): equal weight across every stock with a live insight (the
    union of the last ~21 trading days' picks, about 600 stocks). A holding within half to one and a half times its
@@ -23,28 +23,28 @@ logistic regression the steadier ones), so their average is steadier than either
 3. **Risk management**: `MaximumSecurityWeight(0.1)`. No stop loss.
 4. **Execution**: `ImmediateExecutionModel`, orders fill at the next open.
 
-### The score table `data/mine/ensemble_21d_scores`
+### The model (`ensemble.py`), trained inside the backtest
 
-Made by `build_scores.py` (about 20 minutes), because the engine cannot train models inside a backtest yet (roadmap,
-Framework 1):
+Every January (and on the backtest's first day) `retrain` trains a new model with `self.train` and
+`self.training_data`, on rows whose 21-day answer was already known: every score is out of sample.
 
 | Model | Inputs | Target |
 | --- | --- | --- |
-| LightGBM | the 25 `short_v1` features, raw values, the same tree settings as `short_v1` (in build_scores.py), 300 rounds | rank of the next 21 trading days' return within the day |
+| LightGBM | the 25 `short_v1` features, raw values, the same tree settings as `short_v1`, 300 rounds | rank of the next 21 trading days' return within the day |
 | Logistic regression (C=0.1) | 10 features (`rsi_14`, `momentum_12_1`, `vol_20d`, `volume_5d`, `roic`, `ret_1d`, `profit_stability`, `gross_profitability`, `sue`, `log_cap`) as day ranks | beats the day's median |
 | Ensemble | average of the two scores' day ranks | |
 
-- **Walk-forward**: the model for year Y trains only on rating days whose 21-day answer was known before Y starts
-  (gap 21 trading days), one day in every 5, five samplings averaged. Scores start in 2012, so every score in the
-  table is out of sample.
-- **known_date**: none, so a row counts as known after the close of its date; the strategy acts on it the next day.
-- Only rows in each day's top 30% are kept. The table ends 21 trading days before the data does (the last days have
-  no answer yet in the research dataset), so this is a backtest-only strategy for now.
+- **Walk-forward**: the model for year Y learns from rating days 2008 onward whose answer was known before Y starts
+  (`training_data` leaves out the newest 21 rating days), one day in every 5; each model is trained on all five
+  samplings (phases) and their scores are averaged. Scores start in 2012.
+- **Backtests only**: `self.train` raises in live mode, and lightgbm and scikit-learn are dev dependencies, so outputs
+  and paper trading stay off.
+- The same training rule as research's `walk_forward`: the logistic regression scores match the research version
+  exactly; LightGBM's match up to its row sampling (correlation 0.97), since the rows come in another order.
 
 ## Results
 
 ```bash
-uv run --with scikit-learn python strategies/ensemble_21d/build_scores.py   # once
 uv run ql backtest ensemble_21d
 ```
 
