@@ -39,15 +39,15 @@ class NotebookError(Exception):
 def run(path: Path, timeout: int = 600, on_cell=None) -> Ran:
     """Run every code cell in order and save the outputs into the file. on_cell(index, total, cell) is called before each code cell
     and once more after it with the cell's printed text (index counts code cells from 1). Raises NotebookError if it can't start."""
+    path = Path(path)
+    if not path.is_file():                     # before the imports: a wrong path is the more useful error, with or without the runner
+        raise NotebookError(f"{path} does not exist")
     try:
         import nbformat
         from nbclient import NotebookClient
         from nbclient.exceptions import CellExecutionError, CellTimeoutError
     except ImportError as e:
         raise NotebookError(f"the notebook runner is not installed ({e.name}): run uv sync") from e
-    path = Path(path)
-    if not path.is_file():
-        raise NotebookError(f"{path} does not exist")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")              # a cell without an id (older notebooks): given one below
