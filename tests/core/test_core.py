@@ -20,7 +20,7 @@ D = date(2026, 11, 20)
 def test_settings_defaults_and_overrides():
     s = settings.load({})
     assert s.data_root == settings.REPO / "data" and s.database_url is None and s.api_token is None
-    assert (s.fmp_rate, s.fmp_budget_gb) == (120, 10.0)
+    assert s.fmp_rate == 120
     assert s.data_origin is None and s.code_version
     s = settings.load({"QUANTLAB_DATA": "/data", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",

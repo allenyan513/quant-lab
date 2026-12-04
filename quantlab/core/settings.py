@@ -45,7 +45,6 @@ class Settings:
     api_token: str | None = None
     fmp_api_key: str | None = None
     fmp_rate: int = 120
-    fmp_budget_gb: float = 10.0
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env.dev, .env or .env.prod); empty if none was read

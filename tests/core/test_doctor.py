@@ -14,7 +14,7 @@ def by_name(found):
 def test_no_data_yet_fails_with_the_fix(settings):
     got = by_name(doctor.checks(settings))
     assert got["Data"].level == doctor.FAIL and got["Data"].fix == "uv run ql data pull"
-    assert got["Data source"].level == doctor.WARN
+    assert got["Data source"].level == doctor.OK and got["Settings"].level == doctor.WARN     # one warning for one cause
 
 
 def test_data_here_is_ok_and_old_data_only_warns(settings, fresh_store):

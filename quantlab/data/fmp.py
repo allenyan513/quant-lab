@@ -48,7 +48,15 @@ class BudgetExceeded(FmpError):
     """The rolling 30-day traffic went over the set limit."""
 
 
+BUDGET_BYTES = 10 * 1024 ** 3   # the pipeline's limit on the rolling 30-day traffic (10 GB)
+
+
 class FmpClient:
+    @classmethod
+    def for_store(cls, settings, store) -> "FmpClient":
+        """The client the data jobs use: key and rate from settings, the 30-day budget, the traffic ledger in the store."""
+        return cls(settings.fmp_api_key, settings.fmp_rate, BUDGET_BYTES, usage_path=store.root / "raw" / "fmp" / "_usage.json")
+
     def __init__(self, api_key: str, rate: int = 120, budget_bytes: int | None = None, usage_path: Path | None = None,
                  recorder: Callable[[str, dict, object], None] | None = None,
                  transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep,

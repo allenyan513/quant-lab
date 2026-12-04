@@ -20,30 +20,31 @@ def source_of(user_agent: str | None) -> str:
     return "scheduler" if (user_agent or "").startswith(SCHEDULER_AGENT) else "manual"
 
 
+def _quietly(connect, sql, args, **context) -> bool:
+    """Run one write; if the database can't be written, log a warning and return False (recording must not stop a task)."""
+    try:
+        with connect() as conn:
+            conn.execute(sql, args)
+    except Exception as e:  # noqa: BLE001 -- a record that can't be written must not stop the task
+        log("task_calls.not_recorded", severity="WARNING", **context, error=f"{type(e).__name__}: {e}")
+        return False
+    return True
+
+
 def begin(connect, task, source, as_of=None):
     """Record that a call came in (state running). Returns its call_id, or None if it could not be written."""
     call_id = uuid.uuid4()
-    try:
-        with connect() as conn:
-            conn.execute("insert into task_calls (call_id, task, source, as_of, state) values (%s, %s, %s, %s, 'running')",
-                         (call_id, task, source, as_of))
-    except Exception as e:  # noqa: BLE001 -- a record that can't be written must not stop the task
-        log("task_calls.not_recorded", severity="WARNING", task=task, error=f"{type(e).__name__}: {e}")
-        return None
-    return call_id
+    ok = _quietly(connect, "insert into task_calls (call_id, task, source, as_of, state) values (%s, %s, %s, %s, 'running')",
+                  (call_id, task, source, as_of), task=task)
+    return call_id if ok else None
 
 
 def end(connect, call_id, state, http_status=None, detail=None):
     """Record how a call ended. No-op without a call_id."""
-    if call_id is None:
-        return
-    try:
-        with connect() as conn:
-            conn.execute("update task_calls set state = %s, http_status = coalesce(%s, http_status), detail = %s::jsonb, "
-                         "finished_at = now() where call_id = %s",
-                         (state, http_status, None if detail is None else json.dumps(detail, default=str), call_id))
-    except Exception as e:  # noqa: BLE001
-        log("task_calls.not_recorded", severity="WARNING", call_id=str(call_id), error=f"{type(e).__name__}: {e}")
+    if call_id is not None:
+        _quietly(connect, "update task_calls set state = %s, http_status = coalesce(%s, http_status), detail = %s::jsonb, "
+                 "finished_at = now() where call_id = %s",
+                 (state, http_status, None if detail is None else json.dumps(detail, default=str), call_id), call_id=str(call_id))
 
 
 def between(conn, first, last):
@@ -60,13 +61,8 @@ def first_called_at(conn):
 def answered(connect, call_id, http_status):
     """/daily/start records the HTTP status it gave the caller. The run itself (/tasks/daily) records the state; if the service failed
     before the run could (state still running and not a 202), the call ends as error."""
-    if call_id is None:
-        return
-    try:
-        with connect() as conn:
-            conn.execute("update task_calls set http_status = %s, "
-                         "state = case when state = 'running' and %s <> 202 then 'error' else state end, "
-                         "finished_at = case when state = 'running' and %s <> 202 then now() else finished_at end "
-                         "where call_id = %s", (http_status, http_status, http_status, call_id))
-    except Exception as e:  # noqa: BLE001
-        log("task_calls.not_recorded", severity="WARNING", call_id=str(call_id), error=f"{type(e).__name__}: {e}")
+    if call_id is not None:
+        _quietly(connect, "update task_calls set http_status = %s, "
+                 "state = case when state = 'running' and %s <> 202 then 'error' else state end, "
+                 "finished_at = case when state = 'running' and %s <> 202 then now() else finished_at end "
+                 "where call_id = %s", (http_status, http_status, http_status, call_id), call_id=str(call_id))

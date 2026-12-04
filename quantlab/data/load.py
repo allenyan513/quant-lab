@@ -57,8 +57,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
         raise QuantLabError(f"Load range is empty: {first} to {last}")
     store = Store.init(root)
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient.for_store(settings, store)
     try:
         store = _load_securities(store, fmp, last, only, log)
         sec, sym = store.read("securities"), store.read("symbols")

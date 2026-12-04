@@ -65,8 +65,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     if only is not None:
         symbols = {s: sid for s, sid in symbols.items() if s in set(only) or s == "SPY"}
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient.for_store(settings, store)
     budget = None if budget_gb is None else budget_gb * 1e9
     report = BackfillReport(store.version)
     try:
@@ -395,8 +394,7 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
         raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient.for_store(settings, store)
     progress_path = store.root / "raw" / "_delisted.json"
     done = set(json.loads(progress_path.read_text()).get("done", [])) if progress_path.exists() else set()
     report = DelistedReport(store.version)

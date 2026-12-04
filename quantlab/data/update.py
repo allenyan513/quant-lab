@@ -117,8 +117,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     txn = store.begin(note=f"Daily update {day}")
     recorder = Recorder()
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient.for_store(settings, store)
     fmp.set_recorder(recorder)
     if french_get is None and own:
         french_get = french.download
