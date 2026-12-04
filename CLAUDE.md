@@ -38,7 +38,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 ```
 quantlab/  core/ (settings, db, run records, errors)  data/ (table schemas, store, portal, FMP ingest, checks)  testing/ (fake data)
            features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (QC-style backtest and trading)  live/ (daily result files, paper trading)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
-           cli/ (the whole `ql` command line: one file per group, it only parses, calls the core and prints; core code never imports it)
+           cli/ (the whole `ql` command line: one file per command or group, named after it; it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pages)
 ```
 

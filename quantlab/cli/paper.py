@@ -43,7 +43,7 @@ def register(user, admin) -> None:
 
 def _start(args, settings) -> int:
     from quantlab.cli import console
-    from quantlab.cli.strategy import strategy_name
+    from quantlab.cli.common import strategy_name
     from quantlab.live import node
     try:
         every = node.parse_every(args.every)

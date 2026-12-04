@@ -1,5 +1,5 @@
 """Point the data's CURRENT back to an old version, holding the pipeline lock: no rollback while the pipeline is running.
-Used by ql admin job rollback (quantlab/cli/jobs.py) and the service's POST /tasks/rollback (quantlab/jobs/http.py).
+Used by ql admin job rollback (quantlab/cli/job.py) and the service's POST /tasks/rollback (quantlab/jobs/http.py).
 When there is a source of truth (the bucket), its CURRENT is changed (quantlab/data/mirror.py)."""
 from functools import partial
 

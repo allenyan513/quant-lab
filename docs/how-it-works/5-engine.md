@@ -253,18 +253,18 @@ flowchart LR
     I -->|the daily pipeline only| P["result file<br/>results/&lt;name&gt;/D.json"]
 ```
 
-`ql admin live <name>` runs one day the way the daily pipeline does for a strategy with outputs on. The day defaults to the next trading day that is due a result, so the data stops at the close before it.
+`ql admin results try <name>` runs one day the way the daily pipeline does for a strategy with outputs on. The day defaults to the next trading day that is due a result, so the data stops at the close before it.
 
 - The start date in your code is ignored (the log says so); start and end are both D.
 - D has no daily bar yet, so there is no open, no close, no `on_data`, no `on_end_of_day`, and **no four-step framework** (it runs at the close). Orders are placed but never fill.
 - Scheduled events still run. That is why the strategies with outputs (`long_12m`, `short_7d`) score stocks in a scheduled event at 09:00 and hand them over with `self.emit_insights(...)`: their insights exist on a live day.
 - `self.live_mode` is `True`, and `self.object_store` reads and writes the strategy's shared folder directly.
-- `ql admin live` publishes nothing and records nothing: the result stays in the run folder. The daily pipeline does the same run and wraps `insights/<D>.json` into the strategy's result file. How: [Strategies are folders](6-strategies.md#daily-result-files).
+- `ql admin results try` publishes nothing and records nothing: the result stays in the run folder. The daily pipeline does the same run and wraps `insights/<D>.json` into the strategy's result file. How: [Strategies are folders](6-strategies.md#daily-result-files).
 
 On the fake data, whose last day is 2024-12-31:
 
 ```bash
-uv run ql admin live long_12m --date 2025-01-02
+uv run ql admin results try long_12m --date 2025-01-02
 ```
 
 ```text
@@ -372,7 +372,8 @@ For now a run is neither recorded nor uploaded, and there is no Dashboard line, 
 | `quantlab/engine/statistics.py` | The statistics and the Equity and Drawdown charts |
 | `quantlab/engine/results.py` | The run folder: `run.json`, `log.txt`, `charts/`, `insights/` |
 | `quantlab/engine/api.py` | `run_algorithm`: loading a strategy folder and running it |
-| `quantlab/cli/strategy.py` | `ql new`, `ql list`, `ql research`, `ql backtest`, `ql admin backtest`, `ql admin live` |
+| `quantlab/cli/backtest.py` | `ql backtest`, `ql admin backtest` |
+| `quantlab/cli/results.py` | `ql admin results try` (and the other `ql admin results` commands) |
 | `quantlab/engine/report.py` | `report.html` in each backtest's run folder |
 | `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
 | `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |

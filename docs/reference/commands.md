@@ -113,7 +113,7 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin job watchdog` | Is every result file for the next trading day there? Prints the problems | anyone (alerts only from the cloud) |
 | `ql admin job start <daily or watchdog> [--as-of …]` | Ask the online service to run it (reruns, backfills) | owner |
 | `ql admin job rollback <version>` | Point the data's current version back, holding the pipeline lock | owner (or a local data directory) |
-| `ql admin live <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
+| `ql admin results try <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
 | `ql admin results list` | Strategies with outputs on, their versions and horizons | anyone |
 | `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
 | `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |

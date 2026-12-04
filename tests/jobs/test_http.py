@@ -132,7 +132,7 @@ def test_ql_job_start(tmp_path, capsys):
 
     import httpx
 
-    from quantlab.cli.jobs import run_start
+    from quantlab.cli.job import run_start
     from quantlab.core.settings import Settings
     sent = []
     post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731

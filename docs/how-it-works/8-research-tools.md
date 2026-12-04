@@ -299,5 +299,5 @@ This is how the ranking strategies are checked: the trading statistics say wheth
 | `quantlab/research/lab/` | `ql admin lab ablate`: presets, columns, training, comparison |
 | `quantlab/research/ff.py` | Fama-French factors and alpha |
 | `quantlab/research/evaluate.py` | `ql backtest --evaluate` |
-| `quantlab/cli/research.py` | `ql admin study …` |
+| `quantlab/cli/study.py` | `ql admin study …` |
 | `research/` | The notebooks, by topic |

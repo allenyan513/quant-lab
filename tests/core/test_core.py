@@ -96,7 +96,7 @@ def test_pending_lists_what_migrate_would_run(empty_pg):
 def test_ql_db_status_and_migrate(empty_pg, tmp_path, capsys):
     from argparse import Namespace
 
-    from quantlab.cli.core import _db_migrate, _db_status
+    from quantlab.cli.db import _db_migrate, _db_status
     from quantlab.core.settings import Settings
     s = Settings(data_root=tmp_path, database_url=empty_pg)
     assert _db_status(Namespace(), s) == 0 and "not run yet: [1, 2" in capsys.readouterr().out

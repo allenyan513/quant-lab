@@ -5,7 +5,7 @@ import json
 import pytest
 
 from quantlab import cli
-from quantlab.cli import strategy as scli
+from quantlab.cli import common as scli
 from quantlab.engine import registry, report
 
 
