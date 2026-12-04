@@ -4,6 +4,8 @@ import json
 import shutil
 from datetime import date
 
+import pytest
+
 from quantlab.cli import main
 from quantlab.engine import backtest
 from quantlab.engine.registry import STRATEGIES
@@ -81,6 +83,7 @@ def test_start_and_end_are_gone(capsys):
     assert "--start and --end are gone" in out and "set_start_date" in out
 
 
+@pytest.mark.laptop                                                         # lightgbm is a dev dependency
 def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
     """Ablation linked to the database registration: before, kind = ablation was not accepted by the database constraint and failed right at the start. Now it is registered as research and the console's research page shows it."""
     import dataclasses
