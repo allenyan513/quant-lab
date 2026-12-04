@@ -24,6 +24,7 @@ AREAS=(
   "quantlab/data/schemas.py ALL"  "quantlab/core/errors.py ALL"  "quantlab/testing/ ALL"  "tests/conftest.py ALL"  "pyproject.toml ALL"  "uv.lock ALL"
   "quantlab/data/ tests/data tests/core"
   "quantlab/core/ tests/core tests/jobs tests/web"
+  "quantlab/doctor.py tests/core"
   "quantlab/engine/ tests/engine tests/jobs"
   "quantlab/live/ tests/engine tests/jobs tests/web"
   "strategies/ tests/engine tests/research"

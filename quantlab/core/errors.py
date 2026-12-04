@@ -1,8 +1,24 @@
-"""Error types."""
+"""Error types. The command line prints a QuantLabError as its message and its `fix` (the next step), never a traceback
+(quantlab/cli/__init__.py); any other exception is a bug and keeps its traceback."""
+from typing import ClassVar
 
 
 class QuantLabError(Exception):
-    """Base class of the errors the platform raises itself."""
+    """Base class of the errors the platform raises itself. `fix`: what the user does next; a subclass sets a default, a raise
+    may pass its own (fix=...). Empty when the message already says it."""
+
+    fix = ""
+
+    def __init__(self, *args, fix: str | None = None):
+        super().__init__(*args)
+        if fix is not None:
+            self.fix = fix
+
+
+class ConfigError(QuantLabError):
+    """A setting is missing or points at nothing (quantlab/core/settings.py)."""
+
+    fix = "put the .env file you were given in the repo root (the names it needs are in .env.example)"
 
 
 class StoreConflict(QuantLabError):
@@ -37,16 +53,15 @@ class DataCheckFailed(QuantLabError):
         super().__init__(f"{len(failed)} blocking check(s) failed" + (f": {first}" if first else ""))
 
 
-class GradeError(QuantLabError):
-    """Error producing scores: a model file missing, replaced (sha256) or in another format (quantlab/models/trained.py)."""
-
-
-TIERS = {2: "tier-2 API (orders and portfolio)", 3: "tier-3 API (other assets, intraday frequencies, brokers)"}
+class ModelFileError(QuantLabError):
+    """A model file can't be used: missing, replaced (sha256 differs), in another format, or trained on other features (quantlab/models/trained.py)."""
 
 
 class NotSupported(QuantLabError):
     """A QC interface that is not implemented yet was called."""
 
+    TIERS: ClassVar[dict[int, str]] = {2: "tier-2 API (orders and portfolio)", 3: "tier-3 API (other assets, intraday frequencies, brokers)"}
+
     def __init__(self, name: str, tier: int):
         self.name, self.tier = name, tier
-        super().__init__(f"{name} is part of the {TIERS.get(tier, f'tier-{tier} API')}, not implemented yet")
+        super().__init__(f"{name} is part of the {self.TIERS.get(tier, f'tier-{tier} API')}, not implemented yet")

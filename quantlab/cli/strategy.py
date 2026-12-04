@@ -29,7 +29,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from quantlab.core import console
+from quantlab.cli import console
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
@@ -133,7 +133,7 @@ def _params(items: list[str]) -> dict[str, str]:
 
 def _report(result, kind: str, link: str | None = None) -> int:
     """Status line, the statistics, on failure the error and the last lines of the log, and last where to find the run
-    (quantlab/core/console.py: where things are always comes last, right above the prompt)."""
+    (quantlab/cli/console.py: where things are always comes last, right above the prompt)."""
     ok = result.status == "completed"
     console.status(ok, f"{kind} {result.status}", result.run_id)
     console.fields(list(result.statistics.items()), right=True)

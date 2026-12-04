@@ -30,13 +30,15 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from .errors import ConfigError
+
 REPO = Path(__file__).resolve().parents[2]
 
 
 SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the production service (.claude/rules/deploy.md)
 LOCAL_DASHBOARD = "http://localhost:5173/dashboard"                      # ./scripts/dev.sh with its default WEB_PORT
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Settings:
     data_root: Path
     database_url: str | None = None
@@ -47,7 +49,7 @@ class Settings:
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env.dev, .env or .env.prod); empty if none was read
-    read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints (added last: positional arguments don't move)
+    read_token: str | None = None            # QCLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     neon_auth_url: str | None = None         # QCLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QCLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
@@ -55,7 +57,7 @@ class Settings:
 
     def db_url(self) -> str:
         if not self.database_url:
-            raise RuntimeError("QCLAB_DATABASE_URL is not set")
+            raise ConfigError("QCLAB_DATABASE_URL is not set: this step needs the database")
         return self.database_url
 
 
@@ -93,7 +95,8 @@ def _env_files(environ) -> list[Path]:
     path = Path(chosen).expanduser()
     path = path if path.is_absolute() else REPO / path
     if not path.is_file():
-        raise RuntimeError(f"the file {ENV_FILE_VAR} points to does not exist: {path}")
+        raise ConfigError(f"the file {ENV_FILE_VAR} points to does not exist: {path}",
+                          fix=f"create {path.name}, or run without {ENV_FILE_VAR}")
     return files + ([path] if path not in files else [])
 
 
