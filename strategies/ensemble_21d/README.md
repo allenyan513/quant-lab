@@ -2,9 +2,9 @@
 
 Author: Hyunsook Youn
 
-**Conclusion**: Not worth trading as it is. 2012-01 .. 2026-11 on the platform it made 12.85% a year (Sharpe 0.77,
-max drawdown -41%) against SPY's 14.60%. It beat SPY in 2012-2020 (15.9% vs 15.0%) and fell behind from 2021
-(8.6% vs 14.0%), the same picture as the research, so the research result holds under real fills and fees.
+**Conclusion**: Not worth trading as it is. 2012-01 .. 2026-12 on the platform it made 12.90% a year (Sharpe 0.76,
+max drawdown -42%) against SPY's 14.59%. It beat SPY in 2012-2020 (16.0% vs 15.0%) and fell behind from 2021
+(8.3% vs 13.7%), the same picture as the research, so the research result holds under real fills and fees.
 
 ## How it makes money
 
@@ -18,7 +18,8 @@ logistic regression the steadier ones), so their average is steadier than either
    emits an UP insight lasting 30 calendar days (about 21 trading days) for each stock in the top 10% by ensemble.
 2. **Portfolio construction** (`BandedEqualWeighting`): equal weight across every stock with a live insight (the
    union of the last ~21 trading days' picks, about 600 stocks). A holding within half to one and a half times its
-   target is not traded, which cut fees about 9x. It values the portfolio once per day instead of once per target,
+   target is not traded, which cut fees about 9x. No new target below $1 (the universe's price floor), so a bad
+   close in the data can't size a slot into a million shares. It values the portfolio once per day instead of once per target,
    which took the full backtest from over a day to about 30 minutes with the same results.
 3. **Risk management**: `MaximumSecurityWeight(0.1)`. No stop loss.
 4. **Execution**: `ImmediateExecutionModel`, orders fill at the next open.
@@ -48,25 +49,26 @@ Every January (and on the backtest's first day) `retrain` trains a new model wit
 uv run ql backtest ensemble_21d
 ```
 
-2012-01-03 .. 2026-11, defaults, $1M start, fills at the next open, IB fees (local run, about 30 minutes):
+2012-01-03 .. 2026-12-03, defaults, $1M start, fills at the next open, IB fees (local run with the yearly training, about
+50 minutes):
 
 | | ensemble_21d | SPY |
 | --- | --- | --- |
-| Annual return | 12.85% | 14.60% |
-| Sharpe | 0.77 | |
-| Max drawdown | -41.1% | |
-| Annual return 2012-2020 | 15.9% | 15.0% |
-| Annual return 2021-2026 | 8.6% | 14.0% |
-| Turnover a year | 853% | |
-| Fills / fees | 74,989 / $98,491 | |
+| Annual return | 12.90% | 14.59% |
+| Sharpe | 0.76 | |
+| Max drawdown | -42.1% | |
+| Annual return 2012-2020 | 16.0% | 15.0% |
+| Annual return 2021-2026 | 8.3% | 13.7% |
+| Turnover a year | 852% | |
+| Fills / fees | 74,806 / $99,274 | |
 
 By year (%):
 
 | | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ensemble_21d | 19.7 | 40.7 | 9.4 | -0.8 | 15.7 | 20.9 | -2.3 | 26.8 | 19.0 | 20.0 | -18.0 | 20.2 | 16.4 | 5.4 | 10.6 |
+| ensemble_21d | 20.3 | 41.9 | 9.0 | -0.4 | 16.2 | 21.7 | -2.4 | 27.0 | 16.9 | 20.6 | -17.5 | 19.4 | 15.2 | 5.1 | 11.4 |
 | SPY | 14.2 | 32.3 | 13.5 | 1.2 | 12.0 | 21.7 | -4.6 | 31.2 | 18.3 | 28.7 | -18.2 | 26.2 | 24.9 | 17.7 | 9.2 |
 
-The platform number (12.85%) is close to the research backtest (12.7%), so the simple research costs were about
+The platform number (12.90%) is close to the research backtest (12.7%), so the simple research costs were about
 right. The weak years since 2021 are the years the biggest stocks led the market, which an equal weight across
 ~600 stocks cannot follow.
