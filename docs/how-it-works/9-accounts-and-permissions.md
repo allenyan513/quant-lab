@@ -60,7 +60,7 @@ flowchart LR
 
 What `/files` allows with either token (`quantlab/api/files.py`):
 
-- `GET` `CURRENT` and anything under `manifests/`, `core/`, `features/`, `models/`, `runs/`, `results/`. Not `raw/`.
+- `GET` `CURRENT` and anything under `manifests/`, `core/`, `features/`, `models/`, `runs/`, `results/`, `paper/`, `raw/` (the archived FMP responses, since 2026-12-04).
 - `PUT` a file under `runs/<run_id>/`, only if that `run_id` is already registered in `experiments`, at most 30 MB, and **write-once**: the same bytes again are fine (a retried upload), different bytes are a 409.
 - Nothing else. Your laptop's client refuses other writes before they are even sent.
 

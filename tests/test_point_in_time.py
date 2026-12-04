@@ -23,6 +23,7 @@ BANNED_MODULES = {
     "pyarrow": "reads Parquet around DataPortal",
     "duckdb": "reads the data files around DataPortal",
     "quantlab.research": "research code sees the future (DataPortal with no as_of)",
+    "quantlab.data.sync": "downloads files of the bucket around DataPortal",
 }
 # Names the code that computes must not use (an attribute, or a call by that name).
 BANNED_NAMES = {
@@ -30,6 +31,9 @@ BANNED_NAMES = {
     "store": "portal.store is the whole store, future included",
     "market_portal": "the brokerage's view, which includes what a strategy may not know yet",
 }
+# A path into raw/ (the archived FMP responses, `ql data pull --raw`): every response ever fetched, with no known_date
+# to cut it at "now". For checking the data by hand, never for computing.
+RAW_PATH = "raw/"
 # Reading the system clock: "today" comes from the run (the rating day, the algorithm's time), never from the machine.
 CLOCK = {"today", "now", "utcnow"}
 
@@ -87,6 +91,8 @@ def problems(path: Path) -> list[str]:
         name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
         if name in BANNED_NAMES:
             out.append(f"{node.lineno}: uses .{name} ({BANNED_NAMES[name]})")
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and RAW_PATH in node.value:
+            out.append(f"{node.lineno}: reads raw/ (archived responses, not cut at \"now\")")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             f = node.func
             if f.attr in CLOCK:
@@ -148,11 +154,13 @@ def test_the_check_catches_the_slips_it_is_for(tmp_path):
         "    c = date.today()\n"
         "    d = portal.at(None)\n"
         "    from quantlab.research import panel\n"
+        "    e = open(root + '/raw/fmp/profile/x.jsonl.gz')\n"
+        "    from quantlab.data.sync import pull_raw\n"
         "    return portal.at(c).prices()\n", encoding="utf-8")
     got = problems(bad)
-    assert [p.split(":")[0] for p in got] == ["2", "5", "6", "7", "8", "9"], got
+    assert [p.split(":")[0] for p in got] == ["2", "5", "6", "7", "8", "9", "10", "11"], got
     ok = tmp_path / "ok.py"
-    ok.write_text("def f(portal, day):\n    return portal.at(day).prices(fields=('close',))\n", encoding="utf-8")
+    ok.write_text("def f(portal, day):\n    return portal.at(day).prices(fields=('close',), adjust='raw')\n", encoding="utf-8")
     assert problems(ok) == []
     portals = tmp_path / "portals.py"
     portals.write_text("DataPortal(s)\nDataPortal(s, None)\nDataPortal(s, as_of=None)\nDataPortal(s, d)\n"

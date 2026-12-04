@@ -31,7 +31,7 @@ The daily update, in order: today's list of securities, prices for the last 5 tr
 
 ### Raw responses
 
-Every successful FMP response of an update is archived next to the tables, as `raw/fmp/<endpoint>/<time>.jsonl.gz`, and committed with them. They are there to answer "what did FMP actually say that day?". They stay in the bucket: `/files` doesn't serve them and `ql data pull` doesn't fetch them.
+Every successful FMP response of an update is archived next to the tables, as `raw/fmp/<endpoint>/<time>.jsonl.gz`, and committed with them. They are there to answer "what did FMP actually say that day?". They are not part of a version, so a plain `ql data pull` leaves them out; `ql data pull --raw` fetches them (see [below](#ql-data-pull)).
 
 ## The tables
 
@@ -219,6 +219,36 @@ Run it again and it prints `downloaded 0 files (0.0 MB), 44 already local`.
 
 > [!NOTE]
 > `--tables prices_daily,securities` pulls only those tables, but the local manifest then lists only those tables, so the other tables can't be read until the next version arrives. Pull everything unless disk space forces you not to.
+
+### The raw responses: `--raw`
+
+`--raw` also downloads the archived responses under `raw/` (about 850 MB in all on 2026-12-04, a few MB more each day), to see what FMP actually sent. Pick a part of them with `--endpoint` (comma separated; an endpoint includes the folders under it) and `--from` / `--to` (the UTC day the response was archived):
+
+```bash
+uv run ql data pull --raw --endpoint historical-price-eod --from 2026-12-03 --to 2026-12-03
+```
+
+```text
+  raw historical-price-eod/dividend-adjusted: 1 files
+  raw historical-price-eod/light: 1 files
+  raw historical-price-eod/non-split-adjusted: 1 files
+Raw: downloaded 3 files (0.8 MB), 0 already local, under data/raw
+```
+
+Each file is gzip-compressed JSON lines, one request per line: the parameters sent and the data FMP answered.
+
+```python
+import gzip, json
+path = "data/raw/fmp/historical-price-eod/non-split-adjusted/20261203T222733Z-0003.jsonl.gz"
+lines = [json.loads(x) for x in gzip.open(path)]
+lines[0]["params"]       # {'symbol': 'SPY', 'from': '2026-11-25', 'to': '2026-12-03'}
+lines[0]["data"][0]      # {'symbol': 'SPY', 'date': '2026-12-03', 'adjOpen': 733.1, ...}
+```
+
+A whole backfill is much bigger: `--from 2026-11-01` on this endpoint alone was 263 MB.
+
+> [!WARNING]
+> Raw responses have no `known_date`: they are every answer FMP ever gave, so reading them in a feature, model or strategy would see the future. They are for checking the data by hand only; `tests/test_point_in_time.py` fails on a `raw/` path in that code.
 
 ## Where it lives in the code
 
