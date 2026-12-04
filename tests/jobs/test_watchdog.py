@@ -37,7 +37,7 @@ def test_a_migration_not_run_is_a_problem(deps, world, connect, capsys):
 def test_missing_file_is_one_problem_and_one_alert(deps, world, connect, capsys):
     world.written.add(("short_7d", AS_OF))
     with connect() as conn:
-        runs.finish(conn, _run(conn, "long_12m", AS_OF, "v5"), "failed", "model_error", "OutputError: emitted no insights")
+        runs.fail(conn, _run(conn, "long_12m", AS_OF, "v5"), "model_error", "OutputError: emitted no insights")
     [problem] = watchdog.check(deps, NOW)
     assert problem.startswith("long_12m: no result for 2026-11-20") and "results/long_12m/2026-11-20.json" in problem
     assert "failed model_error" in problem and "no insights" in problem
@@ -48,7 +48,7 @@ def test_missing_file_is_one_problem_and_one_alert(deps, world, connect, capsys)
 def test_never_started_points_at_the_stuck_upstream_step(deps, world, connect):
     world.written.add(("short_7d", AS_OF))
     with connect() as conn:
-        runs.finish(conn, _run(conn, "data", date(2026, 11, 19), "-"), "failed", "data_not_ready", "FMP is not complete yet")
+        runs.fail(conn, _run(conn, "data", date(2026, 11, 19), "-"), "data_not_ready", "FMP is not complete yet")
     [problem] = watchdog.check(deps, NOW)
     assert "stuck at the data update" in problem and "data_not_ready" in problem
 

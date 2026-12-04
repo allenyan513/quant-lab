@@ -1,8 +1,8 @@
-"""ql doctor: is this laptop ready? One line per check (quantlab/core/doctor.py), and the command that fixes each problem.
+"""ql doctor: is this laptop ready? One line per check (quantlab/doctor.py), and the command that fixes each problem.
 
     ql doctor        exit 0 when nothing fails (warnings are fine), 1 otherwise
 """
-from quantlab.core import console
+from quantlab.cli import console
 
 
 def register(user, admin) -> None:
@@ -11,7 +11,7 @@ def register(user, admin) -> None:
 
 
 def _doctor(args, settings) -> int:
-    from quantlab.core.doctor import FAIL, OK, WARN, checks
+    from quantlab.doctor import FAIL, OK, WARN, checks
     found = checks(settings)
     mark = {OK: "✓", WARN: "!", FAIL: "✗"}
     width = max(len(c.name) for c in found)

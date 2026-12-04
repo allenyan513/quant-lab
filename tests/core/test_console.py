@@ -1,7 +1,7 @@
-"""Command-line output (quantlab/core/console.py): aligned blocks, plain text off a terminal, colour on one."""
+"""Command-line output (quantlab/cli/console.py): aligned blocks, plain text off a terminal, colour on one."""
 import io
 
-from quantlab.core import console
+from quantlab.cli import console
 
 
 class Tty(io.StringIO):

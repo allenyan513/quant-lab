@@ -9,7 +9,7 @@ import pytest
 
 from quantlab import cli
 from quantlab.core import db, runs, settings
-from quantlab.core.errors import DataCheckFailed, NotSupported, SchemaError
+from quantlab.core.errors import ConfigError, DataCheckFailed, NotSupported, SchemaError
 from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 
 D = date(2026, 11, 20)
@@ -25,9 +25,10 @@ def test_settings_defaults_and_overrides():
     s = settings.load({"QUANTLAB_DATA": "/data", "QCLAB_DATABASE_URL": "postgres://x",
                        "QCLAB_API_TOKEN": "t", "FMP_API_KEY": "k", "QUANTLAB_FMP_RATE": "300",
                        "QUANTLAB_CODE_VERSION": "abc1234"})
-    assert s == settings.Settings(Path("/data"), "postgres://x", "t", "k", 300, 10.0, "abc1234")
+    assert s == settings.Settings(data_root=Path("/data"), database_url="postgres://x", api_token="t", fmp_api_key="k", fmp_rate=300,
+                                  code_version="abc1234")
     assert s.db_url() == "postgres://x"
-    with pytest.raises(RuntimeError, match="QCLAB_DATABASE_URL"):
+    with pytest.raises(ConfigError, match="QCLAB_DATABASE_URL"):
         settings.load({}).db_url()
 
 
@@ -225,17 +226,13 @@ def test_run_lifecycle(db):
 
 def test_run_failures_and_attempts(db):
     first, _ = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
-    runs.finish(db, first, "failed", "model_error", "x" * 5000)
+    runs.fail(db, first, "model_error", "x" * 5000)
     second, attempt = runs.start(db, "long_12m", D, "v5", "primary", code_version="c")
     assert attempt == 2
-    runs.finish(db, second, "failed", "data_not_ready", "not here yet")
+    runs.fail(db, second, "data_not_ready", "not here yet")
     last = runs.last_run(db, "long_12m", D, "v5")
     assert last["run_id"] == second and last["error"] == "not here yet"
     assert sorted(len(r["error"]) for r in runs.search(db, "long_12m", status="failed")) == [12, 4000]    # cut to 4000 characters
-    assert runs.failed_attempts(db, "long_12m", D, "v5") == 2
-    assert runs.failed_attempts(db, "long_12m", D, "v5", not_counted=["data_not_ready"]) == 1
-    with pytest.raises(ValueError):
-        runs.finish(db, second, "succeeded")
     with pytest.raises(ValueError, match="not job_runs fields"):
         runs.note(db, second, counts={"S": 1})
 
@@ -243,17 +240,24 @@ def test_run_failures_and_attempts(db):
 def test_error_kinds_and_products(db):
     for kind in ("fmp_error", "data_check_failed", "model_error", "internal", "data_not_ready"):
         run_id, _ = runs.start(db, "data", D, "-", "primary", code_version="c")
-        runs.finish(db, run_id, "failed", kind, "reason")
+        runs.fail(db, run_id, kind, "reason")
     run_id, _ = runs.start(db, "features", D, "-", "primary", code_version="c")
     runs.succeed(db, run_id)
     assert runs.last_run(db, "features", D, "-")["status"] == "succeeded"
     assert len(runs.search(db, "data")) == 5 and len(runs.search(db, "data", first=D, last=D, limit=3)) == 3
-    board = runs.board(db, "features", D)
-    assert len(board) == 1 and board[0]["status"] == "succeeded"
 
 
 
 # -- command line --
+
+def test_cli_prints_a_platform_error_with_its_fix_and_no_traceback(monkeypatch, tmp_path, capsys):
+    """P4: a QuantLabError reaching the command line is one ✗ line and the → fix, exit 1; anything else stays a traceback (a bug)."""
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
+    assert cli.main(["list"]) == 1
+    err = capsys.readouterr().err
+    assert "✗ the file QUANTLAB_ENV_FILE points to does not exist" in err and "→ create nope.env" in err
+    assert "Traceback" not in err
+
 
 def test_cli_skips_milestones_that_are_not_there(capsys):
     with pytest.raises(SystemExit) as e:
@@ -348,7 +352,7 @@ def test_env_file(tmp_path, monkeypatch):
     s = settings.load()
     assert s.database_url is None and s.env_file is None
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
-    with pytest.raises(RuntimeError, match="does not exist"):
+    with pytest.raises(ConfigError, match="does not exist"):
         settings.load()
     assert settings.load({"QUANTLAB_ENV_FILE": str(f)}).database_url is None      # pass a dict: no file is read
 

@@ -42,8 +42,8 @@ def register(user, admin) -> None:
 
 
 def _start(args, settings) -> int:
+    from quantlab.cli import console
     from quantlab.cli.strategy import strategy_name
-    from quantlab.core import console
     from quantlab.live import node
     try:
         every = node.parse_every(args.every)
@@ -76,7 +76,7 @@ def _start(args, settings) -> int:
 
 
 def _nodes(args, settings) -> int:
-    from quantlab.core import console
+    from quantlab.cli import console
     from quantlab.live import node
     names = node.nodes(settings)
     if not names:
@@ -116,7 +116,7 @@ def _logs(args, settings) -> int:
 
 
 def _stop(args, settings) -> int:
-    from quantlab.core import console
+    from quantlab.cli import console
     from quantlab.live import node
     before = node.status(settings, args.name)
     if before in (node.NEVER, node.STOPPED):
@@ -148,7 +148,7 @@ def _register_admin(admin) -> None:
 
 
 def _enable(args, settings) -> int:
-    from quantlab.core import console
+    from quantlab.cli import console
     from quantlab.engine import registry, strategy_config
     folder = registry.STRATEGIES / args.strategy
     if not (folder / "main.py").is_file():

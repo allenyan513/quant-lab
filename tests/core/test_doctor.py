@@ -1,9 +1,9 @@
-"""ql doctor (quantlab/core/doctor.py): each problem is named with the command that fixes it; offline and no database only warn."""
+"""ql doctor (quantlab/doctor.py): each problem is named with the command that fixes it; offline and no database only warn."""
 from dataclasses import replace
 from datetime import timedelta
 
+from quantlab import doctor
 from quantlab.cli import main
-from quantlab.core import doctor
 from quantlab.data.update import updated_through
 
 

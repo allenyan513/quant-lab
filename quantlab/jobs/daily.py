@@ -359,7 +359,7 @@ def _step(steps, name, state, detail, t0, **extra):
 
 def _finish(deps, run_id, kind, error):
     with deps.connect() as conn:
-        runs.finish(conn, run_id, "failed", kind, f"{type(error).__name__}: {error}")
+        runs.fail(conn, run_id, kind, f"{type(error).__name__}: {error}")
 
 
 def _save(deps, fn, *args):

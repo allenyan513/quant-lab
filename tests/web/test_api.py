@@ -297,9 +297,9 @@ def test_overview_strategy_states(fresh):
     d = cal.next_session(fresh.last_day)
     with fresh.connect() as conn:
         run_id, _ = runs.start(conn, "short_7d", d, "short_v1", "primary", code_version="test")
-        runs.finish(conn, run_id, "failed", "model_error", "OutputError: no insights")
+        runs.fail(conn, run_id, "model_error", "OutputError: no insights")
         run_id, _ = runs.start(conn, "data", d, "-", "primary", code_version="test")
-        runs.finish(conn, run_id, "failed", "data_not_ready", "FMP has no close yet")
+        runs.fail(conn, run_id, "data_not_ready", "FMP has no close yet")
     o = fresh.client(now=lambda: datetime.combine(d, time(12), NY)).get("/api/overview").json()       # grading day d
     s = {x["name"]: x["outputs"] for x in o["strategies"]}
     assert s["long_12m"]["state"] == "waiting" and s["short_7d"] == {**s["short_7d"], "state": "failed", "error_kind": "model_error"}

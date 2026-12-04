@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from quantlab import models
-from quantlab.core.errors import GradeError
+from quantlab.core.errors import ModelFileError
 from quantlab.features.api import feature_names
 from quantlab.models import trained as TR
 
@@ -40,7 +40,7 @@ def test_predict_equals_lightgbm(extra, tmp_path):
     assert model.boosters == 2 and model.meta["note"] == "test" and len(model.roots) == 80 and (model.feature >= 0).sum() == (40 if extra.get('num_leaves') == 2 else (model.feature >= 0).sum()) * (2 if extra.get('num_leaves') == 2 else 1)
     s, reasons = TR.score(fresh.set_axis(range(100, 100 + len(fresh))), "t1", names, sha, root=tmp_path)
     assert reasons == {} and s.notna().all() and s.index[0] == 100 and np.allclose(s, want)
-    with pytest.raises(GradeError, match="features"):
+    with pytest.raises(ModelFileError, match="features"):
         TR.score(fresh, "t1", names[::-1], sha, root=tmp_path)
 
 
@@ -60,9 +60,9 @@ def test_hand_example_and_file_rules(tmp_path):
     assert TR.save(tmp_path, "t2", content) == (file, sha)                       # write the same content again: nothing changes
     with pytest.raises(FileExistsError, match="written only once"):
         TR.save(tmp_path, "t2", TR.pack("t2", ["a"], [_tiny(2.0)]))
-    with pytest.raises(GradeError, match="was replaced"):
+    with pytest.raises(ModelFileError, match="was replaced"):
         TR.read(file, "0" * 64)
-    with pytest.raises(GradeError, match="not found"):
+    with pytest.raises(ModelFileError, match="not found"):
         TR.load("no_such_version", sha, root=tmp_path)
     bad = _tiny()
     bad["tree_info"][0]["tree_structure"]["decision_type"] = "=="

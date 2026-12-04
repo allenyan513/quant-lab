@@ -1,9 +1,8 @@
 """job_runs: every run of the daily pipeline (sql/001_init.sql, trimmed by sql/041_drop_grades.sql).
 
-Moved from legends/qc-lab/qclab/core/runs.py. Each function takes an open connection and executes one statement.
-Differences from the old version: start no longer takes a QC project number, it records the code version and data version instead; the fields note can fill changed.
+Each function takes an open connection and executes one statement.
 
-States: running -> succeeded / failed.
+States: running (start) -> succeeded (succeed) / failed (fail, or close_abandoned for a process that died).
 
 Values of product: data (data update), features (feature build), and one per live strategy (its id, e.g. long_12m: the results step of
 the daily pipeline, model_version = the strategy's version). data and features have model_version "-"; role is always "primary".
@@ -44,12 +43,10 @@ def note(conn, run_id, **fields):
     conn.execute(f"update job_runs set {', '.join(f'{n} = %s' for n in names)} where run_id = %s", (*values, run_id))
 
 
-def finish(conn, run_id, status, error_kind=None, error=None):
-    """Finish a run as failed (succeed() is the other way out)."""
-    if status != "failed":
-        raise ValueError(status)
-    conn.execute("update job_runs set status = %s, error_kind = %s, error = %s, finished_at = now() where run_id = %s",
-                 (status, error_kind, None if error is None else str(error)[:4000], run_id))
+def fail(conn, run_id, error_kind=None, error=None):
+    """Mark a run as failed (succeed() is the other way out). The error is cut to 4000 characters."""
+    conn.execute("update job_runs set status = 'failed', error_kind = %s, error = %s, finished_at = now() where run_id = %s",
+                 (error_kind, None if error is None else str(error)[:4000], run_id))
 
 
 def succeed(conn, run_id):
@@ -66,13 +63,6 @@ def close_abandoned(conn):
     running record means its process died before it could finish it. Returns the records closed."""
     return conn.execute("update job_runs set status = 'failed', error_kind = 'internal', error = %s "
                         "where status = 'running' returning run_id, product, as_of, started_at", (ABANDONED,)).fetchall()
-
-
-def failed_attempts(conn, product, as_of, model_version, not_counted=()):
-    """How many times a key has failed, not counting the failure kinds in not_counted."""
-    return conn.execute("select count(*) as n from job_runs where product = %s and as_of = %s and model_version = %s "
-                        "and status = 'failed' and not (coalesce(error_kind, '') = any(%s))",
-                        (product, as_of, model_version, list(not_counted))).fetchone()["n"]
 
 
 def last_run(conn, product, as_of, model_version):
@@ -92,11 +82,3 @@ def search(conn, product, first=None, last=None, model_version=None, status=None
     return conn.execute(f"select {COLUMNS} from job_runs where {' and '.join(where)} order by started_at desc limit %s",
                         (*args, limit)).fetchall()
 
-
-def board(conn, product, first):
-    """One row for every key whose as_of is on or after first, newest days first: the last attempt. Used by the console's per-day grid."""
-    return conn.execute(
-        "select distinct on (as_of, model_version) as_of, model_version, role, status, error_kind, error, attempt, "
-        "started_at, finished_at, data_through "
-        "from job_runs where product = %s and as_of >= %s "
-        "order by as_of desc, model_version, attempt desc", (product, first)).fetchall()

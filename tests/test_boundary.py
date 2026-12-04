@@ -49,3 +49,19 @@ def test_core_code_never_imports_the_command_line():
              if "cli" not in p.relative_to(ROOT / "quantlab").parts[:1] and p.relative_to(ROOT).as_posix() not in allowed
              and _imports_cli(p)]
     assert found == [], f"core code imports quantlab.cli: {found}"
+
+
+LAYERS = ("data", "features", "models", "research", "engine", "live", "api", "jobs", "cli", "testing", "doctor")
+
+
+def test_core_is_the_bottom_layer():
+    """quantlab/core is the foundation every layer stands on (settings, database, run records, errors, logging): it imports none of
+    them (2026-12-03). What checks every layer (ql doctor) lives above them in quantlab/doctor.py; what prints lives in quantlab/cli/."""
+    found = []
+    for p in sorted((ROOT / "quantlab" / "core").rglob("*.py")):
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                    [node.module] if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module else []
+            found += [f"{p.relative_to(ROOT).as_posix()}: {n}" for n in names
+                      if n.split(".")[:1] == ["quantlab"] and n.split(".")[1:2] and n.split(".")[1] in LAYERS]
+    assert found == [], f"quantlab/core imports a layer above it: {found}"
