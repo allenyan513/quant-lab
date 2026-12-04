@@ -24,9 +24,8 @@ from quantlab.core.errors import QuantLabError
 
 BASE = "https://financialmodelingprep.com/stable/"
 RETRIES = 5
-# BATCH_SYMBOLS = 800          # how many codes per batch-quote: 1,000 works, leave some margin
-BATCH_SYMBOLS = 800
-MAX_ROWS = 5000              # MAX_ROWS = 5000              # most rows a history endpoint returns in one call
+BATCH_SYMBOLS = 800          # how many codes per batch-quote: 1,000 works, leave some margin
+MAX_ROWS = 5000              # most rows a history endpoint returns in one call
 
 
 class FmpError(QuantLabError):
@@ -74,13 +73,11 @@ class FmpClient:
         self._gap = 60.0 / max(rate, 1)
         self._sleep, self._clock, self._today = sleep, clock, today
         self._lock = threading.Lock()
-        # self._next = 0.0                      # the earliest time the next call may be sent
-        self._next = 0.0
+        self._next = 0.0                      # the earliest time the next call may be sent
         self._budget, self._usage_path = budget_bytes, usage_path
         self._usage = self._load_usage()
         self._recorder = recorder
-        # self.calls, self.bytes = 0, 0         # number of calls sent and bytes received by this object
-        self.calls, self.bytes = 0, 0
+        self.calls, self.bytes = 0, 0         # number of calls sent and bytes received by this object
 
     def get(self, endpoint: str, **params) -> list | dict:
         """Call one endpoint and return the parsed JSON. 429 and 5xx back off and retry automatically; 402 raises
@@ -101,8 +98,7 @@ class FmpClient:
                 raise Restricted(endpoint)
             if r.status_code == 429 or r.status_code >= 500:
                 last = f"HTTP {r.status_code}"
-                # self._sleep(min(60, 2 ** attempt * 2))        # 2, 4, 8, 16, 32 seconds
-                self._sleep(min(60, 2 ** attempt * 2))
+                self._sleep(min(60, 2 ** attempt * 2))        # 2, 4, 8, 16, 32 seconds
                 continue
             if r.status_code != 200:
                 raise FmpError(endpoint, f"HTTP {r.status_code}: {r.text[:200]}")
@@ -193,7 +189,7 @@ class FmpClient:
         try:
             return {str(k): int(v) for k, v in json.loads(self._usage_path.read_text()).items()}
         except (ValueError, OSError):
-            # return {}                         # the ledger is broken: start counting from zero, do not let it block
+            # the ledger is broken: start counting from zero, do not let it block
             # the update
             return {}
 

@@ -140,7 +140,7 @@ def _calendar(store: Store, day: date) -> CheckResult:
     have = [d.date() for d in store.read("calendar", ["date"], "true order by date")["date"]]
     if not have:
         return CheckResult("calendar.matches_exchange", "block", False, "calendar table is empty")
-    # have = [d for d in have if d <= day]                    # only check up to day; data newer than day is not an
+    # only check up to day; data newer than day is not an
     # error
     have = [d for d in have if d <= day]
     if not have:
@@ -575,8 +575,7 @@ def _span(first: date | None, last: date | None, lookback: int) -> tuple[str, li
         args.append(first - timedelta(days=lookback))
     if last is not None:
         cond.append("date <= ?")
-        # args.append(last + timedelta(days=20))       # the price rule must look ahead COME_BACK_SESSIONS trading days
-        args.append(last + timedelta(days=20))
+        args.append(last + timedelta(days=20))       # the price rule must look ahead COME_BACK_SESSIONS trading days
     return (" and ".join(cond) or "true"), args
 
 
@@ -650,15 +649,13 @@ def _price_flags(store: Store, first: date | None, last: date | None) -> pd.Data
         i_next = 0
         for i in jumps:
             if i < i_next:
-                # continue                                  # still in the previous run
-                continue
+                continue                                  # still in the previous run
             base = f[i - 1]
             end = min(len(f), i + 1 + COME_BACK_SESSIONS)
             back = np.flatnonzero(np.abs(f[i + 1:end] / base - 1) <= COME_BACK)
             if not len(back) or not cap[a + i] >= LARGE:
                 continue
-            # j = i + 1 + back[0]                           # the day it came back (itself not suspect)
-            j = i + 1 + back[0]
+            j = i + 1 + back[0]                           # the day it came back (itself not suspect)
             after = "next day" if j == i + 1 else f"{j - i} trading days later"
             why = (f"close {close[a + i]:,.2f}, day before {close[a + i - 1]:,.2f} ({f[i] / base - 1:+.0%}), "
                    f"{after} {close[a + j]:,.2f} (back to {f[j] / base - 1:+.0%} of the day before)")

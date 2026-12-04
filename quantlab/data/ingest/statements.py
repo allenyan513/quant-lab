@@ -23,14 +23,13 @@ from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
 from quantlab.data.schemas import STATEMENT_ITEMS, TABLES
 
-# PLACEHOLDER_DAYS = 10                    # receipt time less than 10 days after the period end = placeholder
-PLACEHOLDER_DAYS = 10
+PLACEHOLDER_DAYS = 10                    # receipt time less than 10 days after the period end = placeholder
 IMPUTE_DAYS = {"Q": 45, "A": 90}
 PERIOD = {"Q": "quarter", "A": "annual"}
 ENDPOINTS = {"income": "income-statement", "balance": "balance-sheet-statement", "cashflow": "cash-flow-statement"}
 COLUMNS = list(TABLES["statements"].columns)
 
-# FIELD_MAP = {                            # our column name <- (which table, FMP field name). Checked against real
+# our column name <- (which table, FMP field name). Checked against real
 # responses on 2026-11-18
 FIELD_MAP = {
     "revenue": ("income", "revenue"), "cost_of_revenue": ("income", "costOfRevenue"),
@@ -99,8 +98,7 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
         return pd.DataFrame(columns=COLUMNS)
     groups.sort(key=lambda g: g["period_end"])
     ends = [g["period_end"] for g in groups]
-    # pick = {kind: [g[kind] for g in groups] for kind in frames}             # which row of each table each period is
-    pick = {kind: [g[kind] for g in groups] for kind in frames}
+    pick = {kind: [g[kind] for g in groups] for kind in frames}             # which row of each table each period is
     out = pd.DataFrame({"period_end": pd.to_datetime(ends)})
     for col, (kind, field) in FIELD_MAP.items():
         f = frames[kind].reindex(pick[kind])
@@ -112,7 +110,7 @@ def transform(sid: int, freq: str, income: list, balance: list, cashflow: list) 
 
     accepted = pd.concat([pd.to_datetime(frames[k].reindex(pick[k]).get("acceptedDate"), errors="coerce",
                                          format="ISO8601").reset_index(drop=True) for k in frames], axis=1).max(axis=1)
-    # gap = (accepted.dt.normalize() - out["period_end"]).dt.days                # latest receipt time of the three
+    # latest receipt time of the three
     # tables
     gap = (accepted.dt.normalize() - out["period_end"]).dt.days
     imputed = accepted.isna() | (gap < PLACEHOLDER_DAYS)

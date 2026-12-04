@@ -29,10 +29,10 @@ from quantlab.data.store import Store
 from quantlab.data.update import SETTLE, Recorder, tracked_symbols
 
 BATCH = 200
-# EXTRA_QUARTERS = 12              # earnings stability needs 8 quarters and SUE needs 12: statements are needed before
+# earnings stability needs 8 quarters and SUE needs 12: statements are needed before
 # the start of the load range too
 EXTRA_QUARTERS = 12
-# MAX_BATCH_FAILURES = 0.2         # more than this share of a batch cannot be fetched: not a problem of individual
+# more than this share of a batch cannot be fetched: not a problem of individual
 # codes, stop
 MAX_BATCH_FAILURES = 0.2
 
@@ -70,14 +70,13 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
             log(f"Resuming the last load: same range {first} to {last}, {len(progress.done):,} securities already loaded")
         todo = [s for s in symbols if symbols[s] not in progress.done]
         log(f"Load {first} to {last}: {len(symbols):,} securities, {len(todo):,} not loaded yet")
-        # quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # quarters in the range, plus 3 more years back
-        quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS
+        quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # quarters in the range, plus 3 more years back
         for i, part in enumerate(chunks(todo, batch), 1):
             store, failed = _load_batch(store, fmp, {s: symbols[s] for s in part}, first, last, quarters, log)
             if len(failed) > max(2, MAX_BATCH_FAILURES * len(part)):
                 raise FmpError("load", f"Batch {i}: {len(failed)} of {len(part)} securities could not be fetched, stopping. "
                                        f"What is already loaded is kept; find the cause and rerun to continue")
-            # progress.add([symbols[s] for s in part if s not in failed])      # those not fetched are not recorded, and
+            # those not fetched are not recorded, and
             # are tried again on a rerun
             progress.add([symbols[s] for s in part if s not in failed])
             log(f"  Batch {i} ({len(part)} securities) done, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
@@ -136,18 +135,17 @@ def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: da
         if companies:
             fresh, failed_statements = statements.fetch(fmp, companies, "Q", quarters)
             failed |= set(failed_statements)
-            # fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]        # drop those whose known date has not
+            # drop those whose known date has not
             # arrived
             fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))",
                                 params=[list(companies.values())])
             add = statements.merge_versions(existing, fresh, last)
-            # ctx.write("statements", add[add["version"] == 1])        # loading history produces no "restatements":
+            # loading history produces no "restatements":
             # existing report periods are left alone
             ctx.write("statements", add[add["version"] == 1])
 
-        # if len(px):                                           # a security "exists" from its first day with a price
-        if len(px):
+        if len(px):                                           # a security "exists" from its first day with a price
             first_price = px.groupby("sid")["date"].min()
             sec_fix, sym_fix = securities.set_first_dates(sec, ctx.read("symbols"), first_price)
             ctx.write("securities", sec_fix)

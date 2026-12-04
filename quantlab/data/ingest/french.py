@@ -40,8 +40,7 @@ from quantlab.data.schemas import TABLES
 from . import Context
 
 BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
-# FILES = {                                                  # (freq, which group) -> file name
-FILES = {
+FILES = {                                                  # (freq, which group) -> file name
     ("M", "ff5"): "F-F_Research_Data_5_Factors_2x3_CSV.zip",
     ("M", "mom"): "F-F_Momentum_Factor_CSV.zip",
     ("D", "ff5"): "F-F_Research_Data_5_Factors_2x3_daily_CSV.zip",
@@ -50,18 +49,17 @@ FILES = {
 NAMES = {"Mkt-RF": "mkt_rf", "SMB": "smb", "HML": "hml", "RMW": "rmw", "CMA": "cma", "RF": "rf", "Mom": "mom"}
 VALUES = ["mkt_rf", "smb", "hml", "rmw", "cma", "mom", "rf"]
 COLUMNS = list(TABLES["ff_factors"].columns)
-# START = pd.Timestamp("1963-07-01")                         # the five factors start here; the earlier part of momentum
+# the five factors start here; the earlier part of momentum
 # is not wanted
 START = pd.Timestamp("1963-07-01")
 MISSING = (-99.99, -999.0)
-# REVISED_SHARE = 0.05                                       # one rewrite touching more than 5% of existing rows:
+# one rewrite touching more than 5% of existing rows:
 # record an issue for a human to look at
 REVISED_SHARE = 0.05
 TIMEOUT = 60
 DATE_ROW = re.compile(r"^\s*(\d{8}|\d{6})\s*,")
 
-# Fetcher = Callable[[str], bytes]                           # file name -> zip contents. Replaced with a fake in tests
-Fetcher = Callable[[str], bytes]
+Fetcher = Callable[[str], bytes]                           # file name -> zip contents. Replaced with a fake in tests
 
 
 def download(name: str) -> bytes:
