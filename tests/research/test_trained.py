@@ -23,6 +23,7 @@ def _data(rows=6000, cols=6, seed=0):
     return pd.DataFrame(x, columns=names), y, names
 
 
+@pytest.mark.laptop                                                         # lightgbm is a dev dependency
 @pytest.mark.parametrize("extra", [{}, {"use_missing": False}, {"zero_as_missing": True}, {"num_leaves": 2}])
 def test_predict_equals_lightgbm(extra, tmp_path):
     """Three kinds of missing-value handling, small trees with a single split: the result of walking trees in numpy
@@ -76,6 +77,7 @@ def test_short_v1_module():
     assert short_v1.SCHEMA == 2 and short_v1.HORIZON_DAYS == 7
 
 
+@pytest.mark.laptop                                                         # lightgbm is a dev dependency
 def test_train_on_fixture(store, tmp_path, monkeypatch):
     """Walk through on the fake data: build the dataset -> switch to the official column names -> train -> save ->
     short_v1 scores with the official features table."""
