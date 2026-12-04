@@ -43,6 +43,10 @@ class Ensemble21dAlpha(AlphaModel):
 
 
 FREE_CASH = 0.0025          # same margin as PortfolioTarget.percent (FREE_PORTFOLIO_VALUE_PERCENTAGE in the engine)
+# No new target below $1, the universe's own price floor. A bad close in the data (KS at $0.0045 on 2018-11-06, VVC at
+# $0.03 on 2019-02-04, around their mergers) otherwise sized a slot into ~1 million shares, which the engine then valued
+# at the last good close: the book showed millions that were never there, and the next day's targets were sized on it.
+MIN_PRICE = 1.0
 
 
 class BandedEqualWeighting(PortfolioConstructionModel):
@@ -71,8 +75,8 @@ class BandedEqualWeighting(PortfolioConstructionModel):
             each = algorithm.portfolio.total_portfolio_value * (1 - FREE_CASH) / len(up)   # valued once
             for s in up:
                 price = algorithm.portfolio[s].price
-                if not math.isfinite(price) or price <= 0:
-                    continue                                 # no price: no target, like PortfolioTarget.percent
+                if not math.isfinite(price) or price < MIN_PRICE:
+                    continue                                 # no (sane) price: no target, like PortfolioTarget.percent
                 want = math.trunc(each / price)
                 have = algorithm.portfolio[s].quantity
                 if want > 0 and have > 0 and abs(want - have) <= self.band * want:
