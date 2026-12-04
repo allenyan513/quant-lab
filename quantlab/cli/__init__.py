@@ -16,9 +16,10 @@ Two kinds of commands (Allen 2026-12-03):
 Following https://clig.dev and how git and gh behave: `ql` alone prints the help, the help is grouped by step with examples, an unknown
 command gets the nearest ones ("did you mean"), and a strategy name that doesn't exist is asked for again on a terminal (cli/strategy.py).
 
-The whole command line lives in this folder (2026-12-03), one file per group of commands. Each file has register(user, admin), adding its
+The whole command line lives in this folder (2026-12-03), one file per command or group, named after it (2026-12-04). Each file has register(user, admin), adding its
 commands to one tree or both, and handlers that only read the arguments, call the core code (quantlab/data, engine, research, ...) and
 print. Core code never imports quantlab.cli. To add a command, change the file of its group; a new file goes into SUBCOMMANDS.
+Two files are helpers, not commands: console.py (the output's shape) and common.py (what the commands that run a strategy share).
 
 Signature of a subcommand handler: (args, settings) -> exit code. Attach it with set_defaults(func=...).
 """
@@ -30,18 +31,20 @@ import sys
 
 from quantlab.core import settings as settings_mod
 
-SUBCOMMANDS = [
-    "quantlab.cli.core",              # ql admin store, ql admin fixtures, ql admin db
-    "quantlab.cli.data",              # ql data pull, ql admin data
-    "quantlab.cli.features",          # ql admin features
-    "quantlab.cli.research",          # ql admin study
-    "quantlab.cli.lab",               # ql admin lab
+SUBCOMMANDS = [                       # one file per command or group, named after it; common.py and console.py are helpers
     "quantlab.cli.doctor",            # ql doctor
-    "quantlab.cli.strategy",          # ql new, ql list, ql research, ql backtest, ql admin backtest, ql admin live
-    "quantlab.cli.results",           # ql admin results
+    "quantlab.cli.data",              # ql data pull/info/versions, ql admin data
+    "quantlab.cli.strategy",          # ql new, ql list
+    "quantlab.cli.research",          # ql research
+    "quantlab.cli.backtest",          # ql backtest, ql admin backtest
     "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper while paper.CLOUD is on
+    "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
+    "quantlab.cli.job",               # ql admin job
+    "quantlab.cli.db",                # ql admin db
+    "quantlab.cli.features",          # ql admin features
+    "quantlab.cli.study",             # ql admin study
+    "quantlab.cli.lab",               # ql admin lab
     "quantlab.cli.web",               # ql admin web
-    "quantlab.cli.jobs",              # ql admin job
 ]
 
 
@@ -50,6 +53,7 @@ ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "admi
 STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
                    uv run ql data pull              copy the data to this laptop
+                   uv run ql data info              what it has: each table and the day it reaches
   2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
                    uv run ql list                   your strategies and their last backtests
   3. Research      uv run ql research rsi_dip       run its research.ipynb: train the model and save it

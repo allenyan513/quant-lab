@@ -96,7 +96,7 @@ def test_pending_lists_what_migrate_would_run(empty_pg):
 def test_ql_db_status_and_migrate(empty_pg, tmp_path, capsys):
     from argparse import Namespace
 
-    from quantlab.cli.core import _db_migrate, _db_status
+    from quantlab.cli.db import _db_migrate, _db_status
     from quantlab.core.settings import Settings
     s = Settings(data_root=tmp_path, database_url=empty_pg)
     assert _db_status(Namespace(), s) == 0 and "not run yet: [1, 2" in capsys.readouterr().out
@@ -268,14 +268,14 @@ def test_cli_skips_milestones_that_are_not_there(capsys):
 
 
 @pytest.mark.slow
-def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
+def test_cli_fake_data_info_and_versions(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))
-    assert cli.main(["admin", "fixtures", "make", str(root), "--companies", "20"]) == 0
-    assert cli.main(["admin", "fixtures", "make", str(root)]) == 1           # already exists: not overwritten
-    assert cli.main(["admin", "store", "info"]) == 0 and cli.main(["admin", "store", "versions"]) == 0
+    assert cli.main(["admin", "data", "fake", str(root), "--companies", "20"]) == 0
+    assert cli.main(["admin", "data", "fake", str(root)]) == 1           # already exists: not overwritten
+    assert cli.main(["data", "info"]) == 0 and cli.main(["data", "versions", str(root)]) == 0
     out = capsys.readouterr().out
-    assert "prices_daily" in out and "Fake data: features" in out
+    assert "prices_daily" in out and "Fake data: features" in out and "newest here" in out
 
 
 def test_pool_is_one_transaction_per_use(pg):

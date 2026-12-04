@@ -12,7 +12,7 @@ old 3-month short-grade rules are in research/02_grades_short/, since 2026-12-03
         read.py         table-reading interface for notebooks
         experiments.py  experiment registry (experiments table, runs/<run_id>/)
         plots.py        charts (needs matplotlib, only used in the research environment)
-    The command line (ql admin study …) is quantlab/cli/research.py.
+    The command line (ql admin study …) is quantlab/cli/study.py.
 
 Reads that look at the future always use DataPortal(store, as_of=None). Features, models and algorithms must not read
 this way.

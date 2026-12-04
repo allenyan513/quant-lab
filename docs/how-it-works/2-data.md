@@ -136,27 +136,33 @@ On the fake data:
 
 ```bash
 export QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/fake   # fake data: nothing online
-uv run ql admin store versions
-uv run ql admin store info
+uv run ql data versions /path/to/fake                   # the versions of a remote; a data directory works as one
+uv run ql data info
 ```
 
 ```text
-* 2026-12-02T1544Z-9d8af2  2026-12-02T15:44:54  Fake data: features
-  2026-12-02T1544Z-bf8170  2026-12-02T15:44:49  Fake data
-  2026-12-02T1544Z-3990fb  2026-12-02T15:44:48  init
+VERSION                  MADE (UTC)        WHICH        NOTE
+2026-12-02T1544Z-9d8af2  2026-12-02 15:44  newest here  Fake data: features
+2026-12-02T1544Z-bf8170  2026-12-02 15:44               Fake data
+2026-12-02T1544Z-3990fb  2026-12-02 15:44               init
 ```
 
 ```text
-Data directory …/fake, version 2026-12-02T1544Z-9d8af2
-  calendar              1,510 rows    1 files  2019-01-02 .. 2024-12-31
-  dividends                72 rows    1 files  2019-03-15 .. 2024-12-16
-  features              7,082 rows    6 files  2020-01-02 .. 2025-01-02
-  market_cap          125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  prices_daily        125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  securities               84 rows    1 files  
-  splits                    2 rows    1 files  2021-03-01 .. 2022-06-01
-  statements            3,053 rows    9 files  2016-12-31 .. 2024-09-30
-  …
+✓ Data up to 2024-12-31  version 2026-12-02T1544Z-9d8af2
+TABLE            ROWS  FILES  FROM        TO
+calendar        1,510      1  2019-01-02  2024-12-31
+delistings          1      1  2023-06-30  2023-06-30
+dividends          72      1  2019-03-15  2024-12-16
+features        7,082      6  2020-01-02  2025-01-02
+market_cap    125,287      6  2019-01-02  2024-12-31
+prices_daily  125,287      6  2019-01-02  2024-12-31
+securities         84      1  -           -
+splits              2      1  2021-03-01  2022-06-01
+statements      3,053      9  2016-12-31  2024-09-30
+…
+
+  Folder       …/fake/
+  Your tables  …/fake/mine/
 ```
 
 `*` marks the version `CURRENT` points to. A version's name is its UTC time plus a short hash. Six files for `prices_daily` means six years: one file per year.

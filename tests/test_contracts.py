@@ -85,7 +85,7 @@ CHINESE_VALUES = {
     "quantlab/data/quality.py": (1, "notes written by older daily updates"),
     "quantlab/research/grading.py": (3, "evaluation.json check keys and their values"),
     "quantlab/research/lab/compare.py": (7, "the same evaluation values, translated for display"),
-    "quantlab/cli/research.py": (4, "the same evaluation values"),
+    "quantlab/cli/study.py": (4, "the same evaluation values"),
     "quantlab/research/daily.py": (1, "the same evaluation values"),
     "quantlab/research/plots.py": (1, "the same evaluation values"),
     "quantlab/testing/fixtures.py": (1, "fake evaluation.json keys"),

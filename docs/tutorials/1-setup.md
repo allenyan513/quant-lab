@@ -62,10 +62,10 @@ You only pull once. Afterwards every `ql` command and every notebook that opens 
 Check what you got:
 
 ```bash
-uv run ql admin store info
+uv run ql data info
 ```
 
-It prints each table with its row count and date range; [tutorial 2](2-explore-data.md) walks through it.
+It prints the day the data reaches and each table with its row count and date range; [tutorial 2](2-explore-data.md) walks through it.
 
 Then check the whole laptop at once:
 

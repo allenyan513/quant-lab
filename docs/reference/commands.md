@@ -17,7 +17,6 @@ flowchart LR
 | **anyone** | Works on your laptop with the settings in git (`.env.dev`). Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
 | **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=.env.prod` |
 | **FMP** | Downloads from FMP: needs `FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
-| **local** | Works only on a data directory or database of your own (the fake data), never the shared one |
 
 Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md).
 
@@ -26,6 +25,7 @@ Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-
 ```bash
 uv run ql doctor                                     # is this laptop ready? (says how to fix what isn't)
 uv run ql data pull                                  # first time: copy the data to your laptop
+uv run ql data info                                  # what it has: each table and the day it reaches
 uv run ql new                                        # a new strategy folder that runs as it is: it asks each step
 uv run ql research my_idea                           # run its research.ipynb: train the model and save it
 uv run ql backtest my_idea                           # run its main.py: statistics here, the full report in report.html
@@ -49,6 +49,8 @@ an option. `ql --help` lists only these (the course version, 2026-12-03; the res
 |---|---|---|
 | `ql doctor` | Check the settings, the data (there and recent), the data source and database (reachable; both optional), every `config.json`, and the notebook runner. Each problem comes with the command that fixes it; exits 1 if any check fails | anyone |
 | `ql data pull [<remote>] [--version …] [--tables …] [--raw [--endpoint …] [--from …] [--to …]]` | Copy a data version to your laptop; without a remote, from the master in your settings. `--raw` also copies the archived FMP responses (`raw/`), filtered by endpoint and day | anyone |
+| `ql data info` | The data on your laptop: its version, the day it reaches, each table's rows and dates, and your own tables in `data/mine/` | anyone |
+| `ql data versions [<remote>] [--limit 20]` | The versions you can pull, newest first, marking the newest and the one your laptop has | anyone |
 | `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author and email (from git), template, description (optional, one sentence), each parameter (a number stays a number; `version` must be a model that exists), paper trading; then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
 | `ql new <name> [--template ml] [--description …] [--param k=v] [--paper-trade]` | The same without questions (also `--author`, `--email`). Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other template is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
 | `ql list` | Every strategy: whether it has a research notebook, its last finished backtest (annual return, Sharpe), its description | anyone |
@@ -80,12 +82,8 @@ Most write the shared data, so they are owner only; the "anyone" ones read or wo
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin data status` | Which day the data reaches, and rows per table | anyone |
 | `ql admin data catalog [--write <file>]` | Describe the data: each table's range, securities per year, known biases | anyone |
-| `ql admin data mine` | List your own tables in `data/mine/` | anyone |
 | `ql admin features list` | Every registered feature: what it needs, its source, its definition | anyone |
-| `ql admin store versions` | List the data versions; `*` marks the current one | anyone |
-| `ql admin store info` | Rows and date range of each table | anyone |
 | `ql admin data check [--date …]` | Run the data checks on the current version | anyone |
 | `ql admin data gc [--keep-days 30] [--yes]` | Delete old versions from your laptop's copy (lists first; deletes only with `--yes`) | anyone |
 | `ql admin data blocked` | Whether the daily update is stuck on a check, where, and how to release it | anyone |
@@ -113,7 +111,7 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin job watchdog` | Is every result file for the next trading day there? Prints the problems | anyone (alerts only from the cloud) |
 | `ql admin job start <daily or watchdog> [--as-of …]` | Ask the online service to run it (reruns, backfills) | owner |
 | `ql admin job rollback <version>` | Point the data's current version back, holding the pipeline lock | owner (or a local data directory) |
-| `ql admin live <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
+| `ql admin results try <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
 | `ql admin results list` | Strategies with outputs on, their versions and horizons | anyone |
 | `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
 | `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |
@@ -136,8 +134,7 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin web [--port 8000] [--reload]` | Run the API and the built site locally. `./scripts/dev.sh` runs it for you | anyone |
 | `ql admin db status` | Which migrations in `sql/` the database hasn't run | anyone |
 | `ql admin db migrate` | Run them. The online database is migrated only this way, before the release that needs it | owner (or a local database) |
-| `ql admin fixtures make <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
-| `ql admin fixtures seed [--days 30]` | Put fake pipeline runs and result files into a database, for the fake-data site | local |
+| `ql admin data fake <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
 
 ### Research tools
 
@@ -164,6 +161,6 @@ Research itself happens in notebooks ([Research tools](../how-it-works/8-researc
 Fake data, without any settings, for trying things safely:
 
 ```bash
-QUANTLAB_ENV_FILE= uv run ql admin fixtures make <dir>
+QUANTLAB_ENV_FILE= uv run ql admin data fake <dir>
 QUANTLAB_ENV_FILE= QUANTLAB_DATA=<dir> uv run ql backtest momentum_framework
 ```

@@ -1,4 +1,4 @@
-"""ql admin lab: the command line of the ablation tool. Mounted by quantlab/cli/research.py.
+"""ql admin lab: the command line of the ablation tool. Registered next to ql admin study (quantlab/cli/study.py).
 
     ql admin lab ablate --add sue --horizon 3        # a column already in the features table
     ql admin lab ablate --add-file research/cols/x.py      # columns registered in a file with @column / @market
