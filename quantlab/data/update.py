@@ -177,8 +177,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
         # quarantined stocks: refetch their splits and prices near the problem day, so a fix at FMP gets them released
-        listed = quarantine.current(store)
-        _refetch_quarantined(ctx, listed, symbols, day)
+        quarantined = quarantine.current(store)          # not `listed`: that is today's tickers, read by _delistings below
+        _refetch_quarantined(ctx, quarantined, symbols, day)
 
         # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (historical
         # market cap endpoint, the same one the loader uses).
@@ -231,7 +231,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust)
         # per-stock failures quarantine those stocks instead of stopping the update (quantlab/data/quarantine.py)
-        isolated, notes, stop = quarantine.settle(txn.preview(), listed, checks, day, reviews)
+        isolated, notes, stop = quarantine.settle(txn.preview(), quarantined, checks, day, reviews)
         if stop is not None:
             checks.append(stop)
         ctx.issues.extend(notes)
@@ -243,7 +243,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             wrong = wrong_values(reviews)
             if len(wrong) or store.has("wrong_values"):
                 txn.write("wrong_values", wrong)
-        if len(isolated) or len(listed):
+        if len(isolated) or len(quarantined):
             log(f"Quarantine: {len(isolated)} stocks left out of every read "
                 f"({sum(n['kind'] == 'quarantined' for n in notes)} new, "
                 f"{sum(n['kind'] == 'quarantine_released' for n in notes)} released)")
@@ -258,12 +258,12 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     return UpdateReport(day, version, dict(ctx.rows), checks, fmp.calls, fmp.bytes, list(ctx.issues))
 
 
-def _refetch_quarantined(ctx: Context, listed: pd.DataFrame, symbols: dict[str, int], day: date) -> None:
+def _refetch_quarantined(ctx: Context, quarantined: pd.DataFrame, symbols: dict[str, int], day: date) -> None:
     """Refetch the splits (whole history, kept from the window on) and raw prices of quarantined stocks from
     quarantine.REFETCH_DAYS before their problem day, replacing what the store has there. Untracked stocks are left as
     they are."""
-    start = quarantine.window_start(listed)
-    mine = {s: sid for s, sid in symbols.items() if sid in set(listed["sid"].astype(int))}
+    start = quarantine.window_start(quarantined)
+    mine = {s: sid for s, sid in symbols.items() if sid in set(quarantined["sid"].astype(int))}
     if start is None or not mine:
         return
     fetched, _ = prices.fetch_actions(ctx.fmp, mine, start, day)
