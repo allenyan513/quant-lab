@@ -208,3 +208,36 @@ def test_raw_is_readable_but_not_writable_and_pull_takes_it_only_with_raw(client
         _remote(client).write(RAW[1], b"x")
     put = client.put(f"/files/{RAW[1]}", content=b"x", headers={"Authorization": "Bearer r"})
     assert put.status_code == 404 and (origin / RAW[1]).read_bytes() != b"x"
+
+
+def test_ql_data_versions_lists_what_can_be_pulled(client, origin, tmp_path, monkeypatch, capsys):
+    """ql data versions (2026-12-04): the remote's versions newest first, the one its CURRENT names and the one this laptop has."""
+    import argparse
+
+    from quantlab.cli import data as cli
+    remote = _remote(client)
+    found = sync.versions(remote)
+    names = [v["version"] for v in Store.versions(origin)]
+    assert [v["version"] for v in found] == names                                   # newest first, the same as the master's own list
+    assert [v["current"] for v in found] == [v["current"] for v in Store.versions(origin)]
+    assert [v["version"] for v in sync.versions(remote, limit=1)] == names[:1]
+
+    real = sync.remote_of
+    monkeypatch.setattr(sync, "remote_of", lambda spec: remote if spec == URL else real(spec))
+    s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=URL, code_version="t")
+    sync.pull(remote, s.data_root, version=names[-1])                              # this laptop has the oldest
+    assert cli._versions(argparse.Namespace(remote=None, limit=20), s) == 0
+    out = capsys.readouterr().out
+    assert "newest" in out and "here" in out and names[-1] in out and "ql data pull --version" in out
+    assert cli._versions(argparse.Namespace(remote=None, limit=20), settings_mod.Settings(data_root=tmp_path / "x", code_version="t")) == 2
+
+
+def test_ql_data_info_shows_the_tables_or_says_to_pull(store, tmp_path, capsys):
+    import argparse
+
+    from quantlab.cli import data as cli
+    assert cli._info(argparse.Namespace(), settings_mod.Settings(data_root=store.root, code_version="t")) == 0
+    out = capsys.readouterr().out
+    assert "prices_daily" in out and f"version {store.version}" in out and "Your tables" in out
+    assert cli._info(argparse.Namespace(), settings_mod.Settings(data_root=tmp_path / "empty", code_version="t")) == 1
+    assert "ql data pull" in capsys.readouterr().out

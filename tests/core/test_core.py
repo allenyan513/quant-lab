@@ -268,14 +268,14 @@ def test_cli_skips_milestones_that_are_not_there(capsys):
 
 
 @pytest.mark.slow
-def test_cli_store_and_fixtures(tmp_path, monkeypatch, capsys):
+def test_cli_fake_data_info_and_versions(tmp_path, monkeypatch, capsys):
     root = tmp_path / "d"
     monkeypatch.setenv("QUANTLAB_DATA", str(root))
-    assert cli.main(["admin", "fixtures", "make", str(root), "--companies", "20"]) == 0
-    assert cli.main(["admin", "fixtures", "make", str(root)]) == 1           # already exists: not overwritten
-    assert cli.main(["admin", "store", "info"]) == 0 and cli.main(["admin", "store", "versions"]) == 0
+    assert cli.main(["admin", "data", "fake", str(root), "--companies", "20"]) == 0
+    assert cli.main(["admin", "data", "fake", str(root)]) == 1           # already exists: not overwritten
+    assert cli.main(["data", "info"]) == 0 and cli.main(["data", "versions", str(root)]) == 0
     out = capsys.readouterr().out
-    assert "prices_daily" in out and "Fake data: features" in out
+    assert "prices_daily" in out and "Fake data: features" in out and "newest here" in out
 
 
 def test_pool_is_one_transaction_per_use(pg):

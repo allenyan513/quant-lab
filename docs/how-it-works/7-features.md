@@ -72,7 +72,7 @@ The features table holds two grids, told apart by the `grid` column:
 | `D` | every trading day | strategies that rebalance daily or weekly, the daily results, short-horizon research |
 | `M` | the first trading day of each month | monthly strategies and the ruler's monthly studies |
 
-The monthly rows are copies of the daily rows on month starts (`with_month_rows`): the same day computed twice gives the same numbers, so the grid is just a label. How far back each grid goes depends on how far it was backfilled; `ql admin store info` shows the features table's date range. On the fake test data the monthly grid starts in January 2020 and the daily grid only covers its last few weeks (from 2024-11-18).
+The monthly rows are copies of the daily rows on month starts (`with_month_rows`): the same day computed twice gives the same numbers, so the grid is just a label. How far back each grid goes depends on how far it was backfilled; `ql data info` shows the features table's date range. On the fake test data the monthly grid starts in January 2020 and the daily grid only covers its last few weeks (from 2024-11-18).
 
 **Which data a row uses.** The row for day D is built from data up to the D−1 close, and its `known_date` is D−1. So it becomes readable at the D−1 close, the evening before D.
 

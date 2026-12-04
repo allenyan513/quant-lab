@@ -319,7 +319,7 @@ In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with
 
 ## Try it
 
-On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql admin fixtures make`):
+On the fake data (see [Set up](../tutorials/1-setup.md) or make your own with `ql admin data fake <dir>`):
 
 ```bash
 QUANTLAB_ENV_FILE= QUANTLAB_DATA=<fake-data-dir> uv run ql backtest momentum_framework

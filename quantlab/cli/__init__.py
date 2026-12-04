@@ -33,7 +33,7 @@ from quantlab.core import settings as settings_mod
 
 SUBCOMMANDS = [                       # one file per command or group, named after it; common.py and console.py are helpers
     "quantlab.cli.doctor",            # ql doctor
-    "quantlab.cli.data",              # ql data pull, ql admin data
+    "quantlab.cli.data",              # ql data pull/info/versions, ql admin data
     "quantlab.cli.strategy",          # ql new, ql list
     "quantlab.cli.research",          # ql research
     "quantlab.cli.backtest",          # ql backtest, ql admin backtest
@@ -41,8 +41,6 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
     "quantlab.cli.db",                # ql admin db
-    "quantlab.cli.store",             # ql admin store
-    "quantlab.cli.fixtures",          # ql admin fixtures
     "quantlab.cli.features",          # ql admin features
     "quantlab.cli.study",             # ql admin study
     "quantlab.cli.lab",               # ql admin lab
@@ -55,6 +53,7 @@ ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "admi
 STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
                    uv run ql data pull              copy the data to this laptop
+                   uv run ql data info              what it has: each table and the day it reaches
   2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
                    uv run ql list                   your strategies and their last backtests
   3. Research      uv run ql research rsi_dip       run its research.ipynb: train the model and save it

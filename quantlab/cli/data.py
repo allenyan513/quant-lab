@@ -1,10 +1,15 @@
-"""ql data pull and ql admin data (status, (load, daily update, checks, reviews, catalog, your own tables).
+"""ql data (pull, info, versions) and ql admin data (load, daily update, checks, reviews, catalog, fake data).
+
+    ql data pull [REMOTE] [--version V] [--tables ...] [--raw ...]
+                                      pull a version of the remote to local; without REMOTE use the configured master
+    ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
+    ql data versions [REMOTE] [--limit 20]
+                                      the remote's versions, newest first, and which one this laptop has
 
     ql admin data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
                                       first load or backfill a stretch of history
     ql admin data update [--date D] [--no-discover]
                                       bring data up to the close of D (default: last closed trading day)
-    ql admin data status              which day the data is updated to, how many rows in each table
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest check in the database)
@@ -14,11 +19,10 @@
                                       list suspect caps, prices not yet judged, or splits keeping a stock quarantined
     ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
                                       record a verdict
-    ql data pull [REMOTE] [--version V] [--tables ...]
-                                      pull a version of the remote to local; without REMOTE use the configured master
     ql admin data gc [--keep-days 30] [--yes]
                                       clean up old versions (lists first, deletes only with --yes)
-    ql admin data mine                list the tables you put in data/mine/ yourself (quantlab/data/mine.py)
+    ql admin data fake <dir> [--companies 80]
+                                      make a fake data directory with a few fake backtests (was ql admin fixtures make)
     ql admin data add-delisted [--from D] [--budget-gb G]
                                       add companies on the three US exchanges from FMP's delisted list
     ql admin data catalog [--write FILE]
@@ -34,7 +38,7 @@ from quantlab.core.errors import DataCheckFailed, DataNotReady
 
 
 def register(user, admin) -> None:
-    user_data = user.add_parser("data", help="Data: pull it to this laptop").add_subparsers(
+    user_data = user.add_parser("data", help="Data: pull it to this laptop, see what it has, the versions you can pull").add_subparsers(
         dest="data_command", required=True)
     data = admin.add_parser("data", help="Data store: load, update, check, review, catalog").add_subparsers(dest="data_command", required=True)
     load = data.add_parser("load", help="First load, or load a span of history")
@@ -48,7 +52,6 @@ def register(user, admin) -> None:
     update.add_argument("--date", type=date.fromisoformat)
     update.add_argument("--no-discover", action="store_true", help="Skip the market-wide symbol list, only update known securities (for test stores)")
     update.set_defaults(func=_update)
-    data.add_parser("status", help="How far the data is updated").set_defaults(func=_status)
     data.add_parser("french", help="Fetch Fama-French factors once (Ken French library; the first run backfills the table)").set_defaults(
         func=_french)
     check = data.add_parser("check", help="Run the checks on the current data")
@@ -82,7 +85,7 @@ def register(user, admin) -> None:
     pl = user_data.add_parser("pull", help="Pull a remote version to local")
     pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>], the online service URL https://…, or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
-    pl.add_argument("--version")
+    pl.add_argument("--version", help="a version from ql data versions (default: the newest)")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
     pl.add_argument("--raw", action="store_true",
                     help="Also download the archived FMP / Ken French responses (raw/, ~850 MB in all on 2026-12-04)")
@@ -90,8 +93,16 @@ def register(user, admin) -> None:
     pl.add_argument("--from", dest="first", type=date.fromisoformat, help="With --raw: archived on or after this day (UTC)")
     pl.add_argument("--to", dest="last", type=date.fromisoformat, help="With --raw: archived on or before this day (UTC)")
     pl.set_defaults(func=_pull)
-    m = data.add_parser("mine", help="List your own tables in data/mine/")
-    m.set_defaults(func=_mine)
+    user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
+                                      "and your own tables in data/mine/").set_defaults(func=_info)
+    vs = user_data.add_parser("versions", help="The versions you can pull (newest first), and which one this laptop has")
+    vs.add_argument("remote", nargs="?", help="as for ql data pull; default QUANTLAB_DATA_ORIGIN")
+    vs.add_argument("--limit", type=int, default=20, help="how many of the newest versions to show (default 20)")
+    vs.set_defaults(func=_versions)
+    fake = data.add_parser("fake", help="Make a fake data directory (80 made-up companies, 2019-2024) with a few fake backtests")
+    fake.add_argument("root", type=Path, metavar="<dir>")
+    fake.add_argument("--companies", type=int, default=80)
+    fake.set_defaults(func=_fake)
     g = data.add_parser("gc", help="Clean up old versions")
     g.add_argument("--keep-days", type=int, default=30)
     g.add_argument("--yes", action="store_true", help="Really delete (without it, only list)")
@@ -169,15 +180,52 @@ def _french(args, settings, get=None) -> int:
     return 0
 
 
-def _status(args, settings) -> int:
+def _info(args, settings) -> int:
+    """ql data info: what is on this laptop. It replaced ql admin store info, ql admin data status and ql admin data mine (2026-12-04)."""
+    from quantlab.cli import console
+    from quantlab.data import mine
     from quantlab.data.store import Store
     from quantlab.data.update import updated_through
+    if not (Path(settings.data_root) / "CURRENT").exists():
+        console.status(False, "No data on this laptop yet", console.rel(settings.data_root, folder=True))
+        console.steps([("Pull it:", "uv run ql data pull")])
+        return 1
     store = Store(settings.data_root)
-    print(f"Data directory {store.root}, version {store.version}, updated to {updated_through(store) or '(empty)'}")
+    console.status(True, f"Data up to {updated_through(store) or '(empty)'}", f"version {store.version}")
+    rows = []
     for name in store.tables():
         i = store.info(name)
-        span = f"{i['min_date']} .. {i['max_date']}" if i["min_date"] else ""
-        print(f"  {name:<14} {i['rows']:>12,} rows  {span}")
+        rows.append([name, f"{i['rows']:,}", str(i["files"]), str(i["min_date"] or "-"), str(i["max_date"] or "-")])
+    console.table([("TABLE", "<"), ("ROWS", ">"), ("FILES", ">"), ("FROM", "<"), ("TO", "<")], rows)
+    own = mine.names(settings.data_root)
+    if own:
+        print()
+        console.table([("YOUR TABLE", "<"), ("ROWS", ">"), ("FROM", "<"), ("TO", "<"), ("COLUMNS", "<")],
+                      [[o["name"], f"{o['rows']:,}", f"{o['first']:%Y-%m-%d}" if o["first"] is not None else "-",
+                        f"{o['last']:%Y-%m-%d}" if o["last"] is not None else "-", ", ".join(o["columns"])] for o in own])
+    console.fields([("Folder", console.rel(settings.data_root, folder=True)),
+                    ("Your tables", console.rel(mine.folder(settings.data_root), folder=True),
+                     "" if own else "(none yet: quantlab.data.mine.save, see quantlab/data/mine.py)")])
+    return 0
+
+
+def _versions(args, settings) -> int:
+    """ql data versions: the remote's versions, so one can be pulled with --version (quantlab/data/sync.py versions())."""
+    from quantlab.cli import console
+    from quantlab.data import sync
+    remote = args.remote or settings.data_origin
+    if not remote:
+        print("No remote: pass a REMOTE, or set QUANTLAB_DATA_ORIGIN in .env", file=sys.stderr)
+        return 2
+    here = Path(settings.data_root) / "CURRENT"
+    here = here.read_text().strip() if here.exists() else None
+    found = sync.versions(sync.remote_of(remote), limit=args.limit)
+    rows = [[v["version"], v["created_at"][:16].replace("T", " "), " ".join(w for w in ("newest" if v["current"] else "",
+             "here" if v["version"] == here else "") if w) or "", v["note"]] for v in found]
+    console.table([("VERSION", "<"), ("MADE (UTC)", "<"), ("WHICH", "<"), ("NOTE", "<")], rows)
+    if here and here not in {v["version"] for v in found}:
+        console.fields([("This laptop", here, "(older than these, or not on the remote any more)")])
+    console.steps([("Pull one:", "uv run ql data pull --version <version>")])
     return 0
 
 
@@ -305,18 +353,14 @@ def _pull(args, settings) -> int:
     return 0
 
 
-def _mine(args, settings) -> int:
-    from quantlab.data import mine
-    tables = mine.names(settings.data_root)
-    where = mine.folder(settings.data_root)
-    if not tables:
-        print(f"{where} has no tables yet. Write one: quantlab.data.mine.save(\"name\", df, settings.data_root); "
-              "see the top of quantlab/data/mine.py for the rules")
-        return 0
-    print(f"{where}:")
-    for t in tables:
-        span = f"{t['first']:%Y-%m-%d} to {t['last']:%Y-%m-%d}" if t["first"] is not None else "—"
-        print(f"  {t['name']}: {t['rows']:,} rows, {span}, columns {', '.join(t['columns'])}")
+def _fake(args, settings) -> int:
+    from quantlab.testing.fixtures import make_runs, make_store
+    if (args.root / "CURRENT").exists():
+        print(f"{args.root} is already a data directory; not overwriting", file=sys.stderr)
+        return 1
+    store = make_store(args.root, companies=args.companies)
+    runs = make_runs(store)
+    print(f"Fake data in {store.root} (version {store.version}), {len(runs)} fake backtest directories")
     return 0
 
 
