@@ -95,6 +95,20 @@ macOS Arial font paths. Portable report setup belongs to T0.5. Do not claim that
 
 ## Verification and acceptance status
 
+**Publication verified:** the prototype archive was committed to GitHub as
+[`f84c296b584c6ed0d5dc53511447f4cce82f5fc1`](https://github.com/allenyan513/quant-lab/commit/f84c296b584c6ed0d5dc53511447f4cce82f5fc1)
+on `feature/news-price-baseline`. GitHub's returned tree hash,
+`485f105c2e61a4b366f33bfeed4ca14bd993d769`, exactly matches the reviewed local tree.
+The local branch was synchronized to the exact remote commit object and verified
+by SHA. This receipt refers to the archive commit; later documentation-only
+handoff commits may be on top of it.
+
+**Fresh same-machine clone:** a separate clone at that exact archive commit
+passed all 61 isolated checks using the available Python runtime, with isolated
+imports confirmed to come from the clone and no original `data/` directory. Its
+historical source snapshots also passed hash verification. This is **not** a
+second computer, a fresh dependency installation or a full pytest pass.
+
 The 61 isolated unittest checks and both artifact audits pass locally. Compilation,
 Git whitespace checks, archive/source hashes and exclusion checks are recorded in
 the task handoff. These checks do **not** establish full pytest acceptance.

@@ -29,7 +29,7 @@
 **Base repo:** `quant-lab` (existing: historical market data, financial features, backtester with trading costs, performance reporting, 7-day ranking model, custom-dataset support)
 **Working split:** Noah starts each task; Codex implements that task only. This v2 review edits the plan document only. It does not create AGENTS.md, install packages, move modules, register experiments, commit or push. The authorized prototype task completed immediately before this review is preserved separately.
 
-**Canonical plan:** this file supersedes the informal next-step list in `research/04_news_rl/README.md`. Prototype results remain historical evidence, not completion of the formal tasks below. **Next task: T0.0**, followed by T0.5. No new implementation starts during this plan review.
+**Canonical plan:** this file supersedes the informal next-step list in `research/04_news_rl/README.md`. Prototype results remain historical evidence, not completion of the formal tasks below. **Current next task: T0.5** to resolve the remaining T0.0 environment/second-machine acceptance. The prototype archive is now published on its feature branch; T0.0 is not fully accepted until those checks pass. No new implementation starts during this plan review.
 
 ---
 
@@ -164,7 +164,7 @@ Placement note: this findings section follows decisions to satisfy the requested
 
 **Acceptance:** the branch exists remotely; a fresh second-machine clone can install dependencies and run `pytest -q` for the prototype checks; manifests identify every cited run and required data. Coordinate with T0.5 if setup is a blocker. A blocked environment is not a passed T0.0.
 
-> Status (T0.0 preservation work): source/tests, aggregate results, exact raw-source manifest, four detailed-run inventories and verified historical source snapshots are prepared for the feature branch. See `docs/PROTOTYPE_HANDOFF.md`. No raw archives or credentials are included. The pytest attempt fails before collection because dependencies are unavailable; second-machine acceptance remains pending. Publication is verified against the remote branch ref at handoff rather than inferred from this status note. T0.5 is required to resolve the environment.
+> Status (T0.0 preservation work): published archive commit `f84c296b584c6ed0d5dc53511447f4cce82f5fc1` on `feature/news-price-baseline`; the GitHub tree equals the reviewed local tree. Source/tests, aggregate results, the exact raw-source manifest, four detailed-run inventories and verified historical source snapshots are preserved. All 61 isolated tests pass from a separate same-machine clone without original data. See `docs/PROTOTYPE_HANDOFF.md`. No raw archives or credentials are included. Full pytest fails before collection because dependencies are unavailable; an actual second-machine check remains pending. Next prerequisite: T0.5.
 
 ### T0.5 Reproducible environment on two machines
 **Codex prompt:**
@@ -455,4 +455,4 @@ Plan review completed 4 December 2026, after the previously authorized prototype
 
 **Corrections and unresolved prerequisites:** individual prototype seeds sometimes profited, so the blanket all-agents-lost claim was corrected to negative group means; zero cash is not declared harmless; vendor entitlements and model pretraining dates are not assumed. The published ranking artifact overlaps the proposed test window and must be retrained. The final-year loader guard, cash accrual, embargoed generic folds, confirmed experiment registration, two-machine setup and human-label tool remain implementation tasks. No final-window outcomes were loaded, no AGENTS/code/config was created, and no commit or push was made in this review.
 
-**Next authorized task on a future request:** T0.0, coordinating the T0.5 environment prerequisite if needed. Until then this v2 document, rather than the archived prototype's informal milestone list, is the working plan.
+**Current next task after the T0.0 publication handoff:** T0.5, to resolve full-suite and second-machine acceptance. The T0.0 archive/publication is complete, but T0.0 acceptance remains open. Until then this v2 document, rather than the archived prototype's informal milestone list, is the working plan.
