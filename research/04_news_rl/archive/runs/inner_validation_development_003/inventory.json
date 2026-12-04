@@ -1,0 +1,840 @@
+{
+  "schema": 1,
+  "run_id": "inner_validation_development_003",
+  "local_path": "data/runs/inner_validation_development_003",
+  "files": [
+    {
+      "path": "comparison.json",
+      "bytes": 24371,
+      "sha256": "26bfd6f8e04f01b360b51272fefaebd54cba540a5ed04f2c1dfd2031a1702ed1"
+    },
+    {
+      "path": "config.json",
+      "bytes": 1048,
+      "sha256": "cf19820921a703c48eb0a80008577a2577ba934ee7b60a9f9ed49793b66e99c7"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_only_seed42/policy.json",
+      "bytes": 21636,
+      "sha256": "ed9d2aa18760eb964d2bd9ce2e9b90b0cc01a845044739d5d9de88b00c1127c3"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_only_seed43/policy.json",
+      "bytes": 21608,
+      "sha256": "a8967815bb152f71da7487645bdc975c17048e0ebe5e7604354056ca06168b59"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_only_seed44/policy.json",
+      "bytes": 21595,
+      "sha256": "57308b0d01c07f2d2355ee79cd5def4a09a1b7bcd934a9b1040a6ba8351e7bab"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_plus_news_seed42/policy.json",
+      "bytes": 106940,
+      "sha256": "16ac63b965fbac114b2ab359996c8d837bfcdaedb5c816aab454e5497f1ce2b9"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_plus_news_seed43/policy.json",
+      "bytes": 106900,
+      "sha256": "3e3b4de52507ddca46dc9c04cffbf70048f1b8782cf4b7aa6c04f0c13fcf58c5"
+    },
+    {
+      "path": "full_2014_reused/controlled_market_plus_news_seed44/policy.json",
+      "bytes": 106954,
+      "sha256": "a0d04cefb2ad79ae13e886348a04fc05607ab82a7085a376274a4283f9526f32"
+    },
+    {
+      "path": "inner/A/buy_hold/actions.json",
+      "bytes": 11877,
+      "sha256": "d7b76508c571696998a9c0fac43d8cb3ffa4202c7261dc83ba031568d1f9ce37"
+    },
+    {
+      "path": "inner/A/buy_hold/charts.json",
+      "bytes": 7203,
+      "sha256": "18c05f474b1e825dbf58c86c2d5b60dc3b5f083f17be3840fe6054d6c98c099b"
+    },
+    {
+      "path": "inner/A/buy_hold/equity.csv",
+      "bytes": 3988,
+      "sha256": "c6690b77c60e200e78477eb768bcb9477bcf15b783be94bcfe144d270a51dcc7"
+    },
+    {
+      "path": "inner/A/buy_hold/statistics.json",
+      "bytes": 262,
+      "sha256": "e21d1e4e757851c27273c515569918ac778a2990d08ea9b8947d6082ad1949ba"
+    },
+    {
+      "path": "inner/A/buy_hold/trades.csv",
+      "bytes": 677,
+      "sha256": "fb54af27d7e3375e2f21ae7a6b8e33a49d4e4417759c1fc637e2041711468f73"
+    },
+    {
+      "path": "inner/A/cash/actions.json",
+      "bytes": 14630,
+      "sha256": "a56daf91e10924236dbbb971013a1a477acfbc0d586447815018610f2adaf6ac"
+    },
+    {
+      "path": "inner/A/cash/charts.json",
+      "bytes": 6617,
+      "sha256": "dfae9d993a7a25a739ba590f259df9c5e2973547b49641f66b7f5eff0d5b4cd0"
+    },
+    {
+      "path": "inner/A/cash/equity.csv",
+      "bytes": 2009,
+      "sha256": "e9473ea2e2a8c1b0fbc07c0fed9b8796232741b8e1460ccd330040f3c2029da2"
+    },
+    {
+      "path": "inner/A/cash/statistics.json",
+      "bytes": 258,
+      "sha256": "4c4ae94586b6aa03b7356194a116be8a5604fc41e01d1d1803ea028028822272"
+    },
+    {
+      "path": "inner/A/cash/trades.csv",
+      "bytes": 47,
+      "sha256": "1ac117c72cf9933501138410363743f9488bffcae0b1450c75424154ed351227"
+    },
+    {
+      "path": "inner/A/rl_market_only/actions.json",
+      "bytes": 12839,
+      "sha256": "26f26cf79107e09dcdf22ada546dd383df89eef3f9a62c58c4f85ff70cef4ab0"
+    },
+    {
+      "path": "inner/A/rl_market_only/charts.json",
+      "bytes": 7278,
+      "sha256": "47f3cbe5e2327008f465c3d1679a757e125feb34c8a9c02c7a4efb87fd19af54"
+    },
+    {
+      "path": "inner/A/rl_market_only/equity.csv",
+      "bytes": 4053,
+      "sha256": "05d73adf79d6f4e0bfbcde5554d2c9dff64b2581db728e9fb79c2a419eff3012"
+    },
+    {
+      "path": "inner/A/rl_market_only/statistics.json",
+      "bytes": 264,
+      "sha256": "1efbd634e1c6e7524dda69cb1dc31187a2d49ab6f635bf21be1eb311b46fda80"
+    },
+    {
+      "path": "inner/A/rl_market_only/trades.csv",
+      "bytes": 2433,
+      "sha256": "6220ef53cd61c445dd37ff5e0ccc574d038f9f7266b11278374dd962fa55b51e"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed42/actions.json",
+      "bytes": 12999,
+      "sha256": "0f0411542661fb3a48bdc1ccc3c23d1ce85504772fd5d03c17a0138251ba0f4b"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed42/charts.json",
+      "bytes": 7251,
+      "sha256": "3201a67159cfdf62bf7cb5bb70a800400201fc77d8f3f4f0e3ab7fca00537aea"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed42/equity.csv",
+      "bytes": 4044,
+      "sha256": "22ada507a9ac525a85d115c47a44772287b2bb222aca91148a7ce6a9b317dbb2"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed42/statistics.json",
+      "bytes": 264,
+      "sha256": "7c2fe8adf09bcd9e8f2f0fff4a2401251af8dff71563310bbd20dab2b224f5cb"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed42/trades.csv",
+      "bytes": 3146,
+      "sha256": "14444f52d53b570b33fe41232b04934845074e6a0139c2b80d693e936bbeb6b5"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed43/actions.json",
+      "bytes": 12742,
+      "sha256": "a585ad0ecdf5eb1151894a210d278840b5fe9dd35f47b2149a9fa48a13ece762"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed43/charts.json",
+      "bytes": 7246,
+      "sha256": "92ad1db188d8306605992461215af3de60d05650fb982d339cc7359be9d96b52"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed43/equity.csv",
+      "bytes": 3894,
+      "sha256": "ccc2065174d5e31bf3afbe2d6b13b3bec6a115a6fc6b12fbcb598e434997f0a5"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed43/statistics.json",
+      "bytes": 266,
+      "sha256": "4a577af98946659d3fd9be96fba6813a78b1d88c46a33eff2c2abdddd1370c50"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed43/trades.csv",
+      "bytes": 1789,
+      "sha256": "c3ec024921bea2ef5887676b999d459daf1bde3e770cb903ce13d233c0231d10"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed44/actions.json",
+      "bytes": 12783,
+      "sha256": "63c64a9e6fe5120de2b14539c7180842b89f5add5af1d98235d951c0961a7b89"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed44/charts.json",
+      "bytes": 7246,
+      "sha256": "e74884108c57b655132713455cfd937f588f9e23cec9f1d0e1959dc9b5d26402"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed44/equity.csv",
+      "bytes": 3965,
+      "sha256": "21945bbc457e88aae9d8e96d7ce1237cce8c176b377d3c41699bc0b84085698c"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed44/statistics.json",
+      "bytes": 265,
+      "sha256": "d645d186804ca52da2caee706f24a8cce762457078236ee1b943dd49ff5cdbdc"
+    },
+    {
+      "path": "inner/A/rl_market_only_seed44/trades.csv",
+      "bytes": 1707,
+      "sha256": "3370830bf50ef290d0d56ebecc49a3dd6fb07cc3c11cbd5e809a600c29fa21d9"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news/actions.json",
+      "bytes": 12954,
+      "sha256": "a1d08ebf4c4369121cad6bcdff76951fb6922339e25dd3664d2c3f600087fbcf"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news/charts.json",
+      "bytes": 7244,
+      "sha256": "6cc4797d77dfad3794d092691c2bd57ce9df173a5347436d677770b02085a54f"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news/equity.csv",
+      "bytes": 4031,
+      "sha256": "a687b8cd8e303d1cd3153d4198125537143f40e85dd709657ef667d6706e0fff"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news/statistics.json",
+      "bytes": 265,
+      "sha256": "93d8d1aa929bb9884aa81a9c66301d268327eab0db7cb56ec2798111390e7c80"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news/trades.csv",
+      "bytes": 2983,
+      "sha256": "d9f920e10ee4c604869f66a9bc0ebf3cea983b7ec24191c51714d93744f4da61"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed42/actions.json",
+      "bytes": 12897,
+      "sha256": "5c5a5b87ffc9ce68a495112a47718fe240a291496f80e90c9a1ee0bcf1fb2faf"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed42/charts.json",
+      "bytes": 7204,
+      "sha256": "f8af82b2148b81d3c32d9641da1a4b004f4274815c83f16986988aa222d1f461"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed42/equity.csv",
+      "bytes": 3972,
+      "sha256": "d3ecd52406f592a0875964753ef39a053bdcef4bcee54f633ca6261011cd7498"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed42/statistics.json",
+      "bytes": 264,
+      "sha256": "c2093c370347d2dd2ca0453743f802e4542073855a321fe575c48d29755bd649"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed42/trades.csv",
+      "bytes": 2589,
+      "sha256": "bd899e59ed2994718f36484bb53d2b2f2e678b52e46adbffa4d75393016f2665"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed43/actions.json",
+      "bytes": 12699,
+      "sha256": "f38b67ab1f4b5551b94f187c8515a893d1c2547fb582226bc731d5d1cf2b1da4"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed43/charts.json",
+      "bytes": 7256,
+      "sha256": "6284950955fa665c07e4680dfe68382a265c0044569d00ef4acf3665d69f9d5d"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed43/equity.csv",
+      "bytes": 3982,
+      "sha256": "d1288bcb56a398dcd95044bf3b3486744ea33028cc9a4c327a2ee6d46e675b23"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed43/statistics.json",
+      "bytes": 264,
+      "sha256": "5836bf04e3595e173164f4414ec0cf598ac4dedd67d499fd0ec7ffea08bf94f2"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed43/trades.csv",
+      "bytes": 2027,
+      "sha256": "85c9833bb88eef5415903764286e8c39dd8f3bc0bd6ef0b1f3ffcd1cda66283a"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed44/actions.json",
+      "bytes": 12791,
+      "sha256": "0fa87320238fe29d7804c44de2131a2ba170e781a8fc2d7668236ac9d1ccf0bf"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed44/charts.json",
+      "bytes": 7220,
+      "sha256": "d52733648b9f966ccf4f75b8b0ead6f4556116c46c937df213de2973a042771b"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed44/equity.csv",
+      "bytes": 4018,
+      "sha256": "10da150112cc4fcecbcc217014f468f0de2b4aa9544528341100137d80e777ed"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed44/statistics.json",
+      "bytes": 263,
+      "sha256": "8b3c1490598aaf295eeef0604bff86a7aaeb9094869fda2fd9a005efd054e256"
+    },
+    {
+      "path": "inner/A/rl_market_plus_news_seed44/trades.csv",
+      "bytes": 2106,
+      "sha256": "82735be6877e209f816d9e3c613b7435376a0eadd0084f6c1dc18b16ba29c1e0"
+    },
+    {
+      "path": "inner/B/buy_hold/actions.json",
+      "bytes": 11877,
+      "sha256": "d0d99e60b732dc5b74e51649f864637180578818cbdfb86e4ef7d787e1240355"
+    },
+    {
+      "path": "inner/B/buy_hold/charts.json",
+      "bytes": 7213,
+      "sha256": "def98076c04684031b39137920656da1792faeed258f512ab3630d7a945fd359"
+    },
+    {
+      "path": "inner/B/buy_hold/equity.csv",
+      "bytes": 3991,
+      "sha256": "1bb6ca2a2198d6fbb1c6bc7939208709dc58c5e9fbf233f521f074d3dde436de"
+    },
+    {
+      "path": "inner/B/buy_hold/statistics.json",
+      "bytes": 262,
+      "sha256": "af00547107e1134006ffa8254e8866bdb321bf82a720b33509b7620ab6fc9f8f"
+    },
+    {
+      "path": "inner/B/buy_hold/trades.csv",
+      "bytes": 678,
+      "sha256": "fadbbd1fb20c250010686cc2b0f2510712ba7d8f52f8c08f73881a66ee5d2ba5"
+    },
+    {
+      "path": "inner/B/cash/actions.json",
+      "bytes": 14630,
+      "sha256": "afc0ae272dcfc67c4c7f8505f47e6275df0d7ecbecad22ded6f6c3462b0a7a37"
+    },
+    {
+      "path": "inner/B/cash/charts.json",
+      "bytes": 6617,
+      "sha256": "e3263f0dd14a8a5505c4114fbf28b363d972bd7e878aa4cd59434cc6a308128e"
+    },
+    {
+      "path": "inner/B/cash/equity.csv",
+      "bytes": 2009,
+      "sha256": "25419ed4d5e3fbc02d4e6eda735ab91b9c3bad602acba3447e3d9a4f7c4529a3"
+    },
+    {
+      "path": "inner/B/cash/statistics.json",
+      "bytes": 258,
+      "sha256": "4c4ae94586b6aa03b7356194a116be8a5604fc41e01d1d1803ea028028822272"
+    },
+    {
+      "path": "inner/B/cash/trades.csv",
+      "bytes": 47,
+      "sha256": "1ac117c72cf9933501138410363743f9488bffcae0b1450c75424154ed351227"
+    },
+    {
+      "path": "inner/B/rl_market_only/actions.json",
+      "bytes": 12790,
+      "sha256": "f7433fcebe09348fe816a32bc3f534ad7dc186543bcb6c8bc46d7d5e1f674268"
+    },
+    {
+      "path": "inner/B/rl_market_only/charts.json",
+      "bytes": 7255,
+      "sha256": "b26dac46c4dfab3fe251fb24dd70c45bc4f338aab047740a3dd151f9cf3364bf"
+    },
+    {
+      "path": "inner/B/rl_market_only/equity.csv",
+      "bytes": 3993,
+      "sha256": "06eb191b9b71bb6b4de7ad7a985c64e673909ad1c4906e83fa7c251a1471d122"
+    },
+    {
+      "path": "inner/B/rl_market_only/statistics.json",
+      "bytes": 264,
+      "sha256": "fd1b8f68c55a1e9b9ab7872f7559c8beb31ee3515c87d7c00c2d2ec8f7eb3b59"
+    },
+    {
+      "path": "inner/B/rl_market_only/trades.csv",
+      "bytes": 2040,
+      "sha256": "7cce36d83ae9568bc3270b880bd06276ef2566ff26cdc960d15ba31071f7e047"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed42/actions.json",
+      "bytes": 12852,
+      "sha256": "b38ef756f832cbe9f6439766aeb90435278dd4d14ab85eb0ccbdc8d20e1f096b"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed42/charts.json",
+      "bytes": 7210,
+      "sha256": "bbdf8d4ddf214d21bc0f931985c7aa5a85ae65d250da6ad258095e18799b90e2"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed42/equity.csv",
+      "bytes": 4027,
+      "sha256": "105db912fa7cc18d716b1a9a53eb1b464cb1244818bf7aa6d3a3d7502d82aaad"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed42/statistics.json",
+      "bytes": 265,
+      "sha256": "552fe09c871417980c4b8d1c94eb651687db40a10883a7115762cdc44f9f18c2"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed42/trades.csv",
+      "bytes": 2197,
+      "sha256": "27158a4cc4133577bd9417b9e7d2b0425af16ddfe64d7b9e646d276ca0328fba"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed43/actions.json",
+      "bytes": 12784,
+      "sha256": "385f925f1680a421edbe3d0d7864a83fe54c19f10a3618c0a8b7303c25aec2f8"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed43/charts.json",
+      "bytes": 7269,
+      "sha256": "68952ed43f9cafe517f4eaa8c202ae0a5e1853b251350ac7a28f0783e773b4ed"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed43/equity.csv",
+      "bytes": 3938,
+      "sha256": "a52a14efcb41d8746d59bc921bc43a33b241cd17a06e296059a7d9c9e58de7b3"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed43/statistics.json",
+      "bytes": 264,
+      "sha256": "f5515026a2aaeca5044a14c872094ffd3d5522c66dc82e07c5bbaec8cc17f59e"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed43/trades.csv",
+      "bytes": 1716,
+      "sha256": "8bf2772998f20ef13327254ed50aba319d7270fe0686c5f9effd3953651df3e8"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed44/actions.json",
+      "bytes": 12782,
+      "sha256": "1a52c46ac16301c7d9484b320a44192285b33673257e50e22a5d7d63787a88f6"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed44/charts.json",
+      "bytes": 7281,
+      "sha256": "12daeb5e132783849c355e7d01027b79a16b6e2551ca46d0ce4239f28315ecaa"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed44/equity.csv",
+      "bytes": 3942,
+      "sha256": "f372ef9ce13613440c18220519196212bc74ce0d0d9b5b77e88ef18ff6377ce9"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed44/statistics.json",
+      "bytes": 266,
+      "sha256": "8ad8446d629fa8f8aa84716f2f7cba573e9bc59af8fc8a14c3605d2d0d125b5d"
+    },
+    {
+      "path": "inner/B/rl_market_only_seed44/trades.csv",
+      "bytes": 1796,
+      "sha256": "e826436b67712ca7e19120a138269fec0d7a3b3b40efe749ca967446cf6471b1"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news/actions.json",
+      "bytes": 12999,
+      "sha256": "62eb052ebf4fa4cf22afa7519038eceeeb72e8ccea538122fd7f247677be7f64"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news/charts.json",
+      "bytes": 7248,
+      "sha256": "8c2d5bf61e7ecbbab71a741e86cfedf8a5f3ebb9018c0ef5209750346bb566ce"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news/equity.csv",
+      "bytes": 3986,
+      "sha256": "1f911e50f017b7094195ee7dbb66d2ed1fd1dc94309e6038889471d3e8cab8d6"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news/statistics.json",
+      "bytes": 264,
+      "sha256": "2851bb100611862c2239e2e769ad9a3a9972332f191608dd4af560773ff0682a"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news/trades.csv",
+      "bytes": 3391,
+      "sha256": "cc4fed9354e940b06ffb8c53850969d7645c08af022fee9219c760464513fa8b"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed42/actions.json",
+      "bytes": 12758,
+      "sha256": "08ef4f2299b4dd1c11740bc670b9e16700c34770f4852ed83d5adfb6180168e8"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed42/charts.json",
+      "bytes": 7257,
+      "sha256": "d526a89623040be239428186d11566ed126fde70950f1a72a1273deeee978e50"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed42/equity.csv",
+      "bytes": 3942,
+      "sha256": "0ec7608003d87637e7e5d18097066705563b417ec28b4673d86fc8a1923fc2f2"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed42/statistics.json",
+      "bytes": 266,
+      "sha256": "f120368e096f61a456518ba9080e13c539e305abd9eddebf017057fb300c6aec"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed42/trades.csv",
+      "bytes": 2193,
+      "sha256": "4aa6c9d7ea8c8ba19d5ec18ab69aaa09a250073e558ffe0c837afaea8ff17d32"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed43/actions.json",
+      "bytes": 12844,
+      "sha256": "b7c34fe1f8abec47e32bc45955dd0a4aec24fd2287edfdd0b8aa9a15c72c283b"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed43/charts.json",
+      "bytes": 7238,
+      "sha256": "88b06ca773d8176e5009a21092aa5d8063908a0524c0bbf81280cb0814d2d8f4"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed43/equity.csv",
+      "bytes": 3968,
+      "sha256": "c822251fc0d42704e3eb9b442411e3eb30fd663256fb6a93854a8d93dc94fe79"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed43/statistics.json",
+      "bytes": 265,
+      "sha256": "5f3d374b9830bb8dd9737c2d48265b191781ec1ed18e9d379aaaac6143603beb"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed43/trades.csv",
+      "bytes": 2591,
+      "sha256": "c64074d779150e580562a8ed9062add70ded260740f864b3d3223c4019904417"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed44/actions.json",
+      "bytes": 12849,
+      "sha256": "e3148a4dddf1c4e9b388e41532d1b08af1c970a186a4f2c356c69371ca699ac9"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed44/charts.json",
+      "bytes": 7274,
+      "sha256": "ea538732770f20b42c08f805c2a86c455900ebcb0c8ee3a75c7622c1d7af3fdc"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed44/equity.csv",
+      "bytes": 3891,
+      "sha256": "7b79b3f9584ba1a030c058f1b9c752d4ffc9b8c9d81b03c3eead1afb13c6ba95"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed44/statistics.json",
+      "bytes": 266,
+      "sha256": "261128fa40cc6e71d0927f3971477e6959981a3ea7c28bb36c31af4a513e7c33"
+    },
+    {
+      "path": "inner/B/rl_market_plus_news_seed44/trades.csv",
+      "bytes": 2110,
+      "sha256": "0f1271376fbe909783963a6b85b501cafd3bb9e0fa4cebed06fde2ac30ab42eb"
+    },
+    {
+      "path": "inner_results.json",
+      "bytes": 4878,
+      "sha256": "764271e8810f50d7f86ac3a0294732aba3b2804afb3156cb2df1e6ea228426e4"
+    },
+    {
+      "path": "policies/A/market_only_seed42/policy.json",
+      "bytes": 22137,
+      "sha256": "54803158bfe46b1c9f6b941f083542589172c94f7664465d22435c532c843552"
+    },
+    {
+      "path": "policies/A/market_only_seed42/training.csv",
+      "bytes": 4225,
+      "sha256": "36826f7c1ed988db22d2fb3f3a3d3a3c88e16e89de53bb98c1d0f49b008b85a7"
+    },
+    {
+      "path": "policies/A/market_only_seed43/policy.json",
+      "bytes": 22096,
+      "sha256": "a814ffe3565fb6e4b34bfd2ef5654556373d50f44e7307db080d0f8e3f70001d"
+    },
+    {
+      "path": "policies/A/market_only_seed43/training.csv",
+      "bytes": 4208,
+      "sha256": "2a526b883b6a55ac242c80be08537138955743357d3d079488109a397e1e1238"
+    },
+    {
+      "path": "policies/A/market_only_seed44/policy.json",
+      "bytes": 22113,
+      "sha256": "4a60ef5ee711531a7d573df7785dc0abbf8d13153ef00b1cdb160b4ac4ff236e"
+    },
+    {
+      "path": "policies/A/market_only_seed44/training.csv",
+      "bytes": 4229,
+      "sha256": "87ef9d71b74a1e757277844e4a65a24dc7a397478784d4677209bce3773ee31a"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed42/policy.json",
+      "bytes": 107461,
+      "sha256": "73bc61d4eefbc86e0e25ee742eccd0c74b0f73c69919a7a9ba7cb5abe58ca7f0"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed42/training.csv",
+      "bytes": 4220,
+      "sha256": "d5316fac654dba39b1a10faa23c2a156866d1c1cc93e59e873431504b056e5ac"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed43/policy.json",
+      "bytes": 107326,
+      "sha256": "6ffb49569d2db2a60b6cb65b6ff9e17127754e3ca3d96f6887899ec3c2b8083e"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed43/training.csv",
+      "bytes": 4212,
+      "sha256": "3ac4e9d0f0bfa7e399f6a172e592868e77ff3c421afe8703363dedde8a620add"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed44/policy.json",
+      "bytes": 107500,
+      "sha256": "d3f9c93a57ef8f2eb7726f2a9576051fb313d19ae144dba4a2db247c3aba38d6"
+    },
+    {
+      "path": "policies/A/market_plus_news_seed44/training.csv",
+      "bytes": 4224,
+      "sha256": "471c64c63336f388531242b3356f9be0640d3e8fee551f96832deea8919cfd9b"
+    },
+    {
+      "path": "policies/B/market_only_seed42/policy.json",
+      "bytes": 22129,
+      "sha256": "84c5818d1a887e26ef111b759794935f1572d7ae0b47f79c8b47f91d98ea181c"
+    },
+    {
+      "path": "policies/B/market_only_seed42/training.csv",
+      "bytes": 4212,
+      "sha256": "205678b834a95bb08a84123c8124c351d68e9c85144230829c4172101081edcb"
+    },
+    {
+      "path": "policies/B/market_only_seed43/policy.json",
+      "bytes": 22119,
+      "sha256": "6c3643a8029f1876bffb1a2c57cd27a4d11767b8ecc1d909ba9a86b7bbd622af"
+    },
+    {
+      "path": "policies/B/market_only_seed43/training.csv",
+      "bytes": 4222,
+      "sha256": "2e0c7f6a52f195b2ddb7792cfe251394ef41f36f32c8a49a5e874c6d16478ee6"
+    },
+    {
+      "path": "policies/B/market_only_seed44/policy.json",
+      "bytes": 22116,
+      "sha256": "2d80b50a1dc7fae71ca5101f2da47ac6ed6a5a980567c9027c671472a7ce39c5"
+    },
+    {
+      "path": "policies/B/market_only_seed44/training.csv",
+      "bytes": 4220,
+      "sha256": "249fb82d077f579e86f4fd39dbd681c2cd8ad2908f4a029c63c3c180a53b9111"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed42/policy.json",
+      "bytes": 107420,
+      "sha256": "9556dada45dd23e5cf9f987a5431629ed83e8980dd99ca4ead3ed2f82aab5910"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed42/training.csv",
+      "bytes": 4206,
+      "sha256": "f570433bae950e12412f2731f8d4e2596db99aba36229d102e0bc5c0a5cad43c"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed43/policy.json",
+      "bytes": 107412,
+      "sha256": "ccc9383b4dafc4aa367bd9ee58e8d720a7aa011e990e5790ed37f83110872486"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed43/training.csv",
+      "bytes": 4201,
+      "sha256": "362a18e70a6f1e0a43e0bfc545a698758ab8e90046739821426bf1639782e232"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed44/policy.json",
+      "bytes": 107396,
+      "sha256": "dc21215c0938b8db0a72b7adf11b4c73e38791ea561e736c6b44253d59046efe"
+    },
+    {
+      "path": "policies/B/market_plus_news_seed44/training.csv",
+      "bytes": 4202,
+      "sha256": "ec1a5ffc1ee5e15199e7ab9829adb91693efa25ee09101dfe9d4f28bfca710f8"
+    },
+    {
+      "path": "protocol.md",
+      "bytes": 3669,
+      "sha256": "2213272e2cc77b1dfbf6d46b90b5dfa1bcd48abab6fee699e20efe79f223fceb"
+    },
+    {
+      "path": "replay/2015/buy_hold/actions.json",
+      "bytes": 34495,
+      "sha256": "ec90b79eb32d4b3fb19390697d7eb54aa73d118102261df9c77d76d2a34ed756"
+    },
+    {
+      "path": "replay/2015/buy_hold/charts.json",
+      "bytes": 21201,
+      "sha256": "bd254d228646b3d80dff7dc797cc034703dd1175355fc3a2e775e3a943fad69e"
+    },
+    {
+      "path": "replay/2015/buy_hold/equity.csv",
+      "bytes": 11527,
+      "sha256": "0fa2c64fee1cae446c8a5b0765237fd41a21a86c2c39c7e3a9e24a1a35f92f98"
+    },
+    {
+      "path": "replay/2015/buy_hold/statistics.json",
+      "bytes": 264,
+      "sha256": "08f8886f6025bb50cde90417c45c2d02936b8831eb7986aff456d262d8355f92"
+    },
+    {
+      "path": "replay/2015/buy_hold/trades.csv",
+      "bytes": 679,
+      "sha256": "c22b7a191d37cade51458a97716830e23a756fa74a4d47cb230d22eb4f300aae"
+    },
+    {
+      "path": "replay/2015/cash/actions.json",
+      "bytes": 42877,
+      "sha256": "60f9a0ab188145bc26d329f52830a9893725d5b3a5ce3cccfa2364895684b25a"
+    },
+    {
+      "path": "replay/2015/cash/charts.json",
+      "bytes": 19265,
+      "sha256": "0eec2cd739f627eccf57b02660c2882eab6e31b4937fe0b7cf3f04fe2e681c5c"
+    },
+    {
+      "path": "replay/2015/cash/equity.csv",
+      "bytes": 5853,
+      "sha256": "bb55e8f35d3463eaf131e8e36c6cc13e03e98fc3ce8b14b8ce67bca58dfe4ebb"
+    },
+    {
+      "path": "replay/2015/cash/statistics.json",
+      "bytes": 258,
+      "sha256": "4c4ae94586b6aa03b7356194a116be8a5604fc41e01d1d1803ea028028822272"
+    },
+    {
+      "path": "replay/2015/cash/trades.csv",
+      "bytes": 47,
+      "sha256": "1ac117c72cf9933501138410363743f9488bffcae0b1450c75424154ed351227"
+    },
+    {
+      "path": "replay/2015/rl_market_only/actions.json",
+      "bytes": 37430,
+      "sha256": "f20609e5c037366da16ba410aa6fa1741921d0cf451f4482b3213b3eb9ce4e95"
+    },
+    {
+      "path": "replay/2015/rl_market_only/charts.json",
+      "bytes": 21283,
+      "sha256": "a0e114fabec6c11f42692fb64e434cdbb6b4dda2d3bb372260a49285d7536283"
+    },
+    {
+      "path": "replay/2015/rl_market_only/equity.csv",
+      "bytes": 11474,
+      "sha256": "4caa16a776b45cb5294cb25735fa7b172576f53b9b5c113fec5f9ff7bf36881a"
+    },
+    {
+      "path": "replay/2015/rl_market_only/statistics.json",
+      "bytes": 271,
+      "sha256": "487744224022f1269f6b4900d07359966d2129c0d78445164e7adf8c72fc00a7"
+    },
+    {
+      "path": "replay/2015/rl_market_only/trades.csv",
+      "bytes": 6320,
+      "sha256": "a1673a1ad13a88c640f832de91343e2fd0c2b87839c1cf1735ddb8572ee9cd4f"
+    },
+    {
+      "path": "replay/2015/rl_market_plus_news/actions.json",
+      "bytes": 37550,
+      "sha256": "62364edfe6b4c4e4186bacf0b965dd5eab02141feed153a4009fe889715d369b"
+    },
+    {
+      "path": "replay/2015/rl_market_plus_news/charts.json",
+      "bytes": 21267,
+      "sha256": "a276150e352331cf87b061e7a65c2ab612fc7c9b1405ed116d6a84b46dd64187"
+    },
+    {
+      "path": "replay/2015/rl_market_plus_news/equity.csv",
+      "bytes": 11626,
+      "sha256": "73dcfe6a8dfe9d9a37f25af0879fe9c2e53d36964f75c1d6c6a1a1a411215da5"
+    },
+    {
+      "path": "replay/2015/rl_market_plus_news/statistics.json",
+      "bytes": 270,
+      "sha256": "a199f7dc4a9aa2fe63a23c215f775f9d87183ce71644ba8236f70a8267d4d86d"
+    },
+    {
+      "path": "replay/2015/rl_market_plus_news/trades.csv",
+      "bytes": 6517,
+      "sha256": "a1bf9a7f19e6ed5e75ee5439b41da68e4dd2e0ee6f16291b2d9dcae5731434d9"
+    },
+    {
+      "path": "run.json",
+      "bytes": 2639,
+      "sha256": "7599294a7fd1e9941f2362b33b7bd2ab518c118d29ebfbbae8fbe7a267ece70a"
+    },
+    {
+      "path": "selection.json",
+      "bytes": 1364,
+      "sha256": "bdc525bb1d65cd4db376b3fb85238d1d9c9636d31e481dab25760ee3d370dc1d"
+    },
+    {
+      "path": "source_snapshot/quantlab/engine/brokerage.py",
+      "bytes": 24968,
+      "sha256": "fc4985c796a4309e8b651820f9d04637f82971933921aa6d91a117436ed5cf3a"
+    },
+    {
+      "path": "source_snapshot/quantlab/engine/statistics.py",
+      "bytes": 3945,
+      "sha256": "2c74b62e05848b1926b608aadbd7b4d75a0bf9d5fde03b3099b8c24bb0abbfaa"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/inner_validation.py",
+      "bytes": 15507,
+      "sha256": "d7ff4a6d48f19f1da6bd85423de56ece68d41a387b3f5946ab3242ad22b17ab0"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/policy_gradient.py",
+      "bytes": 9839,
+      "sha256": "ecdd7d29374dbed2239bc09354ade596556fd5d900131a68bff2bc4ee827e9cd"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/public_stocknet.py",
+      "bytes": 13597,
+      "sha256": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/trading_env.py",
+      "bytes": 12072,
+      "sha256": "a372744889a62d2feecc646f88055707f8f468455fcf82c78670f460e130ec80"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/trading_experiment.py",
+      "bytes": 9563,
+      "sha256": "a4915177b7dc79c5c1e1246362327a5b9d2ffd8abff559c0549ae714bd44138d"
+    },
+    {
+      "path": "source_snapshot/quantlab/research/turnover_experiment.py",
+      "bytes": 11488,
+      "sha256": "816fe4026efe5df080cafd0b0e1cd1154bfae8cd3338e34381b0b02dade08ffb"
+    },
+    {
+      "path": "source_snapshot/research/04_news_rl/INNER_VALIDATION_PROTOCOL.md",
+      "bytes": 3669,
+      "sha256": "2213272e2cc77b1dfbf6d46b90b5dfa1bcd48abab6fee699e20efe79f223fceb"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 266,
+      "sha256": "e98c69d1b06c5c18af83f11cbba78aff0e50bbe69b2c1dbfb81cddc0ce37dfd9"
+    }
+  ],
+  "count": 166,
+  "total_bytes": 2167980,
+  "meaning": "Exact original local artifacts; regeneration may change timestamps/git IDs while preserving numerical results."
+}

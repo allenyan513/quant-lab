@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "run_id": "stocknet_development_001_verified",
+  "local_path": "data/runs/stocknet_development_001_verified",
+  "files": [
+    {
+      "path": "manifest.json",
+      "bytes": 2839,
+      "sha256": "07a274ec477d85001d68d7052e5bff054f981f95c902f9a550061cae6ac61860"
+    },
+    {
+      "path": "models.json",
+      "bytes": 15178,
+      "sha256": "38b2d0a00efb3362274176da16c842db57121ebc56613fe366a03ba5afbe1f14"
+    },
+    {
+      "path": "predictions.csv",
+      "bytes": 370526,
+      "sha256": "9ca5c84551fc2aaec0b8a45b2c2ff542fcc2652d1f2f1d5b39a096a7a08c02ac"
+    },
+    {
+      "path": "report.json",
+      "bytes": 3326,
+      "sha256": "8e0ff06ac66d0a0e794eea1958843dff8e44ce518bdbd8f52105ee36e34507c4"
+    }
+  ],
+  "count": 4,
+  "total_bytes": 391869,
+  "meaning": "Exact original local artifacts; regeneration may change timestamps/git IDs while preserving numerical results."
+}

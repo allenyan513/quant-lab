@@ -1,0 +1,188 @@
+{
+  "conclusion": "Text gives small directional/rank gains in this tiny exploratory sample, but return-size MAE worsens at every horizon; no demonstrated trading edge.",
+  "experiment": "StockNet development baseline 001",
+  "report": {
+    "split": {
+      "validation_start": "2015-01-01",
+      "test_start": "2015-10-01"
+    },
+    "test_evaluated": false,
+    "alpha": 10.0,
+    "market_features": [
+      "ret_1d",
+      "ret_5d",
+      "vol_20d",
+      "rsi_14"
+    ],
+    "horizons": {
+      "1": {
+        "train_rows": 1004,
+        "purged_or_unlabeled_rows": 8,
+        "coverage": {
+          "train": {
+            "candidate_rows": 1008,
+            "usable_rows": 1004,
+            "missing_label_rows": 0
+          },
+          "validation": {
+            "candidate_rows": 752,
+            "usable_rows": 748,
+            "missing_label_rows": 4
+          }
+        },
+        "models": {
+          "market_only": {
+            "validation": {
+              "rows": 748,
+              "sessions": 187,
+              "mae": 0.011413549005682535,
+              "direction_accuracy": 0.48128342245989303,
+              "daily_rank_ic": -0.0010695187165775386
+            }
+          },
+          "market_plus_news": {
+            "validation": {
+              "rows": 748,
+              "sessions": 187,
+              "mae": 0.01168012176717804,
+              "direction_accuracy": 0.48128342245989303,
+              "daily_rank_ic": 0.02459893048128343
+            }
+          }
+        }
+      },
+      "3": {
+        "train_rows": 996,
+        "purged_or_unlabeled_rows": 24,
+        "coverage": {
+          "train": {
+            "candidate_rows": 1008,
+            "usable_rows": 996,
+            "missing_label_rows": 0
+          },
+          "validation": {
+            "candidate_rows": 752,
+            "usable_rows": 740,
+            "missing_label_rows": 12
+          }
+        },
+        "models": {
+          "market_only": {
+            "validation": {
+              "rows": 740,
+              "sessions": 185,
+              "mae": 0.018600698796644385,
+              "direction_accuracy": 0.4918918918918919,
+              "daily_rank_ic": -0.008648648648648647
+            }
+          },
+          "market_plus_news": {
+            "validation": {
+              "rows": 740,
+              "sessions": 185,
+              "mae": 0.01893855326784402,
+              "direction_accuracy": 0.5121621621621621,
+              "daily_rank_ic": 0.01405405405405406
+            }
+          }
+        }
+      },
+      "5": {
+        "train_rows": 988,
+        "purged_or_unlabeled_rows": 40,
+        "coverage": {
+          "train": {
+            "candidate_rows": 1008,
+            "usable_rows": 988,
+            "missing_label_rows": 0
+          },
+          "validation": {
+            "candidate_rows": 752,
+            "usable_rows": 732,
+            "missing_label_rows": 20
+          }
+        },
+        "models": {
+          "market_only": {
+            "validation": {
+              "rows": 732,
+              "sessions": 183,
+              "mae": 0.023639494236154288,
+              "direction_accuracy": 0.5040983606557377,
+              "daily_rank_ic": 0.0459016393442623
+            }
+          },
+          "market_plus_news": {
+            "validation": {
+              "rows": 732,
+              "sessions": 183,
+              "mae": 0.0236827031295234,
+              "direction_accuracy": 0.5163934426229508,
+              "daily_rank_ic": 0.11475409836065574
+            }
+          }
+        }
+      }
+    },
+    "units": "returns are fractions; these are prediction diagnostics, not portfolio returns",
+    "synthetic": false,
+    "exploratory_public_data": true,
+    "availability_basis": "creation_time_plus_24h_assumption",
+    "intended_recent_year_evaluated": false
+  },
+  "data": {
+    "dataset": "StockNet",
+    "source_repo": "yumoxu/stocknet-dataset",
+    "source_commit": "330708b5ddc359961078bef469f43f48992fd6e4",
+    "symbols": [
+      "AAPL",
+      "MSFT",
+      "JPM",
+      "XOM"
+    ],
+    "sid_mapping": {
+      "1": "AAPL",
+      "2": "MSFT",
+      "3": "JPM",
+      "4": "XOM"
+    },
+    "source_files": 2094,
+    "deduplicated_social_posts": 18349,
+    "availability_basis": "creation_time_plus_24h_assumption",
+    "historical_first_seen_provided": false,
+    "news_coverage": {
+      "train": {
+        "market_rows": 1008,
+        "rows_with_news": 877,
+        "news_fraction": 0.8700396825396826,
+        "sids_with_news": 4
+      },
+      "validation": {
+        "market_rows": 752,
+        "rows_with_news": 697,
+        "news_fraction": 0.9268617021276596,
+        "sids_with_news": 4
+      }
+    },
+    "limitations": [
+      "Assumed arrival lag; no observed historical first-seen timestamps",
+      "Four retrospectively selected stocks; not a point-in-time market universe",
+      "Archived Yahoo price adjustments/revisions, not a point-in-time vendor snapshot",
+      "Social posts, not a curated company-news corpus",
+      "No costs, portfolio simulation, causal attribution, or significance claim",
+      "Older development window only; the intended recent-year holdout is untouched"
+    ]
+  },
+  "code": {
+    "commit": "994ae3edb21d34ac62a34fcf5a5c1b67ef938583",
+    "dirty": true,
+    "source_sha256": {
+      "quantlab/research/news_audit.py": "6a59088b8ea1cde8bf21d434417293c2d9ea9687480180947db7ea0b3cbf36af",
+      "quantlab/research/news_baseline.py": "331bb705d2edee0b72982dd23916bcbd533802db9edc2d07961fed5a488ff2ec",
+      "quantlab/research/news_cli.py": "4158bb5b618963bec611f9856fb49ce3647f1ac5043c5ac4f884d81275fc5325",
+      "quantlab/research/news_signal.py": "640ec78d405d29de2bdc6126cd9fdc99cb1beefe0528c302535b2fe30f62c37a",
+      "quantlab/research/news_sources.py": "efdca97fd3b08cfcfa81e3d6a19474b582c2d2f0034742fb8a3fc07092705842",
+      "quantlab/research/public_stocknet.py": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75"
+    }
+  }
+}

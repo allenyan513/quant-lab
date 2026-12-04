@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "portfolio_evaluations_checked": 24,
+  "new_policy_cutoffs_checked": 12,
+  "ensemble_equity_paths_reproduced": 6,
+  "selection_recomputed_independently": true,
+  "selection_locked_before_replay": true,
+  "no_recent_year_evaluation": true
+}

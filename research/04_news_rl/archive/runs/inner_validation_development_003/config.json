@@ -1,0 +1,46 @@
+{
+  "folds": [
+    {
+      "fold": "A",
+      "training_first": "2014-01-01",
+      "training_last": "2014-06-30",
+      "evaluation_first": "2014-07-01",
+      "evaluation_last": "2014-09-30"
+    },
+    {
+      "fold": "B",
+      "training_first": "2014-01-01",
+      "training_last": "2014-09-30",
+      "evaluation_first": "2014-10-01",
+      "evaluation_last": "2014-12-31"
+    }
+  ],
+  "candidates": [
+    "cash",
+    "buy_hold",
+    "rl_market_only",
+    "rl_market_plus_news"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "episodes": 40,
+  "window": 60,
+  "hidden": 16,
+  "learning_rate": 0.003,
+  "gamma": 0.99,
+  "entropy": 0.01,
+  "commission_bps": 5,
+  "slippage_bps": 5,
+  "rebalance_sessions": 5,
+  "minimum_weight_change": 0.1,
+  "initial_cash": 100000,
+  "max_weight": 0.45,
+  "max_gross": 0.9,
+  "ensemble": "mean action probabilities; argmax with lowest-index tie break",
+  "selection": "positive in both inner quarters; maximum sum net log return; cash fallback",
+  "replay_first": "2015-01-01",
+  "replay_last": "2015-09-30"
+}

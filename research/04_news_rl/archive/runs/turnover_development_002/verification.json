@@ -1,0 +1,14 @@
+{
+  "status": "passed",
+  "portfolio_evaluations_checked": 48,
+  "equity_rows_each": 188,
+  "daily_seed42_reproduces_original_policies_and_statistics": true,
+  "protocol_and_source_hashes_verified": true,
+  "controlled_action_counts": {
+    "rebalance": 534,
+    "schedule": 2682,
+    "deadband": 117,
+    "forced_exit": 18,
+    "keep_shares": 33
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "created_at": "2026-12-04T13:41:13.794855+00:00",
+  "task": "T0.0",
+  "base_commit": "994ae3edb21d34ac62a34fcf5a5c1b67ef938583",
+  "branch": "feature/news-price-baseline",
+  "dataset": {
+    "repository": "yumoxu/stocknet-dataset",
+    "revision": "330708b5ddc359961078bef469f43f48992fd6e4",
+    "manifest": "stocknet_source_manifest.json",
+    "manifest_sha256": "3bb1d900e76f0554c3ecdedadb9e13c386e756e731f86a90acce46bb12dd5dd8",
+    "files": 2094,
+    "raw_data_in_git": false
+  },
+  "runtime": {
+    "platform": "macOS-15.7.9-x86_64-i386-64bit",
+    "python": "3.12.14",
+    "packages": {
+      "numpy": "2.3.5",
+      "pandas": "2.2.3",
+      "reportlab": "4.4.9",
+      "pytest": null,
+      "ruff": null,
+      "pyarrow": null,
+      "duckdb": null,
+      "exchange-calendars": null
+    }
+  },
+  "runs": [
+    {
+      "run_id": "stocknet_development_001_verified",
+      "inventory": "runs/stocknet_development_001_verified/inventory.json",
+      "artifacts": 4,
+      "total_bytes": 391869,
+      "metadata_preserved": [
+        "manifest.json",
+        "report.json"
+      ],
+      "source_provenance": "runs/stocknet_development_001_verified/source_provenance.json",
+      "unavailable_historical_sources": []
+    },
+    {
+      "run_id": "trading_development_001_verified",
+      "inventory": "runs/trading_development_001_verified/inventory.json",
+      "artifacts": 37,
+      "total_bytes": 566575,
+      "metadata_preserved": [
+        "comparison.json",
+        "config.json",
+        "run.json"
+      ],
+      "source_provenance": "runs/trading_development_001_verified/source_provenance.json",
+      "unavailable_historical_sources": [
+        "quantlab/research/policy_gradient.py",
+        "quantlab/research/trading_env.py"
+      ]
+    },
+    {
+      "run_id": "turnover_development_002",
+      "inventory": "runs/turnover_development_002/inventory.json",
+      "artifacts": 275,
+      "total_bytes": 4493093,
+      "metadata_preserved": [
+        "comparison.json",
+        "config.json",
+        "run.json",
+        "verification.json"
+      ],
+      "source_provenance": "runs/turnover_development_002/source_provenance.json",
+      "unavailable_historical_sources": []
+    },
+    {
+      "run_id": "inner_validation_development_003",
+      "inventory": "runs/inner_validation_development_003/inventory.json",
+      "artifacts": 166,
+      "total_bytes": 2167980,
+      "metadata_preserved": [
+        "comparison.json",
+        "config.json",
+        "run.json",
+        "verification.json",
+        "selection.json",
+        "inner_results.json"
+      ],
+      "source_provenance": "runs/inner_validation_development_003/source_provenance.json",
+      "unavailable_historical_sources": []
+    }
+  ],
+  "status": {
+    "full_pytest": "blocked: unavailable dependencies",
+    "second_machine": "not verified",
+    "final_year_evaluated": false,
+    "publication": "Pre-publication archive manifest; verify the GitHub branch ref for the publication receipt."
+  },
+  "source_snapshot_count": 16,
+  "known_limitations": [
+    "Raw dataset and full detailed run artifacts remain in ignored data directories; tracked inventories identify every byte.",
+    "Fresh raw download is pinned to an immutable upstream revision, with Git blob hashes checked.",
+    "Some original trial001 trading implementation versions are unavailable; hashes are preserved and missing snapshots are reported rather than reconstructed.",
+    "Reports built in this runtime use platform-specific Arial font paths; portable report setup is a T0.5 blocker.",
+    "This is a historical prototype archive, not accepted formal research or a completed second-machine reproduction."
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "original_path": "quantlab/engine/brokerage.py",
+    "sha256": "fc4985c796a4309e8b651820f9d04637f82971933921aa6d91a117436ed5cf3a",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/fc4985c796a4309e8b651820f9d04637f82971933921aa6d91a117436ed5cf3a/brokerage.py.txt"
+  },
+  {
+    "original_path": "quantlab/engine/statistics.py",
+    "sha256": "2c74b62e05848b1926b608aadbd7b4d75a0bf9d5fde03b3099b8c24bb0abbfaa",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/2c74b62e05848b1926b608aadbd7b4d75a0bf9d5fde03b3099b8c24bb0abbfaa/statistics.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/inner_validation.py",
+    "sha256": "d7ff4a6d48f19f1da6bd85423de56ece68d41a387b3f5946ab3242ad22b17ab0",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/d7ff4a6d48f19f1da6bd85423de56ece68d41a387b3f5946ab3242ad22b17ab0/inner_validation.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/policy_gradient.py",
+    "sha256": "ecdd7d29374dbed2239bc09354ade596556fd5d900131a68bff2bc4ee827e9cd",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/ecdd7d29374dbed2239bc09354ade596556fd5d900131a68bff2bc4ee827e9cd/policy_gradient.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/public_stocknet.py",
+    "sha256": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75/public_stocknet.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/trading_env.py",
+    "sha256": "a372744889a62d2feecc646f88055707f8f468455fcf82c78670f460e130ec80",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/a372744889a62d2feecc646f88055707f8f468455fcf82c78670f460e130ec80/trading_env.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/trading_experiment.py",
+    "sha256": "a4915177b7dc79c5c1e1246362327a5b9d2ffd8abff559c0549ae714bd44138d",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/a4915177b7dc79c5c1e1246362327a5b9d2ffd8abff559c0549ae714bd44138d/trading_experiment.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/turnover_experiment.py",
+    "sha256": "816fe4026efe5df080cafd0b0e1cd1154bfae8cd3338e34381b0b02dade08ffb",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/816fe4026efe5df080cafd0b0e1cd1154bfae8cd3338e34381b0b02dade08ffb/turnover_experiment.py.txt"
+  },
+  {
+    "original_path": "research/04_news_rl/INNER_VALIDATION_PROTOCOL.md",
+    "sha256": "2213272e2cc77b1dfbf6d46b90b5dfa1bcd48abab6fee699e20efe79f223fceb",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/2213272e2cc77b1dfbf6d46b90b5dfa1bcd48abab6fee699e20efe79f223fceb/INNER_VALIDATION_PROTOCOL.md.txt"
+  }
+]

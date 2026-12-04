@@ -1,0 +1,50 @@
+{
+  "selected": "buy_hold",
+  "scores": [
+    {
+      "candidate": "cash",
+      "quarter_returns": [
+        0.0,
+        0.0
+      ],
+      "eligible": true,
+      "sum_log_return": 0.0,
+      "compounded_inner_return": 0.0
+    },
+    {
+      "candidate": "buy_hold",
+      "quarter_returns": [
+        0.04125838797103065,
+        0.0406395227610179
+      ],
+      "eligible": true,
+      "sum_log_return": 0.08026542003660163,
+      "compounded_inner_return": 0.08357463192908016
+    },
+    {
+      "candidate": "rl_market_only",
+      "quarter_returns": [
+        0.01961397590086067,
+        0.02308745367898668
+      ],
+      "eligible": true,
+      "sum_log_return": 0.042249071447741,
+      "compounded_inner_return": 0.04315426633991923
+    },
+    {
+      "candidate": "rl_market_plus_news",
+      "quarter_returns": [
+        0.027175744902806054,
+        0.021385674105317776
+      ],
+      "eligible": true,
+      "sum_log_return": 0.0479732502357865,
+      "compounded_inner_return": 0.04914259063218449
+    }
+  ],
+  "used_2015": false,
+  "rule": "positive in both inner quarters; maximum sum net log return; cash fallback",
+  "ensemble": "mean action probabilities; argmax with lowest-index tie break",
+  "locked_at": "2026-12-04T13:13:35.030350+00:00",
+  "inner_results_sha256": "764271e8810f50d7f86ac3a0294732aba3b2804afb3156cb2df1e6ea228426e4"
+}

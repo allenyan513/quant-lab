@@ -1,0 +1,146 @@
+{
+  "conclusion": "First RL policies underperform simple rules and cash in the 2015 development window; high turnover and cost drag require further work. No demonstrated trading edge.",
+  "configuration": {
+    "supervised_horizon": 3,
+    "rebalance_every": 3,
+    "top": 2,
+    "minimum_prediction": 0.002,
+    "max_weight": 0.45,
+    "max_gross": 0.9,
+    "initial_cash": 100000,
+    "commission_bps": 5.0,
+    "slippage_bps": 5.0,
+    "rl_seed": 42,
+    "rl_episodes": 40,
+    "rl_episode_sessions": 60,
+    "rl_hidden_units": 16,
+    "rl_learning_rate": 0.003,
+    "rl_gamma": 0.99,
+    "rl_entropy": 0.01,
+    "training_first": "2014-01-01",
+    "training_last": "2014-12-31",
+    "validation_first": "2015-01-01",
+    "validation_last": "2015-09-30"
+  },
+  "strategies": {
+    "cash": {
+      "Total Return": "0.00%",
+      "Annual Return": "0.00%",
+      "Annual Volatility": "0.00%",
+      "Sharpe Ratio": "\u2014",
+      "Max Drawdown": "0.00%",
+      "Turnover (Annual)": "0.00%",
+      "Fills": "0",
+      "Fees": "$0",
+      "Dividends": "$0",
+      "End Equity": "$100,000"
+    },
+    "equal_weight_buy_hold": {
+      "Total Return": "-5.41%",
+      "Annual Return": "-7.19%",
+      "Annual Volatility": "17.97%",
+      "Sharpe Ratio": "-0.33",
+      "Max Drawdown": "-14.69%",
+      "Turnover (Annual)": "233.36%",
+      "Fills": "8",
+      "Fees": "$87",
+      "Dividends": "$0",
+      "End Equity": "$94,589"
+    },
+    "rule_market_only": {
+      "Total Return": "-5.99%",
+      "Annual Return": "-7.95%",
+      "Annual Volatility": "19.61%",
+      "Sharpe Ratio": "-0.32",
+      "Max Drawdown": "-17.30%",
+      "Turnover (Annual)": "3870.74%",
+      "Fills": "144",
+      "Fees": "$1,459",
+      "Dividends": "$0",
+      "End Equity": "$94,010"
+    },
+    "rule_market_plus_news": {
+      "Total Return": "-0.63%",
+      "Annual Return": "-0.84%",
+      "Annual Volatility": "19.73%",
+      "Sharpe Ratio": "0.06",
+      "Max Drawdown": "-12.52%",
+      "Turnover (Annual)": "4857.26%",
+      "Fills": "147",
+      "Fees": "$1,836",
+      "Dividends": "$0",
+      "End Equity": "$99,372"
+    },
+    "rl_market_only": {
+      "Total Return": "-9.91%",
+      "Annual Return": "-13.05%",
+      "Annual Volatility": "12.68%",
+      "Sharpe Ratio": "-1.04",
+      "Max Drawdown": "-12.77%",
+      "Turnover (Annual)": "13201.04%",
+      "Fills": "353",
+      "Fees": "$4,798",
+      "Dividends": "$0",
+      "End Equity": "$90,093"
+    },
+    "rl_market_plus_news": {
+      "Total Return": "-19.41%",
+      "Annual Return": "-25.12%",
+      "Annual Volatility": "18.11%",
+      "Sharpe Ratio": "-1.51",
+      "Max Drawdown": "-23.80%",
+      "Turnover (Annual)": "15266.28%",
+      "Fills": "525",
+      "Fees": "$5,138",
+      "Dividends": "$0",
+      "End Equity": "$80,590"
+    }
+  },
+  "source": {
+    "dataset": "StockNet",
+    "source_repo": "yumoxu/stocknet-dataset",
+    "source_commit": "330708b5ddc359961078bef469f43f48992fd6e4",
+    "symbols": [
+      "AAPL",
+      "MSFT",
+      "JPM",
+      "XOM"
+    ],
+    "source_files": 2094,
+    "deduplicated_social_posts": 18349,
+    "availability_basis": "creation_time_plus_24h_assumption",
+    "historical_first_seen_provided": false
+  },
+  "code": {
+    "commit": "994ae3edb21d34ac62a34fcf5a5c1b67ef938583",
+    "dirty": true,
+    "source_sha256": {
+      "quantlab/research/news_audit.py": "6a59088b8ea1cde8bf21d434417293c2d9ea9687480180947db7ea0b3cbf36af",
+      "quantlab/research/news_baseline.py": "331bb705d2edee0b72982dd23916bcbd533802db9edc2d07961fed5a488ff2ec",
+      "quantlab/research/news_cli.py": "4158bb5b618963bec611f9856fb49ce3647f1ac5043c5ac4f884d81275fc5325",
+      "quantlab/research/news_signal.py": "640ec78d405d29de2bdc6126cd9fdc99cb1beefe0528c302535b2fe30f62c37a",
+      "quantlab/research/news_sources.py": "efdca97fd3b08cfcfa81e3d6a19474b582c2d2f0034742fb8a3fc07092705842",
+      "quantlab/research/public_stocknet.py": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75"
+    },
+    "trading_source_sha256": {
+      "quantlab/research/trading_experiment.py": "a4915177b7dc79c5c1e1246362327a5b9d2ffd8abff559c0549ae714bd44138d",
+      "quantlab/research/policy_gradient.py": "7c826a2512f64e3c8d8e819bef8a9d47431132663721fef562a38cec4dca9d9d",
+      "quantlab/research/trading_env.py": "40e86bfb31d1f0859353c3ffde6c6ba609a97b601547950d2314cf4ac3392708",
+      "quantlab/engine/brokerage.py": "fc4985c796a4309e8b651820f9d04637f82971933921aa6d91a117436ed5cf3a",
+      "quantlab/engine/statistics.py": "2c74b62e05848b1926b608aadbd7b4d75a0bf9d5fde03b3099b8c24bb0abbfaa"
+    }
+  },
+  "execution": "Existing QuantLab Broker; open fills, proportional commission/slippage, close marks; final open reserved for liquidation",
+  "cash_guard": "Research subclass clips buys to affordable whole units at execution; no margin",
+  "supervised_model_sha256": "38b2d0a00efb3362274176da16c842db57121ebc56613fe366a03ba5afbe1f14",
+  "limitations": [
+    "Exploratory four-stock 2014/2015 public sample; previously inspected validation period",
+    "Assumed post arrival time; no causal/semantic event model",
+    "Dividend-adjusted synthetic share units, not a raw corporate-action ledger",
+    "5 bps commission plus 5 bps slippage per side is a scenario, not a calibrated broker quote",
+    "Single RL seed; no statistical evidence of an edge or current-market result"
+  ],
+  "intended_recent_year_evaluated": false,
+  "validation_updates": 0,
+  "reproduction": "Same-seed repeat matched all portfolio statistics and both policy artifacts byte-for-byte"
+}

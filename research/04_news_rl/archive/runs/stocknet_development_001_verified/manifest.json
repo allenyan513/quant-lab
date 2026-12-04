@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "created_at": "2026-12-02T15:08:16.450259+00:00",
+  "code": {
+    "commit": "994ae3edb21d34ac62a34fcf5a5c1b67ef938583",
+    "dirty": true,
+    "source_sha256": {
+      "quantlab/research/news_audit.py": "6a59088b8ea1cde8bf21d434417293c2d9ea9687480180947db7ea0b3cbf36af",
+      "quantlab/research/news_baseline.py": "331bb705d2edee0b72982dd23916bcbd533802db9edc2d07961fed5a488ff2ec",
+      "quantlab/research/news_cli.py": "4158bb5b618963bec611f9856fb49ce3647f1ac5043c5ac4f884d81275fc5325",
+      "quantlab/research/news_signal.py": "640ec78d405d29de2bdc6126cd9fdc99cb1beefe0528c302535b2fe30f62c37a",
+      "quantlab/research/news_sources.py": "efdca97fd3b08cfcfa81e3d6a19474b582c2d2f0034742fb8a3fc07092705842",
+      "quantlab/research/public_stocknet.py": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75"
+    }
+  },
+  "synthetic": false,
+  "panel_rows": 1760,
+  "first": "2014-01-02",
+  "last": "2015-09-30",
+  "split": {
+    "validation_start": "2015-01-01",
+    "test_start": "2015-10-01"
+  },
+  "horizons": [
+    1,
+    3,
+    5
+  ],
+  "alpha": 10.0,
+  "text_encoder": "blake2b unigram hashing, 32 buckets; fixed event keywords",
+  "pretrained_model": null,
+  "test_evaluated": false,
+  "execution": "09:00 Eastern decision; same-session open to open+h; adjusted-price return labels",
+  "limitations": [
+    "Assumed arrival lag; no observed historical first-seen timestamps",
+    "Four retrospectively selected stocks; not a point-in-time market universe",
+    "Archived Yahoo price adjustments/revisions, not a point-in-time vendor snapshot",
+    "Social posts, not a curated company-news corpus",
+    "No costs, portfolio simulation, causal attribution, or significance claim",
+    "Older development window only; the intended recent-year holdout is untouched"
+  ],
+  "dataset": "StockNet",
+  "source_repo": "yumoxu/stocknet-dataset",
+  "source_commit": "330708b5ddc359961078bef469f43f48992fd6e4",
+  "symbols": [
+    "AAPL",
+    "MSFT",
+    "JPM",
+    "XOM"
+  ],
+  "source_files": 2094,
+  "deduplicated_social_posts": 18349,
+  "sid_mapping": {
+    "1": "AAPL",
+    "2": "MSFT",
+    "3": "JPM",
+    "4": "XOM"
+  },
+  "sid_scope": "local StockNet subset IDs, not QuantLab security identifiers",
+  "source_manifest_sha256": "3bb1d900e76f0554c3ecdedadb9e13c386e756e731f86a90acce46bb12dd5dd8",
+  "availability_basis": "creation_time_plus_24h_assumption",
+  "historical_first_seen_provided": false,
+  "exploratory_public_data": true,
+  "intended_recent_year_evaluated": false,
+  "news_coverage": {
+    "train": {
+      "market_rows": 1008,
+      "rows_with_news": 877,
+      "news_fraction": 0.8700396825396826,
+      "sids_with_news": 4
+    },
+    "validation": {
+      "market_rows": 752,
+      "rows_with_news": 697,
+      "news_fraction": 0.9268617021276596,
+      "sids_with_news": 4
+    }
+  }
+}

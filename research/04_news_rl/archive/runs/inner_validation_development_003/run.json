@@ -1,0 +1,72 @@
+{
+  "name": "inner_validation_development_003",
+  "status": "completed",
+  "registered": false,
+  "started_at": "2026-12-04T13:10:34.780391+00:00",
+  "configuration": {
+    "folds": [
+      {
+        "fold": "A",
+        "training_first": "2014-01-01",
+        "training_last": "2014-06-30",
+        "evaluation_first": "2014-07-01",
+        "evaluation_last": "2014-09-30"
+      },
+      {
+        "fold": "B",
+        "training_first": "2014-01-01",
+        "training_last": "2014-09-30",
+        "evaluation_first": "2014-10-01",
+        "evaluation_last": "2014-12-31"
+      }
+    ],
+    "candidates": [
+      "cash",
+      "buy_hold",
+      "rl_market_only",
+      "rl_market_plus_news"
+    ],
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "episodes": 40,
+    "window": 60,
+    "hidden": 16,
+    "learning_rate": 0.003,
+    "gamma": 0.99,
+    "entropy": 0.01,
+    "commission_bps": 5,
+    "slippage_bps": 5,
+    "rebalance_sessions": 5,
+    "minimum_weight_change": 0.1,
+    "initial_cash": 100000,
+    "max_weight": 0.45,
+    "max_gross": 0.9,
+    "ensemble": "mean action probabilities; argmax with lowest-index tie break",
+    "selection": "positive in both inner quarters; maximum sum net log return; cash fallback",
+    "replay_first": "2015-01-01",
+    "replay_last": "2015-09-30"
+  },
+  "code": {
+    "commit": "994ae3edb21d34ac62a34fcf5a5c1b67ef938583",
+    "dirty": true,
+    "source_sha256": {
+      "quantlab/research/inner_validation.py": "d7ff4a6d48f19f1da6bd85423de56ece68d41a387b3f5946ab3242ad22b17ab0",
+      "quantlab/research/policy_gradient.py": "ecdd7d29374dbed2239bc09354ade596556fd5d900131a68bff2bc4ee827e9cd",
+      "quantlab/research/public_stocknet.py": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75",
+      "quantlab/research/trading_env.py": "a372744889a62d2feecc646f88055707f8f468455fcf82c78670f460e130ec80",
+      "quantlab/research/trading_experiment.py": "a4915177b7dc79c5c1e1246362327a5b9d2ffd8abff559c0549ae714bd44138d",
+      "quantlab/research/turnover_experiment.py": "816fe4026efe5df080cafd0b0e1cd1154bfae8cd3338e34381b0b02dade08ffb",
+      "quantlab/engine/brokerage.py": "fc4985c796a4309e8b651820f9d04637f82971933921aa6d91a117436ed5cf3a",
+      "quantlab/engine/statistics.py": "2c74b62e05848b1926b608aadbd7b4d75a0bf9d5fde03b3099b8c24bb0abbfaa",
+      "research/04_news_rl/INNER_VALIDATION_PROTOCOL.md": "2213272e2cc77b1dfbf6d46b90b5dfa1bcd48abab6fee699e20efe79f223fceb"
+    }
+  },
+  "finished_at": "2026-12-04T13:13:40.098428+00:00",
+  "new_policies": 12,
+  "evaluations": 24,
+  "selected": "buy_hold",
+  "selection_locked_at": "2026-12-04T13:13:35.030350+00:00"
+}

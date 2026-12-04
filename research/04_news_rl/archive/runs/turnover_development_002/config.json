@@ -1,0 +1,35 @@
+{
+  "supervised_horizon": 3,
+  "rebalance_every": 3,
+  "top": 2,
+  "minimum_prediction": 0.002,
+  "max_weight": 0.45,
+  "max_gross": 0.9,
+  "initial_cash": 100000,
+  "commission_bps": 5.0,
+  "slippage_bps": 5.0,
+  "rl_seed": 42,
+  "rl_episodes": 40,
+  "rl_episode_sessions": 60,
+  "rl_hidden_units": 16,
+  "rl_learning_rate": 0.003,
+  "rl_gamma": 0.99,
+  "rl_entropy": 0.01,
+  "training_first": "2014-01-01",
+  "training_last": "2014-12-31",
+  "validation_first": "2015-01-01",
+  "validation_last": "2015-09-30",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "rebalance_sessions": 5,
+  "minimum_weight_change": 0.1,
+  "cost_scenarios_bps_each": [
+    0,
+    5,
+    10
+  ],
+  "selection": "none; report all variants and seeds"
+}

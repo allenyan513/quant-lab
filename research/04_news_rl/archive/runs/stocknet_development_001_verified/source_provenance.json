@@ -1,0 +1,38 @@
+[
+  {
+    "original_path": "quantlab/research/news_audit.py",
+    "sha256": "6a59088b8ea1cde8bf21d434417293c2d9ea9687480180947db7ea0b3cbf36af",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/6a59088b8ea1cde8bf21d434417293c2d9ea9687480180947db7ea0b3cbf36af/news_audit.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/news_baseline.py",
+    "sha256": "331bb705d2edee0b72982dd23916bcbd533802db9edc2d07961fed5a488ff2ec",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/331bb705d2edee0b72982dd23916bcbd533802db9edc2d07961fed5a488ff2ec/news_baseline.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/news_cli.py",
+    "sha256": "4158bb5b618963bec611f9856fb49ce3647f1ac5043c5ac4f884d81275fc5325",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/4158bb5b618963bec611f9856fb49ce3647f1ac5043c5ac4f884d81275fc5325/news_cli.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/news_signal.py",
+    "sha256": "640ec78d405d29de2bdc6126cd9fdc99cb1beefe0528c302535b2fe30f62c37a",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/640ec78d405d29de2bdc6126cd9fdc99cb1beefe0528c302535b2fe30f62c37a/news_signal.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/news_sources.py",
+    "sha256": "efdca97fd3b08cfcfa81e3d6a19474b582c2d2f0034742fb8a3fc07092705842",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/efdca97fd3b08cfcfa81e3d6a19474b582c2d2f0034742fb8a3fc07092705842/news_sources.py.txt"
+  },
+  {
+    "original_path": "quantlab/research/public_stocknet.py",
+    "sha256": "2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75",
+    "snapshot_available": true,
+    "archived_path": "source_snapshots/2b590186c21a743cbc92e84c55d2f45ee2dfafaef7d9bd371aac8c1a40197e75/public_stocknet.py.txt"
+  }
+]

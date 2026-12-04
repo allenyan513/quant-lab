@@ -1,0 +1,129 @@
+{
+  "split": {
+    "validation_start": "2015-01-01",
+    "test_start": "2015-10-01"
+  },
+  "test_evaluated": false,
+  "alpha": 10.0,
+  "market_features": [
+    "ret_1d",
+    "ret_5d",
+    "vol_20d",
+    "rsi_14"
+  ],
+  "horizons": {
+    "1": {
+      "train_rows": 1004,
+      "purged_or_unlabeled_rows": 8,
+      "coverage": {
+        "train": {
+          "candidate_rows": 1008,
+          "usable_rows": 1004,
+          "missing_label_rows": 0
+        },
+        "validation": {
+          "candidate_rows": 752,
+          "usable_rows": 748,
+          "missing_label_rows": 4
+        }
+      },
+      "models": {
+        "market_only": {
+          "validation": {
+            "rows": 748,
+            "sessions": 187,
+            "mae": 0.011413549005682535,
+            "direction_accuracy": 0.48128342245989303,
+            "daily_rank_ic": -0.0010695187165775386
+          }
+        },
+        "market_plus_news": {
+          "validation": {
+            "rows": 748,
+            "sessions": 187,
+            "mae": 0.01168012176717804,
+            "direction_accuracy": 0.48128342245989303,
+            "daily_rank_ic": 0.02459893048128343
+          }
+        }
+      }
+    },
+    "3": {
+      "train_rows": 996,
+      "purged_or_unlabeled_rows": 24,
+      "coverage": {
+        "train": {
+          "candidate_rows": 1008,
+          "usable_rows": 996,
+          "missing_label_rows": 0
+        },
+        "validation": {
+          "candidate_rows": 752,
+          "usable_rows": 740,
+          "missing_label_rows": 12
+        }
+      },
+      "models": {
+        "market_only": {
+          "validation": {
+            "rows": 740,
+            "sessions": 185,
+            "mae": 0.018600698796644385,
+            "direction_accuracy": 0.4918918918918919,
+            "daily_rank_ic": -0.008648648648648647
+          }
+        },
+        "market_plus_news": {
+          "validation": {
+            "rows": 740,
+            "sessions": 185,
+            "mae": 0.01893855326784402,
+            "direction_accuracy": 0.5121621621621621,
+            "daily_rank_ic": 0.01405405405405406
+          }
+        }
+      }
+    },
+    "5": {
+      "train_rows": 988,
+      "purged_or_unlabeled_rows": 40,
+      "coverage": {
+        "train": {
+          "candidate_rows": 1008,
+          "usable_rows": 988,
+          "missing_label_rows": 0
+        },
+        "validation": {
+          "candidate_rows": 752,
+          "usable_rows": 732,
+          "missing_label_rows": 20
+        }
+      },
+      "models": {
+        "market_only": {
+          "validation": {
+            "rows": 732,
+            "sessions": 183,
+            "mae": 0.023639494236154288,
+            "direction_accuracy": 0.5040983606557377,
+            "daily_rank_ic": 0.0459016393442623
+          }
+        },
+        "market_plus_news": {
+          "validation": {
+            "rows": 732,
+            "sessions": 183,
+            "mae": 0.0236827031295234,
+            "direction_accuracy": 0.5163934426229508,
+            "daily_rank_ic": 0.11475409836065574
+          }
+        }
+      }
+    }
+  },
+  "units": "returns are fractions; these are prediction diagnostics, not portfolio returns",
+  "synthetic": false,
+  "exploratory_public_data": true,
+  "availability_basis": "creation_time_plus_24h_assumption",
+  "intended_recent_year_evaluated": false
+}
