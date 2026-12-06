@@ -134,6 +134,8 @@ class Store:
             return self.sql(f'select {cols} from "{table}"' + tail, params)
         parts = self.manifest["tables"].get(table, {}).get("partitions", {})
         entries = [parts[p] for p in partitions if p in parts]
+        if not entries:                                     # not the whole table's view: that would download every file
+            return _empty(table, columns)
         files = ", ".join(_quote(str(self._local(e))) for e in entries)
         return self._query(f"select {cols} from read_parquet([{files}], union_by_name = true)" + tail, params)
 
