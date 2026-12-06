@@ -188,6 +188,7 @@ def test_load_resumes_after_an_interruption(store, tmp_path, settings):
     assert full.read("prices_daily")["sid"].nunique() == 82  # of 83, only the ADR gets no prices
     price_calls = [q["symbol"] for e, q in again.calls if e == "historical-price-eod/non-split-adjusted"]
     assert len(price_calls) == 82 - done                     # finished ones are not reloaded; the half-fetched batch is loaded again
+    assert again.unarchived(tmp_path / "data") == []         # #369: the listing and profiles were not archived
     assert updated_through(full) == last
 
 

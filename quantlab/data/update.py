@@ -539,3 +539,22 @@ class Recorder:
         for endpoint, lines in self._by_endpoint.items():
             txn.raw(endpoint, lines)
         self._by_endpoint = {}
+
+    @property
+    def pending(self) -> bool:
+        """Responses collected since the last flush."""
+        return bool(self._by_endpoint)
+
+    def archive(self, store: Store, note: str, since: str) -> Store:
+        """Commit what is pending on its own (a version with raw files and no table change), for responses a run
+        fetched after its last commit. Only if the run committed something since version since: a run that changes
+        nothing leaves the version as it was. Returns the store to go on with."""
+        if not self.pending or store.version == since:
+            return store
+        txn = store.begin(note)
+        try:
+            self.flush(txn)
+            return Store(store.root, txn.commit())
+        except BaseException:
+            txn.abort()
+            raise
