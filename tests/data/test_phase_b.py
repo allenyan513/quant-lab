@@ -76,6 +76,32 @@ def test_delisting_rules():
     assert delistings.kind_of(pd.Series([5.0] * 10)) == "unknown"
 
 
+def test_a_price_stopped_60_days_ago_or_more_is_still_flagged(fresh_store):
+    """#369: _delistings read only the last 60 days of prices, so a tracked security silent for longer never showed up:
+    no price_gap issue if still listed, no delisting if gone. And the closes for its kind were read only 270 days back."""
+    from quantlab.data.ingest import Context
+    from quantlab.data.update import _delistings, tracked_symbols
+    s, day = fresh_store, date(2024, 12, 31)
+    halted, gone = K.DIVIDEND_PAYER, K.NO_STATEMENTS        # still listed, last price 2024-09-30; delisted, last 2023-12-29
+    txn = s.begin("cut two price series")
+    px = s.read("prices_daily", partitions=["2024"])
+    txn.write("prices_daily", px[~((px["sid"] == halted) & (px["date"] > ts("2024-09-30"))) & (px["sid"] != gone)],
+              partition="2024")
+    symbols = tracked_symbols(s.read("securities"), s.read("symbols"))
+    symbol_of = {sid: sym for sym, sid in symbols.items()}
+    ctx = Context(store=s, txn=txn, fmp=None, day=day, log=lambda m: None)
+    _delistings(ctx, symbols, listed=set(symbols) - {symbol_of[gone]})
+    try:
+        assert [(i["kind"], i["sid"], i["detail"]["last_price"]) for i in ctx.issues if i["kind"] == "price_gap"] == \
+            [("price_gap", halted, "2024-09-30")]
+        d = txn.preview().read("delistings").set_index("sid")
+        assert d.at[gone, "last_date"] == d.at[gone, "known_date"] == ts("2023-12-29")
+        assert d.at[gone, "kind"] != "unknown"                                # judged on its last half year of closes
+        assert halted not in d.index
+    finally:
+        txn.abort()
+
+
 def test_compare_adjusted():
     own = pd.DataFrame({"sid": [1, 1, 2, 2], "date": [ts("2024-01-02"), ts("2024-01-03")] * 2, "ret": [0.01, 0.02, 0.0, 0.05]})
     good = Q.compare_adjusted(own, own.assign(ret=own["ret"] + 0.0001), 2)
