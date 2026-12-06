@@ -168,11 +168,10 @@ def build(connect, settings, p):
     @router.get("/suspects")
     def suspects(kind: ReviewKind = "cap"):
         from quantlab.data import quality as q
-        if kind == "split":
-            with connect() as conn:
-                s = q.pending_splits(conn, q.DbReviews(connect))
-            return {"kind": kind, "since": None, "suspects": records(s)}
         store = need_store(p)
+        if kind == "split":
+            from quantlab.data import quarantine
+            return {"kind": kind, "since": None, "suspects": records(quarantine.unjudged_splits(store, q.DbReviews(connect)))}
         since = q.review_since(store)
         s = q.suspects(store, kind, q.DbReviews(connect), first=since, flagged=flags_of(store, kind, since))
         return {"kind": kind, "since": since, "suspects": records(s)}
