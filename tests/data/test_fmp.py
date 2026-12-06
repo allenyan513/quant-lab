@@ -1,5 +1,4 @@
 """FMP client: rate limiting, retries, traffic accounting, archiving. Uses a fake transport layer and never touches the real FMP."""
-import json
 from datetime import date
 
 import httpx
@@ -120,28 +119,18 @@ def test_recorder_sees_every_successful_response():
     assert seen == [("profile", {"symbol": "AAPL"}, [{"symbol": "AAPL", "n": 1}])]
 
 
-def test_usage_ledger_persists_and_enforces_the_budget(tmp_path):
-    path = tmp_path / "raw" / "_usage.json"
-    day = [date(2026, 11, 18)]
-    c, _ = client(ok, usage_path=path, today=lambda: day[0])
+def test_the_budget_counts_only_this_run():
+    """#369 item 3, Allen 2026-12-06: the limit is per run (per client), not a 30-day ledger. Over it the next call is
+    refused; a new client (the next run) starts from zero."""
+    c, _ = client(ok)
     c.get("profile", symbol="AAPL")
-    c.close()
-    used = json.loads(path.read_text())
-    assert list(used) == ["2026-11-18"] and used["2026-11-18"] == c.bytes
-
-    again, _ = client(ok, usage_path=path, today=lambda: day[0], budget_bytes=c.bytes)     # the ledger continues from last time
-    assert again.usage_30d() == c.bytes
-    with pytest.raises(BudgetExceeded, match="over the"):
-        again.get("profile", symbol="AAPL")
-    day[0] = date(2026, 12, 19)                                    # 31 days later: the old traffic rolls out of the window
-    assert again.usage_30d() == 0 and again.get("profile", symbol="AAPL")
-
-
-def test_broken_ledger_does_not_block(tmp_path):
-    path = tmp_path / "_usage.json"
-    path.write_text("not JSON")
-    c, _ = client(ok, usage_path=path)
-    assert c.usage_30d() == 0 and c.get("profile", symbol="A")
+    capped, _ = client(ok, budget_bytes=c.bytes)
+    assert capped.get("profile", symbol="AAPL")                       # under the limit before this call
+    with pytest.raises(BudgetExceeded, match="this run has received"):
+        capped.get("profile", symbol="AAPL")
+    capped.close()
+    again, _ = client(ok, budget_bytes=c.bytes)
+    assert again.get("profile", symbol="AAPL")                        # the next run starts from zero
 
 
 def test_chunks_and_date_windows():
