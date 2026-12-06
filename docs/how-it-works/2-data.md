@@ -256,6 +256,19 @@ A whole backfill is much bigger: `--from 2026-11-01` on this endpoint alone was 
 > [!WARNING]
 > Raw responses have no `known_date`: they are every answer FMP ever gave, so reading them in a feature, model or strategy would see the future. They are for checking the data by hand only; `tests/test_point_in_time.py` fails on a `raw/` path in that code.
 
+## Known biases
+
+What the data can't tell you, so label backtest results with it:
+
+- **Survivorship bias, only partly fixed.** The securities are those trading on the first load's day, the new listings since, and 2,550 delisted companies added back from FMP's delisted list (2026-11-19). That list is fairly complete from 2021 (900 to 3,500 a year), has only 100 to 230 a year for 2016 to 2020, and almost nothing before 2016 (TIF, EMC, YHOO, LNKD, RHT and Lehman are all missing). So most companies delisted in 2006 to 2020 are still missing, more so the earlier you go. Check a main conclusion on 2021 onwards.
+- **Price gaps in delisted securities.** A dozen or so of the added delisted securities have price gaps of over a year. Some are real (MXIM went to the pink sheets in 2008 and came back); some may be FMP joining two companies that reused one ticker (VLI, MRVC, NILE…: prices differ tens of times across the gap). Not handled automatically.
+- **Restated statements before go-live.** The first load and the backfill have only version 1 of each period, with the numbers FMP gave on the day they were fetched (possibly already restated), and known dates from FMP's current acceptance time. Since go-live the daily update adds a version only when the numbers change.
+- **Placeholder acceptance times.** Some FMP statements have an acceptance time less than 10 days after the period end, a placeholder. Their known date is the period end plus 45 days (quarterly) or 90 days (annual), with `known_imputed` true.
+- **Sectors.** FMP gives only the current sector. The first one seen counts as the sector all along (its row is dated at the security's first day); a row is added only when it changes.
+- **Consensus estimates.** FMP keeps no history of them; we store what we see each day (in rotation) since go-live, and have nothing before.
+- **Earnings announcements.** There is no before-or-after-the-open flag, so the known date is always the second trading day after the announcement.
+- **Market caps.** FMP's history sometimes uses later share counts or preferred-share prices. These are flagged for review, not removed by a rule; a value judged "wrong" is left out of every read ([Suspect values and human review](4-daily-pipeline.md#suspect-values-and-human-review)).
+
 ## Where it lives in the code
 
 | File | What is there |

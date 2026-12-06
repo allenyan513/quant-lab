@@ -82,22 +82,18 @@ Most write the shared data, so they are owner only; the "anyone" ones read or wo
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin data catalog [--write <file>]` | Describe the data: each table's range, securities per year, known biases | anyone |
 | `ql admin features list` | Every registered feature: what it needs, its source, its definition | anyone |
 | `ql admin data check [--date …]` | Run the data checks on the current version | anyone |
 | `ql admin data gc [--keep-days 30] [--yes]` | Delete old versions from your laptop's copy (lists first; deletes only with `--yes`) | anyone |
 | `ql admin data blocked` | Whether the daily update is stuck on a check, where, and how to release it | anyone |
 | `ql admin data suspects --kind <cap, price or split>` | Suspect market caps or prices not yet reviewed, or splits keeping a stock in quarantine | anyone |
 | `ql admin data review --kind … --symbol … --from … --verdict <real or wrong> --by …` | Record a person's verdict on a suspect value | owner |
-| `ql admin data load [--years 3] [--from …]` | First load of a new data directory from FMP | FMP |
-| `ql admin data update [--date …]` | Bring the data up to a trading day's close (what the pipeline does first) | FMP, owner |
-| `ql admin data backfill --from …` | Fill in history before the load's start; resumable | FMP, owner |
-| `ql admin data add-delisted [--from …]` | Add companies from FMP's delisted list | FMP, owner |
-| `ql admin data french` | Fetch the Fama-French factors from Ken French's library | owner |
 | `ql admin features build --grid D --date …` or `--from … --to …` | Compute features for days and write them as a new data version; `--only a,b` for some columns | owner |
 | `ql admin features build … --dry-run` | Compute and print coverage, write nothing | anyone |
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
 | `ql admin features push <dir>` | Write the staged files as one data version | owner |
+
+There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `.env.prod`.
 
 How they work: [Data](../how-it-works/2-data.md), [The feature library](../how-it-works/7-features.md).
 

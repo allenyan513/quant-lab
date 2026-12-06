@@ -15,7 +15,7 @@ In the loaded history, all statements are version 1 and known_date comes from th
 restatements cannot be seen. This is a known bias.
 """
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pandas as pd
 
@@ -217,7 +217,3 @@ class _Progress:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"first": self.first.isoformat(), "last": self.last.isoformat(),
                                          "done": sorted(self.done)}))
-
-
-def default_first(years: int = 3, now: datetime | None = None) -> date:
-    return last_settled_session(now) - timedelta(days=years * 366)
