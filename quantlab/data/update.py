@@ -104,7 +104,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     so existing tests do not touch the network."""
     done = updated_through(store)
     if done is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
+        raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     if done >= day:
         return UpdateReport(done, store.version)
     if not cal.is_session(day):

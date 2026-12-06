@@ -1,4 +1,4 @@
-"""ql data (pull, info, versions) and ql admin data (load, daily update, checks, reviews, catalog, fake data).
+"""ql data (pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
 
     ql data pull [REMOTE] [--version V] [--tables ...] [--raw ...]
                                       pull a version of the remote to local; without REMOTE use the configured master
@@ -6,15 +6,9 @@
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
 
-    ql admin data load [--years 3 | --from D] [--to D] [--symbols A,B] [--batch 200]
-                                      first load or backfill a stretch of history
-    ql admin data update [--date D] [--no-discover]
-                                      bring data up to the close of D (default: last closed trading day)
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest check in the database)
-    ql admin data backfill --from D [--tables ...] [--budget-gb G]
-                                      fill in history before the load start (resumable after an interruption)
     ql admin data suspects --kind cap|price|split [--from D] [--to D]
                                       list suspect caps, prices not yet judged, or splits keeping a stock quarantined
     ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
@@ -23,48 +17,24 @@
                                       clean up old versions (lists first, deletes only with --yes)
     ql admin data fake <dir> [--companies 80]
                                       make a fake data directory with a few fake backtests (was ql admin fixtures make)
-    ql admin data add-delisted [--from D] [--budget-gb G]
-                                      add companies on the three US exchanges from FMP's delisted list
-    ql admin data catalog [--write FILE]
-                                      description of the data directory: each table's range, number of securities per
-                                      year, known biases
-    ql admin data french              fetch the Fama-French factors (the first run backfills the table)
+
+Loading, updating and backfilling are not commands: the daily pipeline updates the data (quantlab/data/update.py), and
+the first load, the backfill and adding delisted companies were one-off jobs (2026-11). To run one again, call
+quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=.env.prod.
 """
 import sys
 from datetime import date
 from pathlib import Path
 
-from quantlab.core.errors import DataCheckFailed, DataNotReady
-
 
 def register(user, admin) -> None:
     user_data = user.add_parser("data", help="Data: pull it to this laptop, see what it has, the versions you can pull").add_subparsers(
         dest="data_command", required=True)
-    data = admin.add_parser("data", help="Data store: load, update, check, review, catalog").add_subparsers(dest="data_command", required=True)
-    load = data.add_parser("load", help="First load, or load a span of history")
-    load.add_argument("--years", type=int, default=3, help="How many years back to load (default 3)")
-    load.add_argument("--from", dest="first", type=date.fromisoformat, help="Start date (overrides --years)")
-    load.add_argument("--to", dest="last", type=date.fromisoformat, help="End date (default: the last trading day that has closed)")
-    load.add_argument("--symbols", help="Only load these symbols, comma separated (FMP spelling). For trial runs")
-    load.add_argument("--batch", type=int, default=200)
-    load.set_defaults(func=_load)
-    update = data.add_parser("update", help="Update the data to the close of a trading day")
-    update.add_argument("--date", type=date.fromisoformat)
-    update.add_argument("--no-discover", action="store_true", help="Skip the market-wide symbol list, only update known securities (for test stores)")
-    update.set_defaults(func=_update)
-    data.add_parser("french", help="Fetch Fama-French factors once (Ken French library; the first run backfills the table)").set_defaults(
-        func=_french)
+    data = admin.add_parser("data", help="Data store: check, review, clean up, fake data").add_subparsers(dest="data_command", required=True)
     check = data.add_parser("check", help="Run the checks on the current data")
     check.add_argument("--date", type=date.fromisoformat)
     check.set_defaults(func=_check)
 
-    bf = data.add_parser("backfill", help="Backfill history before the load start")
-    bf.add_argument("--from", dest="first", type=date.fromisoformat, default=date(2006, 1, 1))
-    bf.add_argument("--tables", help="Comma separated: prices,actions,caps,statements,annual,earnings,ratings,sectors,fx (default all)")
-    bf.add_argument("--budget-gb", type=float, help="Max GB of traffic for this run; stops when reached (the next run continues)")
-    bf.add_argument("--symbols", help="Only these symbols, comma separated. For trial runs")
-    bf.add_argument("--batch", type=int, default=200)
-    bf.set_defaults(func=_backfill)
     bl = data.add_parser("blocked", help="Whether the data update is blocked, where, and how to release it")
     bl.set_defaults(func=_blocked)
     sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits keeping a stock quarantined")
@@ -107,77 +77,6 @@ def register(user, admin) -> None:
     g.add_argument("--keep-days", type=int, default=30)
     g.add_argument("--yes", action="store_true", help="Really delete (without it, only list)")
     g.set_defaults(func=_gc)
-    ad = data.add_parser("add-delisted", help="Add companies from FMP's delisted list on the three US exchanges")
-    ad.add_argument("--from", dest="first", type=date.fromisoformat, default=date(2006, 1, 1))
-    ad.add_argument("--budget-gb", type=float, help="Max GB of traffic for this run; stops when reached (the next run continues)")
-    ad.add_argument("--symbols", help="Only these symbols, comma separated. For trial runs")
-    ad.add_argument("--batch", type=int, default=200)
-    ad.set_defaults(func=_add_delisted)
-    cat = data.add_parser("catalog", help="Data catalog: range of each table, securities per year, known biases")
-    cat.add_argument("--write", type=Path, help="Write to this file (Markdown); prints if not given")
-    cat.set_defaults(func=_catalog)
-
-
-def _load(args, settings) -> int:
-    from quantlab.data import load as loader
-    first = args.first or loader.default_first(args.years)
-    only = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
-    version = loader.load(settings.data_root, settings, first, args.last, only, batch=args.batch,
-                          # print right away: loading takes a long time, and logs must not sit in a buffer
-                          log=lambda m: print(m, flush=True))
-    print(f"Load done, data version {version}")
-    return 0
-
-
-def _update(args, settings) -> int:
-    from quantlab.data import load as loader
-    from quantlab.data.store import Store
-    from quantlab.data.update import update
-    day = args.date or loader.last_settled_session()
-    try:
-        report = update(Store(settings.data_root), day, settings, discover=not args.no_discover)
-    except DataNotReady as e:
-        print(f"Not ready yet: {e}", file=sys.stderr)
-        return 2
-    except DataCheckFailed as e:
-        print(f"Checks failed, nothing committed: {e}", file=sys.stderr)
-        _print_checks(e.checks)
-        return 1
-    if not report.rows:
-        print(f"Data is already updated to {report.day}, nothing to do")
-        return 0
-    print(f"Updated to {report.day}, data version {report.version}; {report.fmp_calls:,} calls, {report.fmp_bytes / 1e6:,.1f} MB")
-    for table, n in sorted(report.rows.items()):
-        print(f"  {table:<14} {n:>10,} rows")
-    _print_checks(report.checks)
-    if report.issues:
-        print(f"  {len(report.issues)} issues need a look (new securities, inferred symbol changes)")
-    return 0
-
-
-def _french(args, settings, get=None) -> int:
-    """Download, compare, and commit a new version if there is a change. known_date is the trading day the data is
-    updated to. get: tests pass a fake download function."""
-    from quantlab.data.ingest import Context, french
-    from quantlab.data.store import Store
-    from quantlab.data.update import updated_through
-    store = Store(settings.data_root)
-    day = updated_through(store)
-    if day is None:
-        print("The data store is empty. Do the first load first: ql admin data load", file=sys.stderr)
-        return 1
-    txn = store.begin(note=f"Fama-French factors ({day})")
-    ctx = Context(store=store, txn=txn, fmp=None, day=day)
-    try:
-        french.ingest(ctx, get or french.download)
-        version = txn.commit()
-    except BaseException:
-        txn.abort()
-        raise
-    print(f"Data version {version}; wrote {ctx.rows.get('ff_factors', 0):,} rows")
-    for i in ctx.issues:
-        print(f"  Needs a look: {i['kind']} {i['detail']}")
-    return 0
 
 
 def _info(args, settings) -> int:
@@ -251,20 +150,6 @@ def _print_checks(checks) -> None:
 
 def _split(text: str | None) -> list[str] | None:
     return [x.strip() for x in text.split(",") if x.strip()] if text else None
-
-
-def _backfill(args, settings) -> int:
-    from quantlab.data.backfill import TABLES, backfill
-    tables = tuple(_split(args.tables) or TABLES)
-    report = backfill(settings.data_root, settings, args.first, tables, batch=args.batch, budget_gb=args.budget_gb,
-                      only=_split(args.symbols), log=lambda m: print(m, flush=True))
-    print(f"Data version {report.version}")
-    for t in tables:
-        print(f"  {t:<11} done {report.done.get(t, 0):>6,} securities this run, wrote {report.rows.get(t, 0):>12,} rows, {report.left.get(t, 0):,} left")
-    if report.stopped:
-        print(f"Not finished: {report.stopped}. Rerun the same command to continue")
-        return 3
-    return 0
 
 
 def _suspects(args, settings) -> int:
@@ -373,33 +258,4 @@ def _gc(args, settings) -> int:
         print(f"  {rel}")
     if not report.deleted and (report.drop_files or report.drop_manifests):
         print("Add --yes to really delete")
-    return 0
-
-
-def _catalog(args, settings) -> int:
-    from quantlab.data.quality import describe_store
-    from quantlab.data.store import Store
-    text = describe_store(Store(settings.data_root))
-    if args.write:
-        args.write.write_text(text)
-        print(f"Wrote {args.write}")
-    else:
-        print(text)
-    return 0
-
-
-def _add_delisted(args, settings) -> int:
-    from quantlab.data.backfill import add_delisted
-    r = add_delisted(settings.data_root, settings, args.first, batch=args.batch, budget_gb=args.budget_gb,
-                     only=_split(args.symbols), log=lambda m: print(m, flush=True))
-    print(f"Data version {r.version}; added {r.added:,} securities, {r.left:,} left to do")
-    for why, n in sorted(r.skipped.items(), key=lambda kv: -kv[1]):
-        print(f"  Skipped: {why} {n:,}")
-    for t, n in sorted(r.rows.items()):
-        print(f"  Wrote {t:<14} {n:>12,} rows")
-    if r.examples:
-        print("  Examples: " + ", ".join(r.examples))
-    if r.stopped:
-        print(f"Not finished: {r.stopped}. Rerun the same command to continue")
-        return 3
     return 0

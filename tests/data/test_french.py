@@ -1,6 +1,5 @@
 """Ingest of the Fama-French factors (quantlab/data/ingest/french.py). Samples are hand-written in the real file format; no network."""
 import io
-import shutil
 import zipfile
 from datetime import date
 
@@ -144,18 +143,6 @@ def test_due_on_first_session_of_week_or_when_missing():
     assert french.due(mon, fri, has_table=True)
     assert not french.due(tue, mon, has_table=True)
     assert french.due(tue, mon, has_table=False)
-
-
-def test_cli_french(tmp_path, capsys, store):
-    from quantlab.cli import data as cli
-    from quantlab.core.settings import load
-    root = tmp_path / "copy"
-    shutil.copytree(store.root, root)
-    settings = load({"QUANTLAB_DATA": str(root)})
-    assert cli._french(None, settings, get=zipped(TEXTS)) == 0
-    got = Store(root).read("ff_factors", where="known_date = '2024-12-31' and date < '2000-01-01'")
-    assert len(got) == 4                                               # besides the version that came with the fake data, the newly written 1963 rows
-    assert "wrote" in capsys.readouterr().out
 
 
 def test_freshness_check(fresh_store):
