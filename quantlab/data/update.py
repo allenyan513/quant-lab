@@ -234,9 +234,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         isolated, notes, stop = quarantine.settle(txn.preview(), quarantined, checks, day, reviews)
         if stop is not None:
             checks.append(stop)
-        ctx.issues.extend(notes)
-        if blocking_failures(checks):
+        if blocking_failures(checks):                       # nothing is committed: the quarantine notes did not happen
             raise DataCheckFailed(checks, ctx.issues)
+        ctx.issues.extend(notes)
         if len(isolated) or store.has("quarantine"):
             txn.write("quarantine", isolated)
         if reviews is not None:                             # verdicts travel with the data: every DataPortal blanks these

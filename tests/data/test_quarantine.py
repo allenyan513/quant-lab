@@ -141,6 +141,22 @@ def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch)
         _run(got, fake, date(2022, 6, 6), settings)
     assert [c.name for c in e.value.checks if c.level == "block" and not c.ok] == ["quarantine.size"]
     assert Store(got.root).version == got.version                                 # not committed
+    assert not [i for i in e.value.issues if i["kind"].startswith("quarantine")]  # #369: so no stock was quarantined
+
+
+def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):
+    """#369: ql admin data check ignored verdicts, so a split judged real still showed as a failure."""
+    from quantlab import cli
+    from quantlab.data import quality
+    seen = []
+    monkeypatch.setattr(quality, "run_checks", lambda s, day, **kw: seen.append(kw.get("reviews")) or [])
+    monkeypatch.setenv("QUANTLAB_DATA", str(store.root))
+    monkeypatch.delenv("QCLAB_DATABASE_URL", raising=False)
+    assert cli.main(["admin", "data", "check"]) == 0
+    assert seen == [None] and "No database configured" in capsys.readouterr().err
+    monkeypatch.setenv("QCLAB_DATABASE_URL", "postgresql://nobody@/never")       # DbReviews connects only when read
+    assert cli.main(["admin", "data", "check"]) == 0
+    assert isinstance(seen[-1], quality.DbReviews)
 
 
 # -- Values a reviewer judged wrong (the wrong_values table) --
