@@ -320,6 +320,27 @@ def test_pull_refuses_a_corrupted_file(store, tmp_path):
     assert not (tmp_path / "local" / "CURRENT").exists()
 
 
+def test_two_commits_in_the_same_second_keep_both_archives(fresh_store, monkeypatch):
+    """#369: raw names are <second>-<number within the commit>, and an existing file is not overwritten, so the second of
+    two commits in the same second lost its responses (load batches on fast data)."""
+    import quantlab.data.store as store_module
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 6, 22, 0, 0, tzinfo=tz)
+    monkeypatch.setattr(store_module, "datetime", Frozen)
+    s = fresh_store
+    for symbol in ("AAA", "BBB"):
+        txn = s.begin(f"archive {symbol}")
+        txn.raw("profile", [{"params": {"symbol": symbol}, "data": []}])
+        s = Store(s.root, txn.commit())
+    files = sorted((s.root / "raw" / "fmp" / "profile").glob("20261206T220000Z-*.jsonl.gz"))
+    assert [f.name for f in files] == ["20261206T220000Z-0000.jsonl.gz", "20261206T220000Z-0001.jsonl.gz"]
+    import gzip
+    assert sorted(json.loads(gzip.decompress(f.read_bytes()))["params"]["symbol"] for f in files) == ["AAA", "BBB"]
+
+
 def test_pull_raw_takes_what_the_store_archived_filtered_by_endpoint_and_day(store, tmp_path):
     """ql data pull --raw: the names Store.raw writes are the names pull_raw finds; progress files are not responses."""
     remote = tmp_path / "remote"
@@ -406,6 +427,7 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
     assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
                                   & (world.index.get_level_values("date") <= ts(day))])
+    assert fake.unarchived(got.root) == []                   # #369: the FX backfill's responses were not archived
 
 
 def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
@@ -490,6 +512,7 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     d = new.read("delistings").set_index("sid")
     assert d.at[sid, "last_date"] == ts(K.DELIST_DATE)
     assert len(new.read("statements", where="sid = ?", params=[sid])) > 0
+    assert fake.unarchived(got.root) == []                   # #369: the delisted list, profiles and prices were not archived
     again = add_delisted(new.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
     assert again.added == 0 and again.version == new.version                  # done ones are not redone
     assert not Q.blocking_failures(Q.run_checks(new, date(2023, 12, 29)))

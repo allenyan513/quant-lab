@@ -307,7 +307,10 @@ class Txn:
         source: where the data came from, default fmp; the Ken French library is french."""
         self._open()
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        rel = f"raw/{source}/{endpoint.strip('/')}/{stamp}-{len(self._raw):04d}.jsonl.gz"
+        n = len(self._raw)
+        # the next free number: two commits in the same second gave the same name, and _put kept only the first (#369)
+        while (self.store.root / (rel := f"raw/{source}/{endpoint.strip('/')}/{stamp}-{n:04d}.jsonl.gz")).exists():
+            n += 1
         buf = io.BytesIO()
         with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
             for line in lines:
