@@ -14,7 +14,8 @@ from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, sync
 from quantlab.data.portal import DataPortal
-from quantlab.data.store import Store
+from quantlab.data.schemas import FEATURE_BASE, TABLES
+from quantlab.data.store import Store, Txn
 
 
 @pytest.fixture
@@ -64,6 +65,24 @@ def test_reading_downloads_only_what_it_touches(tmp_path, origin):
     assert len(f) == len(DataPortal(Store(origin)).features(on=day, grid="M", only_universe=False)) > 0
     got = {p for p in _files(s.data_root) if p.startswith("features/")}
     assert got == {local.manifest["tables"]["features"]["partitions"][years[-1]]["path"]}
+
+
+def test_reading_a_year_with_no_data_downloads_nothing(tmp_path, origin):
+    """#369: a partition that does not exist used to build the whole table's view, which downloads every year."""
+    s = _settings(tmp_path, origin)
+    mirror.ensure_fresh(s, log=lambda *_: None)
+    local = Store(s.data_root)
+    last = local.partitions("features")[-1]
+    feature = next(c for c in Store(origin).read("features", partitions=[last]).columns if c not in FEATURE_BASE)
+    later = str(int(last) + 1)
+    got = local.read("features", ["date", feature], partitions=[later])
+    assert got.empty and list(got.columns) == ["date", feature] and got[feature].dtype == "float64"
+    assert local.read("features", partitions=[later]).columns.tolist() == list(TABLES["features"].columns)
+    f = DataPortal(local).features([feature], on=date(int(later), 6, 1), grid="M")
+    assert f.empty and feature in f.columns                                  # no data that year: empty, not "no such feature"
+    assert not {p for p in _files(s.data_root) if p.startswith("features/")}  # (the portal reads the calendar, nothing else)
+    with pytest.raises(KeyError, match="not in the features table"):          # a year with data still catches a typo
+        DataPortal(local).features([feature + "_typo"], on=date(int(last), 6, 1), grid="M")
 
 
 def test_offline_keeps_the_local_version(tmp_path, origin):
@@ -124,6 +143,24 @@ def test_commit_refuses_when_the_origin_moved(tmp_path, origin):
         txn.commit()
     assert (origin / "CURRENT").read_text().strip() == theirs
     assert (s.data_root / "CURRENT").read_text().strip() == local.version
+
+
+def test_commit_succeeds_when_a_sync_copied_it_down_first(tmp_path, origin, monkeypatch):
+    """#369: between the master swap and the local one, a console request's ensure_fresh (no lock) can move the local
+    CURRENT to the version just committed. That is the commit succeeding, not a conflict."""
+    s = _settings(tmp_path, origin)
+    mirror.ensure_fresh(s, log=lambda *_: None)
+    local = Store(s.data_root, writable=True)
+    push = Txn._push
+
+    def push_then_sync(self, manifest):
+        push(self, manifest)
+        mirror.ensure_fresh(s, force=True, log=lambda *_: None)
+    monkeypatch.setattr(Txn, "_push", push_then_sync)
+    txn = local.begin("pipeline")
+    txn.write("calendar", local.read("calendar").iloc[:-1], replace_table=True)
+    version = txn.commit()
+    assert (origin / "CURRENT").read_text().strip() == version == (s.data_root / "CURRENT").read_text().strip()
 
 
 def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):

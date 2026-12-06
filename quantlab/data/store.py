@@ -134,8 +134,8 @@ class Store:
             return self.sql(f'select {cols} from "{table}"' + tail, params)
         parts = self.manifest["tables"].get(table, {}).get("partitions", {})
         entries = [parts[p] for p in partitions if p in parts]
-        if not entries:
-            return self.sql(f'select {cols} from "{table}" where false')
+        if not entries:                                     # not the whole table's view: that would download every file
+            return _empty(table, columns)
         files = ", ".join(_quote(str(self._local(e))) for e in entries)
         return self._query(f"select {cols} from read_parquet([{files}], union_by_name = true)" + tail, params)
 
@@ -450,10 +450,27 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+def _empty(table: str, columns: Sequence[str] | None) -> pd.DataFrame:
+    """An empty result for table, without reading any file: the schema's columns and types. A requested column the
+    schema does not list (a feature column of the features table) comes back as float64, the type of every feature."""
+    import pandas as pd
+    df = TABLES[table].empty() if table in TABLES else pd.DataFrame()
+    if columns is None:
+        return df
+    for c in columns:
+        if c not in df.columns:
+            df[c] = pd.Series(dtype="float64")
+    return df[list(columns)]
+
+
 def _swap(path: Path, data: bytes, expect: str) -> None:
     """Switch CURRENT: write only if its current content is still expect (the version at open time), otherwise raise
-    StoreConflict and change nothing."""
+    StoreConflict and change nothing.
+    Already at the new version is success, not a conflict: with a master, the master's CURRENT is swapped first, and
+    mirror.ensure_fresh (console requests, no lock) can copy it down before this local swap runs."""
     current = path.read_text().strip()
+    if current == data.decode():
+        return
     if current != expect:
         raise StoreConflict(f"Opened at version {expect}, but CURRENT is now {current}")
     _put(path, data, overwrite=True)

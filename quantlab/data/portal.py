@@ -380,9 +380,10 @@ class DataPortal:
                             partitions=[str(on.year)]).pipe(self._drop).set_index("sid")
         if names is not None:
             missing = [n for n in names if n not in f.columns]
-            if missing:
+            # a year with no data yet has only the schema's columns: nothing to check the names against
+            if missing and str(on.year) in self.store.partitions("features"):
                 raise KeyError(f"These features are not in the features table: {missing}")
-            f = f[[c for c in FEATURE_BASE if c != "sid"] + list(names)]
+            f = f.reindex(columns=[c for c in FEATURE_BASE if c != "sid"] + list(names))
         return f
 
     # -- General --

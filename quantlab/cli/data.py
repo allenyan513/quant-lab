@@ -137,7 +137,16 @@ def _check(args, settings) -> int:
     if day is None:
         print("The data store is empty", file=sys.stderr)
         return 1
-    checks = run_checks(store, day)
+    reviews = None
+    if settings.database_url:                       # a split or value a human already judged is not a failure
+        from functools import partial
+
+        from quantlab.core import db
+        from quantlab.data.quality import DbReviews
+        reviews = DbReviews(partial(db.connect, settings.database_url))
+    else:
+        print("(No database configured: splits and values already judged are counted as failures too)", file=sys.stderr)
+    checks = run_checks(store, day, reviews=reviews)
     _print_checks(checks)
     return 1 if blocking_failures(checks) else 0
 
