@@ -185,11 +185,11 @@ If a day fails (your code raised, or emitted nothing), the pipeline marks the ru
 
 ## 5. How others read the files
 
-Anyone outside the team reads them from the online service with the read-only token (`QCLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
+Anyone outside the team reads them from the online service with the read-only token (`QUANTLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
 
 ```bash
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
 ```
 
 `index.json` first, to learn the latest day and version; then the day's file. The same token reads the data, but can't change anything except adding a backtest's own run files. Details: `quantlab/api/files.py`.

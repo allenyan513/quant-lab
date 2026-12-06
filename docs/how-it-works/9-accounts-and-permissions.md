@@ -23,7 +23,7 @@ Both accounts open the same Neon database, `qclab`. There is no separate develop
 
 | Account | Who has it | What it may do |
 |---|---|---|
-| `qclab_writer` | The Cloud Run service, and the owner's `.env.prod` | Owns every table: reads, writes, runs migrations |
+| `qclab_writer` | The Cloud Run service, and the owner's `~/.config/quantlab/prod.env` | Owns every table: reads, writes, runs migrations |
 | `qclab_member` | Every teammate: it is in the `.env` Allen hands out (not in git) | Reads every table except the member list; adds and updates backtest and study records; adds backtest curves. Nothing else |
 
 The member account's write grants, table by table:
@@ -46,8 +46,8 @@ Machines prove who they are with a token in `Authorization: Bearer ...`. The val
 
 | Token | Who has it | Opens |
 |---|---|---|
-| `QCLAB_API_TOKEN`, the master token | Cloud Scheduler, the owner (`.env.prod`) | `/tasks` (run the pipeline), `/files` (read, and add run files), `/api` (treated as an admin) |
-| `QCLAB_READ_TOKEN`, the read token | Every teammate: it is in the `.env` Allen hands out | `/files` only: download the data, and add the files of a registered run |
+| `QUANTLAB_API_TOKEN`, the master token | Cloud Scheduler, the owner (`~/.config/quantlab/prod.env`) | `/tasks` (run the pipeline), `/files` (read, and add run files), `/api` (treated as an admin) |
+| `QUANTLAB_READ_TOKEN`, the read token | Every teammate: it is in the `.env` Allen hands out | `/files` only: download the data, and add the files of a registered run |
 
 ```mermaid
 flowchart LR
@@ -86,7 +86,7 @@ sequenceDiagram
 ```
 
 - **Neon Auth** (managed Better Auth on the same Neon project) handles accounts, passwords and email codes. The service only checks the JWT it issues: signature, issuer, expiry.
-- **`lab_members`** is QuantLab's own list. Anyone with a verified email who signs in is added on the first visit as a member; an email in `QCLAB_ADMIN_EMAILS` is added as an admin. Admins change roles and disable accounts on the Users page (`/dashboard/users`).
+- **`lab_members`** is QuantLab's own list. Anyone with a verified email who signs in is added on the first visit as a member; an email in `QUANTLAB_ADMIN_EMAILS` is added as an admin. Admins change roles and disable accounts on the Users page (`/dashboard/users`).
 - **Roles are sets of permissions** (`ROLES` in `quantlab/api/identity.py`). Endpoints ask for a permission, never a role:
 
 | Role | Permissions | Can |
@@ -100,7 +100,7 @@ Every `/api` endpoint checks the caller: no credentials is a 401, not verified o
 
 Your local dashboard (`./scripts/dev.sh`) signs in with the same account, because your `.env` carries the Neon Auth address. But it connects to the database as `qclab_member`, which can't read `lab_members`. So locally everyone is a read-only member: the dashboard knows your email, not your role, and the Users page isn't there.
 
-With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner. A local `./scripts/dev.sh` started with your `.env` but without `QCLAB_NEON_AUTH_URL` runs open too, to look at pages on real data without signing in; its database account is still the read-only `qclab_member`, so writes are refused. The production site always signs in.
+With nothing configured at all (`QUANTLAB_ENV_FILE=`: the tests and the fake-data server), the service runs **open**: no sign-in, everyone is an admin, and the dashboard shows an "Open" banner. A local `./scripts/dev.sh` started with your `.env` but without `QUANTLAB_NEON_AUTH_URL` runs open too, to look at pages on real data without signing in; its database account is still the read-only `qclab_member`, so writes are refused. The production site always signs in.
 
 ## What your laptop can and can't do
 
@@ -131,7 +131,7 @@ flowchart TB
 | Change someone's role | Admins only | Online dashboard, Users |
 | See who is in the lab | Admins only | Online dashboard, Users |
 | Rerun or backfill the pipeline | Owner only | `ql admin job start daily --as-of <day>` needs the master token |
-| Run a database migration | Owner only | `ql admin db migrate` with `.env.prod`, before the release that needs it |
+| Run a database migration | Owner only | `ql admin db migrate` with `~/.config/quantlab/prod.env`, before the release that needs it |
 
 ## Where it lives in the code
 
@@ -142,7 +142,7 @@ flowchart TB
 | `quantlab/api/identity.py` | Sign-in: JWT checks, `lab_members`, `ROLES`, open mode |
 | `quantlab/data/mirror.py` | A laptop's read-only copy: which writes are refused |
 | `quantlab/data/sync.py` | `HttpRemote`: the client for `/files` |
-| `quantlab/core/settings.py` | Where each token and account comes from (`.env`, `.env.prod`, environment) |
+| `quantlab/core/settings.py` | Where each token and account comes from (`.env`, `~/.config/quantlab/prod.env`, environment) |
 | `sql/043_cloud_backtests.sql`, `sql/040_backtest_curves.sql`, `sql/048_member_no_lab_members.sql` | The member account's grants and revokes |
 | `tests/web/test_identity.py` | Every endpoint needs credentials; every write needs the permission |
 | `tests/web/test_member_role.py` | The member account can read pages but not write |

@@ -266,16 +266,16 @@ Ordinary failures don't alert: the next call retries them. A second email policy
 
 ## Reruns and backfills (owner only)
 
-Starting a run by hand needs the master token, which only the owner has (`.env.prod`):
+Starting a run by hand needs the master token, which only the owner has (`~/.config/quantlab/prod.env`):
 
 ```bash
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <grading day>   # same request Cloud Scheduler sends
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start watchdog
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of <grading day>   # same request Cloud Scheduler sends
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start watchdog
 ```
 
 `ql admin job start` asks the online service to run it; nothing runs on the laptop. A past grading day skips the data step (the data is already further along) and builds features and results from the data known at that time.
 
-If bad data was committed, the owner can point the bucket's `CURRENT` back to an older version: `POST /tasks/rollback?version=<version>`, or `ql admin job rollback <version>` with `.env.prod`. It takes the pipeline lock, so it can't happen during a run. Nothing is deleted; only the pointer moves.
+If bad data was committed, the owner can point the bucket's `CURRENT` back to an older version: `POST /tasks/rollback?version=<version>`, or `ql admin job rollback <version>` with `~/.config/quantlab/prod.env`. It takes the pipeline lock, so it can't happen during a run. Nothing is deleted; only the pointer moves.
 
 > [!NOTE]
 > `ql admin job daily` runs the whole pipeline on your machine, but it needs a database for the lock and the run records, so it doesn't work on the fake data alone. The pipeline's tests (`tests/jobs/`) run it against fake steps and a temporary Postgres instead.

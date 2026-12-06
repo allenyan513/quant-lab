@@ -30,8 +30,8 @@ from quantlab.testing.fixtures import make_store
 # Tests never read .env: the local .env may point at the online database. This must be set before any settings.load(), so it is at the top of the module
 os.environ["QUANTLAB_ENV_FILE"] = ""
 # also clear what was exported in the terminal (sourced .env, used direnv): a no-argument settings.load() would read them and connect to the online database and bucket
-for _name in ("QCLAB_DATABASE_URL", "QCLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
-              "FMP_API_KEY"):
+for _name in ("QUANTLAB_DATABASE_URL", "QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
+              "QUANTLAB_FMP_API_KEY"):
     os.environ.pop(_name, None)
 
 

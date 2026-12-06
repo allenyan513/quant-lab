@@ -23,7 +23,7 @@ Two layers keep "how to call FMP" apart from "what a response means":
 
 | Layer | File | Job |
 |---|---|---|
-| Client | `quantlab/data/fmp.py` | Rate limit (`QUANTLAB_FMP_RATE` calls a minute), retries with back-off on 429 and 5xx, a 30-day traffic budget, and a copy of every response |
+| Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a 30-day traffic budget, and a copy of every response |
 | Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
 | Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history) | What to fetch in which order, then check and commit |
 

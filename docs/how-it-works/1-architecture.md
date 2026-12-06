@@ -106,7 +106,7 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 | Layer | Where | What is in it |
 |---|---|---|
 | 1. `.env` | Your laptop, not in git: you get it from Allen | The member database account, the read-only data entry point and its token, the Neon Auth address (the names are in `.env.example`) |
-| 2. `.env.prod` | Allen's laptop only, not in git | The full-rights values, read on top of `.env` only with `QUANTLAB_ENV_FILE=.env.prod` |
+| 2. `~/.config/quantlab/prod.env` | Allen's laptop only, not in git | The full-rights values, read on top of `.env` only with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env` |
 | 3. Environment variables | Your shell, or the Cloud Run service | Override both files. The cloud uses only these: the image contains no `.env` file |
 
 No settings file is in git: the repository is public. `QUANTLAB_ENV_FILE=` (empty) reads no file: that is how tests and the fake data run with nothing online configured.

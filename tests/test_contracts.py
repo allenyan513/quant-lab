@@ -138,6 +138,8 @@ NOT_SETTINGS = {
     "QCLAB_INVITE_CODE": "retired 2026-11-28; the deploy notes say to delete it",
     "QCLAB_RUNNER_URL": "retired with the runner service (2026-11-29)",
     "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
+    **{f"QCLAB_{n}": "the name before 2026-12-06 (now QUANTLAB_...); the deploy notes say to rename it on Cloud Run"
+       for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
 }
 
 

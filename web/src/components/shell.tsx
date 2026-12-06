@@ -192,7 +192,7 @@ export function ConsolePage({ children, onSignOut, me }: { children: ReactNode; 
           <PageSection as="div" pad="flush" className="cx-inline">
             <Pill tone="warn">Open</Pill>
             <span>
-              This server checks no sign-in (no <span className="num">QCLAB_NEON_AUTH_URL</span> and no token): everyone is admin here. Only local servers run like
+              This server checks no sign-in (no <span className="num">QUANTLAB_NEON_AUTH_URL</span> and no token): everyone is admin here. Only local servers run like
               this: tests, the fake-data server, or a local site started without the sign-in address. The production site always signs in.
             </span>
           </PageSection>

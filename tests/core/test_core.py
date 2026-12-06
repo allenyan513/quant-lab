@@ -330,26 +330,6 @@ def test_pool_is_made_once_under_concurrent_first_requests(pg, monkeypatch):
         pool.close()
 
 
-def test_old_names_still_read(tmp_path, monkeypatch):
-    """Until the online service is renamed (2026-12-06), every QCLAB_/FMP_ name is read as its QUANTLAB_ one. Renaming is per layer:
-    a later layer wins whichever spelling each layer uses, and within one layer the new name wins."""
-    old = {"QCLAB_DATABASE_URL": "db", "QCLAB_API_TOKEN": "t", "QCLAB_READ_TOKEN": "r", "QCLAB_NEON_AUTH_URL": "https://auth",
-           "QCLAB_ADMIN_EMAILS": "A@x.com", "FMP_API_KEY": "k"}
-    assert set(old) == set(settings.OLD_NAMES.values())
-    s = settings.load(old)
-    assert (s.database_url, s.api_token, s.read_token, s.neon_auth_url, s.admin_emails, s.fmp_api_key) == \
-        ("db", "t", "r", "https://auth", ("a@x.com",), "k")
-    assert settings.load({"QCLAB_READ_TOKEN": "old", "QUANTLAB_READ_TOKEN": "new"}).read_token == "new"
-    base, prod = tmp_path / ".env", tmp_path / "prod.env"
-    base.write_text("QUANTLAB_DATABASE_URL=member\n", encoding="utf-8")
-    prod.write_text("QCLAB_DATABASE_URL=writer\n", encoding="utf-8")            # Allen's file, still with the old name
-    monkeypatch.setattr(settings, "BASE_FILE", base)
-    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(prod))
-    for name in ("QUANTLAB_DATABASE_URL", "QCLAB_DATABASE_URL"):
-        monkeypatch.delenv(name, raising=False)
-    assert settings.load().database_url == "writer"
-
-
 def test_env_file(tmp_path, monkeypatch):
     """The .env file is the base and real environment variables win; QUANTLAB_ENV_FILE set to empty reads nothing; a missing file raises; passing a dict never reads a file."""
     f = tmp_path / "my.env"
@@ -357,7 +337,7 @@ def test_env_file(tmp_path, monkeypatch):
                  "QUANTLAB_API_TOKEN=file-token\nQUANTLAB_DATA = /from-file\nline without equals sign\n", encoding="utf-8")
     assert settings.read_env_file(f) == {"QUANTLAB_DATABASE_URL": "postgres://from-file", "QUANTLAB_FMP_API_KEY": "k#1",
                                          "QUANTLAB_API_TOKEN": "file-token", "QUANTLAB_DATA": "/from-file"}
-    for name in ("QUANTLAB_DATABASE_URL", "QUANTLAB_FMP_API_KEY", "QUANTLAB_DATA", *settings.OLD_NAMES.values()):
+    for name in ("QUANTLAB_DATABASE_URL", "QUANTLAB_FMP_API_KEY", "QUANTLAB_DATA"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")         # this test only looks at the file QUANTLAB_ENV_FILE names
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
@@ -377,10 +357,10 @@ def test_env_file(tmp_path, monkeypatch):
 
 
 def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
-    """.env is the base, the file QUANTLAB_ENV_FILE points to (.env.prod) overrides it, and empty values in files do not override."""
-    mine, prod = tmp_path / ".env", tmp_path / ".env.prod"
-    mine.write_text("QUANTLAB_DATABASE_URL=postgres://member\nQUANTLAB_DATA_ORIGIN=https://svc\nQCLAB_READ_TOKEN=r\n")
-    prod.write_text("QUANTLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\nQUANTLAB_FMP_API_KEY=k\nQCLAB_READ_TOKEN=\n")
+    """.env is the base, the file QUANTLAB_ENV_FILE points to (~/.config/quantlab/prod.env) overrides it, and empty values in files do not override."""
+    mine, prod = tmp_path / ".env", tmp_path / "prod.env"
+    mine.write_text("QUANTLAB_DATABASE_URL=postgres://member\nQUANTLAB_DATA_ORIGIN=https://svc\nQUANTLAB_READ_TOKEN=r\n")
+    prod.write_text("QUANTLAB_DATABASE_URL=postgres://prod\nQUANTLAB_DATA_ORIGIN=gs://b\nQUANTLAB_FMP_API_KEY=k\nQUANTLAB_READ_TOKEN=\n")
     for name in ("QUANTLAB_DATABASE_URL", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_READ_TOKEN", "QUANTLAB_FMP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "BASE_FILE", mine)
@@ -388,7 +368,7 @@ def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     s = settings.load()
     assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://member", "https://svc", "r", None, mine)
-    monkeypatch.setenv("QUANTLAB_ENV_FILE", ".env.prod")                  # Allen: switch to the full-rights values explicitly
+    monkeypatch.setenv("QUANTLAB_ENV_FILE", str(prod))                    # Allen: switch to the full-rights values explicitly
     s = settings.load()
     assert (s.database_url, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("postgres://prod", "gs://b", "r", "k", prod)
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
@@ -401,7 +381,7 @@ def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
 
 
 def test_no_settings_file_is_in_git():
-    """The repository is public (2026-12-03): every value lives in .env / .env.prod, which git ignores; the image has no .env* either
+    """The repository is public (2026-12-03): every value lives in .env / ~/.config/quantlab/prod.env, which git ignores; the image has no .env* either
     (.dockerignore is a whitelist). .env.example holds the names only."""
     import subprocess
     tracked = subprocess.run(["git", "ls-files", ".env*"], cwd=settings.REPO, capture_output=True, text=True, check=True).stdout.split()

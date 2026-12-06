@@ -107,8 +107,8 @@ Database tables change only through numbered files in `sql/`:
 - **The owner runs them by hand, before merging the release** that needs them. The service never migrates when it starts.
 
 ```bash
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin db status    # which numbers haven't run
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate   # run them, all in one transaction
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db status    # which numbers haven't run
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate   # run them, all in one transaction
 ```
 
 `migrate` in `quantlab/core/db.py` runs every number with no record yet (not just those above the highest), all in one transaction under a lock. Prefer migrations that only add (a table, a column), so the code still running keeps working while the migration runs ahead of the release. If a migration is forgotten, the new code fails where it needs it, and the 21:30 watchdog sends an alert that lists the numbers not run.

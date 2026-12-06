@@ -220,7 +220,7 @@ sequenceDiagram
 
 The pull request carries the feature, the regenerated `quantlab/features/catalog.json` (a test fails if you forget it) and your notebook. Run `./scripts/check.sh` before you open it (Claude does this by itself).
 
-After the release the daily pipeline computes every registered feature for each new grading day, so the column fills in from that day on. The years before stay empty until someone backfills them, and only Allen can: it writes the shared data, which needs the owner's settings (`.env.prod`). He runs the same `--stage` build you did, then `ql admin features push`, outside the pipeline's evening hours (17:00 to 22:30 New York time). After that the feature is in everyone's `data/` and in `self.features(...)` inside strategies. Ask for it in the PR.
+After the release the daily pipeline computes every registered feature for each new grading day, so the column fills in from that day on. The years before stay empty until someone backfills them, and only Allen can: it writes the shared data, which needs the owner's settings (`~/.config/quantlab/prod.env`). He runs the same `--stage` build you did, then `ql admin features push`, outside the pipeline's evening hours (17:00 to 22:30 New York time). After that the feature is in everyone's `data/` and in `self.features(...)` inside strategies. Ask for it in the PR.
 
 ## For the 7-day signal
 

@@ -69,8 +69,8 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
 - **The dashboard shows nothing before "who am I".** `App.tsx` fetches `/api/lab/me` first; the frame, nav and page requests start only for a member.
   Signed out: `/login?next=<page>`. Not verified or disabled: `/login`, which says why. The Worker answers 401 to `/api` without a token before Cloud Run.
 - **Pages ask for a permission, not a role**: `useCan("write")` / `useMe()` (`components/me.tsx`). Without it, hide the write action and show `<ReadOnlyNote />`.
-- **Local development signs in for real**: the `.env` teammates get carries `QCLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
-  account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `.env.prod` the roles are the real ones.
+- **Local development signs in for real**: the `.env` teammates get carries `QUANTLAB_NEON_AUTH_URL`, so `./scripts/dev.sh` asks for your account. On the member database
+  account the member list is unreadable, so locally everyone is a read-only member (`managed: false`); with `~/.config/quantlab/prod.env` the roles are the real ones.
   Only tests and the fake-data server (`QUANTLAB_ENV_FILE=` with nothing configured) run open, and the dashboard then shows an "Open" banner.
 - The sidebar holds only places to work: Today, Strategies, Data (Data, Features), System (Pipeline; Users with the users permission)
   (Allen 2026-12-01, System 2026-12-03). Who you are is the user menu
@@ -115,7 +115,7 @@ Inside the dashboard, one level, everything global (paths relative to /dashboard
   `endpoints()` in `tests/web/test_shapes.py`, then `UPDATE_BUDGET=1 uv run pytest tests/web/test_endpoint_budget.py` records its budget; a raised one needs its reason in the PR.
 - Other modules (data review, experiment registry, strategy registry, daily results) are imported directly by the API files. `Providers` in `providers.py` holds only the few things tests and local development need to swap (data directory, "now", run directory, algorithm directory).
   When something needed doesn't exist yet (e.g. the data directory hasn't been built), raise `Unavailable` (503).
-- Who can call (`quantlab/api/identity.py`): the master token `QCLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth
+- Who can call (`quantlab/api/identity.py`): the master token `QUANTLAB_API_TOKEN` (machines and emergencies), or a JWT from QuantLab's own Neon Auth
   (Google, or email + password; 2026-11-28) with a verified email. The first visit adds the account to `lab_members` with the default role.
   **Roles are permission sets** (`ROLES`: member = read; admin = read, write, users). Endpoints ask for a permission, never a role name:
   **endpoints that change data add `dependencies=[Depends(require_admin)]`** (= `require("write")`), and record "who changed it" with `data.by(request)`.

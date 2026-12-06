@@ -47,12 +47,12 @@ SECRET_PATTERNS = {
 
 
 def test_no_secrets_in_git():
-    """Patterns everywhere; on a laptop also the literal tokens and passwords of its own .env / .env.prod (CI has neither file)."""
+    """Patterns everywhere; on a laptop also the literal tokens and passwords of its own .env / ~/.config/quantlab/prod.env (CI has neither file)."""
     from quantlab.core import settings
     literals = set()
-    for name in (".env", ".env.prod"):
-        if (ROOT / name).is_file():
-            literals |= {v for k, v in settings.read_env_file(ROOT / name).items()
+    for path in (ROOT / ".env", settings.PROD_FILE):
+        if path.is_file():
+            literals |= {v for k, v in settings.read_env_file(path).items()
                          if len(v) >= 12 and re.search(r"TOKEN|KEY|DATABASE_URL", k)}
     found = []
     for rel in _tracked():
@@ -61,5 +61,5 @@ def test_no_secrets_in_git():
             continue
         text = path.read_bytes().decode("utf-8", errors="ignore")
         found += [f"{rel}: {what}" for what, rx in SECRET_PATTERNS.items() if rx.search(text)]
-        found += [f"{rel}: a value from .env/.env.prod ({v[:4]}…)" for v in literals if v in text]
-    assert not found, f"the repository is public; keep values in .env / .env.prod: {found}"
+        found += [f"{rel}: a value from .env or the prod file ({v[:4]}…)" for v in literals if v in text]
+    assert not found, f"the repository is public; keep values in .env / ~/.config/quantlab/prod.env: {found}"

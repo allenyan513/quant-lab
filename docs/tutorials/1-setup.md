@@ -5,7 +5,7 @@ You will install QuantLab, download the shared data to your laptop, start the lo
 > [!TIP]
 > **You get:** a working copy of the repo, the data in `data/`, and the dashboard at `http://localhost:5173/dashboard/` showing every strategy and the data's current version.
 >
-> **You need:** the `.env` file from Allen, `git`, [uv](https://docs.astral.sh/uv/), Node.js with `pnpm` (`corepack enable` gives you the version the repo asks for), about 5 GB of free disk, and a Google account or an email address for the sign-in.
+> **You need:** the read token from Allen (graders: in our submission), `git`, [uv](https://docs.astral.sh/uv/), Node.js with `pnpm` (`corepack enable` gives you the version the repo asks for), about 5 GB of free disk, and a Google account or an email address for the sign-in.
 
 ## 1. Clone and install
 
@@ -17,7 +17,7 @@ uv sync
 
 `uv sync` installs Python 3.12 and everything in `pyproject.toml` into `.venv/`, including the notebook kernel, `pytest` and `lightgbm`. After that every command runs as `uv run ...`; the command-line tool is `ql` (`uv run ql --help`).
 
-Then put the `.env` file Allen sends you in the `quant-lab` folder. It holds low-privilege settings: where to download the data from and its read-only token, a database account that can read everything and add only your own study and backtest records, and the sign-in address. It is not in git (the repository is public); `.env.example` lists the names.
+Then make your `.env` from the example and fill in the read token: `cp .env.example .env`, and put the token after `QUANTLAB_READ_TOKEN=`. The data's address is already filled in. Two more lines are optional and also come from Allen: a database account that can read everything and add only your own study and backtest records (`QUANTLAB_DATABASE_URL`), and the sign-in address for the local dashboard (`QUANTLAB_NEON_AUTH_URL`). `.env` is not in git (the repository is public).
 
 ## 2. Pull the data
 
@@ -170,12 +170,12 @@ Your dashboard's **Overview** lists the team's strategies (`long_12m`, `short_7d
 
 ## If something goes wrong
 
-- **`Data endpoint … rejected the token: check QCLAB_READ_TOKEN in .env`**: your `.env` has an old read token (they are changed from time to time). Ask Allen for the current `.env`.
+- **`Data endpoint … rejected the token: check QUANTLAB_READ_TOKEN in .env`**: your `.env` has an old read token (they are changed from time to time). Ask Allen for the current `.env`.
 - **`Data: could not reach the source of truth … using local version (none yet)`**: you are offline, or the service is down. Commands carry on with what is local; with nothing local yet, pull again when you are back online.
 - **`The API did not start; see the error above`** from `dev.sh`: the lines above it are the API's own error, usually a Python error after a branch switch. Run `uv sync` and try again.
 - **`Verify your email first: enter the code we sent you`**: the account exists but its email isn't verified. Sign in again and enter the 6-digit code.
-- **`QCLAB_DATABASE_URL is not a local database`** from the fake-data site: you left out `QUANTLAB_ENV_FILE=` at the front of the command.
-- **`No QCLAB_DATABASE_URL and no initdb`**: the fake-data site needs PostgreSQL installed.
+- **`QUANTLAB_DATABASE_URL is not a local database`** from the fake-data site: you left out `QUANTLAB_ENV_FILE=` at the front of the command.
+- **`No QUANTLAB_DATABASE_URL and no initdb`**: the fake-data site needs PostgreSQL installed.
 
 ## Next
 

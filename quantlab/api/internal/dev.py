@@ -4,7 +4,7 @@
     cd web && pnpm dev                              # in another terminal: port 5173, /api proxied to 8000
 
 - Data directory: if there is none under --data, make one with make_store (including a few backtest directories).
-- Database: if QCLAB_DATABASE_URL is a local database, use it; if not set, start a temporary Postgres with initdb under pg/ in the data directory
+- Database: if QUANTLAB_DATABASE_URL is a local database, use it; if not set, start a temporary Postgres with initdb under pg/ in the data directory
   (stopped together with the service). **A non-local database is refused outright**: this makes fake run records in the database.
 - Daily results: the live strategies' result files for the last two days of the fake data (quantlab/testing/seed.py, the real outputs.produce).
 - Migrate to the latest, use seed_database to make 30 days of pipeline run records and experiment registrations; then make a few check results
@@ -51,7 +51,7 @@ def main(argv=None) -> int:
     settings = replace(load(), data_root=root, api_token=None)
     url, stop = settings.database_url, None
     if url and not is_local(url):
-        print("QCLAB_DATABASE_URL is not a local database. Local development seeds fake data, so it must not connect to it.", file=sys.stderr)
+        print("QUANTLAB_DATABASE_URL is not a local database. Local development seeds fake data, so it must not connect to it.", file=sys.stderr)
         return 2
     if not url:
         url, stop = start_postgres(root / "pg")
@@ -83,7 +83,7 @@ def main(argv=None) -> int:
 def start_postgres(data: Path):
     """Start a Postgres under data that listens only on a Unix socket (initdb first time). Returns (address, stop function)."""
     if not shutil.which("initdb"):
-        raise SystemExit("No QCLAB_DATABASE_URL and no initdb: install Postgres, or configure a local database")
+        raise SystemExit("No QUANTLAB_DATABASE_URL and no initdb: install Postgres, or configure a local database")
     sock = Path("/tmp") / f"ql-dev-{hashlib.sha1(str(data).encode()).hexdigest()[:8]}"   # socket paths have a length limit
     sock.mkdir(exist_ok=True)
     env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}

@@ -151,10 +151,10 @@ def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):
     seen = []
     monkeypatch.setattr(quality, "run_checks", lambda s, day, **kw: seen.append(kw.get("reviews")) or [])
     monkeypatch.setenv("QUANTLAB_DATA", str(store.root))
-    monkeypatch.delenv("QCLAB_DATABASE_URL", raising=False)
+    monkeypatch.delenv("QUANTLAB_DATABASE_URL", raising=False)
     assert cli.main(["admin", "data", "check"]) == 0
     assert seen == [None] and "No database configured" in capsys.readouterr().err
-    monkeypatch.setenv("QCLAB_DATABASE_URL", "postgresql://nobody@/never")       # DbReviews connects only when read
+    monkeypatch.setenv("QUANTLAB_DATABASE_URL", "postgresql://nobody@/never")       # DbReviews connects only when read
     assert cli.main(["admin", "data", "check"]) == 0
     assert isinstance(seen[-1], quality.DbReviews)
 

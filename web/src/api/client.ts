@@ -39,7 +39,7 @@ function describe(detail: unknown): string {
 /** The sign-in page of the public site (web/src/site/). */
 export const LOGIN = "/login";
 
-/** The master token (QCLAB_API_TOKEN) is stored in this browser, enter it once: for Allen's emergencies only, normally sign in with an account. A local server does no check, so no need to enter it. */
+/** The master token (QUANTLAB_API_TOKEN) is stored in this browser, enter it once: for Allen's emergencies only, normally sign in with an account. A local server does no check, so no need to enter it. */
 const TOKEN_KEY = "quantlab_token";
 
 export function getToken(): string | null {

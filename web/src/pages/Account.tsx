@@ -245,7 +245,7 @@ function NotAPerson({ me }: { me: LabMe }) {
       <div className="cx-dialog-body">
         <p className="ui-meta">
           {me.kind === "machine"
-            ? "This browser uses the master token (QCLAB_API_TOKEN): admin rights, no profile or password. Sign out to forget it."
+            ? "This browser uses the master token (QUANTLAB_API_TOKEN): admin rights, no profile or password. Sign out to forget it."
             : "This server checks no sign-in (a local server started without the sign-in address): everyone is admin. There is no account to show."}
         </p>
       </div>

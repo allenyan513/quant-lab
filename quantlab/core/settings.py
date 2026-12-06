@@ -1,7 +1,6 @@
 """Configuration. Every environment variable the platform reads is here; nothing else touches os.environ.
 
-All names start with QUANTLAB_ (2026-12-06). Until the online service is renamed in the console, each QUANTLAB_ name falls back
-to its old name (OLD_NAMES below); remove the fallback once Cloud Run uses the new names.
+All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTLAB_FMP_RATE).
 
     QUANTLAB_DATA_ORIGIN     the source of truth for the data. If set, the data directory is its cache (quantlab/data/mirror.py). In the cloud it is gs://bucket (writable);
                              locally it is the address of the online service https://... (the read-only data entry point, no Google Cloud account needed)
@@ -52,7 +51,7 @@ class Settings:
     fmp_budget_gb: float = 10.0
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
-    env_file: Path | None = None             # the highest-priority file this config read (.env or .env.prod); empty if none was read
+    env_file: Path | None = None             # the highest-priority file this config read (.env or ~/.config/quantlab/prod.env); empty if none was read
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     neon_auth_url: str | None = None         # QUANTLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
     admin_emails: tuple[str, ...] = ()       # QUANTLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
@@ -66,10 +65,7 @@ class Settings:
 
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
-# The names before 2026-12-06, still read when the new one is not set (the online service is renamed in the console later)
-OLD_NAMES = {"QUANTLAB_DATABASE_URL": "QCLAB_DATABASE_URL", "QUANTLAB_API_TOKEN": "QCLAB_API_TOKEN",
-             "QUANTLAB_READ_TOKEN": "QCLAB_READ_TOKEN", "QUANTLAB_NEON_AUTH_URL": "QCLAB_NEON_AUTH_URL",
-             "QUANTLAB_ADMIN_EMAILS": "QCLAB_ADMIN_EMAILS", "QUANTLAB_FMP_API_KEY": "FMP_API_KEY"}
+PROD_FILE = Path.home() / ".config" / "quantlab" / "prod.env"   # Allen's full-rights values, outside the repo (read only through QUANTLAB_ENV_FILE)
 BASE_FILE = REPO / ".env"                # not in git: the values Allen hands out (format: .env.example)
 
 
@@ -107,18 +103,6 @@ def _env_files(environ) -> list[Path]:
     return files + ([path] if path not in files else [])
 
 
-def _renamed(layer) -> dict[str, str]:
-    """One layer (a file or the environment) with each old name read as its new one; the new name wins within the layer.
-    Per layer, so a later layer still overrides an earlier one whichever spelling each uses."""
-    out = dict(layer)
-    for new, old in OLD_NAMES.items():
-        if old in out:
-            value = out.pop(old)
-            if not out.get(new):
-                out[new] = value
-    return out
-
-
 def load(environ=None) -> Settings:
     """Read the configuration. environ defaults to os.environ, in which case the .env files are used as the base (see the module docstring); in tests pass a dict, which is used alone and no file is read."""
     env_file = None
@@ -126,12 +110,12 @@ def load(environ=None) -> Settings:
         files = _env_files(os.environ)
         base: dict[str, str] = {}
         for f in files:
-            layer = _renamed(read_env_file(f))
+            layer = read_env_file(f)
             base.update({k: v for k, v in layer.items() if v != ""})         # an empty value in a file does not override the layer below
         env_file = files[-1] if files else None
-        env = {**base, **_renamed({k: v for k, v in os.environ.items() if v != ""})}     # real environment variables win
+        env = {**base, **{k: v for k, v in os.environ.items() if v != ""}}     # real environment variables win
     else:
-        env = _renamed(environ)
+        env = environ
 
     def get(name: str) -> str | None:
         return env.get(name) or None
