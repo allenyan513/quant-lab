@@ -144,6 +144,31 @@ def test_too_many_new_quarantines_stop_the_update(loaded, settings, monkeypatch)
     assert not [i for i in e.value.issues if i["kind"].startswith("quarantine")]  # #369: so no stock was quarantined
 
 
+def test_the_split_queue_keeps_a_stock_as_long_as_it_is_quarantined(fresh_store, monkeypatch, capsys):
+    """#369: the split queue read only the latest split check (10 days back), so a stock still quarantined fell off it.
+    It is now the quarantine list: unjudged split quarantines, whatever the latest check said; once judged, gone."""
+    from quantlab import cli
+    sid = K.SPLIT_4_FOR_1
+    s = _quarantine(fresh_store, [sid])
+    other = s.begin("another check")
+    other.write("quarantine", pd.concat([Q.current(s), pd.DataFrame(
+        {"sid": [K.DELISTED], "since": [date(2024, 12, 31)], "day": [date(2024, 12, 30)], "check_name": ["other.check"],
+         "detail": ["x"]})], ignore_index=True))
+    s = Store(s.root, other.commit())
+    q = Q.unjudged_splits(s, MemoryReviews())
+    assert q[["sid", "date", "last_date", "days", "reason"]].values.tolist() == [
+        [sid, pd.Timestamp("2024-12-30"), pd.Timestamp("2024-12-30"), 1, "test"]]          # only the split check's
+    assert list(q.columns) == Q.SUSPECT_COLUMNS and q["symbol"].iloc[0]
+    reviews = MemoryReviews()
+    reviews.set("split", sid, date(2024, 12, 30), "wrong")
+    assert Q.unjudged_splits(s, reviews).empty and len(Q.unjudged_splits(s)) == 1         # no reviews: judged ones too
+    assert Q.unjudged_splits(fresh_store, MemoryReviews()).empty                          # nothing quarantined
+    monkeypatch.setenv("QUANTLAB_DATA", str(s.root))
+    monkeypatch.delenv("QCLAB_DATABASE_URL", raising=False)                                # works without a database now
+    assert cli.main(["admin", "data", "suspects", "--kind", "split"]) == 0
+    assert "sid " + str(sid) in capsys.readouterr().out
+
+
 def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):
     """#369: ql admin data check ignored verdicts, so a split judged real still showed as a failure."""
     from quantlab import cli

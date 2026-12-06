@@ -127,3 +127,20 @@ def listing(store: Store, reviews=None) -> list[dict]:
                     "ratio": float(ratio.iloc[0]) if len(ratio) else None,
                     "verdict": seen.get((int(r.sid), pd.Timestamp(r.day)))})
     return out
+
+
+SUSPECT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days"]
+
+
+def unjudged_splits(store: Store, reviews=None) -> pd.DataFrame:
+    """The split review queue (`ql admin data suspects --kind split`, /api/data/suspects?kind=split): stocks quarantined by
+    the split check whose split has no verdict yet, in the suspects' columns (date = last_date = the split day, value =
+    the ratio, reason = why it went on the list, days = 1), newest first.
+    Built from the quarantine list, so a stock stays in the queue as long as it is quarantined (#369: the old list read
+    only the latest split check, which looks back 10 days, so a stock dropped off it while still quarantined).
+    reviews None: judged ones are listed too."""
+    rows = [x for x in listing(store, reviews) if x["check_name"] == "splits.consistent" and x["verdict"] is None]
+    out = pd.DataFrame([{"sid": x["sid"], "symbol": x["symbol"], "date": pd.Timestamp(x["day"]), "value": x["ratio"],
+                         "reason": x["detail"], "last_date": pd.Timestamp(x["day"]), "days": 1} for x in rows],
+                       columns=SUSPECT_COLUMNS)
+    return out.astype({"sid": "int64", "days": "int64", "value": float})

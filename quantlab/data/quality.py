@@ -763,31 +763,6 @@ def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: 
                       json.dumps(list(items), ensure_ascii=False, default=str) if items else None))
 
 
-SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days", "ratio", "close", "prev_close", "move"]
-
-
-def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
-    """Splits flagged by the latest split check (their stocks are quarantined) and not yet judged, with the same columns as suspects (sid, symbol,
-    date, value, reason, last_date, days),
-    plus ratio, close, prev_close, move. value is the ratio, date = last_date = split date.
-    Read from data_checks.items (what the check saw that day).
-    Empty if the latest check passed."""
-    row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
-                       "order by checked_at desc, id desc limit 1").fetchone()
-    if row is None or row["ok"] or not row["items"]:
-        return pd.DataFrame(columns=SPLIT_COLUMNS)
-    x = pd.DataFrame([i for i in row["items"] if i.get("kind") == "split"])
-    if x.empty:
-        return pd.DataFrame(columns=SPLIT_COLUMNS)
-    x = x.assign(date=pd.to_datetime(x["day"]), sid=x["sid"].astype("int64"))
-    x = x[~_reviewed(x, reviews.verdicts("split"))]
-    lo, hi = SPLIT_RANGE
-    reason = [f"ratio {r.ratio:g}: split-day close {r.close:,.2f}, day before {r.prev_close:,.2f}, "
-              f"{r.move:.2f}x the day before after the ratio (should be {lo:g}–{hi:g}x)" for r in x.itertuples()]
-    x = x.assign(value=x["ratio"], reason=reason, last_date=x["date"], days=1)
-    return x[SPLIT_COLUMNS].reset_index(drop=True)
-
-
 def record_issues(conn, issues: Iterable[dict]) -> int:
     """Write the issues in an update report (UpdateReport.issues, or DataCheckFailed.issues) to data_issues. Returns how
     many were written.
@@ -815,7 +790,7 @@ def open_issues(conn) -> int:
 
 def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
     """A paragraph to print on the command line."""
-    what = {"cap": "market caps", "price": "prices", "split": "splits (blocking the update)"}[kind]
+    what = {"cap": "market caps", "price": "prices", "split": "splits (keeping a stock quarantined)"}[kind]
     if s.empty:
         return f"No unreviewed suspect {what}"
     lines = [f"{len(s)} runs of suspect {what} waiting for review (record verdicts with ql admin data review):"]

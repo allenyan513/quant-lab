@@ -497,27 +497,6 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     assert gone not in tracked_symbols(new.read("securities"), new.read("symbols"))    # the daily update no longer fetches it
 
 
-def test_a_stuck_split_waits_in_the_review_queue(connect):
-    """Splits saved when the split check is blocked (data_checks.items) go into the review queue; once judged, or when the latest check passed, they are not in the queue."""
-    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
-           "prev_close": 0.16, "move": 0.047}
-    other = {**sos, "sid": 7, "symbol": "X"}
-    stuck = Q.CheckResult("splits.consistent", "block", False, "2 splits whose prices did not jump in proportion", (sos, other))
-    with connect() as conn:
-        Q.record_checks(conn, date(2026, 11, 24), [stuck, Q.CheckResult("prices.coverage", "block", True, "all present")])
-        row = conn.execute("select items from data_checks where name = 'prices.coverage'").fetchone()
-        assert row["items"] is None                                    # a check with no items is written as null
-        q = Q.pending_splits(conn, Q.DbReviews(connect))
-        assert q[["sid", "symbol", "value", "days"]].values.tolist() == [[4625, "SOS", 0.05, 1], [7, "X", 0.05, 1]]
-        assert q["date"].iloc[0] == q["last_date"].iloc[0] == ts("2026-11-19") and "0.05" in q["reason"].iloc[0]
-    with connect() as conn:
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
-    with connect() as conn:
-        assert Q.pending_splits(conn, Q.DbReviews(connect))["sid"].tolist() == [7]
-        Q.record_checks(conn, date(2026, 11, 25), [Q.CheckResult("splits.consistent", "block", True, "let through")])
-        assert Q.pending_splits(conn, Q.DbReviews(connect)).empty
-
-
 def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
     """Blocked: the latest check has a blocking failure and was not committed. Says which day, how many times uncommitted, which items, how to let it through, which are not yet judged; once committed it is not blocked."""
     sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
