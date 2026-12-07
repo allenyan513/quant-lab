@@ -18,6 +18,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+from quantlab.live import paper
+
 HEADLINE = ("Total Return", "Annual Return", "Sharpe Ratio", "Max Drawdown", "Benchmark Annual Return", "Excess Annual Return")
 LAST_FILLS = 50
 W, H, PAD = 880, 260, 36          # chart size in px, padding for the axis labels
@@ -43,7 +45,6 @@ def write_paper(data_root: Path, name: str, account: str) -> Path | None:
     """report.html of a paper account, in <data>/paper/<name>/ (quantlab/live/paper.py's files; ql paper nodes write it after
     every tick): the same page as a backtest's, from the account's index, its last day and its fills, plus its segments
     (a new one each time the code changed). None when the account has no days yet."""
-    from quantlab.live import paper
     index = paper.read_days(data_root, name, account)
     accounts = paper.read_accounts(data_root, name) or {}
     acct = next((a for a in accounts.get("accounts", []) if a["id"] == account), {})

@@ -18,11 +18,12 @@ from functools import cache
 from pathlib import Path
 from types import ModuleType
 
+from quantlab.core.settings import REPO
+
 REQUIRED = ("VERSION", "PRODUCT", "SCHEMA", "UNIVERSE", "FEATURES", "DESCRIPTION", "score")
 
 
 def _strategies() -> Path:
-    from quantlab.core.settings import REPO
     return REPO / "strategies"
 
 

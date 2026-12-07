@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 
 from quantlab.data import calendar as cal
 
+from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
 from .symbol import Symbol
 
 OPEN = time(9, 30)
@@ -65,7 +66,6 @@ class Security:
     """A subscribed security. price / open / high / low / close / volume come from the last visible daily bar."""
 
     def __init__(self, symbol: Symbol, ctx, resolution=None):
-        from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
         self.symbol = symbol
         self._ctx = ctx
         self.resolution = resolution

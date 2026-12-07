@@ -11,6 +11,9 @@ The feature must already be in the features table (ql admin features build --gri
 import json
 import sys
 
+from quantlab import models
+from quantlab.data.store import Store
+
 _YES_NO = {"是": "yes", "否": "no"}            # values from grading.summarise (notebooks use them, unchanged) -> for display
 _GUARD = {"正常": "ok", "破了": "broken"}
 
@@ -42,11 +45,10 @@ def register(user, admin) -> None:
 
 
 def _feature(args, settings) -> int:
-    from quantlab.data.portal import DataPortal
-    from quantlab.data.store import Store
-    from quantlab.research import experiments
-    from quantlab.research.grading import evaluate, summarise, to_evaluation
-    from quantlab.research.panel import load_panel
+    from quantlab.data.portal import DataPortal  # lazy: loads pandas
+    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research.grading import evaluate, summarise, to_evaluation  # lazy: loads pandas
+    from quantlab.research.panel import load_panel  # lazy: loads pandas
 
     store = Store(settings.data_root)
     have = DataPortal(store, as_of=None).table("features", where="false").columns
@@ -69,11 +71,9 @@ def _feature(args, settings) -> int:
 
 
 def _model(args, settings) -> int:
-    from quantlab import models
-    from quantlab.data.store import Store
-    from quantlab.research import experiments
-    from quantlab.research.grading import evaluate, summarise, to_evaluation
-    from quantlab.research.panel import load_panel, model_scores
+    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research.grading import evaluate, summarise, to_evaluation  # lazy: loads pandas
+    from quantlab.research.panel import load_panel, model_scores  # lazy: loads pandas
 
     try:
         m = models.get(args.version)
@@ -96,10 +96,9 @@ def _model(args, settings) -> int:
 
 
 def _baseline(args, settings) -> int:
-    from quantlab.data.store import Store
-    from quantlab.research import experiments
-    from quantlab.research.grading import random_grading
-    from quantlab.research.panel import load_panel
+    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research.grading import random_grading  # lazy: loads pandas
+    from quantlab.research.panel import load_panel  # lazy: loads pandas
 
     store = Store(settings.data_root)
     params = {"draws": args.draws, "horizon": args.horizon, "grid": args.grid, "seed": args.seed}
@@ -122,9 +121,9 @@ def _baseline(args, settings) -> int:
 
 
 def _list(args, settings) -> int:
-    from quantlab.research import experiments
+    from quantlab.research import experiments  # lazy: loads psycopg
     if settings.database_url:
-        from quantlab.core import db
+        from quantlab.core import db  # lazy: loads psycopg
         with db.connect(settings.database_url) as conn:
             rows = experiments.find(conn, kind="study", name=args.name, limit=args.limit)
     else:

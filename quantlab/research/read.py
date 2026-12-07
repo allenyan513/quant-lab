@@ -14,6 +14,8 @@ import pandas as pd
 from quantlab.data.schemas import TABLES
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
+from quantlab.core.settings import load
+from quantlab.data import mirror
 
 _DEFAULT: dict[str, Store] = {}
 
@@ -21,8 +23,6 @@ _DEFAULT: dict[str, Store] = {}
 def open_store(version: str | None = None) -> Store:
     """Open the data directory per Settings.data_root (version=None is the current version). The one without a version
     is cached, and read() uses it by default."""
-    from quantlab.core.settings import load
-    from quantlab.data import mirror
     settings = load()
     mirror.ensure_fresh(settings)          # when this machine's data directory is a copy of the bucket, align with the master copy first
     store = Store(settings.data_root, version)

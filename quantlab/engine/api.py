@@ -19,6 +19,7 @@ from quantlab.data.store import Store
 from .algorithm import QCAlgorithm
 from .loop import Engine
 from .objectstore import ObjectStore
+from .paper import state
 from .results import Results, RunResult, new_run_id
 
 STRATEGIES = settings_mod.REPO / "strategies"
@@ -138,7 +139,6 @@ def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_
     if results.insight_days:
         extra["Insight Days"] = str(len(results.insight_days))
     if engine is not None and engine.paper and status == "completed":
-        from .paper import state
         (results.run_dir / "paper.json").write_text(json.dumps(state(engine), ensure_ascii=False, default=str), encoding="utf-8")
     if error is not None and engine is not None:
         engine.log("ERROR", f"Engine: run failed: {error}")

@@ -42,7 +42,7 @@ def _covered(*days: date) -> bool:
 @cache
 def _cal():
     """exchange_calendars itself: only for dates outside the table, and to generate it."""
-    import exchange_calendars as xcals
+    import exchange_calendars as xcals  # lazy: loads exchange_calendars
     return xcals.get_calendar("XNYS", start=START)
 
 
@@ -50,7 +50,7 @@ def is_session(d: date) -> bool:
     """Whether the NYSE is open on this day."""
     if _covered(d):
         return d.weekday() < 5 and d not in _table()[2]
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return bool(_cal().is_session(pd.Timestamp(d)))
 
 
@@ -61,7 +61,7 @@ def next_session(d: date) -> date:
         if is_session(n):
             return n
         n += timedelta(days=1)
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return _cal().date_to_session(pd.Timestamp(d) + pd.Timedelta(days=1), direction="next").date()
 
 
@@ -72,7 +72,7 @@ def prev_session(d: date) -> date:
         if is_session(n):
             return n
         n -= timedelta(days=1)
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return _cal().date_to_session(pd.Timestamp(d) - pd.Timedelta(days=1), direction="previous").date()
 
 
@@ -82,7 +82,7 @@ def sessions_between(first: date, last: date) -> list[date]:
         return []
     if _covered(first, last):
         return [first + timedelta(days=i) for i in range((last - first).days + 1) if is_session(first + timedelta(days=i))]
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return [t.date() for t in _cal().sessions_in_range(pd.Timestamp(first), pd.Timestamp(last))]
 
 
@@ -90,7 +90,7 @@ def is_half_day(d: date) -> bool:
     """Whether this day closes early (13:00)."""
     if _covered(d):
         return d in _table()[3]
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return pd.Timestamp(d) in frozenset(pd.DatetimeIndex(_cal().early_closes).tz_localize(None).normalize())
 
 
@@ -114,8 +114,8 @@ def grading_day(now: datetime | None = None) -> date:
 
 def build_table(last: date) -> dict:
     """The table's content from exchange_calendars: weekdays the NYSE is closed, and early closes, from START to last."""
-    import exchange_calendars as xcals
-    import pandas as pd
+    import exchange_calendars as xcals  # lazy: loads exchange_calendars
+    import pandas as pd  # lazy: loads pandas
     cal = xcals.get_calendar("XNYS", start=START, end=last.isoformat())
     weekdays = pd.bdate_range(START, last)
     closed = weekdays.difference(cal.sessions)

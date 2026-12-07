@@ -25,6 +25,8 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from quantlab import models
+
 from . import registry
 
 BUILTIN = "ml"
@@ -123,7 +125,6 @@ def check_param(key: str, default: str, raw: str) -> str:
     if not value:
         raise ValueError(f"{key} needs a value")
     if key == "version":
-        from quantlab import models
         versions = models.all_versions()
         if value not in versions:
             raise ValueError(f"no model version {value!r}: one of {', '.join(versions)}")

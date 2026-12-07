@@ -10,8 +10,15 @@ from __future__ import annotations
 import importlib.util
 import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+
+from quantlab.core import NY
+from quantlab.core.settings import BASE_FILE, REPO
+from quantlab.data import sync
+from quantlab.data.store import Store
+from quantlab.engine import registry, strategy_config
+from quantlab.live import node
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 STALE_DAYS = 7          # data older than this many calendar days gets a warn
@@ -27,9 +34,7 @@ class Check:
 
 
 def checks(settings, today: date | None = None) -> list[Check]:
-    from datetime import datetime
 
-    from quantlab.core import NY
     today = today or datetime.now(NY).date()        # data days are US Eastern dates
     out = [_python(), _settings_files(settings)]
     out += _data(settings, today)
@@ -47,7 +52,6 @@ def _python() -> Check:
 def _settings_files(settings) -> Check:
     """.env is not in git: made from .env.example, with the read token from Allen. What matters is a data source: its address and, for the online
     service's https:// endpoint, the read-only token."""
-    from quantlab.core.settings import BASE_FILE, REPO
     fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
     origin = settings.data_origin
     if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
@@ -60,12 +64,11 @@ def _settings_files(settings) -> Check:
 
 
 def _data(settings, today: date) -> list[Check]:
-    from quantlab.data.store import Store
     root = Path(settings.data_root)
     if not (root / "CURRENT").is_file():
         return [Check("Data", FAIL, f"no data in {root} yet", "uv run ql data pull")]
     try:
-        from quantlab.data.update import updated_through
+        from quantlab.data.update import updated_through  # lazy: loads pandas
         store = Store(root)
         through = updated_through(store)
         tables = set(store.tables())
@@ -91,7 +94,6 @@ def _origin(settings) -> Check:
     if not origin:
         return Check("Data source", WARN, "none configured: the data stays as it is here", "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN")
     try:
-        from quantlab.data import sync
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
     except Exception as e:  # noqa: BLE001 -- offline is allowed: everything runs on the local copy
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
@@ -100,7 +102,6 @@ def _origin(settings) -> Check:
 
 
 def _strategies() -> Check:
-    from quantlab.engine import registry, strategy_config
     good, bad = strategy_config.load_all(registry.STRATEGIES)
     if bad:
         name, why = next(iter(bad.items()))
@@ -112,7 +113,6 @@ def _strategies() -> Check:
 
 def _paper_nodes(settings) -> Check:
     """ql paper nodes: a crashed one (killed, or the laptop restarted) has stopped trading its account."""
-    from quantlab.live import node
     states = {name: node.status(settings, name) for name in node.nodes(settings)}
     crashed = sorted(n for n, s in states.items() if s == node.CRASHED)
     running = sum(s == node.RUNNING for s in states.values())

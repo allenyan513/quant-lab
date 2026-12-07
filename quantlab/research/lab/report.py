@@ -15,6 +15,7 @@ import seaborn as sns
 
 from .. import plots as P
 from ..panel import SPLIT
+from .train import partial_dependence
 
 
 def figures(r) -> dict:
@@ -96,7 +97,6 @@ def shape_figure(r):
         fig, axes = plt.subplots(1, len(cols), figsize=(4.6 * len(cols) + 1, 3.6), squeeze=False)
         for ax, name in zip(axes[0], cols, strict=True):
             if name in r.stock_added:
-                from .train import partial_dependence
                 s = partial_dependence(fit.models, sample, name, grid=np.linspace(0.02, 0.98, 25))
                 ax.plot(s.index, s.to_numpy(), color=P.ACCENT, lw=2)
                 ax.axhline(0, color=P.BORDER, lw=1)

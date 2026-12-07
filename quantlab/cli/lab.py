@@ -9,6 +9,8 @@ dependencies, imported only when used.
 """
 import sys
 
+from quantlab.data.store import Store
+
 
 def register(user, admin) -> None:
     lab = admin.add_parser("lab", help="Ablation: add a column and compare against the model without it").add_subparsers(
@@ -27,8 +29,7 @@ def register(user, admin) -> None:
 
 
 def _ablate(args, settings) -> int:
-    from quantlab.data.store import Store
-    from quantlab.research.lab import ablate
+    from quantlab.research.lab import ablate  # lazy: loads pandas
 
     if not args.add and not args.add_file:
         print("Give at least one --add or --add-file", file=sys.stderr)
@@ -50,7 +51,7 @@ def _ablate(args, settings) -> int:
 
 
 def _presets(args, settings) -> int:
-    from quantlab.research.lab.presets import PRESETS
+    from quantlab.research.lab.presets import PRESETS  # lazy: loads pandas
 
     for p in PRESETS.values():
         print(f"{p.name}  {p.description}")

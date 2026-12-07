@@ -67,7 +67,7 @@ def top_minus_base(score, beat, dates) -> float:
 def walk_forward(panel: pd.DataFrame, x: pd.DataFrame, preset: Preset, horizon: int, *, curve: bool = True) -> Fit:
     """panel: the panel sorted by (date, sid), with beat_hm / excess_hm. x: the result of design(), same index as
     panel."""
-    import lightgbm as lgb
+    import lightgbm as lgb  # lazy: dev dependency (lightgbm), not installed in production
 
     y = answer(panel, preset, horizon)
     beat = panel[f"beat_{horizon}m"]

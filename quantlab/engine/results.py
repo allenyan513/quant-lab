@@ -37,7 +37,7 @@ def _utc(t: datetime) -> str:
 
 def peak_memory_mb() -> float:
     try:
-        import resource
+        import resource  # lazy: Unix only, absent on Windows
     except ImportError:                                   # Windows
         return float("nan")
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

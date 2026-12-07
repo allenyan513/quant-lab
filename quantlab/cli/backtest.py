@@ -15,6 +15,8 @@ import argparse
 from quantlab.cli import console
 from quantlab.cli.common import parse_params, report_run, run_options, strategy_name
 from quantlab.data.store import Store
+from quantlab.engine import backtest
+from quantlab.engine.backtest import one, recorded
 
 
 def register(user, admin) -> None:
@@ -40,7 +42,6 @@ def register(user, admin) -> None:
 
 def _backtest(args, settings) -> int:
     """Run and write the local run directory with report.html (quantlab/engine/backtest.py)."""
-    from quantlab.engine import backtest
 
     if args.start or args.end:
         console.status(False, "--start and --end are gone: the dates live in the strategy's code")
@@ -65,7 +66,6 @@ def _backtest(args, settings) -> int:
 
 
 def _list(args, settings) -> int:
-    from quantlab.engine.backtest import recorded
     rows = recorded(settings, args.strategy, args.limit)
     if not rows:
         console.status(True, "No backtests yet on this laptop")
@@ -82,7 +82,6 @@ def _list(args, settings) -> int:
 
 
 def _show(args, settings) -> int:
-    from quantlab.engine.backtest import one
     r = one(settings, args.run_id)
     if r is None:
         console.status(False, f"No backtest {args.run_id}", "(not in this laptop's runs directory)")
