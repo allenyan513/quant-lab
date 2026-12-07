@@ -1,4 +1,4 @@
-"""ql doctor (quantlab/doctor.py): each problem is named with the command that fixes it; offline and no database only warn."""
+"""ql doctor (quantlab/doctor.py): each problem is named with the command that fixes it; offline only warns."""
 from dataclasses import replace
 from datetime import timedelta
 
@@ -24,15 +24,6 @@ def test_data_here_is_ok_and_old_data_only_warns(settings, fresh_store):
     old = by_name(doctor.checks(s, today=through + timedelta(days=doctor.STALE_DAYS + 1)))["Data"]
     assert old.level == doctor.WARN and "days old" in old.detail and old.fix == "uv run ql data pull"
     assert by_name(doctor.checks(s))["Features"].level == doctor.OK
-
-
-def test_unreachable_database_only_warns(settings, monkeypatch):
-    from quantlab.engine import backtest
-    assert by_name(doctor.checks(settings))["Database"].level == doctor.OK   # sharing off: the database isn't used at all
-    monkeypatch.setattr(backtest, "SHARE", True)
-    s = replace(settings, database_url="postgresql://nobody@127.0.0.1:1/none")
-    got = by_name(doctor.checks(s))["Database"]
-    assert got.level == doctor.WARN and "can't reach it" in got.detail
 
 
 def test_ql_doctor_exits_1_on_a_failure(tmp_path, monkeypatch, capsys):

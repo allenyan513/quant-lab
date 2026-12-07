@@ -135,9 +135,8 @@ def same(recorded: str | None, current: str | None) -> bool | None:
     return recorded == current
 
 
-# -- Backtest equity curve and engine fingerprint (2026-11-26) --
+# -- Engine fingerprint (2026-11-26) --
 
-MAX_POINTS = 1500
 ENGINE = Path(__file__).parent
 # Engine files that can't change a backtest's trades or statistics: recording the run (backtest.py, results.py, registry.py), the
 # command line, notebooks, paper bookkeeping, config parsing, messages. Every other file in quantlab/engine/ is in the engine
@@ -161,34 +160,6 @@ def engine_fingerprint() -> str:
 @functools.lru_cache(maxsize=4)
 def _engine_digest(root: str, stamp: tuple) -> str:
     return f"{FORMAT}-{_digest(Path(root), [Path(root) / name for name, _, _ in stamp]).hexdigest()[:12]}"
-
-
-def curve_of(run_dir: Path) -> dict | None:
-    """The equity chart in the run directory (charts/Equity.json, drawn by statistics.py) -> {"dates", "strategy", "benchmark"}; when there are many points, sample evenly down to MAX_POINTS
-    (always keeping the last day). A backtest that placed no orders has no such chart and returns None."""
-    f = Path(run_dir) / "charts" / "Equity.json"
-    if not f.is_file():
-        return None
-    series = json.loads(f.read_text(encoding="utf-8")).get("series", {})
-    mine = series.get("Strategy") or []
-    if not mine:
-        return None
-    bench = dict((d, v) for d, v in series.get("Benchmark") or [])
-    keep = range(len(mine)) if len(mine) <= MAX_POINTS else sorted(
-        {round(i * (len(mine) - 1) / (MAX_POINTS - 1)) for i in range(MAX_POINTS)})
-    pts = [mine[i] for i in keep]
-    return {"dates": [d for d, _ in pts], "strategy": [v for _, v in pts], "benchmark": [bench.get(d) for d, _ in pts]}
-
-
-def save_curve(conn, run_id: str, curve: dict) -> None:
-    from psycopg.types.json import Jsonb
-    conn.execute("insert into backtest_curves (run_id, curve) values (%s, %s) on conflict (run_id) do nothing",
-                 (run_id, Jsonb(curve)))
-
-
-def curves(conn, run_ids: list[str]) -> list[dict]:
-    rows = conn.execute("select run_id, curve from backtest_curves where run_id = any(%s)", (list(run_ids),)).fetchall()
-    return [{"run_id": r["run_id"], **r["curve"]} for r in rows]
 
 
 # -- Generate the strategy folder --

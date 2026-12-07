@@ -165,15 +165,15 @@ def _short(text: str, width: int = 90) -> str:
 
 
 def _list_strategies(args, settings) -> int:
-    """ql list: one row per strategy folder, with its last backtest on this laptop or in the database (quantlab/engine/registry.py)."""
+    """ql list: one row per strategy folder, with its last backtest on this laptop (quantlab/engine/registry.py)."""
     from quantlab.engine import registry
-    from quantlab.engine.backtest import SHARE, recorded
+    from quantlab.engine.backtest import recorded
     found = registry.all_strategies()
     if not found:
         console.status(True, "No strategies yet")
         console.steps([("Create one:", "uv run ql new <name>")])
         return 0
-    rows, _ = recorded(settings, limit=500, local=not SHARE)
+    rows = recorded(settings, limit=500)
     last = {}
     for r in rows:                                       # newest first: keep the first finished one per strategy
         if r.get("status") == "completed":
@@ -181,7 +181,7 @@ def _list_strategies(args, settings) -> int:
     table = []
     for s in found:
         r = last.get(s["name"])
-        stats = ((r or {}).get("summary") or {}).get("statistics") or (r or {}).get("statistics") or {}
+        stats = (r or {}).get("statistics") or {}
         when = str((r or {}).get("started_at") or "")[:10] or "-"
         notebook = "yes" if (registry.STRATEGIES / s["name"] / "research.ipynb").is_file() else "-"
         about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or "-"

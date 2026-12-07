@@ -1,4 +1,4 @@
-"""Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest records the run with its fingerprints."""
+"""Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest runs it."""
 
 import json
 
@@ -99,10 +99,9 @@ def test_ql_new_ends_with_the_folder(strategies_dir, capsys):
 
 @pytest.mark.slow
 @pytest.mark.laptop                                                           # ql research needs nbclient, ipykernel, scikit-learn
-def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
+def test_ql_new_scaffolds_and_the_template_runs(fresh_store, strategies_dir, monkeypatch, capsys):
     """The ml template end to end: ql new, then ql research trains and saves the model, then ql backtest loads it and trades."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
-    monkeypatch.setenv("QUANTLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
@@ -122,30 +121,10 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert "ql research rsi_volume" in capsys.readouterr().out
     # research trains and saves the model into the strategy's object store; the backtest loads it from there
     assert main(["research", "rsi_volume"]) == 0, capsys.readouterr()
-    from quantlab.engine import backtest
-    monkeypatch.setattr(backtest, "SHARE", True)                              # recorded and uploaded, as when sharing is on
     assert (fresh_store.root / "objects" / "rsi_volume" / "model.pkl").is_file()
     assert main(["backtest", "rsi_volume"]) == 0
-    with connect() as conn:
-        [run] = E.find(conn, kind="backtest", name="rsi_volume")
-    assert run["status"] == "completed" and "Sharpe Ratio" in run["summary"]["statistics"] and run["requested_by"] == "b@example.com"
-    assert run["summary"]["engine"] == registry.engine_fingerprint()
-    assert run["summary"]["code"] == registry.code_fingerprint(d)
-    with connect() as conn:
-        [c] = registry.curves(conn, [run["run_id"]])                                 # the equity curve was uploaded automatically
-    assert c["strategy"][0] > 0 and len(c["dates"]) == len(c["strategy"]) == len(c["benchmark"]) > 100
-
-
-def test_curve_is_thinned_but_keeps_the_last_day(tmp_path):
-    import json
-    days = [f"2020-01-{i:04d}" for i in range(4000)]
-    (tmp_path / "charts").mkdir()
-    (tmp_path / "charts" / "Equity.json").write_text(json.dumps({"series": {
-        "Strategy": [[d, 1 + i / 1e4] for i, d in enumerate(days)], "Benchmark": [[d, 1.0] for d in days]}}))
-    c = registry.curve_of(tmp_path)
-    assert len(c["dates"]) == registry.MAX_POINTS and c["dates"][0] == days[0] and c["dates"][-1] == days[-1]
-    assert c["strategy"][-1] == 1 + 3999 / 1e4 and set(c["benchmark"]) == {1.0}
-    assert registry.curve_of(tmp_path / "missing") is None
+    [run] = E.local_runs(fresh_store.root, name="rsi_volume", kind="backtest")              # kept on this laptop only
+    assert run["status"] == "completed" and "Sharpe Ratio" in run["statistics"]
 
 
 def test_engine_fingerprint_covers_every_file_that_decides_results(monkeypatch, tmp_path):

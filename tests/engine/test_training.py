@@ -197,7 +197,7 @@ def test_ql_backtest_prints_the_comparison(store, runner, settings):
 
     said = []
     project = runner.project(STRATEGY)
-    result, code = run_and_record(settings, project, store=store, start=None, end=None, register=False,
+    result, code = run_and_record(settings, project, store=store, start=None, end=None,
                                   run_dir=runner.tmp / "runs" / "rr", objects_dir=runner.tmp / "objects" / "rr", report=said.append)
     assert code == 0, result.error
     assert said[0].startswith("Trained models: in sample")
