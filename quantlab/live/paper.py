@@ -225,11 +225,11 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
     return totals, stats, charts
 
 
-# -- Reading an account the way a backtest's run directory is read (the console's Orders and Log tabs) --
+# -- Reading an account the way a backtest's run directory is read (quantlab/engine/report.py) --
 
 def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], limit: int, offset: int = 0,
           symbol: str | None = None) -> dict:
-    """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows (api/internal/backtests.py).
+    """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows.
     Reads only the day files the page needs (the days index counts each day's fills); a symbol filter reads every day with fills."""
     want = symbol.strip().upper() if symbol else None
     rows = [r for r in reversed(days) if r.get("fills")]

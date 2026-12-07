@@ -1,4 +1,4 @@
-"""Fake data. Used by all tests and by the console's local development (quantlab/api/internal/dev.py).
+"""Fake data. Used by all tests.
 
 make_store generates a data directory that matches quantlab/data/schemas.py: the real NYSE calendar, a few dozen
 randomly generated companies,
