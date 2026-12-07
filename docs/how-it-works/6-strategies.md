@@ -1,27 +1,24 @@
 # Strategies are folders
 
-A strategy is a folder in `strategies/`. Its name is the folder's name, its code is the folder's `main.py`, and a `config.json` beside it says who wrote it and how the platform runs it. This page explains that folder, how a backtest of it is recorded, why some backtests are flagged "Other code", and the daily result files a strategy can publish.
+A strategy is a folder in `strategies/`. Its name is the folder's name, its code is the folder's `main.py`, and a `config.json` beside it says who wrote it and how the platform runs it. This page explains that folder, how a backtest of it is recorded, the fingerprint that says which code a backtest ran, and the daily result files a strategy can publish.
 
 ## A folder is a strategy
 
 ```mermaid
 flowchart LR
-    F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["your laptop's site<br/>lists your working copy"]
-    F -->|"pull request merged<br/>into main"| O["the online site<br/>lists main's folders"]
+    F["strategies/my_idea/<br/>main.py · research.ipynb · config.json · README.md"] --> L["ql list<br/>lists your working copy"]
+    F -->|"pull request merged<br/>into main"| O["the daily pipeline<br/>runs main's folders"]
     F --> B["ql backtest my_idea"]
-    B --> E[("experiments<br/>kind = backtest,<br/>name = my_idea")]
-    E --> L
-    E --> O
 ```
 
-Nothing is registered anywhere: each site lists the folders in its own copy of the code. A strategy shows on your laptop's dashboard as soon as the folder exists, and on the online site once it is merged into `main`. Its backtests are found by name, so they show wherever the folder is.
+Nothing is registered anywhere: `ql list` lists the folders in your copy of the code, so a strategy shows there as soon as the folder exists, and the daily pipeline runs it once it is merged into `main`. Its backtests are found by name.
 
 | Rule | Why |
 |---|---|
 | The name is a lowercase letter, then lowercase letters, digits and underscores (at most 63 characters), e.g. `news_sentiment` | It is used in paths, URLs and result files |
 | `main.py` has exactly one subclass of `QCAlgorithm` | The engine has to know which class to run |
 | Other `.py` files and packages in the folder can be imported from `main.py` (`import grades`) | Same as QuantConnect's project layout. They are unloaded after the run, so two strategies can both have a `grades.py` |
-| The folder name is the name everywhere: the site, backtests, result files | There is no separate display title |
+| The folder name is the name everywhere: `ql list`, backtests, result files | There is no separate display title |
 
 `ql backtest` also takes a path to any folder with a `main.py` (`ql backtest ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
 
@@ -30,7 +27,7 @@ Nothing is registered anywhere: each site lists the folders in its own copy of t
 ```mermaid
 flowchart LR
     C["config.json"] --> R["one reader:<br/>strategy_config.py"]
-    R -->|ok| U["the site, ql backtest,<br/>the daily pipeline"]
+    R -->|ok| U["ql list, ql backtest,<br/>the daily pipeline"]
     R -->|"unknown key,<br/>wrong type"| X["ConfigError<br/>naming the file and the key"]
 ```
 
@@ -51,7 +48,7 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | Key | Type | Means |
 |---|---|---|
 | `author`, `author_email` | string | Who wrote it. `ql new` takes them from `git config user.name` and `user.email` |
-| `description` | string | One sentence, shown on the site |
+| `description` | string | One sentence, shown by `ql list` |
 | `parameters` | object of strings or numbers | Defaults for `self.get_parameter(...)`. Stored as strings |
 | `outputs.enabled` | true / false | Whether the daily pipeline writes a result file for it every trading day. Default false |
 | `outputs.schedule` | `"daily"` | When. Only `daily` exists: each trading day after the US close |
@@ -61,8 +58,6 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | `live_trade.enabled` | must be false | Live trading is not built yet |
 
 Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Three old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`) and `horizon` (now `outputs.horizon`).
-
-On the site, a folder whose `config.json` is refused still shows its author and description, with the error.
 
 ## Create one: ql new
 
@@ -116,12 +111,12 @@ Parameters are strings. `self.get_parameter(name, default)` turns the string int
 uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 ```
 
-`--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so the site can show which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
+`--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so you can tell which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
 
 ## How a backtest is recorded
 
 > [!NOTE]
-> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what this section describes.
+> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what this section describes.
 
 ```mermaid
 sequenceDiagram
@@ -141,43 +136,32 @@ sequenceDiagram
 With your normal settings (the `.env` you got from Allen) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
 
 - **The row** in `experiments`: `kind = backtest`, `name` = the folder name, the parameters, the code and data versions, who ran it (your git email), status, and at the end a summary with the statistics and two fingerprints (next section).
-- **Progress** while it runs, at most every 5 seconds: the run's page on the site shows a progress bar.
-- **The equity curve** in `backtest_curves`, sampled down to at most 1,500 points, for the Backtests tab's overlay chart.
+- **Progress** while it runs, at most every 5 seconds.
+- **The equity curve** in `backtest_curves`, sampled down to at most 1,500 points.
 - **The run folder** through `PUT /files/runs/<run id>/…` on the online service, one file at a time. Your laptop has no bucket access; this one write is allowed, only into the folder of a run already in `experiments`, and a file can't be overwritten with different content.
 
 Your database account can add and update these rows but nothing else ([Accounts and permissions](9-accounts-and-permissions.md)). If the database or the upload fails, you get a warning and the backtest still counts: its folder is on your disk. No database configured (`QUANTLAB_ENV_FILE=`, the fake data) or a `--run-dir` of your own: only the local folder is written.
 
 Studies are recorded the same way (`kind = study`): [Research tools](8-research-tools.md#the-study-registry).
 
-## The code fingerprint and "Other code"
+## The code fingerprint
 
-```mermaid
-flowchart TB
-    R["a backtest records<br/>code = fingerprint of the folder it ran<br/>engine = fingerprint of the engine"] --> S{"the site compares with<br/>its own copy"}
-    S -->|both match| OK["shown as comparable"]
-    S -->|code differs| OC["Other code"]
-    S -->|engine differs| OC
-    S -->|"nothing recorded, or recorded<br/>before 2026-12-03"| N["no flag"]
-```
-
-Two backtests of one strategy are only comparable if they ran the same code under the same rules. So every backtest records two short fingerprints (`2-` and 12 hex characters of a SHA-256). Python files count by their syntax tree, so comments, docstrings and blank lines don't change them; any other file counts byte for byte.
+Two backtests of one strategy are only comparable if they ran the same code under the same rules. So every backtest records two short fingerprints (`2-` and 12 hex characters of a SHA-256) in its summary. Python files count by their syntax tree, so comments, docstrings and blank lines don't change them; any other file counts byte for byte.
 
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
 | `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), research notebooks (`.ipynb`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
 | `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `paper.py`…) |
 
-Each site recomputes both from its own copy of the code and compares. A backtest whose code or engine fingerprint differs gets an **Other code** pill on the strategy's Backtests tab; hover it for the reason. It still shows, it just isn't comparable with the others.
+Compare a backtest's two fingerprints with another's: when either differs, the two ran different code or different rules, and their numbers aren't comparable. Some things that change them:
 
-What this means in practice:
+- **A changed strategy.** A change to a strategy's `.py` files, data files or parameters changes its code fingerprint. A `--param` run doesn't: the fingerprint covers the defaults in `config.json`, not the values you pass on the command line.
+- **A changed engine.** A pull request that changes how the engine trades or counts changes the engine fingerprint of every strategy. A comment or a docstring does not.
 
-- **Your unmerged changes.** On your laptop's site a fresh backtest matches your working copy, so no flag. On the online site it is flagged until a `main` with the same code is deployed; then the flag goes away by itself.
-- **A changed strategy.** When someone merges a change to a strategy's `.py` files or parameters, every earlier backtest of it becomes "Other code" online. That is the point: their numbers came from other code. Run a fresh backtest.
-- **A changed engine.** A pull request that changes how the engine trades or counts flags every older backtest of every strategy. A comment or a docstring does not.
-- **A `--param` run** is not flagged: the fingerprint covers the defaults in `config.json`, not the values you pass on the command line.
+Paper trading uses the same code fingerprint to start a new segment when the code changes ([Paper trading](11-paper-trading.md)).
 
 > [!NOTE]
-> Fingerprints recorded before 2026-12-03 were made another way (the `.py` files byte for byte, two engine files). They can't be compared with today's, so those backtests show no flag either way.
+> Fingerprints recorded before 2026-12-03 were made another way (the `.py` files byte for byte, two engine files). They can't be compared with today's.
 
 ## Daily result files
 
@@ -239,6 +223,5 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 | `quantlab/engine/api.py` | Loading a strategy folder, merging parameters |
 | `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
 | `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |
-| `quantlab/api/internal/team.py` | The strategy pages' API, where the fingerprints are compared |
 | `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql admin results` |
 | `tests/engine/test_strategy_config.py`, `tests/engine/test_registry.py` | The tests for `config.json` and the fingerprints |

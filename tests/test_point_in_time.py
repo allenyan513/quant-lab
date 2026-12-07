@@ -41,7 +41,6 @@ CLOCK = {"today", "now", "utcnow"}
 # base that .at(day) portals are made from, or for calendar and latest-day lookups (CLAUDE.md rule 1). These are the
 # places that do it today; a new one fails until it is added here with its reason (and Allen agrees in the PR).
 FULL_PORTALS = {
-    "quantlab/api/internal/data.py": (1, "the data quality page: what is stored, quarantined rows included"),
     "quantlab/data/update.py": (1, "the daily update checks the staged data before publishing it"),
     "quantlab/engine/context.py": (1, "the engine's base portal; the algorithm only gets .at(now) views of it"),
     "quantlab/cli/features.py": (3, "the base the feature build makes portal.at(day) from"),

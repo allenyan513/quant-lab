@@ -7,7 +7,7 @@ _spec = importlib.util.spec_from_file_location("check_files", ROOT / "scripts" /
 cf = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cf)
 
-BASE = ["sql/001_init.sql", "sql/047_feature_coverage.sql", "sql/048_member_no_lab_members.sql", "web/src/app.tsx"]
+BASE = ["sql/001_init.sql", "sql/047_feature_coverage.sql", "sql/048_member_no_lab_members.sql", "quantlab/core/db.py"]
 GUARDED = ("do $$ begin\n  if exists (select from pg_roles where rolname = 'qclab_member') then\n"
            "    grant insert on t to qclab_member;\n  end if;\nend $$;\n")
 
@@ -18,7 +18,7 @@ def run(changes, files=None):
 
 
 def test_a_clean_branch_passes():
-    assert run([("M", "web/src/app.tsx", None), ("A", "sql/049_new_table.sql", None)],
+    assert run([("M", "quantlab/core/db.py", None), ("A", "sql/049_new_table.sql", None)],
                {"sql/049_new_table.sql": "create table t (id int);\n" + GUARDED}) == []
 
 
@@ -56,11 +56,6 @@ def test_dropping_data_needs_an_irreversible_line():
     for sql in ("alter table t drop constraint k;", "alter table t alter column c drop not null;",
                 "create table u (id int references t on delete cascade);", "drop index i;"):
         assert run([("A", "sql/049_a.sql", None)], {"sql/049_a.sql": sql}) == [], sql
-
-
-def test_the_design_system_is_not_changed():
-    got = run([("M", "web/src/design/ui.tsx", None), ("A", "web/src/design/new.tsx", None)])
-    assert len(got) == 2 and all("rule 7" in g for g in got)
 
 
 def test_past_migrations_that_dropped_data_are_the_ones_it_would_flag():

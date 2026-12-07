@@ -62,7 +62,7 @@ statements      3,053      9  2016-12-31  2024-09-30
   Your tables  …/fake/mine/
 ```
 
-The **features** table is the one you'll use most: one row per stock per grading day, with every registered feature as a column (`roic`, `rsi_14`, `momentum_12_1`…). It comes in two grids: `D`, every trading day, and `M`, the first trading day of each month. The dashboard's **Data** page shows the same list with notes on each table; the **Features** page explains each feature.
+The **features** table is the one you'll use most: one row per stock per grading day, with every registered feature as a column (`roic`, `rsi_14`, `momentum_12_1`…). It comes in two grids: `D`, every trading day, and `M`, the first trading day of each month. `uv run ql admin features list` explains each feature.
 
 > [!NOTE]
 > The fake data's daily grid covers only 2024-11-18 to 2025-01-02; its monthly grid covers 2020 to 2025. Code that reads `grid="D"` earlier than that gets nothing on the fake data.

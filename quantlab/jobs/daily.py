@@ -1,6 +1,6 @@
 """The daily pipeline.
 
-    (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
+    (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed into data_flags)
     -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
@@ -56,7 +56,7 @@ class Deps:
     output_strategies  () -> strategies with outputs on (outputs.output_strategies)
     has_result       (strategy, as_of) -> whether results/<id>/<as_of>.json exists (locally or in the bucket)
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
-    record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values of the admin review page); None = skip
+    record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values into data_flags); None = skip
     record_coverage  (conn, store, as_of) -> number of features (features.coverage.precompute: coverage on the feature library page); None = skip
     paper_strategies () -> strategies with paper_trade.enabled (paper.paper_strategies); None = no paper step
     paper_step       (store, strategy, as_of) -> (state, detail) (paper.step: replay the segment, write the new days)
@@ -194,7 +194,7 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
 
 
 def _flags_step(deps: Deps, steps: list[dict]) -> None:
-    """Precompute the suspicious values of the admin review page into the database (data_flags) so the page just reads them, instead of downloading and computing on a cold instance.
+    """Precompute the suspicious values into the database (data_flags). The review page that read them went with the website (2026-12-07).
     If it cannot be computed, only one log line is written: the page computes them itself and the results are not affected."""
     if deps.record_flags is None:
         return

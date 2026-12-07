@@ -91,9 +91,10 @@ def test_old_fingerprints_are_not_compared():
     assert registry.same("5ca1ab1e0000", now) is None and registry.same(None, now) is None
 
 
-def test_ql_new_links_to_the_local_dashboard(strategies_dir, capsys):
+def test_ql_new_ends_with_the_folder(strategies_dir, capsys):
     assert main(["new", "news_one"]) == 0
-    assert "Dashboard  http://localhost:5173/dashboard/strategy/news_one\n" in capsys.readouterr().out   # what ./scripts/dev.sh serves
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("  Folder  ") and last.endswith("strategies/news_one/")     # where it is: last, no website link
 
 
 @pytest.mark.slow
@@ -106,8 +107,7 @@ def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strate
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("✓ Created strategy rsi_volume  from ml\n") and "uv run ql research rsi_volume" in out
-    assert out.endswith("  Dashboard  http://localhost:5173/dashboard/strategy/rsi_volume\n"   # the new strategy's page: last
-                        "             (needs ./scripts/dev.sh running)\n")
+    assert out.splitlines()[-1].startswith("  Folder  ") and out.rstrip().endswith("strategies/rsi_volume/")   # where it is: last
     d = strategies_dir / "rsi_volume"
     assert {p.name for p in d.iterdir()} == {"main.py", "research.ipynb", "README.md", "config.json"}
     nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))

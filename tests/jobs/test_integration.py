@@ -1,5 +1,5 @@
 """The real implementation hooks up: real_deps runs a whole day on fake data and a test database, the result file is written
-(and uploaded when there is a master) and can be read through /files and the console API.
+(and uploaded when there is a master) and can be read through /files.
 
 It does not touch the real FMP: the grading day is chosen within the fake data's range, and the "data" step is judged by the real updated_through to be already updated, so it is skipped.
 """
@@ -65,4 +65,3 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
 
     client = TestClient(app_mod.create_app(settings, connect=connect))
     assert client.get(f"/files/{outputs.path('long_12m', AS_OF)}").json() == body
-    assert client.get(f"/api/team/strategies/long_12m/results/{AS_OF}").json() == body

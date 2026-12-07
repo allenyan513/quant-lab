@@ -28,8 +28,6 @@ __pycache__/
 # Frontend
 node_modules/
 .pnpm-store/
-/web/dist/
-/quantlab/api/internal/static/
 
 # Local machine
 .DS_Store
@@ -39,5 +37,3 @@ node_modules/
 
 # Reports generated in research (HTML, several MB each)
 research/**/reports/
-/web/.wrangler/
-/web/.dev.vars

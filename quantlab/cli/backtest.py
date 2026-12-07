@@ -11,7 +11,6 @@ so there is one place to read and change it (2026-11-30: --start / --end were dr
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 from quantlab.cli import console
 from quantlab.cli.common import parse_params, report_run, run_options, strategy_name
@@ -41,7 +40,7 @@ def register(user, admin) -> None:
 
 def _backtest(args, settings) -> int:
     """Run and write the local run directory with report.html (quantlab/engine/backtest.py). Sharing (register in the database, upload
-    the run directory, the dashboard link) is off for now: backtest.SHARE. With it on, --run-dir still keeps a run local."""
+    the run directory) is off for now: backtest.SHARE. With it on, --run-dir still keeps a run local."""
     from quantlab.engine import backtest
     from quantlab.engine.registry import git_author
 
@@ -71,9 +70,7 @@ def _backtest(args, settings) -> int:
                                                report=report, on_day=bar)
     finally:
         bar.clear()
-    registered = share and settings.database_url is not None     # the same test as run_and_record: only those reach the site
-    link = f"{settings.dashboard_url}/strategy/{Path(args.project).name}/backtests/{result.run_id}" if registered else None
-    return max(code, report_run(result, "Backtest", link))
+    return max(code, report_run(result, "Backtest"))
 
 
 def _list(args, settings) -> int:
@@ -110,9 +107,7 @@ def _show(args, settings) -> int:
     console.fields(list((r.get("statistics") or {}).items()), right=True)
     if r.get("error"):
         console.fields([("Error", r["error"])])
-    link = f"{settings.dashboard_url}/strategy/{r.get('name')}/backtests/{r['run_id']}" if r["in_database"] else None
-    console.fields([("Folder", console.rel(r["run_dir"], folder=True) if r.get("run_dir") else None),
-                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
+    console.fields([("Folder", console.rel(r["run_dir"], folder=True) if r.get("run_dir") else None)])
     return 0
 
 
