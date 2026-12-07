@@ -32,25 +32,22 @@ def test_the_two_strategies_with_outputs_are_unchanged_for_readers():
 def test_defaults_when_sections_are_missing():
     c = sc.parse("bare", {})
     assert c == sc.StrategyConfig("bare")
-    assert not c.outputs.enabled and not c.paper_trade.enabled and not c.live_trade.enabled
+    assert not c.outputs.enabled and not c.live_trade.enabled
 
 
 def test_a_full_config():
     c = sc.parse("long_12m", {"author": "me", "description": " d ", "parameters": {"version": "v5", "top": 20},
                               "outputs": {"enabled": True, "schedule": "daily", "format": 1, "horizon": "12m"},
-                              "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}})
+                              "live_trade": {"enabled": False}})
     assert c.description == "d" and c.parameters == {"version": "v5", "top": "20"}
     assert c.outputs == sc.Outputs(True, "daily", 1, "12m")
-
-
-def test_paper_trade_can_be_on():
-    assert sc.parse("algo", {"paper_trade": {"enabled": True}}).paper_trade.enabled
 
 
 @pytest.mark.parametrize("raw, why", [
     ({"title": "Long 12m"}, '"title" was dropped on 2026-12-01: the folder name is the name'),
     ({"live": True}, '"live" was dropped'),
     ({"horizon": "12 个月"}, '"horizon" was dropped'),
+    ({"paper_trade": {"enabled": False}}, '"paper_trade" was dropped on 2026-12-07: paper trading runs on a laptop'),
     ({"outputz": {}}, "unknown key(s) outputz"),
     ({"outputs": {"enabled": "yes"}}, '"outputs.enabled" must be true or false'),
     ({"outputs": {"path": "x"}}, '"outputs" has unknown key(s) path'),
@@ -96,24 +93,3 @@ def test_output_strategies_leave_out_a_refused_config(tmp_path, caplog):
     assert [(s.id, s.horizon, s.version) for s in got] == [("long_12m", "12 个月", "v5")]
     assert "strategies/typo/config.json: unknown key(s) output" in caplog.text
 
-
-def test_ql_paper_enable_sets_only_that_field(tmp_path, monkeypatch, capsys):
-    """ql admin paper enable (2026-12-03) turns paper_trade on in config.json, keeps every other key in its order, and says what is next."""
-    from quantlab.cli import main
-    from quantlab.engine import registry
-    monkeypatch.setattr(registry, "STRATEGIES", tmp_path)
-    d = tmp_path / "idea"
-    d.mkdir()
-    (d / "main.py").write_text("x = 1\n")
-    raw = {"author": "member_a", "description": "one sentence", "parameters": {"top": "20"}, "live_trade": {"enabled": False}}
-    (d / "config.json").write_text(json.dumps(raw, indent=2) + "\n")
-    assert main(["admin", "paper", "enable", "idea"]) == 0
-    out = capsys.readouterr().out
-    assert out.startswith("✓ Paper trading turned on for idea\n") and "uv run ql admin paper list" in out
-    got = json.loads((d / "config.json").read_text())
-    assert list(got) == [*raw, "paper_trade"] and got["paper_trade"] == {"enabled": True} and sc.load(d).paper_trade.enabled
-    assert main(["admin", "paper", "enable", "idea"]) == 0 and "was already on" in capsys.readouterr().out
-    assert main(["admin", "paper", "enable", "no_such"]) == 1
-    (tmp_path / "bare").mkdir()
-    (tmp_path / "bare" / "main.py").write_text("x = 1\n")                     # no config.json yet: one is written
-    assert sc.set_paper_trade(tmp_path / "bare") is True and sc.load(tmp_path / "bare").paper_trade.enabled

@@ -17,8 +17,8 @@ flowchart LR
 | Part | What it is | What it does |
 |---|---|---|
 | Cloud Run service `api-quant-lab` | The Python app (`quantlab/api/app.py`), one Docker image | `/tasks`: the daily pipeline. `/files`: the data entry point for laptops. `/health`: no token |
-| The bucket `quantlab-data-703253475033` | Google Cloud Storage | **The only copy of the data**: every table, every version, the daily result files, backtest run files |
-| Neon database `qclab` | Postgres | Records: pipeline runs (`job_runs`), data checks, review verdicts, backtests and studies (`experiments`) |
+| The bucket `quantlab-data-703253475033` | Google Cloud Storage | **The only copy of the data**: every table, every version, the daily result files, study run files |
+| Neon database `qclab` | Postgres | Records: pipeline runs (`job_runs`), data checks, review verdicts, studies (`experiments`) |
 | Cloud Scheduler | Two Google Cloud jobs, made by `scripts/scheduler.sh` | Calls `/tasks/daily/start` every 30 minutes on weekday evenings, and `/tasks/watchdog` at 21:30 US Eastern |
 | Your laptop | The repo, `uv run ql ...` | Research, backtests and paper trading, on a read-only copy of the data |
 
@@ -30,8 +30,8 @@ The service keeps no state of its own: its data directory is only a cache of the
 flowchart TB
     P["Daily pipeline<br/>(Cloud Run, merged code only)"] -->|"new data versions,<br/>daily result files"| B[(Bucket)]
     P -->|"job_runs, data_checks"| DB[(Database)]
-    L[Your laptop] -->|"your run files<br/>PUT /files/runs/…, write-once"| B
-    L -->|"experiments, backtest_curves<br/>(member account)"| DB
+    L[Your laptop] -->|"your study's run files<br/>PUT /files/runs/…, write-once"| B
+    L -->|"experiments<br/>(member account)"| DB
     A["Owner, ql admin data review"] -->|"review verdicts"| DB
 ```
 
@@ -39,8 +39,8 @@ flowchart TB
 |---|---|---|
 | Data tables (prices, statements, features…) | The daily pipeline, running merged code on Cloud Run | Laptops: their copy is read-only |
 | Daily result files (`results/<strategy>/<date>.json`) | The daily pipeline, once per strategy and day | Anyone, a second time: a written file never changes |
-| Your backtest's run files (`runs/<run_id>/`) | Your laptop, through `PUT /files/runs/...`, only for a run already registered in the database, write-once | Anyone else, and not over an existing file |
-| Backtest and study records (`experiments`, `backtest_curves`) | Your laptop, with the member database account | — |
+| Your study's run files (`runs/<run_id>/`) | Your laptop, through `PUT /files/runs/...`, only for a run already registered in the database, write-once. A backtest's run files stay on your laptop | Anyone else, and not over an existing file |
+| Study records (`experiments`) | Your laptop, with the member database account | — |
 | Review verdicts | The owner, with `ql admin data review` | Members |
 
 Why it is built this way, and what each account may do: [Accounts and permissions](9-accounts-and-permissions.md).

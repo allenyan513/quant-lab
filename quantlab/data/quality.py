@@ -26,7 +26,6 @@ quarantined. The data itself is not changed.
 Verdicts live in the data_reviews table in the database (sql/030). DbReviews is the database implementation for
 DataPortal, MemoryReviews the in-memory one.
 """
-import hashlib
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -54,10 +53,6 @@ SPIKE = 0.5                    # a one-day move of more than 50% ...
 COME_BACK = 0.2                # ... that comes back to within 20% of the pre-jump close ...
 COME_BACK_SESSIONS = 10        # ... waiting at most this many trading days
 SUSPECT_SESSIONS = 10          # the daily check only looks at suspect values in this many recent trading days
-# the console review page looks at suspect values over this many days (the pipeline computes and stores them in
-# data_flags)
-REVIEW_DAYS = 365
-FLAG_TABLES = ("prices_daily", "market_cap", "splits", "statements")    # suspect values depend only on these tables
 FLAG_COLUMNS = ["sid", "date", "rn", "value", "reason", "_size"]         # columns of the flags that suspects needs
 # own full-adjusted daily return differing from FMP's by more than 0.5% counts as a mismatch
 ADJUST_TOLERANCE = 0.005
@@ -233,7 +228,7 @@ def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckR
     return CheckResult("splits.consistent", "warn", False,
                        f"{len(bad)} splits did not move the price by the ratio: {listed}. These stocks are quarantined "
                        f"(left out of every read) until a refetch fixes them or a human judges the split real: "
-                       f"console Data → Review, or ql admin data review --kind split --symbol <symbol> --from <split day> "
+                       f"ql admin data review --kind split --symbol <symbol> --from <split day> "
                        f"--verdict real --by <name>",
                        items, isolate=True)
 
@@ -506,31 +501,14 @@ class DbReviews:
 def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | None = None) -> pd.DataFrame:
     """Suspect values found by the rules, judged or not, one row per day. This is the heavy step: it scans all prices
     and caps over the range,
-    and the full history (about 20 million rows each in 2026-11) peaks at 5 GB of memory, so the console scans only a
-    recent window and caches it by data version (api/internal/data.py).
+    and the full history (about 20 million rows each in 2026-11) peaks at 5 GB of memory, so callers scan a recent
+    window (the daily checks: SUSPECT_SESSIONS trading days).
     The result depends only on the data version and first / last; verdicts are filtered afterwards by suspects."""
     if kind == "cap":
         return _cap_flags(store, first, last)
     if kind == "price":
         return _price_flags(store, first, last)
     raise ValueError(f"kind must be cap or price, not {kind!r}")
-
-
-def flags_key(store: Store) -> str:
-    """Fingerprint of the files of the tables suspect values use (FLAG_TABLES): if the files did not change, the
-    computed flags are identical.
-    Not the data version: writing the features table every day also changes the version, while suspect values stay the
-    same."""
-    parts = {t: sorted(p["sha256"] for p in store.manifest["tables"].get(t, {}).get("partitions", {}).values())
-             for t in FLAG_TABLES}
-    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:32]
-
-
-def review_since(store: Store) -> date | None:
-    """The day the console review page starts from: REVIEW_DAYS days before the day the data is updated to. None if the
-    data directory is empty."""
-    last = store.info("calendar")["max_date"]
-    return None if not last else date.fromisoformat(last) - timedelta(days=REVIEW_DAYS)
 
 
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
@@ -709,47 +687,6 @@ def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date,
     for d in days:
         set_verdict(conn, kind, sid, d, verdict, by, note)
     return len(days)
-
-
-def save_flags(conn, store: Store, kind: Kind, since: date | None, flagged: pd.DataFrame) -> None:
-    """Store the computed flags (before verdicts) into data_flags, replacing the previous ones of this kind."""
-    f = flagged[FLAG_COLUMNS]
-    rows = [{"sid": int(sid), "date": pd.Timestamp(day).date().isoformat(), "rn": int(rn),
-             "value": None if pd.isna(value) else float(value), "reason": str(reason),
-             "size": None if pd.isna(size) else float(size)}
-            for sid, day, rn, value, reason, size in f.itertuples(index=False, name=None)]
-    conn.execute("""
-        insert into data_flags (kind, data_key, since, flags) values (%s, %s, %s, %s::jsonb)
-        on conflict (kind) do update
-        set data_key = excluded.data_key, since = excluded.since, flags = excluded.flags, computed_at = now()""",
-                 (kind, flags_key(store), since, json.dumps(rows, ensure_ascii=False)))
-
-
-def load_flags(conn, store: Store, kind: Kind, since: date | None) -> pd.DataFrame | None:
-    """The flags stored in data_flags. Not this data (fingerprint mismatch) or a different start: returns None, as if
-    not computed."""
-    r = conn.execute("select data_key, since, flags from data_flags where kind = %s", (kind,)).fetchone()
-    if r is None or r["data_key"] != flags_key(store) or r["since"] != since:
-        return None
-    d = pd.DataFrame(r["flags"], columns=["sid", "date", "rn", "value", "reason", "size"])
-    return pd.DataFrame({"sid": d["sid"].astype("int64"), "date": pd.to_datetime(d["date"]), "rn": d["rn"].astype("int64"),
-                         "value": d["value"].astype(float), "reason": d["reason"].astype(object),
-                         "_size": d["size"].astype(float)})
-
-
-def precompute_flags(conn, store: Store) -> dict[str, int]:
-    """Called by the daily pipeline after the data update: compute and store the suspect values (last REVIEW_DAYS days)
-    the console review page needs.
-    Skipped if this data is already stored. Returns the kinds and row counts computed this time."""
-    since, done = review_since(store), {}
-    for kind in ("cap", "price"):
-        r = conn.execute("select data_key, since from data_flags where kind = %s", (kind,)).fetchone()
-        if r is not None and r["data_key"] == flags_key(store) and r["since"] == since:
-            continue
-        f = flags(store, kind, first=since)
-        save_flags(conn, store, kind, since, f)
-        done[kind] = len(f)
-    return done
 
 
 def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:

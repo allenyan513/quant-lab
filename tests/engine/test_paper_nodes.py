@@ -1,6 +1,6 @@
 """ql paper nodes (quantlab/live/node.py, quantlab/cli/paper.py): a tick trades every day that is due and catches up after a
 gap; one tick per strategy at a time; a node's state reads running, crashed or stopped; the loop stops on its stop file;
-with the cloud off (paper.CLOUD) an account is never fetched from or sent to the bucket."""
+an account is never fetched from or sent to the bucket."""
 import json
 import os
 import subprocess
@@ -108,7 +108,7 @@ def test_the_loop_ticks_until_its_stop_file(settings, monkeypatch):
 def test_a_tick_catches_up_every_day_it_missed(settings, fresh_store, daily, monkeypatch):
     from quantlab.data import mirror
     """The account was last traded a week before the data's last day (the laptop was off): one tick writes every day since,
-    then the next tick has nothing new. report.html is written; nothing touches the bucket (CLOUD off)."""
+    then the next tick has nothing new. report.html is written; nothing touches the bucket."""
     monkeypatch.setattr(mirror, "upload", lambda *a, **k: pytest.fail("uploaded while the cloud is off"))
     last = updated_through(fresh_store)
     opened = last
@@ -129,25 +129,15 @@ def test_a_tick_catches_up_every_day_it_missed(settings, fresh_store, daily, mon
     assert again["state"] == "skipped" and again["detail"].startswith("nothing new")
 
 
-def test_with_the_cloud_off_the_bucket_copy_is_never_read(settings, tmp_path, monkeypatch):
-    """An origin that has an account for the same strategy: with CLOUD off the laptop reads only its own files."""
+def test_the_bucket_copy_is_never_read(settings, tmp_path):
+    """An origin that has an account for the same strategy: the laptop reads only its own files."""
     origin = tmp_path / "origin"
     (origin / "paper" / "daily").mkdir(parents=True)
     (origin / "paper" / "daily" / "index.json").write_text(json.dumps({"strategy": "daily", "accounts": [{"id": "cloud"}]}))
     from quantlab.data import mirror
     (settings.data_root / mirror.MARK).write_text(str(origin) + "\n")
-    assert paper.CLOUD is False and paper.read_accounts(settings.data_root, "daily") is None
-    monkeypatch.setattr(paper, "CLOUD", True)
-    assert paper.read_accounts(settings.data_root, "daily")["accounts"] == [{"id": "cloud"}]   # with it on: the bucket's
+    assert paper.read_accounts(settings.data_root, "daily") is None
     (settings.data_root / mirror.MARK).unlink()
-
-
-def test_the_pipeline_has_no_paper_step_while_the_cloud_is_off(settings):
-    from dataclasses import replace
-
-    from quantlab.jobs import steps
-    deps = steps.real_deps(replace(settings, database_url="postgresql://nobody@127.0.0.1:1/none"))   # never connected here
-    assert deps.paper_step is None and deps.paper_strategies is None
 
 
 def test_ql_paper_list_and_logs_with_no_node(settings, capsys):

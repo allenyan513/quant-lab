@@ -1,22 +1,19 @@
-"""Paper trading (2026-12-02): each strategy with paper_trade.enabled runs forward every trading night on simulated money.
+"""Paper trading (2026-12-02): a strategy trades forward on simulated money, on a laptop, in a `ql paper` node
+(quantlab/live/node.py, which calls step() after each close).
 
 One strategy has at most one running **account** (a1, a2, ...): a continuous equity curve. When the strategy's code (or
-config parameters) on main changes, the account keeps its cash and positions and a new **segment** starts the next
-night. Turning paper_trade.enabled off ends the account; turning it on again opens a new one with fresh cash.
+config parameters) changes, the account keeps its cash and positions and a new **segment** starts the next night.
 
-Every night (the daily pipeline's paper step, after the daily results) the current segment is **replayed** from its first
-day to D, the next trading day: a backtest of the segment with the fill rules of quantlab/engine/brokerage.py, which stops
-at D's open (quantlab/engine/paper.py). Each trading day that is not stored yet is written once, and never changed.
-A replay works for any strategy, whatever it keeps in memory (a restart every night would not). If the replay of a day
-already stored no longer gives the same equity (corrected data, a changed engine), the new day is marked with "drift".
+Each night the current segment is **replayed** from its first day to D, the next trading day: a backtest of the segment
+with the fill rules of quantlab/engine/brokerage.py, which stops at D's open (quantlab/engine/paper.py). Each trading day
+that is not stored yet is written once, and never changed. A replay works for any strategy, whatever it keeps in memory
+(a restart every night would not). If the replay of a day already stored no longer gives the same equity (corrected data,
+a changed engine), the new day is marked with "drift".
 
-    paper_strategies()                    strategies with paper_trade.enabled, with their code fingerprint
-    step(settings, store, strategy, D)    the nightly step for one strategy -> (state, detail)
-    close_off(settings, root, ids)        end the running account of strategies that were switched off
-    has_day(root, strategy_id, D)         whether the night of D is done already
-    read_accounts / read_days / read_day  what is stored (the API and the next night read these)
+    step(settings, store, strategy, D)    one night for one strategy -> (state, detail)
+    read_accounts / read_days / read_day  what is stored (the node and the next night read these)
 
-What the bucket looks like:
+The files, in <data>/paper/ on the laptop only (never uploaded):
     paper/<strategy>/index.json                {"strategy", "accounts": [{"id", "start", "end", "status", "cash", "reason",
                                                  "segments": [{"n", "start", "end", "from", "code", "params", "commit"}]}]}
     paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
@@ -39,17 +36,10 @@ from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from quantlab.core.errors import QuantLabError
-from quantlab.core.settings import REPO
 from quantlab.data import calendar as cal
 
 FORMAT = 1
 PREFIX = "paper"
-# Off since 2026-12-03 (Allen: finish the course's final project first). Paper trading runs only on a laptop, in `ql paper`
-# nodes (quantlab/live/node.py): accounts are read and written in <data>/paper/ only, never fetched from or uploaded to
-# the bucket, and the daily pipeline skips its paper step (quantlab/jobs/steps.py). True brings the cloud back as it was:
-# the pipeline's nightly step, the bucket as the accounts' home, ql admin paper.
-CLOUD = False
-STRATEGIES = REPO / "strategies"
 OPEN = time(9, 30)
 DRIFT = 0.01                        # dollars: a stored day whose replayed equity differs by more than this has drifted
 
@@ -66,29 +56,6 @@ class PaperStrategy:
     params: dict[str, str] = field(default_factory=dict)
 
 
-def paper_strategies(root: Path = STRATEGIES) -> list[PaperStrategy]:
-    """Strategies with paper_trade.enabled in strategies/<ID>/config.json, sorted by ID."""
-    return [s for s in _strategies(root)[0]]
-
-
-def off_strategies(root: Path = STRATEGIES) -> list[str]:
-    """Strategies whose paper trading is off (their running account, if any, is ended by close_off)."""
-    return _strategies(root)[1]
-
-
-def _strategies(root: Path) -> tuple[list[PaperStrategy], list[str]]:
-    from quantlab.engine import registry, strategy_config
-    good, _ = strategy_config.load_all(Path(root))
-    on, off = [], []
-    for c in good:
-        if c.paper_trade.enabled:
-            d = Path(root) / c.name
-            on.append(PaperStrategy(c.name, d, registry.code_fingerprint(d) or "", dict(c.parameters)))
-        else:
-            off.append(c.name)
-    return on, off
-
-
 # -- Paths and reads --
 
 def accounts_path(strategy_id: str) -> str:
@@ -103,44 +70,32 @@ def day_path(strategy_id: str, account: str, day: date) -> str:
     return f"{PREFIX}/{strategy_id}/{account}/{day.isoformat()}.json"
 
 
-def _file(root: str | Path, rel: str, fresh: bool) -> Path:
-    """Where a stored file is read from: with the cloud on, the bucket's copy (fresh: downloaded again, for index files that
-    change); with it off, the local file only, so a laptop's accounts are never replaced by the bucket's."""
-    if not CLOUD:
-        return Path(root) / rel
-    from quantlab.data import mirror
-    return mirror.fresh_file(root, rel) if fresh else mirror.local_file(root, rel)
+def _file(root: str | Path, rel: str) -> Path:
+    return Path(root) / rel
 
 
 def read_accounts(root: str | Path, strategy_id: str) -> dict | None:
-    f = _file(root, accounts_path(strategy_id), fresh=True)
+    f = _file(root, accounts_path(strategy_id))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def read_days(root: str | Path, strategy_id: str, account: str) -> dict | None:
-    f = _file(root, days_path(strategy_id, account), fresh=True)
+    f = _file(root, days_path(strategy_id, account))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def read_day(root: str | Path, strategy_id: str, account: str, day: date) -> dict:
-    f = _file(root, day_path(strategy_id, account, day), fresh=False)
+    f = _file(root, day_path(strategy_id, account, day))
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} account {account} has no stored day {day}")
     return json.loads(f.read_text(encoding="utf-8"))
-
-
-def has_day(root: str | Path, strategy_id: str, as_of: date) -> bool:
-    """Whether the running account already stored T, the day before as_of (the pipeline skips the strategy without a run record)."""
-    acct = running(read_accounts(root, strategy_id))
-    days = read_days(root, strategy_id, acct["id"]) if acct else None
-    return bool(days and days.get("latest") and date.fromisoformat(days["latest"]) >= cal.prev_session(as_of))
 
 
 def running(accounts: dict | None) -> dict | None:
     return next((a for a in (accounts or {}).get("accounts", []) if a["status"] == "running"), None)
 
 
-# -- The nightly step --
+# -- One night --
 
 def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | None = None) -> tuple[str, str]:
     """One night for one strategy: as_of = D, the next trading day (the pipeline's grading day); T = the day just closed.
@@ -220,12 +175,11 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
             "orders_next": _orders_between(st["orders"], _at_open(d), _at_open(nxt)),
             "log": _lines_between(log_lines, _at_open(d), _at_open(nxt))}))
 
-    written = []
     for d, body in files:
         is_last = d == last_close
         doc = {"format": FORMAT, "strategy": strategy.id, "account": acct["id"], "segment": seg["n"], "day": d.isoformat(),
                **body, **common, "backfilled": not is_last, "drift": drift if is_last else None}
-        written.append(_write(root, day_path(strategy.id, acct["id"], d), doc))
+        _write(root, day_path(strategy.id, acct["id"], d), doc)
         index["days"].append({"day": d.isoformat(), "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
@@ -234,9 +188,8 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
     index["days"].sort(key=lambda r: r["day"])
     index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
     index["latest"], index["next_open"] = index["days"][-1]["day"] if index["days"] else None, as_of.isoformat()
-    written.append(_write(root, days_path(strategy.id, acct["id"]), index))
-    written.append(_write(root, accounts_path(strategy.id), accounts))
-    _upload(settings, written)
+    _write(root, days_path(strategy.id, acct["id"]), index)
+    _write(root, accounts_path(strategy.id), accounts)
 
     last_doc = files[-1][1] if files else None
     if last_doc is None:
@@ -246,25 +199,6 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
     if len(files) > 1:
         detail += f" ({len(files)} days written)"
     return "done", "; ".join([detail, *notes])
-
-
-def close_off(settings, root: str | Path, strategy_ids: list[str], now: datetime | None = None) -> list[str]:
-    """Strategies switched off: end their running account (it stays readable). Returns the ids whose account was ended."""
-    ended = []
-    stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for sid in strategy_ids:
-        accounts = read_accounts(root, sid)
-        acct = running(accounts)
-        if acct is None:
-            continue
-        index = read_days(root, sid, acct["id"]) or {"days": []}
-        acct["status"], acct["reason"] = "ended", f"paper_trade.enabled was set to false (seen {stamp})"
-        acct["end"] = index["days"][-1]["day"] if index["days"] else None
-        if acct["segments"]:
-            acct["segments"][-1]["end"] = acct["end"]
-        _upload(settings, [_write(Path(root), accounts_path(sid), accounts)])
-        ended.append(sid)
-    return ended
 
 
 # -- Pieces --
@@ -318,19 +252,6 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
         if len(out) >= limit:
             break
     return {"total": total, "orders": out[:limit]}
-
-
-def log_tail(root: str | Path, strategy_id: str, account: str, days: list[dict], tail: int) -> dict:
-    """{total, lines}: the last `tail` lines of the account's log, oldest first (a backtest's log.txt, day file by day file)."""
-    total = sum(r.get("log") or 0 for r in days)
-    lines: list[str] = []
-    for r in reversed(days):
-        if len(lines) >= tail:
-            break
-        if r.get("log") == 0:
-            continue
-        lines = read_day(root, strategy_id, account, date.fromisoformat(r["day"])).get("log", []) + lines
-    return {"total": max(total, len(lines)), "lines": lines[-tail:]}
 
 
 def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
@@ -388,11 +309,3 @@ def _write(root: Path, rel: str, body: dict) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return target
-
-
-def _upload(settings, files: list[Path]) -> None:
-    if not CLOUD:                                  # laptop only: the files stay in <data>/paper/
-        return
-    from quantlab.data import mirror
-    for f in files:
-        mirror.upload(settings, f, log=lambda *_: None)

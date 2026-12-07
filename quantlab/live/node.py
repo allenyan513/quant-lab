@@ -15,7 +15,7 @@ process (`python -m quantlab.live.node tick <name>`):
 A tick in a child process returns its memory when it ends (a replay can take gigabytes), and it loads main.py fresh, so
 an edited strategy trades as a new segment from the next day on, its cash and positions kept (paper.step's rule).
 
-Files, in <data>/paper/<name>/ next to the account (paper.py; that folder is local while paper.CLOUD is off):
+Files, in <data>/paper/<name>/ next to the account (paper.py):
     node.json    {"name", "pid", "every", "started_at", "heartbeat", "last_tick", "last_result", "stopped_at"}
     node.log     one line per tick and every start/stop; the tick's errors
     lock         held while a tick runs: one tick per strategy at a time

@@ -52,7 +52,6 @@ class Spec:
     email: str | None
     description: str
     parameters: dict
-    paper_trade: bool = False
 
 
 def templates(root: Path | None = None) -> list[Template]:
@@ -173,7 +172,7 @@ def create(spec: Spec, root: Path | None = None) -> Path:
                                      encoding="utf-8")
     config = {"author": spec.author, "author_email": spec.email, "description": spec.description,
               "parameters": dict(spec.parameters), "outputs": {"enabled": False},
-              "paper_trade": {"enabled": bool(spec.paper_trade)}, "live_trade": {"enabled": False}}
+              "live_trade": {"enabled": False}}
     if not config["parameters"]:
         del config["parameters"]
     (d / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -39,20 +39,17 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
     out = daily.run(deps, as_of=AS_OF)
     assert out.state == "done", out.steps
     assert [(s["name"], s["state"]) for s in out.steps] == [
-        ("data", "skipped"), ("suspects", "done"), ("features", "done"), ("coverage", "done"),
-        ("results:long_12m", "done")]
+        ("data", "skipped"), ("features", "done"), ("results:long_12m", "done")]
     body = outputs.read(settings.data_root, "long_12m", AS_OF)                # the daily result was written into the data directory (also uploaded when there is a source of truth)
     assert body["version"] == "v5" and body["insights"]
     if settings.data_origin:
         assert (Path(settings.data_origin) / outputs.path("long_12m", AS_OF)).is_file()
-    with connect() as conn:                                                   # the suspicious values of the review page were computed and stored in the database
-        assert {r["kind"] for r in conn.execute("select kind from data_flags").fetchall()} == {"cap", "price"}
+    with connect() as conn:
         run = conn.execute("select status, model_version from job_runs where product = 'long_12m'").fetchone()
         assert (run["status"], run["model_version"]) == ("succeeded", "v5")                  # one run record for the results step
-        assert conn.execute("select count(*) as n from feature_coverage").fetchone()["n"] == 1      # feature coverage
 
-    again = daily.run(deps, as_of=AS_OF)                                     # idempotent: the second run skips everything (the features table changed version, suspicious values need no recompute)
-    assert [s["state"] for s in again.steps] == ["skipped"] * 5
+    again = daily.run(deps, as_of=AS_OF)                                     # idempotent: the second run skips everything
+    assert [s["state"] for s in again.steps] == ["skipped"] * 3
 
     if settings.data_origin:                                                  # the commit of the feature-table step advanced the source of truth
         from quantlab.data.store import Store

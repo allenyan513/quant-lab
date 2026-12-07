@@ -100,7 +100,6 @@ flowchart LR
     O["ql admin features build<br/>(owner: backfills)"] --> B
     B --> W["with_month_rows<br/>(copies month starts as M)"]
     W --> X["write_features:<br/>merge by key,<br/>one new data version"]
-    X --> C["feature_coverage<br/>(share of the pool with a value)"]
 ```
 
 Every trading day, after the data update and its checks, the daily pipeline builds grid D for the next trading day and writes it as part of a new data version ([The daily pipeline](4-daily-pipeline.md)). Rows written for the same key replace the old ones.
@@ -116,7 +115,7 @@ Writing the table writes the shared data, so on your laptop (a read-only copy) o
 
 ## Coverage
 
-**Coverage** is, for each feature, the share (%) of the pool with a value on the latest monthly rating day. The daily pipeline computes it right after building the table and stores it in the `feature_coverage` table. Nothing shows it now; `ql admin features build --dry-run` prints the coverage of what it computes.
+**Coverage** is, for each feature, the share (%) of the pool with a value on a rating day. `ql admin features build --dry-run` prints the coverage of what it computes.
 
 ## The features there are
 
@@ -214,6 +213,5 @@ Before building a strategy on a new feature, check it predicts anything: [Study 
 | `quantlab/features/fundamental.py`, `quantlab/features/price.py`, `quantlab/features/technical.py` | The features |
 | `quantlab/features/api.py` | `build_features`, `with_month_rows`, `write_features` |
 | `quantlab/cli/features.py` | `ql admin features build`, `push`, `list` |
-| `quantlab/features/coverage.py` | Coverage, into `feature_coverage` |
 | `quantlab/engine/context.py` | `self.features(...)` in a strategy |
 | `tests/research/test_features.py`, `tests/research/test_technical.py` | The tests |

@@ -3,8 +3,7 @@
     checks(settings) -> list[Check]      every check, in the order a newcomer meets them
 
 Each check says ok, warn or fail, what it found, and the command that fixes it. A fail stops a step of the workflow (no data,
-no notebook runner, a broken config.json); a warn only limits it (offline: the data stays at the version already here; no
-database: backtests stay on this laptop). Nothing here writes anything, and every network call has a short timeout.
+no notebook runner, a broken config.json); a warn only limits it (offline: the data stays at the version already here). Nothing here writes anything, and every network call has a short timeout.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ def checks(settings, today: date | None = None) -> list[Check]:
     today = today or datetime.now(NY).date()        # data days are US Eastern dates
     out = [_python(), _settings_files(settings)]
     out += _data(settings, today)
-    out += [_origin(settings), _database(settings), _strategies(), _notebook_runner(), _paper_nodes(settings)]
+    out += [_origin(settings), _strategies(), _notebook_runner(), _paper_nodes(settings)]
     return out
 
 
@@ -98,22 +97,6 @@ def _origin(settings) -> Check:
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
                      "connect to the internet to pull updates")
     return Check("Data source", OK, f"reachable, latest version {latest}")
-
-
-def _database(settings) -> Check:
-    from quantlab.engine.backtest import SHARE
-    if not SHARE:                               # 2026-12-03: backtests stay on this laptop, the database isn't used by the six commands
-        return Check("Database", OK, "not used for now: backtests stay on this laptop")
-    if not settings.database_url:
-        return Check("Database", WARN, "none configured: backtests are kept on this laptop only", "")
-    try:
-        import psycopg
-        with psycopg.connect(settings.db_url(), connect_timeout=TIMEOUT) as conn:
-            conn.execute("select 1")
-    except Exception as e:  # noqa: BLE001 -- the database is optional for the strategy commands
-        return Check("Database", WARN, f"can't reach it ({type(e).__name__}): backtests are kept on this laptop only",
-                     "connect to the internet to share backtests with the team")
-    return Check("Database", OK, "reachable: backtests are shared with the team")
 
 
 def _strategies() -> Check:

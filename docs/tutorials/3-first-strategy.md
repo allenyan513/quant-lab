@@ -167,9 +167,7 @@ uv run ql admin backtest list rsi_dip        # this strategy's backtests, newest
 uv run ql admin backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
 ```
 
-> [!NOTE]
-> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database and uploads nothing; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back the team's view: runs recorded with your git email, their folders uploaded, and `ql admin backtest list` listing them for everyone.
-
+Nothing is recorded in the shared database or uploaded: to show a run to the team, send its `report.html`.
 
 ## 6. Paper trade it
 

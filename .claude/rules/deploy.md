@@ -27,7 +27,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted)    Database: N
 - **There is one copy of the data**: the master is in the bucket. The service works like a local machine: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock, and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT. The bucket is not mounted.
 - **One database, two accounts**: `qclab_writer` (owner of all tables; Cloud Run and the owner's `~/.config/quantlab/prod.env`),
-  `qclab_member` (teammates, in the `.env` Allen hands out: can read all tables except the member list, and can only insert into and update `experiments` and insert into `backtest_curves`;
+  `qclab_member` (teammates, in the `.env` Allen hands out: can read all tables except the member list, and can only insert into and update `experiments` (study registrations) and insert into `backtest_curves` (unused since 2026-12-07);
   tables created later are readable automatically, and tables teammates must write get their own grant in the migration). The image has no `.env*` at all (`.dockerignore` is a whitelist),
   so variables not set on Cloud Run are not filled in from any file; the database must be configured in the console.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
@@ -62,8 +62,8 @@ starts with `QUANTLAB_`: before releasing that change, rename on Cloud Run `QCLA
 
 ## No cloud backtests (since 2026-11-29)
 
-Backtests run on laptops (`ql backtest`); the runner service `quant-lab-runner` (2026-11-28) was removed with the site's Run backtest. A laptop
-records the run in the database (member account) and sends its run directory through `PUT /files/runs/<run_id>/…` with `QUANTLAB_READ_TOKEN`:
+Backtests run on laptops (`ql backtest`) and stay there (sharing them was removed on 2026-12-07); the runner service `quant-lab-runner` (2026-11-28) was removed with the site's Run backtest.
+A study records itself in the database (member account) and sends its run directory through `PUT /files/runs/<run_id>/…` with `QUANTLAB_READ_TOKEN`:
 only a run registered in `experiments`, write-once, nothing outside `runs/` (`quantlab/api/files.py`). To remove the old runner by hand: delete the
 Cloud Run service `quant-lab-runner` and its service account `quantlab-runner`, and the variables `QCLAB_RUNNER_URL`, `QCLAB_RUNNER_TOKEN` on `api-quant-lab`.
 
@@ -78,7 +78,7 @@ Since 2026-11-27 (GitHub Actions ran out of minutes and stopped starting the job
 
 - `quantlab-daily`: US Eastern weekdays 17:00-22:30, every 30 minutes, `POST /tasks/daily/start`. It returns 202 within about 10 s; the run itself is a second request
   the service sends to its own `/tasks/daily`, which keeps CPU while in flight, up to the 3600 s request timeout (`quantlab/jobs/start.py`: Cloud Scheduler waits at most
-  30 minutes, the pipeline takes about 40). The pipeline: update data → checks → suspects → features → coverage → one result file per live strategy
+  30 minutes, the pipeline takes about 40). The pipeline: update data → checks → features → one result file per live strategy
   (`results/<strategy>/<grading day>.json`, `quantlab/live/outputs.py`). Finished steps are skipped and a second run finds the lock taken ("busy"), so extra calls are harmless;
   when FMP is not complete it returns waiting and the next slot tries again. A strategy that fails makes the run "failed" (one `job_runs` record per try, product = strategy id) and is retried by the next call.
 - `quantlab-watchdog`: 21:30 US Eastern on weekdays, `POST /tasks/watchdog`: if a strategy with outputs on (`outputs.enabled` in `strategies/<ID>/config.json`) has no result file
