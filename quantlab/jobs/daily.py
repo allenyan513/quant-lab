@@ -1,7 +1,7 @@
 """The daily pipeline.
 
-    (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed into data_flags)
-    -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
+    (1) update data (data.update; (2) the checks run inside it, before it commits)
+    -> (3) build the features table for grading day D
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
 Paper trading is not a step: it runs on laptops (`ql paper start`, quantlab/live/node.py).
@@ -55,8 +55,6 @@ class Deps:
     output_strategies  () -> strategies with outputs on (outputs.output_strategies)
     has_result       (strategy, as_of) -> whether results/<id>/<as_of>.json exists (locally or in the bucket)
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
-    record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values into data_flags); None = skip
-    record_coverage  (conn, store, as_of) -> number of features (features.coverage.precompute: coverage on the feature library page); None = skip
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -71,8 +69,6 @@ class Deps:
     has_result: Callable[[Any, date], bool]
     produce: Callable[..., tuple[str, str]]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
-    record_flags: Callable[..., dict] | None = None
-    record_coverage: Callable[..., int] | None = None
 
 
 @dataclass
@@ -120,12 +116,10 @@ def run(deps: Deps, as_of: date | None = None) -> Outcome:
         state = _data_step(deps, data_day, steps)
         if state != "done":
             return done(state)
-        _flags_step(deps, steps)
 
         # (3) features
         if not _features_step(deps, as_of, steps):
             return done("failed")
-        _coverage_step(deps, as_of, steps)
 
         # (4) daily results (the platform's output): every live strategy runs this day. On failure this run counts as failed and the next trigger retries
         failed = _results_step(deps, as_of, steps)
@@ -178,40 +172,6 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
                                  f"{len(getattr(report, 'issues', []) or [])} issue(s) to review", t0,
           fmp_calls=report.fmp_calls, fmp_bytes=report.fmp_bytes)
     return "done"
-
-
-def _flags_step(deps: Deps, steps: list[dict]) -> None:
-    """Precompute the suspicious values into the database (data_flags). The review page that read them went with the website (2026-12-07).
-    If it cannot be computed, only one log line is written: the page computes them itself and the results are not affected."""
-    if deps.record_flags is None:
-        return
-    t0 = time.monotonic()
-    try:
-        store = deps.open_store()
-        with deps.connect() as conn:
-            got = deps.record_flags(conn, store)
-    except Exception as e:  # noqa: BLE001
-        log("jobs.daily.flags_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "suspects", "failed", f"{type(e).__name__}: {e} (results not affected; the review page computes it on demand)", t0)
-        return
-    detail = ", ".join(f"{k} {n} rows" for k, n in got.items())
-    _step(steps, "suspects", "done" if got else "skipped", f"suspect values for the review page computed: {detail}" if got else "already computed for this data", t0)
-
-
-def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
-    """Precompute the coverage of the feature library page into the database (feature_coverage). If it cannot be computed, only one log line is written: the console computes it itself and the results are not affected."""
-    if deps.record_coverage is None:
-        return
-    t0 = time.monotonic()
-    try:
-        store = deps.open_store()
-        with deps.connect() as conn:
-            n = deps.record_coverage(conn, store, as_of)
-    except Exception as e:  # noqa: BLE001
-        log("jobs.daily.coverage_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "coverage", "failed", f"{type(e).__name__}: {e} (results not affected; the console computes it on demand)", t0)
-        return
-    _step(steps, "coverage", "done" if n else "skipped", f"feature coverage computed: {n} features" if n else "no features yet", t0)
 
 
 def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:

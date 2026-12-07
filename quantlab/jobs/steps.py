@@ -11,7 +11,6 @@ from quantlab.data import update as data_update
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.features import api as features
-from quantlab.features import coverage
 from quantlab.live import outputs
 
 from .daily import Deps
@@ -41,5 +40,4 @@ def real_deps(settings: Settings) -> Deps:
                 has_features=has_features, build_features=build_features,
                 output_strategies=outputs.output_strategies,
                 has_result=lambda strategy, as_of: outputs.exists(settings.data_root, strategy.id, as_of),
-                produce=partial(outputs.produce, settings),
-                record_flags=quality.precompute_flags, record_coverage=coverage.precompute)
+                produce=partial(outputs.produce, settings))
