@@ -2,10 +2,8 @@
 import json
 from datetime import date
 
-import numpy as np
 import pandas as pd
 import pytest
-import short_signal as SS  # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 
 from quantlab.engine.training import Label, build
 
@@ -25,22 +23,6 @@ def test_a_row_appears_only_once_its_answer_is_known(portal):
     # every row's answer ends on or before the last visible close
     for d in (at_reveal, day_before):
         assert portal.session_offset(d.last, h) <= d.visible_through
-
-
-def test_labels_are_the_research_dataset(store, portal):
-    """Same rows and the same y as short_signal.dataset (what research's walk_forward trains on)."""
-    h = 5
-    ours = build(portal, FEATURES, Label.forward_rank(h), grid="D")
-    first = ours.first
-    theirs = SS.dataset(store, horizon=h, first=str(first), features=FEATURES).d.set_index(["date", "sid"]).sort_index()
-    assert len(ours.y) > 0
-    # research's dataset also labels the rating day whose close h days later is "tomorrow" (no close yet: its price is
-    # carried forward from the last close); ours leaves it out, since that answer is not known yet
-    extra = theirs.index.difference(ours.y.index)
-    assert set(extra.get_level_values("date").date) == {portal.session_offset(ours.last, 1)}
-    theirs = theirs.loc[ours.y.index]
-    np.testing.assert_allclose(ours.y.to_numpy(), theirs["y"].to_numpy(), rtol=1e-6)
-    np.testing.assert_allclose(ours.x.to_numpy(), theirs[FEATURES].to_numpy(), rtol=1e-6, equal_nan=True)
 
 
 def test_every_keeps_one_day_in_n(portal):

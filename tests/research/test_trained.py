@@ -75,31 +75,3 @@ def test_short_v1_module():
     assert models.get("short_v1") is short_v1 and models.all_versions("grades_short") == ["short_v1"]
     assert set(short_v1.FEATURES) <= set(feature_names()) and len(set(short_v1.FEATURES)) == 25
     assert short_v1.SCHEMA == 2 and short_v1.HORIZON_DAYS == 7
-
-
-@pytest.mark.laptop                                                         # lightgbm is a dev dependency
-def test_train_on_fixture(store, tmp_path, monkeypatch):
-    """Walk through on the fake data: build the dataset -> switch to the official column names -> train -> save ->
-    short_v1 scores with the official features table."""
-    pytest.importorskip("lightgbm")
-    from datetime import date
-
-    from quantlab.data.portal import DataPortal
-    from quantlab.features.api import build_features
-    import short_signal as SS
-    import short_train as ST
-    if not store.has("features"):
-        pytest.skip("The fake data has no features table")
-    data = SS.build_dataset(store, first="2020-06-01", history_from="2019-01-01")
-    d = ST.to_production(data.d)
-    assert (d["reversal_1m"].dropna() == -d["ret_21d"].dropna()).all()
-    small = dict(SS.TREES, min_data_in_leaf=20, num_threads=1)
-    content = ST.train(d, short_v1.FEATURES, "short_v1", {"data_version": store.version}, phases=(0, 1), trees=small, rounds=10)
-    assert content["boosters"] == 2 and content["meta"]["phases"] == [0, 1] and content["meta"]["rows"] == len(d)
-    file, sha = ST.save(tmp_path, "short_v1", content)
-    monkeypatch.setattr(short_v1, "MODEL_SHA256", sha)
-    monkeypatch.setattr(TR, "load", lambda version, expect, root=None: TR.read(TR.path(tmp_path, version), expect))
-    day = build_features(DataPortal(store), [date(2024, 6, 3)]).set_index("sid")
-    x = day[day["in_universe"]]
-    s, reasons = short_v1.score(x)
-    assert reasons == {} and s.notna().all() and list(s.index) == list(x.index) and s.nunique() > 5

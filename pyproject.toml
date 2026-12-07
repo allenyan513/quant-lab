@@ -47,9 +47,6 @@ include = ["quantlab*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The short-term signal's research code lives with its notebooks, not in the platform (2026-12-03): tests import
-# research/02_grades_short/short_signal.py, short_train.py, short_ruler.py and tech.py by their bare names, as the notebooks do
-pythonpath = ["research/02_grades_short"]
 addopts = "-p no:cacheprovider"
 markers = [
     "integration: integration tests that run the whole pipeline end to end with the real modules",

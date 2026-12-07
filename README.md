@@ -50,7 +50,7 @@ Bad input is caught with a message saying what to do. Try `uv run ql backtest no
 | Train | the same notebook: scikit-learn's `HistGradientBoostingClassifier` predicts whether a stock beats the market next month |
 | Evaluate | the same notebook, on the test years: accuracy against the base rate, ROC AUC, and the return of the model's top 20 picks |
 | Use it in the app | the notebook saves `model.pkl`; `main.py` loads it in `initialize()` (a clear error if it is missing or saw the test years) and buys the top picks each month |
-| A larger model | `strategies/short_7d/`: LightGBM over 25 features ranks stocks by their next 7 trading days; research in `research/02_grades_short/` |
+| A larger model | `strategies/short_7d/`: LightGBM over 25 features ranks stocks by their next 7 trading days |
 
 ## Docs
 

@@ -1,5 +1,5 @@
 """Technical features of the short-term signal (quantlab/features/technical.py): checked one by one against the research
-prototype (research/02_grades_short/tech.py)."""
+prototype, kept below as `_prototype` (it was research/02_grades_short/tech.py, removed with research/ on 2026-12-07)."""
 from datetime import date
 
 import numpy as np
@@ -10,12 +10,42 @@ from quantlab.data.portal import DataPortal
 from quantlab.features import technical  # noqa: F401
 from quantlab.features.api import build_features, inputs
 from quantlab.features.registry import FEATURES, Inputs
-import tech as T                                  # research/02_grades_short/ (on the path: pyproject.toml pythonpath)
 from quantlab.testing import cases as K
 
 ON = date(2024, 6, 3)
 NAMES = ["ret_1d", "ret_3d", "ret_5d", "ret_10d", "ret_63d", "rsi_14", "rsi_5", "ma_20", "ma_50", "ma_200",
          "high_52w", "range_20d", "vol_20d", "vol_60d", "volume_1d", "volume_5d", "down_volume_10d"]
+YEAR = 252
+
+
+def _rsi(close, n):
+    """Wilder's RSI (0-100), as the prototype computed it. No shift."""
+    d = close.diff()
+    up = d.clip(lower=0).ewm(alpha=1 / n, min_periods=n, adjust=False).mean()
+    down = (-d.clip(upper=0)).ewm(alpha=1 / n, min_periods=n, adjust=False).mean()
+    return 100 * up / (up + down)
+
+
+def _prototype(close, dollar_volume):
+    """The research prototype on full-history wide tables (rows = trading days, columns = sid): {name: wide table},
+    each shifted by one row, so row D uses data up to the D-1 close."""
+    ret = close.pct_change(fill_method=None)
+    f = {f"ret_{n}d": close / close.shift(n) - 1 for n in (1, 3, 5, 10, 21, 63)}
+    f["mom_12_1"] = close.shift(21) / close.shift(YEAR) - 1
+    f["rsi_14"], f["rsi_5"] = _rsi(close, 14), _rsi(close, 5)
+    for n in (20, 50, 200):
+        f[f"ma_{n}"] = close / close.rolling(n, min_periods=n).mean() - 1
+    f["high_52w"] = close / close.rolling(YEAR, min_periods=120).max() - 1
+    low, high = close.rolling(20, min_periods=15).min(), close.rolling(20, min_periods=15).max()
+    f["range_20d"] = (close - low) / (high - low).where(high > low)
+    f["vol_20d"] = ret.rolling(20, min_periods=15).std()
+    f["vol_60d"] = ret.rolling(60, min_periods=40).std()
+    usual = dollar_volume.rolling(60, min_periods=40).median()
+    f["volume_1d"] = dollar_volume / usual.where(usual > 0)
+    f["volume_5d"] = dollar_volume.rolling(5, min_periods=3).mean() / usual.where(usual > 0)
+    down_days = dollar_volume.where(ret < 0, 0.0).rolling(10, min_periods=7).sum()
+    f["down_volume_10d"] = down_days / dollar_volume.rolling(10, min_periods=7).sum().where(lambda t: t > 0)
+    return {k: v.shift(1) for k, v in f.items()}
 
 
 def _base(sids):
@@ -42,7 +72,7 @@ def test_matches_research_prototype(day):
     """The prototype computes everything on the full history and then takes one row; the feature takes only the latest
     253 bars to compute the last day. The two sides are checked number by number."""
     close, volume = _random()
-    want = T.technical(close, volume)                   # row day+1 uses data up to row day
+    want = _prototype(close, volume)                   # row day+1 uses data up to row day
     x = Inputs(ON, _base(close.columns), None, close.iloc[: day + 1].iloc[-253:], volume.iloc[: day + 1].iloc[-60:])
     for name in NAMES:
         got = FEATURES[name].func(x)
@@ -57,7 +87,7 @@ def _next_row(close, volume, name):
     nxt = close.index[-1] + pd.offsets.BDay(1)
     c = pd.concat([close, pd.DataFrame(np.nan, index=[nxt], columns=close.columns)])
     v = pd.concat([volume, pd.DataFrame(np.nan, index=[nxt], columns=volume.columns)])
-    return T.technical(c, v)[name].iloc[-1]
+    return _prototype(c, v)[name].iloc[-1]
 
 
 def test_special_cases():
@@ -90,7 +120,7 @@ def test_on_fixture_matches_prototype(store):
     close = p.price_matrix("close", adjust="total").reindex(days)
     split = p.price_matrix("close", adjust="split").reindex(days)
     volume = p.price_matrix("volume", adjust="split").reindex(days)
-    want = T.technical(close, split * volume)
+    want = _prototype(close, split * volume)
     u = df[df["in_universe"]]
     assert len(u) > 20
     for name in NAMES:

@@ -15,7 +15,7 @@ Notebooks live in `research/`, one folder per topic, numbered in the order you'd
 research/my_topic/1_first_look.ipynb
 ```
 
-`research/README.md` lists the topics so far; read one finished notebook (for example `research/02_grades_short/6_baseline_7d.ipynb`) to see the house style:
+The house style:
 
 - **The conclusion is the first cell**: one sentence on whether it worked, then two or three numbers. Failed ideas are written up and kept too.
 - **Commit the outputs**, so the figures show when someone opens it on GitHub.
