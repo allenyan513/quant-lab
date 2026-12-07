@@ -3,8 +3,7 @@
     checks(settings) -> list[Check]      every check, in the order a newcomer meets them
 
 Each check says ok, warn or fail, what it found, and the command that fixes it. A fail stops a step of the workflow (no data,
-no notebook runner, a broken config.json); a warn only limits it (offline: the data stays at the version already here; no
-database: backtests stay on this laptop). Nothing here writes anything, and every network call has a short timeout.
+no notebook runner, a broken config.json); a warn only limits it (offline: the data stays at the version already here). Nothing here writes anything, and every network call has a short timeout.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ def checks(settings, today: date | None = None) -> list[Check]:
     today = today or datetime.now(NY).date()        # data days are US Eastern dates
     out = [_python(), _settings_files(settings)]
     out += _data(settings, today)
-    out += [_origin(settings), _database(settings), _strategies(), _notebook_runner(), _paper_nodes(settings)]
+    out += [_origin(settings), _strategies(), _notebook_runner(), _paper_nodes(settings)]
     return out
 
 
@@ -46,16 +45,16 @@ def _python() -> Check:
 
 
 def _settings_files(settings) -> Check:
-    """.env is not in git: a teammate gets it from Allen. What matters is a data source: its address and, for the online
+    """.env is not in git: made from .env.example, with the read token from Allen. What matters is a data source: its address and, for the online
     service's https:// endpoint, the read-only token."""
     from quantlab.core.settings import BASE_FILE, REPO
-    fix = f"put the .env file you were given in {REPO}/ (the names it needs are in .env.example)"
+    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
     origin = settings.data_origin
     if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
         missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_DATA_ORIGIN"
         return Check("Settings", WARN, f"{missing}: no address to download the data from", fix)
     if origin.startswith("http") and not settings.read_token:
-        return Check("Settings", FAIL, "QCLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
+        return Check("Settings", FAIL, "QUANTLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
     used = settings.env_file.name if settings.env_file else "environment variables"
     return Check("Settings", OK, f"{used}; data in {settings.data_root}")
 
@@ -90,7 +89,7 @@ def _data(settings, today: date) -> list[Check]:
 def _origin(settings) -> Check:
     origin = getattr(settings, "data_origin", None)
     if not origin:
-        return Check("Data source", WARN, "none configured: the data stays as it is here", "put the .env file you were given in the repo root")
+        return Check("Data source", WARN, "none configured: the data stays as it is here", "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN")
     try:
         from quantlab.data import sync
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
@@ -98,22 +97,6 @@ def _origin(settings) -> Check:
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
                      "connect to the internet to pull updates")
     return Check("Data source", OK, f"reachable, latest version {latest}")
-
-
-def _database(settings) -> Check:
-    from quantlab.engine.backtest import SHARE
-    if not SHARE:                               # 2026-12-03: backtests stay on this laptop, the database isn't used by the six commands
-        return Check("Database", OK, "not used for now: backtests stay on this laptop")
-    if not settings.database_url:
-        return Check("Database", WARN, "none configured: backtests are kept on this laptop only", "")
-    try:
-        import psycopg
-        with psycopg.connect(settings.db_url(), connect_timeout=TIMEOUT) as conn:
-            conn.execute("select 1")
-    except Exception as e:  # noqa: BLE001 -- the database is optional for the strategy commands
-        return Check("Database", WARN, f"can't reach it ({type(e).__name__}): backtests are kept on this laptop only",
-                     "connect to the internet to share backtests with the team")
-    return Check("Database", OK, "reachable: backtests are shared with the team")
 
 
 def _strategies() -> Check:

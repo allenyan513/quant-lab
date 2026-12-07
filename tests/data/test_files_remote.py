@@ -64,7 +64,7 @@ def _connect():
 @pytest.fixture
 def client(origin):
     """The assembled service (create_app), whose master copy is origin. Read-only token r, master token a."""
-    s = settings_mod.load({"QUANTLAB_DATA_ORIGIN": str(origin), "QCLAB_READ_TOKEN": "r", "QCLAB_API_TOKEN": "a",
+    s = settings_mod.load({"QUANTLAB_DATA_ORIGIN": str(origin), "QUANTLAB_READ_TOKEN": "r", "QUANTLAB_API_TOKEN": "a",
                            "QUANTLAB_DATA": str(origin.parent / "srv")})
     return TestClient(create_app(s, connect=_connect))
 

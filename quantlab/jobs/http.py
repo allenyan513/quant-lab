@@ -1,4 +1,4 @@
-"""Endpoints on the api-quant-lab service that trigger jobs. All need the token QCLAB_API_TOKEN.
+"""Endpoints on the api-quant-lab service that trigger jobs. All need the token QUANTLAB_API_TOKEN.
 Cloud Scheduler calls them on a schedule (2026-11-27, replacing GitHub Actions; scripts/scheduler.sh, quantlab/jobs/schedule.py).
 
     POST /tasks/daily/start?as_of=                            start the daily pipeline and return 202 at once (what the scheduler calls; jobs/start.py)

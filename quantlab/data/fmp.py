@@ -58,7 +58,7 @@ class FmpClient:
         recorder: called once per successful response with (endpoint, params, content), used to archive raw responses.
         transport, sleep, clock: replaced with fakes in tests."""
         if not api_key:
-            raise FmpError("-", "no FMP API key (environment variable FMP_API_KEY)")
+            raise FmpError("-", "no FMP API key (environment variable QUANTLAB_FMP_API_KEY)")
         self._key = api_key
         self._http = httpx.Client(base_url=BASE, timeout=90, transport=transport)
         self._gap = 60.0 / max(rate, 1)

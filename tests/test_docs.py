@@ -1,8 +1,8 @@
-"""The docs (docs/**/*.md, shown at /docs by web/src/docs/) stay true to the code (2026-12-02).
+"""The docs (docs/**/*.md) stay true to the code (2026-12-02).
 
 A page that names something that no longer exists fails here, so renaming a file or a command means fixing the docs in the same PR:
 
-- every repo path in `code` (quantlab/..., tests/..., web/..., sql/..., docs/...) exists; a path that only exists after a tutorial step is in EXAMPLES
+- every repo path in `code` (quantlab/..., tests/..., sql/..., docs/...) exists; a path that only exists after a tutorial step is in EXAMPLES
 - every `ql ...` command in a bash block parses: its subcommands and options exist, and with no <placeholder> it parses in full
 - every `from quantlab... import x` in a python block imports
 - every link to another page points at a page that exists, and its #anchor at a heading on it
@@ -27,10 +27,9 @@ PAGES = sorted(DOCS.rglob("*.md"))
 
 # paths the tutorials create on the way (they don't exist in the repo until the reader runs the step)
 EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_study", "research/my_topic")
-GENERATED = ("quantlab/api/internal/static",)   # build outputs, not in git
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
-ROOTS = ("quantlab/", "strategies/", "tests/", "web/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
-TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.dev", ".env.example", "Dockerfile", "uv.lock"}
+ROOTS = ("quantlab/", "strategies/", "tests/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
+TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.example", "Dockerfile", "uv.lock"}
 MERMAID = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "timeline", "gantt", "classDiagram", "erDiagram")
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.M | re.S)
 
@@ -49,8 +48,9 @@ def blocks(text: str, *langs: str) -> list[str]:
 
 
 def heading_id(text: str) -> str:
-    """Same rule as headingId in web/src/docs/content.ts, after the step number is dropped."""
-    text = re.sub(r"^\d+\.\s+", "", text).lower().replace("`", "")
+    """GitHub's anchor for a heading (the docs are read on GitHub since the website went, 2026-12-07): lower case, punctuation
+    dropped, each space a hyphen. "## 1. Write main.py" -> 1-write-mainpy."""
+    text = text.lower().replace("`", "")
     return re.sub(r"\s+", "-", re.sub(r"[^a-z0-9_\s-]", "", text).strip())
 
 
@@ -91,7 +91,7 @@ def repo_paths(text: str) -> set[str]:
 @pytest.mark.parametrize("page", PAGES + AGENT_PAGES, ids=rel)
 def test_named_paths_exist(page: Path):
     missing = sorted(p for p in repo_paths(page.read_text())
-                     if not (REPO / p).exists() and not p.startswith(EXAMPLES + GENERATED))
+                     if not (REPO / p).exists() and not p.startswith(EXAMPLES))
     assert not missing, f"{rel(page)} names paths that don't exist: {missing}"
 
 

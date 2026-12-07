@@ -1,6 +1,6 @@
 """Settings and threads (#332 item 54), checked from the code.
 
-- Settings are read in one place, quantlab/core/settings.py (CLAUDE.md "Settings"): `.env.dev` < `.env` < `.env.prod` (when asked) < environment. A stray
+- Settings are read in one place, quantlab/core/settings.py (CLAUDE.md "Settings"): `.env` < `~/.config/quantlab/prod.env` (when asked) < environment. A stray
   os.environ elsewhere skips that order and the docs (#147, #209).
 - The service answers requests on several threads. Something built lazily and shared (a pool, a client, a connection) must be
   built under a lock, or concurrent first requests each build one: #277 opened a database pool per concurrent first request."""

@@ -4,11 +4,11 @@ A strategy is a folder strategies/<name>/, and each command finds its file there
 
     main.py          ql backtest <name> runs its one QCAlgorithm subclass (quantlab/cli/backtest.py)
     research.ipynb   ql research <name> runs it from top to bottom and saves the outputs into it (quantlab/cli/research.py)
-    config.json      who wrote it, parameters, outputs and paper trading (quantlab/engine/strategy_config.py)
+    config.json      who wrote it, parameters, outputs (quantlab/engine/strategy_config.py)
 
-    ql new                                               ask: name, author, template, description, parameters, paper trading;
+    ql new                                               ask: name, author, template, description, parameters;
                                                          each answer is checked before the next (quantlab/engine/templates.py)
-    ql new <name> [--template ml] [--description ...]    the same without questions (--author, --email, --param k=v, --paper-trade)
+    ql new <name> [--template ml] [--description ...]    the same without questions (--author, --email, --param k=v)
     ql list                                              every strategy: description, research notebook, last backtest
 """
 from __future__ import annotations
@@ -36,7 +36,6 @@ def register(user, admin) -> None:
     n.add_argument("--email", help="defaults to git's user.email")
     n.add_argument("--param", action="append", default=[], metavar="k=v", help="a parameter's default in config.json; "
                                                                                 "may be given more than once")
-    n.add_argument("--paper-trade", action="store_true", help="paper trade it every night (paper_trade.enabled in config.json)")
     n.set_defaults(func=_new)
 
     user.add_parser("list", help="every strategy: what it does, its research notebook, its last backtest").set_defaults(func=_list_strategies)
@@ -72,8 +71,7 @@ def _new(args, settings) -> int:
     next_steps = [(what, f"uv run ql research {spec.name}      (runs research.ipynb)")] if (d / "research.ipynb").is_file() else []
     console.steps(next_steps + [("Backtest it:", f"uv run ql backtest {spec.name}"),
                                 ("Make it yours in", console.rel(d / "main.py") + ("  and research.ipynb" if next_steps else ""))])
-    console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
-                    ("Dashboard", f"{settings.dashboard_url}/strategy/{spec.name}", "(needs ./scripts/dev.sh running)")])
+    console.fields([("Folder", console.rel(d, folder=True))])                     # where things are: last
     return 0
 
 
@@ -100,7 +98,7 @@ def _spec_from_options(args, tpl):
     params = dict(template.parameters)
     for k, v in parse_params(args.param).items():
         params[k] = tpl.check_param(k, template.parameters.get(k, ""), v)
-    return tpl.Spec(name, template.name, author, email, description, params, args.paper_trade)
+    return tpl.Spec(name, template.name, author, email, description, params)
 
 
 def ask(question: str, check, default: str | None = None, read=None):
@@ -120,12 +118,12 @@ def ask(question: str, check, default: str | None = None, read=None):
 def _ask_spec(tpl, read=None):
     """The questions of ql new, in order; each answer is checked before the next question. None when the summary is refused."""
     print("New strategy. Enter alone takes the [default]; Ctrl-C stops, and nothing is written.\n")
-    name = ask("1/6 Name (lowercase letters, digits and underscores, e.g. rsi_dip)", tpl.check_name, read=read)
+    name = ask("1/5 Name (lowercase letters, digits and underscores, e.g. rsi_dip)", tpl.check_name, read=read)
     git_name, git_email = _git_author()
-    author = ask("2/6 Author", tpl.check_author, git_name, read=read)
+    author = ask("2/5 Author", tpl.check_author, git_name, read=read)
     email = ask("    Email (optional)", tpl.check_email, git_email or "", read=read)
     choices = tpl.templates()
-    print("3/6 Template:")
+    print("3/5 Template:")
     width = max(len(t.name) for t in choices)
     for i, t in enumerate(choices, 1):
         print(f"    {i:>2}  {t.name:<{width}}  {_short(t.description)}")
@@ -137,22 +135,20 @@ def _ask_spec(tpl, read=None):
                 return t
         raise ValueError(f"type a number from 1 to {len(choices)}, or a template's name")
     template = ask("    Template", pick, "1", read=read)
-    description = ask("4/6 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
+    description = ask("4/5 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
     params = {}
     if template.parameters:
-        print("5/6 Parameters (main.py reads them with get_parameter; Enter keeps each default):")
+        print("5/5 Parameters (main.py reads them with get_parameter; Enter keeps each default):")
         for k, v in template.parameters.items():
             params[k] = ask(f"    {k}", lambda raw, k=k, v=v: tpl.check_param(k, v, raw), v, read=read)
     else:
-        print("5/6 Parameters: this template has none")
-    paper = ask("6/6 Paper trade it every night on simulated money? (y/n)", _yes_no, "n", read=read)
+        print("5/5 Parameters: this template has none")
     print()
     console.fields([("Name", name), ("Author", author + (f" <{email}>" if email else "")), ("Template", template.name),
-                    ("Description", description or "(none)"), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none"),
-                    ("Paper trade", "yes" if paper else "no")])
+                    ("Description", description or "(none)"), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none")])
     if not ask("Create it? (y/n)", _yes_no, "y", read=read):
         return None
-    return tpl.Spec(name, template.name, author, email, description, params, paper)
+    return tpl.Spec(name, template.name, author, email, description, params)
 
 
 def _yes_no(raw: str) -> bool:
@@ -169,15 +165,15 @@ def _short(text: str, width: int = 90) -> str:
 
 
 def _list_strategies(args, settings) -> int:
-    """ql list: one row per strategy folder, with its last backtest on this laptop or in the database (quantlab/engine/registry.py)."""
+    """ql list: one row per strategy folder, with its last backtest on this laptop (quantlab/engine/registry.py)."""
     from quantlab.engine import registry
-    from quantlab.engine.backtest import SHARE, recorded
+    from quantlab.engine.backtest import recorded
     found = registry.all_strategies()
     if not found:
         console.status(True, "No strategies yet")
         console.steps([("Create one:", "uv run ql new <name>")])
         return 0
-    rows, _ = recorded(settings, limit=500, local=not SHARE)
+    rows = recorded(settings, limit=500)
     last = {}
     for r in rows:                                       # newest first: keep the first finished one per strategy
         if r.get("status") == "completed":
@@ -185,7 +181,7 @@ def _list_strategies(args, settings) -> int:
     table = []
     for s in found:
         r = last.get(s["name"])
-        stats = ((r or {}).get("summary") or {}).get("statistics") or (r or {}).get("statistics") or {}
+        stats = (r or {}).get("statistics") or {}
         when = str((r or {}).get("started_at") or "")[:10] or "-"
         notebook = "yes" if (registry.STRATEGIES / s["name"] / "research.ipynb").is_file() else "-"
         about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or "-"

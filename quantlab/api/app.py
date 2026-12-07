@@ -1,12 +1,12 @@
 """Assembly of the HTTP service api-quant-lab. Start: uvicorn quantlab.api.app:app
 
-    /api/..., /, /dashboard   API and pages: public site and dashboard (quantlab/api/internal/). The live pages are on Cloudflare; here they are only hosted locally
     GET  /health          no token needed
     GET  /files/...       data entry point (files.py; PUT adds files of a registered run): teammates' machines read the source of truth from here, and readers of the
-                          daily results (results/<strategy>/<date>.json) too. Needs the read token QCLAB_READ_TOKEN (or the master token)
+                          daily results (results/<strategy>/<date>.json) too. Needs the read token QUANTLAB_READ_TOKEN (or the master token)
     POST /tasks/...       daily pipeline, deadline check (quantlab/jobs/http.py; called on a schedule by Cloud Scheduler)
 
-/tasks and /api need `Authorization: Bearer <QCLAB_API_TOKEN>` (auth.py; /api also takes a lab member's sign-in, identity.py). Database migrations are run by hand (ql admin db migrate), not at startup.
+/tasks needs `Authorization: Bearer <QUANTLAB_API_TOKEN>` (auth.py). Database migrations are run by hand (ql admin db migrate), not at startup.
+The website and its dashboard API (/api, /dashboard, sign-in) were removed on 2026-12-07; the last commit with them is tagged web-last.
 
 Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
 to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
@@ -25,10 +25,10 @@ from .auth import require_reader, require_token
 
 def create_app(settings=None, connect=None):
     """settings: core.settings.Settings (by default read from environment variables). connect: () -> context manager for a database connection
-    (default is core.db.Pool bound to QCLAB_DATABASE_URL: a connection pool, so each request does not open a new database connection).
+    (default is core.db.Pool bound to QUANTLAB_DATABASE_URL: a connection pool, so each request does not open a new database connection).
     Tests pass their own.
 
-    The database is not migrated here (2026-11-27, like quant-trading): Allen runs `ql admin db migrate` with .env.prod by hand before a release that
+    The database is not migrated here (2026-11-27, like quant-trading): Allen runs `ql admin db migrate` with ~/.config/quantlab/prod.env by hand before a release that
     carries a migration, so starting an instance touches no database. A migration left unrun is caught by the nightly deadline check (jobs/watchdog.py)."""
     settings = settings or settings_mod.load()
     pool = None if connect else db.Pool(settings.db_url())
@@ -53,11 +53,6 @@ def create_app(settings=None, connect=None):
     @app.get("/health")
     def health():
         return {"ok": True}
-
-    # console API and pages (/api, /, /dashboard). Built at startup like the rest: what made that slow was the data libraries its modules imported,
-    # not the routes (issue #268); tests/web/test_modules.py keeps them out
-    from . import internal
-    internal.mount(app, settings, connect)
     return app
 
 

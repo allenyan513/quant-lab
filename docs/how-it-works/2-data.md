@@ -23,7 +23,7 @@ Two layers keep "how to call FMP" apart from "what a response means":
 
 | Layer | File | Job |
 |---|---|---|
-| Client | `quantlab/data/fmp.py` | Rate limit (`QUANTLAB_FMP_RATE` calls a minute), retries with back-off on 429 and 5xx, a traffic limit per run (10 GB, against a runaway loop), and a copy of every response |
+| Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a traffic limit per run (10 GB, against a runaway loop), and a copy of every response |
 | Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
 | Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history) | What to fetch in which order, then check and commit |
 
@@ -195,7 +195,7 @@ How files move (`quantlab/data/sync.py`) depends on how the master is spelled:
 
 | Master spelled as | Who uses it | Can write |
 |---|---|---|
-| `https://...` (the service's `/files`) | Laptops (`.env.dev`) | Only `runs/<run_id>/` files, write-once |
+| `https://...` (the service's `/files`) | Laptops (`.env`) | Only `runs/<run_id>/` files, write-once |
 | `gs://quantlab-data-703253475033` | The Cloud Run service, the owner in an emergency | Yes, under the pipeline lock |
 | A local folder | Tests, a copy of a data directory | Yes |
 

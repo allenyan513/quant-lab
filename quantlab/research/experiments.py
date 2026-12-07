@@ -23,7 +23,7 @@ propagates). On exit it uploads the run directory to the bucket (when this machi
 - If you write more into the run directory after exit (charts): run.upload() uploads again.
 - Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): the console groups studies by name.
 
-Table read/write functions: record_start, record_finish, record_progress, find, get, trials.
+Table read/write functions: record_start, record_finish, find, get, trials.
 """
 import json
 import math
@@ -81,11 +81,6 @@ def record_finish(conn, run_id: str, status: str, summary: dict | None = None, e
     conn.execute("update experiments set status = %s, summary = %s, error = %s, finished_at = now() where run_id = %s",
                  (status, None if summary is None else Jsonb(summary), None if error is None else str(error)[:4000],
                   run_id))
-
-
-def record_progress(conn, run_id: str, progress: dict) -> None:
-    """How far a running backtest has got: {"day": "2017-03-01", "done": 1820, "total": 4230}."""
-    conn.execute("update experiments set progress = %s where run_id = %s and status = 'running'", (Jsonb(progress), run_id))
 
 
 def find(conn, kind: str | None = None, name: str | None = None, status: str | None = None, limit: int = 100,

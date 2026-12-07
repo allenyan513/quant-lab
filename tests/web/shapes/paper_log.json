@@ -1,7 +1,0 @@
-{
- "total": 45,
- "lines": [
-  "2024-12-31 09:00:00 [LOG] morning 2024-12-31: 251 SPY",
-  "2024-12-31 23:59:00 [LOG] Engine: data ends on 2024-12-31; no daily bars on or after 2025-01-02, so on_data and on_end_of_day are skipped"
- ]
-}

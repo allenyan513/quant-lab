@@ -6,7 +6,7 @@ The pipeline then runs inside that second request like before: Cloud Run gives i
 Over HTTP/1.1 Cloud Run does not pass a client's disconnect on to the container, so the run keeps going after the starter has gone
 (https://cloud.google.com/run/docs/troubleshooting). Two runs at once are harmless: the second finds the pipeline lock taken and stops with "busy".
 
-`ql admin job start daily [--as-of D]` does the same from a laptop (Allen, with .env.prod): reruns and backfills.
+`ql admin job start daily [--as-of D]` does the same from a laptop (Allen, with ~/.config/quantlab/prod.env): reruns and backfills.
 """
 from datetime import date
 

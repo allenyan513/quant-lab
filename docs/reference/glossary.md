@@ -42,10 +42,9 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 | **execution** | The fourth framework step: turns targets into market orders. Orders fill at the next open | [The engine](../how-it-works/5-engine.md) |
 | **backtest** | One run of a strategy over its window in the past, with simulated fills, statistics and an equity curve. `ql backtest <name>` | [The engine](../how-it-works/5-engine.md) |
 | **live day** (live mode) | A run of a single day that has no prices yet, the way the daily pipeline runs strategies with outputs on. `ql admin results try <name>`. Not live trading, which is not built yet | [The engine](../how-it-works/5-engine.md#single-day-live-mode) |
-| **paper account** | A strategy's simulated account while paper trading is on (`a1`, `a2`…): one running per strategy, run forward every night, each day stored once | [Paper trading](../how-it-works/11-paper-trading.md) |
-| **segment** | A stretch of a paper account run by one version of the code; a code change on `main` starts the next segment from the same cash and positions | [Paper trading](../how-it-works/11-paper-trading.md#a-code-change-a-new-segment) |
-| **code fingerprint** | A short hash of a strategy folder's `.py` files and its `config.json` parameters, recorded with every backtest. With the engine fingerprint (the fill rules and statistics) it tells whether two backtests are comparable | [Strategies are folders](../how-it-works/6-strategies.md#the-code-fingerprint-and-other-code) |
-| **"Other code"** | The flag on a backtest whose code or engine fingerprint differs from the site's copy: another branch, unmerged changes, or a changed engine. Shown, but not comparable | [Strategies are folders](../how-it-works/6-strategies.md#the-code-fingerprint-and-other-code) |
+| **paper account** | A strategy's simulated account on your laptop (`a1`…): one running per strategy, moved forward by a `ql paper` node one trading day at a time, each day stored once | [Paper trading](../how-it-works/11-paper-trading.md) |
+| **segment** | A stretch of a paper account run by one version of the code; a code change starts the next segment from the same cash and positions | [Paper trading](../how-it-works/11-paper-trading.md#a-code-change-a-new-segment) |
+| **code fingerprint** | A short hash of a strategy folder's `.py` files and its `config.json` parameters, recorded with every paper account segment. With the engine fingerprint (the fill rules and statistics) it tells whether two runs are comparable | [Strategies are folders](../how-it-works/6-strategies.md#the-code-fingerprint) |
 | **outputs** | A strategy's switch (`"outputs": {"enabled": true, ...}` in `config.json`) to publish a result file every trading day | [Strategies are folders](../how-it-works/6-strategies.md#daily-result-files) |
 | **result file** | `results/<name>/<date>.json`: one day's insights of a strategy with outputs on, wrapped with its version and data date. Written once, never changed. The platform's only output | [Strategies are folders](../how-it-works/6-strategies.md#daily-result-files) |
 
@@ -55,7 +54,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 |---|---|---|
 | **run** | One execution of a backtest, a study or a live day, with its own folder `runs/<run id>/` (`run.json`, `log.txt`, …) | [The engine](../how-it-works/5-engine.md#the-run-folder) |
 | **run id** | A run's name: its UTC start time and six random characters, `20261202T154959-30e305` | [The engine](../how-it-works/5-engine.md#the-run-folder) |
-| **experiment** | A run's row in the shared `experiments` table (`kind` = `backtest` or `study`), so the whole team sees it on the dashboard | [Strategies are folders](../how-it-works/6-strategies.md#how-a-backtest-is-recorded) |
+| **experiment** | A study's row in the shared `experiments` table (`kind = study`), so the whole team can list it (`ql admin study list`). Backtests stay on the laptop that ran them | [Research tools](../how-it-works/8-research-tools.md#the-study-registry) |
 | **study** | A recorded research run (`kind = study`): `ql admin study …`, `ql admin lab ablate`, or `with study(name, params)` in a notebook | [Research tools](../how-it-works/8-research-tools.md#the-study-registry) |
 | **ruler** | The fixed test of a score: grade the pool S/A/B/C/D each month, and measure how much more often S beats SPY than the whole pool does (the main metric) | [Research tools](../how-it-works/8-research-tools.md#the-ruler) |
 | **baseline** | (1) The random baseline: what the ruler gives random grades, i.e. what luck looks like. (2) In an ablation, the model without your new column | [Research tools](../how-it-works/8-research-tools.md#the-random-baseline) |
@@ -66,8 +65,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 
 | Term | Means | More |
 |---|---|---|
-| **member** | The default role: can read every dashboard page; writes nothing through the site. On your laptop the database account `qclab_member` can only add study and backtest records | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#signing-in-to-the-dashboard) |
-| **admin** | The role that may also change data through the site (review verdicts) and manage users | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#signing-in-to-the-dashboard) |
-| **owner** | Allen: holds `.env.prod` (full database and bucket access), merges, releases, runs backfills | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md) |
-| **master token** | `QCLAB_API_TOKEN`: the machine credential for the scheduled jobs and the owner in an emergency; treated as admin. Never in the repo | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |
-| **read token** | `QCLAB_READ_TOKEN`: lets a machine read the data through `/files` and upload run folders, nothing else. It is in `.env.dev`, so every clone can pull the data | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |
+| **member account** | The database account `qclab_member` teammates get: it reads the tables and can only add study and backtest records | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-database-accounts) |
+| **owner** | Allen: holds `~/.config/quantlab/prod.env` (full database and bucket access), merges, releases, runs backfills | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md) |
+| **master token** | `QUANTLAB_API_TOKEN`: the machine credential for the scheduled jobs and the owner in an emergency. Never in the repo | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |
+| **read token** | `QUANTLAB_READ_TOKEN`: lets a machine read the data through `/files` and upload run folders, nothing else. It is in the `.env` Allen hands out, which is what lets a laptop pull the data | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |

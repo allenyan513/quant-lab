@@ -7,7 +7,7 @@ each run does grading_day(that moment), i.e. the next trading day. At 21:30, POS
 After it is stuck:
 - Once released (judged, FMP complete) the next scheduled run retries the data update and does the next trading day at that time.
 - Grading days before it on which a live strategy has no result file (results/<id>/<date>.json) are not backfilled by the schedule
-  and need a manual rerun: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <grading day> (the owner, who has the token).
+  and need a manual rerun: QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of <grading day> (the owner, who has the token).
   Go from latest to earliest: run the latest day first and the data is updated once to the day it needs; the data step is skipped for the earlier days, so FMP is not fetched twice.
   If you do not want to wait for the schedule, you can also start the manual runs now, from the latest day.
 """
@@ -20,7 +20,7 @@ from quantlab.live import outputs
 TIME_ZONE = "America/New_York"                                 # Cloud Scheduler's time zone for both jobs; NY is the same zone
 DAILY_CRON = "0,30 17-22 * * 1-5"                              # POST /tasks/daily/start
 WATCHDOG_CRON = "30 21 * * 1-5"                                # POST /tasks/watchdog
-MANUAL = "QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of {day}"
+MANUAL = "QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of {day}"
 LOOKBACK_DAYS = 30                                             # look back at most this many days for grading days without results
 
 

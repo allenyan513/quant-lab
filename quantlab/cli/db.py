@@ -1,8 +1,8 @@
 """ql admin db: database migrations (all admin commands: quantlab/cli/__init__.py).
 
-    ql admin db status          which migrations in sql/ the database (QCLAB_DATABASE_URL) has not run
-    ql admin db migrate         run them. The online database is migrated only this way, by Allen with .env.prod, before
-                                the release that needs it (QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate); the service never migrates
+    ql admin db status          which migrations in sql/ the database (QUANTLAB_DATABASE_URL) has not run
+    ql admin db migrate         run them. The online database is migrated only this way, by Allen with ~/.config/quantlab/prod.env, before
+                                the release that needs it (QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate); the service never migrates
 """
 import sys
 
@@ -38,7 +38,7 @@ def _db_migrate(args, settings) -> int:
         applied = db.migrate(url)
     except psycopg.errors.InsufficientPrivilege as e:
         print(f"{_where(url)}: this account can't migrate ({e.diag.message_primary}). The online database needs the owner account: "
-              "QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate", file=sys.stderr)
+              "QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate", file=sys.stderr)
         return 1
     print(f"{_where(url)}: " + (f"ran {applied}" if applied else "nothing to run"))
     return 0

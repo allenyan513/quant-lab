@@ -9,13 +9,11 @@
       1. Write your idea in  strategies/short_14/main.py
       2. Run a backtest:     uv run ql backtest short_14
 
-      Folder     strategies/short_14/
-      Dashboard  http://localhost:5173/dashboard/strategy/short_14
-                 (needs ./scripts/dev.sh running)
+      Folder  strategies/short_14/
 
 A table (ql list): a bold header, columns as wide as their widest cell, the last one cut with … to the terminal width.
 
-Where things are (Folder, Dashboard) always comes last, right above the prompt, so it is the first thing in sight.
+Where things are (Folder, Report) always comes last, right above the prompt, so it is the first thing in sight.
 
 Colour (green ✓, red ✗, bold titles, dim notes) only when the output is a terminal, so files, pipes and tests get plain text.
 Every function takes `out` (default: sys.stdout at call time, so pytest's capsys sees it).

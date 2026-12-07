@@ -20,7 +20,7 @@
 
 Loading, updating and backfilling are not commands: the daily pipeline updates the data (quantlab/data/update.py), and
 the first load, the backfill and adding delisted companies were one-off jobs (2026-11). To run one again, call
-quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=.env.prod.
+quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env.
 """
 import sys
 from datetime import date
@@ -185,7 +185,7 @@ def _blocked(args, settings) -> int:
     from quantlab.core import db
     from quantlab.data.quality import blocked, describe_blocked
     if not settings.database_url:
-        print("No database configured (QCLAB_DATABASE_URL)", file=sys.stderr)
+        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
         return 1
     from datetime import datetime
 
@@ -205,7 +205,7 @@ def _review(args, settings) -> int:
     from quantlab.data.quality import set_verdict_range, sids_of
     from quantlab.data.store import Store
     if not settings.database_url:
-        print("No database configured (QCLAB_DATABASE_URL)", file=sys.stderr)
+        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
         return 1
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:

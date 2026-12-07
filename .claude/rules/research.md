@@ -36,12 +36,12 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
   **For trial runs use `register=False`**; run it for real once settled.
   Figures written after leaving the `with`: `run.upload()`.
 - **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_feature` (`single_factor` before 2026-12-01), `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
-  the console lists studies grouped by name (`/studies`), not by strategy.
+  studies are listed grouped by name (`ql admin study list`), not by strategy.
 - Models trained inside a backtest (`self.train`, `quantlab/engine/training.py`) are measured in and out of sample by `quantlab/research/evaluate.py` `evaluate_training`
   on the short-horizon ruler (`daily.py`); `ql backtest` runs it by itself.
 - Ablation (`ql admin lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
-- Backtests (`ql backtest`, laptops only) stay on the laptop for now: run directory and report.html only (`SHARE = False` in `quantlab/engine/backtest.py`,
-  Allen 2026-12-03). With it on they are registered in the database and their run directory uploaded, visible on the strategy's page.
+- Backtests (`ql backtest`, laptops only) stay on the laptop: run directory and report.html only. Sharing them (database rows, upload,
+  `backtest_curves`) was removed on 2026-12-07; studies still register and upload.
 
 ## Mining factors from papers (`research/03_paper_factors/<author year_factor>/`)
 

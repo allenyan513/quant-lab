@@ -7,16 +7,16 @@ Every `ql` command, in two groups: the user commands `ql --help` lists, and the 
 ```mermaid
 flowchart LR
     C["a ql command"] --> R{"what does it touch?"}
-    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(.env.dev, which every clone has)"]
-    R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(.env.prod)"]
+    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(the .env from Allen)"]
+    R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(~/.config/quantlab/prod.env)"]
     R -->|"fetches from FMP"| F["needs an FMP key<br/>(and owner, to write)"]
 ```
 
 | Mark | Means |
 |---|---|
-| **anyone** | Works on your laptop with the settings in git (`.env.dev`). Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
-| **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=.env.prod` |
-| **FMP** | Downloads from FMP: needs `FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
+| **anyone** | Works on your laptop with the `.env` you got from Allen. Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop) |
+| **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env` |
+| **FMP** | Downloads from FMP: needs `QUANTLAB_FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
 
 Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md).
 
@@ -47,15 +47,15 @@ an option. `ql --help` lists only these (the course version, 2026-12-03; the res
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql doctor` | Check the settings, the data (there and recent), the data source and database (reachable; both optional), every `config.json`, and the notebook runner. Each problem comes with the command that fixes it; exits 1 if any check fails | anyone |
+| `ql doctor` | Check the settings, the data (there and recent), the data source (reachable; optional), every `config.json`, the notebook runner and the paper nodes. Each problem comes with the command that fixes it; exits 1 if any check fails | anyone |
 | `ql data pull [<remote>] [--version …] [--tables …] [--raw [--endpoint …] [--from …] [--to …]]` | Copy a data version to your laptop; without a remote, from the master in your settings. `--raw` also copies the archived FMP responses (`raw/`), filtered by endpoint and day | anyone |
 | `ql data info` | The data on your laptop: its version, the day it reaches, each table's rows and dates, and your own tables in `data/mine/` | anyone |
 | `ql data versions [<remote>] [--limit 20]` | The versions you can pull, newest first, marking the newest and the one your laptop has | anyone |
-| `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author and email (from git), template, description (optional, one sentence), each parameter (a number stays a number; `version` must be a model that exists), paper trading; then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
-| `ql new <name> [--template ml] [--description …] [--param k=v] [--paper-trade]` | The same without questions (also `--author`, `--email`). Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other template is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
+| `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author and email (from git), template, description (optional, one sentence), each parameter (a number stays a number; `version` must be a model that exists); then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
+| `ql new <name> [--template ml] [--description …] [--param k=v]` | The same without questions (also `--author`, `--email`). Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other template is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
 | `ql list` | Every strategy: whether it has a research notebook, its last finished backtest (annual return, Sharpe), its description | anyone |
 | `ql research <name> [--timeout 600]` | Run `research.ipynb` on this environment's Python kernel, in the strategy's folder, and save the outputs into it. What it prints is shown as it runs; a cell that fails stops it and says which | anyone |
-| `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: for now nothing is recorded or uploaded (`SHARE` in `quantlab/engine/backtest.py`) | anyone |
+| `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: nothing is recorded or uploaded | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
 | `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
 | `ql paper start <name> [--every 10m]` | Trade the days due now (the first time: open the account, place the first orders), then leave a background node that trades each new day once its data is there. No node starts if that first tick fails | anyone |
@@ -71,11 +71,11 @@ again. An unknown command gets the same help (`ql backtst` → `did you mean bac
 How they work: [The engine](../how-it-works/5-engine.md), [Strategies are folders](../how-it-works/6-strategies.md), [Research tools](../how-it-works/8-research-tools.md).
 
 Moved under `ql admin` on 2026-12-03, unchanged: `data status`, `data catalog`, `data mine`, `features list`, `study feature`,
-`results list`, `paper list`, `paper try`, `web`; and new there: `backtest list`, `backtest show`, `paper enable`.
+`results list`, `paper list`, `paper try`; and new there: `backtest list`, `backtest show`, `paper enable`.
 
 ## Admin commands: ql admin --help
 
-Running production (the data, the features, the daily pipeline, the database), fake data, the local server, and the research tools.
+Running production (the data, the features, the daily pipeline, the database), fake data, and the research tools.
 Most write the shared data, so they are owner only; the "anyone" ones read or work on your own copy.
 
 ### Data and features
@@ -93,7 +93,7 @@ Most write the shared data, so they are owner only; the "anyone" ones read or wo
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
 | `ql admin features push <dir>` | Write the staged files as one data version | owner |
 
-There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `.env.prod`.
+There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `~/.config/quantlab/prod.env`.
 
 How they work: [Data](../how-it-works/2-data.md), [The feature library](../how-it-works/7-features.md).
 
@@ -111,23 +111,19 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin results list` | Strategies with outputs on, their versions and horizons | anyone |
 | `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
 | `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |
-| `ql admin paper run <name> [--date …]` | One night of paper trading, as the pipeline runs it. Refused with the read-only endpoint | owner |
 | `ql admin paper try <name> --from <day>` | Replay it from that day to the next open under the paper rules, on your laptop; nothing is stored | anyone |
 
-### Past backtests and paper trading
+### Past backtests
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin backtest list [<name>] [--limit 20]` | Past backtests, newest first, with annual return and Sharpe: this laptop's while sharing is off; with it on, everyone's from the database | anyone |
-| `ql admin backtest show <run_id>` | One backtest: who ran it, the window, parameters, code and data versions, every statistic, its folder and dashboard page | anyone |
-| `ql admin paper enable <name>` | Turn paper trading on in the strategy's `config.json`; commit it, and it runs every night once merged into `main` | anyone |
-| `ql admin paper list` | Strategies with paper on, and their running account | anyone |
+| `ql admin backtest list [<name>] [--limit 20]` | This laptop's past backtests, newest first, with annual return and Sharpe | anyone |
+| `ql admin backtest show <run_id>` | One backtest: when it ran, the window, parameters, code and data versions, every statistic, its folder | anyone |
 
-### Local server, database and fake data
+### Database and fake data
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin web [--port 8000] [--reload]` | Run the API and the built site locally. `./scripts/dev.sh` runs it for you | anyone |
 | `ql admin db status` | Which migrations in `sql/` the database hasn't run | anyone |
 | `ql admin db migrate` | Run them. The online database is migrated only this way, before the release that needs it | owner (or a local database) |
 | `ql admin data fake <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
@@ -149,8 +145,7 @@ Research itself happens in notebooks ([Research tools](../how-it-works/8-researc
 
 | Command | What it does |
 |---|---|
-| `./scripts/dev.sh` | The local site with live reload: API on port 8010, site on http://localhost:5173/ (dashboard at `/dashboard/`, these docs at `/docs`). `API_PORT=… WEB_PORT=…` change the ports |
-| `./scripts/check.sh` | The check before a pull request: ruff, the file rules (`scripts/check_files.py`), the fast tests of every area the branch changed, and `tsc` + `vitest` if `web/` changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
+| `./scripts/check.sh` | The check before a pull request: ruff, the file rules (`scripts/check_files.py`), the fast tests of every area the branch changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
 | `uv run pytest tests/engine -m "not slow"` | While writing: the fast tests of one area, in seconds |
 | `uv run pytest` | Every test, slow ones included (about 3 minutes). CI runs this on the release; rarely needed locally |
 

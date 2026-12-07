@@ -1,9 +1,9 @@
-"""Authentication: one shared token (QCLAB_API_TOKEN). Cloud Scheduler (/tasks) uses it.
-The console (/api) accepts it plus signed-in people (Neon Auth JWT + the lab member table): see identity.py. With no token configured (local) there is no check.
+"""Authentication: one shared token (QUANTLAB_API_TOKEN). Cloud Scheduler (/tasks) uses it.
+With no token configured (local) there is no check.
 
 The comparison is unchanged (hmac.compare_digest on the whole "Bearer <token>").
 
-The read-only data entry point /files (files.py) has its own read-only token QCLAB_READ_TOKEN: given to teammates, it can only download data and cannot call other endpoints.
+The read-only data entry point /files (files.py) has its own read-only token QUANTLAB_READ_TOKEN: given to teammates, it can only download data and cannot call other endpoints.
 """
 import hmac
 
@@ -11,12 +11,12 @@ from fastapi import Header, HTTPException
 
 
 def require_token(settings):
-    """FastAPI dependency: the request header Authorization must be "Bearer <QCLAB_API_TOKEN>", otherwise 401."""
+    """FastAPI dependency: the request header Authorization must be "Bearer <QUANTLAB_API_TOKEN>", otherwise 401."""
     return _require(settings.api_token)
 
 
 def require_reader(settings):
-    """Dependency of the read-only data entry point: either QCLAB_READ_TOKEN or QCLAB_API_TOKEN works. With neither configured (local) there is no check."""
+    """Dependency of the read-only data entry point: either QUANTLAB_READ_TOKEN or QUANTLAB_API_TOKEN works. With neither configured (local) there is no check."""
     return _require(settings.read_token, settings.api_token)
 
 

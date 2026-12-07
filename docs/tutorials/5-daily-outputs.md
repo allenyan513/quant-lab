@@ -3,7 +3,7 @@
 You will make your strategy publish its views every trading day: one result file per day that anyone with the read-only token can download. You check a day on your laptop; after your pull request is merged, the platform writes the files.
 
 > [!TIP]
-> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin results try`, and, once merged, a file `results/<name>/<date>.json` every trading day, shown on the strategy's **Outputs** tab.
+> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin results try`, and, once merged, a file `results/<name>/<date>.json` every trading day, readable with the read token.
 >
 > **You need:** a strategy that backtests ([tutorial 3](3-first-strategy.md)), and a reason to follow it daily ([tutorial 4](4-study-a-feature.md) helps there).
 
@@ -14,7 +14,7 @@ flowchart LR
     P["Daily pipeline<br/>evening of day D−1"] --> E["runs your strategy<br/>for day D, one day only"]
     E --> I["the insights it emitted"]
     I --> F["results/name/D.json<br/>written once"]
-    F --> X["the dashboard's Outputs tab,<br/>anyone with the read token"]
+    F --> X["anyone with the read token"]
 ```
 
 A result file is the platform's only output. It says which stocks your strategy likes for one day and how much: exactly the **insights** your code emitted, wrapped with what produced them. Nothing grades, trades or publishes them further; whoever reads the file decides what to do with it.
@@ -120,10 +120,9 @@ class RsiDip(QCAlgorithm):
 | `outputs.format` | Only `1` exists |
 | `outputs.horizon` | Required when enabled: `<n>m` for months or `<n>d` for trading days |
 | `parameters.version` | Required when enabled: written into every file |
-| `paper_trade` | Paper trading, separate from outputs: [Paper trading](../how-it-works/11-paper-trading.md) |
 | `live_trade` | Not built yet: leave it out or `false` |
 
-The reader is strict: an unknown key, or a key dropped earlier (`title`, `live`, a top-level `horizon`), is an error that names the file and the fix, so a typo can't silently drop a strategy from the daily run. `quantlab/engine/strategy_config.py` holds the rules, and `tests/engine/test_strategy_config.py` checks every `config.json` in git.
+The reader is strict: an unknown key, or a key dropped earlier (`title`, `live`, a top-level `horizon`, `paper_trade`), is an error that names the file and the fix, so a typo can't silently drop a strategy from the daily run. `quantlab/engine/strategy_config.py` holds the rules, and `tests/engine/test_strategy_config.py` checks every `config.json` in git.
 
 See which strategies have outputs on in your working copy:
 
@@ -168,7 +167,7 @@ Ignore the statistics it prints; one day has none worth reading. Look in the fol
 > [!WARNING]
 > `ql admin results try` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
 
-Don't use `ql admin results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one from your local dashboard.
+Don't use `ql admin results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one.
 
 ## 4. Open a pull request; after the merge
 
@@ -179,17 +178,17 @@ flowchart LR
     D["21:30 watchdog"] -.->|"a file missing?"| E["Alert email<br/>to the owner"]
 ```
 
-Open the PR into `dev` as usual. Once Allen merges and releases it to `main`, the online pipeline picks up your `config.json`: from the next weekday evening it writes `results/rsi_dip/<next trading day>.json`, and your strategy's **Outputs** tab on the online dashboard shows the latest file. The overview's **Daily outputs** column says `Written` for the day, or why not.
+Open the PR into `dev` as usual. Once Allen merges and releases it to `main`, the online pipeline picks up your `config.json`: from the next weekday evening it writes `results/rsi_dip/<next trading day>.json`, and `index.json` lists the latest day ([step 5](#5-how-others-read-the-files)).
 
-If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. System › Pipeline shows each call and each try with its error.
+If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. Each try is recorded with its error in the database (`job_runs`).
 
 ## 5. How others read the files
 
-Anyone outside the team reads them from the online service with the read-only token (`QCLAB_READ_TOKEN`: teammates have it in `.env.dev`; outsiders get it from Allen):
+Anyone outside the team reads them from the online service with the read-only token (`QUANTLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
 
 ```bash
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
 ```
 
 `index.json` first, to learn the latest day and version; then the day's file. The same token reads the data, but can't change anything except adding a backtest's own run files. Details: `quantlab/api/files.py`.
@@ -220,7 +219,7 @@ Your laptop can't write the bucket, by design, so these steps are his:
 | Step | Why it needs him |
 |---|---|
 | Merge into `dev`, release to `main` | Only the code on `main` runs in the pipeline |
-| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env.dev` |
+| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env` |
 | Rerun a missed day (`ql admin job start daily --as-of <day>`) | It needs the service's master token |
 | Give an outsider the read token | It is shared by hand |
 

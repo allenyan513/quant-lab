@@ -10,8 +10,8 @@ Two kinds of commands (Allen 2026-12-03):
       ql research <name>         run strategies/<name>/research.ipynb (it trains the model and saves it)
       ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
 - admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
-  past backtests, paper trading, fake data, the local server (ql admin web, which ./scripts/dev.sh starts), and the research tools.
-  Most need write access (.env.prod).
+  past backtests, paper trading, fake data, and the research tools.
+  Most need write access (~/.config/quantlab/prod.env).
 
 Following https://clig.dev and how git and gh behave: `ql` alone prints the help, the help is grouped by step with examples, an unknown
 command gets the nearest ones ("did you mean"), and a strategy name that doesn't exist is asked for again on a terminal (cli/strategy.py).
@@ -37,14 +37,13 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.strategy",          # ql new, ql list
     "quantlab.cli.research",          # ql research
     "quantlab.cli.backtest",          # ql backtest, ql admin backtest
-    "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper while paper.CLOUD is on
+    "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper try
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
     "quantlab.cli.db",                # ql admin db
     "quantlab.cli.features",          # ql admin features
     "quantlab.cli.study",             # ql admin study
     "quantlab.cli.lab",               # ql admin lab
-    "quantlab.cli.web",               # ql admin web
 ]
 
 

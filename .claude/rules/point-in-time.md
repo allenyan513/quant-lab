@@ -47,7 +47,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
 - **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
   1. First backfill the features the new version uses into the daily grid (`ql admin features build --grid D …`);
-  2. `ql admin results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `.env.prod`),
+  2. `ql admin results history <ID> --version v6 --from <a year before the switch date> --to <the day before the switch date>` (needs bucket write access: `~/.config/quantlab/prod.env`),
      written to `results/<ID>/history/v6/`. Readers who see the version change go read it, so the stock-page charts stay continuous;
   3. Change `version` in `strategies/<ID>/config.json` and merge into `main`; if the switch happens later than planned, rerun the same command with `--to` moved to the day before the switch.
 - Results missing for a day: `ql admin results produce <ID> --date <date>` (skipped if already there).
