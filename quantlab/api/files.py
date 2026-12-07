@@ -6,9 +6,9 @@
                              teammates have no bucket access. Only for a run_id already in experiments, at most MAX_PUT bytes, and write-once:
                              an existing file with other content is 409 (the same content again is fine, so a retried upload passes).
 
-Needs `Authorization: Bearer <QCLAB_READ_TOKEN>` (or QCLAB_API_TOKEN). The one write is the PUT above, confined to runs/<a registered run>/:
+Needs `Authorization: Bearer <QUANTLAB_READ_TOKEN>` (or QUANTLAB_API_TOKEN). The one write is the PUT above, confined to runs/<a registered run>/:
 the data itself (manifests, tables, models, daily results, paper accounts) cannot be changed from here, and HttpRemote (quantlab/data/sync.py) refuses every
-other write. Allen 2026-11-29: the read token is in .env.dev, so anyone with the repo can add files to a run directory; accepted for now.
+other write. Allen 2026-11-29: every teammate has the read token (in their .env, from Allen), so any of them can add files to a run directory; accepted for now.
 
 Only CURRENT and files under manifests/, core/, features/, models/, runs/, results/, paper/ and raw/ can be read. raw/ holds the archived
 FMP and Ken French responses (~850 MB on 2026-12-04): served since 2026-12-04 so teammates can check "what did FMP say that day"

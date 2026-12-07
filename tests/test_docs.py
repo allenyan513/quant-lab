@@ -30,7 +30,7 @@ EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_s
 GENERATED = ("quantlab/api/internal/static",)   # build outputs, not in git
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
 ROOTS = ("quantlab/", "strategies/", "tests/", "web/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
-TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.dev", ".env.example", "Dockerfile", "uv.lock"}
+TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.example", "Dockerfile", "uv.lock"}
 MERMAID = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "timeline", "gantt", "classDiagram", "erDiagram")
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.M | re.S)
 

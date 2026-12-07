@@ -7,16 +7,16 @@ Every `ql` command, in two groups: the user commands `ql --help` lists, and the 
 ```mermaid
 flowchart LR
     C["a ql command"] --> R{"what does it touch?"}
-    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(.env.dev, which every clone has)"]
-    R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(.env.prod)"]
+    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(the .env from Allen)"]
+    R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(~/.config/quantlab/prod.env)"]
     R -->|"fetches from FMP"| F["needs an FMP key<br/>(and owner, to write)"]
 ```
 
 | Mark | Means |
 |---|---|
-| **anyone** | Works on your laptop with the settings in git (`.env.dev`). Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
-| **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=.env.prod` |
-| **FMP** | Downloads from FMP: needs `FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
+| **anyone** | Works on your laptop with the `.env` you got from Allen. Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop for now) |
+| **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env` |
+| **FMP** | Downloads from FMP: needs `QUANTLAB_FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
 
 Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md).
 
@@ -93,7 +93,7 @@ Most write the shared data, so they are owner only; the "anyone" ones read or wo
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
 | `ql admin features push <dir>` | Write the staged files as one data version | owner |
 
-There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `.env.prod`.
+There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `~/.config/quantlab/prod.env`.
 
 How they work: [Data](../how-it-works/2-data.md), [The feature library](../how-it-works/7-features.md).
 

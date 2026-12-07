@@ -107,8 +107,8 @@ Database tables change only through numbered files in `sql/`:
 - **The owner runs them by hand, before merging the release** that needs them. The service never migrates when it starts.
 
 ```bash
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin db status    # which numbers haven't run
-QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate   # run them, all in one transaction
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db status    # which numbers haven't run
+QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate   # run them, all in one transaction
 ```
 
 `migrate` in `quantlab/core/db.py` runs every number with no record yet (not just those above the highest), all in one transaction under a lock. Prefer migrations that only add (a table, a column), so the code still running keeps working while the migration runs ahead of the release. If a migration is forgotten, the new code fails where it needs it, and the 21:30 watchdog sends an alert that lists the numbers not run.
@@ -158,7 +158,7 @@ These pages live in `docs/` and are checked by `tests/test_docs.py`, which runs 
 - imports a name from `quantlab` in a python block that doesn't exist;
 - links to a page or a heading that doesn't exist, or links to a repo file (the repo is private; files are named in `code`, not linked);
 - has a mermaid block that doesn't name a diagram type, or not exactly one `#` title;
-- prints the database password or the read token from `.env.dev`.
+- prints the database password or the read token from `.env` (the repository is public).
 
 So a pull request that renames a file, a command or a function fixes the pages that mention it in the same pull request. `web/src/docs/content.test.ts` checks the other half: each page gets one address on the site and links between pages resolve.
 

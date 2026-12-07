@@ -18,7 +18,7 @@ class QuantLabError(Exception):
 class ConfigError(QuantLabError):
     """A setting is missing or points at nothing (quantlab/core/settings.py)."""
 
-    fix = "put the .env file you were given in the repo root (the names it needs are in .env.example)"
+    fix = "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
 
 
 class StoreConflict(QuantLabError):

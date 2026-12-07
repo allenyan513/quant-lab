@@ -5,30 +5,30 @@ You will install QuantLab, download the shared data to your laptop, start the lo
 > [!TIP]
 > **You get:** a working copy of the repo, the data in `data/`, and the dashboard at `http://localhost:5173/dashboard/` showing every strategy and the data's current version.
 >
-> **You need:** access to the GitHub repo, `git`, [uv](https://docs.astral.sh/uv/), Node.js with `pnpm` (`corepack enable` gives you the version the repo asks for), about 5 GB of free disk, and a Google account or an email address for the sign-in.
+> **You need:** the read token from Allen (graders: in our submission), `git`, [uv](https://docs.astral.sh/uv/), Node.js with `pnpm` (`corepack enable` gives you the version the repo asks for), about 5 GB of free disk, and a Google account or an email address for the sign-in.
 
 ## 1. Clone and install
 
 ```bash
-git clone git@github.com:allenyan513/quant-lab.git
+git clone https://github.com/allenyan513/quant-lab.git
 cd quant-lab
 uv sync
 ```
 
 `uv sync` installs Python 3.12 and everything in `pyproject.toml` into `.venv/`, including the notebook kernel, `pytest` and `lightgbm`. After that every command runs as `uv run ...`; the command-line tool is `ql` (`uv run ql --help`).
 
-There is nothing to configure. `.env.dev`, which is in git, already holds two low-privilege settings: where to download the data from (read only) and a database account that can read everything and add only your own study and backtest records. Your own overrides go in `.env` (not in git), but you don't need one to start.
+Then make your `.env` from the example and fill in the read token: `cp .env.example .env`, and put the token after `QUANTLAB_READ_TOKEN=`. The data's address is already filled in. Two more lines are optional and also come from Allen: a database account that can read everything and add only your own study and backtest records (`QUANTLAB_DATABASE_URL`), and the sign-in address for the local dashboard (`QUANTLAB_NEON_AUTH_URL`). `.env` is not in git (the repository is public).
 
 ## 2. Pull the data
 
 ```mermaid
 flowchart LR
     B[("Bucket<br/>the only copy")] --> S["Online service<br/>/files, read only"]
-    S -->|"ql data pull<br/>(read token from .env.dev)"| L["Your laptop<br/>data/"]
+    S -->|"ql data pull<br/>(read token from .env)"| L["Your laptop<br/>data/"]
     L --> R["notebooks, backtests,<br/>the local dashboard"]
 ```
 
-Your laptop has no access to the bucket itself. It downloads through the online service's read-only door, `/files`, with the read token from `.env.dev`.
+Your laptop has no access to the bucket itself. It downloads through the online service's read-only door, `/files`, with the read token from your `.env`.
 
 ```bash
 uv run ql data pull
@@ -75,7 +75,7 @@ uv run ql doctor
 
 ```text
 ✓ Python           3.12.14
-✓ Settings         .env.dev; data in …/quant-lab/data
+✓ Settings         .env; data in …/quant-lab/data
 ✓ Data             version 2026-12-02T2227Z-81b05e, up to 2026-12-02
 ✓ Features         the features table is here
 ✓ Data source      reachable, latest version 2026-12-02T2227Z-81b05e
@@ -99,7 +99,7 @@ This starts two things and stops both on Ctrl-C:
 
 | Port | What |
 |---|---|
-| 8010 | The API (`ql admin web`): reads the database with the member account from `.env.dev`, and the data in `data/` |
+| 8010 | The API (`ql admin web`): reads the database with the member account from `.env`, and the data in `data/` |
 | 5173 | The web pages (Vite), reloading when you edit `web/` |
 
 The first run installs the web packages (`pnpm --dir web install`). When it is ready it prints:
@@ -134,7 +134,7 @@ Open `http://localhost:5173/dashboard/`. You are sent to the sign-in page. The l
 - **Continue with Google**, or
 - **Create account** with your name, email and a password. Neon Auth emails you a 6-digit code; enter it on the next page (it expires after 15 minutes, check your spam folder).
 
-Locally, everyone who signs in with a verified email is a **member**: you can open every page, and nothing on the dashboard writes. That is because the database account in `.env.dev` may not read the member list, so the local API can't look up your real role. Your **Account** page says so, and the **Users** page is not there. Your real role applies on the online site. Details: `quantlab/api/identity.py`.
+Locally, everyone who signs in with a verified email is a **member**: you can open every page, and nothing on the dashboard writes. That is because the database account in `.env` may not read the member list, so the local API can't look up your real role. Your **Account** page says so, and the **Users** page is not there. Your real role applies on the online site. Details: `quantlab/api/identity.py`.
 
 ## 5. A short tour
 
@@ -162,7 +162,7 @@ QUANTLAB_ENV_FILE= uv run python -m quantlab.api.internal.dev   # API on port 80
 pnpm --dir web dev                                              # in another terminal: http://localhost:5173/dashboard/
 ```
 
-`QUANTLAB_ENV_FILE=` (set to nothing) makes it ignore `.env.dev`, so it uses no online database and no sign-in. The first start makes a fake data directory, `data-dev/`: 80 made-up companies from 2019 to 2024, with fake backtests, studies and daily runs. Its clock is set to 2025-01-02, the day after the fake data ends. The dashboard shows an orange **Open** banner: nobody signs in and everyone is an admin, which only tests and this server do.
+`QUANTLAB_ENV_FILE=` (set to nothing) makes it read no `.env`, so it uses no online database and no sign-in. The first start makes a fake data directory, `data-dev/`: 80 made-up companies from 2019 to 2024, with fake backtests, studies and daily runs. Its clock is set to 2025-01-02, the day after the fake data ends. The dashboard shows an orange **Open** banner: nobody signs in and everyone is an admin, which only tests and this server do.
 
 ## The result
 
@@ -170,12 +170,12 @@ Your dashboard's **Overview** lists the team's strategies (`long_12m`, `short_7d
 
 ## If something goes wrong
 
-- **`Data endpoint … rejected the token: check QCLAB_READ_TOKEN in .env`**: a `.env` of yours overrides the read token from `.env.dev` with an old one. Delete that line from `.env`.
+- **`Data endpoint … rejected the token: check QUANTLAB_READ_TOKEN in .env`**: your `.env` has an old read token (they are changed from time to time). Ask Allen for the current `.env`.
 - **`Data: could not reach the source of truth … using local version (none yet)`**: you are offline, or the service is down. Commands carry on with what is local; with nothing local yet, pull again when you are back online.
 - **`The API did not start; see the error above`** from `dev.sh`: the lines above it are the API's own error, usually a Python error after a branch switch. Run `uv sync` and try again.
 - **`Verify your email first: enter the code we sent you`**: the account exists but its email isn't verified. Sign in again and enter the 6-digit code.
-- **`QCLAB_DATABASE_URL is not a local database`** from the fake-data site: you left out `QUANTLAB_ENV_FILE=` at the front of the command.
-- **`No QCLAB_DATABASE_URL and no initdb`**: the fake-data site needs PostgreSQL installed.
+- **`QUANTLAB_DATABASE_URL is not a local database`** from the fake-data site: you left out `QUANTLAB_ENV_FILE=` at the front of the command.
+- **`No QUANTLAB_DATABASE_URL and no initdb`**: the fake-data site needs PostgreSQL installed.
 
 ## Next
 

@@ -46,16 +46,16 @@ def _python() -> Check:
 
 
 def _settings_files(settings) -> Check:
-    """.env is not in git: a teammate gets it from Allen. What matters is a data source: its address and, for the online
+    """.env is not in git: made from .env.example, with the read token from Allen. What matters is a data source: its address and, for the online
     service's https:// endpoint, the read-only token."""
     from quantlab.core.settings import BASE_FILE, REPO
-    fix = f"put the .env file you were given in {REPO}/ (the names it needs are in .env.example)"
+    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
     origin = settings.data_origin
     if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
         missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_DATA_ORIGIN"
         return Check("Settings", WARN, f"{missing}: no address to download the data from", fix)
     if origin.startswith("http") and not settings.read_token:
-        return Check("Settings", FAIL, "QCLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
+        return Check("Settings", FAIL, "QUANTLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
     used = settings.env_file.name if settings.env_file else "environment variables"
     return Check("Settings", OK, f"{used}; data in {settings.data_root}")
 
@@ -90,7 +90,7 @@ def _data(settings, today: date) -> list[Check]:
 def _origin(settings) -> Check:
     origin = getattr(settings, "data_origin", None)
     if not origin:
-        return Check("Data source", WARN, "none configured: the data stays as it is here", "put the .env file you were given in the repo root")
+        return Check("Data source", WARN, "none configured: the data stays as it is here", "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN")
     try:
         from quantlab.data import sync
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()

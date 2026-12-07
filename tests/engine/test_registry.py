@@ -101,7 +101,7 @@ def test_ql_new_links_to_the_local_dashboard(strategies_dir, capsys):
 def test_ql_new_scaffolds_and_the_template_runs(fresh_store, pg, connect, strategies_dir, monkeypatch, capsys):
     """The ml template end to end: ql new, then ql research trains and saves the model, then ql backtest loads it and trades."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
-    monkeypatch.setenv("QCLAB_DATABASE_URL", pg)
+    monkeypatch.setenv("QUANTLAB_DATABASE_URL", pg)
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
     assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out

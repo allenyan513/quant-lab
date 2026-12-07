@@ -17,7 +17,7 @@ import RunRecords, { RECORDS } from "./Runs";
 
 const AXIS = { from: 16 * 60, to: 23 * 60 };            // 16:00 (the close) to 23:00
 const HOURS = [16, 17, 18, 19, 20, 21, 22, 23];
-const MANUAL_CMD = "QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of DAY";
+const MANUAL_CMD = "QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of DAY";
 
 /** What a state is called on this page. */
 const STATE_TEXT: Record<string, string> = {

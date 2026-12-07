@@ -6,7 +6,7 @@
  *   /reset-password    ?token=... from that link -> a new password
  *
  * Who may enter is decided by the backend (/api/lab/me, quantlab/api/identity.py): any account with a verified email; disabled accounts stay out.
- * The master token (QCLAB_API_TOKEN) entry is tucked under the sign-in form, for Allen's emergencies only. */
+ * The master token (QUANTLAB_API_TOKEN) entry is tucked under the sign-in form, for Allen's emergencies only. */
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get, getToken, setToken } from "../api/client";
@@ -489,7 +489,7 @@ export function ResetPassword() {
   );
 }
 
-/** Master token entry: it is QCLAB_API_TOKEN (the same one the scheduler uses), for Allen's emergencies only. Stored in this browser. */
+/** Master token entry: it is QUANTLAB_API_TOKEN (the same one the scheduler uses), for Allen's emergencies only. Stored in this browser. */
 function TokenEntry({ next }: { next: string }) {
   const [open, setOpen] = useState(false);
   const [token, setValue] = useState("");
@@ -521,7 +521,7 @@ function TokenEntry({ next }: { next: string }) {
       <Panel flush>
         <PanelHead title="Sign in with the master token" note="The token is stored in this browser" />
         <div className="cx-dialog-body">
-          <Field label="Token (QCLAB_API_TOKEN)">
+          <Field label="Token (QUANTLAB_API_TOKEN)">
             <input type="password" value={token} onChange={(e) => setValue(e.target.value)} autoFocus autoComplete="current-password" style={fieldStyle} />
           </Field>
           {error && <ErrorLine text={error} />}
