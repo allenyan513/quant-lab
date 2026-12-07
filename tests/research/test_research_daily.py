@@ -65,3 +65,15 @@ def test_against_the_pool():
     assert got["main"].iloc[i] == pytest.approx((beat[hi].mean() - beat.mean()) * 100)
     assert got["ex_s"].iloc[i] == pytest.approx((r[hi].mean() - r.mean()) * 100)
     assert got["base"].between(45, 50).all()
+
+
+def test_random_baseline_is_centred_on_zero():
+    rng = np.random.default_rng(1)
+    idx = pd.bdate_range("2020-06-01", periods=260)
+    px = pd.DataFrame(100 * np.exp(rng.normal(0, 0.02, (260, 80)).cumsum(axis=0)), index=idx)
+    universe = pd.DataFrame(True, index=idx, columns=px.columns)
+    r = DY.random_baseline(universe, px, None, 3, draws=60, min_names=20)
+    assert len(r) == 60 and {"main", "main_t", "ex_S", "ex_D", "S-D", "过线"} <= set(r.columns)
+    assert abs(r["main"].mean()) < 0.5 and abs(r["ex_S"].mean()) < 0.1 and r["main"].std() > 0
+    again = DY.random_baseline(universe, px, None, 3, draws=60, min_names=20)
+    pd.testing.assert_frame_equal(r, again)                                # same seed, same result

@@ -223,18 +223,7 @@ After the release the daily pipeline computes every registered feature for each 
 
 ## For the 7-day signal
 
-The short-term product ranks stocks by their return over the next **7 trading days**, graded every day, against the median stock instead of SPY. Its ruler is `quantlab/research/daily.py` and its data comes from `short_signal.dataset`, which reads the daily grid of the features table:
-
-```python
-import quantlab.research.daily as DY
-import short_signal as SS          # research/02_grades_short/short_signal.py: run this in a notebook in that folder
-
-data = SS.dataset(store, first="2024-11-18")     # one row per stock per day, with the answer y
-t = DY.top_bottom(SS.to_wide(data, data.d["rsi_14"]), data.universe, data.px, None, data.horizon, min_names=50)
-print(DY.summarise(t, data.horizon))
-```
-
-On the fake data (24 days, 75 stocks; the real default is `min_names=500`) `rsi_14` gives a main metric of −3.0 with `t` −1.2: no signal. `research/02_grades_short/6_baseline_7d.ipynb` is the full version, with its random baseline.
+The short-term product ranks stocks by their return over the next **7 trading days**, graded every day, against the median stock instead of SPY. Its ruler is `quantlab/research/daily.py`: `top_bottom` takes wide tables (rows = trading days, columns = `sid`) of your signal, the stock pool and adjusted closes, `summarise` turns its rows into the main metric and its `t`, and `random_baseline` shows what a signal with no skill scores. The study code and notebooks that built these tables for the 7-day signal were retired with the `research/` folder on 2026-12-07 (git history before commit `e4df451`).
 
 ### Combining features: rolling training
 
@@ -247,14 +236,13 @@ timeline
     2014 : retrain on 2008–2013, score 2014
 ```
 
-No single feature passes the 7-day ruler; a machine-learning model that combines about 25 of them does. A model learns from examples where the answer is known, so it must never be scored on days it learned from: that would be grading a student on the exam they studied. **Rolling training** (`short_signal.walk_forward`) trains one model per year, using only days whose 7-day answers were already known before that year began, scores that year, then moves on. Every score is then "out of sample", like a trader who could only use the past. `research/02_grades_short/5_ml_short_signal.ipynb` walks through it with figures. On the fake data there are too few days to train anything.
+No single feature passes the 7-day ruler; a machine-learning model that combines about 25 of them does. A model learns from examples where the answer is known, so it must never be scored on days it learned from: that would be grading a student on the exam they studied. **Rolling training** trains one model per year, using only days whose 7-day answers were already known before that year began, scores that year, then moves on. Every score is then "out of sample", like a trader who could only use the past. A strategy does the same inside a backtest with `self.train` (`strategies/short_7d_wf/`). On the fake data there are too few days to train anything.
 
 ## If something goes wrong
 
 - **`Feature momentum_6_1 is not in the features table. Run ql admin features build --grid D … first`** from `ql admin study feature`: the feature is only in your code, not in the shared table, until it is merged and backfilled. Score it from your staged files (step 5).
 - **`StoreReadOnly: Local data is a read-only copy of https://…`** (after a traceback): you ran `ql admin features build` without `--dry-run` or `--stage`, or `ql admin features push`. That is the read-only copy doing its job.
 - **`ValueError: Feature momentum_6_1 is registered twice`**: two features share a name, or a notebook cell that defines a feature with `@feature` ran twice. Restart the kernel.
-- **`KeyError: The features table has no columns [...]`** from `short_signal.dataset`: same cause as the first item; it reads only the shared table.
 - **`top_bottom` returns nothing, or the summary is all NaN**: it skips days with fewer than `min_names` stocks (500 by default). A small pool, or a filter, leaves no days.
 
 ## Next

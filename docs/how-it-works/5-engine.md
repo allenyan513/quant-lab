@@ -202,7 +202,7 @@ flowchart LR
     S -->|models.latest| P["Score each day<br/>until the next training"]
 ```
 
-In plain words: a model learns from examples, and an example is "a stock's features on day D" together with "how the stock did over the next h trading days". On day T you can't know how a stock did over days that haven't happened yet, so the newest h rating days have no answer and are left out. `self.training_data` makes that cut for you through the point-in-time portal, the same cut as research's rolling training (`short_signal.walk_forward`). The model then scores the days after T, which it never saw: every score is out of sample, as if you had really run it back then.
+In plain words: a model learns from examples, and an example is "a stock's features on day D" together with "how the stock did over the next h trading days". On day T you can't know how a stock did over days that haven't happened yet, so the newest h rating days have no answer and are left out. `self.training_data` makes that cut for you through the point-in-time portal, the same cut as rolling training in research. The model then scores the days after T, which it never saw: every score is out of sample, as if you had really run it back then.
 
 ```python title="the shape of it (strategies/short_7d_wf/main.py is the full example)"
 def initialize(self):
