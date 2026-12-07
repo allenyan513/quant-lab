@@ -72,8 +72,7 @@ def _new(args, settings) -> int:
     next_steps = [(what, f"uv run ql research {spec.name}      (runs research.ipynb)")] if (d / "research.ipynb").is_file() else []
     console.steps(next_steps + [("Backtest it:", f"uv run ql backtest {spec.name}"),
                                 ("Make it yours in", console.rel(d / "main.py") + ("  and research.ipynb" if next_steps else ""))])
-    console.fields([("Folder", console.rel(d, folder=True)),                      # where things are: last
-                    ("Dashboard", f"{settings.dashboard_url}/strategy/{spec.name}", "(needs ./scripts/dev.sh running)")])
+    console.fields([("Folder", console.rel(d, folder=True))])                     # where things are: last
     return 0
 
 

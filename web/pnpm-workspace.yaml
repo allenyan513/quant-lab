@@ -1,5 +1,0 @@
-allowBuilds:
-  esbuild: true
-  workerd: true
-  sharp: false
-  core-js: false             # pulled in by the Neon Auth SDK; its install script only prints a line, no need to run it

@@ -41,12 +41,11 @@ def test_backtest_is_registered_and_uploaded(fresh_store, pg, connect, tmp_path,
     assert (origin / "runs" / row["run_id"] / "run.json").exists()
     out = capsys.readouterr().out
     assert out.startswith(f"✓ Backtest completed  {row['run_id']}\n")
-    assert out.endswith(f"  Dashboard  http://localhost:5173/dashboard/strategy/long_12m/backtests/{row['run_id']}\n"
-                        "             (needs ./scripts/dev.sh running)\n")                       # where the run is: last
+    assert "(open it in a browser: no server needed)\n" in out and "Dashboard" not in out      # where the run is: last
 
 
-def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_path, monkeypatch, capsys):
-    """Only a registered run is on the site: no link with --run-dir, nor without a database."""
+def test_a_run_dir_or_no_database_still_completes(fresh_store, pg, tmp_path, monkeypatch, capsys):
+    """With --run-dir, or without a database, the run still completes and prints no link (there is no website since 2026-12-07)."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QUANTLAB_DATABASE_URL", pg)
     monkeypatch.setattr(backtest, "SHARE", True)
@@ -60,7 +59,7 @@ def test_no_dashboard_link_when_the_run_is_not_registered(fresh_store, pg, tmp_p
 
 def test_while_sharing_is_off_a_run_stays_on_the_laptop(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
     """backtest.SHARE off (2026-12-03): a database and a data origin are configured, yet nothing is recorded or uploaded, and
-    the output ends with the local report instead of a dashboard link."""
+    the output ends with the local report."""
     origin = tmp_path / "origin"
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
@@ -154,7 +153,7 @@ def test_backtest_list_and_show_without_a_database(tmp_path, monkeypatch, capsys
     out = capsys.readouterr().out
     assert out.startswith("✗ Backtest short_14 failed  20261202T100000-bbbbb2\n")
     assert "Window      2024-11-01 .. 2024-12-02" in out and "Parameters  top=30" in out and "ZeroDivisionError" in out
-    assert "Folder" in out and "Dashboard" not in out                         # not in a database: no page on the site
+    assert "Folder" in out and "Dashboard" not in out
     assert main(["admin", "backtest", "show", "20261130T000000-zzzzzz"]) == 1
 
 
@@ -177,7 +176,7 @@ def test_backtest_list_and_show_from_the_database(tmp_path, pg, connect, monkeyp
     assert main(["admin", "backtest", "show", "20261202T100000-bbbbb2"]) == 0
     out = capsys.readouterr().out
     assert "By          b@example.com" in out and "Parameters  top=30" in out and "Annual Return  7.00%" in out
-    assert "/strategy/momentum_top20/backtests/20261202T100000-bbbbb2" in out and "Folder" not in out
+    assert "Dashboard" not in out and "Folder" not in out                     # only in the database: no folder here, no website
     assert main(["admin", "backtest", "show", "20261201T100000-aaaaa1"]) == 0
     out = capsys.readouterr().out
-    assert "Window      2024-11-01 .. 2024-12-02" in out and "Folder" in out and "Dashboard" in out
+    assert "Window      2024-11-01 .. 2024-12-02" in out and "Folder" in out and "Dashboard" not in out

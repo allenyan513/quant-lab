@@ -58,7 +58,7 @@ def parse_params(items: list[str]) -> dict[str, str]:
     return out
 
 
-def report_run(result, kind: str, link: str | None = None) -> int:
+def report_run(result, kind: str) -> int:
     """Status line, the statistics, on failure the error and the last lines of the log, and last where to find the run
     (quantlab/cli/console.py: where things are always comes last, right above the prompt)."""
     ok = result.status == "completed"
@@ -71,6 +71,5 @@ def report_run(result, kind: str, link: str | None = None) -> int:
             console.lines("Last lines of the log", log.read_text(encoding="utf-8").splitlines()[-15:])
     html = Path(result.run_dir) / "report.html"
     console.fields([("Folder", console.rel(result.run_dir, folder=True)),
-                    ("Report", console.rel(html) if html.is_file() else None, "(open it in a browser: no server needed)"),
-                    ("Dashboard", link, "(needs ./scripts/dev.sh running)")])
+                    ("Report", console.rel(html) if html.is_file() else None, "(open it in a browser: no server needed)")])
     return 0 if ok else 1

@@ -1,5 +1,5 @@
 """Authentication: one shared token (QUANTLAB_API_TOKEN). Cloud Scheduler (/tasks) uses it.
-The console (/api) accepts it plus signed-in people (Neon Auth JWT + the lab member table): see identity.py. With no token configured (local) there is no check.
+With no token configured (local) there is no check.
 
 The comparison is unchanged (hmac.compare_digest on the whole "Bearer <token>").
 

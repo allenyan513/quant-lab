@@ -44,7 +44,6 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.features",          # ql admin features
     "quantlab.cli.study",             # ql admin study
     "quantlab.cli.lab",               # ql admin lab
-    "quantlab.cli.web",               # ql admin web
 ]
 
 

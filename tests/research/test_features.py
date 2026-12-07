@@ -246,10 +246,3 @@ def test_non_usd_company_in_store(fresh_store):
     assert a.at[sid, "earnings_yield"] == pytest.approx(b.at[sid, "earnings_yield"] * rate, rel=1e-12)
     assert a.at[sid, "roic"] == pytest.approx(b.at[sid, "roic"], rel=1e-12)
     pd.testing.assert_frame_equal(a.drop(index=sid), b.drop(index=sid))
-
-
-def test_the_console_catalog_matches_the_registry():
-    """The console's feature list reads quantlab/features/catalog.json so it doesn't import every feature (issue #268).
-    After adding or changing a feature: uv run python -m quantlab.features.catalog"""
-    from quantlab.features import catalog
-    assert catalog.load() == catalog.build(), "regenerate: uv run python -m quantlab.features.catalog"
