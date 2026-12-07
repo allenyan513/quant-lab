@@ -281,7 +281,7 @@ def run(ctx: Context, prev_day: date) -> set[str]:
         # Every new security needs several years of history, so taking all of them would turn this update into a load.
         # Take only some, the rest next time.
         ctx.issue("too_many_new", None, count=len(rest), taken=MAX_NEW)
-        ctx.log(f"Securities: {len(rest):,} unseen symbols in the list, taking only {MAX_NEW} this time. To load them all at once use ql admin data load")
+        ctx.log(f"Securities: {len(rest):,} unseen symbols in the list, taking only {MAX_NEW} this time; the next updates take the rest")
         rest = rest[:MAX_NEW]
     profiles = fetch_profiles(ctx.fmp, rest)
     inferred = infer_renames(profiles, securities, current, listed)

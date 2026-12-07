@@ -14,7 +14,7 @@ Training data: since 2026-11-22 uses the official features table (short_signal.d
 short_v1 was trained on the prototype (build_dataset + to_production); notebook 7 measured the difference between the
 two; to_production is kept so it can be reproduced.
 
-Train a version (the owner trains production with .env.prod, so the file goes into the bucket; on a laptop it stays local):
+Train a version (the owner trains production with ~/.config/quantlab/prod.env, so the file goes into the bucket; on a laptop it stays local):
 
     uv run python research/02_grades_short/short_train.py short_v1
 

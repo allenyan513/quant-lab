@@ -2,8 +2,8 @@
 
     ql admin web [--port 8000] [--reload] [--migrate]
 
-It connects to QCLAB_DATABASE_URL (by default the member account qclab_member of the online database in .env.dev). A local database is migrated before starting.
-The **online database** is not: its migrations are run by hand with `ql admin db migrate` (needs .env.prod). --migrate migrates whatever database it is first.
+It connects to QUANTLAB_DATABASE_URL (by default the member account qclab_member of the online database, in .env). A local database is migrated before starting.
+The **online database** is not: its migrations are run by hand with `ql admin db migrate` (needs ~/.config/quantlab/prod.env). --migrate migrates whatever database it is first.
 With the member account the pages can be viewed, and write operations (data review) are refused by the database, which the page says clearly.
 """
 import sys

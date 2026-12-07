@@ -104,7 +104,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     so existing tests do not touch the network."""
     done = updated_through(store)
     if done is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
+        raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     if done >= day:
         return UpdateReport(done, store.version)
     if not cal.is_session(day):
@@ -234,9 +234,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         isolated, notes, stop = quarantine.settle(txn.preview(), quarantined, checks, day, reviews)
         if stop is not None:
             checks.append(stop)
-        ctx.issues.extend(notes)
-        if blocking_failures(checks):
+        if blocking_failures(checks):                       # nothing is committed: the quarantine notes did not happen
             raise DataCheckFailed(checks, ctx.issues)
+        ctx.issues.extend(notes)
         if len(isolated) or store.has("quarantine"):
             txn.write("quarantine", isolated)
         if reviews is not None:                             # verdicts travel with the data: every DataPortal blanks these
@@ -466,8 +466,13 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None
     only had prices stop get an issue recorded."""
     day = ctx.day
     sessions = cal.sessions_between(day - timedelta(days=30), day)
+    tracked = list(symbols.values())
     last = ctx.read("prices_daily", ["sid", "date"], "date >= ?", [day - timedelta(days=60)]).groupby("sid")["date"].max()
-    last = last[last.index.isin(list(symbols.values()))]
+    last = last[last.index.isin(tracked)]
+    quiet = [sid for sid in tracked if sid not in last.index]
+    if quiet:                    # no price for 60+ days: find their last one further back, or they are never flagged (#369)
+        older = ctx.read("prices_daily", ["sid", "date"], "sid in (select unnest(?::integer[]))", [quiet])
+        last = pd.concat([last, older.groupby("sid")["date"].max()])
     gone = delistings.stale(last, sessions)
     if not gone:
         return
@@ -478,8 +483,9 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None
     dead = [sid for sid in gone if symbol_of[sid] not in listed]
     if not dead:
         return
+    # about half a year before each one's last price (kind_of looks at the last 6 months), however long ago that was
     px = ctx.read("prices_daily", ["sid", "date", "close"], "sid in (select unnest(?::integer[])) and date >= ?",
-                  [dead, day - timedelta(days=270)])
+                  [dead, last[dead].min().date() - timedelta(days=270)])
     rows = delistings.delisting_rows(dead, px)
     sec = ctx.read("securities", where="sid in (select unnest(?::integer[]))", params=[dead])
     sec = sec.merge(rows[["sid", "last_date"]].rename(columns={"last_date": "_last"}), on="sid")
@@ -533,3 +539,22 @@ class Recorder:
         for endpoint, lines in self._by_endpoint.items():
             txn.raw(endpoint, lines)
         self._by_endpoint = {}
+
+    @property
+    def pending(self) -> bool:
+        """Responses collected since the last flush."""
+        return bool(self._by_endpoint)
+
+    def archive(self, store: Store, note: str, since: str) -> Store:
+        """Commit what is pending on its own (a version with raw files and no table change), for responses a run
+        fetched after its last commit. Only if the run committed something since version since: a run that changes
+        nothing leaves the version as it was. Returns the store to go on with."""
+        if not self.pending or store.version == since:
+            return store
+        txn = store.begin(note)
+        try:
+            self.flush(txn)
+            return Store(store.root, txn.commit())
+        except BaseException:
+            txn.abort()
+            raise

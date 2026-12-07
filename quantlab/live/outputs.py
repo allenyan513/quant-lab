@@ -20,7 +20,7 @@ What the bucket looks like:
 How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/api/files.py).
 
 Switching version (for example v5 -> v6): first run ql admin results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
-.env.prod) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day
+~/.config/quantlab/prod.env) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day
 reads history/<new version>/ and stores that stretch of history (not displayed, only so the chart on the stock page connects).
 If the switch is a few days later than planned: run the same command again with --to moved to the day before the switch; days that already exist are skipped.
 
@@ -152,7 +152,7 @@ def produce_history(settings, store, strategy: OutputStrategy, version: str, fir
     from quantlab.data import mirror
 
     if mirror.read_only(settings):
-        raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with .env.prod")
+        raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with ~/.config/quantlab/prod.env")
     if last < first:
         raise OutputError(f"end day {last} is before start day {first}")
     root = Path(store.root)

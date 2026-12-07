@@ -25,7 +25,7 @@ def check(deps, now: datetime | None = None) -> list[str]:
     with deps.connect() as conn:
         missing = db.pending(conn)
         if missing:   # migrations are run by hand (ql admin db migrate); code that needs one fails until it is run
-            problems.append(f"database migrations not run yet: {missing}. Run QUANTLAB_ENV_FILE=.env.prod uv run ql admin db migrate")
+            problems.append(f"database migrations not run yet: {missing}. Run QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate")
         for s in deps.output_strategies():
             if deps.has_result(s, as_of):
                 continue

@@ -3,7 +3,7 @@
 You will make your strategy publish its views every trading day: one result file per day that anyone with the read-only token can download. You check a day on your laptop; after your pull request is merged, the platform writes the files.
 
 > [!TIP]
-> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin live`, and, once merged, a file `results/<name>/<date>.json` every trading day, shown on the strategy's **Outputs** tab.
+> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin results try`, and, once merged, a file `results/<name>/<date>.json` every trading day, shown on the strategy's **Outputs** tab.
 >
 > **You need:** a strategy that backtests ([tutorial 3](3-first-strategy.md)), and a reason to follow it daily ([tutorial 4](4-study-a-feature.md) helps there).
 
@@ -140,16 +140,16 @@ That is the list on `main` today. With the `config.json` above, a line `rsi_dip 
 
 ## 3. Check a day on your laptop
 
-`ql admin live` runs your strategy for one day exactly as the pipeline will, and keeps the result in a run folder instead of publishing it:
+`ql admin results try` runs your strategy for one day exactly as the pipeline will, and keeps the result in a run folder instead of publishing it:
 
 ```bash
-uv run ql admin live rsi_dip
+uv run ql admin results try rsi_dip
 ```
 
 Without `--date` it runs the next day that is due a result: today before the close, the next trading day after it. That is the pipeline's case, data through the last close. On the fake data, which ends on 2024-12-31, the same case is `--date 2025-01-02`:
 
 ```bash
-uv run ql admin live rsi_dip --date 2025-01-02
+uv run ql admin results try rsi_dip --date 2025-01-02
 ```
 
 ```text
@@ -166,7 +166,7 @@ Ignore the statistics it prints; one day has none worth reading. Look in the fol
 | `log.txt` | Your `self.log` and `self.error` lines, and the engine's |
 
 > [!WARNING]
-> `ql admin live` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
+> `ql admin results try` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
 
 Don't use `ql admin results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one from your local dashboard.
 
@@ -185,11 +185,11 @@ If a day fails (your code raised, or emitted nothing), the pipeline marks the ru
 
 ## 5. How others read the files
 
-Anyone outside the team reads them from the online service with the read-only token (`QCLAB_READ_TOKEN`: teammates have it in `.env.dev`; outsiders get it from Allen):
+Anyone outside the team reads them from the online service with the read-only token (`QUANTLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
 
 ```bash
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
-curl -H "Authorization: Bearer $QCLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
 ```
 
 `index.json` first, to learn the latest day and version; then the day's file. The same token reads the data, but can't change anything except adding a backtest's own run files. Details: `quantlab/api/files.py`.
@@ -220,7 +220,7 @@ Your laptop can't write the bucket, by design, so these steps are his:
 | Step | Why it needs him |
 |---|---|
 | Merge into `dev`, release to `main` | Only the code on `main` runs in the pipeline |
-| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env.dev` |
+| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env` |
 | Rerun a missed day (`ql admin job start daily --as-of <day>`) | It needs the service's master token |
 | Give an outsider the read token | It is shared by hand |
 
@@ -228,7 +228,7 @@ Your laptop can't write the bucket, by design, so these steps are his:
 
 - **`strategies/rsi_dip/config.json: "outputs.enabled" needs "parameters.version" (the version written into every result file)`**, or `needs "outputs.horizon"`: add the missing key.
 - **`"live" was dropped on 2026-12-01: use "outputs": {"enabled": true, ...}`**: an old `config.json`; the error says what replaces the key.
-- **`ql admin live` completed but there is no `insights/` folder**: nothing was emitted that day. Read `log.txt`: either the views come from `set_alpha` (step 1), or your own `self.error(...)` says the features table has no row for the day (your local data is behind: any `ql` command updates it, then run again).
+- **`ql admin results try` completed but there is no `insights/` folder**: nothing was emitted that day. Read `log.txt`: either the views come from `set_alpha` (step 1), or your own `self.error(...)` says the features table has no row for the day (your local data is behind: any `ql` command updates it, then run again).
 - **`2024-12-01 is not a trading day`**: `--date` must be a trading day.
 - **Your strategy reads `self.mine(...)`**: `data/mine/` exists only on your laptop, so online the table is missing and every day fails. Daily outputs can use only the shared data.
 - **`short_7d` fails locally with `Model file not found: …/models/short_v1/model.json.gz`**: only on the fake data, which has no trained model. On the real data the file downloads by itself on first use.

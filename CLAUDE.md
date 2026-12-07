@@ -14,7 +14,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 
 ## Who can do what
 
-- Allen is the owner: only he merges PRs, moves `dev` into `main`, releases the service, and holds `.env.prod` (full database and bucket access).
+- Allen is the owner: only he merges PRs, moves `dev` into `main`, releases the service, and holds `~/.config/quantlab/prod.env` (full database and bucket access).
   "Risk" items in a PR wait for his review.
 - Everyone else works with read-only data and the database account `qclab_member`. That is by design: **don't try to get around it**.
 
@@ -38,7 +38,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 ```
 quantlab/  core/ (settings, db, run records, errors)  data/ (table schemas, store, portal, FMP ingest, checks)  testing/ (fake data)
            features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (QC-style backtest and trading)  live/ (daily result files, paper trading)  api/ (/api, the site and /dashboard, /files)  jobs/ (pipeline)
-           cli/ (the whole `ql` command line: one file per group, it only parses, calls the core and prints; core code never imports it)
+           cli/ (the whole `ql` command line: one file per command or group, named after it; it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  web/  sql/  tests/  scripts/  docs/ (the docs site's pages)
 ```
 
@@ -58,7 +58,7 @@ mistake, so it runs anyway); in CI an unmarked test over 6 s fails, and so does 
 dependencies, as production has none; a test that needs one (matplotlib, lightgbm) is marked `@pytest.mark.laptop`. The check's area map is in `scripts/check.sh`.
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).
-Settings: `.env.dev` (in git) < `.env` < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks); secrets never go in `.env.dev`.
+Settings: `.env` (made from `.env.example`; the read token comes from Allen) < `~/.config/quantlab/prod.env` (Allen's, with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env`) < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks). The repository is public: no settings file is in git, and no password or token in any tracked file (`tests/test_repo_files.py` checks).
 
 ## Git
 

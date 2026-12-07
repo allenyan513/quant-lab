@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cloud Scheduler for the daily pipeline, and the alert emails (2026-11-27: replaces .github/workflows/daily.yml, whose Actions minutes ran out).
-# Run by the owner, who has .env.prod (the master token goes into the jobs' Authorization header). Safe to run again: it updates what exists.
+# Run by the owner, who has ~/.config/quantlab/prod.env (the master token goes into the jobs' Authorization header). Safe to run again: it updates what exists.
 #
-#   QUANTLAB_ENV_FILE=.env.prod ./scripts/scheduler.sh <alert email>
+#   QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env ./scripts/scheduler.sh <alert email>
 #   DRY_RUN=1 ./scripts/scheduler.sh <alert email>      # print what it would do, token hidden, change nothing
 #
 # What it sets up, in project default-allen, region us-east1:
@@ -16,7 +16,7 @@
 #   gcloud scheduler jobs pause  quantlab-daily --location us-east1 --project default-allen
 #   gcloud scheduler jobs resume quantlab-daily --location us-east1 --project default-allen
 #   gcloud scheduler jobs run    quantlab-daily --location us-east1 --project default-allen
-# A past grading day: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of <day>
+# A past grading day: QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of <day>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +25,7 @@ LOCATION=us-east1
 SERVICE=api-quant-lab
 EMAIL="${1:?usage: scripts/scheduler.sh <alert email>}"
 DRY="${DRY_RUN:-}"
-if [[ -n $DRY ]]; then export QUANTLAB_ENV_FILE=""; else export QUANTLAB_ENV_FILE="${QUANTLAB_ENV_FILE:-.env.prod}"; fi
+if [[ -n $DRY ]]; then export QUANTLAB_ENV_FILE=""; else export QUANTLAB_ENV_FILE="${QUANTLAB_ENV_FILE:-$HOME/.config/quantlab/prod.env}"; fi
 
 eval "$(uv run --quiet python - <<'PY'
 import shlex
@@ -41,7 +41,7 @@ for k, v in values.items():
 PY
 )"
 if [[ -z $TOKEN ]]; then
-  [[ -n $DRY ]] || { echo "No QCLAB_API_TOKEN: run with QUANTLAB_ENV_FILE=.env.prod" >&2; exit 1; }
+  [[ -n $DRY ]] || { echo "No QUANTLAB_API_TOKEN: run with QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env" >&2; exit 1; }
   TOKEN="(token)"
 fi
 

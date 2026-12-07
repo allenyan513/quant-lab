@@ -15,7 +15,7 @@ In the loaded history, all statements are version 1 and known_date comes from th
 restatements cannot be seen. This is a known bias.
 """
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pandas as pd
 
@@ -56,11 +56,16 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     if first > last:
         raise QuantLabError(f"Load range is empty: {first} to {last}")
     store = Store.init(root)
+    start = store.version
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
                            usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    # one recorder for the whole load, set before the first call: the listing and profiles fetched before the first
+    # commit are archived too, and nothing fetched between two commits is lost (#369)
+    recorder = Recorder()
+    fmp.set_recorder(recorder)
     try:
-        store = _load_securities(store, fmp, last, only, log)
+        store = _load_securities(store, fmp, recorder, last, only, log)
         sec, sym = store.read("securities"), store.read("symbols")
         symbols = tracked_symbols(sec, sym)
         if only is not None:
@@ -74,7 +79,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
         # quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS      # quarters in the range, plus 3 more years back
         quarters = -(-(last - first).days // 91) + EXTRA_QUARTERS
         for i, part in enumerate(chunks(todo, batch), 1):
-            store, failed = _load_batch(store, fmp, {s: symbols[s] for s in part}, first, last, quarters, log)
+            store, failed = _load_batch(store, fmp, recorder, {s: symbols[s] for s in part}, first, last, quarters, log)
             if len(failed) > max(2, MAX_BATCH_FAILURES * len(part)):
                 raise FmpError("load", f"Batch {i}: {len(failed)} of {len(part)} securities could not be fetched, stopping. "
                                        f"What is already loaded is kept; find the cause and rerun to continue")
@@ -84,14 +89,16 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
             log(f"  Batch {i} ({len(part)} securities) done, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
                 + (f"; {len(failed)} could not be fetched: {', '.join(sorted(failed)[:8])}" if failed else ""))
         store = _load_calendar(store, first, last)
-        store = _load_fx(store, fmp, first, last, log)
+        store = _load_fx(store, fmp, recorder, first, last, log)
+        store = recorder.archive(store, "Load: FMP responses with no data to write", since=start)
     finally:
         if own:
             fmp.close()
     return store.version
 
 
-def _load_securities(store: Store, fmp: FmpClient, day: date, only: list[str] | None, log) -> Store:
+def _load_securities(store: Store, fmp: FmpClient, recorder: Recorder, day: date, only: list[str] | None, log) -> Store:
+    """Register symbols not in the store yet. recorder: the load's, already set on fmp; flushed into this commit."""
     current = current_symbols(store.read("symbols"))
     if only is not None:
         wanted = list(dict.fromkeys([*BENCHMARKS, *only]))
@@ -108,17 +115,17 @@ def _load_securities(store: Store, fmp: FmpClient, day: date, only: list[str] | 
     sec, sym = securities.new_rows(profiles, next_sid, day)
     txn.append("securities", sec)
     txn.append("symbols", sym)
+    recorder.flush(txn)
     missing = sorted(set(unknown) - set(profiles["symbol"]))
     log(f"Securities: {len(sec):,} added" + (f"; no profile for {len(missing)} symbols ({', '.join(missing[:8])})" if missing else ""))
     return Store(store.root, txn.commit())
 
 
-def _load_batch(store: Store, fmp: FmpClient, symbols: dict[str, int], first: date, last: date, quarters: int,
-                log) -> tuple[Store, set[str]]:
-    """Load a batch of securities and commit. Returns (the new version's Store, codes that could not be fetched)."""
+def _load_batch(store: Store, fmp: FmpClient, recorder: Recorder, symbols: dict[str, int], first: date, last: date,
+                quarters: int, log) -> tuple[Store, set[str]]:
+    """Load a batch of securities and commit. Returns (the new version's Store, codes that could not be fetched).
+    recorder: the load's, already set on fmp; flushed into this commit."""
     txn = store.begin(f"Load: {len(symbols)} securities, {first} to {last}")
-    recorder = Recorder()
-    fmp.set_recorder(recorder)
     ctx = Context(store=store, txn=txn, fmp=fmp, day=last, log=log)
     try:
         px, failed_prices = prices.fetch_prices(fmp, symbols, first, last)
@@ -172,15 +179,13 @@ def _load_calendar(store: Store, first: date, last: date) -> Store:
     return Store(store.root, txn.commit())
 
 
-def _load_fx(store: Store, fmp: FmpClient, first: date, last: date, log) -> Store:
+def _load_fx(store: Store, fmp: FmpClient, recorder: Recorder, first: date, last: date, log) -> Store:
     """Currencies seen in the statements (excluding USD), FX rates for first..last. Currencies already there are not
     refetched (when resuming)."""
     used = fx.used_currencies(store.read("statements", ["currency"]))
     todo = [c for c in used if c not in set(store.read("fx_daily", ["currency"])["currency"])]
     if not todo:
         return store
-    recorder = Recorder()
-    fmp.set_recorder(recorder)
     rows, failed = fx.fetch(fmp, todo, first, last)
     txn = store.begin(f"Load: FX ({len(todo)} foreign currencies)")
     if len(rows):
@@ -217,7 +222,3 @@ class _Progress:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"first": self.first.isoformat(), "last": self.last.isoformat(),
                                          "done": sorted(self.done)}))
-
-
-def default_first(years: int = 3, now: datetime | None = None) -> date:
-    return last_settled_session(now) - timedelta(days=years * 366)

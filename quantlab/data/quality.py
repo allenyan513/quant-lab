@@ -763,31 +763,6 @@ def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: 
                       json.dumps(list(items), ensure_ascii=False, default=str) if items else None))
 
 
-SPLIT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "days", "ratio", "close", "prev_close", "move"]
-
-
-def pending_splits(conn, reviews: Reviews) -> pd.DataFrame:
-    """Splits flagged by the latest split check (their stocks are quarantined) and not yet judged, with the same columns as suspects (sid, symbol,
-    date, value, reason, last_date, days),
-    plus ratio, close, prev_close, move. value is the ratio, date = last_date = split date.
-    Read from data_checks.items (what the check saw that day).
-    Empty if the latest check passed."""
-    row = conn.execute("select ok, items from data_checks where name = 'splits.consistent' "
-                       "order by checked_at desc, id desc limit 1").fetchone()
-    if row is None or row["ok"] or not row["items"]:
-        return pd.DataFrame(columns=SPLIT_COLUMNS)
-    x = pd.DataFrame([i for i in row["items"] if i.get("kind") == "split"])
-    if x.empty:
-        return pd.DataFrame(columns=SPLIT_COLUMNS)
-    x = x.assign(date=pd.to_datetime(x["day"]), sid=x["sid"].astype("int64"))
-    x = x[~_reviewed(x, reviews.verdicts("split"))]
-    lo, hi = SPLIT_RANGE
-    reason = [f"ratio {r.ratio:g}: split-day close {r.close:,.2f}, day before {r.prev_close:,.2f}, "
-              f"{r.move:.2f}x the day before after the ratio (should be {lo:g}–{hi:g}x)" for r in x.itertuples()]
-    x = x.assign(value=x["ratio"], reason=reason, last_date=x["date"], days=1)
-    return x[SPLIT_COLUMNS].reset_index(drop=True)
-
-
 def record_issues(conn, issues: Iterable[dict]) -> int:
     """Write the issues in an update report (UpdateReport.issues, or DataCheckFailed.issues) to data_issues. Returns how
     many were written.
@@ -815,7 +790,7 @@ def open_issues(conn) -> int:
 
 def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
     """A paragraph to print on the command line."""
-    what = {"cap": "market caps", "price": "prices", "split": "splits (blocking the update)"}[kind]
+    what = {"cap": "market caps", "price": "prices", "split": "splits (keeping a stock quarantined)"}[kind]
     if s.empty:
         return f"No unreviewed suspect {what}"
     lines = [f"{len(s)} runs of suspect {what} waiting for review (record verdicts with ql admin data review):"]
@@ -834,63 +809,3 @@ def sids_of(store: Store, symbols: Sequence[str]) -> dict[str, int]:
         if len(hit):
             out[s] = int(hit["sid"].iloc[0])
     return out
-
-
-
-# -- Data directory description --
-
-BIASES = """\
-## Known biases
-
-- **Survivorship bias (only partly fixed)**: the security list is what was trading on the load day, plus new listings from
-  daily updates, plus delisted names added back from FMP's delisted list by `ql admin data add-delisted` (2,550, 2026-11-19).
-  FMP's delisted list is fairly complete after 2021 (900–3,500 a year), has only 100–230 a year for 2016–2020, and almost
-  nothing before 2016 (TIF, EMC, YHOO, LNKD, RHT and Lehman are all missing). So most companies delisted in 2006–2020 are
-  still missing, more so the earlier you go. Label backtest results with this; check main conclusions on 2021 onwards.
-- **Price gaps in delisted securities**: a dozen or so of the added delisted securities have price gaps of over a year. Some
-  are real (MXIM went to the pink sheets in 2008 and came back); some may be FMP joining two companies that reused the same
-  symbol (VLI, MRVC, NILE, ...; prices differ by tens of times across the gap). Not handled automatically.
-- **Restated statements**: on the first load, backfills and imports of old caches every period has only version 1, with the
-  numbers FMP gave on the fetch day (possibly already restated); known dates come from FMP's current acceptance time.
-  From go-live on, daily updates append a new version only when the numbers change.
-- **Placeholder acceptance times**: some FMP statements have an acceptance time less than 10 days after period end, which
-  is a placeholder. For these the known date is period end + 45 days (quarterly) / 90 days (annual), and known_imputed is true.
-- **Sectors**: FMP only gives the current sector. The first sector seen for a security is treated as its sector all along
-  (the first row is dated at the security's first_date); a new row is added only when it changes.
-- **Consensus estimates**: FMP has no historical snapshots; from go-live on we store the one we see each day (in rotation).
-  Nothing before go-live.
-- **Earnings announcements**: no before/after market flag, so the known date is always the 2nd trading day after the announcement.
-- **Market cap**: FMP's historical market cap; FMP sometimes uses later share counts or preferred-share prices. These are
-  flagged for human review (data_reviews), not removed by an automatic rule; a verdict does not yet change what
-  strategies read.
-"""
-
-
-def describe_store(store: Store) -> str:
-    """Description of the data directory (Markdown): each table's range and row count, the number of securities with
-    data per year, known biases. Computed from the data."""
-    lines = ["# Data catalog", "", f"Generated by `ql admin data catalog` from data version `{store.version}`.", "",
-             "## Tables", "", "| Table | Rows | Date range | Securities |", "|---|---:|---|---:|"]
-    for name in store.tables():
-        i = store.info(name)
-        n = (int(store.sql(f'select count(distinct sid) as n from "{name}"')["n"].iloc[0])
-             if "sid" in TABLES.get(name, TABLES["calendar"]).columns else "")
-        span = f"{i['min_date']} to {i['max_date']}" if i["min_date"] else ""
-        lines.append(f"| `{name}` | {i['rows']:,} | {span} | {n if n == '' else f'{n:,}'} |")
-    year = {}
-    for name, col, cond in (("prices_daily", "date", "true"), ("market_cap", "date", "true"),
-                            ("statements", "period_end", "freq = 'Q'"), ("statements", "period_end", "freq = 'A'"),
-                            ("earnings", "announce_date", "true"), ("ratings", "date", "true")):
-        if not store.has(name):
-            continue
-        label = {"statements": "quarterly" if "Q" in cond else "annual"}.get(name, name)
-        got = store.sql(f'select year("{col}") as y, count(distinct sid) as n from "{name}" where {cond} group by 1')
-        for y, n in zip(got["y"], got["n"], strict=True):
-            year.setdefault(int(y), {})[label] = int(n)
-    if year:
-        labels = list(dict.fromkeys(k for v in year.values() for k in v))
-        lines += ["", "## Securities with data per year", "", "| Year | " + " | ".join(labels) + " |",
-                  "|---|" + "---:|" * len(labels)]
-        for y in sorted(year):
-            lines.append(f"| {y} | " + " | ".join(f"{year[y].get(k, 0):,}" for k in labels) + " |")
-    return "\n".join(lines) + "\n\n" + BIASES

@@ -39,29 +39,27 @@ print("Data version", store.version)
 ## 3. See what is there
 
 ```bash
-uv run ql admin store info
+uv run ql data info
 ```
 
 On the fake test data it prints this; on the real data the rows run into the millions and the dates go back to the 2000s:
 
 ```text
-Data directory …/fake, version 2026-12-02T1544Z-9d8af2
-  calendar              1,510 rows    1 files  2019-01-02 .. 2024-12-31
-  delistings                1 rows    1 files  2023-06-30 .. 2023-06-30
-  dividends                72 rows    1 files  2019-03-15 .. 2024-12-16
-  earnings              2,505 rows    1 files  2017-01-25 .. 2024-11-14
-  estimates             1,803 rows    6 files  2019-03-01 .. 2024-09-03
-  features              7,082 rows    6 files  2020-01-02 .. 2025-01-02
-  ff_factors            1,582 rows    1 files  2019-01-02 .. 2024-12-31
-  fx_daily              3,020 rows    1 files  2019-01-02 .. 2024-12-31
-  market_cap          125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  prices_daily        125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  ratings                  40 rows    1 files  2019-01-03 .. 2024-11-06
-  sectors                  80 rows    1 files  2019-01-02 .. 2023-09-01
-  securities               84 rows    1 files
-  splits                    2 rows    1 files  2021-03-01 .. 2022-06-01
-  statements            3,053 rows    9 files  2016-12-31 .. 2024-09-30
-  symbols                  85 rows    1 files  2019-01-02 .. 2023-09-01
+✓ Data up to 2024-12-31  version 2026-12-02T1544Z-9d8af2
+TABLE            ROWS  FILES  FROM        TO
+calendar        1,510      1  2019-01-02  2024-12-31
+delistings          1      1  2023-06-30  2023-06-30
+dividends          72      1  2019-03-15  2024-12-16
+features        7,082      6  2020-01-02  2025-01-02
+market_cap    125,287      6  2019-01-02  2024-12-31
+prices_daily  125,287      6  2019-01-02  2024-12-31
+securities         84      1  -           -
+splits              2      1  2021-03-01  2022-06-01
+statements      3,053      9  2016-12-31  2024-09-30
+…
+
+  Folder       …/fake/
+  Your tables  …/fake/mine/
 ```
 
 The **features** table is the one you'll use most: one row per stock per grading day, with every registered feature as a column (`roic`, `rsi_14`, `momentum_12_1`…). It comes in two grids: `D`, every trading day, and `M`, the first trading day of each month. The dashboard's **Data** page shows the same list with notes on each table; the **Features** page explains each feature.
@@ -229,15 +227,16 @@ print(portal.at(date(2024, 12, 4)).mine("news_sentiment"))
 
 On the morning of December 3 the row about December 3 is not visible yet: without a `known_date` column a row counts as known after the close of its `date`, like a price. Add `known_date` when the data arrived later than the day it describes. The columns, and the mistake that leaks the future: [Your own data follows the same rule](../how-it-works/3-point-in-time.md#your-own-data-follows-the-same-rule).
 
-A strategy reads the same table with `self.mine("news_sentiment")`. List your tables with:
+A strategy reads the same table with `self.mine("news_sentiment")`. `ql data info` lists your tables under the shared ones:
 
 ```bash
-uv run ql admin data mine
+uv run ql data info
 ```
 
 ```text
-…/data/mine:
-  news_sentiment: 2 rows, 2024-12-02 to 2024-12-03, columns date, sid, sentiment
+…
+YOUR TABLE      ROWS  FROM        TO          COLUMNS
+news_sentiment     2  2024-12-02  2024-12-03  date, sid, sentiment
 ```
 
 > [!WARNING]
@@ -245,7 +244,7 @@ uv run ql admin data mine
 
 ## If something goes wrong
 
-- **`No table prices; available: [...]`**: `read` takes the table names `ql admin store info` prints (`prices_daily`, not `prices`).
+- **`No table prices; available: [...]`**: `read` takes the table names `ql data info` prints (`prices_daily`, not `prices`).
 - **`These features are not in the features table: [...]`**: a misspelled feature, or one that isn't registered yet. The **Features** page lists the real names.
 - **`features()` returns an empty table**: that day is not in the grid you asked for (`grid="D"` vs `"M"`), or not visible yet at the portal's moment.
 - **A sudden −50% or −90% in a price series**: you used `read("prices_daily")`, which is not adjusted for splits. Use `portal.prices(...)`.

@@ -55,7 +55,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     store = Store(root)
     start = store.info("calendar")["min_date"]
     if start is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
+        raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     progress = _BackfillProgress(store.root / "raw" / "_backfill.json", first, date.fromisoformat(start))
     # load start: only what is earlier belongs to backfill. Fixed at the first backfill
     cutoff = progress.cutoff
@@ -169,6 +169,8 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
     if not todo:
         return store
     last = date.fromisoformat(store.info("calendar")["max_date"])
+    recorder = Recorder()                   # its own: the last _batch's recorder was already flushed (#369)
+    fmp.set_recorder(recorder)
     rows, failed = fx.fetch(fmp, todo, first, last)
     if len(rows):
         have = store.read("fx_daily", ["currency", "date"])
@@ -178,6 +180,7 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
     txn = store.begin(f"Backfill fx: {len(todo)} foreign currencies from {first}")
     if len(rows):
         txn.append("fx_daily", rows)
+    recorder.flush(txn)
     store = Store(store.root, txn.commit())
     progress.add("fx", [c for c in todo if c not in failed])
     report.done["fx"], report.rows["fx"] = len(todo) - len(failed), len(rows)
@@ -392,14 +395,18 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     store = Store(root)
     last_day = store.info("calendar")["max_date"]
     if last_day is None:
-        raise QuantLabError("The data store is empty. Do the first load first: ql admin data load")
+        raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
     fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
                            usage_path=store.root / "raw" / "fmp" / "_usage.json")
     progress_path = store.root / "raw" / "_delisted.json"
     done = set(json.loads(progress_path.read_text()).get("done", [])) if progress_path.exists() else set()
-    report = DelistedReport(store.version)
+    report, start = DelistedReport(store.version), store.version
+    # one recorder for the whole run, set before the first call: what is fetched between two commits (the delisted
+    # list, the profiles and prices that decide a batch) is archived with the next commit (#369)
+    recorder = Recorder()
+    fmp.set_recorder(recorder)
     try:
         listing = []
         for page in range(500):
@@ -418,13 +425,14 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
             if budget_gb is not None and fmp.bytes >= budget_gb * 1e9:
                 report.stopped = f"This run has used {fmp.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
                 break
-            store, failed = _delisted_batch(store, fmp, part, first, report, log)
+            store, failed = _delisted_batch(store, fmp, recorder, part, first, report, log)
             done |= {x["symbol"] for x in part} - set(failed)
             progress_path.parent.mkdir(parents=True, exist_ok=True)
             progress_path.write_text(json.dumps({"done": sorted(done)}))
             log(f"  {len(part)} securities: {report.added:,} added so far, {fmp.calls:,} calls, {fmp.bytes / 1e6:,.0f} MB"
                 + (f"; {len(failed)} could not be fetched" if failed else ""))
         report.left = len([x for x in cand if x["symbol"] not in done])
+        store = recorder.archive(store, "Add delisted companies: FMP responses with no data to write", since=start)
     finally:
         if own:
             fmp.close()
@@ -432,10 +440,10 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     return report
 
 
-def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date, report: DelistedReport,
-                    log) -> tuple[Store, list[str]]:
+def _delisted_batch(store: Store, fmp: FmpClient, recorder: Recorder, part: list[dict], first: date,
+                    report: DelistedReport, log) -> tuple[Store, list[str]]:
     """Add a batch of delisted companies and commit. Returns (the new version's Store, codes whose prices could not be
-    fetched: try again next time)."""
+    fetched: try again next time). recorder: the run's, already set on fmp; flushed into this batch's commit."""
     skip = lambda why, n=1: report.skipped.__setitem__(why, report.skipped.get(why, 0) + n)     # noqa: E731
     by_symbol = {x["symbol"]: x for x in part}
     prof = securities.fetch_profiles(fmp, list(by_symbol)).set_index("symbol")
@@ -504,8 +512,6 @@ def _delisted_batch(store: Store, fmp: FmpClient, part: list[dict], first: date,
                      end_date=sym["sid"].map(span["max"]))
     symbols = dict(sid_of)
     txn = store.begin(f"Add delisted companies: {len(symbols)}")
-    recorder = Recorder()
-    fmp.set_recorder(recorder)
     ctx = Context(store=store, txn=txn, fmp=fmp, day=date.fromisoformat(store.info("calendar")["max_date"]), log=log)
     try:
         ctx.write("securities", sec)

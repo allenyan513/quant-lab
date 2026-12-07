@@ -76,6 +76,32 @@ def test_delisting_rules():
     assert delistings.kind_of(pd.Series([5.0] * 10)) == "unknown"
 
 
+def test_a_price_stopped_60_days_ago_or_more_is_still_flagged(fresh_store):
+    """#369: _delistings read only the last 60 days of prices, so a tracked security silent for longer never showed up:
+    no price_gap issue if still listed, no delisting if gone. And the closes for its kind were read only 270 days back."""
+    from quantlab.data.ingest import Context
+    from quantlab.data.update import _delistings, tracked_symbols
+    s, day = fresh_store, date(2024, 12, 31)
+    halted, gone = K.DIVIDEND_PAYER, K.NO_STATEMENTS        # still listed, last price 2024-09-30; delisted, last 2023-12-29
+    txn = s.begin("cut two price series")
+    px = s.read("prices_daily", partitions=["2024"])
+    txn.write("prices_daily", px[~((px["sid"] == halted) & (px["date"] > ts("2024-09-30"))) & (px["sid"] != gone)],
+              partition="2024")
+    symbols = tracked_symbols(s.read("securities"), s.read("symbols"))
+    symbol_of = {sid: sym for sym, sid in symbols.items()}
+    ctx = Context(store=s, txn=txn, fmp=None, day=day, log=lambda m: None)
+    _delistings(ctx, symbols, listed=set(symbols) - {symbol_of[gone]})
+    try:
+        assert [(i["kind"], i["sid"], i["detail"]["last_price"]) for i in ctx.issues if i["kind"] == "price_gap"] == \
+            [("price_gap", halted, "2024-09-30")]
+        d = txn.preview().read("delistings").set_index("sid")
+        assert d.at[gone, "last_date"] == d.at[gone, "known_date"] == ts("2023-12-29")
+        assert d.at[gone, "kind"] != "unknown"                                # judged on its last half year of closes
+        assert halted not in d.index
+    finally:
+        txn.abort()
+
+
 def test_compare_adjusted():
     own = pd.DataFrame({"sid": [1, 1, 2, 2], "date": [ts("2024-01-02"), ts("2024-01-03")] * 2, "ret": [0.01, 0.02, 0.0, 0.05]})
     good = Q.compare_adjusted(own, own.assign(ret=own["ret"] + 0.0001), 2)
@@ -320,6 +346,27 @@ def test_pull_refuses_a_corrupted_file(store, tmp_path):
     assert not (tmp_path / "local" / "CURRENT").exists()
 
 
+def test_two_commits_in_the_same_second_keep_both_archives(fresh_store, monkeypatch):
+    """#369: raw names are <second>-<number within the commit>, and an existing file is not overwritten, so the second of
+    two commits in the same second lost its responses (load batches on fast data)."""
+    import quantlab.data.store as store_module
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 6, 22, 0, 0, tzinfo=tz)
+    monkeypatch.setattr(store_module, "datetime", Frozen)
+    s = fresh_store
+    for symbol in ("AAA", "BBB"):
+        txn = s.begin(f"archive {symbol}")
+        txn.raw("profile", [{"params": {"symbol": symbol}, "data": []}])
+        s = Store(s.root, txn.commit())
+    files = sorted((s.root / "raw" / "fmp" / "profile").glob("20261206T220000Z-*.jsonl.gz"))
+    assert [f.name for f in files] == ["20261206T220000Z-0000.jsonl.gz", "20261206T220000Z-0001.jsonl.gz"]
+    import gzip
+    assert sorted(json.loads(gzip.decompress(f.read_bytes()))["params"]["symbol"] for f in files) == ["AAA", "BBB"]
+
+
 def test_pull_raw_takes_what_the_store_archived_filtered_by_endpoint_and_day(store, tmp_path):
     """ql data pull --raw: the names Store.raw writes are the names pull_raw finds; progress files are not responses."""
     remote = tmp_path / "remote"
@@ -406,6 +453,7 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
     assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
                                   & (world.index.get_level_values("date") <= ts(day))])
+    assert fake.unarchived(got.root) == []                   # #369: the FX backfill's responses were not archived
 
 
 def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
@@ -490,32 +538,12 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     d = new.read("delistings").set_index("sid")
     assert d.at[sid, "last_date"] == ts(K.DELIST_DATE)
     assert len(new.read("statements", where="sid = ?", params=[sid])) > 0
+    assert fake.unarchived(got.root) == []                   # #369: the delisted list, profiles and prices were not archived
     again = add_delisted(new.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
     assert again.added == 0 and again.version == new.version                  # done ones are not redone
     assert not Q.blocking_failures(Q.run_checks(new, date(2023, 12, 29)))
     from quantlab.data.update import tracked_symbols
     assert gone not in tracked_symbols(new.read("securities"), new.read("symbols"))    # the daily update no longer fetches it
-
-
-def test_a_stuck_split_waits_in_the_review_queue(connect):
-    """Splits saved when the split check is blocked (data_checks.items) go into the review queue; once judged, or when the latest check passed, they are not in the queue."""
-    sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
-           "prev_close": 0.16, "move": 0.047}
-    other = {**sos, "sid": 7, "symbol": "X"}
-    stuck = Q.CheckResult("splits.consistent", "block", False, "2 splits whose prices did not jump in proportion", (sos, other))
-    with connect() as conn:
-        Q.record_checks(conn, date(2026, 11, 24), [stuck, Q.CheckResult("prices.coverage", "block", True, "all present")])
-        row = conn.execute("select items from data_checks where name = 'prices.coverage'").fetchone()
-        assert row["items"] is None                                    # a check with no items is written as null
-        q = Q.pending_splits(conn, Q.DbReviews(connect))
-        assert q[["sid", "symbol", "value", "days"]].values.tolist() == [[4625, "SOS", 0.05, 1], [7, "X", 0.05, 1]]
-        assert q["date"].iloc[0] == q["last_date"].iloc[0] == ts("2026-11-19") and "0.05" in q["reason"].iloc[0]
-    with connect() as conn:
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
-    with connect() as conn:
-        assert Q.pending_splits(conn, Q.DbReviews(connect))["sid"].tolist() == [7]
-        Q.record_checks(conn, date(2026, 11, 25), [Q.CheckResult("splits.consistent", "block", True, "let through")])
-        assert Q.pending_splits(conn, Q.DbReviews(connect)).empty
 
 
 def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):

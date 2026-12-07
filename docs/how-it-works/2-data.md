@@ -23,7 +23,7 @@ Two layers keep "how to call FMP" apart from "what a response means":
 
 | Layer | File | Job |
 |---|---|---|
-| Client | `quantlab/data/fmp.py` | Rate limit (`QUANTLAB_FMP_RATE` calls a minute), retries with back-off on 429 and 5xx, a 30-day traffic budget, and a copy of every response |
+| Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a 30-day traffic budget, and a copy of every response |
 | Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
 | Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history) | What to fetch in which order, then check and commit |
 
@@ -136,27 +136,33 @@ On the fake data:
 
 ```bash
 export QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/fake   # fake data: nothing online
-uv run ql admin store versions
-uv run ql admin store info
+uv run ql data versions /path/to/fake                   # the versions of a remote; a data directory works as one
+uv run ql data info
 ```
 
 ```text
-* 2026-12-02T1544Z-9d8af2  2026-12-02T15:44:54  Fake data: features
-  2026-12-02T1544Z-bf8170  2026-12-02T15:44:49  Fake data
-  2026-12-02T1544Z-3990fb  2026-12-02T15:44:48  init
+VERSION                  MADE (UTC)        WHICH        NOTE
+2026-12-02T1544Z-9d8af2  2026-12-02 15:44  newest here  Fake data: features
+2026-12-02T1544Z-bf8170  2026-12-02 15:44               Fake data
+2026-12-02T1544Z-3990fb  2026-12-02 15:44               init
 ```
 
 ```text
-Data directory …/fake, version 2026-12-02T1544Z-9d8af2
-  calendar              1,510 rows    1 files  2019-01-02 .. 2024-12-31
-  dividends                72 rows    1 files  2019-03-15 .. 2024-12-16
-  features              7,082 rows    6 files  2020-01-02 .. 2025-01-02
-  market_cap          125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  prices_daily        125,287 rows    6 files  2019-01-02 .. 2024-12-31
-  securities               84 rows    1 files  
-  splits                    2 rows    1 files  2021-03-01 .. 2022-06-01
-  statements            3,053 rows    9 files  2016-12-31 .. 2024-09-30
-  …
+✓ Data up to 2024-12-31  version 2026-12-02T1544Z-9d8af2
+TABLE            ROWS  FILES  FROM        TO
+calendar        1,510      1  2019-01-02  2024-12-31
+delistings          1      1  2023-06-30  2023-06-30
+dividends          72      1  2019-03-15  2024-12-16
+features        7,082      6  2020-01-02  2025-01-02
+market_cap    125,287      6  2019-01-02  2024-12-31
+prices_daily  125,287      6  2019-01-02  2024-12-31
+securities         84      1  -           -
+splits              2      1  2021-03-01  2022-06-01
+statements      3,053      9  2016-12-31  2024-09-30
+…
+
+  Folder       …/fake/
+  Your tables  …/fake/mine/
 ```
 
 `*` marks the version `CURRENT` points to. A version's name is its UTC time plus a short hash. Six files for `prices_daily` means six years: one file per year.
@@ -189,7 +195,7 @@ How files move (`quantlab/data/sync.py`) depends on how the master is spelled:
 
 | Master spelled as | Who uses it | Can write |
 |---|---|---|
-| `https://...` (the service's `/files`) | Laptops (`.env.dev`) | Only `runs/<run_id>/` files, write-once |
+| `https://...` (the service's `/files`) | Laptops (`.env`) | Only `runs/<run_id>/` files, write-once |
 | `gs://quantlab-data-703253475033` | The Cloud Run service, the owner in an emergency | Yes, under the pipeline lock |
 | A local folder | Tests, a copy of a data directory | Yes |
 
@@ -249,6 +255,19 @@ A whole backfill is much bigger: `--from 2026-11-01` on this endpoint alone was 
 
 > [!WARNING]
 > Raw responses have no `known_date`: they are every answer FMP ever gave, so reading them in a feature, model or strategy would see the future. They are for checking the data by hand only; `tests/test_point_in_time.py` fails on a `raw/` path in that code.
+
+## Known biases
+
+What the data can't tell you, so label backtest results with it:
+
+- **Survivorship bias, only partly fixed.** The securities are those trading on the first load's day, the new listings since, and 2,550 delisted companies added back from FMP's delisted list (2026-11-19). That list is fairly complete from 2021 (900 to 3,500 a year), has only 100 to 230 a year for 2016 to 2020, and almost nothing before 2016 (TIF, EMC, YHOO, LNKD, RHT and Lehman are all missing). So most companies delisted in 2006 to 2020 are still missing, more so the earlier you go. Check a main conclusion on 2021 onwards.
+- **Price gaps in delisted securities.** A dozen or so of the added delisted securities have price gaps of over a year. Some are real (MXIM went to the pink sheets in 2008 and came back); some may be FMP joining two companies that reused one ticker (VLI, MRVC, NILE…: prices differ tens of times across the gap). Not handled automatically.
+- **Restated statements before go-live.** The first load and the backfill have only version 1 of each period, with the numbers FMP gave on the day they were fetched (possibly already restated), and known dates from FMP's current acceptance time. Since go-live the daily update adds a version only when the numbers change.
+- **Placeholder acceptance times.** Some FMP statements have an acceptance time less than 10 days after the period end, a placeholder. Their known date is the period end plus 45 days (quarterly) or 90 days (annual), with `known_imputed` true.
+- **Sectors.** FMP gives only the current sector. The first one seen counts as the sector all along (its row is dated at the security's first day); a row is added only when it changes.
+- **Consensus estimates.** FMP keeps no history of them; we store what we see each day (in rotation) since go-live, and have nothing before.
+- **Earnings announcements.** There is no before-or-after-the-open flag, so the known date is always the second trading day after the announcement.
+- **Market caps.** FMP's history sometimes uses later share counts or preferred-share prices. These are flagged for review, not removed by a rule; a value judged "wrong" is left out of every read ([Suspect values and human review](4-daily-pipeline.md#suspect-values-and-human-review)).
 
 ## Where it lives in the code
 

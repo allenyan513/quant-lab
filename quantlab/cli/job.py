@@ -11,8 +11,8 @@
     watchdog
         Deadline check: alert for every live strategy without results/<id>/<next trading day>.json. Exit code 1 when there is a problem.
     start daily [--as-of YYYY-MM-DD] | start watchdog
-        Not run here: ask the online service to run it (POST <the service>/tasks/daily/start or /tasks/watchdog, with QCLAB_API_TOKEN), the same
-        requests Cloud Scheduler sends. For reruns and backfills: QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of 2026-11-30
+        Not run here: ask the online service to run it (POST <the service>/tasks/daily/start or /tasks/watchdog, with QUANTLAB_API_TOKEN), the same
+        requests Cloud Scheduler sends. For reruns and backfills: QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of 2026-11-30
     rollback <version>
         Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
 """
@@ -30,7 +30,7 @@ def add_commands(sub) -> None:
     daily.add_argument("--as-of", type=date.fromisoformat, help="Grading day (default: the next trading day)")
     daily.set_defaults(func=run_daily)
     sub.add_parser("watchdog", help="Deadline check: alert when a live strategy has no result file for the next trading day").set_defaults(func=run_watchdog)
-    start = sub.add_parser("start", help="Ask the online service to run a task (reruns, backfills): needs QCLAB_API_TOKEN, e.g. QUANTLAB_ENV_FILE=.env.prod")
+    start = sub.add_parser("start", help="Ask the online service to run a task (reruns, backfills): needs QUANTLAB_API_TOKEN, e.g. QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env")
     start.add_argument("task", choices=("daily", "watchdog"))
     start.add_argument("--as-of", type=date.fromisoformat, help="daily only: the grading day (default: the next trading day)")
     start.set_defaults(func=run_start)
@@ -64,7 +64,7 @@ def run_start(args, settings, post=None) -> int:
 
     import httpx
     if not settings.api_token:
-        print("No QCLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily", file=sys.stderr)
+        print("No QUANTLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily", file=sys.stderr)
         return 2
     path = "/tasks/daily/start" if args.task == "daily" else "/tasks/watchdog"
     params = {"as_of": args.as_of.isoformat()} if args.task == "daily" and args.as_of else None

@@ -134,8 +134,8 @@ class Store:
             return self.sql(f'select {cols} from "{table}"' + tail, params)
         parts = self.manifest["tables"].get(table, {}).get("partitions", {})
         entries = [parts[p] for p in partitions if p in parts]
-        if not entries:
-            return self.sql(f'select {cols} from "{table}" where false')
+        if not entries:                                     # not the whole table's view: that would download every file
+            return _empty(table, columns)
         files = ", ".join(_quote(str(self._local(e))) for e in entries)
         return self._query(f"select {cols} from read_parquet([{files}], union_by_name = true)" + tail, params)
 
@@ -307,7 +307,10 @@ class Txn:
         source: where the data came from, default fmp; the Ken French library is french."""
         self._open()
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        rel = f"raw/{source}/{endpoint.strip('/')}/{stamp}-{len(self._raw):04d}.jsonl.gz"
+        n = len(self._raw)
+        # the next free number: two commits in the same second gave the same name, and _put kept only the first (#369)
+        while (self.store.root / (rel := f"raw/{source}/{endpoint.strip('/')}/{stamp}-{n:04d}.jsonl.gz")).exists():
+            n += 1
         buf = io.BytesIO()
         with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
             for line in lines:
@@ -450,10 +453,27 @@ def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+def _empty(table: str, columns: Sequence[str] | None) -> pd.DataFrame:
+    """An empty result for table, without reading any file: the schema's columns and types. A requested column the
+    schema does not list (a feature column of the features table) comes back as float64, the type of every feature."""
+    import pandas as pd
+    df = TABLES[table].empty() if table in TABLES else pd.DataFrame()
+    if columns is None:
+        return df
+    for c in columns:
+        if c not in df.columns:
+            df[c] = pd.Series(dtype="float64")
+    return df[list(columns)]
+
+
 def _swap(path: Path, data: bytes, expect: str) -> None:
     """Switch CURRENT: write only if its current content is still expect (the version at open time), otherwise raise
-    StoreConflict and change nothing."""
+    StoreConflict and change nothing.
+    Already at the new version is success, not a conflict: with a master, the master's CURRENT is swapped first, and
+    mirror.ensure_fresh (console requests, no lock) can copy it down before this local swap runs."""
     current = path.read_text().strip()
+    if current == data.decode():
+        return
     if current != expect:
         raise StoreConflict(f"Opened at version {expect}, but CURRENT is now {current}")
     _put(path, data, overwrite=True)

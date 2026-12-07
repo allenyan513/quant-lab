@@ -10,7 +10,7 @@ WRITE = "/api/data/reviews"
 NOOP = {}
 
 
-# -- authentication: the master token QCLAB_API_TOKEN --
+# -- authentication: the master token QUANTLAB_API_TOKEN --
 
 def test_auth(world):
     c = world.client(api_token="secret")
@@ -43,13 +43,17 @@ def test_review_removes_suspect(fresh, monkeypatch):
     assert reviews[0]["symbol"] == s["symbol"]
 
 
-def test_judge_a_stuck_split(fresh):
-    """Split check stuck: the review page's split queue lists it; once judged it leaves the queue and can be found among the judged."""
-    from quantlab.data import quality as q
-    item = {"kind": "split", "sid": 5, "symbol": "SOS", "day": "2024-12-30", "ratio": 0.05, "close": 0.15,
-            "prev_close": 0.16, "move": 0.047}
-    with fresh.connect() as conn:
-        q.record_checks(conn, fresh.last_day, [q.CheckResult("splits.consistent", "block", False, "stuck", (item,))])
+def test_judge_a_quarantined_split(fresh):
+    """A stock quarantined by the split check: the split queue lists it (from the quarantine list, #369); once judged it
+    leaves the queue and can be found among the judged."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    store = Store(fresh.root)
+    txn = store.begin("quarantine")
+    txn.write("quarantine", pd.DataFrame({"sid": [5], "since": [pd.Timestamp("2024-12-31")], "day": [pd.Timestamp("2024-12-30")],
+                                          "check_name": ["splits.consistent"], "detail": ["split 0.05 on 2024-12-30"]}))
+    txn.commit()
     c = fresh.client()
     [s] = c.get("/api/data/suspects?kind=split").json()["suspects"]
     assert (s["sid"], s["date"], s["last_date"], s["days"]) == (5, "2024-12-30", "2024-12-30", 1)
@@ -113,7 +117,7 @@ def test_blocked_card_says_when_it_takes_effect(fresh):
     r = c.get("/api/data/blocked").json()["blocked"]["release"]
     assert r["missed"] == [str(d2), str(d1)] and r["manual"] == [str(d2), str(d1)]   # noon: the schedule rates the next trading day
     assert r["next_run"].startswith(str(d2)) and r["next_as_of"] == str(cal.next_session(d2))
-    assert r["manual_commands"] == [f"QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of {d}" for d in r["manual"]]
+    assert r["manual_commands"] == [f"QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of {d}" for d in r["manual"]]
 
 
 def test_suspects_scan_only_recent_days_once_per_version(fresh, monkeypatch):

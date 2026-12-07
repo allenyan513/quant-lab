@@ -132,7 +132,7 @@ def test_ql_job_start(tmp_path, capsys):
 
     import httpx
 
-    from quantlab.cli.jobs import run_start
+    from quantlab.cli.job import run_start
     from quantlab.core.settings import Settings
     sent = []
     post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731
@@ -140,7 +140,7 @@ def test_ql_job_start(tmp_path, capsys):
     assert run_start(Namespace(task="daily", as_of=date(2026, 11, 30)), s, post) == 0
     assert sent == [("https://svc/tasks/daily/start", {"as_of": "2026-11-30"}, {"Authorization": "Bearer t0ken"})]
     assert run_start(Namespace(task="daily", as_of=None), Settings(data_root=tmp_path), post) == 2      # no token
-    assert ".env.prod" in capsys.readouterr().err
+    assert "~/.config/quantlab/prod.env" in capsys.readouterr().err
 
 
 def test_every_call_is_recorded(deps, world):

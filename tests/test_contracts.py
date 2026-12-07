@@ -85,7 +85,7 @@ CHINESE_VALUES = {
     "quantlab/data/quality.py": (1, "notes written by older daily updates"),
     "quantlab/research/grading.py": (3, "evaluation.json check keys and their values"),
     "quantlab/research/lab/compare.py": (7, "the same evaluation values, translated for display"),
-    "quantlab/cli/research.py": (4, "the same evaluation values"),
+    "quantlab/cli/study.py": (4, "the same evaluation values"),
     "quantlab/research/daily.py": (1, "the same evaluation values"),
     "quantlab/research/plots.py": (1, "the same evaluation values"),
     "quantlab/testing/fixtures.py": (1, "fake evaluation.json keys"),
@@ -138,6 +138,8 @@ NOT_SETTINGS = {
     "QCLAB_INVITE_CODE": "retired 2026-11-28; the deploy notes say to delete it",
     "QCLAB_RUNNER_URL": "retired with the runner service (2026-11-29)",
     "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
+    **{f"QCLAB_{n}": "the name before 2026-12-06 (now QUANTLAB_...); the deploy notes say to rename it on Cloud Run"
+       for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
 }
 
 

@@ -91,9 +91,9 @@ sequenceDiagram
     C-->>L: streamed, checked against the manifest's sha256
 ```
 
-Your laptop has no Google Cloud account. It reads the bucket through the service's `/files`, with the read token from `.env.dev`, at the service's own `run.app` address (`QUANTLAB_DATA_ORIGIN`). Only `CURRENT` and files under `manifests/`, `core/`, `features/`, `models/`, `runs/` and `results/` can be read; the raw FMP responses are not served. How the cache works: [Data: from FMP to your laptop](2-data.md).
+Your laptop has no Google Cloud account. It reads the bucket through the service's `/files`, with the read token from your `.env`, at the service's own `run.app` address (`QUANTLAB_DATA_ORIGIN`). Only `CURRENT` and files under `manifests/`, `core/`, `features/`, `models/`, `runs/` and `results/` can be read; the raw FMP responses are not served. How the cache works: [Data: from FMP to your laptop](2-data.md).
 
-Your laptop talks to the database directly (the member account in `.env.dev`), and your local dashboard (`./scripts/dev.sh`) runs its own copy of the API on your machine: it doesn't call Cloud Run's `/api`.
+Your laptop talks to the database directly (the member account in your `.env`), and your local dashboard (`./scripts/dev.sh`) runs its own copy of the API on your machine: it doesn't call Cloud Run's `/api`.
 
 ### Scheduler to the pipeline
 
@@ -105,11 +105,11 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 
 | Layer | Where | What is in it |
 |---|---|---|
-| 1. `.env.dev` | In git | Low-privilege values only: the member database account, the read-only data entry point and its token, the Neon Auth address |
-| 2. `.env` | Your laptop, not in git | Your own overrides (an FMP key if you need one) |
+| 1. `.env` | Your laptop, not in git: you get it from Allen | The member database account, the read-only data entry point and its token, the Neon Auth address (the names are in `.env.example`) |
+| 2. `~/.config/quantlab/prod.env` | Allen's laptop only, not in git | The full-rights values, read on top of `.env` only with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env` |
 | 3. Environment variables | Your shell, or the Cloud Run service | Override both files. The cloud uses only these: the image contains no `.env` file |
 
-`QUANTLAB_ENV_FILE=` (empty) reads neither file: that is how tests and the fake data run with nothing online configured.
+No settings file is in git: the repository is public. `QUANTLAB_ENV_FILE=` (empty) reads no file: that is how tests and the fake data run with nothing online configured.
 
 ## Where things are in the repo
 
@@ -124,7 +124,7 @@ The repo holds no deploy configuration for Cloud Run: the owner manages the serv
 | `quantlab/live/` | Running strategies forward every day: the daily result files (`outputs.py`, the platform's only output) and paper trading (`paper.py`). The engine computes; this package decides what runs and stores it |
 | `quantlab/jobs/` | The daily pipeline, the deadline check, alerts, the `/tasks` endpoints |
 | `quantlab/api/` | The HTTP service: `/files`, tokens and sign-in, and the dashboard API in `quantlab/api/internal/` |
-| `quantlab/cli/` | The `ql` command line, one file per group of commands. It only reads arguments, calls the packages above and prints; none of them imports it |
+| `quantlab/cli/` | The `ql` command line, one file per command or group, named after it (`ql backtest` is `backtest.py`). It only reads arguments, calls the packages above and prints; none of them imports it |
 | `quantlab/testing/` | The fake data generator and test cases |
 | `strategies/` | One folder per strategy (`main.py`, `research.ipynb`, `config.json`, `README.md`); the folder name is the strategy's name |
 | `research/` | Notebooks, one folder per topic |

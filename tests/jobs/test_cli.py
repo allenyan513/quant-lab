@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from quantlab.cli import build_parser
-from quantlab.cli import jobs as cli
+from quantlab.cli import job as cli
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -138,7 +138,7 @@ sequenceDiagram
     Q->>F: PUT /files/runs/… (each file, write-once)
 ```
 
-With your normal settings (`.env.dev`, which every clone has) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
+With your normal settings (the `.env` you got from Allen) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
 
 - **The row** in `experiments`: `kind = backtest`, `name` = the folder name, the parameters, the code and data versions, who ran it (your git email), status, and at the end a summary with the statistics and two fingerprints (next section).
 - **Progress** while it runs, at most every 5 seconds: the run's page on the site shows a progress bar.
@@ -183,7 +183,7 @@ What this means in practice:
 
 ```mermaid
 flowchart LR
-    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql admin live)"]
+    P["daily pipeline,<br/>every trading day"] --> L["a live day of each strategy<br/>with outputs on<br/>(as ql admin results try)"]
     L --> I["insights/D.json"]
     I --> W["wrap: format, version,<br/>as_of, data_through, …"]
     W --> R["results/&lt;name&gt;/D.json<br/>written once"]
@@ -226,7 +226,7 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 ```
 
 > [!IMPORTANT]
-> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql admin live <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
+> On a live day there is no close yet, so the four-step framework doesn't run. A strategy with outputs on must emit its insights from a scheduled event before the open, with `self.emit_insights(...)`, the way `long_12m` and `short_7d` do. Try it with `ql admin results try <name>` before turning outputs on. Step by step: [Daily outputs](../tutorials/5-daily-outputs.md).
 
 ## Where it lives in the code
 

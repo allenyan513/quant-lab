@@ -17,7 +17,6 @@
 
 # Secrets
 .env
-.env.prod
 
 # Python
 .venv

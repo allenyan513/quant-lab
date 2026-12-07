@@ -10,6 +10,9 @@ written, and what is already local need not be downloaded again.
 The only things on the remote that get rewritten are results/<id>/index.json (each day's list) and CURRENT, changed with swap: it is swapped only if it is still
 expect, otherwise StoreConflict.
 
+Listing the remote's versions (ql data versions): versions() reads its manifests, newest first, so one can be pulled with
+pull(version=...).
+
 Pulling a whole version: read the remote CURRENT (or the given version) and the manifest, download only the data files
 not present locally, and write the local manifest and CURRENT last.
 The raw layer (raw/<source>/<endpoint>/<time>.jsonl.gz, the archived FMP and Ken French responses) is not part of a
@@ -197,7 +200,7 @@ class HttpRemote(Remote):
     <service>/files?prefix= lists files
     (quantlab/api/files.py). Teammates' machines have no Google Cloud account; with a read-only token they can read the
     master copy, and add the files of their own registered runs (runs/<run_id>/, write-once; 2026-11-29) but write nothing else.
-    token not given: use QCLAB_READ_TOKEN from the config, otherwise QCLAB_API_TOKEN. client: tests pass FastAPI's
+    token not given: use QUANTLAB_READ_TOKEN from the config, otherwise QUANTLAB_API_TOKEN. client: tests pass FastAPI's
     TestClient."""
 
     read_only = True
@@ -216,7 +219,7 @@ class HttpRemote(Remote):
     def _get(self, path: str, **params):
         r = self._client.get(f"{self.base}{path}", params=params or None, headers=self._headers)
         if r.status_code == 401:
-            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QCLAB_READ_TOKEN in .env")
+            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QUANTLAB_READ_TOKEN in .env")
         return r
 
     def read(self, rel: str) -> bytes:
@@ -239,7 +242,7 @@ class HttpRemote(Remote):
             raise StoreReadOnly(f"{self.base} is a read-only data endpoint, cannot write {rel}: only the online service writes the source of truth")
         r = self._client.put(f"{self.base}/files/{rel}", content=data, headers=self._headers)
         if r.status_code == 401:
-            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QCLAB_READ_TOKEN in .env")
+            raise QuantLabError(f"Data endpoint {self.base} rejected the token: check QUANTLAB_READ_TOKEN in .env")
         if r.status_code == 409:
             raise FileExistsError(r.json().get("detail") or f"{rel} already exists with other content")
         if r.status_code != 200:
@@ -309,6 +312,25 @@ def pull(remote: str | Remote, local: Path, version: str | None = None, tables: 
     _put(local / "manifests" / f"{version}.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
     _put(local / "CURRENT", version.encode())               # last step: switch only when all files have arrived
     return report
+
+
+def versions(remote: str | Remote, limit: int | None = 20) -> list[dict]:
+    """The remote's versions, newest first: [{"version", "created_at", "note", "current"}] (current: the one its CURRENT points
+    to). Only about the newest `limit` manifests are read (one request each): a version name starts with its UTC minute
+    (2026-12-03T2228Z-5e2a33), which orders them except within one minute, so every name sharing the cut-off minute is read too."""
+    src = remote if isinstance(remote, Remote) else remote_of(remote)
+    current = src.read("CURRENT").decode().strip()
+    names = sorted((n.rsplit("/", 1)[-1].removesuffix(".json") for n in src.names("manifests/") if n.endswith(".json")),
+                   reverse=True)
+    if limit is not None and len(names) > limit:
+        minute = names[limit - 1].split("-", 3)[:3]                   # the name up to its hash: year, month, day+time
+        names = [n for i, n in enumerate(names) if i < limit or n.split("-", 3)[:3] == minute]
+    out = []
+    for name in names:
+        m = json.loads(src.read(f"manifests/{name}.json"))
+        out.append({"version": m["version"], "created_at": m["created_at"], "note": m.get("note", ""),
+                    "current": m["version"] == current})
+    return sorted(out, key=lambda v: (v["created_at"], v["version"]), reverse=True)[:limit]
 
 
 RAW = "raw/"

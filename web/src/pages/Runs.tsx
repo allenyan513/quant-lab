@@ -57,7 +57,7 @@ export default function RunRecords() {
             </InlineField>
             {Object.keys(f).length > 0 && <Chip onClick={() => nav(here)}>Clear filters</Chip>}
             <span className="ui-meta" style={{ marginLeft: "auto" }}>
-              Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=.env.prod uv run ql admin job start daily --as-of DAY</code>
+              Rerun or backfill (owner): <code className="num">QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily --as-of DAY</code>
             </span>
           </Tools>
           <Load q={q} what="runs">
