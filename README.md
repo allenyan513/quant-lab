@@ -4,7 +4,7 @@ QuantLab is a command-line app for building stock-trading strategies with machin
 You download 20 years of US stock data to your laptop. Then, for each strategy, a notebook trains a model that ranks stocks.
 A backtest trades the model's picks day by day over past years, and a paper-trading node keeps trading them forward on simulated money.
 Strategies are written in QuantConnect's style (a class with `initialize()` and scheduled events).
-The core logic lives in `quantlab/`, apart from the command line in `quantlab/cli/`, and the same core already powers a web dashboard.
+The core logic lives in `quantlab/`, apart from the command line in `quantlab/cli/`.
 
 It is our team's final project for *Programming for AI* and *Machine Learning*.
 
@@ -60,17 +60,16 @@ The tutorials and the technical docs are Markdown pages in [docs/](docs/index.md
 2. [Write and backtest your first strategy](docs/tutorials/3-first-strategy.md)
 3. [Point in time](docs/how-it-works/3-point-in-time.md): the one rule behind every read, so a backtest never sees the future
 
-`./scripts/dev.sh` serves them as a site, with the dashboard, at http://localhost:5173/ (this needs Node and pnpm as well).
 
 ## Layout
 
 ```
-quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading), api/
+quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading), api/ (/files, /tasks)
              cli/ (the ql command: it only parses arguments, calls the core and prints)
 strategies/  one folder per strategy: main.py, config.json, research.ipynb
 research/    the team's research notebooks
 tests/       about 700 tests on fake data: uv run pytest -m "not slow"
-web/         the dashboard and docs site (React)
+docs/        tutorials and how each part works
 ```
 
 ## For teammates

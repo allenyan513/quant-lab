@@ -102,7 +102,7 @@ momentum_12_1 (3 months)
   Registered as 20261202T155154-9811a8
 ```
 
-(The fake prices are random, so nothing passes on them. That is the right answer.) The feature must already be in the features table; the full results go to `evaluation.json` in the study's run folder, and the dashboard's Features page shows each feature's latest result.
+(The fake prices are random, so nothing passes on them. That is the right answer.) The feature must already be in the features table; the full results go to `evaluation.json` in the study's run folder.
 
 ## The study registry
 
@@ -111,7 +111,7 @@ flowchart LR
     S["with study(name, params)<br/>as run:"] --> F["run folder<br/>runs/&lt;run id&gt;/"]
     S --> D[("experiments<br/>kind = study")]
     F -->|on exit| U["uploaded through<br/>PUT /files/runs/…"]
-    D --> W["dashboard: Studies,<br/>grouped by name"]
+    D --> W["ql admin study list<br/>--name"]
 ```
 
 Every study, from the command line or a notebook, is recorded the same way as a backtest (`quantlab/research/experiments.py`), so the team sees what has been tried, including what failed:
@@ -129,7 +129,7 @@ with study("single_feature", params={"feature": "roic", "horizon": 12}) as run:
 - Entering the block makes a run folder and a row with status `running`; leaving it fills in `completed` (or `failed` with the error, and the exception still propagates) and uploads the folder.
 - `run.save_evaluation(...)` writes `evaluation.json` and takes its summary; or set `run.summary = {...}` yourself. Charts written after the block: `run.upload()`.
 - **Drafts:** `study(..., register=False)` writes only the local folder. Use it while exploring; run once for real when you are settled.
-- **Names:** the dashboard groups studies by exact name, and the trial count is per name. Reuse a name for the same question with different parameters; start a family with a prefix, like `short_` for everything about the 7-day signal (`short_baseline_7d`, `short_ml_signal`).
+- **Names:** `ql admin study list --name <name>` lists studies by exact name, and the trial count is per name. Reuse a name for the same question with different parameters; start a family with a prefix, like `short_` for everything about the 7-day signal (`short_baseline_7d`, `short_ml_signal`).
 - Database unreachable: one warning, the study still runs, it just isn't recorded this time.
 
 ```bash

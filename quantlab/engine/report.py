@@ -7,7 +7,7 @@
 
 What it shows: the status, window and parameters; the headline numbers; equity against the benchmark (both start at 1) and the
 drawdown, drawn as inline SVG; the statistics table; the positions at the end; the last fills. No scripts, no fonts, no
-network: the dashboard (./scripts/dev.sh) shows the same run with more, this is the copy that needs nothing.
+network: it needs nothing.
 Whatever is missing (a failed run, a run with no orders) is left out, never an error.
 """
 from __future__ import annotations

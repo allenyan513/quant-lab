@@ -71,11 +71,11 @@ again. An unknown command gets the same help (`ql backtst` → `did you mean bac
 How they work: [The engine](../how-it-works/5-engine.md), [Strategies are folders](../how-it-works/6-strategies.md), [Research tools](../how-it-works/8-research-tools.md).
 
 Moved under `ql admin` on 2026-12-03, unchanged: `data status`, `data catalog`, `data mine`, `features list`, `study feature`,
-`results list`, `paper list`, `paper try`, `web`; and new there: `backtest list`, `backtest show`, `paper enable`.
+`results list`, `paper list`, `paper try`; and new there: `backtest list`, `backtest show`, `paper enable`.
 
 ## Admin commands: ql admin --help
 
-Running production (the data, the features, the daily pipeline, the database), fake data, the local server, and the research tools.
+Running production (the data, the features, the daily pipeline, the database), fake data, and the research tools.
 Most write the shared data, so they are owner only; the "anyone" ones read or work on your own copy.
 
 ### Data and features
@@ -119,15 +119,14 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | Command | What it does | Who |
 |---|---|---|
 | `ql admin backtest list [<name>] [--limit 20]` | Past backtests, newest first, with annual return and Sharpe: this laptop's while sharing is off; with it on, everyone's from the database | anyone |
-| `ql admin backtest show <run_id>` | One backtest: who ran it, the window, parameters, code and data versions, every statistic, its folder and dashboard page | anyone |
+| `ql admin backtest show <run_id>` | One backtest: who ran it, the window, parameters, code and data versions, every statistic, its folder | anyone |
 | `ql admin paper enable <name>` | Turn paper trading on in the strategy's `config.json`; commit it, and it runs every night once merged into `main` | anyone |
 | `ql admin paper list` | Strategies with paper on, and their running account | anyone |
 
-### Local server, database and fake data
+### Database and fake data
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin web [--port 8000] [--reload]` | Run the API and the built site locally. `./scripts/dev.sh` runs it for you | anyone |
 | `ql admin db status` | Which migrations in `sql/` the database hasn't run | anyone |
 | `ql admin db migrate` | Run them. The online database is migrated only this way, before the release that needs it | owner (or a local database) |
 | `ql admin data fake <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
@@ -149,8 +148,7 @@ Research itself happens in notebooks ([Research tools](../how-it-works/8-researc
 
 | Command | What it does |
 |---|---|
-| `./scripts/dev.sh` | The local site with live reload: API on port 8010, site on http://localhost:5173/ (dashboard at `/dashboard/`, these docs at `/docs`). `API_PORT=… WEB_PORT=…` change the ports |
-| `./scripts/check.sh` | The check before a pull request: ruff, the file rules (`scripts/check_files.py`), the fast tests of every area the branch changed, and `tsc` + `vitest` if `web/` changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
+| `./scripts/check.sh` | The check before a pull request: ruff, the file rules (`scripts/check_files.py`), the fast tests of every area the branch changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
 | `uv run pytest tests/engine -m "not slow"` | While writing: the fast tests of one area, in seconds |
 | `uv run pytest` | Every test, slow ones included (about 3 minutes). CI runs this on the release; rarely needed locally |
 

@@ -40,7 +40,7 @@ def register(user, admin) -> None:
 
 def _backtest(args, settings) -> int:
     """Run and write the local run directory with report.html (quantlab/engine/backtest.py). Sharing (register in the database, upload
-    the run directory, the dashboard link) is off for now: backtest.SHARE. With it on, --run-dir still keeps a run local."""
+    the run directory) is off for now: backtest.SHARE. With it on, --run-dir still keeps a run local."""
     from quantlab.engine import backtest
     from quantlab.engine.registry import git_author
 

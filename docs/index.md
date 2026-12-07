@@ -6,8 +6,8 @@ QuantLab is a research and backtesting platform for US stocks. You download 20 y
 
 New to QuantLab? Read these three, in order:
 
-1. [Set up and open the dashboard](tutorials/1-setup.md): install, pull the data, sign in to your local site.
-2. [Write and backtest your first strategy](tutorials/3-first-strategy.md): from `ql new` to a run on the dashboard.
+1. [Set up](tutorials/1-setup.md): install, pull the data, check that the laptop is ready.
+2. [Write and backtest your first strategy](tutorials/3-first-strategy.md): from `ql new` to a backtest report.
 3. [Point in time](how-it-works/3-point-in-time.md): the one rule behind every read. Read it before you trust a backtest.
 
 ## What is where
@@ -30,11 +30,9 @@ flowchart LR
     S -->|run record| D[(Neon database)]
     S -->|run files| B
     P -->|one result file per strategy per day| B
-    D --> W[Dashboard<br/>/dashboard]
-    B --> W
 ```
 
-The daily pipeline is the only thing that writes data. Your laptop reads a copy of it, and your backtests and studies add their own records next to everyone else's, so the whole team sees them on the dashboard. Details: [Architecture at a glance](how-it-works/1-architecture.md).
+The daily pipeline is the only thing that writes data. Your laptop reads a copy of it, and your backtests and studies add their own records next to everyone else's, so the whole team can list them. Details: [Architecture at a glance](how-it-works/1-architecture.md).
 
 ## Two rules to know from day one
 
@@ -46,4 +44,4 @@ The daily pipeline is the only thing that writes data. Your laptop reads a copy 
 
 ## Keeping these pages true
 
-The pages are Markdown files in `docs/` in the repo, shown here at `/docs`. A test, `tests/test_docs.py`, fails when a page names a file, a `ql` command or an import that no longer exists, so a change to the code that breaks a page has to fix the page in the same pull request.
+The pages are Markdown files in `docs/` in the repo, read on GitHub (the website that used to show them was removed on 2026-12-07; the last commit with it is tagged `web-last`). A test, `tests/test_docs.py`, fails when a page names a file, a `ql` command or an import that no longer exists, so a change to the code that breaks a page has to fix the page in the same pull request.

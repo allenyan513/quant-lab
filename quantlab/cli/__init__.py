@@ -10,7 +10,7 @@ Two kinds of commands (Allen 2026-12-03):
       ql research <name>         run strategies/<name>/research.ipynb (it trains the model and saves it)
       ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
 - admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
-  past backtests, paper trading, fake data, the local server (ql admin web, which ./scripts/dev.sh starts), and the research tools.
+  past backtests, paper trading, fake data, and the research tools.
   Most need write access (~/.config/quantlab/prod.env).
 
 Following https://clig.dev and how git and gh behave: `ql` alone prints the help, the help is grouped by step with examples, an unknown
