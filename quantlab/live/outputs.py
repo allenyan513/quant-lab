@@ -45,6 +45,9 @@ from pathlib import Path
 
 from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import REPO
+from quantlab.data import calendar as cal
+from quantlab.data import mirror
+from quantlab.engine import strategy_config
 
 FORMAT = 1
 PREFIX = "results"
@@ -73,7 +76,6 @@ def output_strategies(root: Path = STRATEGIES) -> list[OutputStrategy]:
     """Strategies with outputs.enabled in strategies/<ID>/config.json, sorted by ID. A folder whose config.json is refused is
     left out with a warning (one teammate's typo must not stop everyone's results); tests/engine/test_strategy_config.py keeps
     every config.json in git readable, so main never has one."""
-    from quantlab.engine import strategy_config
     good, bad = strategy_config.load_all(Path(root))
     for why in bad.values():
         log.warning("left out of the daily results: %s", why)
@@ -98,7 +100,6 @@ def history_index_path(strategy_id: str, version: str) -> str:
 
 
 def read(root: str | Path, strategy_id: str, day: date) -> dict:
-    from quantlab.data import mirror
     f = mirror.local_file(root, path(strategy_id, day))
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} has no result for {day} ({path(strategy_id, day)})")
@@ -106,12 +107,10 @@ def read(root: str | Path, strategy_id: str, day: date) -> dict:
 
 
 def exists(root: str | Path, strategy_id: str, day: date) -> bool:
-    from quantlab.data import mirror
     return mirror.local_file(root, path(strategy_id, day)).is_file()
 
 
 def read_index(root: str | Path, strategy_id: str) -> dict | None:
-    from quantlab.data import mirror
     f = mirror.fresh_file(root, index_path(strategy_id))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
@@ -119,7 +118,6 @@ def read_index(root: str | Path, strategy_id: str) -> dict | None:
 def produce(settings, store, strategy: OutputStrategy, day: date, now: datetime | None = None) -> tuple[str, str]:
     """Run one day and write the result file. Returns (state, detail): done = newly written; skipped = already there locally or in the bucket.
     Algorithm failed or no views for this day: raises OutputError (the pipeline records the step as failed and retries on the next trigger)."""
-    from quantlab.data import mirror
 
     root = Path(store.root)
     rel = path(strategy.id, day)
@@ -148,8 +146,6 @@ def produce_history(settings, store, strategy: OutputStrategy, version: str, fir
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
     (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first).
     Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
-    from quantlab.data import calendar as cal
-    from quantlab.data import mirror
 
     if mirror.read_only(settings):
         raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with ~/.config/quantlab/prod.env")
@@ -193,7 +189,7 @@ def _run(settings, store, strategy: OutputStrategy, first: date, last: date, now
          params: dict[str, str] | None = None) -> dict[date, dict]:
     """Run first to last (live = a single-day daily production run; otherwise one backtest) and return {date: result file content}, only for days that gave views.
     Algorithm failure raises OutputError; a live day that gives no views raises too."""
-    from quantlab.engine.api import run_algorithm
+    from quantlab.engine.api import run_algorithm  # lazy: loads pandas
 
     with tempfile.TemporaryDirectory(prefix="ql-out-") as tmp:
         run_dir = Path(tmp) / "run"
@@ -216,7 +212,6 @@ def _run(settings, store, strategy: OutputStrategy, first: date, last: date, now
 
 
 def _update_history_index(root: Path, strategy_id: str, version: str, days: list[date]) -> Path:
-    from quantlab.data import mirror
     f = mirror.local_file(root, history_index_path(strategy_id, version))
     index = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {
         "strategy": strategy_id, "version": version, "days": []}
@@ -228,7 +223,6 @@ def _update_history_index(root: Path, strategy_id: str, version: str, days: list
 
 
 def _update_index(root: Path, strategy_id: str, body: dict) -> Path:
-    from quantlab.data import mirror
     f = mirror.local_file(root, index_path(strategy_id))
     index = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"strategy": strategy_id, "days": []}
     days = sorted(set(index["days"]) | {body["as_of"]})

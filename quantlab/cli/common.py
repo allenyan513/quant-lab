@@ -13,13 +13,13 @@ import sys
 from pathlib import Path
 
 from quantlab.cli import console
+from quantlab.engine import registry
 
 
 def strategy_name(value: str, need: str = "main.py", ask=input) -> str:
     """The strategy the user meant (P3 of the course: bad input gets a clear message and a re-prompt, never a crash).
     A name under strategies/ whose folder has `need`, or (for main.py) a folder path that has one. Otherwise: the nearest names,
     then on a terminal a prompt to type it again (an empty line or Ctrl-C stops); off a terminal, exit 2 with the message."""
-    from quantlab.engine import registry
     while True:
         if (registry.STRATEGIES / value / need).is_file() or (need == "main.py" and (Path(value) / need).is_file()):
             return value

@@ -656,7 +656,7 @@ class Broker:
         """Holdings whose price on `day` a reviewer judged wrong (blank in every read)."""
         if portal.reviews is None:
             return set()
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         v = portal.reviews.verdicts("price")
         v = v[(v["verdict"] == "wrong") & (v["date"] == pd.Timestamp(day)) & v["sid"].isin(sids)]
         return set(v["sid"].astype(int))

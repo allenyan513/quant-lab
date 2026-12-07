@@ -28,7 +28,7 @@ F, S, D, B, INT, TS = "float64", "string", "date32", "bool", "int32", "timestamp
 
 
 def _arrow_type(kind: str):
-    import pyarrow as pa
+    import pyarrow as pa  # lazy: loads pyarrow
     return {F: pa.float64(), S: pa.string(), D: pa.date32(), B: pa.bool_(), INT: pa.int32(), TS: pa.timestamp("s")}[kind]
 
 
@@ -45,7 +45,7 @@ class TableSpec:
 
     def arrow(self, df: pd.DataFrame) -> pa.Table:
         """Validate and convert to a pyarrow table. On a mismatch raise SchemaError that names the table and column."""
-        import pyarrow as pa
+        import pyarrow as pa  # lazy: loads pyarrow
         missing = [c for c in self.columns if c not in df.columns]
         if missing:
             raise SchemaError(f"{self.name}: missing columns {missing}")
@@ -71,7 +71,7 @@ class TableSpec:
 
     def empty(self) -> pd.DataFrame:
         """An empty table that matches the schema."""
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         return normalize(self.arrow(pd.DataFrame({c: [] for c in self.columns})).to_pandas(date_as_object=False))
 
 
@@ -84,9 +84,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _to_arrow(s: pd.Series, kind: str) -> pa.Array:
-    import numpy as np
-    import pandas as pd
-    import pyarrow as pa
+    import numpy as np  # lazy: loads numpy
+    import pandas as pd  # lazy: loads pandas
+    import pyarrow as pa  # lazy: loads pyarrow
     if kind == D:
         days = _datetimes(s).to_numpy("datetime64[D]")
         return pa.array(days, type=pa.date32())
@@ -106,7 +106,7 @@ def _to_arrow(s: pd.Series, kind: str) -> pa.Array:
 
 def _datetimes(s: pd.Series) -> pd.Series:
     """Date columns accept datetime.date, datetime64 and ISO-format strings (2024-01-02). Other formats raise, with no guessing."""
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     return pd.to_datetime(s, format="ISO8601")
 
 

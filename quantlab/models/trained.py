@@ -26,6 +26,8 @@ import numpy as np
 import pandas as pd
 
 from quantlab.core.errors import ModelFileError
+from quantlab.core.settings import load as settings
+from quantlab.data.mirror import local_file
 
 FORMAT = 1
 MISSING = {"None": 0, "Zero": 1, "NaN": 2}       # LightGBM's three ways of handling missing values
@@ -152,10 +154,8 @@ def _load(file: str, expect_sha256: str) -> Model:
 def load(version: str, expect_sha256: str, root: Path | str | None = None) -> Model:
     """Read this version's model file (checking sha256). Read only once per process. root defaults to the data directory in the config."""
     if root is None:
-        from quantlab.core.settings import load as settings
         root = settings().data_root
-    from quantlab.data.mirror import local_file  # a canonical copy exists but not locally: download it from there first
-    file = local_file(root, path(root, version).relative_to(root).as_posix())
+    file = local_file(root, path(root, version).relative_to(root).as_posix())  # a canonical copy exists but not locally: download it from there first
     return _load(str(file), expect_sha256)
 
 

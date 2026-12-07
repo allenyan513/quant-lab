@@ -18,6 +18,11 @@ import sys
 
 from quantlab.cli import console
 from quantlab.cli.common import parse_params
+from quantlab.core.errors import QuantLabError
+from quantlab.engine import registry
+from quantlab.engine import templates as tpl
+from quantlab.engine.backtest import recorded
+from quantlab.live import node, paper
 
 
 def register(user, admin) -> None:
@@ -44,7 +49,6 @@ def register(user, admin) -> None:
 def _new(args, settings) -> int:
     """With a name: build it from the options. Without one, on a terminal: ask (_ask_spec). Either way every value goes through
     the checks in quantlab/engine/templates.py, and nothing is written until all of them pass."""
-    from quantlab.engine import templates as tpl
     try:
         if args.name is not None:
             spec = _spec_from_options(args, tpl)
@@ -76,8 +80,6 @@ def _new(args, settings) -> int:
 
 
 def _git_author() -> tuple[str | None, str | None]:
-    from quantlab.core.errors import QuantLabError
-    from quantlab.engine import registry
     try:
         return registry.git_author()
     except QuantLabError:
@@ -166,8 +168,6 @@ def _short(text: str, width: int = 90) -> str:
 
 def _list_strategies(args, settings) -> int:
     """ql list: one row per strategy folder, with its last backtest on this laptop (quantlab/engine/registry.py)."""
-    from quantlab.engine import registry
-    from quantlab.engine.backtest import recorded
     found = registry.all_strategies()
     if not found:
         console.status(True, "No strategies yet")
@@ -195,7 +195,6 @@ def _list_strategies(args, settings) -> int:
 
 def _paper_cell(settings, name: str) -> str:
     """ql list's PAPER column: the paper account's return since it opened and its node's state, e.g. "+1.23% running"."""
-    from quantlab.live import node, paper
     state = node.status(settings, name)
     if state == node.NEVER:
         return "-"

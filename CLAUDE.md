@@ -41,6 +41,10 @@ quantlab/  core/ (settings, db, run records, errors)  data/ (table schemas, stor
 strategies/  research/  sql/  tests/  scripts/  docs/ (the docs, read on GitHub)
 ```
 
+Imports go at the top of the file. One inside a function says why on its line (`# lazy: loads pandas`): only for a slow third-party
+package (pandas, pyarrow, psycopg, ...), a dev dependency, or a `try` that reports the failure. Import the module, not its function
+(`sync.remote_of`), when tests replace that function.
+
 ## Running
 
 ```bash

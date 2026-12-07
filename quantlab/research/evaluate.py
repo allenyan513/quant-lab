@@ -23,6 +23,12 @@ from quantlab.data.store import Store
 from .experiments import _jsonable
 from .grading import evaluate, to_evaluation
 from .panel import load_panel
+from quantlab.data.portal import DataPortal
+from quantlab.engine.training import Label, build
+import contextlib
+import pickle
+from quantlab.engine.api import _Loaded, resolve_project
+from .daily import top_bottom
 
 
 def read_scores(run_dir: Path) -> pd.DataFrame:
@@ -74,8 +80,6 @@ def evaluate_training(run_dir: Path, store: Store, min_names: int = 500, project
     that carries over. Writes run_dir/training_evaluation.json and returns {"models": [...], "out_of_sample": {...}}.
     project: the strategy folder (default strategies/<run name>), importable while a model is unpickled, since a model
     may be a class defined in the strategy's own files."""
-    from quantlab.data.portal import DataPortal
-    from quantlab.engine.training import Label, build
 
     run_dir = Path(run_dir)
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
@@ -131,10 +135,7 @@ def evaluate_training(run_dir: Path, store: Store, min_names: int = 500, project
 
 def _predict(pkl: Path, x: pd.DataFrame, project) -> pd.Series | str:
     """The model's scores on x, or why there are none. The strategy folder is importable meanwhile (engine/api.py)."""
-    import contextlib
-    import pickle
 
-    from quantlab.engine.api import _Loaded, resolve_project
 
     try:
         folder = _Loaded(resolve_project(project)) if project else contextlib.nullcontext()
@@ -152,7 +153,6 @@ def _predict(pkl: Path, x: pd.DataFrame, project) -> pd.Series | str:
 
 def _ruler(score: pd.Series, portal, h: int, min_names: int) -> tuple[float | None, int]:
     """Mean main metric of daily.top_bottom over the rating days of score (index (date, sid)), and how many days counted."""
-    from .daily import top_bottom
 
     if score.empty:
         return None, 0

@@ -29,6 +29,9 @@ from . import compare as CMP
 from . import presets as PR
 from . import train as T
 from .columns import column, load_file, market
+from ..panel import load_panel
+from ..read import open_store
+from ..grading import to_evaluation
 
 __all__ = ["ablate", "ablate_panel", "Ablation", "column", "market", "load_file", "PRESETS"]
 PRESETS = PR.PRESETS
@@ -70,7 +73,7 @@ class Ablation:
         return self.comparison.table()
 
     def figures(self) -> dict:
-        from . import report
+        from . import report  # lazy: dev dependency (matplotlib), not installed in production
         return report.figures(self)
 
 
@@ -80,8 +83,6 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
     """Run one ablation. add: a column of the features table, or a prototype column already registered with @column;
     add_files: files using @column / @market;
     add_market: market series already registered with @market. register=False does not register (for tests)."""
-    from ..panel import load_panel
-    from ..read import open_store
 
     store = store or open_store()
     p = PR.get(preset)
@@ -125,14 +126,13 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
 
     if not register:
         return run()
-    from .. import experiments as E
+    from .. import experiments as E  # lazy: loads psycopg
     params = {"preset": p.to_dict(), "horizon": horizon, "grid": grid, "add": stock, "add_market": mkts,
               "sources": sources}
     # Register as a study (kind = study): the database only allows backtest / study / live, and the console research
     # page only lists study. The name lab_ablate belongs to the long-term grade
     with E.study(NAME, params, store=store, settings=settings) as rec:
         r = run()
-        from ..grading import to_evaluation
         rec.save_evaluation(to_evaluation(r.comparison.add_ev, grid))
         (rec.run_dir / "ablation.json").write_text(json.dumps(
             E._jsonable({**r.comparison.to_dict(), "added": r.added, "sources": sources, "preset": p.name}),
@@ -196,7 +196,7 @@ def _load_base(cache_dir: Path | None, key: str, panel: pd.DataFrame) -> T.Fit |
 
 
 def _local_trials(store: Store, preset: str, horizon: int) -> int:
-    from ..experiments import local_runs
+    from ..experiments import local_runs  # lazy: loads psycopg
     return sum(1 for r in local_runs(store.root, name=NAME)
                if r.get("params", {}).get("preset", {}).get("name") == preset
                and r.get("params", {}).get("horizon") == horizon)

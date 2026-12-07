@@ -34,6 +34,8 @@ from quantlab.core.errors import NotVisible
 from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 
 from . import calendar as cal
+from . import mine as mine_mod
+from .quality import StoreReviews
 from .store import Store
 
 CLOSE, HALF_DAY_CLOSE = time(16, 0), time(13, 0)
@@ -54,7 +56,6 @@ class _Shared:
         self.quarantined: frozenset[int] = frozenset(
             int(x) for x in store.read("quarantine", ["sid"])["sid"]) if store.has("quarantine") else frozenset()
         # values a reviewer judged "wrong"; fixed for the data version (quality.wrong_values)
-        from .quality import StoreReviews
         self.reviews = StoreReviews(store.read("wrong_values")) if store.has("wrong_values") else None
 
 
@@ -396,7 +397,6 @@ class DataPortal:
         columns: only these columns (date, sid, known_date are always included); sids: only these securities (the table
         needs a sid column).
         If the file has not changed the in-memory copy is used; if it changed it is re-read automatically."""
-        from . import mine as mine_mod
         p = mine_mod.path(name, self.store.root)
         if not p.is_file():
             have = [t["name"] for t in mine_mod.names(self.store.root)]

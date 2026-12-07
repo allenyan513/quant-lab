@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import threading
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -36,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from quantlab.core import settings as settings_mod
 from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 
 # files larger than 8 MB are uploaded in chunks (a slow network will not time out on the whole file, and a drop retries
@@ -78,16 +80,14 @@ def gcs_client(project: str | None = None):
     """Storage bucket client. In the cloud it uses the service's own credentials; where a machine does not have those,
     it borrows the account already logged in to the gcloud command line
     (gcloud auth print-access-token, valid for one hour, enough for one command)."""
-    import google.auth
-    from google.auth.exceptions import DefaultCredentialsError
+    import google.auth  # lazy: loads the Google Cloud client
+    from google.auth.exceptions import DefaultCredentialsError  # lazy: loads the Google Cloud client
     from google.cloud import storage  # imported only when a bucket is really used
     try:
         creds, found = google.auth.default()
         return storage.Client(project=project or found or "quantlab", credentials=creds)
     except DefaultCredentialsError:
-        import subprocess
-
-        from google.oauth2.credentials import Credentials
+        from google.oauth2.credentials import Credentials  # lazy: loads the Google Cloud client
         try:
             token = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, timeout=60,
                                    check=True).stdout.strip()
@@ -142,7 +142,7 @@ class GcsRemote(Remote):
         self._prefix = prefix.strip("/") + "/" if prefix.strip("/") else ""
 
     def write(self, rel: str, data: bytes, overwrite: bool = True) -> None:
-        from google.api_core.exceptions import PreconditionFailed
+        from google.api_core.exceptions import PreconditionFailed  # lazy: loads the Google Cloud client
         blob = self._bucket.blob(self._prefix + rel)
         if len(data) > CHUNK:
             blob.chunk_size = CHUNK
@@ -177,7 +177,7 @@ class GcsRemote(Remote):
     def swap(self, rel: str, data: bytes, expect: str) -> None:
         """Read the content and generation of CURRENT, and write only if the content is still expect, with the condition
         "generation unchanged" on the write."""
-        from google.api_core.exceptions import NotFound, PreconditionFailed
+        from google.api_core.exceptions import NotFound, PreconditionFailed  # lazy: loads the Google Cloud client
         name = self._prefix + rel
         blob = self._bucket.get_blob(name)
         if blob is None:
@@ -206,10 +206,9 @@ class HttpRemote(Remote):
     read_only = True
 
     def __init__(self, url: str, token: str | None = None, client=None):
-        import httpx
+        import httpx  # lazy: loads httpx
         self.base = url.rstrip("/")
         if token is None:
-            from quantlab.core import settings as settings_mod
             s = settings_mod.load()
             token = s.read_token or s.api_token
         headers = {"Authorization": f"Bearer {token}"} if token else {}

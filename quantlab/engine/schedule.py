@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 
+from quantlab.core.errors import NotSupported
 from quantlab.data import calendar as cal
 
 from .symbol import DayOfWeek
@@ -126,7 +127,6 @@ class TimeRules:
 
     def at(self, hour: int, minute: int = 0, second: int = 0, time_zone=None) -> TimeRule:
         if time_zone not in (None, "America/New_York"):
-            from quantlab.core.errors import NotSupported
             raise NotSupported(f"time zone {time_zone} in time_rules.at", 3)
         t = time(hour, minute, second)
         return TimeRule(f"at({t:%H:%M:%S})", lambda d: [t])
@@ -223,7 +223,7 @@ class ScheduleManager:
 
     def check_training(self) -> None:
         if self._live:
-            from .training import TrainingError
+            from .training import TrainingError  # lazy: loads pandas
             raise TrainingError("training inside a strategy runs only in backtests; daily production scores with a "
                                 "frozen model (strategies/<name>/model_<version>.py, one per version)")
 

@@ -81,7 +81,7 @@ class Inputs:
     def quarters(self, name: str, n: int) -> pd.DataFrame:
         """The latest n periods as a wide table: row index sid, columns 0..n-1 (0 is the latest). Missing periods are
         empty."""
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         d = self.q[self.q["q"] < n]
         wide = d.pivot(index="sid", columns="q", values=name) if len(d) else pd.DataFrame()
         return wide.reindex(index=self.base.index, columns=range(n)).astype("float64")
@@ -89,7 +89,7 @@ class Inputs:
     def consecutive(self, n: int) -> pd.Series:
         """The latest n periods all exist and the period ends of adjacent periods are 80-100 days apart. Row index sid,
         boolean."""
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         d = self.q[self.q["q"] < n]
         if d.empty:
             return pd.Series(False, index=self.base.index)
@@ -110,7 +110,7 @@ class Inputs:
 
     def age_days(self) -> pd.Series:
         """Days from the period end of the latest statement to the rating date. Empty when there is no statement."""
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         end = pd.to_datetime(self.q[self.q["q"] == 0].set_index("sid")["period_end"])
         return (pd.Timestamp(self.on) - end).dt.days.reindex(self.base.index)
 

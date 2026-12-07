@@ -13,6 +13,8 @@ from datetime import date
 
 from quantlab.cli import console
 from quantlab.cli.common import parse_params, report_run, run_options
+from quantlab.data import calendar as cal
+from quantlab.data.store import Store
 from quantlab.live.outputs import OutputStrategy, output_strategies, produce, produce_history
 
 
@@ -52,8 +54,6 @@ def _list(args, settings) -> int:
 
 
 def _produce(args, settings) -> int:
-    from quantlab.data import calendar as cal
-    from quantlab.data.store import Store
     day = args.date or cal.grading_day()
     if not cal.is_session(day):
         print(f"{day} is not a trading day")
@@ -64,7 +64,6 @@ def _produce(args, settings) -> int:
 
 
 def _history(args, settings) -> int:
-    from quantlab.data.store import Store
     s = _strategy(args.strategy)
     print(f"Backfilling {s.id} {args.version} results for {args.first}..{args.last} (one engine backtest on the daily grid)...")
     rep = produce_history(settings, Store(settings.data_root), s, args.version, args.first, args.last)
@@ -80,9 +79,7 @@ def _history(args, settings) -> int:
 def _try(args, settings) -> int:
     """One live-mode day of the engine (quantlab/engine/api.py), as the pipeline runs it before wrapping insights/<D>.json into the
     strategy's result file; here nothing is wrapped or published. Works for any strategy, outputs on or not."""
-    from quantlab.data import calendar as cal
-    from quantlab.data.store import Store
-    from quantlab.engine.api import run_algorithm
+    from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     day = args.date or cal.grading_day()
     if not cal.is_session(day):
         console.status(False, f"{day} is not a trading day")

@@ -5,6 +5,7 @@
                                 the release that needs it (QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate); the service never migrates
 """
 import sys
+from urllib.parse import urlsplit
 
 
 def register(user, admin) -> None:
@@ -15,13 +16,12 @@ def register(user, admin) -> None:
 
 def _where(url: str) -> str:
     """user@host/database, never the password."""
-    from urllib.parse import urlsplit
     u = urlsplit(url)
     return f"{u.username or ''}@{u.hostname or 'local'}{u.path}"
 
 
 def _db_status(args, settings) -> int:
-    from quantlab.core import db
+    from quantlab.core import db  # lazy: loads psycopg
     url = settings.db_url()
     with db.connect(url) as conn:
         missing = db.pending(conn)
@@ -30,9 +30,9 @@ def _db_status(args, settings) -> int:
 
 
 def _db_migrate(args, settings) -> int:
-    import psycopg
+    import psycopg  # lazy: loads psycopg
 
-    from quantlab.core import db
+    from quantlab.core import db  # lazy: loads psycopg
     url = settings.db_url()
     try:
         applied = db.migrate(url)

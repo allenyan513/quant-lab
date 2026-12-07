@@ -36,14 +36,14 @@ def build(settings, deps_factory=None, starter=None) -> APIRouter:
     def deps():
         if deps_factory is not None:
             return deps_factory()
-        from .steps import real_deps
+        from .steps import real_deps  # lazy: loads pandas
         return real_deps(settings)
 
     @router.post("/daily/start", status_code=202)
     def daily_start(request: Request, as_of: date | None = None, authorization: str | None = Header(None),
                     user_agent: str | None = Header(None)):
         """Start the pipeline in a second request to this service and return at once (Cloud Scheduler waits at most 30 minutes)."""
-        from .start import start
+        from .start import start  # lazy: loads httpx
         connect = deps().connect
         call = task_calls.begin(connect, "daily", task_calls.source_of(user_agent), as_of)
         url = str(request.base_url)
@@ -61,7 +61,7 @@ def build(settings, deps_factory=None, starter=None) -> APIRouter:
 
     @router.post("/daily")
     def daily(as_of: date | None = None, call: UUID | None = None, user_agent: str | None = Header(None)):
-        from .daily import run
+        from .daily import run  # lazy: loads psycopg
         d = deps()
         if call is None:                                # called directly, not through /daily/start: its own record
             call = task_calls.begin(d.connect, "daily", task_calls.source_of(user_agent), as_of)
@@ -81,7 +81,7 @@ def build(settings, deps_factory=None, starter=None) -> APIRouter:
 
     @router.post("/watchdog")
     def watchdog(user_agent: str | None = Header(None)):
-        from .watchdog import check
+        from .watchdog import check  # lazy: loads psycopg
         d = deps()
         call = task_calls.begin(d.connect, "watchdog", task_calls.source_of(user_agent))
         with alerts.capture() as fired:
@@ -95,7 +95,7 @@ def build(settings, deps_factory=None, starter=None) -> APIRouter:
 
     @router.post("/rollback")
     def rollback(version: str):
-        from .rollback import rollback as roll_back
+        from .rollback import rollback as roll_back  # lazy: loads psycopg
         d = deps()
         problem = roll_back(settings, version, connect=d.connect)
         if problem:

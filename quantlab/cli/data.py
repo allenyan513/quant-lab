@@ -23,8 +23,15 @@ the first load, the backfill and adding delisted companies were one-off jobs (20
 quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env.
 """
 import sys
-from datetime import date
+from datetime import date, datetime
+from functools import partial
 from pathlib import Path
+
+from quantlab.cli import console
+from quantlab.core import NY
+from quantlab.data import mirror, sync
+from quantlab.data.store import Store
+from quantlab.jobs.schedule import describe_release, release_plan
 
 
 def register(user, admin) -> None:
@@ -81,10 +88,8 @@ def register(user, admin) -> None:
 
 def _info(args, settings) -> int:
     """ql data info: what is on this laptop. It replaced ql admin store info, ql admin data status and ql admin data mine (2026-12-04)."""
-    from quantlab.cli import console
-    from quantlab.data import mine
-    from quantlab.data.store import Store
-    from quantlab.data.update import updated_through
+    from quantlab.data import mine  # lazy: loads pandas
+    from quantlab.data.update import updated_through  # lazy: loads pandas
     if not (Path(settings.data_root) / "CURRENT").exists():
         console.status(False, "No data on this laptop yet", console.rel(settings.data_root, folder=True))
         console.steps([("Pull it:", "uv run ql data pull")])
@@ -110,8 +115,6 @@ def _info(args, settings) -> int:
 
 def _versions(args, settings) -> int:
     """ql data versions: the remote's versions, so one can be pulled with --version (quantlab/data/sync.py versions())."""
-    from quantlab.cli import console
-    from quantlab.data import sync
     remote = args.remote or settings.data_origin
     if not remote:
         print("No remote: pass a REMOTE, or set QUANTLAB_DATA_ORIGIN in .env", file=sys.stderr)
@@ -129,9 +132,8 @@ def _versions(args, settings) -> int:
 
 
 def _check(args, settings) -> int:
-    from quantlab.data.quality import blocking_failures, run_checks
-    from quantlab.data.store import Store
-    from quantlab.data.update import updated_through
+    from quantlab.data.quality import blocking_failures, run_checks  # lazy: loads pandas
+    from quantlab.data.update import updated_through  # lazy: loads pandas
     store = Store(settings.data_root)
     day = args.date or updated_through(store)
     if day is None:
@@ -139,10 +141,9 @@ def _check(args, settings) -> int:
         return 1
     reviews = None
     if settings.database_url:                       # a split or value a human already judged is not a failure
-        from functools import partial
 
-        from quantlab.core import db
-        from quantlab.data.quality import DbReviews
+        from quantlab.core import db  # lazy: loads psycopg
+        from quantlab.data.quality import DbReviews  # lazy: loads pandas
         reviews = DbReviews(partial(db.connect, settings.database_url))
     else:
         print("(No database configured: splits and values already judged are counted as failures too)", file=sys.stderr)
@@ -162,18 +163,16 @@ def _split(text: str | None) -> list[str] | None:
 
 
 def _suspects(args, settings) -> int:
-    from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects
-    from quantlab.data.store import Store
+    from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects  # lazy: loads pandas
     reviews = MemoryReviews()
     if settings.database_url:
-        from functools import partial
 
-        from quantlab.core import db
+        from quantlab.core import db  # lazy: loads psycopg
         reviews = DbReviews(partial(db.connect, settings.database_url))
     else:
         print("(No database configured, reviewed ones are listed too)", file=sys.stderr)
     if args.kind == "split":
-        from quantlab.data.quarantine import unjudged_splits
+        from quantlab.data.quarantine import unjudged_splits  # lazy: loads pandas
         print(describe_suspects(unjudged_splits(Store(settings.data_root), reviews), "split"))
         return 0
     s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
@@ -182,15 +181,12 @@ def _suspects(args, settings) -> int:
 
 
 def _blocked(args, settings) -> int:
-    from quantlab.core import db
-    from quantlab.data.quality import blocked, describe_blocked
+    from quantlab.core import db  # lazy: loads psycopg
+    from quantlab.data.quality import blocked, describe_blocked  # lazy: loads pandas
     if not settings.database_url:
         print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
         return 1
-    from datetime import datetime
 
-    from quantlab.core import NY
-    from quantlab.jobs.schedule import describe_release, release_plan
     with db.connect(settings.database_url) as conn:
         b = blocked(conn)
         plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
@@ -201,9 +197,8 @@ def _blocked(args, settings) -> int:
 
 
 def _review(args, settings) -> int:
-    from quantlab.core import db
-    from quantlab.data.quality import set_verdict_range, sids_of
-    from quantlab.data.store import Store
+    from quantlab.core import db  # lazy: loads psycopg
+    from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
     if not settings.database_url:
         print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
         return 1
@@ -218,8 +213,6 @@ def _review(args, settings) -> int:
 
 
 def _pull(args, settings) -> int:
-    from quantlab.data import mirror
-    from quantlab.data.sync import pull, pull_raw, remote_of
     remote = args.remote or settings.data_origin
     if not remote:
         print("No remote: pass a REMOTE, or set QUANTLAB_DATA_ORIGIN in .env", file=sys.stderr)
@@ -227,8 +220,8 @@ def _pull(args, settings) -> int:
     if not args.raw and (args.endpoint or args.first or args.last):
         print("--endpoint, --from and --to choose raw files: add --raw", file=sys.stderr)
         return 2
-    src = remote_of(remote)
-    report = pull(src, settings.data_root, args.version, _split(args.tables))
+    src = sync.remote_of(remote)
+    report = sync.pull(src, settings.data_root, args.version, _split(args.tables))
     # we pulled the master itself: remember it, so other files used later (models, run directories) are also downloaded
     # from it
     if remote == settings.data_origin:
@@ -236,14 +229,14 @@ def _pull(args, settings) -> int:
     print(f"Pulled version {report.version}: downloaded {report.downloaded:,} files ({report.bytes / 1e6:,.1f} MB), "
           f"{report.skipped:,} already local")
     if args.raw:
-        raw = pull_raw(src, settings.data_root, _split(args.endpoint), args.first, args.last)
+        raw = sync.pull_raw(src, settings.data_root, _split(args.endpoint), args.first, args.last)
         print(f"Raw: downloaded {raw.downloaded:,} files ({raw.bytes / 1e6:,.1f} MB), {raw.skipped:,} already local, "
               f"under {Path(settings.data_root) / 'raw'}")
     return 0
 
 
 def _fake(args, settings) -> int:
-    from quantlab.testing.fixtures import make_runs, make_store
+    from quantlab.testing.fixtures import make_runs, make_store  # lazy: loads pandas
     if (args.root / "CURRENT").exists():
         print(f"{args.root} is already a data directory; not overwriting", file=sys.stderr)
         return 1
@@ -254,8 +247,7 @@ def _fake(args, settings) -> int:
 
 
 def _gc(args, settings) -> int:
-    from quantlab.data.sync import gc
-    report = gc(settings.data_root, keep_days=args.keep_days, yes=args.yes)
+    report = sync.gc(settings.data_root, keep_days=args.keep_days, yes=args.yes)
     print(f"Keeping {len(report.keep)} versions; {'deleted' if report.deleted else 'would delete'} {len(report.drop_manifests)} versions, "
           f"{len(report.drop_files):,} data files ({report.bytes / 1e6:,.1f} MB)")
     for rel in report.drop_files[:20]:

@@ -30,6 +30,7 @@ configured this way and cannot change the online data.
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -145,7 +146,7 @@ def rollback(settings, version: str, connect=None) -> None:
 
 @contextmanager
 def _locked(settings, connect=None):
-    from quantlab.core import db
+    from quantlab.core import db  # lazy: loads psycopg
     from quantlab.jobs.daily import PIPELINE_LOCK  # writing the data store and the daily pipeline use the same lock
 
     if connect is None:
@@ -228,14 +229,13 @@ def upload(settings, path: str | Path, log=_err) -> int:
     files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
     if rel.parts[0] == "runs":
         # models a strategy trained during a backtest (objects/models/**/*.pkl) stay on the laptop; their .json descriptions go up
-        from quantlab.engine.training import is_local_only
+        from quantlab.engine.training import is_local_only  # lazy: loads pandas
         local = [f for f in files if is_local_only(f.relative_to(root).parts)]
         if local:
             files = [f for f in files if f not in set(local)]
             log(f"Data: {len(local)} model files of {rel} stay local (objects/models/*.pkl)")
     if read_only(settings):
         # a laptop with the read-only endpoint: a run directory goes through PUT /files (quantlab/api/files.py), write-once, a few at a time
-        from concurrent.futures import ThreadPoolExecutor
         kept: list[str] = []
 
         def put(f: Path) -> None:

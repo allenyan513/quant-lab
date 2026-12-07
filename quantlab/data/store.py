@@ -44,9 +44,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from quantlab.core.errors import SchemaError, StoreConflict
+from quantlab.core.errors import SchemaError, StoreConflict, StoreReadOnly
 from quantlab.data.schemas import TABLES, D, TableSpec, normalize
 from quantlab.data.schemas import TS as TIMESTAMP
+
+from . import sync
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -159,7 +161,7 @@ class Store:
         """An in-memory DuckDB. Tables without data become empty views first; tables with data are built in _view."""
         with self._lock:
             if self._duck is None:
-                import duckdb
+                import duckdb  # lazy: loads duckdb
                 duck = duckdb.connect(":memory:")
                 for name, spec in TABLES.items():
                     if name not in self.manifest["tables"]:
@@ -182,14 +184,12 @@ class Store:
         """Local path of a file in the manifest. If it is not local and there is a master: download it first."""
         path = self.root / entry["path"]
         if not path.exists() and self.origin:
-            from . import sync
             sync.fetch(self._origin(), self.root, entry)
         return path
 
     def _origin(self):
         with self._remote_lock:                     # concurrent first requests share one client (#277)
             if self._remote is None:
-                from . import sync
                 self._remote = sync.remote_of(self.origin)
         return self._remote
 
@@ -197,7 +197,6 @@ class Store:
 
     def begin(self, note: str = "") -> Txn:
         if self.origin and not (self.writable or _write_ok):
-            from quantlab.core.errors import StoreReadOnly
             raise StoreReadOnly(f"{self.root} is a copy of {self.origin} and is normally read-only. Writing the source of truth needs "
                                 "the pipeline lock: use quantlab.data.mirror.writing() (as ql admin features push does)")
         return Txn(self, note)
@@ -235,7 +234,6 @@ class Store:
         A data directory with a master is not rolled back here: use mirror.rollback (which changes the master)."""
         root = Path(root)
         if (root / MARK).exists():
-            from quantlab.core.errors import StoreReadOnly
             raise StoreReadOnly(f"{root} is a copy of the source of truth: a rollback changes the source of truth, use ql admin job rollback")
         if not (root / "manifests" / f"{version}.json").exists():
             raise FileNotFoundError(f"Data directory {root} has no version {version}")
@@ -264,7 +262,7 @@ class Txn:
         spec = _spec(table)
         written = set()
         if spec.by_year:
-            import pandas as pd
+            import pandas as pd  # lazy: loads pandas
             years = pd.to_datetime(df[spec.date_col]).dt.year
             if years.isna().any():
                 raise SchemaError(f"{table}: partition date column {spec.date_col} has empty values")
@@ -294,7 +292,7 @@ class Txn:
             groups = [(str(int(y)), part) for y, part in df.groupby(years)]
         else:
             groups = [(ALL, df)]
-        import pandas as pd
+        import pandas as pd  # lazy: loads pandas
         for partition, new in groups:
             old = self._read_partition(spec, partition)
             merged = new if old.empty else pd.concat([old, new], ignore_index=True)
@@ -379,12 +377,12 @@ class Txn:
         if entry is None:
             return spec.empty()
         path = _quote(str(self.store._local(entry)))
-        import duckdb
+        import duckdb  # lazy: loads duckdb
         return normalize(duckdb.sql(f"select * from read_parquet([{path}])").df())
 
     def _write_one(self, spec: TableSpec, df: pd.DataFrame, partition: str) -> None:
-        import pyarrow.compute as pc
-        import pyarrow.parquet as pq
+        import pyarrow.compute as pc  # lazy: loads pyarrow
+        import pyarrow.parquet as pq  # lazy: loads pyarrow
         # validate; sorting gives the same content the same file
         table = spec.arrow(df).sort_by([(k, "ascending") for k in spec.key])
         buf = io.BytesIO()
@@ -427,7 +425,7 @@ def _spec(table: str) -> TableSpec:
 def _dates(spec: TableSpec, df: pd.DataFrame) -> pd.DataFrame:
     """Make date and time columns uniformly datetime64[ns] so that old and new data line up when merged by primary key.
     Returns a copy."""
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     df = df.copy()
     for col, kind in spec.columns.items():
         if kind in (D, TIMESTAMP) and col in df.columns:
@@ -456,7 +454,7 @@ def _quote(text: str) -> str:
 def _empty(table: str, columns: Sequence[str] | None) -> pd.DataFrame:
     """An empty result for table, without reading any file: the schema's columns and types. A requested column the
     schema does not list (a feature column of the features table) comes back as float64, the type of every feature."""
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
     df = TABLES[table].empty() if table in TABLES else pd.DataFrame()
     if columns is None:
         return df

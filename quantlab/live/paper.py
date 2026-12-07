@@ -37,6 +37,7 @@ from pathlib import Path
 
 from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
+from quantlab.engine import registry
 
 FORMAT = 1
 PREFIX = "paper"
@@ -119,7 +120,6 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
 
     notes = []
     seg = acct["segments"][-1] if acct["segments"] else None
-    from quantlab.engine import registry
     if seg is not None and seg["code"] != strategy.code and registry.same(seg["code"], strategy.code) is None:
         seg["code"] = strategy.code                 # recorded before fingerprints changed format (2026-12-03): the same segment goes on
         notes.append("code fingerprint recorded in the new format; segment goes on")
@@ -214,9 +214,9 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
               "traded": round(sum((r.get("traded") or 0.0 for r in trading), 0.0), 2)}
     if not trading or not account.get("cash"):
         return totals, {}, {}
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
 
-    from quantlab.engine.statistics import summarize
+    from quantlab.engine.statistics import summarize  # lazy: loads pandas
     equity = pd.Series([r["equity"] for r in trading], index=[date.fromisoformat(r["day"]) for r in trading])
     marks = [r for r in days if r.get("benchmark") is not None]
     bench = pd.Series([r["benchmark"] for r in marks], index=[date.fromisoformat(r["day"]) for r in marks]) if marks else None
@@ -255,7 +255,7 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
 
 
 def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
-    from quantlab.engine.api import run_algorithm
+    from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:
         run_dir = Path(tmp) / "run"
         r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, initial=initial, run_dir=run_dir,

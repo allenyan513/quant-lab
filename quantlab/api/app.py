@@ -19,7 +19,9 @@ from fastapi import Depends, FastAPI
 
 from quantlab.core import db
 from quantlab.core import settings as settings_mod
+from quantlab.jobs import http as jobs_http
 
+from . import files
 from .auth import require_reader, require_token
 
 
@@ -43,11 +45,9 @@ def create_app(settings=None, connect=None):
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     # the daily pipeline is called here on a schedule by Cloud Scheduler (quantlab/jobs/http.py). Needs a token
-    from quantlab.jobs import http as jobs_http
     app.include_router(jobs_http.build(settings), dependencies=[Depends(token)])
 
     # the data entry point: reading the source of truth, and adding files of a registered run (the PUT checks the database)
-    from . import files
     app.include_router(files.build(settings, connect=connect), dependencies=[Depends(require_reader(settings))])
 
     @app.get("/health")

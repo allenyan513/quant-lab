@@ -13,7 +13,12 @@ For trying a strategy without keeping an account:
 """
 from datetime import date
 
+from quantlab.cli import console
+from quantlab.cli.common import strategy_name
 from quantlab.data import calendar as cal
+from quantlab.data.store import Store
+from quantlab.engine import registry
+from quantlab.live import node, paper
 from quantlab.live.paper import PaperStrategy, _replay
 
 
@@ -38,9 +43,6 @@ def register(user, admin) -> None:
 
 
 def _start(args, settings) -> int:
-    from quantlab.cli import console
-    from quantlab.cli.common import strategy_name
-    from quantlab.live import node
     try:
         every = node.parse_every(args.every)
     except ValueError as e:
@@ -72,8 +74,6 @@ def _start(args, settings) -> int:
 
 
 def _nodes(args, settings) -> int:
-    from quantlab.cli import console
-    from quantlab.live import node
     names = node.nodes(settings)
     if not names:
         console.status(True, "No paper nodes yet")
@@ -95,13 +95,11 @@ def _nodes(args, settings) -> int:
 
 
 def _account(settings, name: str):
-    from quantlab.live import paper
     acct = paper.running(paper.read_accounts(settings.data_root, name))
     return acct, (paper.read_days(settings.data_root, name, acct["id"]) if acct else None)
 
 
 def _logs(args, settings) -> int:
-    from quantlab.live import node
     f = node.folder(settings, args.name) / "node.log"
     if not f.is_file():
         print(f"✗ {args.name} has no node log: start one with uv run ql paper start {args.name}", file=__import__("sys").stderr)
@@ -112,8 +110,6 @@ def _logs(args, settings) -> int:
 
 
 def _stop(args, settings) -> int:
-    from quantlab.cli import console
-    from quantlab.live import node
     before = node.status(settings, args.name)
     if before in (node.NEVER, node.STOPPED):
         console.status(True, f"{args.name} has no node running", f"({before})")
@@ -136,9 +132,7 @@ def _register_admin(admin) -> None:
 
 
 def _try(args, settings) -> int:
-    from quantlab.data.store import Store
-    from quantlab.engine import registry
-    from quantlab.engine.api import resolve_project
+    from quantlab.engine.api import resolve_project  # lazy: loads pandas
     d = resolve_project(args.strategy)
     s = PaperStrategy(d.name, d, registry.code_fingerprint(d) or "")
     day = cal.grading_day()

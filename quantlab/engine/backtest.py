@@ -8,6 +8,7 @@ written: nothing goes to the database or the bucket (sharing backtests was remov
 """
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 
@@ -21,9 +22,9 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest; the window comes from the
     strategy's code (start / end stay None). report: where the warnings go.
     on_day(done, total, day): called after each trading day (ql backtest's progress bar)."""
-    from quantlab.research import experiments as E
+    from quantlab.research import experiments as E  # lazy: loads psycopg
 
-    from .api import run_algorithm
+    from .api import run_algorithm  # lazy: loads pandas
 
     run_id = run_id or E.new_run_id()
     params = dict(params or {})
@@ -32,7 +33,7 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     code = 0 if result.status == "completed" else 1
     if evaluate and result.status == "completed":
         try:
-            from quantlab.research.evaluate import evaluate_run
+            from quantlab.research.evaluate import evaluate_run  # lazy: loads pandas
             summary = evaluate_run(result.run_dir, store, horizon=evaluate)
             report("Evaluation: " + ", ".join(f"{k} {v}" for k, v in summary.items() if k != "checks"))
         except (ImportError, ValueError) as e:
@@ -41,7 +42,7 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     if result.status == "completed":
         _evaluate_training(result, store, project, report)
     try:
-        from .report import write as write_report
+        from .report import write as write_report  # lazy: inside the try: a broken report never fails the backtest
         write_report(result.run_dir)
     except Exception as e:  # noqa: BLE001 -- the report is a view of the run: never fail the backtest over it
         report(f"Could not write report.html ({type(e).__name__}: {e})")
@@ -51,12 +52,11 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
 def _evaluate_training(result, store: Store, project, report) -> None:
     """A run that trained models inside the strategy (run.json "training"): each model's in-sample against out-of-sample
     (research/evaluate.py evaluate_training), printed as a table. Failing only warns: the backtest itself is done."""
-    import json
     run = json.loads((Path(result.run_dir) / "run.json").read_text(encoding="utf-8"))
     if not run.get("training"):
         return
     try:
-        from quantlab.research.evaluate import evaluate_training
+        from quantlab.research.evaluate import evaluate_training  # lazy: loads pandas
         res = evaluate_training(result.run_dir, store, project=project)
     except Exception as e:  # noqa: BLE001
         report(f"Could not compare the trained models in and out of sample ({type(e).__name__}: {e})")
@@ -73,14 +73,13 @@ def _evaluate_training(result, store: Store, project, report) -> None:
 
 def recorded(settings, strategy: str | None = None, limit: int = 20) -> list[dict]:
     """Past backtests on this laptop, newest first: the run.json files in the local runs directory. ql admin backtest list, ql list."""
-    from quantlab.research import experiments as E
+    from quantlab.research import experiments as E  # lazy: loads psycopg
     return E.local_runs(settings.data_root, name=strategy, kind="backtest")[:limit]
 
 
 def one(settings, run_id: str) -> dict | None:
     """One backtest by run id, for ql admin backtest show: its local run.json, with where its folder is. None if this laptop
     doesn't have it."""
-    import json
     path = Path(settings.data_root) / "runs" / run_id / "run.json"
     if not path.is_file():
         return None
