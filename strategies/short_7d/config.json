@@ -11,9 +11,6 @@
     "format": 1,
     "horizon": "7d"
   },
-  "paper_trade": {
-    "enabled": false
-  },
   "live_trade": {
     "enabled": false
   }

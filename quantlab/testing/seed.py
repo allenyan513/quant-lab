@@ -5,7 +5,6 @@
                                         and the experiment registrations of make_runs. Does nothing if job_runs already has rows
     seed_results(settings, store, days) the real daily result files (outputs.produce) of every live strategy for the last `days`
                                         days of the daily feature grid (skipped where they exist), with fake_trained_models
-    seed_paper(settings, store, root)   a paper account of strategies/paper_demo with two segments (quantlab/live/paper.py)
     fake_trained_models(root)           context manager: the trained models (short_v1) read a tiny fake tree file under root
                                         instead of the real one (which only the bucket has), so the same fake data gives the
                                         same results on every machine
@@ -146,75 +145,3 @@ def strategy_folders(root, extra: list[dict]):
         (d / "main.py").write_text(f"# {s['name']}: a fake strategy\n", encoding="utf-8")
         (d / "config.json").write_text(json.dumps({k: v for k, v in s.items() if k != "name"}, indent=2) + "\n", encoding="utf-8")
     return root
-
-
-PAPER_DEMO = "paper_demo"
-_PAPER_CODE = '''from AlgorithmImports import *
-
-
-class PaperDemo(QCAlgorithm):
-    """A fake strategy for the Paper trade tab: holds SPY, buys a little every morning, trims on Fridays."""
-
-    def initialize(self):
-        self.set_cash(100_000)
-        self.spy = self.add_equity("SPY").symbol
-        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), self.morning)
-
-    def morning(self):
-        qty = int(self.get_parameter("qty", 5))
-        if not self.portfolio[self.spy].invested:
-            self.market_order(self.spy, 100, tag="start")
-        elif self.time.weekday() == 4:
-            self.market_order(self.spy, -qty, tag="trim")
-        else:
-            self.market_order(self.spy, qty, tag="add")
-        self.log(f"morning {self.time.date()}: {self.portfolio[self.spy].quantity:g} SPY")
-'''
-
-
-@contextmanager
-def _data_through(day: date):
-    """Inside: the engine sees `day` as the last day of data, as on the night after that close (the fake data runs further)."""
-    from quantlab.engine import context
-    real = context.Context.data_last_day
-    context.Context.data_last_day = property(lambda self: day)
-    try:
-        yield
-    finally:
-        context.Context.data_last_day = real
-
-
-def seed_paper(settings, store: Store, strategies_root, connect=None) -> list[str]:
-    """A paper account for the Paper trade tab (quantlab/live/paper.py): strategies/paper_demo with paper on, opened 2024-11-01, its
-    parameters changed for the last night (a second segment from 2024-12-02), run every night to the fake data's end. Nothing is uploaded. With connect, one
-    succeeded job_runs record (product paper:paper_demo) for the last night. Skipped when the account exists. Returns the steps' details."""
-    from pathlib import Path
-
-    from quantlab.core import runs
-    from quantlab.data.calendar import next_session
-    from quantlab.live import paper
-    settings = replace(settings, data_origin=None)
-    d = Path(strategies_root) / PAPER_DEMO
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "main.py").write_text(_PAPER_CODE, encoding="utf-8")
-
-    def config(qty):
-        (d / "config.json").write_text(json.dumps({"author": "Member B", "description": "Fake: paper trading demo",
-                                                   "parameters": {"qty": qty}, "paper_trade": {"enabled": True}}, indent=2) + "\n",
-                                       encoding="utf-8")
-    if paper.read_accounts(store.root, PAPER_DEMO) is not None:     # the folder is written again (sites rebuild strategies/), the account stays
-        config(8)
-        return []
-    last = date.fromisoformat(store.info("calendar")["max_date"])
-    out = []
-    for qty, as_of in ((5, date(2024, 11, 1)), (5, date(2024, 12, 2)), (8, next_session(last))):
-        config(qty)
-        [s] = [s for s in paper.paper_strategies(Path(strategies_root)) if s.id == PAPER_DEMO]
-        with _data_through(prev_session(as_of)):
-            out.append(paper.step(settings, store, s, as_of, now=datetime(2025, 1, 1, 0, 0))[1])
-    if connect is not None:
-        with connect() as conn:
-            run_id, _ = runs.start(conn, f"paper:{PAPER_DEMO}", next_session(last), "-", "primary", code_version="test",
-                                   data_version=store.version)
-            runs.succeed(conn, run_id)
-    return out

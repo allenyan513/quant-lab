@@ -37,7 +37,7 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.strategy",          # ql new, ql list
     "quantlab.cli.research",          # ql research
     "quantlab.cli.backtest",          # ql backtest, ql admin backtest
-    "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper while paper.CLOUD is on
+    "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper try
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
     "quantlab.cli.db",                # ql admin db

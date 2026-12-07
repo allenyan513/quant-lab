@@ -5,7 +5,7 @@ shows on a laptop as soon as it is written, and online once it is merged into ma
 
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
 (read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
-description, parameters, and how the platform runs it: outputs, paper_trade, live_trade. Every backtest of the strategy is in
+description, parameters, and how the platform runs it: outputs, live_trade. Every backtest of the strategy is in
 experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
 """
 from __future__ import annotations
@@ -209,7 +209,7 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
                                  encoding="utf-8")
     (d / "config.json").write_text(json.dumps({"author": owner, "author_email": owner_email, "description": description,
                                                "parameters": {"top": "20", "max_weight": "0.1"}, "outputs": {"enabled": False},
-                                               "paper_trade": {"enabled": False}, "live_trade": {"enabled": False}},
+                                               "live_trade": {"enabled": False}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return d
 
