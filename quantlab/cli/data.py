@@ -39,7 +39,7 @@ def register(user, admin) -> None:
     bl.set_defaults(func=_blocked)
     sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits keeping a stock quarantined")
     sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
-                     help="split: unreviewed splits the last split check flagged (needs the database)")
+                     help="split: quarantined stocks whose split has no verdict yet")
     sus.add_argument("--from", dest="first", type=date.fromisoformat)
     sus.add_argument("--to", dest="last", type=date.fromisoformat)
     sus.set_defaults(func=_suspects)
@@ -173,13 +173,8 @@ def _suspects(args, settings) -> int:
     else:
         print("(No database configured, reviewed ones are listed too)", file=sys.stderr)
     if args.kind == "split":
-        if not settings.database_url:
-            print("Blocking splits are recorded in the database (data_checks); set QUANTLAB_DATABASE_URL", file=sys.stderr)
-            return 1
-        from quantlab.core import db
-        from quantlab.data.quality import pending_splits
-        with db.connect(settings.database_url) as conn:
-            print(describe_suspects(pending_splits(conn, reviews), "split"))
+        from quantlab.data.quarantine import unjudged_splits
+        print(describe_suspects(unjudged_splits(Store(settings.data_root), reviews), "split"))
         return 0
     s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
     print(describe_suspects(s, args.kind))

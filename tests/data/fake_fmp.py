@@ -9,8 +9,11 @@ It imitates these quirks of the real FMP:
 - After a ticker change the old ticker cannot be looked up, and the history hangs under the new ticker.
 - Batch endpoints return 402.
 """
+import gzip
 import json
+from collections import Counter
 from datetime import date
+from pathlib import Path
 
 import httpx
 import pandas as pd
@@ -25,6 +28,7 @@ class FakeFmp:
     def __init__(self, world, today: date):
         self.today = today
         self.calls: list[tuple[str, dict]] = []
+        self.served: list[tuple[str, dict]] = []     # the calls answered with 200: the ones the client archives
         self.fail_symbols: set[str] = set()         # the history price endpoint returns 500 for these tickers
         self.fail_after: int | None = None          # after the Nth call everything returns 500 (simulates a cut-off midway)
         self.hide_from_screener: set[str] = set()   # the screener misses these tickers (like the real FMP missing GOOGL)
@@ -78,7 +82,26 @@ class FakeFmp:
         out = handler(q)
         if endpoint in self.spoil:
             out = self.spoil[endpoint](q, out)
-        return out if isinstance(out, httpx.Response) else httpx.Response(200, content=json.dumps(out, default=str))
+        out = out if isinstance(out, httpx.Response) else httpx.Response(200, content=json.dumps(out, default=str))
+        if out.status_code == 200:
+            self.served.append((endpoint, q))
+        return out
+
+    def unarchived(self, root: Path) -> list[tuple[str, dict]]:
+        """The calls answered with 200 that no raw file under root/raw/fmp holds (each archived line counts once)."""
+        key = lambda e, q: (e, tuple(sorted((k, str(v)) for k, v in q.items())))      # noqa: E731
+        have = Counter()
+        for f in (Path(root) / "raw" / "fmp").rglob("*.jsonl.gz"):
+            endpoint = f.parent.relative_to(Path(root) / "raw" / "fmp").as_posix()
+            with gzip.open(f, "rt") as lines:
+                have.update(key(endpoint, json.loads(line)["params"]) for line in lines)
+        missing = []
+        for e, q in self.served:
+            if have[key(e, q)]:
+                have[key(e, q)] -= 1
+            else:
+                missing.append((e, q))
+        return missing
 
     def _company_screener(self, q):
         s = self._listed()
