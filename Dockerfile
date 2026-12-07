@@ -1,6 +1,6 @@
-# The QuantLab image: service api-quant-lab (uvicorn: /api, /files, /health, and the daily pipeline's /tasks/…).
+# The QuantLab image: service api-quant-lab (uvicorn: /files, /health, and the daily pipeline's /tasks/…).
 # No Cloud Run Job (Allen 2026-11-19); Cloud Scheduler calls the service on a schedule to run the pipeline (scripts/scheduler.sh, since 2026-11-27).
-# The image holds only what is COPYed below (.dockerignore is a whitelist). The frontend is not in the image: production pages run on a Cloudflare Worker (.claude/rules/deploy.md).
+# The image holds only what is COPYed below (.dockerignore is a whitelist). There is no frontend (the website was removed on 2026-12-07).
 # Two stages (2026-11-27): the build stage installs the dependencies and compiles every .py to .pyc; the final image gets only the result.
 # Before, the image had no .pyc at all (UV_COMPILE_BYTECODE=0 + PYTHONDONTWRITEBYTECODE=1, and user nobody can't write them), so every cold start
 # compiled pandas, fastapi and our code again, and it carried uv's download cache (385 MB) and the uv binary. Measured locally at 2 CPUs:

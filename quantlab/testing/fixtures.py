@@ -422,7 +422,7 @@ class _World:
         return monthly, daily
 
 
-# -- Fake backtest directories (fake database records and daily results are in quantlab/testing/seed.py) --
+# -- Fake backtest directories (a fake trained model is in quantlab/testing/trained.py) --
 
 
 def fake_insights(store: Store, as_of: date, feature: str = "roic", grid: str = "D", version: str = "t1",

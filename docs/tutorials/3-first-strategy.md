@@ -5,7 +5,7 @@ You will create a strategy that buys large companies in an uptrend that dipped h
 > [!TIP]
 > **You get:** a folder `strategies/rsi_dip/`, one backtest with its statistics in your terminal, and the same run on one page, `report.html`, with its equity curve.
 >
-> **You need:** [tutorial 1](1-setup.md) done: the data pulled and `./scripts/dev.sh` running in another terminal.
+> **You need:** [tutorial 1](1-setup.md) done: the data pulled.
 
 ## 1. Create the strategy folder
 
@@ -18,7 +18,7 @@ uv run ql new rsi_dip --description "Large caps in an uptrend that dipped hardes
 > any strategy already in `strategies/`), the description, the parameters and paper trading. Each answer is checked before
 > the next question, and nothing is written until you confirm. This tutorial uses the `ml` template, the default.
 
-The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, the site, its backtests. The command writes four files and prints the strategy's link on your local dashboard:
+The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, its backtests, its result files. The command writes four files and prints the folder:
 
 | File | What it is |
 |---|---|
@@ -27,7 +27,7 @@ The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts wi
 | `config.json` | Author (from your `git config`), the description, default parameters, and whether the platform runs it daily |
 | `README.md` | Your notes on the idea and its results |
 
-Your local dashboard lists the folders in your working copy, so `rsi_dip` shows under **Strategies** right away. The online site lists `main`'s folders, so it appears there once your pull request is merged.
+`uv run ql list` lists the folders in your working copy, so `rsi_dip` shows there right away. The daily pipeline runs `main`'s folders, so it sees it once your pull request is merged.
 
 ## 2. Know the four pieces
 
@@ -96,7 +96,7 @@ Then set its default parameters in `strategies/rsi_dip/config.json`, replacing t
 Parameters are strings in `config.json`; `get_parameter` turns them into the type of the default you pass it (`500` → an int).
 
 > [!NOTE]
-> `algorithm.features(...)` returns only values known at the strategy's "now", so you can't use tomorrow's RSI by accident. `ma_200 > 0` means "price above its 200-day average": the feature is the price's distance from the average. All features and their definitions are on the dashboard's **Features** page and in `quantlab/features/`.
+> `algorithm.features(...)` returns only values known at the strategy's "now", so you can't use tomorrow's RSI by accident. `ma_200 > 0` means "price above its 200-day average": the feature is the price's distance from the average. All features and their definitions: `uv run ql admin features list`, and `quantlab/features/`.
 
 ### What you can change
 
@@ -151,8 +151,8 @@ The run folder holds the details:
 |---|---|
 | `equity.csv` | The portfolio's value every day |
 | `trades.csv` | Every fill: price, shares, fee |
-| `positions.json` | What it held at the end (the Positions tab) |
-| `insights/<date>.json` | What your alpha said each day (the Insights tab) |
+| `positions.json` | What it held at the end |
+| `insights/<date>.json` | What your alpha said each day |
 | `log.txt` | Your `self.log` and `self.debug` lines, and the engine's |
 | `report.html` | All of the above on one page, for a browser |
 | `charts/` | Your `self.plot` series |
@@ -167,9 +167,7 @@ uv run ql admin backtest list rsi_dip        # this strategy's backtests, newest
 uv run ql admin backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
 ```
 
-> [!NOTE]
-> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing, and prints no dashboard link; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what the team's view needs: runs recorded with your git email, their folders uploaded, and the strategy's **Backtests** tab on the dashboard listing them for everyone.
-
+Nothing is recorded in the shared database or uploaded: to show a run to the team, send its `report.html`.
 
 ## 6. Paper trade it
 

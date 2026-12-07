@@ -1,8 +1,8 @@
-"""The console stays light, checked from the code alone (#332 item 53; .claude/rules/web.md "No data libraries at module level").
+"""The service stays light, checked from the code alone (#332 item 53: no data libraries at module level in quantlab/api/).
 
 Importing the data libraries cost about 4.4 s of every cold Cloud Run start (#268); slips came back again and again (#210-#217,
-#256-#275, #309, #316). tests/web/test_modules.py measures the real service, but its per-endpoint half needs Postgres; this twin
-needs nothing and takes well under a second. It follows every module-level import from quantlab/api/ through quantlab/ (imports
+#256-#275, #309, #316). The service now serves only /tasks, /files and /health (the dashboard API went with the website, 2026-12-07).
+This check needs nothing and takes well under a second. It follows every module-level import from quantlab/api/ through quantlab/ (imports
 inside functions are fine: they run only when an endpoint needs them), and fails on a chain that reaches a data library."""
 import ast
 import sys

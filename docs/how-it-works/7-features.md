@@ -29,7 +29,7 @@ def gross_profitability(x):
 | `quarters=N` | How many recent quarterly statements the function needs, in `x.q`. Amounts are already in US dollars, converted at the D−1 exchange rate |
 | `bars=N` | How many recent daily closes, in `x.close` (adjusted for splits and dividends; rows are days, columns are stocks; the last row is D−1) |
 | `volume_bars=N` | How many recent days of dollar volume, in `x.dollar_volume` |
-| `source`, `note` | Where the idea comes from, and how it differs from an older definition. Shown on the dashboard |
+| `source`, `note` | Where the idea comes from, and how it differs from an older definition. Shown by `ql admin features list` |
 
 `Inputs` has helpers for statements: `x.item(name, q)` (one quarter; `q=0` is the latest visible), `x.quarters(name, n)`, `x.ttm(name)` (sum of the last four quarters, only if they are four consecutive quarters) and `x.age_days()`.
 
@@ -100,7 +100,6 @@ flowchart LR
     O["ql admin features build<br/>(owner: backfills)"] --> B
     B --> W["with_month_rows<br/>(copies month starts as M)"]
     W --> X["write_features:<br/>merge by key,<br/>one new data version"]
-    X --> C["feature_coverage<br/>(for the dashboard)"]
 ```
 
 Every trading day, after the data update and its checks, the daily pipeline builds grid D for the next trading day and writes it as part of a new data version ([The daily pipeline](4-daily-pipeline.md)). Rows written for the same key replace the old ones.
@@ -114,10 +113,9 @@ uv run ql admin features build --grid D --date 2024-12-02 --only rsi_14,ma_200  
 
 Writing the table writes the shared data, so on your laptop (a read-only copy) only `--dry-run` and `--stage` work; the rest is refused. Production data changes only through code merged into `main` and run by the owner or the pipeline ([Accounts and permissions](9-accounts-and-permissions.md)). `--stage <dir>` computes year by year into local files without writing, and `ql admin features push <dir>` writes them as one version; that is how long backfills are done.
 
-## The catalog and coverage
+## Coverage
 
-- **The catalog** (`quantlab/features/catalog.json`) lists every feature's name, source, note, quarters and bars, so the dashboard can show the library without importing the code. After adding or changing a feature, regenerate it with `uv run python -m quantlab.features.catalog`; `tests/research/test_features.py` fails when it is out of date.
-- **Coverage** is, for each feature, the share (%) of the pool with a value on the latest monthly rating day. The daily pipeline computes it right after building the table and stores it in the `feature_coverage` table, which the dashboard's Features page reads.
+**Coverage** is, for each feature, the share (%) of the pool with a value on a rating day. `ql admin features build --dry-run` prints the coverage of what it computes.
 
 ## The features there are
 
@@ -134,7 +132,7 @@ flowchart LR
 | Price | `quantlab/features/price.py` | `momentum_12_1` (return from 12 months to 1 month ago), `reversal_1m` (last month's return, negated), `low_volatility` (a year's volatility, negated) | Larger is better: the two "negated" ones are flipped so that holds |
 | Technical | `quantlab/features/technical.py` | `ret_5d`, `rsi_14`, `ma_200`, `high_52w`, `range_20d`, `vol_20d`, `volume_1d`, `down_volume_10d`, `log_cap` | Raw material for machine-learning models: **not** "larger is better" |
 
-The full list with each definition: `ql admin features list`, or the dashboard's Features page.
+The full list with each definition: `ql admin features list`.
 
 ```bash
 uv run ql admin features list
@@ -201,9 +199,8 @@ In a notebook you may read the whole table at once (research is allowed to see e
 ## Adding a feature
 
 1. Write a registered function in `quantlab/features/` (the family's file).
-2. Regenerate the catalog: `uv run python -m quantlab.features.catalog`.
-3. Add a test in `tests/research/` and open a pull request.
-4. Once merged, the daily pipeline computes it from then on. Its history is backfilled by the owner with `ql admin features build`.
+2. Add a test in `tests/research/` and open a pull request.
+3. Once merged, the daily pipeline computes it from then on. Its history is backfilled by the owner with `ql admin features build`.
 
 Before building a strategy on a new feature, check it predicts anything: [Study a feature](../tutorials/4-study-a-feature.md).
 
@@ -216,7 +213,5 @@ Before building a strategy on a new feature, check it predicts anything: [Study 
 | `quantlab/features/fundamental.py`, `quantlab/features/price.py`, `quantlab/features/technical.py` | The features |
 | `quantlab/features/api.py` | `build_features`, `with_month_rows`, `write_features` |
 | `quantlab/cli/features.py` | `ql admin features build`, `push`, `list` |
-| `quantlab/features/catalog.py`, `quantlab/features/catalog.json` | The catalog the dashboard reads |
-| `quantlab/features/coverage.py` | Coverage for the dashboard |
 | `quantlab/engine/context.py` | `self.features(...)` in a strategy |
 | `tests/research/test_features.py`, `tests/research/test_technical.py` | The tests |

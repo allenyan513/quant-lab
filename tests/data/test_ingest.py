@@ -369,13 +369,13 @@ def test_a_split_judged_real_passes(store, tmp_path):
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
-    """Blocked splits are put into items one by one (the console lists them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
+    """Blocked splits are put into items one by one (ql admin data blocked lists them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
     [item] = check.items
     assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
-    assert item["symbol"] and item["symbol"] in check.detail and "console" in check.detail
+    assert item["symbol"] and item["symbol"] in check.detail and "ql admin data review" in check.detail
     assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
     assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # a passing check gives none
 

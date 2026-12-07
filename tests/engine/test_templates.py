@@ -86,9 +86,8 @@ def test_questions_ask_again_until_each_answer_is_right(strategies_dir, monkeypa
         "x" * 201, "Buys the dip",               # 4 description: too long, then one sentence (empty is fine too)
         "v9", "",                                # 5 version: no such model, then the default
         "abc", "30",                             #   top: not a number, then 30
-        "maybe", "y",                            # 6 paper trading
-        ""))                                     # create it: yes
-    assert spec == tpl.Spec("rsi_dip", "long_x", "member_b", "b@example.com", "Buys the dip", {"version": "vx", "top": "30"}, True)
+        "maybe", ""))                            # create it: not y or n, then yes
+    assert spec == tpl.Spec("rsi_dip", "long_x", "member_b", "b@example.com", "Buys the dip", {"version": "vx", "top": "30"})
     err = capsys.readouterr().err
     for why in ("e.g. rsi_dip", "not an email", "type a number from 1 to 2", "keep it to one sentence", "no model version 'v9': one of vx, vy", "whole number",
                 "type y or n"):
@@ -97,7 +96,7 @@ def test_questions_ask_again_until_each_answer_is_right(strategies_dir, monkeypa
 
 def test_refusing_the_summary_writes_nothing(strategies_dir, monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", answers("idea", "", "", "1", "", "", "", "", "n"))   # no description: fine
+    monkeypatch.setattr("builtins.input", answers("idea", "", "", "1", "", "", "", "n"))   # no description: fine
     assert main(["new"]) == 1
     assert not (strategies_dir / "idea").exists()
 
@@ -128,7 +127,7 @@ def test_options_go_through_the_same_checks(strategies_dir, capsys):
 def test_a_copy_takes_the_code_not_the_models_or_the_outputs(strategies_dir, monkeypatch):
     from quantlab import models
     monkeypatch.setattr(models, "all_versions", lambda product=None: ["vx"])
-    assert main(["new", "my_long", "--template", "long_x", "--param", "top=10", "--paper-trade", "--description", "Mine"]) == 0
+    assert main(["new", "my_long", "--template", "long_x", "--param", "top=10", "--description", "Mine"]) == 0
     d = strategies_dir / "my_long"
     assert sorted(p.name for p in d.iterdir()) == ["README.md", "config.json", "helpers.py", "main.py", "research.ipynb"]
     nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))           # long_x has none: it gets the study notebook
@@ -139,7 +138,7 @@ def test_a_copy_takes_the_code_not_the_models_or_the_outputs(strategies_dir, mon
     assert (d / "main.py").read_text(encoding="utf-8") == "class LongX: pass\n"
     assert json.loads((d / "config.json").read_text(encoding="utf-8")) == {
         "author": "member_b", "author_email": "b@example.com", "description": "Mine", "parameters": {"version": "vx", "top": "10"},
-        "outputs": {"enabled": False}, "paper_trade": {"enabled": True}, "live_trade": {"enabled": False}}
+        "outputs": {"enabled": False}, "live_trade": {"enabled": False}}
     assert "Copied from `strategies/long_x/`" in (d / "README.md").read_text(encoding="utf-8")
 
 

@@ -3,7 +3,7 @@
 Before you build a strategy on a signal, check that it predicts returns at all. You will score an existing feature with the platform's ruler, compare it with pure luck, then write a new feature, compute it on your laptop, score it and register the study.
 
 > [!TIP]
-> **You get:** the ruler's verdict on `roic` and on a new feature, `momentum_6_1`; the range a random pick reaches; a registered study that the dashboard's **Features** page shows; and a pull request that adds the feature to the platform.
+> **You get:** the ruler's verdict on `roic` and on a new feature, `momentum_6_1`; the range a random pick reaches; a registered study that `ql admin study list` shows; and a pull request that adds the feature to the platform.
 >
 > **You need:** [tutorial 1](1-setup.md) and [tutorial 2](2-explore-data.md) done. No machine learning background: each step says what it measures.
 
@@ -53,7 +53,7 @@ Read it top down: S beat SPY 46.9% of the time against 45.6% for everyone, so th
 Use `--negate` for a feature where smaller is better (low volatility, low RSI).
 
 > [!WARNING]
-> `ql admin study feature` always registers the study in the shared database: it shows on the dashboard for everyone and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
+> `ql admin study feature` always registers the study in the shared database: it shows in `ql admin study list` for everyone and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
 
 ## 2. Compare with luck: the random baseline
 
@@ -101,10 +101,9 @@ def momentum_6_1(x):
 - `x.close`: a table of closes adjusted for splits and dividends, one row per trading day **up to the day before `D`**, one column per stock. `D`'s own close is never in it, so the feature can't peek. Statements come through `quarters=` and `x.item(...)` / `x.ttm(...)`; see `quantlab/features/registry.py`.
 - `x.base.index`: the stocks to answer for.
 
-Then refresh the feature list the dashboard reads, and check it is registered:
+Then check it is registered:
 
 ```bash
-uv run python -m quantlab.features.catalog
 uv run ql admin features list
 ```
 
@@ -189,14 +188,14 @@ print(run.run_id, sorted(p.name for p in run.run_dir.iterdir()))
 20261202T155901-baeeff ['evaluation.json', 'run.json']
 ```
 
-On the fake data it doesn't pass. `register=False` keeps this a draft: the run folder `data/runs/<run_id>/` is written, nothing goes to the database or the dashboard. Change and rerun as much as you like, but fix the parameters (feature, horizon, grid) **before** the real run: trying many settings and keeping the best one is how luck gets mistaken for a signal.
+On the fake data it doesn't pass. `register=False` keeps this a draft: the run folder `data/runs/<run_id>/` is written, nothing goes to the database. Change and rerun as much as you like, but fix the parameters (feature, horizon, grid) **before** the real run: trying many settings and keeping the best one is how luck gets mistaken for a signal.
 
 ## 6. Register the study
 
-Once the setup is final, run the same cell with `register=True` (the default). The study goes into the shared register with your data version and code version, and its folder is uploaded. Two names matter for the dashboard:
+Once the setup is final, run the same cell with `register=True` (the default). The study goes into the shared register with your data version and code version, and its folder is uploaded. Studies are grouped by exact name, so pick it with care:
 
-- Name it `single_feature` with `"feature": "<name>"` in the parameters, and the **Features** page shows it as that feature's latest study.
-- Other studies get a prefix by direction (`short_` for the 7-day signal, `baseline`, `ml_lgbm_`…): the **All studies** page groups by name.
+- Name it `single_feature` with `"feature": "<name>"` in the parameters, like `ql admin study feature` does.
+- Other studies get a prefix by direction (`short_` for the 7-day signal, `baseline`, `ml_lgbm_`…).
 
 Write the conclusion as the notebook's first cell, commit the notebook with its outputs, and look up what is registered with:
 
@@ -211,14 +210,14 @@ sequenceDiagram
     participant You
     participant A as Allen
     participant P as Daily pipeline
-    You->>A: PR into dev: price.py, catalog.json, your notebook
+    You->>A: PR into dev: price.py, your notebook
     A->>A: review, merge, release to main
     P->>P: every trading day from then on:<br/>computes momentum_6_1 for that day
     A->>P: backfills the history<br/>(ql admin features build --stage, then push)
     Note over You,P: now everyone's features table has the column,<br/>and ql admin study feature momentum_6_1 works
 ```
 
-The pull request carries the feature, the regenerated `quantlab/features/catalog.json` (a test fails if you forget it) and your notebook. Run `./scripts/check.sh` before you open it (Claude does this by itself).
+The pull request carries the feature and your notebook. Run `./scripts/check.sh` before you open it (Claude does this by itself).
 
 After the release the daily pipeline computes every registered feature for each new grading day, so the column fills in from that day on. The years before stay empty until someone backfills them, and only Allen can: it writes the shared data, which needs the owner's settings (`~/.config/quantlab/prod.env`). He runs the same `--stage` build you did, then `ql admin features push`, outside the pipeline's evening hours (17:00 to 22:30 New York time). After that the feature is in everyone's `data/` and in `self.features(...)` inside strategies. Ask for it in the PR.
 
@@ -257,7 +256,6 @@ No single feature passes the 7-day ruler; a machine-learning model that combines
 - **`ValueError: Feature momentum_6_1 is registered twice`**: two features share a name, or a notebook cell that defines a feature with `@feature` ran twice. Restart the kernel.
 - **`KeyError: The features table has no columns [...]`** from `short_signal.dataset`: same cause as the first item; it reads only the shared table.
 - **`top_bottom` returns nothing, or the summary is all NaN**: it skips days with fewer than `min_names` stocks (500 by default). A small pool, or a filter, leaves no days.
-- **`test_the_console_catalog_matches_the_registry` fails**: run `uv run python -m quantlab.features.catalog` and commit `quantlab/features/catalog.json`.
 
 ## Next
 

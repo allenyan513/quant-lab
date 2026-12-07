@@ -1,6 +1,5 @@
 """Paper trading nights (quantlab/live/paper.py): a new account starts the night before its first day, each trading day is written
-once, missed nights are filled from the same replay, a code change starts a new segment that keeps the account, and turning
-paper off ends the account (on again = a new one).
+once, missed nights are filled from the same replay, a code change starts a new segment that keeps the account.
 
 The fake data ends 2024-12-31; to play earlier nights, `night` cuts what the engine sees as the last day of data to the day
 before D, as it is in production."""
@@ -11,7 +10,7 @@ import pytest
 
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.engine import context
+from quantlab.engine import context, registry
 from quantlab.live import paper
 
 CODE = """from AlgorithmImports import *
@@ -32,11 +31,10 @@ NOW = datetime(2025, 1, 2, 12, 0, tzinfo=UTC)
 def strategies(tmp_path):
     root = tmp_path / "strategies"
 
-    def write(qty=2, enabled=True):
+    def write(qty=2):
         d = root / "daily"
         d.mkdir(parents=True, exist_ok=True)
         (d / "main.py").write_text(CODE.format(qty=qty))
-        (d / "config.json").write_text(json.dumps({"paper_trade": {"enabled": enabled}}))
         return root
     return write
 
@@ -49,7 +47,8 @@ def night(monkeypatch, fresh_store):
     def run(d: date, root):
         last = cal.prev_session(d)
         monkeypatch.setattr(context.Context, "data_last_day", property(lambda self: last))
-        [s] = paper.paper_strategies(root)
+        folder = root / "daily"
+        s = paper.PaperStrategy("daily", folder, registry.code_fingerprint(folder) or "")
         return paper.step(settings, fresh_store, s, d, now=NOW)
     return run
 
@@ -117,21 +116,6 @@ def test_a_segment_with_an_old_fingerprint_goes_on(night, strategies, fresh_stor
     assert "segment 1 ended, segment 2 starts" in detail
 
 
-def test_switched_off_ends_the_account_and_on_again_opens_a_new_one(night, strategies, fresh_store):
-    settings = Settings(data_root=fresh_store.root, code_version="test")
-    night(date(2024, 12, 2), strategies())
-    night(date(2024, 12, 4), strategies())
-    root = strategies(enabled=False)
-    assert paper.off_strategies(root) == ["daily"] and paper.paper_strategies(root) == []
-    assert paper.close_off(settings, fresh_store.root, ["daily"], now=NOW) == ["daily"]
-    assert paper.close_off(settings, fresh_store.root, ["daily"], now=NOW) == []        # nothing running any more
-    night(date(2024, 12, 9), strategies(enabled=True))
-    accounts = paper.read_accounts(fresh_store.root, "daily")["accounts"]
-    assert [(a["id"], a["status"], a["start"], a["end"]) for a in accounts] == [
-        ("a1", "ended", "2024-12-02", "2024-12-03"), ("a2", "running", "2024-12-09", None)]
-    assert _day(fresh_store, "a2", date(2024, 12, 6))["equity"] == 100_000              # fresh cash
-
-
 def test_drift_is_marked_on_the_new_day(night, strategies, fresh_store):
     root = strategies()
     night(date(2024, 12, 2), root)
@@ -151,10 +135,3 @@ def test_a_failing_strategy_raises_and_stores_nothing(night, strategies, fresh_s
     with pytest.raises(paper.PaperError, match="failed"):
         night(date(2024, 12, 2), root)
     assert paper.read_accounts(fresh_store.root, "daily") is None
-
-
-def test_the_repo_paper_strategies_are_the_configs_that_turn_it_on():
-    """The nightly paper step runs exactly the strategies whose config.json has paper_trade.enabled (long_12m since 2026-12-02)."""
-    from quantlab.engine import strategy_config
-    good, _ = strategy_config.load_all(paper.STRATEGIES)
-    assert [s.id for s in paper.paper_strategies()] == sorted(c.name for c in good if c.paper_trade.enabled)

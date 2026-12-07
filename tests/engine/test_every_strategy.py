@@ -51,10 +51,10 @@ def _same(a: Path, b: Path) -> list[str]:
 
 
 def test_laptop_strategies_never_run_online():
-    """A strategy that needs a dev dependency would fail online: none of outputs, paper_trade, live_trade may be on."""
+    """A strategy that needs a dev dependency would fail online: neither outputs nor live_trade may be on."""
     for name in NEEDS_DEV:
         c = strategy_config.load(STRATEGIES / name)
-        assert not (c.outputs.enabled or c.paper_trade.enabled or c.live_trade.enabled), (
+        assert not (c.outputs.enabled or c.live_trade.enabled), (
             f"{name} {NEEDS_DEV[name]} (a dev dependency, not installed online): it can't run every day")
 
 

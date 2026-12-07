@@ -79,7 +79,7 @@ If you call any of `set_alpha`, `set_portfolio_construction`, `add_risk_manageme
 3. **Risk** runs every day, even when Portfolio didn't. It sees the new targets (empty on quiet days) and returns the ones to change: `MaximumDrawdownPercentPerSecurity` sells a stock that fell too far below its cost, `MaximumSecurityWeight` caps a target's weight.
 4. **Execution** turns the remaining targets into orders. `ImmediateExecutionModel` places one market order for "target minus holding minus orders already pending".
 
-Insights you emit with `self.emit_insights(...)` from a scheduled event join the same list and are handed to Portfolio at the next close. The ready-made models and how to pick them: [Write and backtest your first strategy](../tutorials/3-first-strategy.md#know-the-four-pieces).
+Insights you emit with `self.emit_insights(...)` from a scheduled event join the same list and are handed to Portfolio at the next close. The ready-made models and how to pick them: [Write and backtest your first strategy](../tutorials/3-first-strategy.md#2-know-the-four-pieces).
 
 ## How an order fills
 
@@ -180,8 +180,8 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
-| `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The backtest page's Positions tab |
-| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight. The backtest page's Insights tab |
+| `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The positions table in `report.html` |
+| `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |
 | `charts/<name>.json` | `Equity` and `Drawdown` from the engine, plus your `self.plot(...)` series |
 | `objects/` | What your algorithm wrote with `self.object_store`. Reads look here first, then in the strategy's shared `<data dir>/objects/<name>/` |
 | `objects/models/<name>/<day>.pkl`, `.json` | Models the strategy trained ([Training a model inside a backtest](#training-a-model-inside-a-backtest)); the `.pkl` files are never uploaded |
@@ -357,7 +357,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-For now a run is neither recorded nor uploaded, and there is no Dashboard line, whatever the settings (`SHARE` in `quantlab/engine/backtest.py`, off since 2026-12-03). With sharing on and your normal settings it is both: [Strategies are folders](6-strategies.md#how-a-backtest-is-recorded).
+A run stays on your laptop: nothing is recorded in the database or uploaded ([Strategies are folders](6-strategies.md#where-a-backtest-is-kept)).
 
 ## Where it lives in the code
 

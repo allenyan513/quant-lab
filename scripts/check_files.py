@@ -8,7 +8,6 @@ The rules (each from a past mistake: #290 ran migrations from an unmerged branch
     new ones are numbered on from the highest, one each (.claude/rules/sql.md).
   - a new migration's grant or revoke for qclab_member sits inside the pg_roles guard (the tests' database has no such role).
   - a new migration that drops or deletes says so in a comment line starting "-- Irreversible:", which goes under Risk in the PR.
-  - web/src/design/ (the Terminal design system, copied from SweetValueLab) is not changed here (CLAUDE.md rule 7).
 Whole-repo rules (no legends/ imports, no data files in git) are tests: tests/test_repo_files.py.
 Exit 1 with one line per problem; nothing is printed when all is well."""
 from __future__ import annotations
@@ -24,7 +23,6 @@ MEMBER_GRANT = re.compile(r"\b(grant|revoke)\b[^;]*\bqclab_member\b", re.S | re.
 # Loses rows or columns. Not: drop constraint / not null / default / index (structure only), on delete cascade.
 DESTRUCTIVE = re.compile(r"\bdrop\s+(?!constraint\b|not\s+null\b|default\b|index\b|trigger\b|function\b|policy\b)"
                          r"|\bdelete\s+from\b|\btruncate\b", re.I)
-DESIGN = "web/src/design/"
 
 
 def _code(sql: str) -> str:
@@ -42,10 +40,6 @@ def problems(changes: list[tuple[str, str, str | None]], base_files: list[str],
     expect = max(numbers, default=0) + 1
     added = []
     for status, path, old in changes:
-        for p in filter(None, (path, old)):
-            if p.startswith(DESIGN):
-                out.append(f"{p}: web/src/design/ is the Terminal design system, copied as is; build what is missing "
-                           f"from its tokens elsewhere in web/src (CLAUDE.md rule 7), or ask Allen")
         touched_old = [p for p in (old if status.startswith("R") else None,
                                    path if status[0] in "MD" else None) if p and p.startswith("sql/") and p in base_files]
         for p in touched_old:

@@ -209,32 +209,3 @@ def test_outcome_json_is_one_line(deps):
     body = json.loads(text)
     assert body["message"] == "jobs.daily.outcome" and body["state"] == "done" and body["as_of"] == "2026-11-20"
 
-
-def test_paper_runs_after_the_results_and_once_per_night(world, connect):
-    world.paper_off = ["old_one"]
-    deps = make_deps(world, connect, paper=True)
-    out = daily.run(deps)
-    assert out.state == "done" and world.calls[-1] == "paper:daily_spy"
-    assert [(s["name"], s["state"]) for s in out.steps][-2:] == [("paper:off", "done"), ("paper:daily_spy", "done")]
-    assert "old_one" in out.steps[-2]["detail"]
-    [rec] = _records(connect, "paper:daily_spy")
-    assert (rec["as_of"], rec["status"]) == (AS_OF, "succeeded")
-    world.calls.clear()
-    out = daily.run(deps)                                                      # the next trigger: nothing left to do
-    assert out.steps[-1]["state"] == "skipped" and world.calls == [] and len(_records(connect, "paper:daily_spy")) == 1
-
-
-def test_a_failing_paper_strategy_fails_the_run(world, connect):
-    from quantlab.live import paper
-    world.paper_broken["daily_spy"] = paper.PaperError("daily_spy replay failed: ZeroDivisionError")
-    out = daily.run(make_deps(world, connect, paper=True))
-    assert out.state == "failed" and out.steps[-1]["name"] == "paper:daily_spy"
-    assert ("results:long_12m", "done") in [(s["name"], s["state"]) for s in out.steps]   # the results were still written
-    [rec] = _records(connect, "paper:daily_spy")
-    assert (rec["status"], rec["error_kind"]) == ("failed", "model_error")
-
-
-def test_a_backfill_leaves_paper_alone(world, connect):
-    world.through = date(2026, 12, 4)
-    out = daily.run(make_deps(world, connect, paper=True), as_of=date(2026, 11, 23))
-    assert out.state == "done" and not any(c.startswith("paper:") for c in world.calls)

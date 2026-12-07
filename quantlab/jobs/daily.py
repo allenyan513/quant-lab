@@ -1,11 +1,10 @@
 """The daily pipeline.
 
-    (1) update data (data.update; (2) the checks run inside it, before it commits) -> suspects (precomputed for the review page)
-    -> (3) build the features table for grading day D -> coverage (precomputed for the feature page)
+    (1) update data (data.update; (2) the checks run inside it, before it commits)
+    -> (3) build the features table for grading day D
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
-    -> (5) paper trading: each strategy with paper_trade.enabled is run forward on simulated money up to D's open (quantlab/live/paper.py);
-    the day just closed goes to paper/<strategy id>/<account>/<day>.json. Strategies switched off get their running account ended.
+Paper trading is not a step: it runs on laptops (`ql paper start`, quantlab/live/node.py).
 
 This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
 another module, injected through Deps: the real ones in steps.real_deps(settings), fakes in tests.
@@ -56,12 +55,6 @@ class Deps:
     output_strategies  () -> strategies with outputs on (outputs.output_strategies)
     has_result       (strategy, as_of) -> whether results/<id>/<as_of>.json exists (locally or in the bucket)
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
-    record_flags     (conn, store) -> {kind: row count} (quality.precompute_flags: precompute the suspicious values of the admin review page); None = skip
-    record_coverage  (conn, store, as_of) -> number of features (features.coverage.precompute: coverage on the feature library page); None = skip
-    paper_strategies () -> strategies with paper_trade.enabled (paper.paper_strategies); None = no paper step
-    paper_step       (store, strategy, as_of) -> (state, detail) (paper.step: replay the segment, write the new days)
-    paper_has_day    (strategy, as_of) -> whether the running account already stored the day before as_of (paper.has_day)
-    paper_close_off  () -> ids whose running account was ended because paper was switched off (paper.close_off); None = skip
     """
     settings: Settings
     connect: Callable[[], AbstractContextManager]
@@ -76,12 +69,6 @@ class Deps:
     has_result: Callable[[Any, date], bool]
     produce: Callable[..., tuple[str, str]]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(NY))
-    record_flags: Callable[..., dict] | None = None
-    record_coverage: Callable[..., int] | None = None
-    paper_strategies: Callable[[], list] | None = None
-    paper_step: Callable[..., tuple[str, str]] | None = None
-    paper_has_day: Callable[[Any, date], bool] | None = None
-    paper_close_off: Callable[[], list] | None = None
 
 
 @dataclass
@@ -129,19 +116,13 @@ def run(deps: Deps, as_of: date | None = None) -> Outcome:
         state = _data_step(deps, data_day, steps)
         if state != "done":
             return done(state)
-        _flags_step(deps, steps)
 
         # (3) features
         if not _features_step(deps, as_of, steps):
             return done("failed")
-        _coverage_step(deps, as_of, steps)
 
         # (4) daily results (the platform's output): every live strategy runs this day. On failure this run counts as failed and the next trigger retries
         failed = _results_step(deps, as_of, steps)
-
-        # (5) paper trading: only forward, so only for the day that is due now (a backfill of a past day leaves it alone)
-        if as_of == grading_day(deps.now()):
-            failed = _paper_step(deps, as_of, steps) or failed
         return done("failed" if failed else "done")
 
 
@@ -193,40 +174,6 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     return "done"
 
 
-def _flags_step(deps: Deps, steps: list[dict]) -> None:
-    """Precompute the suspicious values of the admin review page into the database (data_flags) so the page just reads them, instead of downloading and computing on a cold instance.
-    If it cannot be computed, only one log line is written: the page computes them itself and the results are not affected."""
-    if deps.record_flags is None:
-        return
-    t0 = time.monotonic()
-    try:
-        store = deps.open_store()
-        with deps.connect() as conn:
-            got = deps.record_flags(conn, store)
-    except Exception as e:  # noqa: BLE001
-        log("jobs.daily.flags_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "suspects", "failed", f"{type(e).__name__}: {e} (results not affected; the review page computes it on demand)", t0)
-        return
-    detail = ", ".join(f"{k} {n} rows" for k, n in got.items())
-    _step(steps, "suspects", "done" if got else "skipped", f"suspect values for the review page computed: {detail}" if got else "already computed for this data", t0)
-
-
-def _coverage_step(deps: Deps, as_of: date, steps: list[dict]) -> None:
-    """Precompute the coverage of the feature library page into the database (feature_coverage). If it cannot be computed, only one log line is written: the console computes it itself and the results are not affected."""
-    if deps.record_coverage is None:
-        return
-    t0 = time.monotonic()
-    try:
-        store = deps.open_store()
-        with deps.connect() as conn:
-            n = deps.record_coverage(conn, store, as_of)
-    except Exception as e:  # noqa: BLE001
-        log("jobs.daily.coverage_failed", severity="WARNING", error=f"{type(e).__name__}: {e}")
-        _step(steps, "coverage", "failed", f"{type(e).__name__}: {e} (results not affected; the console computes it on demand)", t0)
-        return
-    _step(steps, "coverage", "done" if n else "skipped", f"feature coverage computed: {n} features" if n else "no features yet", t0)
-
-
 def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
     """Run every live strategy for this day and write the result files. A day already written is skipped without a run record;
     otherwise one run record per try (job_runs: product = strategy id, model_version = its version). Returns "whether anything failed"."""
@@ -255,51 +202,6 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
             state, detail = deps.produce(store, strategy, as_of)
         except Exception as e:  # noqa: BLE001 -- one strategy failing does not affect the others
             _finish(deps, run_id, _results_error_kind(e), e)
-            _step(steps, name, "failed", f"{type(e).__name__}: {e}", t0)
-            failed = True
-            continue
-        with deps.connect() as conn:
-            runs.succeed(conn, run_id)
-        _step(steps, name, state, detail, t0)
-    return failed
-
-
-def _paper_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
-    """Run every strategy with paper on up to D's open (quantlab/live/paper.py). One run record per try (job_runs: product = paper:<id>);
-    T already stored = skipped without a record (the schedule calls every 30 minutes). Returns "whether anything failed"; one strategy failing does not affect the others."""
-    if deps.paper_strategies is None or deps.paper_step is None:
-        return False
-    t0 = time.monotonic()
-    if deps.paper_close_off is not None:
-        try:
-            ended = deps.paper_close_off()
-            if ended:
-                _step(steps, "paper:off", "done", f"paper switched off, account ended: {', '.join(ended)}", t0)
-        except Exception as e:  # noqa: BLE001 -- the running ones still go ahead
-            _step(steps, "paper:off", "failed", f"{type(e).__name__}: {e}", t0)
-    try:
-        todo = deps.paper_strategies()
-        store = deps.open_store()
-    except Exception as e:  # noqa: BLE001
-        _step(steps, "paper", "failed", f"{type(e).__name__}: {e}", t0)
-        return True
-    s = deps.settings
-    failed = False
-    for strategy in todo:
-        t0 = time.monotonic()
-        name = f"paper:{strategy.id}"
-        try:
-            if deps.paper_has_day is not None and deps.paper_has_day(strategy, as_of):
-                _step(steps, name, "skipped", f"{strategy.id}: the day before {as_of} is stored already", t0)
-                continue
-        except Exception as e:  # noqa: BLE001 -- cannot tell (bucket unreachable): run; paper.step checks again
-            log("jobs.daily.paper_has_day_failed", severity="WARNING", strategy=strategy.id, error=f"{type(e).__name__}: {e}")
-        with deps.connect() as conn:
-            run_id, _ = runs.start(conn, name, as_of, NO_MODEL, "primary", code_version=s.code_version, data_version=store.version)
-        try:
-            state, detail = deps.paper_step(store, strategy, as_of)
-        except Exception as e:  # noqa: BLE001
-            _finish(deps, run_id, "model_error" if type(e).__name__ == "PaperError" else "internal", e)
             _step(steps, name, "failed", f"{type(e).__name__}: {e}", t0)
             failed = True
             continue

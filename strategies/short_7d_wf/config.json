@@ -8,9 +8,6 @@
   "outputs": {
     "enabled": false
   },
-  "paper_trade": {
-    "enabled": false
-  },
   "live_trade": {
     "enabled": false
   }

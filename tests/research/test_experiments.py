@@ -79,15 +79,6 @@ def test_study_with_database(fresh_store, connect):
         assert E.trials(conn, "single_feature") == 2
 
 
-def test_seed_database_fills_experiments(connect, fresh_store):
-    """When the experiments table exists, seed_database creates a few registrations: migration 020 matches them."""
-    from quantlab.testing.seed import seed_database
-    with connect() as conn:
-        seed_database(conn, fresh_store, days=3)
-        rows = E.find(conn, kind="backtest")
-    assert len(rows) == 3 and {r["status"] for r in rows} == {"completed", "failed"}
-
-
 def test_draft_and_database_trouble_do_not_block_research(fresh_store, connect, capsys):
     """A draft (register=False) does not go into the database; when the database is unreachable, one warning and the
     study finishes as usual."""

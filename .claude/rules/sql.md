@@ -5,7 +5,7 @@ paths:
 
 # Database migrations: `sql/`
 
-For people: `docs/how-it-works/10-shipping-a-change.md`. The database is the `qclab` database on Neon (the website does not read it; it reads the result files through `/files`). Migrations are run by `migrate` in `quantlab/core/db.py`, **by hand, never when the service starts** (2026-11-27, as in quant-trading):
+For people: `docs/how-it-works/10-shipping-a-change.md`. The database is the `qclab` database on Neon (outside readers don't read it; they read the result files through `/files`). Migrations are run by `migrate` in `quantlab/core/db.py`, **by hand, never when the service starts** (2026-11-27, as in quant-trading):
 Allen runs `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin db migrate` before merging the release that carries a migration (`ql admin db status` shows what hasn't run).
 Migrations only add, so the old code keeps working on the migrated database. If one is forgotten, the nightly deadline check (`jobs/watchdog.py`) fails and the Cloud Monitoring alert "quant-lab: pipeline alert" emails.
 

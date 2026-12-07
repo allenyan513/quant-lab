@@ -1,6 +1,6 @@
 # The daily pipeline
 
-Every weekday evening one job on Cloud Run brings the data up to that day's close, checks it, builds the features, writes one result file per live strategy, and moves each paper account one day forward. It is the only thing that writes QuantLab's data. This page shows how a run starts, what each step does, and what happens when something goes wrong.
+Every weekday evening one job on Cloud Run brings the data up to that day's close, checks it, builds the features, and writes one result file per live strategy. It is the only thing that writes QuantLab's data. This page shows how a run starts, what each step does, and what happens when something goes wrong.
 
 ## The schedule
 
@@ -50,14 +50,11 @@ stateDiagram-v2
     Lock --> Data: got the lock
     Data --> waiting: FMP not complete
     Data --> failed: a blocking check failed,<br/>or an error
-    Data --> Suspects: committed or<br/>already up to date
-    Suspects --> Features
+    Data --> Features: committed or<br/>already up to date
     Features --> failed: build error
-    Features --> Coverage
-    Coverage --> Results
-    Results --> Paper
-    Paper --> done: every file written
-    Paper --> failed: a strategy failed
+    Features --> Results
+    Results --> done: every file written
+    Results --> failed: a strategy failed
     busy --> [*]
     waiting --> [*]
     failed --> [*]
@@ -68,11 +65,8 @@ stateDiagram-v2
 |---|---|---|
 | Lock | Takes one database lock (`pg_try_advisory_lock`); closes run records left "running" by a run that died | — (if the lock is taken: stop with `busy`) |
 | Data | `quantlab/data/update.py`: fetch from FMP, run the checks, commit one new version to the bucket | The data already reaches the data day |
-| Suspects | Precomputes suspect prices and market caps for the dashboard's Review page (`data_flags`) | Already computed for this data. A failure here only logs a warning |
 | Features | Builds the features table for `D` on the daily grid (and the monthly grid on a month's first trading day) | `D` is already in the features table |
-| Coverage | Precomputes feature coverage for the Features page (`feature_coverage`) | A failure only logs a warning |
 | Results | For each strategy with `"outputs": {"enabled": true}` in its `config.json`: runs it live for `D` and writes `results/<strategy>/<D>.json` | That strategy's file for `D` already exists |
-| Paper | For each strategy with `"paper_trade": {"enabled": true}`: replays its paper account up to `D`'s open and stores the day that just closed ([Paper trading](11-paper-trading.md)); ends the account of a strategy switched off. Only for the day that is due, never in a backfill | The account already has that day |
 
 The run ends in one of four states:
 
@@ -102,8 +96,6 @@ Every attempt leaves a record in the database table `job_runs`, one per product 
 | `error_kind`, `error` | `data_not_ready`, `data_check_failed`, `fmp_error`, `model_error`, `internal`, and the message |
 | `code_version`, `data_version` | Which code (the Cloud Run revision) and which data version |
 
-The dashboard's **System › Pipeline** page shows these records on its **Records** tab.
-
 ### Every call, including the ones that do nothing
 
 A run record exists only when a step ran. A call that found nothing left to do, a call that found the pipeline busy, and every
@@ -112,11 +104,6 @@ watchdog check leave none, so each call to `/tasks/daily/start`, `/tasks/daily` 
 a manual `ql admin job start`), when, the HTTP answer, and what it did (the run's steps, or the watchdog's problems). `/daily/start` hands its
 row to the run it starts (`call=`), so one call is one row. A row that can't be written logs a warning; the task goes on.
 
-The **Tonight** tab of System › Pipeline draws one night from these rows: a square per call the schedule expected (the crons in
-`quantlab/jobs/schedule.py`, not Cloud Scheduler itself), coloured by what it did, the steps that ran as bars, and the watchdog's check.
-An expected call with no row within ten minutes shows as **No call received**: the job was paused, or the call never reached the
-service. Nights before the first recorded call show as not recorded.
-
 ## Data checks: block, warn, isolate
 
 ```mermaid
@@ -124,7 +111,7 @@ flowchart LR
     U["Update staged<br/>(not committed)"] --> C{Each check}
     C -->|block fails| X["Nothing committed<br/>alert, no result files"]
     C -->|isolate fails| Q["That stock is quarantined<br/>update commits"]
-    C -->|warn fails| W["Commits<br/>flagged on the dashboard"]
+    C -->|warn fails| W["Commits<br/>flagged in data_checks"]
     C -->|all pass| OK[Commits]
 ```
 
@@ -134,7 +121,7 @@ The update runs every check on what the data **would** look like if committed (`
 |---|---|---|
 | block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`, `quarantine.size` |
 | warn, isolate | The stocks it names are quarantined; the update commits | `splits.consistent`: a split the raw price didn't follow |
-| warn | Commits; shown on the dashboard's checks page | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `caps.suspects`, `prices.suspects`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
+| warn | Commits; the failure is recorded in `data_checks` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `caps.suspects`, `prices.suspects`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to the database table `data_checks`. You can run the checks yourself on any data directory:
 
@@ -170,9 +157,9 @@ flowchart TB
 ```
 
 - The list is a table in the data (`quarantine`), not in the database. Only the daily update writes it, so it is part of the data version: a backtest on one version always sees the same stocks.
-- A quarantined stock is invisible to features, the universe, strategies and backtests, as if it didn't exist. The dashboard's data pages still show it (they open the portal with `quarantined=True`) so a person can look.
+- A quarantined stock is invisible to features, the universe, strategies and backtests, as if it didn't exist. Code that needs to look at it opens the portal with `quarantined=True`.
 - Each update refetches the stock's splits and prices from 30 days before its problem day. If FMP fixed the data, the stock comes off the list by itself.
-- A person can judge the split on the dashboard (Data → Review) or on the command line. "Real" releases the stock at the next update; "wrong" keeps it quarantined until the data is fixed.
+- A person can judge the split on the command line. "Real" releases the stock at the next update; "wrong" keeps it quarantined until the data is fixed.
 - More than 20 new stocks in one update (`MAX_NEW` in `quantlab/data/quarantine.py`) looks like FMP or our code is broken, so `quarantine.size` blocks the update instead.
 - Going on and off the list is recorded in `data_issues`, so the history stays visible.
 
@@ -181,22 +168,22 @@ uv run ql admin data suspects --kind split                                  # sp
 uv run ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real --by <name>
 ```
 
-Writing a verdict needs write access to the database (the owner's account, or an admin on the online dashboard): the member account in `.env` can't.
+Writing a verdict needs write access to the database (the owner's account): the member account in `.env` can't.
 
 ## When the data is blocked
 
 ```mermaid
 flowchart LR
     B[A block check fails] --> A["Alert email<br/>(once per day)"]
-    B --> K["'Data is blocked' card<br/>ql admin data blocked"]
+    B --> K["ql admin data blocked"]
     K --> W["wait:<br/>FMP incomplete,<br/>next call retries"]
-    K --> R["review:<br/>judge items<br/>on the dashboard"]
+    K --> R["review:<br/>judge items<br/>ql admin data review"]
     K --> C["code:<br/>fix, merge to main,<br/>next call retries"]
 ```
 
-The dashboard's overview shows a "Data is blocked" card (`ql admin data blocked` prints the same, `quantlab/data/blocked.py`): which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
+`ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
 
-Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; the card lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
+Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; `ql admin data blocked` lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
 
 ## Suspect values and human review
 
@@ -207,7 +194,7 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
-They are listed on the dashboard's Review page (precomputed by the suspects step into `data_flags`), and an admin marks each one real or wrong (`data_reviews`).
+`uv run ql admin data suspects --kind cap` (or `--kind price`) lists the ones nobody has judged yet, and the owner marks each one real or wrong with `ql admin data review` (`data_reviews`).
 
 A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
@@ -298,5 +285,4 @@ If bad data was committed, the owner can point the bucket's `CURRENT` back to an
 | `quantlab/jobs/alerts.py` | The two alert kinds and their log line |
 | `quantlab/core/runs.py` | The `job_runs` records |
 | `quantlab/core/task_calls.py` | One row per call to a scheduled task (`task_calls`) |
-| `quantlab/api/internal/pipeline.py` | System › Pipeline: one night's expected calls against the recorded ones |
 | `tests/jobs/test_daily.py` | The tests of the pipeline's order, skips and states |

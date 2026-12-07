@@ -7,9 +7,7 @@ All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTL
     QUANTLAB_READ_TOKEN      token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QUANTLAB_API_TOKEN is too);
                              when the local source of truth is the https:// data entry point, it is used to download
     QUANTLAB_DATABASE_URL    Postgres (the qclab database on Neon)
-    QUANTLAB_API_TOKEN       API token (shared by the website, the CLI and the web UI). Not set = no check locally
-    QUANTLAB_NEON_AUTH_URL   address of QuantLab's own Neon Auth. If set, the dashboard trusts the JWTs it issues (quantlab/api/identity.py)
-    QUANTLAB_ADMIN_EMAILS    these emails are admin when they first sign in (comma separated); everyone else gets the default role
+    QUANTLAB_API_TOKEN       the master token of the service (/tasks, and /files too). Not set = no check locally
     QUANTLAB_FMP_API_KEY     the FMP key
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
@@ -39,7 +37,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 FMP_RATE = 600                           # FMP calls per minute (the plan allows 750; leave headroom)
 SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the production service (.claude/rules/deploy.md)
-LOCAL_DASHBOARD = "http://localhost:5173/dashboard"                      # ./scripts/dev.sh with its default WEB_PORT
 
 @dataclass(frozen=True, kw_only=True)
 class Settings:
@@ -53,10 +50,7 @@ class Settings:
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env or ~/.config/quantlab/prod.env); empty if none was read
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
-    neon_auth_url: str | None = None         # QUANTLAB_NEON_AUTH_URL: QuantLab's own Neon Auth, for dashboard sign-in
-    admin_emails: tuple[str, ...] = ()       # QUANTLAB_ADMIN_EMAILS: emails that are admin on their first sign-in (lowercase)
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
-    dashboard_url: str = LOCAL_DASHBOARD  # the local dashboard the CLI prints links to (ql new, ql backtest)
 
     def db_url(self) -> str:
         if not self.database_url:
@@ -129,8 +123,6 @@ def load(environ=None) -> Settings:
         code_version=_code_version(env),
         env_file=env_file,
         read_token=get("QUANTLAB_READ_TOKEN"),
-        neon_auth_url=get("QUANTLAB_NEON_AUTH_URL"),
-        admin_emails=tuple(e.strip().lower() for e in (get("QUANTLAB_ADMIN_EMAILS") or "").split(",") if e.strip()),
     )
 
 

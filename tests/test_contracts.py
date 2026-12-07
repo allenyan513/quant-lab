@@ -89,7 +89,6 @@ CHINESE_VALUES = {
     "quantlab/research/daily.py": (1, "the same evaluation values"),
     "quantlab/research/plots.py": (1, "the same evaluation values"),
     "quantlab/testing/fixtures.py": (1, "fake evaluation.json keys"),
-    "web/src/components/Conclusion.tsx": (1, "evaluation.json keys, translated for display"),
     "docs/how-it-works/8-research-tools.md": (2, "evaluation.json keys"),
     "docs/tutorials/4-study-a-feature.md": (2, "evaluation.json keys"),
     "tests/": (99, "tests check the values above"),
@@ -140,6 +139,8 @@ NOT_SETTINGS = {
     "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
     **{f"QCLAB_{n}": "the name before 2026-12-06 (now QUANTLAB_...); the deploy notes say to rename it on Cloud Run"
        for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
+    "QUANTLAB_NEON_AUTH_URL": "retired with the website (2026-12-07); the deploy notes say to delete it",
+    "QUANTLAB_ADMIN_EMAILS": "retired with the website (2026-12-07); the deploy notes say to delete it",
 }
 
 
