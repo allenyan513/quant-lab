@@ -58,8 +58,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     store = Store.init(root)
     start = store.version
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
     # one recorder for the whole load, set before the first call: the listing and profiles fetched before the first
     # commit are archived too, and nothing fetched between two commits is lost (#369)
     recorder = Recorder()

@@ -9,13 +9,11 @@ call (more makes the URL too long).
 History endpoints return at most 5,000 rows per call, and without from/to they give only the last few years, so a
 history call must always carry a date range.
 """
-import json
 import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -45,31 +43,30 @@ class Restricted(FmpError):
 
 
 class BudgetExceeded(FmpError):
-    """The rolling 30-day traffic went over the set limit."""
+    """This client (one run) has received more than its traffic limit."""
 
 
 class FmpClient:
-    def __init__(self, api_key: str, rate: int = 120, budget_bytes: int | None = None, usage_path: Path | None = None,
+    def __init__(self, api_key: str, rate: int = 120, budget_bytes: int | None = None,
                  recorder: Callable[[str, dict, object], None] | None = None,
                  transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep,
-                 clock: Callable[[], float] = time.monotonic, today: Callable[[], date] = date.today):
-        """rate: most calls per minute. budget_bytes: limit of the rolling 30-day traffic, over it raises
-        BudgetExceeded; None = no limit.
-        usage_path: the traffic ledger file (bytes used per day), accumulated across processes; None = only count this
-        run in memory.
+                 clock: Callable[[], float] = time.monotonic):
+        """rate: most calls per minute. budget_bytes: the most bytes this client may receive, a safety limit for one
+        run (a runaway loop), not FMP's 30-day quota: once reached, the next call raises BudgetExceeded; None = no limit.
+        Per process on purpose (#369, Allen 2026-12-06): a Cloud Run instance starts with an empty disk, so a ledger
+        file never added up across runs; nothing is kept between runs.
         recorder: called once per successful response with (endpoint, params, content), used to archive raw responses.
-        transport, sleep, clock, today: replaced with fakes in tests."""
+        transport, sleep, clock: replaced with fakes in tests."""
         if not api_key:
             raise FmpError("-", "no FMP API key (environment variable QUANTLAB_FMP_API_KEY)")
         self._key = api_key
         self._http = httpx.Client(base_url=BASE, timeout=90, transport=transport)
         self._gap = 60.0 / max(rate, 1)
-        self._sleep, self._clock, self._today = sleep, clock, today
+        self._sleep, self._clock = sleep, clock
         self._lock = threading.Lock()
         # self._next = 0.0                      # the earliest time the next call may be sent
         self._next = 0.0
-        self._budget, self._usage_path = budget_bytes, usage_path
-        self._usage = self._load_usage()
+        self._budget = budget_bytes
         self._recorder = recorder
         # self.calls, self.bytes = 0, 0         # number of calls sent and bytes received by this object
         self.calls, self.bytes = 0, 0
@@ -138,7 +135,6 @@ class FmpClient:
         self._recorder = recorder
 
     def close(self) -> None:
-        self._save_usage()
         self._http.close()
 
     def __enter__(self):
@@ -160,45 +156,14 @@ class FmpClient:
 
     # -- Traffic accounting --
 
-    def usage_30d(self) -> int:
-        """Bytes used in the last 30 days (including this run)."""
-        cut = (self._today() - timedelta(days=30)).isoformat()
-        return sum(n for day, n in self._usage.items() if day > cut)
-
     def _check_budget(self, endpoint: str) -> None:
-        if self._budget is not None and self.usage_30d() >= self._budget:
-            raise BudgetExceeded(endpoint, f"30-day traffic is {self.usage_30d() / 1e9:.2f} GB, "
-                                           f"over the {self._budget / 1e9:.2f} GB limit")
+        if self._budget is not None and self.bytes >= self._budget:
+            raise BudgetExceeded(endpoint, f"this run has received {self.bytes / 1e9:.2f} GB, "
+                                           f"over its {self._budget / 1e9:.2f} GB limit")
 
     def _account(self, n: int) -> None:
         with self._lock:
             self.bytes += n
-            day = self._today().isoformat()
-            self._usage[day] = self._usage.get(day, 0) + n
-            flush = self.calls % 200 == 0
-        if flush:
-            self._save_usage()
-
-    def _load_usage(self) -> dict[str, int]:
-        if self._usage_path is None or not self._usage_path.exists():
-            return {}
-        try:
-            return {str(k): int(v) for k, v in json.loads(self._usage_path.read_text()).items()}
-        except (ValueError, OSError):
-            # return {}                         # the ledger is broken: start counting from zero, do not let it block
-            # the update
-            return {}
-
-    def _save_usage(self) -> None:
-        if self._usage_path is None:
-            return
-        cut = (self._today() - timedelta(days=60)).isoformat()
-        with self._lock:
-            keep = {day: n for day, n in self._usage.items() if day > cut}
-        self._usage_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._usage_path.with_name(self._usage_path.name + ".tmp")
-        tmp.write_text(json.dumps(keep, sort_keys=True))
-        tmp.replace(self._usage_path)
 
 
 def chunks(items: Sequence, size: int) -> list[list]:
