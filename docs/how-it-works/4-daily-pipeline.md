@@ -1,6 +1,6 @@
 # The daily pipeline
 
-Every weekday evening one job on Cloud Run brings the data up to that day's close, checks it, builds the features, writes one result file per live strategy, and moves each paper account one day forward. It is the only thing that writes QuantLab's data. This page shows how a run starts, what each step does, and what happens when something goes wrong.
+Every weekday evening one job on Cloud Run brings the data up to that day's close, checks it, builds the features, and writes one result file per live strategy. It is the only thing that writes QuantLab's data. This page shows how a run starts, what each step does, and what happens when something goes wrong.
 
 ## The schedule
 
@@ -50,14 +50,11 @@ stateDiagram-v2
     Lock --> Data: got the lock
     Data --> waiting: FMP not complete
     Data --> failed: a blocking check failed,<br/>or an error
-    Data --> Suspects: committed or<br/>already up to date
-    Suspects --> Features
+    Data --> Features: committed or<br/>already up to date
     Features --> failed: build error
-    Features --> Coverage
-    Coverage --> Results
-    Results --> Paper
-    Paper --> done: every file written
-    Paper --> failed: a strategy failed
+    Features --> Results
+    Results --> done: every file written
+    Results --> failed: a strategy failed
     busy --> [*]
     waiting --> [*]
     failed --> [*]
@@ -68,11 +65,8 @@ stateDiagram-v2
 |---|---|---|
 | Lock | Takes one database lock (`pg_try_advisory_lock`); closes run records left "running" by a run that died | — (if the lock is taken: stop with `busy`) |
 | Data | `quantlab/data/update.py`: fetch from FMP, run the checks, commit one new version to the bucket | The data already reaches the data day |
-| Suspects | Precomputes suspect prices and market caps into the database (`data_flags`); nothing reads them now | Already computed for this data. A failure here only logs a warning |
 | Features | Builds the features table for `D` on the daily grid (and the monthly grid on a month's first trading day) | `D` is already in the features table |
-| Coverage | Precomputes feature coverage into the database (`feature_coverage`); nothing shows it now | A failure only logs a warning |
 | Results | For each strategy with `"outputs": {"enabled": true}` in its `config.json`: runs it live for `D` and writes `results/<strategy>/<D>.json` | That strategy's file for `D` already exists |
-| Paper | For each strategy with `"paper_trade": {"enabled": true}`: replays its paper account up to `D`'s open and stores the day that just closed ([Paper trading](11-paper-trading.md)); ends the account of a strategy switched off. Only for the day that is due, never in a backfill | The account already has that day |
 
 The run ends in one of four states:
 

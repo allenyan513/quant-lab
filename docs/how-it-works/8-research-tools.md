@@ -114,7 +114,7 @@ flowchart LR
     D --> W["ql admin study list<br/>--name"]
 ```
 
-Every study, from the command line or a notebook, is recorded the same way as a backtest (`quantlab/research/experiments.py`), so the team sees what has been tried, including what failed:
+Every study, from the command line or a notebook, is recorded in the shared `experiments` table (`quantlab/research/experiments.py`), so the team sees what has been tried, including what failed:
 
 ```python
 from quantlab.research.experiments import study

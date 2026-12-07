@@ -1,6 +1,6 @@
 # Strategies are folders
 
-A strategy is a folder in `strategies/`. Its name is the folder's name, its code is the folder's `main.py`, and a `config.json` beside it says who wrote it and how the platform runs it. This page explains that folder, how a backtest of it is recorded, the fingerprint that says which code a backtest ran, and the daily result files a strategy can publish.
+A strategy is a folder in `strategies/`. Its name is the folder's name, its code is the folder's `main.py`, and a `config.json` beside it says who wrote it and how the platform runs it. This page explains that folder, where a backtest of it is kept, the fingerprint that says which code a run used, and the daily result files a strategy can publish.
 
 ## A folder is a strategy
 
@@ -40,7 +40,6 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
   "parameters": {"version": "v5"},
   "outputs": {"enabled": true, "schedule": "daily", "format": 1, "horizon": "12m"},
-  "paper_trade": {"enabled": false},
   "live_trade": {"enabled": false}
 }
 ```
@@ -54,10 +53,9 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | `outputs.schedule` | `"daily"` | When. Only `daily` exists: each trading day after the US close |
 | `outputs.format` | `1` | The result file format. A new format will be a new number |
 | `outputs.horizon` | `"12m"` or `"7d"` | What the views are about: `<n>m` months or `<n>d` trading days. Required when outputs are on |
-| `paper_trade.enabled` | true / false | Whether the daily pipeline runs it forward every night on simulated money: [Paper trading](11-paper-trading.md). Default false |
 | `live_trade.enabled` | must be false | Live trading is not built yet |
 
-Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Three old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`) and `horizon` (now `outputs.horizon`).
+Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Four old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`), `horizon` (now `outputs.horizon`) and `paper_trade` (paper trading runs on your laptop: [Paper trading](11-paper-trading.md)).
 
 ## Create one: ql new
 
@@ -76,10 +74,9 @@ rubric's "bad input gets a clear message and a new prompt"):
 | 3 | Template | Anything but a number or name from the list |
 | 4 | Description (optional) | Longer than 200 characters |
 | 5 | Each parameter of the template | A whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number, a `version` with no `model_<version>.py` |
-| 6 | Paper trading | Anything but y or n |
 
 Then it prints the answers and asks `Create it?`. Ctrl-C at any point stops with nothing written. Off a terminal it never
-asks: give the name and options (`--template`, `--author`, `--email`, `--param k=v`, `--paper-trade`), which go through
+asks: give the name and options (`--template`, `--author`, `--email`, `--param k=v`), which go through
 the same checks.
 
 The templates:
@@ -111,49 +108,24 @@ Parameters are strings. `self.get_parameter(name, default)` turns the string int
 uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 ```
 
-`--param` changes one run without touching `config.json`. The parameters actually used are recorded with the run, so you can tell which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
+`--param` changes one run without touching `config.json`. The parameters actually used are recorded in the run's `run.json`, so you can tell which runs used which values. The backtest window is not a parameter: it lives only in `set_start_date` / `set_end_date` in `main.py`.
 
-## How a backtest is recorded
+## Where a backtest is kept
 
-> [!NOTE]
-> Sharing is off for now (2026-12-03): `ql backtest` keeps every run on your laptop. It records nothing in the shared database, uploads nothing; `report.html` in the run folder is the view. Setting `SHARE = True` in `quantlab/engine/backtest.py` brings back what this section describes.
+A backtest stays on your laptop: its run folder `data/runs/<run id>/` holds `run.json` (the window, parameters, code and data versions, status, statistics), the equity and trades, the log, and `report.html`, which opens in any browser. Nothing is recorded in the database or uploaded (sharing backtests was removed on 2026-12-07). `ql admin backtest list` and `ql admin backtest show <run id>` read these folders, and `ql list` shows each strategy's last finished one.
 
-```mermaid
-sequenceDiagram
-    participant Q as ql backtest
-    participant D as Database (experiments)
-    participant E as Engine
-    participant F as /files (the bucket)
-    Q->>D: new row: running, name, parameters,<br/>data version, your git email
-    Q->>E: run the strategy
-    E-->>D: progress every 5 seconds
-    E-->>Q: statistics, run folder
-    Q->>D: finish the row: statistics,<br/>engine and code fingerprints
-    Q->>D: equity curve (backtest_curves)
-    Q->>F: PUT /files/runs/… (each file, write-once)
-```
-
-With your normal settings (the `.env` you got from Allen) a backtest records itself in the shared database and uploads its run folder, so it shows for the whole team:
-
-- **The row** in `experiments`: `kind = backtest`, `name` = the folder name, the parameters, the code and data versions, who ran it (your git email), status, and at the end a summary with the statistics and two fingerprints (next section).
-- **Progress** while it runs, at most every 5 seconds.
-- **The equity curve** in `backtest_curves`, sampled down to at most 1,500 points.
-- **The run folder** through `PUT /files/runs/<run id>/…` on the online service, one file at a time. Your laptop has no bucket access; this one write is allowed, only into the folder of a run already in `experiments`, and a file can't be overwritten with different content.
-
-Your database account can add and update these rows but nothing else ([Accounts and permissions](9-accounts-and-permissions.md)). If the database or the upload fails, you get a warning and the backtest still counts: its folder is on your disk. No database configured (`QUANTLAB_ENV_FILE=`, the fake data) or a `--run-dir` of your own: only the local folder is written.
-
-Studies are recorded the same way (`kind = study`): [Research tools](8-research-tools.md#the-study-registry).
+Studies are still registered in the database (`kind = study`): [Research tools](8-research-tools.md#the-study-registry).
 
 ## The code fingerprint
 
-Two backtests of one strategy are only comparable if they ran the same code under the same rules. So every backtest records two short fingerprints (`2-` and 12 hex characters of a SHA-256) in its summary. Python files count by their syntax tree, so comments, docstrings and blank lines don't change them; any other file counts byte for byte.
+Two runs of one strategy are only comparable if they ran the same code under the same rules. So a paper account records two short fingerprints (`2-` and 12 hex characters of a SHA-256) with each segment and each day. Python files count by their syntax tree, so comments, docstrings and blank lines don't change them; any other file counts byte for byte.
 
 | Fingerprint | Covers | Doesn't cover |
 |---|---|---|
 | `code` (`registry.code_fingerprint`) | Every file in the strategy folder, subfolders included (a CSV or JSON your code reads too), and the `parameters` section of `config.json` | Comments and docstrings, notes (`.md`), research notebooks (`.ipynb`), author, description, the `outputs` section, hidden files (`.DS_Store`) and `__pycache__` |
 | `engine` (`registry.engine_fingerprint`) | Every file in `quantlab/engine/` that can change results: fills and fees, the clock, the event loop, the framework, history, universes, statistics…, and any file added there | The files that only record or show a run (`registry.NOT_RESULTS`: `backtest.py`, `results.py`, `paper.py`…) |
 
-Compare a backtest's two fingerprints with another's: when either differs, the two ran different code or different rules, and their numbers aren't comparable. Some things that change them:
+Compare two runs' fingerprints: when either differs, the two ran different code or different rules, and their numbers aren't comparable. Some things that change them:
 
 - **A changed strategy.** A change to a strategy's `.py` files, data files or parameters changes its code fingerprint. A `--param` run doesn't: the fingerprint covers the defaults in `config.json`, not the values you pass on the command line.
 - **A changed engine.** A pull request that changes how the engine trades or counts changes the engine fingerprint of every strategy. A comment or a docstring does not.
@@ -216,12 +188,11 @@ short_7d  version short_v1  7 个交易日  Short term: ranking by return over t
 
 | File | What is there |
 |---|---|
-| `quantlab/engine/registry.py` | The name rule, the `ml` template's files, the code and engine fingerprints, the equity curve |
+| `quantlab/engine/registry.py` | The name rule, the `ml` template's files, the code and engine fingerprints |
 | `quantlab/engine/templates.py` | `ql new`'s templates, the check of each answer, and making the folder from the answers |
 | `quantlab/engine/strategy_config.py` | The one reader of `config.json` |
-| `quantlab/engine/backtest.py` | What `ql backtest` does: record, run, finish, upload |
+| `quantlab/engine/backtest.py` | What `ql backtest` does: run, compare trained models, write `report.html`; list past runs |
 | `quantlab/engine/api.py` | Loading a strategy folder, merging parameters |
-| `quantlab/research/experiments.py` | The `experiments` table: `record_start`, `record_finish`, `record_progress` |
-| `quantlab/api/files.py` | `PUT /files/runs/…` and the read-only `/files` |
+| `quantlab/research/experiments.py` | Run folders (`local_runs`), and the `experiments` table that studies register in |
 | `quantlab/live/outputs.py` | Result files, `index.json`, history, `ql admin results` |
 | `tests/engine/test_strategy_config.py`, `tests/engine/test_registry.py` | The tests for `config.json` and the fingerprints |

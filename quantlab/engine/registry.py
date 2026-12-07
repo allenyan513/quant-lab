@@ -5,8 +5,8 @@ shows on a laptop as soon as it is written, and online once it is merged into ma
 
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
 (read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
-description, parameters, and how the platform runs it: outputs, live_trade. Every backtest of the strategy is in
-experiments (kind = 'backtest', name = folder name); ql backtest records it, with the code fingerprint of the folder (code_fingerprint).
+description, parameters, and how the platform runs it: outputs, live_trade. A backtest of it is a run folder on the laptop that ran
+it (quantlab/engine/backtest.py); a paper account starts a new segment when the folder's code fingerprint (code_fingerprint) changes.
 """
 from __future__ import annotations
 

@@ -15,7 +15,7 @@ flowchart LR
 
 There is one copy of the data, in the bucket, and only production code writes it. Everyone's backtests then run on the same numbers, a result can be traced to one data version, and no laptop can break the data for the others, by accident or otherwise. To change the data you change the code that makes it, open a pull request, and the pipeline applies it once it is merged to `main` ([Shipping a change](10-shipping-a-change.md)).
 
-Your own work is the exception: your backtests and studies are added next to everyone else's, so the whole team can list them (`ql admin backtest list`). Adding is allowed; changing what is there is not.
+Your own work is the exception: your studies are added next to everyone else's, so the whole team can list them (`ql admin study list`). Adding is allowed; changing what is there is not. Backtests stay on the laptop that ran them.
 
 ## Two database accounts
 
@@ -24,14 +24,14 @@ Both accounts open the same Neon database, `qclab`. There is no separate develop
 | Account | Who has it | What it may do |
 |---|---|---|
 | `qclab_writer` | The Cloud Run service, and the owner's `~/.config/quantlab/prod.env` | Owns every table: reads, writes, runs migrations |
-| `qclab_member` | Teammates who ask Allen for it (`QUANTLAB_DATABASE_URL` in `.env`, optional; not in git) | Reads every table except `lab_members`; adds and updates backtest and study records; adds backtest curves. Nothing else |
+| `qclab_member` | Teammates who ask Allen for it (`QUANTLAB_DATABASE_URL` in `.env`, optional; not in git) | Reads every table except `lab_members`; adds and updates study records. Nothing else |
 
 The member account's write grants, table by table:
 
 | Table | `qclab_member` may | Granted in |
 |---|---|---|
-| `experiments` (backtests and studies) | `insert`, `update` | `sql/043_cloud_backtests.sql` |
-| `backtest_curves` (equity curves) | `insert` | `sql/040_backtest_curves.sql` |
+| `experiments` (studies; backtests until 2026-12-07) | `insert`, `update` | `sql/043_cloud_backtests.sql` |
+| `backtest_curves` (equity curves; nothing writes it since 2026-12-07) | `insert` | `sql/040_backtest_curves.sql` |
 | `lab_members` (an old member list, no longer used) | nothing, not even read | `sql/048_member_no_lab_members.sql` |
 | Every other table | read | By hand on the database (see the note) |
 
@@ -69,7 +69,7 @@ A service with neither token configured checks nothing. That is only for local d
 ```mermaid
 flowchart TB
     L[Your laptop] -->|yes| R1["Read any data version<br/>(download on demand, ql data pull)"]
-    L -->|yes| R2["Run backtests and studies,<br/>record them, upload run files once"]
+    L -->|yes| R2["Run backtests (kept here) and studies<br/>(recorded, run files uploaded once)"]
     L -->|yes| R3["Paper trade on simulated money,<br/>ql paper"]
     L -.->|no| N1["Write tables, features,<br/>result files, roll back"]
     L -.->|no| N2["Start the pipeline,<br/>migrate the database"]
@@ -81,9 +81,9 @@ flowchart TB
 | I want to … | Can I? | How |
 |---|---|---|
 | Read the data on my laptop | Yes | Just open it; files download when read. `uv run ql data pull` gets everything for offline work |
-| Backtest a strategy and show it to the team | Yes | `uv run ql backtest <name>`: it records the run in `experiments` and uploads its files |
-| Replace a run's files after uploading | No | Files of a run are written once. Run the backtest again: a new run |
-| Delete one of my backtests | No | The member account can't delete. Ask the owner |
+| Backtest a strategy | Yes | `uv run ql backtest <name>`: the run folder and `report.html` stay on your laptop; send the report to share it |
+| Replace a study's files after uploading | No | Files of a run are written once. Run the study again: a new run |
+| Delete one of my studies | No | The member account can't delete. Ask the owner |
 | Fix a wrong price or statement | Not directly | Change the code that fetches or cleans it, open a pull request; the pipeline applies it once merged |
 | Add a feature | Yes, in code | Write it in `quantlab/features/` and open a pull request. Filling its history into the shared features table needs the owner |
 | Have my strategy write a result file every day | Yes, in code | Set `"outputs": {"enabled": true, ...}` in its `config.json` and get it merged to `main` |
