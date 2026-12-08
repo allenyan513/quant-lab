@@ -376,6 +376,8 @@ class Framework:
         # re-produce targets only when the effective views changed (new ones, bullish ones expired, changed to "flat"): rebalancing to equal weight at each close only wastes fees
         changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False) or self.pcm.every_close
         self._last, self._flat_new = sig, False
+        if changed:
+            self._prefetch(algo)
         targets = self.pcm.create_targets(algo, self.insights) if changed else []
         changes: dict[Symbol, PortfolioTarget] = {t.symbol: t for t in targets}
         for r in self.risks:
@@ -383,6 +385,17 @@ class Framework:
                 changes[t.symbol] = t
         if changes:
             self.execution.execute(algo, list(changes.values()))
+
+    def _prefetch(self, algo) -> None:
+        """Look up the last bars of every stock with an active insight and every holding in one query, before portfolio
+        construction prices them one by one: otherwise each new pick was its own query (~3,400 a year for a strategy
+        holding ~600 stocks, 2026-12-08). The same bars a lookup one by one would get, so the targets are the same."""
+        ctx = getattr(algo, "_ctx", None)
+        if not hasattr(ctx, "prefetch_bars"):
+            return
+        sids = {i.symbol.id.sid for i in self.insights}
+        sids |= {h.symbol.id.sid for h in algo.portfolio.values() if h.quantity}
+        ctx.prefetch_bars(sids)
 
     def on_securities_changed(self, changes) -> None:
         for a in self.alphas:

@@ -108,11 +108,13 @@ def _iso(d: date | None) -> str | None:
 
 
 def build(portal, names, label: Label, grid: str = "D", first: date | str | None = None, every: int = 1,
-          phase: int = 0) -> TrainingData:
+          phase: int = 0, cache: dict | None = None) -> TrainingData:
     """Rows of the features table (in the universe, grid D or M) whose label the portal can already compute.
     portal: the point-in-time portal of the moment (in research, DataPortal(store) to rebuild the same rows afterwards).
     first: the earliest rating day (default: all). every / phase: keep one rating day out of `every` (the phase-th),
-    since the answers of neighbouring days overlap (research uses every=5)."""
+    since the answers of neighbouring days overlap (research uses every=5).
+    cache: a dict that lives only while the portal's moment stays the same (the engine passes its per-day cache), so the
+    phases of one retrain read and adjust the closes once instead of once per phase."""
     names = list(names)
     since = None if first is None else pd.Timestamp(first).date()
     if not names:
@@ -155,10 +157,9 @@ def build(portal, names, label: Label, grid: str = "D", first: date | str | None
     f = pd.concat(parts, ignore_index=True)
     del parts
     f["date"] = pd.to_datetime(f["date"])
-    close = _closes(portal, start)
-    if close.empty:
+    px = _filled_closes(portal, start, cache)          # after delisting keep the last price; rows = closes visible now only
+    if px.empty:
         return empty
-    px = close.ffill()                                # after delisting keep the last price; rows = closes visible now only
     pos = pd.Series(np.arange(len(px)), index=px.index)
     dn = f["date"].map(pos)
     f = f[dn.notna()].copy()                          # a rating day that is not a visible close (e.g. today) has no answer
@@ -172,7 +173,7 @@ def build(portal, names, label: Label, grid: str = "D", first: date | str | None
     seen = end_row < len(a)
     fwd = np.full(len(f), np.nan)
     fwd[seen] = a[end_row[seen], cols[seen]] / a[start_row[seen], cols[seen]] - 1
-    del a, px, close
+    del a, px
     f["fwd"] = fwd
     f = f[np.isfinite(f["fwd"])]
     if f.empty:
@@ -190,6 +191,18 @@ def build(portal, names, label: Label, grid: str = "D", first: date | str | None
     f = f.set_index(["date", "sid"])
     return TrainingData(f[names].astype("float32"), f["y"].astype("float32").rename("y"),
                         f["fwd"].astype("float32").rename("fwd"), names, label, grid, every, phase, vt, since)
+
+
+def _filled_closes(portal, start: date, cache: dict | None) -> pd.DataFrame:
+    """_closes, forward-filled (a delisted stock keeps its last price), kept in `cache` for the same moment and start:
+    a retrain of five phases read and adjusted every close since 2008 five times (2026-12-08). Read only, never changed."""
+    key = ("filled_closes", portal.visible_through, start)
+    if cache is not None and key in cache:
+        return cache[key]
+    px = _closes(portal, start).ffill()
+    if cache is not None:
+        cache[key] = px
+    return px
 
 
 def _closes(portal, start: date) -> pd.DataFrame:
