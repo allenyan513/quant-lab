@@ -1,12 +1,16 @@
 """The deadline check (every live strategy has results/<id>/<grading day>.json) and the alert format."""
 import json
+import shutil
 from datetime import date, datetime
 
 import pytest
 from pipeline_world import alerts_in
 
 from quantlab.core import NY, runs
+from quantlab.core.settings import Settings
 from quantlab.jobs import alerts, watchdog
+from quantlab.jobs.steps import real_deps
+from quantlab.live import outputs
 
 NOW = datetime(2026, 11, 19, 21, 30, tzinfo=NY)       # Thursday 21:30 -> every live strategy should have a result for Friday 11-20
 AS_OF = date(2026, 11, 20)
@@ -70,3 +74,19 @@ def test_alert_line_format(capsys):
 def test_unknown_alert_kind_is_a_bug():
     with pytest.raises(ValueError):
         alerts.fire("something", "x")
+
+
+def test_real_has_result_finds_a_file_only_in_the_master_on_a_fresh_instance(store, tmp_path):
+    """A fresh Cloud Run instance: the data directory is empty and the watchdog is its first request (no open_store before it).
+    The result file is only in the master; it must still be found (false deadline alerts on 2026-12-05 and 12-08)."""
+    origin = tmp_path / "origin"
+    shutil.copytree(store.root, origin)
+    rel = outputs.path("long_12m", AS_OF)
+    (origin / rel).parent.mkdir(parents=True)
+    (origin / rel).write_text("{}")
+    s = Settings(data_root=tmp_path / "cache", data_origin=str(origin), database_url="postgresql://unused", code_version="t")
+    strategy = next(x for x in outputs.output_strategies() if x.id == "long_12m")
+
+    has_result = real_deps(s).has_result
+    assert has_result(strategy, AS_OF)
+    assert not has_result(strategy, date(2026, 11, 23))

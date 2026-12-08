@@ -30,6 +30,12 @@ def real_deps(settings: Settings) -> Deps:
     def has_features(store, as_of: date) -> bool:
         return not DataPortal(store).features(on=as_of, grid="D", only_universe=False).empty
 
+    def has_result(strategy, as_of: date) -> bool:
+        # sync first: the watchdog calls this without open_store, and on a fresh instance the data directory has no master marker yet,
+        # so a file that is only in the bucket looked missing (false deadline alerts on 2026-12-05 and 12-08)
+        mirror.ensure_fresh(settings)
+        return outputs.exists(settings.data_root, strategy.id, as_of)
+
     def build_features(store, as_of: date) -> str:
         portal = DataPortal(store)
         df = features.with_month_rows(portal, features.build_features(portal, [as_of], grid="D"))   # also write a monthly grid for the first day of the month
@@ -39,5 +45,5 @@ def real_deps(settings: Settings) -> Deps:
                 update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,
                 has_features=has_features, build_features=build_features,
                 output_strategies=outputs.output_strategies,
-                has_result=lambda strategy, as_of: outputs.exists(settings.data_root, strategy.id, as_of),
+                has_result=has_result,
                 produce=partial(outputs.produce, settings))
