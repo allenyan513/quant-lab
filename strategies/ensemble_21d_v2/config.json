@@ -1,0 +1,17 @@
+{
+  "author": "Ligang Yan",
+  "author_email": "wsyanligang@gmail.com",
+  "description": "",
+  "parameters": {
+    "top": "0.10",
+    "hold_days": "30",
+    "max_weight": "0.1",
+    "band": "0.5"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
