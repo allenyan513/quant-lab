@@ -84,6 +84,23 @@ class T(QCAlgorithm):
     eq = rows(out, "equity.csv")
     assert float(eq[-1]["holdings"]) == 0                                    # all cash after liquidating
     assert "weight 0.4" in out.log() or "weight 0.5" in out.log()
+    st = out.run_json()["statistics"]                                         # half in stock, the rest in cash, then all cash
+    assert 49 < float(st["Max Exposure"].rstrip("%")) <= 50 and float(st["Average Exposure"].rstrip("%")) < 50
+    assert st["Days With Negative Cash"] == "0"
+
+
+def test_exposure_statistics_show_borrowing():
+    """Holdings / equity after each close, and the days that ended on borrowed cash (#401): a run at 130% shows it."""
+    import pandas as pd
+
+    from quantlab.engine.statistics import summarize
+    days = pd.date_range("2024-01-02", periods=4, freq="B").date
+    equity = pd.Series([100.0, 100.0, 110.0, 100.0], index=days)
+    cash = pd.Series([100.0, -30.0, -30.0, 0.0], index=days)          # all cash, then 130% and 127% exposure, then fully invested
+    st, _ = summarize(equity, 100.0, cash=cash)
+    assert st["Max Exposure"] == "130.00%" and st["Days With Negative Cash"] == "2"
+    assert st["Average Exposure"] == f"{(0 + 1.3 + 140 / 110 + 1) / 4 * 100:.2f}%"
+    assert "Max Exposure" not in summarize(equity, 100.0)[0]         # no cash given: no exposure statistics
 
 
 @pytest.mark.slow

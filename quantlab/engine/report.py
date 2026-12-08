@@ -20,7 +20,8 @@ from pathlib import Path
 
 from quantlab.live import paper
 
-HEADLINE = ("Total Return", "Annual Return", "Sharpe Ratio", "Max Drawdown", "Benchmark Annual Return", "Excess Annual Return")
+HEADLINE = ("Total Return", "Annual Return", "Sharpe Ratio", "Max Drawdown", "Benchmark Annual Return", "Excess Annual Return",
+            "Max Exposure")
 LAST_FILLS = 50
 W, H, PAD = 880, 260, 36          # chart size in px, padding for the axis labels
 

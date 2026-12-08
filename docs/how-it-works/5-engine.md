@@ -162,6 +162,8 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Turnover (Annual) | Value traded ÷ average equity ÷ years. 300% means the portfolio was replaced about three times a year |
 | Fills | Number of filled orders (delisting sales not counted) |
 | Fees, Dividends, End Equity | In dollars |
+| Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
+| Days With Negative Cash | Trading days that ended with cash below zero |
 | Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
 | Excess Annual Return | Annual Return − Benchmark Annual Return |
 
