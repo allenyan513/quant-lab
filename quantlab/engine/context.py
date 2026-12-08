@@ -69,6 +69,15 @@ class Context(Resolver):
             c = self._day_cache[vt]
         return c
 
+    def day_cache(self, name: str) -> dict:
+        """A dict kept only while the visible day stays the same (gone when the clock moves): for work several calls of
+        one moment share, such as the closes the phases of one retrain read."""
+        return self._day().setdefault(name, {})
+
+    def has_bar(self, sid: int) -> bool:
+        """Whether the last daily bar of this security is already cached for the current visible day."""
+        return int(sid) in self._day().get("bars", {})
+
     @property
     def data_last_day(self) -> date | None:
         days = self.base.sessions()

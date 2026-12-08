@@ -5,6 +5,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
+from quantlab.engine import training
 from quantlab.engine.training import Label, build
 
 FEATURES = ["roic", "momentum_12_1"]
@@ -37,6 +38,20 @@ def test_every_keeps_one_day_in_n(portal):
     rows = whole.y.index[whole.y.index.get_level_values("date").isin(days)]
     assert every.y.index.equals(rows)
     assert every.y.abs().max() <= 1.0                            # forward_return is capped
+
+
+def test_phases_share_the_closes_through_the_cache(portal, monkeypatch):
+    """A retrain's phases read the closes once (the engine's per-day cache) and get exactly the rows they got alone."""
+    alone = [build(portal, FEATURES, Label.forward_rank(5), grid="D", every=3, phase=p) for p in range(3)]
+    reads = []
+    real = training._closes
+    monkeypatch.setattr(training, "_closes", lambda *a: reads.append(1) or real(*a))
+    cache = {}
+    shared = [build(portal, FEATURES, Label.forward_rank(5), grid="D", every=3, phase=p, cache=cache) for p in range(3)]
+    assert len(reads) == 1
+    for a, b in zip(alone, shared, strict=True):
+        pd.testing.assert_frame_equal(a.x, b.x)
+        pd.testing.assert_series_equal(a.y, b.y)
 
 
 def test_bad_arguments(portal):

@@ -117,6 +117,12 @@ class QCAlgorithm:
         return bool(self._ctx.live_mode)
 
     @property
+    def data_version(self) -> str | None:
+        """Extension: the version of the data this run reads (the store's manifest), the same value run.json records.
+        For keying work saved outside the run, such as models trained ahead of a backtest; it reveals no data."""
+        return getattr(getattr(self._ctx, "store", None), "version", None)
+
+    @property
     def start_date(self) -> datetime | None:
         d = self._ctx.start or self._start
         return datetime.combine(d, datetime.min.time()) if d else None
@@ -368,7 +374,8 @@ class QCAlgorithm:
         A row's answer needs the close label.days trading days after its rating day, so the newest label.days rating
         days are never in it: training on it cannot peek at the future. first: earliest rating day; every / phase: one
         rating day out of `every` (neighbouring days' answers overlap)."""
-        return _training.build(self._ctx.portal, names, label, grid, first, every, phase)
+        return _training.build(self._ctx.portal, names, label, grid, first, every, phase,
+                               cache=self._ctx.day_cache("training"))     # the phases of one retrain share the closes
 
     # -- Output --
 

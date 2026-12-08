@@ -454,7 +454,9 @@ class Broker:
             return self._close[sid]
         if sid is not None and sid in self._kept:     # its last close was held back or missing: not the raw last bar
             return self._kept[sid]
-        if sid is not None and hasattr(self.ctx, "prefetch_bars"):
+        if sid is not None and hasattr(self.ctx, "prefetch_bars") and not self.ctx.has_bar(sid):
+            # a cache miss only: the account keeps every security ever touched, so scanning it on every lookup cost
+            # ~28 s a year with ~600 holdings (2026-12-08)
             held = [h.symbol.id.sid for h in self.portfolio.values() if h.quantity]
             self.ctx.prefetch_bars([sid, *held])     # fetch all holdings in one query; later lookups use the cache
         bar = self.ctx.last_bar(symbol)
