@@ -57,6 +57,9 @@ class _Shared:
             int(x) for x in store.read("quarantine", ["sid"])["sid"]) if store.has("quarantine") else frozenset()
         # values a reviewer judged "wrong"; fixed for the data version (quality.wrong_values)
         self.reviews = StoreReviews(store.read("wrong_values")) if store.has("wrong_values") else None
+        # one year of the features table: ((year, grid, only_universe), every row of it), read once; each call still
+        # cuts it by date and known_date (DataPortal._features_on)
+        self.features_year: tuple[tuple, pd.DataFrame] | None = None
 
 
 class DataPortal:
@@ -376,9 +379,7 @@ class DataPortal:
                     break
             if on is None:
                 return TABLES["features"].empty().set_index("sid")
-        where = "date = ? and grid = ? and known_date <= ?" + (" and in_universe" if only_universe else "")
-        f = self.store.read("features", where=where + " order by sid", params=[on, grid, vt],
-                            partitions=[str(on.year)]).pipe(self._drop).set_index("sid")
+        f = self._features_on(on, grid, only_universe).pipe(self._drop).set_index("sid")
         if names is not None:
             missing = [n for n in names if n not in f.columns]
             # a year with no data yet has only the schema's columns: nothing to check the names against
@@ -386,6 +387,23 @@ class DataPortal:
                 raise KeyError(f"These features are not in the features table: {missing}")
             f = f.reindex(columns=[c for c in FEATURE_BASE if c != "sid"] + list(names))
         return f
+
+    def _features_on(self, on: date, grid: str, only_universe: bool) -> pd.DataFrame:
+        """The rows of rating day `on` known by visible_through, ordered by sid: the same rows as the query
+        "date = on and grid and known_date <= visible_through [and in_universe] order by sid".
+        The year's rows are read once and kept (one year at a time, ~200 MB for a year of the daily grid in the
+        universe): a year file is one row group, so reading a single day decompressed all of it, ~0.13 s each trading
+        day of a backtest (2026-12-08). The cut by known_date is made here on every call, so nothing unknown at "now"
+        comes out."""
+        key = (str(on.year), grid, only_universe)
+        hit = self._shared.features_year
+        if hit is None or hit[0] != key:
+            where = "grid = ?" + (" and in_universe" if only_universe else "")
+            rows = self.store.read("features", where=where + " order by date, sid", params=[grid], partitions=[key[0]])
+            self._shared.features_year = hit = (key, rows)
+        rows = hit[1]
+        keep = (rows["date"] == pd.Timestamp(on)) & (rows["known_date"] <= pd.Timestamp(self.visible_through))
+        return rows[keep.to_numpy()].reset_index(drop=True)
 
     # -- General --
 
