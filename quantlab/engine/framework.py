@@ -317,15 +317,20 @@ class MaximumSecurityWeight(RiskManagementModel):
 # -- Ready-made execution --
 
 class ImmediateExecutionModel(ExecutionModel):
-    """Target reached in one go: target shares - current holding - orders already pending, filled with a market order."""
+    """Target reached in one go: target shares - current holding - orders already pending, filled with a market order.
+    Orders that shrink a position are placed first (QC orders targets by margin impact too), so a cash account counts their
+    proceeds when it checks the buys."""
 
     def execute(self, algorithm, targets):
+        orders = []
         for t in targets:
             s = t.symbol
-            pending = sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
-            q = math.trunc(t.quantity) - algorithm.portfolio[s].quantity - pending
+            now = algorithm.portfolio[s].quantity + sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
+            q = math.trunc(t.quantity) - now
             if q:
-                algorithm.market_order(s, q, tag=t.tag or "framework")
+                orders.append((abs(now + q) > abs(now), s, q, t.tag))
+        for _, s, q, tag in sorted(orders, key=lambda x: x[0]):
+            algorithm.market_order(s, q, tag=tag or "framework")
 
 
 # -- Wiring the five parts together (the engine calls step at each close) --

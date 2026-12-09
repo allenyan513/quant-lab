@@ -14,6 +14,8 @@ from quantlab.core.errors import NotSupported  # noqa: F401
 
 from .algorithm import QCAlgorithm  # noqa: F401
 from .brokerage import (  # noqa: F401
+    AccountType,
+    BrokerageName,
     ConstantFeeModel,
     ConstantSlippageModel,
     InteractiveBrokersFeeModel,
@@ -75,7 +77,7 @@ __all__ = [
     "NotSupported", "QCAlgorithm", "FieldNotMapped", "Fundamental", "QuantBook", "DateRules", "ScheduledEvent",
     "TimeRules", "Security", "SecurityManager", "Slice", "TradeBar", "DataNormalizationMode", "DayOfWeek", "Market",
     "Resolution", "SecurityIdentifier", "SecurityType", "Symbol", "TimeZones", "SecurityChanges", "Universe",
-    "UniverseSettings", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",
+    "UniverseSettings", "AccountType", "BrokerageName", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",
     "OrderDirection", "OrderEvent", "OrderStatus", "OrderTicket", "OrderType", "PortfolioTarget", "SecurityHolding",
     "SecurityPortfolioManager", "AlphaModel", "ConfidenceWeightingPortfolioConstructionModel",
     "EqualWeightingPortfolioConstructionModel", "ExecutionModel", "FundamentalUniverseSelectionModel", "ImmediateExecutionModel",

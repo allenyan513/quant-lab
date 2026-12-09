@@ -388,6 +388,8 @@ class Engine(Context):
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
                                   fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"])
+        if b.interest:
+            stats["Margin Interest"] = f"${b.interest:,.0f}"
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats

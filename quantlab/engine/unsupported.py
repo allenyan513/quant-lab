@@ -7,7 +7,7 @@ from quantlab.core.errors import NotSupported
 
 _TIER2 = """
 limit_order stop_market_order stop_limit_order limit_if_touched_order market_on_close_order trailing_stop_order
-combo_market_order combo_limit_order submit_order_request brokerage set_brokerage_model set_warm_up warm_up
+combo_market_order combo_limit_order submit_order_request brokerage set_warm_up warm_up
 on_assignment_order_event on_margin_call on_margin_call_warning on_splits on_dividends on_delistings
 on_symbol_changed_events on_brokerage_message on_brokerage_disconnect on_brokerage_reconnect sma ema rsi macd bb
 atr adx aroon cci mfi obv roc std vwap kama tema dema wma lwma hma alma trix willr stoch momp mom logr apo ppo

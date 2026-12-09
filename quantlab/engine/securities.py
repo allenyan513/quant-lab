@@ -74,6 +74,13 @@ class Security:
         self.holdings = None                          # in a backtest it is portfolio[symbol] (attached by algorithm._add_security)
         self.fee_model = InteractiveBrokersFeeModel()
         self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
+        self.leverage: float | None = None            # None: the account's (1 in a cash account, MARGIN_LEVERAGE in a margin one)
+
+    def set_leverage(self, leverage: float) -> None:
+        """Leverage for this security; counts only in a margin account (brokerage.py)."""
+        if not leverage or leverage < 1:
+            raise ValueError(f"leverage must be at least 1, got {leverage}")
+        self.leverage = float(leverage)
 
     def set_fee_model(self, model) -> None:
         self.fee_model = model
