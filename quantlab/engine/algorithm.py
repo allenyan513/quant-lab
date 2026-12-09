@@ -92,6 +92,7 @@ class QCAlgorithm:
         self._cash = 100_000.0
         self._broker = getattr(ctx, "broker", None)               # not available in the research environment (QuantBook): cannot place orders
         self._security_initializer = None
+        self._known: dict[Symbol, Security] = {}                     # every Security made this run, added or only traded
         self._framework = _framework.Framework(self)
         self._benchmark = None
         self._statistics: dict[str, str] = {}
@@ -211,18 +212,31 @@ class QCAlgorithm:
     def _add_security(self, sym: Symbol, resolution=Resolution.DAILY) -> Security:
         if sym in self.securities:
             return self.securities[sym]
-        sec = Security(sym, self._ctx, resolution)
-        if self._broker is not None:
-            sec.holdings = self._broker.portfolio[sym]
-        if self._security_initializer is not None:
-            self._security_initializer(sec)
+        sec = self._security_for(sym)
+        sec.resolution = resolution
         dict.__setitem__(self.securities, sym, sec)
         return sec
 
+    def _security_for(self, sym: Symbol) -> Security:
+        """The one Security of `sym` for the whole run, made (and passed through the security initializer) the first time
+        it is needed: when it is added, or when the broker prices an order for a stock that never was (a framework
+        strategy trading stocks it picked from features). A stock that leaves the universe keeps its Security, so its
+        fee and slippage models still apply when it is sold. QC does the same through its SecurityManager."""
+        sec = self._known.get(sym)
+        if sec is None:
+            sec = Security(sym, self._ctx, Resolution.DAILY)
+            if self._broker is not None:
+                sec.holdings = self._broker.portfolio[sym]
+            if self._security_initializer is not None:
+                self._security_initializer(sec)
+            self._known[sym] = sec
+        return sec
+
     def set_security_initializer(self, initializer) -> None:
-        """Every newly added security first goes through this function (QC style: set fees, slippage). Already-added ones are updated too."""
+        """Every new security first goes through this function (QC style: set fees, slippage), including one the
+        strategy trades without adding it. Already-made ones are updated too."""
         self._security_initializer = initializer
-        for sec in self.securities.values():
+        for sec in self._known.values():
             initializer(sec)
 
     def remove_security(self, symbol) -> bool:
