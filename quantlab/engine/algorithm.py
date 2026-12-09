@@ -81,6 +81,7 @@ class QCAlgorithm:
         self.date_rules = DateRules()
         self.time_rules = TimeRules()
         self.universe_settings = UniverseSettings()
+        self.settings = _framework.AlgorithmSettings()                # QC's self.settings: what the framework reads
         self.securities = SecurityManager()
         self.object_store = ctx.objects
         self.models = _training.ModelStore(ctx.objects, ctx)        # models trained in this run (training.py)

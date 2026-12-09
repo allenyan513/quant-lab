@@ -217,3 +217,124 @@ class T(QCAlgorithm):
     assert {x["symbol"] for x in t if x["day"] == "2024-03-05"} == {"SPY", "QQQ"}
     swap = {x["symbol"]: float(x["quantity"]) > 0 for x in t if x["day"] == "2024-03-08"}
     assert swap == {"SPY": False, "QQQ": False, "IWM": True, "RSP": True}
+
+
+def test_rebalance_timetable_is_the_only_trigger_when_insight_changes_are_off(runner):
+    """QC's `rebalance` with settings.rebalance_portfolio_on_insight_changes = False: the weight changes every close, but
+    Portfolio runs only on the first close (3/4) and then weekly (3/11, 3/18), so trades happen only at the next opens."""
+    code = HEAD + """
+class Drift(AlphaModel):
+    def __init__(self):
+        self.n = 0
+    def update(self, algorithm, data):
+        self.n += 1
+        return [Insight.price(algorithm.symbol("SPY"), 30, InsightDirection.UP, weight=0.4 + 0.02 * self.n)]
+
+class T(QCAlgorithm):
+    def initialize(self):
+        self.set_security_initializer(no_cost)
+        self.add_equity("SPY")
+        self.settings.rebalance_portfolio_on_insight_changes = False
+        self.set_alpha(Drift())
+        self.set_portfolio_construction(InsightWeightingPortfolioConstructionModel(rebalance=timedelta(days=7)))
+"""
+    r, out = runner(code, date(2024, 3, 4), date(2024, 3, 22))
+    assert r.status == "completed", r.error
+    assert sorted({x["day"] for x in rows(out, "trades.csv")}) == ["2024-03-05", "2024-03-12", "2024-03-19"]
+
+
+# -- The QC models, on a stand-in algorithm (no backtest needed) --
+
+class _Holding:
+    def __init__(self, quantity, price, average_price=0.0):
+        self.quantity, self.price, self.average_price = quantity, price, average_price
+
+
+class _Fundamental:
+    def __init__(self, sector):
+        self.asset_classification = type("A", (), {"morningstar_sector_code": sector})()
+
+
+class _Algo:
+    """Just what the risk and execution models read: holdings, prices, total value, fundamentals, settings, orders."""
+
+    def __init__(self, held=None, prices=None, value=1000.0, sectors=None):
+        self.held, self.prices, self.sectors, self.orders = held or {}, prices or {}, sectors or {}, []
+        self.portfolio = self
+        self.transactions = self
+        self.total_portfolio_value = value
+        from quantlab.engine.framework import AlgorithmSettings
+        self.settings = AlgorithmSettings()
+
+    def holdings(self):
+        return {s: h for s, h in self.held.items() if h.quantity}
+
+    def __getitem__(self, s):
+        return self.held.get(s) or _Holding(0, self.prices.get(s, float("nan")))
+
+    def fundamentals(self, symbols):
+        return [_Fundamental(self.sectors[s]) if s in self.sectors else None for s in symbols]
+
+    def get_open_orders(self, s):
+        return []
+
+    def market_order(self, s, q, tag=""):
+        self.orders.append((s, q))
+
+
+def test_trailing_stop_follows_the_peak_and_starts_over():
+    from quantlab.engine.framework import TrailingStopRiskManagementModel
+    m = TrailingStopRiskManagementModel(0.05)
+    a = _Algo({"X": _Holding(10, 100, 100), "S": _Holding(-10, 50, 50)})
+    assert m.manage_risk(a, []) == []
+    a.held["X"].price, a.held["S"].price = 110, 45           # new high for the long, new low for the short
+    assert m.manage_risk(a, []) == []
+    a.held["X"].price = 105                                  # 4.5% below 110: kept
+    assert m.manage_risk(a, []) == []
+    a.held["X"].price, a.held["S"].price = 104, 47.5         # 5.5% below 110; the short 5.6% above 45
+    assert sorted((t.symbol, t.quantity) for t in m.manage_risk(a, [])) == [("S", 0), ("X", 0)]
+    a.held = {"X": _Holding(10, 100, 104)}                   # bought again at 104: the peak starts at the new cost
+    assert m.manage_risk(a, []) == []                        # 3.8% below 104
+
+
+def test_sector_cap_scales_the_whole_sector_down():
+    """Cap 20% of $1000: sector 1 would hold A's target $150 plus B's $100 held = $250, so both are scaled by 0.8.
+    Sector 2 ($50) and a stock with no sector are left alone; with no new targets nothing is checked."""
+    from quantlab.engine.brokerage import PortfolioTarget
+    from quantlab.engine.framework import MaximumSectorExposureRiskManagementModel
+    m = MaximumSectorExposureRiskManagementModel(0.20)
+    a = _Algo({"B": _Holding(10, 10)}, prices={"A": 10, "C": 10, "D": 10}, sectors={"A": 1, "B": 1, "C": 2})
+    assert m.manage_risk(a, []) == []
+    out = m.manage_risk(a, [PortfolioTarget("A", 15), PortfolioTarget("C", 5), PortfolioTarget("D", 5)])
+    assert sorted((t.symbol, t.quantity) for t in out) == [("A", 12), ("B", 8)]
+
+
+def test_rebalance_due_on_a_timetable():
+    from datetime import datetime, timedelta
+
+    from quantlab.engine.framework import EqualWeightingPortfolioConstructionModel as EW
+    from quantlab.engine.symbol import Resolution
+    t0 = datetime(2024, 3, 4, 21)
+    m = EW(rebalance=timedelta(days=7))
+    assert [m.rebalance_due(t0 + timedelta(days=d)) for d in (0, 1, 6, 7, 8, 14)] == [True, False, False, True, False, True]
+    m = EW(rebalance=Resolution.DAILY)
+    assert m.rebalance_due(t0) and m.rebalance_due(t0 + timedelta(days=1))
+    m = EW(rebalance=lambda now: None)                     # a function with no next time: only the first call
+    assert m.rebalance_due(t0) and not m.rebalance_due(t0 + timedelta(days=30))
+    assert not EW().rebalance_due(t0)                      # no timetable: views alone decide
+    with pytest.raises(TypeError):
+        EW(rebalance="weekly").rebalance_due(t0)
+
+
+def test_minimum_order_margin_skips_small_orders_but_not_full_sales():
+    """1% of $100,000 = $1,000: a $50 top-up is skipped, a $2,000 buy goes, and selling a small position entirely goes."""
+    from quantlab.engine.brokerage import PortfolioTarget
+    from quantlab.engine.framework import ImmediateExecutionModel
+    a = _Algo({"A": _Holding(100, 10), "B": _Holding(5, 10)}, prices={"C": 10}, value=100_000.0)
+    targets = [PortfolioTarget("A", 105), PortfolioTarget("B", 0), PortfolioTarget("C", 200)]
+    ImmediateExecutionModel().execute(a, targets)
+    assert sorted(a.orders) == [("A", 5), ("B", -5), ("C", 200)]           # 0 (the default) skips nothing
+    a.orders.clear()
+    a.settings.minimum_order_margin_portfolio_percentage = 0.01
+    ImmediateExecutionModel().execute(a, targets)
+    assert sorted(a.orders) == [("B", -5), ("C", 200)]
