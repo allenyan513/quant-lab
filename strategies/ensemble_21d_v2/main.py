@@ -2,9 +2,9 @@
 import pickle
 
 from AlgorithmImports import *
-from alpha import Ensemble21dAlpha
+from alpha import Ensemble21dAlpha, Ensemble21dSignalAlpha
 from ensemble import EVERY, FEATURES, FIRST, H, saved_key, train
-from portfolio import BandedEqualWeighting
+from portfolio import BandedEqualWeighting, SignalWeighting, SlotPortfolio
 
 # endregion
 
@@ -19,8 +19,11 @@ class Ensemble21dV2(QCAlgorithm):
     The files of this folder:
       main.py           this class: wires the four steps and trains the yearly model
       alpha.py          1. Alpha                    Ensemble21dAlpha: daily UP insights for the top share, lasting hold_days
-      portfolio.py      2. Portfolio construction   BandedEqualWeighting: every stock with a live insight gets the same
-                                                    weight; a holding within `band` of its target is not traded
+      portfolio.py      2. Portfolio construction   construction=expiry: BandedEqualWeighting, every stock with a live
+                                                    insight gets the same weight (a pick is held hold_days, then sold);
+                                                    construction=slots: SlotPortfolio, a fixed number of slots, buy
+                                                    the best-ranked, sell when out of the top `keep`;
+                                                    construction=signals: SignalWeighting, size what the alpha holds
       (engine)          3. Risk management          MaximumSecurityWeight(max_weight); no stop loss (the research had none)
       (engine)          4. Execution                ImmediateExecutionModel: orders fill at the next open
       ensemble.py       the model (LightGBM + logistic regression), its settings and its training (train)
@@ -37,6 +40,19 @@ class Ensemble21dV2(QCAlgorithm):
       start        optional first day (default 2012-01-03); research starts on the first trading day of a year, e.g.
                    2020-01-02, the day a saved model is keyed by
       end          optional last day for a shorter test run, e.g. 2012-12-31
+      construction expiry (default: each pick held hold_days) or slots (SlotPortfolio; research_02; top and
+                   hold_days are not used)
+                   or signals (research_03: Ensemble21dSignalAlpha says buy / hold / sell, SignalWeighting only
+                   sizes; top is the entry share, hold_days is not used)
+      slots, keep, rebalance, weighting, min_hold
+                   for construction=slots: number of slots (50), the rank share a holding must stay in (0.05),
+                   daily or weekly, equal or inverse_vol, calendar days a new holding is kept whatever its score (0);
+                   construction=signals uses keep, rebalance, weighting and min_hold the same way
+      max_names    for construction=signals: the most stocks on the alpha's list (0 = no limit)
+      no_borrow    for construction=expiry: 1 = never size above 100% of equity (0, the old behaviour, can borrow up
+                   to ~30% when the number of picks grows; research_03). construction=signals never borrows
+      top_up       for construction=signals, or expiry with no_borrow=1: once more than this share of the equity would
+                   sit idle, top up the holdings furthest below their target (0 = off; research_04)
     """
 
     def initialize(self):
@@ -52,9 +68,29 @@ class Ensemble21dV2(QCAlgorithm):
         hold_days = int(self.get_parameter("hold_days", 30))
         max_weight = float(self.get_parameter("max_weight", 0.1))
         band = float(self.get_parameter("band", 0.5))
+        top_up = float(self.get_parameter("top_up", 0.0))
         self.train(self.date_rules.year_start(spy), self.time_rules.at(9, 0), self.retrain)   # every January
-        self.set_alpha(Ensemble21dAlpha(top, hold_days))                         # 1. alpha
-        self.set_portfolio_construction(BandedEqualWeighting(band))             # 2. portfolio construction
+        construction = self.get_parameter("construction", "expiry")
+        if construction == "expiry":
+            self.set_alpha(Ensemble21dAlpha(top, hold_days))                     # 1. alpha
+            no_borrow = self.get_parameter("no_borrow", "0") == "1"
+            self.set_portfolio_construction(BandedEqualWeighting(band, no_borrow, top_up))   # 2. portfolio construction
+        elif construction == "slots":
+            keep = float(self.get_parameter("keep", 0.05))
+            self.set_alpha(Ensemble21dAlpha(keep, 5, ranked=True))               # 1. alpha: today's top `keep`, ranked
+            self.set_portfolio_construction(SlotPortfolio(                       # 2. portfolio construction
+                slots=int(self.get_parameter("slots", 50)), keep=keep,
+                rebalance=self.get_parameter("rebalance", "daily"), weighting=self.get_parameter("weighting", "equal"),
+                band=band, min_hold=int(self.get_parameter("min_hold", 0))))
+        elif construction == "signals":
+            self.set_alpha(Ensemble21dSignalAlpha(                               # 1. alpha: buy, hold and sell signals
+                top, keep=float(self.get_parameter("keep", 0.05)), min_hold=int(self.get_parameter("min_hold", 0)),
+                max_names=int(self.get_parameter("max_names", 0))))
+            self.set_portfolio_construction(SignalWeighting(                     # 2. portfolio construction: how much
+                weighting=self.get_parameter("weighting", "equal"), rebalance=self.get_parameter("rebalance", "daily"),
+                band=band, top_up=top_up))
+        else:
+            raise ValueError(f"unknown construction {construction!r}: expiry, slots or signals")
         self.add_risk_management(MaximumSecurityWeight(max_weight))              # 3. risk management
         self.set_execution(ImmediateExecutionModel())                            # 4. execution
 
