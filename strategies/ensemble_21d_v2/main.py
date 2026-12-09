@@ -10,15 +10,19 @@ from portfolio import BandedEqualWeighting, SignalWeighting, SlotPortfolio
 
 
 class Ensemble21dV2(QCAlgorithm):
-    """Ensemble 21d v2 (copied from ensemble_21d): buy the top 10% of the universe by an ensemble of LightGBM and
-    logistic regression rankings of the next 21 trading days, and hold each pick about four weeks.
+    """Ensemble 21d v2 (copied from ensemble_21d): rank the universe by an ensemble of LightGBM and logistic regression
+    forecasts of the next 21 trading days; buy a stock when it enters the top 1%, hold it at least 30 days, and sell it
+    once it is out of the top 10%. Size every holding by 1 / its 60-day volatility; trade daily; never borrow.
+    This default is research_03's candidate H (research.ipynb has the index of the research, research_01 to _04).
 
     From the research in research.ipynb (this folder, step 6c): the 7-day signal is eaten by costs, 21 days balances
     signal and turnover best, and the ensemble is steadier than LightGBM alone.
 
     The files of this folder:
       main.py           this class: wires the four steps and trains the yearly model
-      alpha.py          1. Alpha                    Ensemble21dAlpha: daily UP insights for the top share, lasting hold_days
+      alpha.py          1. Alpha                    construction=signals (default): Ensemble21dSignalAlpha, buy / hold /
+                                                    sell insights from its own list; otherwise Ensemble21dAlpha: daily
+                                                    UP insights for the top share, lasting hold_days
       portfolio.py      2. Portfolio construction   construction=expiry: BandedEqualWeighting, every stock with a live
                                                     insight gets the same weight (a pick is held hold_days, then sold);
                                                     construction=slots: SlotPortfolio, a fixed number of slots, buy
@@ -33,17 +37,16 @@ class Ensemble21dV2(QCAlgorithm):
     21-day answer was already known, so every score is out of sample; or loads that same model if research.ipynb saved it. Needs the dev dependencies (lightgbm, scikit-learn).
     Run it:  uv run ql backtest ensemble_21d_v2
     Parameters (defaults in config.json; override with --param top=0.05):
-      top          share of the universe to buy each day (0.10 = top 10%)
+      top          share of the universe a stock must enter to be bought (0.01 = top 1%)
       hold_days    how long each insight lasts, in calendar days (30 = about 21 trading days)
       max_weight   the largest weight one stock may have
       band         leave a holding alone while it is within this share of its target (0.5)
       start        optional first day (default 2012-01-03); research starts on the first trading day of a year, e.g.
                    2020-01-02, the day a saved model is keyed by
       end          optional last day for a shorter test run, e.g. 2012-12-31
-      construction expiry (default: each pick held hold_days) or slots (SlotPortfolio; research_02; top and
-                   hold_days are not used)
-                   or signals (research_03: Ensemble21dSignalAlpha says buy / hold / sell, SignalWeighting only
-                   sizes; top is the entry share, hold_days is not used)
+      construction signals (default; research_03: Ensemble21dSignalAlpha says buy / hold / sell, SignalWeighting
+                   only sizes; hold_days is not used), expiry (until 2026-12-09: each pick held hold_days, equal
+                   weight) or slots (SlotPortfolio; research_02; top and hold_days are not used)
       slots, keep, rebalance, weighting, min_hold
                    for construction=slots: number of slots (50), the rank share a holding must stay in (0.05),
                    daily or weekly, equal or inverse_vol, calendar days a new holding is kept whatever its score (0);
@@ -70,7 +73,7 @@ class Ensemble21dV2(QCAlgorithm):
         band = float(self.get_parameter("band", 0.5))
         top_up = float(self.get_parameter("top_up", 0.0))
         self.train(self.date_rules.year_start(spy), self.time_rules.at(9, 0), self.retrain)   # every January
-        construction = self.get_parameter("construction", "expiry")
+        construction = self.get_parameter("construction", "signals")
         if construction == "expiry":
             self.set_alpha(Ensemble21dAlpha(top, hold_days))                     # 1. alpha
             no_borrow = self.get_parameter("no_borrow", "0") == "1"
