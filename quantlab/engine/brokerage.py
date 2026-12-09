@@ -7,6 +7,7 @@
     self.transactions                  get_open_orders, cancel_open_orders, get_orders
     on_order_event(order_event)        called once per fill or cancellation
     security.set_fee_model / set_slippage_model, self.set_security_initializer(function)
+    self.set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)   borrow and short (default: a cash account)
 
 **Fill rules** (backtest and later paper trading use the same ones):
 
@@ -25,8 +26,25 @@
 - Price guard at the close (2026-12-03): a close 5x or more away from the holding's last accepted close (split-adjusted) is held back: the holding is
   marked at the last accepted close instead, and the log says so. A close that stays outside the band for BAND_DAYS (3) closes in a row is taken as a
   real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
-- Cash can be negative (like borrowing, no interest; the log says when it first goes below zero). Shorts pay no borrow fee. set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage),
-  leaving a margin for the gap between the open and the close price.
+- set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage), leaving a margin for the gap between the open
+  and the close price.
+
+**Account** (2026-12-08, #401; Allen's decision: the default is no borrowing, which differs from QC's default margin account at 2x):
+
+- **Cash account** (the default, AccountType.CASH): no borrowing and no shorts. An order is checked when it is placed, as QC checks buying
+  power: a buy whose estimated cost (shares x the last close, plus slippage and the fee) is more than the cash left after the orders already
+  waiting (their sales add, their buys take) is rejected, status INVALID, "insufficient buying power" in the order event and the log.
+  A sell that would leave a short position is rejected the same way. set_holdings and PortfolioTarget.percent stay inside the cash by construction.
+- At the open the real price can be higher than the close the order was checked at: sells fill first, then buys; a buy that no longer fits
+  in the cash is cut to the whole shares the cash can pay for (fee and slippage included), and cancelled if that is none. The event and the log
+  say so. Cash never goes below zero by trading in a cash account.
+- **Margin account** (opt-in: set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)): holdings up to `leverage`
+  times equity (sum of |value| / leverage of each holding <= equity; MARGIN_LEVERAGE = 2 like QC, per stock add_equity(..., leverage=) or
+  security.set_leverage). An order that would go past it is rejected the same way; orders that reduce a position always pass. Negative
+  cash pays MARGIN_INTEREST_RATE a year: at each close, on the previous close's balance, for the calendar days since (/360, as brokers count).
+  Shorts are allowed and pay no borrow fee.
+- An account that already has negative cash (a paper account from before these rules) is not stopped: its buys are rejected until sales bring
+  the cash back above zero, and a cash account charges no interest on it.
 
 **Point in time**: fills and corporate actions use the DataPortal at the "close of that day" (the known_date of the open price, splits and dividends is that day),
 so the algorithm can see the fill price in events after the open (in reality the open price is also known after the open). The algorithm's own data still ends at the previous close.
@@ -45,6 +63,9 @@ FREE_PORTFOLIO_VALUE_PERCENTAGE = 0.0025
 HALT_LIMIT = 60                       # a held security with no price this many trading days in a row and no delisting record: closed out
 PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
 BAND_DAYS = 3                         # a close outside the band from the last accepted close is held back until it has stayed there this many closes
+MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (QC's for US equities)
+MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account: roughly what IBKR charged retail accounts in 2025 (benchmark + 1.5%)
+INTEREST_DAYS = 360                   # interest is counted per calendar day over a 360-day year, as brokers do
 
 
 # -- Enums (values are the same as QC) --
@@ -68,6 +89,18 @@ class OrderDirection(IntEnum):
     BUY = 0
     SELL = 1
     HOLD = 2
+
+
+class AccountType(IntEnum):
+    MARGIN = 0
+    CASH = 1
+
+
+class BrokerageName(IntEnum):
+    """The brokerages set_brokerage_model accepts. All of them fill and charge by this file's rules (IB's fees by default)."""
+    DEFAULT = 0
+    QUANT_CONNECT_BROKERAGE = 0
+    INTERACTIVE_BROKERS_BROKERAGE = 1
 
 
 # -- Fees and slippage --
@@ -122,6 +155,7 @@ class Order:
     price: float = 0.0                 # fill price (includes slippage)
     fee: float = 0.0
     filled_on: date | None = None
+    reserved: float = 0.0              # while it waits: its estimated cash change (sales +, buys -), counted when later orders are checked
 
     @property
     def direction(self) -> OrderDirection:
@@ -357,7 +391,9 @@ class SecurityPortfolioManager(dict):
 
     @property
     def margin_remaining(self) -> float:
-        return self.cash
+        """Buying power left (QC's name): a cash account's cash after the orders waiting; a margin account's equity less the margin its
+        holdings and waiting orders use."""
+        return self._broker.buying_power()
 
     def holdings(self) -> dict[Symbol, SecurityHolding]:
         """Extension: the ones with a holding."""
@@ -430,7 +466,10 @@ class Broker:
         self.portfolio = SecurityPortfolioManager(self)
         self.transactions = SecurityTransactionManager(self)
         self.orders: dict[int, Order] = {}
-        self.pending: list[Order] = []
+        self.pending: list[Order] = []            # changed only through _wait / _unwait, which keep the two totals below
+        self._waiting: dict[Symbol, float] = {}   # shares per security in the orders waiting
+        self._reserved = 0.0                      # sum of the orders waiting's estimated cash change (Order.reserved)
+        self._orders_of: dict[Symbol, int] = {}  # how many orders wait per security
         self.fills: list[Fill] = []
         self.days: list[DayRecord] = []
         self.dividends = 0.0
@@ -442,6 +481,12 @@ class Broker:
         self._kept: dict[int, float] = {}         # holdings whose last close was held back or missing: the price they are valued at
         self._outside: dict[int, int] = {}        # closes in a row outside the band, per holding
         self._said_negative = False
+        self.account_type = AccountType.CASH
+        self.brokerage_name = BrokerageName.DEFAULT
+        self.interest = 0.0                       # margin interest paid so far
+        self._last_close: tuple[date, float] | None = None     # (day, cash) at the previous close: interest is charged on it
+        self._margin_cache: tuple | None = None   # (algorithm time, fills so far, margin the holdings use): holdings change only at fills
+        self._said_leverage = False
 
     # -- For holdings and the account --
 
@@ -461,6 +506,26 @@ class Broker:
             self.ctx.prefetch_bars([sid, *held])     # fetch all holdings in one query; later lookups use the cache
         bar = self.ctx.last_bar(symbol)
         return float("nan") if bar is None else bar["close"]
+
+    def set_account(self, brokerage: BrokerageName, account_type: AccountType) -> None:
+        """set_brokerage_model in initialize: can only be changed before any fill."""
+        if self.fills:
+            raise RuntimeError("there are fills already; set_brokerage_model is no longer allowed")
+        self.brokerage_name, self.account_type = BrokerageName(brokerage), AccountType(account_type)
+
+    def leverage_of(self, symbol: Symbol) -> float:
+        """How many times its value a holding may be bought for: 1 in a cash account; in a margin account the security's leverage
+        (add_equity(..., leverage=), security.set_leverage) or MARGIN_LEVERAGE."""
+        if self.account_type == AccountType.CASH:
+            return 1.0
+        sec = self.ctx.security_of(symbol)
+        lev = getattr(sec, "leverage", None) if sec else None
+        return float(lev) if lev and lev > 0 else MARGIN_LEVERAGE
+
+    def buying_power(self) -> float:
+        if self.account_type == AccountType.CASH:
+            return self.cash + self._reserved
+        return self.portfolio.total_portfolio_value - self._margin_used(self._after_pending())
 
     def set_cash(self, cash: float) -> None:
         """set_cash in initialize: can only be changed before any fill."""
@@ -482,14 +547,99 @@ class Broker:
             order.status = OrderStatus.INVALID
             self._event(order, f"cannot find {symbol.value}; no order placed")
         else:
-            self.pending.append(order)
+            why = self._rejection(order)
+            if why:
+                order.status = OrderStatus.INVALID
+                self._event(order, why)
+            else:
+                order.reserved = self._estimate(symbol, quantity)
+                self._wait(order)
         return OrderTicket(order, self)
+
+    def _wait(self, o: Order) -> None:
+        self.pending.append(o)
+        self._waiting[o.symbol] = self._waiting.get(o.symbol, 0.0) + o.quantity
+        self._orders_of[o.symbol] = self._orders_of.get(o.symbol, 0) + 1
+        self._reserved += o.reserved
+
+    def _unwait(self, o: Order) -> None:
+        self.pending.remove(o)
+        n = self._orders_of.pop(o.symbol) - 1
+        left = self._waiting.pop(o.symbol) - o.quantity
+        if n:
+            self._orders_of[o.symbol], self._waiting[o.symbol] = n, left
+        self._reserved = self._reserved - o.reserved if self.pending else 0.0     # back to exactly 0 when nothing waits
+        o.reserved = 0.0
+
+    # -- Buying power: checked when an order is placed, at the last close (the open is not known yet) --
+
+    def _estimate(self, symbol: Symbol, quantity: float) -> float:
+        """The cash an order is expected to move at the last close, with slippage and the fee: buys negative. 0 when there is no price."""
+        price = self.price_of(symbol)
+        if not math.isfinite(price) or price <= 0:
+            return 0.0
+        sec = self.ctx.security_of(symbol)
+        slip = (sec.slippage_model if sec else ConstantSlippageModel(DEFAULT_SLIPPAGE)).get_slippage_approximation(price)
+        price = price + slip if quantity > 0 else price - slip
+        fee = (sec.fee_model if sec else InteractiveBrokersFeeModel()).get_order_fee(quantity, price)
+        return -quantity * price - fee
+
+    def _after_pending(self) -> dict[Symbol, float]:
+        """Shares per security once the orders waiting fill, for the securities they touch."""
+        return {sym: self.portfolio[sym].quantity + q for sym, q in self._waiting.items()}
+
+    def _margin_used(self, changed: dict[Symbol, float]) -> float:
+        """Sum of |value| / leverage over the holdings, with `changed` (security -> shares) in place of what is held now."""
+        key = (self.ctx.algo_time, len(self.fills))
+        if self._margin_cache is None or self._margin_cache[:2] != key:
+            used = sum(abs(h.holdings_value) / self.leverage_of(h.symbol) for h in self.portfolio.values() if h.quantity)
+            self._margin_cache = (*key, used)
+        used = self._margin_cache[2]
+        for sym, q in changed.items():
+            p = self.price_of(sym)
+            if math.isfinite(p) and p > 0:
+                used += (abs(q) - abs(self.portfolio[sym].quantity)) * p / self.leverage_of(sym)
+        return used
+
+    def _rejection(self, o: Order) -> str | None:
+        """Why an order cannot be placed (QC: "insufficient buying power"), or None. Orders with no price yet pass: the open decides."""
+        before = self.portfolio[o.symbol].quantity + self._waiting.get(o.symbol, 0.0)
+        new = before + o.quantity
+        cash_account = self.account_type == AccountType.CASH
+        if cash_account and new < 0:
+            return (f"a cash account cannot sell short (it would hold {new:g} shares of {o.symbol.value} after the orders waiting); "
+                    "use set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to short")
+        if abs(new) <= abs(before) and (new >= 0) == (before >= 0):
+            return None                                   # it reduces a position: always allowed
+        price = self.price_of(o.symbol)
+        if not math.isfinite(price) or price <= 0:
+            return None
+        cost = self._estimate(o.symbol, o.quantity)
+        if cash_account:
+            sec = self.ctx.security_of(o.symbol)
+            if not self._said_leverage and sec is not None and (getattr(sec, "leverage", None) or 1) > 1:
+                self._said_leverage = True
+                self.ctx.log("LOG", f"{o.symbol.value} has leverage {sec.leverage:g}, but leverage counts only in a margin account: "
+                                    "set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)")
+            free = self.cash + self._reserved
+            if free + cost >= 0:
+                return None
+            return (f"insufficient buying power: the order needs about ${-cost:,.2f} (at the last close, with slippage and the fee) "
+                    f"and the cash account has ${free:,.2f} after the orders waiting; a cash account does not borrow")
+        after = self._after_pending()
+        after[o.symbol] = new
+        used = self._margin_used(after)
+        equity = self.portfolio.total_portfolio_value + min(cost + o.quantity * price, 0.0)       # less this order's fee and slippage
+        if used <= equity:
+            return None
+        return (f"insufficient buying power: with this order the holdings would use ${used:,.2f} of margin and the equity is "
+                f"${equity:,.2f} (leverage {self.leverage_of(o.symbol):g})")
 
     def cancel(self, order_id: int, message: str) -> bool:
         o = self.orders.get(order_id)
         if o is None or o not in self.pending:
             return False
-        self.pending.remove(o)
+        self._unwait(o)
         o.status = OrderStatus.CANCELED
         self._event(o, message)
         return True
@@ -501,8 +651,7 @@ class Broker:
             return 0.0
         value = self.portfolio.total_portfolio_value * (1 - FREE_PORTFOLIO_VALUE_PERCENTAGE) * float(target)
         want = math.trunc(value / price)
-        pending = sum(o.quantity for o in self.pending if o.symbol == symbol)
-        return want - self.portfolio[symbol].quantity - pending
+        return want - self.portfolio[symbol].quantity - self._waiting.get(symbol, 0.0)
 
     # -- Open: corporate actions, fills --
 
@@ -526,9 +675,9 @@ class Broker:
         closes = {int(sid): float(r["close"]) for (sid, _), r in prev.iterrows() if math.isfinite(r["close"])}
         split_today = set(portal.table("splits", ["sid"], "date = ? and sid in (select unnest(?::integer[]))",
                                        [day, sids])["sid"].astype(int))
-        # sell first, then buy: proceeds arrive first (cash can be negative, so order only affects the intermediate state, not the result)
+        # sell first, then buy: the proceeds are in the cash before a cash account's buys are checked against it
         for o in sorted(due, key=lambda o: (o.quantity > 0, o.id)):
-            self.pending.remove(o)
+            self._unwait(o)
             price = opens.get(o.symbol.id.sid)
             if price is None or price <= 0:
                 o.status = OrderStatus.CANCELED
@@ -546,14 +695,30 @@ class Broker:
         sec = self.ctx.security_of(o.symbol)
         slip = (sec.slippage_model if sec else ConstantSlippageModel(DEFAULT_SLIPPAGE)).get_slippage_approximation(open_price)
         price = open_price + slip if o.quantity > 0 else open_price - slip
-        fee = (sec.fee_model if sec else InteractiveBrokersFeeModel()).get_order_fee(o.quantity, price)
+        fee_model = sec.fee_model if sec else InteractiveBrokersFeeModel()
+        fee = fee_model.get_order_fee(o.quantity, price)
+        note = ""
+        if self.account_type == AccountType.CASH and o.quantity > 0 and o.quantity * price + fee > self.cash:
+            # the open is above the close it was checked at (or a sale before it was cancelled): buy what the cash pays for
+            wanted, q = o.quantity, math.floor(max(self.cash, 0.0) / price)
+            while q > 0 and q * price + fee_model.get_order_fee(q, price) > self.cash:
+                q -= 1
+            if q <= 0:
+                o.status = OrderStatus.CANCELED
+                self._event(o, f"insufficient cash at the {day} open: {wanted:g} shares at {price:g} need "
+                               f"${wanted * price + fee:,.2f} and the cash is ${self.cash:,.2f}; order canceled")
+                return
+            o.quantity, fee = float(q), fee_model.get_order_fee(q, price)
+            note = (f"cut from {wanted:g} to {q:g} shares: at the {day} open ({price:g}) the cash (${self.cash:,.2f}) did not pay "
+                    "for all of them")
+            self.ctx.log("LOG", f"Order {o.id} ({o.symbol.value}): {note}")
         self.cash -= o.quantity * price + fee
         self._mark.setdefault(o.symbol.id.sid, open_price)    # a new holding's first reference: its open (already guarded)
         self.portfolio[o.symbol]._apply_fill(o.quantity, price, fee)
         self.traded += abs(o.quantity * price)
         o.status, o.price, o.fee, o.filled_on = OrderStatus.FILLED, price, fee, day
         self.fills.append(Fill(day, o.id, o.symbol.value, o.symbol.id.sid, o.quantity, price, fee, o.tag))
-        self._event(o, "")
+        self._event(o, note)
 
     def _corporate_actions(self, portal, day: date) -> None:
         held = {h.symbol.id.sid: h for h in self.portfolio.values() if h.invested and h.symbol.id.sid is not None}
@@ -583,7 +748,9 @@ class Broker:
                     self.ctx.log("LOG", f"Split: {h.symbol.value} {part:+.4g} share paid in cash at {price:.4f}")
             for o in self.pending:                    # pending orders are also adjusted for the split (QC does this too)
                 if o.symbol.id.sid == int(r.sid):
-                    o.quantity = math.trunc(o.quantity * ratio)
+                    q = math.trunc(o.quantity * ratio)
+                    self._waiting[o.symbol] += q - o.quantity
+                    o.quantity = q
         if not held:
             return
         divs = portal.table("dividends", ["sid", "amount"], "ex_date = ? and sid in (select unnest(?::integer[]))",
@@ -628,10 +795,17 @@ class Broker:
                 self._mark.pop(sid, None)
                 self._kept.pop(sid, None)
                 self._outside.pop(sid, None)
+        if self.account_type == AccountType.MARGIN and self._last_close is not None and self._last_close[1] < 0:
+            # the cash borrowed overnight: the previous close's balance, for each calendar day since (a weekend counts 3)
+            paid = -self._last_close[1] * MARGIN_INTEREST_RATE * (day - self._last_close[0]).days / INTEREST_DAYS
+            self.cash -= paid
+            self.interest += paid
+        self._last_close = (day, self.cash)
         if self.cash < 0 and not self._said_negative:
             self._said_negative = True
-            self.ctx.log("LOG", f"Cash went below zero on {day} ({self.cash:,.2f}): it is borrowed at no interest in this "
-                                "simulation")
+            self.ctx.log("LOG", f"Cash went below zero on {day} ({self.cash:,.2f}): "
+                         + (f"borrowed on margin at {MARGIN_INTEREST_RATE:.2%} a year" if self.account_type == AccountType.MARGIN
+                            else "a cash account does not borrow, so buys are rejected until sales bring it back above zero"))
         holdings = self.portfolio.total_holdings_value
         self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings))
 
