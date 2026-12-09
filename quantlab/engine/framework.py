@@ -133,6 +133,9 @@ class PortfolioConstructionModel:
     Called only when the views changed (new ones arrived or some expired), unless every_close is True: then at every close, and the model decides itself when to rebalance."""
 
     every_close = False
+    # Platform extension: before create_targets the framework looks up, in one query, the last bars of every stock with an
+    # active insight (and every holding). A model that prices only a few of them sets this False and looks up its own (TopRank).
+    prefetch_insights = True
 
     def create_targets(self, algorithm, insights: list[Insight]) -> list[PortfolioTarget]:
         return []
@@ -219,6 +222,7 @@ class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
     no targets, so positions (and what risk management sold) are left alone. Older views and FLAT views are ignored."""
 
     every_close = True                        # a new batch can carry the same up/down views as the last one, only new scores
+    prefetch_insights = False                 # it prices only its `top` picks, on rebalance days: those are looked up below
 
     def __init__(self, top: int = 20, every: int = 1):
         self.top, self.every = max(1, int(top)), max(1, int(every))
@@ -235,8 +239,20 @@ class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
         ups = [i for i in insights if i.generated_time_utc == latest and i.direction == InsightDirection.UP
                and i.magnitude is not None and math.isfinite(i.magnitude)]
         best = sorted(ups, key=lambda i: -i.magnitude)[:self.top]
+        _prefetch(algorithm, [i.symbol for i in best])
         weights = {i.symbol: 1 / len(best) for i in best}
         return _weights_to_targets(algorithm, weights, set(algorithm.portfolio.holdings()))
+
+
+def _prefetch(algorithm, symbols) -> None:
+    """Look up the last bars of these stocks and every holding in one query, before they are priced one by one (each lookup
+    that misses the day's cache is its own query). The same bars a lookup one by one gets, so prices and targets are the same."""
+    ctx = getattr(algorithm, "_ctx", None)
+    if not hasattr(ctx, "prefetch_bars"):
+        return
+    sids = {s.id.sid for s in symbols}
+    sids |= {h.symbol.id.sid for h in algorithm.portfolio.values() if h.quantity}
+    ctx.prefetch_bars(sids)
 
 
 def _latest_by_symbol(insights: list[Insight]) -> dict[Symbol, Insight]:
@@ -382,7 +398,7 @@ class Framework:
         changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False) or self.pcm.every_close
         self._last, self._flat_new = sig, False
         if changed:
-            self._prefetch(algo)
+            _prefetch(algo, [i.symbol for i in self.insights] if self.pcm.prefetch_insights else [])
         targets = self.pcm.create_targets(algo, self.insights) if changed else []
         changes: dict[Symbol, PortfolioTarget] = {t.symbol: t for t in targets}
         for r in self.risks:
@@ -390,17 +406,6 @@ class Framework:
                 changes[t.symbol] = t
         if changes:
             self.execution.execute(algo, list(changes.values()))
-
-    def _prefetch(self, algo) -> None:
-        """Look up the last bars of every stock with an active insight and every holding in one query, before portfolio
-        construction prices them one by one: otherwise each new pick was its own query (~3,400 a year for a strategy
-        holding ~600 stocks, 2026-12-08). The same bars a lookup one by one would get, so the targets are the same."""
-        ctx = getattr(algo, "_ctx", None)
-        if not hasattr(ctx, "prefetch_bars"):
-            return
-        sids = {i.symbol.id.sid for i in self.insights}
-        sids |= {h.symbol.id.sid for h in algo.portfolio.values() if h.quantity}
-        ctx.prefetch_bars(sids)
 
     def on_securities_changed(self, changes) -> None:
         for a in self.alphas:
