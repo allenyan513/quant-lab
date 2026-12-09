@@ -23,12 +23,13 @@ RUNS = {
     "short_7d_wf": (date(2024, 12, 2), date(2024, 12, 20), None),    # trains on daily features: the fake data has them in Dec 2024
     "ensemble_21d": (date(2024, 12, 2), date(2024, 12, 30), None),   # trains on daily features with a 21-day label: the first answers come in mid-December
     "ensemble_21d_v2": (date(2024, 12, 2), date(2024, 12, 30), None),   # the same as ensemble_21d (a copy of it)
+    "ensemble_21d_v3": (date(2024, 12, 2), date(2024, 12, 30), None),   # the same model as ensemble_21d (its ensemble.py is v2's)
 }
 NAMES = sorted(p.name for p in STRATEGIES.iterdir() if (p / "main.py").exists())
 # Strategies that need a dev dependency, so they can never run online (production installs none: #332 item 64). Their tests are
 # marked laptop; release CI runs them after the rest, with the dev dependencies.
 NEEDS_DEV = {"short_7d_wf": "trains with lightgbm", "ensemble_21d": "trains with lightgbm and scikit-learn",
-             "ensemble_21d_v2": "trains with lightgbm and scikit-learn"}
+             "ensemble_21d_v2": "trains with lightgbm and scikit-learn", "ensemble_21d_v3": "trains with lightgbm and scikit-learn"}
 CASES = [pytest.param(n, marks=pytest.mark.laptop) if n in NEEDS_DEV else n for n in NAMES]
 
 
