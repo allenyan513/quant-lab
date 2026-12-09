@@ -15,7 +15,15 @@
     "min_hold": "30",
     "max_names": "0",
     "no_borrow": "0",
-    "top_up": "0"
+    "top_up": "0",
+    "stop_loss": "0",
+    "trailing_stop": "0",
+    "sector_cap": "0",
+    "vol_target": "0",
+    "market_filter": "0",
+    "drawdown_cut": "0.15",
+    "cooldown": "30",
+    "min_adv": "0"
   },
   "outputs": {
     "enabled": false

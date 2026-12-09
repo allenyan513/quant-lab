@@ -134,23 +134,31 @@ class SignalWeighting(PortfolioConstructionModel):
     weighting="inverse_vol" splits the whole portfolio by 1 / 60-day volatility (insight.weight), each capped at `cap`
     times the equal share; "equal" gives each the same. rebalance="weekly" trades on the first rating day of each week,
     so a week's buys and sells go out together; "daily" on every new rating day. A holding within `band` of its target
-    is not traded, as in BandedEqualWeighting."""
+    is not traded, as in BandedEqualWeighting.
+
+    exposure (research_05): overlays from risk.py (VolTarget, MarketFilter, DrawdownCut), asked at every close; the
+    portfolio invests the smallest share they give (1.0 = all). On a day the share changes, every holding is traded to
+    its new target (no band), so the whole portfolio moves to the new share at once."""
 
     every_close = True                                       # the alpha's list can stay the same with new weights
 
     def __init__(self, weighting: str = "inverse_vol", rebalance: str = "weekly", band: float = 0.5, cap: float = 2.0,
-                 top_up: float = 0.0):
+                 top_up: float = 0.0, exposure=()):
         if rebalance not in ("daily", "weekly") or weighting not in ("equal", "inverse_vol"):
             raise ValueError(f"unknown rebalance {rebalance!r} or weighting {weighting!r}")
         self.weighting, self.rebalance, self.band, self.cap = weighting, rebalance, band, cap
         self.top_up = top_up                                 # top up holdings once this share is idle cash (research_04)
+        self.exposure, self.share = list(exposure), 1.0      # overlays, and the share invested now
         self.last_batch = self.last_week = None
 
     def create_targets(self, algorithm, insights):
+        share = min([e.level(algorithm) for e in self.exposure], default=1.0)   # every overlay sees every close
         newest = max((i.generated_time_utc for i in insights if i.generated_time_utc), default=None)
-        if newest is None or newest == self.last_batch:
-            return []                                        # nothing new from the alpha
+        if newest is None or (newest == self.last_batch and share == self.share):
+            return []                                        # nothing new from the alpha or the overlays
         self.last_batch = newest
+        band = self.band if share == self.share else 0.0     # the share changed: trade everything to it
+        self.share = share
         if self.rebalance == "weekly":
             week = algorithm.time.isocalendar()[:2]
             if week == self.last_week:
@@ -170,8 +178,8 @@ class SignalWeighting(PortfolioConstructionModel):
             weights = {s: 1 / len(members) for s in members}
         else:
             weights = inverse_vol_weights(members, up, 1.0, self.cap / len(members))
-        value = algorithm.portfolio.total_portfolio_value * (1 - FREE_CASH)       # valued once
-        out = sized_targets(algorithm, weights, price, value, self.band, self.top_up)
+        value = algorithm.portfolio.total_portfolio_value * (1 - FREE_CASH) * share   # valued once
+        out = sized_targets(algorithm, weights, price, value, band, self.top_up)
         keep = set(members)
         out += [PortfolioTarget(s, 0) for s in algorithm.portfolio.holdings() if s not in keep]   # sell signal: sell
         return out
