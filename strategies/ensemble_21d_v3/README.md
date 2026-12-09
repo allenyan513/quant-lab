@@ -19,9 +19,9 @@ After costs that depend on each stock's liquidity (`research.ipynb`):
 
 | | ensemble_21d | **v3** | SPY |
 |---|---|---|---|
-| 2020–2025 annual return / Sharpe / max drawdown | 7.8% / 0.45 / −42.8% | **13.0% / 0.86 / −23.0%** | 14.9% / 0.77 / −33.7% |
-| 2012–2019 annual return / Sharpe / max drawdown | **14.7%** / 1.06 / −20.3% | 12.3% / 1.05 / **−16.4%** | 14.6% / 1.13 / −19.3% |
-| stocks held, average (2020–25 / 2012–19) | 605 / 564 | **80 / 54** | |
+| 2020–2025 annual return / Sharpe / max drawdown | 8.9% / 0.50 / −38.7% | **12.9% / 0.86 / −23.0%** | 14.9% / 0.77 / −33.7% |
+| 2012–2019 annual return / Sharpe / max drawdown | **14.1%** / 1.03 / −20.2% | 12.2% / 1.04 / **−16.4%** | 14.6% / 1.13 / −19.3% |
+| stocks held, average (2020–25 / 2012–19) | 601 / 557 | **80 / 54** | |
 
 v3 is easier to hold and cheaper to trade than the original in both periods, at a better Sharpe ratio in 2020–2025
 and about the same in 2012–2019.
