@@ -75,7 +75,7 @@ flowchart TB
 If you call any of `set_alpha`, `set_portfolio_construction`, `add_risk_management`, `set_execution`, `set_universe_selection` or `emit_insights`, the engine runs the framework once a day, at the close, right after your own `on_data`:
 
 1. **Alpha.** Each alpha's `update(algorithm, data)` returns new `Insight`s. Each one gets a start time (now) and an end time (now plus its `period`). Expired insights drop out.
-2. **Portfolio** runs only when the active insights changed: a stock's latest direction, `weight` or `confidence` differs from last time, a new `FLAT` arrived, or an `UP` expired. Rebalancing to the same equal weights at every close would only pay fees. A model with `every_close = True` runs at every close and decides for itself (`TopRankPortfolioConstructionModel` does: a new batch of scores can keep the same directions). It returns targets in **shares**; anything held without an insight gets target 0.
+2. **Portfolio** runs only when the active insights changed: a stock's latest direction, `weight` or `confidence` differs from last time, a new `FLAT` arrived, or an `UP` expired. Rebalancing to the same equal weights at every close would only pay fees. A model with `every_close = True` runs at every close and decides for itself (`TopRankPortfolioConstructionModel` does: a new batch of scores can keep the same directions). It returns targets in **shares**; anything held without an insight gets target 0. Before it runs, the engine looks up the last bar of every stock with an active insight in one query, so pricing them one by one costs nothing; a model that prices only a few of them sets `prefetch_insights = False` and those are looked up as needed (`TopRankPortfolioConstructionModel` does this for its top picks).
 3. **Risk** runs every day, even when Portfolio didn't. It sees the new targets (empty on quiet days) and returns the ones to change: `MaximumDrawdownPercentPerSecurity` sells a stock that fell too far below its cost, `MaximumSecurityWeight` caps a target's weight.
 4. **Execution** turns the remaining targets into orders. `ImmediateExecutionModel` places one market order for "target minus holding minus orders already pending".
 
@@ -104,11 +104,11 @@ There is one set of rules for every backtest. They live in `quantlab/engine/brok
 | Price | The **raw** open (not adjusted for later splits), plus slippage |
 | Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()` |
 | Fees | Interactive Brokers' flat rate: $0.005 per share, at least $1, at most 1% of the trade value. `ConstantFeeModel(0)` means no fees |
-| Order of fills | Sells before buys, so sale proceeds come first |
+| Order of fills | Sells before buys, so sale proceeds are in the cash before the buys |
 | No open price | The stock is halted or delisted that day: the order is cancelled, with the reason in the log and in `on_order_event` |
 | Price guard | The open is 5x or more away from the previous close and there is no split that day: the data is probably wrong, so the order is cancelled. Real data has such prices; without the guard one bad open could buy dozens of times the intended position |
 | Sizing | `set_holdings` and `PortfolioTarget.percent` size against 99.75% of total equity, at the latest close you can see, rounded toward zero shares. The 0.25% left over absorbs the gap between that close and the next open |
-| Cash | Can go negative, like a loan with no interest. Nothing stops a strategy from buying more than it has |
+| Account | A **cash account** by default: no borrowing, no shorts. See [The account](#the-account) |
 | Order types | Market orders only. `market_on_open_order` is the same thing (every market order fills at an open anyway). Limit and stop orders raise `NotSupported` |
 
 To set fees or slippage for every stock, use a security initializer:
@@ -117,6 +117,33 @@ To set fees or slippage for every stock, use a security initializer:
 def initialize(self):
     self.set_security_initializer(lambda s: s.set_fee_model(ConstantFeeModel(0)))
 ```
+
+## The account
+
+QuantLab's default is a **cash account**, which never borrows. This differs on purpose from QuantConnect, whose backtests default to a margin account at 2x: a strategy that sizes a little too much would quietly run on borrowed money, and the leverage would not show in its returns. Borrowing is something you choose.
+
+```mermaid
+flowchart LR
+    P["order placed"] --> C{"fits in the cash left<br/>after the orders waiting?<br/>(at the last close, with<br/>slippage and the fee)"}
+    C -->|no| X["rejected: INVALID,<br/>insufficient buying power"]
+    C -->|yes| W["waits for the open"]
+    W --> S["sells fill first"] --> B{"buy still fits<br/>at the open price?"}
+    B -->|yes| F["filled"]
+    B -->|no| T["cut to the shares<br/>the cash pays for"]
+```
+
+- **Placing an order** checks it the way QuantConnect checks buying power. A buy whose estimated cost (shares × the last close you can see, plus slippage and the fee) is more than the cash left after the orders already waiting (their sales add, their buys take) is rejected: status `INVALID`, and "insufficient buying power" in `on_order_event` and the log. A sell that would leave you short is rejected the same way: a cash account can't sell short.
+- **At the open** the price can be higher than the close the order was checked at. Sells fill first, then buys. A buy that no longer fits is cut to the whole shares the cash pays for, or cancelled if that is none; the event and the log say so.
+- `set_holdings` and `PortfolioTarget.percent` size against 99.75% of equity, so they stay inside the cash. `set_holdings` and `ImmediateExecutionModel` place the orders that shrink a position first, so a rebalance counts its sales before checking its buys.
+- **A margin account** is chosen in `initialize`:
+
+  ```python
+  self.set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)
+  self.add_equity("SPY", leverage=3)     # optional, per stock; the default is 2x
+  ```
+
+  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass. Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Shorts are allowed and pay no borrow fee. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
+- An account that already has negative cash (a paper account from before these rules) goes on: its buys are rejected until sales bring the cash back above zero.
 
 ## Corporate actions and delistings
 
@@ -137,7 +164,7 @@ The broker reads open prices and corporate actions from a portal at the close of
 
 At 23:59, after every event, the broker prices each holding at that day's **raw close** and writes one row: cash, value of holdings, total equity. That series is the equity curve. Before the first order there is no holding, so a strategy that never trades stays at its starting cash (default $100,000; `self.set_cash(...)` changes it).
 
-A close 5× or more away from the holding's last accepted close (adjusted for splits) is held back: the holding keeps its last accepted close, and the log says `the data may be wrong; marked at …`. Real data has such ticks (USDE jumped between $13 and $1 in 2025), and one would move the equity curve, the statistics and risk rules such as maximum drawdown. A close that stays outside that band for 3 closes in a row is taken as a real move. Cash can go negative (it is borrowed at no interest; the log says when it first does), and shorts pay no borrow fee.
+A close 5× or more away from the holding's last accepted close (adjusted for splits) is held back: the holding keeps its last accepted close, and the log says `the data may be wrong; marked at …`. Real data has such ticks (USDE jumped between $13 and $1 in 2025), and one would move the equity curve, the statistics and risk rules such as maximum drawdown. A close that stays outside that band for 3 closes in a row is taken as a real move.
 
 ## Statistics
 
@@ -162,6 +189,9 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Turnover (Annual) | Value traded ÷ average equity ÷ years. 300% means the portfolio was replaced about three times a year |
 | Fills | Number of filled orders (delisting sales not counted) |
 | Fees, Dividends, End Equity | In dollars |
+| Margin Interest | Interest paid on borrowed cash, in dollars (margin accounts only, when there was any) |
+| Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
+| Days With Negative Cash | Trading days that ended with cash below zero |
 | Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
 | Excess Annual Return | Annual Return − Benchmark Annual Return |
 
@@ -202,7 +232,7 @@ flowchart LR
     S -->|models.latest| P["Score each day<br/>until the next training"]
 ```
 
-In plain words: a model learns from examples, and an example is "a stock's features on day D" together with "how the stock did over the next h trading days". On day T you can't know how a stock did over days that haven't happened yet, so the newest h rating days have no answer and are left out. `self.training_data` makes that cut for you through the point-in-time portal, the same cut as research's rolling training (`short_signal.walk_forward`). The model then scores the days after T, which it never saw: every score is out of sample, as if you had really run it back then.
+In plain words: a model learns from examples, and an example is "a stock's features on day D" together with "how the stock did over the next h trading days". On day T you can't know how a stock did over days that haven't happened yet, so the newest h rating days have no answer and are left out. `self.training_data` makes that cut for you through the point-in-time portal, the same cut as rolling training in research. The model then scores the days after T, which it never saw: every score is out of sample, as if you had really run it back then.
 
 ```python title="the shape of it (strategies/short_7d_wf/main.py is the full example)"
 def initialize(self):
@@ -305,8 +335,8 @@ Names and arguments follow QuantConnect's Python API (snake_case), and strategie
 | Works | Raises `NotSupported` |
 |---|---|
 | `initialize`, `on_data`, `on_securities_changed`, `on_end_of_day`, `on_end_of_algorithm`, `on_order_event` | Callbacks `on_splits`, `on_dividends`, `on_delistings`, `on_margin_call`, brokerage events |
-| `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `get_parameter`, `quit` | `set_warm_up`, `warm_up`, `set_brokerage_model`, `set_fill_model`, margin and settlement models |
-| `add_equity` (daily), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
+| `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `set_brokerage_model` (cash or margin account), `get_parameter`, `quit` | `set_warm_up`, `warm_up`, `set_fill_model`, `set_buying_power_model`, margin and settlement models |
+| `add_equity` (daily, with `leverage`), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
 | `schedule.on` with `date_rules` (`every_day`, `every`, `on`, `week_start`/`week_end`, `month_start`/`month_end`, `year_start`/`year_end`) and `time_rules` (`at`, `midnight`, `noon`, `before_market_open`, `after_market_open`, `before_market_close`, `after_market_close`, `every`) | `date_rules.today` and `time_rules.now` (live trading only) |
 | `market_order`, `market_on_open_order`, `order`, `set_holdings`, `liquidate`, `calculate_order_quantity`, `portfolio`, `transactions` | `limit_order`, `stop_market_order`, `stop_limit_order`, `trailing_stop_order`, `market_on_close_order`, combo orders |
 | The four-step framework and its ready-made models; `emit_insights`; `train` and `schedule.training` (backtests only) | `insight_manager`, `insights` |

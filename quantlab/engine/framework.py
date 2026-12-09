@@ -133,6 +133,9 @@ class PortfolioConstructionModel:
     Called only when the views changed (new ones arrived or some expired), unless every_close is True: then at every close, and the model decides itself when to rebalance."""
 
     every_close = False
+    # Platform extension: before create_targets the framework looks up, in one query, the last bars of every stock with an
+    # active insight (and every holding). A model that prices only a few of them sets this False and looks up its own (TopRank).
+    prefetch_insights = True
 
     def create_targets(self, algorithm, insights: list[Insight]) -> list[PortfolioTarget]:
         return []
@@ -219,6 +222,7 @@ class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
     no targets, so positions (and what risk management sold) are left alone. Older views and FLAT views are ignored."""
 
     every_close = True                        # a new batch can carry the same up/down views as the last one, only new scores
+    prefetch_insights = False                 # it prices only its `top` picks, on rebalance days: those are looked up below
 
     def __init__(self, top: int = 20, every: int = 1):
         self.top, self.every = max(1, int(top)), max(1, int(every))
@@ -235,8 +239,20 @@ class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
         ups = [i for i in insights if i.generated_time_utc == latest and i.direction == InsightDirection.UP
                and i.magnitude is not None and math.isfinite(i.magnitude)]
         best = sorted(ups, key=lambda i: -i.magnitude)[:self.top]
+        _prefetch(algorithm, [i.symbol for i in best])
         weights = {i.symbol: 1 / len(best) for i in best}
         return _weights_to_targets(algorithm, weights, set(algorithm.portfolio.holdings()))
+
+
+def _prefetch(algorithm, symbols) -> None:
+    """Look up the last bars of these stocks and every holding in one query, before they are priced one by one (each lookup
+    that misses the day's cache is its own query). The same bars a lookup one by one gets, so prices and targets are the same."""
+    ctx = getattr(algorithm, "_ctx", None)
+    if not hasattr(ctx, "prefetch_bars"):
+        return
+    sids = {s.id.sid for s in symbols}
+    sids |= {h.symbol.id.sid for h in algorithm.portfolio.values() if h.quantity}
+    ctx.prefetch_bars(sids)
 
 
 def _latest_by_symbol(insights: list[Insight]) -> dict[Symbol, Insight]:
@@ -317,15 +333,20 @@ class MaximumSecurityWeight(RiskManagementModel):
 # -- Ready-made execution --
 
 class ImmediateExecutionModel(ExecutionModel):
-    """Target reached in one go: target shares - current holding - orders already pending, filled with a market order."""
+    """Target reached in one go: target shares - current holding - orders already pending, filled with a market order.
+    Orders that shrink a position are placed first (QC orders targets by margin impact too), so a cash account counts their
+    proceeds when it checks the buys."""
 
     def execute(self, algorithm, targets):
+        orders = []
         for t in targets:
             s = t.symbol
-            pending = sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
-            q = math.trunc(t.quantity) - algorithm.portfolio[s].quantity - pending
+            now = algorithm.portfolio[s].quantity + sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
+            q = math.trunc(t.quantity) - now
             if q:
-                algorithm.market_order(s, q, tag=t.tag or "framework")
+                orders.append((abs(now + q) > abs(now), s, q, t.tag))
+        for _, s, q, tag in sorted(orders, key=lambda x: x[0]):
+            algorithm.market_order(s, q, tag=tag or "framework")
 
 
 # -- Wiring the five parts together (the engine calls step at each close) --
@@ -376,6 +397,8 @@ class Framework:
         # re-produce targets only when the effective views changed (new ones, bullish ones expired, changed to "flat"): rebalancing to equal weight at each close only wastes fees
         changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False) or self.pcm.every_close
         self._last, self._flat_new = sig, False
+        if changed:
+            _prefetch(algo, [i.symbol for i in self.insights] if self.pcm.prefetch_insights else [])
         targets = self.pcm.create_targets(algo, self.insights) if changed else []
         changes: dict[Symbol, PortfolioTarget] = {t.symbol: t for t in targets}
         for r in self.risks:

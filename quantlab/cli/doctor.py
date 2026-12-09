@@ -3,6 +3,7 @@
     ql doctor        exit 0 when nothing fails (warnings are fine), 1 otherwise
 """
 from quantlab.cli import console
+from quantlab.doctor import FAIL, OK, WARN, checks
 
 
 def register(user, admin) -> None:
@@ -11,7 +12,6 @@ def register(user, admin) -> None:
 
 
 def _doctor(args, settings) -> int:
-    from quantlab.doctor import FAIL, OK, WARN, checks
     found = checks(settings)
     mark = {OK: "✓", WARN: "!", FAIL: "✗"}
     width = max(len(c.name) for c in found)

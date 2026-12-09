@@ -10,7 +10,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import psycopg
+import psycopg_pool
 from psycopg.rows import dict_row
+
+from .log import log
 
 SQL_DIR = Path(__file__).resolve().parents[2] / "sql"     # locally <repo>/sql, in the image /app/sql
 
@@ -42,8 +45,7 @@ class Pool:
 
     def _check(self, conn):
         if time.monotonic() - self._returned.get(id(conn), float("-inf")) > self.fresh:
-            from psycopg_pool import ConnectionPool
-            ConnectionPool.check_connection(conn)
+            psycopg_pool.ConnectionPool.check_connection(conn)
 
     def _reset(self, conn):
         self._returned[id(conn)] = time.monotonic()
@@ -53,8 +55,7 @@ class Pool:
             return self._pool
         with self._lock:
             if self._pool is None:
-                from psycopg_pool import ConnectionPool
-                self._pool = ConnectionPool(self.url, min_size=0, max_size=self.max_size, max_idle=self.max_idle,
+                self._pool = psycopg_pool.ConnectionPool(self.url, min_size=0, max_size=self.max_size, max_idle=self.max_idle,
                                             kwargs={"row_factory": dict_row}, check=self._check, reset=self._reset,
                                             open=True, name="quantlab")
         return self._pool
@@ -161,7 +162,6 @@ def advisory_lock(conn, key: int, wait: bool = False, keepalive: float | None = 
             try:
                 conn.execute("select pg_advisory_unlock(%s)", (key,))
             except psycopg.Error as e:
-                from .log import log
                 log("db.advisory_lock.lost", severity="WARNING", key=key, error=f"{type(e).__name__}: {e}"[:300])
                 conn.close()                                 # mark the broken connection as closed so the outer with does not try to commit it
 

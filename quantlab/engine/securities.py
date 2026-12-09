@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 
 from quantlab.data import calendar as cal
 
+from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
 from .symbol import Symbol
 
 OPEN = time(9, 30)
@@ -65,7 +66,6 @@ class Security:
     """A subscribed security. price / open / high / low / close / volume come from the last visible daily bar."""
 
     def __init__(self, symbol: Symbol, ctx, resolution=None):
-        from .brokerage import DEFAULT_SLIPPAGE, ConstantSlippageModel, InteractiveBrokersFeeModel
         self.symbol = symbol
         self._ctx = ctx
         self.resolution = resolution
@@ -74,6 +74,13 @@ class Security:
         self.holdings = None                          # in a backtest it is portfolio[symbol] (attached by algorithm._add_security)
         self.fee_model = InteractiveBrokersFeeModel()
         self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
+        self.leverage: float | None = None            # None: the account's (1 in a cash account, MARGIN_LEVERAGE in a margin one)
+
+    def set_leverage(self, leverage: float) -> None:
+        """Leverage for this security; counts only in a margin account (brokerage.py)."""
+        if not leverage or leverage < 1:
+            raise ValueError(f"leverage must be at least 1, got {leverage}")
+        self.leverage = float(leverage)
 
     def set_fee_model(self, model) -> None:
         self.fee_model = model

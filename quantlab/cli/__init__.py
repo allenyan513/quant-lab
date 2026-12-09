@@ -29,7 +29,10 @@ import importlib
 import re
 import sys
 
+from quantlab.cli import console
 from quantlab.core import settings as settings_mod
+from quantlab.core.errors import QuantLabError
+from quantlab.data import mirror
 
 SUBCOMMANDS = [                       # one file per command or group, named after it; common.py and console.py are helpers
     "quantlab.cli.doctor",            # ql doctor
@@ -98,11 +101,9 @@ def main(argv=None) -> int:
     if not argv:                           # `ql` alone: the help, not an error (clig.dev)
         build_parser().print_help()
         return 0
-    from quantlab.core.errors import QuantLabError
     try:
         args = build_parser().parse_args(argv)
         settings = settings_mod.load()
-        from quantlab.data import mirror
         mirror.ensure_fresh(settings)      # when the local data directory is a copy of the bucket, first align with the source of truth (does nothing if there is none)
         return args.func(args, settings) or 0
     except QuantLabError as e:             # an error the platform raises itself: what went wrong and the fix, not a traceback (P4)
@@ -111,7 +112,6 @@ def main(argv=None) -> int:
 
 def report(e, out=None) -> int:
     """Print a QuantLabError as `✗ message` and `→ fix` on stderr; exit code 1."""
-    from quantlab.cli import console
     out = out or sys.stderr
     console.status(False, str(e), out=out)
     if e.fix:

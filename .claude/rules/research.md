@@ -6,7 +6,7 @@ paths:
 
 # Research: `research/` (notebooks and scripts) and the tools in `quantlab/research/`
 
-How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, `docs/how-it-works/8-research-tools.md`. For the layout and existing studies see `research/README.md`; for how to use the tools read the docstring at the top of each module in `quantlab/research/`.
+How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, `docs/how-it-works/8-research-tools.md`. For how to use the tools read the docstring at the top of each module in `quantlab/research/`.
 
 ## Every study is written like this
 

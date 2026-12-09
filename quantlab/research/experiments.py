@@ -39,6 +39,9 @@ from psycopg.types.json import Jsonb
 
 from quantlab.core.settings import Settings
 from quantlab.data.store import Store
+from quantlab.data import mirror
+from quantlab.core.settings import load
+from quantlab.core import db
 
 KINDS = ("backtest", "study", "live")
 STATUSES = ("queued", "running", "completed", "failed")
@@ -145,13 +148,11 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
     if not set.
     register=False: draft, only writes the local run directory (not the database, not the bucket)."""
     if settings is None:
-        from quantlab.core.settings import load
         settings = load()
     store = store or Store(settings.data_root)
     if not register:
         connect = None
     elif connect is None and settings.database_url:
-        from quantlab.core import db
         url = settings.database_url
 
         def connect():
@@ -222,7 +223,6 @@ def _upload(settings, run_dir: Path) -> None:
         return
     """When this machine's data directory is a copy of the bucket, upload this run's files to the master copy (the
     console detail page reads from the bucket). If the upload fails only warn, it is not a study failure."""
-    from quantlab.data import mirror
     try:
         mirror.upload(settings, run_dir, log=lambda *_: None)
     except Exception as e:  # noqa: BLE001

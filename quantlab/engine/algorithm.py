@@ -117,6 +117,12 @@ class QCAlgorithm:
         return bool(self._ctx.live_mode)
 
     @property
+    def data_version(self) -> str | None:
+        """Extension: the version of the data this run reads (the store's manifest), the same value run.json records.
+        For keying work saved outside the run, such as models trained ahead of a backtest; it reveals no data."""
+        return getattr(getattr(self._ctx, "store", None), "version", None)
+
+    @property
     def start_date(self) -> datetime | None:
         d = self._ctx.start or self._start
         return datetime.combine(d, datetime.min.time()) if d else None
@@ -149,6 +155,19 @@ class QCAlgorithm:
         self._cash = float(args[-1])
         if self._broker is not None:
             self._broker.set_cash(self._cash)
+
+    def set_brokerage_model(self, brokerage, account_type=None) -> None:
+        """The account (brokerage.py): set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to borrow
+        and short. Unlike QC, leaving account_type out gives a cash account: borrowing is always chosen explicitly (2026-12-08)."""
+        name = getattr(brokerage, "name", None) or str(brokerage)
+        try:
+            brokerage = _brokerage.BrokerageName(brokerage)
+        except ValueError:
+            raise ValueError(f"set_brokerage_model({name}): only BrokerageName.DEFAULT, QUANT_CONNECT_BROKERAGE and "
+                             "INTERACTIVE_BROKERS_BROKERAGE are supported (all fill by the same rules)") from None
+        account = _brokerage.AccountType.CASH if account_type is None else _brokerage.AccountType(account_type)
+        if self._broker is not None:
+            self._broker.set_account(brokerage, account)
 
     def set_benchmark(self, symbol) -> None:
         self._benchmark = self.symbol(symbol) if isinstance(symbol, str) else symbol
@@ -184,7 +203,10 @@ class QCAlgorithm:
         if sym.id.sid is None:
             self.error(f"add_equity: ticker {ticker} is not found at this time, so it will have no data")
         self._manual.add(sym)
-        return self._add_security(sym, resolution)
+        sec = self._add_security(sym, resolution)
+        if leverage is not None:
+            sec.set_leverage(leverage)
+        return sec
 
     def _add_security(self, sym: Symbol, resolution=Resolution.DAILY) -> Security:
         if sym in self.securities:
@@ -278,9 +300,14 @@ class QCAlgorithm:
             for s in list(broker.portfolio.holdings()):
                 if s not in keep:
                     tickets += self.liquidate(s, tag=tag or "set_holdings: liquidate what is not in the targets")
-        # reduce first, then add: proceeds from sales are counted first (fills also sell before buy)
+        # reduce first, then add: a cash account counts the proceeds of the sales waiting when it checks the buys (fills also sell first)
         orders = [(s, self.calculate_order_quantity(s, pct), t) for s, pct, t in targets]
-        for s, q, t in sorted(orders, key=lambda x: x[1] > 0):
+
+        def grows(x) -> bool:
+            now = broker.portfolio[x[0]].quantity + broker._waiting.get(x[0], 0.0)
+            return abs(now + x[1]) > abs(now)
+
+        for s, q, t in sorted(orders, key=grows):
             if q != 0:
                 tickets.append(broker.submit(s, q, _brokerage.OrderType.MARKET, t))
         return tickets
@@ -368,7 +395,8 @@ class QCAlgorithm:
         A row's answer needs the close label.days trading days after its rating day, so the newest label.days rating
         days are never in it: training on it cannot peek at the future. first: earliest rating day; every / phase: one
         rating day out of `every` (neighbouring days' answers overlap)."""
-        return _training.build(self._ctx.portal, names, label, grid, first, every, phase)
+        return _training.build(self._ctx.portal, names, label, grid, first, every, phase,
+                               cache=self._ctx.day_cache("training"))     # the phases of one retrain share the closes
 
     # -- Output --
 

@@ -27,6 +27,7 @@ A node is "running" while its heartbeat is fresh: a node that was killed, or a l
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -36,7 +37,15 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from quantlab.core import settings as settings_mod
 from quantlab.core.errors import QuantLabError
+from quantlab.data import calendar as cal
+from quantlab.data import mirror
+from quantlab.data.store import Store, updated_through
+from quantlab.engine import registry, report, strategy_config
+
+from . import paper
+from .paper import PREFIX
 
 EVERY = 600                 # seconds between two ticks (ql paper start --every)
 MIN_EVERY = 30
@@ -51,7 +60,6 @@ class NodeError(QuantLabError):
 
 
 def folder(settings, name: str) -> Path:
-    from .paper import PREFIX
     return Path(settings.data_root) / PREFIX / name
 
 
@@ -117,7 +125,6 @@ def _alive(pid: int) -> bool | None:
 
 def nodes(settings) -> list[str]:
     """Every strategy with a node folder under <data>/paper/, by name."""
-    from .paper import PREFIX
     base = Path(settings.data_root) / PREFIX
     return sorted(d.name for d in base.iterdir() if (d / "node.json").is_file()) if base.is_dir() else []
 
@@ -163,12 +170,7 @@ def _lock(settings, name: str):
 def tick(settings, name: str) -> dict:
     """Trade every day that is due for one strategy, in this process: {"state", "detail", "latest"}. state: done (days
     written), skipped (nothing new: the next day's data isn't there yet), waiting (no data at all). Raises on a failure."""
-    from quantlab.data import calendar as cal
-    from quantlab.data import mirror
-    from quantlab.data.store import Store, updated_through
-    from quantlab.engine import registry, report, strategy_config
 
-    from . import paper
     d = registry.STRATEGIES / name
     if not (d / "main.py").is_file():
         raise NodeError(f"no strategy {name!r} (strategies/{name}/main.py)")
@@ -278,9 +280,7 @@ def _now() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     """python -m quantlab.live.node run <name> [--every 600] | tick <name>: what ql paper starts; not for people."""
-    import argparse
 
-    from quantlab.core import settings as settings_mod
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
     p.add_argument("what", choices=["run", "tick"])
     p.add_argument("name")

@@ -43,9 +43,9 @@ def run(path: Path, timeout: int = 600, on_cell=None) -> Ran:
     if not path.is_file():                     # before the imports: a wrong path is the more useful error, with or without the runner
         raise NotebookError(f"{path} does not exist")
     try:
-        import nbformat
-        from nbclient import NotebookClient
-        from nbclient.exceptions import CellExecutionError, CellTimeoutError
+        import nbformat  # lazy: dev dependency (nbformat), not installed in production
+        from nbclient import NotebookClient  # lazy: dev dependency (nbclient), not installed in production
+        from nbclient.exceptions import CellExecutionError, CellTimeoutError  # lazy: dev dependency (nbclient), not installed in production
     except ImportError as e:
         raise NotebookError(f"the notebook runner is not installed ({e.name}): run uv sync") from e
     try:

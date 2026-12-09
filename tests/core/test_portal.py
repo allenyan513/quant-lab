@@ -263,6 +263,17 @@ def test_features_of_a_day(store):
     assert p.features(on=date(2024, 12, 3), grid="M").empty         # that day is not in the monthly grid: empty table
 
 
+def test_features_kept_for_the_year_still_hide_the_future(store):
+    """features() keeps a year of the table in memory, shared by every portal from at(): a later portal filling it first
+    must not let an earlier one see a rating day not known yet (2026-12-08)."""
+    base = DataPortal(store)
+    late = base.at(date(2024, 12, 3))
+    assert len(late.features(on=date(2024, 12, 2), grid="M")) > 60          # fills the year's rows
+    early = base.at(date(2024, 11, 29))                                     # 00:00: the close of 11-29 not visible yet
+    assert early.features(on=date(2024, 12, 2), grid="M").empty
+    assert early.features(on=None, grid="M")["date"].iloc[0] < ts("2024-12-02")
+
+
 def test_features_names(portal):
     f = portal.features(["roic"], on=date(2024, 12, 2), grid="M")
     assert list(f.columns) == ["date", "grid", "symbol", "company_id", "price", "market_cap", "adv_60d",

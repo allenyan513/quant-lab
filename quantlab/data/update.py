@@ -53,7 +53,14 @@ from quantlab.data.ingest import (
     statements,
 )
 from quantlab.data.portal import DataPortal
-from quantlab.data.quality import CheckResult, blocking_failures, compare_adjusted, run_checks, wrong_values
+from quantlab.data.quality import (
+    SPLIT_RANGE,
+    CheckResult,
+    blocking_failures,
+    compare_adjusted,
+    run_checks,
+    wrong_values,
+)
 from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-exported: jobs/steps.py uses data_update.updated_through)
 
 HEAL_SESSIONS = 5                  # refetch prices for this many recent trading days every day
@@ -117,8 +124,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
     txn = store.begin(note=f"Daily update {day}")
     recorder = Recorder()
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
     fmp.set_recorder(recorder)
     if french_get is None and own:
         french_get = french.download
@@ -293,7 +299,6 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
     splits: sid, date, ratio, known_date. have: splits in the store (sid, date, ratio).
     closes: raw closes of these securities (sid, date, close), covering the days around the splits. sessions: trading
     days (ascending), up to today."""
-    from quantlab.data.quality import SPLIT_RANGE
     pos = {pd.Timestamp(d): i for i, d in enumerate(sessions)}
     recent = {pd.Timestamp(d) for d in sessions[-PENDING_SESSIONS:]}
     have = have.assign(date=pd.to_datetime(have["date"]))

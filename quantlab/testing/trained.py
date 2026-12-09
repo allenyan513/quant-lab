@@ -5,6 +5,8 @@ the same fake data gives the same results on every machine.
 """
 from contextlib import contextmanager
 
+from quantlab import models
+
 
 def _split(feature: int, threshold: float, low: float, high: float) -> dict:
     return {"tree_structure": {"split_feature": feature, "threshold": threshold, "decision_type": "<=", "default_left": True,
@@ -17,8 +19,7 @@ def fake_trained_models(root):
     a laptop), never in fake data. Inside this block it reads a tiny file of the same format written to root instead
     (two trees: short-term return and ROIC, so scores differ between stocks), with MODEL_SHA256 set to that file's hash.
     Everything is put back on exit. Tests and local fake data must never depend on the real file."""
-    from quantlab import models
-    from quantlab.models import trained as _trained
+    from quantlab.models import trained as _trained  # lazy: loads pandas
     short_v1 = models.get("short_v1")
     f = short_v1.FEATURES
     dump = {"feature_names": list(f), "tree_info": [_split(f.index("ret_5d"), 0.0, -0.2, 0.3),

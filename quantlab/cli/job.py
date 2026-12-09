@@ -16,6 +16,7 @@
     rollback <version>
         Point the data's CURRENT back to an old version (when there is a source of truth, it changes that one), holding the pipeline lock: no rollback while the pipeline is running.
 """
+import json
 import sys
 from datetime import date
 
@@ -40,7 +41,7 @@ def add_commands(sub) -> None:
 
 
 def run_daily(args, settings, deps=None) -> int:
-    from quantlab.jobs.daily import run
+    from quantlab.jobs.daily import run  # lazy: loads psycopg
     deps = deps or _real(settings)
     try:
         outcome = run(deps, as_of=args.as_of)
@@ -52,7 +53,7 @@ def run_daily(args, settings, deps=None) -> int:
 
 
 def run_watchdog(args, settings, deps=None) -> int:
-    from quantlab.jobs.watchdog import check
+    from quantlab.jobs.watchdog import check  # lazy: loads psycopg
     deps = deps or _real(settings)
     return 1 if check(deps) else 0
 
@@ -60,9 +61,8 @@ def run_watchdog(args, settings, deps=None) -> int:
 def run_start(args, settings, post=None) -> int:
     """POST <the service>/tasks/daily/start (returns at once; the run goes on in the service) or /tasks/watchdog (waits, a few seconds).
     The same requests Cloud Scheduler sends (scripts/scheduler.sh). Follow a daily run in the console's Daily runs page."""
-    import json
 
-    import httpx
+    import httpx  # lazy: loads httpx
     if not settings.api_token:
         print("No QUANTLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily", file=sys.stderr)
         return 2
@@ -81,12 +81,12 @@ def run_start(args, settings, post=None) -> int:
 
 def _real(settings):
     """The real steps. The database is not migrated here: migrations are run by hand (ql admin db migrate)."""
-    from quantlab.jobs.steps import real_deps
+    from quantlab.jobs.steps import real_deps  # lazy: loads pandas
     return real_deps(settings)
 
 
 def run_rollback(args, settings, connect=None) -> int:
-    from quantlab.jobs.rollback import rollback
+    from quantlab.jobs.rollback import rollback  # lazy: loads psycopg
     problem = rollback(settings, args.version, connect)
     if problem:
         print(problem, file=sys.stderr)

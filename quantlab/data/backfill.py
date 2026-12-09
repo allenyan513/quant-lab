@@ -23,7 +23,8 @@ from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, chunks
-from quantlab.data.ingest import Context, earnings, fx, prices, ratings, sectors, securities, statements
+from quantlab.data.ingest import Context, delistings, earnings, fx, prices, ratings, sectors, securities, statements
+from quantlab.data.schemas import TABLES as SPECS
 from quantlab.data.store import Store
 from quantlab.data.update import Recorder, tracked_symbols
 
@@ -65,8 +66,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     if only is not None:
         symbols = {s: sid for s, sid in symbols.items() if s in set(only) or s == "SPY"}
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
     budget = None if budget_gb is None else budget_gb * 1e9
     report = BackfillReport(store.version)
     try:
@@ -220,7 +220,6 @@ def _new_keys(ctx: Context, table: str, df: pd.DataFrame) -> pd.DataFrame:
     """Keep only primary keys not yet in the table: backfill does not change existing rows."""
     if df.empty:
         return df
-    from quantlab.data.schemas import TABLES as SPECS
     key = list(SPECS[table].key)
     have = ctx.read(table, key, "sid in (select unnest(?::integer[]))", [sorted(set(df["sid"].astype(int)))])
     if have.empty:
@@ -398,8 +397,7 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
         raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     today = today or date.fromisoformat(last_day)
     own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3),
-                           usage_path=store.root / "raw" / "fmp" / "_usage.json")
+    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
     progress_path = store.root / "raw" / "_delisted.json"
     done = set(json.loads(progress_path.read_text()).get("done", [])) if progress_path.exists() else set()
     report, start = DelistedReport(store.version), store.version
@@ -534,7 +532,6 @@ def _delisted_batch(store: Store, fmp: FmpClient, recorder: Recorder, part: list
         p = cand.assign(sid=cand["symbol"].map(sid_of))[["sid", "sector", "industry"]]
         ctx.write("sectors", sectors.sector_rows(p, ctx.read("sectors").iloc[:0], sec.set_index("sid")["first_date"], ctx.day))
         closes = px[px["date"] >= px["sid"].map(span["max"]) - pd.Timedelta(days=270)]
-        from quantlab.data.ingest import delistings
         ctx.write("delistings", delistings.delisting_rows(sorted(symbols.values()), closes))
         recorder.flush(txn)
         version = txn.commit()

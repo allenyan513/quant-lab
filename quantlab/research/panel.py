@@ -29,6 +29,7 @@ import pandas as pd
 
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
+from quantlab import models
 
 STUDY_START = date(2008, 1, 1)
 SPLIT = date(2021, 1, 1)             # two segments: 2008-2020, 2021 to now
@@ -48,7 +49,6 @@ def model_scores(d: pd.DataFrame, version: str) -> pd.Series:
     models.get(version).score,
     and the result is aligned to the rows of d. The panel only has stock-pool rows, the same as what the model gets in
     the daily rating."""
-    from quantlab import models
 
     m = models.get(version)
     parts = [m.score(g.set_index("sid"))[0].set_axis(g.index) for _, g in d.groupby("date", sort=False)]

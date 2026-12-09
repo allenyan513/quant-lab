@@ -14,8 +14,11 @@ and "close" runs after all events (mark to market at the close). On days with no
 from __future__ import annotations
 
 import inspect
+import json
 import traceback
 from datetime import date, datetime, time
+
+import pandas as pd
 
 from quantlab.core.errors import NotSupported, QuantLabError
 from quantlab.data import calendar as cal
@@ -30,6 +33,7 @@ from .paper import PaperBroker, before_open, holdings_of
 from .results import Results
 from .schedule import MIN_EVERY
 from .slice import Slice, TradeBar
+from .statistics import summarize
 from .symbol import Symbol, set_resolver
 from .universe import UNCHANGED, SecurityChanges
 
@@ -367,9 +371,7 @@ class Engine(Context):
         b = self.broker
         if not b.orders:
             return {}
-        import pandas as pd
 
-        from .statistics import summarize
         run_dir = self.results.run_dir
         eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity"])
         bench = self._benchmark_prices([d.day for d in b.days])
@@ -385,7 +387,9 @@ class Engine(Context):
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
-                                  fills=sum(1 for f in b.fills if f.order_id))
+                                  fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"])
+        if b.interest:
+            stats["Margin Interest"] = f"${b.interest:,.0f}"
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats
@@ -410,7 +414,6 @@ def _write_positions(path, b: Broker) -> None:
     """The holdings at the last day's close, as a paper day file has them (2026-12-02): {"day", "cash", "equity", "positions":
     [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}]}. since: the day of the fill that opened the
     holding this time (held without a break since)."""
-    import json
     since, qty = {}, {}
     for f in b.fills:
         before = qty.get(f.sid, 0.0)

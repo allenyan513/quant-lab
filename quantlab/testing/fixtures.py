@@ -1,4 +1,4 @@
-"""Fake data. Used by all tests and by the console's local development (quantlab/api/internal/dev.py).
+"""Fake data. Used by all tests.
 
 make_store generates a data directory that matches quantlab/data/schemas.py: the real NYSE calendar, a few dozen
 randomly generated companies,
@@ -28,8 +28,10 @@ import numpy as np
 import pandas as pd
 
 from quantlab.data import calendar as cal
+from quantlab.data.portal import DataPortal
 from quantlab.data.schemas import STATEMENT_ITEMS
 from quantlab.data.store import Store
+from quantlab.features.api import build_features
 
 from . import cases as K
 
@@ -53,9 +55,6 @@ def make_store(root: Path, *, companies: int = 80, first: date = date(2019, 1, 2
     txn.commit()
     store = Store(root)
     if with_features:
-        # placed here: when only data is wanted and no features table, the feature code need not be loaded
-        from quantlab.data.portal import DataPortal
-        from quantlab.features.api import build_features
         portal = DataPortal(store)
         monthly, daily = world.grading_days()
         features = pd.concat([build_features(portal, [d.date() for d in monthly], "M"),

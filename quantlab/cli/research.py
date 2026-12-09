@@ -8,6 +8,8 @@ import argparse
 
 from quantlab.cli import console
 from quantlab.cli.common import strategy_name
+from quantlab.engine import registry
+from quantlab.research.notebook import NotebookError, run
 
 
 def register(user, admin) -> None:
@@ -20,8 +22,6 @@ def register(user, admin) -> None:
 
 
 def _research(args, settings) -> int:
-    from quantlab.engine import registry
-    from quantlab.research.notebook import NotebookError, run
     if args.timeout <= 0:
         console.status(False, f"--timeout must be a positive number of seconds, not {args.timeout}")
         return 2

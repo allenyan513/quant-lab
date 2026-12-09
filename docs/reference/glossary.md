@@ -59,7 +59,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 | **ruler** | The fixed test of a score: grade the pool S/A/B/C/D each month, and measure how much more often S beats SPY than the whole pool does (the main metric) | [Research tools](../how-it-works/8-research-tools.md#the-ruler) |
 | **baseline** | (1) The random baseline: what the ruler gives random grades, i.e. what luck looks like. (2) In an ablation, the model without your new column | [Research tools](../how-it-works/8-research-tools.md#the-random-baseline) |
 | **in sample, out of sample** | In sample: scored on the rows a model learned from (it has seen the answers, so it looks better than it is). Out of sample: scored on days the model never saw, the only fair test | [The engine](../how-it-works/5-engine.md#training-a-model-inside-a-backtest), [Research tools](../how-it-works/8-research-tools.md) |
-| **rolling training** (walk-forward) | Train a model only on answers known by a day, score the days after it, then move on and train again; every score is out of sample. In research: `short_signal.walk_forward`; inside a strategy: `self.train` | [The engine](../how-it-works/5-engine.md#training-a-model-inside-a-backtest) |
+| **rolling training** (walk-forward) | Train a model only on answers known by a day, score the days after it, then move on and train again; every score is out of sample. Inside a strategy: `self.train` | [The engine](../how-it-works/5-engine.md#training-a-model-inside-a-backtest) |
 
 ## Accounts
 

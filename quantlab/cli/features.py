@@ -11,8 +11,15 @@
     ql admin features list                                           registered features and descriptions
 """
 import sys
+import time
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
+
+from quantlab.data import calendar as cal
+from quantlab.data import mirror
+from quantlab.data.store import Store
+from quantlab.features.registry import FEATURES
 
 
 def register(user, admin) -> None:
@@ -36,11 +43,8 @@ def register(user, admin) -> None:
 
 
 def _build(args, settings) -> int:
-    from quantlab.data import calendar as cal
-    from quantlab.data import mirror
-    from quantlab.data.portal import DataPortal
-    from quantlab.data.store import Store
-    from quantlab.features.api import month_starts
+    from quantlab.data.portal import DataPortal  # lazy: loads pandas
+    from quantlab.features.api import month_starts  # lazy: loads pandas
     if bool(args.date) == bool(args.first or args.last):
         print("Give either --date or --from/--to", file=sys.stderr)
         return 2
@@ -66,11 +70,14 @@ def _build(args, settings) -> int:
 
 
 def _build_part(args, settings, dates, names, quiet: bool) -> None:
-    import time
 
-    from quantlab.data.portal import DataPortal
-    from quantlab.data.store import Store
-    from quantlab.features.api import build_features, merge_existing, with_month_rows, write_features
+    from quantlab.data.portal import DataPortal  # lazy: loads pandas
+    from quantlab.features.api import (  # lazy: loads pandas
+        build_features,
+        merge_existing,
+        with_month_rows,
+        write_features,
+    )
     t0 = time.monotonic()
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -90,11 +97,9 @@ def _build_part(args, settings, dates, names, quiet: bool) -> None:
 def _stage(args, settings, dates, names, years) -> int:
     """Compute locally first: one parquet file per year (the daily grid, plus the monthly grid on the first day of each
     month). Reads data only, takes no lock, does not touch the bucket."""
-    import time
 
-    from quantlab.data.portal import DataPortal
-    from quantlab.data.store import Store
-    from quantlab.features.api import build_features, merge_existing, with_month_rows
+    from quantlab.data.portal import DataPortal  # lazy: loads pandas
+    from quantlab.features.api import build_features, merge_existing, with_month_rows  # lazy: loads pandas
     args.stage.mkdir(parents=True, exist_ok=True)
     store = Store(settings.data_root)
     portal = DataPortal(store)
@@ -123,12 +128,9 @@ def _push(args, settings) -> int:
     into the features table by primary key (new overwrites old), and commit only once at the end.
     When this machine holds a copy of the bucket, each file is first uploaded to the bucket (chunked upload) and then
     written locally. If the pipeline is running, it errors; push again after it finishes."""
-    import time
 
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
 
-    from quantlab.data import mirror
-    from quantlab.data.store import Store
     files = sorted(args.stage.glob("*.parquet"))
     if not files:
         print(f"No built files in {args.stage}", file=sys.stderr)
@@ -150,12 +152,11 @@ def _push(args, settings) -> int:
 
 
 def _nothing():
-    from contextlib import nullcontext
     return nullcontext()
 
 
 def _summary(df, names) -> None:
-    from quantlab.features.api import feature_names
+    from quantlab.features.api import feature_names  # lazy: loads pandas
     names = names or feature_names()
     for on, g in df.groupby("date"):
         u = g[g["in_universe"]]
@@ -164,8 +165,7 @@ def _summary(df, names) -> None:
 
 
 def _list(args, settings) -> int:
-    from quantlab.features.api import feature_names
-    from quantlab.features.registry import FEATURES
+    from quantlab.features.api import feature_names  # lazy: loads pandas
     for n in feature_names():
         f = FEATURES[n]
         need = ", ".join(s for s in (f"{f.quarters} quarters" if f.quarters else "", f"{f.bars} daily bars" if f.bars else "") if s)

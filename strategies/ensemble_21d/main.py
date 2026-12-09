@@ -91,8 +91,8 @@ class Ensemble21d(QCAlgorithm):
     """Ensemble 21d: buy the top 10% of the universe by an ensemble of LightGBM and logistic regression rankings of the
     next 21 trading days, and hold each pick about four weeks.
 
-    From the topic 3 research (my_work steps 1-8): the 7-day signal is eaten by costs, 21 days balances signal and
-    turnover best, and the ensemble is steadier than LightGBM alone.
+    From the research in research.ipynb (this folder, step 6c): the 7-day signal is eaten by costs, 21 days balances
+    signal and turnover best, and the ensemble is steadier than LightGBM alone.
 
     The four steps (quantlab/engine/framework.py):
       1. Alpha                    Ensemble21dAlpha (above): daily UP insights for the top share, lasting hold_days

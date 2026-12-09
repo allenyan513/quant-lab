@@ -25,6 +25,7 @@ nothing at all when stderr is not a terminal.
 """
 from __future__ import annotations
 
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -70,7 +71,6 @@ def fields(rows, out=None, right: bool = False) -> None:
 def table(columns, rows, out=None) -> None:
     """Rows under a bold header, each column as wide as its widest cell; columns are (title, "<" or ">"). The last column is cut
     with … to fit the terminal's width, so a long description never wraps under the next row. A cell "-" is dim (nothing there)."""
-    import shutil
     out = _out(out)
     rows = [[str(c) for c in r] for r in rows]
     widths = [max([len(t)] + [len(r[i]) for r in rows]) for i, (t, _) in enumerate(columns)]

@@ -37,6 +37,7 @@ from pathlib import Path
 
 from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
+from quantlab.engine import registry
 
 FORMAT = 1
 PREFIX = "paper"
@@ -119,7 +120,6 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
 
     notes = []
     seg = acct["segments"][-1] if acct["segments"] else None
-    from quantlab.engine import registry
     if seg is not None and seg["code"] != strategy.code and registry.same(seg["code"], strategy.code) is None:
         seg["code"] = strategy.code                 # recorded before fingerprints changed format (2026-12-03): the same segment goes on
         notes.append("code fingerprint recorded in the new format; segment goes on")
@@ -214,22 +214,23 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
               "traded": round(sum((r.get("traded") or 0.0 for r in trading), 0.0), 2)}
     if not trading or not account.get("cash"):
         return totals, {}, {}
-    import pandas as pd
+    import pandas as pd  # lazy: loads pandas
 
-    from quantlab.engine.statistics import summarize
+    from quantlab.engine.statistics import summarize  # lazy: loads pandas
     equity = pd.Series([r["equity"] for r in trading], index=[date.fromisoformat(r["day"]) for r in trading])
     marks = [r for r in days if r.get("benchmark") is not None]
     bench = pd.Series([r["benchmark"] for r in marks], index=[date.fromisoformat(r["day"]) for r in marks]) if marks else None
+    cash = pd.Series([r.get("cash") for r in trading], index=equity.index, dtype=float)
     stats, charts = summarize(equity, float(account["cash"]), bench, traded=totals["traded"], fees=totals["fees"],
-                              dividends=totals["dividends"], fills=totals["fills"])
+                              dividends=totals["dividends"], fills=totals["fills"], cash=cash)
     return totals, stats, charts
 
 
-# -- Reading an account the way a backtest's run directory is read (the console's Orders and Log tabs) --
+# -- Reading an account the way a backtest's run directory is read (quantlab/engine/report.py) --
 
 def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], limit: int, offset: int = 0,
           symbol: str | None = None) -> dict:
-    """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows (api/internal/backtests.py).
+    """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows.
     Reads only the day files the page needs (the days index counts each day's fills); a symbol filter reads every day with fills."""
     want = symbol.strip().upper() if symbol else None
     rows = [r for r in reversed(days) if r.get("fills")]
@@ -255,7 +256,7 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
 
 
 def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
-    from quantlab.engine.api import run_algorithm
+    from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:
         run_dir = Path(tmp) / "run"
         r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, initial=initial, run_dir=run_dir,
