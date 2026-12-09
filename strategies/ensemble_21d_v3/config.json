@@ -1,0 +1,18 @@
+{
+  "author": "Ligang Yan",
+  "author_email": "wsyanligang@gmail.com",
+  "description": "Buy stocks entering the top 1% of an ensemble ranking of the next 21 trading days (trading at least $10M a day), sell once out of the top 10%, size by 1/volatility, sell everything after a 15% drawdown",
+  "parameters": {
+    "top": "0.01",
+    "keep": "0.10",
+    "min_hold": "30",
+    "min_adv": "10000000",
+    "drawdown_cut": "0.15"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
