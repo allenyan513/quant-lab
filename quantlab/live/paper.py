@@ -220,8 +220,9 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
     equity = pd.Series([r["equity"] for r in trading], index=[date.fromisoformat(r["day"]) for r in trading])
     marks = [r for r in days if r.get("benchmark") is not None]
     bench = pd.Series([r["benchmark"] for r in marks], index=[date.fromisoformat(r["day"]) for r in marks]) if marks else None
+    cash = pd.Series([r.get("cash") for r in trading], index=equity.index, dtype=float)
     stats, charts = summarize(equity, float(account["cash"]), bench, traded=totals["traded"], fees=totals["fees"],
-                              dividends=totals["dividends"], fills=totals["fills"])
+                              dividends=totals["dividends"], fills=totals["fills"], cash=cash)
     return totals, stats, charts
 
 

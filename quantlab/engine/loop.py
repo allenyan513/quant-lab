@@ -387,7 +387,7 @@ class Engine(Context):
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
-                                  fills=sum(1 for f in b.fills if f.order_id))
+                                  fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"])
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats

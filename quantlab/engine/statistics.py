@@ -5,7 +5,9 @@ Input is the total assets after each trading day's close (brokerage.DayRecord) a
     statistics (run.json "statistics", all strings)
         total return, annual return, annual volatility, Sharpe (risk-free rate 0), max drawdown,
         benchmark return, benchmark annual return, excess annual return (annual return - benchmark annual),
-        turnover (annualized: traded value / average total assets / years), number of fills, fees, dividend income, end equity
+        turnover (annualized: traded value / average total assets / years), number of fills, fees, dividend income, end equity,
+        and when each day's cash is given (2026-12-08, #401): max and average exposure (holdings / equity after the close; holdings
+        are net, shorts count negative) and the number of days that ended with negative cash (borrowed money)
     charts (charts/)
         Equity: strategy and benchmark, both starting from 1
         Drawdown: strategy
@@ -23,9 +25,11 @@ YEAR = 252
 
 
 def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = None, *, traded: float = 0.0,
-              fees: float = 0.0, dividends: float = 0.0, fills: int = 0) -> tuple[dict[str, str], dict[str, dict]]:
+              fees: float = 0.0, dividends: float = 0.0, fills: int = 0,
+              cash: pd.Series | None = None) -> tuple[dict[str, str], dict[str, dict]]:
     """equity: row index is the date, value is the total assets after the close. bench: the benchmark's total-return price, indexed by date,
-    the first value is the close of the trading day before the start (if missing, count from the first day). Returns (statistics, charts)."""
+    the first value is the close of the trading day before the start (if missing, count from the first day). cash: the cash after each
+    close, on the same dates as equity (optional: without it there are no exposure statistics). Returns (statistics, charts)."""
     equity = equity.astype(float)
     n = len(equity)
     if n == 0 or start_cash <= 0:
@@ -51,6 +55,8 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
         "Dividends": _money(dividends),
         "End Equity": _money(equity.iloc[-1]),
     }
+    if cash is not None:
+        stats.update(_exposure(equity, cash.astype(float).reindex(equity.index)))
     charts = {"Equity": {"Strategy": _points(nav)}, "Drawdown": {"Strategy": _points(drawdown)}}
     if bench is not None and len(bench.dropna()) >= 2:
         b = bench.astype(float).dropna()
@@ -63,6 +69,15 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
         stats["Excess Annual Return"] = _pct(annual - b_annual)
         charts["Equity"]["Benchmark"] = _points(b)
     return stats, charts
+
+
+def _exposure(equity: pd.Series, cash: pd.Series) -> dict[str, str]:
+    """How much of the equity was in holdings after each close (above 100%: on borrowed cash), and how many days cash was below zero."""
+    ok = equity > 0
+    exposure = ((equity - cash) / equity)[ok & cash.notna()]
+    return {"Max Exposure": _pct(exposure.max() if len(exposure) else float("nan")),
+            "Average Exposure": _pct(exposure.mean() if len(exposure) else float("nan")),
+            "Days With Negative Cash": str(int((cash < 0).sum()))}
 
 
 def _annual(growth: float, years: float) -> float:
