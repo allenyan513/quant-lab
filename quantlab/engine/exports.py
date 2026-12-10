@@ -30,6 +30,7 @@ from .brokerage import (  # noqa: F401
     SecurityPortfolioManager,
 )
 from .framework import (  # noqa: F401
+    AlgorithmSettings,
     AlphaModel,
     ConfidenceWeightingPortfolioConstructionModel,
     EqualWeightingPortfolioConstructionModel,
@@ -43,6 +44,7 @@ from .framework import (  # noqa: F401
     ManualUniverseSelectionModel,
     MaximumDrawdownPercentPerSecurity,
     MaximumDrawdownPercentPortfolio,
+    MaximumSectorExposureRiskManagementModel,
     MaximumSecurityWeight,
     MaximumUnrealizedProfitPercentPerSecurity,
     NullAlphaModel,
@@ -52,6 +54,7 @@ from .framework import (  # noqa: F401
     PortfolioConstructionModel,
     RiskManagementModel,
     TopRankPortfolioConstructionModel,
+    TrailingStopRiskManagementModel,
     UniverseSelectionModel,
 )
 from .fundamental import FieldNotMapped, Fundamental  # noqa: F401
@@ -83,6 +86,7 @@ __all__ = [
     "EqualWeightingPortfolioConstructionModel", "ExecutionModel", "FundamentalUniverseSelectionModel", "ImmediateExecutionModel",
     "Insight", "InsightDirection", "InsightType", "InsightWeightingPortfolioConstructionModel", "ManualUniverseSelectionModel",
     "MaximumDrawdownPercentPerSecurity", "MaximumDrawdownPercentPortfolio", "MaximumSecurityWeight",
+    "MaximumSectorExposureRiskManagementModel", "TrailingStopRiskManagementModel", "AlgorithmSettings",
     "MaximumUnrealizedProfitPercentPerSecurity", "NullAlphaModel", "NullExecutionModel", "NullPortfolioConstructionModel",
     "NullRiskManagementModel", "PortfolioConstructionModel", "RiskManagementModel", "TopRankPortfolioConstructionModel",
     "UniverseSelectionModel", "Label", "TrainingData", "TrainingError",

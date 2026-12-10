@@ -15,7 +15,8 @@ Usage is the same as QC:
     self.set_execution(ImmediateExecutionModel())
 
 **When it runs**: every trading day after the close, once the daily bar has arrived (after on_data): Alpha produces new views -> Portfolio produces targets (only when the effective views
-really changed: any one's latest up/down, weight or confidence differs; an expired "flat" view does not count) -> Risk looks every day -> Execution places orders. Orders fill at the next trading day's open under the fill rules (brokerage.py).
+really changed: any one's latest up/down, weight or confidence differs; an expired "flat" view does not count; or when its
+rebalance timetable is due) -> Risk looks every day -> Execution places orders. Orders fill at the next trading day's open under the fill rules (brokerage.py).
 When the pool changes (selection runs every day at 00:00), Alpha and Portfolio get on_securities_changed.
 
 **PortfolioTarget quantity**: in the framework it is **shares** (`PortfolioTarget.percent(algorithm, symbol, 0.05)` converts from a fraction of total assets,
@@ -32,7 +33,7 @@ from enum import IntEnum
 from itertools import count
 
 from .brokerage import PortfolioTarget
-from .symbol import Symbol
+from .symbol import Resolution, Symbol
 
 _ids = count(1)
 
@@ -136,9 +137,38 @@ class PortfolioConstructionModel:
     # Platform extension: before create_targets the framework looks up, in one query, the last bars of every stock with an
     # active insight (and every holding). A model that prices only a few of them sets this False and looks up its own (TopRank).
     prefetch_insights = True
+    _timetable = None
+    _rebalance_at: datetime | None = None
+    _rebalanced = False
+
+    def __init__(self, rebalance=None):
+        """QC's `rebalance`: also rebalance on a timetable, not only when the views change. A timedelta
+        (timedelta(days=7): weekly), Resolution.DAILY, or a function(now) -> the next rebalance time (None: no more
+        rebalancing by time). `now` is the exchange's time (QC passes UTC, which moves a weekly rebalance a day at
+        daylight saving changes). With self.settings.rebalance_portfolio_on_insight_changes = False the timetable is the
+        only trigger: new views wait for the next rebalance (QC the same); without a timetable that setting does
+        nothing here. A subclass with its own __init__ passes it on: super().__init__(rebalance)."""
+        self._timetable = rebalance
 
     def create_targets(self, algorithm, insights: list[Insight]) -> list[PortfolioTarget]:
         return []
+
+    def rebalance_due(self, now: datetime) -> bool:
+        """True on the first call and whenever the timetable's time has come; then the next time is set. False when
+        there is no timetable."""
+        r = self._timetable
+        if r is None or (self._rebalanced and (self._rebalance_at is None or now < self._rebalance_at)):
+            return False
+        if isinstance(r, timedelta):
+            nxt = now + r
+        elif r == Resolution.DAILY:
+            nxt = now + timedelta(days=1)
+        elif callable(r):
+            nxt = r(now)
+        else:
+            raise TypeError(f"rebalance must be a timedelta, Resolution.DAILY or a function, not {r!r}")
+        self._rebalanced, self._rebalance_at = True, nxt
+        return True
 
     def on_securities_changed(self, algorithm, changes) -> None:
         pass
@@ -310,6 +340,76 @@ class MaximumDrawdownPercentPortfolio(RiskManagementModel):
         return []
 
 
+class TrailingStopRiskManagementModel(RiskManagementModel):
+    """Sell a stock once it has fallen maximum_drawdown_percent (default 5%) from its highest price since it was bought
+    (a short: risen that much from its lowest). The high starts at the cost and is followed at each close; a stock sold
+    and bought again starts over. QC follows the holding's value instead of its price, so there buying more shares
+    moves the high; here it does not."""
+
+    def __init__(self, maximum_drawdown_percent: float = 0.05):
+        self.maximum_drawdown_percent = abs(maximum_drawdown_percent)
+        self._extreme: dict[Symbol, tuple[bool, float]] = {}          # stock -> (long?, best price since opened)
+
+    def manage_risk(self, algorithm, targets):
+        out = []
+        holdings = algorithm.portfolio.holdings()
+        for s in [s for s in self._extreme if s not in holdings]:
+            del self._extreme[s]                                     # sold: forget its high
+        for s, h in holdings.items():
+            price, long = h.price, h.quantity > 0
+            if not math.isfinite(price) or price <= 0:
+                continue
+            side, best = self._extreme.get(s, (None, None))
+            if side is not long:
+                best = h.average_price
+            best = max(best, price) if long else min(best, price)
+            self._extreme[s] = (long, best)
+            if (price / best - 1 if long else best / price - 1) < -self.maximum_drawdown_percent:
+                del self._extreme[s]
+                out.append(PortfolioTarget(s, 0, tag=f"risk: down {self.maximum_drawdown_percent:.0%} from its peak"))
+        return out
+
+
+class MaximumSectorExposureRiskManagementModel(RiskManagementModel):
+    """No sector above maximum_sector_exposure (default 20%) of total assets. When the new targets of a sector, with what
+    is held there and not re-targeted, add up to more, every position of that sector is scaled down by the same ratio
+    (QC the same). The sector is the stock's Morningstar sector known at the time (fundamentals' asset_classification),
+    looked up once per stock; a stock with none is not counted. QC checks every sector at every step; here only the
+    sectors Portfolio just produced targets for, so prices drifting alone do not trade."""
+
+    def __init__(self, maximum_sector_exposure: float = 0.20):
+        if maximum_sector_exposure <= 0:
+            raise ValueError("maximum_sector_exposure must be above 0")
+        self.maximum_sector_exposure = maximum_sector_exposure
+        self._sector: dict[Symbol, float | None] = {}
+
+    def _sectors(self, algorithm, symbols) -> None:
+        missing = [s for s in symbols if s not in self._sector]
+        if missing:
+            for s, f in zip(missing, algorithm.fundamentals(missing), strict=True):
+                code = f.asset_classification.morningstar_sector_code if f is not None else None
+                self._sector[s] = code if code is not None and math.isfinite(code) else None
+
+    def manage_risk(self, algorithm, targets):
+        if not targets:
+            return []
+        holdings = algorithm.portfolio.holdings()
+        quantity = {s: h.quantity for s, h in holdings.items()}
+        quantity.update({t.symbol: t.quantity for t in targets})
+        self._sectors(algorithm, list(quantity))
+        touched = {self._sector[t.symbol] for t in targets} - {None}
+        cap = self.maximum_sector_exposure * algorithm.portfolio.total_portfolio_value
+        out = []
+        for sector in touched:
+            members = [s for s in quantity if self._sector[s] == sector and quantity[s]]
+            price = {s: algorithm.portfolio[s].price for s in members}
+            members = [s for s in members if math.isfinite(price[s]) and price[s] > 0]
+            total = sum(abs(quantity[s]) * price[s] for s in members)
+            if cap > 0 and total > cap:
+                out += [PortfolioTarget(s, math.trunc(quantity[s] * cap / total), tag="risk: sector cap") for s in members]
+        return out
+
+
 class MaximumSecurityWeight(RiskManagementModel):
     """Platform extension (not in QC): a single stock's target does not exceed max_weight (default 10%) of total assets; anything over is capped."""
 
@@ -334,19 +434,36 @@ class MaximumSecurityWeight(RiskManagementModel):
 
 class ImmediateExecutionModel(ExecutionModel):
     """Target reached in one go: target shares - current holding - orders already pending, filled with a market order.
+    An order worth less than self.settings.minimum_order_margin_portfolio_percentage of total assets is skipped (QC's
+    setting; its default is 0.1%, here 0 so results stay as they were), except one that sells a position entirely.
     Orders that shrink a position are placed first (QC orders targets by margin impact too), so a cash account counts their
     proceeds when it checks the buys."""
 
     def execute(self, algorithm, targets):
+        settings = getattr(algorithm, "settings", None)
+        smallest = getattr(settings, "minimum_order_margin_portfolio_percentage", 0.0) or 0.0
+        smallest *= algorithm.portfolio.total_portfolio_value
         orders = []
         for t in targets:
             s = t.symbol
             now = algorithm.portfolio[s].quantity + sum(o.quantity for o in algorithm.transactions.get_open_orders(s))
             q = math.trunc(t.quantity) - now
+            if q and smallest and math.trunc(t.quantity) and abs(q) * algorithm.portfolio[s].price < smallest:
+                continue                          # too small to be worth a trade (a full sale always goes)
             if q:
                 orders.append((abs(now + q) > abs(now), s, q, t.tag))
         for _, s, q, tag in sorted(orders, key=lambda x: x[0]):
             algorithm.market_order(s, q, tag=tag or "framework")
+
+
+class AlgorithmSettings:
+    """self.settings: the QC settings the framework reads. minimum_order_margin_portfolio_percentage: skip orders worth
+    less than this share of total assets (0.01 = 1%; QC's default 0.001, here 0). rebalance_portfolio_on_insight_changes:
+    with a Portfolio timetable (`rebalance`), False makes the timetable the only trigger."""
+
+    def __init__(self):
+        self.minimum_order_margin_portfolio_percentage = 0.0
+        self.rebalance_portfolio_on_insight_changes = True
 
 
 # -- Wiring the five parts together (the engine calls step at each close) --
@@ -395,7 +512,12 @@ class Framework:
         self.insights = [i for i in self.insights if i.is_active(now)]
         sig = self._signature(self.insights)
         # re-produce targets only when the effective views changed (new ones, bullish ones expired, changed to "flat"): rebalancing to equal weight at each close only wastes fees
-        changed = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False) or self.pcm.every_close
+        views = sig != getattr(self, "_last", None) or getattr(self, "_flat_new", False)
+        if self.pcm._timetable is not None and not getattr(getattr(algo, "settings", None),
+                                                           "rebalance_portfolio_on_insight_changes", True):
+            views = False                         # the timetable is the only trigger
+        # by the exchange's clock, not UTC: a weekly timetable stays on the same weekday across daylight saving changes
+        changed = self.pcm.rebalance_due(algo.time) or views or self.pcm.every_close
         self._last, self._flat_new = sig, False
         if changed:
             _prefetch(algo, [i.symbol for i in self.insights] if self.pcm.prefetch_insights else [])
