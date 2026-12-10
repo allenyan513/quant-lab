@@ -338,3 +338,33 @@ def test_minimum_order_margin_skips_small_orders_but_not_full_sales():
     a.settings.minimum_order_margin_portfolio_percentage = 0.01
     ImmediateExecutionModel().execute(a, targets)
     assert sorted(a.orders) == [("B", -5), ("C", 200)]
+
+
+def test_security_initializer_reaches_stocks_never_added(runner, store):
+    """Guards a past mistake (2026-12-09): a framework strategy trading a stock it never added got the default 5 bps and
+    IB fees, whatever its security initializer said. Here QQQ is traded without add_equity: the initializer's 1% slippage
+    and zero fee apply. SPY is added, then removed while held, then sold: its zero fee still applies."""
+    code = HEAD + """
+def costly(s):
+    s.set_fee_model(ConstantFeeModel(0))
+    s.set_slippage_model(ConstantSlippageModel(0.01))
+
+class T(QCAlgorithm):
+    def initialize(self):
+        self.set_security_initializer(costly)
+        self.spy = self.add_equity("SPY").symbol
+        self.set_alpha(Once(lambda a: [Insight.price(a.symbol("QQQ"), 30, InsightDirection.UP, weight=0.4),
+                                       Insight.price(self.spy, 30, InsightDirection.UP, weight=0.4)]))
+        self.set_portfolio_construction(InsightWeightingPortfolioConstructionModel())
+        self.schedule.on(self.date_rules.on(2024, 3, 7), self.time_rules.at(12, 0), self.drop)
+    def drop(self):
+        self.remove_security(self.spy)
+        self.liquidate(self.spy)
+"""
+    r, out = runner(code, date(2024, 3, 4), date(2024, 3, 8))
+    assert r.status == "completed", r.error
+    t = rows(out, "trades.csv")
+    assert {x["symbol"] for x in t} == {"SPY", "QQQ"} and all(float(x["fee"]) == 0 for x in t)
+    qqq = next(x for x in t if x["symbol"] == "QQQ")
+    raw = DataPortal(store).at(date(2024, 3, 6)).prices([K.QQQ], ("open",), bars=1, adjust="raw")["open"].iloc[0]
+    assert float(qqq["price"]) == pytest.approx(raw * 1.01)

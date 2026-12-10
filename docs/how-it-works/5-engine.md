@@ -102,7 +102,7 @@ There is one set of rules for every backtest. They live in `quantlab/engine/brok
 |---|---|
 | When | An order placed at time t fills at the first open (09:30) after t. Before the open (00:00, 09:00): today's open. Later (intraday, at the close, after the close): the next trading day's open. The data is daily, so there is no price at 10:00: an order placed during market hours (`time_rules.after_market_open(…)`, for example) waits a whole day, and the log says so once |
 | Price | The **raw** open (not adjusted for later splits), plus slippage |
-| Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()` |
+| Slippage | Default 5 bps: buys fill 0.05% higher, sells 0.05% lower. Change it per security with `security.set_slippage_model(ConstantSlippageModel(x))` or `NullSlippageModel()`, or for all of them with `self.set_security_initializer(fn)`: `fn` runs once for every security the strategy adds or trades, including stocks a framework strategy trades without adding them and stocks that left its universe |
 | Fees | Interactive Brokers' flat rate: $0.005 per share, at least $1, at most 1% of the trade value. `ConstantFeeModel(0)` means no fees |
 | Order of fills | Sells before buys, so sale proceeds are in the cash before the buys |
 | No open price | The stock is halted or delisted that day: the order is cancelled, with the reason in the log and in `on_order_event` |
