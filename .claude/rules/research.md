@@ -22,6 +22,7 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
 - Read: `quantlab.research.read`, `quantlab.research.panel`. Here you may use `DataPortal(store, as_of=None)` to compute future returns,
   but **the part that computes features and trains models may use only data visible at the time** (point-in-time reads, rolling training); otherwise the conclusion is void.
 - Measure: `quantlab.research.grading` (the ruler). Don't write another set of metrics; whatever the ruler lacks gets added to `quantlab/research/` (with tests).
+- Measure an asset allocation (a few ETFs, nothing ranked): `quantlab.research.allocation`. Its Sharpe is net of the risk-free rate; the engine's is not.
 - Fama-French factors: `quantlab.research.ff`, for research and evaluation only, never in a live strategy.
 
 ## Registration and data
