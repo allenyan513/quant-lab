@@ -19,6 +19,10 @@ from quantlab.data.store import Store, Txn
 
 # benchmark ETFs: sid is fixed at 1-4 and they are created first in the first load
 BENCHMARKS = ["SPY", "RSP", "IWM", "QQQ"]
+# other ETFs we keep (issue #411): the screener is asked for stocks only, so they are named here. A code added here is
+# registered by the next daily update, which fetches its whole history (update.py, _new_history). Never drop one: it
+# would count as delisted once its prices stop.
+ETFS = ["SHY", "IEI", "IEF", "TLT", "AGG", "VEU", "VWO", "EMB"]
 
 
 @dataclass

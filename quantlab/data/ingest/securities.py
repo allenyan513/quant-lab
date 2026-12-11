@@ -18,7 +18,7 @@ import pandas as pd
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient
 
-from . import BENCHMARKS, Context, current_symbols
+from . import BENCHMARKS, ETFS, Context, current_symbols
 
 EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
 PROFILE_COLUMNS = ["symbol", "name", "exchange", "cik", "is_adr", "is_etf", "is_fund", "ipo_date", "sector", "industry"]
@@ -107,8 +107,8 @@ def clean_cik(cik) -> str | None:
 
 
 def tracked(securities: pd.DataFrame) -> pd.DataFrame:
-    """Securities to fetch prices and statements for: common stock (excluding ADRs), plus benchmark ETFs. ADRs,
-    preferred, warrants etc. are only registered, no data fetched."""
+    """Securities to fetch prices and statements for: common stock (excluding ADRs), plus ETFs (BENCHMARKS and ETFS).
+    ADRs, preferred, warrants etc. are only registered, no data fetched."""
     etf = securities["security_type"].eq("etf")
     common = securities["security_type"].eq("common") & ~securities["is_adr"].astype(bool)
     return securities[common | etf]
@@ -263,12 +263,12 @@ def set_first_dates(securities: pd.DataFrame, symbols: pd.DataFrame, first_price
 def run(ctx: Context, prev_day: date) -> set[str]:
     """Match today's list: changed codes get updated, newly seen ones get sids. Existing securities not in today's list:
     left alone.
-    Returns the codes in today's list (including the supplementary list and benchmark ETFs), needed for the delisting
+    Returns the codes in today's list (including the supplementary list and the ETFs), needed for the delisting
     decision."""
     securities, symbols = ctx.read("securities"), ctx.read("symbols")
     current = current_symbols(symbols)
     listing = fetch_listing(ctx.fmp)
-    wanted = list(dict.fromkeys([*BENCHMARKS, *EXTRA, *listing["symbol"]]))
+    wanted = list(dict.fromkeys([*BENCHMARKS, *ETFS, *EXTRA, *listing["symbol"]]))
     listed = set(wanted)
     unknown = [s for s in wanted if s not in current.index]
     if not unknown:
