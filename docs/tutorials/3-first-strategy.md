@@ -142,8 +142,20 @@ It prints the run id, the statistics and where to look next:
           (open it in a browser: no server needed)
 ```
 
-`report.html` is the whole run on one page: the headline numbers, equity against SPY, the drawdown, every statistic, the
-positions at the end and the last fills. It opens in any browser, offline.
+`report.html` is the whole run on one page: full-run headline numbers, growth of $10,000 against your benchmark,
+drawdowns labeled in percent, calendar-year return bars and values, cash exposure when available, every statistic, the positions at the end and the
+last fills. Metric explanations distinguish total from annualized return and explain risk and costs.
+
+It opens in any browser, offline, with no external assets. Hover over a chart (or focus it and use the arrow keys) to
+inspect dates. **Latest year** zooms the growth and drawdown charts; growth is rebased from the previous year-end when
+available, while drawdown retains the peak since the run began. The headline numbers and yearly return bars still
+cover the full run, and the first or last calendar year may be partial. The latest year is not automatically a held-out
+test period. Without JavaScript, full-run charts and tables still show. **Print / save as PDF** prints the current view.
+
+New backtests generate this layout automatically after updating QuantLab. Existing HTML files stay as they were unless
+regenerated with `quantlab.engine.report.write(run_dir)`; regenerating the HTML reads saved outputs and does not rerun
+the strategy or change its numbers. Paper reports use the same layout. If `--evaluate` saved a ruler evaluation, its base-rate edge, t-statistic, coverage
+and verdict appear separately from trading returns.
 
 The run folder holds the details:
 
