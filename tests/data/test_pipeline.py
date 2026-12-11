@@ -10,6 +10,7 @@ from fake_fmp import FakeFmp
 
 from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
+from quantlab.data import load as load_mod
 from quantlab.data import update as update_mod
 from quantlab.data.fmp import FmpError
 from quantlab.data.load import last_settled_session, load
@@ -38,7 +39,7 @@ def loaded(world, tmp_path, settings, last, first=FIRST, **kw):
     The returned FakeFmp has the calls of the load in .calls, as if it had made them."""
     from quantlab.data.ingest import sectors, securities
     key = (str(world.root), first, last, repr(sorted(kw.items())),
-           update_mod.RECHECK_GROUPS, sectors.GROUPS, securities.MAX_NEW)
+           update_mod.RECHECK_GROUPS, sectors.GROUPS, securities.MAX_NEW, tuple(load_mod.BENCHMARKS))
     if key not in _LOADS:
         src = Path(tempfile.mkdtemp(prefix="ql-load-")) / "data"
         fake = FakeFmp(world, last)
@@ -333,6 +334,37 @@ def test_update_picks_up_a_new_listing(store, tmp_path, settings):
     assert [(i["kind"], i["sid"], i["detail"]["symbol"]) for i in report.issues] == [("new_security", sid, symbol)]
 
 
+def test_update_takes_the_whole_history_of_an_etf_added_to_the_list(store, tmp_path, settings, monkeypatch):
+    """An ETF newly named in ingest.ETFS (the screener never lists ETFs): the next update registers it and fetches its
+    prices, dividends and market cap from the first day of the calendar. A stock first seen the same day gets NEW_HISTORY_DAYS."""
+    from quantlab.data.ingest import securities
+    without = ["SPY", "IWM", "QQQ"]                          # RSP plays the ETF that is added later
+    monkeypatch.setattr(load_mod, "BENCHMARKS", without)
+    monkeypatch.setattr(securities, "BENCHMARKS", without)
+    monkeypatch.setattr(update_mod, "NEW_HISTORY_DAYS", 30)
+    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021"])
+    monkeypatch.setattr(securities, "ETFS", ["RSP"])
+    fake.hide_from_screener = set(fake.sym["symbol_fmp"]) - {"C021", "C022"}      # C022 is the new stock
+    # the fake ETFs pay nothing, so give this one two dividends: one long ago, one lately
+    paid = pd.DataFrame({"sid": K.RSP, "ex_date": [ts("2021-03-19"), ts("2022-12-16")], "amount": [0.25, 0.5]})
+    fake.dividends = pd.concat([fake.dividends[fake.dividends["sid"] != K.RSP], paid.assign(known_date=paid["ex_date"])],
+                               ignore_index=True)
+    day = date(2023, 1, 3)
+    fake.today = day
+    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    new = Store(got.root, report.version)
+    etf, stock = sid_of(new, "RSP"), sid_of(new, "C022")
+    assert {i["sid"] for i in report.issues if i["kind"] == "new_security"} == {etf, stock}
+    assert new.read("securities").set_index("sid").at[etf, "security_type"] == "etf"
+    for table in ("prices_daily", "market_cap"):
+        a = new.read(table, where="sid = ? order by date", params=[etf])
+        b = store.read(table, where="sid = ? and date >= ? and date <= ? order by date", params=[K.RSP, FIRST, day])
+        pd.testing.assert_frame_equal(a.drop(columns="sid"), b.drop(columns="sid"), rtol=1e-9)
+        assert new.read(table, where="sid = ?", params=[stock])["date"].min() >= ts("2022-12-01")
+    assert new.read("dividends", where="sid = ? order by ex_date", params=[etf])["amount"].tolist() == [0.25, 0.5]
+    assert new.read("statements", where="sid = ?", params=[etf]).empty
+
+
 @pytest.mark.slow
 def test_update_survives_a_delisting(store, tmp_path, settings):
     """The delisted one has no prices after 2023-06-30: the update goes on as usual, and the coverage check is not affected by one security."""
@@ -374,6 +406,7 @@ def test_update_takes_only_a_few_new_securities_at_a_time(store, tmp_path, setti
     """The warehouse holds only a few securities, but the list has dozens never seen: one update admits only a part, so the update does not turn into a load."""
     from quantlab.data.ingest import sectors, securities
     monkeypatch.setattr(securities, "MAX_NEW", 3)
+    monkeypatch.setattr(securities, "ETFS", [])              # the fake FMP does not know them
     monkeypatch.setattr(sectors, "GROUPS", 10 ** 6)          # the sector rotation does not reach any security this time
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
     day = date(2023, 1, 3)

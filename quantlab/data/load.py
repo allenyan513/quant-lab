@@ -24,7 +24,7 @@ from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data.fmp import FmpClient, FmpError, chunks
-from quantlab.data.ingest import BENCHMARKS, Context, current_symbols, fx, prices, securities, statements
+from quantlab.data.ingest import BENCHMARKS, ETFS, Context, current_symbols, fx, prices, securities, statements
 from quantlab.data.store import Store
 from quantlab.data.update import SETTLE, Recorder, tracked_symbols
 
@@ -103,7 +103,7 @@ def _load_securities(store: Store, fmp: FmpClient, recorder: Recorder, day: date
         wanted = list(dict.fromkeys([*BENCHMARKS, *only]))
     else:
         listing = securities.fetch_listing(fmp)
-        wanted = list(dict.fromkeys([*BENCHMARKS, *securities.EXTRA, *listing["symbol"]]))
+        wanted = list(dict.fromkeys([*BENCHMARKS, *ETFS, *securities.EXTRA, *listing["symbol"]]))
     unknown = [s for s in wanted if s not in current.index]
     if not unknown:
         return store

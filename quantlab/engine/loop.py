@@ -146,7 +146,9 @@ class Engine(Context):
         return self.base.at(datetime.combine(day, cal.close_time(day)))
 
     def security_of(self, symbol: Symbol):
-        return dict.get(self.algo.securities, symbol)
+        """The Security whose fee, slippage and leverage the broker uses: the added one, or else the one made for a stock
+        the strategy trades without adding it (or that left the universe), through the security initializer."""
+        return dict.get(self.algo.securities, symbol) or self.algo._security_for(symbol)
 
     def order_event(self, ev: OrderEvent) -> None:
         if _overrides(self.algo, "on_order_event"):

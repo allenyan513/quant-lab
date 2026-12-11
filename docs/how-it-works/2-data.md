@@ -73,6 +73,7 @@ timeline
 ```
 
 - A new ticker on today's list gets the next free `sid` (`quantlab/data/ingest/securities.py`). SPY, RSP, IWM and QQQ are always sids 1 to 4.
+- ETFs are never on that list (it is asked for stocks only), so the ones we keep are named in `quantlab/data/ingest/__init__.py`: `BENCHMARKS` (the four above) and `ETFS` (SHY, IEI, IEF, TLT, AGG, VEU, VWO and EMB, for allocation research). Add a ticker to `ETFS`, and the next daily update registers it and fetches its whole history from 2006; a new stock gets 3 years.
 - A rename keeps the `sid`: when FMP's symbol-change list says `OLDT -> NEWT`, or when the CIK and share class match a security whose ticker just disappeared (that guess is recorded as an issue for a person to confirm).
 - `company_id` is the CIK padded to 10 digits, or `S<sid>` without one: two share classes of one company share it.
 - In code, turn tickers into sids with `portal.sids(["AAPL", ...])`, and back with `portal.symbols(sids)`. Both use the ticker in effect at the portal's `as_of`.

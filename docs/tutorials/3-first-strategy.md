@@ -105,9 +105,9 @@ Parameters are strings in `config.json`; `get_parameter` turns them into the typ
 | Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql data info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
 | Stock pool | the 500 largest by `log_cap` | `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point in time. There is no index-membership data (no historical S&P 500 lists) |
 | Signal | `rsi_14`, `ma_200` | Any feature column, your own table (`self.mine(...)`), or prices (`self.history(...)`) |
-| Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel`, or your own subclass |
-| Risk | at most 10% per stock; sell a stock 15% below its cost | `MaximumDrawdownPercentPortfolio`, `MaximumUnrealizedProfitPercentPerSecurity`, or your own subclass |
-| Orders | `ImmediateExecutionModel`: market orders | Market orders only, filled at the next open with fees and slippage. Limit and stop orders are not built yet |
+| Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel` (each takes QC's `rebalance=timedelta(days=7)` to also rebalance on a timetable), or your own subclass |
+| Risk | at most 10% per stock; sell a stock 15% below its cost | `MaximumDrawdownPercentPortfolio`, `MaximumUnrealizedProfitPercentPerSecurity`, `TrailingStopRiskManagementModel` (sell 15% below the peak since bought), `MaximumSectorExposureRiskManagementModel` (no sector above 20%), or your own subclass |
+| Orders | `ImmediateExecutionModel`: market orders | Market orders only, filled at the next open with fees and slippage. Limit and stop orders are not built yet. `self.settings.minimum_order_margin_portfolio_percentage = 0.01` skips orders worth less than 1% of the equity |
 
 You don't have to use the framework: `strategies/momentum_top20` does the same kind of thing with one scheduled `rebalance` and `self.set_holdings(...)`.
 
@@ -142,8 +142,20 @@ It prints the run id, the statistics and where to look next:
           (open it in a browser: no server needed)
 ```
 
-`report.html` is the whole run on one page: the headline numbers, equity against SPY, the drawdown, every statistic, the
-positions at the end and the last fills. It opens in any browser, offline.
+`report.html` is the whole run on one page: full-run headline numbers, growth of $10,000 against your benchmark,
+drawdowns labeled in percent, calendar-year return bars and values, cash exposure when available, every statistic, the positions at the end and the
+last fills. Metric explanations distinguish total from annualized return and explain risk and costs.
+
+It opens in any browser, offline, with no external assets. Hover over a chart (or focus it and use the arrow keys) to
+inspect dates. **Latest year** zooms the growth and drawdown charts; growth is rebased from the previous year-end when
+available, while drawdown retains the peak since the run began. The headline numbers and yearly return bars still
+cover the full run, and the first or last calendar year may be partial. The latest year is not automatically a held-out
+test period. Without JavaScript, full-run charts and tables still show. **Print / save as PDF** prints the current view.
+
+New backtests generate this layout automatically after updating QuantLab. Existing HTML files stay as they were unless
+regenerated with `quantlab.engine.report.write(run_dir)`; regenerating the HTML reads saved outputs and does not rerun
+the strategy or change its numbers. Paper reports use the same layout. If `--evaluate` saved a ruler evaluation, its base-rate edge, t-statistic, coverage
+and verdict appear separately from trading returns.
 
 The run folder holds the details:
 

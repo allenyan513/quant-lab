@@ -63,7 +63,7 @@ def test_report_is_one_page_with_what_the_run_left(tmp_path):
     (run / "trades.csv").write_text("day,symbol,quantity,price\n2024-01-03,AAA,10,5.5\n")
     page = report.write(run).read_text(encoding="utf-8")
     assert "x&lt;y" in page and "<svg" in page and "Sharpe Ratio" in page and "AAA" in page
-    assert "<script" not in page and "http" not in page.split("</style>")[0]            # nothing to load: opens offline
+    assert "<script src=" not in page and "http" not in page.split("</style>")[0]        # inline assets only: opens offline
 
 
 def test_report_of_a_failed_run_shows_the_error(tmp_path):
