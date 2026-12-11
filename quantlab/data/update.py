@@ -66,7 +66,7 @@ from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-e
 HEAL_SESSIONS = 5                  # refetch prices for this many recent trading days every day
 # wait this long after the close before accepting that day's data (intraday endpoints already hold a partial "today")
 SETTLE = timedelta(minutes=30)
-NEW_HISTORY_DAYS = 3 * 366         # how much history to fetch for a newly appeared security
+NEW_HISTORY_DAYS = 3 * 366         # how much history to fetch for a newly appeared stock (an ETF: all of it, _new_history)
 # statement recheck: each day checks 1/60 of the securities, one full pass per 60 trading days (finds restatements)
 RECHECK_GROUPS = 60
 # overdue and not reported: each day checks 1/5 of them, so companies that never report are not checked in vain every
@@ -140,8 +140,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         first = cal.sessions_between(done - timedelta(days=20), done)[-HEAL_SESSIONS:][0]
         px, failed = prices.fetch_prices(fmp, symbols, first, day)
         new_symbols = {s: sid for s, sid in symbols.items() if sid in new_sids}
-        if new_symbols:
-            history, _ = prices.fetch_prices(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)
+        new_history = _new_history(store, sec, new_symbols, day)
+        for part, since in new_history:
+            history, _ = prices.fetch_prices(fmp, part, since, day)
             px = pd.concat([history, px], ignore_index=True).drop_duplicates(["sid", "date"], keep="last")
         ctx.failed += failed
         _require_day(px, symbols, day, done)
@@ -164,8 +165,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
 
         # splits and dividends
         splits, dividends = prices.fetch_recent_actions(fmp, symbols, first - timedelta(days=7), day)
-        if new_symbols:
-            s2, d2 = prices.fetch_actions(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day)
+        for part, since in new_history:
+            s2, d2 = prices.fetch_actions(fmp, part, since, day)
             splits, dividends = _stack(splits, s2), _stack(dividends, d2)
         splits = splits.drop_duplicates(["sid", "date"])
         if len(splits):
@@ -193,8 +194,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         # comparison.
         old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
         caps = prices.fetch_cap_history(fmp, old_symbols, first, day)
-        if new_symbols:
-            caps = _stack(caps, prices.fetch_cap_history(fmp, new_symbols, day - timedelta(days=NEW_HISTORY_DAYS), day))
+        for part, since in new_history:
+            caps = _stack(caps, prices.fetch_cap_history(fmp, part, since, day))
         caps = caps.drop_duplicates(["sid", "date"], keep="last")
         ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
@@ -341,13 +342,27 @@ def _jumps(closes: pd.Series | None, d: pd.Timestamp, ratio: float, ok: tuple[fl
 
 
 def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> dict[str, int]:
-    """Securities to fetch data for: FMP code -> sid. Common stocks (excluding ADRs) and benchmark ETFs that are not yet
-    delisted."""
+    """Securities to fetch data for: FMP code -> sid. Common stocks (excluding ADRs) and ETFs that are not yet delisted."""
     alive = securities.tracked(securities_df)
     alive = alive[alive["last_date"].isna()]
     current = current_symbols(symbols_df)
     current = current[current.isin(alive["sid"])]
     return {str(s): int(sid) for s, sid in current.items()}
+
+
+def _new_history(store: Store, sec: pd.DataFrame, new_symbols: dict[str, int], day: date) -> list[tuple[dict[str, int], date]]:
+    """How far back to fetch newly appeared securities: [(codes, first day)]. A stock: NEW_HISTORY_DAYS. An ETF: from the
+    first day of the trading calendar, because ETFs are named by hand (ingest.ETFS) to be backtested over the whole
+    history, and the backfill skips them (it only fills the time before the first load)."""
+    etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
+    stocks = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
+    funds = {s: sid for s, sid in new_symbols.items() if sid in etfs}
+    out = []
+    if stocks:
+        out.append((stocks, day - timedelta(days=NEW_HISTORY_DAYS)))
+    if funds:
+        out.append((funds, date.fromisoformat(store.info("calendar")["min_date"])))
+    return out
 
 
 def _require_day(px: pd.DataFrame, symbols: dict[str, int], day: date, done: date) -> None:
