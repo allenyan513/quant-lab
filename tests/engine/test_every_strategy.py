@@ -19,6 +19,7 @@ from quantlab.engine.api import STRATEGIES
 DEFAULT = (date(2023, 2, 27), date(2023, 4, 10), None)      # LATE_FILER's late period has just become known
 # Strategies that need another window or parameters on the fake data, each with why.
 RUNS = {
+    "global_etf": (*DEFAULT[:2], {"us_bonds": "RSP", "intl_stocks": "QQQ", "intl_bonds": "IWM"}),   # the fake data has no bond or foreign ETFs
     "short_7d": (date(2023, 2, 27), date(2023, 4, 10), {"grid": "M", "version": "t1"}),   # fake data: monthly features, model t1
     "short_7d_wf": (date(2024, 12, 2), date(2024, 12, 20), None),    # trains on daily features: the fake data has them in Dec 2024
     "ensemble_21d": (date(2024, 12, 2), date(2024, 12, 30), None),   # trains on daily features with a 21-day label: the first answers come in mid-December
