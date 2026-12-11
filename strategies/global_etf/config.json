@@ -1,0 +1,16 @@
+{
+  "author": "Ligang Yan",
+  "author_email": "wsyanligang@gmail.com",
+  "description": "Four ETFs: 70/30 stocks and bonds, 70/30 US and abroad, rebalanced every 6 months",
+  "parameters": {
+    "us_bonds": "IEF",
+    "intl_stocks": "VEU",
+    "intl_bonds": "EMB"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
