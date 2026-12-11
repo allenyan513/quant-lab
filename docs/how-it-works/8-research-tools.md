@@ -285,6 +285,43 @@ Evaluation: main 2.0, main_t 0.76, main_2008_2020 6.16, main_2021 0.89, s_d 2.22
 
 This is how the ranking strategies are checked: the trading statistics say whether the portfolio made money; the ruler says whether the ranking itself was any good.
 
+## Measuring an allocation
+
+The ruler scores a ranking of stocks. A fixed mix of a few ETFs ranks nothing, so `quantlab/research/allocation.py` measures the whole portfolio instead: how much it made, and how rough the ride was. It reads the daily value that every backtest saves.
+
+```python
+from quantlab.research.allocation import compare, growth, measure, risk_free
+from quantlab.research.read import open_store
+
+rf = risk_free(open_store())
+g = growth("data/runs/<run_id>")                 # columns Strategy and Benchmark, 1 at the start
+measure(g["Strategy"], rf)                       # one portfolio: a dict of numbers
+measure(g["Strategy"], rf, end="2017")           # only part of the history
+compare({"mine": g["Strategy"], "SPY": g["Benchmark"]}, rf)      # a table, one row each
+```
+
+| Number | The question it answers |
+|---|---|
+| `sharpe` | How much did it earn **above cash** for each unit of ups and downs? |
+| `sortino` | The same, but only the downs count as risk |
+| `max_drawdown` | What was the worst fall from a high? |
+| `calmar` | How many times that fall does it earn in a year? |
+| `underwater_days` | What was the longest wait to get back to a previous high? `underwater_to` is empty if it is still waiting |
+| `worst_year`, `worst_year_return` | Which calendar year hurt the most? Only complete years count |
+| `worst_3y`, `median_3y`, `worst_5y`, `median_5y` | Had you held it for any 3 (or 5) years: the worst and the typical return per year |
+
+**Why this Sharpe is not the one in the report.** The report takes the interest on cash as 0, so anything that behaves like cash looks brilliant. From January 2008 to September 2026:
+
+| ETF | Sharpe in the report | Sharpe here |
+|---|---|---|
+| SHY (1–3 year Treasuries) | 1.05 | 0.14 |
+| IEF (7–10 year Treasuries) | 0.41 | 0.21 |
+| SPY | 0.64 | 0.57 |
+
+By the first column, SHY beats the stock market. By the second, it barely beats cash, which is the truth.
+
+The interest comes from the Fama-French data, which is published a couple of months late: for the days after it ends the last known month is used, and `rf_carried_days` says how many there were. `compare` refuses portfolios that don't cover the same days, because one that started after 2008 would look safer than it is.
+
 ## Where it lives in the code
 
 | File | What is there |
@@ -297,6 +334,7 @@ This is how the ranking strategies are checked: the trading statistics say wheth
 | `quantlab/research/events.py` | Event studies |
 | `quantlab/research/lab/` | `ql admin lab ablate`: presets, columns, training, comparison |
 | `quantlab/research/ff.py` | Fama-French factors and alpha |
+| `quantlab/research/allocation.py` | Risk and return of an asset allocation |
 | `quantlab/research/evaluate.py` | `ql backtest --evaluate` |
 | `quantlab/cli/study.py` | `ql admin study …` |
 | `research/` | Your notebooks, one folder per topic |
