@@ -7,7 +7,8 @@ from AlgorithmImports import *
 class MomentumFrameworkAlpha(AlphaModel):
     """Step 1, alpha: on the first trading day of each month, pick the `top` stocks with the strongest momentum
     (the last 12 months, skipping the most recent month) and emit an UP insight for each. Stocks picked last month
-    but not this month get a FLAT insight, so portfolio construction sells them.
+    but not this month get a FLAT insight, so portfolio construction sells them. Each insight's tag says why
+    (e.g. "momentum_12_1 rank 3/480, score 0.4123: in top 20"), so the daily insights file explains every signal.
 
     Replace this with your own signal. You can read the factor library (algorithm.features), your own data
     (algorithm.mine, the tables in data/mine/) and price history (algorithm.history). You only ever see data
@@ -25,9 +26,20 @@ class MomentumFrameworkAlpha(AlphaModel):
         f = algorithm.features(names=["momentum_12_1"], grid="M")
         if f.empty:
             return []
-        best = set(f["momentum_12_1"].dropna().nlargest(self.top).index)
-        insights = [Insight.price(s, timedelta(days=40), InsightDirection.UP) for s in best]
-        insights += [Insight.price(s, timedelta(days=40), InsightDirection.FLAT) for s in self.held - best]
+        scores = f["momentum_12_1"].dropna()
+        best = set(scores.nlargest(self.top).index)
+        rank = scores.rank(ascending=False, method="first")      # 1 = strongest; only for the note, the pick above decides
+
+        def why(s, verdict):
+            """The reason, written in the insight's tag (and so in insights/<date>.json): the rule, the rank and the score."""
+            if s not in rank.index:
+                return f"momentum_12_1: no score this month, {verdict}"
+            return f"momentum_12_1 rank {int(rank[s])}/{len(scores)}, score {scores[s]:.4f}: {verdict}"
+
+        insights = [Insight.price(s, timedelta(days=40), InsightDirection.UP, tag=why(s, f"in top {self.top}"))
+                    for s in best]
+        insights += [Insight.price(s, timedelta(days=40), InsightDirection.FLAT, tag=why(s, f"out of top {self.top}"))
+                     for s in self.held - best]
         self.held = best
         return insights
 
