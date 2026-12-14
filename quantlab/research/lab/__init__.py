@@ -126,11 +126,10 @@ def ablate(add: Sequence[str] = (), *, add_files: Sequence[str | Path] = (), add
 
     if not register:
         return run()
-    from .. import experiments as E  # lazy: loads psycopg
+    from .. import experiments as E  # lazy: loads pandas
     params = {"preset": p.to_dict(), "horizon": horizon, "grid": grid, "add": stock, "add_market": mkts,
               "sources": sources}
-    # Register as a study (kind = study): the database only allows backtest / study / live, and the console research
-    # page only lists study. The name lab_ablate belongs to the long-term grade
+    # Register as a study (kind = study), listed with the other studies. The name lab_ablate belongs to the long-term grade
     with E.study(NAME, params, store=store, settings=settings) as rec:
         r = run()
         rec.save_evaluation(to_evaluation(r.comparison.add_ev, grid))
@@ -196,7 +195,7 @@ def _load_base(cache_dir: Path | None, key: str, panel: pd.DataFrame) -> T.Fit |
 
 
 def _local_trials(store: Store, preset: str, horizon: int) -> int:
-    from ..experiments import local_runs  # lazy: loads psycopg
+    from ..experiments import local_runs  # lazy: loads pandas
     return sum(1 for r in local_runs(store.root, name=NAME)
                if r.get("params", {}).get("preset", {}).get("name") == preset
                and r.get("params", {}).get("horizon") == horizon)

@@ -10,7 +10,7 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAVY = {"pandas", "numpy", "pyarrow", "duckdb", "exchange_calendars", "jwt", "scipy", "statsmodels", "sklearn", "lightgbm"}
+HEAVY = {"pandas", "numpy", "pyarrow", "duckdb", "exchange_calendars", "scipy", "statsmodels", "sklearn", "lightgbm"}
 
 
 def _module_file(module: str) -> Path | None:

@@ -14,9 +14,7 @@ dependencies = [
     "exchange-calendars>=4.5",    # future trading days
     "fastapi>=0.115",
     "uvicorn>=0.32",
-    "psycopg[binary,pool]>=3.2",
     "google-cloud-storage>=2.18", # writes the storage bucket
-    "pyjwt[crypto]>=2.9",         # verifies JWTs issued by Neon Auth (QuantLab's own accounts, quantlab/api/identity.py)
 ]
 
 [project.scripts]

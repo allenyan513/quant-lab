@@ -18,7 +18,7 @@ Conventions:
 - Quarantined stocks (the `quarantine` table, quantlab/data/quarantine.py) are left out of every read: a stock whose
   data failed a per-stock check does not exist for features, models and algorithms until the daily update releases it.
   DataPortal(store, quarantined=True) shows them anyway (the console's data pages, so a human can look at them).
-- Values a reviewer judged "wrong" (the `wrong_values` table, copied from the database by the daily update) are blank
+- Values a reviewer judged "wrong" (the `wrong_values` table, copied from reviews.csv by the daily update) are blank
   in every price and market-cap read: prices become NaN, the market cap falls back to the day before.
 """
 import bisect

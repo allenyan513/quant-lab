@@ -1,4 +1,4 @@
-"""Whole-repo rules about files (#332 item 55; the diff-based ones are in scripts/check_files.py).
+"""Whole-repo rules about files (#332 item 55).
 - legends/ is read-only reference (CLAUDE.md rule 6): nothing imports it.
 - The data lives in the bucket, never in git (CLAUDE.md rule 2): no Parquet, DuckDB or other data files tracked.
 - The repository is public (2026-12-03): no database password or token in any tracked file."""

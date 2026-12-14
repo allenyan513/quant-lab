@@ -4,7 +4,7 @@
 
 Steps: run_algorithm -> (models trained inside the strategy: in-sample against out-of-sample, research/evaluate.py
 evaluate_training) -> report.html in the run directory (engine/report.py, opens offline). Only the local run directory is
-written: nothing goes to the database or the bucket (sharing backtests was removed on 2026-12-07).
+written: nothing goes to the bucket (sharing backtests was removed on 2026-12-07).
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def run_and_record(settings, project: str | Path, *, store: Store, start: date |
     """Returns (RunResult, exit code: 0 completed, 1 failed). Called by ql backtest; the window comes from the
     strategy's code (start / end stay None). report: where the warnings go.
     on_day(done, total, day): called after each trading day (ql backtest's progress bar)."""
-    from quantlab.research import experiments as E  # lazy: loads psycopg
+    from quantlab.research import experiments as E  # lazy: loads pandas
 
     from .api import run_algorithm  # lazy: loads pandas
 
@@ -73,7 +73,7 @@ def _evaluate_training(result, store: Store, project, report) -> None:
 
 def recorded(settings, strategy: str | None = None, limit: int = 20) -> list[dict]:
     """Past backtests on this laptop, newest first: the run.json files in the local runs directory. ql admin backtest list, ql list."""
-    from quantlab.research import experiments as E  # lazy: loads psycopg
+    from quantlab.research import experiments as E  # lazy: loads pandas
     return E.local_runs(settings.data_root, name=strategy, kind="backtest")[:limit]
 
 

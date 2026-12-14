@@ -23,19 +23,21 @@ Splits (kind = split, day is the split date): a split whose price did not jump i
 out of every read; the update still commits) until a refetch fixes it or a human judges the split real; "wrong" keeps it
 quarantined. The data itself is not changed.
 
-Verdicts live in the data_reviews table in the database (sql/030). DbReviews is the database implementation for
-DataPortal, MemoryReviews the in-memory one.
+Verdicts live in <data>/reviews.csv (FileReviews; 2026-12-14, before in a database table), MemoryReviews is the in-memory one.
+Check results and issues found by an update are files beside the data too: jobs/checks/<day>.json and jobs/issues.json.
 """
 import json
-from collections.abc import Callable, Iterable, Sequence
+import threading
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Protocol
 
 import numpy as np
 import pandas as pd
 
 from quantlab.data import calendar as cal
+from quantlab.data import notes
 from quantlab.data.blocked import RELEASE, blocked, describe_blocked  # noqa: F401  (re-exported)
 from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
@@ -93,7 +95,7 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
     treated as judged.
     adjust: result of the adjustment check (needs FMP calls, computed by the update process and passed in, see
     compare_adjusted); if omitted this item is not produced.
-    open_issues: number of unhandled rows in data_issues (in the database, looked up and passed in by the caller); if
+    open_issues: number of open issues in jobs/issues.json (looked up and passed in by the caller); if
     omitted this item is not produced."""
     checks = [
         _calendar(store, day),
@@ -439,7 +441,7 @@ class Reviews(Protocol):
 
 @dataclass
 class MemoryReviews:
-    """In-memory verdicts. rows: columns kind, sid, date, verdict. For tests and for when there is no database."""
+    """In-memory verdicts. rows: columns kind, sid, date, verdict. For tests."""
     rows: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["kind", "sid", "date", "verdict"]))
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
@@ -478,24 +480,40 @@ class StoreReviews:
                                                      "verdict": pd.Series(dtype=object)}))
 
 
-class DbReviews:
-    """Verdicts in the database (data_reviews table). connect: () -> a context manager for a database connection.
-    Each kind of verdict is read once on first use and then cached (verdicts do not change within a run); create a new
-    one to re-read."""
+REVIEWS = "reviews.csv"                               # the verdicts, in the data directory root (quantlab/data/notes.py)
+REVIEW_COLUMNS = ["kind", "sid", "day", "verdict", "set_by", "note", "set_at"]
 
-    def __init__(self, connect: Callable):
-        self._connect = connect
-        self._cache: dict[str, pd.DataFrame] = {}
+
+class FileReviews:
+    """Verdicts in <data>/reviews.csv (2026-12-14, replacing the data_reviews table). Each kind is read once on first use and then
+    cached (verdicts do not change within a run); create a new one to re-read."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        self._table: pd.DataFrame | None = None
+        self._lock = threading.Lock()
+
+    def table(self) -> pd.DataFrame:
+        with self._lock:
+            if self._table is None:
+                self._table = read_reviews(self.settings)
+            return self._table
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
-        if kind not in self._cache:
-            with self._connect() as conn:
-                rows = conn.execute("select sid, day, verdict from data_reviews where kind = %s order by sid, day",
-                                    (kind,)).fetchall()
-            self._cache[kind] = pd.DataFrame({"sid": pd.Series([r["sid"] for r in rows], dtype="int64"),
-                                              "date": pd.to_datetime(pd.Series([r["day"] for r in rows], dtype=object)),
-                                              "verdict": pd.Series([r["verdict"] for r in rows], dtype=object)})
-        return self._cache[kind]
+        t = self.table()
+        t = t[t["kind"] == kind]
+        return pd.DataFrame({"sid": t["sid"].astype("int64"), "date": pd.to_datetime(t["day"]),
+                             "verdict": t["verdict"].astype(object)}).reset_index(drop=True)
+
+
+def read_reviews(settings) -> pd.DataFrame:
+    """Every verdict (columns REVIEW_COLUMNS); empty when there is no file."""
+    import io
+    data = notes.read_bytes(settings, REVIEWS)
+    if not data:
+        return pd.DataFrame({c: pd.Series(dtype="int64" if c == "sid" else object) for c in REVIEW_COLUMNS})
+    t = pd.read_csv(io.BytesIO(data), dtype={"sid": "int64"}, keep_default_na=False)
+    return t[REVIEW_COLUMNS]
 
 
 def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | None = None) -> pd.DataFrame:
@@ -660,65 +678,79 @@ def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFr
     return x.reset_index(drop=True)
 
 
-# -- Verdicts, check results, issues: write to the database --
+# -- Verdicts: <data>/reviews.csv --
 
-def set_verdict(conn, kind: ReviewKind, sid: int, day: date, verdict: Literal["real", "wrong"], by: str,
-                note: str = "") -> None:
-    """Record one verdict (judging the same day again overwrites). conn: an open database connection (core.db.connect).
-    With kind = split, day is the split date."""
+def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], verdict: Literal["real", "wrong"], by: str,
+                 note: str = "") -> int:
+    """Record one verdict for each day (judging the same day again overwrites) in <data>/reviews.csv. With kind = split, day is the
+    split date. Returns how many days were recorded."""
     if kind not in ("cap", "price", "split"):
         raise ValueError(f"kind must be cap, price or split, not {kind!r}")
     if verdict not in ("real", "wrong"):
         raise ValueError(f"verdict must be real or wrong, not {verdict!r}")
     if not by:
         raise ValueError("say who made the verdict (--by)")
-    conn.execute("""
-        insert into data_reviews (kind, sid, day, verdict, set_by, note) values (%s, %s, %s, %s, %s, %s)
-        on conflict (kind, sid, day) do update
-        set verdict = excluded.verdict, set_by = excluded.set_by, note = excluded.note, set_at = now()""",
-                 (kind, int(sid), day, verdict, by, note))
+    t = read_reviews(settings)
+    keys = {(kind, int(sid), str(d)) for d in days}
+    keep = [(k, int(i), str(d)) not in keys for k, i, d in zip(t["kind"], t["sid"], t["day"], strict=True)]
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    new = pd.DataFrame([{"kind": kind, "sid": int(sid), "day": str(d), "verdict": verdict, "set_by": by, "note": note,
+                         "set_at": at} for d in days], columns=REVIEW_COLUMNS)
+    t = pd.concat([t[keep], new], ignore_index=True).sort_values(["kind", "sid", "day"])
+    notes.write_bytes(settings, REVIEWS, t.to_csv(index=False).encode())
+    return len(days)
 
 
-def set_verdict_range(conn, kind: ReviewKind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],
+def set_verdict_range(settings, kind: ReviewKind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],
                       by: str, note: str = "") -> int:
     """Record the same verdict for every trading day in a range (a run of consecutive suspect caps is often judged
     together). Returns the number of days recorded."""
     days = cal.sessions_between(first, last)
-    for d in days:
-        set_verdict(conn, kind, sid, d, verdict, by, note)
-    return len(days)
+    return set_verdicts(settings, kind, sid, days, verdict, by, note)
 
 
-def record_checks(conn, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:
-    """Write one update's check results into data_checks. data_version: only present if the commit succeeded. items
-    written empty if absent."""
-    for c in checks:
-        items = getattr(c, "items", ())
-        conn.execute("insert into data_checks (day, data_version, name, level, ok, detail, items) "
-                     "values (%s, %s, %s, %s, %s, %s, %s::jsonb)",
-                     (day, data_version, c.name, c.level, c.ok, c.detail,
-                      json.dumps(list(items), ensure_ascii=False, default=str) if items else None))
+# -- Check results and issues: files beside the data (jobs/, quantlab/data/notes.py) --
+
+CHECKS_DIR = "jobs/checks"
+ISSUES = "jobs/issues.json"
 
 
-def record_issues(conn, issues: Iterable[dict]) -> int:
-    """Write the issues in an update report (UpdateReport.issues, or DataCheckFailed.issues) to data_issues. Returns how
-    many were written.
-    If an identical one (same kind, sid, detail) is already there and unhandled, it is not written again: the pipeline
-    retries every 30 minutes,
-    and something like a pending split is reported again on every daily refetch."""
+def record_checks(settings, day: date, checks: Iterable[CheckResult], data_version: str | None = None) -> None:
+    """Add one update's check results to jobs/checks/<day>.json, and name the day in jobs/checks/last.json.
+    data_version: only present if the commit succeeded."""
+    rel = f"{CHECKS_DIR}/{day}.json"
+    tries = notes.read_json(settings, rel, default=[])
+    tries.append({"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "data_version": data_version,
+                  "checks": [{"name": c.name, "level": c.level, "ok": bool(c.ok), "detail": c.detail,
+                              "items": list(getattr(c, "items", ()) or ())} for c in checks]})
+    notes.write_json(settings, rel, tries)
+    notes.write_json(settings, f"{CHECKS_DIR}/last.json", {"day": str(day)})
+
+
+def record_issues(settings, issues: Iterable[dict]) -> int:
+    """Add the issues in an update report (UpdateReport.issues, or DataCheckFailed.issues) to jobs/issues.json. Returns how
+    many were added. If an identical one (same kind, sid, detail) is already there and open, it is not added again: the
+    pipeline retries every 30 minutes, and something like a pending split is reported again on every daily refetch."""
+    known = notes.read_json(settings, ISSUES, default=[])
+    seen = {(x["kind"], x.get("sid"), json.dumps(x.get("detail") or {}, sort_keys=True, default=str))
+            for x in known if x["status"] == "open"}
     n = 0
     for x in issues:
-        detail = json.dumps(x.get("detail") or {}, ensure_ascii=False, default=str)
-        if conn.execute("select 1 from data_issues where status = 'open' and kind = %s and sid is not distinct from %s "
-                        "and detail = %s::jsonb limit 1", (x["kind"], x.get("sid"), detail)).fetchone():
+        key = (x["kind"], x.get("sid"), json.dumps(x.get("detail") or {}, sort_keys=True, default=str))
+        if key in seen:
             continue
-        conn.execute("insert into data_issues (kind, sid, detail) values (%s, %s, %s)", (x["kind"], x.get("sid"), detail))
+        seen.add(key)
+        known.append({"id": 1 + max((k["id"] for k in known), default=0), "kind": x["kind"], "sid": x.get("sid"),
+                      "detail": x.get("detail") or {}, "status": "open",
+                      "created_at": datetime.now(UTC).isoformat(timespec="seconds")})
         n += 1
+    if n:
+        notes.write_json(settings, ISSUES, known)
     return n
 
 
-def open_issues(conn) -> int:
-    return int(conn.execute("select count(*) as n from data_issues where status = 'open'").fetchone()["n"])
+def open_issues(settings) -> list[dict]:
+    return [x for x in notes.read_json(settings, ISSUES, default=[]) if x["status"] == "open"]
 
 
 # -- Stuck: the console card and ql admin data blocked: in quantlab/data/blocked.py (plain SQL, no pandas), re-exported here --

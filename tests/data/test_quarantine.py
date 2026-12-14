@@ -166,7 +166,6 @@ def test_the_split_queue_keeps_a_stock_as_long_as_it_is_quarantined(fresh_store,
     assert Q.unjudged_splits(s, reviews).empty and len(Q.unjudged_splits(s)) == 1         # no reviews: judged ones too
     assert Q.unjudged_splits(fresh_store, MemoryReviews()).empty                          # nothing quarantined
     monkeypatch.setenv("QUANTLAB_DATA", str(s.root))
-    monkeypatch.delenv("QUANTLAB_DATABASE_URL", raising=False)                                # works without a database now
     assert cli.main(["admin", "data", "suspects", "--kind", "split"]) == 0
     assert "sid " + str(sid) in capsys.readouterr().out
 
@@ -178,19 +177,15 @@ def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):
     seen = []
     monkeypatch.setattr(quality, "run_checks", lambda s, day, **kw: seen.append(kw.get("reviews")) or [])
     monkeypatch.setenv("QUANTLAB_DATA", str(store.root))
-    monkeypatch.delenv("QUANTLAB_DATABASE_URL", raising=False)
     assert cli.main(["admin", "data", "check"]) == 0
-    assert seen == [None] and "No database configured" in capsys.readouterr().err
-    monkeypatch.setenv("QUANTLAB_DATABASE_URL", "postgresql://nobody@/never")       # DbReviews connects only when read
-    assert cli.main(["admin", "data", "check"]) == 0
-    assert isinstance(seen[-1], quality.DbReviews)
+    assert isinstance(seen[-1], quality.FileReviews)            # reviews.csv beside the data, read only when needed
 
 
 # -- Values a reviewer judged wrong (the wrong_values table) --
 
 @pytest.mark.slow
 def test_a_value_judged_wrong_is_blank_in_every_read_after_the_next_update(loaded, settings):
-    """The verdict lives in the database; the daily update copies it into the data version, so every DataPortal (the
+    """The verdict lives in reviews.csv beside the data; the daily update copies it into the data version, so every DataPortal (the
     pipeline's features, a laptop's backtest) leaves the value out, with no reviews argument."""
     got, fake, symbol = loaded
     sid = _sid(got, symbol)

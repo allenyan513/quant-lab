@@ -1,4 +1,4 @@
-"""The real implementation hooks up: real_deps runs a whole day on fake data and a test database, the result file is written
+"""The real implementation hooks up: real_deps runs a whole day on fake data, the result file is written
 (and uploaded when there is a master) and can be read through /files.
 
 It does not touch the real FMP: the grading day is chosen within the fake data's range, and the "data" step is judged by the real updated_through to be already updated, so it is skipped.
@@ -16,14 +16,14 @@ AS_OF = date(2024, 11, 4)          # a Monday within the fake data's range; it i
 
 
 @pytest.fixture(params=["local", "origin"])
-def settings(request, fresh_store, pg, tmp_path):
+def settings(request, fresh_store, tmp_path):
     """local: the data directory is the source of truth. origin: the online shape, the data directory is an empty local cache, and the source of truth is in another directory (standing in for the bucket)."""
     if request.param == "local":
-        return Settings(data_root=fresh_store.root, database_url=pg, code_version="test")
-    return Settings(data_root=tmp_path / "cache", data_origin=str(fresh_store.root), database_url=pg, code_version="test")
+        return Settings(data_root=fresh_store.root, code_version="test")
+    return Settings(data_root=tmp_path / "cache", data_origin=str(fresh_store.root), code_version="test")
 
 
-def test_real_deps_write_one_day(settings, connect, monkeypatch):
+def test_real_deps_write_one_day(settings, monkeypatch):
     from fastapi.testclient import TestClient
 
     from quantlab.jobs import daily
@@ -44,9 +44,10 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
     assert body["version"] == "v5" and body["insights"]
     if settings.data_origin:
         assert (Path(settings.data_origin) / outputs.path("long_12m", AS_OF)).is_file()
-    with connect() as conn:
-        run = conn.execute("select status, model_version from job_runs where product = 'long_12m'").fetchone()
-        assert (run["status"], run["model_version"]) == ("succeeded", "v5")                  # one run record for the results step
+    run = deps.runs.last_run("long_12m", AS_OF, "v5")
+    assert run["status"] == "succeeded"                                                       # one run record for the results step
+    if settings.data_origin:                                                                  # the records go to the source of truth too
+        assert (Path(settings.data_origin) / "jobs" / "runs" / f"{AS_OF}.json").is_file()
 
     again = daily.run(deps, as_of=AS_OF)                                     # idempotent: the second run skips everything
     assert [s["state"] for s in again.steps] == ["skipped"] * 3
@@ -60,5 +61,5 @@ def test_real_deps_write_one_day(settings, connect, monkeypatch):
         # on today's grading day the next year's file does not exist yet)
         assert years == {str(AS_OF.year), str(AS_OF.year + 1)} and len(origin.partitions("features")) > 2
 
-    client = TestClient(app_mod.create_app(settings, connect=connect))
+    client = TestClient(app_mod.create_app(settings))
     assert client.get(f"/files/{outputs.path('long_12m', AS_OF)}").json() == body

@@ -3,7 +3,7 @@ With no token configured (local) there is no check.
 
 The comparison is unchanged (hmac.compare_digest on the whole "Bearer <token>").
 
-The read-only data entry point /files (files.py) has its own read-only token QUANTLAB_READ_TOKEN: given to teammates, it can only download data and cannot call other endpoints.
+The results entry /files (files.py) has its own read-only token QUANTLAB_READ_TOKEN: given to readers of the results, it can only download them and cannot call other endpoints.
 """
 import hmac
 

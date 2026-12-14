@@ -21,20 +21,15 @@ are the same: QUANTLAB_DATA is a directory on the local disk, used as a cache of
 Where no master is configured (tests, fake data) none of this is done, and the data directory is an ordinary local
 directory. The master can also be written as a directory path (for tests).
 
-**Read-only master** (2026-11-25): a machine whose master is configured as the address of the online service
-(https://..., the read-only data entry /files) can only read.
-writing and rollback refuse outright; upload sends only runs/ (write-once, PUT /files/runs/...), everything else stays
-on the machine. Teammates' machines are all
-configured this way and cannot change the online data.
+The master is a bucket (gs://, the owner's production) or a directory; the read-only https:// entry for teammates was removed on 2026-12-14.
 """
 import json
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from quantlab.core.errors import QuantLabError, StoreReadOnly
+from quantlab.core.errors import QuantLabError
 
 from . import store as store_mod
 from . import sync
@@ -52,17 +47,6 @@ def _err(text: str) -> None:
 def enabled(settings) -> bool:
     """Whether this machine's data directory has a master."""
     return bool(getattr(settings, "data_origin", None))
-
-
-def read_only(settings) -> bool:
-    """Whether this machine's master is a read-only data entry."""
-    return enabled(settings) and sync.read_only(settings.data_origin)
-
-
-def _refuse_write(settings, what: str) -> None:
-    if read_only(settings):
-        raise StoreReadOnly(f"Local data is a read-only copy of {settings.data_origin}, cannot {what}: only the online service writes "
-                            "the source of truth (merge the code to main and it runs in the cloud)")
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
@@ -107,20 +91,17 @@ def _manifests(remote, root: Path) -> int:
 
 
 @contextmanager
-def writing(settings, connect=None):
+def writing(settings):
     """Write tables into the master holding the pipeline's lock: first align with the master; a Store opened in the
     block can begin / commit, and commit pushes to the master.
     No master configured: does nothing (it is an ordinary local write). If the lock cannot be taken it raises an error
-    and does not force the write.
-    connect: () -> a context manager for a database connection, connecting per settings by default; tests pass their
-    own."""
+    and does not force the write."""
     if not enabled(settings):
         yield
         return
-    _refuse_write(settings, "write tables to the source of truth")
     if store_mod._write_ok:
         raise QuantLabError("A write is already in progress")
-    with _locked(settings, connect):
+    with _locked(settings):
         ensure_fresh(settings, force=True)
         store_mod._write_ok = True
         try:
@@ -129,11 +110,10 @@ def writing(settings, connect=None):
             store_mod._write_ok = False
 
 
-def rollback(settings, version: str, connect=None) -> None:
+def rollback(settings, version: str) -> None:
     """Point the master's CURRENT back at an old version (holding the lock), then align the local one. The files are all
     still there, so only the pointer changes."""
-    _refuse_write(settings, "roll back the source of truth")
-    with _locked(settings, connect):
+    with _locked(settings):
         remote = sync.remote_of(settings.data_origin)
         try:
             json.loads(remote.read(f"manifests/{version}.json"))
@@ -145,16 +125,10 @@ def rollback(settings, version: str, connect=None) -> None:
 
 
 @contextmanager
-def _locked(settings, connect=None):
-    from quantlab.core import db  # lazy: loads psycopg
-    from quantlab.jobs.daily import PIPELINE_LOCK  # writing the data store and the daily pipeline use the same lock
+def _locked(settings):
+    from . import lock  # lazy: lock imports this module
 
-    if connect is None:
-        url = settings.db_url()
-
-        def connect():
-            return db.connect(url)
-    with connect() as conn, db.advisory_lock(conn, PIPELINE_LOCK) as got:
+    with lock.held(settings) as got:
         if not got:
             raise QuantLabError("The daily pipeline (or another job that writes data) is running, so the write lock is taken. Try again when it finishes")
         yield
@@ -220,9 +194,6 @@ def upload(settings, path: str | Path, log=_err) -> int:
         return 0
     root, path = Path(settings.data_root).absolute(), Path(path).absolute()
     rel = path.relative_to(root)
-    if read_only(settings) and rel.parts[0] != "runs":
-        log(f"Data: {rel} stays local (the source of truth {settings.data_origin} is a read-only endpoint, nothing is uploaded)")
-        return 0
     if rel.parts[0] not in ("runs", "models", "results", "paper"):
         raise QuantLabError(f"{rel} cannot be uploaded this way: only files under runs/, models/, results/ and paper/ can")
     remote = sync.remote_of(settings.data_origin)
@@ -234,20 +205,6 @@ def upload(settings, path: str | Path, log=_err) -> int:
         if local:
             files = [f for f in files if f not in set(local)]
             log(f"Data: {len(local)} model files of {rel} stay local (objects/models/*.pkl)")
-    if read_only(settings):
-        # a laptop with the read-only endpoint: a run directory goes through PUT /files (quantlab/api/files.py), write-once, a few at a time
-        kept: list[str] = []
-
-        def put(f: Path) -> None:
-            try:
-                remote.write(f.relative_to(root).as_posix(), f.read_bytes(), overwrite=False)
-            except FileExistsError:
-                kept.append(f.name)
-        with ThreadPoolExecutor(8) as pool:
-            list(pool.map(put, files))
-        extra = f"; {len(kept)} already there with other content, the first copy kept: {', '.join(kept[:3])}" if kept else ""
-        log(f"Data: uploaded {rel} through {settings.data_origin} ({len(files) - len(kept)} files{extra})")
-        return len(files) - len(kept)
     for f in files:
         # model files and the strategies' daily results are never changed once written: if the bucket already has one
         # with different content, raise an error and do not overwrite (except the index.json files of results/ and paper/;

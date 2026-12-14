@@ -235,32 +235,6 @@ def test_suspects_on_clean_data_are_empty(store):
     assert Q.suspects(store, "price", Q.MemoryReviews(), first=date(2024, 1, 1)).empty
 
 
-def test_verdicts_in_the_database(connect, store, tmp_path):
-    with connect() as conn:
-        Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "wrong", "allen", "bad quote")
-        Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "real", "allen", "changed my mind")       # overwrite
-        assert Q.set_verdict_range(conn, "cap", 9, date(2024, 7, 1), date(2024, 7, 8), "wrong", "allen") == 5
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen", "FMP changed the split date")   # split: day is the split date
-        with pytest.raises(ValueError):
-            Q.set_verdict(conn, "cap", 9, date(2024, 7, 1), "maybe", "allen")
-    reviews = Q.DbReviews(connect)
-    p = reviews.verdicts("price")
-    assert p[["sid", "verdict"]].values.tolist() == [[7, "real"]] and p["date"].iloc[0] == ts("2024-07-02")
-    assert len(reviews.verdicts("cap")) == 5
-    assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[4625, "real"]]
-
-    from quantlab.data.portal import DataPortal
-    mcap = DataPortal(store, date(2024, 7, 9), reviews=reviews).market_cap([9])
-    assert mcap["date"].iloc[0] < ts("2024-07-01")         # the days judged wrong are dropped, falling back to an earlier day
-
-    with connect() as conn:
-        Q.record_checks(conn, date(2024, 7, 9), [Q.CheckResult("prices.coverage", "block", True, "ok")], "v1")
-        assert Q.record_issues(conn, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "ABC"}}]) == 1
-        assert Q.open_issues(conn) == 1
-        row = conn.execute("select * from data_checks").fetchone()
-    assert (row["name"], row["data_version"], row["ok"]) == ("prices.coverage", "v1", True)
-
-
 @pytest.mark.slow
 def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
@@ -546,60 +520,81 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     assert gone not in tracked_symbols(new.read("securities"), new.read("symbols"))    # the daily update no longer fetches it
 
 
-def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
+
+
+def test_verdicts_in_reviews_csv(settings, store):
+    """Verdicts go to <data>/reviews.csv; judging a day again overwrites; FileReviews reads them back for DataPortal."""
+    Q.set_verdicts(settings, "price", 7, [date(2024, 7, 2)], "wrong", "allen", "bad quote")
+    Q.set_verdicts(settings, "price", 7, [date(2024, 7, 2)], "real", "allen", "changed my mind")      # overwrite
+    assert Q.set_verdict_range(settings, "cap", 9, date(2024, 7, 1), date(2024, 7, 8), "wrong", "allen") == 5
+    Q.set_verdicts(settings, "split", 4625, [date(2026, 11, 19)], "real", "allen", "FMP changed the split date")
+    with pytest.raises(ValueError):
+        Q.set_verdicts(settings, "cap", 9, [date(2024, 7, 1)], "maybe", "allen")
+    assert (settings.data_root / "reviews.csv").read_text().startswith("kind,sid,day,verdict,set_by,note,set_at")
+    reviews = Q.FileReviews(settings)
+    p = reviews.verdicts("price")
+    assert p[["sid", "verdict"]].values.tolist() == [[7, "real"]] and p["date"].iloc[0] == ts("2024-07-02")
+    assert len(reviews.verdicts("cap")) == 5
+    assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[4625, "real"]]
+
+    from quantlab.data.portal import DataPortal
+    mcap = DataPortal(store, date(2024, 7, 9), reviews=reviews).market_cap([9])
+    assert mcap["date"].iloc[0] < ts("2024-07-01")         # the days judged wrong are dropped, falling back to an earlier day
+
+    Q.record_checks(settings, date(2024, 7, 9), [Q.CheckResult("prices.coverage", "block", True, "ok")], "v1")
+    assert Q.record_issues(settings, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "ABC"}}]) == 1
+    assert len(Q.open_issues(settings)) == 1
+    [attempt] = json.loads((settings.data_root / "jobs/checks/2024-07-09.json").read_text())
+    assert (attempt["data_version"], attempt["checks"][0]["name"], attempt["checks"][0]["ok"]) == ("v1", "prices.coverage", True)
+
+
+def test_blocked_says_where_the_update_is_stuck_and_how_to_release(settings):
     """Blocked: the latest check has a blocking failure and was not committed. Says which day, how many times uncommitted, which items, how to let it through, which are not yet judged; once committed it is not blocked."""
     sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
            "prev_close": 0.16, "move": 0.047}
-    with connect() as conn:
-        assert Q.blocked(conn) is None
-        Q.record_checks(conn, date(2026, 11, 20), [Q.CheckResult("prices.coverage", "block", True, "all present")], "v1")
-    with connect() as conn:
-        assert Q.blocked(conn) is None                                   # committed
-    for _ in range(2):                                                    # retry every 30 minutes, one transaction each
-        with connect() as conn:
-            Q.record_checks(conn, date(2026, 11, 24), [
-                Q.CheckResult("splits.consistent", "block", False, "1 split whose price did not jump in proportion", (sos,)),
-                Q.CheckResult("prices.coverage", "block", False, "half missing"),
-                Q.CheckResult("caps.suspects", "warn", False, "suspicious market caps")])
-    with connect() as conn:
-        b = Q.blocked(conn)
+    assert Q.blocked(settings) is None
+    Q.record_checks(settings, date(2026, 11, 20), [Q.CheckResult("prices.coverage", "block", True, "all present")], "v1")
+    assert Q.blocked(settings) is None                                   # committed
+    for _ in range(2):                                                    # retry every 30 minutes
+        Q.record_checks(settings, date(2026, 11, 24), [
+            Q.CheckResult("splits.consistent", "block", False, "1 split whose price did not jump in proportion", (sos,)),
+            Q.CheckResult("prices.coverage", "block", False, "half missing"),
+            Q.CheckResult("caps.suspects", "warn", False, "suspicious market caps")])
+    b = Q.blocked(settings)
     assert (b["day"], b["attempts"], b["pending"]) == (date(2026, 11, 24), 2, 1)
     assert [(c["name"], c["fix"]) for c in b["checks"]] == [("splits.consistent", "review"), ("prices.coverage", "wait")]
     assert b["checks"][0]["items"][0]["verdict"] is None and "not reviewed" in Q.describe_blocked(b)
-    with connect() as conn:
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
-    with connect() as conn:
-        b = Q.blocked(conn)
-        assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
-        assert "reviewed: real" in Q.describe_blocked(b)
-        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "judged")], "v2")
-    with connect() as conn:
-        assert Q.blocked(conn) is None
+    Q.set_verdicts(settings, "split", 4625, [date(2026, 11, 19)], "real", "allen")
+    b = Q.blocked(settings)
+    assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
+    assert "reviewed: real" in Q.describe_blocked(b)
+    Q.record_checks(settings, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "judged")], "v2")
+    assert Q.blocked(settings) is None
     assert "not blocked" in Q.describe_blocked(None)
 
 
-def test_the_same_open_issue_is_recorded_once(connect):
-    """The pipeline retries every 30 minutes and pending splits are refetched daily, so the same thing is reported again: an identical unhandled issue is recorded once; if it reappears after being handled, it is recorded again."""
+def test_the_same_open_issue_is_recorded_once(settings):
+    """The pipeline retries every 30 minutes and pending splits are refetched daily, so the same thing is reported again: an identical open issue is recorded once; if it reappears after being handled, it is recorded again."""
     pending = {"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19", "ratio": 0.05}}
-    with connect() as conn:
-        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 2
-        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 0
-        assert Q.record_issues(conn, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # different detail
-        conn.execute("update data_issues set status = 'resolved' where kind = 'fx_missing'")
-        assert Q.record_issues(conn, [{"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 1
-        assert Q.open_issues(conn) == 3
+    ars = {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}
+    assert Q.record_issues(settings, [pending, ars]) == 2
+    assert Q.record_issues(settings, [pending, ars]) == 0
+    assert Q.record_issues(settings, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # different detail
+    path = settings.data_root / Q.ISSUES
+    path.write_text(json.dumps([{**x, "status": "resolved"} if x["kind"] == "fx_missing" else x
+                                for x in json.loads(path.read_text())]))                           # a human handled it
+    assert Q.record_issues(settings, [ars]) == 1
+    assert len(Q.open_issues(settings)) == 3
 
 
-def test_blocked_shows_open_issues_of_the_same_security(connect):
+def test_blocked_shows_open_issues_of_the_same_security(settings):
     """Next to a blocked split, the open issues of the same security (such as a pending split recorded a few days ago) are shown; discover -> judge -> let through are chained together."""
     sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
            "prev_close": 0.16, "move": 0.047}
-    with connect() as conn:
-        Q.record_issues(conn, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
+    Q.record_issues(settings, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
                                {"kind": "new_security", "sid": 9, "detail": {"symbol": "NEWCO"}}])
-        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "blocked", (sos,))])
-    with connect() as conn:
-        b = Q.blocked(conn)
+    Q.record_checks(settings, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "blocked", (sos,))])
+    b = Q.blocked(settings)
     [item] = b["checks"][0]["items"]
     assert [x["kind"] for x in item["issues"]] == ["split_pending"]
     assert "split_pending" in Q.describe_blocked(b)

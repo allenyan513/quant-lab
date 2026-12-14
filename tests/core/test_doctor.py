@@ -14,7 +14,7 @@ def by_name(found):
 def test_no_data_yet_fails_with_the_fix(settings):
     got = by_name(doctor.checks(settings))
     assert got["Data"].level == doctor.FAIL and got["Data"].fix == "uv run ql data pull"
-    assert got["Data source"].level == doctor.WARN
+    assert got["Data source"].level == doctor.OK                       # no master copy: this laptop's data is the only copy
 
 
 def test_data_here_is_ok_and_old_data_only_warns(settings, fresh_store):
@@ -34,9 +34,7 @@ def test_ql_doctor_exits_1_on_a_failure(tmp_path, monkeypatch, capsys):
 
 
 def test_settings_name_the_env_file_when_there_is_no_data_source(settings):
-    """No .env (a fresh clone): a warning that says where the file goes; the https:// endpoint without its token fails."""
+    """No .env (a fresh clone): a warning that says where the file goes and that the FMP key goes in it."""
     got = by_name(doctor.checks(settings))["Settings"]
-    assert got.level == doctor.WARN and "no address to download the data from" in got.detail and ".env" in got.fix
-    no_token = replace(settings, data_origin="https://svc", read_token=None)
-    assert doctor._settings_files(no_token).level == doctor.FAIL
-    assert doctor._settings_files(replace(settings, data_origin="https://svc", read_token="r")).level == doctor.OK
+    assert got.level == doctor.WARN and "no key to pull data from FMP" in got.detail and "QUANTLAB_FMP_API_KEY" in got.fix
+    assert doctor._settings_files(replace(settings, fmp_api_key="k")).level == doctor.OK

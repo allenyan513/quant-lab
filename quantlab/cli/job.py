@@ -41,7 +41,7 @@ def add_commands(sub) -> None:
 
 
 def run_daily(args, settings, deps=None) -> int:
-    from quantlab.jobs.daily import run  # lazy: loads psycopg
+    from quantlab.jobs.daily import run  # lazy: loads pandas
     deps = deps or _real(settings)
     try:
         outcome = run(deps, as_of=args.as_of)
@@ -53,14 +53,14 @@ def run_daily(args, settings, deps=None) -> int:
 
 
 def run_watchdog(args, settings, deps=None) -> int:
-    from quantlab.jobs.watchdog import check  # lazy: loads psycopg
+    from quantlab.jobs.watchdog import check  # lazy: loads pandas
     deps = deps or _real(settings)
     return 1 if check(deps) else 0
 
 
 def run_start(args, settings, post=None) -> int:
     """POST <the service>/tasks/daily/start (returns at once; the run goes on in the service) or /tasks/watchdog (waits, a few seconds).
-    The same requests Cloud Scheduler sends (scripts/scheduler.sh). Follow a daily run in the console's Daily runs page."""
+    The same requests Cloud Scheduler sends (scripts/scheduler.sh). Follow a daily run in the service's logs."""
 
     import httpx  # lazy: loads httpx
     if not settings.api_token:
@@ -80,14 +80,14 @@ def run_start(args, settings, post=None) -> int:
 
 
 def _real(settings):
-    """The real steps. The database is not migrated here: migrations are run by hand (ql admin db migrate)."""
+    """The real steps."""
     from quantlab.jobs.steps import real_deps  # lazy: loads pandas
     return real_deps(settings)
 
 
-def run_rollback(args, settings, connect=None) -> int:
-    from quantlab.jobs.rollback import rollback  # lazy: loads psycopg
-    problem = rollback(settings, args.version, connect)
+def run_rollback(args, settings) -> int:
+    from quantlab.jobs.rollback import rollback  # lazy: loads pandas
+    problem = rollback(settings, args.version)
     if problem:
         print(problem, file=sys.stderr)
         return 1

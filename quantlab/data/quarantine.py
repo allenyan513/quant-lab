@@ -11,7 +11,7 @@ wrote results until a human judged it. Now:
 
 Only checks with CheckResult.isolate = True can quarantine (today: splits.consistent). Checks about the whole data set
 (calendar, SPY's price, coverage, duplicate keys...) still stop the update.
-The list lives in the data, not in the database: only the daily update writes it (one copy of the data, written only by
+The list lives in the data version, not beside it: only the daily update writes it (one copy of the data, written only by
 production code), and a backtest on one data version always sees the same stocks.
 """
 from __future__ import annotations

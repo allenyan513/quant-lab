@@ -3,7 +3,7 @@
         ql admin study feature roic --horizon 12          run one feature through the ruler, print the result and register it (single_feature)
         ql admin study model v5 --horizon 12         run one model (strategies/<name>/model_<version>.py) through the ruler, registered as long_model
         ql admin study baseline --draws 1000         random baseline: how large a main metric luck can give
-        ql admin study list [--name single_feature]  look up registrations (queries the experiments table if a database is configured, otherwise the local run directories)
+        ql admin study list [--name single_feature]  look up registrations (the run directories in data/runs/)
         ql admin lab ablate --add sue --horizon 3    ablation: add a column and automatically compare with not adding it (quantlab/research/lab/)
 
 The feature must already be in the features table (ql admin features build --grid D --from ... --to ...; the monthly grid comes with it).
@@ -46,7 +46,7 @@ def register(user, admin) -> None:
 
 def _feature(args, settings) -> int:
     from quantlab.data.portal import DataPortal  # lazy: loads pandas
-    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research import experiments  # lazy: loads pandas
     from quantlab.research.grading import evaluate, summarise, to_evaluation  # lazy: loads pandas
     from quantlab.research.panel import load_panel  # lazy: loads pandas
 
@@ -71,7 +71,7 @@ def _feature(args, settings) -> int:
 
 
 def _model(args, settings) -> int:
-    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research import experiments  # lazy: loads pandas
     from quantlab.research.grading import evaluate, summarise, to_evaluation  # lazy: loads pandas
     from quantlab.research.panel import load_panel, model_scores  # lazy: loads pandas
 
@@ -96,7 +96,7 @@ def _model(args, settings) -> int:
 
 
 def _baseline(args, settings) -> int:
-    from quantlab.research import experiments  # lazy: loads psycopg
+    from quantlab.research import experiments  # lazy: loads pandas
     from quantlab.research.grading import random_grading  # lazy: loads pandas
     from quantlab.research.panel import load_panel  # lazy: loads pandas
 
@@ -121,14 +121,8 @@ def _baseline(args, settings) -> int:
 
 
 def _list(args, settings) -> int:
-    from quantlab.research import experiments  # lazy: loads psycopg
-    if settings.database_url:
-        from quantlab.core import db  # lazy: loads psycopg
-        with db.connect(settings.database_url) as conn:
-            rows = experiments.find(conn, kind="study", name=args.name, limit=args.limit)
-    else:
-        rows = experiments.local_runs(settings.data_root, name=args.name, kind="study")[:args.limit]
-        print("(No database configured: these are the records in the local runs directory)")
+    from quantlab.research import experiments  # lazy: loads pandas
+    rows = experiments.find(settings.data_root, kind="study", name=args.name, limit=args.limit)
     if not rows:
         print("Nothing registered")
         return 0

@@ -144,11 +144,7 @@ def produce_history(settings, store, strategy: OutputStrategy, version: str, fir
                     now: datetime | None = None) -> HistoryReport:
     """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
-    (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first).
-    Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
-
-    if mirror.read_only(settings):
-        raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with ~/.config/quantlab/prod.env")
+    (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first)."""
     if last < first:
         raise OutputError(f"end day {last} is before start day {first}")
     root = Path(store.root)

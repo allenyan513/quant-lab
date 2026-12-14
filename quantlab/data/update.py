@@ -23,8 +23,7 @@ Order:
   quarantines that stock and the update carries on; a block-level failure: no commit, raises DataCheckFailed
   10. Commit
 
-This does not touch the database. Writing check results and run records to the database is the caller's job (the daily
-pipeline), so it also runs locally without a database.
+Writing check results, issues and run records is the caller's job (the daily pipeline, quantlab/jobs/daily.py).
 """
 import zipfile
 from dataclasses import dataclass, field

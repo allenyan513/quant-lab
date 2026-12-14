@@ -8,7 +8,7 @@
 
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
-                                      (reads the latest check in the database)
+                                      (reads the latest checks in jobs/checks/ beside the data)
     ql admin data suspects --kind cap|price|split [--from D] [--to D]
                                       list suspect caps, prices not yet judged, or splits keeping a stock quarantined
     ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
@@ -24,7 +24,6 @@ quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Py
 """
 import sys
 from datetime import date, datetime
-from functools import partial
 from pathlib import Path
 
 from quantlab.cli import console
@@ -60,7 +59,7 @@ def register(user, admin) -> None:
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
     pl = user_data.add_parser("pull", help="Pull a remote version to local")
-    pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>], the online service URL https://…, or a data directory; "
+    pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>] or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version", help="a version from ql data versions (default: the newest)")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
@@ -139,15 +138,8 @@ def _check(args, settings) -> int:
     if day is None:
         print("The data store is empty", file=sys.stderr)
         return 1
-    reviews = None
-    if settings.database_url:                       # a split or value a human already judged is not a failure
-
-        from quantlab.core import db  # lazy: loads psycopg
-        from quantlab.data.quality import DbReviews  # lazy: loads pandas
-        reviews = DbReviews(partial(db.connect, settings.database_url))
-    else:
-        print("(No database configured: splits and values already judged are counted as failures too)", file=sys.stderr)
-    checks = run_checks(store, day, reviews=reviews)
+    from quantlab.data.quality import FileReviews  # lazy: loads pandas
+    checks = run_checks(store, day, reviews=FileReviews(settings))   # a split or value a human already judged is not a failure
     _print_checks(checks)
     return 1 if blocking_failures(checks) else 0
 
@@ -163,14 +155,8 @@ def _split(text: str | None) -> list[str] | None:
 
 
 def _suspects(args, settings) -> int:
-    from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects  # lazy: loads pandas
-    reviews = MemoryReviews()
-    if settings.database_url:
-
-        from quantlab.core import db  # lazy: loads psycopg
-        reviews = DbReviews(partial(db.connect, settings.database_url))
-    else:
-        print("(No database configured, reviewed ones are listed too)", file=sys.stderr)
+    from quantlab.data.quality import FileReviews, describe_suspects, suspects  # lazy: loads pandas
+    reviews = FileReviews(settings)
     if args.kind == "split":
         from quantlab.data.quarantine import unjudged_splits  # lazy: loads pandas
         print(describe_suspects(unjudged_splits(Store(settings.data_root), reviews), "split"))
@@ -181,15 +167,9 @@ def _suspects(args, settings) -> int:
 
 
 def _blocked(args, settings) -> int:
-    from quantlab.core import db  # lazy: loads psycopg
-    from quantlab.data.quality import blocked, describe_blocked  # lazy: loads pandas
-    if not settings.database_url:
-        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
-        return 1
-
-    with db.connect(settings.database_url) as conn:
-        b = blocked(conn)
-        plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
+    from quantlab.data.blocked import blocked, describe_blocked
+    b = blocked(settings)
+    plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
     print(describe_blocked(b))
     if plan is not None:
         print(describe_release(plan, b["pending"], any(c["fix"] == "code" for c in b["checks"])))
@@ -197,17 +177,12 @@ def _blocked(args, settings) -> int:
 
 
 def _review(args, settings) -> int:
-    from quantlab.core import db  # lazy: loads psycopg
     from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
-    if not settings.database_url:
-        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
-        return 1
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
         print(f"Symbol not found: {args.symbol}", file=sys.stderr)
         return 1
-    with db.connect(settings.database_url) as conn:
-        n = set_verdict_range(conn, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
+    n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
 

@@ -43,7 +43,6 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper try
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
-    "quantlab.cli.db",                # ql admin db
     "quantlab.cli.features",          # ql admin features
     "quantlab.cli.study",             # ql admin study
     "quantlab.cli.lab",               # ql admin lab
@@ -87,7 +86,7 @@ def build_parser(modules=SUBCOMMANDS) -> argparse.ArgumentParser:
                     epilog=STEPS, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"QuantLab {settings_mod.load().code_version}")
     user = parser.add_subparsers(dest="command", required=True, metavar="<command>")
-    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, the database, fake data, the local server, research tools"
+    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, fake data, the local server, research tools"
                             ).add_subparsers(dest="admin_command", required=True)
     for name in modules:
         importlib.import_module(name).register(user, admin)

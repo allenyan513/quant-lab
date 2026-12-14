@@ -18,7 +18,7 @@ class QuantLabError(Exception):
 class ConfigError(QuantLabError):
     """A setting is missing or points at nothing (quantlab/core/settings.py)."""
 
-    fix = "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
+    fix = "cp .env.example .env in the repo root, then fill in QUANTLAB_FMP_API_KEY (your own key from financialmodelingprep.com)"
 
 
 class StoreConflict(QuantLabError):

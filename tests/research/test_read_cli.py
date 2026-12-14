@@ -30,9 +30,9 @@ def test_read(store):
         R.read("securities", first="2020-01-01", store=store)
 
 
-def _run(argv, root, url=None):
+def _run(argv, root):
     args = build_parser().parse_args(argv)
-    return args.func(args, Settings(data_root=root, database_url=url, code_version="test"))
+    return args.func(args, Settings(data_root=root, code_version="test"))
 
 
 def test_ql_study(fresh_store, capsys):
@@ -53,10 +53,10 @@ def test_ql_study(fresh_store, capsys):
     assert len(ev) == 1 and ev[0]["horizon"] == 12
 
 
-def test_ql_study_with_database(fresh_store, pg, capsys):
-    assert _run(["admin", "study", "feature", "roic", "--horizon", "1"], fresh_store.root, pg) == 0
+def test_ql_study_counts_parameter_sets(fresh_store, capsys):
+    assert _run(["admin", "study", "feature", "roic", "--horizon", "1"], fresh_store.root) == 0
     assert "parameter set #1" in capsys.readouterr().out
-    assert _run(["admin", "study", "list", "--name", "single_feature"], fresh_store.root, pg) == 0
+    assert _run(["admin", "study", "list", "--name", "single_feature"], fresh_store.root) == 0
     assert '"horizon": 1' in capsys.readouterr().out
 
 

@@ -50,15 +50,11 @@ def _python() -> Check:
 
 
 def _settings_files(settings) -> Check:
-    """.env is not in git: made from .env.example, with the read token from Allen. What matters is a data source: its address and, for the online
-    service's https:// endpoint, the read-only token."""
-    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
-    origin = settings.data_origin
-    if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
-        missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_DATA_ORIGIN"
-        return Check("Settings", WARN, f"{missing}: no address to download the data from", fix)
-    if origin.startswith("http") and not settings.read_token:
-        return Check("Settings", FAIL, "QUANTLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
+    """.env is not in git: made from .env.example, with your own FMP key. Without the key the data can't be pulled or updated."""
+    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_FMP_API_KEY (your own key from financialmodelingprep.com)"
+    if not settings.fmp_api_key:                # allowed (data already here, offline), but nothing can be pulled without it
+        missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_FMP_API_KEY"
+        return Check("Settings", WARN, f"{missing}: no key to pull data from FMP", fix)
     used = settings.env_file.name if settings.env_file else "environment variables"
     return Check("Settings", OK, f"{used}; data in {settings.data_root}")
 
@@ -92,7 +88,7 @@ def _data(settings, today: date) -> list[Check]:
 def _origin(settings) -> Check:
     origin = getattr(settings, "data_origin", None)
     if not origin:
-        return Check("Data source", WARN, "none configured: the data stays as it is here", "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN")
+        return Check("Data source", OK, "this laptop: the data directory is the only copy")
     try:
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
     except Exception as e:  # noqa: BLE001 -- offline is allowed: everything runs on the local copy

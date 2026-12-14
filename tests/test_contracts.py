@@ -141,6 +141,7 @@ NOT_SETTINGS = {
        for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
     "QUANTLAB_NEON_AUTH_URL": "retired with the website (2026-12-07); the deploy notes say to delete it",
     "QUANTLAB_ADMIN_EMAILS": "retired with the website (2026-12-07); the deploy notes say to delete it",
+    "QUANTLAB_DATABASE_URL": "retired with the database (2026-12-14); the deploy notes say to delete it",
 }
 
 

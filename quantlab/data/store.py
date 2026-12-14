@@ -14,8 +14,8 @@ Rules:
 - One version = one manifest. Once a Store object is open it always sees the same version.
 - Update = write new files -> write a new manifest -> finally point CURRENT at the new manifest. If any earlier step
   fails, CURRENT has not moved.
-- Only one writer at a time. Store does not guarantee this itself; the caller takes a lock in the database
-  (core.db.advisory_lock).
+- Only one writer at a time. Store does not guarantee this itself; the caller takes the pipeline lock
+  (quantlab/data/lock.py).
 - No point-in-time filtering here. Upper-layer code reads data through quantlab.data.portal.DataPortal, not Store.read
   directly.
 

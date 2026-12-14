@@ -1,5 +1,5 @@
 """Strategies (2026-11-29): a strategy is a folder strategies/<name>/ with a main.py. A site lists the folders in its own code, so a strategy
-shows on a laptop as soon as it is written, and online once it is merged into main. Nothing is registered in the database.
+shows on a laptop as soon as it is written, and online once it is merged into main.
 
     ql new <name> [--description "one line"]     generate strategies/<name>/ (main.py, research.ipynb, README.md, config.json)
 

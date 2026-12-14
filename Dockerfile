@@ -24,7 +24,6 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH PYTHONPATH=/app
 WORKDIR /app
 COPY --from=build /app /app
-COPY sql/ sql/
 
 # A git commit hash can be passed at build time (--build-arg CODE_VERSION=…) and is recorded on every run record. The console's continuous deployment doesn't pass one,
 # so it is the default dev, and run records record the Cloud Run revision name instead (quantlab/core/settings.py)
