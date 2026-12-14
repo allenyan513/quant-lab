@@ -2,7 +2,7 @@
 
     python -m quantlab.jobs <job> ...     command-line entry
     ql admin job <job> ...                run manually on this machine
-    In the cloud the command line is not used: the service's /tasks/... endpoints call the same functions (quantlab/jobs/http.py)
+    In the cloud the command line is not used: the service's /tasks/... endpoints call the same functions (quantlab/cloud/tasks.py)
 
     daily [--as-of YYYY-MM-DD]
         The daily pipeline. With no arguments: the next trading day (this is what the schedule triggers). --as-of: rerun a past day.

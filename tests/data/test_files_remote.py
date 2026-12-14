@@ -1,4 +1,4 @@
-"""The results entry /files (quantlab/api/files.py): only the daily result files, read-only, behind a token. And pulling a version
+"""The results entry /files (quantlab/cloud/files.py): only the daily result files, read-only, behind a token. And pulling a version
 from a master copy (sync.pull, ql data pull, ql data versions), here a directory standing in for the bucket."""
 import argparse
 import gzip
@@ -8,8 +8,8 @@ import shutil
 import pytest
 from fastapi.testclient import TestClient
 
-from quantlab.api.app import create_app
 from quantlab.cli import data as cli
+from quantlab.cloud.app import create_app
 from quantlab.core import settings as settings_mod
 from quantlab.core.errors import QuantLabError
 from quantlab.data import mirror, sync

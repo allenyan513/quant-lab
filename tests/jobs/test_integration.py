@@ -28,7 +28,7 @@ def test_real_deps_write_one_day(settings, monkeypatch):
 
     from quantlab.jobs import daily
     from quantlab.jobs.steps import real_deps
-    app_mod = pytest.importorskip("quantlab.api.app")
+    app_mod = pytest.importorskip("quantlab.cloud.app")
 
     # daily results: the fake data has no model file for short_v1 (online it is in the bucket), so only long_12m runs (v5 in config)
     from quantlab.live import outputs

@@ -5,7 +5,7 @@ All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTL
     QUANTLAB_FMP_API_KEY     your FMP key: QuantLab's data comes from FMP, pulled with your own key
     QUANTLAB_DATA_ORIGIN     optional, cloud only: a master copy of the data (gs://bucket). If set, the data directory is its cache (quantlab/data/mirror.py).
                              Unset (everyone on a laptop): the data directory is an ordinary local directory
-    QUANTLAB_READ_TOKEN      cloud only: token of the results entry /files (quantlab/api/files.py), for readers of the daily result files
+    QUANTLAB_READ_TOKEN      cloud only: token of the results entry /files (quantlab/cloud/files.py), for readers of the daily result files
     QUANTLAB_API_TOKEN       cloud only: the master token of the service (/tasks, and /files too). Not set = no check locally
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git

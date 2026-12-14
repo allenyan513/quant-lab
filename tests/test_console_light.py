@@ -1,8 +1,9 @@
-"""The service stays light, checked from the code alone (#332 item 53: no data libraries at module level in quantlab/api/).
+"""The service stays light, checked from the code alone (#332 item 53: no data libraries at module level in quantlab/cloud/,
+the service's code since 2026-12-14; before, quantlab/api/).
 
 Importing the data libraries cost about 4.4 s of every cold Cloud Run start (#268); slips came back again and again (#210-#217,
 #256-#275, #309, #316). The service now serves only /tasks, /files and /health (the dashboard API went with the website, 2026-12-07).
-This check needs nothing and takes well under a second. It follows every module-level import from quantlab/api/ through quantlab/ (imports
+This check needs nothing and takes well under a second. It follows every module-level import from quantlab/cloud/ through quantlab/ (imports
 inside functions are fine: they run only when an endpoint needs them), and fails on a chain that reaches a data library."""
 import ast
 import sys
@@ -84,7 +85,7 @@ def heavy_chains(start: str) -> list[list[str]]:
 
 def _console_modules() -> list[str]:
     return [".".join(p.relative_to(ROOT).with_suffix("").parts).removesuffix(".__init__")
-            for p in sorted((ROOT / "quantlab" / "api").rglob("*.py"))]
+            for p in sorted((ROOT / "quantlab" / "cloud").rglob("*.py"))]
 
 
 def test_console_modules_load_no_data_library():
@@ -98,7 +99,7 @@ def test_console_modules_load_no_data_library():
 def test_console_reads_config_json_only_through_strategy_config():
     """A strategy's config.json is read only by quantlab/engine/strategy_config.py, which checks it (.claude/rules/web.md)."""
     found = []
-    for p in sorted((ROOT / "quantlab" / "api").rglob("*.py")):
+    for p in sorted((ROOT / "quantlab" / "cloud").rglob("*.py")):
         for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and node.value == "config.json":
                 found.append(f"{p.relative_to(ROOT).as_posix()}:{node.lineno}")

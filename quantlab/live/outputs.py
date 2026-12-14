@@ -17,7 +17,7 @@ What the bucket looks like:
     results/<strategy ID>/index.json       {"strategy", "latest", "version", "days": [...]}: updated daily; readers look at it to know whether there is anything new
     results/<strategy ID>/history/<version>/<date>.json   past results of a version ("history": true), never changed once written
     results/<strategy ID>/history/<version>/index.json    {"strategy", "version", "days": [...], "first", "last"}
-How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/api/files.py).
+How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/cloud/files.py).
 
 Switching version (for example v5 -> v6): first run ql admin results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
 ~/.config/quantlab/prod.env) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day

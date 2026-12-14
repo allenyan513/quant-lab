@@ -30,13 +30,13 @@ AREAS=(
   "quantlab/features/ tests/research"
   "quantlab/research/ tests/research"
   "quantlab/models/ tests/research tests/engine"
-  "quantlab/api/ tests/data tests/jobs"
+  "quantlab/cloud/ tests/data tests/jobs"
   "quantlab/jobs/ tests/jobs"
   "quantlab/cli/ tests/core tests/data tests/engine tests/jobs tests/research"
   "tests/core/ tests/core"  "tests/data/ tests/data"  "tests/engine/ tests/engine"  "tests/jobs/ tests/jobs"
   "tests/research/ tests/research"  "tests/perf_budget.json tests/engine"
   "tests/test_ "  "tests/tables.json "                 # the repo-wide guards: always run anyway
-  "docs/ "  "research/ "  ".claude/ "  "CLAUDE.md "  "README.md "  "scripts/ "  ".github/ "  "Dockerfile tests/jobs tests/core"
+  "docs/ "  "research/ "  ".claude/ "  "CLAUDE.md "  "README.md "  "scripts/ "  ".github/ "  "Dockerfile tests/jobs tests/core tests/data"
 )
 
 targets=()

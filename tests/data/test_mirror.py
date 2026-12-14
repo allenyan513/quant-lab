@@ -1,5 +1,5 @@
 """The local data directory and the master copy (quantlab/data/mirror.py, and the master-copy part of store.py). The master copy is a directory standing in for the bucket;
-GcsRemote is tested with a fake storage client for conditional writes."""
+GcsRemote (quantlab/cloud/gcs.py) is tested with a fake storage client for conditional writes."""
 import io
 import os
 import shutil
@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from google.api_core.exceptions import PreconditionFailed
 
+from quantlab.cloud import gcs
 from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, sync
@@ -329,7 +330,7 @@ class FakeBucket:
 
 def test_gcs_remote_writes_lists_and_swaps():
     bucket = FakeBucket()
-    r = sync.GcsRemote("gs://b/prod", bucket=bucket)
+    r = gcs.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("manifests/v1.json", b"{}", overwrite=False)
     r.write("manifests/v1.json", b"{}", overwrite=False)                                  # same content: left alone
     with pytest.raises(FileExistsError):
@@ -378,10 +379,10 @@ def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatc
 
 
 def test_gcs_remote_streams_in_chunks(monkeypatch):
-    """The online data entry (/files) reads from the bucket chunk by chunk, not loading everything into memory."""
+    """The results entry (/files) reads from the bucket chunk by chunk, not loading everything into memory."""
     monkeypatch.setattr(sync, "CHUNK", 4)
     bucket = FakeBucket()
-    r = sync.GcsRemote("gs://b/prod", bucket=bucket)
+    r = gcs.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("core/a.parquet", b"0123456789")
     assert list(r.stream("core/a.parquet")) == [b"0123", b"4567", b"89"]
     with pytest.raises(FileNotFoundError):
@@ -392,7 +393,7 @@ def test_pipeline_lock_on_a_bucket(tmp_path, monkeypatch):
     """The lock object in a bucket: created only if absent, so a second taker loses; released by swapping in "free"."""
     from quantlab.data import lock
     bucket = FakeBucket()
-    remote = sync.GcsRemote("gs://b/data", bucket=bucket)
+    remote = gcs.GcsRemote("gs://b/data", bucket=bucket)
     monkeypatch.setattr(sync, "remote_of", lambda spec: remote)
     a = Settings(data_root=tmp_path / "a", data_origin="gs://b/data", code_version="t")
     b = Settings(data_root=tmp_path / "b", data_origin="gs://b/data", code_version="t")
