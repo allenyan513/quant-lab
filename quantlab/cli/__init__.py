@@ -5,9 +5,9 @@ Two kinds of commands (Allen 2026-12-03):
   `ql --help` lists only these (the course version, 2026-12-03; the rest waits under admin until after the course):
       ql doctor                  is this laptop set up: settings, data, strategies, the notebook runner
       ql data pull               copy the data here
-      ql new <name>              a strategy folder whose main.py and research.ipynb run as they are
+      ql new <name>              a strategy folder that runs as it is: 70% SPY, 30% IEF
       ql list                    the strategies, with their last backtest
-      ql research <name>         run strategies/<name>/research.ipynb (it trains the model and saves it)
+      ql research <name>         run strategies/<name>/research.ipynb (the strategy's own research)
       ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
 - admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
   past backtests, paper trading, fake data, and the research tools.
@@ -58,7 +58,7 @@ STEPS = """The steps, in order:
                    uv run ql data info              what it has: each table and the day it reaches
   2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
                    uv run ql list                   your strategies and their last backtests
-  3. Research      uv run ql research rsi_dip       run its research.ipynb: train the model and save it
+  3. Research      uv run ql research rsi_dip       run its research.ipynb: your notebook for the idea
   4. Backtest      uv run ql backtest rsi_dip       run its main.py: statistics here, the full report in report.html
   5. Paper trade   uv run ql paper start rsi_dip    a background node trades it forward on simulated money, day by day
                    uv run ql paper list             every node and its account (also: ql paper logs, ql paper stop)

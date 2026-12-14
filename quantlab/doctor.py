@@ -123,7 +123,7 @@ def _paper_nodes(settings) -> Check:
 
 
 def _notebook_runner() -> Check:
-    """ql research runs a notebook with nbclient on the ipykernel of this environment; the template trains with scikit-learn."""
+    """ql research runs a notebook with nbclient on the ipykernel of this environment; the ml template trains with scikit-learn."""
     missing = [m for m in ("nbclient", "nbformat", "ipykernel", "sklearn") if importlib.util.find_spec(m) is None]
     if missing:
         return Check("Notebook runner", FAIL, f"missing {', '.join(missing)}: ql research can't run a notebook", "uv sync")

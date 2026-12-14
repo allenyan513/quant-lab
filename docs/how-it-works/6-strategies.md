@@ -71,19 +71,20 @@ rubric's "bad input gets a clear message and a new prompt"):
 |---|---|---|
 | 1 | Name | Spaces or dashes (it suggests `rsi_dip` for `RSI Dip`), a first character that isn't a letter, other symbols, a folder that exists. Upper case is lowered |
 | 2 | Author, email | An empty author; an email without `@` and a dot. Both default to your `git config` |
-| 3 | Template | Anything but a number or name from the list |
-| 4 | Description (optional) | Longer than 200 characters |
-| 5 | Each parameter of the template | A whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number, a `version` with no `model_<version>.py` |
+| 3 | Description (optional) | Longer than 200 characters |
 
 Then it prints the answers and asks `Create it?`. Ctrl-C at any point stops with nothing written. Off a terminal it never
-asks: give the name and options (`--template`, `--author`, `--email`, `--param k=v`), which go through
-the same checks.
+asks: give the name and options (`--description`, `--author`, `--email`, `--param k=v`), which go through
+the same checks. `--param` refuses a whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number,
+and a `version` with no `model_<version>.py`.
 
-The templates:
+It doesn't ask for a template: a new strategy is a copy of `strategies/stock_bonds_7030/`, 70% SPY and 30% IEF rebalanced every
+six months, with an empty notebook. It backtests as it is. `--template` starts from something else:
 
 | Template | What `strategies/<name>/` gets |
 |---|---|
-| `ml` (default) | `research.ipynb`: load the features, split by time (train to 2023-11, test from 2024), train a classifier, print the test numbers, save `model.pkl` to the strategy's object store. `main.py`: load `model.pkl` (never retrain), refuse a model trained past its start date, buy the top 20 each month from 2024. Plus `config.json` and `README.md` |
+| `stock_bonds_7030` (default) | `main.py`: buy SPY and IEF at 70/30, and set them back to it on the first trading day of January and July. An empty `research.ipynb`. Plus `config.json` and `README.md`. Changing `strategies/stock_bonds_7030/` changes what every new strategy starts from |
+| `ml` | `research.ipynb`: load the features, split by time (train to 2023-11, test from 2024), train a classifier, print the test numbers, save `model.pkl` to the strategy's object store. `main.py`: load `model.pkl` (never retrain), refuse a model trained past its start date, buy the top 20 each month from 2024. Plus `config.json` and `README.md` |
 | Any strategy's name | A copy of its `main.py` (and other `.py` files), with a new `config.json` and `README.md`. Its `research.ipynb` if it has one; if not, a study notebook: the features the strategy reads (its model's, when `parameters.version` names one), split before and from 2024, and each feature's monthly rank correlation with the next month's return over SPY. It saves nothing, so the backtest is unchanged. Its `model_<version>.py` files are not copied: a version is unique across strategies, and `main.py` finds the original's by version. Outputs are always off in a copy, so it never publishes next to the original |
 
 `config.json` gets your answers: author, email, description, parameters, paper trading, outputs and live trading off.

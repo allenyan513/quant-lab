@@ -33,11 +33,18 @@ uv run ql data pull          # downloads the data to data/ (about 4 GB, a few mi
 `uv run ql` alone prints these steps. A strategy is a folder in `strategies/`.
 
 ```bash
-uv run ql new                # make a strategy: asks for each answer (name, author, template, parameters) and checks it
-uv run ql research my_idea   # runs strategies/my_idea/research.ipynb: loads, cleans, splits by time, trains, tests, saves the model
-uv run ql backtest my_idea   # runs main.py with the saved model (never retrains): statistics, and report.html to open
+uv run ql new                # make a strategy (70% SPY, 30% IEF to start from): asks name, author, description, and checks each answer
+uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to open
 uv run ql list               # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
+```
+
+A strategy with a machine-learning model takes one more step, the notebook that trains it:
+
+```bash
+uv run ql new ml_idea --template ml
+uv run ql research ml_idea  # runs its research.ipynb: loads, cleans, splits by time, trains, tests, saves the model
+uv run ql backtest ml_idea  # runs main.py with the saved model (never retrains)
 ```
 
 Bad input is caught with a message saying what to do. Try `uv run ql backtest nope` or `uv run ql paper start my_idea --every 10x`.
@@ -46,7 +53,7 @@ Bad input is caught with a message saying what to do. Try `uv run ql backtest no
 
 | Step | Where |
 |---|---|
-| Data: load, clean, split by time | `research.ipynb` of a strategy made by `ql new` (the `ml` template, `quantlab/engine/registry.py`): monthly rows of features known on each day, rows with gaps dropped, training years before 2024, test years after, with a one-month gap |
+| Data: load, clean, split by time | `research.ipynb` of a strategy made by `ql new <name> --template ml` (`quantlab/engine/registry.py`): monthly rows of features known on each day, rows with gaps dropped, training years before 2024, test years after, with a one-month gap |
 | Train | the same notebook: scikit-learn's `HistGradientBoostingClassifier` predicts whether a stock beats the market next month |
 | Evaluate | the same notebook, on the test years: accuracy against the base rate, ROC AUC, and the return of the model's top 20 picks |
 | Use it in the app | the notebook saves `model.pkl`; `main.py` loads it in `initialize()` (a clear error if it is missing or saw the test years) and buys the top picks each month |

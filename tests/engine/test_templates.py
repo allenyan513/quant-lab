@@ -1,6 +1,7 @@
 """ql new (quantlab/engine/templates.py, quantlab/cli/strategy.py): every answer is checked, with the reason and a new prompt
 (course rubric P3); the folder is written only from checked answers; a copy never takes the original's models or outputs."""
 import json
+import shutil
 
 import pytest
 
@@ -9,11 +10,14 @@ from quantlab.cli import strategy as cli
 from quantlab.engine import registry
 from quantlab.engine import templates as tpl
 
+REAL = registry.STRATEGIES / tpl.DEFAULT
+
 
 @pytest.fixture
 def strategies_dir(tmp_path, monkeypatch):
     d = tmp_path / "strategies"
     d.mkdir()
+    shutil.copytree(REAL, d / tpl.DEFAULT, ignore=shutil.ignore_patterns("__pycache__"))      # what every new strategy starts from
     monkeypatch.setattr(registry, "STRATEGIES", d)
     monkeypatch.setattr(registry, "git_author", lambda cwd=None: ("member_b", "b@example.com"))
     src = d / "long_x"                                       # a strategy that scores with a frozen model and publishes
@@ -71,32 +75,26 @@ def test_email_and_description():
 
 def test_templates_are_ml_then_every_strategy(strategies_dir):
     found = tpl.templates()
-    assert [t.name for t in found] == ["ml", "long_x"]
+    assert [t.name for t in found] == ["ml", "long_x", tpl.DEFAULT]
     assert found[1].parameters == {"version": "vx", "top": "20"} and found[1].description == "Long X"
 
 
-def test_questions_ask_again_until_each_answer_is_right(strategies_dir, monkeypatch, capsys):
-    from quantlab import models
-    monkeypatch.setattr(models, "all_versions", lambda product=None: ["vx", "vy"])
-    spec = cli._ask_spec(tpl, read=answers(
+def test_questions_ask_again_until_each_answer_is_right(strategies_dir, capsys):
+    spec = cli._ask_spec(tpl.template(tpl.DEFAULT), {"bonds": "IEF"}, read=answers(
         "RSI Dip", "rsi_dip",                    # 1 name: a space, then right
         "",                                      # 2 author: git's
         "nope", "",                              #   email: not one, then git's
-        "9", "long_x",                           # 3 template: out of range, then by name
-        "x" * 201, "Buys the dip",               # 4 description: too long, then one sentence (empty is fine too)
-        "v9", "",                                # 5 version: no such model, then the default
-        "abc", "30",                             #   top: not a number, then 30
+        "x" * 201, "Buys the dip",               # 3 description: too long, then one sentence (empty is fine too)
         "maybe", ""))                            # create it: not y or n, then yes
-    assert spec == tpl.Spec("rsi_dip", "long_x", "member_b", "b@example.com", "Buys the dip", {"version": "vx", "top": "30"})
+    assert spec == tpl.Spec("rsi_dip", tpl.DEFAULT, "member_b", "b@example.com", "Buys the dip", {"bonds": "IEF"})
     err = capsys.readouterr().err
-    for why in ("e.g. rsi_dip", "not an email", "type a number from 1 to 2", "keep it to one sentence", "no model version 'v9': one of vx, vy", "whole number",
-                "type y or n"):
+    for why in ("e.g. rsi_dip", "not an email", "keep it to one sentence", "type y or n"):
         assert why in err
 
 
 def test_refusing_the_summary_writes_nothing(strategies_dir, monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", answers("idea", "", "", "1", "", "", "", "n"))   # no description: fine
+    monkeypatch.setattr("builtins.input", answers("idea", "", "", "", "n"))   # no description: fine
     assert main(["new"]) == 1
     assert not (strategies_dir / "idea").exists()
 
@@ -107,7 +105,7 @@ def test_ctrl_c_writes_nothing(strategies_dir, monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", stop)
     assert main(["new"]) == 130
-    assert [p.name for p in strategies_dir.iterdir()] == ["long_x"]
+    assert sorted(p.name for p in strategies_dir.iterdir()) == ["long_x", tpl.DEFAULT]
 
 
 def test_no_name_off_a_terminal_exits_with_how_to(strategies_dir, monkeypatch, capsys):
@@ -119,9 +117,23 @@ def test_no_name_off_a_terminal_exits_with_how_to(strategies_dir, monkeypatch, c
 def test_options_go_through_the_same_checks(strategies_dir, capsys):
     assert main(["new", "Bad Name"]) == 2
     assert main(["new", "ok_one", "--template", "nope"]) == 2
+    assert "no template 'nope': one of ml, long_x" in capsys.readouterr().err
     assert main(["new", "ok_one", "--template", "long_x", "--param", "top=-1"]) == 2
     assert "whole number above 0" in capsys.readouterr().err
     assert not (strategies_dir / "ok_one").exists()
+
+
+def test_a_new_strategy_is_the_default_template_without_asking(strategies_dir, monkeypatch, capsys):
+    """Allen 2026-12-11: ql new asks name, author and description, never a template; the folder backtests as it is."""
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", answers("my_idea", "", "", "", ""))
+    assert main(["new"]) == 0
+    out = capsys.readouterr().out
+    d = strategies_dir / "my_idea"
+    assert (d / "main.py").read_text(encoding="utf-8") == (REAL / "main.py").read_text(encoding="utf-8")
+    assert json.loads((d / "research.ipynb").read_text(encoding="utf-8"))["cells"] == []
+    assert "uv run ql backtest my_idea" in out and "ql research" not in out              # nothing to run in an empty notebook
+    assert json.loads((d / "config.json").read_text(encoding="utf-8"))["parameters"] == {"bonds": "IEF"}
 
 
 def test_a_copy_takes_the_code_not_the_models_or_the_outputs(strategies_dir, monkeypatch):
