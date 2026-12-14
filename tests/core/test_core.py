@@ -156,13 +156,12 @@ def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
 
 def test_no_settings_file_is_in_git():
     """The repository is public (2026-12-03): every value lives in .env / ~/.config/quantlab/prod.env, which git ignores; the image has no .env* either
-    (.dockerignore is a whitelist). .env.example holds the names only."""
+    (.dockerignore is a whitelist). .env.example holds the names only, with no value filled in."""
     import subprocess
     tracked = subprocess.run(["git", "ls-files", ".env*"], cwd=settings.REPO, capture_output=True, text=True, check=True).stdout.split()
     assert tracked == [".env.example"]
     example = settings.read_env_file(settings.REPO / ".env.example")
-    assert example.pop("QUANTLAB_DATA_ORIGIN") == settings.SERVICE_URL                 # the one filled value: an address, not a secret
-    assert example == {"QUANTLAB_READ_TOKEN": ""}
+    assert example == {"QUANTLAB_FMP_API_KEY": ""}
     ignore = (settings.REPO / ".dockerignore").read_text().splitlines()
     assert ignore[[ln.strip() for ln in ignore].index("*")] == "*"
     assert not any(ln.strip().startswith("!") and ".env" in ln for ln in ignore)

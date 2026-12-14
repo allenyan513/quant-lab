@@ -113,9 +113,9 @@ uv run ql backtest momentum_framework --param top=30 --param max_weight=0.05
 
 ## Where a backtest is kept
 
-A backtest stays on your laptop: its run folder `data/runs/<run id>/` holds `run.json` (the window, parameters, code and data versions, status, statistics), the equity and trades, the log, and `report.html`, which opens in any browser. Nothing is recorded in the database or uploaded (sharing backtests was removed on 2026-12-07). `ql admin backtest list` and `ql admin backtest show <run id>` read these folders, and `ql list` shows each strategy's last finished one.
+A backtest stays on your laptop: its run folder `data/runs/<run id>/` holds `run.json` (the window, parameters, code and data versions, status, statistics), the equity and trades, the log, and `report.html`, which opens in any browser. Nothing is uploaded (sharing backtests was removed on 2026-12-07). `ql admin backtest list` and `ql admin backtest show <run id>` read these folders, and `ql list` shows each strategy's last finished one.
 
-Studies are still registered in the database (`kind = study`): [Research tools](8-research-tools.md#the-study-registry).
+Studies are registered the same way, in their run folders (`kind = study`): [Research tools](8-research-tools.md#the-study-registry).
 
 ## The code fingerprint
 
@@ -145,7 +145,7 @@ flowchart LR
     I --> W["wrap: format, version,<br/>as_of, data_through, …"]
     W --> R["results/&lt;name&gt;/D.json<br/>written once"]
     W --> X["results/&lt;name&gt;/index.json<br/>updated daily"]
-    R --> O["readers: GET /files/results/…<br/>with the read token"]
+    R --> O["readers: your own code,<br/>or GET /files/results/… on the cloud deployment"]
 ```
 
 A strategy with `"outputs": {"enabled": true, ...}` gets one result file per trading day. It is the platform's only output: other people's code reads it by strategy name and does the rest (QuantLab does no grading or publishing). Each trading day the daily pipeline ([The daily pipeline](4-daily-pipeline.md)) runs the strategy for the next trading day D in single-day live mode ([The engine](5-engine.md)), takes the insights it emitted, and writes:
@@ -167,10 +167,10 @@ A strategy with `"outputs": {"enabled": true, ...}` gets one result file per tra
 
 The rules:
 
-- **Written once, never rewritten.** If D's file exists (locally or in the bucket), the pipeline skips it; the bucket refuses to overwrite one with different content. To correct results, switch to a new version.
+- **Written once, never rewritten.** If D's file exists (locally, or in the bucket on the cloud deployment), the pipeline skips it; a second file with different content is refused. To correct results, switch to a new version.
 - **`index.json`** lists the days and the latest one and version; readers poll it to see whether there is something new.
-- **A missed day** can be filled with `ql admin results produce <name> --date <day>` (owner only: it writes to the bucket).
-- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql admin results history <name> --version v6 --from <a year before the switch> --to <the day before>` (owner only), which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
+- **A missed day** can be filled with `ql admin results produce <name> --date <day>`.
+- **A version switch** (say `v5` → `v6`) goes in this order: backfill the new version's features into the daily grid; run `ql admin results history <name> --version v6 --from <a year before the switch> --to <the day before>` which writes `results/<name>/history/v6/` with `"history": true`; then change `version` in `config.json` and merge. Readers that see the version change read the history, so their charts stay continuous.
 - **Missing at the deadline.** The watchdog checks at 21:30 US Eastern on weekdays that every strategy with outputs on has its file for the next trading day, and alerts if not.
 
 ```bash

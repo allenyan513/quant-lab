@@ -178,7 +178,7 @@ uv run ql admin backtest list rsi_dip        # this strategy's backtests, newest
 uv run ql admin backtest show <run_id>       # one of them: window, parameters, every statistic, its folder
 ```
 
-Nothing is recorded in the shared database or uploaded: to show a run to the team, send its `report.html`.
+Nothing is uploaded: to show a run to someone, send its `report.html`.
 
 ## 6. Paper trade it
 

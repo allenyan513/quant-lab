@@ -38,3 +38,9 @@ def test_settings_name_the_env_file_when_there_is_no_data_source(settings):
     got = by_name(doctor.checks(settings))["Settings"]
     assert got.level == doctor.WARN and "no key to pull data from FMP" in got.detail and "QUANTLAB_FMP_API_KEY" in got.fix
     assert doctor._settings_files(replace(settings, fmp_api_key="k")).level == doctor.OK
+
+
+def test_the_old_data_entry_is_a_setting_to_fix(settings):
+    """A .env from before 2026-12-14 still names the https:// data entry: say to delete the line, don't call it offline."""
+    got = by_name(doctor.checks(replace(settings, data_origin="https://svc")))["Data source"]
+    assert got.level == doctor.FAIL and "gone" in got.detail and "QUANTLAB_DATA_ORIGIN" in got.fix

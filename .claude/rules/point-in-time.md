@@ -43,7 +43,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   `ql backtest --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
 - The platform has only one output to the outside: for strategies with `"outputs": {"enabled": true, ...}` in `strategies/<ID>/config.json`, the daily pipeline runs live once a day
   and writes that day's insights, wrapped, to `results/<ID>/<date>.json` in the bucket (never changed once written) and `results/<ID>/index.json`.
-  Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
+  On the owner's optional cloud deployment, outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
 - **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
   1. First backfill the features the new version uses into the daily grid (`ql admin features build --grid D …`);

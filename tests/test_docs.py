@@ -2,7 +2,7 @@
 
 A page that names something that no longer exists fails here, so renaming a file or a command means fixing the docs in the same PR:
 
-- every repo path in `code` (quantlab/..., tests/..., sql/..., docs/...) exists; a path that only exists after a tutorial step is in EXAMPLES
+- every repo path in `code` (quantlab/..., tests/..., docs/...) exists; a path that only exists after a tutorial step is in EXAMPLES
 - every `ql ...` command in a bash block parses: its subcommands and options exist, and with no <placeholder> it parses in full
 - every `from quantlab... import x` in a python block imports
 - every link to another page points at a page that exists, and its #anchor at a heading on it
@@ -28,7 +28,7 @@ PAGES = sorted(DOCS.rglob("*.md"))
 # paths the tutorials create on the way (they don't exist in the repo until the reader runs the step)
 EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_study", "research/my_topic")
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
-ROOTS = ("quantlab/", "strategies/", "tests/", "scripts/", "sql/", "research/", "docs/", ".claude/", ".github/")
+ROOTS = ("quantlab/", "strategies/", "tests/", "scripts/", "research/", "docs/", ".claude/", ".github/")
 TOP = {"README.md", "CLAUDE.md", "pyproject.toml", "AlgorithmImports.py", ".env.example", "Dockerfile", "uv.lock"}
 MERMAID = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "timeline", "gantt", "classDiagram", "erDiagram")
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.M | re.S)

@@ -1,30 +1,27 @@
 # Commands
 
-Every `ql` command, in two groups: the user commands `ql --help` lists, and the operations commands under `ql admin`, with one line on what it does and who can run it. Run any of them with `uv run ql …`, and add `--help` for every option.
+Every `ql` command, in two groups: the user commands `ql --help` lists, and the operations commands under `ql admin`, with one line on what it does and what it needs. Run any of them with `uv run ql …`, and add `--help` for every option.
 
-## Who can run what
+## What a command needs
 
 ```mermaid
 flowchart LR
     C["a ql command"] --> R{"what does it touch?"}
-    R -->|"reads the data,<br/>your own run folders"| A["anyone<br/>(the .env from Allen)"]
-    R -->|"writes the shared data,<br/>the bucket or the database"| O["owner only<br/>(~/.config/quantlab/prod.env)"]
-    R -->|"fetches from FMP"| F["needs an FMP key<br/>(and owner, to write)"]
+    R -->|"your data/"| A["anyone<br/>(nothing to set up)"]
+    R -->|"fetches from FMP"| F["your FMP key<br/>(QUANTLAB_FMP_API_KEY)"]
+    R -->|"a cloud deployment"| O["the cloud extra<br/>and its token"]
 ```
 
 | Mark | Means |
 |---|---|
-| **anyone** | Works on your laptop with the `.env` you got from Allen. Studies are recorded in the shared database and their run folders uploaded: that is the one write your account may do (backtests stay on your laptop) |
-| **owner** | Writes the shared data, the bucket or the database beyond those records. On your laptop the data is a read-only copy and your database account (`qclab_member`) can't write, so these are refused with a message saying so. Allen runs them with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env` |
-| **FMP** | Downloads from FMP: needs `QUANTLAB_FMP_API_KEY` in your `.env`. All of these also write data, so on the shared data they are owner only |
-
-Why it is split this way: [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md).
+| **anyone** | Works on your laptop, on your own `data/` |
+| **FMP** | Downloads from FMP: needs `QUANTLAB_FMP_API_KEY` in your `.env` |
+| **cloud** | Talks to a cloud deployment: needs `uv sync --extra cloud`, and the service's token ([Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md)) |
 
 ## Everyday commands
 
 ```bash
 uv run ql doctor                                     # is this laptop ready? (says how to fix what isn't)
-uv run ql data pull                                  # first time: copy the data to your laptop
 uv run ql data info                                  # what it has: each table and the day it reaches
 uv run ql new                                        # a new strategy folder that runs as it is: it asks each step
 uv run ql research my_idea                           # run its research.ipynb
@@ -75,8 +72,7 @@ Moved under `ql admin` on 2026-12-03, unchanged: `data status`, `data catalog`, 
 
 ## Admin commands: ql admin --help
 
-Running production (the data, the features, the daily pipeline, the database), fake data, and the research tools.
-Most write the shared data, so they are owner only; the "anyone" ones read or work on your own copy.
+Running the data, the features and the daily pipeline, fake data, and the research tools.
 
 ### Data and features
 
@@ -87,30 +83,30 @@ Most write the shared data, so they are owner only; the "anyone" ones read or wo
 | `ql admin data gc [--keep-days 30] [--yes]` | Delete old versions from your laptop's copy (lists first; deletes only with `--yes`) | anyone |
 | `ql admin data blocked` | Whether the daily update is stuck on a check, where, and how to release it | anyone |
 | `ql admin data suspects --kind <cap, price or split>` | Suspect market caps or prices not yet reviewed, or splits keeping a stock in quarantine | anyone |
-| `ql admin data review --kind … --symbol … --from … --verdict <real or wrong> --by …` | Record a person's verdict on a suspect value | owner |
-| `ql admin features build --grid D --date …` or `--from … --to …` | Compute features for days and write them as a new data version; `--only a,b` for some columns | owner |
+| `ql admin data review --kind … --symbol … --from … --verdict <real or wrong> --by …` | Record a person's verdict on a suspect value (in `data/reviews.csv`) | anyone |
+| `ql admin features build --grid D --date …` or `--from … --to …` | Compute features for days and write them as a new data version; `--only a,b` for some columns | anyone |
 | `ql admin features build … --dry-run` | Compute and print coverage, write nothing | anyone |
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
-| `ql admin features push <dir>` | Write the staged files as one data version | owner |
+| `ql admin features push <dir>` | Write the staged files as one data version | anyone |
 
-There is no command to load, update or backfill the data: the daily pipeline updates it, and the first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026). To run one again, the owner calls `load()` in `quantlab/data/load.py`, or `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`, from Python with `~/.config/quantlab/prod.env`.
+The daily pipeline updates the data (`ql admin job daily`). The first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026: `load()` in `quantlab/data/load.py`, `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`); a command that does the first load with your own key is being built.
 
 How they work: [Data](../how-it-works/2-data.md), [The feature library](../how-it-works/7-features.md).
 
 ### The daily pipeline
 
-In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The daily pipeline](../how-it-works/4-daily-pipeline.md).
+On the optional cloud deployment, Cloud Scheduler calls the same code over HTTP. How it works: [The daily pipeline](../how-it-works/4-daily-pipeline.md).
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin job daily [--as-of …]` | The daily pipeline on this machine: update, check, features, result files | owner |
+| `ql admin job daily [--as-of …]` | The daily pipeline on this machine: update, check, features, result files | FMP |
 | `ql admin job watchdog` | Is every result file for the next trading day there? Prints the problems | anyone (alerts only from the cloud) |
-| `ql admin job start <daily or watchdog> [--as-of …]` | Ask the online service to run it (reruns, backfills) | owner |
-| `ql admin job rollback <version>` | Point the data's current version back, holding the pipeline lock | owner (or a local data directory) |
+| `ql admin job start <daily or watchdog> [--as-of …]` | Ask a cloud deployment to run it (reruns, backfills) | cloud |
+| `ql admin job rollback <version>` | Point the data's current version back, holding the pipeline lock | anyone |
 | `ql admin results try <name> [--date …]` | Run one day of a strategy the way the pipeline does, without publishing; takes the same `--data` and `--objects-dir` as `ql backtest` | anyone |
 | `ql admin results list` | Strategies with outputs on, their versions and horizons | anyone |
-| `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists. On a laptop it stays local | owner, to publish |
-| `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | owner |
+| `ql admin results produce <name> [--date …]` | Produce one day's result file, skipped if it exists | anyone |
+| `ql admin results history <name> --version … --from … --to …` | Before a version switch: write the new version's past results | anyone |
 | `ql admin paper try <name> --from <day>` | Replay it from that day to the next open under the paper rules, on your laptop; nothing is stored | anyone |
 
 ### Past backtests
@@ -120,12 +116,10 @@ In the cloud, Cloud Scheduler calls the same code over HTTP. How it works: [The 
 | `ql admin backtest list [<name>] [--limit 20]` | This laptop's past backtests, newest first, with annual return and Sharpe | anyone |
 | `ql admin backtest show <run_id>` | One backtest: when it ran, the window, parameters, code and data versions, every statistic, its folder | anyone |
 
-### Database and fake data
+### Fake data
 
 | Command | What it does | Who |
 |---|---|---|
-| `ql admin db status` | Which migrations in `sql/` the database hasn't run | anyone |
-| `ql admin db migrate` | Run them. The online database is migrated only this way, before the release that needs it | owner (or a local database) |
 | `ql admin data fake <dir> [--companies 80]` | Make a fake data directory (80 companies, 2019–2024) with a few fake backtests | anyone |
 
 ### Research tools
@@ -145,7 +139,7 @@ Research itself happens in notebooks ([Research tools](../how-it-works/8-researc
 
 | Command | What it does |
 |---|---|
-| `./scripts/check.sh` | The check before a pull request: ruff, the file rules (`scripts/check_files.py`), the fast tests of every area the branch changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
+| `./scripts/check.sh` | The check before a pull request: ruff, the fast tests of every area the branch changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
 | `uv run pytest tests/engine -m "not slow"` | While writing: the fast tests of one area, in seconds |
 | `uv run pytest` | Every test, slow ones included (about 3 minutes). CI runs this on the release; rarely needed locally |
 

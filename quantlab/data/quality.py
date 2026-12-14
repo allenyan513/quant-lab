@@ -26,6 +26,7 @@ quarantined. The data itself is not changed.
 Verdicts live in <data>/reviews.csv (FileReviews; 2026-12-14, before in a database table), MemoryReviews is the in-memory one.
 Check results and issues found by an update are files beside the data too: jobs/checks/<day>.json and jobs/issues.json.
 """
+import io
 import json
 import threading
 from collections.abc import Iterable, Sequence
@@ -508,7 +509,6 @@ class FileReviews:
 
 def read_reviews(settings) -> pd.DataFrame:
     """Every verdict (columns REVIEW_COLUMNS); empty when there is no file."""
-    import io
     data = notes.read_bytes(settings, REVIEWS)
     if not data:
         return pd.DataFrame({c: pd.Series(dtype="int64" if c == "sid" else object) for c in REVIEW_COLUMNS})

@@ -387,7 +387,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-A run stays on your laptop: nothing is recorded in the database or uploaded ([Strategies are folders](6-strategies.md#where-a-backtest-is-kept)).
+A run stays on your laptop: nothing is uploaded ([Strategies are folders](6-strategies.md#where-a-backtest-is-kept)).
 
 ## Where it lives in the code
 

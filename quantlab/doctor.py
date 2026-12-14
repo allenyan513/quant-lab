@@ -14,6 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from quantlab.core import NY
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import BASE_FILE, REPO
 from quantlab.data import sync
 from quantlab.data.store import Store
@@ -91,6 +92,8 @@ def _origin(settings) -> Check:
         return Check("Data source", OK, "this laptop: the data directory is the only copy")
     try:
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
+    except QuantLabError as e:                  # a setting to change (the old https:// entry, the cloud extra missing)
+        return Check("Data source", FAIL, str(e), e.fix or "fix QUANTLAB_DATA_ORIGIN in .env")
     except Exception as e:  # noqa: BLE001 -- offline is allowed: everything runs on the local copy
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
                      "connect to the internet to pull updates")

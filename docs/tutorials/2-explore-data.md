@@ -34,7 +34,7 @@ store = open_store()
 print("Data version", store.version)
 ```
 
-`open_store()` first asks the online service whether there is a newer version (like every `ql` command), then opens the version you are on. The notebook can sit in any folder: the data's location comes from the settings, not from where the notebook is.
+`open_store()` opens the version `data/CURRENT` names (with a master copy configured, it first asks the master whether there is a newer one, like every `ql` command). The notebook can sit in any folder: the data's location comes from the settings, not from where the notebook is.
 
 ## 3. See what is there
 

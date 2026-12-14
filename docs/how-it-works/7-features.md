@@ -111,7 +111,7 @@ uv run ql admin features build --grid D --from 2024-01-02 --to 2024-12-31 --dry-
 uv run ql admin features build --grid D --date 2024-12-02 --only rsi_14,ma_200          # only these columns; the others in the table are kept
 ```
 
-Writing the table writes the shared data, so on your laptop (a read-only copy) only `--dry-run` and `--stage` work; the rest is refused. Production data changes only through code merged into `main` and run by the owner or the pipeline ([Accounts and permissions](9-accounts-and-permissions.md)). `--stage <dir>` computes year by year into local files without writing, and `ql admin features push <dir>` writes them as one version; that is how long backfills are done.
+Writing the table makes a new data version, under the pipeline lock (with a bucket as the master copy, in the bucket: [Deploying to Google Cloud](9-cloud-deployment.md)). `--stage <dir>` computes year by year into local files without writing, and `ql admin features push <dir>` writes them as one version; that is how long backfills are done.
 
 ## Coverage
 

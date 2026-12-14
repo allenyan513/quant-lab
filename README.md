@@ -1,12 +1,13 @@
 # QuantLab
 
-QuantLab is a command-line app for building stock-trading strategies with machine learning.
-You download 20 years of US stock data to your laptop. Then, for each strategy, a notebook trains a model that ranks stocks.
+QuantLab is an open-source command-line app for building stock-trading strategies with machine learning.
+You pull 20 years of US stock data from [Financial Modeling Prep](https://site.financialmodelingprep.com/) (FMP) to your laptop with your own key. Then, for each strategy, a notebook trains a model that ranks stocks.
 A backtest trades the model's picks day by day over past years, and a paper-trading node keeps trading them forward on simulated money.
 Strategies are written in QuantConnect's style (a class with `initialize()` and scheduled events).
 The core logic lives in `quantlab/`, apart from the command line in `quantlab/cli/`.
 
-It is our team's final project for *Programming for AI* and *Machine Learning*.
+Everything runs on your laptop: no database, no account, no server. A Google Cloud deployment that runs the daily pipeline on a schedule
+is optional ([Deploying to Google Cloud](docs/how-it-works/9-cloud-deployment.md)). It began as a team final project for *Programming for AI* and *Machine Learning*.
 
 ## Run it on a fresh machine
 
@@ -19,13 +20,13 @@ cd quant-lab
 uv sync                      # Python 3.12 and the dependencies, into .venv/ (a minute or two)
 ```
 
-**Make your `.env` and fill in the read token.** The data's address is already filled in; the read-only token is not in git
-because this repository is public. Graders find it with our submission; teammates get it from Allen.
+**Make your `.env` and put your FMP key in it.** QuantLab ships no data: FMP's terms don't allow passing it on,
+so everyone pulls their own, and it stays on their laptop.
 
 ```bash
-cp .env.example .env         # then put the token after QUANTLAB_READ_TOKEN=
+cp .env.example .env         # then put your key after QUANTLAB_FMP_API_KEY=
+uv run ql admin data fake data   # until the FMP first-load command lands: fake data (80 made-up companies, 2019-2024)
 uv run ql doctor             # checks settings, data, strategies; every problem comes with the command that fixes it
-uv run ql data pull          # downloads the data to data/ (about 4 GB, a few minutes)
 ```
 
 ## Use it
@@ -71,21 +72,22 @@ The tutorials and the technical docs are Markdown pages in [docs/](docs/index.md
 ## Layout
 
 ```
-quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading), api/ (/files, /tasks)
+quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading), jobs/ (the daily pipeline),
+             cloud/ (optional: a bucket and the scheduled service, `uv sync --extra cloud`)
              cli/ (the ql command: it only parses arguments, calls the core and prints)
 strategies/  one folder per strategy: main.py, config.json, research.ipynb
-research/    the team's research notebooks
+research/    research notebooks
 tests/       about 700 tests on fake data: uv run pytest -m "not slow"
 docs/        tutorials and how each part works
 ```
 
-## For teammates
+## Contributing
 
-- Talk to your Claude; it reads [CLAUDE.md](CLAUDE.md) first.
+- Working with Claude Code? It reads [CLAUDE.md](CLAUDE.md) first.
 - Work on a branch from `dev` (`feature/<topic>`) and run `./scripts/check.sh`.
   Open the PR against `dev` (`gh pr create --base dev`). The description starts with "Risk": what changed, what it affects, how you checked it.
   **Never push to `dev` or `main` directly.**
-- Allen reviews and merges.
+- The maintainer (Allen) reviews and merges.
 - Big changes to the core in `quantlab/` (engine, data) start with an issue.
 
 ## License
