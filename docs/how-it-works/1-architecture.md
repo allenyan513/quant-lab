@@ -47,7 +47,7 @@ No settings file is in git: the repository is public. `QUANTLAB_ENV_FILE=` (empt
 | Folder | What it holds |
 |---|---|
 | `quantlab/core/` | Settings, logging, the platform's error types (`errors.py`) |
-| `quantlab/data/` | Every table's schema (`schemas.py`), the store and its versions, `DataPortal`, the FMP client and ingesters, the daily update, checks, quarantine, the pipeline lock, the notes beside the data, the cache of a master copy |
+| `quantlab/data/` | Every table's schema (`schemas.py`), the store and its versions, `DataPortal`, the data sources (`providers/`: FMP and the interface for others) and ingesters, the daily update, checks, quarantine, the pipeline lock, the notes beside the data, the cache of a master copy |
 | `quantlab/features/` | The stock universe, feature definitions, building the features table |
 | `quantlab/models/` | How the platform finds a scoring model and scores a trained one (`trained.py`). The models themselves live with their strategy: `strategies/<name>/model_<version>.py` |
 | `quantlab/research/` | Research tools for any strategy: panels, evaluation, the experiment registry; the only package allowed to see the future. A product's own research code lives with its notebooks in `research/` |

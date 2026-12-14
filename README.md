@@ -90,6 +90,7 @@ docs/        tutorials and how each part works
   **Never push to `dev` or `main` directly.**
 - The maintainer (Allen) reviews and merges.
 - Big changes to the core in `quantlab/` (engine, data) start with an issue.
+- Want QuantLab on another data source (a free one, say)? Write an adapter: [Data sources](docs/how-it-works/12-data-sources.md).
 
 ## License
 

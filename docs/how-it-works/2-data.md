@@ -1,6 +1,6 @@
 # Data: from FMP to your laptop
 
-All of QuantLab's data comes from one vendor, Financial Modeling Prep (FMP), pulled with your own key and stored on your laptop as versioned Parquet files. This page follows a number from FMP's API to your notebook.
+QuantLab's data comes from Financial Modeling Prep (FMP), pulled with your own key and stored on your laptop as versioned Parquet files. This page follows a number from FMP's API to your notebook. FMP plugs in through an adapter, and another source can too: [Data sources](12-data-sources.md).
 
 ## The path of one number
 
@@ -76,6 +76,7 @@ timeline
 - A rename keeps the `sid`: when FMP's symbol-change list says `OLDT -> NEWT`, or when the CIK and share class match a security whose ticker just disappeared (that guess is recorded as an issue for a person to confirm).
 - `company_id` is the CIK padded to 10 digits, or `S<sid>` without one: two share classes of one company share it.
 - In code, turn tickers into sids with `portal.sids(["AAPL", ...])`, and back with `portal.symbols(sids)`. Both use the ticker in effect at the portal's `as_of`.
+- The `symbols` table keeps two spellings: `symbol_pub` (`BRK.B`, what people write) and `symbol_fmp` (`BRK-B`, the data source's spelling, whatever the source; the name is from when FMP was the only one).
 
 ## Raw and adjusted prices
 

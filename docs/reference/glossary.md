@@ -65,6 +65,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 
 | Term | Means | More |
 |---|---|---|
+| **data source, adapter** | Where the data comes from (FMP so far), and the code that asks it QuantLab's questions and turns the answers into QuantLab's tables (`quantlab/data/providers/`). Chosen at the first load with `ql data update --source`, kept in `data/source.json` | [Data sources](../how-it-works/12-data-sources.md) |
 | **FMP key** | `QUANTLAB_FMP_API_KEY` in your `.env`: your own Financial Modeling Prep key. QuantLab ships no data; everyone pulls with their own key | [Set up](../tutorials/1-setup.md) |
 | **owner** | Allen: merges, releases, and runs the cloud deployment his other projects read result files from (its keys are in his `~/.config/quantlab/prod.env`) | [Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md) |
 | **master token** | `QUANTLAB_API_TOKEN`: the cloud service's credential for the scheduled jobs and `/files`. Never in the repo | [Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md#settings) |
