@@ -6,8 +6,8 @@ Calling it again is safe: if the store is already at that day, nothing happens.
 
 Order:
   1. Securities: match today's list; new ones get ids, changed codes are updated
-  2. Prices: for every tracked security, refetch the last 5 trading days up to today (FMP's later corrections and missed
-  days come in through this step)
+  2. Prices: for every tracked security, refetch the last 5 trading days up to today (the source's later corrections and
+  missed days come in through this step)
   3. Trading calendar
   4. Splits and dividends
   5. Market cap: same as prices, refetch the last 5 trading days up to today
@@ -16,7 +16,7 @@ Order:
   7. Earnings announcements and rating changes (one or two calls each for the whole market); consensus estimates and
   sectors (a rotating part of the securities)
   8. Delistings: prices stopped for 5 trading days and no longer in the list
-  8.5. Fama-French factors (not FMP): first trading day of each week, or when the table does not exist yet. A failed
+  8.5. Fama-French factors (Ken French's site, not the source): first trading day of each week, or when the table does not exist yet. A failed
   fetch only records an issue and does not block the update
   4.5 Quarantined stocks: refetch their splits and prices near the problem day (quantlab/data/quarantine.py)
   9. Checks (including sampling 200 securities to verify adjustment). A per-stock failure (CheckResult.isolate)
@@ -35,23 +35,21 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data import quarantine
-from quantlab.data.fmp import FmpClient
+from quantlab.data import providers, quarantine
 from quantlab.data.ingest import (
     Context,
     current_symbols,
     delistings,
-    earnings,
     estimates,
     french,
     fx,
     prices,
-    ratings,
     sectors,
     securities,
     statements,
 )
 from quantlab.data.portal import DataPortal
+from quantlab.data.providers.base import PROFILE, Provider
 from quantlab.data.quality import (
     SPLIT_RANGE,
     CheckResult,
@@ -74,10 +72,10 @@ OVERDUE_GROUPS = 5
 MIN_COVERAGE = 0.90
 ADJUST_SAMPLE = 200                # how many securities to sample each day to verify adjustment
 ANNUAL_LIMIT = 4                   # how many recent annual reports to fetch each time
-# FMP split day within these recent trading days and the price has not jumped in proportion: do not write yet, look
+# the source's split day within these recent trading days and the price has not jumped in proportion: do not write yet, look
 # again every day
 PENDING_SESSIONS = 2
-# price did not jump on the day FMP gave: look within this many trading days either side for the day it really jumped
+# price did not jump on the day the source gave: look within this many trading days either side for the day it really jumped
 REDATE_SESSIONS = 5
 
 
@@ -87,27 +85,26 @@ class UpdateReport:
     version: str                            # data version after the commit
     rows: dict[str, int] = field(default_factory=dict)       # how many rows were written to each table this time
     checks: list[CheckResult] = field(default_factory=list)
-    fmp_calls: int = 0
+    fmp_calls: int = 0                      # requests to the data source (the name is from when it was only FMP)
     fmp_bytes: int = 0
     # issues for a human to look at (the caller writes them to data_issues)
     issues: list[dict] = field(default_factory=list)
 
 
-def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: FmpClient | None = None,
+def update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
            now: datetime | None = None, log=print, discover: bool = True,
            french_get: "french.Fetcher | None" = None) -> UpdateReport:
     """Bring the data up to the close of trading day day.
     Success: commit a new version and return the report.
-    FMP does not have day's closing data yet (or day has not closed): raise DataNotReady, no commit.
+    The source does not have day's closing data yet (or day has not closed): raise DataNotReady, no commit.
     Block-level check fails: raise DataCheckFailed (with the check results), no commit.
     store is already updated to day or later: do nothing, return the report of the current version.
-    reviews: manual review verdicts (quality.Reviews); suspect-value warnings only count those not yet judged. fmp, now:
-    pass fakes in tests.
+    reviews: manual review verdicts (quality.Reviews); suspect-value warnings only count those not yet judged. source:
+    where the data comes from (default: FMP with settings' key); source, now: pass fakes in tests.
     discover=False: do not match against the whole-market list, only update securities already in the store (for trial
     stores with only some securities).
-    french_get: function that downloads the Fama-French files. If not passed: with the real FMP (fmp not passed) it
-    really downloads; with a fake fmp it does not fetch,
-    so existing tests do not touch the network."""
+    french_get: function that downloads the Fama-French files. If not passed: with the default source (source not
+    passed) it really downloads; with a source passed in it does not fetch, so tests do not touch the network."""
     done = updated_through(store)
     if done is None:
         raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
@@ -121,13 +118,13 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         raise DataNotReady(f"Closing data for {day} is fetched only after {settled:%H:%M} New York time (now {now:%m-%d %H:%M})")
 
     txn = store.begin(note=f"Daily update {day}")
-    recorder = Recorder()
-    own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
-    fmp.set_recorder(recorder)
+    own = source is None
+    source = source or providers.connect(settings)
+    recorder = Recorder(source.name)
+    source.set_recorder(recorder)
     if french_get is None and own:
         french_get = french.download
-    ctx = Context(store=store, txn=txn, fmp=fmp, day=day, log=log)
+    ctx = Context(store=store, txn=txn, source=source, day=day, log=log)
     try:
         before = set(ctx.read("securities", ["sid"])["sid"])
         listed = securities.run(ctx, prev_day=done) if discover else None
@@ -137,11 +134,11 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
 
         # prices
         first = cal.sessions_between(done - timedelta(days=20), done)[-HEAL_SESSIONS:][0]
-        px, failed = prices.fetch_prices(fmp, symbols, first, day)
+        px, failed = source.prices(symbols, first, day)
         new_symbols = {s: sid for s, sid in symbols.items() if sid in new_sids}
         new_history = _new_history(store, sec, new_symbols, day)
         for part, since in new_history:
-            history, _ = prices.fetch_prices(fmp, part, since, day)
+            history, _ = source.prices(part, since, day)
             px = pd.concat([history, px], ignore_index=True).drop_duplicates(["sid", "date"], keep="last")
         ctx.failed += failed
         _require_day(px, symbols, day, done)
@@ -163,9 +160,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
             txn.write("symbols", sym_fix)
 
         # splits and dividends
-        splits, dividends = prices.fetch_recent_actions(fmp, symbols, first - timedelta(days=7), day)
+        splits, dividends = source.recent_actions(symbols, first - timedelta(days=7), day)
         for part, since in new_history:
-            s2, d2 = prices.fetch_actions(fmp, part, since, day)
+            s2, d2 = source.actions(part, since, day)
             splits, dividends = _stack(splits, s2), _stack(dividends, d2)
         splits = splits.drop_duplicates(["sid", "date"])
         if len(splits):
@@ -182,19 +179,17 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
 
-        # quarantined stocks: refetch their splits and prices near the problem day, so a fix at FMP gets them released
+        # quarantined stocks: refetch their splits and prices near the problem day, so a fix at the source gets them
+        # released
         quarantined = quarantine.current(store)          # not `listed`: that is today's tickers, read by _delistings below
         _refetch_quarantined(ctx, quarantined, symbols, day)
 
-        # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (historical
-        # market cap endpoint, the same one the loader uses).
-        # Not market-capitalization-batch: like the live quote, 14% of securities disagree with the historical endpoint
-        # (Canadian banks in CAD, BRK-B counting only B shares, TSLA 20% too high), found in the 2026-11-18 whole-market
-        # comparison.
+        # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (the same
+        # history the loader uses).
         old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
-        caps = prices.fetch_cap_history(fmp, old_symbols, first, day)
+        caps = source.market_caps(old_symbols, first, day)
         for part, since in new_history:
-            caps = _stack(caps, prices.fetch_cap_history(fmp, part, since, day))
+            caps = _stack(caps, source.market_caps(part, since, day))
         caps = caps.drop_duplicates(["sid", "date"], keep="last")
         ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
@@ -202,13 +197,14 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
         companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
         new_companies = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
-        calendar_raw = earnings.fetch_calendar(fmp, done - timedelta(days=10), day)
-        recent = (done - timedelta(days=3)).isoformat()
-        announced = {x.get("symbol") for x in calendar_raw if x.get("epsActual") is not None and str(x.get("date")) >= recent}
+        announcements = source.earnings_between(companies, done - timedelta(days=10), day)
+        recent = announcements[announcements["announce_date"] >= pd.Timestamp(done - timedelta(days=3))]
+        symbol_of = {sid: s for s, sid in companies.items()}
+        announced = {symbol_of[sid] for sid in recent["sid"]}
         todo = _statements_due(ctx, companies, new_sids, done, announced)
         if todo:
-            fresh, failed_statements = statements.fetch(fmp, todo)
-            annual, failed_annual = statements.fetch(fmp, todo, "A", ANNUAL_LIMIT)
+            fresh, failed_statements = source.statements(todo)
+            annual, failed_annual = source.statements(todo, "A", ANNUAL_LIMIT)
             fresh = _stack(fresh, annual)
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))", params=[list(todo.values())])
             ctx.write("statements", statements.merge_versions(existing, fresh, day))
@@ -220,7 +216,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         _fx(ctx, first)
 
         # earnings announcements, rating changes, consensus estimates, sectors
-        _events(ctx, companies, new_companies, calendar_raw, done)
+        _events(ctx, companies, new_companies, announcements, done)
         _sectors(ctx, companies, sec, new_sids)
 
         # delistings
@@ -260,8 +256,8 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, fmp: Fm
         raise
     finally:
         if own:
-            fmp.close()
-    return UpdateReport(day, version, dict(ctx.rows), checks, fmp.calls, fmp.bytes, list(ctx.issues))
+            source.close()
+    return UpdateReport(day, version, dict(ctx.rows), checks, source.calls, source.bytes, list(ctx.issues))
 
 
 def _refetch_quarantined(ctx: Context, quarantined: pd.DataFrame, symbols: dict[str, int], day: date) -> None:
@@ -272,10 +268,10 @@ def _refetch_quarantined(ctx: Context, quarantined: pd.DataFrame, symbols: dict[
     mine = {s: sid for s, sid in symbols.items() if sid in set(quarantined["sid"].astype(int))}
     if start is None or not mine:
         return
-    fetched, _ = prices.fetch_actions(ctx.fmp, mine, start, day)
+    fetched, _ = ctx.source.actions(mine, start, day)
     have = ctx.read("splits")
     ctx.txn.write("splits", quarantine.replace_splits(have, fetched, mine.values(), start))
-    px, _ = prices.fetch_prices(ctx.fmp, mine, start, day)
+    px, _ = ctx.source.prices(mine, start, day)
     ctx.write("prices_daily", px)
     ctx.log(f"Quarantine: refetched splits and prices of {len(mine)} stocks from {start}")
 
@@ -284,16 +280,16 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
                   sessions: list[date]) -> tuple[pd.DataFrame, list[dict]]:
     """Splits fetched this time -> (splits to write, issues to record). Pure function.
 
-    FMP sometimes records a split on the announcement date or an expected date, and it takes effect a day or two later
+    A source sometimes records a split on the announcement date or an expected date, and it takes effect a day or two later
     (SOS on 2026-11-19: recorded as 20-for-1 that day, price did not jump).
     Writing it as is would make adjustment wrong for all earlier prices by one ratio, and the check splits.consistent
     would quarantine the stock. So:
     - Already in the store (same day, or the same ratio within REDATE_SESSIONS trading days either side, i.e. re-dated
       earlier): keep the store's, do not write again.
-    - Price jumped in proportion on the day FMP gave: write as is.
+    - Price jumped in proportion on the day the source gave: write as is.
     - Did not jump: look within REDATE_SESSIONS trading days either side for the day it did jump; if found, write it on
       that day and record split_redated;
-      if not found and FMP's day is within the last PENDING_SESSIONS trading days: do not write yet, record
+      if not found and the source's day is within the last PENDING_SESSIONS trading days: do not write yet, record
       split_pending (look again on each daily refetch);
       if not found and the day is earlier: write as is, let splits.consistent quarantine the stock, and a human looks.
     splits: sid, date, ratio, known_date. have: splits in the store (sid, date, ratio).
@@ -341,7 +337,7 @@ def _jumps(closes: pd.Series | None, d: pd.Timestamp, ratio: float, ok: tuple[fl
 
 
 def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> dict[str, int]:
-    """Securities to fetch data for: FMP code -> sid. Common stocks (excluding ADRs) and ETFs that are not yet delisted."""
+    """Securities to fetch data for: the source's code -> sid. Common stocks (excluding ADRs) and ETFs that are not yet delisted."""
     alive = securities.tracked(securities_df)
     alive = alive[alive["last_date"].isna()]
     current = current_symbols(symbols_df)
@@ -365,7 +361,7 @@ def _new_history(store: Store, sec: pd.DataFrame, new_symbols: dict[str, int], d
 
 
 def _require_day(px: pd.DataFrame, symbols: dict[str, int], day: date, done: date) -> None:
-    """Whether FMP has data for day: SPY has this day, and the number of securities with a price that day is at least
+    """Whether the source has data for day: SPY has this day, and the number of securities with a price that day is at least
     90% of the previous trading day."""
     if "SPY" not in symbols:
         raise QuantLabError("The data store has no SPY (the benchmark ETF should be created by the first load)")
@@ -373,7 +369,7 @@ def _require_day(px: pd.DataFrame, symbols: dict[str, int], day: date, done: dat
     today, prev = int(by_day.get(pd.Timestamp(day), 0)), int(by_day.get(pd.Timestamp(done), 0))
     has_spy = ((px["sid"] == symbols["SPY"]) & (px["date"] == pd.Timestamp(day))).any()
     if not has_spy or today < MIN_COVERAGE * prev:
-        raise DataNotReady(f"FMP does not have closing data for {day} yet (SPY {'has it' if has_spy else 'missing'}; "
+        raise DataNotReady(f"The data source does not have closing data for {day} yet (SPY {'has it' if has_spy else 'missing'}; "
                            f"{today:,} securities with prices, {prev:,} on the previous trading day)")
 
 
@@ -420,9 +416,9 @@ def _fx(ctx: Context, first: date) -> None:
         return
     have = set(ctx.read("fx_daily", ["currency"])["currency"])
     old, new = [c for c in used if c in have], [c for c in used if c not in have]
-    rows, failed = fx.fetch(ctx.fmp, old, first, ctx.day) if old else (pd.DataFrame(columns=fx.COLUMNS), [])
+    rows, failed = ctx.source.fx(old, first, ctx.day) if old else (pd.DataFrame(columns=fx.COLUMNS), [])
     if new:
-        more, failed_new = fx.fetch(ctx.fmp, new, fx.FX_START, ctx.day)
+        more, failed_new = ctx.source.fx(new, fx.FX_START, ctx.day)
         rows, failed = _stack(rows, more), failed + failed_new
     ctx.write("fx_daily", rows)
     for c in failed:
@@ -443,21 +439,21 @@ def _french(ctx: Context, get, done: date) -> None:
         ctx.log(f"Fama-French: could not fetch ({type(e).__name__}: {e}), skipped this time")
 
 
-def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], calendar_raw: list[dict],
+def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, int], announcements: pd.DataFrame,
             done: date) -> None:
     """Earnings announcements (one calendar call), rating changes (page through the latest news), consensus estimates
     (rotating 1/10). New securities get the announcement and rating history filled in."""
-    fmp, day = ctx.fmp, ctx.day
-    earn = earnings.calendar_rows(calendar_raw, companies)
-    rates = ratings.fetch_latest(fmp, companies, done - timedelta(days=3))
+    source, day = ctx.source, ctx.day
+    earn = announcements
+    rates = source.ratings_since(companies, done - timedelta(days=3))
     if new_companies:
-        h, _ = earnings.fetch_history(fmp, new_companies)
-        r, _ = ratings.fetch_history(fmp, new_companies)
+        h, _ = source.earnings(new_companies)
+        r, _ = source.ratings(new_companies)
         earn, rates = _stack(earn, h), _stack(rates, r)
     ctx.write("earnings", earn.drop_duplicates(["sid", "announce_date"], keep="last"))
     ctx.write("ratings", rates.drop_duplicates(["sid", "date", "firm"], keep="last"))
     due = set(estimates.due(sorted(companies.values()), _turn(day))) | set(new_companies.values())
-    est, failed = estimates.fetch(fmp, {s: sid for s, sid in companies.items() if sid in due}, day)
+    est, failed = source.estimates({s: sid for s, sid in companies.items() if sid in due}, day)
     ctx.write("estimates", est)
     ctx.log(f"Earnings {len(earn):,} rows, analyst ratings {len(rates):,} rows, estimates {len(est):,} rows for {len(due):,} securities"
             + (f" ({len(failed)} could not be fetched)" if failed else ""))
@@ -466,12 +462,12 @@ def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, in
 def _sectors(ctx: Context, companies: dict[str, int], sec: pd.DataFrame, new_sids: set) -> None:
     """Sectors: rotate through the profiles of 1/20 of the securities, plus new securities; write only those that
     changed."""
-    known = ctx.profiles if ctx.profiles is not None else pd.DataFrame(columns=[*securities.PROFILE_COLUMNS, "sid"])
+    known = ctx.profiles if ctx.profiles is not None else pd.DataFrame(columns=[*PROFILE, "sid"])
     # new securities' profiles were already fetched when matching the list
     known = known[known["sid"].isin(new_sids)]
     due = set(sectors.due(sorted(companies.values()), _turn(ctx.day))) - set(known["sid"])
     todo = {s: sid for s, sid in companies.items() if sid in due}
-    p = securities.fetch_profiles(ctx.fmp, list(todo)) if todo else known.iloc[:0]
+    p = ctx.source.profiles(list(todo)) if todo else known.iloc[:0]
     p = pd.concat([f for f in (p.assign(sid=p["symbol"].map(todo)), known) if len(f)] or [known], ignore_index=True)
     if p.empty:
         return
@@ -517,27 +513,21 @@ def _delistings(ctx: Context, symbols: dict[str, int], listed: set[str]) -> None
 
 def _adjust_check(ctx: Context, staged: Store, symbols: dict[str, int], day: date) -> CheckResult | None:
     """Sample ADJUST_SAMPLE securities and compare daily returns from our own full-adjusted computation (DataPortal)
-    with daily returns from FMP's dividend-adjusted prices."""
+    with daily returns from the source's own adjusted closes (a source without them: no check)."""
     sids = sorted(symbols.values())
-    if not sids:
+    if not sids or "adjusted" not in ctx.source.datasets:
         return None
     start = _turn(day) * 7919 % len(sids)                        # a different batch each day, deterministic
     sample = [sids[(start + i * max(1, len(sids) // ADJUST_SAMPLE)) % len(sids)] for i in range(min(ADJUST_SAMPLE, len(sids)))]
     sample = sorted(set(sample))
     symbol_of = {sid: s for s, sid in symbols.items()}
     first = cal.sessions_between(day - timedelta(days=45), day)[-21:][0]
-    params = [{"symbol": symbol_of[sid], "from": first.isoformat(), "to": day.isoformat()} for sid in sample]
-    frames = []
-    for p, got in ctx.fmp.get_many("historical-price-eod/dividend-adjusted", params):
-        if got:
-            d = pd.DataFrame(got)
-            if "adjClose" in d and "date" in d:
-                d = pd.DataFrame({"sid": symbols[p["symbol"]], "date": pd.to_datetime(d["date"]),
-                                  "close": pd.to_numeric(d["adjClose"], errors="coerce")}).sort_values("date")
-                frames.append(d.assign(ret=d["close"].pct_change()))
-    if not frames:
+    closes = ctx.source.adjusted({symbol_of[sid]: sid for sid in sample}, first, day)
+    if closes.empty:
         return None
-    theirs = pd.concat(frames, ignore_index=True)[["sid", "date", "ret"]]
+    closes = closes.sort_values(["sid", "date"])
+    closes["close"] = closes.groupby("sid")["close"].ffill()            # a blank close: the return runs from the last one
+    theirs = closes.assign(ret=closes.groupby("sid")["close"].pct_change(fill_method=None))[["sid", "date", "ret"]]
     own = DataPortal(staged).prices(sample, ("close",), first=first, last=day, adjust="total").reset_index()
     own = own.sort_values(["sid", "date"])
     own["ret"] = own.groupby("sid")["close"].pct_change(fill_method=None)   # a value judged wrong is blank: no return across it
@@ -548,7 +538,8 @@ class Recorder:
     """Collect every successful response of this update and write them as archive files per endpoint before committing.
     Dropped together if the update is abandoned."""
 
-    def __init__(self):
+    def __init__(self, source: str = "fmp"):
+        self.source = source                # the folder under raw/ the responses go to
         self._by_endpoint: dict[str, list[dict]] = {}
 
     def __call__(self, endpoint: str, params: dict, data) -> None:
@@ -556,7 +547,7 @@ class Recorder:
 
     def flush(self, txn: Txn) -> None:
         for endpoint, lines in self._by_endpoint.items():
-            txn.raw(endpoint, lines)
+            txn.raw(endpoint, lines, source=self.source)
         self._by_endpoint = {}
 
     @property

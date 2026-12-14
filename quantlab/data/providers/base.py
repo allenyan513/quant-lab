@@ -20,11 +20,12 @@ empty (the defaults below), and the loaders write nothing for it.
 To add a source: subclass Provider in quantlab/data/providers/<name>/, register it in quantlab/data/providers/__init__.py,
 and run tests/data/test_providers.py against it (docs/how-it-works/11-data-sources.md).
 """
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 
 import pandas as pd
 
+from quantlab.core.errors import QuantLabError
 from quantlab.data.schemas import TABLES
 
 LISTING = ["symbol", "name", "exchange", "is_etf", "is_fund"]
@@ -58,13 +59,22 @@ def empty(dataset: str) -> pd.DataFrame:
     return pd.DataFrame(columns=COLUMNS[dataset])
 
 
+def chunks(items: Sequence, size: int) -> list[list]:
+    return [list(items[i:i + size]) for i in range(0, len(items), size)]
+
+
+class SourceError(QuantLabError):
+    """The data source failed: an outage, a refused key, too many securities it could not answer."""
+
+
 Fetched = tuple[pd.DataFrame, list[str]]            # (rows, codes that could not be fetched)
 
 
 class Provider:
     """Subclass it; implement the REQUIRED methods and any optional ones listed in `datasets`."""
 
-    name = "base"                        # also the folder under raw/ its archived responses go to
+    name = "base"                        # what --source takes; also the folder under raw/ its responses are archived in
+    title = "the data source"            # how messages name it
     datasets: frozenset[str] = REQUIRED
 
     # what a run used, for progress lines and reports; a source with no such count leaves them 0

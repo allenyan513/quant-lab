@@ -7,6 +7,7 @@ from datetime import date
 
 import pandas as pd
 import pytest
+from fake_fmp import FakeFmp
 
 from quantlab.data.providers.base import COLUMNS, OPTIONAL, REQUIRED, Provider
 from quantlab.data.providers.memory import MemoryProvider
@@ -15,6 +16,7 @@ from quantlab.testing import cases as K
 TODAY = date(2024, 6, 3)
 SOURCES = {
     "memory": lambda world, today: MemoryProvider(world, today),
+    "fmp": lambda world, today: FakeFmp(world, today).provider(),      # the real FMP adapter over a fake FMP
 }
 
 

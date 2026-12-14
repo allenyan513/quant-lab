@@ -73,7 +73,7 @@ def test_one_bad_stock_never_stops_the_update(store, tmp_path, settings):
         fake.spoil[endpoint] = spoil
 
     fake.today = DAY
-    report = update(got, DAY, settings, fmp=fake.client(), now=_evening(DAY), log=lambda m: None)
+    report = update(got, DAY, settings, source=fake.provider(), now=_evening(DAY), log=lambda m: None)
     s = Store(got.root, report.version)
     assert report.version != got.version, "the update did not commit"
 

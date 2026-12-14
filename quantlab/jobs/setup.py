@@ -1,4 +1,5 @@
-"""Fill a laptop's data/ from FMP with the user's own key, and keep it up to date: what `ql data update` runs.
+"""Fill a laptop's data/ from a data source (FMP with the user's own key), and keep it up to date: what `ql data update`
+runs.
 
 The first time (data/ empty), in stages, each resumable:
   1. load       the last LOAD_YEARS of history for every listed security (quantlab/data/load.py): usable data within the hour
@@ -26,24 +27,20 @@ from quantlab.core.errors import DataCheckFailed, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data import load as loader
-from quantlab.data import lock, mirror
+from quantlab.data import lock, mirror, providers
 from quantlab.data.backfill import add_delisted, backfill
-from quantlab.data.fmp import FmpClient, Restricted
+from quantlab.data.providers.base import Provider
 from quantlab.data.store import Store, updated_through
 
 FIRST = date(2006, 1, 1)            # where the history starts by default (what QuantLab's own studies use)
 LOAD_YEARS = 3                      # stage 1 covers this many years before the last close
 FEATURE_LEAD_YEARS = 2              # features start this long after the data: 12-month lookbacks and 12 quarters of SUE
 MIN_YEARS = 3                       # the shortest history `first` may ask for
-CALLS_PER_SECURITY = 21             # load 8 + backfill 13 (counted in the ingesters, 2026-12-14)
 DELISTED_ESTIMATE = 2600            # companies delisted since 2006 that the November load added (2,570 delistings rows)
-CALLS_PER_DELISTED = 12             # profile, prices, actions, caps, statements, annual, earnings, ratings
-DELISTED_LIST_CALLS = 175           # FMP's delisted list, 100 a page: 17,315 entries on 2026-12-14
 MB_PER_SECURITY = 0.25              # tables only: 1.7 GB for 8,171 securities over 2006-2026
 FEATURES_GB_PER_YEAR = 0.28         # the daily grid: 5.2 GB for 2008-2026
 MAX_MISSED, MAX_MISSED_SHARE = 10, 0.02       # more misses than this after a second pass: an outage, not FMP's gaps
 STAGES = ("load", "backfill", "delisted", "french", "features")
-PROBE = "AAPL"                      # a security every plan covers
 
 
 @dataclass
@@ -108,9 +105,9 @@ def state(settings: Settings) -> str:
     return "catch_up"
 
 
-def client(settings: Settings, fmp: FmpClient | None = None) -> FmpClient:
-    """The first load's FMP client: no traffic limit (the 10 GB a day guard would stop it halfway)."""
-    return fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, None)
+def open_source(settings: Settings, given: Provider | None = None) -> Provider:
+    """The first load's data source: no traffic limit (the 10 GB a day guard would stop it halfway)."""
+    return given or providers.connect(settings, budget=False)
 
 
 def check_own_data(settings: Settings) -> None:
@@ -126,49 +123,26 @@ def check_first(first: date, last: date) -> None:
                             fix=f"use --from {last.year - MIN_YEARS} or earlier: the features look back up to 3 years")
 
 
-def probe(fmp: FmpClient, first: date) -> None:
-    """A few cheap calls before hours of them: the key works, the plan has every endpoint the load uses, and its history
-    reaches `first`. Raises QuantLabError with what to do."""
-    calls = [("profile", {"symbol": PROBE}),
-             ("income-statement", {"symbol": PROBE, "period": "quarter", "limit": "1"}),
-             ("historical-market-capitalization", {"symbol": PROBE, "from": "2024-01-02", "to": "2024-01-31"}),
-             ("earnings", {"symbol": PROBE, "limit": "1"}),
-             ("grades", {"symbol": PROBE}),
-             ("delisted-companies", {"page": "0", "limit": "1"})]
-    for endpoint, params in calls:
-        try:
-            fmp.get(endpoint, **params)
-        except Restricted:
-            raise QuantLabError(f"Your FMP plan does not include {endpoint}, which the load needs",
-                                fix="see which plan includes it on financialmodelingprep.com (QuantLab is built on the Premium plan)") from None
-        except QuantLabError as e:
-            text = str(e)
-            if "Invalid API KEY" in text or "401" in text or "403" in text:
-                raise QuantLabError("FMP refused the key in QUANTLAB_FMP_API_KEY", fix="check the key in .env") from None
-            raise
-    spy = fmp.get("historical-price-eod/non-split-adjusted", symbol="SPY", **{"from": first.isoformat(),
-                                                                                  "to": (first + timedelta(days=31)).isoformat()})
-    if not spy:
-        raise QuantLabError(f"Your FMP plan has no prices for {first}: its history starts later",
-                            fix="pass a later --from (try the year your plan's history starts)")
+def probe(src: Provider, first: date) -> None:
+    """A few cheap requests before hours of them (the source says what it checks). Raises QuantLabError with what to do."""
+    src.probe(first)
 
 
-def estimate(fmp: FmpClient, first: date, last: date, only: list[str] | None = None) -> Estimate:
+def estimate(src: Provider, first: date, last: date, only: list[str] | None = None) -> Estimate:
     """Count today's listed securities (a few calls) and turn the count into calls, hours and disk."""
-    from quantlab.data.ingest import BENCHMARKS, ETFS, securities  # lazy: loads pandas
+    from quantlab.data.ingest import BENCHMARKS, ETFS  # lazy: loads pandas
     if only is not None:
         n, gone = len(set(only) | set(BENCHMARKS)), 0
     else:
-        n = len(set(securities.fetch_listing(fmp)["symbol"]) | set(BENCHMARKS) | set(ETFS))
+        n = len(set(src.listing()["symbol"]) | set(BENCHMARKS) | set(ETFS))
         gone = round(DELISTED_ESTIMATE * min(1.0, (last - first).days / (last - FIRST).days))
     years = max(0.0, (last - first).days / 365.25 - FEATURE_LEAD_YEARS)
     disk = (n + gone) * MB_PER_SECURITY / 1024 + years * FEATURES_GB_PER_YEAR * (1 if only is None else 0.01)
-    calls = n * CALLS_PER_SECURITY + gone * CALLS_PER_DELISTED + DELISTED_LIST_CALLS
-    return Estimate(first, last, n, gone, calls, fmp.rate, round(disk, 1))
+    return Estimate(first, last, n, gone, src.estimate_calls(n, gone), src.rate, round(disk, 1))
 
 
 def first_load(settings: Settings, first: date = FIRST, last: date | None = None, only: list[str] | None = None, *,
-               fmp: FmpClient | None = None, french_get=None, log=print) -> str:
+               source: Provider | None = None, french_get=None, log=print) -> str:
     """Run (or resume) the stages above into settings.data_root. Returns the data version. only: these symbols alone, for
     a trial. french_get: how to download the Fama-French files (None: skip them, as tests do)."""
     root = Path(settings.data_root)
@@ -181,29 +155,29 @@ def first_load(settings: Settings, first: date = FIRST, last: date | None = None
         p.mark()
     else:
         log(f"Resuming the first load ({p.first} to {p.last}); done: {', '.join(p.done) or 'nothing yet'}")
-    fmp = client(settings, fmp)
+    src = open_source(settings, source)
     load_first = max(p.first + timedelta(days=365), p.last - timedelta(days=round(365.25 * LOAD_YEARS)))
     with lock.held(settings) as got:
         if not got:
             raise QuantLabError("Another QuantLab job is writing data/ (its lock is data/.lock)", fix="wait for it, then run again")
         if "load" not in p.done:
             log(f"\n[1/5] Load {load_first} to {p.last}")
-            loader.load(root, settings, load_first, p.last, p.only, fmp=fmp, log=log)
+            loader.load(root, settings, load_first, p.last, p.only, source=src, log=log)
             p.mark("load")
         if "backfill" not in p.done:
             log(f"\n[2/5] Backfill to {p.first}")
-            r = backfill(root, settings, p.first, fmp=fmp, only=p.only, log=log)
+            r = backfill(root, settings, p.first, source=src, only=p.only, log=log)
             if r.failed:                       # its progress file skips what is done: a second pass asks only for the misses
                 log(f"  Trying the {len(set(r.failed))} that could not be fetched once more")
-                r = backfill(root, settings, p.first, fmp=fmp, only=p.only, log=log)
+                r = backfill(root, settings, p.first, source=src, only=p.only, log=log)
             _give_up_or_go_on("backfill", set(r.failed), root, log)
             p.mark("backfill")
         if "delisted" not in p.done:
             log(f"\n[3/5] Companies delisted since {p.first}")
-            r = add_delisted(root, settings, p.first, fmp=fmp, only=p.only, log=log)
+            r = add_delisted(root, settings, p.first, source=src, only=p.only, log=log)
             added = r.added
             if r.left:
-                r = add_delisted(root, settings, p.first, fmp=fmp, only=p.only, log=log)
+                r = add_delisted(root, settings, p.first, source=src, only=p.only, log=log)
                 added += r.added
             _give_up_or_go_on("delisted stage", r.left, root, log)
             log(f"  {added:,} added")
@@ -218,22 +192,22 @@ def first_load(settings: Settings, first: date = FIRST, last: date | None = None
             log(f"\n[5/5] Features from {start}, one year at a time")
             build_features(root, start, set(p.feature_years), on_year=lambda y: p.mark(year=y), log=log)
             p.mark("features")
-    log(f"\nDone: {fmp.calls:,} calls, {fmp.bytes / 1e9:,.1f} GB from FMP this run")
-    if fmp.rate < settings.fmp_rate:
-        log(f"FMP asked us to slow down: {fmp.rate} calls a minute by the end (your plan's limit)")
+    log(f"\nDone: {src.calls:,} calls, {src.bytes / 1e9:,.1f} GB from {src.title} this run")
+    if src.rate and src.rate < settings.fmp_rate:
+        log(f"{src.title} asked us to slow down: {src.rate} calls a minute by the end (your plan's limit)")
     return Store(root).version
 
 
 def _give_up_or_go_on(stage: str, missed, root, log) -> None:
-    """A few securities FMP has no data for are a fact of FMP (logged, then on); many are an outage (FMP down, the network
-    gone, a sleeping laptop): stop, so the stage stays undone and a rerun continues it."""
+    """A few securities the source has no data for are a fact of the source (logged, then on); many are an outage (the
+    source down, the network gone, a sleeping laptop): stop, so the stage stays undone and a rerun continues it."""
     n = missed if isinstance(missed, int) else len(missed)
     if n > max(MAX_MISSED, MAX_MISSED_SHARE * len(Store(root).read("securities", ["sid"]))):
-        raise QuantLabError(f"The {stage} could not fetch {n:,} securities: FMP or the network is failing",
+        raise QuantLabError(f"The {stage} could not fetch {n:,} securities: the data source or the network is failing",
                             fix="run the same command again later: it continues where it stopped")
     if n:
         names = "" if isinstance(missed, int) else f": {', '.join(sorted(missed)[:8])}"
-        log(f"  {n} could not be fetched (FMP has no data for them){names}")
+        log(f"  {n} could not be fetched (the source has no data for them){names}")
 
 
 def build_features(root, start: date, skip: set[int] = frozenset(), on_year=lambda y: None, log=print) -> None:
@@ -255,7 +229,7 @@ def build_features(root, start: date, skip: set[int] = frozenset(), on_year=lamb
         log(f"  {year}: {len(part)} days, {len(df):,} rows (data version {version})")
 
 
-def catch_up(settings: Settings, day: date | None = None, *, fmp: FmpClient | None = None, log=print):
+def catch_up(settings: Settings, day: date | None = None, *, source: Provider | None = None, log=print):
     """Bring loaded data to the close of `day` (default: the last settled close) and build the features since.
     Returns the update report, or None when the data was already there. Raises DataNotReady / DataCheckFailed from
     update()."""
@@ -270,7 +244,7 @@ def catch_up(settings: Settings, day: date | None = None, *, fmp: FmpClient | No
             raise QuantLabError("Another QuantLab job is writing data/ (its lock is data/.lock)", fix="wait for it, then run again")
         if (updated_through(store) or date.min) < day:
             try:
-                report = update(store, day, settings, FileReviews(settings), fmp=fmp, log=log)
+                report = update(store, day, settings, FileReviews(settings), source=source, log=log)
             except DataCheckFailed as e:
                 record_issues(settings, e.issues)
                 raise
@@ -297,7 +271,7 @@ def _french(root, get) -> None:
     store = Store(root)
     txn = store.begin(note=f"Fama-French factors ({updated_through(store)})")
     try:
-        french.ingest(Context(store=store, txn=txn, fmp=None, day=updated_through(store)), get)
+        french.ingest(Context(store=store, txn=txn, source=None, day=updated_through(store)), get)
         txn.commit()
     except BaseException:
         txn.abort()

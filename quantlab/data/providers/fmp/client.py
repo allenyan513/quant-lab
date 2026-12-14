@@ -1,7 +1,7 @@
 """FMP client: rate limiting, retries, traffic accounting, archiving of raw responses.
 
-It only handles "how to call", not "what to call or how to interpret it": which endpoint each dataset uses and how the
-returned fields become tables is in quantlab/data/ingest/.
+It only handles "how to call", not "what to call or how to interpret it": which endpoint each dataset uses is in
+provider.py, and how the returned fields become tables in parse.py.
 
 About the plan: bulk endpoints (eod-bulk etc.) cannot be used; calling them gives 402 -> Restricted.
 Only the "current quote" endpoints like batch-quote can fetch several securities at once, up to about 1,000 codes per
@@ -18,7 +18,7 @@ from typing import Literal
 
 import httpx
 
-from quantlab.core.errors import QuantLabError
+from quantlab.data.providers.base import SourceError
 
 BASE = "https://financialmodelingprep.com/stable/"
 RETRIES = 5
@@ -29,7 +29,7 @@ MIN_RATE = 30                # slowing down on 429 stops here (calls per minute)
 SLOW_EVERY = 30.0            # at most one slowdown per this many seconds: one burst of 429s from 8 threads halves once
 
 
-class FmpError(QuantLabError):
+class FmpError(SourceError):
     """FMP returned an error, or it still failed after retries."""
 
     def __init__(self, endpoint: str, message: str):
@@ -184,10 +184,6 @@ class FmpClient:
     def _account(self, n: int) -> None:
         with self._lock:
             self.bytes += n
-
-
-def chunks(items: Sequence, size: int) -> list[list]:
-    return [list(items[i:i + size]) for i in range(0, len(items), size)]
 
 
 def date_windows(first: date, last: date, sessions_per_call: int = MAX_ROWS) -> list[tuple[date, date]]:

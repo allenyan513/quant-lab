@@ -97,7 +97,7 @@ def loaded(store, tmp_path, settings):
 
 def _run(got, fake, day, settings, **kw):
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=_evening(day), log=lambda m: None, **kw)
+    report = update(got, day, settings, source=fake.provider(), now=_evening(day), log=lambda m: None, **kw)
     return report, Store(got.root, report.version)
 
 

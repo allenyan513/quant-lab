@@ -1,6 +1,6 @@
 """History backfill, and adding companies that have since been delisted.
 
-Backfill: fill the history before the first load (the last 3 years) back to 2006 (or the earliest year FMP has).
+Backfill: fill the history before the first load (the last 3 years) back to 2006 (or the earliest year the source has).
 - Uses the same ingesters as the daily update and the first load, only with a different date range.
 - Writes only things **earlier** than the existing data: prices, market cap, splits and dividends are written only for
   days before the "load start" (the first day of calendar);
@@ -22,8 +22,9 @@ import pandas as pd
 from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data.fmp import FmpClient, chunks
-from quantlab.data.ingest import Context, delistings, earnings, fx, prices, ratings, sectors, securities, statements
+from quantlab.data import providers
+from quantlab.data.ingest import Context, delistings, fx, prices, sectors, securities, statements
+from quantlab.data.providers.base import Provider, chunks
 from quantlab.data.schemas import TABLES as SPECS
 from quantlab.data.store import Store
 from quantlab.data.update import Recorder, tracked_symbols
@@ -45,7 +46,7 @@ class BackfillReport:
     failed: list[str] = field(default_factory=list)
 
 
-def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TABLES, *, fmp: FmpClient | None = None,
+def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TABLES, *, source: Provider | None = None,
              batch: int = 200, budget_gb: float | None = None, only: list[str] | None = None, log=print) -> BackfillReport:
     """Fill the history since first and before the load start into the store. Returns a report; if not finished (traffic
     limit reached), stopped says why, and a rerun continues.
@@ -65,8 +66,8 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     symbols = tracked_symbols(store.read("securities"), store.read("symbols"))
     if only is not None:
         symbols = {s: sid for s, sid in symbols.items() if s in set(only) or s == "SPY"}
-    own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
+    own = source is None
+    source = source or providers.connect(settings)
     budget = None if budget_gb is None else budget_gb * 1e9
     report = BackfillReport(store.version)
     try:
@@ -74,20 +75,20 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
         order = sorted(symbols, key=lambda s: (s != "SPY", symbols[s]))
         for table in tables:
             if table == "fx":                                # FX goes by currency, not by security
-                store = _backfill_fx(store, fmp, first, progress, report, log)
+                store = _backfill_fx(store, source, first, progress, report, log)
                 continue
             todo = [s for s in order if symbols[s] not in progress.done(table)]
             log(f"Backfill {table}: {first} to {cutoff - timedelta(days=1)}, {len(todo):,} securities to do")
             for part in chunks(todo, batch):
-                if budget is not None and fmp.bytes >= budget:
-                    report.stopped = f"This run has used {fmp.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
+                if budget is not None and source.bytes >= budget:
+                    report.stopped = f"This run has used {source.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
                     break
-                store, rows, failed = _batch(store, fmp, table, {s: symbols[s] for s in part}, first, cutoff, log)
+                store, rows, failed = _batch(store, source, table, {s: symbols[s] for s in part}, first, cutoff, log)
                 progress.add(table, [symbols[s] for s in part if s not in failed])
                 report.done[table] = report.done.get(table, 0) + len(part) - len(failed)
                 report.rows[table] = report.rows.get(table, 0) + rows
                 report.failed += failed
-                log(f"  {table}: {len(part)} securities, wrote {rows:,} rows, {fmp.calls:,} calls and {fmp.bytes / 1e6:,.0f} MB so far"
+                log(f"  {table}: {len(part)} securities, wrote {rows:,} rows, {source.calls:,} calls and {source.bytes / 1e6:,.0f} MB so far"
                     + (f"; {len(failed)} could not be fetched" if failed else ""))
             if report.stopped:
                 break
@@ -95,7 +96,7 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
             store = _extend_calendar(store, first, cutoff)
     finally:
         if own:
-            fmp.close()
+            source.close()
     report.version = store.version
     report.left = {t: len([s for s in symbols if symbols[s] not in progress.done(t)]) for t in tables if t != "fx"}
     if "fx" in tables:
@@ -103,14 +104,14 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
     return report
 
 
-def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], first: date, cutoff: date,
+def _batch(store: Store, source: Provider, table: str, symbols: dict[str, int], first: date, cutoff: date,
            log) -> tuple[Store, int, list[str]]:
     """Fill one thing for a batch of securities and commit. Returns (the new version's Store, rows written, codes that
     could not be fetched)."""
     txn = store.begin(f"Backfill {table}: {len(symbols)} securities from {first}")
-    recorder = Recorder()
-    fmp.set_recorder(recorder)
-    ctx = Context(store=store, txn=txn, fmp=fmp, day=cutoff, log=log)
+    recorder = Recorder(source.name)
+    source.set_recorder(recorder)
+    ctx = Context(store=store, txn=txn, source=source, day=cutoff, log=log)
     last = cutoff - timedelta(days=1)
     sec = ctx.read("securities")
     etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
@@ -118,7 +119,7 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
     failed: list[str] = []
     try:
         if table == "prices":
-            px, failed = prices.fetch_prices(fmp, symbols, first, last)
+            px, failed = source.prices(symbols, first, last)
             ctx.write("prices_daily", _before(px, "date", cutoff))
             if len(px):
                 first_price = px.groupby("sid")["date"].min()
@@ -127,11 +128,11 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
                 txn.write("symbols", sym_fix)
                 _move_first_sector(ctx, sec, sec_fix)
         elif table == "actions":
-            splits, dividends = prices.fetch_actions(fmp, symbols, first, last)
+            splits, dividends = source.actions(symbols, first, last)
             ctx.write("splits", _new_keys(ctx, "splits", _before(splits, "date", cutoff)))
             ctx.write("dividends", _new_keys(ctx, "dividends", _before(dividends, "ex_date", cutoff)))
         elif table == "caps":
-            caps = prices.fetch_cap_history(fmp, symbols, first, last)
+            caps = source.market_caps(symbols, first, last)
             px = ctx.read("prices_daily", ["sid", "date", "close"], "date < ? and sid in (select unnest(?::integer[]))",
                           [cutoff, list(symbols.values())])
             splits = ctx.read("splits", ["sid", "date", "ratio"])
@@ -139,16 +140,16 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
             ctx.write("market_cap", _before(prices.cap_rows(caps, px, splits, no_seed), "date", cutoff))
         elif table in ("statements", "annual"):
             freq, limit = ("Q", QUARTERS) if table == "statements" else ("A", YEARS)
-            fresh, failed = statements.fetch(fmp, companies, freq, limit)
+            fresh, failed = source.statements(companies, freq, limit)
             ctx.write("statements", _new_periods(ctx, fresh, cutoff))
         elif table == "earnings":
-            rows, failed = earnings.fetch_history(fmp, companies)
+            rows, failed = source.earnings(companies)
             ctx.write("earnings", _new_keys(ctx, "earnings", _known_by(ctx, rows)))
         elif table == "ratings":
-            rows, failed = ratings.fetch_history(fmp, companies)
+            rows, failed = source.ratings(companies)
             ctx.write("ratings", _new_keys(ctx, "ratings", _known_by(ctx, rows)))
         elif table == "sectors":
-            p = securities.fetch_profiles(fmp, list(companies))
+            p = source.profiles(list(companies))
             _write_sectors(ctx, p.assign(sid=p["symbol"].map(companies)), sec, cutoff)
             failed = sorted(set(companies) - set(p["symbol"]))
         recorder.flush(txn)
@@ -159,7 +160,7 @@ def _batch(store: Store, fmp: FmpClient, table: str, symbols: dict[str, int], fi
     return Store(store.root, version), sum(ctx.rows.values()), failed
 
 
-def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_BackfillProgress", report: BackfillReport,
+def _backfill_fx(store: Store, source: Provider, first: date, progress: "_BackfillProgress", report: BackfillReport,
                  log) -> Store:
     """Currencies used in statements; FX rates from first to the last day of existing data. The FX table is new, so it
     is not limited to before the load start; only rows not yet present are added."""
@@ -169,9 +170,9 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
     if not todo:
         return store
     last = date.fromisoformat(store.info("calendar")["max_date"])
-    recorder = Recorder()                   # its own: the last _batch's recorder was already flushed (#369)
-    fmp.set_recorder(recorder)
-    rows, failed = fx.fetch(fmp, todo, first, last)
+    recorder = Recorder(source.name)        # its own: the last _batch's recorder was already flushed (#369)
+    source.set_recorder(recorder)
+    rows, failed = source.fx(todo, first, last)
     if len(rows):
         have = store.read("fx_daily", ["currency", "date"])
         if len(have):
@@ -185,7 +186,7 @@ def _backfill_fx(store: Store, fmp: FmpClient, first: date, progress: "_Backfill
     progress.add("fx", [c for c in todo if c not in failed])
     report.done["fx"], report.rows["fx"] = len(todo) - len(failed), len(rows)
     report.failed += [f"FX {c}" for c in failed]
-    log(f"  fx: wrote {len(rows):,} rows, {fmp.calls:,} calls so far" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
+    log(f"  fx: wrote {len(rows):,} rows, {source.calls:,} calls so far" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
     return store
 
 
@@ -317,12 +318,12 @@ class DelistedReport:
 def candidates(delisted: list[dict], current: set[str], today: date) -> tuple[list[dict], dict[str, int]]:
     """Delisted list -> candidates to add. Pure function. The three US exchanges; delisting date not after today; keep
     only the most recent delisting for a code;
-    drop codes now used by a security on the list (FMP gives data by code, and what comes back would be the current
+    drop codes now used by a security on the list (the source gives data by code, and what comes back would be the current
     company). Returns (candidates, counts of those not taken by reason)."""
     skipped: dict[str, int] = {}
     latest: dict[str, dict] = {}
     for x in delisted:
-        sym, when = x.get("symbol"), (x.get("delistedDate") or "")[:10]
+        sym, when = x.get("symbol"), str(x.get("delisted_date") or "")[:10]
         if not sym or x.get("exchange") not in US:
             continue
         try:
@@ -382,10 +383,10 @@ def not_really_gone(cand: pd.DataFrame, others: pd.DataFrame) -> set[int]:
     return {int(x) for x in pairs.loc[wins, "sid"]}
 
 
-def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fmp: FmpClient | None = None,
+def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, source: Provider | None = None,
                  batch: int = 200, budget_gb: float | None = None, only: list[str] | None = None, today: date | None = None,
                  log=print) -> DelistedReport:
-    """Add to the store the companies on FMP's delisted list on the three US exchanges: register them as securities
+    """Add to the store the companies on the source's delisted list on the three US exchanges: register them as securities
     (last_date is the last day with a price),
     fetch prices from first up to the delisting, splits and dividends, market cap, quarterly and annual statements,
     announcements, ratings, sectors, and write delistings.
@@ -396,22 +397,17 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
     if last_day is None:
         raise QuantLabError("The data store is empty. Do the first load first (quantlab.data.load.load)")
     today = today or date.fromisoformat(last_day)
-    own = fmp is None
-    fmp = fmp or FmpClient(settings.fmp_api_key, settings.fmp_rate, int(settings.fmp_budget_gb * 1024 ** 3))
+    own = source is None
+    source = source or providers.connect(settings)
     progress_path = store.root / "raw" / "_delisted.json"
     done = set(json.loads(progress_path.read_text()).get("done", [])) if progress_path.exists() else set()
     report, start = DelistedReport(store.version), store.version
     # one recorder for the whole run, set before the first call: what is fetched between two commits (the delisted
     # list, the profiles and prices that decide a batch) is archived with the next commit (#369)
-    recorder = Recorder()
-    fmp.set_recorder(recorder)
+    recorder = Recorder(source.name)
+    source.set_recorder(recorder)
     try:
-        listing = []
-        for page in range(500):
-            got = fmp.get("delisted-companies", page=str(page), limit="100")
-            if not got:
-                break
-            listing += got
+        listing = source.delisted().to_dict("records")
         current = set(store.read("symbols", ["symbol_fmp"], "end_date is null")["symbol_fmp"])
         cand, report.skipped = candidates(listing, current, today)
         if only is not None:
@@ -420,35 +416,35 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, fm
         todo = [x for x in cand if x["symbol"] not in done]
         log(f"Delisted list: {len(listing):,} entries, {len(cand):,} candidates on the three US exchanges, {len(todo):,} not done yet")
         for part in chunks(todo, batch):
-            if budget_gb is not None and fmp.bytes >= budget_gb * 1e9:
-                report.stopped = f"This run has used {fmp.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
+            if budget_gb is not None and source.bytes >= budget_gb * 1e9:
+                report.stopped = f"This run has used {source.bytes / 1e9:.2f} GB of traffic, reaching the {budget_gb} GB limit"
                 break
-            store, failed = _delisted_batch(store, fmp, recorder, part, first, report, log)
+            store, failed = _delisted_batch(store, source, recorder, part, first, report, log)
             done |= {x["symbol"] for x in part} - set(failed)
             progress_path.parent.mkdir(parents=True, exist_ok=True)
             progress_path.write_text(json.dumps({"done": sorted(done)}))
-            log(f"  {len(part)} securities: {report.added:,} added so far, {fmp.calls:,} calls, {fmp.bytes / 1e6:,.0f} MB"
+            log(f"  {len(part)} securities: {report.added:,} added so far, {source.calls:,} calls, {source.bytes / 1e6:,.0f} MB"
                 + (f"; {len(failed)} could not be fetched" if failed else ""))
         report.left = len([x for x in cand if x["symbol"] not in done])
-        store = recorder.archive(store, "Add delisted companies: FMP responses with no data to write", since=start)
+        store = recorder.archive(store, "Add delisted companies: source responses with no data to write", since=start)
     finally:
         if own:
-            fmp.close()
+            source.close()
     report.version = store.version
     return report
 
 
-def _delisted_batch(store: Store, fmp: FmpClient, recorder: Recorder, part: list[dict], first: date,
+def _delisted_batch(store: Store, source: Provider, recorder: Recorder, part: list[dict], first: date,
                     report: DelistedReport, log) -> tuple[Store, list[str]]:
     """Add a batch of delisted companies and commit. Returns (the new version's Store, codes whose prices could not be
-    fetched: try again next time). recorder: the run's, already set on fmp; flushed into this batch's commit."""
+    fetched: try again next time). recorder: the run's, already set on source; flushed into this batch's commit."""
     skip = lambda why, n=1: report.skipped.__setitem__(why, report.skipped.get(why, 0) + n)     # noqa: E731
     by_symbol = {x["symbol"]: x for x in part}
-    prof = securities.fetch_profiles(fmp, list(by_symbol)).set_index("symbol")
+    prof = source.profiles(list(by_symbol)).set_index("symbol")
     rows = []
     for sym, x in by_symbol.items():
         p = prof.loc[sym] if sym in prof.index else None
-        name = (p["name"] if p is not None else None) or x.get("companyName")
+        name = (p["name"] if p is not None else None) or x.get("name")
         is_etf = bool(p["is_etf"]) if p is not None else False
         is_fund = bool(p["is_fund"]) if p is not None else False
         if is_etf or is_fund or _FUND_NAME.search(name or ""):
@@ -471,10 +467,10 @@ def _delisted_batch(store: Store, fmp: FmpClient, recorder: Recorder, part: list
     temp = {s: next_sid + i for i, s in enumerate(cand["symbol"])}
     delisted_on = {temp[s]: d for s, d in zip(cand["symbol"], cand["_delisted"], strict=True)}
     last = max(delisted_on.values())
-    px, failed = prices.fetch_prices(fmp, temp, first, last)
+    px, failed = source.prices(temp, first, last)
     px, matched = match_prices(px, delisted_on)
     no_price = [s for s in cand["symbol"] if temp[s] not in matched and s not in failed]
-    skip("identity not confirmed (no price in the 30 days before delisting, or FMP has no prices)", len(no_price))
+    skip("identity not confirmed (no price in the 30 days before delisting, or the source has no prices)", len(no_price))
     cand = cand[cand["symbol"].map(temp).isin(matched)]
     if cand.empty:
         return store, failed
@@ -510,24 +506,24 @@ def _delisted_batch(store: Store, fmp: FmpClient, recorder: Recorder, part: list
                      end_date=sym["sid"].map(span["max"]))
     symbols = dict(sid_of)
     txn = store.begin(f"Add delisted companies: {len(symbols)}")
-    ctx = Context(store=store, txn=txn, fmp=fmp, day=date.fromisoformat(store.info("calendar")["max_date"]), log=log)
+    ctx = Context(store=store, txn=txn, source=source, day=date.fromisoformat(store.info("calendar")["max_date"]), log=log)
     try:
         ctx.write("securities", sec)
         ctx.write("symbols", sym)
         ctx.write("prices_daily", px)
-        splits, dividends = prices.fetch_actions(fmp, symbols, first, last)
+        splits, dividends = source.actions(symbols, first, last)
         until = lambda df, col: df[df[col] <= df["sid"].map(span["max"])] if len(df) else df     # noqa: E731
         splits, dividends = until(splits, "date"), until(dividends, "ex_date")
         ctx.write("splits", splits)
         ctx.write("dividends", dividends)
-        caps = prices.fetch_cap_history(fmp, symbols, first, last)
+        caps = source.market_caps(symbols, first, last)
         ctx.write("market_cap", prices.cap_rows(caps, px, splits, pd.DataFrame(columns=["sid", "date", "shares"])))
         for freq, limit in (("Q", QUARTERS), ("A", YEARS)):
-            fresh, _ = statements.fetch(fmp, symbols, freq, limit)
+            fresh, _ = source.statements(symbols, freq, limit)
             ctx.write("statements", _known_by(ctx, fresh))
-        e, _ = earnings.fetch_history(fmp, symbols)
+        e, _ = source.earnings(symbols)
         ctx.write("earnings", _known_by(ctx, e))
-        r, _ = ratings.fetch_history(fmp, symbols)
+        r, _ = source.ratings(symbols)
         ctx.write("ratings", _known_by(ctx, r))
         p = cand.assign(sid=cand["symbol"].map(sid_of))[["sid", "sector", "industry"]]
         ctx.write("sectors", sectors.sector_rows(p, ctx.read("sectors").iloc[:0], sec.set_index("sid")["first_date"], ctx.day))

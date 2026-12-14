@@ -10,7 +10,8 @@ from test_pipeline import FIRST, evening, loaded, sid_of, world_symbol
 
 from quantlab.data import quality as Q
 from quantlab.data.backfill import backfill
-from quantlab.data.ingest import delistings, earnings, estimates, ratings, sectors
+from quantlab.data.ingest import delistings, estimates, sectors
+from quantlab.data.providers.fmp import parse
 from quantlab.data.store import Store
 from quantlab.data.sync import gc, pull, pull_raw, raw_names, remote_of
 from quantlab.data.update import update
@@ -27,7 +28,7 @@ def test_earnings_known_two_sessions_after_and_only_announced():
     rows = [{"date": "2024-05-02", "epsActual": 1.5, "epsEstimated": 1.4, "revenueActual": 100, "revenueEstimated": 99},
             {"date": "2024-08-01", "epsActual": None, "epsEstimated": 1.6},          # not announced yet
             {"date": "2024-05-03", "epsActual": 2.0}]                                 # announced on a Friday
-    e = earnings.earning_rows(7, rows)
+    e = parse.earning_rows(7, rows)
     assert e["announce_date"].tolist() == [ts("2024-05-02"), ts("2024-05-03")]
     assert e["known_date"].tolist() == [ts("2024-05-06"), ts("2024-05-07")]          # the 2nd trading day (skipping the weekend)
     assert e["when"].isna().all() and e["period_end"].isna().all()
@@ -39,7 +40,7 @@ def test_ratings_take_the_new_york_day_and_late_news_counts_next_session():
             {"publishedDate": "2024-05-06T21:30:00.000Z", "gradingCompany": "Firm B", "newGrade": "Sell", "action": "downgrade"},
             {"publishedDate": "2024-05-06T13:00:00.000Z", "gradingCompany": "Firm C", "newGrade": "Buy", "action": "initialise"},
             {"date": "2024-05-06", "gradingCompany": "", "newGrade": "Buy"}]           # no firm name
-    r = ratings.rating_rows(3, rows).set_index("firm")
+    r = parse.rating_rows(3, rows).set_index("firm")
     assert list(r.index) == ["Firm A", "Firm B", "Firm C"]
     assert r.at["Firm A", "known_date"] == ts("2024-05-06")                                 # a Saturday grade is known on Monday
     assert r.at["Firm B", "date"] == ts("2024-05-06") and r.at["Firm B", "known_date"] == ts("2024-05-07")   # US Eastern 17:30
@@ -50,7 +51,7 @@ def test_estimates_snapshot_is_dated_the_day_we_saw_it():
     rows = [{"date": "2027-06-30", "epsAvg": 2.0, "epsHigh": 2.5, "epsLow": 1.5, "revenueAvg": 10, "numAnalystsEps": 12},
             {"date": "2026-09-30", "epsAvg": 1.8, "revenueAvg": 9, "numAnalystsEps": 10},
             {"date": "2025-12-31", "epsAvg": 1.0, "revenueAvg": 8}]                     # too early: it is the "last value", not wanted
-    e = estimates.estimate_rows(5, "Q", rows, date(2026, 11, 18))
+    e = parse.estimate_rows(5, "Q", rows, date(2026, 11, 18))
     assert e["period_end"].tolist() == [ts("2026-09-30"), ts("2027-06-30")]
     assert (e["date"] == ts("2026-11-18")).all() and (e["known_date"] == ts("2026-11-18")).all()
     assert e["n_analysts"].tolist() == [10, 12] and set(estimates.due(list(range(20)), 3)) == {3, 13}
@@ -89,7 +90,7 @@ def test_a_price_stopped_60_days_ago_or_more_is_still_flagged(fresh_store):
               partition="2024")
     symbols = tracked_symbols(s.read("securities"), s.read("symbols"))
     symbol_of = {sid: sym for sym, sid in symbols.items()}
-    ctx = Context(store=s, txn=txn, fmp=None, day=day, log=lambda m: None)
+    ctx = Context(store=s, txn=txn, source=None, day=day, log=lambda m: None)
     _delistings(ctx, symbols, listed=set(symbols) - {symbol_of[gone]})
     try:
         assert [(i["kind"], i["sid"], i["detail"]["last_price"]) for i in ctx.issues if i["kind"] == "price_gap"] == \
@@ -126,7 +127,7 @@ def updated(store, tmp_path_factory):
         if not cal.is_session(day):
             continue
         fake.today = day
-        reports.append(update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None))
+        reports.append(update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None))
         got = Store(got.root, reports[-1].version)
     return got, reports
 
@@ -240,13 +241,13 @@ def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, setting
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     spy = sid_of(got, "SPY")
     with pytest.raises(Exception, match="is not before"):
-        backfill(got.root, settings, date(2022, 6, 1), fmp=fake.client(), log=lambda m: None)
+        backfill(got.root, settings, date(2022, 6, 1), source=fake.provider(), log=lambda m: None)
     before = got.read("prices_daily", where="date >= '2022-01-03'")
     stmts = got.read("statements")
-    first = backfill(got.root, settings, FIRST, ("prices", "statements"), fmp=fake.client(), batch=20, budget_gb=1e-9,
+    first = backfill(got.root, settings, FIRST, ("prices", "statements"), source=fake.provider(), batch=20, budget_gb=1e-9,
                      log=lambda m: None)
     assert first.stopped and first.done["prices"] == 20 and first.left["prices"] > 0
-    rest = backfill(got.root, settings, FIRST, fmp=fake.client(), batch=20, log=lambda m: None)
+    rest = backfill(got.root, settings, FIRST, source=fake.provider(), batch=20, log=lambda m: None)
     assert not rest.stopped and all(n == 0 for n in rest.left.values())
     new = Store(got.root, rest.version)
     after = new.read("prices_daily", where="date >= '2022-01-03'")
@@ -399,7 +400,7 @@ def test_fx_rows_invert_and_keep_sessions():
     from quantlab.data.ingest import fx
     rows = [{"symbol": "USDCAD", "date": "2026-11-13", "price": 1.25}, {"symbol": "USDCAD", "date": "2026-11-14", "price": 9.9},
             {"symbol": "USDCAD", "date": "2026-11-16", "price": 0}, {"symbol": "USDCAD", "date": "2026-11-17", "price": 1.6}]
-    r = fx.fx_rows("CAD", rows)
+    r = parse.fx_rows("CAD", rows)
     assert r["date"].tolist() == [ts("2026-11-13"), ts("2026-11-17")]           # Saturday and zero-price rows are dropped
     assert r["usd_per_unit"].tolist() == pytest.approx([0.8, 0.625]) and (r["known_date"] == r["date"]).all()
     st = pd.DataFrame({"currency": ["USD", "cad", None, "EUR", "CAD", ""]})
@@ -417,12 +418,12 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     assert mine.set_index(["currency", "date"])["usd_per_unit"].values == pytest.approx(world.reindex(mine.set_index(["currency", "date"]).index).values)
     day = date(2023, 1, 3)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     assert len(new.read("fx_daily", where="date = ?", params=[day])) == 2
     checks = {c.name: c for c in report.checks}
     assert checks["fx.coverage"].ok and "All 2 foreign currencies" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
-    rest = backfill(new.root, settings, FIRST, ("fx",), fmp=fake.client(), log=lambda m: None)
+    rest = backfill(new.root, settings, FIRST, ("fx",), source=fake.provider(), log=lambda m: None)
     full = Store(new.root, rest.version).read("fx_daily")
     assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
     assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
@@ -446,9 +447,9 @@ def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
 
 def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
     """FMP returns at most 5,000 rows per call; some currencies have weekend rows too, up to about 366 rows a year. Each date range, counted in calendar days, must not exceed 5,000 days."""
-    from quantlab.data.fmp import date_windows
-    from quantlab.data.ingest import fx
-    windows = date_windows(date(2006, 1, 1), date(2026, 11, 18), fx.WINDOW)
+    from quantlab.data.providers.fmp.client import date_windows
+    from quantlab.data.providers.fmp.provider import FX_WINDOW
+    windows = date_windows(date(2006, 1, 1), date(2026, 11, 18), FX_WINDOW)
     assert all((hi - lo).days + 1 <= 5000 for lo, hi in windows) and windows[0][0] == date(2006, 1, 1)
 
 
@@ -456,11 +457,11 @@ def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
 
 def test_delisted_candidates_and_identity():
     from quantlab.data.backfill import candidates, match_prices
-    rows = [{"symbol": "AAA", "exchange": "NYSE", "delistedDate": "2022-03-01"},
-            {"symbol": "AAA", "exchange": "NYSE", "delistedDate": "2015-05-01"},        # an earlier delisting of the same ticker
-            {"symbol": "BBB", "exchange": "LSE", "delistedDate": "2022-03-01"},         # not a US exchange
-            {"symbol": "CCC", "exchange": "NASDAQ", "delistedDate": "2030-01-01"},      # in the future
-            {"symbol": "DDD", "exchange": "NASDAQ", "delistedDate": "2023-01-05"}]      # the ticker is in use now
+    rows = [{"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2022-03-01"},
+            {"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2015-05-01"},        # an earlier delisting of the same ticker
+            {"symbol": "BBB", "exchange": "LSE", "delisted_date": "2022-03-01"},         # not a US exchange
+            {"symbol": "CCC", "exchange": "NASDAQ", "delisted_date": "2030-01-01"},      # in the future
+            {"symbol": "DDD", "exchange": "NASDAQ", "delisted_date": "2023-01-05"}]      # the ticker is in use now
     got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18))
     assert [(x["symbol"], x["_date"]) for x in got] == [("AAA", date(2022, 3, 1))]
     assert skipped == {"delisting date in the future": 1, "symbol now used by another security": 1}
@@ -499,7 +500,7 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     got, fake = loaded(store, tmp_path, settings, date(2023, 12, 29), first=date(2023, 1, 3))
     gone = world_symbol(store, K.DELISTED)
     assert got.read("symbols", where="symbol_fmp = ?", params=[gone]).empty
-    report = add_delisted(got.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
+    report = add_delisted(got.root, settings, date(2021, 1, 4), source=fake.provider(), log=lambda m: None)
     assert report.added == 1 and report.left == 0
     new = Store(got.root, report.version)
     sid = sid_of(new, gone)
@@ -513,7 +514,7 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     assert d.at[sid, "last_date"] == ts(K.DELIST_DATE)
     assert len(new.read("statements", where="sid = ?", params=[sid])) > 0
     assert fake.unarchived(got.root) == []                   # #369: the delisted list, profiles and prices were not archived
-    again = add_delisted(new.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
+    again = add_delisted(new.root, settings, date(2021, 1, 4), source=fake.provider(), log=lambda m: None)
     assert again.added == 0 and again.version == new.version                  # done ones are not redone
     assert not Q.blocking_failures(Q.run_checks(new, date(2023, 12, 29)))
     from quantlab.data.update import tracked_symbols

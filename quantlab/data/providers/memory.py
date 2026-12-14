@@ -17,6 +17,7 @@ from quantlab.data.store import Store
 
 class MemoryProvider(Provider):
     name = "memory"
+    title = "another QuantLab data directory"
 
     def __init__(self, source: Store, today: date, leave_out: frozenset[str] | set[str] = frozenset()):
         if set(leave_out) & REQUIRED:

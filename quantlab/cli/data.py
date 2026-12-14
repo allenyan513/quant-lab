@@ -148,10 +148,10 @@ def _update(args, settings, read=None) -> int:
     first, last = args.first or setup.FIRST, last_settled_session()
     setup.check_own_data(settings)
     setup.check_first(first, last)
-    fmp = setup.client(settings)
+    src = setup.open_source(settings)
     say("Checking your FMP key and plan...")
-    setup.probe(fmp, first)
-    est = setup.estimate(fmp, first, last, only)
+    setup.probe(src, first)
+    est = setup.estimate(src, first, last, only)
     console.fields([("History", f"{first} to {last}"),
                     ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
                     ("FMP calls", f"about {est.calls:,}"),
@@ -165,14 +165,14 @@ def _update(args, settings, read=None) -> int:
     started = time.monotonic()
 
     def progress(m: str) -> None:              # the loaders say "N calls so far": add how far along the estimate that is
-        if m.startswith("  ") and "calls" in m and fmp.calls:
-            done = min(fmp.calls / est.calls, 0.99)
+        if m.startswith("  ") and "calls" in m and src.calls and est.calls:
+            done = min(src.calls / est.calls, 0.99)
             left = (time.monotonic() - started) / done * (1 - done) / 3600 if done > 0.02 else None
             m += f"  [{done:.0%}" + (f", about {_hours(left)} left]" if left is not None else "]")
         say(m)
 
     from quantlab.data.ingest import french  # lazy: loads pandas
-    version = setup.first_load(settings, first, last, only, fmp=fmp, french_get=french.download, log=progress)
+    version = setup.first_load(settings, first, last, only, source=src, french_get=french.download, log=progress)
     return _loaded(version)
 
 

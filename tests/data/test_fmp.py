@@ -4,7 +4,8 @@ from datetime import date
 import httpx
 import pytest
 
-from quantlab.data.fmp import BudgetExceeded, FmpClient, FmpError, Restricted, chunks, date_windows
+from quantlab.data.providers.base import chunks
+from quantlab.data.providers.fmp.client import BudgetExceeded, FmpClient, FmpError, Restricted, date_windows
 
 
 class Clock:

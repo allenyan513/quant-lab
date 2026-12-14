@@ -10,6 +10,7 @@ from quantlab.cli import data as data_cli
 from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data.ingest import BENCHMARKS
+from quantlab.data.providers.fmp import provider as fmp
 from quantlab.data.store import Store, updated_through
 from quantlab.jobs import setup
 from quantlab.testing import cases as K
@@ -38,33 +39,33 @@ def test_history_must_reach_three_years_back():
 
 def test_probe_names_the_endpoint_the_plan_lacks_and_a_history_that_starts_later(store):
     fake = FakeFmp(store, LAST)
-    setup.probe(fake.client(), FIRST)
+    setup.probe(fake.provider(), FIRST)
     fake.spoil["grades"] = lambda q, out: httpx.Response(402, text="Restricted Endpoint")
     with pytest.raises(QuantLabError, match="does not include grades"):
-        setup.probe(fake.client(), FIRST)
+        setup.probe(fake.provider(), FIRST)
     with pytest.raises(QuantLabError, match="no prices for 2010-01-04") as e:
-        setup.probe(FakeFmp(store, LAST).client(), date(2010, 1, 4))   # the fake world starts in 2019, like a short plan
+        setup.probe(FakeFmp(store, LAST).provider(), date(2010, 1, 4))   # the fake world starts in 2019, like a short plan
     assert "--from" in e.value.fix
 
 
 def test_estimate_counts_calls_from_the_listing(store):
     fake = FakeFmp(store, LAST)
-    est = setup.estimate(fake.client(), FIRST, LAST)
+    est = setup.estimate(fake.provider(), FIRST, LAST)
     assert est.securities > 70 and est.delisted > 0
-    assert est.calls == est.securities * setup.CALLS_PER_SECURITY + est.delisted * setup.CALLS_PER_DELISTED + setup.DELISTED_LIST_CALLS
-    trial = setup.estimate(fake.client(), FIRST, LAST, only=["AAA"])
+    assert est.calls == est.securities * fmp.CALLS_PER_SECURITY + est.delisted * fmp.CALLS_PER_DELISTED + fmp.DELISTED_LIST_CALLS
+    trial = setup.estimate(fake.provider(), FIRST, LAST, only=["AAA"])
     assert trial.securities == len({"AAA", *BENCHMARKS}) and trial.delisted == 0
 
 
 def test_a_copy_of_a_master_is_not_loaded_from_fmp(store, tmp_path):
     s = Settings(data_root=tmp_path / "data", data_origin=str(tmp_path / "master"))
     with pytest.raises(QuantLabError, match="QUANTLAB_DATA_ORIGIN is set"):
-        setup.first_load(s, FIRST, LAST, fmp=FakeFmp(store, LAST).client(), log=quiet)
+        setup.first_load(s, FIRST, LAST, source=FakeFmp(store, LAST).provider(), log=quiet)
 
 
 def test_the_command_shows_the_estimate_and_fetches_nothing_on_no(store, tmp_path, monkeypatch, capsys):
     s = Settings(data_root=tmp_path / "data", fmp_api_key="fake-key")
-    monkeypatch.setattr(setup, "client", lambda settings, fmp=None: FakeFmp(store, LAST).client())
+    monkeypatch.setattr(setup, "open_source", lambda settings, given=None: FakeFmp(store, LAST).provider())
     monkeypatch.setattr("quantlab.data.load.last_settled_session", lambda now=None: LAST)
     args = type("A", (), {"first": FIRST, "symbols": None, "yes": False})()
     assert data_cli._update(args, s, read=lambda prompt: "n") == 1
@@ -86,12 +87,12 @@ def test_first_load_runs_every_stage_resumes_and_then_catches_up(store, tmp_path
     cut = FakeFmp(store, LAST)
     cut.fail_after = 1000                                  # past the load (667 calls), inside the backfill (to 1,699)
     with pytest.raises(QuantLabError):
-        setup.first_load(s, FIRST, LAST, fmp=cut.client(), log=quiet)
+        setup.first_load(s, FIRST, LAST, source=cut.provider(), log=quiet)
     p = setup.Progress.read(s.data_root)
     assert "load" in p.done and "backfill" not in p.done and setup.state(s) == "resume"
 
     again = FakeFmp(store, LAST)
-    setup.first_load(s, fmp=again.client(), log=quiet)     # the range comes from the progress file
+    setup.first_load(s, source=again.provider(), log=quiet)     # the range comes from the progress file
     assert not any(e == "company-screener" for e, _ in again.calls)       # the load stage was skipped
     p = setup.Progress.read(s.data_root)
     assert p.finished and setup.state(s) == "catch_up"
@@ -105,8 +106,8 @@ def test_first_load_runs_every_stage_resumes_and_then_catches_up(store, tmp_path
     assert sorted(p.feature_years) == [2022, 2023, 2024]
 
     later = FakeFmp(store, date(2024, 1, 8))
-    report = setup.catch_up(s, date(2024, 1, 5), fmp=later.client(), log=quiet)
+    report = setup.catch_up(s, date(2024, 1, 5), source=later.provider(), log=quiet)
     got = Store(s.data_root)
     assert report.day == date(2024, 1, 5) and updated_through(got) == date(2024, 1, 5)
     assert got.info("features")["max_date"] == "2024-01-08"
-    assert setup.catch_up(s, date(2024, 1, 5), fmp=later.client(), log=quiet) is None        # nothing new: no update
+    assert setup.catch_up(s, date(2024, 1, 5), source=later.provider(), log=quiet) is None        # nothing new: no update

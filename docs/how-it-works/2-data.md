@@ -16,14 +16,14 @@ flowchart LR
 
 Only the daily pipeline writes the tables, one checked version at a time. Every read goes through `DataPortal`, which hides what wasn't known yet ([Point in time](3-point-in-time.md)). The data is FMP's: it stays in your `data/`, and QuantLab never sends it anywhere.
 
-## Ingest from FMP
+## Ingest from a data source (FMP)
 
-Two layers keep "how to call FMP" apart from "what a response means":
+Three layers keep "where the data comes from" apart from "what QuantLab does with it":
 
 | Layer | File | Job |
 |---|---|---|
-| Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a traffic limit per run (10 GB, against a runaway loop), and a copy of every response |
-| Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
+| Data source | `quantlab/data/providers/` | Answers QuantLab's questions (today's listing, prices, splits, statements, ...) with rows of QuantLab's own tables (`base.py` says which). FMP is `providers/fmp/`: `client.py` (rate limit, `FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute; retries with back-off on 429 and 5xx; a traffic limit per run, 10 GB, against a runaway loop; a copy of every response), `provider.py` (which endpoint answers what), `parse.py` (FMP's fields read into our columns, pure functions tested on samples) |
+| Ingesters | `quantlab/data/ingest/` | QuantLab's own rules, the same for any source: codes to sids, statement versions, market caps through splits, delistings, sectors |
 | Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history, delisted companies); `quantlab/jobs/setup.py` runs them in order for `ql data update` | What to fetch in which order, then check and commit |
 
 The daily update, in order: today's list of securities, prices for the last 5 trading days (FMP's later corrections come in this way), the trading calendar, splits and dividends, market caps, statements (just announced, overdue, or due for a periodic recheck), FX rates, earnings, ratings, estimates and sectors, delistings, and once a week the Fama-French factors. Then the checks, then one commit. What happens when a check fails: [The daily pipeline](4-daily-pipeline.md).
@@ -274,8 +274,8 @@ What the data can't tell you, so label backtest results with it:
 
 | File | What is there |
 |---|---|
-| `quantlab/data/fmp.py` | The FMP client: rate limit, retries, budget |
-| `quantlab/data/ingest/` | One ingester per dataset; `securities.py` issues sids and follows renames |
+| `quantlab/data/providers/` | The data sources: the interface (`base.py`), FMP (`fmp/`), a reference one (`memory.py`) |
+| `quantlab/data/ingest/` | QuantLab's rules per dataset; `securities.py` issues sids and follows renames |
 | `quantlab/data/update.py` | The daily update, step by step |
 | `quantlab/data/load.py` | The first load of history |
 | `quantlab/data/schemas.py` | Every table's columns, key and partitioning |
