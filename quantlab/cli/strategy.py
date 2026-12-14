@@ -6,14 +6,16 @@ A strategy is a folder strategies/<name>/, and each command finds its file there
     research.ipynb   ql research <name> runs it from top to bottom and saves the outputs into it (quantlab/cli/research.py)
     config.json      who wrote it, parameters, outputs (quantlab/engine/strategy_config.py)
 
-    ql new                                               ask: name, author, template, description, parameters;
-                                                         each answer is checked before the next (quantlab/engine/templates.py)
-    ql new <name> [--template ml] [--description ...]    the same without questions (--author, --email, --param k=v)
+    ql new                                               ask: name, author, description; each answer is checked before
+                                                         the next (quantlab/engine/templates.py)
+    ql new <name> [--description ...]                    the same without questions (--author, --email, --param k=v,
+                                                         --template to start from something else than 70/30 SPY and IEF)
     ql list                                              every strategy: description, research notebook, last backtest
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from quantlab.cli import console
@@ -26,16 +28,16 @@ from quantlab.live import node, paper
 
 
 def register(user, admin) -> None:
-    n = user.add_parser("new", help="create a strategy: with no name it asks each step (name, author, template, description, "
-                                    "parameters) and checks every answer",
+    n = user.add_parser("new", help="create a strategy that runs as it is (70%% SPY, 30%% IEF): with no name it asks each "
+                                    "step (name, author, description) and checks every answer",
                         epilog="examples:\n  uv run ql new                      # asks, one question at a time\n"
                                "  uv run ql new rsi_dip --description \"Large caps that dipped hardest this week\"\n"
                                "  uv run ql new my_short --template short_7d --param top=20",
                         formatter_class=argparse.RawDescriptionHelpFormatter)
     n.add_argument("name", nargs="?", metavar="<name>", help="lowercase letters, digits and underscores, starting with a letter, "
                                                              "e.g. news_sentiment; leave it out to be asked")
-    n.add_argument("--template", default="ml", help="ml (the default: a model trained in research.ipynb) or any strategy's name, "
-                                                    "to copy it")
+    n.add_argument("--template", default=tpl.DEFAULT, help=f"what to start from: {tpl.DEFAULT} (the default), any other strategy's "
+                                                           "name, or ml (a model trained in research.ipynb)")
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.add_argument("--author", help="defaults to git's user.name")
     n.add_argument("--email", help="defaults to git's user.email")
@@ -50,16 +52,17 @@ def _new(args, settings) -> int:
     """With a name: build it from the options. Without one, on a terminal: ask (_ask_spec). Either way every value goes through
     the checks in quantlab/engine/templates.py, and nothing is written until all of them pass."""
     try:
+        template, params = _template(args)
         if args.name is not None:
-            spec = _spec_from_options(args, tpl)
+            spec = _spec_from_options(args, template, params)
         elif sys.stdin.isatty():
-            spec = _ask_spec(tpl)
+            spec = _ask_spec(template, params)
             if spec is None:
                 print("Not created: nothing was written.")
                 return 1
         else:
             print("✗ ql new can't ask questions here (not a terminal): give the name, e.g. uv run ql new rsi_dip "
-                  "--template ml --description \"...\"", file=sys.stderr)
+                  "--description \"...\"", file=sys.stderr)
             return 2
     except ValueError as e:
         print(f"✗ {e}", file=sys.stderr)
@@ -72,11 +75,16 @@ def _new(args, settings) -> int:
     files = "  ".join(sorted(p.name for p in d.iterdir() if p.is_file()))
     console.fields([("Files", files), ("Author", spec.author)])
     what = "Train the model:" if spec.template == tpl.BUILTIN else "Study its features:"
-    next_steps = [(what, f"uv run ql research {spec.name}      (runs research.ipynb)")] if (d / "research.ipynb").is_file() else []
+    next_steps = [(what, f"uv run ql research {spec.name}      (runs research.ipynb)")] if _has_cells(d / "research.ipynb") else []
     console.steps(next_steps + [("Backtest it:", f"uv run ql backtest {spec.name}"),
                                 ("Make it yours in", console.rel(d / "main.py") + ("  and research.ipynb" if next_steps else ""))])
     console.fields([("Folder", console.rel(d, folder=True))])                     # where things are: last
     return 0
+
+
+def _has_cells(notebook) -> bool:
+    """Whether a research.ipynb has anything to run: the default template's is empty."""
+    return bool(json.loads(notebook.read_text(encoding="utf-8")).get("cells"))
 
 
 def _git_author() -> tuple[str | None, str | None]:
@@ -86,20 +94,22 @@ def _git_author() -> tuple[str | None, str | None]:
         return None, None
 
 
-def _spec_from_options(args, tpl):
+def _template(args) -> tuple[tpl.Template, dict]:
+    """What the new strategy starts from, and its parameters with --param on top. Never asked (Allen 2026-12-11)."""
+    template = tpl.template(args.template)
+    params = dict(template.parameters)
+    for k, v in parse_params(args.param).items():
+        params[k] = tpl.check_param(k, template.parameters.get(k, ""), v)
+    return template, params
+
+
+def _spec_from_options(args, template, params):
     """ql new <name> [options]: the same checks as the questions; the first value that fails stops it (exit 2)."""
     name = tpl.check_name(args.name)
-    found = {t.name: t for t in tpl.templates()}
-    if args.template not in found:
-        raise ValueError(f"no template {args.template!r}: one of {', '.join(found)}")
-    template = found[args.template]
     git_name, git_email = _git_author()
     author = tpl.check_author(args.author if args.author is not None else git_name or "")
     email = tpl.check_email(args.email if args.email is not None else git_email or "")
     description = tpl.check_description(args.description)
-    params = dict(template.parameters)
-    for k, v in parse_params(args.param).items():
-        params[k] = tpl.check_param(k, template.parameters.get(k, ""), v)
     return tpl.Spec(name, template.name, author, email, description, params)
 
 
@@ -117,34 +127,14 @@ def ask(question: str, check, default: str | None = None, read=None):
             print(f"  ✗ {e}", file=sys.stderr)
 
 
-def _ask_spec(tpl, read=None):
+def _ask_spec(template, params, read=None):
     """The questions of ql new, in order; each answer is checked before the next question. None when the summary is refused."""
     print("New strategy. Enter alone takes the [default]; Ctrl-C stops, and nothing is written.\n")
-    name = ask("1/5 Name (lowercase letters, digits and underscores, e.g. rsi_dip)", tpl.check_name, read=read)
+    name = ask("1/3 Name (lowercase letters, digits and underscores, e.g. rsi_dip)", tpl.check_name, read=read)
     git_name, git_email = _git_author()
-    author = ask("2/5 Author", tpl.check_author, git_name, read=read)
+    author = ask("2/3 Author", tpl.check_author, git_name, read=read)
     email = ask("    Email (optional)", tpl.check_email, git_email or "", read=read)
-    choices = tpl.templates()
-    print("3/5 Template:")
-    width = max(len(t.name) for t in choices)
-    for i, t in enumerate(choices, 1):
-        print(f"    {i:>2}  {t.name:<{width}}  {_short(t.description)}")
-
-    def pick(raw):
-        raw = raw.strip()
-        for i, t in enumerate(choices, 1):
-            if raw in (str(i), t.name):
-                return t
-        raise ValueError(f"type a number from 1 to {len(choices)}, or a template's name")
-    template = ask("    Template", pick, "1", read=read)
-    description = ask("4/5 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
-    params = {}
-    if template.parameters:
-        print("5/5 Parameters (main.py reads them with get_parameter; Enter keeps each default):")
-        for k, v in template.parameters.items():
-            params[k] = ask(f"    {k}", lambda raw, k=k, v=v: tpl.check_param(k, v, raw), v, read=read)
-    else:
-        print("5/5 Parameters: this template has none")
+    description = ask("3/3 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
     print()
     console.fields([("Name", name), ("Author", author + (f" <{email}>" if email else "")), ("Template", template.name),
                     ("Description", description or "(none)"), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none")])
@@ -160,10 +150,6 @@ def _yes_no(raw: str) -> bool:
     if answer in ("n", "no"):
         return False
     raise ValueError("type y or n")
-
-
-def _short(text: str, width: int = 90) -> str:
-    return text if len(text) <= width else text[:width - 1] + "…"
 
 
 def _list_strategies(args, settings) -> int:

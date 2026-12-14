@@ -1,5 +1,9 @@
 """What `ql new` asks, how each answer is checked, and how the strategy folder is made from the answers (2026-12-03).
 
+ql new never asks for a template (2026-12-11): a new strategy starts as a copy of DEFAULT, strategies/stock_bonds_7030/, the
+simplest one that trades. `--template` takes another: "ml", or any strategy's name.
+
+    template(name, root=None) -> Template    the one called name; ValueError with the list when there is none
     templates(root=None) -> list[Template]   "ml" (built in), then every strategy in strategies/: any one can be copied
     check_name(raw, root=None) -> str         each check returns the clean value or raises ValueError saying why, so the
     check_author(raw) -> str                  command line can print the reason and ask again (course rubric P3); the same
@@ -29,6 +33,7 @@ from quantlab import models
 
 from . import registry
 
+DEFAULT = "stock_bonds_7030"          # the strategy folder a new strategy starts from
 BUILTIN = "ml"
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_DESCRIPTION = 200
@@ -73,6 +78,13 @@ def templates(root: Path | None = None) -> list[Template]:
         text = raw.get("description") if isinstance(raw.get("description"), str) else ""
         out.append(Template(d.name, text, {str(k): str(v) for k, v in params.items()}))
     return out
+
+
+def template(name: str, root: Path | None = None) -> Template:
+    found = {t.name: t for t in templates(root)}
+    if name not in found:
+        raise ValueError(f"no template {name!r}: one of {', '.join(found)}")
+    return found[name]
 
 
 def check_name(raw: str, root: Path | None = None) -> str:

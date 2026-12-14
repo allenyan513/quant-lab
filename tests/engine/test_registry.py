@@ -1,6 +1,7 @@
 """Strategies (quantlab/engine/registry.py): a strategy is a folder; ql new generates one that runs as is; ql backtest runs it."""
 
 import json
+import shutil
 
 import pytest
 
@@ -9,13 +10,16 @@ from quantlab.core.errors import QuantLabError
 from quantlab.engine import registry
 from quantlab.research import experiments as E
 
+REAL = registry.STRATEGIES
+
 
 @pytest.fixture
 def strategies_dir(tmp_path, monkeypatch):
     d = tmp_path / "strategies"
     d.mkdir()
     monkeypatch.setattr(registry, "STRATEGIES", d)
-    from quantlab.engine import api
+    from quantlab.engine import api, templates
+    shutil.copytree(REAL / templates.DEFAULT, d / templates.DEFAULT, ignore=shutil.ignore_patterns("__pycache__"))   # what ql new copies
     monkeypatch.setattr(api, "STRATEGIES", d)               # ql backtest <name> also looks here
     monkeypatch.setattr(registry, "git_author", lambda cwd=None: ("member_b", "b@example.com"))
     return d
@@ -35,7 +39,7 @@ def test_strategies_are_folders(strategies_dir):
     (strategies_dir / "no_code").mkdir()                                       # no main.py: not a strategy
     (strategies_dir / "Bad-Name").mkdir()
     (strategies_dir / "Bad-Name" / "main.py").write_text("x = 1\n")
-    assert registry.all_strategies() == [
+    assert [s for s in registry.all_strategies() if s["name"] != "stock_bonds_7030"] == [
         {"name": "bare", "description": "", "owner": None, "owner_email": None, "outputs": False, "config_error": None},
         {"name": "news_one", "description": "uses news", "owner": "member_a", "owner_email": None, "outputs": False, "config_error": None},
         {"name": "old_one", "description": "", "owner": "member_c", "owner_email": None, "outputs": False,
@@ -98,12 +102,28 @@ def test_ql_new_ends_with_the_folder(strategies_dir, capsys):
 
 
 @pytest.mark.slow
-@pytest.mark.laptop                                                           # ql research needs nbclient, ipykernel, scikit-learn
-def test_ql_new_scaffolds_and_the_template_runs(fresh_store, strategies_dir, monkeypatch, capsys):
-    """The ml template end to end: ql new, then ql research trains and saves the model, then ql backtest loads it and trades."""
+def test_a_new_strategy_backtests_as_it_is(fresh_store, strategies_dir, monkeypatch, capsys):
+    """ql new, then ql backtest, with nothing in between (the live demo). RSP plays the bonds and the window is shorter: the fake
+    data has no IEF and starts in 2019."""
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
     monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
-    assert main(["new", "rsi_volume", "--description", "buy oversold on a volume spike"]) == 0
+    assert main(["new", "demo"]) == 0
+    main_py = strategies_dir / "demo" / "main.py"
+    main_py.write_text(main_py.read_text().replace("set_start_date(2008, 1, 2)", "set_start_date(2023, 1, 3)"))
+    assert main(["backtest", "demo", "--param", "bonds=RSP"]) == 0, capsys.readouterr()
+    [run] = E.local_runs(fresh_store.root, name="demo", kind="backtest")
+    assert run["status"] == "completed" and int(run["statistics"]["Fills"]) > 2                # bought, then rebalanced
+    capsys.readouterr()
+    assert main(["backtest", "demo"]) == 1 and "No price for IEF" in capsys.readouterr().out    # no data for it: says so
+
+
+@pytest.mark.slow
+@pytest.mark.laptop                                                           # ql research needs nbclient, ipykernel, scikit-learn
+def test_the_ml_template_runs(fresh_store, strategies_dir, monkeypatch, capsys):
+    """The ml template end to end: ql new --template ml, then ql research trains and saves the model, then ql backtest loads it and trades."""
+    monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_CODE_VERSION", "test123")
+    assert main(["new", "rsi_volume", "--template", "ml", "--description", "buy oversold on a volume spike"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("✓ Created strategy rsi_volume  from ml\n") and "uv run ql research rsi_volume" in out
     assert out.splitlines()[-1].startswith("  Folder  ") and out.rstrip().endswith("strategies/rsi_volume/")   # where it is: last
