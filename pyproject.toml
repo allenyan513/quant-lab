@@ -3,6 +3,8 @@ name = "quantlab"
 version = "0.1.0"
 description = "Our own quant research platform: FMP data, QC-style algorithms, long-term grades and a short-term trading signal"
 requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "pandas==2.2.3",              # the daily result files were checked byte for byte on this version; don't upgrade lightly
     "numpy>=2.0",
@@ -36,7 +38,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]  # 77+: SPDX license field (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

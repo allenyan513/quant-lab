@@ -87,3 +87,7 @@ docs/        tutorials and how each part works
   **Never push to `dev` or `main` directly.**
 - Allen reviews and merges.
 - Big changes to the core in `quantlab/` (engine, data) start with an issue.
+
+## License
+
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
