@@ -4,7 +4,7 @@ shows on a laptop as soon as it is written, and online once it is merged into ma
     ql new <name> [--description "one line"]     generate strategies/<name>/ (main.py, research.ipynb, README.md, config.json)
 
 The folder name is the strategy's name everywhere (site, results, backtests; 2026-12-01: no separate display title). Its config.json
-(read only through strategy_config.py) carries author, author_email (ql new takes them from git config user.name / user.email),
+(read only through strategy_config.py) carries author (ql new takes it from git config user.name),
 description, parameters, and how the platform runs it: outputs, live_trade. A backtest of it is a run folder on the laptop that ran
 it (quantlab/engine/backtest.py); a paper account starts a new segment when the folder's code fingerprint (code_fingerprint) changes.
 """
@@ -36,8 +36,8 @@ def check_name(name: str) -> None:
         raise QuantLabError(f"name {name!r} is not allowed: start with a lowercase letter, then only lowercase letters, digits and underscores (e.g. news_sentiment)")
 
 
-def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
-    """The name and email configured in git. Without a name it is an error that explains how to set one."""
+def git_author(cwd: Path | None = None) -> str:
+    """The name configured in git. Without a name it is an error that explains how to set one."""
     def get(key):
         try:
             out = subprocess.run(["git", "config", key], cwd=cwd or settings_mod.REPO, capture_output=True, text=True,
@@ -45,10 +45,10 @@ def git_author(cwd: Path | None = None) -> tuple[str, str | None]:
         except (OSError, subprocess.SubprocessError):
             return None
         return out.stdout.strip() or None
-    name, email = get("user.name"), get("user.email")
+    name = get("user.name")
     if not name:
         raise QuantLabError("git has no user name yet: run git config --global user.name \"Your Name\" first (it is recorded as the strategy's author)")
-    return name, email
+    return name
 
 
 def _config(folder: Path) -> dict:
@@ -60,7 +60,7 @@ def _config(folder: Path) -> dict:
 
 
 def info(name: str, root: Path | None = None) -> dict | None:
-    """One strategy as the site shows it: {name, description, owner, owner_email, outputs (bool), config_error (why its config.json is
+    """One strategy as the site shows it: {name, description, owner, outputs (bool), config_error (why its config.json is
     refused, else None)}; None when strategies/<name>/ has no main.py. A refused config still shows its author and description."""
     if not NAME.match(name or ""):
         return None
@@ -71,11 +71,10 @@ def info(name: str, root: Path | None = None) -> dict | None:
         c, error = strategy_config.load(folder), None
     except strategy_config.ConfigError as e:
         raw = _config(folder)
-        c = strategy_config.StrategyConfig(name, *(raw.get(k) if isinstance(raw.get(k), str) else None
-                                                  for k in ("author", "author_email")),
+        c = strategy_config.StrategyConfig(name, raw.get("author") if isinstance(raw.get("author"), str) else None,
                                            raw.get("description") if isinstance(raw.get("description"), str) else "")
         error = str(e)
-    return {"name": name, "description": c.description, "owner": c.author, "owner_email": c.author_email,
+    return {"name": name, "description": c.description, "owner": c.author,
             "outputs": c.outputs.enabled, "config_error": error}
 
 
@@ -141,7 +140,7 @@ ENGINE = Path(__file__).parent
 # Engine files that can't change a backtest's trades or statistics: recording the run (backtest.py, results.py, registry.py), the
 # command line, notebooks, paper bookkeeping, config parsing, messages. Every other file in quantlab/engine/ is in the engine
 # fingerprint, a new one too (#325 item 6: loop.py, framework.py and clock.py changed results without the "engine changed" flag).
-NOT_RESULTS = ("__init__.py", "backtest.py", "notify.py", "paper.py", "quantbook.py", "registry.py", "results.py",
+NOT_RESULTS = ("__init__.py", "backtest.py", "notify.py", "paper.py", "research_book.py", "registry.py", "results.py",
                "strategy_config.py", "unsupported.py")
 
 
@@ -164,9 +163,9 @@ def _engine_digest(root: str, stamp: tuple) -> str:
 
 # -- Generate the strategy folder --
 
-def scaffold(name: str, description: str, owner: str, root: Path | None = None, owner_email: str | None = None) -> Path:
-    """Generate strategies/<name>/: main.py (a skeleton written in QC's four-step framework, runs as is), research.ipynb (a notebook
-    to try the idea first, as in a QuantConnect project; not part of the code fingerprint), README.md, config.json.
+def scaffold(name: str, description: str, owner: str, root: Path | None = None) -> Path:
+    """Generate strategies/<name>/: main.py (a skeleton written in the four-step framework, runs as is), research.ipynb (a notebook
+    to try the idea first; not part of the code fingerprint), README.md, config.json.
     root defaults to STRATEGIES (looked up at call time so tests can replace it)."""
     d = Path(root or STRATEGIES) / name
     if d.exists():
@@ -178,7 +177,7 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
     (d / "README.md").write_text(README.format(name=name, owner=owner,
                                                description=description or "(One sentence: how does this strategy make money?)"),
                                  encoding="utf-8")
-    (d / "config.json").write_text(json.dumps({"author": owner, "author_email": owner_email, "description": description,
+    (d / "config.json").write_text(json.dumps({"author": owner, "description": description,
                                                "parameters": {"top": "20", "max_weight": "0.1"}, "outputs": {"enabled": False},
                                                "live_trade": {"enabled": False}},
                                               ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -186,7 +185,7 @@ def scaffold(name: str, description: str, owner: str, root: Path | None = None, 
 
 
 def notebook(name: str, cells: list | None = None, **fill) -> dict:
-    """A research notebook for strategies/<name>/ (nbformat 4), as in a QuantConnect project: QuantBook opens the data.
+    """A research notebook for strategies/<name>/ (nbformat 4): ResearchBook opens the data.
     cells defaults to NOTEBOOK (the ml template: trains the model main.py loads); STUDY is the one a copied strategy gets.
     Each cell's text is filled with .format(name=name, **fill)."""
     def cell(kind, text):
@@ -217,12 +216,12 @@ Run it from the terminal with `uv run ql research {name}` (it saves the outputs 
     ("code", """
 import pickle
 
-from AlgorithmImports import *
+from quantlab.strategy import *
 from quantlab.research.panel import load_panel
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import accuracy_score, roc_auc_score
 
-qb = QuantBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
+qb = ResearchBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
 
 FEATURES = ["momentum_12_1", "reversal_1m", "low_volatility", "earnings_yield", "roic", "log_cap"]
 TRAIN_END = date(2023, 11, 30)     # the last month the model learns from
@@ -308,11 +307,11 @@ Run it from the terminal with `uv run ql research {name}` (it saves the outputs 
 import json
 from pathlib import Path
 
-from AlgorithmImports import *
+from quantlab.strategy import *
 from quantlab import models
 from quantlab.research.panel import load_panel
 
-qb = QuantBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
+qb = ResearchBook()          # run in this folder, it opens this strategy's object store: the one main.py reads in a backtest
 
 params = json.loads(Path("config.json").read_text(encoding="utf-8")).get("parameters", {{}})
 FEATURES = ["momentum_12_1", "reversal_1m", "low_volatility", "earnings_yield", "roic", "log_cap"]
@@ -366,12 +365,9 @@ backtest, write it into `main.py`, or save it with `qb.object_store.save(...)` a
 ]
 
 
-MAIN = '''# region imports
-import pickle
+MAIN = '''import pickle
 
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 MODEL = "model.pkl"           # research.ipynb trains the model and saves it under this key in this strategy's object store
 
@@ -403,11 +399,11 @@ class {cls}Alpha(AlphaModel):
         return insights
 
 
-class {cls}(QCAlgorithm):
+class {cls}(Algorithm):
     """{name}: {description}
 
     The model comes from research.ipynb (uv run ql research {name}): this file only loads it, it never trains.
-    Written in QuantConnect's four-step framework (quantlab/engine/framework.py), one component per step:
+    Written in the four-step framework (quantlab/engine/framework.py), one component per step:
       1. Alpha                    {cls}Alpha (above): the model's top picks each month
       2. Portfolio construction   EqualWeightingPortfolioConstructionModel: equal weight
       3. Risk management          MaximumSecurityWeight, MaximumDrawdownPercentPerSecurity:

@@ -1,6 +1,6 @@
 """The algorithm's runtime "environment": clock, DataPortal, ticker resolution, caches of the cross-section and the last daily bar, log.
 
-The engine (loop.Engine) and the research environment (quantbook.QuantBook) each have one, and the algorithm gets data only through it.
+The engine (loop.Engine) and the research environment (research_book.ResearchBook) each have one, and the algorithm gets data only through it.
 **The algorithm cannot reach the Store**: every read goes through self.portal, and self.portal is always base.at(current time).
 
 Caches are keyed by "the last visible trading day" (visible_through): within the same visible day the data does not change when the time changes.
@@ -38,7 +38,7 @@ class Context(Resolver):
 
     @property
     def algo_time(self) -> datetime:
-        """The time the algorithm sees: US Eastern, without a timezone (same as QC)."""
+        """The time the algorithm sees: US Eastern, without a timezone."""
         return self._now.replace(tzinfo=None)
 
     @property

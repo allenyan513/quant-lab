@@ -1,8 +1,8 @@
 """The command-line entry point: ql. It only dispatches.
 
 Two kinds of commands (Allen 2026-12-03):
-- user commands, `ql <command>`: built around a strategy, the steps a teammate (or the course's grader) takes on one laptop, and
-  `ql --help` lists only these (the course version, 2026-12-03; the rest waits under admin until after the course):
+- user commands, `ql <command>`: built around a strategy, the steps a user takes on one laptop, and `ql --help` lists only
+  these:
       ql doctor                  is this laptop set up: settings, data, strategies, the notebook runner
       ql data update             fill data/ from FMP with your own key, then keep it up to date
       ql new <name>              a strategy folder that runs as it is: 70% SPY, 30% IEF
@@ -104,7 +104,7 @@ def main(argv=None) -> int:
         settings = settings_mod.load()
         mirror.ensure_fresh(settings)      # when the local data directory is a copy of the bucket, first align with the source of truth (does nothing if there is none)
         return args.func(args, settings) or 0
-    except QuantLabError as e:             # an error the platform raises itself: what went wrong and the fix, not a traceback (P4)
+    except QuantLabError as e:             # an error the platform raises itself: what went wrong and the fix, not a traceback
         return report(e)
 
 

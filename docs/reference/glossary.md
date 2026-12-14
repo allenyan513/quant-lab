@@ -33,7 +33,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 
 | Term | Means | More |
 |---|---|---|
-| **strategy** | A folder `strategies/<name>/` with a `main.py` (one `QCAlgorithm` subclass) and a `config.json`. The folder name is its name | [Strategies are folders](../how-it-works/6-strategies.md) |
+| **strategy** | A folder `strategies/<name>/` with a `main.py` (one `Algorithm` subclass) and a `config.json`. The folder name is its name | [Strategies are folders](../how-it-works/6-strategies.md) |
 | **insight** | A strategy's view on one stock: up, down or flat, for how long (`period`), optionally how strongly (`magnitude`), how sure (`confidence`), how much (`weight`) | [The engine](../how-it-works/5-engine.md) |
 | **magnitude** | The insight field ranking strategies use for their score: higher means more favoured. The ruler reads it with `--evaluate` | [Research tools](../how-it-works/8-research-tools.md#grading-a-backtest) |
 | **alpha** | Two meanings. (1) The **Alpha model**, the first framework step: your code that issues insights. (2) In a Fama-French regression, the return left after removing the known factors | [The engine](../how-it-works/5-engine.md), [Research tools](../how-it-works/8-research-tools.md#fama-french-factors) |

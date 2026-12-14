@@ -1,7 +1,7 @@
-"""run_algorithm: run a strategy written in QC style and write the run directory.
+"""run_algorithm: run a strategy and write the run directory.
 
-A strategy is a folder with entry point main.py, the same project layout as QC. On load the folder is put at the front of sys.path, so `import grades` inside the same folder
-works (QC's rule); when the run ends those modules are removed from sys.modules, so same-named modules of two strategies do not contaminate each other.
+A strategy is a folder with entry point main.py. On load the folder is put at the front of sys.path, so `import grades` inside the same folder
+works; when the run ends those modules are removed from sys.modules, so same-named modules of two strategies do not contaminate each other.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from quantlab.core import settings as settings_mod
 from quantlab.core.errors import NotSupported
 from quantlab.data.store import Store
 
-from .algorithm import QCAlgorithm
+from .algorithm import Algorithm
 from .loop import Engine
 from .objectstore import ObjectStore
 from .paper import state
@@ -51,14 +51,14 @@ def _module_names(project_dir: Path) -> set[str]:
 
 
 class _Loaded:
-    """Put the strategy folder on sys.path, import main, find the QCAlgorithm subclass; restore everything on exit."""
+    """Put the strategy folder on sys.path, import main, find the Algorithm subclass; restore everything on exit."""
 
     def __init__(self, project_dir: Path):
         self.dir = project_dir
         self.names = _module_names(project_dir)
         self.saved: dict = {}
 
-    def __enter__(self) -> type[QCAlgorithm]:
+    def __enter__(self) -> type[Algorithm]:
         for n in list(sys.modules):
             if n.split(".")[0] in self.names:
                 self.saved[n] = sys.modules.pop(n)        # a same-named module imported elsewhere: move it aside first, put it back at the end
@@ -66,11 +66,11 @@ class _Loaded:
         importlib.invalidate_caches()
         main = importlib.import_module("main")
         found = [c for _, c in inspect.getmembers(main, inspect.isclass)
-                 if issubclass(c, QCAlgorithm) and c is not QCAlgorithm and c.__module__ == main.__name__]
+                 if issubclass(c, Algorithm) and c is not Algorithm and c.__module__ == main.__name__]
         if not found:
-            raise TypeError(f"{self.dir / 'main.py'} has no subclass of QCAlgorithm")
+            raise TypeError(f"{self.dir / 'main.py'} has no subclass of Algorithm")
         if len(found) > 1:
-            raise TypeError(f"{self.dir / 'main.py'} has {len(found)} subclasses of QCAlgorithm: "
+            raise TypeError(f"{self.dir / 'main.py'} has {len(found)} subclasses of Algorithm: "
                             f"{[c.__name__ for c in found]}; there must be exactly one")
         return found[0]
 
@@ -90,7 +90,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
                   run_dir: Path | None = None, objects_dir: Path | None = None,
                   run_id: str | None = None, on_day=None, where: str | None = None,
                   paper: bool = False, initial: dict | None = None) -> RunResult:
-    """Run a strategy written in QC style. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
+    """Run a strategy. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
     start, end: the first and last trading day the algorithm clock passes. Daily production is start == end == rating day, live_mode=True.
     (Extension: start / end can be None, in which case the ones set by set_start_date / set_end_date in the algorithm are used.)
     run_dir defaults to <data_root>/runs/<run_id>/; objects_dir defaults to <data_root>/objects/<project name>/.

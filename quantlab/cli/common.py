@@ -17,7 +17,7 @@ from quantlab.engine import registry
 
 
 def strategy_name(value: str, need: str = "main.py", ask=input) -> str:
-    """The strategy the user meant (P3 of the course: bad input gets a clear message and a re-prompt, never a crash).
+    """The strategy the user meant (bad input gets a clear message and a re-prompt, never a crash).
     A name under strategies/ whose folder has `need`, or (for main.py) a folder path that has one. Otherwise: the nearest names,
     then on a terminal a prompt to type it again (an empty line or Ctrl-C stops); off a terminal, exit 2 with the message."""
     while True:

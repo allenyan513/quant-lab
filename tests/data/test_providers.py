@@ -150,7 +150,7 @@ def test_a_dataset_left_out_answers_empty(store, asked):
 
 # -- A source without the optional datasets --
 
-LEAN = frozenset({"market_caps", "earnings", "ratings", "estimates", "fx", "delisted", "symbol_changes"})
+MINIMAL = frozenset({"market_caps", "earnings", "ratings", "estimates", "fx", "delisted", "symbol_changes"})
 
 
 def test_a_source_without_the_optional_datasets_still_loads_and_updates(store, settings):
@@ -162,7 +162,7 @@ def test_a_source_without_the_optional_datasets_still_loads_and_updates(store, s
     from quantlab.data.store import Store
     from quantlab.data.update import update
     root, last = settings.data_root, date(2023, 12, 29)
-    load(root, settings, date(2023, 1, 3), last, source=MemoryProvider(store, last, LEAN), log=lambda m: None)
+    load(root, settings, date(2023, 1, 3), last, source=MemoryProvider(store, last, MINIMAL), log=lambda m: None)
     got = Store(root)
     assert not got.has("ratings") and not got.has("fx_daily")
     caps = got.read("market_cap", where="date = ?", params=[last])
@@ -173,7 +173,7 @@ def test_a_source_without_the_optional_datasets_still_loads_and_updates(store, s
     assert one["market_cap"] == pytest.approx(one["shares"] * px[K.FIRST_ORDINARY])
 
     day = date(2024, 1, 2)
-    report = update(got, day, settings, source=MemoryProvider(store, day, LEAN), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=MemoryProvider(store, day, MINIMAL), now=evening(day), log=lambda m: None)
     checks = {c.name: c for c in report.checks}
     assert checks["caps.coverage"].ok and checks["caps.coverage"].detail == "Skipped: the data source doesn't provide market_caps"
     assert checks["fx.coverage"].detail == "Skipped: the data source doesn't provide fx"

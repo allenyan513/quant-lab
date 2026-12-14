@@ -10,7 +10,7 @@ from quantlab.engine.api import run_algorithm
 from quantlab.testing import cases as K
 
 DAILY = """
-class Daily(QCAlgorithm):
+class Daily(Algorithm):
     def initialize(self):
         self.set_cash(100_000)
         self.spy = self.add_equity("SPY").symbol
@@ -59,7 +59,7 @@ def test_seeded_segment_keeps_the_account(store, tmp_path, runner):
 
 def test_training_is_allowed_in_paper_but_not_live(store, tmp_path, runner):
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.schedule.training(self.date_rules.every_day(), self.time_rules.at(8, 0), self.fit)
     def fit(self):

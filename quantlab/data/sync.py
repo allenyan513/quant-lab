@@ -2,8 +2,7 @@
 files, swap CURRENT; pull a whole version (ql data pull); clean up old versions (ql admin data gc).
 
 Remote spellings: gs://<bucket>[/<prefix>] is a storage bucket (quantlab/cloud/gcs.py, needs the cloud extra); anything else is treated as a local directory
-(used by tests and "a directory copied from another machine"). The online read-only data entry (https://, for teammates
-without a Google Cloud account) was removed on 2026-12-14.
+(used by tests and "a directory copied from another machine").
 Names of data files and manifests contain a content hash, so the same name means the same content: never changed once
 written, and what is already local need not be downloaded again.
 The only things on the remote that get rewritten are results/<id>/index.json (each day's list) and CURRENT, changed with swap: it is swapped only if it is still

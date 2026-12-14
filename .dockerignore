@@ -2,7 +2,6 @@
 *
 !pyproject.toml
 !uv.lock
-!AlgorithmImports.py
 !strategies/
 !quantlab/
 **/__pycache__

@@ -3,11 +3,11 @@
 QuantLab is an open-source command-line app for building stock-trading strategies with machine learning.
 You pull years of US stock data (5 by default, up to 20) from [Financial Modeling Prep](https://site.financialmodelingprep.com/) (FMP) to your laptop with your own key. Then, for each strategy, a notebook trains a model that ranks stocks.
 A backtest trades the model's picks day by day over past years, and a paper-trading node keeps trading them forward on simulated money.
-Strategies are written in QuantConnect's style (a class with `initialize()` and scheduled events).
+A strategy is a Python class with `initialize()` and scheduled events.
 The core logic lives in `quantlab/`, apart from the command line in `quantlab/cli/`.
 
 Everything runs on your laptop: no database, no account, no server. A Google Cloud deployment that runs the daily pipeline on a schedule
-is optional ([Deploying to Google Cloud](docs/how-it-works/9-cloud-deployment.md)). It began as a team final project for *Programming for AI* and *Machine Learning*.
+is optional ([Deploying to Google Cloud](docs/how-it-works/9-cloud-deployment.md)).
 
 ## Run it on a fresh machine
 

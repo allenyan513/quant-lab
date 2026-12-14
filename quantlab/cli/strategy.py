@@ -2,13 +2,13 @@
 
 A strategy is a folder strategies/<name>/, and each command finds its file there by name, never by an option:
 
-    main.py          ql backtest <name> runs its one QCAlgorithm subclass (quantlab/cli/backtest.py)
+    main.py          ql backtest <name> runs its one Algorithm subclass (quantlab/cli/backtest.py)
     research.ipynb   ql research <name> runs it from top to bottom and saves the outputs into it (quantlab/cli/research.py)
     config.json      who wrote it, parameters, outputs (quantlab/engine/strategy_config.py)
 
     ql new                                               ask: name, author, description; each answer is checked before
                                                          the next (quantlab/engine/templates.py)
-    ql new <name> [--description ...]                    the same without questions (--author, --email, --param k=v,
+    ql new <name> [--description ...]                    the same without questions (--author, --param k=v,
                                                          --template to start from something else than 70/30 SPY and IEF)
     ql list                                              every strategy: description, research notebook, last backtest
 """
@@ -40,7 +40,6 @@ def register(user, admin) -> None:
                                                            "name, or ml (a model trained in research.ipynb)")
     n.add_argument("--description", default="", help="one sentence: how does this strategy make money?")
     n.add_argument("--author", help="defaults to git's user.name")
-    n.add_argument("--email", help="defaults to git's user.email")
     n.add_argument("--param", action="append", default=[], metavar="k=v", help="a parameter's default in config.json; "
                                                                                 "may be given more than once")
     n.set_defaults(func=_new)
@@ -87,11 +86,11 @@ def _has_cells(notebook) -> bool:
     return bool(json.loads(notebook.read_text(encoding="utf-8")).get("cells"))
 
 
-def _git_author() -> tuple[str | None, str | None]:
+def _git_author() -> str | None:
     try:
         return registry.git_author()
     except QuantLabError:
-        return None, None
+        return None
 
 
 def _template(args) -> tuple[tpl.Template, dict]:
@@ -106,11 +105,9 @@ def _template(args) -> tuple[tpl.Template, dict]:
 def _spec_from_options(args, template, params):
     """ql new <name> [options]: the same checks as the questions; the first value that fails stops it (exit 2)."""
     name = tpl.check_name(args.name)
-    git_name, git_email = _git_author()
-    author = tpl.check_author(args.author if args.author is not None else git_name or "")
-    email = tpl.check_email(args.email if args.email is not None else git_email or "")
+    author = tpl.check_author(args.author if args.author is not None else _git_author() or "")
     description = tpl.check_description(args.description)
-    return tpl.Spec(name, template.name, author, email, description, params)
+    return tpl.Spec(name, template.name, author, description, params)
 
 
 def ask(question: str, check, default: str | None = None, read=None):
@@ -131,16 +128,14 @@ def _ask_spec(template, params, read=None):
     """The questions of ql new, in order; each answer is checked before the next question. None when the summary is refused."""
     print("New strategy. Enter alone takes the [default]; Ctrl-C stops, and nothing is written.\n")
     name = ask("1/3 Name (lowercase letters, digits and underscores, e.g. rsi_dip)", tpl.check_name, read=read)
-    git_name, git_email = _git_author()
-    author = ask("2/3 Author", tpl.check_author, git_name, read=read)
-    email = ask("    Email (optional)", tpl.check_email, git_email or "", read=read)
+    author = ask("2/3 Author", tpl.check_author, _git_author(), read=read)
     description = ask("3/3 Description (optional: one sentence, how does it make money?)", tpl.check_description, "", read=read)
     print()
-    console.fields([("Name", name), ("Author", author + (f" <{email}>" if email else "")), ("Template", template.name),
+    console.fields([("Name", name), ("Author", author), ("Template", template.name),
                     ("Description", description or "(none)"), ("Parameters", "  ".join(f"{k}={v}" for k, v in params.items()) or "none")])
     if not ask("Create it? (y/n)", _yes_no, "y", read=read):
         return None
-    return tpl.Spec(name, template.name, author, email, description, params)
+    return tpl.Spec(name, template.name, author, description, params)
 
 
 def _yes_no(raw: str) -> bool:

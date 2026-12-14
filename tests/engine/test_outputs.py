@@ -33,7 +33,7 @@ def test_objectstore_unit(tmp_path):
 
 
 STORE_ALGO = """
-class Keys(QCAlgorithm):
+class Keys(Algorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
@@ -60,7 +60,7 @@ def test_objectstore_backtest_vs_live(runner, tmp_path):
 # -- Run directory --
 
 RUN_DIR = """
-class RunDir(QCAlgorithm):
+class RunDir(Algorithm):
     def initialize(self):
         self.set_start_date(2001, 1, 1)
         self.spy = self.add_equity("SPY").symbol
@@ -102,7 +102,7 @@ def test_run_id_format():
 
 def test_dates_from_algorithm_when_not_given(runner):
     code = """
-class D(QCAlgorithm):
+class D(Algorithm):
     def initialize(self):
         self.set_start_date(2024, 2, 1)
         self.set_end_date(2024, 2, 5)
@@ -119,7 +119,7 @@ class D(QCAlgorithm):
 
 def test_algorithm_error_is_failed_run(runner):
     code = """
-class Boom(QCAlgorithm):
+class Boom(Algorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):
@@ -147,7 +147,7 @@ class Boom(QCAlgorithm):
 ])
 def test_unsupported(runner, line, name, tier):
     code = f"""
-class U(QCAlgorithm):
+class U(Algorithm):
     def initialize(self):
         {line}
 """
@@ -160,7 +160,7 @@ class U(QCAlgorithm):
 
 def test_plain_attribute_error(runner):
     code = """
-class A(QCAlgorithm):
+class A(Algorithm):
     def initialize(self):
         self.no_such_thing
 """
@@ -174,7 +174,7 @@ class A(QCAlgorithm):
 def test_strategy_modules_are_isolated(runner):
     code = """
 import model
-class I(QCAlgorithm):
+class I(Algorithm):
     def initialize(self):
         self.object_store.save("value.txt", model.VALUE)
 """
@@ -191,7 +191,7 @@ class I(QCAlgorithm):
 
 def test_config_params_and_overrides(runner):
     code = """
-class P(QCAlgorithm):
+class P(Algorithm):
     def initialize(self):
         self.object_store.save("p.json", json.dumps([self.get_parameter("a"), self.get_parameter("b", "default"),
             self.get_parameter("n", 3), self.get_parameter("missing")]))
@@ -207,7 +207,7 @@ class P(QCAlgorithm):
 
 def test_cli_backtest_and_live(runner, store, tmp_path, capsys):
     code = """
-class C(QCAlgorithm):
+class C(Algorithm):
     def initialize(self):
         self.set_start_date(2024, 3, 1)
         self.set_end_date(2024, 3, 5)
@@ -233,7 +233,7 @@ class C(QCAlgorithm):
 
 def test_settings_api(runner):
     code = """
-class Settings(QCAlgorithm):
+class Settings(Algorithm):
     def initialize(self):
         self.set_cash(1_000_000)
         self.set_benchmark("SPY")
@@ -254,7 +254,7 @@ class Settings(QCAlgorithm):
 
 def test_set_time_zone_other_is_unsupported(runner):
     code = """
-class TZ(QCAlgorithm):
+class TZ(Algorithm):
     def initialize(self):
         self.set_time_zone("Asia/Tokyo")
 """

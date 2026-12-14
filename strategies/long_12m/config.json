@@ -1,6 +1,5 @@
 {
   "author": "ligangyan",
-  "author_email": "wsyanligang@gmail.com",
   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
   "parameters": {
     "version": "v5"

@@ -1,6 +1,6 @@
 """Step 1 of ensemble_21d_v2, alpha: which stocks to hold, scored by the newest yearly model (ensemble.py)."""
-from AlgorithmImports import AlphaModel, Insight, InsightDirection, math, pd, timedelta
 from ensemble import FEATURES
+from quantlab.strategy import AlphaModel, Insight, InsightDirection, math, pd, timedelta
 
 
 def score_today(algorithm, alpha):

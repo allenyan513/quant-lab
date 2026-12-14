@@ -1,6 +1,6 @@
 """Identifiers and enums: Symbol, SecurityIdentifier, and Resolution, SecurityType, Market etc.
 
-Same as QC: Symbol.value is the ticker "at the current time", Symbol.id is an identifier that does not change with the ticker (internally it is the sid).
+Symbol.value is the ticker "at the current time", Symbol.id is an identifier that does not change with the ticker (internally it is the sid).
 Equality and hashing look only at sid, so a security whose ticker changed is the same Symbol before and after the backtest, and .value follows the algorithm's clock.
 
 How .value follows the clock: while the engine runs it registers a "resolver" (_resolver) that turns the sid into the ticker at that time using the current DataPortal.
@@ -96,7 +96,7 @@ _resolver: Resolver | None = None
 
 
 class Resolver:
-    """Converts between sid and ticker "at the current time". The engine and QuantBook each have an implementation, registered as _resolver while running."""
+    """Converts between sid and ticker "at the current time". The engine and ResearchBook each have an implementation, registered as _resolver while running."""
 
     def ticker(self, sid: int) -> str | None: ...
     def sid(self, ticker: str) -> int | None: ...
@@ -157,7 +157,7 @@ class Symbol:
 
     @property
     def sid(self) -> int | None:
-        """Extension: the underlying sid (not in QC)."""
+        """Extension: the underlying sid."""
         return self.id.sid
 
     def __str__(self) -> str:

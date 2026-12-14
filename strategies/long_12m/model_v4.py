@@ -1,7 +1,7 @@
 """Model v4: the definition of the old online main model v2, with the data switched to FMP (decision D1). On the new platform it is the shadow model (Allen 2026-11-19:
 on FMP data v4 does not pass the qualification line and v5 does, so the main model is now v5).
 
-The old definition is in legends/qc-lab/quantconnect/04_stock_grades/model_v2.py:
+The old definition (the old project's model_v2.py):
 - ROIC and earnings yield are each ranked into a percentile within that day's pool (ranked only among companies that have the feature; ties take the average).
 - Score = the average of the percentiles the company has.
 - **Companies without ROIC are not rated** (missing_data).

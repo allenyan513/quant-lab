@@ -4,7 +4,7 @@ The engine charges every fill 5 bps (0.05%) of the open price, whatever the stoc
 dollars a day costs more to buy at the open than one that trades billions: its bid-ask spread is wider. The engine
 cannot charge this strategy a slippage of its own yet (its stocks come from the features, not from added securities,
 so the broker uses its default), so the research charges the difference after the fact: equity_at_cost."""
-from AlgorithmImports import np, pd
+from quantlab.strategy import np, pd
 
 ENGINE_BPS = 5.0                                       # what the backtest already paid on every fill
 

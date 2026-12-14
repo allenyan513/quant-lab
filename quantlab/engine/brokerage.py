@@ -1,4 +1,4 @@
-"""Trading: account, orders, fills, corporate actions (2026-11-26; the most-used part of QC's second layer). Names and usage follow QC's Python API:
+"""Trading: account, orders, fills, corporate actions (2026-11-26):
 
     self.portfolio                     account: cash, total_portfolio_value, invested; portfolio[symbol] is one holding
     self.market_order(symbol, shares)  market order; market_on_open_order is the same (daily engine fills market orders at the open anyway)
@@ -26,12 +26,12 @@
 - Price guard at the close (2026-12-03): a close 5x or more away from the holding's last accepted close (split-adjusted) is held back: the holding is
   marked at the last accepted close instead, and the log says so. A close that stays outside the band for BAND_DAYS (3) closes in a row is taken as a
   real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
-- set_holdings sizes against 99.75% of total assets (QC's free_portfolio_value_percentage), leaving a margin for the gap between the open
+- set_holdings sizes against 99.75% of total assets (free_portfolio_value_percentage), leaving a margin for the gap between the open
   and the close price.
 
-**Account** (2026-12-08, #401; Allen's decision: the default is no borrowing, which differs from QC's default margin account at 2x):
+**Account** (2026-12-08, #401; Allen's decision: the default is no borrowing; a margin account is chosen explicitly):
 
-- **Cash account** (the default, AccountType.CASH): no borrowing and no shorts. An order is checked when it is placed, as QC checks buying
+- **Cash account** (the default, AccountType.CASH): no borrowing and no shorts. An order is checked when it is placed, against buying
   power: a buy whose estimated cost (shares x the last close, plus slippage and the fee) is more than the cash left after the orders already
   waiting (their sales add, their buys take) is rejected, status INVALID, "insufficient buying power" in the order event and the log.
   A sell that would leave a short position is rejected the same way. set_holdings and PortfolioTarget.percent stay inside the cash by construction.
@@ -39,7 +39,7 @@
   in the cash is cut to the whole shares the cash can pay for (fee and slippage included), and cancelled if that is none. The event and the log
   say so. Cash never goes below zero by trading in a cash account.
 - **Margin account** (opt-in: set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)): holdings up to `leverage`
-  times equity (sum of |value| / leverage of each holding <= equity; MARGIN_LEVERAGE = 2 like QC, per stock add_equity(..., leverage=) or
+  times equity (sum of |value| / leverage of each holding <= equity; MARGIN_LEVERAGE = 2, per stock add_equity(..., leverage=) or
   security.set_leverage). An order that would go past it is rejected the same way; orders that reduce a position always pass. Negative
   cash pays MARGIN_INTEREST_RATE a year: at each close, on the previous close's balance, for the calendar days since (/360, as brokers count).
   Shorts are allowed and pay no borrow fee.
@@ -63,12 +63,12 @@ FREE_PORTFOLIO_VALUE_PERCENTAGE = 0.0025
 HALT_LIMIT = 60                       # a held security with no price this many trading days in a row and no delisting record: closed out
 PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
 BAND_DAYS = 3                         # a close outside the band from the last accepted close is held back until it has stayed there this many closes
-MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (QC's for US equities)
+MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (Reg T for US equities)
 MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account: roughly what IBKR charged retail accounts in 2025 (benchmark + 1.5%)
 INTEREST_DAYS = 360                   # interest is counted per calendar day over a 360-day year, as brokers do
 
 
-# -- Enums (values are the same as QC) --
+# -- Enums --
 
 class OrderType(IntEnum):
     MARKET = 0
@@ -114,7 +114,7 @@ class InteractiveBrokersFeeModel:
 
 
 class ConstantFeeModel:
-    """A fixed amount per trade (QC: ConstantFeeModel(fee)). ConstantFeeModel(0) means no fees."""
+    """A fixed amount per trade. ConstantFeeModel(0) means no fees."""
 
     def __init__(self, fee: float, currency: str = "USD"):
         self.fee = float(fee)
@@ -124,7 +124,7 @@ class ConstantFeeModel:
 
 
 class ConstantSlippageModel:
-    """Proportional slippage (QC: ConstantSlippageModel(0.0005) = 5 bps). Buys fill a bit higher, sells a bit lower."""
+    """Proportional slippage (ConstantSlippageModel(0.0005) = 5 bps). Buys fill a bit higher, sells a bit lower."""
 
     def __init__(self, slippage_percent: float):
         self.slippage_percent = float(slippage_percent)
@@ -232,7 +232,7 @@ class OrderTicket:
 @dataclass
 class PortfolioTarget:
     """A target position for one security. quantity: in the framework (framework.py) it is **shares**; passed to set_holdings([...]) it is a **fraction of total assets**.
-    Both uses are the same as in QC."""
+    """
     symbol: Symbol | str
     quantity: float
     tag: str = ""
@@ -240,7 +240,7 @@ class PortfolioTarget:
     @staticmethod
     def percent(algorithm, symbol, percent: float, tag: str = "") -> PortfolioTarget | None:
         """Target of `percent` of total assets, converted to shares (at the latest visible close, leaving a 0.25% margin, rounded toward 0).
-        Returns None when there is no price (QC does the same)."""
+        Returns None when there is no price."""
         sym = algorithm.symbol(symbol) if isinstance(symbol, str) else symbol
         price = algorithm.portfolio[sym].price
         if not math.isfinite(price) or price <= 0:
@@ -391,7 +391,7 @@ class SecurityPortfolioManager(dict):
 
     @property
     def margin_remaining(self) -> float:
-        """Buying power left (QC's name): a cash account's cash after the orders waiting; a margin account's equity less the margin its
+        """Buying power left: a cash account's cash after the orders waiting; a margin account's equity less the margin its
         holdings and waiting orders use."""
         return self._broker.buying_power()
 
@@ -602,7 +602,7 @@ class Broker:
         return used
 
     def _rejection(self, o: Order) -> str | None:
-        """Why an order cannot be placed (QC: "insufficient buying power"), or None. Orders with no price yet pass: the open decides."""
+        """Why an order cannot be placed ("insufficient buying power"), or None. Orders with no price yet pass: the open decides."""
         before = self.portfolio[o.symbol].quantity + self._waiting.get(o.symbol, 0.0)
         new = before + o.quantity
         cash_account = self.account_type == AccountType.CASH
@@ -740,12 +740,12 @@ class Broker:
                 h.average_price /= ratio
                 self.ctx.log("LOG", f"Split: {h.symbol.value} 1 share becomes {ratio:g}; now {h.quantity:g} shares")
                 part = exact - h.quantity
-                if abs(part) > 1e-9:                  # the fraction of a share is paid in cash (cash in lieu, as QC and brokers do)
+                if abs(part) > 1e-9:                  # the fraction of a share is paid in cash (cash in lieu, as brokers do)
                     sid = int(r.sid)
                     price = self._mark.get(sid) or self._kept.get(sid) or h.average_price
                     self.cash += part * price
                     self.ctx.log("LOG", f"Split: {h.symbol.value} {part:+.4g} share paid in cash at {price:.4f}")
-            for o in self.pending:                    # pending orders are also adjusted for the split (QC does this too)
+            for o in self.pending:                    # pending orders are also adjusted for the split
                 if o.symbol.id.sid == int(r.sid):
                     q = math.trunc(o.quantity * ratio)
                     self._waiting[o.symbol] += q - o.quantity

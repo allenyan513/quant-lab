@@ -1,7 +1,7 @@
 """Training a model inside a strategy, with only the data known at the time (2026-12-02).
 
     def initialize(self):
-        self.train(self.date_rules.year_start(spy), self.time_rules.at(8, 0), self.retrain)    # QC's name
+        self.train(self.date_rules.year_start(spy), self.time_rules.at(8, 0), self.retrain)
     def retrain(self):
         data = self.training_data(FEATURES, Label.forward_rank(7), grid="D", every=5)       # TrainingData
         model = lightgbm.train(PARAMS, lightgbm.Dataset(data.x, data.y), 300)

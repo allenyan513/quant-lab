@@ -8,7 +8,7 @@
 /tasks needs `Authorization: Bearer <QUANTLAB_API_TOKEN>` (auth.py). There is no database (2026-12-14): run records and checks are files beside the data.
 The website and its dashboard API (/api, /dashboard, sign-in) were removed on 2026-12-07; the last commit with them is tagged web-last.
 
-Moved from legends/qc-lab/qclab/api.py. /tasks/grades, /tasks/datasets and the QC client were removed: those two were for the old scheduled jobs
+Moved from the old project. /tasks/grades, /tasks/datasets and the old research client were removed: those two were for the old scheduled jobs
 to call. The new daily pipeline is /tasks/daily. Calls to /tasks/grades and /tasks/datasets on the new service before the two old scheduled jobs are stopped
 get a 404, with no side effects. /v1 (grades for an outside website) was removed on 2026-11-27 with the grading;
 calls to /v1 get a 404. The platform's output is the daily result files (quantlab/live/outputs.py).

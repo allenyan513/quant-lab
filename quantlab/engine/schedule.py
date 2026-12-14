@@ -228,7 +228,7 @@ class ScheduleManager:
                                 "frozen model (strategies/<name>/model_<version>.py, one per version)")
 
     def training(self, *args) -> ScheduledEvent:
-        """schedule.training(date_rule, time_rule, callback): QC's name for a scheduled event that trains a model
+        """schedule.training(date_rule, time_rule, callback): a scheduled event that trains a model
         (quantlab/engine/training.py). Same timing rules as on(); it runs before the other scheduled events at the
         same time, so a model trained at 09:00 already scores at 09:00. Backtests only: in live mode (daily production) it raises."""
         self.check_training()

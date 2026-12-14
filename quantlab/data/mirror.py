@@ -21,7 +21,7 @@ are the same: QUANTLAB_DATA is a directory on the local disk, used as a cache of
 Where no master is configured (tests, fake data) none of this is done, and the data directory is an ordinary local
 directory. The master can also be written as a directory path (for tests).
 
-The master is a bucket (gs://, the owner's production) or a directory; the read-only https:// entry for teammates was removed on 2026-12-14.
+The master is a bucket (gs://, the owner's production) or a directory.
 """
 import json
 import sys

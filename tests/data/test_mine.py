@@ -82,8 +82,8 @@ def test_algorithms_read_mine_point_in_time(root, tmp_path):
     mine.save("news", news(), root)
     proj = tmp_path / "proj"
     proj.mkdir()
-    (proj / "main.py").write_text('''from AlgorithmImports import *
-class N(QCAlgorithm):
+    (proj / "main.py").write_text('''from quantlab.strategy import *
+class N(Algorithm):
     def initialize(self):
         self.add_equity("SPY")
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.look)

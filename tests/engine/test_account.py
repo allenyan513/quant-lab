@@ -34,7 +34,7 @@ def ticker(store, sid) -> str:
 
 
 def algo(body: str, setup: str = "") -> str:
-    return ("\nclass T(QCAlgorithm):\n    def initialize(self):\n        self.set_cash(100_000)\n" + NO_COST + setup
+    return ("\nclass T(Algorithm):\n    def initialize(self):\n        self.set_cash(100_000)\n" + NO_COST + setup
             + '        self.spy = self.add_equity("SPY").symbol\n'
             + "        self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), self.go)\n"
             + "    def go(self):\n" + body + EVENTS)
@@ -62,7 +62,7 @@ def test_sales_waiting_free_the_cash_for_buys_at_the_same_open(runner, store):
     """Fully in SPY, then at one 09:00 sell it all and buy another stock with all the money: the buy is checked against the sale's
     proceeds and both fill at the same open, the sale first."""
     code = f"""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.other = self.add_equity("{ticker(store, K.DIVIDEND_PAYER)}").symbol
@@ -98,7 +98,7 @@ def test_a_buy_the_open_makes_too_dear_is_cut_to_what_the_cash_pays(runner, stor
 
 def test_set_holdings_fully_invested_is_never_rejected(runner):
     """set_holdings sizes against 99.75% of the equity at the last close: inside a cash account's cash, with the default costs."""
-    code = ("\nclass T(QCAlgorithm):\n    def initialize(self):\n        self.spy = self.add_equity('SPY').symbol\n"
+    code = ("\nclass T(Algorithm):\n    def initialize(self):\n        self.spy = self.add_equity('SPY').symbol\n"
             "        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0),"
             " lambda: self.set_holdings(self.spy, 1.0 if self.time.day % 2 else 0.5))\n" + EVENTS)
     r, out = runner(code, date(2024, 3, 1), date(2024, 4, 30))
@@ -144,7 +144,7 @@ def test_leverage_alone_does_not_borrow_in_a_cash_account(runner, store):
 
 
 def test_other_brokerages_are_not_supported(runner):
-    r, _ = runner("\nclass T(QCAlgorithm):\n    def initialize(self):\n        self.set_brokerage_model(7, AccountType.MARGIN)\n",
+    r, _ = runner("\nclass T(Algorithm):\n    def initialize(self):\n        self.set_brokerage_model(7, AccountType.MARGIN)\n",
                   date(2024, 3, 1), date(2024, 3, 6))
     assert r.status == "failed" and "set_brokerage_model" in r.error
 
@@ -153,7 +153,7 @@ def test_a_paper_account_with_negative_cash_goes_on(store, tmp_path, runner):
     """A paper account from before the cash rules, holding SPY on borrowed cash: it does not crash, its buys are rejected and its
     sales go through."""
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.on(2024, 12, 30), self.time_rules.at(9, 0), lambda: self.market_order(self.spy, 5))

@@ -1,7 +1,7 @@
-"""QuantBook: the QC style in the research environment.
+"""ResearchBook: the strategy API in a research notebook.
 
-    from AlgorithmImports import *
-    qb = QuantBook()                                 # by default opens the current version of Settings.data_root, everything visible
+    from quantlab.strategy import *
+    qb = ResearchBook()                                 # by default opens the current version of Settings.data_root, everything visible
     spy = qb.add_equity("SPY").symbol
     qb.history(spy, 252, Resolution.DAILY)           # the same implementation as in the algorithm
     qb.fundamentals([spy])
@@ -10,12 +10,12 @@
     qb.object_store.save("model.pkl", data)          # the strategy's object store: main.py reads the same key in a backtest
 
 Object store (2026-12-03): run in a strategy folder (a folder with a main.py, where `ql research <name>` and Jupyter both run
-strategies/<name>/research.ipynb), QuantBook opens that strategy's shared store, <data dir>/objects/<name>/: what research saves,
-a backtest of the strategy reads, the way a QuantConnect project's research and algorithm share one object store.
-Anywhere else it is <data dir>/objects/research/. QuantBook(project="name") picks one explicitly.
+strategies/<name>/research.ipynb), ResearchBook opens that strategy's shared store, <data dir>/objects/<name>/: what research saves,
+a backtest of the strategy reads, so research and the algorithm share one object store.
+Anywhere else it is <data dir>/objects/research/. ResearchBook(project="name") picks one explicitly.
 
-QuantBook inherits QCAlgorithm and has no engine loop. The clock defaults to just after the close of the last day of data.
-In research, research.read and load_panel (read tables directly, fast) are used more often; QuantBook is there so that people who know QC can use that style directly.
+ResearchBook inherits Algorithm and has no engine loop. The clock defaults to just after the close of the last day of data.
+In research, research.read and load_panel (read tables directly, fast) are used more often; ResearchBook gives the same calls a strategy makes.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 
-from .algorithm import QCAlgorithm, to_date
+from .algorithm import Algorithm, to_date
 from .context import Context
 from .objectstore import ObjectStore
 from .symbol import set_resolver
@@ -59,7 +59,7 @@ class _BookContext(Context):
         self.charts.setdefault(chart, {}).setdefault(series, []).append([day.isoformat(), float(value)])
 
 
-class QuantBook(QCAlgorithm):
+class ResearchBook(Algorithm):
     def __init__(self, store: Store | None = None, as_of: datetime | date | None = None, project: str | None = None):
         if store is None:
             store = Store(settings_mod.load().data_root)

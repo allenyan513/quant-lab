@@ -1,6 +1,6 @@
 """Configuration. Every environment variable the platform reads is here; nothing else touches os.environ.
 
-All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTLAB_FMP_RATE).
+All names start with QUANTLAB_.
 
     QUANTLAB_FMP_API_KEY     your FMP key: QuantLab's data comes from FMP, pulled with your own key
     QUANTLAB_DATA_ORIGIN     optional, cloud only: a master copy of the data (gs://bucket). If set, the data directory is its cache (quantlab/data/mirror.py).
@@ -51,7 +51,7 @@ class Settings:
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
 PROD_FILE = Path.home() / ".config" / "quantlab" / "prod.env"   # Allen's full-rights values, outside the repo (read only through QUANTLAB_ENV_FILE)
-BASE_FILE = REPO / ".env"                # not in git: the values Allen hands out (format: .env.example)
+BASE_FILE = REPO / ".env"                # not in git: your own values (format: .env.example)
 
 
 def read_env_file(path: Path) -> dict[str, str]:

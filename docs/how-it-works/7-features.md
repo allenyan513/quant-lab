@@ -139,10 +139,10 @@ uv run ql admin features list
 ```
 
 ```text
-roic                 needs 4 quarters  source: qc-lab #7; model_v1
+roic                 needs 4 quarters  source: old study #7; model_v1
                      Operating income over the latest four quarters ÷ invested capital. Invested capital ≤ 0 or missing = not computable.
                      differs from the old definition: Invested capital = total_debt + total_equity (missing debt counts as 0). …
-earnings_yield       needs 4 quarters  source: qc-lab #9; model_v2
+earnings_yield       needs 4 quarters  source: old study #9; model_v2
 …
 ```
 

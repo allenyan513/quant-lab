@@ -68,13 +68,10 @@ The pipeline runs day D the evening before, when D's prices don't exist yet. So 
 Here is tutorial 3's idea rewritten that way. The portfolio, risk and execution models are unchanged and still trade the insights in a backtest:
 
 ```python title="strategies/rsi_dip/main.py"
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class RsiDip(QCAlgorithm):
+class RsiDip(Algorithm):
     """Every trading day before the open: among the `pool` largest stocks in an uptrend, the lowest 14-day RSI scores highest."""
 
     def initialize(self):

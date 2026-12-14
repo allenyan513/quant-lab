@@ -30,7 +30,7 @@ NO_COST = """
 def test_order_before_open_fills_same_day_after_open_next_day(runner, store):
     """An order placed at 09:00 fills at that day's open; an order placed at the close (on_data) fills at the next trading day's open. Price = open + 5 bps, fees as IB."""
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), self.morning)
@@ -63,7 +63,7 @@ class T(QCAlgorithm):
 
 def test_set_holdings_and_liquidate(runner, store):
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_cash(50_000)
 """, """
@@ -108,7 +108,7 @@ def test_buy_and_hold_equals_shares_times_close_plus_dividends(runner, store):
     """With no fees and slippage, each day's total assets = cash + shares x close, and dividends go into cash on the ex-date."""
     sid = K.DIVIDEND_PAYER
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, f"""
         self.s = self.symbol_of_sid = None
@@ -137,7 +137,7 @@ def test_split_multiplies_shares_and_keeps_value(runner, store):
     """One-for-four split: shares become 4x, cost becomes 1/4, the market value of the holding does not jump."""
     sid = K.SPLIT_4_FOR_1
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, f"""
         self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
@@ -165,7 +165,7 @@ def test_delisted_holding_is_cleared_and_late_orders_cancel(runner, store):
     """A delisting record (last trading day 2023-06-30): closed out on the first day after it with no price, at the last close. An order placed after delisting has no open price and is cancelled."""
     sid = K.DELISTED
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, f"""
         self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
@@ -185,7 +185,7 @@ class T(QCAlgorithm):
     assert float(t[-1]["price"]) == pytest.approx(bar(store, sid, K.DELIST_DATE, "close"))
 
     late = """
-class L(QCAlgorithm):
+class L(Algorithm):
     def initialize(self):
         self.s = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), lambda: self.market_order(self.symbol("ZZZZ"), 5))
@@ -196,7 +196,7 @@ class L(QCAlgorithm):
 
 def test_order_ticket_cancel_and_open_orders(runner):
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(12, 0), self.go)
@@ -213,7 +213,7 @@ class T(QCAlgorithm):
 
 def test_algorithms_that_do_not_trade_write_nothing_new(runner):
     code = """
-class Q(QCAlgorithm):
+class Q(Algorithm):
     def initialize(self):
         self.add_equity("SPY")
 """
@@ -222,9 +222,9 @@ class Q(QCAlgorithm):
     assert not (out.run_dir / "equity.csv").exists() and "Sharpe Ratio" not in out.run_json()["statistics"]
 
 
-def test_quantbook_cannot_trade(store):
-    from quantlab.engine.quantbook import QuantBook
-    qb = QuantBook(store)
+def test_research_book_cannot_trade(store):
+    from quantlab.engine.research_book import ResearchBook
+    qb = ResearchBook(store)
     with pytest.raises(NotSupported):
         qb.market_order("SPY", 1)
 
@@ -233,7 +233,7 @@ def test_split_keeps_whole_shares_and_pays_the_fraction_in_cash(runner, store):
     """1005 shares through a 1-for-10 reverse split: 100 shares stay, the 0.5 share is paid in cash at the last close x 10 (brokers' cash in lieu)."""
     sid = K.REVERSE_SPLIT
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, f"""
         self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
@@ -258,10 +258,10 @@ class T(QCAlgorithm):
 
 
 def test_order_filled_on_split_day_is_resized_not_blocked(runner, store):
-    """An order that fills at the open on the 10-for-1 reverse-split day: shares shrink to 1/10 with the split (QC does the same), and the price guard does not block (there is a split record that day)."""
+    """An order that fills at the open on the 10-for-1 reverse-split day: shares shrink to 1/10 with the split, and the price guard does not block (there is a split record that day)."""
     sid = K.REVERSE_SPLIT
     code = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, f"""
         self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
@@ -282,7 +282,7 @@ def test_price_band_cancels_orders_on_suspicious_gaps(runner, monkeypatch):
     from quantlab.engine import brokerage
     monkeypatch.setattr(brokerage, "PRICE_BAND", 1.0000001)
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), lambda: self.market_order(self.spy, 10))
@@ -295,7 +295,7 @@ class T(QCAlgorithm):
 def test_no_end_date_runs_to_the_last_data_day(runner, store):
     """Only a start date is given (only --start on the command line, only set_start_date in the algorithm): run to the last day of data. Hit during the getting-started walkthrough (2026-11-26)."""
     code = """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_start_date(2024, 12, 2)
         self.add_equity("SPY")
@@ -309,7 +309,7 @@ class T(QCAlgorithm):
 # -- The close: bad-price guard, blanked prices, halts and delistings (#325 items 39, 40) --
 
 HOLD_RSP = NO_COST.join(["""
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
 """, """
         self.s = self.add_equity("RSP").symbol

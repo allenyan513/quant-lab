@@ -58,7 +58,7 @@ class ModelFileError(QuantLabError):
 
 
 class NotSupported(QuantLabError):
-    """A QC interface that is not implemented yet was called."""
+    """A strategy API name that is not implemented yet was called."""
 
     TIERS: ClassVar[dict[int, str]] = {2: "tier-2 API (orders and portfolio)", 3: "tier-3 API (other assets, intraday frequencies, brokers)"}
 

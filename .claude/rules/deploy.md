@@ -30,7 +30,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted). No database (
   and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT.
 - **What the database used to keep is files beside the data, in the bucket** (`quantlab/data/notes.py`): run records `jobs/runs/<day>.json`, check results `jobs/checks/<day>.json`
   and `jobs/checks/last.json`, issues to review `jobs/issues.json`, review verdicts `reviews.csv`.
-- **Nobody else reads the data**: the read-only data entry for teammates was removed on 2026-12-14 (the data is FMP's). `/files` serves only `results/`.
+- **Nobody else reads the data**: the data is FMP's and is never handed out. `/files` serves only `results/`.
 - `dev` goes into `main` only when Allen says so (CLAUDE.md, "Who can do what"). Merge during the day: the schedule starts at 17:00 ET, and the service must switch to the new code first.
 
 ## Leaving the database (one-time, with the release that carries it)
@@ -41,7 +41,7 @@ Before merging the release that removed Postgres (2026-12-14), in this order:
    `psql "$URL" -c "\copy (select kind, sid, day, verdict, set_by, note, set_at from data_reviews order by kind, sid, day) to 'reviews.csv' csv header"`,
    then `gcloud storage cp reviews.csv gs://quantlab-data-703253475033/reviews.csv`.
 2. Merge; the new revision starts with `uvicorn quantlab.cloud.app:app` (the `Dockerfile` CMD). Delete `QUANTLAB_DATABASE_URL` from the service: left there it is ignored.
-3. After a few nights of good runs, stop the Neon project `qclab` (or delete it) in the Neon console.
+3. After a few nights of good runs, stop the old Neon project (or delete it) in the Neon console.
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
 

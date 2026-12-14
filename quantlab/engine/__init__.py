@@ -1,11 +1,11 @@
-"""Engine: QC-style algorithms and backtests. The entry points are run_algorithm and AlgorithmImports.
+"""Engine: algorithms and backtests. The entry points are run_algorithm and quantlab.strategy.
 
     api.py         run_algorithm, RunResult
-    exports.py     all the names exported by AlgorithmImports
-    algorithm.py   QCAlgorithm
+    exports.py     all the names quantlab.strategy exports
+    algorithm.py   Algorithm
     loop.py        Engine: walks forward one day at a time
     clock.py       the timetable within a day
-    context.py     clock, DataPortal and caches (shared by the engine and QuantBook)
+    context.py     clock, DataPortal and caches (shared by the engine and ResearchBook)
     symbol.py      Symbol, SecurityIdentifier and enums
     securities.py  Security, SecurityManager
     brokerage.py   account, orders, fills, corporate actions (portfolio, market_order, set_holdings, liquidate...)
@@ -21,5 +21,5 @@
     results.py     run.json, log.txt, charts/
     notify.py      notify.web etc.: only write to the log
     unsupported.py list of the layer 2/3 interfaces
-    quantbook.py   QuantBook
+    research_book.py   ResearchBook
 """

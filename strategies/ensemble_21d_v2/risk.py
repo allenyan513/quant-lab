@@ -5,20 +5,20 @@ Two kinds, by what they act on:
   - risk management models (StopLoss, SectorCap): the framework's step 3. They see the portfolio's targets every
     day and may sell a stock or shrink a sector. A stock StopLoss sells goes into `stops`, shared with the alpha
     (Ensemble21dSignalAlpha), which drops it from its list and does not buy it again for a while. Otherwise the alpha
-    would keep saying "hold" and the portfolio would buy it back the next day. QC's risk models cancel the stock's
+    would keep saying "hold" and the portfolio would buy it back the next day. Common risk models cancel the stock's
     insights for the same reason.
   - exposure overlays (VolTarget, MarketFilter, DrawdownCut): they say what share of the equity to invest (1.0 =
     all). SignalWeighting (portfolio.py) asks them at every close and sizes everything to that share. Scaling the
     targets in step 3 instead would fight the band rule: the portfolio would keep the old size, and step 3 would
     shrink it again every day. Each overlay moves in steps, and SignalWeighting rebalances fully when the share
     changes."""
-from AlgorithmImports import PortfolioTarget, RiskManagementModel, math, np
+from quantlab.strategy import PortfolioTarget, RiskManagementModel, math, np
 
 
 class StopLoss(RiskManagementModel):
     """Sell a holding once it is down `loss` (0.15 = 15%): from its average cost, or, with trailing=True, from its
     highest close since it was bought (a trailing stop). The stock goes into `stops` (stock -> the day), so the alpha
-    drops it. QC's MaximumDrawdownPercentPerSecurity and TrailingStopRiskManagementModel, with QC's default of 5%
+    drops it. The usual per-stock drawdown and trailing stops, with the usual default of 5%
     widened: these stocks move 2-3% a day, and the forecast is for 21 trading days."""
 
     def __init__(self, stops: dict, loss: float = 0.15, trailing: bool = False):
@@ -46,7 +46,7 @@ class StopLoss(RiskManagementModel):
 
 
 class SectorCap(RiskManagementModel):
-    """No sector above `limit` of the equity (0.25 = 25%), as QC's MaximumSectorExposureRiskManagementModel (default
+    """No sector above `limit` of the equity (0.25 = 25%), as the usual sector exposure cap (default
     20%). When a sector's targets add up to more, the buys into it (targets above what is held) are cut first, then all
     of it, in proportion: so a new pick does not make every holding of the sector trade a few shares. The sector is the
     one known at the time (FMP's sector, as Morningstar codes); a stock with none is not capped."""
@@ -129,7 +129,7 @@ class MarketFilter:
 
 class DrawdownCut:
     """Sell everything once the equity is `limit` (0.15) below its highest close, stay out `out_days` trading days (21),
-    then go back in and count the highest close again from there. QC's MaximumDrawdownPercentPortfolio(is_trailing=True)
+    then go back in and count the highest close again from there. A trailing portfolio drawdown stop
     goes back in at once (its insights are cancelled, and the alpha's next ones buy again); waiting is the usual
     human version."""
 

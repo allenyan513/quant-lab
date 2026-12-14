@@ -1,6 +1,6 @@
 # QuantLab docs
 
-QuantLab is an open-source (Apache-2.0) research and backtesting platform for US stocks. You pull years of point-in-time data (5 by default, up to 20) from FMP to your laptop with your own key, study ideas in notebooks, write strategies in QuantConnect's style, and backtest them. These pages show you how, and explain how each part works underneath.
+QuantLab is an open-source (Apache-2.0) research and backtesting platform for US stocks. You pull years of point-in-time data (5 by default, up to 20) from FMP to your laptop with your own key, study ideas in notebooks, write strategies as Python classes, and backtest them. These pages show you how, and explain how each part works underneath.
 
 ## Start here
 

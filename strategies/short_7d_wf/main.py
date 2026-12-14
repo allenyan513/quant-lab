@@ -1,10 +1,7 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class Short7dWalkForward(QCAlgorithm):
+class Short7dWalkForward(Algorithm):
     """short_7d trained inside the backtest (2026-12-02): the reference strategy for training a model in a strategy.
 
     Every January (and on the first day, if the backtest starts later in the year), before the open, a LightGBM model is trained on the rows whose answers are already known (the rank

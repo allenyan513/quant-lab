@@ -8,7 +8,7 @@ Rules (computed point-in-time on each rating date D, using only data up to the D
 4. in_universe = rank in the top 3,000 and 60-day median turnover >= $1 million (at least 20 of the 60 days must have
   trades, otherwise the median counts as unknown).
 
-Two deliberate differences from the old rules (main.py _take_qc and ruler.py in legends/qc-lab):
+Two deliberate differences from the old rules (main.py and ruler.py in the old project):
 1. Turnover uses the **raw price** x volume. The old data warehouse only had adjusted prices, so older days came out a
   bit low.
 2. Ties are broken by sid order (sort by sid first, then rank(method="first"); the same when picking the most traded

@@ -6,13 +6,13 @@ import pytest
 
 from quantlab.core.errors import NotSupported
 from quantlab.data import calendar as cal
-from quantlab.engine.exports import DataNormalizationMode, QuantBook, Resolution, Symbol
+from quantlab.engine.exports import DataNormalizationMode, ResearchBook, Resolution, Symbol
 from quantlab.testing import cases as K
 
 
 @pytest.fixture
 def qb(store):
-    return QuantBook(store, as_of=datetime(2024, 6, 3, 9, 0))      # sees data through the 2024-05-31 close
+    return ResearchBook(store, as_of=datetime(2024, 6, 3, 9, 0))      # sees data through the 2024-05-31 close
 
 
 def _check_shape(h):
@@ -50,7 +50,7 @@ def test_range_and_span(qb):
 
 
 def test_split_continuous_by_default_and_jumps_in_raw(store):
-    qb = QuantBook(store, as_of=datetime(2022, 7, 1, 9, 0))
+    qb = ResearchBook(store, as_of=datetime(2022, 7, 1, 9, 0))
     s = Symbol(K.SPLIT_4_FOR_1, "s")
     adj = qb.history(s, 40)["close"].droplevel(0)
     raw = qb.history(s, 40, data_normalization_mode=DataNormalizationMode.RAW)["close"].droplevel(0)
@@ -69,12 +69,12 @@ def _ticker(qb, sid):
 
 def test_before_split_prices_do_not_change(store):
     """Clock set before the split: the pre-split price (fully adjusted) equals the raw price, unaffected by the later split."""
-    qb = QuantBook(store, as_of=datetime(2022, 5, 27, 9, 0))
+    qb = ResearchBook(store, as_of=datetime(2022, 5, 27, 9, 0))
     s = qb.symbol(_ticker(qb, K.SPLIT_4_FOR_1))
     adj = qb.history(s, 10, data_normalization_mode=DataNormalizationMode.SPLIT_ADJUSTED)
     raw = qb.history(s, 10, data_normalization_mode=DataNormalizationMode.RAW)
     pd.testing.assert_frame_equal(adj, raw)
-    later = QuantBook(store, as_of=datetime(2022, 7, 1, 9, 0))
+    later = ResearchBook(store, as_of=datetime(2022, 7, 1, 9, 0))
     old = later.history(s, datetime(2022, 5, 10), datetime(2022, 5, 26, 16), data_normalization_mode=DataNormalizationMode.RAW)
     first = raw.index.get_level_values("time")[0]
     pd.testing.assert_frame_equal(old.loc[old.index.get_level_values("time") >= first], raw)
@@ -82,7 +82,7 @@ def test_before_split_prices_do_not_change(store):
 
 def test_last_n_bars_per_security(store):
     """"The latest N bars" means each security's own latest N trading days with trades: a delisted one gives the N before delisting, a newly listed one gives as many as it has."""
-    qb = QuantBook(store, as_of=datetime(2023, 9, 15, 9, 0))
+    qb = ResearchBook(store, as_of=datetime(2023, 9, 15, 9, 0))
     gone = Symbol(K.DELISTED, "gone")
     h = qb.history(gone, 5)
     assert len(h) == 5 and h.index.get_level_values("time")[-1].date() == K.DELIST_DATE
@@ -108,7 +108,7 @@ def test_unsupported_resolution_and_mode(qb):
 
 def test_volume_adjusted_for_split(store):
     """Under full adjustment volume is adjusted inversely to the split: price x volume is unaffected by the split."""
-    qb = QuantBook(store, as_of=datetime(2022, 7, 1, 9, 0))
+    qb = ResearchBook(store, as_of=datetime(2022, 7, 1, 9, 0))
     s = Symbol(K.SPLIT_4_FOR_1, "s")
     adj = qb.history(s, 30)
     raw = qb.history(s, 30, data_normalization_mode=DataNormalizationMode.RAW)

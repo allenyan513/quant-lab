@@ -1,6 +1,6 @@
-"""All the names exported by AlgorithmImports: this is what `from AlgorithmImports import *` at the top of a strategy file gives.
+"""All the names quantlab.strategy exports: this is what `from quantlab.strategy import *` at the top of a strategy file gives.
 
-As in QC, commonly used libraries (pd, np, datetime etc.) are exported too, so strategy files do not need to import them again.
+Commonly used libraries (pd, np, datetime etc.) are exported too, so strategy files do not need to import them again.
 """
 import json  # noqa: F401
 import math  # noqa: F401
@@ -12,7 +12,7 @@ import pandas as pd  # noqa: F401
 
 from quantlab.core.errors import NotSupported  # noqa: F401
 
-from .algorithm import QCAlgorithm  # noqa: F401
+from .algorithm import Algorithm  # noqa: F401
 from .brokerage import (  # noqa: F401
     AccountType,
     BrokerageName,
@@ -58,7 +58,7 @@ from .framework import (  # noqa: F401
     UniverseSelectionModel,
 )
 from .fundamental import FieldNotMapped, Fundamental  # noqa: F401
-from .quantbook import QuantBook  # noqa: F401
+from .research_book import ResearchBook  # noqa: F401
 from .schedule import DateRules, ScheduledEvent, TimeRules  # noqa: F401
 from .securities import Security, SecurityManager  # noqa: F401
 from .slice import Slice, TradeBar  # noqa: F401
@@ -77,7 +77,7 @@ from .universe import SecurityChanges, Universe, UniverseSettings  # noqa: F401
 
 __all__ = [
     "json", "math", "date", "datetime", "time", "timedelta", "Any", "Dict", "List", "Optional", "Tuple", "np", "pd",
-    "NotSupported", "QCAlgorithm", "FieldNotMapped", "Fundamental", "QuantBook", "DateRules", "ScheduledEvent",
+    "NotSupported", "Algorithm", "FieldNotMapped", "Fundamental", "ResearchBook", "DateRules", "ScheduledEvent",
     "TimeRules", "Security", "SecurityManager", "Slice", "TradeBar", "DataNormalizationMode", "DayOfWeek", "Market",
     "Resolution", "SecurityIdentifier", "SecurityType", "Symbol", "TimeZones", "SecurityChanges", "Universe",
     "UniverseSettings", "AccountType", "BrokerageName", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",

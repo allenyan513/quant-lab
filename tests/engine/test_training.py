@@ -72,7 +72,7 @@ class Linear:
         return np.nan_to_num(x.to_numpy(float)) @ self.coef
 
 
-class Trainer(QCAlgorithm):
+class Trainer(Algorithm):
     def initialize(self):
         self.set_start_date(2023, 1, 1)
         self.set_end_date(2023, 6, 30)
@@ -121,7 +121,7 @@ def test_training_is_for_backtests_only(runner):
 
 def test_using_a_model_before_training_says_so(runner):
     code = """
-    class Early(QCAlgorithm):
+    class Early(Algorithm):
         def initialize(self):
             self.set_start_date(2023, 1, 3)
             self.set_end_date(2023, 1, 3)
@@ -134,7 +134,7 @@ def test_using_a_model_before_training_says_so(runner):
 
 def test_train_now(runner):
     code = """
-    class Now(QCAlgorithm):
+    class Now(Algorithm):
         def initialize(self):
             self.set_start_date(2023, 1, 3)
             self.set_end_date(2023, 1, 3)
@@ -153,7 +153,7 @@ def test_train_now(runner):
 
 def test_runs_without_training_have_no_training_key(runner):
     code = """
-    class Plain(QCAlgorithm):
+    class Plain(Algorithm):
         def initialize(self):
             self.set_start_date(2023, 1, 3)
             self.set_end_date(2023, 1, 3)
@@ -204,7 +204,7 @@ def test_ql_backtest_prints_the_comparison(store, runner, settings):
 
 def test_a_frozen_model_that_saw_the_backtest_years_is_flagged(runner, fake_models):
     code = """
-    class Uses(QCAlgorithm):
+    class Uses(Algorithm):
         def initialize(self):
             self.set_start_date(2024, 12, 27)
             self.set_end_date(2024, 12, 31)

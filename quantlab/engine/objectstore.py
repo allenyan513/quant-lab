@@ -39,7 +39,7 @@ class ObjectStore:
                 return p
         return None
 
-    # -- QC's interface --
+    # -- The interface strategies use --
 
     def save(self, key: str, value=None) -> bool:
         k = self._norm(key)

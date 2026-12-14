@@ -1,4 +1,4 @@
-"""ql admin study ... (all admin since 2026-12-03: a teammate researches in notebooks)
+"""ql admin study ... (admin commands: research happens in notebooks)
 
         ql admin study feature roic --horizon 12          run one feature through the ruler, print the result and register it (single_feature)
         ql admin study model v5 --horizon 12         run one model (strategies/<name>/model_<version>.py) through the ruler, registered as long_model

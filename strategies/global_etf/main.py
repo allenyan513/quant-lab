@@ -1,12 +1,9 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 REBALANCE_MONTHS = (1, 7)          # every 6 months
 
 
-class GlobalEtf(QCAlgorithm):
+class GlobalEtf(Algorithm):
     """Four ETFs at fixed weights: 70% stocks / 30% bonds, each of them 70% US / 30% abroad (issue #411).
 
     Bought on the first trading day of a month, then set back to the weights every January and July. Dividends wait in cash

@@ -34,11 +34,11 @@ uv run ql paper list                                 # every node and its accoun
 ## User commands: ql --help
 
 Built around a strategy: each command takes its name and finds its file in `strategies/<name>/` by a fixed name, never by
-an option. `ql --help` lists only these (the course version, 2026-12-03; the rest wait under `ql admin`).
+an option. `ql --help` lists only these; the rest wait under `ql admin`.
 
 | In `strategies/<name>/` | Used by |
 |---|---|
-| `main.py` | `ql backtest <name>` runs its one `QCAlgorithm` subclass |
+| `main.py` | `ql backtest <name>` runs its one `Algorithm` subclass |
 | `research.ipynb` | `ql research <name>` runs it from top to bottom and saves the outputs into it |
 | `config.json` | every command: author, description, parameters, outputs and paper trading |
 
@@ -49,8 +49,8 @@ an option. `ql --help` lists only these (the course version, 2026-12-03; the res
 | `ql data pull [<remote>] [--version …] [--tables …] [--raw [--endpoint …] [--from …] [--to …]]` | With a master copy (`QUANTLAB_DATA_ORIGIN`): copy one of its versions to your laptop; without a remote, from the master in your settings. `--raw` also copies the archived FMP responses (`raw/`), filtered by endpoint and day | anyone |
 | `ql data info` | The data on your laptop: its version, the day it reaches, each table's rows and dates, and your own tables in `data/mine/` | anyone |
 | `ql data versions [<remote>] [--limit 20]` | The versions you can pull, newest first, marking the newest and the one your laptop has | anyone |
-| `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author and email (from git), description (optional, one sentence); then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
-| `ql new <name> [--description …] [--param k=v] [--template …]` | The same without questions (also `--author`, `--email`); a parameter that is a number stays a number, and `version` must be a model that exists. The new strategy is a copy of `strategies/stock_bonds_7030/`: 70% SPY and 30% IEF, rebalanced every six months. `--template` starts from something else. Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
+| `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author (from git), description (optional, one sentence); then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
+| `ql new <name> [--description …] [--param k=v] [--template …]` | The same without questions (also `--author`); a parameter that is a number stays a number, and `version` must be a model that exists. The new strategy is a copy of `strategies/stock_bonds_7030/`: 70% SPY and 30% IEF, rebalanced every six months. `--template` starts from something else. Template `ml`: a `research.ipynb` that trains a model (split by time, train, test, save) and a `main.py` that trades with it. Any other is a strategy's name: its code is copied (not its `model_*.py` files, which it keeps using by version, and never its outputs), with its `research.ipynb`, or a notebook that studies the features it reads when it has none | anyone |
 | `ql list` | Every strategy: whether it has a research notebook, its last finished backtest (annual return, Sharpe), its description | anyone |
 | `ql research <name> [--timeout 600]` | Run `research.ipynb` on this environment's Python kernel, in the strategy's folder, and save the outputs into it. What it prints is shown as it runs; a cell that fails stops it and says which | anyone |
 | `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: nothing is recorded or uploaded | anyone |

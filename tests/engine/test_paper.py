@@ -13,9 +13,9 @@ from quantlab.data import calendar as cal
 from quantlab.engine import context, registry
 from quantlab.live import paper
 
-CODE = """from AlgorithmImports import *
+CODE = """from quantlab.strategy import *
 
-class Daily(QCAlgorithm):
+class Daily(Algorithm):
     def initialize(self):
         self.set_cash(100_000)
         self.spy = self.add_equity("SPY").symbol

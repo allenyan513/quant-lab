@@ -3,8 +3,8 @@
 The product is called **QuantLab** everywhere people read it (UI, docs, comments; Allen 2026-12-01). `quant-lab` stays only in names
 that point at something: the GitHub repo, folder paths, cloud resources (`api-quant-lab`, alert policies).
 
-An open-source (Apache-2.0) quant research and backtesting platform on FMP data, with strategies written the QuantConnect way.
-It runs on your own laptop with your own FMP key; a Google Cloud deployment is optional (`quantlab/cloud/`, the `cloud` extra). What it is and how teammates
+An open-source (Apache-2.0) quant research and backtesting platform on FMP data, with strategies written as Python classes.
+It runs on your own laptop with your own FMP key; a Google Cloud deployment is optional (`quantlab/cloud/`, the `cloud` extra). What it is and how people
 use it: [README.md](README.md). Per-directory rules are in `.claude/rules/` and load automatically.
 The docs for people (tutorials and how each part works) are `docs/*.md`, read on GitHub; `.claude/rules/`
 keeps the rules, the docs explain. A change that makes a page untrue fixes the page in the same PR (`tests/test_docs.py` catches names that vanish).
@@ -39,7 +39,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 
 ```
 quantlab/  core/ (settings, logging, errors)  data/ (table schemas, store, portal, FMP ingest, checks, lock, notes)  testing/ (fake data)
-           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (QC-style backtest and trading)  live/ (daily result files, paper trading)  jobs/ (pipeline, run records)
+           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (backtest and trading)  live/ (daily result files, paper trading)  jobs/ (pipeline, run records)
            cloud/ (optional, the `cloud` extra: bucket, HTTP service /tasks /files; nothing else imports it)
            cli/ (the whole `ql` command line: one file per command or group, named after it; it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  tests/  scripts/  docs/ (the docs, read on GitHub)

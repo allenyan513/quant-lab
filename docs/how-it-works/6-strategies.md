@@ -16,8 +16,8 @@ Nothing is registered anywhere: `ql list` lists the folders in your copy of the 
 | Rule | Why |
 |---|---|
 | The name is a lowercase letter, then lowercase letters, digits and underscores (at most 63 characters), e.g. `news_sentiment` | It is used in paths, URLs and result files |
-| `main.py` has exactly one subclass of `QCAlgorithm` | The engine has to know which class to run |
-| Other `.py` files and packages in the folder can be imported from `main.py` (`import grades`) | Same as QuantConnect's project layout. They are unloaded after the run, so two strategies can both have a `grades.py` |
+| `main.py` has exactly one subclass of `Algorithm` | The engine has to know which class to run |
+| Other `.py` files and packages in the folder can be imported from `main.py` (`import grades`) | They are unloaded after the run, so two strategies can both have a `grades.py` |
 | The folder name is the name everywhere: `ql list`, backtests, result files | There is no separate display title |
 
 `ql backtest` also takes a path to any folder with a `main.py` (`ql backtest ./scratch/idea`), which is handy for throwaway experiments; its backtests are recorded under the folder's name.
@@ -36,7 +36,6 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 ```json title="strategies/long_12m/config.json"
 {
   "author": "…",
-  "author_email": "…",
   "description": "Long term: ranking of the stocks most likely to beat SPY over the next 12 months; backtests trade the top-ranked stocks",
   "parameters": {"version": "v5"},
   "outputs": {"enabled": true, "schedule": "daily", "format": 1, "horizon": "12m"},
@@ -46,7 +45,7 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 
 | Key | Type | Means |
 |---|---|---|
-| `author`, `author_email` | string | Who wrote it. `ql new` takes them from `git config user.name` and `user.email` |
+| `author` | string | Who wrote it. `ql new` takes it from `git config user.name` |
 | `description` | string | One sentence, shown by `ql list` |
 | `parameters` | object of strings or numbers | Defaults for `self.get_parameter(...)`. Stored as strings |
 | `outputs.enabled` | true / false | Whether the daily pipeline writes a result file for it every trading day. Default false |
@@ -55,7 +54,7 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | `outputs.horizon` | `"12m"` or `"7d"` | What the views are about: `<n>m` months or `<n>d` trading days. Required when outputs are on |
 | `live_trade.enabled` | must be false | Live trading is not built yet |
 
-Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Four old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`), `horizon` (now `outputs.horizon`) and `paper_trade` (paper trading runs on your laptop: [Paper trading](11-paper-trading.md)).
+Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Five old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`), `horizon` (now `outputs.horizon`), `paper_trade` (paper trading runs on your laptop: [Paper trading](11-paper-trading.md)) and `author_email` (the repository is public, so a strategy records no email).
 
 ## Create one: ql new
 
@@ -64,17 +63,17 @@ uv run ql new                                                       # asks each 
 uv run ql new my_idea --description "One sentence: how it makes money"   # or says it all at once
 ```
 
-With no name it asks, in order, and checks each answer before the next question (quantlab/engine/templates.py; the course
-rubric's "bad input gets a clear message and a new prompt"):
+With no name it asks, in order, and checks each answer before the next question (quantlab/engine/templates.py): bad input gets
+a clear message and a new prompt, never a crash.
 
 | Step | Asks | Refused, with the reason |
 |---|---|---|
 | 1 | Name | Spaces or dashes (it suggests `rsi_dip` for `RSI Dip`), a first character that isn't a letter, other symbols, a folder that exists. Upper case is lowered |
-| 2 | Author, email | An empty author; an email without `@` and a dot. Both default to your `git config` |
+| 2 | Author | An empty author. It defaults to your `git config user.name` |
 | 3 | Description (optional) | Longer than 200 characters |
 
 Then it prints the answers and asks `Create it?`. Ctrl-C at any point stops with nothing written. Off a terminal it never
-asks: give the name and options (`--description`, `--author`, `--email`, `--param k=v`), which go through
+asks: give the name and options (`--description`, `--author`, `--param k=v`), which go through
 the same checks. `--param` refuses a whole number that isn't one (`top=abc`) or isn't above 0, a decimal that isn't a number,
 and a `version` with no `model_<version>.py`.
 
@@ -87,7 +86,7 @@ six months, with an empty notebook. It backtests as it is. `--template` starts f
 | `ml` | `research.ipynb`: load the features, split by time (train to 2023-11, test from 2024), train a classifier, print the test numbers, save `model.pkl` to the strategy's object store. `main.py`: load `model.pkl` (never retrain), refuse a model trained past its start date, buy the top 20 each month from 2024. Plus `config.json` and `README.md` |
 | Any strategy's name | A copy of its `main.py` (and other `.py` files), with a new `config.json` and `README.md`. Its `research.ipynb` if it has one; if not, a study notebook: the features the strategy reads (its model's, when `parameters.version` names one), split before and from 2024, and each feature's monthly rank correlation with the next month's return over SPY. It saves nothing, so the backtest is unchanged. Its `model_<version>.py` files are not copied: a version is unique across strategies, and `main.py` finds the original's by version. Outputs are always off in a copy, so it never publishes next to the original |
 
-`config.json` gets your answers: author, email, description, parameters, paper trading, outputs and live trading off.
+`config.json` gets your answers: author, description, parameters, paper trading, outputs and live trading off.
 
 The notebook is not part of the strategy's code (see the code fingerprint below): rerunning it changes nothing in backtests or paper trading. Commit it with its outputs.
 Research that is not about one strategy (a factor, the data) goes in `research/`.

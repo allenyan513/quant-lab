@@ -74,7 +74,7 @@ class OutputStrategy:
 
 def output_strategies(root: Path = STRATEGIES) -> list[OutputStrategy]:
     """Strategies with outputs.enabled in strategies/<ID>/config.json, sorted by ID. A folder whose config.json is refused is
-    left out with a warning (one teammate's typo must not stop everyone's results); tests/engine/test_strategy_config.py keeps
+    left out with a warning (one strategy's typo must not stop the others' results); tests/engine/test_strategy_config.py keeps
     every config.json in git readable, so main never has one."""
     good, bad = strategy_config.load_all(Path(root))
     for why in bad.values():

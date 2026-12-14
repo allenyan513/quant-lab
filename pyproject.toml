@@ -1,7 +1,7 @@
 [project]
 name = "quantlab"
 version = "0.1.0"
-description = "Our own quant research platform: FMP data, QC-style algorithms, long-term grades and a short-term trading signal"
+description = "Open-source research and backtesting for US stocks: point-in-time data on your laptop, strategies in Python, machine learning in notebooks"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -45,9 +45,6 @@ dev = [
 [build-system]
 requires = ["setuptools>=77"]  # 77+: SPDX license field (PEP 639)
 build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-py-modules = ["AlgorithmImports"]          # entry point for the QC style; contents in quantlab/engine/exports.py
 
 [tool.setuptools.packages.find]
 include = ["quantlab*"]

@@ -22,7 +22,7 @@ The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts wi
 | File | What it is |
 |---|---|
 | `main.py` | The algorithm. It starts as a complete strategy, 70% SPY and 30% IEF rebalanced every six months; in step 3 you replace it |
-| `research.ipynb` | An empty notebook for trying ideas (start it with `qb = QuantBook()`, as on QuantConnect). `uv run ql research rsi_dip` runs it; this tutorial doesn't need it |
+| `research.ipynb` | An empty notebook for trying ideas (start it with `qb = ResearchBook()`). `uv run ql research rsi_dip` runs it; this tutorial doesn't need it |
 | `config.json` | Author (from your `git config`), the description, default parameters, and whether the platform runs it daily |
 | `README.md` | Your notes on the idea and its results |
 
@@ -46,10 +46,7 @@ You write the **Alpha**. The other three are ready-made models you pick; all of 
 Replace `strategies/rsi_dip/main.py` with this:
 
 ```python title="strategies/rsi_dip/main.py"
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
 class RsiDipAlpha(AlphaModel):
@@ -69,7 +66,7 @@ class RsiDipAlpha(AlphaModel):
                 for s, rsi in picks["rsi_14"].items()]
 
 
-class RsiDip(QCAlgorithm):
+class RsiDip(Algorithm):
     def initialize(self):
         self.set_start_date(2020, 1, 1)                        # backtest window: the only place it is set (no end = last day of data)
         self.set_cash(1_000_000)
@@ -104,7 +101,7 @@ Parameters are strings in `config.json`; `get_parameter` turns them into the typ
 | Time window | `set_start_date` (and `set_end_date`), in code only | Any range the data covers. The daily feature grid (`grid="D"`) only goes back as far as it was backfilled (`ql data info` shows the features table's dates; on the fake test data, only from 2024-11-18). For longer histories use the monthly grid (`grid="M"`) and rebalance monthly, like `strategies/momentum_framework` |
 | Stock pool | the 500 largest by `log_cap` | `features()` already returns the platform's pool: the top 3,000 US common stocks by market cap with at least $1M daily turnover, decided point in time. There is no index-membership data (no historical S&P 500 lists) |
 | Signal | `rsi_14`, `ma_200` | Any feature column, your own table (`self.mine(...)`), or prices (`self.history(...)`) |
-| Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel` (each takes QC's `rebalance=timedelta(days=7)` to also rebalance on a timetable), or your own subclass |
+| Portfolio | `TopRankPortfolioConstructionModel(top, every)`: the `top` highest-magnitude insights, equal weight, every `every` trading days | `EqualWeightingPortfolioConstructionModel`, `InsightWeightingPortfolioConstructionModel`, `ConfidenceWeightingPortfolioConstructionModel` (each takes `rebalance=timedelta(days=7)` to also rebalance on a timetable), or your own subclass |
 | Risk | at most 10% per stock; sell a stock 15% below its cost | `MaximumDrawdownPercentPortfolio`, `MaximumUnrealizedProfitPercentPerSecurity`, `TrailingStopRiskManagementModel` (sell 15% below the peak since bought), `MaximumSectorExposureRiskManagementModel` (no sector above 20%), or your own subclass |
 | Orders | `ImmediateExecutionModel`: market orders | Market orders only, filled at the next open with fees and slippage. Limit and stop orders are not built yet. `self.settings.minimum_order_margin_portfolio_percentage = 0.01` skips orders worth less than 1% of the equity |
 
@@ -216,7 +213,7 @@ How an account works: [Paper trading](../how-it-works/11-paper-trading.md).
 
 ## If something goes wrong
 
-- **`NotSupported` on `self.rsi(...)` or `self.sma(...)`**: QuantConnect's indicator helpers are not built. Use the feature columns, or compute from `self.history(...)`.
+- **`NotSupported` on `self.rsi(...)` or `self.sma(...)`**: Indicator helpers are not built. Use the feature columns, or compute from `self.history(...)`.
 - **No trades at all**: print `len(f)` in your alpha with `algorithm.log(...)` and read `log.txt`. On days before the daily grid starts, `features(grid="D")` is empty; use `grid="M"`, or start later.
 - **`ZeroDivisionError` in your own code**: a selection can come back empty on some days (a quiet data day, a small pool). Return early when it does.
 
@@ -230,7 +227,7 @@ uv run ql research ml_idea     # research.ipynb: train on 2010–2023, print the
 uv run ql backtest ml_idea     # main.py loads model.pkl (never retrains) and trades its top 20 from 2024
 ```
 
-The notebook and `main.py` share the strategy's object store, as a QuantConnect project's research and algorithm do: the
+The notebook and `main.py` share the strategy's object store: the
 notebook saves `model.pkl`, `main.py` reads it. The backtest starts where the test years start, so the model is never graded on
 months it learned from. A model can also be retrained while the backtest runs, for example every January:
 `strategies/short_7d_wf` is that example; how it works: [Training a model inside a backtest](../how-it-works/5-engine.md#training-a-model-inside-a-backtest).

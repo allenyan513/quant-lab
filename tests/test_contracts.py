@@ -121,18 +121,13 @@ def test_repo_text_is_english():
                       f"tests/test_contracts.py). Lines with Chinese (found, allowed): {over}")
 
 
-ENV_NAME = re.compile(r"\b(?:QUANTLAB|QCLAB)_[A-Z0-9_]+\b")
+ENV_NAME = re.compile(r"\bQUANTLAB_[A-Z0-9_]+\b")
 # Named in the docs but not settings: each with what it is.
 NOT_SETTINGS = {
     "QUANTLAB_ALERT": "the marker on alert log lines (quantlab/jobs/alerts.py)",
     "QUANTLAB_SLOW_LIMIT": "the CI limit for unmarked tests (tests/conftest.py)",
     "QUANTLAB_NO_SKIPS": "CI: a skipped test fails the run (tests/conftest.py)",
     "QUANTLAB_CLEAN_TREE": "CI: the tests must leave git status as they found it (tests/conftest.py)",
-    "QCLAB_INVITE_CODE": "retired 2026-11-28; the deploy notes say to delete it",
-    "QCLAB_RUNNER_URL": "retired with the runner service (2026-11-29)",
-    "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
-    **{f"QCLAB_{n}": "the name before 2026-12-06 (now QUANTLAB_...); the deploy notes say to rename it on Cloud Run"
-       for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
     "QUANTLAB_NEON_AUTH_URL": "retired with the website (2026-12-07); the deploy notes say to delete it",
     "QUANTLAB_ADMIN_EMAILS": "retired with the website (2026-12-07); the deploy notes say to delete it",
     "QUANTLAB_DATABASE_URL": "retired with the database (2026-12-14); the deploy notes say to delete it",
