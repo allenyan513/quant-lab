@@ -29,7 +29,7 @@ RUNS = {
 }
 NAMES = sorted(p.name for p in STRATEGIES.iterdir() if (p / "main.py").exists())
 # Strategies that need a dev dependency, so they can never run online (production installs none: #332 item 64). Their tests are
-# marked laptop; release CI runs them after the rest, with the dev dependencies.
+# marked laptop; CI runs them after the rest, with the dev dependencies.
 NEEDS_DEV = {"short_7d_wf": "trains with lightgbm", "ensemble_21d": "trains with lightgbm and scikit-learn",
              "ensemble_21d_v2": "trains with lightgbm and scikit-learn", "ensemble_21d_v3": "trains with lightgbm and scikit-learn"}
 CASES = [pytest.param(n, marks=pytest.mark.laptop) if n in NEEDS_DEV else n for n in NAMES]

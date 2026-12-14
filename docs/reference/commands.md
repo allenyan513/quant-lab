@@ -142,7 +142,7 @@ Research itself happens in notebooks ([Research tools](../how-it-works/8-researc
 |---|---|
 | `./scripts/check.sh` | The check before a pull request: ruff, the fast tests of every area the branch changed. `--all` runs every fast test. Claude Code runs it by itself before `gh pr create` |
 | `uv run pytest tests/engine -m "not slow"` | While writing: the fast tests of one area, in seconds |
-| `uv run pytest` | Every test, slow ones included (about 3 minutes). CI runs this on the release; rarely needed locally |
+| `uv run pytest` | Every test, slow ones included (about 4 minutes). CI runs this on every pull request; rarely needed locally |
 
 Fake data, without any settings, for trying things safely:
 

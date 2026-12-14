@@ -5,7 +5,7 @@
 #   ./scripts/check.sh --all    ruff, every fast test
 #
 # "Fast" = not marked @pytest.mark.slow (end-to-end runs of 2 s or more). The whole suite, slow tests included, runs in CI
-# on the dev -> main release PR (.github/workflows/ci.yml); run it here only when you mean to: `uv run pytest`.
+# on every PR into dev or main (.github/workflows/ci.yml); run it here only when you mean to: `uv run pytest`.
 # An area = the test folder for a part of the code (AREAS below); a change the map doesn't know runs every fast test.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

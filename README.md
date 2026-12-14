@@ -84,13 +84,8 @@ docs/        tutorials and how each part works
 
 ## Contributing
 
-- Working with Claude Code? It reads [CLAUDE.md](CLAUDE.md) first.
-- Work on a branch from `dev` (`feature/<topic>`) and run `./scripts/check.sh`.
-  Open the PR against `dev` (`gh pr create --base dev`). The description starts with "Risk": what changed, what it affects, how you checked it.
-  **Never push to `dev` or `main` directly.**
-- The maintainer (Allen) reviews and merges.
-- Big changes to the core in `quantlab/` (engine, data) start with an issue.
-- Want QuantLab on another data source (a free one, say)? Write an adapter: [Data sources](docs/how-it-works/12-data-sources.md).
+Branch from `dev`, run `./scripts/check.sh`, and open the pull request against `dev`: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security problems go privately: [SECURITY.md](SECURITY.md).
 
 ## License
 

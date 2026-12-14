@@ -1,12 +1,10 @@
 name: CI
 
-# Runs only on PRs into main (the dev -> main release): one full test run per release.
-# PRs into dev are tested on the author's machine instead (CLAUDE.md, "Running"), to save Actions minutes
-# (Allen 2026-11-27: the free 2,000 minutes per month ran out, mostly from running this on every feature PR).
-# No real data and no secrets at all: tests use fake data (quantlab/testing).
+# Runs on every PR into dev or main (2026-12-14): the repository is public, and standard runners are free for public
+# repositories. A PR from a fork runs it too: it needs no secrets and no real data, only fake data (quantlab/testing).
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
 # When a PR gets a new push, cancel the run still in progress: only the latest commit gets merged.
 concurrency:

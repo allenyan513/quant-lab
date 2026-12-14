@@ -55,10 +55,10 @@ package (pandas, pyarrow, psycopg, ...), a dev dependency, or a `try` that repor
 uv sync                                  # the dev group brings the cloud extra too, so its tests run
 uv run pytest tests/engine -m "not slow" # while writing: the fast tests of the area you are changing (seconds)
 ./scripts/check.sh                       # before a PR (a Claude Code hook runs it before `gh pr create`): ruff, the fast tests
-                                         # of every area the branch changed. CI does not run on PRs into dev
+                                         # of every area the branch changed. CI then runs everything on the PR
 ```
 
-Don't run the whole suite (`uv run pytest`, about 3 minutes) after each change: CI runs it on the `dev` -> `main` release PR.
+Don't run the whole suite (`uv run pytest`, about 4 minutes) after each change: CI runs it on every PR into `dev` or `main`.
 A test of 2 s or more is marked `@pytest.mark.slow` (end-to-end; `check.sh` skips it) or `@pytest.mark.guard` (guards a past
 mistake, so it runs anyway); in CI an unmarked test over 6 s fails, and so does a skipped one (`QUANTLAB_NO_SKIPS`). CI runs the tests without the dev
 dependencies (with the `cloud` extra), as production has none; a test that needs one (matplotlib, lightgbm) is marked `@pytest.mark.laptop`. The check's area map is in `scripts/check.sh`.
@@ -70,4 +70,4 @@ Settings: `.env` (made from `.env.example`, with your own FMP key) < `~/.config/
 
 Branch `feature|fix|chore/<topic>` from `dev`; `gh pr create --base dev` (the default branch is `main` = production). The PR description starts with
 "Risk": what changed, what it affects, how it was checked, how to roll back. No auto-deploy; never deploy from a local machine.
-CI (`.github/workflows/ci.yml`) runs the full tests only on the `dev` -> `main` PR; for a PR into `dev`, "how it was checked" means `./scripts/check.sh` (paste its last line).
+CI (`.github/workflows/ci.yml`) runs the full tests on every PR into `dev` or `main`; "how it was checked" still names `./scripts/check.sh` (paste its last line).
