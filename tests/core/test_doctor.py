@@ -13,7 +13,7 @@ def by_name(found):
 
 def test_no_data_yet_fails_with_the_fix(settings):
     got = by_name(doctor.checks(settings))
-    assert got["Data"].level == doctor.FAIL and got["Data"].fix == "uv run ql data pull"
+    assert got["Data"].level == doctor.FAIL and got["Data"].fix.startswith("uv run ql data update (with your FMP key") and "ql admin data fake" in got["Data"].fix
     assert got["Data source"].level == doctor.OK                       # no master copy: this laptop's data is the only copy
 
 
@@ -22,7 +22,7 @@ def test_data_here_is_ok_and_old_data_only_warns(settings, fresh_store):
     through = updated_through(fresh_store)
     assert by_name(doctor.checks(s, today=through))["Data"].level == doctor.OK
     old = by_name(doctor.checks(s, today=through + timedelta(days=doctor.STALE_DAYS + 1)))["Data"]
-    assert old.level == doctor.WARN and "days old" in old.detail and old.fix == "uv run ql data pull"
+    assert old.level == doctor.WARN and "days old" in old.detail and old.fix == "uv run ql data update"
     assert by_name(doctor.checks(s))["Features"].level == doctor.OK
 
 
@@ -30,7 +30,7 @@ def test_ql_doctor_exits_1_on_a_failure(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("QUANTLAB_DATA", str(tmp_path / "empty"))
     assert main(["doctor"]) == 1
     out = capsys.readouterr().out
-    assert "✗ Data" in out and "→ uv run ql data pull" in out and "problem(s) to fix first" in out
+    assert "✗ Data" in out and "→ uv run ql data update" in out and "problem(s) to fix first" in out
 
 
 def test_settings_name_the_env_file_when_there_is_no_data_source(settings):

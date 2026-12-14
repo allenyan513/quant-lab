@@ -7,4 +7,5 @@
     alerts.py    alerts: one log line in an agreed format
     runs.py      the run records (jobs/runs/<day>.json beside the data)
     rollback.py  point the data back to an old version, holding the pipeline lock
+    setup.py     ql data update: the first load from FMP with the user's key (resumable stages), then catching up
 """

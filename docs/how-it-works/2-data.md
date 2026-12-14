@@ -24,7 +24,7 @@ Two layers keep "how to call FMP" apart from "what a response means":
 |---|---|---|
 | Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a traffic limit per run (10 GB, against a runaway loop), and a copy of every response |
 | Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
-| Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history) | What to fetch in which order, then check and commit |
+| Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history, delisted companies); `quantlab/jobs/setup.py` runs them in order for `ql data update` | What to fetch in which order, then check and commit |
 
 The daily update, in order: today's list of securities, prices for the last 5 trading days (FMP's later corrections come in this way), the trading calendar, splits and dividends, market caps, statements (just announced, overdue, or due for a periodic recheck), FX rates, earnings, ratings, estimates and sectors, delistings, and once a week the Fama-French factors. Then the checks, then one commit. What happens when a check fails: [The daily pipeline](4-daily-pipeline.md).
 

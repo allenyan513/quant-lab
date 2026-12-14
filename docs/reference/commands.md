@@ -45,7 +45,8 @@ an option. `ql --help` lists only these (the course version, 2026-12-03; the res
 | Command | What it does | Who |
 |---|---|---|
 | `ql doctor` | Check the settings, the data (there and recent), the data source (reachable; optional), every `config.json`, the notebook runner and the paper nodes. Each problem comes with the command that fixes it; exits 1 if any check fails | anyone |
-| `ql data pull [<remote>] [--version …] [--tables …] [--raw [--endpoint …] [--from …] [--to …]]` | Copy a data version to your laptop; without a remote, from the master in your settings. `--raw` also copies the archived FMP responses (`raw/`), filtered by endpoint and day | anyone |
+| `ql data update [--from …] [--symbols …] [--yes]` | The first time: fill `data/` from FMP with your key, in five resumable stages (load the last 3 years, backfill to `--from` (default 2006-01-01), add delisted companies, the Fama-French factors, the features), after checking the key and plan and showing the cost. Afterwards: bring the data to the latest close and build the new days' features | FMP |
+| `ql data pull [<remote>] [--version …] [--tables …] [--raw [--endpoint …] [--from …] [--to …]]` | With a master copy (`QUANTLAB_DATA_ORIGIN`): copy one of its versions to your laptop; without a remote, from the master in your settings. `--raw` also copies the archived FMP responses (`raw/`), filtered by endpoint and day | anyone |
 | `ql data info` | The data on your laptop: its version, the day it reaches, each table's rows and dates, and your own tables in `data/mine/` | anyone |
 | `ql data versions [<remote>] [--limit 20]` | The versions you can pull, newest first, marking the newest and the one your laptop has | anyone |
 | `ql new` | Ask, one step at a time, and check each answer before the next: name (lowercased; no spaces; not taken), author and email (from git), description (optional, one sentence); then a summary to confirm. Ctrl-C stops and writes nothing | anyone |
@@ -89,7 +90,7 @@ Running the data, the features and the daily pipeline, fake data, and the resear
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
 | `ql admin features push <dir>` | Write the staged files as one data version | anyone |
 
-The daily pipeline updates the data (`ql admin job daily`). The first load, the backfill to 2006 and the delisted companies were one-off jobs (November 2026: `load()` in `quantlab/data/load.py`, `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`); a command that does the first load with your own key is being built.
+`ql data update` loads and updates the data (`quantlab/jobs/setup.py`, over `load()` in `quantlab/data/load.py` and `backfill()` / `add_delisted()` in `quantlab/data/backfill.py`); the daily pipeline (`ql admin job daily`) also updates it, before writing the result files.
 
 How they work: [Data](../how-it-works/2-data.md), [The feature library](../how-it-works/7-features.md).
 

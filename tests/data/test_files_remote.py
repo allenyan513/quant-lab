@@ -124,9 +124,9 @@ def test_ql_data_versions_lists_what_can_be_pulled(origin, tmp_path, capsys):
     assert cli._versions(argparse.Namespace(remote=None, limit=20), settings_mod.Settings(data_root=tmp_path / "x", code_version="t")) == 2
 
 
-def test_ql_data_info_shows_the_tables_or_says_to_pull(store, tmp_path, capsys):
+def test_ql_data_info_shows_the_tables_or_says_to_update(store, tmp_path, capsys):
     assert cli._info(argparse.Namespace(), settings_mod.Settings(data_root=store.root, code_version="t")) == 0
     out = capsys.readouterr().out
     assert "prices_daily" in out and f"version {store.version}" in out and "Your tables" in out
     assert cli._info(argparse.Namespace(), settings_mod.Settings(data_root=tmp_path / "empty", code_version="t")) == 1
-    assert "ql data pull" in capsys.readouterr().out
+    assert "ql data update" in capsys.readouterr().out

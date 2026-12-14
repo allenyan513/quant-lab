@@ -25,7 +25,7 @@ so everyone pulls their own, and it stays on their laptop.
 
 ```bash
 cp .env.example .env         # then put your key after QUANTLAB_FMP_API_KEY=
-uv run ql admin data fake data   # until the FMP first-load command lands: fake data (80 made-up companies, 2019-2024)
+uv run ql data update        # the first time: shows the cost, then about 4 hours (Ctrl-C and rerun to continue)
 uv run ql doctor             # checks settings, data, strategies; every problem comes with the command that fixes it
 ```
 
@@ -36,6 +36,7 @@ uv run ql doctor             # checks settings, data, strategies; every problem 
 ```bash
 uv run ql new                # make a strategy (70% SPY, 30% IEF to start from): asks name, author, description, and checks each answer
 uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to open
+uv run ql data update        # once a day after the close: the latest prices and features
 uv run ql list               # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
 ```

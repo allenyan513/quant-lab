@@ -140,3 +140,20 @@ def test_chunks_and_date_windows():
     assert all((hi - lo).days <= 7300 for lo, hi in w)             # each range is at most about 19 years
     assert all(w[i][1] < w[i + 1][0] for i in range(len(w) - 1))   # no overlap
     assert date_windows(date(2026, 1, 1), date(2025, 1, 1)) == []
+
+
+def test_429_halves_the_rate_once_per_burst_and_not_below_the_floor():
+    """FMP's cheaper plans allow fewer calls a minute than FMP_RATE: each 429 burst halves the rate for the rest of the run."""
+    answers = iter([429, 429, 200])
+    c, clock = client(lambda r: httpx.Response(next(answers), json=[]), rate=600)
+    c.get("profile", symbol="AAPL")
+    assert c.rate == 300                                           # the second 429 came 2 s later: same burst, halved once
+    clock.t += 31
+    answers = iter([429, 200])
+    c.get("profile", symbol="AAPL")
+    assert c.rate == 150
+    for _ in range(5):
+        clock.t += 31
+        answers = iter([429, 200])
+        c.get("profile", symbol="AAPL")
+    assert c.rate == 30                                            # MIN_RATE

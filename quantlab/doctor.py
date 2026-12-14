@@ -16,7 +16,7 @@ from pathlib import Path
 from quantlab.core import NY
 from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import BASE_FILE, REPO
-from quantlab.data import sync
+from quantlab.data import mirror, sync
 from quantlab.data.store import Store
 from quantlab.engine import registry, strategy_config
 from quantlab.live import node
@@ -62,25 +62,27 @@ def _settings_files(settings) -> Check:
 
 def _data(settings, today: date) -> list[Check]:
     root = Path(settings.data_root)
+    fill = "uv run ql data pull" if mirror.enabled(settings) else "uv run ql data update"     # a copy of a master, or your own data
     if not (root / "CURRENT").is_file():
-        return [Check("Data", FAIL, f"no data in {root} yet", "uv run ql data pull")]
+        return [Check("Data", FAIL, f"no data in {root} yet", fill if mirror.enabled(settings) else
+                      f"{fill} (with your FMP key; to try QuantLab first: uv run ql admin data fake {root})")]
     try:
         from quantlab.data.update import updated_through  # lazy: loads pandas
         store = Store(root)
         through = updated_through(store)
         tables = set(store.tables())
     except Exception as e:  # noqa: BLE001 -- a broken copy is reported, not raised
-        return [Check("Data", FAIL, f"{root} can't be read ({type(e).__name__}: {e})", "uv run ql data pull")]
+        return [Check("Data", FAIL, f"{root} can't be read ({type(e).__name__}: {e})", fill)]
     out = []
     if through is None:
-        out.append(Check("Data", FAIL, f"version {store.version} has no prices", "uv run ql data pull"))
+        out.append(Check("Data", FAIL, f"version {store.version} has no prices", fill))
     elif (today - through).days > STALE_DAYS:
         out.append(Check("Data", WARN, f"version {store.version}, up to {through} ({(today - through).days} days old)",
-                         "uv run ql data pull"))
+                         fill))
     else:
         out.append(Check("Data", OK, f"version {store.version}, up to {through}"))
     if "features" not in tables:
-        out.append(Check("Features", FAIL, "the features table is missing: strategies and notebooks read it", "uv run ql data pull"))
+        out.append(Check("Features", FAIL, "the features table is missing: strategies and notebooks read it", fill))
     else:
         out.append(Check("Features", OK, "the features table is here"))
     return out

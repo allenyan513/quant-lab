@@ -1,5 +1,9 @@
-"""ql data (pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
+"""ql data (update, pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
 
+    ql data update [--from D] [--symbols A,B] [--yes]
+                                      the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
+                                      continue); afterwards: bring it up to the latest close and build the new features
+                                      (quantlab/jobs/setup.py)
     ql data pull [REMOTE] [--version V] [--tables ...] [--raw ...]
                                       pull a version of the remote to local; without REMOTE use the configured master
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
@@ -18,16 +22,16 @@
     ql admin data fake <dir> [--companies 80]
                                       make a fake data directory with a few fake backtests (was ql admin fixtures make)
 
-Loading, updating and backfilling are not commands: the daily pipeline updates the data (quantlab/data/update.py), and
-the first load, the backfill and adding delisted companies were one-off jobs (2026-11). To run one again, call
-quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env.
+ql data pull is for a laptop whose data is a copy of a master (QUANTLAB_DATA_ORIGIN); everyone else runs ql data update.
 """
 import sys
+import time
 from datetime import date, datetime
 from pathlib import Path
 
 from quantlab.cli import console
 from quantlab.core import NY
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import mirror, sync
 from quantlab.data.store import Store
 from quantlab.jobs.schedule import describe_release, release_plan
@@ -58,7 +62,14 @@ def register(user, admin) -> None:
     rv.add_argument("--by", required=True)
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
-    pl = user_data.add_parser("pull", help="Pull a remote version to local")
+    up = user_data.add_parser("update", help="Fill data/ from FMP with your own key (the first time: hours, resumable), "
+                                             "then bring it up to the latest close")
+    up.add_argument("--from", dest="first", type=date.fromisoformat,
+                    help="First time only: where the history starts (default 2006-01-01; at least 3 years back)")
+    up.add_argument("--symbols", help="First time only: these symbols alone, comma separated (a quick trial, e.g. AAPL,MSFT)")
+    up.add_argument("--yes", action="store_true", help="First time only: start without asking")
+    up.set_defaults(func=_update)
+    pl = user_data.add_parser("pull", help="Pull a version of a master copy (QUANTLAB_DATA_ORIGIN) to local")
     pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>] or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version", help="a version from ql data versions (default: the newest)")
@@ -91,7 +102,7 @@ def _info(args, settings) -> int:
     from quantlab.data.update import updated_through  # lazy: loads pandas
     if not (Path(settings.data_root) / "CURRENT").exists():
         console.status(False, "No data on this laptop yet", console.rel(settings.data_root, folder=True))
-        console.steps([("Pull it:", "uv run ql data pull")])
+        console.steps([("Fill it from FMP:", "uv run ql data update")])
         return 1
     store = Store(settings.data_root)
     console.status(True, f"Data up to {updated_through(store) or '(empty)'}", f"version {store.version}")
@@ -110,6 +121,94 @@ def _info(args, settings) -> int:
                     ("Your tables", console.rel(mine.folder(settings.data_root), folder=True),
                      "" if own else "(none yet: quantlab.data.mine.save, see quantlab/data/mine.py)")])
     return 0
+
+
+def _update(args, settings, read=None) -> int:
+    """ql data update: the first load (estimate, ask, run the stages) or catching up, as quantlab/jobs/setup.py decides."""
+    from quantlab.jobs import setup  # lazy: loads pandas
+    say = lambda m: print(m, flush=True)       # noqa: E731 -- hours of output: never sit in a buffer
+    st = setup.state(settings)
+    if st == "fake":
+        console.status(False, "data/ holds the fake data", console.rel(settings.data_root, folder=True))
+        console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
+        return 1
+    if st == "catch_up":
+        if args.first or args.symbols:
+            print("--from and --symbols are for the first load; this data is already loaded", file=sys.stderr)
+            return 2
+        return _catch_up(settings, setup, say)
+    if not settings.fmp_api_key:
+        raise QuantLabError("No FMP key: QUANTLAB_FMP_API_KEY is empty",
+                            fix="put your own key from financialmodelingprep.com in .env (cp .env.example .env)")
+    if st == "resume":
+        version = setup.first_load(settings, log=say)
+        return _loaded(version)
+    from quantlab.data.load import last_settled_session  # lazy: loads pandas
+    only = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
+    first, last = args.first or setup.FIRST, last_settled_session()
+    setup.check_own_data(settings)
+    setup.check_first(first, last)
+    fmp = setup.client(settings)
+    say("Checking your FMP key and plan...")
+    setup.probe(fmp, first)
+    est = setup.estimate(fmp, first, last, only)
+    console.fields([("History", f"{first} to {last}"),
+                    ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
+                    ("FMP calls", f"about {est.calls:,}"),
+                    ("Time", f"about {_hours(est.hours)} at {est.rate} calls a minute (slower if your plan allows fewer)"),
+                    ("Disk", f"about {est.disk_gb:g} GB in {console.rel(settings.data_root, folder=True)}")])
+    print("\nStop it any time with Ctrl-C: the same command continues where it stopped.")
+    sys.stdout.flush()
+    if not args.yes and (read or input)("Start? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing fetched.")
+        return 1
+    started = time.monotonic()
+
+    def progress(m: str) -> None:              # the loaders say "N calls so far": add how far along the estimate that is
+        if m.startswith("  ") and "calls" in m and fmp.calls:
+            done = min(fmp.calls / est.calls, 0.99)
+            left = (time.monotonic() - started) / done * (1 - done) / 3600 if done > 0.02 else None
+            m += f"  [{done:.0%}" + (f", about {_hours(left)} left]" if left is not None else "]")
+        say(m)
+
+    from quantlab.data.ingest import french  # lazy: loads pandas
+    version = setup.first_load(settings, first, last, only, fmp=fmp, french_get=french.download, log=progress)
+    return _loaded(version)
+
+
+def _catch_up(settings, setup, say) -> int:
+    try:
+        report = setup.catch_up(settings, log=say)
+    except DataNotReady as e:
+        console.status(False, "FMP doesn't have the latest close yet", str(e))
+        console.steps([("Try again later:", "uv run ql data update")])
+        return 2
+    except DataCheckFailed as e:
+        console.status(False, "A data check failed: nothing was written")
+        _print_checks(e.checks)
+        console.steps([("See where it is stuck:", "uv run ql admin data blocked")])
+        return 1
+    store = Store(settings.data_root)
+    from quantlab.data.update import updated_through  # lazy: loads pandas
+    if report is None:
+        console.status(True, f"Already up to date: data through {updated_through(store)}", f"version {store.version}")
+    else:
+        console.status(True, f"Updated to {report.day}", f"version {report.version}, {report.fmp_calls:,} FMP calls")
+        if report.issues:
+            print(f"  {len(report.issues)} things need a look (new securities, inferred symbol changes): data/jobs/issues.json")
+    return 0
+
+
+def _loaded(version: str) -> int:
+    console.status(True, "Data loaded", f"version {version}")
+    console.steps([("See what you have:", "uv run ql data info"), ("Make a strategy:", "uv run ql new"),
+                   ("Every day after the close:", "uv run ql data update")])
+    return 0
+
+
+def _hours(h: float) -> str:
+    minutes = max(1, round(h * 60))
+    return f"{minutes} minute{'s' * (minutes > 1)}" if h < 1 else f"{h:.1f} hours"
 
 
 def _versions(args, settings) -> int:

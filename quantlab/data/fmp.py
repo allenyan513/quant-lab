@@ -25,6 +25,8 @@ RETRIES = 5
 # BATCH_SYMBOLS = 800          # how many codes per batch-quote: 1,000 works, leave some margin
 BATCH_SYMBOLS = 800
 MAX_ROWS = 5000              # MAX_ROWS = 5000              # most rows a history endpoint returns in one call
+MIN_RATE = 30                # slowing down on 429 stops here (calls per minute)
+SLOW_EVERY = 30.0            # at most one slowdown per this many seconds: one burst of 429s from 8 threads halves once
 
 
 class FmpError(QuantLabError):
@@ -62,6 +64,7 @@ class FmpClient:
         self._key = api_key
         self._http = httpx.Client(base_url=BASE, timeout=90, transport=transport)
         self._gap = 60.0 / max(rate, 1)
+        self._slowed_at = None                  # clock time of the last slowdown
         self._sleep, self._clock = sleep, clock
         self._lock = threading.Lock()
         # self._next = 0.0                      # the earliest time the next call may be sent
@@ -88,6 +91,8 @@ class FmpClient:
                 self.calls += 1
             if r.status_code == 402:
                 raise Restricted(endpoint)
+            if r.status_code == 429:
+                self._slow_down()
             if r.status_code == 429 or r.status_code >= 500:
                 last = f"HTTP {r.status_code}"
                 # self._sleep(min(60, 2 ** attempt * 2))        # 2, 4, 8, 16, 32 seconds
@@ -144,6 +149,21 @@ class FmpClient:
         self.close()
 
     # -- Rate limiting --
+
+    @property
+    def rate(self) -> int:
+        """Calls per minute now: the rate asked for, halved after each 429 (FMP's plans allow different rates)."""
+        return round(60.0 / self._gap)
+
+    def _slow_down(self) -> None:
+        """FMP said 429 (too many calls for this plan): halve the rate for the rest of this client's life, at most once
+        per SLOW_EVERY seconds and not below MIN_RATE."""
+        with self._lock:
+            now = self._clock()
+            if self._slowed_at is not None and now - self._slowed_at < SLOW_EVERY:
+                return
+            self._slowed_at = now
+            self._gap = min(self._gap * 2, 60.0 / MIN_RATE)
 
     def _wait(self) -> None:
         """Spread the calls evenly: at least 60/rate seconds between two adjacent ones. Shared by several threads."""

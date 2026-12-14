@@ -31,6 +31,7 @@ AREAS=(
   "quantlab/research/ tests/research"
   "quantlab/models/ tests/research tests/engine"
   "quantlab/cloud/ tests/data tests/jobs"
+  "quantlab/jobs/setup.py tests/data tests/jobs"        # its tests use the fake FMP in tests/data
   "quantlab/jobs/ tests/jobs"
   "quantlab/cli/ tests/core tests/data tests/engine tests/jobs tests/research"
   "tests/core/ tests/core"  "tests/data/ tests/data"  "tests/engine/ tests/engine"  "tests/jobs/ tests/jobs"

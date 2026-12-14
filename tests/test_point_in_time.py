@@ -45,6 +45,7 @@ FULL_PORTALS = {
     "quantlab/cli/features.py": (3, "the base the feature build makes portal.at(day) from"),
     "quantlab/cli/study.py": (1, "ql admin study feature: which columns the features table has (was in quantlab/research/ until 2026-12-03)"),
     "quantlab/jobs/steps.py": (2, "the pipeline's base portal (calendar, latest day), handed to the feature build"),
+    "quantlab/jobs/setup.py": (1, "ql data update: the base the year-by-year feature build makes portal.at(day) from, like steps.py"),
     "quantlab/testing/fixtures.py": (1, "fake data for tests"),
 }
 
