@@ -33,6 +33,8 @@ def test_a_quarantined_stock_is_left_out_of_every_read(fresh_store):
     assert gone not in p.price_matrix().columns and gone in all_.price_matrix().columns
     assert gone not in p.market_cap().index and gone not in set(p.statements()["sid"])
     assert gone not in p.sectors().index and gone not in set(p.earnings()["sid"])
+    assert p.prices_on([gone], K.SPLIT_DATE).empty and len(all_.prices_on([gone], K.SPLIT_DATE)) == 1   # the broker's reads too
+    assert p.rows_on("splits", K.SPLIT_DATE, [gone], ["sid"]).empty and len(all_.rows_on("splits", K.SPLIT_DATE, [gone], ["sid"])) == 1
     assert gone not in p.features(grid="M").index and gone in all_.features(grid="M", only_universe=False).index
     assert p.sids([p.at(date(2024, 12, 31)).symbols([K.SPY]).iloc[0]]).tolist() == [K.SPY]       # others unaffected
     assert gone not in p.at(date(2022, 6, 3)).securities().index                                  # at() keeps hiding it

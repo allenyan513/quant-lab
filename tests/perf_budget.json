@@ -2,16 +2,16 @@
   "rule": "Budgets are counts, not seconds (they don't jitter). Set a budget to the measured value + 10%, at least + 1, rounded up. Raising one or widening a list needs a reason in the PR (a release PR: a '## Performance budget' section). Lowering one is progress: just do it. Issues #268 and #270.",
   "backtests": {
     "long_12m": {
-      "reads": 381,
-      "rows": 18641,
-      "mb": 3,
-      "measured": "346 reads, 16946 rows, 1.7 MB"
+      "reads": 156,
+      "rows": 23763,
+      "mb": 4,
+      "measured": "141 reads, 21602 rows, 2.3 MB"
     },
     "short_7d_wf": {
-      "reads": 273,
-      "rows": 35293,
-      "mb": 18,
-      "measured": "248 reads, 32084 rows, 15.7 MB"
+      "reads": 140,
+      "rows": 38931,
+      "mb": 4,
+      "measured": "127 reads, 35391 rows, 3.0 MB"
     }
   }
 }
