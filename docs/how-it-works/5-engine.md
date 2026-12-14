@@ -312,7 +312,7 @@ and its `log.txt`:
 2025-01-02 09:00:00 [LOG] 2025-01-02 v5: universe 75, scored 73
 ```
 
-A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ql new` skeleton) works on a live day too. D has no bar yet, so `on_data` runs once with the last bar, D−1's, and the log says so:
+A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ml` template of `ql new`) works on a live day too. D has no bar yet, so `on_data` runs once with the last bar, D−1's, and the log says so:
 
 ```text
 2025-01-02 00:00:00 [LOG] Engine: data ends on 2024-12-31; no daily bar for 2025-01-02 yet, so on_data runs with 2024-12-31's bar and on_end_of_day is skipped

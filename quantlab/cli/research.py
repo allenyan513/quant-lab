@@ -1,6 +1,7 @@
 """ql research <name> [--timeout 600]: run strategies/<name>/research.ipynb from top to bottom and save its outputs into it
-(quantlab/research/notebook.py). The template's notebook trains the model and saves it for main.py. The research tools of the
-platform (evaluate a feature or a model, the random baseline) are ql admin study: quantlab/cli/study.py.
+(quantlab/research/notebook.py). A new strategy's notebook is empty; the `ml` template's trains the model and saves it for
+main.py. The research tools of the platform (evaluate a feature or a model, the random baseline) are ql admin study:
+quantlab/cli/study.py.
 """
 from __future__ import annotations
 
@@ -13,8 +14,8 @@ from quantlab.research.notebook import NotebookError, run
 
 
 def register(user, admin) -> None:
-    r = user.add_parser("research", help="run a strategy's research.ipynb from top to bottom and save its outputs (the template trains "
-                                         "and saves the model there)",
+    r = user.add_parser("research", help="run a strategy's research.ipynb from top to bottom and save its outputs (a strategy with a "
+                                         "model trains and saves it there)",
                         epilog="example:\n  uv run ql research rsi_dip", formatter_class=argparse.RawDescriptionHelpFormatter)
     r.add_argument("name", metavar="<name>", help="a strategy under strategies/ with a research.ipynb")
     r.add_argument("--timeout", type=int, default=600, metavar="SECONDS", help="the longest one cell may run (default 600)")

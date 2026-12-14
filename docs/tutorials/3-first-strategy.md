@@ -14,16 +14,15 @@ uv run ql new rsi_dip --description "Large caps in an uptrend that dipped hardes
 ```
 
 > [!TIP]
-> `uv run ql new` with no name asks instead, one question at a time: the name, the author, a template (`ml`, or a copy of
-> any strategy already in `strategies/`), the description, the parameters and paper trading. Each answer is checked before
-> the next question, and nothing is written until you confirm. This tutorial uses the `ml` template, the default.
+> `uv run ql new` with no name asks instead, one question at a time: the name, the author, the description. Each answer is checked before
+> the next question, and nothing is written until you confirm.
 
 The name (`rsi_dip`) is lowercase letters, digits and underscores, and starts with a letter. It becomes the strategy's name everywhere: the folder, its backtests, its result files. The command writes four files and prints the folder:
 
 | File | What it is |
 |---|---|
-| `main.py` | The algorithm. It starts as a strategy that trades with the model `research.ipynb` trains; in step 3 you replace it with rules |
-| `research.ipynb` | A notebook (`qb = QuantBook()`, as on QuantConnect) that trains that model: load the data, split by time, train, test, save. `uv run ql research rsi_dip` runs it; this tutorial's rules don't need it ([the model path](#going-further-a-model-instead-of-rules)) |
+| `main.py` | The algorithm. It starts as a complete strategy, 70% SPY and 30% IEF rebalanced every six months; in step 3 you replace it |
+| `research.ipynb` | An empty notebook for trying ideas (start it with `qb = QuantBook()`, as on QuantConnect). `uv run ql research rsi_dip` runs it; this tutorial doesn't need it |
 | `config.json` | Author (from your `git config`), the description, default parameters, and whether the platform runs it daily |
 | `README.md` | Your notes on the idea and its results |
 
@@ -223,10 +222,10 @@ How an account works: [Paper trading](../how-it-works/11-paper-trading.md).
 
 ## Going further: a model instead of rules
 
-Instead of hand-written rules like `rsi_14 < 30`, a strategy can score stocks with a machine-learning model. The folder `ql new` makes does exactly that before you replace `main.py`: make a second one and run it as it is.
+Instead of hand-written rules like `rsi_14 < 30`, a strategy can score stocks with a machine-learning model. `--template ml` makes a folder that does exactly that: make one and run it as it is.
 
 ```bash
-uv run ql new ml_idea
+uv run ql new ml_idea --template ml
 uv run ql research ml_idea     # research.ipynb: train on 2010–2023, print the test numbers for 2024 on, save model.pkl
 uv run ql backtest ml_idea     # main.py loads model.pkl (never retrains) and trades its top 20 from 2024
 ```
