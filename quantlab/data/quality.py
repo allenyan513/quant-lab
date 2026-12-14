@@ -87,7 +87,7 @@ class CheckResult:
 
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
                reviews: "Reviews | None" = None, adjust: CheckResult | None = None,
-               open_issues: int | None = None) -> list[CheckResult]:
+               open_issues: int | None = None, missing: Iterable[str] = ()) -> list[CheckResult]:
     """Run all checks on the store. day: the trading day the data should be updated to.
     failed / tracked / restated: number of securities that could not be fetched in this update, number that should be
     fetched, rows found changed by FMP on refetch
@@ -97,7 +97,9 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
     adjust: result of the adjustment check (needs FMP calls, computed by the update process and passed in, see
     compare_adjusted); if omitted this item is not produced.
     open_issues: number of open issues in jobs/issues.json (looked up and passed in by the caller); if
-    omitted this item is not produced."""
+    omitted this item is not produced.
+    missing: datasets the data source doesn't provide (quantlab/data/providers/base.py): the checks that watch them pass
+    with a note saying so (a market cap derived from statement shares has its own gaps, not the source's)."""
     checks = [
         _calendar(store, day),
         _has_day(store, day),
@@ -123,7 +125,13 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
     if open_issues is not None:
         checks.append(CheckResult("issues.open", "warn", open_issues == 0,
                                   f"{open_issues:,} open issues in the review queue" if open_issues else "Review queue is empty"))
-    return checks
+    missing = set(missing)
+    return [CheckResult(c.name, c.level, True, f"Skipped: the data source doesn't provide {NEEDS[c.name]}")
+            if NEEDS.get(c.name) in missing else c for c in checks]
+
+
+# the dataset each check watches, when it is one a source may lack (providers/base.py OPTIONAL)
+NEEDS = {"caps.coverage": "market_caps", "fx.coverage": "fx", "fx.jumps": "fx", "statements.fresh": "earnings"}
 
 
 def blocking_failures(checks: list[CheckResult]) -> list[CheckResult]:

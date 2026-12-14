@@ -146,3 +146,48 @@ def test_a_dataset_left_out_answers_empty(store, asked):
     assert not p.prices(asked, date(2024, 1, 1), TODAY)[0].empty
     with pytest.raises(ValueError):
         MemoryProvider(store, TODAY, leave_out={"prices"})
+
+
+# -- A source without the optional datasets --
+
+LEAN = frozenset({"market_caps", "earnings", "ratings", "estimates", "fx", "delisted", "symbol_changes"})
+
+
+def test_a_source_without_the_optional_datasets_still_loads_and_updates(store, settings):
+    """Only the required datasets: the loaders skip the rest, market caps come from the statements' shares x the close,
+    and the checks that watch a missing dataset say they were skipped."""
+    from test_pipeline import evening
+
+    from quantlab.data.load import load
+    from quantlab.data.store import Store
+    from quantlab.data.update import update
+    root, last = settings.data_root, date(2023, 12, 29)
+    load(root, settings, date(2023, 1, 3), last, source=MemoryProvider(store, last, LEAN), log=lambda m: None)
+    got = Store(root)
+    assert not got.has("ratings") and not got.has("fx_daily")
+    caps = got.read("market_cap", where="date = ?", params=[last])
+    st = got.read("statements", ["sid", "shares_diluted"])
+    assert set(caps["sid"]) == set(st.loc[st["shares_diluted"] > 0, "sid"]) - {K.DELISTED}        # every company that files
+    px = got.read("prices_daily", ["sid", "date", "close"], "date = ?", [last]).set_index("sid")["close"]
+    one = caps.set_index("sid").loc[K.FIRST_ORDINARY]
+    assert one["market_cap"] == pytest.approx(one["shares"] * px[K.FIRST_ORDINARY])
+
+    day = date(2024, 1, 2)
+    report = update(got, day, settings, source=MemoryProvider(store, day, LEAN), now=evening(day), log=lambda m: None)
+    checks = {c.name: c for c in report.checks}
+    assert checks["caps.coverage"].ok and checks["caps.coverage"].detail == "Skipped: the data source doesn't provide market_caps"
+    assert checks["fx.coverage"].detail == "Skipped: the data source doesn't provide fx"
+    new = Store(root, report.version)
+    assert len(new.read("market_cap", where="date = ?", params=[day])) == len(caps)
+
+
+def test_the_source_is_remembered_beside_the_data(settings):
+    from quantlab.core.errors import QuantLabError
+    from quantlab.data import providers
+    assert providers.recorded(settings) is None
+    providers.record(settings, "fmp")
+    assert providers.recorded(settings) == "fmp"
+    with pytest.raises(QuantLabError, match="No FMP key"):                     # the recorded one is what connect opens
+        providers.connect(settings)
+    with pytest.raises(QuantLabError, match="Unknown data source"):
+        providers.connect(settings, "nosuch")

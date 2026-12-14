@@ -1,6 +1,6 @@
 """ql data (update, pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
 
-    ql data update [--from D] [--symbols A,B] [--yes]
+    ql data update [--from D] [--symbols A,B] [--source fmp] [--yes]
                                       the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
                                       continue); afterwards: bring it up to the latest close and build the new features
                                       (quantlab/jobs/setup.py)
@@ -31,8 +31,8 @@ from pathlib import Path
 
 from quantlab.cli import console
 from quantlab.core import NY
-from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
-from quantlab.data import mirror, sync
+from quantlab.core.errors import DataCheckFailed, DataNotReady
+from quantlab.data import mirror, providers, sync
 from quantlab.data.store import Store
 from quantlab.jobs.schedule import describe_release, release_plan
 
@@ -62,11 +62,13 @@ def register(user, admin) -> None:
     rv.add_argument("--by", required=True)
     rv.add_argument("--note", default="")
     rv.set_defaults(func=_review)
-    up = user_data.add_parser("update", help="Fill data/ from FMP with your own key (the first time: hours, resumable), "
-                                             "then bring it up to the latest close")
+    up = user_data.add_parser("update", help="Fill data/ from a data source (FMP with your own key; the first time: hours, "
+                                             "resumable), then bring it up to the latest close")
     up.add_argument("--from", dest="first", type=date.fromisoformat,
                     help="First time only: where the history starts (default 2006-01-01; at least 3 years back)")
     up.add_argument("--symbols", help="First time only: these symbols alone, comma separated (a quick trial, e.g. AAPL,MSFT)")
+    up.add_argument("--source", choices=sorted(providers.SOURCES),
+                    help="First time only: where the data comes from (default fmp); later updates use the same one")
     up.add_argument("--yes", action="store_true", help="First time only: start without asking")
     up.set_defaults(func=_update)
     pl = user_data.add_parser("pull", help="Pull a version of a master copy (QUANTLAB_DATA_ORIGIN) to local")
@@ -133,13 +135,10 @@ def _update(args, settings, read=None) -> int:
         console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
         return 1
     if st == "catch_up":
-        if args.first or args.symbols:
-            print("--from and --symbols are for the first load; this data is already loaded", file=sys.stderr)
+        if args.first or args.symbols or getattr(args, "source", None):
+            print("--from, --symbols and --source are for the first load; this data is already loaded", file=sys.stderr)
             return 2
         return _catch_up(settings, setup, say)
-    if not settings.fmp_api_key:
-        raise QuantLabError("No FMP key: QUANTLAB_FMP_API_KEY is empty",
-                            fix="put your own key from financialmodelingprep.com in .env (cp .env.example .env)")
     if st == "resume":
         version = setup.first_load(settings, log=say)
         return _loaded(version)
@@ -148,13 +147,13 @@ def _update(args, settings, read=None) -> int:
     first, last = args.first or setup.FIRST, last_settled_session()
     setup.check_own_data(settings)
     setup.check_first(first, last)
-    src = setup.open_source(settings)
-    say("Checking your FMP key and plan...")
+    src = setup.open_source(settings, getattr(args, "source", None))
+    say(f"Checking {src.title} (your key and plan)...")
     setup.probe(src, first)
     est = setup.estimate(src, first, last, only)
     console.fields([("History", f"{first} to {last}"),
                     ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
-                    ("FMP calls", f"about {est.calls:,}"),
+                    (f"{src.title} calls", f"about {est.calls:,}"),
                     ("Time", f"about {_hours(est.hours)} at {est.rate} calls a minute (slower if your plan allows fewer)"),
                     ("Disk", f"about {est.disk_gb:g} GB in {console.rel(settings.data_root, folder=True)}")])
     print("\nStop it any time with Ctrl-C: the same command continues where it stopped.")
@@ -180,7 +179,7 @@ def _catch_up(settings, setup, say) -> int:
     try:
         report = setup.catch_up(settings, log=say)
     except DataNotReady as e:
-        console.status(False, "FMP doesn't have the latest close yet", str(e))
+        console.status(False, "The data source doesn't have the latest close yet", str(e))
         console.steps([("Try again later:", "uv run ql data update")])
         return 2
     except DataCheckFailed as e:
@@ -193,7 +192,7 @@ def _catch_up(settings, setup, say) -> int:
     if report is None:
         console.status(True, f"Already up to date: data through {updated_through(store)}", f"version {store.version}")
     else:
-        console.status(True, f"Updated to {report.day}", f"version {report.version}, {report.fmp_calls:,} FMP calls")
+        console.status(True, f"Updated to {report.day}", f"version {report.version}, {report.fmp_calls:,} calls to the data source")
         if report.issues:
             print(f"  {len(report.issues)} things need a look (new securities, inferred symbol changes): data/jobs/issues.json")
     return 0

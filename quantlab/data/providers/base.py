@@ -82,6 +82,12 @@ class Provider:
     bytes = 0
     rate = 0                             # requests a minute now (0: no limit)
 
+    @classmethod
+    def from_settings(cls, settings, budget: bool = True) -> "Provider":
+        """Set up from QuantLab's settings (quantlab/core/settings.py): the source's key, its rate. budget=False: no
+        daily traffic limit (a first load). Raises QuantLabError with what to do when a setting it needs is missing."""
+        raise NotImplementedError
+
     # -- Running --
 
     def probe(self, first: date) -> None:

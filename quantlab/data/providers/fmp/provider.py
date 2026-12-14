@@ -51,6 +51,9 @@ class FmpProvider(Provider):
     @classmethod
     def from_settings(cls, settings, budget: bool = True) -> "FmpProvider":
         """budget=False: no daily traffic limit (the first load: the 10 GB a day guard would stop it halfway)."""
+        if not settings.fmp_api_key:
+            raise QuantLabError("No FMP key: QUANTLAB_FMP_API_KEY is empty",
+                                fix="put your own key from financialmodelingprep.com in .env (cp .env.example .env)")
         limit = int(settings.fmp_budget_gb * 1024 ** 3) if budget else None
         return cls(FmpClient(settings.fmp_api_key, settings.fmp_rate, limit))
 

@@ -105,9 +105,10 @@ def state(settings: Settings) -> str:
     return "catch_up"
 
 
-def open_source(settings: Settings, given: Provider | None = None) -> Provider:
-    """The first load's data source: no traffic limit (the 10 GB a day guard would stop it halfway)."""
-    return given or providers.connect(settings, budget=False)
+def open_source(settings: Settings, name: str | None = None) -> Provider:
+    """The first load's data source (name: one of providers.SOURCES; default the one data/ started with, else FMP), with
+    no traffic limit (the 10 GB a day guard would stop it halfway)."""
+    return providers.connect(settings, name, budget=False)
 
 
 def check_own_data(settings: Settings) -> None:
@@ -144,7 +145,8 @@ def estimate(src: Provider, first: date, last: date, only: list[str] | None = No
 def first_load(settings: Settings, first: date = FIRST, last: date | None = None, only: list[str] | None = None, *,
                source: Provider | None = None, french_get=None, log=print) -> str:
     """Run (or resume) the stages above into settings.data_root. Returns the data version. only: these symbols alone, for
-    a trial. french_get: how to download the Fama-French files (None: skip them, as tests do)."""
+    a trial. source: where the data comes from (default: open_source); recorded in data/source.json, so a resume and every
+    later update ask the same one. french_get: how to download the Fama-French files (None: skip them, as tests do)."""
     root = Path(settings.data_root)
     check_own_data(settings)
     p = Progress.read(root)
@@ -155,7 +157,9 @@ def first_load(settings: Settings, first: date = FIRST, last: date | None = None
         p.mark()
     else:
         log(f"Resuming the first load ({p.first} to {p.last}); done: {', '.join(p.done) or 'nothing yet'}")
-    src = open_source(settings, source)
+    src = source or open_source(settings)
+    if providers.recorded(settings) is None:
+        providers.record(settings, src.name)
     load_first = max(p.first + timedelta(days=365), p.last - timedelta(days=round(365.25 * LOAD_YEARS)))
     with lock.held(settings) as got:
         if not got:

@@ -30,6 +30,7 @@ from quantlab.data.store import Store
 from quantlab.data.update import Recorder, tracked_symbols
 
 TABLES = ("prices", "actions", "caps", "statements", "annual", "earnings", "ratings", "sectors", "fx")
+NEEDS = {"earnings": "earnings", "ratings": "ratings", "fx": "fx"}     # tables only some sources provide (base.OPTIONAL)
 QUARTERS = 100                   # how many quarterly statement periods per request: 25 years
 YEARS = 25
 
@@ -68,6 +69,12 @@ def backfill(root, settings: Settings, first: date, tables: tuple[str, ...] = TA
         symbols = {s: sid for s, sid in symbols.items() if s in set(only) or s == "SPY"}
     own = source is None
     source = source or providers.connect(settings)
+    lacking = [t for t in tables if t in NEEDS and NEEDS[t] not in source.datasets]
+    if lacking:
+        log(f"Backfill: {source.title} doesn't provide {', '.join(lacking)}, skipped")
+        tables = tuple(t for t in tables if t not in lacking)
+    if "caps" in tables and "market_caps" not in source.datasets:      # derived from the statements' shares: after them
+        tables = (*(t for t in tables if t != "caps"), "caps")
     budget = None if budget_gb is None else budget_gb * 1e9
     report = BackfillReport(store.version)
     try:
@@ -136,8 +143,12 @@ def _batch(store: Store, source: Provider, table: str, symbols: dict[str, int], 
             px = ctx.read("prices_daily", ["sid", "date", "close"], "date < ? and sid in (select unnest(?::integer[]))",
                           [cutoff, list(symbols.values())])
             splits = ctx.read("splits", ["sid", "date", "ratio"])
-            no_seed = pd.DataFrame(columns=["sid", "date", "shares"])
-            ctx.write("market_cap", _before(prices.cap_rows(caps, px, splits, no_seed), "date", cutoff))
+            if "market_caps" in source.datasets:
+                seed = pd.DataFrame(columns=["sid", "date", "shares"])
+            else:                                # the source has none: the statements' shares x the close
+                seed = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
+                                                        params=[list(symbols.values())]))
+            ctx.write("market_cap", _before(prices.cap_rows(caps, px, splits, seed), "date", cutoff))
         elif table in ("statements", "annual"):
             freq, limit = ("Q", QUARTERS) if table == "statements" else ("A", YEARS)
             fresh, failed = source.statements(companies, freq, limit)
@@ -407,6 +418,8 @@ def add_delisted(root, settings: Settings, first: date = date(2006, 1, 1), *, so
     recorder = Recorder(source.name)
     source.set_recorder(recorder)
     try:
+        if "delisted" not in source.datasets:
+            log(f"{source.title} doesn't provide delisted companies, skipped: backtests see only the companies listed today")
         listing = source.delisted().to_dict("records")
         current = set(store.read("symbols", ["symbol_fmp"], "end_date is null")["symbol_fmp"])
         cand, report.skipped = candidates(listing, current, today)
@@ -517,10 +530,13 @@ def _delisted_batch(store: Store, source: Provider, recorder: Recorder, part: li
         ctx.write("splits", splits)
         ctx.write("dividends", dividends)
         caps = source.market_caps(symbols, first, last)
-        ctx.write("market_cap", prices.cap_rows(caps, px, splits, pd.DataFrame(columns=["sid", "date", "shares"])))
         for freq, limit in (("Q", QUARTERS), ("A", YEARS)):
             fresh, _ = source.statements(symbols, freq, limit)
             ctx.write("statements", _known_by(ctx, fresh))
+        seed = pd.DataFrame(columns=["sid", "date", "shares"]) if "market_caps" in source.datasets else \
+            prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
+                                             params=[list(symbols.values())]))       # no caps: statement shares x close
+        ctx.write("market_cap", prices.cap_rows(caps, px, splits, seed))
         e, _ = source.earnings(symbols)
         ctx.write("earnings", _known_by(ctx, e))
         r, _ = source.ratings(symbols)

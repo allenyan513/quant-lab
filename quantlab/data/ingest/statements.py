@@ -57,8 +57,9 @@ def merge_versions(existing: pd.DataFrame, fresh: pd.DataFrame, day: date, toler
     changed = ~is_new.to_numpy() & differ.any(axis=1)
     out = both[is_new.to_numpy() | changed].copy()
     restated = out["version_old"].notna()
-    out.loc[restated, "version"] = out.loc[restated, "version_old"].astype(int) + 1
-    out.loc[restated, "known_date"] = pd.Timestamp(day)
+    if restated.any():
+        out.loc[restated, "version"] = out.loc[restated, "version_old"].astype(int) + 1
+        out.loc[restated, "known_date"] = pd.Timestamp(day)
     return out[COLUMNS].reset_index(drop=True)
 
 

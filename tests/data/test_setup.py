@@ -65,7 +65,7 @@ def test_a_copy_of_a_master_is_not_loaded_from_fmp(store, tmp_path):
 
 def test_the_command_shows_the_estimate_and_fetches_nothing_on_no(store, tmp_path, monkeypatch, capsys):
     s = Settings(data_root=tmp_path / "data", fmp_api_key="fake-key")
-    monkeypatch.setattr(setup, "open_source", lambda settings, given=None: FakeFmp(store, LAST).provider())
+    monkeypatch.setattr(setup, "open_source", lambda settings, name=None: FakeFmp(store, LAST).provider())
     monkeypatch.setattr("quantlab.data.load.last_settled_session", lambda now=None: LAST)
     args = type("A", (), {"first": FIRST, "symbols": None, "yes": False})()
     assert data_cli._update(args, s, read=lambda prompt: "n") == 1

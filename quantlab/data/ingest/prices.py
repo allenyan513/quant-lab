@@ -66,3 +66,20 @@ def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, las
     x["market_cap"] = x["market_cap"].where(x["market_cap"] > 0, x["shares"] * x["close"])
     x = x[(x["_k"] == 2) & (x["market_cap"] > 0)]
     return x.assign(known_date=x["date"])[CAP_COLUMNS].reset_index(drop=True)
+
+
+def statement_shares(statements: pd.DataFrame) -> pd.DataFrame:
+    """Share counts from the statements, for a source with no market cap history: (sid, date, shares), one row per
+    filing, dated the day it became knowable (known_date), shares = diluted weighted shares of the latest version.
+    Fed to cap_rows as the known share counts, a day's market cap is then the latest filing's shares x that day's close,
+    carried through splits. Pure function.
+    A known bias: the weighted average of the period, not the count on the day; it moves with buybacks and issuance only
+    at the next filing."""
+    cols = ["sid", "date", "shares"]
+    if statements.empty:
+        return pd.DataFrame(columns=cols)
+    s = statements.sort_values("version").drop_duplicates(["sid", "freq", "period_end"], keep="last")
+    s = s[s["shares_diluted"] > 0]
+    s = s.sort_values(["sid", "known_date", "period_end"]).drop_duplicates(["sid", "known_date"], keep="last")
+    return pd.DataFrame({"sid": s["sid"].to_numpy(), "date": pd.to_datetime(s["known_date"]).to_numpy(),
+                         "shares": s["shares_diluted"].astype("float64").to_numpy()}, columns=cols)

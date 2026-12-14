@@ -134,9 +134,7 @@ def _load_batch(store: Store, source: Provider, recorder: Recorder, symbols: dic
         splits, dividends = source.actions(symbols, first, last)
         ctx.write("splits", splits)
         ctx.write("dividends", dividends)
-        caps = source.market_caps(symbols, first, last)
-        no_seed = pd.DataFrame(columns=["sid", "date", "shares"])
-        ctx.write("market_cap", prices.cap_rows(caps, px, splits, no_seed))
+        caps = source.market_caps(symbols, first, last)            # empty from a source without them: see below
 
         sec = ctx.read("securities")
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
@@ -153,6 +151,12 @@ def _load_batch(store: Store, source: Provider, recorder: Recorder, symbols: dic
             # ctx.write("statements", add[add["version"] == 1])        # loading history produces no "restatements":
             # existing report periods are left alone
             ctx.write("statements", add[add["version"] == 1])
+        if "market_caps" in source.datasets:
+            seed = pd.DataFrame(columns=["sid", "date", "shares"])
+        else:                                     # the source has none: the statements' shares x the close
+            seed = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
+                                                    params=[list(symbols.values())]))
+        ctx.write("market_cap", prices.cap_rows(caps, px, splits, seed))
 
         # if len(px):                                           # a security "exists" from its first day with a price
         if len(px):
@@ -185,6 +189,9 @@ def _load_fx(store: Store, source: Provider, recorder: Recorder, first: date, la
     used = fx.used_currencies(store.read("statements", ["currency"]))
     todo = [c for c in used if c not in set(store.read("fx_daily", ["currency"])["currency"])]
     if not todo:
+        return store
+    if "fx" not in source.datasets:
+        log(f"FX: {source.title} doesn't provide FX rates; statements in {', '.join(todo)} stay unconverted")
         return store
     rows, failed = source.fx(todo, first, last)
     txn = store.begin(f"Load: FX ({len(todo)} foreign currencies)")

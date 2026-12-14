@@ -49,7 +49,7 @@ from quantlab.data.ingest import (
     statements,
 )
 from quantlab.data.portal import DataPortal
-from quantlab.data.providers.base import PROFILE, Provider
+from quantlab.data.providers.base import OPTIONAL, PROFILE, Provider
 from quantlab.data.quality import (
     SPLIT_RANGE,
     CheckResult,
@@ -191,7 +191,9 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
         for part, since in new_history:
             caps = _stack(caps, source.market_caps(part, since, day))
         caps = caps.drop_duplicates(["sid", "date"], keep="last")
-        ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
+        derive_caps = "market_caps" not in source.datasets
+        if not derive_caps:
+            ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
 
         # statements
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
@@ -210,6 +212,12 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
             ctx.write("statements", statements.merge_versions(existing, fresh, day))
             log(f"Statements: checked {len(todo):,} securities, wrote {ctx.rows.get('statements', 0):,} rows; "
                 f"{len(set(failed_statements) | set(failed_annual))} could not be fetched")
+
+        if derive_caps:             # the source has no market caps: the statements' shares x the close, after today's filings
+            shares = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
+                                                      params=[list(symbols.values())]))
+            seed = _stack(_last_shares(store, first), shares)
+            ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), seed))
 
         # FX: currencies seen in the statements; like prices, refetch the last few trading days; newly seen currencies
         # fetch the full history
@@ -231,7 +239,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
         adjust = _adjust_check(ctx, txn.preview(), symbols, day)
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
-                            reviews=reviews, adjust=adjust)
+                            reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
         # per-stock failures quarantine those stocks instead of stopping the update (quantlab/data/quarantine.py)
         isolated, notes, stop = quarantine.settle(txn.preview(), quarantined, checks, day, reviews)
         if stop is not None:
@@ -412,7 +420,7 @@ def _fx(ctx: Context, first: date) -> None:
     """Currencies seen in the statements (excluding USD): those with FX already refetch first..today; those without
     fetch everything from FX_START."""
     used = fx.used_currencies(ctx.read("statements", ["currency"]))
-    if not used:
+    if not used or "fx" not in ctx.source.datasets:
         return
     have = set(ctx.read("fx_daily", ["currency"])["currency"])
     old, new = [c for c in used if c in have], [c for c in used if c not in have]
@@ -444,6 +452,9 @@ def _events(ctx: Context, companies: dict[str, int], new_companies: dict[str, in
     """Earnings announcements (one calendar call), rating changes (page through the latest news), consensus estimates
     (rotating 1/10). New securities get the announcement and rating history filled in."""
     source, day = ctx.source, ctx.day
+    lacking = [d for d in ("earnings", "ratings", "estimates") if d not in source.datasets]
+    if lacking:
+        ctx.log(f"Not provided by {source.title}: {', '.join(lacking)}")
     earn = announcements
     rates = source.ratings_since(companies, done - timedelta(days=3))
     if new_companies:
