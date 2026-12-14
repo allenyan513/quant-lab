@@ -668,13 +668,12 @@ class Broker:
         if not due:
             return
         sids = sorted({o.symbol.id.sid for o in due})
-        px = portal.prices(sids, ("open",), first=day, last=day, adjust="raw")
+        px = portal.prices_on(sids, day, ("open",))
         opens = {int(sid): float(r["open"]) for (sid, _), r in px.iterrows() if math.isfinite(r["open"])}
         prev_day = portal.session_offset(day, -1)
-        prev = portal.prices(sids, ("close",), first=prev_day, last=prev_day, adjust="raw")
+        prev = portal.prices_on(sids, prev_day, ("close",))
         closes = {int(sid): float(r["close"]) for (sid, _), r in prev.iterrows() if math.isfinite(r["close"])}
-        split_today = set(portal.table("splits", ["sid"], "date = ? and sid in (select unnest(?::integer[]))",
-                                       [day, sids])["sid"].astype(int))
+        split_today = set(portal.rows_on("splits", day, sids, ["sid"])["sid"].astype(int))
         # sell first, then buy: the proceeds are in the cash before a cash account's buys are checked against it
         for o in sorted(due, key=lambda o: (o.quantity > 0, o.id)):
             self._unwait(o)
@@ -726,7 +725,7 @@ class Broker:
         sids = sorted(set(held) | waiting)
         if not sids:
             return
-        splits = portal.table("splits", ["sid", "ratio"], "date = ? and sid in (select unnest(?::integer[]))", [day, sids])
+        splits = portal.rows_on("splits", day, sids, ["sid", "ratio"])     # from a year kept in memory: no query per day
         for r in splits.itertuples():
             ratio = float(r.ratio) if r.ratio and r.ratio > 0 else None
             if ratio is None:
@@ -753,8 +752,7 @@ class Broker:
                     o.quantity = q
         if not held:
             return
-        divs = portal.table("dividends", ["sid", "amount"], "ex_date = ? and sid in (select unnest(?::integer[]))",
-                            [day, sorted(held)])
+        divs = portal.rows_on("dividends", day, sorted(held), ["sid", "amount"])
         for r in divs.itertuples():
             got = held[int(r.sid)].quantity * float(r.amount)
             self.cash += got
@@ -767,7 +765,7 @@ class Broker:
         if held:
             portal = self.ctx.market_portal(day)
             sids = [h.symbol.id.sid for h in held if h.symbol.id.sid is not None]
-            px = portal.prices(sids, ("close",), first=day, last=day, adjust="raw")
+            px = portal.prices_on(sids, day, ("close",))
             closes = {int(sid): float(r["close"]) for (sid, _), r in px.iterrows() if math.isfinite(r["close"])}
             self._close = {}
             judged = self._judged_wrong(portal, sids, day)

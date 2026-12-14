@@ -187,6 +187,79 @@ def test_dividend_adjustment_follows_the_clock(store):
     assert total.iloc[i - 1] < raw.iloc[i - 1] and total.iloc[i] == pytest.approx(raw.iloc[i])
 
 
+class _Wrong:
+    """Review verdicts: these (sid, day) prices judged wrong."""
+
+    def __init__(self, rows):
+        self.rows = pd.DataFrame({"sid": [s for s, _ in rows], "date": [ts(d) for _, d in rows], "verdict": "wrong"})
+
+    def verdicts(self, kind):
+        return self.rows if kind == "price" else self.rows.iloc[:0]
+
+
+def test_one_day_reads_give_the_same_rows_as_the_queries(store):
+    """prices_on / rows_on (the broker's reads, from a year kept in memory) against prices / table, at the close, before
+    the open, on a split and an ex-dividend day, across a year end, with a verdict blanking a price."""
+    sids = [K.SPY, K.SPLIT_4_FOR_1, K.DIVIDEND_PAYER, K.DELISTED, 999999]
+    ex = store.read("dividends", where="sid = ? order by ex_date", params=[K.DIVIDEND_PAYER])["ex_date"].iloc[5].date()
+    base = DataPortal(store, reviews=_Wrong([(K.SPY, date(2022, 6, 2))]))
+    for day in (K.SPLIT_DATE, date(2022, 6, 2), ex, date(2022, 12, 30), date(2023, 1, 3), date(2023, 7, 3)):
+        for p in (base.at(datetime(day.year, day.month, day.day, 16, 0)), base.at(day)):   # at the close; before the open
+            for fields in (("close",), ("open",), ("open", "close", "volume")):
+                pd.testing.assert_frame_equal(p.prices_on(sids, day, fields),
+                                              p.prices(sids, fields, first=day, last=day, adjust="raw"))
+            for name, col, columns in (("splits", "date", ["sid", "ratio"]), ("dividends", "ex_date", ["sid", "amount"])):
+                want = p.table(name, columns, f"{col} = ? and sid in (select unnest(?::integer[]))", [day, sids])
+                pd.testing.assert_frame_equal(p.rows_on(name, day, sids, columns), want.reset_index(drop=True))
+    p = base.at(datetime(2022, 6, 2, 16, 0))
+    assert np.isnan(p.prices_on([K.SPY], date(2022, 6, 2))["close"].iloc[0])            # the verdict blanks it
+    assert len(p.rows_on("splits", K.SPLIT_DATE, [K.SPLIT_4_FOR_1], ["ratio"])) == 1
+    assert p.prices_on([], date(2022, 6, 2)).empty
+    with pytest.raises(NotVisible):
+        p.rows_on("delistings", date(2022, 6, 2), [K.DELISTED], ["sid"])
+
+
+@pytest.mark.slow   # ~27 s (about 10,000 reference queries): runs in the release CI; the targeted test above runs in every check.sh
+def test_one_day_reads_match_the_queries_on_every_day_for_every_security(store):
+    """The broker's reads (prices_on / rows_on) keep their own copy of the point-in-time cut; a rule changed in prices() or
+    table() and not there would let the broker fill on other data than the algorithm sees, silently. So: every trading
+    day of the fake data, every security, at the close and before the open, walking forward like a backtest (years are
+    dropped as it goes), with verdicts blanking a few prices. Any difference fails here."""
+    sids = sorted(int(s) for s in store.read("securities", ["sid"])["sid"]) + [999999]
+    days = DataPortal(store).sessions()
+    rng = np.random.default_rng(0)
+    wrong = [(int(rng.choice(sids[:-1])), days[int(i)]) for i in rng.integers(0, len(days), 40)]
+    base = DataPortal(store, reviews=_Wrong(wrong))
+    fields = ("open", "high", "low", "close", "volume")
+    actions = {name: (TABLES[name].date_col, list(TABLES[name].columns)) for name in ("splits", "dividends")}
+    for day in days:
+        for p in (base.at(datetime(day.year, day.month, day.day, 16, 0)), base.at(day)):   # at the close; before the open
+            for asked in (day, p.session_offset(day, -1)):                                 # the day, and the previous close
+                pd.testing.assert_frame_equal(p.prices_on(sids, asked, fields),
+                                              p.prices(sids, fields, first=asked, last=asked, adjust="raw"), obj=f"{asked}")
+            for name, (col, columns) in actions.items():
+                want = p.table(name, columns, f"{col} = ? and sid in (select unnest(?::integer[]))", [day, sids])
+                pd.testing.assert_frame_equal(p.rows_on(name, day, sids, columns), want.reset_index(drop=True),
+                                              obj=f"{name} {day}")
+    assert any(base.at(datetime(d.year, d.month, d.day, 16, 0)).prices_on([s], d)["close"].isna().all() for s, d in wrong)
+
+
+def test_one_day_reads_query_once_per_year(store, monkeypatch):
+    """A year of trading days costs one read per table (plus one when a new security is asked for), not one per day."""
+    calls = []
+    real = type(store).read
+    monkeypatch.setattr(type(store), "read", lambda self, *a, **kw: calls.append(a[0]) or real(self, *a, **kw))
+    base = DataPortal(store)
+    calls.clear()
+    for day in base.sessions(date(2023, 1, 1), date(2023, 12, 31)):
+        p = base.at(datetime(day.year, day.month, day.day, 16, 0))
+        p.prices_on([K.SPY], day, ("open", "close"))
+        p.rows_on("splits", day, [K.SPY], ["ratio"])
+        p.rows_on("dividends", day, [K.SPY], ["amount"])
+    p.prices_on([K.SPY, K.DIVIDEND_PAYER], date(2023, 12, 29))
+    assert sorted(calls) == ["dividends", "prices_daily", "prices_daily", "splits"]
+
+
 def test_price_matrix(portal):
     m = portal.price_matrix("close", first=date(2024, 12, 2))
     assert m.index[0] == ts("2024-12-02") and m.index[-1] == ts("2024-12-31") and m.index.is_monotonic_increasing

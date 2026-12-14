@@ -60,6 +60,9 @@ class _Shared:
         # one year of the features table: ((year, grid, only_universe), every row of it), read once; each call still
         # cuts it by date and known_date (DataPortal._features_on)
         self.features_year: tuple[tuple, pd.DataFrame] | None = None
+        # the broker's one-day reads (DataPortal.prices_on / rows_on): (table, year) -> (sids read so far, None = all;
+        # every row of that year for them, no known_date cut). Each call still cuts by date and known_date.
+        self.year_rows: dict[tuple[str, int], tuple[set[int] | None, pd.DataFrame]] = {}
 
 
 class DataPortal:
@@ -193,6 +196,70 @@ class DataPortal:
         if adjust != "raw" and len(px):
             px = self._adjust(px, adjust)
         return px.set_index(["sid", "date"])[list(fields)]
+
+    def prices_on(self, sids: Sequence[int], day: date, fields: Sequence[str] = ("close",)) -> pd.DataFrame:
+        """The same rows as prices(sids, fields, first=day, last=day, adjust="raw"), read from a year kept in memory.
+        For the broker simulation, which asks for one day of its holdings at every open and close: one query each was
+        most of a long backtest (2026-12-14: 2 ETFs over 19 years, 14,500 queries, 23 s of 29 s). Each security's year
+        is read once; the cut by date and known_date is made here on every call, so nothing unknown at "now" comes out."""
+        need = list(dict.fromkeys(["sid", "date", *fields]))
+        if not len(sids) or day > self.visible_through:
+            return TABLES["prices_daily"].empty()[need].set_index(["sid", "date"])[list(fields)]
+        rows = self._year("prices_daily", day.year, [int(s) for s in sids])
+        px = self._on(rows, "date", day, sids)[need].copy()
+        if self.reviews is not None and len(px):
+            px = _blank(px, self.reviews.verdicts("price"), [c for c in ("open", "high", "low", "close") if c in px])
+        return px.set_index(["sid", "date"])[list(fields)]
+
+    def rows_on(self, name: str, day: date, sids: Sequence[int], columns: Sequence[str]) -> pd.DataFrame:
+        """The same rows as table(name, columns, "<its date column> = day and sid in sids"), read from a year kept in
+        memory (see prices_on). For the broker's splits and dividends of the day."""
+        spec = TABLES[name]
+        if not spec.visible:
+            raise NotVisible(f"{name} is only for evaluation and simulation, it cannot be read through DataPortal")
+        rows = self._year(name, day.year, None)
+        return self._on(rows, spec.date_col, day, sids)[list(columns)].reset_index(drop=True)
+
+    def _year(self, table: str, year: int, sids: list[int] | None) -> pd.DataFrame:
+        """Every row of `table` dated in `year`, of these securities (None = all), ordered by (date, sid), with no
+        known_date cut: only prices_on / rows_on read it, and they cut it. Securities not read yet are added in one
+        query; years more than one before `year` are dropped (a backtest moves forward; the previous year serves the
+        previous close on the first day of a year)."""
+        cache = self._shared.year_rows
+        have, rows = cache.get((table, year), (set(), None))
+        if rows is not None and have is None:            # every security of the year is here already
+            return rows
+        if sids is None:
+            missing, have, rows = None, set(), None      # read the whole year
+        else:
+            missing = sorted(set(sids) - have)
+            if rows is not None and not missing:
+                return rows
+        spec = TABLES[table]
+        col = spec.date_col
+        where, args = [f"{col} >= ? and {col} <= ?"], [date(year, 1, 1), date(year, 12, 31)]
+        if missing is not None:
+            where.append("sid in (select unnest(?::integer[]))")
+            args.append(missing)
+        got = self.store.read(table, None, " and ".join(where) + f" order by {col}, sid", args,
+                              partitions=[str(year)] if spec.by_year else None)
+        if rows is not None and len(got):
+            got = pd.concat([rows, got]).sort_values([col, "sid"], kind="stable").reset_index(drop=True)
+        elif rows is not None:
+            got = rows
+        for key in [k for k in cache if k[0] == table and k[1] < year - 1]:
+            del cache[key]
+        cache[(table, year)] = (None if missing is None else have | set(missing), got)
+        return got
+
+    def _on(self, rows: pd.DataFrame, col: str, day: date, sids: Sequence[int]) -> pd.DataFrame:
+        """The rows of `day` (rows ordered by col) of these securities known by visible_through, quarantined ones left
+        out."""
+        t = pd.Timestamp(day)
+        out = rows.iloc[rows[col].searchsorted(t, "left"):rows[col].searchsorted(t, "right")]
+        gate = "known_date" if "known_date" in out.columns else col
+        out = out[(out[gate] <= pd.Timestamp(self.visible_through)).to_numpy() & out["sid"].isin([int(s) for s in sids]).to_numpy()]
+        return self._drop(out)
 
     def price_matrix(self, field: str = "close", first: date | None = None, last: date | None = None,
                      adjust: Literal["raw", "split", "total"] = "total") -> pd.DataFrame:
