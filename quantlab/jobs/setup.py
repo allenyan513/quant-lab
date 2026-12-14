@@ -1,22 +1,20 @@
 """Fill a laptop's data/ from a data source (FMP with the user's own key), and keep it up to date: what `ql data update`
 runs.
 
-The first time (data/ empty), in stages, each resumable:
-  1. load       the last LOAD_YEARS of history for every listed security (quantlab/data/load.py): usable data within the hour
-  2. backfill   the rest back to `first`, and the tables only backfill fetches: annual statements, earnings dates,
-                analyst ratings, sectors (quantlab/data/backfill.py)
-  3. delisted   companies delisted since `first`, so backtests don't see only the survivors (backfill.add_delisted)
-  4. french     the Fama-French factors (Ken French's site, not FMP)
-  5. features   the daily feature grid from `first` + FEATURE_LEAD_YEARS (lookbacks need the years before)
+The first time (data/ empty), the last `years` of history (default DEFAULT_YEARS), in stages, each resumable:
+  1. load       every listed security, every table, in one pass (quantlab/data/load.py)
+  2. delisted   companies delisted since the start, so backtests don't see only the survivors (quantlab/data/delisted.py)
+  3. french     the Fama-French factors (Ken French's site, not the data source)
+  4. features   the daily feature grid, from FEATURE_LEAD_DAYS after the start (lookbacks need the year before)
 Which stages are done, and the range, are in <data>/raw/_setup.json: a rerun (after Ctrl-C, a lost connection, a
-sleeping laptop) skips them, and the stage it stopped in continues from its own progress file.
+sleeping laptop) skips them, and the stage it stopped in continues from its own progress file. More years later means a
+new data/: history is not extended backwards.
 
 Afterwards (data/ loaded): catch_up brings the data to the latest settled close (update.update) and builds the features
 of the days since.
 
-The November 2026 load took the same route (3 years, then the backfill): it fetches prices once, and statements and
-splits twice (load and backfill each ask), about 21 calls per security against 16 for one pass from 2006, in exchange
-for using load() and backfill() as they are, tested.
+The number of years changes the disk more than the time: FMP returns about 19 years of prices in one call, so a call
+per table per security covers 5 years or 19 alike.
 """
 import json
 from dataclasses import dataclass, field
@@ -28,19 +26,29 @@ from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data import load as loader
 from quantlab.data import lock, mirror, providers
-from quantlab.data.backfill import add_delisted, backfill
+from quantlab.data.delisted import add_delisted
 from quantlab.data.providers.base import Provider
 from quantlab.data.store import Store, updated_through
 
-FIRST = date(2006, 1, 1)            # where the history starts by default (what QuantLab's own studies use)
-LOAD_YEARS = 3                      # stage 1 covers this many years before the last close
-FEATURE_LEAD_YEARS = 2              # features start this long after the data: 12-month lookbacks and 12 quarters of SUE
-MIN_YEARS = 3                       # the shortest history `first` may ask for
-DELISTED_ESTIMATE = 2600            # companies delisted since 2006 that the November load added (2,570 delistings rows)
-MB_PER_SECURITY = 0.25              # tables only: 1.7 GB for 8,171 securities over 2006-2026
+DEFAULT_YEARS = 5                   # short enough to download in an afternoon and start using
+MIN_YEARS = 2                       # one year of lookback, at least one of features
+FEATURE_LEAD_DAYS = 366             # features start this long after the data: 12-month lookbacks (the 12 quarters of SUE
+                                    # come from statements the load fetches from before the start)
+DELISTED_PER_YEAR = 130             # companies delisted per year: 2,570 delistings rows over 2006-2026 in the November load
+MB_PER_SECURITY_YEAR = 0.0125       # tables only: 1.7 GB for 8,171 securities over 20 years
 FEATURES_GB_PER_YEAR = 0.28         # the daily grid: 5.2 GB for 2008-2026
-MAX_MISSED, MAX_MISSED_SHARE = 10, 0.02       # more misses than this after a second pass: an outage, not FMP's gaps
-STAGES = ("load", "backfill", "delisted", "french", "features")
+MAX_MISSED, MAX_MISSED_SHARE = 10, 0.02       # more misses than this after a second pass: an outage, not the source's gaps
+STAGES = ("load", "delisted", "french", "features")
+
+
+def start_of(years: float, last: date) -> date:
+    """Where `years` of history before `last` begins."""
+    return last - timedelta(days=round(365.25 * years))
+
+
+def features_from(first: date) -> date:
+    """The first day the features are built for, when the data starts at first."""
+    return first + timedelta(days=FEATURE_LEAD_DAYS)
 
 
 @dataclass
@@ -118,10 +126,10 @@ def check_own_data(settings: Settings) -> None:
                             fix="delete QUANTLAB_DATA_ORIGIN from .env to keep your own data")
 
 
-def check_first(first: date, last: date) -> None:
-    if first > last - timedelta(days=365 * MIN_YEARS):
-        raise QuantLabError(f"--from {first} leaves less than {MIN_YEARS} years before {last}",
-                            fix=f"use --from {last.year - MIN_YEARS} or earlier: the features look back up to 3 years")
+def check_years(years: float) -> None:
+    if years < MIN_YEARS:
+        raise QuantLabError(f"--years {years:g} is too short",
+                            fix=f"use --years {MIN_YEARS} or more: the features look back a year before their first day")
 
 
 def probe(src: Provider, first: date) -> None:
@@ -136,48 +144,40 @@ def estimate(src: Provider, first: date, last: date, only: list[str] | None = No
         n, gone = len(set(only) | set(BENCHMARKS)), 0
     else:
         n = len(set(src.listing()["symbol"]) | set(BENCHMARKS) | set(ETFS))
-        gone = round(DELISTED_ESTIMATE * min(1.0, (last - first).days / (last - FIRST).days))
-    years = max(0.0, (last - first).days / 365.25 - FEATURE_LEAD_YEARS)
-    disk = (n + gone) * MB_PER_SECURITY / 1024 + years * FEATURES_GB_PER_YEAR * (1 if only is None else 0.01)
-    return Estimate(first, last, n, gone, src.estimate_calls(n, gone), src.rate, round(disk, 1))
+        gone = round(DELISTED_PER_YEAR * (last - first).days / 365.25)
+    years = (last - first).days / 365.25
+    grid = max(0.0, (last - features_from(first)).days / 365.25)
+    disk = (n + gone) * years * MB_PER_SECURITY_YEAR / 1024 + grid * FEATURES_GB_PER_YEAR * (1 if only is None else 0.01)
+    return Estimate(first, last, n, gone, src.estimate_calls(n, gone, first, last), src.rate, round(disk, 1))
 
 
-def first_load(settings: Settings, first: date = FIRST, last: date | None = None, only: list[str] | None = None, *,
-               source: Provider | None = None, french_get=None, log=print) -> str:
-    """Run (or resume) the stages above into settings.data_root. Returns the data version. only: these symbols alone, for
-    a trial. source: where the data comes from (default: open_source); recorded in data/source.json, so a resume and every
+def first_load(settings: Settings, years: float = DEFAULT_YEARS, last: date | None = None,
+               only: list[str] | None = None, *, source: Provider | None = None, french_get=None, log=print) -> str:
+    """Run (or resume) the stages above into settings.data_root: the `years` before `last` (default: the last settled
+    close). Returns the data version. A resume keeps the range it started with. only: these symbols alone, for a trial. source: where the data comes from (default: open_source); recorded in data/source.json, so a resume and every
     later update ask the same one. french_get: how to download the Fama-French files (None: skip them, as tests do)."""
     root = Path(settings.data_root)
     check_own_data(settings)
     p = Progress.read(root)
     if p is None:
+        check_years(years)
         last = last or loader.last_settled_session()
-        check_first(first, last)
-        p = Progress(root / "raw" / "_setup.json", first, last, only)
+        p = Progress(root / "raw" / "_setup.json", start_of(years, last), last, only)
         p.mark()
     else:
         log(f"Resuming the first load ({p.first} to {p.last}); done: {', '.join(p.done) or 'nothing yet'}")
     src = source or open_source(settings)
     if providers.recorded(settings) is None:
         providers.record(settings, src.name)
-    load_first = max(p.first + timedelta(days=365), p.last - timedelta(days=round(365.25 * LOAD_YEARS)))
     with lock.held(settings) as got:
         if not got:
             raise QuantLabError("Another QuantLab job is writing data/ (its lock is data/.lock)", fix="wait for it, then run again")
         if "load" not in p.done:
-            log(f"\n[1/5] Load {load_first} to {p.last}")
-            loader.load(root, settings, load_first, p.last, p.only, source=src, log=log)
+            log(f"\n[1/4] Load {p.first} to {p.last}")
+            loader.load(root, settings, p.first, p.last, p.only, source=src, log=log)
             p.mark("load")
-        if "backfill" not in p.done:
-            log(f"\n[2/5] Backfill to {p.first}")
-            r = backfill(root, settings, p.first, source=src, only=p.only, log=log)
-            if r.failed:                       # its progress file skips what is done: a second pass asks only for the misses
-                log(f"  Trying the {len(set(r.failed))} that could not be fetched once more")
-                r = backfill(root, settings, p.first, source=src, only=p.only, log=log)
-            _give_up_or_go_on("backfill", set(r.failed), root, log)
-            p.mark("backfill")
         if "delisted" not in p.done:
-            log(f"\n[3/5] Companies delisted since {p.first}")
+            log(f"\n[2/4] Companies delisted since {p.first}")
             r = add_delisted(root, settings, p.first, source=src, only=p.only, log=log)
             added = r.added
             if r.left:
@@ -188,12 +188,12 @@ def first_load(settings: Settings, first: date = FIRST, last: date | None = None
             p.mark("delisted")
         if "french" not in p.done:
             if french_get is not None:
-                log("\n[4/5] Fama-French factors")
+                log("\n[3/4] Fama-French factors")
                 _french(root, french_get)
             p.mark("french")
         if "features" not in p.done:
-            start = date(p.first.year + FEATURE_LEAD_YEARS, 1, 1)
-            log(f"\n[5/5] Features from {start}, one year at a time")
+            start = features_from(p.first)
+            log(f"\n[4/4] Features from {start}, one year at a time")
             build_features(root, start, set(p.feature_years), on_year=lambda y: p.mark(year=y), log=log)
             p.mark("features")
     log(f"\nDone: {src.calls:,} calls, {src.bytes / 1e9:,.1f} GB from {src.title} this run")
@@ -257,7 +257,7 @@ def catch_up(settings: Settings, day: date | None = None, *, source: Provider | 
         if have:
             start = cal.next_session(have)
         else:
-            start = date(date.fromisoformat(Store(root).info("calendar")["min_date"]).year + FEATURE_LEAD_YEARS, 1, 1)
+            start = features_from(date.fromisoformat(Store(root).info("calendar")["min_date"]))
         build_features(root, start, log=log)
     return report
 

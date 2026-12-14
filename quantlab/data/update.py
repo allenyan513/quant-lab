@@ -356,7 +356,7 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
 def _new_history(store: Store, sec: pd.DataFrame, new_symbols: dict[str, int], day: date) -> list[tuple[dict[str, int], date]]:
     """How far back to fetch newly appeared securities: [(codes, first day)]. A stock: NEW_HISTORY_DAYS. An ETF: from the
     first day of the trading calendar, because ETFs are named by hand (ingest.ETFS) to be backtested over the whole
-    history, and the backfill skips them (it only fills the time before the first load)."""
+    history."""
     etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
     stocks = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
     funds = {s: sid for s, sid in new_symbols.items() if sid in etfs}

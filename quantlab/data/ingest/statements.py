@@ -7,7 +7,7 @@ Point-in-time rules:
 - Versions: the first time a period enters the store it is version 1. If the source's numbers later change, append a row with
   version + 1, and known_date is the day we noticed the change.
   Old versions are never deleted or changed. When loading history all statements are version 1: restatements cannot be
-  seen in the backfilled history, a known bias.
+  seen in the history of the first load, a known bias.
 """
 from datetime import date, datetime, time, timedelta
 

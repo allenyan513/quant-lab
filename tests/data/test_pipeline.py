@@ -131,7 +131,7 @@ def test_load_statements(after_load, store):
     sid = sid_of(got, world_symbol(store, K.SPLIT_4_FOR_1))
     cols = ["period_end", "version", "fiscal_year", "fiscal_period", "known_date", "known_imputed", "revenue",
             "net_income", "total_debt", "total_equity", "cfo"]
-    a = got.read("statements", cols, "sid = ? order by period_end", [sid])
+    a = got.read("statements", cols, "sid = ? and freq = 'Q' order by period_end", [sid])
     b = store.read("statements", cols, "sid = ? and freq = 'Q' and known_date <= ? order by period_end",
                    [K.SPLIT_4_FOR_1, date(2022, 12, 30)]).tail(len(a)).reset_index(drop=True)
     assert len(a) == 20                                      # load 2 years of history, take the latest 20 quarters

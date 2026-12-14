@@ -1,6 +1,6 @@
 """ql data (update, pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
 
-    ql data update [--from D] [--symbols A,B] [--source fmp] [--yes]
+    ql data update [--years N] [--symbols A,B] [--source fmp] [--yes]
                                       the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
                                       continue); afterwards: bring it up to the latest close and build the new features
                                       (quantlab/jobs/setup.py)
@@ -64,8 +64,8 @@ def register(user, admin) -> None:
     rv.set_defaults(func=_review)
     up = user_data.add_parser("update", help="Fill data/ from a data source (FMP with your own key; the first time: hours, "
                                              "resumable), then bring it up to the latest close")
-    up.add_argument("--from", dest="first", type=date.fromisoformat,
-                    help="First time only: where the history starts (default 2006-01-01; at least 3 years back)")
+    up.add_argument("--years", type=float,
+                    help="First time only: how many years of history (default 5; 20 takes about as long, on more disk)")
     up.add_argument("--symbols", help="First time only: these symbols alone, comma separated (a quick trial, e.g. AAPL,MSFT)")
     up.add_argument("--source", choices=sorted(providers.SOURCES),
                     help="First time only: where the data comes from (default fmp); later updates use the same one")
@@ -135,8 +135,9 @@ def _update(args, settings, read=None) -> int:
         console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
         return 1
     if st == "catch_up":
-        if args.first or args.symbols or getattr(args, "source", None):
-            print("--from, --symbols and --source are for the first load; this data is already loaded", file=sys.stderr)
+        if args.years or args.symbols or getattr(args, "source", None):
+            print("--years, --symbols and --source are for the first load; this data is already loaded "
+                  "(for more years, load into a new data directory)", file=sys.stderr)
             return 2
         return _catch_up(settings, setup, say)
     if st == "resume":
@@ -144,9 +145,11 @@ def _update(args, settings, read=None) -> int:
         return _loaded(version)
     from quantlab.data.load import last_settled_session  # lazy: loads pandas
     only = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
-    first, last = args.first or setup.FIRST, last_settled_session()
+    years = args.years or setup.DEFAULT_YEARS
     setup.check_own_data(settings)
-    setup.check_first(first, last)
+    setup.check_years(years)
+    last = last_settled_session()
+    first = setup.start_of(years, last)
     src = setup.open_source(settings, getattr(args, "source", None))
     say(f"Checking {src.title} (your key and plan)...")
     setup.probe(src, first)
@@ -171,7 +174,7 @@ def _update(args, settings, read=None) -> int:
         say(m)
 
     from quantlab.data.ingest import french  # lazy: loads pandas
-    version = setup.first_load(settings, first, last, only, source=src, french_get=french.download, log=progress)
+    version = setup.first_load(settings, years, last, only, source=src, french_get=french.download, log=progress)
     return _loaded(version)
 
 

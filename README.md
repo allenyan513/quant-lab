@@ -1,7 +1,7 @@
 # QuantLab
 
 QuantLab is an open-source command-line app for building stock-trading strategies with machine learning.
-You pull 20 years of US stock data from [Financial Modeling Prep](https://site.financialmodelingprep.com/) (FMP) to your laptop with your own key. Then, for each strategy, a notebook trains a model that ranks stocks.
+You pull years of US stock data (5 by default, up to 20) from [Financial Modeling Prep](https://site.financialmodelingprep.com/) (FMP) to your laptop with your own key. Then, for each strategy, a notebook trains a model that ranks stocks.
 A backtest trades the model's picks day by day over past years, and a paper-trading node keeps trading them forward on simulated money.
 Strategies are written in QuantConnect's style (a class with `initialize()` and scheduled events).
 The core logic lives in `quantlab/`, apart from the command line in `quantlab/cli/`.
@@ -25,7 +25,7 @@ so everyone pulls their own, and it stays on their laptop.
 
 ```bash
 cp .env.example .env         # then put your key after QUANTLAB_FMP_API_KEY=
-uv run ql data update        # the first time: shows the cost, then about 4 hours (Ctrl-C and rerun to continue)
+uv run ql data update        # the first time: shows the cost, then about 2 hours for 5 years (Ctrl-C and rerun to continue)
 uv run ql doctor             # checks settings, data, strategies; every problem comes with the command that fixes it
 ```
 

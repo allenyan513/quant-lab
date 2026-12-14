@@ -8,7 +8,7 @@ QuantLab asks a data source a fixed set of questions (today's listing, a stock's
 flowchart LR
     A["FMP API"] --> FA["FMP adapter<br/>providers/fmp/"]
     B["another source"] -.-> BA["its adapter<br/>providers/&lt;name&gt;/"]
-    FA -->|"rows of QuantLab's tables"| L["Loaders<br/>load, update, backfill"]
+    FA -->|"rows of QuantLab's tables"| L["Loaders<br/>load, update, delisted"]
     BA -.-> L
     L --> R["QuantLab's rules<br/>ingest/: sids, versions,<br/>market caps, delistings"]
     R --> C{Checks}

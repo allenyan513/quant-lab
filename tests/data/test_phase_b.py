@@ -1,4 +1,4 @@
-"""The transform of five tables, the new daily-update steps, suspicious values and manual review, backfill, sync and cleanup, adding delisted companies."""
+"""The transform of five tables, the new daily-update steps, suspicious values and manual review, the one-pass load, sync and cleanup, adding delisted companies."""
 import json
 import shutil
 from datetime import UTC, date, datetime, timedelta
@@ -6,10 +6,9 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 import pytest
 from fake_fmp import FakeFmp
-from test_pipeline import FIRST, evening, loaded, sid_of, world_symbol
+from test_pipeline import evening, loaded, sid_of, world_symbol
 
 from quantlab.data import quality as Q
-from quantlab.data.backfill import backfill
 from quantlab.data.ingest import delistings, estimates, sectors
 from quantlab.data.providers.fmp import parse
 from quantlab.data.store import Store
@@ -237,38 +236,21 @@ def test_suspects_on_clean_data_are_empty(store):
 
 
 @pytest.mark.slow
-def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
-    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
-    spy = sid_of(got, "SPY")
-    with pytest.raises(Exception, match="is not before"):
-        backfill(got.root, settings, date(2022, 6, 1), source=fake.provider(), log=lambda m: None)
-    before = got.read("prices_daily", where="date >= '2022-01-03'")
-    stmts = got.read("statements")
-    first = backfill(got.root, settings, FIRST, ("prices", "statements"), source=fake.provider(), batch=20, budget_gb=1e-9,
-                     log=lambda m: None)
-    assert first.stopped and first.done["prices"] == 20 and first.left["prices"] > 0
-    rest = backfill(got.root, settings, FIRST, source=fake.provider(), batch=20, log=lambda m: None)
-    assert not rest.stopped and all(n == 0 for n in rest.left.values())
-    new = Store(got.root, rest.version)
-    after = new.read("prices_daily", where="date >= '2022-01-03'")
-    pd.testing.assert_frame_equal(before.reset_index(drop=True), after.reset_index(drop=True))     # existing ones are untouched
-    for world_sid in (K.SPY, K.SPLIT_4_FOR_1, K.REVERSE_SPLIT):
-        sid = sid_of(new, world_symbol(store, world_sid))
-        a = new.read("prices_daily", ["date", "close"], "sid = ? and date < '2022-01-03' order by date", [sid])
-        b = store.read("prices_daily", ["date", "close"], "sid = ? and date >= ? and date < '2022-01-03' order by date",
-                       [world_sid, FIRST])
-        pd.testing.assert_frame_equal(a.reset_index(drop=True), b.reset_index(drop=True))
-    assert new.info("calendar")["min_date"] == str(FIRST)
-    splits = new.read("splits", where="sid = ?", params=[sid_of(new, world_symbol(store, K.REVERSE_SPLIT))])
-    assert splits["date"].tolist() == [ts(K.REVERSE_SPLIT_DATE)]
-    old = stmts.merge(new.read("statements"), on=["sid", "freq", "period_end", "version"], suffixes=("", "_new"))
-    assert len(old) == len(stmts) and (old["known_date"] == old["known_date_new"]).all()
-    assert len(new.read("statements", where="freq = 'A'")) > 0 and len(new.read("earnings")) > 0
-    sec = new.read("securities").set_index("sid")
-    assert sec.at[spy, "first_date"] <= ts(FIRST)                        # the listing date (profile) is even earlier than the backfill start
-    sect = new.read("sectors")
-    assert (sect.drop_duplicates("sid").set_index("sid")["date"] <= sec.loc[sect["sid"].unique(), "first_date"]).all()
-    assert not Q.blocking_failures(Q.run_checks(new, date(2022, 12, 30)))
+def test_one_load_brings_every_table(store, tmp_path, settings):
+    """The first load fetches every table in one pass: prices from its start, statements (quarterly and annual, from 12
+    quarters before its start), earnings, ratings and sectors; nothing known after its end; and the checks pass."""
+    last = date(2023, 12, 29)
+    got, _ = loaded(store, tmp_path, settings, last, first=date(2022, 1, 3))
+    assert got.info("calendar")["min_date"] == "2022-01-03"
+    st = got.read("statements")
+    assert set(st["freq"]) == {"Q", "A"} and st["period_end"].min() < ts("2021-01-01")         # SUE's 12 quarters
+    for table in ("statements", "earnings", "ratings"):
+        rows = got.read(table)
+        assert len(rows) and rows["known_date"].max() <= ts(last), table
+    sect = got.read("sectors")
+    assert len(sect) and (sect["date"] == ts("2022-01-03")).all()               # the sector seen today, from the start
+    assert sect["sid"].isin(set(got.read("securities", ["sid", "security_type"]).query("security_type != 'etf'")["sid"])).all()
+    assert not Q.blocking_failures(Q.run_checks(got, last))
 
 
 # -- Import the old cache --
@@ -408,8 +390,8 @@ def test_fx_rows_invert_and_keep_sessions():
 
 
 @pytest.mark.slow
-def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settings):
-    """Loading brings the FX rates of the foreign currencies used in the statements; the daily update refetches the last few days; backfill fills back to the start; two checks watch it."""
+def test_load_and_update_fill_fx_and_checks_watch_it(store, tmp_path, settings):
+    """Loading brings the FX rates of the foreign currencies used in the statements; the daily update refetches the last few days; two checks watch it."""
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     world = store.read("fx_daily").set_index(["currency", "date"])["usd_per_unit"]
     mine = got.read("fx_daily")
@@ -423,12 +405,7 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     assert len(new.read("fx_daily", where="date = ?", params=[day])) == 2
     checks = {c.name: c for c in report.checks}
     assert checks["fx.coverage"].ok and "All 2 foreign currencies" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
-    rest = backfill(new.root, settings, FIRST, ("fx",), source=fake.provider(), log=lambda m: None)
-    full = Store(new.root, rest.version).read("fx_daily")
-    assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
-    assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
-                                  & (world.index.get_level_values("date") <= ts(day))])
-    assert fake.unarchived(got.root) == []                   # #369: the FX backfill's responses were not archived
+    assert fake.unarchived(got.root) == []                   # #369: every response is archived
 
 
 def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
@@ -456,15 +433,17 @@ def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
 # -- Add delisted companies --
 
 def test_delisted_candidates_and_identity():
-    from quantlab.data.backfill import candidates, match_prices
+    from quantlab.data.delisted import candidates, match_prices
     rows = [{"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2022-03-01"},
             {"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2015-05-01"},        # an earlier delisting of the same ticker
             {"symbol": "BBB", "exchange": "LSE", "delisted_date": "2022-03-01"},         # not a US exchange
             {"symbol": "CCC", "exchange": "NASDAQ", "delisted_date": "2030-01-01"},      # in the future
-            {"symbol": "DDD", "exchange": "NASDAQ", "delisted_date": "2023-01-05"}]      # the ticker is in use now
-    got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18))
+            {"symbol": "DDD", "exchange": "NASDAQ", "delisted_date": "2023-01-05"},      # the ticker is in use now
+            {"symbol": "EEE", "exchange": "NYSE", "delisted_date": "2020-12-31"}]        # gone before the data starts
+    got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18), since=date(2021, 1, 4))
     assert [(x["symbol"], x["_date"]) for x in got] == [("AAA", date(2022, 3, 1))]
     assert skipped == {"delisting date in the future": 1, "symbol now used by another security": 1}
+    assert "EEE" in [x["symbol"] for x in candidates(rows, {"DDD"}, date(2026, 11, 18))[0]]     # no start: any day
     px = pd.DataFrame({"sid": [1, 1, 1, 2, 2], "date": pd.to_datetime(["2022-02-25", "2022-03-01", "2022-05-01",
                                                                        "2019-01-02", "2019-06-03"]), "close": 1.0})
     kept, ok = match_prices(px, {1: date(2022, 3, 1), 2: date(2022, 3, 1)})
@@ -473,7 +452,7 @@ def test_delisted_candidates_and_identity():
 
 def test_not_really_gone():
     """Ticker changed, or another share class: if the same company has a common stock with prices overlapping more than 30 days, it does not count as delisted. Ones that follow on one after another, ones without a CIK, and other companies' are kept."""
-    from quantlab.data.backfill import not_really_gone
+    from quantlab.data.delisted import not_really_gone
     d = pd.to_datetime
     others = pd.DataFrame({"sid": [1, 2], "company_id": ["0000000001", "0000000002"],
                            "first": d(["2006-01-03", "2022-06-01"]), "last": d(["2026-11-18", "2026-11-18"])})
@@ -496,7 +475,7 @@ def test_not_really_gone():
 @pytest.mark.slow
 def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settings):
     """Loaded only at the end of 2023; the DELISTED company was delisted in June and is not on the list. After adding delisted companies it comes back, with prices equal to the world's, plus last_date and delistings."""
-    from quantlab.data.backfill import add_delisted
+    from quantlab.data.delisted import add_delisted
     got, fake = loaded(store, tmp_path, settings, date(2023, 12, 29), first=date(2023, 1, 3))
     gone = world_symbol(store, K.DELISTED)
     assert got.read("symbols", where="symbol_fmp = ?", params=[gone]).empty

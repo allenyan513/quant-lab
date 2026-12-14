@@ -45,33 +45,32 @@ The first time it checks your key and plan with a few calls, then says what the 
 
 ```text
 Checking your FMP key and plan...
-  History     2006-01-01 to 2026-12-11
-  Securities  5,540 listed now, about 2,600 delisted since 2006
-  FMP calls   about 147,715
-  Time        about 4.1 hours at 600 calls a minute (slower if your plan allows fewer)
-  Disk        about 7.3 GB in data/
+  History     2021-12-11 to 2026-12-11
+  Securities  5,540 listed now, about 650 delisted since 2021
+  FMP calls   about 81,295
+  Time        about 2.3 hours at 600 calls a minute (slower if your plan allows fewer)
+  Disk        about 1.5 GB in data/
 
 Stop it any time with Ctrl-C: the same command continues where it stopped.
 Start? [y/N]
 ```
 
-Answer `y` and leave it running. It goes in five stages, and each one is kept as it finishes:
+By default it loads the last 5 years. Answer `y` and leave it running. It goes in four stages, and each one is kept as it finishes:
 
 ```mermaid
 flowchart LR
-    A["1. load<br/>the last 3 years<br/>of every listed stock"] --> B["2. backfill<br/>back to 2006, plus earnings,<br/>ratings, annual reports"]
-    B --> C["3. delisted<br/>companies gone since 2006"]
-    C --> D["4. Fama-French<br/>factors"]
-    D --> E["5. features<br/>2008 on, year by year"]
+    A["1. load<br/>5 years of every listed stock:<br/>prices, statements, earnings, ratings"] --> C["2. delisted<br/>companies gone in those years"]
+    C --> D["3. Fama-French<br/>factors"]
+    D --> E["4. features<br/>from a year after the start"]
 ```
 
-Stage 3 matters for honest backtests: without the companies that went bust or were bought, a backtest only ever picks survivors. If the run stops (Ctrl-C, a lost connection, a closed laptop), run `uv run ql data update` again: finished stages are skipped and the one that stopped continues where it was. If FMP answers "too many calls" (cheaper plans allow fewer a minute), it slows down by itself.
+Stage 2 matters for honest backtests: without the companies that went bust or were bought, a backtest only ever picks survivors. If the run stops (Ctrl-C, a lost connection, a closed laptop), run `uv run ql data update` again: finished stages are skipped and the one that stopped continues where it was. If FMP answers "too many calls" (cheaper plans allow fewer a minute), it slows down by itself.
 
-Shorter options:
+Other options:
 
 | Command | What it loads |
 |---|---|
-| `uv run ql data update --from 2019-01-01` | Less history (at least 3 years) and less disk (about 3.3 GB), but nearly as long: FMP is asked once per stock however many years. Features start two years after `--from` |
+| `uv run ql data update --years 20` | More history in the same one pass: about 3 hours and 7 GB. Years change the disk more than the time, because FMP sends about 19 years of prices in one call. At least 2 years; the features start a year after the data. For more years later, load into a new `data/` (history isn't extended backwards) |
 | `uv run ql data update --symbols AAPL,MSFT` | Just these (plus the benchmark ETFs): a few minutes, to see that your key and plan work |
 | `uv run ql admin data fake data` | No FMP at all: 80 made-up companies from 2019 to 2024, with the same tables and columns as the real thing. Move it away (`mv data data-fake`) before the real load |
 
@@ -122,9 +121,9 @@ A `!` line only limits you: with no FMP key, for example, the data can't be upda
 
 ## If something goes wrong
 
-- **`Your FMP plan does not include …`** or **`Your FMP plan has no prices for 2006-01-03`**: the plan is smaller than the load needs. For a shorter history, pass a later `--from`; for a missing endpoint, a bigger plan.
+- **`Your FMP plan does not include …`** or **`Your FMP plan has no prices for 2006-01-03`**: the plan is smaller than the load needs. For a shorter history, ask for fewer `--years`; for a missing endpoint, a bigger plan.
 - **`FMP refused the key in QUANTLAB_FMP_API_KEY`**: check the key in `.env`.
-- **`The backfill could not fetch … securities: FMP or the network is failing`**: run the same command again later; it continues.
+- **`Load batch …: … securities could not be fetched, stopping`** or **`The delisted stage could not fetch …`**: FMP or the network is failing. Run the same command again later; it continues.
 - **`data/ holds the fake data`**: move it away (`mv data data-fake`), then run `ql data update` again.
 - **`Data source … the online data entry is gone`**: your `.env` is from before QuantLab was open source and still names the old shared data service. Delete the `QUANTLAB_DATA_ORIGIN` line.
 - **`… is a Google Cloud bucket, which needs the cloud extra`**: `QUANTLAB_DATA_ORIGIN` points at a bucket. That is only for the optional cloud deployment ([Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md)); on a laptop, delete the line.

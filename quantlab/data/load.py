@@ -1,15 +1,16 @@
-"""First load and history backfill: load a stretch of history into the store in one go.
+"""First load: load a stretch of history into the store in one pass.
 
 It uses the same ingesters as the daily update, only batched by securities and with a range of history:
-  1. Securities: take today's list and issue ids to codes not yet there (one profile per code)
+  1. Securities: take today's list and issue ids to codes not yet there (one profile per code; its sector is the first
+  row of sectors)
   2. Batches (200 at a time by default), one transaction and one commit per batch: prices, splits and dividends, market
-  cap, quarterly statements
+  cap, quarterly and annual statements, earnings announcements, analyst ratings
   3. Trading calendar: the days SPY has prices
+  4. FX rates of the currencies the statements use
 
 It can resume after an interruption: after each batch commits, the securities finished are recorded in <data
-dir>/raw/_load.json, and a rerun skips them.
-When the load range is extended backwards (e.g. load 3 years first, backfill to 2006 later), changing first reloads all
-securities.
+dir>/raw/_load.json, and a rerun skips them. History can't be extended backwards later: for more years, load into a new
+data directory.
 
 In the loaded history, all statements are version 1 and known_date comes from the receipt time the source gives now:
 restatements cannot be seen. This is a known bias.
@@ -24,7 +25,7 @@ from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data import providers
-from quantlab.data.ingest import BENCHMARKS, ETFS, Context, current_symbols, fx, prices, securities, statements
+from quantlab.data.ingest import BENCHMARKS, ETFS, Context, current_symbols, fx, prices, sectors, securities, statements
 from quantlab.data.providers.base import Provider, SourceError, chunks
 from quantlab.data.store import Store
 from quantlab.data.update import SETTLE, Recorder, tracked_symbols
@@ -65,7 +66,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     recorder = Recorder(source.name)
     source.set_recorder(recorder)
     try:
-        store = _load_securities(store, source, recorder, last, only, log)
+        store = _load_securities(store, source, recorder, first, last, only, log)
         sec, sym = store.read("securities"), store.read("symbols")
         symbols = tracked_symbols(sec, sym)
         if only is not None:
@@ -97,8 +98,11 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     return store.version
 
 
-def _load_securities(store: Store, source: Provider, recorder: Recorder, day: date, only: list[str] | None, log) -> Store:
-    """Register symbols not in the store yet. recorder: the load's, already set on the source; flushed into this commit."""
+def _load_securities(store: Store, source: Provider, recorder: Recorder, first: date, day: date, only: list[str] | None,
+                     log) -> Store:
+    """Register symbols not in the store yet, with each company's sector as its first sectors row (dated from the load
+    start: the sector seen today is taken as its value all along, ingest/sectors.py). recorder: the load's, already set
+    on the source; flushed into this commit."""
     current = current_symbols(store.read("symbols"))
     if only is not None:
         wanted = list(dict.fromkeys([*BENCHMARKS, *only]))
@@ -115,6 +119,12 @@ def _load_securities(store: Store, source: Provider, recorder: Recorder, day: da
     sec, sym = securities.new_rows(profiles, next_sid, day)
     txn.append("securities", sec)
     txn.append("symbols", sym)
+    companies = profiles.assign(sid=profiles["symbol"].map(dict(zip(sym["symbol_fmp"], sym["sid"], strict=True))))
+    companies = companies[companies["sid"].isin(set(sec.loc[sec["security_type"] != "etf", "sid"]))]
+    rows = sectors.sector_rows(companies, pd.DataFrame(columns=sectors.COLUMNS),
+                               pd.Series(pd.Timestamp(first), index=companies["sid"]), day)
+    if len(rows):
+        txn.append("sectors", rows)
     recorder.flush(txn)
     missing = sorted(set(unknown) - set(profiles["symbol"]))
     log(f"Securities: {len(sec):,} added" + (f"; no profile for {len(missing)} symbols ({', '.join(missing[:8])})" if missing else ""))
@@ -140,17 +150,19 @@ def _load_batch(store: Store, source: Provider, recorder: Recorder, symbols: dic
         etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
         companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
         if companies:
-            fresh, failed_statements = source.statements(companies, "Q", quarters)
+            quarterly, failed_statements = source.statements(companies, "Q", quarters)
+            annual, _ = source.statements(companies, "A", quarters // 4 + 1)
             failed |= set(failed_statements)
-            # fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]        # drop those whose known date has not
-            # arrived
-            fresh = fresh[fresh["known_date"] <= pd.Timestamp(last)]
+            fresh = _known_by(pd.concat([quarterly, annual], ignore_index=True), last)
             existing = ctx.read("statements", where="sid in (select unnest(?::integer[]))",
                                 params=[list(companies.values())])
             add = statements.merge_versions(existing, fresh, last)
-            # ctx.write("statements", add[add["version"] == 1])        # loading history produces no "restatements":
-            # existing report periods are left alone
+            # loading history produces no "restatements": existing report periods are left alone
             ctx.write("statements", add[add["version"] == 1])
+            for dataset, table in (("earnings", "earnings"), ("ratings", "ratings")):
+                if dataset in source.datasets:                 # the whole history the source has, up to the load's end
+                    rows, _ = getattr(source, dataset)(companies)
+                    ctx.write(table, _known_by(rows, last))
         if "market_caps" in source.datasets:
             seed = pd.DataFrame(columns=["sid", "date", "shares"])
         else:                                     # the source has none: the statements' shares x the close
@@ -170,6 +182,11 @@ def _load_batch(store: Store, source: Provider, recorder: Recorder, symbols: dic
         txn.abort()
         raise
     return Store(store.root, version), failed
+
+
+def _known_by(rows: pd.DataFrame, last: date) -> pd.DataFrame:
+    """Drop rows whose known date has not arrived by the load's end: the daily update brings them."""
+    return rows[pd.to_datetime(rows["known_date"]) <= pd.Timestamp(last)] if len(rows) else rows
 
 
 def _load_calendar(store: Store, first: date, last: date) -> Store:
@@ -208,7 +225,7 @@ class _Progress:
     Condition for continuing the last load: the last start is not later than the start wanted now (the range loaded last
     time covers this one).
     So resuming after a few days, when the default start has moved a few days later, still joins up; only when the start
-    moves earlier (backfilling earlier history) do we start over.
+    moves earlier do we start over.
     When joining up, the last start and end are reused, so every security is loaded over the same stretch. The days
     after that are filled by the daily update."""
 

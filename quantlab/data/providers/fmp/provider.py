@@ -35,8 +35,9 @@ FX_WINDOW = 3400
 DELISTED_PAGES = 500
 PROBE = "AAPL"                      # a security every plan covers
 # the requests a first load makes, counted in the loaders on 2026-12-14
-CALLS_PER_SECURITY = 21             # load 8 + backfill 13
-CALLS_PER_DELISTED = 12             # profile, prices, actions, caps, statements, annual, earnings, ratings
+CALLS_PER_SECURITY = 13             # profile 1, prices 1, splits and dividends 2, caps 1, statements 3, annual 3,
+                                    # earnings 1, ratings 1 (prices and caps: one more each per extra date window)
+CALLS_PER_DELISTED = 14             # the same, and its prices asked twice (to match it, then from the batch)
 DELISTED_LIST_CALLS = 175           # FMP's delisted list, 100 a page: 17,315 entries on 2026-12-14
 
 
@@ -101,10 +102,11 @@ class FmpProvider(Provider):
                            **{"from": first.isoformat(), "to": (first + timedelta(days=31)).isoformat()})
         if not spy:
             raise QuantLabError(f"Your FMP plan has no prices for {first}: its history starts later",
-                                fix="pass a later --from (try the year your plan's history starts)")
+                                fix="ask for fewer --years (your plan's history starts later)")
 
-    def estimate_calls(self, securities: int, delisted: int) -> int:
-        return securities * CALLS_PER_SECURITY + delisted * CALLS_PER_DELISTED + DELISTED_LIST_CALLS
+    def estimate_calls(self, securities: int, delisted: int, first: date, last: date) -> int:
+        windows = 2 * (len(date_windows(first, last)) - 1)      # prices and caps: one call per window of ~19 years
+        return securities * (CALLS_PER_SECURITY + windows) + delisted * (CALLS_PER_DELISTED + windows) + DELISTED_LIST_CALLS
 
     # -- Securities --
 

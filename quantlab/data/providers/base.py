@@ -94,8 +94,9 @@ class Provider:
         """A few cheap requests before a long load: the key works, every dataset is there, the history reaches first.
         Raises QuantLabError with what to do. Default: nothing to check."""
 
-    def estimate_calls(self, securities: int, delisted: int) -> int:
-        """Requests a first load of this many securities makes, for the estimate shown before it starts."""
+    def estimate_calls(self, securities: int, delisted: int, first: date, last: date) -> int:
+        """Requests a first load of this many securities over first..last makes, for the estimate shown before it
+        starts."""
         return 0
 
     def set_recorder(self, recorder: Callable[[str, dict, object], None] | None) -> None:
