@@ -219,6 +219,31 @@ def test_one_day_reads_give_the_same_rows_as_the_queries(store):
         p.rows_on("delistings", date(2022, 6, 2), [K.DELISTED], ["sid"])
 
 
+@pytest.mark.slow   # ~27 s (about 10,000 reference queries): runs in the release CI; the targeted test above runs in every check.sh
+def test_one_day_reads_match_the_queries_on_every_day_for_every_security(store):
+    """The broker's reads (prices_on / rows_on) keep their own copy of the point-in-time cut; a rule changed in prices() or
+    table() and not there would let the broker fill on other data than the algorithm sees, silently. So: every trading
+    day of the fake data, every security, at the close and before the open, walking forward like a backtest (years are
+    dropped as it goes), with verdicts blanking a few prices. Any difference fails here."""
+    sids = sorted(int(s) for s in store.read("securities", ["sid"])["sid"]) + [999999]
+    days = DataPortal(store).sessions()
+    rng = np.random.default_rng(0)
+    wrong = [(int(rng.choice(sids[:-1])), days[int(i)]) for i in rng.integers(0, len(days), 40)]
+    base = DataPortal(store, reviews=_Wrong(wrong))
+    fields = ("open", "high", "low", "close", "volume")
+    actions = {name: (TABLES[name].date_col, list(TABLES[name].columns)) for name in ("splits", "dividends")}
+    for day in days:
+        for p in (base.at(datetime(day.year, day.month, day.day, 16, 0)), base.at(day)):   # at the close; before the open
+            for asked in (day, p.session_offset(day, -1)):                                 # the day, and the previous close
+                pd.testing.assert_frame_equal(p.prices_on(sids, asked, fields),
+                                              p.prices(sids, fields, first=asked, last=asked, adjust="raw"), obj=f"{asked}")
+            for name, (col, columns) in actions.items():
+                want = p.table(name, columns, f"{col} = ? and sid in (select unnest(?::integer[]))", [day, sids])
+                pd.testing.assert_frame_equal(p.rows_on(name, day, sids, columns), want.reset_index(drop=True),
+                                              obj=f"{name} {day}")
+    assert any(base.at(datetime(d.year, d.month, d.day, 16, 0)).prices_on([s], d)["close"].isna().all() for s, d in wrong)
+
+
 def test_one_day_reads_query_once_per_year(store, monkeypatch):
     """A year of trading days costs one read per table (plus one when a new security is asked for), not one per day."""
     calls = []
