@@ -233,6 +233,7 @@ Everything an update leaves for a person is in one queue. When an update stopped
 | split | A split that didn't move the price by the ratio | real (let it through) or wrong (left out of the data) |
 | cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
 | price | A run of suspect prices | the same |
+| any of these | ... on a security that is not a stock at all | not a stock: no longer tracked |
 | note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
 
 Each item shows the closes (and market caps) a few trading days before and after, with its own days marked `>`, so you can judge it without looking anything up:
@@ -245,14 +246,18 @@ Each item shows the closes (and market caps) a few trading days before and after
   > 2026-12-11         4.08  cap $3.08B
     2026-12-12         40.9  cap $3.08B
   r = the price is right; w = it is wrong: every read leaves it out from the next update
-  (real, wrong, skip, quit) [r/w/s/q] >
+  n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update
+  (real, wrong, not a stock, skip, quit) [r/w/n/s/q] >
 ```
+
+**Not a stock** is for a security FMP lists as common stock that isn't one: ELC, a mortgage bond of Entergy Louisiana trading around $18, came with a share count that jumped six-fold overnight. Answering `n` records it in `reviews.csv` (kind `stock`, verdict `wrong`); the next update makes it `security_type` `other`, like a preferred or a warrant: registered, no longer fetched, never in a stock pool, and none of its values asked about again. `--kind stock --verdict real` undoes it. Names alone can't find these (most companies with "Mortgage" or "Senior" in the name are real stocks), so a person decides.
 
 Skipped items stay in the queue. Your git user name is recorded as the judge (`--by` to give another). Suspect caps and prices are looked for in the last three months of the data (`--since` for further back).
 
 ```bash
 uv run ql data review --list                         # only list what is waiting
 uv run ql data review --kind price --symbol XYZ --from 2026-12-11 --verdict wrong --note "bad print"
+uv run ql data review --kind stock --symbol ELC --verdict wrong --note "a bond"   # not a stock
 uv run ql data review --close 12                     # mark note 12 as seen
 ```
 

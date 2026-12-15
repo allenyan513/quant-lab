@@ -77,8 +77,9 @@ def register(user, admin) -> None:
     rq.add_argument("--list", action="store_true", help="Only list what is waiting, ask nothing")
     rq.add_argument("--since", type=date.fromisoformat,
                     help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
-    rq.add_argument("--kind", choices=["cap", "price", "split"], help="With --symbol, --from, --verdict: record this "
-                    "verdict without questions (split: --from is the split day)")
+    rq.add_argument("--kind", choices=["cap", "price", "split", "stock"], help="With --symbol, --from, --verdict: "
+                    "record this verdict without questions (split: --from is the split day; stock with --verdict wrong: "
+                    "it is not a stock, stop tracking it; --from may be left out)")
     rq.add_argument("--symbol")
     rq.add_argument("--from", dest="first", type=date.fromisoformat)
     rq.add_argument("--to", dest="last", type=date.fromisoformat)
@@ -288,11 +289,16 @@ def _blocked(args, settings) -> int:
 
 def _verdict(args, settings) -> int:
     """ql data review --kind --symbol --from --verdict: one verdict without questions."""
-    from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
+    from quantlab.data.quality import set_verdict_range, set_verdicts, sids_of  # lazy: loads pandas
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
         print(f"Symbol not found: {args.symbol}", file=sys.stderr)
         return 1
+    if args.kind == "stock":
+        set_verdicts(settings, "stock", sid, [args.first or datetime.now(NY).date()], args.verdict, args.by, args.note)
+        print(f"{args.symbol} (sid {sid}): " + ("not a stock, no longer tracked from the next update" if args.verdict == "wrong"
+                                               else "a stock again, tracked from the next update"))
+        return 0
     n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
@@ -306,6 +312,7 @@ MEANING = {
     "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
     "note": "s = seen, close it; k = keep it open",
 }
+NOT_A_STOCK = "n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update"
 
 
 def _data_review(args, settings, read=None) -> int:
@@ -323,7 +330,8 @@ def _data_review(args, settings, read=None) -> int:
                 return 1
             print(f"Note {args.close} closed")
             return 0
-        if any(x is None for x in direct):
+        if any(x is None for x in direct) and not (args.kind == "stock" and args.first is None
+                                                   and None not in (args.symbol, args.verdict)):
             print("To record a verdict give --kind, --symbol, --from and --verdict together", file=sys.stderr)
             return 2
         args.by = by
@@ -343,16 +351,22 @@ def _data_review(args, settings, read=None) -> int:
         print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
         return 2
     read = read or input
-    done = {"real": 0, "wrong": 0, "seen": 0}
+    done = {"real": 0, "wrong": 0, "seen": 0, "not a stock": 0}
+    dropped: set[int] = set()
     for n, item in enumerate(items, 1):
+        if item.kind != "note" and item.sid in dropped:
+            continue
         print(f"\n[{n}/{len(items)}] {review.TITLE[item.kind]}  {item.symbol or ''}  {_span(item)}".rstrip())
         print(f"  {item.reason}")
         _print_prices(review.around(store, item))
         print(f"  {MEANING[item.kind]}")
-        keys = "s/k/q" if item.kind == "note" else "r/w/s/q"
+        if item.kind != "note":
+            print(f"  {NOT_A_STOCK}")
+        keys = "s/k/q" if item.kind == "note" else "r/w/n/s/q"
         while True:
             try:
-                answer = read(f"  ({'seen, keep' if item.kind == 'note' else 'real, wrong, skip'}, quit) [{keys}] > ").strip().lower()
+                answer = read(f"  ({'seen, keep' if item.kind == 'note' else 'real, wrong, not a stock, skip'}, quit) "
+                              f"[{keys}] > ").strip().lower()
             except (EOFError, KeyboardInterrupt):
                 answer = "q"
             if answer in keys.split("/"):
@@ -363,14 +377,19 @@ def _data_review(args, settings, read=None) -> int:
             if answer == "s":
                 review.close_note(settings, item.note_id, by)
                 done["seen"] += 1
+        elif answer == "n":
+            review.not_a_stock(settings, item, by)
+            dropped.add(item.sid)
+            done["not a stock"] += 1
         elif answer in ("r", "w"):
             verdict = "real" if answer == "r" else "wrong"
             review.judge(settings, item, verdict, by)
             done[verdict] += 1
     print()
-    console.status(True, f"{done['real']} real, {done['wrong']} wrong, {done['seen']} notes closed",
+    console.status(True, f"{done['real']} real, {done['wrong']} wrong, {done['not a stock']} not a stock, "
+                         f"{done['seen']} notes closed",
                    "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
-    if done["real"] or done["wrong"]:
+    if done["real"] or done["wrong"] or done["not a stock"]:
         console.steps([("They take effect at the next update; run it now if it was stopped:", "uv run ql data update")])
     return 0
 

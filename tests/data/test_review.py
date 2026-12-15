@@ -149,3 +149,20 @@ def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
     review.judge(settings, items[1], "real", "tester")
     assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol in ("SPLT", "JUMP")]
     assert blocked(settings)["pending"] == 0                    # judged: the next update goes through
+
+
+def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
+    """n: the security is not a stock (a bond listed as common, like ELC on 2026-12-15): its other items are not asked
+    about, the queue leaves it out, and the update stops tracking it (tests/data/test_watch_small.py)."""
+    settings, s, big = broken
+    items = review.queue(settings, s, since=date(2024, 8, 1))
+    answers = iter(["n" if i.kind != "note" and i.sid == big else "s" for i in items])
+    assert data_cli._data_review(_args(), settings, read=lambda p: next(answers)) == 0
+    assert "1 not a stock" in capsys.readouterr().out
+    assert Q.not_stocks(Q.FileReviews(settings)) == {big}
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.sid == big]
+    symbol = items[0].symbol if items[0].sid == big else next(i.symbol for i in items if i.sid == big)
+    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="real", first=date(2024, 9, 5)), settings) == 0
+    assert Q.not_stocks(Q.FileReviews(settings)) == set()                       # a later "real" undoes it
+    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="wrong"), settings) == 0   # no --from needed
+    assert Q.not_stocks(Q.FileReviews(settings)) == {big}

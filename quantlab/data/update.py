@@ -58,6 +58,7 @@ from quantlab.data.quality import (
     FileReviews,
     blocking_failures,
     compare_adjusted,
+    not_stocks,
     run_checks,
     set_verdict_range,
     wrong_values,
@@ -162,7 +163,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
     try:
         before = set(ctx.read("securities", ["sid"])["sid"])
         listed = securities.run(ctx, prev_day=done) if discover else None
-        sec, sym = ctx.read("securities"), ctx.read("symbols")
+        sec, sym = _drop_not_stocks(ctx, ctx.read("securities"), reviews), ctx.read("symbols")
         symbols = tracked_symbols(sec, sym)
         new_sids = set(sec["sid"]) - before
 
@@ -412,6 +413,18 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
     current = current_symbols(symbols_df)
     current = current[current.isin(alive["sid"])]
     return {str(s): int(sid) for s, sid in current.items()}
+
+
+def _drop_not_stocks(ctx: Context, sec: pd.DataFrame, reviews) -> pd.DataFrame:
+    """Securities a person marked "not a stock" in ql data review become security_type other: registered, no longer
+    fetched or in any stock pool (like preferreds and warrants)."""
+    gone = not_stocks(reviews) if reviews is not None else set()
+    fix = sec[sec["sid"].isin(gone) & (sec["security_type"] != "other")]
+    if fix.empty:
+        return sec
+    ctx.write("securities", fix.assign(security_type="other"))
+    ctx.log(f"Securities: {len(fix)} marked not a stock in ql data review, no longer tracked")
+    return ctx.read("securities")
 
 
 def _due(ctx: Context, symbols: dict[str, int], always: set[int], done: date, first: date,

@@ -60,8 +60,9 @@ def queue(settings, store: Store, since: date | None = None) -> list[Item]:
     the data (largest company first), then notes.
     since: look for suspect values in the data from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
+    gone = quality.not_stocks(reviews)
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
-                         if i["verdict"] is None and i.get("kind") in ("split", "cap", "price")]
+                         if i["verdict"] is None and i.get("kind") in ("split", "cap", "price") and i.get("sid") not in gone]
     items.sort(key=lambda i: i.kind != "split")
     seen = {(i.kind, i.sid, i.first) for i in items}
     last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
@@ -117,6 +118,14 @@ def judge(settings, item: Item, verdict: str, by: str, note: str = "") -> int:
     if item.kind not in ("split", "cap", "price"):
         raise ValueError(f"a {item.kind} takes no verdict: close it with close_note")
     return quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
+
+
+def not_a_stock(settings, item: Item, by: str, note: str = "") -> int:
+    """The security is not a stock (a bond, a note, ...): from the next update it is no longer tracked, and none of its
+    values are asked about again. Recorded as kind stock, verdict wrong, on the item's day."""
+    if item.sid is None:
+        raise ValueError("a note is not about one security")
+    return quality.set_verdicts(settings, "stock", item.sid, [item.first or datetime.now(UTC).date()], "wrong", by, note)
 
 
 def close_note(settings, note_id: int, by: str) -> bool:

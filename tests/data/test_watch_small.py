@@ -9,6 +9,7 @@ from test_judge_first import _run
 from test_pipeline import loaded as load_world
 
 from quantlab.data import update as update_mod
+from quantlab.data.quality import MemoryReviews
 from quantlab.data.update import tracked_symbols
 
 DAY1, DAY2 = date(2022, 5, 27), date(2022, 5, 31)
@@ -50,3 +51,18 @@ def test_small_stocks_are_watched_and_one_that_grows_is_filled_in(small_top, set
                                             & (fake.px["date"] <= pd.Timestamp(DAY2)), "date"]]
     assert _days(s2, grower) == sorted(world)                    # DAY1, missed while watched, is filled in
     assert DAY2 not in _days(s2, small[1])                       # still watched
+
+
+@pytest.mark.slow
+def test_a_security_marked_not_a_stock_is_no_longer_tracked(small_top, settings, monkeypatch):
+    got, fake = small_top
+    monkeypatch.setattr(update_mod, "FULL_RANK", 10_000)                     # everyone in full: only the mark matters
+    caps = got.read("market_cap", ["sid", "market_cap"], "date = ?", [date(2022, 5, 26)])
+    common = set(got.read("securities", where="security_type = 'common'")["sid"])
+    sid = int(caps[caps["sid"].isin(common)].sort_values("market_cap").iloc[-1]["sid"])
+    reviews = MemoryReviews()
+    reviews.set("stock", sid, date(2022, 5, 26), "wrong")
+    _, s1 = _run(got, fake, DAY1, settings, reviews=reviews)
+    assert s1.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["other"]
+    assert DAY1 not in _days(s1, sid)
+    assert sid not in tracked_symbols(s1.read("securities"), s1.read("symbols")).values()

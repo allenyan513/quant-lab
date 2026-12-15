@@ -70,7 +70,8 @@ FX_STALE_SESSIONS = 5          # every currency in use must have an FX rate with
 FX_JUMP = 0.15                 # an FX rate moving more than 15% in a day needs a human look
 
 Kind = Literal["cap", "price"]                     # kind of suspect value
-ReviewKind = Literal["cap", "price", "split"]       # kind of verdict: suspect values, plus splits that do not add up
+ReviewKind = Literal["cap", "price", "split", "stock"]  # suspect values, splits that do not add up, and "stock": wrong =
+                                                        # not a stock at all (a bond, a note), no longer tracked
 
 
 @dataclass(frozen=True)
@@ -487,6 +488,16 @@ class MemoryReviews:
         self.rows = pd.concat([self.rows[keep], new], ignore_index=True) if keep.any() else new
 
 
+def not_stocks(reviews: Reviews) -> set[int]:
+    """Securities a person marked "not a stock" (kind stock, verdict wrong; the latest verdict of each counts, so a
+    later "real" undoes it). The update stops tracking them; their suspect values are no longer asked about."""
+    v = reviews.verdicts("stock")
+    if v.empty:
+        return set()
+    v = v.sort_values("date").drop_duplicates("sid", keep="last")
+    return {int(s) for s in v.loc[v["verdict"] == "wrong", "sid"]}
+
+
 def wrong_values(reviews: Reviews) -> pd.DataFrame:
     """The "wrong" verdicts of both kinds, as the wrong_values table (kind, sid, date): what DataPortal blanks."""
     parts = []
@@ -571,6 +582,7 @@ def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None =
     if kind not in ("cap", "price"):
         raise ValueError(f"kind must be cap or price, not {kind!r}")
     flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
+    flagged = flagged[~flagged["sid"].isin(not_stocks(reviews))] if len(flagged) else flagged
     seen = reviews.verdicts(kind)
     if len(flagged) and len(seen):
         done = pd.MultiIndex.from_frame(seen[["sid", "date"]].assign(sid=seen["sid"].astype("int64"),
@@ -724,8 +736,8 @@ def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], ver
                  note: str = "") -> int:
     """Record one verdict for each day (judging the same day again overwrites) in <data>/reviews.csv. With kind = split, day is the
     split date. Returns how many days were recorded."""
-    if kind not in ("cap", "price", "split"):
-        raise ValueError(f"kind must be cap, price or split, not {kind!r}")
+    if kind not in ("cap", "price", "split", "stock"):
+        raise ValueError(f"kind must be cap, price, split or stock, not {kind!r}")
     if verdict not in ("real", "wrong"):
         raise ValueError(f"verdict must be real or wrong, not {verdict!r}")
     if not by:
