@@ -258,7 +258,7 @@ def _delisted_batch(store: Store, source: Provider, recorder: Recorder, part: li
             ctx.write("statements", _known_by(ctx, fresh))
         seed = pd.DataFrame(columns=["sid", "date", "shares"]) if "market_caps" in source.datasets else \
             prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
-                                             params=[list(symbols.values())]))       # no caps: statement shares x close
+                                             params=[list(symbols.values())]), splits)   # no caps: statement shares x close
         ctx.write("market_cap", prices.cap_rows(caps, px, splits, seed))
         for dataset in ("earnings", "ratings"):
             if dataset in source.datasets:

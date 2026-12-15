@@ -192,6 +192,31 @@ def test_cap_rows_use_fmp_when_given_and_carry_shares_otherwise():
     TABLES["market_cap"].arrow(got.reset_index())
 
 
+def _filings(shares, known):
+    return pd.DataFrame({"sid": 1, "freq": "Q", "period_end": pd.to_datetime(known) - pd.Timedelta(days=30), "version": 1,
+                         "known_date": pd.to_datetime(known), "shares_diluted": shares})
+
+
+def test_statement_shares_restated_for_a_later_split_are_not_split_again():
+    """FMP restates old filings to the shares after a later split; carrying them through the split again made the
+    caps before it 10x too large (NFLX $4.3T)."""
+    px = pd.DataFrame({"sid": 1, "date": pd.to_datetime(["2025-11-14", "2025-11-17", "2026-02-02"]),
+                       "close": [1000.0, 100.0, 100.0]})
+    splits = pd.DataFrame({"sid": [1], "date": pd.to_datetime(["2025-11-17"]), "ratio": [10.0]})
+    no_caps = pd.DataFrame(columns=["sid", "date", "market_cap"])
+    known = ["2025-04-20", "2025-10-20", "2026-01-25"]
+    restated = prices.statement_shares(_filings([4.4e9, 4.3e9, 4.3e9], known), splits)
+    as_reported = prices.statement_shares(_filings([4.4e8, 4.3e8, 4.3e9], known), splits)
+    for seed in (restated, as_reported):
+        assert seed["shares"].tolist() == pytest.approx([4.4e8, 4.3e8, 4.3e9])       # each on its own day's basis
+        caps = prices.cap_rows(no_caps, px, splits, seed)["market_cap"].tolist()
+        assert caps == pytest.approx([4.3e11, 4.3e11, 4.3e11])
+    # no filing after the split yet: can't be told, taken as reported (and without splits: as before)
+    early = _filings([4.4e9, 4.3e9], known[:2])
+    assert prices.statement_shares(early, splits)["shares"].tolist() == [4.4e9, 4.3e9]
+    assert prices.statement_shares(early)["shares"].tolist() == [4.4e9, 4.3e9]
+
+
 def test_cap_rows_start_from_the_last_known_shares():
     px = pd.DataFrame({"sid": [1, 1, 2], "date": pd.to_datetime(["2024-01-03", "2024-01-04", "2024-01-03"]), "close": [10.0, 4.0, 7.0]})
     known = pd.DataFrame({"sid": [1], "date": pd.to_datetime(["2024-01-02"]), "shares": [100.0]})

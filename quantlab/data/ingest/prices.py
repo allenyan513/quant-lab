@@ -68,11 +68,14 @@ def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, las
     return x.assign(known_date=x["date"])[CAP_COLUMNS].reset_index(drop=True)
 
 
-def statement_shares(statements: pd.DataFrame) -> pd.DataFrame:
+def statement_shares(statements: pd.DataFrame, splits: pd.DataFrame | None = None) -> pd.DataFrame:
     """Share counts from the statements, for a source with no market cap history: (sid, date, shares), one row per
-    filing, dated the day it became knowable (known_date), shares = diluted weighted shares of the latest version.
-    Fed to cap_rows as the known share counts, a day's market cap is then the latest filing's shares x that day's close,
-    carried through splits. Pure function.
+    filing, dated the day it became knowable (known_date), shares = diluted weighted shares of the latest version, on
+    the basis of that day (before any later split). Fed to cap_rows as the known share counts, a day's market cap is
+    then the latest filing's shares x that day's close, carried through splits. Pure function.
+    splits: a source may restate old filings to the shares after a later split (FMP does: NFLX's 2024 filings show the
+    count after its 2025 10-for-1), and cap_rows multiplying the split back in again made those caps 10x too large
+    (_own_basis). Without splits, the shares are taken as reported.
     A known bias: the weighted average of the period, not the count on the day; it moves with buybacks and issuance only
     at the next filing."""
     cols = ["sid", "date", "shares"]
@@ -81,5 +84,31 @@ def statement_shares(statements: pd.DataFrame) -> pd.DataFrame:
     s = statements.sort_values("version").drop_duplicates(["sid", "freq", "period_end"], keep="last")
     s = s[s["shares_diluted"] > 0]
     s = s.sort_values(["sid", "known_date", "period_end"]).drop_duplicates(["sid", "known_date"], keep="last")
-    return pd.DataFrame({"sid": s["sid"].to_numpy(), "date": pd.to_datetime(s["known_date"]).to_numpy(),
-                         "shares": s["shares_diluted"].astype("float64").to_numpy()}, columns=cols)
+    out = pd.DataFrame({"sid": s["sid"].to_numpy(), "date": pd.to_datetime(s["known_date"]).to_numpy(),
+                        "shares": s["shares_diluted"].astype("float64").to_numpy()}, columns=cols)
+    return _own_basis(out, splits) if splits is not None and len(splits) else out
+
+
+def _own_basis(shares: pd.DataFrame, splits: pd.DataFrame) -> pd.DataFrame:
+    """Each filing's shares on the basis of its own day. after = the splits since the filing multiplied together. On
+    today's basis a filing is either shares x after (as reported) or shares (restated by the source); the one nearer
+    the company's latest filing is taken (splits are 1.5x apart or more, buybacks and issuance far less), then divided
+    by after again. A company whose latest filing itself has a split after it can't be told: as reported."""
+    sp = splits[splits["ratio"] > 0]
+    out = []
+    for sid, g in shares.groupby("sid", sort=False):
+        mine = sp[sp["sid"] == sid]
+        if mine.empty:
+            out.append(g)
+            continue
+        days, ratios = pd.to_datetime(mine["date"]).to_numpy(), mine["ratio"].to_numpy(dtype="float64")
+        after = np.array([ratios[days > d].prod() for d in g["date"].to_numpy()])
+        if after[-1] != 1.0 or (after == 1.0).all():             # g is sorted by date: the last row is the latest filing
+            out.append(g)
+            continue
+        latest = np.log(g["shares"].iloc[-1])
+        reported = g["shares"].to_numpy() * after
+        restated = g["shares"].to_numpy()
+        today = np.where(np.abs(np.log(restated) - latest) < np.abs(np.log(reported) - latest), restated, reported)
+        out.append(g.assign(shares=today / after))
+    return pd.concat(out, ignore_index=True)[shares.columns] if out else shares

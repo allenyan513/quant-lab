@@ -252,7 +252,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
         if derive_caps:             # the source has no market caps: the statements' shares x the close, after today's filings
             shares = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
-                                                      params=[list(fetched.values())]))
+                                                      params=[list(fetched.values())]), ctx.read("splits"))
             seed = _stack(_last_shares(store, min(first, since)), shares)
             ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), seed))
 

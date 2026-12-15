@@ -168,7 +168,7 @@ def _load_batch(store: Store, source: Provider, recorder: Recorder, symbols: dic
             seed = pd.DataFrame(columns=["sid", "date", "shares"])
         else:                                     # the source has none: the statements' shares x the close
             seed = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
-                                                    params=[list(symbols.values())]))
+                                                    params=[list(symbols.values())]), splits)
         ctx.write("market_cap", prices.cap_rows(caps, px, splits, seed))
 
         # if len(px):                                           # a security "exists" from its first day with a price
