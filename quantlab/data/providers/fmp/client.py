@@ -26,6 +26,7 @@ RETRIES = 5
 BATCH_SYMBOLS = 800
 MAX_ROWS = 5000              # MAX_ROWS = 5000              # most rows a history endpoint returns in one call
 MIN_RATE = 30                # slowing down on 429 stops here (calls per minute)
+PROGRESS_EVERY = 30.0        # get_many reports how far it is at most once per this many seconds (when progress is set)
 SLOW_EVERY = 30.0            # at most one slowdown per this many seconds: one burst of 429s from 8 threads halves once
 
 
@@ -71,6 +72,7 @@ class FmpClient:
         self._next = 0.0
         self._budget = budget_bytes
         self._recorder = recorder
+        self._progress: Callable[[str], None] | None = None
         # self.calls, self.bytes = 0, 0         # number of calls sent and bytes received by this object
         self.calls, self.bytes = 0, 0
 
@@ -119,6 +121,9 @@ class FmpClient:
         update should not fail the whole update).
         Restricted and BudgetExceeded do not count as a "single failure" and are raised anyway: they hold for every
         call."""
+        total, started = len(params_list), self._clock()
+        state = {"done": 0, "said": started}
+
         def one(params):
             try:
                 return params, self.get(endpoint, **params)
@@ -128,11 +133,29 @@ class FmpClient:
                 if on_error == "raise":
                     raise
                 return params, None
+            finally:
+                self._report(endpoint, total, started, state)
 
         if not params_list:
             return []
         with ThreadPoolExecutor(max_workers=max(1, min(workers, len(params_list)))) as pool:
             return list(pool.map(one, params_list))
+
+    def _report(self, endpoint: str, total: int, started: float, state: dict) -> None:
+        """One call of a get_many finished: every PROGRESS_EVERY seconds, say how many are done and about how long the
+        rest takes (a whole-market fetch is thousands of calls, ten minutes or more, and printed nothing before)."""
+        with self._lock:
+            state["done"] += 1
+            now, done = self._clock(), state["done"]
+            if self._progress is None or done == total or now - state["said"] < PROGRESS_EVERY:
+                return
+            state["said"] = now
+        left = (now - started) / done * (total - done)
+        self._progress(f"  {endpoint}: {done:,} of {total:,} calls, about {max(1, round(left / 60))} min left")
+
+    def set_progress(self, progress: Callable[[str], None] | None) -> None:
+        """Where get_many reports how far it is (the update's log); None = say nothing."""
+        self._progress = progress
 
     def set_recorder(self, recorder: Callable[[str, dict, object], None] | None) -> None:
         """Switch where archives go. Each transaction uses its own; when a transaction is abandoned, what it collected

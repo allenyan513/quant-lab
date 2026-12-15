@@ -73,6 +73,9 @@ class FmpProvider(Provider):
     def set_recorder(self, recorder) -> None:
         self.fmp.set_recorder(recorder)
 
+    def set_progress(self, progress) -> None:
+        self.fmp.set_progress(progress)
+
     def close(self) -> None:
         self.fmp.close()
 

@@ -147,6 +147,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
     source = source or providers.connect(settings)
     recorder = Recorder(source.name)
     source.set_recorder(recorder)
+    source.set_progress(log)
     if french_get is None and own:
         french_get = french.download
     ctx = Context(store=store, txn=txn, source=source, day=day, log=log)

@@ -113,6 +113,17 @@ def test_get_many_does_not_hide_restricted():
         c.get_many("eod-bulk", [{"date": "2026-11-17"}, {"date": "2026-11-18"}])
 
 
+def test_get_many_says_how_far_it_is_every_30_seconds():
+    said = []
+    c, _ = client(ok, rate=6)                                   # one call every 10 seconds on the fake clock
+    c.set_progress(said.append)
+    c.get_many("profile", [{"symbol": f"S{i}"} for i in range(10)], workers=1)
+    assert said == ["  profile: 4 of 10 calls, about 1 min left", "  profile: 7 of 10 calls, about 1 min left"]
+    c.set_progress(None)
+    c.get_many("profile", [{"symbol": f"S{i}"} for i in range(10)], workers=1)
+    assert len(said) == 2                                      # no progress set: nothing said
+
+
 def test_recorder_sees_every_successful_response():
     seen = []
     c, _ = client(ok, recorder=lambda endpoint, params, data: seen.append((endpoint, params, data)))

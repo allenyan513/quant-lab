@@ -65,6 +65,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
     # commit are archived too, and nothing fetched between two commits is lost (#369)
     recorder = Recorder(source.name)
     source.set_recorder(recorder)
+    source.set_progress(log)
     try:
         store = _load_securities(store, source, recorder, first, last, only, log)
         sec, sym = store.read("securities"), store.read("symbols")

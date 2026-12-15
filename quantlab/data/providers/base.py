@@ -103,6 +103,9 @@ class Provider:
         """Where raw responses go to be archived beside the data (raw/<name>/): called with (endpoint, params, content).
         Default: nothing is archived."""
 
+    def set_progress(self, progress: Callable[[str], None] | None) -> None:
+        """Where a long fetch reports how far it is (called with one line of text). Default: it says nothing."""
+
     def close(self) -> None:
         pass
 
