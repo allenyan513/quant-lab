@@ -499,3 +499,32 @@ def make_runs(store: Store, n: int = 3) -> list[str]:
             (run_dir / "evaluation.json").write_text(json.dumps(evaluation, ensure_ascii=False))
         out.append(run_id)
     return out
+
+
+class FakeYahoo:
+    """A second-opinion source for tests (quantlab/data/second_opinion.Source). Knows only the symbols given; the
+    default knows none, so every item stays for a person, as before the second opinion."""
+
+    def __init__(self, shares=None, splits=None, closes=None):
+        self._shares = shares or {}           # symbol -> shares now
+        self._splits = splits or {}           # symbol -> {date: ratio}
+        self._closes = closes or {}           # symbol -> {date: close adjusted for later splits}
+        self.asked: list[str] = []
+
+    def shares(self, symbol):
+        self.asked.append(symbol)
+        return self._shares.get(symbol)
+
+    def splits(self, symbol):
+        if symbol not in self._shares:
+            return None
+        s = self._splits.get(symbol, {})
+        return pd.Series(list(s.values()), index=pd.to_datetime(list(s.keys())), dtype=float)
+
+    def closes(self, symbol, first, last):
+        c = self._closes.get(symbol)
+        if not c:
+            return None
+        s = pd.Series(c, dtype=float)
+        s.index = pd.to_datetime(s.index)
+        return s[(s.index >= pd.Timestamp(first)) & (s.index <= pd.Timestamp(last))]

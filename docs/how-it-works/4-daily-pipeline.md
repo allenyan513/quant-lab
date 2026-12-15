@@ -110,7 +110,7 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones a person judges item by item (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones judged item by item, by Yahoo first and then a person (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
 | warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:
@@ -134,16 +134,31 @@ On the fake data:
 
 ## Judge first, then update
 
-Anything a person can judge must be judged before the data is saved. A split the price didn't follow, or a suspect cap or price nobody has looked at, stops the update: nothing is written, and `ql data update` points you to `ql data review`. Once every item is judged, run the update again and it goes through.
+Anything that can be judged must be judged before the data is saved. A split the price didn't follow, or a suspect cap or price nobody has judged, is first checked against a second source, Yahoo Finance (`quantlab/data/second_opinion.py`), and judged automatically where Yahoo has the stock. Whatever Yahoo can't answer stops the update: nothing is written, and `ql data update` points you to `ql data review`. Once every item is judged, run the update again and it goes through.
 
 ```mermaid
 flowchart LR
     U[ql data update] --> C{"A split that doesn't add up,<br/>or an unjudged suspect value?"}
     C -->|no| OK[Saved]
-    C -->|yes| S["Stopped:<br/>nothing written"]
+    C -->|yes| Y["Yahoo:<br/>second opinion"]
+    Y -->|answered all| OK
+    Y -->|"doesn't know some"| S["Stopped:<br/>nothing written"]
     S --> R[ql data review]
     R --> U
 ```
+
+How Yahoo judges:
+
+| Item | real | wrong |
+|---|---|---|
+| Suspect market cap | FMP's cap is within 10x of Yahoo's shares × our close | off by 10x or more, either way |
+| Suspect price | our close is within 5% of Yahoo's | further off |
+| Split that doesn't add up | Yahoo has the same split, within 3 days and 1% of the ratio | Yahoo has no such split |
+
+- Most suspect caps are FMP's share count gone wrong: small companies shown at $100B or more, which Yahoo shows plainly. Companies with several share classes come out 2 to 10x apart (FMP counts every class, Yahoo usually only the traded one), so under 10x counts as real and FMP's value stays. A few wrong caps in that band get through.
+- Its verdicts go to `reviews.csv` like a person's, with `set_by` = `yahoo`, and `ql data update` prints each one. A person can change any of them with `ql data review`.
+- Only the items a check stopped on are asked about, a few dozen requests per update. Yahoo's interface is unofficial: when it fails or doesn't know the symbol (delisted, renamed), the item waits for a person, so nothing gets through for want of an answer.
+- A split Yahoo judges wrong is left out, and the update starts over so that nothing is built on it.
 
 - **real**: the value is right; the next update lets it through.
 - **wrong**, for a cap or price: every read leaves it out (below).
@@ -173,8 +188,7 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 
 | Kind | Rule (only companies above $1 billion) |
 |---|---|
-| Market cap jump | A 1.5× move from the day before that the price didn't make. Judged day by day |
-| Market cap out of line with shares | More than 3× reported shares × close, with turnover under 1%. Reported shares are read both ways (as reported, and times the splits since the report, since FMP restates them for a split only sometimes), and only a cap out of line both ways counts. This is a state that lasts, so it is **judged once per stock**: "real" (other share classes, say) keeps it quiet until the gap moves by half; "wrong" leaves every market cap of the stock out |
+| Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
 One nobody has judged yet in the last 10 trading days stops the update ([Judge first, then update](#judge-first-then-update)); `ql data review`, below, walks them.
@@ -199,8 +213,7 @@ Everything an update leaves for a person is in one queue. When an update stopped
 | Kind | What it is | Your answer |
 |---|---|---|
 | split | A split that didn't move the price by the ratio | real (let it through) or wrong (left out of the data) |
-| cap | A run of market caps that jumped without the price | real, or wrong (every read leaves them out from the next update) |
-| cap_stock | A stock whose market cap is out of line with reported shares × close | once per stock: real (not asked again unless the gap moves by half), or wrong (all its market caps are left out) |
+| cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
 | price | A run of suspect prices | the same |
 | note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
 

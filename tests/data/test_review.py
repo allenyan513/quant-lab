@@ -149,16 +149,3 @@ def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
     review.judge(settings, items[1], "real", "tester")
     assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol in ("SPLT", "JUMP")]
     assert blocked(settings)["pending"] == 0                    # judged: the next update goes through
-
-
-def test_a_stock_out_of_line_is_judged_once_with_its_level(broken):
-    settings, s, _ = broken
-    item = {"kind": "cap_stock", "sid": 9, "symbol": "DUAL", "day": "2024-12-02", "last": "2024-12-31", "days": 21,
-            "value": 5e10, "level": 3.9, "reason": "market cap $50.0B is 3.9x reported shares × close"}
-    Q.record_checks(settings, date(2025, 1, 2), [Q.CheckResult("caps.suspects", "block", False, "1", (item,))])
-    [got] = [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol == "DUAL"]
-    assert got.kind == "cap_stock" and got.level == 3.9
-    assert review.judge(settings, got, "real", "tester") == 1                  # one verdict for the stock, not 21 days
-    v = Q.FileReviews(settings).verdicts("cap_stock")
-    assert v[["sid", "date", "level"]].values.tolist() == [[9, pd.Timestamp("2024-12-02"), 3.9]]
-    assert blocked(settings)["pending"] == 0

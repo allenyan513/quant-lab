@@ -2,11 +2,9 @@
 
 Four kinds of item, in this order:
 
-    split      a split that didn't move the price by the ratio                   } stop the update until judged
-    cap        a run of market caps that jumped without the price               } (block-level checks, quality.py)
-    cap_stock  a stock whose market cap is out of line with reported shares     }
-               x close: judged once per stock, asked again if the gap moves    }
-    price      a run of suspect prices nobody has judged                        }
+    split   a split that didn't move the price by the ratio                      } stop the update until judged
+    cap     a run of suspect market caps nobody has judged (quality.suspects)    } (block-level checks, quality.py)
+    price   a run of suspect prices nobody has judged                            }
     note    an open issue an update recorded in jobs/issues.json: a new security, an inferred symbol change, a split
             announced but not yet in the price... (never stops anything)
 
@@ -30,10 +28,8 @@ from quantlab.data.store import Store
 REVIEW_SESSIONS = 63                  # suspect values are looked for in this many recent trading days (about 3 months)
 AROUND = 3                            # trading days of prices shown before and after an item
 
-KINDS = ("split", "cap", "cap_stock", "price", "note")
-JUDGED = ("split", "cap", "cap_stock", "price")       # the kinds that take a verdict
-TITLE = {"split": "Split that doesn't add up", "cap": "Market cap jump", "cap_stock": "Market cap out of line with shares",
-         "price": "Suspect price", "note": "Note"}
+KINDS = ("split", "cap", "price", "note")
+TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price", "note": "Note"}
 NOTE_TITLE = {
     "new_security": "New security",
     "symbol_change_inferred": "Symbol change inferred",
@@ -57,7 +53,6 @@ class Item:
     last: date | None                 # the run's last day (= first for one day)
     reason: str
     note_id: int | None = None        # a note: its id in jobs/issues.json
-    level: float | None = None        # cap_stock: cap / (shares x close), kept with the verdict
 
 
 def queue(settings, store: Store, since: date | None = None) -> list[Item]:
@@ -66,20 +61,17 @@ def queue(settings, store: Store, since: date | None = None) -> list[Item]:
     since: look for suspect values in the data from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
-                         if i["verdict"] is None and i.get("kind") in JUDGED]
+                         if i["verdict"] is None and i.get("kind") in ("split", "cap", "price")]
     items.sort(key=lambda i: i.kind != "split")
-    runs = {(i.kind, i.sid, i.first) for i in items}
-    stocks = {(i.kind, i.sid) for i in items if i.kind == "cap_stock"}
+    seen = {(i.kind, i.sid, i.first) for i in items}
     last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
     if last is not None:
         last = date.fromisoformat(str(last)[:10])
         first = since or cal.sessions_between(last - timedelta(days=REVIEW_SESSIONS * 2), last)[-REVIEW_SESSIONS:][0]
-        caps = quality.flags(store, "cap", first=first, last=last) if store.has("market_cap") else None
-        for kind in (("cap", "cap_stock", "price") if caps is not None else ("price",)):
-            found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last,
-                                                               flagged=caps if kind != "price" else None).itertuples()]
-            items += [i for i in found if ((i.kind, i.sid) not in stocks if i.kind == "cap_stock"
-                                           else (i.kind, i.sid, i.first) not in runs)]
+        kinds = ("cap", "price") if store.has("market_cap") else ("price",)
+        for kind in kinds:
+            found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
+            items += [i for i in found if (i.kind, i.sid, i.first) not in seen]
     names = _symbols(store)
     for x in quality.open_issues(settings):
         detail = x.get("detail") or {}
@@ -102,8 +94,6 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
     cols = ["date", "close", "market_cap", "ratio", "flagged"]
     if item.sid is None or item.first is None:
         return pd.DataFrame(columns=cols)
-    if item.kind == "cap_stock":                       # a state over many days: show the latest ones
-        item = Item(item.kind, item.sid, item.symbol, item.last, item.last, item.reason)
     lo, hi = item.first - timedelta(days=4 * n + 10), item.last + timedelta(days=4 * n + 10)
     cap = ("(select market_cap from market_cap c where c.sid = p.sid and c.date = p.date)"
            if store.has("market_cap") else "null")
@@ -124,10 +114,8 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
 def judge(settings, item: Item, verdict: str, by: str, note: str = "") -> int:
     """Record a verdict on a split, cap or price item for every day it covers; the next data update acts on it.
     Returns the number of days recorded."""
-    if item.kind not in JUDGED:
+    if item.kind not in ("split", "cap", "price"):
         raise ValueError(f"a {item.kind} takes no verdict: close it with close_note")
-    if item.kind == "cap_stock":                       # once for the stock, at the level it was judged
-        return quality.set_verdicts(settings, "cap_stock", item.sid, [item.first], verdict, by, note, level=item.level)
     return quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
 
 
@@ -158,13 +146,12 @@ def _stuck(i: dict) -> Item:
                   f"{i['move']:.2f}x after the ratio (it should be about 1x)")
     else:
         reason = i.get("reason", "")
-    return Item(i["kind"], int(i["sid"]), i.get("symbol"), day, last, reason, level=i.get("level"))
+    return Item(i["kind"], int(i["sid"]), i.get("symbol"), day, last, reason)
 
 
 def _item(kind: str, r) -> Item:
-    level = float(r.level) if kind == "cap_stock" else None
     return Item(kind, int(r.sid), r.symbol if isinstance(r.symbol, str) else None, r.date.date(), r.last_date.date(),
-                r.reason, level=level)
+                r.reason)
 
 
 def _symbols(store: Store) -> dict[int, str]:

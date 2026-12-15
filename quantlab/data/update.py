@@ -35,7 +35,7 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data import providers
+from quantlab.data import providers, second_opinion
 from quantlab.data.ingest import (
     Context,
     current_symbols,
@@ -53,9 +53,11 @@ from quantlab.data.providers.base import OPTIONAL, PROFILE, Provider
 from quantlab.data.quality import (
     SPLIT_RANGE,
     CheckResult,
+    FileReviews,
     blocking_failures,
     compare_adjusted,
     run_checks,
+    set_verdict_range,
     wrong_values,
 )
 from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-exported: jobs/steps.py uses data_update.updated_through)
@@ -91,9 +93,32 @@ class UpdateReport:
     issues: list[dict] = field(default_factory=list)
 
 
+class _Again(Exception):
+    """Yahoo judged a split wrong: the update starts over, so that the split is left out before anything uses it."""
+
+    def __init__(self, reviews):
+        super().__init__("again")
+        self.reviews = reviews
+
+
 def update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
            now: datetime | None = None, log=print, discover: bool = True,
            french_get: "french.Fetcher | None" = None) -> UpdateReport:
+    """Bring the data up to the close of trading day day (see _update). When a check stops it, the second opinion
+    (quantlab/data/second_opinion.py) judges what it can first; only what it can't stops the update."""
+    for _ in range(2):
+        try:
+            return _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
+                           french_get=french_get)
+        except _Again as again:                # the split it judged wrong is now left out
+            reviews = again.reviews
+    return _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
+                   french_get=french_get, ask=False)
+
+
+def _update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
+            now: datetime | None = None, log=print, discover: bool = True,
+            french_get: "french.Fetcher | None" = None, ask: bool = True) -> UpdateReport:
     """Bring the data up to the close of trading day day.
     Success: commit a new version and return the report.
     The source does not have day's closing data yet (or day has not closed): raise DataNotReady, no commit.
@@ -236,6 +261,14 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
+        if blocking_failures(checks) and reviews is not None and ask:
+            decided = _second_opinion(txn.preview(), checks, settings, log)
+            if decided:
+                reviews = _record(settings, reviews, decided)
+                if any(d.kind == "split" and d.verdict == "wrong" for d in decided):
+                    raise _Again(reviews)
+                checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
+                                    reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
         if blocking_failures(checks):                       # nothing is committed; a person looks (ql data review)
             raise DataCheckFailed(checks, ctx.issues)
         if store.has("quarantine"):                         # the list of 2026-12-01 to 12-14: nothing reads it any more
@@ -253,6 +286,29 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
         if own:
             source.close()
     return UpdateReport(day, version, dict(ctx.rows), checks, source.calls, source.bytes, list(ctx.issues))
+
+
+def _second_opinion(preview: Store, checks: list[CheckResult], settings: Settings, log) -> list:
+    """Ask Yahoo about what stopped the update; log each answer."""
+    def closes_of(sid: int, day: date) -> float | None:
+        x = preview.sql("select close from prices_daily where sid = ? and date = ?", [sid, day])
+        return float(x["close"].iloc[0]) if len(x) else None
+
+    decided = second_opinion.settle(checks, closes_of, second_opinion.source())
+    for d in decided:
+        log(f"Yahoo: {d.symbol} {d.kind} {d.first} {d.verdict} ({d.why})")
+    return decided
+
+
+def _record(settings: Settings, reviews, decided: list):
+    """Keep the second opinion's verdicts like a person's (reviews.csv, by yahoo) and return the verdicts with them."""
+    for d in decided:
+        if isinstance(reviews, FileReviews):
+            set_verdict_range(settings, d.kind, d.sid, d.first, d.last, d.verdict, second_opinion.BY, d.why)
+        else:                                   # in-memory verdicts (tests)
+            for s in cal.sessions_between(d.first, d.last):
+                reviews.set(d.kind, d.sid, s, d.verdict)
+    return FileReviews(settings) if isinstance(reviews, FileReviews) else reviews
 
 
 def _drop_wrong_splits(ctx: Context, reviews) -> None:
