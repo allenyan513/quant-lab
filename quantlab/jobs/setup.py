@@ -192,6 +192,7 @@ def first_load(settings: Settings, years: float = DEFAULT_YEARS, last: date | No
                 _french(root, french_get)
             p.mark("french")
         if "features" not in p.done:
+            _settle(settings, root, log)
             start = features_from(p.first)
             log(f"\n[4/4] Features from {start}, one year at a time")
             build_features(root, start, set(p.feature_years), on_year=lambda y: p.mark(year=y), log=log)
@@ -200,6 +201,17 @@ def first_load(settings: Settings, years: float = DEFAULT_YEARS, last: date | No
     if src.rate and src.rate < settings.fmp_rate:
         log(f"{src.title} asked us to slow down: {src.rate} calls a minute by the end (your plan's limit)")
     return Store(root).version
+
+
+def _settle(settings: Settings, root: Path, log) -> None:
+    """Check every suspect value of the history with Yahoo, leave out what nobody can confirm, and put the verdicts in
+    the data before any feature is built (quantlab/data/settle.py). Done once: a resume finds it swept."""
+    from quantlab.data import settle  # lazy: loads pandas
+    from quantlab.data.quality import FileReviews  # lazy: loads pandas
+    store = Store(root)
+    reviews, done = settle.sweep(settings, store, FileReviews(settings), log)
+    if done.total:
+        settle.commit(store, reviews)
 
 
 def _give_up_or_go_on(stage: str, missed, root, log) -> None:

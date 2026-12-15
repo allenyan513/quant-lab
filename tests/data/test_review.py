@@ -1,5 +1,6 @@
-"""What an update leaves for a person, in one queue (quantlab/data/review.py, ql data review), and a laptop update
-recording its checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
+"""What a person may look at after an update, in one queue (quantlab/data/review.py, ql data review): what was left out
+because nobody could confirm it, suspects with no verdict, and notes with --notes; and a laptop update recording its
+checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
 import argparse
 import json
 import shutil
@@ -43,7 +44,8 @@ def broken(store, tmp_path):
 
 def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
     settings, s, big = broken
-    items = review.queue(settings, s, since=date(2024, 8, 1))
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "note"]   # only with notes
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
     price = [i for i in items if i.kind == "price" and i.sid == big]
     assert len(price) == 1 and price[0].first == DAY.date() and "next day" in price[0].reason
     [note] = [i for i in items if i.kind == "note"]
@@ -57,7 +59,7 @@ def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
 
     assert review.judge(settings, price[0], "wrong", "tester") == 1
     assert review.close_note(settings, 1, "tester") and not review.close_note(settings, 1, "tester")
-    left = review.queue(settings, s, since=date(2024, 8, 1))
+    left = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
     assert not [i for i in left if i.kind == "price" and i.sid == big] and not [i for i in left if i.kind == "note"]
     assert Q.FileReviews(settings).verdicts("price")[["sid", "verdict"]].values.tolist() == [[big, "wrong"]]
     with pytest.raises(ValueError):
@@ -66,13 +68,13 @@ def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
 
 def _args(**kw):
     base = dict(list=False, since=date(2024, 8, 1), kind=None, symbol=None, first=None, last=None, verdict=None,
-                close=None, by="tester", note="")
+                close=None, by="tester", note="", notes=True)
     return argparse.Namespace(**{**base, **kw})
 
 
 def test_the_command_asks_item_by_item(broken, capsys):
     settings, s, big = broken
-    items = review.queue(settings, s, since=date(2024, 8, 1))
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
     # wrong for the halved price; s is skip for the other suspects and seen for the note; "x" is not an answer: asked again
     answers = iter(["x"] + ["w" if i.kind == "price" and i.sid == big else "s" for i in items])
     asked = []
@@ -129,7 +131,7 @@ def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
     tries = json.loads((settings.data_root / "jobs/checks/2025-01-02.json").read_text())
     assert [t["data_version"] for t in tries] == [None, "v2"]
     out = capsys.readouterr().out
-    assert "Needs a look:" in out and "2 notes" in out and "ql data review" in out
+    assert "2 notes" in out and "ql data review --notes" in out
 
 
 def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
@@ -155,7 +157,7 @@ def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
     """n: the security is not a stock (a bond listed as common, like ELC on 2026-12-15): its other items are not asked
     about, the queue leaves it out, and the update stops tracking it (tests/data/test_watch_small.py)."""
     settings, s, big = broken
-    items = review.queue(settings, s, since=date(2024, 8, 1))
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
     answers = iter(["n" if i.kind != "note" and i.sid == big else "s" for i in items])
     assert data_cli._data_review(_args(), settings, read=lambda p: next(answers)) == 0
     assert "1 not a stock" in capsys.readouterr().out
@@ -166,3 +168,25 @@ def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
     assert Q.not_stocks(Q.FileReviews(settings)) == set()                       # a later "real" undoes it
     assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="wrong"), settings) == 0   # no --from needed
     assert Q.not_stocks(Q.FileReviews(settings)) == {big}
+
+
+def test_what_was_left_out_is_listed_largest_first_and_a_person_can_put_it_back(broken, capsys):
+    """Left out by default (reviews.csv, set_by unjudged): a stock set aside for its split comes first, then runs of
+    values, the largest company first. r puts one back; the split item brings its stock back either way."""
+    settings, s, big = broken
+    small = int(s.read("market_cap", where="date = '2024-09-03'").sort_values("market_cap").iloc[0]["sid"])
+    d1, d2, d3 = date(2024, 8, 5), date(2024, 8, 6), date(2024, 8, 7)
+    Q.set_many(settings, [("cap", small, [d1, d2], "wrong", "unjudged", "nobody could confirm it: left out"),
+                          ("cap", big, [d3], "wrong", "unjudged", "nobody could confirm it: left out"),
+                          ("stock", 7, [d1], "wrong", "unjudged", "a split nobody could confirm (split 2024-08-05)")])
+    left = review.left_out(settings, s)
+    assert [(i.kind, i.sid, i.first, i.last) for i in left] == [("split", 7, d1, d1), ("cap", big, d3, d3),
+                                                                ("cap", small, d1, d2)]
+    assert left[0].title.startswith("Stock set aside") and all(i.left_out for i in left)
+    review.judge(settings, left[0], "real", "tester")                    # the split is right: the stock is back
+    review.judge(settings, left[2], "real", "tester")                    # the small company's caps were right
+    assert [(i.kind, i.sid) for i in review.left_out(settings, s)] == [("cap", big)]
+    assert Q.not_stocks(Q.FileReviews(settings)) == set() and Q.stocks_again(Q.FileReviews(settings)) == {7}
+    assert Q.FileReviews(settings).verdicts("split")["verdict"].tolist() == ["real"]
+    data_cli._waiting(settings, s)
+    assert "1 run of values left out" in capsys.readouterr().out

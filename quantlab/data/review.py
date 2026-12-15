@@ -1,19 +1,18 @@
-"""What needs a human after a data update, in one queue: `ql data review` (2026-12-14).
+"""What a person may want to look at after the data updates: `ql data review` (2026-12-14; optional since 2026-12-15).
 
-Four kinds of item, in this order:
+Nothing waits for a person any more (quantlab/data/settle.py): every suspect value is judged by Yahoo or, when nobody
+can confirm it, left out of the data by default. The queue lists what was left out that way, largest company first, so a
+person can put back what is right:
 
-    split   a split that didn't move the price by the ratio                      } stop the update until judged
-    cap     a run of suspect market caps nobody has judged (quality.suspects)    } (block-level checks, quality.py)
-    price   a run of suspect prices nobody has judged                            }
-    note    an open issue an update recorded in jobs/issues.json: a new security, an inferred symbol change, a split
-            announced but not yet in the price... (never stops anything)
+    split   a stock set aside because a split didn't add up and nobody could confirm it: r lets the split in, w leaves
+            it out; either way the stock is tracked again
+    cap     a run of market caps left out (reviews.csv, set_by unjudged): r puts them back, w keeps them out
+    price   a run of prices left out, the same way
 
-When an update stopped, its items come from the check it recorded (jobs/checks/, quantlab/data/blocked.py): that day is
-not in the data yet. Suspect values already in the data are found again here too (--since for further back).
-A verdict (real or wrong) goes to reviews.csv (quality.set_verdict_range) and the next update acts on it: a cap or price
-judged wrong is left out of every read, a split judged wrong is left out of the data. A note is closed in
-jobs/issues.json. Nothing here changes the data or the rules that find suspects: those only find; a person decides
-(2026-10-26).
+Suspect values with no verdict at all (data never swept: an update since this change sweeps it) are listed too, and so
+is what stopped an update without verdicts to keep. Notes (a new security, a symbol change inferred, ...) are listed only
+with notes=True (ql data review --notes): they never stop anything.
+A verdict goes to reviews.csv (quality.set_verdict_range) and the next update acts on it. Nothing here changes the data.
 """
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -21,7 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 
 from quantlab.data import calendar as cal
-from quantlab.data import notes, quality
+from quantlab.data import notes, quality, settle
 from quantlab.data.blocked import blocked
 from quantlab.data.store import Store
 
@@ -30,6 +29,8 @@ AROUND = 3                            # trading days of prices shown before and 
 
 KINDS = ("split", "cap", "price", "note")
 TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price", "note": "Note"}
+LEFT_OUT = {"split": "Stock set aside: a split nobody could confirm", "cap": "Market cap left out",
+            "price": "Price left out"}
 NOTE_TITLE = {
     "new_security": "New security",
     "symbol_change_inferred": "Symbol change inferred",
@@ -53,17 +54,23 @@ class Item:
     last: date | None                 # the run's last day (= first for one day)
     reason: str
     note_id: int | None = None        # a note: its id in jobs/issues.json
+    left_out: bool = False            # left out by default (nobody could confirm it); a split: its stock is set aside
+
+    @property
+    def title(self) -> str:
+        return LEFT_OUT[self.kind] if self.left_out else TITLE[self.kind]
 
 
-def queue(settings, store: Store, since: date | None = None) -> list[Item]:
-    """Everything waiting for a person: what stopped the last update (splits first), then suspect caps and prices in
-    the data (largest company first), then notes.
-    since: look for suspect values in the data from this day (default: the last REVIEW_SESSIONS trading days)."""
+def queue(settings, store: Store, since: date | None = None, with_notes: bool = False) -> list[Item]:
+    """What a person may look at: what stopped the last update (splits first), what was left out by default (stocks set
+    aside first, then the largest company first), suspect caps and prices with no verdict, then notes if with_notes.
+    since: look for suspect values with no verdict from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
     gone = quality.not_stocks(reviews)
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
                          if i["verdict"] is None and i.get("kind") in ("split", "cap", "price") and i.get("sid") not in gone]
     items.sort(key=lambda i: i.kind != "split")
+    items += left_out(settings, store)
     seen = {(i.kind, i.sid, i.first) for i in items}
     last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
     if last is not None:
@@ -73,20 +80,53 @@ def queue(settings, store: Store, since: date | None = None) -> list[Item]:
         for kind in kinds:
             found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
             items += [i for i in found if (i.kind, i.sid, i.first) not in seen]
-    names = _symbols(store)
+    if with_notes:
+        items += note_items(settings, store)
+    return items
+
+
+def left_out(settings, store: Store) -> list[Item]:
+    """The verdicts nobody confirmed (reviews.csv, set_by unjudged), one item per run of days: stocks set aside first,
+    then the largest company first (its median market cap)."""
+    t = settle.unjudged(settings)
+    if t.empty:
+        return []
+    t = t[(t["kind"] != "stock") | (t["verdict"] == "wrong")]
+    stocks = quality.FileReviews(settings).verdicts("stock")
+    stocks = stocks.sort_values("date").drop_duplicates("sid", keep="last")
+    put_back = set(stocks.loc[stocks["verdict"] == "real", "sid"].astype(int))
+    names, size = _symbols(store), _size(store, set(t["sid"].astype(int)))
+    out = []
+    for (kind, sid, note), g in t.groupby(["kind", "sid", "note"], sort=False):
+        if kind == "stock" and int(sid) in put_back:
+            continue
+        for a, b in _runs(sorted(date.fromisoformat(str(d)[:10]) for d in g["day"])):
+            out.append(Item("split" if kind == "stock" else kind, int(sid), names.get(int(sid)), a, b, str(note),
+                            left_out=True))
+    out.sort(key=lambda i: (i.kind != "split", -size.get(i.sid, 0.0), i.first))
+    return out
+
+
+def note_items(settings, store: Store) -> list[Item]:
+    """The open notes in jobs/issues.json."""
+    names, out = _symbols(store), []
     for x in quality.open_issues(settings):
         detail = x.get("detail") or {}
         sid = x.get("sid")
         symbol = detail.get("symbol") or (names.get(int(sid)) if sid is not None else None)
         day = detail.get("day") or detail.get("date") or detail.get("last_date") or detail.get("fmp_date")
         when = date.fromisoformat(day) if isinstance(day, str) and len(day) == 10 else None
-        items.append(Item("note", None if sid is None else int(sid), symbol, when, when, describe_note(x), int(x["id"])))
-    return items
+        out.append(Item("note", None if sid is None else int(sid), symbol, when, when, describe_note(x), int(x["id"])))
+    return out
 
 
 def counts(items: list[Item]) -> dict[str, int]:
-    """How many of each kind: what `ql data update` prints when it is done."""
-    return {k: sum(1 for i in items if i.kind == k) for k in KINDS}
+    """How many of each: what `ql data update` prints when it is done. set_aside: stocks set aside for a split;
+    left_out: runs of values left out; split, cap, price: items with no verdict yet; note: notes."""
+    out = {k: sum(1 for i in items if i.kind == k and not i.left_out) for k in KINDS}
+    out["set_aside"] = sum(1 for i in items if i.left_out and i.kind == "split")
+    out["left_out"] = sum(1 for i in items if i.left_out and i.kind != "split")
+    return out
 
 
 def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
@@ -114,10 +154,13 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
 
 def judge(settings, item: Item, verdict: str, by: str, note: str = "") -> int:
     """Record a verdict on a split, cap or price item for every day it covers; the next data update acts on it.
-    Returns the number of days recorded."""
+    A stock set aside for its split comes back either way (the split in or out). Returns the number of days recorded."""
     if item.kind not in ("split", "cap", "price"):
         raise ValueError(f"a {item.kind} takes no verdict: close it with close_note")
-    return quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
+    n = quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
+    if item.kind == "split" and item.left_out:
+        quality.set_verdicts(settings, "stock", item.sid, [item.first], "real", by, f"split judged {verdict}")
+    return n
 
 
 def not_a_stock(settings, item: Item, by: str, note: str = "") -> int:
@@ -161,6 +204,26 @@ def _stuck(i: dict) -> Item:
 def _item(kind: str, r) -> Item:
     return Item(kind, int(r.sid), r.symbol if isinstance(r.symbol, str) else None, r.date.date(), r.last_date.date(),
                 r.reason)
+
+
+def _runs(days: list[date]) -> list[tuple[date, date]]:
+    """Consecutive trading days as (first, last) runs."""
+    out: list[tuple[date, date]] = []
+    for d in days:
+        if out and cal.next_session(out[-1][1]) >= d:
+            out[-1] = (out[-1][0], d)
+        else:
+            out.append((d, d))
+    return out
+
+
+def _size(store: Store, sids: set[int]) -> dict[int, float]:
+    """Each security's median market cap over its history: its usual size, which a wrong value hardly moves."""
+    if not sids or not store.has("market_cap"):
+        return {}
+    x = store.sql(f"select sid, median(market_cap) as cap from market_cap where sid in ({','.join(map(str, sids))}) "
+                  "group by sid")
+    return dict(zip(x["sid"].astype(int), x["cap"].astype(float), strict=True))
 
 
 def _symbols(store: Store) -> dict[int, str]:

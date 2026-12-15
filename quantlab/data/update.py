@@ -37,7 +37,7 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data import providers, second_opinion
+from quantlab.data import providers, second_opinion, settle
 from quantlab.data.ingest import (
     Context,
     current_symbols,
@@ -56,12 +56,11 @@ from quantlab.data.providers.base import OPTIONAL, PROFILE, Provider
 from quantlab.data.quality import (
     SPLIT_RANGE,
     CheckResult,
-    FileReviews,
     blocking_failures,
     compare_adjusted,
     not_stocks,
     run_checks,
-    set_verdict_range,
+    stocks_again,
     wrong_values,
 )
 from quantlab.data.store import Store, Txn, updated_through  # noqa: F401  (re-exported: jobs/steps.py uses data_update.updated_through)
@@ -104,7 +103,8 @@ class UpdateReport:
 
 
 class _Again(Exception):
-    """Yahoo judged a split wrong: the update starts over, so that the split is left out before anything uses it."""
+    """A split was judged wrong, or its stock set aside: the update starts over, so that it is left out before anything
+    uses it."""
 
     def __init__(self, reviews):
         super().__init__("again")
@@ -114,12 +114,17 @@ class _Again(Exception):
 def update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
            now: datetime | None = None, log=print, discover: bool = True,
            french_get: "french.Fetcher | None" = None, reuse: bool | None = None, fresh: bool = False) -> UpdateReport:
-    """Bring the data up to the close of trading day day (see _update). When a check stops it, the second opinion
-    (quantlab/data/second_opinion.py) judges what it can first; only what it can't stops the update.
+    """Bring the data up to the close of trading day day (see _update). Suspect values never stop it
+    (quantlab/data/settle.py): first the history not yet swept is settled, then the suspects of the update's own checks;
+    Yahoo judges what it can, the rest is left out by default (ql data review lists it).
     reuse: keep the source's answers for this day, so a rerun after a stop asks nothing again
     (quantlab/data/providers/answers.py); default: when the update opens its own source (FMP with your key), not with a
     source passed in. fresh: forget the answers kept for this day first (the source has fixed something)."""
     reuse = source is None if reuse is None else reuse
+    if reviews is not None:
+        reviews, swept = settle.sweep(settings, store, reviews, log)
+        if swept.total and (updated_through(store) or date.min) >= day:     # no update follows to apply them
+            settle.commit(store, reviews)
     kept = answers.for_day(store.root, day, fresh) if reuse else None
     if kept is not None and len(kept):
         log(f"Reusing {len(kept):,} answers kept from an earlier try at {day} (ql data update --fresh to ask again)")
@@ -297,15 +302,17 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                             reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
-        if blocking_failures(checks) and reviews is not None and ask:
-            decided = _second_opinion(txn.preview(), checks, settings, log)
-            if decided:
-                reviews = _record(settings, reviews, decided)
-                if any(d.kind == "split" and d.verdict == "wrong" for d in decided):
-                    raise _Again(reviews)
-                checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
-                                    reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
-        if blocking_failures(checks):                       # nothing is committed; a person looks (ql data review)
+        suspect = [dict(i) for c in checks if not c.ok and c.name in second_opinion.CHECKS for i in c.items]
+        if suspect and reviews is not None and ask:         # Yahoo's verdict, or left out: never a stop
+            reviews, decided = settle.settle(settings, txn.preview(), reviews, suspect)
+            for d in decided:
+                log(f"{'Yahoo' if d.by == second_opinion.BY else 'Left out'}: {d.symbol or d.sid} {d.kind} {d.first} "
+                    f"{d.verdict} ({d.why})")
+            if any(d.kind == "split" and d.verdict == "wrong" for d in decided):
+                raise _Again(reviews)               # the split, or its stock, is left out before anything uses it
+            checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
+                                reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
+        if blocking_failures(checks):                       # nothing is committed
             raise DataCheckFailed(checks, ctx.issues)
         if store.has("quarantine"):                         # the list of 2026-12-01 to 12-14: nothing reads it any more
             txn.drop("quarantine")
@@ -322,29 +329,6 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
         if own:
             source.close()
     return UpdateReport(day, version, dict(ctx.rows), checks, source.calls, source.bytes, list(ctx.issues))
-
-
-def _second_opinion(preview: Store, checks: list[CheckResult], settings: Settings, log) -> list:
-    """Ask Yahoo about what stopped the update; log each answer."""
-    def closes_of(sid: int, day: date) -> float | None:
-        x = preview.sql("select close from prices_daily where sid = ? and date = ?", [sid, day])
-        return float(x["close"].iloc[0]) if len(x) else None
-
-    decided = second_opinion.settle(checks, closes_of, second_opinion.source())
-    for d in decided:
-        log(f"Yahoo: {d.symbol} {d.kind} {d.first} {d.verdict} ({d.why})")
-    return decided
-
-
-def _record(settings: Settings, reviews, decided: list):
-    """Keep the second opinion's verdicts like a person's (reviews.csv, by yahoo) and return the verdicts with them."""
-    for d in decided:
-        if isinstance(reviews, FileReviews):
-            set_verdict_range(settings, d.kind, d.sid, d.first, d.last, d.verdict, second_opinion.BY, d.why)
-        else:                                   # in-memory verdicts (tests)
-            for s in cal.sessions_between(d.first, d.last):
-                reviews.set(d.kind, d.sid, s, d.verdict)
-    return FileReviews(settings) if isinstance(reviews, FileReviews) else reviews
 
 
 def _drop_wrong_splits(ctx: Context, reviews) -> None:
@@ -435,15 +419,28 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
 
 
 def _drop_not_stocks(ctx: Context, sec: pd.DataFrame, reviews) -> pd.DataFrame:
-    """Securities a person marked "not a stock" in ql data review become security_type other: registered, no longer
-    fetched or in any stock pool (like preferreds and warrants)."""
-    gone = not_stocks(reviews) if reviews is not None else set()
-    fix = sec[sec["sid"].isin(gone) & (sec["security_type"] != "other")]
-    if fix.empty:
+    """Securities marked not a stock (by a person in ql data review, or set aside for a split nobody could confirm)
+    become security_type other: registered, no longer fetched or in any stock pool (like preferreds and warrants). One
+    a person put back (a later stock verdict real) is classified again from its symbol and name."""
+    if reviews is None:
         return sec
-    ctx.write("securities", fix.assign(security_type="other"))
-    ctx.log(f"Securities: {len(fix)} marked not a stock in ql data review, no longer tracked")
-    return ctx.read("securities")
+    gone, again = not_stocks(reviews), stocks_again(reviews)
+    fix = sec[sec["sid"].isin(gone) & (sec["security_type"] != "other")]
+    if len(fix):
+        ctx.write("securities", fix.assign(security_type="other"))
+        ctx.log(f"Securities: {len(fix)} marked not a stock or set aside, no longer tracked")
+    back = sec[sec["sid"].isin(again) & (sec["security_type"] == "other")]
+    if len(back):
+        names = current_symbols(ctx.read("symbols"))
+        symbol = {int(sid): s for s, sid in names.items()}
+        kinds = [securities.classify(symbol.get(int(r.sid), ""), r.name, False, False, bool(r.is_adr))[0]
+                 for r in back.itertuples()]
+        back = back.assign(security_type=kinds)
+        back = back[back["security_type"] != "other"]
+        if len(back):
+            ctx.write("securities", back)
+            ctx.log(f"Securities: {len(back)} put back in ql data review, tracked again")
+    return ctx.read("securities") if len(fix) or len(back) else sec
 
 
 def _due(ctx: Context, symbols: dict[str, int], always: set[int], done: date, first: date,

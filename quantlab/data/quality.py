@@ -247,7 +247,8 @@ def _known_dates(store: Store) -> CheckResult:
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
     """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
     was recorded wrongly, or the prices are already adjusted (RMTX on 2026-11-24: FMP moved the split to 11-25
-    afterwards). Block: the update stops until a person judges each one (reviews.csv, kind = split, day = split date)."""
+    afterwards). Block, but the update settles each one first (quantlab/data/settle.py: Yahoo's verdict, or its stock
+    set aside), so it stops only when run without verdicts to keep (reviews.csv, kind = split, day = split date)."""
     bad = split_mismatches(store, day - timedelta(days=10), day, reviews=reviews)
     if bad.attrs["checked"] == 0:
         return CheckResult("splits.consistent", "block", True, "No splits in the last 10 days")
@@ -278,7 +279,7 @@ def split_mismatches(store: Store, first: date, last: date, reviews: "Reviews | 
     rows = rows.assign(move=rows["close"] * rows["ratio"] / rows["prev_close"])
     bad = rows[(rows["move"] < SPLIT_RANGE[0]) | (rows["move"] > SPLIT_RANGE[1])]
     verdicts = (reviews or MemoryReviews()).verdicts("split")
-    bad = bad[~_reviewed(bad, verdicts)].reset_index(drop=True)
+    bad = bad[~_reviewed(bad, verdicts) & ~bad["sid"].isin(not_stocks(reviews or MemoryReviews()))].reset_index(drop=True)
     bad.attrs["checked"] = len(rows)
     return bad
 
@@ -428,8 +429,9 @@ def _fx_jumps(store: Store, day: date) -> CheckResult:
 
 
 def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:
-    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block: a person judges each run (ql
-    data review), then the update goes through; one judged wrong is left out of every read."""
+    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block, but the update settles each
+    run first (quantlab/data/settle.py: Yahoo's verdict, or left out by default); one judged wrong is left out of every
+    read."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
     s = suspects(store, kind, reviews or MemoryReviews(), first=first, last=day)
     what = "market caps" if kind == "cap" else "prices"
@@ -496,6 +498,15 @@ def not_stocks(reviews: Reviews) -> set[int]:
         return set()
     v = v.sort_values("date").drop_duplicates("sid", keep="last")
     return {int(s) for s in v.loc[v["verdict"] == "wrong", "sid"]}
+
+
+def stocks_again(reviews: Reviews) -> set[int]:
+    """Securities whose latest stock verdict is real: a person put back one set aside or marked not a stock."""
+    v = reviews.verdicts("stock")
+    if v.empty:
+        return set()
+    v = v.sort_values("date").drop_duplicates("sid", keep="last")
+    return {int(s) for s in v.loc[v["verdict"] == "real", "sid"]}
 
 
 def wrong_values(reviews: Reviews) -> pd.DataFrame:
@@ -751,6 +762,25 @@ def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], ver
     t = pd.concat([t[keep], new], ignore_index=True).sort_values(["kind", "sid", "day"])
     notes.write_bytes(settings, REVIEWS, t.to_csv(index=False).encode())
     return len(days)
+
+
+def set_many(settings, rows: Iterable[tuple]) -> int:
+    """Record many verdicts in one write of reviews.csv: rows of (kind, sid, days, verdict, by, note). A day judged
+    again is overwritten. Returns how many days were recorded."""
+    t = read_reviews(settings)
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    new = pd.DataFrame([{"kind": k, "sid": int(sid), "day": str(d), "verdict": v, "set_by": by, "note": note, "set_at": at}
+                        for k, sid, days, v, by, note in rows for d in days], columns=REVIEW_COLUMNS)
+    if new.empty:
+        return 0
+    if not set(new["kind"]) <= {"cap", "price", "split", "stock"} or not set(new["verdict"]) <= {"real", "wrong"}:
+        raise ValueError("kind must be cap, price, split or stock; verdict real or wrong")
+    new = new.drop_duplicates(["kind", "sid", "day"], keep="last")
+    keys = set(zip(new["kind"], new["sid"], new["day"], strict=True))
+    keep = [(k, int(i), str(d)) not in keys for k, i, d in zip(t["kind"], t["sid"], t["day"], strict=True)]
+    t = pd.concat([t[keep], new], ignore_index=True).sort_values(["kind", "sid", "day"])
+    notes.write_bytes(settings, REVIEWS, t.to_csv(index=False).encode())
+    return len(new)
 
 
 def set_verdict_range(settings, kind: ReviewKind, sid: int, first: date, last: date, verdict: Literal["real", "wrong"],

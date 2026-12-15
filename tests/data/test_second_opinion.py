@@ -1,15 +1,15 @@
-"""The second opinion (quantlab/data/second_opinion.py): what stops the update is checked against Yahoo first; only what
-Yahoo can't answer waits for a person. Yahoo here is always a fake (tests/conftest.py)."""
+"""The second opinion (quantlab/data/second_opinion.py): every suspect value is checked against Yahoo; what Yahoo can't
+answer is left out by default, and nothing waits for a person. Yahoo here is always a fake (tests/conftest.py)."""
 import sys
 import types
 from datetime import date
 
 import pandas as pd
 import pytest
-from test_judge_first import _run, _sid, _stopped, loaded  # noqa: F401  (loaded is a fixture)
+from test_judge_first import _run, _sid, loaded  # noqa: F401  (loaded is a fixture)
 
 from quantlab.data import second_opinion as O
-from quantlab.data.quality import CheckResult, MemoryReviews
+from quantlab.data.quality import CheckResult, MemoryReviews, not_stocks
 from quantlab.testing import cases as K
 from quantlab.testing.fixtures import FakeYahoo
 
@@ -57,6 +57,26 @@ def test_settle_answers_what_yahoo_knows_and_leaves_the_rest():
     assert yahoo.asked.count("BIG") == 1                       # one question per symbol
 
 
+def test_a_past_day_uses_the_share_count_of_then():
+    """Yahoo's history tracks the traded class as reported then: 100 in 2018, 200 in 2024 (after a 2-for-1 in 2020).
+    Every class now is 400, twice the traded one. On 2018-03-01 every class was then 100 x 2 = 200 shares."""
+    splits = pd.Series([2.0], index=pd.to_datetime(["2020-06-01"]))
+    history = pd.Series([100.0, 200.0], index=pd.to_datetime(["2018-02-15", "2024-01-10"]))
+    assert O.shares_on(date(2018, 3, 1), 400.0, splits, history) == pytest.approx(200.0)
+    assert O.shares_on(date(2025, 3, 1), 400.0, splits, history) == pytest.approx(400.0)    # after the last point: now
+    assert O.shares_on(date(2012, 3, 1), 400.0, splits, history) is None                   # no count near the day
+    assert O.shares_on(date(2018, 3, 1), 400.0, splits, None) == pytest.approx(200.0)      # no history: now, split back
+
+
+def test_decide_all_leaves_out_what_nobody_can_confirm():
+    yahoo = FakeYahoo(shares={"AAA": 1e9}, splits={"AAA": {}})
+    items = [{"kind": "cap", "sid": 1, "symbol": "AAA", "day": "2026-11-19", "value": 1e10},       # 1e9 x 10: real
+             {"kind": "cap", "sid": 2, "symbol": "ZZZ", "day": "2026-11-19", "value": 1e10},       # unknown to Yahoo
+             {"kind": "split", "sid": 3, "symbol": None, "day": "2026-11-19", "ratio": 2.0}]       # no symbol
+    got = {d.sid: (d.verdict, d.by) for d in O.decide_all(items, lambda *a: 10.0, yahoo)}
+    assert got == {1: ("real", O.BY), 2: ("wrong", O.UNJUDGED), 3: ("wrong", O.UNJUDGED)}
+
+
 def test_yahoo_failing_means_no_answer(monkeypatch):
     class Broken:
         def __init__(self, symbol):
@@ -64,13 +84,33 @@ def test_yahoo_failing_means_no_answer(monkeypatch):
 
         @property
         def info(self):
-            raise ConnectionError("rate limited")
+            raise ValueError("no data for this symbol")
 
     seen = []
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=lambda s: seen.append(s) or Broken(s)))
     assert O.Yahoo().shares("BRK.A") is None and seen == ["BRK-A"]
     assert O.settle([_check("caps.suspects", {"kind": "cap", "sid": 1, "symbol": "BRK.A", "day": "2026-11-19",
                                               "value": 3.6e15})], lambda *a: 1.0, O.Yahoo()) == []
+
+
+def test_too_many_requests_is_not_an_answer(monkeypatch):
+    """Yahoo's rate limit (or no connection) is no verdict: everyone pauses and asks again; after the last pause the
+    items get no decision with busy="later" (the sweep asks them next time), and are left out with the default."""
+    class Limited:
+        def __init__(self, symbol):
+            pass
+
+        @property
+        def info(self):
+            raise RuntimeError("Too Many Requests. Rate limited. Try after a while.")
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=Limited))
+    monkeypatch.setattr(O, "PAUSES", (0, 0))
+    item = {"kind": "cap", "sid": 1, "symbol": "AAA", "day": "2026-11-19", "value": 1e10}
+    assert O.answer([item], lambda *a: 1.0, O.Yahoo()) == ([], {"AAA"})
+    assert O.decide_all([item], lambda *a: 1.0, O.Yahoo(), busy="later") == []
+    [left] = O.decide_all([item], lambda *a: 1.0, O.Yahoo())
+    assert (left.verdict, left.by) == ("wrong", O.UNJUDGED) and "too many requests" in left.why
 
 
 # -- End to end: fake FMP -> daily update, with the world's 4-for-1 split on 2022-06-01 recorded as 10-for-1 --
@@ -85,13 +125,23 @@ def test_yahoo_confirms_the_split_and_the_update_goes_through(loaded, settings, 
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
     sid = _sid(got, symbol)
-    assert _stopped(got, fake, date(2022, 6, 6), settings, reviews=MemoryReviews())   # Yahoo doesn't know it: a person
     yahoo = FakeYahoo(shares={symbol: _shares(got, sid)}, splits={symbol: {"2022-06-01": 10.0}})
     monkeypatch.setattr(O, "source", lambda: yahoo)
     reviews = MemoryReviews()
     _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)
     assert s.read("splits", where="sid = ?", params=[sid])["ratio"].tolist() == [10.0]
     assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[sid, "real"]]
+
+
+@pytest.mark.slow
+def test_a_split_nobody_can_confirm_sets_the_stock_aside(loaded, settings):  # noqa: F811
+    got, fake, symbol = loaded
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
+    sid = _sid(got, symbol)
+    reviews = MemoryReviews()                                                    # Yahoo doesn't know the stock
+    _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)          # goes through all the same
+    assert sid in not_stocks(reviews)
+    assert s.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["other"]   # no pool has it
 
 
 @pytest.mark.slow

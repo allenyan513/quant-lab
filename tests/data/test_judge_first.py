@@ -1,6 +1,6 @@
-"""Nothing a person can judge gets into the data unjudged (2026-12-14): a split that doesn't move the price stops the
-daily update until a person judges it (real: through; wrong: the split is left out of the data), or the source fixes it.
-Before, from 2026-12-01, such a stock was quarantined and the update went on; that machinery is gone."""
+"""Nothing suspect gets into the data unjudged. Without verdicts to keep (reviews=None) a split that doesn't move the
+price stops the update; with them (every real run) it is judged by Yahoo or left out, and the update goes on
+(quantlab/data/settle.py, 2026-12-15). A person's verdict always wins: real lets the split in, wrong leaves it out."""
 from datetime import date, datetime
 
 import pandas as pd
@@ -9,7 +9,6 @@ from test_pipeline import loaded as load_world
 
 from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed
-from quantlab.data import calendar as cal
 from quantlab.data.portal import DataPortal
 from quantlab.data.quality import MemoryReviews
 from quantlab.data.store import Store
@@ -78,14 +77,12 @@ def test_a_split_judged_wrong_is_left_out_of_the_data(loaded, settings):
     sid = _sid(got, symbol)
     reviews = MemoryReviews()
     reviews.set("split", sid, date(2022, 6, 1), "wrong")
-    # the price did split 4-for-1, so with no split at all the cap no longer matches reported shares x close: asked next
-    [cap] = _stopped(got, fake, date(2022, 6, 6), settings, reviews=reviews)
-    assert cap.name == "caps.suspects" and {i["sid"] for i in cap.items} == {sid}
-    for i in cap.items:                                                         # a run of days: judged together
-        for d in cal.sessions_between(date.fromisoformat(i["day"]), date.fromisoformat(i["last"])):
-            reviews.set("cap", sid, d, "real")
+    # the price did split 4-for-1, so with no split at all the cap no longer matches reported shares x close. Yahoo
+    # doesn't know the stock: the cap is left out, and the update goes through
     _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)
     assert s.read("splits", where="sid = ?", params=[sid]).empty
+    caps = reviews.verdicts("cap")
+    assert set(caps["sid"]) == {sid} and set(caps["verdict"]) == {"wrong"}
     _, s = _run(s, fake, date(2022, 6, 7), settings, reviews=reviews)            # the next day's refetch doesn't bring it back
     assert s.read("splits", where="sid = ?", params=[sid]).empty
 

@@ -66,3 +66,7 @@ def test_a_security_marked_not_a_stock_is_no_longer_tracked(small_top, settings,
     assert s1.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["other"]
     assert DAY1 not in _days(s1, sid)
     assert sid not in tracked_symbols(s1.read("securities"), s1.read("symbols")).values()
+    reviews.set("stock", sid, date(2022, 5, 27), "real")                    # a person puts it back
+    _, s2 = _run(s1, fake, DAY2, settings, reviews=reviews)
+    assert s2.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["common"]
+    assert sid in tracked_symbols(s2.read("securities"), s2.read("symbols")).values()

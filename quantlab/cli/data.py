@@ -9,7 +9,7 @@
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
-    ql data review [--list] [--since D]
+    ql data review [--list] [--since D] [--notes]
                                       what the updates found for a human to judge, one by one: splits that don't add
                                       up, suspect caps and prices, notes (quantlab/data/review.py)
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
@@ -74,9 +74,11 @@ def register(user, admin) -> None:
     pl.set_defaults(func=_pull)
     user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
                                       "and your own tables in data/mine/").set_defaults(func=_info)
-    rq = user_data.add_parser("review", help="Judge what the updates found: splits that don't add up, suspect caps and "
-                                             "prices, notes (one by one; or record a verdict with the options)")
-    rq.add_argument("--list", action="store_true", help="Only list what is waiting, ask nothing")
+    rq = user_data.add_parser("review", help="Optional: look at what the updates left out because nobody could confirm "
+                                             "it (largest company first), and put back what is right; or record a "
+                                             "verdict with the options")
+    rq.add_argument("--list", action="store_true", help="Only list them, ask nothing")
+    rq.add_argument("--notes", action="store_true", help="Also the notes: new securities, symbol changes inferred, ...")
     rq.add_argument("--since", type=date.fromisoformat,
                     help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
     rq.add_argument("--kind", choices=["cap", "price", "split", "stock"], help="With --symbol, --from, --verdict: "
@@ -214,14 +216,18 @@ def _catch_up(settings, setup, say, fresh: bool = False) -> int:
 
 
 def _waiting(settings, store) -> None:
-    """One line on what is waiting for a human after an update (quantlab/data/review.py), and the command to see it."""
+    """One line on what was left out by default after an update (quantlab/data/review.py), and the command to look."""
     from quantlab.data import review  # lazy: loads pandas
-    n = review.counts(review.queue(settings, store))
-    words = [f"{n['split']} split{'s' * (n['split'] != 1)} that don't add up" if n["split"] else "",
-             f"{n['cap'] + n['price']} suspect value{'s' * (n['cap'] + n['price'] != 1)}" if n["cap"] + n["price"] else "",
-             f"{n['note']} note{'s' * (n['note'] != 1)}" if n["note"] else ""]
+    n = review.counts(review.queue(settings, store, with_notes=True))
+    unjudged = n["split"] + n["cap"] + n["price"]
+    words = [f"{n['set_aside']} stock{'s' * (n['set_aside'] != 1)} set aside" if n["set_aside"] else "",
+             f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values left out" if n["left_out"] else "",
+             f"{unjudged} not judged yet" if unjudged else ""]
     if any(words):
-        console.steps([("Needs a look: " + ", ".join(w for w in words if w), "uv run ql data review")])
+        console.steps([("Nobody could confirm these, so they are left out (optional: look, largest company first): "
+                        + ", ".join(w for w in words if w), "uv run ql data review")])
+    if n["note"]:
+        console.steps([(f"{n['note']} note{'s' * (n['note'] != 1)} (new securities, ...):", "uv run ql data review --notes")])
 
 
 def _loaded(version: str) -> int:
@@ -308,7 +314,13 @@ def _verdict(args, settings) -> int:
     return 0
 
 
-# what each answer means, shown with every item (quantlab/data/review.py)
+# what each answer means, shown with every item (quantlab/data/review.py); LEFT_OUT for what was left out by default
+LEFT_OUT = {
+    "split": "r = the split is right, w = it is wrong: either way the stock is tracked again from the next update; "
+             "s = keep it set aside",
+    "cap": "r = the market cap is right: put it back from the next update; w or s = keep it out",
+    "price": "r = the price is right: put it back from the next update; w or s = keep it out",
+}
 MEANING = {
     "split": "r = the split is right, let it through; w = the split is wrong: it is left out of the data and prices "
              "adjust as if it never happened",
@@ -341,15 +353,15 @@ def _data_review(args, settings, read=None) -> int:
         args.by = by
         return _verdict(args, settings)
     store = Store(settings.data_root)
-    items = review.queue(settings, store, args.since)
+    items = review.queue(settings, store, args.since, with_notes=args.notes)
     if not items:
-        console.status(True, "Nothing waiting for review")
+        console.status(True, "Nothing left out, nothing waiting")
         return 0
     if args.list or (read is None and not sys.stdin.isatty()):
-        rows = [[i.kind, i.symbol or "-", _span(i), i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"]
+        rows = [[i.title, i.symbol or "-", _span(i), i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"]
                 for i in items]
-        console.table([("KIND", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
-        console.steps([("Judge them one by one:", "uv run ql data review")])
+        console.table([("WHAT", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
+        console.steps([("Look at them one by one:", "uv run ql data review")])
         return 0
     if not by:
         print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
@@ -360,10 +372,10 @@ def _data_review(args, settings, read=None) -> int:
     for n, item in enumerate(items, 1):
         if item.kind != "note" and item.sid in dropped:
             continue
-        print(f"\n[{n}/{len(items)}] {review.TITLE[item.kind]}  {item.symbol or ''}  {_span(item)}".rstrip())
+        print(f"\n[{n}/{len(items)}] {item.title}  {item.symbol or ''}  {_span(item)}".rstrip())
         print(f"  {item.reason}")
         _print_prices(review.around(store, item))
-        print(f"  {MEANING[item.kind]}")
+        print(f"  {(LEFT_OUT if item.left_out else MEANING)[item.kind]}")
         if item.kind != "note":
             print(f"  {NOT_A_STOCK}")
         keys = "s/k/q" if item.kind == "note" else "r/w/n/s/q"

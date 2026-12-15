@@ -128,7 +128,7 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones judged item by item, by Yahoo first and then a person (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones settled item by item before they can stop anything ([Suspect values: Yahoo, or left out](#suspect-values-yahoo-or-left-out)): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
 | warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:
@@ -150,40 +150,44 @@ On the fake data:
   [pass] ff.fresh (warn): Fama-French monthly data ends 2024-12-31, 0 days ago (warns after 75 days)
 ```
 
-## Judge first, then update
+## Suspect values: Yahoo, or left out
 
-Anything that can be judged must be judged before the data is saved. A split the price didn't follow, or a suspect cap or price nobody has judged, is first checked against a second source, Yahoo Finance (`quantlab/data/second_opinion.py`), and judged automatically where Yahoo has the stock. Whatever Yahoo can't answer stops the update: nothing is written, and `ql data update` points you to `ql data review`. Once every item is judged, run the update again and it goes through.
+A suspect value never stops the update, and never waits for a person. Each one (a split the price didn't follow, a suspect cap or price) is checked against a second source, Yahoo Finance (`quantlab/data/second_opinion.py`). What Yahoo confirms goes in, what it refutes is left out, and what nobody can confirm is **left out by default**. `ql data review` lists those, largest company first, for anyone who wants to put back what is right; nobody has to.
 
 ```mermaid
 flowchart LR
-    U[ql data update] --> C{"A split that doesn't add up,<br/>or an unjudged suspect value?"}
+    U[ql data update] --> C{"Suspect<br/>value?"}
     C -->|no| OK[Saved]
     C -->|yes| Y["Yahoo:<br/>second opinion"]
-    Y -->|answered all| OK
-    Y -->|"doesn't know some"| S["Stopped:<br/>nothing written"]
-    S --> R[ql data review]
-    R --> U
+    Y -->|confirms| OK
+    Y -->|refutes| L["Left out"]
+    Y -->|"doesn't know"| D["Left out<br/>by default"]
+    L --> OK
+    D --> OK
+    D -.->|optional| R["ql data review:<br/>put back what is right"]
 ```
 
 How Yahoo judges:
 
-| Item | real | wrong |
-|---|---|---|
-| Suspect market cap | FMP's cap is within 1.5x of Yahoo's shares (every class) × our close | off by 1.5x or more, either way |
-| Suspect price | our close is within 5% of Yahoo's | further off |
-| Split that doesn't add up | Yahoo has the same split, within 3 days and 1% of the ratio | Yahoo has no such split |
+| Item | real | wrong | Yahoo can't tell |
+|---|---|---|---|
+| Suspect market cap | FMP's cap is within 1.5x of Yahoo's shares (every class) × our close | off by 1.5x or more, either way | left out |
+| Suspect price | our close is within 5% of Yahoo's | further off | left out |
+| Split that doesn't add up | Yahoo has the same split, within 3 days and 1% of the ratio | Yahoo has no such split: the split is left out | the stock is set aside |
 
 - Most suspect caps are FMP's share count gone wrong: small companies shown at $100B or more, which Yahoo shows plainly. Yahoo's count is its implied shares outstanding, every share class, as FMP's cap counts them: IBKR, SYM and LILA then agree within 1.2x, and FMP's BRK.B at $2.1T (twice the company) is caught. With the traded class only they were 4-5x apart and the line had to be 10x.
-- Its verdicts go to `reviews.csv` like a person's, with `set_by` = `yahoo`, and `ql data update` prints each one. A person can change any of them with `ql data review`.
-- Only the items a check stopped on are asked about, a few dozen requests per update. Yahoo's interface is unofficial: when it fails or doesn't know the symbol (delisted, renamed), the item waits for a person, so nothing gets through for want of an answer.
-- A split Yahoo judges wrong is left out, and the update starts over so that nothing is built on it.
+- For a past day Yahoo's share count history is used (as reported then, from late 2015): the count nearest the day, within 120 days, scaled by today's ratio of every class to the class the history tracks. Earlier than that, Yahoo can't tell.
+- A stock set aside is one whose split nobody could confirm: whichever way it is guessed, a wrong guess puts a fake jump of the ratio into its prices. It becomes `security_type` `other` (no longer fetched, in no stock pool) until a person judges the split. In the real data these were all companies under $100 million.
+- A delisted security is not asked about: its symbol may belong to another company at Yahoo now. Its suspects are left out by default.
+- The verdicts go to `reviews.csv` like a person's, with `set_by` `yahoo`, or `unjudged` for what nobody could confirm; `quantlab/data/settle.py` records them. A person can change any of them with `ql data review`.
+- A split judged wrong, or a stock set aside, makes the update start over, so that nothing is built on it.
+- Yahoo's interface is unofficial and limits how fast it is asked: two stocks at a time, and when it says too many requests (or can't be reached) everyone waits 30, 60, then 120 seconds and asks again. What it still refuses is not counted as an answer: the sweep leaves it for the next update to ask; within an update's own items it is left out. Nothing gets through for want of an answer.
 
-- **real**: the value is right; the next update lets it through.
-- **wrong**, for a cap or price: every read leaves it out (below).
-- **wrong**, for a split: the split is left out of the data, and prices adjust as if it never happened.
-- Nothing was written, but what the stopped try fetched is kept in `data/stage/answers/<day>/` (`quantlab/data/providers/answers.py`): the rerun asks FMP nothing it already asked, so it takes a minute instead of the whole fetch again (15 minutes on the whole market). If the source has fixed its data since, `ql data update --fresh` asks again. The kept answers are deleted when the update commits, when the source didn't have the day yet, or when another day is updated.
+**The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). On five years of data the sweep asks Yahoo about some hundreds of stocks, a few minutes.
 
-From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" (left out of every read) and the update went on. That was removed as too much machinery next to review: one rule, judge first, is easier to follow. The price is that one stock's bad split stops everyone's results for the day until somebody judges it.
+When a block check that is not about a suspect value stops the update (coverage, a missing SPY price), nothing is written, but what the stopped try fetched is kept in `data/stage/answers/<day>/` (`quantlab/data/providers/answers.py`): the rerun asks FMP nothing it already asked, so it takes a minute instead of the whole fetch again (15 minutes on the whole market). If the source has fixed its data since, `ql data update --fresh` asks again. The kept answers are deleted when the update commits, when the source didn't have the day yet, or when another day is updated.
+
+From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" and the update went on; from 12-14 to 12-15 anything Yahoo couldn't answer stopped the update until a person judged it. That made a new user judge about 90 items after the first load, one by one. Leaving out what nobody can confirm costs a few values (and a few small stocks) that were in fact right, and nobody has to do anything.
 
 ## When the data is blocked
 
@@ -192,11 +196,10 @@ flowchart LR
     B[A block check fails] --> A["Alert email<br/>(once per day)"]
     B --> K["ql admin data blocked"]
     K --> W["wait:<br/>FMP incomplete,<br/>next call retries"]
-    K --> R["review:<br/>judge items<br/>ql data review"]
     K --> C["code:<br/>fix, merge to main,<br/>next call retries"]
 ```
 
-On a laptop, `ql data update` prints this itself when a check stops it. `ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`: something in our code or FMP is broken).
+On a laptop, `ql data update` prints this itself when a check stops it. `ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), or **code** (duplicate keys, empty `known_date`: something in our code or FMP is broken). Suspect values are settled before they can block (above).
 
 Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; `ql admin data blocked` lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
 
@@ -209,53 +212,56 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
-One nobody has judged yet in the last 10 trading days stops the update ([Judge first, then update](#judge-first-then-update)); `ql data review`, below, walks them.
+Each is judged by Yahoo or left out by default ([Suspect values: Yahoo, or left out](#suspect-values-yahoo-or-left-out)); `ql data review`, below, lists what was left out.
 
 A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
 > [!NOTE]
 > A verdict takes effect at the next daily update, not the moment it is saved. Features already written for past days keep the old value until they are rebuilt.
 
-## Judging what an update found
+## Looking at what was left out
 
-Everything an update leaves for a person is in one queue. When an update stopped, the queue holds what stopped it (from the check it recorded in `data/jobs/checks/`, since that day isn't in the data yet). Notes never stop an update; at the end of one that went through, a line says how many are waiting:
+This is optional. At the end of an update a line says what was left out because nobody could confirm it, and how many notes there are:
 
 ```
-✓ Updated to 2026-12-14
-  Needs a look: 3 notes
+✓ Updated to 2026-12-15
+  Nobody could confirm these, so they are left out (optional: look, largest company first): 2 stocks set aside, 41 runs of values left out
     uv run ql data review
+  3 notes (new securities, ...):
+    uv run ql data review --notes
 ```
 
-`ql data review` (`quantlab/data/review.py`) goes through it one item at a time, in this order:
+`ql data review` (`quantlab/data/review.py`) goes through them one at a time: stocks set aside first, then the largest company first (by its median market cap, which a wrong value hardly moves), so a big company left out is seen first.
 
-| Kind | What it is | Your answer |
-|---|---|---|
-| split | A split that didn't move the price by the ratio | real (let it through) or wrong (left out of the data) |
-| cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
-| price | A run of suspect prices | the same |
-| any of these | ... on a security that is not a stock at all | not a stock: no longer tracked |
-| note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
+| What | Your answer |
+|---|---|
+| Stock set aside: a split nobody could confirm | real (the split goes in) or wrong (it is left out): either way the stock is tracked again from the next update |
+| Market cap left out (a run of days) | real puts it back from the next update; wrong or skip keeps it out |
+| Price left out | the same |
+| any of these, on a security that is not a stock at all | not a stock: no longer tracked |
+| Note (with `--notes`): something an update recorded in `data/jobs/issues.json`, like a new security, an inferred symbol change, a split announced before the price moved | seen (closed) or keep |
 
 Each item shows the closes (and market caps) a few trading days before and after, with its own days marked `>`, so you can judge it without looking anything up:
 
 ```
-[1/3] Suspect price  XYZ  2026-12-11
-  close 4.08, day before 40.85 (-90%), next day 40.90 (back to +0% of the day before)
-    2026-12-08         41.2  cap $3.10B
-    2026-12-09        40.85  cap $3.07B
-  > 2026-12-11         4.08  cap $3.08B
-    2026-12-12         40.9  cap $3.08B
-  r = the price is right; w = it is wrong: every read leaves it out from the next update
+[1/43] Market cap left out  XYZ  2026-11-12
+  nobody could confirm it: left out
+    2026-11-07         41.2  cap $3.10B
+    2026-11-10        40.85  cap $3.07B
+  > 2026-11-12        40.95  cap $292.00B
+    2026-11-13         40.9  cap $3.08B
+  r = the market cap is right: put it back from the next update; w or s = keep it out
   n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update
   (real, wrong, not a stock, skip, quit) [r/w/n/s/q] >
 ```
 
 **Not a stock** is for a security FMP lists as common stock that isn't one: ELC, a mortgage bond of Entergy Louisiana trading around $18, came with a share count that jumped six-fold overnight. Answering `n` records it in `reviews.csv` (kind `stock`, verdict `wrong`); the next update makes it `security_type` `other`, like a preferred or a warrant: registered, no longer fetched, never in a stock pool, and none of its values asked about again. `--kind stock --verdict real` undoes it. Names alone can't find these (most companies with "Mortgage" or "Senior" in the name are real stocks), so a person decides.
 
-Skipped items stay in the queue. Your git user name is recorded as the judge (`--by` to give another). Suspect caps and prices are looked for in the last three months of the data (`--since` for further back).
+Your git user name is recorded as the judge (`--by` to give another). Suspect values with no verdict at all (data never swept yet) are listed too, from the last three months (`--since` for further back).
 
 ```bash
-uv run ql data review --list                         # only list what is waiting
+uv run ql data review --list                         # only list them
+uv run ql data review --notes                        # the notes as well
 uv run ql data review --kind price --symbol XYZ --from 2026-12-11 --verdict wrong --note "bad print"
 uv run ql data review --kind stock --symbol ELC --verdict wrong --note "a bond"   # not a stock
 uv run ql data review --close 12                     # mark note 12 as seen
@@ -342,7 +348,8 @@ If bad data was committed, point `CURRENT` back to an older version: `ql admin j
 | `quantlab/jobs/steps.py` | The real step functions plugged into it |
 | `quantlab/data/update.py` | The data step: fetch, check, commit |
 | `quantlab/data/quality.py` | Every check, suspect values, verdicts |
-| `quantlab/data/review.py` | The review queue behind `ql data review` |
+| `quantlab/data/settle.py` | Settles every suspect value: Yahoo's verdict, or left out by default; sweeps the history once |
+| `quantlab/data/review.py` | What was left out, for `ql data review` |
 | `quantlab/data/blocked.py` | "Data is blocked": where and how to release |
 | `quantlab/live/outputs.py` | Result files: produce, write once, index |
 | `quantlab/jobs/watchdog.py` | The 21:30 deadline check |

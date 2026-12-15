@@ -505,10 +505,11 @@ class FakeYahoo:
     """A second-opinion source for tests (quantlab/data/second_opinion.Source). Knows only the symbols given; the
     default knows none, so every item stays for a person, as before the second opinion."""
 
-    def __init__(self, shares=None, splits=None, closes=None):
+    def __init__(self, shares=None, splits=None, closes=None, history=None):
         self._shares = shares or {}           # symbol -> shares now
         self._splits = splits or {}           # symbol -> {date: ratio}
         self._closes = closes or {}           # symbol -> {date: close adjusted for later splits}
+        self._history = history or {}         # symbol -> {date: shares as reported then}
         self.asked: list[str] = []
 
     def shares(self, symbol):
@@ -528,3 +529,9 @@ class FakeYahoo:
         s = pd.Series(c, dtype=float)
         s.index = pd.to_datetime(s.index)
         return s[(s.index >= pd.Timestamp(first)) & (s.index <= pd.Timestamp(last))]
+
+    def share_history(self, symbol):
+        h = self._history.get(symbol)
+        if not h:
+            return None
+        return pd.Series(list(h.values()), index=pd.to_datetime(list(h.keys())), dtype=float).sort_index()
