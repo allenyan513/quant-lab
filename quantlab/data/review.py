@@ -3,8 +3,8 @@
 Nothing waits for a person (quantlab/data/settle.py): every suspect value the rules flag is left out by default. The
 queue lists what was left out, by priority, so a person can put back what matters and is right:
 
-    split   a stock set aside because a split didn't move the price by the ratio: r lets the split in, w leaves it
-            out; either way the stock is tracked again
+    split   a split left out because it didn't move the price by the ratio: r writes it back (the next update fetches
+            it again), w keeps it out
     cap     a run of market caps left out (reviews.csv, set_by unjudged): r puts them back, w keeps them out
     price   a run of prices left out, the same way
 
@@ -30,7 +30,7 @@ AROUND = 3                            # trading days of prices shown before and 
 
 KINDS = ("split", "cap", "price", "note")
 TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price", "note": "Note"}
-LEFT_OUT = {"split": "Stock set aside: a split that doesn't add up", "cap": "Market cap left out",
+LEFT_OUT = {"split": "Split left out: it doesn't add up", "cap": "Market cap left out",
             "price": "Price left out"}
 PRIORITY = ((100e6, "high"), (20e6, "medium"))   # median daily dollar volume at least this; below: low
 MAX_DOLLAR_VOLUME = 1e11                          # no US stock trades $100B a day: a day above it is a broken volume
@@ -57,7 +57,7 @@ class Item:
     last: date | None                 # the run's last day (= first for one day)
     reason: str
     note_id: int | None = None        # a note: its id in jobs/issues.json
-    left_out: bool = False            # left out by default; a split: its stock is set aside
+    left_out: bool = False            # left out by default
     priority: str = ""                # what was left out: high, medium or low (PRIORITY)
 
     @property
@@ -92,21 +92,20 @@ def queue(settings, store: Store, since: date | None = None, with_notes: bool = 
 
 def left_out(settings, store: Store) -> list[Item]:
     """What was left out by default (reviews.csv, set_by unjudged), one item per run of days, by priority: the stock's
-    median daily dollar volume, largest first; a stock set aside comes before values left out of the same stock."""
+    median daily dollar volume, largest first; a split comes before values left out of the same stock."""
     t = settle.unjudged(settings)
+    t = t[t["kind"].isin(["split", "cap", "price"])]
     if t.empty:
         return []
-    t = t[(t["kind"] != "stock") | (t["verdict"] == "wrong")]
-    stocks = quality.FileReviews(settings).verdicts("stock")
-    stocks = stocks.sort_values("date").drop_duplicates("sid", keep="last")
-    put_back = set(stocks.loc[stocks["verdict"] == "real", "sid"].astype(int))
+    gone = quality.not_stocks(quality.FileReviews(settings))
     names, size = _symbols(store), _dollar_volume(store, set(t["sid"].astype(int)))
     out = []
     for (kind, sid, note), g in t.groupby(["kind", "sid", "note"], sort=False):
-        if kind == "stock" and int(sid) in put_back:
+        if int(sid) in gone:
             continue
-        for a, b in _runs(sorted(date.fromisoformat(str(d)[:10]) for d in g["day"])):
-            out.append(Item("split" if kind == "stock" else kind, int(sid), names.get(int(sid)), a, b, str(note),
+        days = sorted(date.fromisoformat(str(d)[:10]) for d in g["day"])
+        for a, b in [(d, d) for d in days] if kind == "split" else _runs(days):
+            out.append(Item(kind, int(sid), names.get(int(sid)), a, b, str(note),
                             left_out=True, priority=priority(size.get(int(sid), 0.0))))
     out.sort(key=lambda i: (-size.get(i.sid, 0.0), i.kind != "split", i.first))
     return out
@@ -126,10 +125,10 @@ def note_items(settings, store: Store) -> list[Item]:
 
 
 def counts(items: list[Item]) -> dict[str, int]:
-    """How many of each: what `ql data update` prints when it is done. set_aside: stocks set aside for a split;
-    left_out: runs of values left out; split, cap, price: items with no verdict yet; note: notes."""
+    """How many of each: what `ql data update` prints when it is done. splits_out: splits left out; left_out: runs of
+    values left out; high: how many of those are high priority; split, cap, price: items with no verdict yet; note."""
     out = {k: sum(1 for i in items if i.kind == k and not i.left_out) for k in KINDS}
-    out["set_aside"] = sum(1 for i in items if i.left_out and i.kind == "split")
+    out["splits_out"] = sum(1 for i in items if i.left_out and i.kind == "split")
     out["left_out"] = sum(1 for i in items if i.left_out and i.kind != "split")
     out["high"] = sum(1 for i in items if i.left_out and i.priority == "high")
     return out
@@ -159,14 +158,11 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
 
 
 def judge(settings, item: Item, verdict: str, by: str, note: str = "") -> int:
-    """Record a verdict on a split, cap or price item for every day it covers; the next data update acts on it.
-    A stock set aside for its split comes back either way (the split in or out). Returns the number of days recorded."""
+    """Record a verdict on a split, cap or price item for every day it covers; the next data update acts on it (a split
+    left out and judged real is fetched again and written back). Returns the number of days recorded."""
     if item.kind not in ("split", "cap", "price"):
         raise ValueError(f"a {item.kind} takes no verdict: close it with close_note")
-    n = quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
-    if item.kind == "split" and item.left_out:
-        quality.set_verdicts(settings, "stock", item.sid, [item.first], "real", by, f"split judged {verdict}")
-    return n
+    return quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
 
 
 def not_a_stock(settings, item: Item, by: str, note: str = "") -> int:

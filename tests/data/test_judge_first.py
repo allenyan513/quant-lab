@@ -1,5 +1,5 @@
 """Nothing suspect gets into the data unjudged. Without verdicts to keep (reviews=None) a split that doesn't move the
-price stops the update; with them (every real run) its stock is set aside, a suspect value is left out, and the update
+price stops the update; with them (every real run) the split is left out, as is a suspect value, and the update
 goes on (quantlab/data/settle.py, 2026-12-15). A person's verdict always wins: real lets the split in, wrong leaves it out."""
 from datetime import date, datetime
 
@@ -165,11 +165,16 @@ def test_a_stock_still_listed_with_a_price_gap_is_not_delisted(loaded, settings)
 
 
 @pytest.mark.slow
-def test_a_split_that_doesnt_add_up_sets_the_stock_aside_and_the_update_goes_on(loaded, settings):
+def test_a_split_that_doesnt_add_up_is_left_out_and_a_person_can_put_it_back(loaded, settings):
+    """Unjudged, the split record is left out and the stock stays (2026-12-15: setting the stock aside would have
+    dropped 71 listed stocks). A person who then judges it real gets it fetched again and written back."""
     got, fake, symbol = loaded
     fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
     sid = _sid(got, symbol)
     reviews = MemoryReviews()
     _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)          # goes through, no person needed
-    assert sid in not_stocks(reviews)
-    assert s.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["other"]   # no pool has it
+    assert s.read("splits", where="sid = ?", params=[sid]).empty and not not_stocks(reviews)
+    assert s.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["common"]
+    reviews.set("split", sid, date(2022, 6, 1), "real")                         # a person: the split is right
+    _, s = _run(s, fake, date(2022, 6, 7), settings, reviews=reviews)
+    assert s.read("splits", where="sid = ?", params=[sid])["ratio"].tolist() == [10.0]

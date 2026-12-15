@@ -247,8 +247,8 @@ def _known_dates(store: Store) -> CheckResult:
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
     """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
     was recorded wrongly, or the prices are already adjusted (RMTX on 2026-11-24: FMP moved the split to 11-25
-    afterwards). Block, but the update settles each one first (quantlab/data/settle.py: its stock is
-    set aside), so it stops only when run without verdicts to keep (reviews.csv, kind = split, day = split date)."""
+    afterwards). Block, but the update settles each one first (quantlab/data/settle.py: the split is
+    left out), so it stops only when run without verdicts to keep (reviews.csv, kind = split, day = split date)."""
     bad = split_mismatches(store, day - timedelta(days=10), day, reviews=reviews)
     if bad.attrs["checked"] == 0:
         return CheckResult("splits.consistent", "block", True, "No splits in the last 10 days")
@@ -501,7 +501,7 @@ def not_stocks(reviews: Reviews) -> set[int]:
 
 
 def stocks_again(reviews: Reviews) -> set[int]:
-    """Securities whose latest stock verdict is real: a person put back one set aside or marked not a stock."""
+    """Securities whose latest stock verdict is real: a person undid "not a stock"."""
     v = reviews.verdicts("stock")
     if v.empty:
         return set()

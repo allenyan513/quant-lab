@@ -222,7 +222,7 @@ def _waiting(settings, store) -> None:
     from quantlab.data import review  # lazy: loads pandas
     n = review.counts(review.queue(settings, store, with_notes=True, everything=True))
     unjudged = n["split"] + n["cap"] + n["price"]
-    words = [f"{n['set_aside']} stock{'s' * (n['set_aside'] != 1)} set aside" if n["set_aside"] else "",
+    words = [f"{n['splits_out']} split{'s' * (n['splits_out'] != 1)}" if n["splits_out"] else "",
              f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values" if n["left_out"] else "",
              f"{unjudged} not looked at yet" if unjudged else ""]
     if any(words):
@@ -318,8 +318,7 @@ def _verdict(args, settings) -> int:
 
 # what each answer means, shown with every item (quantlab/data/review.py); LEFT_OUT for what was left out by default
 LEFT_OUT = {
-    "split": "r = the split is right, w = it is wrong: either way the stock is tracked again from the next update; "
-             "s = keep it set aside",
+    "split": "r = the split is right: it is fetched again and written back at the next update; w or s = keep it out",
     "cap": "r = the market cap is right: put it back from the next update; w or s = keep it out",
     "price": "r = the price is right: put it back from the next update; w or s = keep it out",
 }

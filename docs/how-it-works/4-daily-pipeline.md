@@ -167,11 +167,11 @@ flowchart LR
 |---|---|
 | Suspect market cap (a run of days) | those days' caps: every read falls back to the day before |
 | Suspect price (a run of days) | those days' prices: every read sees them blank |
-| Split that doesn't add up | the whole stock: `security_type` `other`, no longer fetched, in no stock pool |
+| Split that doesn't add up | the split record: prices are adjusted as if it never happened; the stock stays |
 
-- A split takes its whole stock because whichever way it is guessed, a wrong guess puts a fake jump of the ratio into its prices.
+- A split takes only its own record: the price didn't move by the ratio, so the record is most likely what's wrong (WY's 2010 special dividend recorded as a 2-for-1, AKR's "156-for-1"). Setting the whole stock aside instead would have dropped 71 listed stocks from Allen's data, Globe Life among them. If FMP only dated a real split a day early, its jump shows up as a return until a person judges the split real.
 - The verdicts go to `reviews.csv` like a person's, as `wrong` with `set_by` `unjudged`. A person's verdict always wins: a value already judged is never flagged again, and a later verdict replaces `unjudged`.
-- A stock set aside makes the update start over, so that nothing is built on its split.
+- A split left out makes the update start over, so that nothing is built on it.
 - The rules flag well under 0.1% of the values, mostly in small companies, and some of what they flag is in fact right. Leaving it all out costs little; asking anyone about it costs a person's time on every update.
 
 **The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). It reads only our own data, in seconds.
@@ -216,7 +216,7 @@ This is optional. At the end of an update a line says what was left out and how 
 
 ```
 ✓ Updated to 2026-12-15
-  Suspect, so left out: 1 stock set aside, 41 runs of values; 3 high priority (optional: look at them)
+  Suspect, so left out: 1 split, 41 runs of values; 3 high priority (optional: look at them)
     uv run ql data review
   3 notes (new securities, ...):
     uv run ql data review --notes
@@ -226,7 +226,7 @@ This is optional. At the end of an update a line says what was left out and how 
 
 | What | Your answer |
 |---|---|
-| Stock set aside: a split that doesn't add up | real (the split goes in) or wrong (it is left out): either way the stock is tracked again from the next update |
+| Split left out: it doesn't add up | real: fetched again and written back at the next update; wrong or skip keeps it out |
 | Market cap left out (a run of days) | real puts it back from the next update; wrong or skip keeps it out |
 | Price left out | the same |
 | any of these, on a security that is not a stock at all | not a stock: no longer tracked |

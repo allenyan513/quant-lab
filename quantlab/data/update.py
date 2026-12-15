@@ -103,7 +103,7 @@ class UpdateReport:
 
 
 class _Again(Exception):
-    """A split was judged wrong, or its stock set aside: the update starts over, so that it is left out before anything
+    """A split was judged wrong (or left out as not adding up): the update starts over, so that it is left out before anything
     uses it."""
 
     def __init__(self, reviews):
@@ -244,6 +244,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
         _drop_wrong_splits(ctx, reviews)
+        _restore_real_splits(ctx, reviews)
 
         # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (the same
         # history the loader uses).
@@ -309,7 +310,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
                 log(f"Left out: {d.symbol or d.sid} {'stock, for its split' if d.kind == 'split' else d.kind} "
                     f"{d.first} ({d.why})")
             if any(d.kind == "split" for d in decided):
-                raise _Again(reviews)               # the split, or its stock, is left out before anything uses it
+                raise _Again(reviews)               # the split is left out before anything uses it
             checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                                 reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
         if blocking_failures(checks):                       # nothing is committed
@@ -332,21 +333,43 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
 
 def _drop_wrong_splits(ctx: Context, reviews) -> None:
-    """Leave out the splits a person judged wrong (ql data review): the prices are then adjusted as if the split never
-    happened. Rewrites the table only when one of them is in it."""
+    """Leave out the splits judged wrong (by a person, or left out as not adding up: settle.py): the prices are then
+    adjusted as if the split never happened. Rewrites the table only when one of them is in it."""
     if reviews is None:
         return
-    wrong = reviews.verdicts("split")
-    wrong = wrong[wrong["verdict"] == "wrong"]
-    if wrong.empty:
-        return
     have = ctx.read("splits")
-    gone = pd.MultiIndex.from_frame(have[["sid", "date"]].astype({"sid": "int64"})).isin(
-        pd.MultiIndex.from_frame(wrong[["sid", "date"]].assign(sid=wrong["sid"].astype("int64"),
-                                                               date=pd.to_datetime(wrong["date"]))))
-    if gone.any():
-        ctx.txn.write("splits", have[~gone])
-        ctx.log(f"Splits: left out {int(gone.sum())} judged wrong")
+    kept = settle.without_wrong_splits(have, reviews)
+    if len(kept) < len(have):
+        ctx.txn.write("splits", kept)
+        ctx.log(f"Splits: left out {len(have) - len(kept)} judged wrong")
+
+
+def _restore_real_splits(ctx: Context, reviews) -> None:
+    """A split left out that a person then judged real (ql data review) is fetched again from the source and written
+    back: the splits table no longer has it, and an old one is outside what the update fetches."""
+    if reviews is None:
+        return
+    real = reviews.verdicts("split")
+    real = real[real["verdict"] == "real"]
+    if real.empty:
+        return
+    have = ctx.read("splits", ["sid", "date"])
+    have = set(zip(have["sid"].astype(int), pd.to_datetime(have["date"]), strict=True))
+    missing = [(int(r.sid), pd.Timestamp(r.date)) for r in real.itertuples() if (int(r.sid), pd.Timestamp(r.date)) not in have]
+    if not missing:
+        return
+    names = {int(sid): s for s, sid in current_symbols(ctx.read("symbols")).items()}
+    want = {names[sid]: sid for sid, _ in missing if sid in names}
+    if not want:
+        return
+    first, last = min(d for _, d in missing).date(), max(d for _, d in missing).date()
+    got, _ = ctx.source.recent_actions(want, first - timedelta(days=3), last + timedelta(days=3))
+    if got.empty:
+        return
+    back = got[[(int(s), pd.Timestamp(d)) in set(missing) for s, d in zip(got["sid"], got["date"], strict=True)]]
+    if len(back):
+        ctx.write("splits", back)
+        ctx.log(f"Splits: {len(back)} judged real in ql data review written back")
 
 
 def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame,
@@ -419,16 +442,16 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
 
 
 def _drop_not_stocks(ctx: Context, sec: pd.DataFrame, reviews) -> pd.DataFrame:
-    """Securities marked not a stock (by a person in ql data review, or set aside for a split nobody could confirm)
-    become security_type other: registered, no longer fetched or in any stock pool (like preferreds and warrants). One
-    a person put back (a later stock verdict real) is classified again from its symbol and name."""
+    """Securities a person marked not a stock in ql data review become security_type other: registered, no longer
+    fetched or in any stock pool (like preferreds and warrants). One a person put back (a later stock verdict real) is
+    classified again from its symbol and name."""
     if reviews is None:
         return sec
     gone, again = not_stocks(reviews), stocks_again(reviews)
     fix = sec[sec["sid"].isin(gone) & (sec["security_type"] != "other")]
     if len(fix):
         ctx.write("securities", fix.assign(security_type="other"))
-        ctx.log(f"Securities: {len(fix)} marked not a stock or set aside, no longer tracked")
+        ctx.log(f"Securities: {len(fix)} marked not a stock in ql data review, no longer tracked")
     back = sec[sec["sid"].isin(again) & (sec["security_type"] == "other")]
     if len(back):
         names = current_symbols(ctx.read("symbols"))
