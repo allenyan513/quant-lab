@@ -2,13 +2,14 @@
 up are checked against Yahoo Finance before a person is asked.
 
     kind    Yahoo agrees                                       Yahoo disagrees                      Yahoo has nothing
-    cap     cap within CAP_OFF times Yahoo's shares x close    off by CAP_OFF or more: wrong        a person judges
+    cap     cap within CAP_OFF of Yahoo's shares x close       off by CAP_OFF or more: wrong        a person judges
     price   close within PRICE_OFF of Yahoo's close            further off: wrong                   (ql data review)
     split   the same split within SPLIT_DAYS days              no such split: wrong
 
-Most suspect caps are FMP's share count gone wrong (small companies shown at $100B+), which Yahoo shows plainly. Companies
-with several share classes are 2 to 10x apart in the two sources (one counts every class, the other only the traded one),
-so anything under CAP_OFF counts as real and FMP's value stays. The verdicts go to reviews.csv like a person's, by
+Most suspect caps are FMP's share count gone wrong (small companies shown at $100B+), which Yahoo shows plainly. Yahoo's
+shares are its implied shares outstanding, every share class counted (as FMP's cap does): with only the traded class,
+IBKR, SYM or LILA were 4-5x apart and the line had to be 10x, which let BRK.B through at FMP's $2.1T (twice the
+company). Counting every class they agree within 1.2x, so the line is 1.5x (2026-12-15). The verdicts go to reviews.csv like a person's, by
 "yahoo"; a person can change any of them in ql data review.
 
 Only the items a check stopped on are asked about (a few dozen requests per update). Yahoo's interface is unofficial: when
@@ -27,7 +28,7 @@ import pandas as pd
 log = logging.getLogger(__name__)
 
 BY = "yahoo"                 # set_by of its verdicts in reviews.csv
-CAP_OFF = 10.0               # FMP's market cap this many times off Yahoo's shares x close (either way): wrong
+CAP_OFF = 1.5                # FMP's market cap this many times off Yahoo's shares x close (either way): wrong
 PRICE_OFF = 0.05             # a close more than 5% off Yahoo's: wrong
 SPLIT_DAYS = 3               # Yahoo's split may be dated up to this many calendar days off ours
 SPLIT_RATIO_OFF = 0.01       # ... and its ratio off by 1% at most
@@ -58,11 +59,13 @@ class Yahoo:
         return yfinance.Ticker(symbol.replace(".", "-"))      # BRK.A at Yahoo is BRK-A
 
     def shares(self, symbol: str) -> float | None:
+        """Every share class (impliedSharesOutstanding); the traded class when Yahoo has no implied count."""
         try:
-            n = self._ticker(symbol).fast_info.get("shares")
+            info = self._ticker(symbol).info
         except Exception as e:  # noqa: BLE001  (unofficial interface: any failure means "don't know")
             log.warning("Yahoo shares for %s: %s", symbol, e)
             return None
+        n = info.get("impliedSharesOutstanding") or info.get("sharesOutstanding")
         return float(n) if n else None
 
     def splits(self, symbol: str) -> pd.Series | None:

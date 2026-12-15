@@ -169,11 +169,11 @@ How Yahoo judges:
 
 | Item | real | wrong |
 |---|---|---|
-| Suspect market cap | FMP's cap is within 10x of Yahoo's shares × our close | off by 10x or more, either way |
+| Suspect market cap | FMP's cap is within 1.5x of Yahoo's shares (every class) × our close | off by 1.5x or more, either way |
 | Suspect price | our close is within 5% of Yahoo's | further off |
 | Split that doesn't add up | Yahoo has the same split, within 3 days and 1% of the ratio | Yahoo has no such split |
 
-- Most suspect caps are FMP's share count gone wrong: small companies shown at $100B or more, which Yahoo shows plainly. Companies with several share classes come out 2 to 10x apart (FMP counts every class, Yahoo usually only the traded one), so under 10x counts as real and FMP's value stays. A few wrong caps in that band get through.
+- Most suspect caps are FMP's share count gone wrong: small companies shown at $100B or more, which Yahoo shows plainly. Yahoo's count is its implied shares outstanding, every share class, as FMP's cap counts them: IBKR, SYM and LILA then agree within 1.2x, and FMP's BRK.B at $2.1T (twice the company) is caught. With the traded class only they were 4-5x apart and the line had to be 10x.
 - Its verdicts go to `reviews.csv` like a person's, with `set_by` = `yahoo`, and `ql data update` prints each one. A person can change any of them with `ql data review`.
 - Only the items a check stopped on are asked about, a few dozen requests per update. Yahoo's interface is unofficial: when it fails or doesn't know the symbol (delisted, renamed), the item waits for a person, so nothing gets through for want of an answer.
 - A split Yahoo judges wrong is left out, and the update starts over so that nothing is built on it.

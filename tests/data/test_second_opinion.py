@@ -16,8 +16,9 @@ from quantlab.testing.fixtures import FakeYahoo
 
 def test_verdicts():
     assert O.cap_verdict(203e9, 0.04e9)[0] == "wrong"           # RTB, 2026-07: a small company shown at $203B
-    assert O.cap_verdict(135e9, 35e9)[0] == "real"              # IBKR: FMP counts every class, Yahoo class A only
-    assert O.cap_verdict(1e9, 10e9)[0] == "wrong"               # off by 10x the other way too
+    assert O.cap_verdict(133e9, 129.5e9)[0] == "real"           # IBKR, every class counted on both sides
+    assert O.cap_verdict(2132e9, 1020e9)[0] == "wrong"          # BRK.B 2026-12-07: FMP twice the company
+    assert O.cap_verdict(1e9, 1.6e9)[0] == "wrong"              # off the other way too
     assert O.price_verdict(1.00, 12.5)[0] == "wrong" and O.price_verdict(12.4, 12.5)[0] == "real"
     splits = pd.Series([0.0167, 0.05], index=pd.to_datetime(["2026-07-06", "2026-11-20"]))
     assert O.split_verdict(splits, date(2026, 7, 6), 1 / 60)[0] == "real"
@@ -62,7 +63,7 @@ def test_yahoo_failing_means_no_answer(monkeypatch):
             self.symbol = symbol
 
         @property
-        def fast_info(self):
+        def info(self):
             raise ConnectionError("rate limited")
 
     seen = []
