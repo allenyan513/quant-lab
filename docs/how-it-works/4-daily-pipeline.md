@@ -96,13 +96,12 @@ Every attempt leaves a run record, one per product and try, in `data/jobs/runs/<
 | `error_kind`, `error` | `data_not_ready`, `data_check_failed`, `fmp_error`, `model_error`, `internal`, and the message |
 | `code_version`, `data_version` | Which code (the git commit, or the Cloud Run revision) and which data version |
 
-## Data checks: block, warn, isolate
+## Data checks: block and warn
 
 ```mermaid
 flowchart LR
     U["Update staged<br/>(not committed)"] --> C{Each check}
     C -->|block fails| X["Nothing committed<br/>alert, no result files"]
-    C -->|isolate fails| Q["That stock is quarantined<br/>update commits"]
     C -->|warn fails| W["Commits<br/>flagged in jobs/checks/"]
     C -->|all pass| OK[Commits]
 ```
@@ -111,9 +110,8 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`, `quarantine.size` |
-| warn, isolate | The stocks it names are quarantined; the update commits | `splits.consistent`: a split the raw price didn't follow |
-| warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `caps.suspects`, `prices.suspects`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones a person judges item by item (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:
 
@@ -128,34 +126,31 @@ On the fake data:
   [pass] prices.has_day (block): SPY has price for 2024-12-31
   [pass] prices.coverage (block): 2024-12-31: 83 securities with prices, 83 on the previous trading day (100.0%)
   …
-  [pass] splits.consistent (warn): No splits in the last 10 days
+  [pass] splits.consistent (block): No splits in the last 10 days
   [pass] caps.coverage (block): 2024-12-31: 83 of 83 priced securities have a market cap (100.0%)
   …
   [pass] ff.fresh (warn): Fama-French monthly data ends 2024-12-31, 0 days ago (warns after 75 days)
 ```
 
-## Quarantine
+## Judge first, then update
 
-One bad stock used to stop the whole update: before 2026-12-01, a split FMP got wrong for one small company meant no strategy wrote results until a person judged it. Now a check that names single stocks **quarantines** them instead, and the update carries on.
+Anything a person can judge must be judged before the data is saved. A split the price didn't follow, or a suspect cap or price nobody has looked at, stops the update: nothing is written, and `ql data update` points you to `ql data review`. Once every item is judged, run the update again and it goes through.
 
 ```mermaid
-flowchart TB
-    F["splits.consistent fails<br/>for one stock"] --> L["On the list<br/>(quarantine table)"]
-    L --> H["Left out of every<br/>DataPortal read"]
-    L --> R["Each later update:<br/>refetch its splits and prices<br/>near the problem day, check again"]
-    R -->|"passes now, or a person<br/>judged the split real"| OFF[Off the list]
-    R -->|still wrong| L
-    F2["More than 20 stocks<br/>at once"] --> B["Looks systematic:<br/>block the update"]
+flowchart LR
+    U[ql data update] --> C{"A split that doesn't add up,<br/>or an unjudged suspect value?"}
+    C -->|no| OK[Saved]
+    C -->|yes| S["Stopped:<br/>nothing written"]
+    S --> R[ql data review]
+    R --> U
 ```
 
-- The list is a table in the data (`quarantine`), not a note beside it. Only the daily update writes it, so it is part of the data version: a backtest on one version always sees the same stocks.
-- A quarantined stock is invisible to features, the universe, strategies and backtests, as if it didn't exist. Code that needs to look at it opens the portal with `quarantined=True`.
-- Each update refetches the stock's splits and prices from 30 days before its problem day. If FMP fixed the data, the stock comes off the list by itself.
-- A person can judge the split on the command line. "Real" releases the stock at the next update; "wrong" keeps it quarantined until the data is fixed.
-- More than 20 new stocks in one update (`MAX_NEW` in `quantlab/data/quarantine.py`) looks like FMP or our code is broken, so `quarantine.size` blocks the update instead.
-- Going on and off the list is recorded in `data/jobs/issues.json`, so the history stays visible.
+- **real**: the value is right; the next update lets it through.
+- **wrong**, for a cap or price: every read leaves it out (below).
+- **wrong**, for a split: the split is left out of the data, and prices adjust as if it never happened.
+- Nothing was written, so the next run fetches again: if the source fixed its data in the meantime, the update simply goes through.
 
-Verdicts are rows in `data/reviews.csv`, beside the data. How to give one: [Judging what an update found](#judging-what-an-update-found).
+From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" (left out of every read) and the update went on. That was removed as too much machinery next to review: one rule, judge first, is easier to follow. The price is that one stock's bad split stops everyone's results for the day until somebody judges it.
 
 ## When the data is blocked
 
@@ -168,7 +163,7 @@ flowchart LR
     K --> C["code:<br/>fix, merge to main,<br/>next call retries"]
 ```
 
-On a laptop, `ql data update` prints this itself when a check stops it. `ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
+On a laptop, `ql data update` prints this itself when a check stops it. `ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`: something in our code or FMP is broken).
 
 Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; `ql admin data blocked` lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
 
@@ -181,7 +176,7 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
-The ones nobody has judged yet wait for you in `ql data review`, below.
+One nobody has judged yet in the last 10 trading days stops the update ([Judge first, then update](#judge-first-then-update)); `ql data review`, below, walks them.
 
 A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
@@ -190,11 +185,11 @@ A "wrong" verdict also changes what is read. The next daily update copies every 
 
 ## Judging what an update found
 
-Everything an update leaves for a person is in one queue. At the end of `ql data update` one line says how much is waiting:
+Everything an update leaves for a person is in one queue. When an update stopped, the queue holds what stopped it (from the check it recorded in `data/jobs/checks/`, since that day isn't in the data yet). Notes never stop an update; at the end of one that went through, a line says how many are waiting:
 
 ```
 ✓ Updated to 2026-12-14
-  Needs a look: 1 split that doesn't add up, 2 suspect values, 3 notes
+  Needs a look: 3 notes
     uv run ql data review
 ```
 
@@ -202,7 +197,7 @@ Everything an update leaves for a person is in one queue. At the end of `ql data
 
 | Kind | What it is | Your answer |
 |---|---|---|
-| split | A quarantined stock whose split didn't move the price by the ratio | real (the stock comes back at the next update) or wrong (it stays out until the source fixes it) |
+| split | A split that didn't move the price by the ratio | real (let it through) or wrong (left out of the data) |
 | cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
 | price | A run of suspect prices | the same |
 | note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
@@ -307,9 +302,9 @@ If bad data was committed, point `CURRENT` back to an older version: `ql admin j
 | `quantlab/cloud/start.py` | Starting a run without waiting for it |
 | `quantlab/jobs/daily.py` | The pipeline: order, skips, lock, states, run records |
 | `quantlab/jobs/steps.py` | The real step functions plugged into it |
-| `quantlab/data/update.py` | The data step: fetch, check, quarantine, commit |
+| `quantlab/data/update.py` | The data step: fetch, check, commit |
 | `quantlab/data/quality.py` | Every check, suspect values, verdicts |
-| `quantlab/data/quarantine.py` | The quarantine list and its rules |
+| `quantlab/data/review.py` | The review queue behind `ql data review` |
 | `quantlab/data/blocked.py` | "Data is blocked": where and how to release |
 | `quantlab/live/outputs.py` | Result files: produce, write once, index |
 | `quantlab/jobs/watchdog.py` | The 21:30 deadline check |

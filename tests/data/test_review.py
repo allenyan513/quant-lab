@@ -130,3 +130,22 @@ def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
     assert [t["data_version"] for t in tries] == [None, "v2"]
     out = capsys.readouterr().out
     assert "Needs a look:" in out and "2 notes" in out and "ql data review" in out
+
+
+def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
+    """The day that stopped is not in the data, so its items come from the check it recorded (jobs/checks/)."""
+    settings, s, _ = broken
+    split = {"kind": "split", "sid": 7, "symbol": "SPLT", "day": "2025-01-02", "ratio": 10.0, "close": 5.0,
+             "prev_close": 20.0, "move": 2.5}
+    price = {"kind": "price", "sid": 8, "symbol": "JUMP", "day": "2024-12-30", "last": "2024-12-31", "days": 2,
+             "value": 1.0, "reason": "close 1.00, day before 10.00 (-90%)"}
+    Q.record_checks(settings, date(2025, 1, 2), [
+        Q.CheckResult("prices.suspects", "block", False, "1 suspect price", (price,)),
+        Q.CheckResult("splits.consistent", "block", False, "1 split", (split,))])
+    items = review.queue(settings, s, since=date(2024, 8, 1))
+    assert [(i.kind, i.symbol) for i in items[:2]] == [("split", "SPLT"), ("price", "JUMP")]
+    assert "2.50x after the ratio" in items[0].reason and (items[1].first, items[1].last) == (date(2024, 12, 30), date(2024, 12, 31))
+    review.judge(settings, items[0], "wrong", "tester")
+    review.judge(settings, items[1], "real", "tester")
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol in ("SPLT", "JUMP")]
+    assert blocked(settings)["pending"] == 0                    # judged: the next update goes through

@@ -150,18 +150,6 @@
    "known_date": "date32"
   }
  },
- "quarantine": {
-  "key": [
-   "sid"
-  ],
-  "columns": {
-   "sid": "int32",
-   "since": "date32",
-   "day": "date32",
-   "check_name": "string",
-   "detail": "string"
-  }
- },
  "ratings": {
   "key": [
    "sid",

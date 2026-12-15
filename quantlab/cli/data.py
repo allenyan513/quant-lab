@@ -193,8 +193,10 @@ def _catch_up(settings, setup, say) -> int:
         console.status(False, "A data check failed: nothing was written")
         b = blocked(settings)                  # the checks catch_up just recorded, with how to release each
         print(describe_blocked(b) if b else "\n".join(_check_lines(e.checks)))
-        console.steps([("Splits to judge, if any:", "uv run ql data review"),
-                       ("Then try again:", "uv run ql data update")])
+        if b and b["pending"]:
+            console.steps([("Judge them:", "uv run ql data review"), ("Then run it again:", "uv run ql data update")])
+        else:
+            console.steps([("Then run it again:", "uv run ql data update")])
         return 1
     store = Store(settings.data_root)
     from quantlab.data.update import updated_through  # lazy: loads pandas
@@ -298,8 +300,8 @@ def _verdict(args, settings) -> int:
 
 # what each answer means, shown with every item (quantlab/data/review.py)
 MEANING = {
-    "split": "r = the split is right: the stock comes out of quarantine at the next update; "
-             "w = the split is wrong: it stays quarantined until the source fixes it",
+    "split": "r = the split is right, let it through; w = the split is wrong: it is left out of the data and prices "
+             "adjust as if it never happened",
     "cap": "r = the market cap is right; w = it is wrong: every read leaves it out from the next update",
     "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
     "note": "s = seen, close it; k = keep it open",
@@ -369,7 +371,7 @@ def _data_review(args, settings, read=None) -> int:
     console.status(True, f"{done['real']} real, {done['wrong']} wrong, {done['seen']} notes closed",
                    "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
     if done["real"] or done["wrong"]:
-        console.steps([("They take effect at the next update:", "uv run ql data update")])
+        console.steps([("They take effect at the next update; run it now if it was stopped:", "uv run ql data update")])
     return 0
 
 

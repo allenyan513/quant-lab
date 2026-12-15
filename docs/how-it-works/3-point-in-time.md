@@ -80,7 +80,7 @@ A company sometimes restates a quarter. The store keeps every version of a state
 
 ## What else a read leaves out
 
-Stocks in **quarantine**. When a stock's data fails a per-stock check (today: a split the price didn't follow), it is left out of every read until a later update fixes it or a person judges the split real. Features, strategies and backtests simply don't see it. Details: [The daily pipeline](4-daily-pipeline.md).
+Values a person judged **wrong** with `ql data review`: a price that day reads as blank, and a market cap falls back to the day before. Details: [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review).
 
 ## Your own data follows the same rule
 
@@ -106,5 +106,4 @@ A table you put in `data/mine/<name>.parquet` is read with `portal.mine(name)` i
 |---|---|
 | `quantlab/data/portal.py` | `DataPortal`: `as_of`, `visible_through`, every read |
 | `quantlab/data/mine.py` | Your own tables and their conventions |
-| `quantlab/data/quarantine.py` | The quarantine list |
 | `tests/core/test_portal.py` | The tests that pin these rules down |

@@ -18,9 +18,9 @@ Order:
   8. Delistings: prices stopped for 5 trading days and no longer in the list
   8.5. Fama-French factors (Ken French's site, not the source): first trading day of each week, or when the table does not exist yet. A failed
   fetch only records an issue and does not block the update
-  4.5 Quarantined stocks: refetch their splits and prices near the problem day (quantlab/data/quarantine.py)
-  9. Checks (including sampling 200 securities to verify adjustment). A per-stock failure (CheckResult.isolate)
-  quarantines that stock and the update carries on; a block-level failure: no commit, raises DataCheckFailed
+  9. Checks (including sampling 200 securities to verify adjustment). A block-level failure: no commit, raises
+  DataCheckFailed. That includes a split that doesn't move the price and a suspect cap or price nobody has judged: a
+  person judges them with `ql data review`, then the update runs again (2026-12-14; quarantine before)
   10. Commit
 
 Writing check results, issues and run records is the caller's job (the daily pipeline, quantlab/jobs/daily.py).
@@ -35,7 +35,7 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data import providers, quarantine
+from quantlab.data import providers
 from quantlab.data.ingest import (
     Context,
     current_symbols,
@@ -178,11 +178,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
                 log(f"Splits: {ctx.issues[-1]}")
         ctx.write("splits", splits)
         ctx.write("dividends", dividends.drop_duplicates(["sid", "ex_date"]))
-
-        # quarantined stocks: refetch their splits and prices near the problem day, so a fix at the source gets them
-        # released
-        quarantined = quarantine.current(store)          # not `listed`: that is today's tickers, read by _delistings below
-        _refetch_quarantined(ctx, quarantined, symbols, day)
+        _drop_wrong_splits(ctx, reviews)
 
         # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (the same
         # history the loader uses).
@@ -240,23 +236,14 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
                             reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
-        # per-stock failures quarantine those stocks instead of stopping the update (quantlab/data/quarantine.py)
-        isolated, notes, stop = quarantine.settle(txn.preview(), quarantined, checks, day, reviews)
-        if stop is not None:
-            checks.append(stop)
-        if blocking_failures(checks):                       # nothing is committed: the quarantine notes did not happen
+        if blocking_failures(checks):                       # nothing is committed; a person looks (ql data review)
             raise DataCheckFailed(checks, ctx.issues)
-        ctx.issues.extend(notes)
-        if len(isolated) or store.has("quarantine"):
-            txn.write("quarantine", isolated)
+        if store.has("quarantine"):                         # the list of 2026-12-01 to 12-14: nothing reads it any more
+            txn.drop("quarantine")
         if reviews is not None:                             # verdicts travel with the data: every DataPortal blanks these
             wrong = wrong_values(reviews)
             if len(wrong) or store.has("wrong_values"):
                 txn.write("wrong_values", wrong)
-        if len(isolated) or len(quarantined):
-            log(f"Quarantine: {len(isolated)} stocks left out of every read "
-                f"({sum(n['kind'] == 'quarantined' for n in notes)} new, "
-                f"{sum(n['kind'] == 'quarantine_released' for n in notes)} released)")
         recorder.flush(txn)
         version = txn.commit()
     except BaseException:
@@ -268,20 +255,22 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
     return UpdateReport(day, version, dict(ctx.rows), checks, source.calls, source.bytes, list(ctx.issues))
 
 
-def _refetch_quarantined(ctx: Context, quarantined: pd.DataFrame, symbols: dict[str, int], day: date) -> None:
-    """Refetch the splits (whole history, kept from the window on) and raw prices of quarantined stocks from
-    quarantine.REFETCH_DAYS before their problem day, replacing what the store has there. Untracked stocks are left as
-    they are."""
-    start = quarantine.window_start(quarantined)
-    mine = {s: sid for s, sid in symbols.items() if sid in set(quarantined["sid"].astype(int))}
-    if start is None or not mine:
+def _drop_wrong_splits(ctx: Context, reviews) -> None:
+    """Leave out the splits a person judged wrong (ql data review): the prices are then adjusted as if the split never
+    happened. Rewrites the table only when one of them is in it."""
+    if reviews is None:
         return
-    fetched, _ = ctx.source.actions(mine, start, day)
+    wrong = reviews.verdicts("split")
+    wrong = wrong[wrong["verdict"] == "wrong"]
+    if wrong.empty:
+        return
     have = ctx.read("splits")
-    ctx.txn.write("splits", quarantine.replace_splits(have, fetched, mine.values(), start))
-    px, _ = ctx.source.prices(mine, start, day)
-    ctx.write("prices_daily", px)
-    ctx.log(f"Quarantine: refetched splits and prices of {len(mine)} stocks from {start}")
+    gone = pd.MultiIndex.from_frame(have[["sid", "date"]].astype({"sid": "int64"})).isin(
+        pd.MultiIndex.from_frame(wrong[["sid", "date"]].assign(sid=wrong["sid"].astype("int64"),
+                                                               date=pd.to_datetime(wrong["date"]))))
+    if gone.any():
+        ctx.txn.write("splits", have[~gone])
+        ctx.log(f"Splits: left out {int(gone.sum())} judged wrong")
 
 
 def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame,
@@ -291,7 +280,7 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
     A source sometimes records a split on the announcement date or an expected date, and it takes effect a day or two later
     (SOS on 2026-11-19: recorded as 20-for-1 that day, price did not jump).
     Writing it as is would make adjustment wrong for all earlier prices by one ratio, and the check splits.consistent
-    would quarantine the stock. So:
+    would stop the update. So:
     - Already in the store (same day, or the same ratio within REDATE_SESSIONS trading days either side, i.e. re-dated
       earlier): keep the store's, do not write again.
     - Price jumped in proportion on the day the source gave: write as is.
@@ -299,7 +288,7 @@ def settle_splits(splits: pd.DataFrame, have: pd.DataFrame, closes: pd.DataFrame
       that day and record split_redated;
       if not found and the source's day is within the last PENDING_SESSIONS trading days: do not write yet, record
       split_pending (look again on each daily refetch);
-      if not found and the day is earlier: write as is, let splits.consistent quarantine the stock, and a human looks.
+      if not found and the day is earlier: write as is; splits.consistent stops the update and a person judges it.
     splits: sid, date, ratio, known_date. have: splits in the store (sid, date, ratio).
     closes: raw closes of these securities (sid, date, close), covering the days around the splits. sessions: trading
     days (ascending), up to today."""

@@ -10,7 +10,7 @@ from datetime import date, datetime
 from quantlab.core import NY
 from quantlab.data import notes
 
-# How to release each blocking check that failed. fix: review = judge item by item on the review page; wait = most
+# How to release each blocking check that failed. fix: review = judge item by item with ql data review; wait = most
 # likely FMP has not caught up yet, wait for the next scheduled retry;
 # code = the data or the code itself is wrong, find out, fix, merge to main and rerun.
 RELEASE: dict[str, tuple[str, str]] = {
@@ -24,9 +24,9 @@ RELEASE: dict[str, tuple[str, str]] = {
     "caps.coverage": ("wait", "Too many priced securities have no market cap, most likely FMP caps are not complete; wait for the next scheduled retry"),
     "keys.unique": ("code", "Duplicate primary keys: a bug in the code that writes data. Find the table, fix it, merge to main and rerun"),
     "known.not_null": ("code", "known_date is empty or not a trading day: a bug in the code that writes data. Fix it, merge to main and rerun"),
-    # Since 2026-12-01 splits.consistent only warns (the stock is quarantined), so this entry describes older block rows only.
-    "splits.consistent": ("review", "The raw price did not move by the split ratio. Check each price chart and mark it real or wrong; once all are reviewed, the next scheduled run goes through (the data itself is not changed)"),
-    "quarantine.size": ("code", "Too many stocks would be quarantined in one update, which looks systematic (FMP or the update code). Read the first ones in the detail, find the cause, fix it, merge to main and rerun"),
+    "splits.consistent": ("review", "The raw price did not move by the split ratio. Judge each one with ql data review (real lets it through, wrong leaves the split out of the data); then run the update again"),
+    "caps.suspects": ("review", "Suspect market caps nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
+    "prices.suspects": ("review", "Suspect prices nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
 }
 
 
@@ -81,7 +81,8 @@ def describe_blocked(b: dict | None) -> str:
         lines += [f"  ✗ {c['name']}: {c['detail']}", f"    How to release: {c['how']}"]
         for i in c["items"]:
             state = {"real": "reviewed: real", "wrong": "reviewed: wrong"}.get(i["verdict"], "not reviewed")
-            lines.append(f"    - {i.get('symbol') or '?'} (sid {i['sid']}) {i['day']} ratio {i['ratio']:g}: {state}")
+            what = f"ratio {i['ratio']:g}" if "ratio" in i else i.get("reason", "")
+            lines.append(f"    - {i.get('symbol') or '?'} (sid {i['sid']}) {i['day']} {what}: {state}")
             for x in i.get("issues", []):
                 lines.append(f"      Open issue for the same security #{x['id']} {x['kind']} ({x['created_at'][:10]}): {x['detail']}")
     if b["pending"]:

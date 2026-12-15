@@ -346,15 +346,15 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     wrong_split = broken(store, tmp_path / "e", "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     checks = run_checks(wrong_split, date(2022, 6, 3))
     split = {c.name: c for c in checks}["splits.consistent"]
-    assert not blocking_failures(checks)                                # a bad split isolates its stock (quarantine.py)
-    assert not split.ok and split.isolate and str(K.SPLIT_4_FOR_1) in split.detail
+    assert [c.name for c in blocking_failures(checks)] == ["splits.consistent"]   # stops the update until judged
+    assert not split.ok and str(K.SPLIT_4_FOR_1) in split.detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 closing prices" in warn[0].detail
 
 
 def test_a_split_judged_real_passes(store, tmp_path):
-    """FMP's split does not match the price, and a person judged it real (kind = split, day = split date): splits.consistent passes.
-    "wrong" (the data is wrong) and verdicts of other kinds do not count: the stock stays quarantined until a refetch fixes it."""
+    """FMP's split does not match the price: once a person judged it (kind = split, day = split date), real or wrong,
+    splits.consistent passes (the update leaves a split judged wrong out of the data). Verdicts of other kinds do not count."""
     from quantlab.data.quality import MemoryReviews
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     day = date(2022, 6, 3)
@@ -364,13 +364,13 @@ def test_a_split_judged_real_passes(store, tmp_path):
     reviews.set("cap", K.SPLIT_4_FOR_1, when.date(), "real")
     assert not split().ok
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
-    assert not split().ok
+    assert split().ok
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "real")
     assert split().ok
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
-    """Blocked splits are put into items one by one (ql admin data blocked lists them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
+    """Blocked splits are put into items one by one (ql data review walks them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]

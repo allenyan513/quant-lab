@@ -198,7 +198,8 @@ def test_suspects_find_the_damage_and_verdicts_silence_it(store, tmp_path):
     assert big not in set(Q.suspects(s, "cap", reviews, first=date(2024, 5, 1), last=date(2024, 12, 31))["sid"])
     assert big not in set(Q.suspects(s, "price", reviews, first=date(2024, 8, 1), last=date(2024, 12, 31))["sid"])
     checks = {c.name: c for c in Q.run_checks(s, date(2024, 9, 6))}
-    assert not checks["prices.suspects"].ok and checks["prices.suspects"].level == "warn"
+    assert not checks["prices.suspects"].ok and checks["prices.suspects"].level == "block"     # stops the update
+    assert [(i["sid"], i["day"]) for i in checks["prices.suspects"].items] == [(big, "2024-09-04")]
     checks = {c.name: c for c in Q.run_checks(s, date(2024, 9, 6), reviews=reviews)}
     assert checks["prices.suspects"].ok
 
@@ -228,6 +229,14 @@ def test_splits_are_not_jumps(store, monkeypatch):
     monkeypatch.setattr(Q, "LARGE", 0)
     flagged = Q.flags(store, "price", first=date(2021, 1, 1), last=date(2022, 12, 31))
     assert not set(flagged["sid"]) & {K.SPLIT_4_FOR_1, K.REVERSE_SPLIT}
+
+
+def test_reported_shares_follow_a_later_split(store, monkeypatch):
+    """After a 4-for-1, the last report's shares are pre-split until the next report: without adjusting them, every cap
+    looked 4x reported shares x close (a false suspect that, since 2026-12-14, stops the update)."""
+    monkeypatch.setattr(Q, "LARGE", 0)
+    flagged = Q.flags(store, "cap", first=date(2022, 5, 1), last=date(2022, 9, 30))
+    assert K.SPLIT_4_FOR_1 not in set(flagged["sid"])
 
 
 def test_suspects_on_clean_data_are_empty(store):

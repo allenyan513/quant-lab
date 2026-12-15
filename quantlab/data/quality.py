@@ -19,9 +19,13 @@ on their own; Allen's decision, 10/26):
 Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed. Values judged
 "wrong" are copied by the daily update into the wrong_values table (wrong_values below), and every DataPortal leaves
 them out (2026-12-02): features, models, the engine and research all read the same, per data version.
-Splits (kind = split, day is the split date): a split whose price did not jump in proportion quarantines that stock (left
-out of every read; the update still commits) until a refetch fixes it or a human judges the split real; "wrong" keeps it
-quarantined. The data itself is not changed.
+Splits (kind = split, day is the split date): a split whose price did not jump in proportion stops the update. A person
+judges it: "real" lets it through, "wrong" leaves the split out of the data (prices adjust as if it never happened).
+
+Nothing a person can judge gets into the data unjudged (Allen, 2026-12-14): a mismatched split and an unjudged suspect
+cap or price in the recent window are block-level checks; `ql data review` (quantlab/data/review.py) walks them, and
+the next update goes through. From 2026-12-01 to 12-14 a bad split quarantined its stock instead; that was removed as
+too much machinery next to review.
 
 Verdicts live in <data>/reviews.csv (FileReviews; 2026-12-14, before in a database table), MemoryReviews is the in-memory one.
 Check results and issues found by an update are files beside the data too: jobs/checks/<day>.json and jobs/issues.json.
@@ -71,18 +75,14 @@ ReviewKind = Literal["cap", "price", "split"]       # kind of verdict: suspect v
 
 @dataclass(frozen=True)
 class CheckResult:
-    """items: the specific things that are stuck (one JSON-serializable dict each); the console lists them for a human
-    to judge;
-    stored in data_checks.items (sql/032). Only checks that can be judged item by item provide it, currently
-    splits.consistent."""
+    """items: the specific things that are stuck (one JSON-serializable dict each, with kind, sid, symbol, day), for a
+    person to judge in ql data review; kept in jobs/checks/<day>.json. Only checks that can be judged item by item
+    provide them: splits.consistent, caps.suspects, prices.suspects."""
     name: str
     level: Literal["block", "warn"]
     ok: bool
     detail: str
     items: tuple[dict, ...] = ()
-    # True: a failure names single stocks (items carry sid and day); the daily update quarantines those stocks instead
-    # of stopping (quantlab/data/quarantine.py). Not stored in data_checks: level stays "warn" there.
-    isolate: bool = False
 
 
 def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, restated: int = 0, *,
@@ -125,9 +125,28 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
     if open_issues is not None:
         checks.append(CheckResult("issues.open", "warn", open_issues == 0,
                                   f"{open_issues:,} open issues in the review queue" if open_issues else "Review queue is empty"))
+    checks = _split_first(checks)
     missing = set(missing)
     return [CheckResult(c.name, c.level, True, f"Skipped: the data source doesn't provide {NEEDS[c.name]}")
             if NEEDS.get(c.name) in missing else c for c in checks]
+
+
+def _split_first(checks: list[CheckResult]) -> list[CheckResult]:
+    """A stock whose split is waiting for a verdict is not also asked about as a suspect cap: a wrong ratio makes its
+    market cap wrong too, so one problem would be judged twice. Once the split is judged (wrong: left out, and the cap
+    is right again), a cap still suspect is asked about on the next run."""
+    by = {c.name: c for c in checks}
+    split, cap = by.get("splits.consistent"), by.get("caps.suspects")
+    if split is None or cap is None or split.ok or cap.ok:
+        return checks
+    held = {i["sid"] for i in split.items}
+    left = tuple(i for i in cap.items if i["sid"] not in held)
+    if len(left) == len(cap.items):
+        return checks
+    fixed = (CheckResult(cap.name, cap.level, False, f"{len(left)} suspect market caps (more after the splits are judged); "
+                         "judge each one: ql data review", left) if left
+             else CheckResult(cap.name, cap.level, True, "Only on stocks whose split waits for a verdict"))
+    return [fixed if c is cap else c for c in checks]
 
 
 # the dataset each check watches, when it is one a source may lack (providers/base.py OPTIONAL)
@@ -219,47 +238,39 @@ def _known_dates(store: Store) -> CheckResult:
 
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
     """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
-    was recorded wrongly, or the prices are already adjusted.
-    Per stock (isolate=True): the daily update quarantines the stocks named in items and carries on
-    (quantlab/data/quarantine.py), instead of stopping the whole update as it did until 2026-12-01.
-    A split a human judged "real" (data_reviews, kind = split, day = split date) is not a mismatch; "wrong" keeps the
-    stock quarantined until a refetch fixes it (RMTX on 2026-11-24: FMP moved the split to 11-25 afterwards)."""
+    was recorded wrongly, or the prices are already adjusted (RMTX on 2026-11-24: FMP moved the split to 11-25
+    afterwards). Block: the update stops until a person judges each one (reviews.csv, kind = split, day = split date)."""
     bad = split_mismatches(store, day - timedelta(days=10), day, reviews=reviews)
     if bad.attrs["checked"] == 0:
-        return CheckResult("splits.consistent", "warn", True, "No splits in the last 10 days", isolate=True)
+        return CheckResult("splits.consistent", "block", True, "No splits in the last 10 days")
     if bad.empty:
-        return CheckResult("splits.consistent", "warn", True,
-                           f"Splits in the last 10 days: {bad.attrs['checked']}, all moved the price by the ratio", isolate=True)
+        return CheckResult("splits.consistent", "block", True,
+                           f"Splits in the last 10 days: {bad.attrs['checked']}, all moved the price by the ratio")
     names = _current_symbols(store)
     items = tuple({"kind": "split", "sid": int(r.sid), "symbol": _plain_symbol(names.get(int(r.sid))),
                    "day": f"{r.date:%Y-%m-%d}", "ratio": float(r.ratio), "close": float(r.close),
                    "prev_close": float(r.prev_close), "move": float(r.move)}
                   for r in bad.itertuples())
     listed = ", ".join(f"{x['symbol'] or '?'} (sid {x['sid']}) {x['day']}" for x in items[:8])
-    return CheckResult("splits.consistent", "warn", False,
-                       f"{len(bad)} splits did not move the price by the ratio: {listed}. These stocks are quarantined "
-                       f"(left out of every read) until a refetch fixes them or a human judges the split real: "
-                       f"ql data review",
-                       items, isolate=True)
+    return CheckResult("splits.consistent", "block", False,
+                       f"{len(bad)} splits did not move the price by the ratio: {listed}. Judge each one: ql data review",
+                       items)
 
 
-def split_mismatches(store: Store, first: date, last: date, sids=None, reviews: "Reviews | None" = None) -> pd.DataFrame:
-    """Splits dated after first up to last whose raw close did not move by the ratio, leaving out those a human judged
-    real. Columns sid, date, ratio, close, prev_close, move; attrs["checked"] = how many splits were looked at.
-    sids: only these stocks (the daily recheck of quarantined ones)."""
-    only, args = "", [first, last]
-    if sids is not None:
-        only, args = "and s.sid in (select unnest(?::integer[]))", [*args, [int(x) for x in sids]]
-    rows = store.sql(f"""
+def split_mismatches(store: Store, first: date, last: date, reviews: "Reviews | None" = None) -> pd.DataFrame:
+    """Splits dated after first up to last whose raw close did not move by the ratio, leaving out those a person has
+    judged (a split judged wrong is also left out of the data by the update). Columns sid, date, ratio, close,
+    prev_close, move; attrs["checked"] = how many splits were looked at."""
+    rows = store.sql("""
         select s.sid, s.date, s.ratio, p.close, q.close as prev_close
         from splits s
         join prices_daily p on p.sid = s.sid and p.date = s.date
         asof join prices_daily q on q.sid = s.sid and q.date < s.date
-        where s.date > ? and s.date <= ? {only}""", args)
+        where s.date > ? and s.date <= ?""", [first, last])
     rows = rows.assign(move=rows["close"] * rows["ratio"] / rows["prev_close"])
     bad = rows[(rows["move"] < SPLIT_RANGE[0]) | (rows["move"] > SPLIT_RANGE[1])]
     verdicts = (reviews or MemoryReviews()).verdicts("split")
-    bad = bad[~_reviewed(bad, verdicts[verdicts["verdict"] == "real"])].reset_index(drop=True)
+    bad = bad[~_reviewed(bad, verdicts)].reset_index(drop=True)
     bad.attrs["checked"] = len(rows)
     return bad
 
@@ -303,7 +314,7 @@ def _rows_jump(store: Store, history: int = 20) -> CheckResult:
         return CheckResult("rows.jump", "warn", True, f"Only {len(past)} earlier daily updates, not enough to compare")
     odd = []
     for table, n in sorted(now.items()):
-        if table in ("quarantine", "wrong_values"):   # grow and shrink with the stocks isolated / the verdicts
+        if table == "wrong_values":                  # grows and shrinks with the verdicts
             continue
         before = [d.get(table, 0) for d in past]
         top = max(before)
@@ -409,14 +420,20 @@ def _fx_jumps(store: Store, day: date) -> CheckResult:
 
 
 def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:
+    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block: a person judges each run (ql
+    data review), then the update goes through; one judged wrong is left out of every read."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
     s = suspects(store, kind, reviews or MemoryReviews(), first=first, last=day)
     what = "market caps" if kind == "cap" else "prices"
     if s.empty:
-        return CheckResult(f"{kind}s.suspects", "warn", True, f"No unreviewed suspect {what} in the last {SUSPECT_SESSIONS} trading days")
+        return CheckResult(f"{kind}s.suspects", "block", True, f"No unreviewed suspect {what} in the last {SUSPECT_SESSIONS} trading days")
+    items = tuple({"kind": kind, "sid": int(r.sid), "symbol": _plain_symbol(r.symbol), "day": f"{r.date:%Y-%m-%d}",
+                   "last": f"{r.last_date:%Y-%m-%d}", "days": int(r.days), "value": float(r.value), "reason": r.reason}
+                  for r in s.itertuples())
     names = ", ".join(f"{r.symbol} {r.date:%m-%d}" for r in s.head(6).itertuples())
-    return CheckResult(f"{kind}s.suspects", "warn", False,
-                       f"{len(s)} suspect {what} waiting for review in the last {SUSPECT_SESSIONS} trading days: {names}")
+    return CheckResult(f"{kind}s.suspects", "block", False,
+                       f"{len(s)} suspect {what} in the last {SUSPECT_SESSIONS} trading days: {names}. Judge each one: "
+                       f"ql data review", items)
 
 
 def compare_adjusted(own: pd.DataFrame, fmp: pd.DataFrame, sampled: int) -> CheckResult:
@@ -595,7 +612,12 @@ def _cap_flags(store: Store, first: date | None, last: date | None) -> pd.DataFr
             join (select * from market_cap where {cond}) c on c.sid = p.sid and c.date = p.date
             window w as (partition by p.sid order by p.date)
         )
-        select p.*, coalesce(s.ratio, 1.0) as ratio, st.shares_diluted
+        select p.*, coalesce(s.ratio, 1.0) as ratio,
+               -- the latest reported shares, times the splits since it was reported (a 4-for-1 after the report
+               -- would otherwise make every later cap look 4x too big until the next report)
+               st.shares_diluted * coalesce((select exp(sum(ln(x.ratio))) from splits x
+                                             where x.sid = p.sid and x.date > st.known_date and x.date <= p.date
+                                               and x.ratio > 0), 1.0) as shares_diluted
         from p
         left join splits s on s.sid = p.sid and s.date = p.date
         asof left join (select sid, known_date, shares_diluted from statements

@@ -2,16 +2,18 @@
 
 Four kinds of item, in this order:
 
-    split   a stock quarantined because its split didn't move the price by the ratio (quarantine.unjudged_splits)
-    cap     a run of suspect market caps nobody has judged (quality.suspects)
-    price   a run of suspect prices nobody has judged
+    split   a split that didn't move the price by the ratio                      } stop the update until judged
+    cap     a run of suspect market caps nobody has judged (quality.suspects)    } (block-level checks, quality.py)
+    price   a run of suspect prices nobody has judged                            }
     note    an open issue an update recorded in jobs/issues.json: a new security, an inferred symbol change, a split
-            announced but not yet in the price...
+            announced but not yet in the price... (never stops anything)
 
-A verdict on a split, cap or price (real or wrong) goes to reviews.csv (quality.set_verdict_range), and the next data
-update acts on it: a value judged wrong is left out of every read, a split judged real lets its stock out of quarantine.
-A note is closed in jobs/issues.json. Nothing here changes the data or the rules that find suspects: those are in
-quality.py and quarantine.py, and they only find; a human decides (2026-10-26).
+When an update stopped, its items come from the check it recorded (jobs/checks/, quantlab/data/blocked.py): that day is
+not in the data yet. Suspect values already in the data are found again here too (--since for further back).
+A verdict (real or wrong) goes to reviews.csv (quality.set_verdict_range) and the next update acts on it: a cap or price
+judged wrong is left out of every read, a split judged wrong is left out of the data. A note is closed in
+jobs/issues.json. Nothing here changes the data or the rules that find suspects: those only find; a person decides
+(2026-10-26).
 """
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -19,7 +21,8 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 
 from quantlab.data import calendar as cal
-from quantlab.data import notes, quality, quarantine
+from quantlab.data import notes, quality
+from quantlab.data.blocked import blocked
 from quantlab.data.store import Store
 
 REVIEW_SESSIONS = 63                  # suspect values are looked for in this many recent trading days (about 3 months)
@@ -35,8 +38,6 @@ NOTE_TITLE = {
     "price_gap": "No price for a while",
     "split_pending": "Split announced, the price hasn't moved yet",
     "split_redated": "Split moved to the day the price moved",
-    "quarantined": "Quarantined",
-    "quarantine_released": "Out of quarantine",
     "fx_missing": "No FX rate",
     "ff_fetch_failed": "Fama-French download failed",
     "ff_revised": "Fama-French data revised",
@@ -55,19 +56,22 @@ class Item:
 
 
 def queue(settings, store: Store, since: date | None = None) -> list[Item]:
-    """Everything waiting for a human, splits first, then suspect caps and prices (largest company first), then notes.
-    since: look for suspect values from this day (default: the last REVIEW_SESSIONS trading days of the data)."""
+    """Everything waiting for a person: what stopped the last update (splits first), then suspect caps and prices in
+    the data (largest company first), then notes.
+    since: look for suspect values in the data from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
-    items: list[Item] = []
-    if store.has("quarantine"):
-        items += [_item("split", r) for r in quarantine.unjudged_splits(store, reviews).itertuples()]
+    items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
+                         if i["verdict"] is None and i.get("kind") in ("split", "cap", "price")]
+    items.sort(key=lambda i: i.kind != "split")
+    seen = {(i.kind, i.sid, i.first) for i in items}
     last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
     if last is not None:
         last = date.fromisoformat(str(last)[:10])
         first = since or cal.sessions_between(last - timedelta(days=REVIEW_SESSIONS * 2), last)[-REVIEW_SESSIONS:][0]
         kinds = ("cap", "price") if store.has("market_cap") else ("price",)
         for kind in kinds:
-            items += [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
+            found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
+            items += [i for i in found if (i.kind, i.sid, i.first) not in seen]
     names = _symbols(store)
     for x in quality.open_issues(settings):
         detail = x.get("detail") or {}
@@ -131,6 +135,18 @@ def describe_note(x: dict) -> str:
     title = NOTE_TITLE.get(x["kind"], x["kind"].replace("_", " ").capitalize())
     rest = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in (x.get("detail") or {}).items() if k != "symbol")
     return f"{title}: {rest}" if rest else title
+
+
+def _stuck(i: dict) -> Item:
+    """An item of the check that stopped the update (quality.py writes them; blocked() adds the verdict)."""
+    day = date.fromisoformat(i["day"])
+    last = date.fromisoformat(i["last"]) if i.get("last") else day
+    if i["kind"] == "split":
+        reason = (f"split {i['ratio']:g} on {i['day']}: close {i['close']:,.4g}, day before {i['prev_close']:,.4g}, "
+                  f"{i['move']:.2f}x after the ratio (it should be about 1x)")
+    else:
+        reason = i.get("reason", "")
+    return Item(i["kind"], int(i["sid"]), i.get("symbol"), day, last, reason)
 
 
 def _item(kind: str, r) -> Item:

@@ -53,7 +53,6 @@ The table specs are in `quantlab/data/schemas.py`; every write is checked agains
 | `ratings` | An analyst firm's rating change | |
 | `delistings` | A security's last day and why | Hidden from strategies and features: for research and evaluation only |
 | `ff_factors` | Fama-French factor returns on a day (from Ken French's library, not FMP) | Hidden from strategies and features |
-| `quarantine` | A stock left out of every read | Hidden; see [The daily pipeline](4-daily-pipeline.md#quarantine) |
 | `wrong_values` | A price or market cap a reviewer judged wrong (`kind`, `sid`, `date`), copied from `reviews.csv` by the daily update | Hidden; every read leaves the value out. See [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review) |
 | `features` | A stock's features on a day of the daily (`D`) or monthly (`M`) grid | Built by the pipeline, not fetched; see [Features](7-features.md) |
 
