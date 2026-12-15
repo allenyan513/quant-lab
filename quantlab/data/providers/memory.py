@@ -120,6 +120,13 @@ class MemoryProvider(Provider):
     def prices(self, symbols, first, last) -> Fetched:
         return self._rows("prices_daily", symbols, "date", first, last)
 
+    def quotes(self, symbols) -> pd.DataFrame:
+        """Each security's last market cap up to today, as a live quote would give it."""
+        rows, _ = self._rows("market_cap", symbols, "date", last=self.today)
+        if rows.empty:
+            return pd.DataFrame(columns=["sid", "market_cap"])
+        return rows.sort_values("date").drop_duplicates("sid", keep="last")[["sid", "market_cap"]].reset_index(drop=True)
+
     def actions(self, symbols, first, last):
         splits, _ = self._rows("splits", symbols, "date", first, last)
         dividends, _ = self._rows("dividends", symbols, "ex_date", first, last)

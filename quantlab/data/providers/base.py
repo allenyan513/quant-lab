@@ -133,6 +133,12 @@ class Provider:
     def adjusted(self, symbols: dict[str, int], first: date, last: date) -> pd.DataFrame:
         return empty("adjusted")
 
+    def quotes(self, symbols: dict[str, int]) -> pd.DataFrame | None:
+        """Today's market cap of many securities in few calls (columns sid, market_cap), only to spot a small stock that
+        has grown (the daily update watches the smaller ones this way instead of fetching them in full). None: the
+        source can't, and the update fetches every security in full."""
+        return None
+
     def actions(self, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, pd.DataFrame]:
         """(splits, dividends) of these securities first..last. A split's ratio is shares after / shares before; a day
         that is not a trading day rolls to the next one."""

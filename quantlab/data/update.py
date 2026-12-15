@@ -6,11 +6,13 @@ Calling it again is safe: if the store is already at that day, nothing happens.
 
 Order:
   1. Securities: match today's list; new ones get ids, changed codes are updated
-  2. Prices: for every tracked security, refetch the last 5 trading days up to today (the source's later corrections and
-  missed days come in through this step)
+  2. Prices: refetch the last 5 trading days up to today (the source's later corrections and missed days come in through
+  this step) for the top FULL_RANK stocks by market cap and the ETFs. The smaller ones are watched with one quote call
+  per 800: one that has grown into the top FULL_RANK, a tenth of them each day in turn, and one gone from the list are
+  fetched from their last price, so their history has no hole (_due)
   3. Trading calendar
   4. Splits and dividends
-  5. Market cap: same as prices, refetch the last 5 trading days up to today
+  5. Market cap: same as prices, for the same securities
   6. Financial statements (quarterly and annual): recently announced, overdue, and due for a recheck; FX rates
   (currencies seen in the statements)
   7. Earnings announcements and rating changes (one or two calls each for the whole market); consensus estimates and
@@ -79,6 +81,12 @@ ANNUAL_LIMIT = 4                   # how many recent annual reports to fetch eac
 PENDING_SESSIONS = 2
 # price did not jump on the day the source gave: look within this many trading days either side for the day it really jumped
 REDATE_SESSIONS = 5
+# Fetched in full every day: the top FULL_RANK stocks by market cap (the stock pool is the top 3,000, whose edge was
+# $210M-$370M in 2025-2026; 600 more is the margin) and every ETF. A stock stays until it has been outside the top
+# FULL_RANK for STAY_SESSIONS sessions; the smaller ones are watched (_due). Allen 2026-12-15: ~27% fewer calls.
+FULL_RANK = 3600
+STAY_SESSIONS = 20
+WATCH_GROUPS = 10                  # the watched ones: a tenth of them is brought up to date each day, all within 10 days
 
 
 @dataclass(frozen=True)
@@ -160,18 +168,24 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
         # prices
         first = cal.sessions_between(done - timedelta(days=20), done)[-HEAL_SESSIONS:][0]
-        px, failed = source.prices(symbols, first, day)
+        etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
+        regular, catch_up, since = _due(ctx, symbols, etfs | new_sids, done, first, listed)
+        fetched = {**regular, **catch_up}
+        px, failed = source.prices(regular, first, day)
+        if catch_up:
+            more, failed_more = source.prices(catch_up, since, day)
+            px, failed = pd.concat([px, more], ignore_index=True), failed + failed_more
         new_symbols = {s: sid for s, sid in symbols.items() if sid in new_sids}
         new_history = _new_history(store, sec, new_symbols, day)
         for part, since in new_history:
             history, _ = source.prices(part, since, day)
             px = pd.concat([history, px], ignore_index=True).drop_duplicates(["sid", "date"], keep="last")
         ctx.failed += failed
-        _require_day(px, symbols, day, done)
+        _require_day(px, fetched, day, done)
         old = store.read("prices_daily", ["sid", "date", "close"], "date >= ? and date <= ?", [first, done])
         restated = prices.restated(old, px)
         ctx.write("prices_daily", px)
-        log(f"Prices: {len(symbols):,} securities, {first} to {day}, {len(px):,} rows; {len(failed)} could not be fetched")
+        log(f"Prices: {len(fetched):,} securities, {first} to {day}, {len(px):,} rows; {len(failed)} could not be fetched")
 
         # trading calendar
         spy = symbols["SPY"]
@@ -186,7 +200,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
             txn.write("symbols", sym_fix)
 
         # splits and dividends
-        splits, dividends = source.recent_actions(symbols, first - timedelta(days=7), day)
+        splits, dividends = source.recent_actions(fetched, min(first, since) - timedelta(days=7), day)
         for part, since in new_history:
             s2, d2 = source.actions(part, since, day)
             splits, dividends = _stack(splits, s2), _stack(dividends, d2)
@@ -208,17 +222,18 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
         # Market cap: like prices, refetch the last few trading days up to today for all tracked securities (the same
         # history the loader uses).
-        old_symbols = {s: sid for s, sid in symbols.items() if sid not in new_sids}
+        old_symbols = {s: sid for s, sid in regular.items() if sid not in new_sids}
         caps = source.market_caps(old_symbols, first, day)
+        if catch_up:
+            caps = _stack(caps, source.market_caps(catch_up, since, day))
         for part, since in new_history:
             caps = _stack(caps, source.market_caps(part, since, day))
         caps = caps.drop_duplicates(["sid", "date"], keep="last")
         derive_caps = "market_caps" not in source.datasets
         if not derive_caps:
-            ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, first)))
+            ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), _last_shares(store, min(first, since))))
 
         # statements
-        etfs = set(sec.loc[sec["security_type"] == "etf", "sid"])
         companies = {s: sid for s, sid in symbols.items() if sid not in etfs}
         new_companies = {s: sid for s, sid in new_symbols.items() if sid not in etfs}
         announcements = source.earnings_between(companies, done - timedelta(days=10), day)
@@ -237,8 +252,8 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
         if derive_caps:             # the source has no market caps: the statements' shares x the close, after today's filings
             shares = prices.statement_shares(ctx.read("statements", where="sid in (select unnest(?::integer[]))",
-                                                      params=[list(symbols.values())]))
-            seed = _stack(_last_shares(store, first), shares)
+                                                      params=[list(fetched.values())]))
+            seed = _stack(_last_shares(store, min(first, since)), shares)
             ctx.write("market_cap", prices.cap_rows(caps, px, ctx.read("splits"), seed))
 
         # FX: currencies seen in the statements; like prices, refetch the last few trading days; newly seen currencies
@@ -251,16 +266,16 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
 
         # delistings
         if listed is not None:
-            _delistings(ctx, symbols, listed)
+            _delistings(ctx, fetched, listed)
 
         # Fama-French factors
         if french_get is not None:
             _french(ctx, french_get, done)
 
         # checks, commit
-        adjust = _adjust_check(ctx, txn.preview(), symbols, day)
+        adjust = _adjust_check(ctx, txn.preview(), fetched, day)
         # checks, commit
-        checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
+        checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                             reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
         if blocking_failures(checks) and reviews is not None and ask:
             decided = _second_opinion(txn.preview(), checks, settings, log)
@@ -268,7 +283,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
                 reviews = _record(settings, reviews, decided)
                 if any(d.kind == "split" and d.verdict == "wrong" for d in decided):
                     raise _Again(reviews)
-                checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(symbols), restated=restated,
+                checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                                     reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
         if blocking_failures(checks):                       # nothing is committed; a person looks (ql data review)
             raise DataCheckFailed(checks, ctx.issues)
@@ -397,6 +412,45 @@ def tracked_symbols(securities_df: pd.DataFrame, symbols_df: pd.DataFrame) -> di
     current = current_symbols(symbols_df)
     current = current[current.isin(alive["sid"])]
     return {str(s): int(sid) for s, sid in current.items()}
+
+
+def _due(ctx: Context, symbols: dict[str, int], always: set[int], done: date, first: date,
+         listed: set[str] | None) -> tuple[dict[str, int], dict[str, int], date]:
+    """Who is fetched today: (regular, catch_up, since). regular: fetched first..today as always, the top FULL_RANK by
+    market cap on any of the last STAY_SESSIONS sessions, plus always (ETFs, new securities). catch_up: watched ones
+    fetched since..today (since = the earliest last price among them), so the days they were not fetched are filled:
+    one whose quoted cap today reaches the top FULL_RANK line, the tenth whose turn it is, and one no longer in the
+    list (so a delisting gets its true last day). A source without quotes, or a store with no more than FULL_RANK
+    securities: everything is regular."""
+    store = ctx.store
+    tracked = sorted(symbols.values())
+    if len(tracked) <= FULL_RANK:
+        return dict(symbols), {}, first
+    recent = cal.sessions_between(done - timedelta(days=2 * STAY_SESSIONS + 10), done)[-STAY_SESSIONS:]
+    ranks = store.sql("""
+        select sid, date, market_cap, rank() over (partition by date order by market_cap desc) as rk
+        from market_cap where date >= ? and date <= ? and market_cap > 0 and sid in (select unnest(?::integer[]))""",
+                      [recent[0], done, tracked])
+    top = set(ranks.loc[ranks["rk"] <= FULL_RANK, "sid"]) | always
+    watched = {s: sid for s, sid in symbols.items() if sid not in top}
+    if not watched:
+        return dict(symbols), {}, first
+    quotes = ctx.source.quotes(watched)
+    if quotes is None:
+        return dict(symbols), {}, first
+    today = ranks[ranks["date"] == pd.Timestamp(done)].sort_values("rk")
+    line = float(today["market_cap"].iloc[FULL_RANK - 1]) if len(today) >= FULL_RANK else 0.0
+    grown = set(quotes.loc[quotes["market_cap"] >= line, "sid"])
+    turn = _turn(ctx.day) % WATCH_GROUPS
+    gone = {sid for s, sid in watched.items() if listed is not None and s not in listed}
+    pick = {s: sid for s, sid in watched.items() if sid in grown or sid in gone or sid % WATCH_GROUPS == turn}
+    last = store.sql("select sid, max(date) as last from prices_daily where sid in (select unnest(?::integer[])) "
+                     "group by sid", [sorted(pick.values())]) if pick else pd.DataFrame(columns=["sid", "last"])
+    since = min([first, *(d.date() for d in last["last"])])
+    since = max(since, ctx.day - timedelta(days=NEW_HISTORY_DAYS))
+    ctx.log(f"Watching {len(watched):,} smaller stocks: {len(grown):,} grew into the top {FULL_RANK:,}, "
+            f"{len(pick):,} brought up to date from {since}")
+    return {s: sid for s, sid in symbols.items() if sid in top}, pick, since
 
 
 def _new_history(store: Store, sec: pd.DataFrame, new_symbols: dict[str, int], day: date) -> list[tuple[dict[str, int], date]]:

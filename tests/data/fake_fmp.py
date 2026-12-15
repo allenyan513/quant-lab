@@ -173,6 +173,13 @@ class FakeFmp:
                 out.append({"symbol": symbol, "date": str(self.today), "marketCap": float(c["market_cap"].iloc[0])})
         return out
 
+    def _batch_quote(self, q):
+        """The live quote: each code's last market cap up to today."""
+        c = self.cap[self.cap["date"] <= self._ts()].sort_values("date").drop_duplicates("sid", keep="last")
+        cap = dict(zip(c["sid"], c["market_cap"], strict=True))
+        return [{"symbol": s, "price": None, "marketCap": float(cap[sid])}
+                for s in q["symbols"].split(",") if (sid := self._sid(s)) is not None and sid in cap]
+
     def _splits(self, q):
         s = self.splits[(self.splits["sid"] == self._sid(q["symbol"])) & (self.splits["date"] <= self._ts())]
         return [self._split(q["symbol"], r) for r in s.itertuples()]

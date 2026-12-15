@@ -10,10 +10,10 @@ import pandas as pd
 
 from quantlab.core.errors import QuantLabError
 from quantlab.data.ingest import securities
-from quantlab.data.providers.base import COLUMNS, Fetched, Provider
+from quantlab.data.providers.base import COLUMNS, Fetched, Provider, chunks
 
 from . import parse
-from .client import FmpClient, Restricted, date_windows
+from .client import BATCH_SYMBOLS, FmpClient, Restricted, date_windows
 
 EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
 # Codes the screener misses. On 2026-11-18 we compared against the old system's stock universe that day (2,683 stocks):
@@ -183,6 +183,15 @@ class FmpProvider(Provider):
                     frames.append(pd.DataFrame({"sid": symbols[p["symbol"]], "date": pd.to_datetime(d["date"]),
                                                 "close": pd.to_numeric(d["adjClose"], errors="coerce")}))
         return parse.concat(frames, COLUMNS["adjusted"])
+
+    def quotes(self, symbols) -> pd.DataFrame:
+        """batch-quote, BATCH_SYMBOLS codes a call: today's market cap (the live quote, not the historical series, so
+        only good for spotting who has grown)."""
+        params = [{"symbols": ",".join(part)} for part in chunks(sorted(symbols), BATCH_SYMBOLS)]
+        rows = [{"sid": symbols[x["symbol"]], "market_cap": x.get("marketCap")}
+                for _, got in self.fmp.get_many("batch-quote", params) if got for x in got if x.get("symbol") in symbols]
+        out = pd.DataFrame(rows, columns=["sid", "market_cap"])
+        return out.assign(market_cap=pd.to_numeric(out["market_cap"], errors="coerce"))
 
     def actions(self, symbols, first, last):
         """All splits and dividends of each security (two calls each), kept first..last."""

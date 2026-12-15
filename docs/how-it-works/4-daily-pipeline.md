@@ -24,7 +24,7 @@ A run works on a **grading day** `D`: the next trading day after now. On a Monda
 
 ## How a run starts
 
-Cloud Scheduler gives up on a request after at most 30 minutes, and a run takes about 40 (most of it is fetching prices and market caps, one FMP call per security). Cloud Run only gives an instance CPU while a request is open. So the start is a request that starts another request:
+Cloud Scheduler gives up on a request after at most 30 minutes, and a run takes about 40 (most of it is fetching prices and market caps, one FMP call per security; see [Which stocks are fetched each day](#which-stocks-are-fetched-each-day)). Cloud Run only gives an instance CPU while a request is open. So the start is a request that starts another request:
 
 ```mermaid
 sequenceDiagram
@@ -77,6 +77,24 @@ The run ends in one of four states:
 | `failed` | A step failed | Recorded; the next call retries the steps not yet done |
 | `busy` | Another run holds the lock | Nothing; the other run carries on |
 
+## Which stocks are fetched each day
+
+Prices and market caps take one FMP call per security, so they are most of a run. The update fetches in full only the stocks that can be in a stock pool, and watches the rest (`_due` in `quantlab/data/update.py`):
+
+```mermaid
+flowchart LR
+    T["Top 3,600 by market cap<br/>(any of the last 20 sessions)<br/>+ ETFs + new listings"] --> F["Fetched in full:<br/>the last 5 sessions"]
+    S["The smaller ones"] --> Q["batch-quote:<br/>one call per 800"]
+    Q -->|"cap reaches the<br/>3,600th's"| C["Fetched from their<br/>last price to today"]
+    S -->|"their turn: a tenth<br/>of them each day"| C
+    S -->|"gone from the list"| C
+```
+
+- The pool is the top 3,000 by market cap; its edge was between $210M and $370M in 2025 and 2026. The 600 extra are the margin, and a stock stays in full for 20 sessions after it drops out of the top 3,600, so one near the line doesn't go in and out every day.
+- A watched stock is fetched from its last price whenever it is fetched, in one call per table (FMP's history endpoints take a date range). So its history never keeps a hole: at most the last ten days are missing until its turn.
+- A data source without quotes, or data with no more than 3,600 securities, fetches everything in full.
+- About 27% fewer calls than fetching everyone (2026-12: 5,176 tracked securities, about 1,560 watched).
+
 ## Why calling it again is safe
 
 There is no retry logic in the pipeline. Three properties make it unnecessary:
@@ -110,7 +128,7 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at most 10% fewer prices than the day before), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones judged item by item, by Yahoo first and then a person (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones judged item by item, by Yahoo first and then a person (`ql data review`): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
 | warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:

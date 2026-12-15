@@ -103,7 +103,7 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
     checks = [
         _calendar(store, day),
         _has_day(store, day),
-        _coverage(store, day),
+        _coverage(store, day, tracked),
         _fetch_failures(failed, tracked),
         _keys_unique(store),
         _known_dates(store),
@@ -184,11 +184,18 @@ def _has_day(store: Store, day: date) -> CheckResult:
     return CheckResult("prices.has_day", "block", bool(n), f"SPY {'has' if n else 'has no'} price for {day}")
 
 
-def _coverage(store: Store, day: date) -> CheckResult:
+def _coverage(store: Store, day: date, fetched: int = 0) -> CheckResult:
+    """Securities with a price on day, against how many the update fetched (the smaller stocks are fetched only some
+    days, so the previous day is no measure then); checks run alone compare with the previous trading day."""
     prev = cal.prev_session(day)
     got = store.sql("select date, count(*) as n from prices_daily where date in (?, ?) group by date", [day, prev])
     n = {d.date(): int(k) for d, k in zip(got["date"], got["n"], strict=True)}
-    today, before = n.get(day, 0), n.get(prev, 0)
+    today = n.get(day, 0)
+    if fetched:
+        ok = today >= MIN_COVERAGE * fetched
+        return CheckResult("prices.coverage", "block", ok,
+                           f"{day}: {today:,} of the {fetched:,} securities fetched have a price ({today / fetched:.1%})")
+    before = n.get(prev, 0)
     ok = today > 0 and (before == 0 or today >= MIN_COVERAGE * before)
     share = f" ({today / before:.1%})" if before else ""
     return CheckResult("prices.coverage", "block", ok, f"{day}: {today:,} securities with prices, {before:,} on the previous trading day{share}")

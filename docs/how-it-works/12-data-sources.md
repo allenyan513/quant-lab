@@ -44,6 +44,7 @@ Codes go in as `{code: sid}`: QuantLab issues the sids, and an adapter puts the 
 | Delisted companies | `delisted()` | no | Companies that left the US exchanges, with the day |
 | Code changes | `symbol_changes()` | no | Recent renames, old code to new |
 | Adjusted closes | `adjusted(...)` | no | The source's own adjusted closes, only to cross-check ours |
+| Quotes | `quotes(symbols)` | no | Today's market cap of many securities in few calls. With it the daily update fetches only the top 3,600 in full and watches the rest ([Which stocks are fetched each day](4-daily-pipeline.md#which-stocks-are-fetched-each-day)); without it, everything is fetched in full |
 
 Each answer that goes by security also returns the codes it couldn't fetch. A few are logged and the run goes on; many stop it as an outage, and a rerun continues where it stopped.
 
