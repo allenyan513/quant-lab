@@ -96,6 +96,17 @@ def test_run_dir_matches_k12(runner):
     assert chart["series"]["constant"] == [["2024-01-02", 1.0], ["2024-02-01", 1.0], ["2024-03-01", 1.0]]
 
 
+def test_run_json_records_data_source(runner):
+    """run.json says which data the run read: the version, when it was made, and where its tables come from."""
+    r, out = runner(RUN_DIR, date(2024, 1, 1), date(2024, 1, 31))
+    assert r.status == "completed", r.error
+    data = out.run_json()["data"]
+    assert data == runner.store.provenance()
+    assert data["version"] == out.run_json()["data_version"] == runner.store.version
+    assert data["created_at"] == runner.store.manifest["created_at"]
+    assert "FMP" in data["sources"] and data["sources"] == sorted(set(data["sources"]))
+
+
 def test_run_id_format():
     assert re.fullmatch(r"\d{8}T\d{6}-[0-9a-f]{6}", new_run_id())
 

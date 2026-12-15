@@ -71,6 +71,7 @@ class Results:
     charts: dict[str, dict[str, list]] = field(default_factory=dict)
     insight_days: set[date] = field(default_factory=set)
     training: list[dict] = field(default_factory=list)    # one row per model saved by self.models.save (training.py)
+    data: dict | None = None                   # which data the run read: Store.provenance() (version, created_at, sources)
 
     def __post_init__(self):
         self.run_dir = Path(self.run_dir)
@@ -141,6 +142,8 @@ class Results:
                "status": status, "started_at": _utc(self._started),
                "finished_at": _utc(datetime.now(UTC)) if finished else None,
                "statistics": self.statistics, "error": error}
+        if self.data:
+            run["data"] = self.data
         if self.training:
             run["training"] = self.training                   # only runs that trained a model have it
         tmp = self.run_dir / "run.json.tmp"
