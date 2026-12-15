@@ -80,10 +80,14 @@ def test_a_split_judged_wrong_is_left_out_of_the_data(loaded, settings):
     reviews.set("split", sid, date(2022, 6, 1), "wrong")
     # the price did split 4-for-1, so with no split at all the cap no longer matches reported shares x close: asked next
     [cap] = _stopped(got, fake, date(2022, 6, 6), settings, reviews=reviews)
-    assert cap.name == "caps.suspects" and {i["sid"] for i in cap.items} == {sid}
-    for i in cap.items:                                                         # a run of days: judged together
-        for d in cal.sessions_between(date.fromisoformat(i["day"]), date.fromisoformat(i["last"])):
-            reviews.set("cap", sid, d, "real")
+    # the split day now looks like a cap jump the price didn't follow, and the days after like a stock out of line
+    assert cap.name == "caps.suspects" and {(i["kind"], i["sid"]) for i in cap.items} == {("cap", sid), ("cap_stock", sid)}
+    for i in cap.items:
+        if i["kind"] == "cap_stock":                                            # the shares rule: once for the stock
+            reviews.set("cap_stock", sid, date.fromisoformat(i["day"]), "real", i["level"])
+        else:
+            for d in cal.sessions_between(date.fromisoformat(i["day"]), date.fromisoformat(i["last"])):
+                reviews.set("cap", sid, d, "real")
     _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)
     assert s.read("splits", where="sid = ?", params=[sid]).empty
     _, s = _run(s, fake, date(2022, 6, 7), settings, reviews=reviews)            # the next day's refetch doesn't bring it back

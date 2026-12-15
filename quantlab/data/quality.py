@@ -69,8 +69,11 @@ FRESH_MIN = 0.9
 FX_STALE_SESSIONS = 5          # every currency in use must have an FX rate within this many recent trading days
 FX_JUMP = 0.15                 # an FX rate moving more than 15% in a day needs a human look
 
-Kind = Literal["cap", "price"]                     # kind of suspect value
-ReviewKind = Literal["cap", "price", "split"]       # kind of verdict: suspect values, plus splits that do not add up
+# kind of suspect value: cap = a market cap that jumped without the price (judged day by day); cap_stock = a stock whose
+# market cap is out of line with reported shares x close, a state that lasts (judged once per stock, 2026-12-14)
+Kind = Literal["cap", "cap_stock", "price"]
+ReviewKind = Literal["cap", "cap_stock", "price", "split"]   # kind of verdict: suspect values, plus splits that don't add up
+LEVEL_MOVE = 1.5               # a stock judged once (cap_stock) is asked again when its cap / (shares x close) moves this much
 
 
 @dataclass(frozen=True)
@@ -419,20 +422,25 @@ def _fx_jumps(store: Store, day: date) -> CheckResult:
     return CheckResult("fx.jumps", "warn", False, f"{len(x)} FX rates moved more than {FX_JUMP:.0%} in a day in the last {SUSPECT_SESSIONS} trading days, please check: {items}")
 
 
-def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:
-    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block: a person judges each run (ql
-    data review), then the update goes through; one judged wrong is left out of every read."""
+def _suspect_count(store: Store, day: date, kind: Literal["cap", "price"], reviews: "Reviews | None") -> CheckResult:
+    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block: a person judges each one (ql
+    data review), then the update goes through. caps.suspects holds both cap kinds: a run of days that jumped (cap) and
+    a stock out of line with its reported shares (cap_stock, judged once per stock)."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
-    s = suspects(store, kind, reviews or MemoryReviews(), first=first, last=day)
+    reviews = reviews or MemoryReviews()
+    flagged = flags(store, kind, first=first, last=day)
+    found = [(k, suspects(store, k, reviews, first=first, last=day, flagged=flagged))
+             for k in (("cap", "cap_stock") if kind == "cap" else ("price",))]
     what = "market caps" if kind == "cap" else "prices"
-    if s.empty:
+    items = tuple({"kind": k, "sid": int(r.sid), "symbol": _plain_symbol(r.symbol), "day": f"{r.date:%Y-%m-%d}",
+                   "last": f"{r.last_date:%Y-%m-%d}", "days": int(r.days), "value": float(r.value), "reason": r.reason,
+                   **({"level": float(r.level)} if k == "cap_stock" else {})}
+                  for k, s in found for r in s.itertuples())
+    if not items:
         return CheckResult(f"{kind}s.suspects", "block", True, f"No unreviewed suspect {what} in the last {SUSPECT_SESSIONS} trading days")
-    items = tuple({"kind": kind, "sid": int(r.sid), "symbol": _plain_symbol(r.symbol), "day": f"{r.date:%Y-%m-%d}",
-                   "last": f"{r.last_date:%Y-%m-%d}", "days": int(r.days), "value": float(r.value), "reason": r.reason}
-                  for r in s.itertuples())
-    names = ", ".join(f"{r.symbol} {r.date:%m-%d}" for r in s.head(6).itertuples())
+    names = ", ".join(f"{i['symbol']} {i['day'][5:]}" for i in items[:6])
     return CheckResult(f"{kind}s.suspects", "block", False,
-                       f"{len(s)} suspect {what} in the last {SUSPECT_SESSIONS} trading days: {names}. Judge each one: "
+                       f"{len(items)} suspect {what} in the last {SUSPECT_SESSIONS} trading days: {names}. Judge each one: "
                        f"ql data review", items)
 
 
@@ -459,7 +467,8 @@ def compare_adjusted(own: pd.DataFrame, fmp: pd.DataFrame, sampled: int) -> Chec
 # -- Suspect values --
 
 class Reviews(Protocol):
-    """Manual review verdicts. verdicts returns columns sid, date, verdict ("real" / "wrong")."""
+    """Manual review verdicts. verdicts returns columns sid, date, verdict ("real" / "wrong"), level (cap_stock: the
+    stock's cap / (shares x close) when judged; else NaN)."""
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame: ...
 
@@ -467,28 +476,38 @@ class Reviews(Protocol):
 @dataclass
 class MemoryReviews:
     """In-memory verdicts. rows: columns kind, sid, date, verdict. For tests."""
-    rows: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["kind", "sid", "date", "verdict"]))
+    rows: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["kind", "sid", "date", "verdict", "level"]))
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
         r = self.rows[self.rows["kind"] == kind]
         return pd.DataFrame({"sid": r["sid"].astype("int64"), "date": pd.to_datetime(r["date"]),
-                             "verdict": r["verdict"]}).reset_index(drop=True)
+                             "verdict": r["verdict"], "level": r["level"].astype(float)}).reset_index(drop=True)
 
-    def set(self, kind: ReviewKind, sid: int, day: date, verdict: str) -> None:
+    def set(self, kind: ReviewKind, sid: int, day: date, verdict: str, level: float | None = None) -> None:
         keep = ~((self.rows["kind"] == kind) & (self.rows["sid"] == sid) & (pd.to_datetime(self.rows["date"]) == pd.Timestamp(day)))
-        new = pd.DataFrame([{"kind": kind, "sid": sid, "date": pd.Timestamp(day), "verdict": verdict}])
+        new = pd.DataFrame([{"kind": kind, "sid": sid, "date": pd.Timestamp(day), "verdict": verdict,
+                             "level": float("nan") if level is None else float(level)}])
         self.rows = pd.concat([self.rows[keep], new], ignore_index=True) if keep.any() else new
 
 
 def wrong_values(reviews: Reviews) -> pd.DataFrame:
-    """The "wrong" verdicts of both kinds, as the wrong_values table (kind, sid, date): what DataPortal blanks."""
+    """The "wrong" verdicts, as the wrong_values table (kind, sid, date): what DataPortal blanks. cap and price: that
+    day; cap_stock: every market cap of the stock (date = the day it was judged), when that is its latest verdict."""
     parts = []
     for kind in ("cap", "price"):
         v = reviews.verdicts(kind)
         v = v[v["verdict"] == "wrong"]
         parts.append(pd.DataFrame({"kind": kind, "sid": v["sid"].astype("int64"), "date": pd.to_datetime(v["date"])}))
+    v = latest_per_stock(reviews.verdicts("cap_stock"))
+    v = v[v["verdict"] == "wrong"]
+    parts.append(pd.DataFrame({"kind": "cap_stock", "sid": v["sid"].astype("int64"), "date": pd.to_datetime(v["date"])}))
     out = pd.concat(parts, ignore_index=True).drop_duplicates(["kind", "sid", "date"])
     return out.sort_values(["kind", "sid", "date"]).reset_index(drop=True)
+
+
+def latest_per_stock(v: pd.DataFrame) -> pd.DataFrame:
+    """A stock's latest verdict (cap_stock: judged once, judged again when its level moved)."""
+    return v.sort_values("date").drop_duplicates("sid", keep="last").reset_index(drop=True)
 
 
 class StoreReviews:
@@ -496,17 +515,18 @@ class StoreReviews:
 
     def __init__(self, table: pd.DataFrame):
         self._by_kind = {k: pd.DataFrame({"sid": g["sid"].astype("int64"), "date": pd.to_datetime(g["date"]),
-                                          "verdict": "wrong"}).reset_index(drop=True)
+                                          "verdict": "wrong", "level": float("nan")}).reset_index(drop=True)
                          for k, g in table.groupby("kind")}
 
     def verdicts(self, kind: ReviewKind) -> pd.DataFrame:
         return self._by_kind.get(kind, pd.DataFrame({"sid": pd.Series(dtype="int64"),
                                                      "date": pd.Series(dtype="datetime64[ns]"),
-                                                     "verdict": pd.Series(dtype=object)}))
+                                                     "verdict": pd.Series(dtype=object),
+                                                     "level": pd.Series(dtype=float)}))
 
 
 REVIEWS = "reviews.csv"                               # the verdicts, in the data directory root (quantlab/data/notes.py)
-REVIEW_COLUMNS = ["kind", "sid", "day", "verdict", "set_by", "note", "set_at"]
+REVIEW_COLUMNS = ["kind", "sid", "day", "verdict", "set_by", "note", "set_at", "level"]   # level: cap_stock only
 
 
 class FileReviews:
@@ -528,7 +548,8 @@ class FileReviews:
         t = self.table()
         t = t[t["kind"] == kind]
         return pd.DataFrame({"sid": t["sid"].astype("int64"), "date": pd.to_datetime(t["day"]),
-                             "verdict": t["verdict"].astype(object)}).reset_index(drop=True)
+                             "verdict": t["verdict"].astype(object),
+                             "level": pd.to_numeric(t["level"], errors="coerce")}).reset_index(drop=True)
 
 
 def read_reviews(settings) -> pd.DataFrame:
@@ -537,6 +558,8 @@ def read_reviews(settings) -> pd.DataFrame:
     if not data:
         return pd.DataFrame({c: pd.Series(dtype="int64" if c == "sid" else object) for c in REVIEW_COLUMNS})
     t = pd.read_csv(io.BytesIO(data), dtype={"sid": "int64"}, keep_default_na=False)
+    if "level" not in t:                                   # written before 2026-12-14
+        t["level"] = ""
     return t[REVIEW_COLUMNS]
 
 
@@ -546,30 +569,35 @@ def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | N
     and the full history (about 20 million rows each in 2026-11) peaks at 5 GB of memory, so callers scan a recent
     window (the daily checks: SUSPECT_SESSIONS trading days).
     The result depends only on the data version and first / last; verdicts are filtered afterwards by suspects."""
-    if kind == "cap":
+    if kind in ("cap", "cap_stock"):                      # one scan for both: by_jump and by_shares say which rule
         return _cap_flags(store, first, last)
     if kind == "price":
         return _price_flags(store, first, last)
-    raise ValueError(f"kind must be cap or price, not {kind!r}")
+    raise ValueError(f"kind must be cap, cap_stock or price, not {kind!r}")
 
 
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
              last: date | None = None, flagged: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Suspect values not yet judged: columns sid, symbol, date, value, reason, plus last_date, days.
-    Several consecutive suspect trading days form a run and give only one row: date is the first day of the run,
-    last_date the last, days the number of days,
-    value is the first day's value. Judged days do not count in a run. first / last: only look at this range (default
-    all). Sorted by cap, largest first.
+    """Suspect values not yet judged: columns sid, symbol, date, value, reason, last_date, days, level.
+    cap and price: several consecutive suspect trading days form a run and give one row (date its first day, last_date
+    its last, days how many; value the first day's); judged days don't count. cap: a market cap that jumped without the
+    price. cap_stock: a market cap out of line with reported shares x close (not on a day the cap also jumped), one row
+    per stock, level = its median cap / (shares x close); a stock judged once is left out while its level stays within
+    LEVEL_MOVE of the judged one. first / last: only look at this range (default all). Sorted by cap, largest first.
     flagged: already computed flags(store, kind, first=, last=) (cached); if given it is not recomputed."""
-    if kind not in ("cap", "price"):
-        raise ValueError(f"kind must be cap or price, not {kind!r}")
+    if kind not in ("cap", "cap_stock", "price"):
+        raise ValueError(f"kind must be cap, cap_stock or price, not {kind!r}")
     flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
+    cols = ["sid", "symbol", "date", "value", "reason", "last_date", "days", "level"]
+    if kind == "cap" and len(flagged):
+        flagged = flagged[flagged["by_jump"].fillna(False).astype(bool)]
+    if kind == "cap_stock":
+        return _stock_suspects(store, flagged, reviews, cols)
     seen = reviews.verdicts(kind)
     if len(flagged) and len(seen):
         done = pd.MultiIndex.from_frame(seen[["sid", "date"]].assign(sid=seen["sid"].astype("int64"),
                                                                      date=pd.to_datetime(seen["date"])))
         flagged = flagged[~pd.MultiIndex.from_frame(flagged[["sid", "date"]].astype({"sid": "int64"})).isin(done)]
-    cols = ["sid", "symbol", "date", "value", "reason", "last_date", "days"]
     if flagged.empty:
         return pd.DataFrame(columns=cols)
     f = flagged.sort_values(["sid", "rn"])
@@ -577,6 +605,30 @@ def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None =
     g = f.groupby("run")
     out = g.first()
     out["last_date"], out["days"] = g["date"].max(), g.size()
+    out["symbol"] = out["sid"].map(_current_symbols(store))
+    out["level"] = float("nan")
+    return out.sort_values("_size", ascending=False)[cols].reset_index(drop=True)
+
+
+def _stock_suspects(store: Store, flagged: pd.DataFrame, reviews: Reviews, cols: list[str]) -> pd.DataFrame:
+    """cap_stock: one row per stock out of line with its reported shares, unless judged at about this level."""
+    if len(flagged):
+        flagged = flagged[flagged["by_shares"].fillna(False).astype(bool) & ~flagged["by_jump"].fillna(False).astype(bool)]
+    if flagged.empty:
+        return pd.DataFrame(columns=cols)
+    g = flagged.sort_values("date").groupby("sid")
+    out = pd.DataFrame({"date": g["date"].min(), "last_date": g["date"].max(), "days": g.size(),
+                        "value": g["market_cap"].last(), "level": g["shares_x"].median(), "_size": g["market_cap"].max(),
+                        "turnover": g["turnover"].median()}).reset_index()
+    judged = latest_per_stock(reviews.verdicts("cap_stock")).set_index("sid")
+    if len(judged):
+        was = out["sid"].map(judged["level"])
+        same = out["sid"].isin(judged.index) & (was.isna() | ((out["level"] / was).between(1 / LEVEL_MOVE, LEVEL_MOVE)))
+        out = out[~same]
+    if out.empty:
+        return pd.DataFrame(columns=cols)
+    out["reason"] = [f"market cap ${r.value / 1e9:,.1f}B is {r.level:.1f}x reported shares × close "
+                     f"(median of {r.days} days), daily turnover {r.turnover:.2%}" for r in out.itertuples()]
     out["symbol"] = out["sid"].map(_current_symbols(store))
     return out.sort_values("_size", ascending=False)[cols].reset_index(drop=True)
 
@@ -612,12 +664,12 @@ def _cap_flags(store: Store, first: date | None, last: date | None) -> pd.DataFr
             join (select * from market_cap where {cond}) c on c.sid = p.sid and c.date = p.date
             window w as (partition by p.sid order by p.date)
         )
-        select p.*, coalesce(s.ratio, 1.0) as ratio,
-               -- the latest reported shares, times the splits since it was reported (a 4-for-1 after the report
-               -- would otherwise make every later cap look 4x too big until the next report)
-               st.shares_diluted * coalesce((select exp(sum(ln(x.ratio))) from splits x
-                                             where x.sid = p.sid and x.date > st.known_date and x.date <= p.date
-                                               and x.ratio > 0), 1.0) as shares_diluted
+        select p.*, coalesce(s.ratio, 1.0) as ratio, st.shares_diluted,
+               -- the splits since the report: FMP sometimes restates past reports' shares for a later split and
+               -- sometimes not, so both readings are tried below
+               coalesce((select exp(sum(ln(x.ratio))) from splits x
+                         where x.sid = p.sid and x.date > st.known_date and x.date <= p.date and x.ratio > 0), 1.0)
+                   as split_since
         from p
         left join splits s on s.sid = p.sid and s.date = p.date
         asof left join (select sid, known_date, shares_diluted from statements
@@ -626,7 +678,11 @@ def _cap_flags(store: Store, first: date | None, last: date | None) -> pd.DataFr
     x = _within(x, first, last)
     if x.empty:
         return x.assign(value=[], reason=[])
-    shares_x = x["market_cap"] / (x["shares_diluted"] * x["close"])
+    raw = x["market_cap"] / (x["shares_diluted"] * x["close"])
+    adjusted = raw / x["split_since"]
+    # the reading that fits better: a 4-for-1 after the report makes the unadjusted shares 4x off when FMP did not
+    # restate them, and the adjusted ones 4x off when it did; only a cap out of line both ways is suspect
+    shares_x = raw.where(np.abs(np.log(raw)) <= np.abs(np.log(adjusted)), adjusted)
     turnover = x["dollar_volume"] / x["market_cap"]
     jump_x = (x["market_cap"] / x["prev_cap"]) / (x["close"] * x["ratio"] / x["prev_close"])
     by_shares = (shares_x > SHARES_X) & (turnover < SHARES_TURNOVER)
@@ -710,11 +766,12 @@ def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFr
 # -- Verdicts: <data>/reviews.csv --
 
 def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], verdict: Literal["real", "wrong"], by: str,
-                 note: str = "") -> int:
+                 note: str = "", level: float | None = None) -> int:
     """Record one verdict for each day (judging the same day again overwrites) in <data>/reviews.csv. With kind = split, day is the
-    split date. Returns how many days were recorded."""
-    if kind not in ("cap", "price", "split"):
-        raise ValueError(f"kind must be cap, price or split, not {kind!r}")
+    split date; with kind = cap_stock, one day (when it was judged) and level, the stock's cap / (shares x close) then.
+    Returns how many days were recorded."""
+    if kind not in ("cap", "cap_stock", "price", "split"):
+        raise ValueError(f"kind must be cap, cap_stock, price or split, not {kind!r}")
     if verdict not in ("real", "wrong"):
         raise ValueError(f"verdict must be real or wrong, not {verdict!r}")
     if not by:
@@ -724,7 +781,8 @@ def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], ver
     keep = [(k, int(i), str(d)) not in keys for k, i, d in zip(t["kind"], t["sid"], t["day"], strict=True)]
     at = datetime.now(UTC).isoformat(timespec="seconds")
     new = pd.DataFrame([{"kind": kind, "sid": int(sid), "day": str(d), "verdict": verdict, "set_by": by, "note": note,
-                         "set_at": at} for d in days], columns=REVIEW_COLUMNS)
+                         "set_at": at, "level": "" if level is None else round(float(level), 4)} for d in days],
+                       columns=REVIEW_COLUMNS)
     t = pd.concat([t[keep], new], ignore_index=True).sort_values(["kind", "sid", "day"])
     notes.write_bytes(settings, REVIEWS, t.to_csv(index=False).encode())
     return len(days)

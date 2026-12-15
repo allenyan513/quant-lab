@@ -16,7 +16,8 @@ Conventions:
 - Dates in arguments accept datetime.date; date columns in returned tables are datetime64[ns].
 - sids=None means all securities.
 - Values a reviewer judged "wrong" (the `wrong_values` table, copied from reviews.csv by the daily update) are blank
-  in every price and market-cap read: prices become NaN, the market cap falls back to the day before.
+  in every price and market-cap read: prices become NaN, the market cap falls back to the day before. A stock whose
+  market caps were judged wrong as a whole (kind cap_stock) has no market cap at all.
 """
 import bisect
 from collections.abc import Sequence
@@ -32,7 +33,7 @@ from quantlab.data.schemas import FEATURE_BASE, STATEMENT_ITEMS, TABLES
 
 from . import calendar as cal
 from . import mine as mine_mod
-from .quality import StoreReviews
+from .quality import StoreReviews, latest_per_stock
 from .store import Store
 
 CLOSE, HALF_DAY_CLOSE = time(16, 0), time(13, 0)
@@ -330,6 +331,8 @@ class DataPortal:
             order by sid, date""", args)
         if self.reviews is not None and len(cap):
             cap = cap[~_judged_wrong(cap, self.reviews.verdicts("cap"))]
+            whole = latest_per_stock(self.reviews.verdicts("cap_stock"))     # a stock whose caps were judged wrong
+            cap = cap[~cap["sid"].isin(whole.loc[whole["verdict"] == "wrong", "sid"])]
         return cap.drop_duplicates("sid", keep="last").set_index("sid")[["market_cap", "shares", "date"]]
 
     # -- Statements --

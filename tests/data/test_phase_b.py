@@ -587,3 +587,52 @@ def test_blocked_shows_open_issues_of_the_same_security(settings):
     [item] = b["checks"][0]["items"]
     assert [x["kind"] for x in item["issues"]] == ["split_pending"]
     assert "split_pending" in Q.describe_blocked(b)
+
+
+def _inflated(store, tmp_path, x):
+    """A large company's market cap times x from 2024-06-03 on: out of line with its reported shares from then."""
+    root = tmp_path / f"inflated{x}"
+    shutil.copytree(store.root, root)
+    s = Store(root)
+    caps = s.read("market_cap", where="date >= '2024-01-01'")
+    reported = set(s.read("statements", ["sid"], "freq = 'Q' and shares_diluted > 0")["sid"])    # a company, not an ETF
+    day = caps[(caps["date"] == ts("2024-06-03")) & caps["sid"].isin(reported)]
+    big = int(day.sort_values("market_cap").iloc[-1]["sid"])
+    caps.loc[(caps["sid"] == big) & (caps["date"] >= ts("2024-06-03")), "market_cap"] *= x
+    txn = s.begin("inflate")
+    txn.write("market_cap", caps)
+    return Store(root, txn.commit()), big
+
+
+def test_a_stock_out_of_line_with_its_shares_is_judged_once(store, tmp_path, monkeypatch):
+    """The share rule finds a state that lasts, so it is judged once per stock (cap_stock), not day by day: judged real
+    it stays quiet while the gap holds, and is asked again when the gap moves by half; judged wrong, every read leaves
+    all its market caps out."""
+    monkeypatch.setattr(Q, "SHARES_TURNOVER", 1.0)                 # the fake world trades more than real large caps
+    s, big = _inflated(store, tmp_path, 6)
+    reviews = Q.MemoryReviews()
+    seen = Q.suspects(s, "cap_stock", reviews, first=date(2024, 7, 1), last=date(2024, 12, 31))
+    [row] = seen[seen["sid"] == big].itertuples()
+    assert 4 < row.level < 8 and row.days > 100 and "reported shares" in row.reason
+    jumps = Q.suspects(s, "cap", reviews, first=date(2024, 5, 1), last=date(2024, 12, 31))
+    assert jumps[jumps["sid"] == big]["date"].tolist() == [ts("2024-06-03")]   # the day it jumped: judged on its own
+
+    reviews.set("cap_stock", big, row.date.date(), "real", row.level)
+    assert big not in set(Q.suspects(s, "cap_stock", reviews, first=date(2024, 7, 1))["sid"])
+    more, _ = _inflated(store, tmp_path, 12)                       # the gap doubles: asked again
+    assert big in set(Q.suspects(more, "cap_stock", reviews, first=date(2024, 7, 1))["sid"])
+
+    reviews.set("cap_stock", big, date(2024, 12, 31), "wrong", 12.0)   # the latest verdict counts
+    wrong = Q.wrong_values(reviews)
+    assert wrong[wrong["kind"] == "cap_stock"]["sid"].tolist() == [big]
+    from quantlab.data.portal import DataPortal
+    assert big not in DataPortal(s, reviews=reviews).market_cap().index
+    assert big in DataPortal(s).market_cap().index
+
+
+def test_cap_stock_verdicts_keep_their_level_in_reviews_csv(settings):
+    Q.set_verdicts(settings, "cap_stock", 9, [date(2024, 7, 1)], "real", "allen", "class A only", level=3.86)
+    Q.set_verdicts(settings, "price", 9, [date(2024, 7, 2)], "wrong", "allen")
+    v = Q.FileReviews(settings).verdicts("cap_stock")
+    assert v[["sid", "verdict", "level"]].values.tolist() == [[9, "real", 3.86]]
+    assert Q.FileReviews(settings).verdicts("price")["level"].isna().all()

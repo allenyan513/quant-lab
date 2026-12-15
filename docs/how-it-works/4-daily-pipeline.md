@@ -173,7 +173,8 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 
 | Kind | Rule (only companies above $1 billion) |
 |---|---|
-| Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
+| Market cap jump | A 1.5× move from the day before that the price didn't make. Judged day by day |
+| Market cap out of line with shares | More than 3× reported shares × close, with turnover under 1%. Reported shares are read both ways (as reported, and times the splits since the report, since FMP restates them for a split only sometimes), and only a cap out of line both ways counts. This is a state that lasts, so it is **judged once per stock**: "real" (other share classes, say) keeps it quiet until the gap moves by half; "wrong" leaves every market cap of the stock out |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
 One nobody has judged yet in the last 10 trading days stops the update ([Judge first, then update](#judge-first-then-update)); `ql data review`, below, walks them.
@@ -198,7 +199,8 @@ Everything an update leaves for a person is in one queue. When an update stopped
 | Kind | What it is | Your answer |
 |---|---|---|
 | split | A split that didn't move the price by the ratio | real (let it through) or wrong (left out of the data) |
-| cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
+| cap | A run of market caps that jumped without the price | real, or wrong (every read leaves them out from the next update) |
+| cap_stock | A stock whose market cap is out of line with reported shares × close | once per stock: real (not asked again unless the gap moves by half), or wrong (all its market caps are left out) |
 | price | A run of suspect prices | the same |
 | note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
 

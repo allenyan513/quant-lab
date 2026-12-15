@@ -77,7 +77,7 @@ def register(user, admin) -> None:
     rq.add_argument("--list", action="store_true", help="Only list what is waiting, ask nothing")
     rq.add_argument("--since", type=date.fromisoformat,
                     help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
-    rq.add_argument("--kind", choices=["cap", "price", "split"], help="With --symbol, --from, --verdict: record this "
+    rq.add_argument("--kind", choices=["cap", "cap_stock", "price", "split"], help="With --symbol, --from, --verdict: record this "
                     "verdict without questions (split: --from is the split day)")
     rq.add_argument("--symbol")
     rq.add_argument("--from", dest="first", type=date.fromisoformat)
@@ -212,8 +212,9 @@ def _waiting(settings, store) -> None:
     """One line on what is waiting for a human after an update (quantlab/data/review.py), and the command to see it."""
     from quantlab.data import review  # lazy: loads pandas
     n = review.counts(review.queue(settings, store))
+    odd = n["cap"] + n["cap_stock"] + n["price"]
     words = [f"{n['split']} split{'s' * (n['split'] != 1)} that don't add up" if n["split"] else "",
-             f"{n['cap'] + n['price']} suspect value{'s' * (n['cap'] + n['price'] != 1)}" if n["cap"] + n["price"] else "",
+             f"{odd} suspect value{'s' * (odd != 1)}" if odd else "",
              f"{n['note']} note{'s' * (n['note'] != 1)}" if n["note"] else ""]
     if any(words):
         console.steps([("Needs a look: " + ", ".join(w for w in words if w), "uv run ql data review")])
@@ -288,11 +289,15 @@ def _blocked(args, settings) -> int:
 
 def _verdict(args, settings) -> int:
     """ql data review --kind --symbol --from --verdict: one verdict without questions."""
-    from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
+    from quantlab.data.quality import set_verdict_range, set_verdicts, sids_of  # lazy: loads pandas
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
         print(f"Symbol not found: {args.symbol}", file=sys.stderr)
         return 1
+    if args.kind == "cap_stock":                       # once for the stock, whatever the gap (no level kept)
+        set_verdicts(settings, "cap_stock", sid, [args.first], args.verdict, args.by, args.note)
+        print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for its market caps")
+        return 0
     n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
@@ -303,6 +308,8 @@ MEANING = {
     "split": "r = the split is right, let it through; w = the split is wrong: it is left out of the data and prices "
              "adjust as if it never happened",
     "cap": "r = the market cap is right; w = it is wrong: every read leaves it out from the next update",
+    "cap_stock": "r = this stock's market cap is right (other share classes, say): not asked again unless the gap moves "
+                 "by half; w = its market caps are wrong: every read leaves them all out from the next update",
     "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
     "note": "s = seen, close it; k = keep it open",
 }
