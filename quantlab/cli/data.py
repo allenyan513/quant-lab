@@ -58,6 +58,8 @@ def register(user, admin) -> None:
     up.add_argument("--source", choices=sorted(providers.SOURCES),
                     help="First time only: where the data comes from (default fmp); later updates use the same one")
     up.add_argument("--yes", action="store_true", help="First time only: start without asking")
+    up.add_argument("--fresh", action="store_true", help="Ask the source everything again, instead of reusing what an "
+                    "earlier try at the same day already fetched (when the source has fixed something since)")
     up.set_defaults(func=_update)
     pl = user_data.add_parser("pull", help="Pull a version of a master copy (QUANTLAB_DATA_ORIGIN) to local")
     pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>] or a data directory; "
@@ -143,7 +145,7 @@ def _update(args, settings, read=None) -> int:
             print("--years, --symbols and --source are for the first load; this data is already loaded "
                   "(for more years, load into a new data directory)", file=sys.stderr)
             return 2
-        return _catch_up(settings, setup, say)
+        return _catch_up(settings, setup, say, getattr(args, "fresh", False))
     if st == "resume":
         version = setup.first_load(settings, log=say)
         return _loaded(version)
@@ -182,9 +184,9 @@ def _update(args, settings, read=None) -> int:
     return _loaded(version)
 
 
-def _catch_up(settings, setup, say) -> int:
+def _catch_up(settings, setup, say, fresh: bool = False) -> int:
     try:
-        report = setup.catch_up(settings, log=say)
+        report = setup.catch_up(settings, log=say, fresh=fresh)
     except DataNotReady as e:
         console.status(False, "The data source doesn't have the latest close yet", str(e))
         console.steps([("Try again later:", "uv run ql data update")])
@@ -195,9 +197,11 @@ def _catch_up(settings, setup, say) -> int:
         b = blocked(settings)                  # the checks catch_up just recorded, with how to release each
         print(describe_blocked(b) if b else "\n".join(_check_lines(e.checks)))
         if b and b["pending"]:
-            console.steps([("Judge them:", "uv run ql data review"), ("Then run it again:", "uv run ql data update")])
+            console.steps([("Judge them:", "uv run ql data review"),
+                           ("Then run it again (it reuses what this try fetched):", "uv run ql data update")])
         else:
-            console.steps([("Then run it again:", "uv run ql data update")])
+            console.steps([("Then run it again (it reuses what this try fetched; --fresh to ask the source again):",
+                            "uv run ql data update")])
         return 1
     store = Store(settings.data_root)
     from quantlab.data.update import updated_through  # lazy: loads pandas

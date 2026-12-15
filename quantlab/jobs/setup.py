@@ -233,7 +233,8 @@ def build_features(root, start: date, skip: set[int] = frozenset(), on_year=lamb
         log(f"  {year}: {len(part)} days, {len(df):,} rows (data version {version})")
 
 
-def catch_up(settings: Settings, day: date | None = None, *, source: Provider | None = None, log=print):
+def catch_up(settings: Settings, day: date | None = None, *, source: Provider | None = None, log=print,
+             fresh: bool = False):
     """Bring loaded data to the close of `day` (default: the last settled close) and build the features since.
     Returns the update report, or None when the data was already there. Raises DataNotReady / DataCheckFailed from
     update()."""
@@ -248,7 +249,7 @@ def catch_up(settings: Settings, day: date | None = None, *, source: Provider | 
             raise QuantLabError("Another QuantLab job is writing data/ (its lock is data/.lock)", fix="wait for it, then run again")
         if (updated_through(store) or date.min) < day:
             try:
-                report = update(store, day, settings, FileReviews(settings), source=source, log=log)
+                report = update(store, day, settings, FileReviews(settings), source=source, log=log, fresh=fresh)
             except DataCheckFailed as e:                # kept beside the data, as the daily pipeline keeps them:
                 record_checks(settings, day, e.checks)       # ql admin data blocked and ql data review read them
                 record_issues(settings, e.issues)

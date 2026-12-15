@@ -73,12 +73,18 @@ class FmpClient:
         self._budget = budget_bytes
         self._recorder = recorder
         self._progress: Callable[[str], None] | None = None
+        self._answers = None                    # quantlab/data/providers/answers.Answers, set by the daily update
         # self.calls, self.bytes = 0, 0         # number of calls sent and bytes received by this object
         self.calls, self.bytes = 0, 0
 
     def get(self, endpoint: str, **params) -> list | dict:
         """Call one endpoint and return the parsed JSON. 429 and 5xx back off and retry automatically; 402 raises
-        Restricted."""
+        Restricted. With answers set (a rerun of the same day's update), an answer kept from before is returned without a
+        call."""
+        if self._answers is not None and (kept := self._answers.get(endpoint, params)) is not None:
+            if self._recorder is not None:
+                self._recorder(endpoint, params, kept)
+            return kept
         self._check_budget(endpoint)
         last = "no response"
         for attempt in range(RETRIES):
@@ -111,6 +117,8 @@ class FmpClient:
                 raise FmpError(endpoint, str(data["Error Message"])[:200])
             if self._recorder is not None:
                 self._recorder(endpoint, params, data)
+            if self._answers is not None:
+                self._answers.put(endpoint, params, data)
             return data
         raise FmpError(endpoint, f"still failing after {RETRIES} retries ({last})")
 
@@ -156,6 +164,10 @@ class FmpClient:
     def set_progress(self, progress: Callable[[str], None] | None) -> None:
         """Where get_many reports how far it is (the update's log); None = say nothing."""
         self._progress = progress
+
+    def set_answers(self, answers) -> None:
+        """Keep every answer in answers (quantlab/data/providers/answers.py) and answer from it first; None = off."""
+        self._answers = answers
 
     def set_recorder(self, recorder: Callable[[str, dict, object], None] | None) -> None:
         """Switch where archives go. Each transaction uses its own; when a transaction is abandoned, what it collected

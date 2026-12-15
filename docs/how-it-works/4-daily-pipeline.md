@@ -181,7 +181,7 @@ How Yahoo judges:
 - **real**: the value is right; the next update lets it through.
 - **wrong**, for a cap or price: every read leaves it out (below).
 - **wrong**, for a split: the split is left out of the data, and prices adjust as if it never happened.
-- Nothing was written, so the next run fetches again: if the source fixed its data in the meantime, the update simply goes through.
+- Nothing was written, but what the stopped try fetched is kept in `data/stage/answers/<day>/` (`quantlab/data/providers/answers.py`): the rerun asks FMP nothing it already asked, so it takes a minute instead of the whole fetch again (15 minutes on the whole market). If the source has fixed its data since, `ql data update --fresh` asks again. The kept answers are deleted when the update commits, when the source didn't have the day yet, or when another day is updated.
 
 From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" (left out of every read) and the update went on. That was removed as too much machinery next to review: one rule, judge first, is easier to follow. The price is that one stock's bad split stops everyone's results for the day until somebody judges it.
 

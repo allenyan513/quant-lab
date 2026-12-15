@@ -106,6 +106,10 @@ class Provider:
     def set_progress(self, progress: Callable[[str], None] | None) -> None:
         """Where a long fetch reports how far it is (called with one line of text). Default: it says nothing."""
 
+    def set_answers(self, answers) -> None:
+        """Keep the answers of this update and answer a rerun from them (quantlab/data/providers/answers.py). Default:
+        nothing is kept."""
+
     def close(self) -> None:
         pass
 

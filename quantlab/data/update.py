@@ -51,6 +51,7 @@ from quantlab.data.ingest import (
     statements,
 )
 from quantlab.data.portal import DataPortal
+from quantlab.data.providers import answers
 from quantlab.data.providers.base import OPTIONAL, PROFILE, Provider
 from quantlab.data.quality import (
     SPLIT_RANGE,
@@ -112,22 +113,39 @@ class _Again(Exception):
 
 def update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
            now: datetime | None = None, log=print, discover: bool = True,
-           french_get: "french.Fetcher | None" = None) -> UpdateReport:
+           french_get: "french.Fetcher | None" = None, reuse: bool | None = None, fresh: bool = False) -> UpdateReport:
     """Bring the data up to the close of trading day day (see _update). When a check stops it, the second opinion
-    (quantlab/data/second_opinion.py) judges what it can first; only what it can't stops the update."""
-    for _ in range(2):
-        try:
-            return _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
-                           french_get=french_get)
-        except _Again as again:                # the split it judged wrong is now left out
-            reviews = again.reviews
-    return _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
-                   french_get=french_get, ask=False)
+    (quantlab/data/second_opinion.py) judges what it can first; only what it can't stops the update.
+    reuse: keep the source's answers for this day, so a rerun after a stop asks nothing again
+    (quantlab/data/providers/answers.py); default: when the update opens its own source (FMP with your key), not with a
+    source passed in. fresh: forget the answers kept for this day first (the source has fixed something)."""
+    reuse = source is None if reuse is None else reuse
+    kept = answers.for_day(store.root, day, fresh) if reuse else None
+    if kept is not None and len(kept):
+        log(f"Reusing {len(kept):,} answers kept from an earlier try at {day} (ql data update --fresh to ask again)")
+    try:
+        for _ in range(2):
+            try:
+                report = _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
+                                 french_get=french_get, kept=kept)
+                break
+            except _Again as again:                # the split it judged wrong is now left out
+                reviews = again.reviews
+        else:
+            report = _update(store, day, settings, reviews, source=source, now=now, log=log, discover=discover,
+                             french_get=french_get, ask=False, kept=kept)
+    except DataNotReady:                           # its answers hold no data for the day: ask again next time
+        if kept is not None:
+            kept.drop()
+        raise
+    if kept is not None:                           # committed (or already there): nothing to rerun
+        kept.drop()
+    return report
 
 
 def _update(store: Store, day: date, settings: Settings, reviews=None, *, source: Provider | None = None,
             now: datetime | None = None, log=print, discover: bool = True,
-            french_get: "french.Fetcher | None" = None, ask: bool = True) -> UpdateReport:
+            french_get: "french.Fetcher | None" = None, ask: bool = True, kept=None) -> UpdateReport:
     """Bring the data up to the close of trading day day.
     Success: commit a new version and return the report.
     The source does not have day's closing data yet (or day has not closed): raise DataNotReady, no commit.
@@ -157,6 +175,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
     recorder = Recorder(source.name)
     source.set_recorder(recorder)
     source.set_progress(log)
+    source.set_answers(kept)
     if french_get is None and own:
         french_get = french.download
     ctx = Context(store=store, txn=txn, source=source, day=day, log=log)

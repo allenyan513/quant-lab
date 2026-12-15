@@ -76,6 +76,9 @@ class FmpProvider(Provider):
     def set_progress(self, progress) -> None:
         self.fmp.set_progress(progress)
 
+    def set_answers(self, answers) -> None:
+        self.fmp.set_answers(answers)
+
     def close(self) -> None:
         self.fmp.close()
 

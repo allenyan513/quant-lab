@@ -169,3 +169,27 @@ def test_429_halves_the_rate_once_per_burst_and_not_below_the_floor():
         answers = iter([429, 200])
         c.get("profile", symbol="AAPL")
     assert c.rate == 30                                            # MIN_RATE
+
+
+def test_kept_answers_are_given_back_without_a_call(tmp_path):
+    from quantlab.data.providers import answers as A
+    sent = []
+
+    def handler(request):
+        sent.append(request.url.params["symbol"])
+        return ok(request)
+
+    c, _ = client(handler)
+    c.set_answers(A.for_day(tmp_path, "2026-12-14"))
+    c.get("profile", symbol="AAPL")
+    seen = []
+    again, _ = client(handler, recorder=lambda e, p, d: seen.append((e, p)))     # a rerun: a new process, same day
+    again.set_answers(A.for_day(tmp_path, "2026-12-14"))
+    assert again.get("profile", symbol="AAPL") == [{"symbol": "AAPL", "n": 1}] and sent == ["AAPL"]
+    assert seen == [("profile", {"symbol": "AAPL"})] and again.calls == 0      # still archived, not counted as a call
+    again.get("profile", symbol="MSFT")
+    assert sent == ["AAPL", "MSFT"]
+    assert len(A.for_day(tmp_path, "2026-12-14")) == 2
+    assert len(A.for_day(tmp_path, "2026-12-14", fresh=True)) == 0             # --fresh: ask again
+    A.for_day(tmp_path, "2026-12-14").put("profile", {"symbol": "X"}, [])
+    assert len(A.for_day(tmp_path, "2026-12-15")) == 0 and not (tmp_path / A.ROOT / "2026-12-14").exists()
