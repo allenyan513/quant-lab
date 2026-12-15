@@ -237,7 +237,7 @@ def catch_up(settings: Settings, day: date | None = None, *, source: Provider | 
     """Bring loaded data to the close of `day` (default: the last settled close) and build the features since.
     Returns the update report, or None when the data was already there. Raises DataNotReady / DataCheckFailed from
     update()."""
-    from quantlab.data.quality import FileReviews, record_issues  # lazy: loads pandas
+    from quantlab.data.quality import FileReviews, record_checks, record_issues  # lazy: loads pandas
     from quantlab.data.update import update  # lazy: loads pandas
     root = Path(settings.data_root)
     day = day or loader.last_settled_session()
@@ -249,9 +249,11 @@ def catch_up(settings: Settings, day: date | None = None, *, source: Provider | 
         if (updated_through(store) or date.min) < day:
             try:
                 report = update(store, day, settings, FileReviews(settings), source=source, log=log)
-            except DataCheckFailed as e:
+            except DataCheckFailed as e:                # kept beside the data, as the daily pipeline keeps them:
+                record_checks(settings, day, e.checks)       # ql admin data blocked and ql data review read them
                 record_issues(settings, e.issues)
                 raise
+            record_checks(settings, report.day, report.checks, report.version)
             record_issues(settings, report.issues)
         have = _features_through(root)
         if have:
