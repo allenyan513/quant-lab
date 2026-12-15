@@ -1,33 +1,35 @@
-"""Settling suspects without a person (quantlab/data/settle.py, 2026-12-15): the whole history is swept once, then each
-update goes on from the last day swept; what nobody can confirm is recorded as left out and reaches the data."""
+"""Suspect values left out by default (quantlab/data/settle.py, 2026-12-15): the whole history is swept once, then each
+update goes on from the last day swept; every suspect is recorded as unjudged and reaches the data."""
 from datetime import date
 
 import pandas as pd
 
-from quantlab.data import notes, second_opinion, settle
-from quantlab.data.quality import FileReviews, read_reviews, set_many
-from quantlab.data.second_opinion import Decision
+from quantlab.data import notes, settle
+from quantlab.data.quality import FileReviews, not_stocks, read_reviews, set_many
 from quantlab.data.store import Store
-from quantlab.testing.fixtures import FakeYahoo
 
 
 def test_set_many_writes_once_and_a_day_judged_again_is_overwritten(settings):
     d = date(2026, 11, 19)
-    assert set_many(settings, [("cap", 1, [d], "wrong", "unjudged", "x"), ("price", 2, [d], "real", "yahoo", "y")]) == 2
+    assert set_many(settings, [("cap", 1, [d], "wrong", "unjudged", "x"), ("price", 2, [d], "real", "allen", "y")]) == 2
     set_many(settings, [("cap", 1, [d], "real", "allen", "checked")])
     t = read_reviews(settings)
     assert t[["kind", "sid", "verdict", "set_by"]].values.tolist() == [["cap", 1, "real", "allen"],
-                                                                         ["price", 2, "real", "yahoo"]]
+                                                                         ["price", 2, "real", "allen"]]
 
 
-def test_a_split_nobody_confirms_is_recorded_as_its_stock_set_aside(settings):
-    d = date(2026, 11, 19)
-    decided = [Decision("split", 7, None, d, d, "wrong", "nobody could confirm it", second_opinion.UNJUDGED),
-               Decision("cap", 8, "AAA", d, d, "wrong", "far off", second_opinion.BY)]
-    reviews = settle.record(settings, FileReviews(settings), decided)
-    assert reviews.verdicts("stock")["sid"].tolist() == [7] and reviews.verdicts("split").empty
-    assert settle.count(decided) == settle.Settled(wrong=1, set_aside=1)
-    assert settle.unjudged(settings)["sid"].tolist() == [7]
+def test_every_suspect_is_left_out_and_a_split_sets_its_stock_aside(settings):
+    items = [{"kind": "cap", "sid": 8, "symbol": "AAA", "day": "2024-08-05", "last": "2024-08-06",
+              "value": 3e11, "reason": "cap 100x shares x close"},
+             {"kind": "split", "sid": 7, "symbol": "SPLT", "day": "2024-08-05", "ratio": 10.0, "close": 5.0,
+              "prev_close": 20.0, "move": 2.5}]
+    reviews, decided = settle.settle(settings, FileReviews(settings), items)
+    assert settle.count(decided) == settle.Settled(left_out=1, set_aside=1)
+    caps = reviews.verdicts("cap")
+    assert caps[["sid", "verdict"]].values.tolist() == [[8, "wrong"], [8, "wrong"]]           # both days of the run
+    assert not_stocks(reviews) == {7} and reviews.verdicts("split").empty
+    assert set(settle.unjudged(settings)["sid"]) == {7, 8}
+    assert "2.50x" in settle.unjudged(settings).query("sid == 7")["note"].iloc[0]
 
 
 def _fake_cap(store: Store) -> tuple[int, pd.Timestamp]:
@@ -40,32 +42,14 @@ def _fake_cap(store: Store) -> tuple[int, pd.Timestamp]:
     return int(row["sid"].iloc[0]), pd.Timestamp(row["date"].iloc[0])
 
 
-def test_sweep_settles_the_history_once_and_commit_puts_it_in_the_data(fresh_store, settings, monkeypatch):
-    monkeypatch.setattr(second_opinion, "source", lambda: FakeYahoo())         # Yahoo knows nobody: all left out
+def test_sweep_settles_the_history_once_and_commit_puts_it_in_the_data(fresh_store, settings):
     sid, day = _fake_cap(fresh_store)
     store = Store(fresh_store.root)
     items = settle.items_between(store, FileReviews(settings), None, date(2100, 1, 1))
     assert (sid, f"{day:%Y-%m-%d}") in {(i["sid"], i["day"]) for i in items if i["kind"] == "cap"}
     reviews, done = settle.sweep(settings, store, FileReviews(settings), log=lambda m: None)
-    assert done.total == len(items) and done.unjudged + done.set_aside == done.total
+    assert done.total == len(items)
     assert notes.read_json(settings, settle.SWEPT)["through"]
     assert settle.sweep(settings, store, reviews, log=lambda m: None)[1].total == 0     # swept: nothing new
     wrong = Store(store.root, settle.commit(store, reviews)).read("wrong_values")
     assert ((wrong["sid"] == sid) & (pd.to_datetime(wrong["date"]) == day) & (wrong["kind"] == "cap")).any()
-
-
-def test_a_sweep_yahoo_refuses_is_asked_again_next_time(fresh_store, settings, monkeypatch):
-    class Refusing(FakeYahoo):
-        def shares(self, symbol):
-            raise second_opinion.Busy("Too Many Requests")
-
-    monkeypatch.setattr(second_opinion, "PAUSES", (0,))
-    monkeypatch.setattr(second_opinion, "source", lambda: Refusing())
-    sid, day = _fake_cap(fresh_store)
-    store = Store(fresh_store.root)
-    reviews, _ = settle.sweep(settings, store, FileReviews(settings), log=lambda m: None)
-    assert notes.read_json(settings, settle.SWEPT) is None                      # not marked: the next one asks again
-    assert not ((reviews.verdicts("cap")["sid"] == sid) & (pd.to_datetime(reviews.verdicts("cap")["date"]) == day)).any()
-    monkeypatch.setattr(second_opinion, "source", lambda: FakeYahoo())          # Yahoo answers again (knows nobody)
-    reviews, done = settle.sweep(settings, store, reviews, log=lambda m: None)
-    assert notes.read_json(settings, settle.SWEPT)["through"] and done.total

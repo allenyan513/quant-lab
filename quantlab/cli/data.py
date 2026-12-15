@@ -9,7 +9,7 @@
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
-    ql data review [--list] [--since D] [--notes]
+    ql data review [--list] [--all] [--since D] [--notes]
                                       what the updates found for a human to judge, one by one: splits that don't add
                                       up, suspect caps and prices, notes (quantlab/data/review.py)
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
@@ -74,10 +74,12 @@ def register(user, admin) -> None:
     pl.set_defaults(func=_pull)
     user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
                                       "and your own tables in data/mine/").set_defaults(func=_info)
-    rq = user_data.add_parser("review", help="Optional: look at what the updates left out because nobody could confirm "
-                                             "it (largest company first), and put back what is right; or record a "
+    rq = user_data.add_parser("review", help="Optional: look at the suspect values the updates left out (high priority "
+                                             "first: the most traded stocks) and put back what is right; or record a "
                                              "verdict with the options")
     rq.add_argument("--list", action="store_true", help="Only list them, ask nothing")
+    rq.add_argument("--all", dest="everything", action="store_true",
+                    help="Everything left out, not only the high priority ones (median daily dollar volume $100M+)")
     rq.add_argument("--notes", action="store_true", help="Also the notes: new securities, symbol changes inferred, ...")
     rq.add_argument("--since", type=date.fromisoformat,
                     help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
@@ -218,14 +220,14 @@ def _catch_up(settings, setup, say, fresh: bool = False) -> int:
 def _waiting(settings, store) -> None:
     """One line on what was left out by default after an update (quantlab/data/review.py), and the command to look."""
     from quantlab.data import review  # lazy: loads pandas
-    n = review.counts(review.queue(settings, store, with_notes=True))
+    n = review.counts(review.queue(settings, store, with_notes=True, everything=True))
     unjudged = n["split"] + n["cap"] + n["price"]
     words = [f"{n['set_aside']} stock{'s' * (n['set_aside'] != 1)} set aside" if n["set_aside"] else "",
-             f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values left out" if n["left_out"] else "",
-             f"{unjudged} not judged yet" if unjudged else ""]
+             f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values" if n["left_out"] else "",
+             f"{unjudged} not looked at yet" if unjudged else ""]
     if any(words):
-        console.steps([("Nobody could confirm these, so they are left out (optional: look, largest company first): "
-                        + ", ".join(w for w in words if w), "uv run ql data review")])
+        console.steps([((f"Suspect, so left out: {', '.join(w for w in words if w)}; {n['high']} high priority "
+                        "(optional: look at them)"), "uv run ql data review")])
     if n["note"]:
         console.steps([(f"{n['note']} note{'s' * (n['note'] != 1)} (new securities, ...):", "uv run ql data review --notes")])
 
@@ -353,14 +355,15 @@ def _data_review(args, settings, read=None) -> int:
         args.by = by
         return _verdict(args, settings)
     store = Store(settings.data_root)
-    items = review.queue(settings, store, args.since, with_notes=args.notes)
+    items = review.queue(settings, store, args.since, with_notes=args.notes, everything=args.everything)
     if not items:
-        console.status(True, "Nothing left out, nothing waiting")
+        console.status(True, "Nothing high priority left out" if not args.everything else "Nothing left out",
+                       "" if args.everything else "uv run ql data review --all lists everything")
         return 0
     if args.list or (read is None and not sys.stdin.isatty()):
-        rows = [[i.title, i.symbol or "-", _span(i), i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"]
-                for i in items]
-        console.table([("WHAT", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
+        rows = [[i.title, i.priority or "-", i.symbol or "-", _span(i),
+                 i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"] for i in items]
+        console.table([("WHAT", "<"), ("PRIORITY", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
         console.steps([("Look at them one by one:", "uv run ql data review")])
         return 0
     if not by:
@@ -372,7 +375,8 @@ def _data_review(args, settings, read=None) -> int:
     for n, item in enumerate(items, 1):
         if item.kind != "note" and item.sid in dropped:
             continue
-        print(f"\n[{n}/{len(items)}] {item.title}  {item.symbol or ''}  {_span(item)}".rstrip())
+        print(f"\n[{n}/{len(items)}] {item.title}  {item.symbol or ''}  {_span(item)}"
+              f"{f'  ({item.priority} priority)' if item.priority else ''}".rstrip())
         print(f"  {item.reason}")
         _print_prices(review.around(store, item))
         print(f"  {(LEFT_OUT if item.left_out else MEANING)[item.kind]}")

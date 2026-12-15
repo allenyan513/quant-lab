@@ -80,7 +80,7 @@ A company sometimes restates a quarter. The store keeps every version of a state
 
 ## What else a read leaves out
 
-Values judged **wrong** (by Yahoo, by a person with `ql data review`, or left out because nobody could confirm them): a price that day reads as blank, and a market cap falls back to the day before. Details: [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review).
+Values judged **wrong**, or left out by default as suspect (a person can put them back with `ql data review`): a price that day reads as blank, and a market cap falls back to the day before. Details: [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review).
 
 ## Your own data follows the same rule
 

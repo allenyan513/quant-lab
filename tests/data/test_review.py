@@ -68,7 +68,7 @@ def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
 
 def _args(**kw):
     base = dict(list=False, since=date(2024, 8, 1), kind=None, symbol=None, first=None, last=None, verdict=None,
-                close=None, by="tester", note="", notes=True)
+                close=None, by="tester", note="", notes=True, everything=True)
     return argparse.Namespace(**{**base, **kw})
 
 
@@ -170,23 +170,28 @@ def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
     assert Q.not_stocks(Q.FileReviews(settings)) == {big}
 
 
-def test_what_was_left_out_is_listed_largest_first_and_a_person_can_put_it_back(broken, capsys):
-    """Left out by default (reviews.csv, set_by unjudged): a stock set aside for its split comes first, then runs of
-    values, the largest company first. r puts one back; the split item brings its stock back either way."""
+def test_what_was_left_out_is_listed_by_priority_and_a_person_can_put_it_back(broken, capsys, monkeypatch):
+    """Left out by default (reviews.csv, set_by unjudged), most traded stock first (median daily dollar volume); only
+    the high priority ones unless everything. r puts one back; a split item brings its stock back either way."""
     settings, s, big = broken
     small = int(s.read("market_cap", where="date = '2024-09-03'").sort_values("market_cap").iloc[0]["sid"])
     d1, d2, d3 = date(2024, 8, 5), date(2024, 8, 6), date(2024, 8, 7)
-    Q.set_many(settings, [("cap", small, [d1, d2], "wrong", "unjudged", "nobody could confirm it: left out"),
-                          ("cap", big, [d3], "wrong", "unjudged", "nobody could confirm it: left out"),
-                          ("stock", 7, [d1], "wrong", "unjudged", "a split nobody could confirm (split 2024-08-05)")])
+    Q.set_many(settings, [("cap", small, [d1, d2], "wrong", "unjudged", "cap 5x shares x close"),
+                          ("cap", big, [d3], "wrong", "unjudged", "cap jumped 3x"),
+                          ("stock", big, [d1], "wrong", "unjudged", "split 10 on 2024-08-05: the price moved 2.50x")])
+    dv = review._dollar_volume(s, {small, big})
+    assert dv[big] > dv[small]
+    monkeypatch.setattr(review, "PRIORITY", ((dv[big], "high"),))                # the big one is high priority
     left = review.left_out(settings, s)
-    assert [(i.kind, i.sid, i.first, i.last) for i in left] == [("split", 7, d1, d1), ("cap", big, d3, d3),
-                                                                ("cap", small, d1, d2)]
+    assert [(i.kind, i.sid, i.first, i.last, i.priority) for i in left] == [
+        ("split", big, d1, d1, "high"), ("cap", big, d3, d3, "high"), ("cap", small, d1, d2, "low")]
     assert left[0].title.startswith("Stock set aside") and all(i.left_out for i in left)
+    assert [i.sid for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.left_out] == [big, big]
+    assert len([i for i in review.queue(settings, s, since=date(2024, 8, 1), everything=True) if i.left_out]) == 3
     review.judge(settings, left[0], "real", "tester")                    # the split is right: the stock is back
     review.judge(settings, left[2], "real", "tester")                    # the small company's caps were right
     assert [(i.kind, i.sid) for i in review.left_out(settings, s)] == [("cap", big)]
-    assert Q.not_stocks(Q.FileReviews(settings)) == set() and Q.stocks_again(Q.FileReviews(settings)) == {7}
+    assert Q.not_stocks(Q.FileReviews(settings)) == set() and Q.stocks_again(Q.FileReviews(settings)) == {big}
     assert Q.FileReviews(settings).verdicts("split")["verdict"].tolist() == ["real"]
     data_cli._waiting(settings, s)
-    assert "1 run of values left out" in capsys.readouterr().out
+    assert "1 run of values; 1 high priority" in capsys.readouterr().out

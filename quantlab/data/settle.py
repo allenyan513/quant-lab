@@ -1,15 +1,18 @@
-"""Settle every suspect value without a person (Allen 2026-12-15): what Yahoo confirms or refutes is judged so, what
-nobody can confirm is left out by default, and ql data review only lists those for a person who wants to look.
+"""Suspect values are left out by default (Allen 2026-12-15): what the rules in quantlab/data/quality.py flag in FMP's
+data (a suspect market cap, a suspect price, a split the price didn't follow) is marked unconfirmed and left out of
+every read. No other source is asked and nothing waits for a person; ql data review is optional and lists them by
+priority (quantlab/data/review.py), for a person who wants to put back what is right.
 
     sweep    once over the whole history (the first load, or the first update after this change), then each update
              only from the last day swept (jobs/swept.json)
-    settle   a list of suspect items: the second opinion's answer, or wrong by "unjudged" (second_opinion.decide_all),
-             recorded in reviews.csv like a person's verdicts. A split nobody can confirm sets its stock aside (kind
-             stock, wrong): it is no longer tracked or in any stock pool
+    settle   a list of suspect items: each recorded in reviews.csv as wrong, set_by "unjudged". A split that doesn't add
+             up sets its stock aside instead (kind stock, wrong: security_type other, in no stock pool): whichever way
+             the split is guessed, a wrong guess puts a fake jump into its prices
     commit   puts the verdicts into the data when no update follows (wrong_values, security_type other)
 
 The update settles the items of its own checks the same way, so a suspect value never stops it (update.py).
-A security that is delisted is not asked about: its symbol may belong to another company now.
+A person's verdict always wins: one already judged is not flagged again, and a later verdict replaces "unjudged".
+Yahoo Finance was asked as a second opinion from 2026-12-14 to 12-15; it rate-limited and timed out too often to rely on.
 """
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -17,30 +20,39 @@ from datetime import date, timedelta
 import pandas as pd
 
 from quantlab.data import calendar as cal
-from quantlab.data import notes, quality, second_opinion
+from quantlab.data import notes, quality
 from quantlab.data.store import Store
 
+UNJUDGED = "unjudged"                # set_by of what was left out by default
+CHECKS = {"caps.suspects", "prices.suspects", "splits.consistent"}   # the block checks settled item by item
 SWEPT = "jobs/swept.json"            # {"through": day}: suspects up to this day have been settled
 EPOCH = date(1900, 1, 1)
 
 
 @dataclass(frozen=True)
+class Decision:
+    kind: str                        # cap, price or split
+    sid: int
+    symbol: str | None
+    first: date                      # the day; a run of days: its first day
+    last: date
+    why: str
+
+
+@dataclass(frozen=True)
 class Settled:
-    real: int = 0                    # items Yahoo confirmed
-    wrong: int = 0                   # items Yahoo refuted
-    unjudged: int = 0                # items nobody could confirm: left out
-    set_aside: int = 0               # stocks set aside for a split nobody could confirm
+    left_out: int = 0                # runs of caps and prices left out
+    set_aside: int = 0               # stocks set aside for a split that doesn't add up
 
     @property
     def total(self) -> int:
-        return self.real + self.wrong + self.unjudged + self.set_aside
+        return self.left_out + self.set_aside
 
     def line(self) -> str:
-        return (f"{self.total:,} suspect values settled: Yahoo confirmed {self.real:,} and refuted {self.wrong:,}; "
-                f"{self.unjudged:,} nobody could confirm are left out"
-                + (f", and {self.set_aside:,} stocks with a split nobody could confirm are set aside" if self.set_aside
-                   else "")
-                + (" (ql data review lists them)" if self.unjudged or self.set_aside else ""))
+        parts = [f"{self.left_out:,} run{'s' * (self.left_out != 1)} of suspect values left out" if self.left_out else "",
+                 f"{self.set_aside:,} stock{'s' * (self.set_aside != 1)} set aside for a split that doesn't add up"
+                 if self.set_aside else ""]
+        return ", ".join(p for p in parts if p) + " (optional: ql data review)"
 
 
 def items_between(store: Store, reviews, first: date | None, last: date) -> list[dict]:
@@ -61,31 +73,33 @@ def items_between(store: Store, reviews, first: date | None, last: date) -> list
     return items
 
 
-def settle(settings, store: Store, reviews, items: list[dict], log=None, busy: str = "leave out") -> tuple[object, list]:
-    """Judge every item (second_opinion.decide_all) and record the verdicts. store: where our own closes are read.
-    busy: what to do with the items Yahoo refused to answer (second_opinion.decide_all). Returns (reviews with the new
-    verdicts, the decisions)."""
-    gone = _delisted(store)
-    asked = [{**i, "symbol": None} if int(i["sid"]) in gone else i for i in items]
+def decide(items: list[dict]) -> list[Decision]:
+    """Every item left out: a cap or price run as it is, a split by setting its stock aside."""
+    out = []
+    for i in items:
+        first = date.fromisoformat(i["day"])
+        last = date.fromisoformat(i.get("last") or i["day"])
+        why = (f"split {i['ratio']:g} on {i['day']}: the price moved {i['move']:.2f}x after the ratio (should be 1x)"
+               if i["kind"] == "split" else i.get("reason") or "suspect")
+        out.append(Decision(i["kind"], int(i["sid"]), i.get("symbol"), first, last, why))
+    return out
 
-    def closes_of(sid: int, day: date) -> float | None:
-        x = store.sql("select close from prices_daily where sid = ? and date = ?", [sid, day])
-        return float(x["close"].iloc[0]) if len(x) else None
 
-    decided = second_opinion.decide_all(asked, closes_of, second_opinion.source(), log, busy)
+def settle(settings, reviews, items: list[dict]) -> tuple[object, list[Decision]]:
+    """Leave every item out (decide) and record it. Returns (reviews with the new verdicts, the decisions)."""
+    decided = decide(items)
     return record(settings, reviews, decided), decided
 
 
-def record(settings, reviews, decided: list):
-    """Keep the decisions like a person's verdicts (reviews.csv; in-memory verdicts in tests) and return the verdicts
-    with them. A split nobody could confirm is recorded as its stock set aside."""
+def record(settings, reviews, decided: list[Decision]):
+    """Keep the decisions as verdicts by "unjudged" (reviews.csv; in-memory verdicts in tests) and return the verdicts
+    with them. A split is recorded as its stock set aside, on the split day."""
     rows = []
     for d in decided:
-        if d.kind == "split" and d.by == second_opinion.UNJUDGED:
-            rows.append(("stock", d.sid, [d.first], "wrong", d.by, f"{d.why} (split {d.first})"))
+        if d.kind == "split":
+            rows.append(("stock", d.sid, [d.first], "wrong", UNJUDGED, d.why))
         else:
-            days = [d.first] if d.kind == "split" else cal.sessions_between(d.first, d.last) or [d.first]
-            rows.append((d.kind, d.sid, days, d.verdict, d.by, d.why))
+            rows.append((d.kind, d.sid, cal.sessions_between(d.first, d.last) or [d.first], "wrong", UNJUDGED, d.why))
     if isinstance(reviews, quality.FileReviews):
         quality.set_many(settings, rows)
         return quality.FileReviews(settings)
@@ -95,18 +109,14 @@ def record(settings, reviews, decided: list):
     return reviews
 
 
-def count(decided: list) -> Settled:
-    unjudged = [d for d in decided if d.by == second_opinion.UNJUDGED]
-    return Settled(real=sum(1 for d in decided if d.by != second_opinion.UNJUDGED and d.verdict == "real"),
-                   wrong=sum(1 for d in decided if d.by != second_opinion.UNJUDGED and d.verdict == "wrong"),
-                   unjudged=sum(1 for d in unjudged if d.kind != "split"),
-                   set_aside=len({d.sid for d in unjudged if d.kind == "split"}))
+def count(decided: list[Decision]) -> Settled:
+    return Settled(left_out=sum(1 for d in decided if d.kind != "split"),
+                   set_aside=len({d.sid for d in decided if d.kind == "split"}))
 
 
 def sweep(settings, store: Store, reviews, log=print) -> tuple[object, Settled]:
     """Settle the suspects the data holds that were never swept: the whole history the first time, then from the day
-    after the last sweep (jobs/swept.json) to the last day in the data. When Yahoo refuses some (too many requests),
-    they get no verdict and the mark stays: the next sweep asks only those again. Returns (reviews, what was settled)."""
+    after the last sweep (jobs/swept.json) to the last day in the data. Returns (reviews, what was settled)."""
     last = _last_day(store)
     if last is None:
         return reviews, Settled()
@@ -115,22 +125,16 @@ def sweep(settings, store: Store, reviews, log=print) -> tuple[object, Settled]:
     if first is not None and first > last:
         return reviews, Settled()
     items = items_between(store, reviews, first, last)
+    done = Settled()
     if items:
-        log(f"Checking {len(items):,} suspect values {'in the whole history' if first is None else f'since {first}'} "
-            f"with Yahoo ({len({i['symbol'] for i in items if i.get('symbol')}):,} symbols)")
-        reviews, decided = settle(settings, store, reviews, items, log, busy="later")
+        reviews, decided = settle(settings, reviews, items)
         done = count(decided)
-        log(done.line())
-        if len(decided) < len(items):
-            log(f"{len(items) - len(decided):,} suspect values not asked yet: the next update asks Yahoo again")
-            return reviews, done
-    else:
-        done = Settled()
+        log(f"{'In the whole history' if first is None else f'Since {first}'}: {done.line()}")
     notes.write_json(settings, SWEPT, {"through": str(last)})
     return reviews, done
 
 
-def commit(store: Store, reviews, note: str = "Verdicts on suspect values") -> str:
+def commit(store: Store, reviews, note: str = "Suspect values left out") -> str:
     """Put the verdicts into the data when no update follows to do it: the values judged wrong (every DataPortal
     blanks them) and the stocks set aside (security_type other). Returns the data version."""
     txn = store.begin(note=note)
@@ -148,11 +152,6 @@ def commit(store: Store, reviews, note: str = "Verdicts on suspect values") -> s
         raise
 
 
-def _delisted(store: Store) -> set[int]:
-    s = store.read("securities", ["sid", "last_date"])
-    return set(s.loc[s["last_date"].notna(), "sid"].astype(int))
-
-
 def _last_day(store: Store) -> date | None:
     if not store.has("prices_daily"):
         return None
@@ -161,6 +160,6 @@ def _last_day(store: Store) -> date | None:
 
 
 def unjudged(settings) -> pd.DataFrame:
-    """The verdicts nobody confirmed (set_by unjudged): kind, sid, day, verdict, note."""
+    """The verdicts nobody has looked at (set_by unjudged): kind, sid, day, verdict, note."""
     t = quality.read_reviews(settings)
-    return t[t["set_by"] == second_opinion.UNJUDGED].reset_index(drop=True)
+    return t[t["set_by"] == UNJUDGED].reset_index(drop=True)

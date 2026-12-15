@@ -128,7 +128,7 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones settled item by item before they can stop anything ([Suspect values: Yahoo, or left out](#suspect-values-yahoo-or-left-out)): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones left out item by item before they can stop anything ([Suspect values are left out](#suspect-values-are-left-out)): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
 | warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:
@@ -150,44 +150,35 @@ On the fake data:
   [pass] ff.fresh (warn): Fama-French monthly data ends 2024-12-31, 0 days ago (warns after 75 days)
 ```
 
-## Suspect values: Yahoo, or left out
+## Suspect values are left out
 
-A suspect value never stops the update, and never waits for a person. Each one (a split the price didn't follow, a suspect cap or price) is checked against a second source, Yahoo Finance (`quantlab/data/second_opinion.py`). What Yahoo confirms goes in, what it refutes is left out, and what nobody can confirm is **left out by default**. `ql data review` lists those, largest company first, for anyone who wants to put back what is right; nobody has to.
+A suspect value never stops the update and never waits for a person. The rules below ([Suspect values and human review](#suspect-values-and-human-review)) flag a suspect cap or price, and a split the price didn't follow; whatever they flag is marked unconfirmed and **left out by default** (`quantlab/data/settle.py`). No other source is asked. `ql data review` lists what was left out, the most traded stocks first, for anyone who wants to put back what is right; nobody has to.
 
 ```mermaid
 flowchart LR
     U[ql data update] --> C{"Suspect<br/>value?"}
     C -->|no| OK[Saved]
-    C -->|yes| Y["Yahoo:<br/>second opinion"]
-    Y -->|confirms| OK
-    Y -->|refutes| L["Left out"]
-    Y -->|"doesn't know"| D["Left out<br/>by default"]
+    C -->|yes| L["Left out<br/>(unconfirmed)"]
     L --> OK
-    D --> OK
-    D -.->|optional| R["ql data review:<br/>put back what is right"]
+    L -.->|optional| R["ql data review:<br/>put back what is right"]
 ```
 
-How Yahoo judges:
+| Flagged | Left out |
+|---|---|
+| Suspect market cap (a run of days) | those days' caps: every read falls back to the day before |
+| Suspect price (a run of days) | those days' prices: every read sees them blank |
+| Split that doesn't add up | the whole stock: `security_type` `other`, no longer fetched, in no stock pool |
 
-| Item | real | wrong | Yahoo can't tell |
-|---|---|---|---|
-| Suspect market cap | FMP's cap is within 1.5x of Yahoo's shares (every class) × our close | off by 1.5x or more, either way | left out |
-| Suspect price | our close is within 5% of Yahoo's | further off | left out |
-| Split that doesn't add up | Yahoo has the same split, within 3 days and 1% of the ratio | Yahoo has no such split: the split is left out | the stock is set aside |
+- A split takes its whole stock because whichever way it is guessed, a wrong guess puts a fake jump of the ratio into its prices.
+- The verdicts go to `reviews.csv` like a person's, as `wrong` with `set_by` `unjudged`. A person's verdict always wins: a value already judged is never flagged again, and a later verdict replaces `unjudged`.
+- A stock set aside makes the update start over, so that nothing is built on its split.
+- The rules flag well under 0.1% of the values, mostly in small companies, and some of what they flag is in fact right. Leaving it all out costs little; asking anyone about it costs a person's time on every update.
 
-- Most suspect caps are FMP's share count gone wrong: small companies shown at $100B or more, which Yahoo shows plainly. Yahoo's count is its implied shares outstanding, every share class, as FMP's cap counts them: IBKR, SYM and LILA then agree within 1.2x, and FMP's BRK.B at $2.1T (twice the company) is caught. With the traded class only they were 4-5x apart and the line had to be 10x.
-- For a past day Yahoo's share count history is used (as reported then, from late 2015): the count nearest the day, within 120 days, scaled by today's ratio of every class to the class the history tracks. Earlier than that, Yahoo can't tell.
-- A stock set aside is one whose split nobody could confirm: whichever way it is guessed, a wrong guess puts a fake jump of the ratio into its prices. It becomes `security_type` `other` (no longer fetched, in no stock pool) until a person judges the split. In the real data these were all companies under $100 million.
-- A delisted security is not asked about: its symbol may belong to another company at Yahoo now. Its suspects are left out by default.
-- The verdicts go to `reviews.csv` like a person's, with `set_by` `yahoo`, or `unjudged` for what nobody could confirm; `quantlab/data/settle.py` records them. A person can change any of them with `ql data review`.
-- A split judged wrong, or a stock set aside, makes the update start over, so that nothing is built on it.
-- Yahoo's interface is unofficial and limits how fast it is asked: two stocks at a time, and when it says too many requests (or can't be reached) everyone waits 30, 60, then 120 seconds and asks again. What it still refuses is not counted as an answer: the sweep leaves it for the next update to ask; within an update's own items it is left out. Nothing gets through for want of an answer.
-
-**The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). On five years of data the sweep asks Yahoo about some hundreds of stocks, a few minutes.
+**The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). It reads only our own data, in seconds.
 
 When a block check that is not about a suspect value stops the update (coverage, a missing SPY price), nothing is written, but what the stopped try fetched is kept in `data/stage/answers/<day>/` (`quantlab/data/providers/answers.py`): the rerun asks FMP nothing it already asked, so it takes a minute instead of the whole fetch again (15 minutes on the whole market). If the source has fixed its data since, `ql data update --fresh` asks again. The kept answers are deleted when the update commits, when the source didn't have the day yet, or when another day is updated.
 
-From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" and the update went on; from 12-14 to 12-15 anything Yahoo couldn't answer stopped the update until a person judged it. That made a new user judge about 90 items after the first load, one by one. Leaving out what nobody can confirm costs a few values (and a few small stocks) that were in fact right, and nobody has to do anything.
+From 2026-12-01 to 12-14 a bad split put its stock in "quarantine" and the update went on; from 12-14 to 12-15 anything a person hadn't judged stopped the update, with Yahoo Finance asked first as a second opinion. That made a new user judge about 90 items after the first load, one by one, and Yahoo rate-limited and timed out too often to rely on.
 
 ## When the data is blocked
 
@@ -212,7 +203,7 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
-Each is judged by Yahoo or left out by default ([Suspect values: Yahoo, or left out](#suspect-values-yahoo-or-left-out)); `ql data review`, below, lists what was left out.
+Each is left out by default ([Suspect values are left out](#suspect-values-are-left-out)); `ql data review`, below, lists what was left out.
 
 A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
@@ -221,21 +212,21 @@ A "wrong" verdict also changes what is read. The next daily update copies every 
 
 ## Looking at what was left out
 
-This is optional. At the end of an update a line says what was left out because nobody could confirm it, and how many notes there are:
+This is optional. At the end of an update a line says what was left out and how much of it is high priority, and how many notes there are:
 
 ```
 ✓ Updated to 2026-12-15
-  Nobody could confirm these, so they are left out (optional: look, largest company first): 2 stocks set aside, 41 runs of values left out
+  Suspect, so left out: 1 stock set aside, 41 runs of values; 3 high priority (optional: look at them)
     uv run ql data review
   3 notes (new securities, ...):
     uv run ql data review --notes
 ```
 
-`ql data review` (`quantlab/data/review.py`) goes through them one at a time: stocks set aside first, then the largest company first (by its median market cap, which a wrong value hardly moves), so a big company left out is seen first.
+`ql data review` (`quantlab/data/review.py`) goes through them one at a time, by priority: the stock's median daily dollar volume (close × volume over its history), the most traded first. That is how much the stock matters to a backtest, and unlike its market cap it isn't moved by the share count that is so often the suspect part. By default only the **high** priority ones are listed ($100 million a day or more, `PRIORITY`); `--all` lists every one, medium ($20 million or more) and low after them. On five years of data that is a few dozen high priority items, against a couple of thousand in all.
 
 | What | Your answer |
 |---|---|
-| Stock set aside: a split nobody could confirm | real (the split goes in) or wrong (it is left out): either way the stock is tracked again from the next update |
+| Stock set aside: a split that doesn't add up | real (the split goes in) or wrong (it is left out): either way the stock is tracked again from the next update |
 | Market cap left out (a run of days) | real puts it back from the next update; wrong or skip keeps it out |
 | Price left out | the same |
 | any of these, on a security that is not a stock at all | not a stock: no longer tracked |
@@ -244,8 +235,8 @@ This is optional. At the end of an update a line says what was left out because 
 Each item shows the closes (and market caps) a few trading days before and after, with its own days marked `>`, so you can judge it without looking anything up:
 
 ```
-[1/43] Market cap left out  XYZ  2026-11-12
-  nobody could confirm it: left out
+[1/3] Market cap left out  XYZ  2026-11-12  (high priority)
+  market cap $292.0B is 1937.9x reported shares × close, daily turnover 0.00%
     2026-11-07         41.2  cap $3.10B
     2026-11-10        40.85  cap $3.07B
   > 2026-11-12        40.95  cap $292.00B
@@ -261,6 +252,7 @@ Your git user name is recorded as the judge (`--by` to give another). Suspect va
 
 ```bash
 uv run ql data review --list                         # only list them
+uv run ql data review --all                          # every priority, not only high
 uv run ql data review --notes                        # the notes as well
 uv run ql data review --kind price --symbol XYZ --from 2026-12-11 --verdict wrong --note "bad print"
 uv run ql data review --kind stock --symbol ELC --verdict wrong --note "a bond"   # not a stock
@@ -348,7 +340,7 @@ If bad data was committed, point `CURRENT` back to an older version: `ql admin j
 | `quantlab/jobs/steps.py` | The real step functions plugged into it |
 | `quantlab/data/update.py` | The data step: fetch, check, commit |
 | `quantlab/data/quality.py` | Every check, suspect values, verdicts |
-| `quantlab/data/settle.py` | Settles every suspect value: Yahoo's verdict, or left out by default; sweeps the history once |
+| `quantlab/data/settle.py` | Leaves every suspect value out by default; sweeps the history once |
 | `quantlab/data/review.py` | What was left out, for `ql data review` |
 | `quantlab/data/blocked.py` | "Data is blocked": where and how to release |
 | `quantlab/live/outputs.py` | Result files: produce, write once, index |

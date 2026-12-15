@@ -204,8 +204,8 @@ def first_load(settings: Settings, years: float = DEFAULT_YEARS, last: date | No
 
 
 def _settle(settings: Settings, root: Path, log) -> None:
-    """Check every suspect value of the history with Yahoo, leave out what nobody can confirm, and put the verdicts in
-    the data before any feature is built (quantlab/data/settle.py). Done once: a resume finds it swept."""
+    """Leave every suspect value of the history out (marked unjudged) and put the verdicts in the data before any
+    feature is built (quantlab/data/settle.py). Done once: a resume finds it swept."""
     from quantlab.data import settle  # lazy: loads pandas
     from quantlab.data.quality import FileReviews  # lazy: loads pandas
     store = Store(root)

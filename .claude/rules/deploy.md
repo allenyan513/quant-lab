@@ -88,7 +88,7 @@ Crons and time zone: `quantlab/jobs/schedule.py`, their only copy.
 | Symptom | What to do |
 |---|---|
 | Deadline check failed (a live strategy has no result file in time) | The problem line says the last run of that strategy or the upstream step it is stuck on. If FMP is incomplete, wait; otherwise fix it, merge into `main`, then run it by hand (`ql admin job start daily --as-of <day>`) |
-| `data_check_failed` | The data was not committed and no result files are written. `ql admin data blocked` (with `prod.env`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; suspect values never stop it (Yahoo judges them or they are left out, `quantlab/data/settle.py`). If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
+| `data_check_failed` | The data was not committed and no result files are written. `ql admin data blocked` (with `prod.env`) says which check is stuck, which security, how to unblock it, and which days need a manual backfill and in what order; suspect values never stop it (they are left out by default, `quantlab/data/settle.py`). If an error is found only after the data was committed: `POST /tasks/rollback?version=<version>` |
 | The pipeline lock looks stuck | A holder that stops beating for 5 minutes is taken over by the next run (`lock.taken_over` in the logs). Nothing to do by hand |
 | The service did not return normally | Check the Cloud Run logs |
 | Need to pull the code of a release | Console → Revisions → Manage traffic, switch back to the previous one |

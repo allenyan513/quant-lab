@@ -1,6 +1,6 @@
 """Nothing suspect gets into the data unjudged. Without verdicts to keep (reviews=None) a split that doesn't move the
-price stops the update; with them (every real run) it is judged by Yahoo or left out, and the update goes on
-(quantlab/data/settle.py, 2026-12-15). A person's verdict always wins: real lets the split in, wrong leaves it out."""
+price stops the update; with them (every real run) its stock is set aside, a suspect value is left out, and the update
+goes on (quantlab/data/settle.py, 2026-12-15). A person's verdict always wins: real lets the split in, wrong leaves it out."""
 from datetime import date, datetime
 
 import pandas as pd
@@ -10,7 +10,7 @@ from test_pipeline import loaded as load_world
 from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed
 from quantlab.data.portal import DataPortal
-from quantlab.data.quality import MemoryReviews
+from quantlab.data.quality import MemoryReviews, not_stocks
 from quantlab.data.store import Store
 from quantlab.data.update import update
 from quantlab.testing import cases as K
@@ -77,8 +77,8 @@ def test_a_split_judged_wrong_is_left_out_of_the_data(loaded, settings):
     sid = _sid(got, symbol)
     reviews = MemoryReviews()
     reviews.set("split", sid, date(2022, 6, 1), "wrong")
-    # the price did split 4-for-1, so with no split at all the cap no longer matches reported shares x close. Yahoo
-    # doesn't know the stock: the cap is left out, and the update goes through
+    # the price did split 4-for-1, so with no split at all the cap no longer matches reported shares x close: the cap
+    # is left out by default, and the update goes through
     _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)
     assert s.read("splits", where="sid = ?", params=[sid]).empty
     caps = reviews.verdicts("cap")
@@ -162,3 +162,14 @@ def test_a_stock_still_listed_with_a_price_gap_is_not_delisted(loaded, settings)
     assert pd.isna(s.read("securities").set_index("sid").at[sid, "last_date"])
     assert ("price_gap", sid) in [(i["kind"], i["sid"]) for i in issues]
     assert "delisted" not in [i["kind"] for i in issues]
+
+
+@pytest.mark.slow
+def test_a_split_that_doesnt_add_up_sets_the_stock_aside_and_the_update_goes_on(loaded, settings):
+    got, fake, symbol = loaded
+    fake.splits.loc[fake.splits["sid"] == K.SPLIT_4_FOR_1, "ratio"] = 10.0
+    sid = _sid(got, symbol)
+    reviews = MemoryReviews()
+    _, s = _run(got, fake, date(2022, 6, 6), settings, reviews=reviews)          # goes through, no person needed
+    assert sid in not_stocks(reviews)
+    assert s.read("securities", where="sid = ?", params=[sid])["security_type"].tolist() == ["other"]   # no pool has it

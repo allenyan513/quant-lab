@@ -247,7 +247,7 @@ def _known_dates(store: Store) -> CheckResult:
 def _splits(store: Store, day: date, reviews: "Reviews | None" = None) -> CheckResult:
     """Splits in the last 10 days: the raw price on the split day should jump in proportion. A mismatch means the split
     was recorded wrongly, or the prices are already adjusted (RMTX on 2026-11-24: FMP moved the split to 11-25
-    afterwards). Block, but the update settles each one first (quantlab/data/settle.py: Yahoo's verdict, or its stock
+    afterwards). Block, but the update settles each one first (quantlab/data/settle.py: its stock is
     set aside), so it stops only when run without verdicts to keep (reviews.csv, kind = split, day = split date)."""
     bad = split_mismatches(store, day - timedelta(days=10), day, reviews=reviews)
     if bad.attrs["checked"] == 0:
@@ -430,7 +430,7 @@ def _fx_jumps(store: Store, day: date) -> CheckResult:
 
 def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:
     """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block, but the update settles each
-    run first (quantlab/data/settle.py: Yahoo's verdict, or left out by default); one judged wrong is left out of every
+    run first (quantlab/data/settle.py: left out by default); one judged wrong is left out of every
     read."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
     s = suspects(store, kind, reviews or MemoryReviews(), first=first, last=day)

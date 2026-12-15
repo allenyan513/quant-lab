@@ -4,7 +4,6 @@
     fresh_store  a writable copy for each test
     portal       DataPortal(store), everything visible
     settings     Settings pointing to a temporary directory
-    (autouse)    the second opinion asks a fake Yahoo that knows nothing
 """
 import os
 import shutil
@@ -13,10 +12,9 @@ import subprocess
 import pytest
 
 from quantlab.core.settings import Settings
-from quantlab.data import second_opinion
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
-from quantlab.testing.fixtures import FakeYahoo, make_store
+from quantlab.testing.fixtures import make_store
 
 # Tests never read .env: the local .env may hold a real FMP key or point at the bucket. This must be set before any settings.load(), so it is at the top of the module
 os.environ["QUANTLAB_ENV_FILE"] = ""
@@ -24,13 +22,6 @@ os.environ["QUANTLAB_ENV_FILE"] = ""
 for _name in ("QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
               "QUANTLAB_FMP_API_KEY"):
     os.environ.pop(_name, None)
-
-
-@pytest.fixture(autouse=True)
-def _no_yahoo(monkeypatch):
-    """Tests never reach Yahoo: the second opinion asks a fake that knows no symbol (a test that wants answers
-    replaces second_opinion.source again)."""
-    monkeypatch.setattr(second_opinion, "source", FakeYahoo)
 
 
 # Keeps the fast tests fast. CI sets QUANTLAB_SLOW_LIMIT (seconds): a test that is marked neither `slow` nor `guard` and

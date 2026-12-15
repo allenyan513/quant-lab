@@ -37,7 +37,7 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
-from quantlab.data import providers, second_opinion, settle
+from quantlab.data import providers, settle
 from quantlab.data.ingest import (
     Context,
     current_symbols,
@@ -116,7 +116,7 @@ def update(store: Store, day: date, settings: Settings, reviews=None, *, source:
            french_get: "french.Fetcher | None" = None, reuse: bool | None = None, fresh: bool = False) -> UpdateReport:
     """Bring the data up to the close of trading day day (see _update). Suspect values never stop it
     (quantlab/data/settle.py): first the history not yet swept is settled, then the suspects of the update's own checks;
-    Yahoo judges what it can, the rest is left out by default (ql data review lists it).
+    all are left out by default (ql data review lists them, optional).
     reuse: keep the source's answers for this day, so a rerun after a stop asks nothing again
     (quantlab/data/providers/answers.py); default: when the update opens its own source (FMP with your key), not with a
     source passed in. fresh: forget the answers kept for this day first (the source has fixed something)."""
@@ -302,13 +302,13 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
         # checks, commit
         checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                             reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)
-        suspect = [dict(i) for c in checks if not c.ok and c.name in second_opinion.CHECKS for i in c.items]
-        if suspect and reviews is not None and ask:         # Yahoo's verdict, or left out: never a stop
-            reviews, decided = settle.settle(settings, txn.preview(), reviews, suspect)
+        suspect = [dict(i) for c in checks if not c.ok and c.name in settle.CHECKS for i in c.items]
+        if suspect and reviews is not None and ask:         # left out by default: never a stop
+            reviews, decided = settle.settle(settings, reviews, suspect)
             for d in decided:
-                log(f"{'Yahoo' if d.by == second_opinion.BY else 'Left out'}: {d.symbol or d.sid} {d.kind} {d.first} "
-                    f"{d.verdict} ({d.why})")
-            if any(d.kind == "split" and d.verdict == "wrong" for d in decided):
+                log(f"Left out: {d.symbol or d.sid} {'stock, for its split' if d.kind == 'split' else d.kind} "
+                    f"{d.first} ({d.why})")
+            if any(d.kind == "split" for d in decided):
                 raise _Again(reviews)               # the split, or its stock, is left out before anything uses it
             checks = run_checks(txn.preview(), day, failed=len(failed), tracked=len(fetched), restated=restated,
                                 reviews=reviews, adjust=adjust, missing=OPTIONAL - source.datasets)

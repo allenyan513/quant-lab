@@ -1,18 +1,19 @@
 """What a person may want to look at after the data updates: `ql data review` (2026-12-14; optional since 2026-12-15).
 
-Nothing waits for a person any more (quantlab/data/settle.py): every suspect value is judged by Yahoo or, when nobody
-can confirm it, left out of the data by default. The queue lists what was left out that way, largest company first, so a
-person can put back what is right:
+Nothing waits for a person (quantlab/data/settle.py): every suspect value the rules flag is left out by default. The
+queue lists what was left out, by priority, so a person can put back what matters and is right:
 
-    split   a stock set aside because a split didn't add up and nobody could confirm it: r lets the split in, w leaves
-            it out; either way the stock is tracked again
+    split   a stock set aside because a split didn't move the price by the ratio: r lets the split in, w leaves it
+            out; either way the stock is tracked again
     cap     a run of market caps left out (reviews.csv, set_by unjudged): r puts them back, w keeps them out
     price   a run of prices left out, the same way
 
-Suspect values with no verdict at all (data never swept: an update since this change sweeps it) are listed too, and so
-is what stopped an update without verdicts to keep. Notes (a new security, a symbol change inferred, ...) are listed only
-with notes=True (ql data review --notes): they never stop anything.
-A verdict goes to reviews.csv (quality.set_verdict_range) and the next update acts on it. Nothing here changes the data.
+Priority is the stock's median daily dollar volume (close x volume over its history): how much it matters to a backtest,
+and unlike its market cap not moved by the share count that is often the suspect part. By default only the high
+priority ones are listed (PRIORITY); all=True lists every one. Suspect values with no verdict at all (data never swept:
+an update since 2026-12-15 sweeps it) and what stopped an update without verdicts to keep are listed too. Notes (a new
+security, a symbol change inferred, ...) only with notes=True. A verdict goes to reviews.csv and the next update acts on
+it. Nothing here changes the data.
 """
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -29,8 +30,10 @@ AROUND = 3                            # trading days of prices shown before and 
 
 KINDS = ("split", "cap", "price", "note")
 TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price", "note": "Note"}
-LEFT_OUT = {"split": "Stock set aside: a split nobody could confirm", "cap": "Market cap left out",
+LEFT_OUT = {"split": "Stock set aside: a split that doesn't add up", "cap": "Market cap left out",
             "price": "Price left out"}
+PRIORITY = ((100e6, "high"), (20e6, "medium"))   # median daily dollar volume at least this; below: low
+MAX_DOLLAR_VOLUME = 1e11                          # no US stock trades $100B a day: a day above it is a broken volume
 NOTE_TITLE = {
     "new_security": "New security",
     "symbol_change_inferred": "Symbol change inferred",
@@ -54,23 +57,25 @@ class Item:
     last: date | None                 # the run's last day (= first for one day)
     reason: str
     note_id: int | None = None        # a note: its id in jobs/issues.json
-    left_out: bool = False            # left out by default (nobody could confirm it); a split: its stock is set aside
+    left_out: bool = False            # left out by default; a split: its stock is set aside
+    priority: str = ""                # what was left out: high, medium or low (PRIORITY)
 
     @property
     def title(self) -> str:
         return LEFT_OUT[self.kind] if self.left_out else TITLE[self.kind]
 
 
-def queue(settings, store: Store, since: date | None = None, with_notes: bool = False) -> list[Item]:
-    """What a person may look at: what stopped the last update (splits first), what was left out by default (stocks set
-    aside first, then the largest company first), suspect caps and prices with no verdict, then notes if with_notes.
+def queue(settings, store: Store, since: date | None = None, with_notes: bool = False,
+          everything: bool = False) -> list[Item]:
+    """What a person may look at: what stopped the last update (splits first), what was left out by default (high
+    priority only, unless everything), suspect caps and prices with no verdict, then notes if with_notes.
     since: look for suspect values with no verdict from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
     gone = quality.not_stocks(reviews)
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
                          if i["verdict"] is None and i.get("kind") in ("split", "cap", "price") and i.get("sid") not in gone]
     items.sort(key=lambda i: i.kind != "split")
-    items += left_out(settings, store)
+    items += [i for i in left_out(settings, store) if everything or i.priority == "high"]
     seen = {(i.kind, i.sid, i.first) for i in items}
     last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
     if last is not None:
@@ -86,8 +91,8 @@ def queue(settings, store: Store, since: date | None = None, with_notes: bool = 
 
 
 def left_out(settings, store: Store) -> list[Item]:
-    """The verdicts nobody confirmed (reviews.csv, set_by unjudged), one item per run of days: stocks set aside first,
-    then the largest company first (its median market cap)."""
+    """What was left out by default (reviews.csv, set_by unjudged), one item per run of days, by priority: the stock's
+    median daily dollar volume, largest first; a stock set aside comes before values left out of the same stock."""
     t = settle.unjudged(settings)
     if t.empty:
         return []
@@ -95,15 +100,15 @@ def left_out(settings, store: Store) -> list[Item]:
     stocks = quality.FileReviews(settings).verdicts("stock")
     stocks = stocks.sort_values("date").drop_duplicates("sid", keep="last")
     put_back = set(stocks.loc[stocks["verdict"] == "real", "sid"].astype(int))
-    names, size = _symbols(store), _size(store, set(t["sid"].astype(int)))
+    names, size = _symbols(store), _dollar_volume(store, set(t["sid"].astype(int)))
     out = []
     for (kind, sid, note), g in t.groupby(["kind", "sid", "note"], sort=False):
         if kind == "stock" and int(sid) in put_back:
             continue
         for a, b in _runs(sorted(date.fromisoformat(str(d)[:10]) for d in g["day"])):
             out.append(Item("split" if kind == "stock" else kind, int(sid), names.get(int(sid)), a, b, str(note),
-                            left_out=True))
-    out.sort(key=lambda i: (i.kind != "split", -size.get(i.sid, 0.0), i.first))
+                            left_out=True, priority=priority(size.get(int(sid), 0.0))))
+    out.sort(key=lambda i: (-size.get(i.sid, 0.0), i.kind != "split", i.first))
     return out
 
 
@@ -126,6 +131,7 @@ def counts(items: list[Item]) -> dict[str, int]:
     out = {k: sum(1 for i in items if i.kind == k and not i.left_out) for k in KINDS}
     out["set_aside"] = sum(1 for i in items if i.left_out and i.kind == "split")
     out["left_out"] = sum(1 for i in items if i.left_out and i.kind != "split")
+    out["high"] = sum(1 for i in items if i.left_out and i.priority == "high")
     return out
 
 
@@ -217,13 +223,19 @@ def _runs(days: list[date]) -> list[tuple[date, date]]:
     return out
 
 
-def _size(store: Store, sids: set[int]) -> dict[int, float]:
-    """Each security's median market cap over its history: its usual size, which a wrong value hardly moves."""
-    if not sids or not store.has("market_cap"):
+def priority(dollar_volume: float) -> str:
+    return next((name for line, name in PRIORITY if dollar_volume >= line), "low")
+
+
+def _dollar_volume(store: Store, sids: set[int]) -> dict[int, float]:
+    """Each security's median daily dollar volume (close x volume) over its history, leaving out days over
+    MAX_DOLLAR_VOLUME: FMP's volume is sometimes broken by reverse splits (WHLR shows trillions of shares a day)."""
+    if not sids:
         return {}
-    x = store.sql(f"select sid, median(market_cap) as cap from market_cap where sid in ({','.join(map(str, sids))}) "
-                  "group by sid")
-    return dict(zip(x["sid"].astype(int), x["cap"].astype(float), strict=True))
+    x = store.sql(f"""
+        select sid, median(case when close * volume <= {MAX_DOLLAR_VOLUME} then close * volume end) as dv
+        from prices_daily where sid in ({','.join(map(str, sids))}) group by sid""")
+    return dict(zip(x["sid"].astype(int), x["dv"].fillna(0.0).astype(float), strict=True))
 
 
 def _symbols(store: Store) -> dict[int, str]:
