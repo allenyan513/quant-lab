@@ -762,20 +762,6 @@ def open_issues(settings) -> list[dict]:
 
 # -- Stuck: the console card and ql admin data blocked: in quantlab/data/blocked.py (plain SQL, no pandas), re-exported here --
 
-# -- Import of the old review table --
-
-def describe_suspects(s: pd.DataFrame, kind: ReviewKind) -> str:
-    """A paragraph to print on the command line."""
-    what = {"cap": "market caps", "price": "prices", "split": "splits (keeping a stock quarantined)"}[kind]
-    if s.empty:
-        return f"No unreviewed suspect {what}"
-    lines = [f"{len(s)} runs of suspect {what} waiting for review (judge them with ql data review):"]
-    for r in s.itertuples():
-        span = f"{r.date:%Y-%m-%d}" + (f" to {r.last_date:%Y-%m-%d} ({r.days} days)" if r.days > 1 else "")
-        lines.append(f"  {r.symbol or '?':<8} sid {r.sid:<6} {span}  {r.reason}")
-    return "\n".join(lines)
-
-
 def sids_of(store: Store, symbols: Sequence[str]) -> dict[str, int]:
     """Code (external or FMP spelling) -> sid, using the current codes. For the command line."""
     y = store.read("symbols", ["sid", "symbol_fmp", "symbol_pub"], "end_date is null")

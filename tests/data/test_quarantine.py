@@ -166,8 +166,9 @@ def test_the_split_queue_keeps_a_stock_as_long_as_it_is_quarantined(fresh_store,
     assert Q.unjudged_splits(s, reviews).empty and len(Q.unjudged_splits(s)) == 1         # no reviews: judged ones too
     assert Q.unjudged_splits(fresh_store, MemoryReviews()).empty                          # nothing quarantined
     monkeypatch.setenv("QUANTLAB_DATA", str(s.root))
-    assert cli.main(["admin", "data", "suspects", "--kind", "split"]) == 0
-    assert "sid " + str(sid) in capsys.readouterr().out
+    assert cli.main(["data", "review", "--list"]) == 0                                   # the queue ql data review walks
+    out = capsys.readouterr().out
+    assert "split" in out and q["symbol"].iloc[0] in out
 
 
 def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):

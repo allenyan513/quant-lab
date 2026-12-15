@@ -1,4 +1,4 @@
-"""ql data (update, pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
+"""ql data (update, review, pull, info, versions) and ql admin data (checks, blocked, cleanup, fake data).
 
     ql data update [--years N] [--symbols A,B] [--source fmp] [--yes]
                                       the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
@@ -19,10 +19,6 @@
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
                                       (reads the latest checks in jobs/checks/ beside the data)
-    ql admin data suspects --kind cap|price|split [--from D] [--to D]
-                                      list suspect caps, prices not yet judged, or splits keeping a stock quarantined
-    ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
-                                      record a verdict
     ql admin data gc [--keep-days 30] [--yes]
                                       clean up old versions (lists first, deletes only with --yes)
     ql admin data fake <dir> [--companies 80]
@@ -45,30 +41,15 @@ from quantlab.jobs.schedule import describe_release, release_plan
 
 
 def register(user, admin) -> None:
-    user_data = user.add_parser("data", help="Data: pull it to this laptop, see what it has, the versions you can pull").add_subparsers(
+    user_data = user.add_parser("data", help="Data: fill it from your source, judge what updates found, see what it has, pull a version").add_subparsers(
         dest="data_command", required=True)
-    data = admin.add_parser("data", help="Data store: check, review, clean up, fake data").add_subparsers(dest="data_command", required=True)
+    data = admin.add_parser("data", help="Data store: check, blocked, clean up, fake data").add_subparsers(dest="data_command", required=True)
     check = data.add_parser("check", help="Run the checks on the current data")
     check.add_argument("--date", type=date.fromisoformat)
     check.set_defaults(func=_check)
 
     bl = data.add_parser("blocked", help="Whether the data update is blocked, where, and how to release it")
     bl.set_defaults(func=_blocked)
-    sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits keeping a stock quarantined")
-    sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
-                     help="split: quarantined stocks whose split has no verdict yet")
-    sus.add_argument("--from", dest="first", type=date.fromisoformat)
-    sus.add_argument("--to", dest="last", type=date.fromisoformat)
-    sus.set_defaults(func=_suspects)
-    rv = data.add_parser("review", help="Record a verdict (for one day or a range)")
-    rv.add_argument("--kind", choices=["cap", "price", "split"], required=True, help="split: a mismatched split, --from is the split day")
-    rv.add_argument("--symbol", required=True)
-    rv.add_argument("--from", dest="first", type=date.fromisoformat, required=True)
-    rv.add_argument("--to", dest="last", type=date.fromisoformat)
-    rv.add_argument("--verdict", choices=["real", "wrong"], required=True)
-    rv.add_argument("--by", required=True)
-    rv.add_argument("--note", default="")
-    rv.set_defaults(func=_review)
     up = user_data.add_parser("update", help="Fill data/ from a data source (FMP with your own key; the first time: hours, "
                                              "resumable), then bring it up to the latest close")
     up.add_argument("--years", type=float,
@@ -293,18 +274,6 @@ def _split(text: str | None) -> list[str] | None:
     return [x.strip() for x in text.split(",") if x.strip()] if text else None
 
 
-def _suspects(args, settings) -> int:
-    from quantlab.data.quality import FileReviews, describe_suspects, suspects  # lazy: loads pandas
-    reviews = FileReviews(settings)
-    if args.kind == "split":
-        from quantlab.data.quarantine import unjudged_splits  # lazy: loads pandas
-        print(describe_suspects(unjudged_splits(Store(settings.data_root), reviews), "split"))
-        return 0
-    s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
-    print(describe_suspects(s, args.kind))
-    return 0
-
-
 def _blocked(args, settings) -> int:
     from quantlab.data.blocked import blocked, describe_blocked
     b = blocked(settings)
@@ -315,7 +284,8 @@ def _blocked(args, settings) -> int:
     return 0 if b is None else 2
 
 
-def _review(args, settings) -> int:
+def _verdict(args, settings) -> int:
+    """ql data review --kind --symbol --from --verdict: one verdict without questions."""
     from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
@@ -355,7 +325,7 @@ def _data_review(args, settings, read=None) -> int:
             print("To record a verdict give --kind, --symbol, --from and --verdict together", file=sys.stderr)
             return 2
         args.by = by
-        return _review(args, settings)
+        return _verdict(args, settings)
     store = Store(settings.data_root)
     items = review.queue(settings, store, args.since)
     if not items:

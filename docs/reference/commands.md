@@ -72,6 +72,8 @@ How they work: [The engine](../how-it-works/5-engine.md), [Strategies are folder
 Moved under `ql admin` on 2026-12-03, unchanged: `data status`, `data catalog`, `data mine`, `features list`, `study feature`,
 `results list`, `paper list`, `paper try`; and new there: `backtest list`, `backtest show`, `paper enable`.
 
+`ql admin data suspects` and `ql admin data review` were removed on 2026-12-14: `ql data review` does both (`--list`, or `--kind … --symbol … --from … --verdict …`).
+
 ## Admin commands: ql admin --help
 
 Running the data, the features and the daily pipeline, fake data, and the research tools.
@@ -84,8 +86,6 @@ Running the data, the features and the daily pipeline, fake data, and the resear
 | `ql admin data check [--date …]` | Run the data checks on the current version | anyone |
 | `ql admin data gc [--keep-days 30] [--yes]` | Delete old versions from your laptop's copy (lists first; deletes only with `--yes`) | anyone |
 | `ql admin data blocked` | Whether the daily update is stuck on a check, where, and how to release it | anyone |
-| `ql admin data suspects --kind <cap, price or split>` | Suspect market caps or prices not yet reviewed, or splits keeping a stock in quarantine | anyone |
-| `ql admin data review --kind … --symbol … --from … --verdict <real or wrong> --by …` | Record a person's verdict on a suspect value (in `data/reviews.csv`); `ql data review` does the same with questions | anyone |
 | `ql admin features build --grid D --date …` or `--from … --to …` | Compute features for days and write them as a new data version; `--only a,b` for some columns | anyone |
 | `ql admin features build … --dry-run` | Compute and print coverage, write nothing | anyone |
 | `ql admin features build … --stage <dir>` | Compute year by year into local files, for a long backfill | anyone |
