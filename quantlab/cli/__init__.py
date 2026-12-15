@@ -54,6 +54,7 @@ STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
                    uv run ql data update            fill data/ from FMP with your key (the first time takes hours)
                    uv run ql data info              what it has: each table and the day it reaches
+                   uv run ql data review            judge what an update found (it says when something waits)
   2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
                    uv run ql list                   your strategies and their last backtests
   3. Research      uv run ql research rsi_dip       run its research.ipynb: your notebook for the idea

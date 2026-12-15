@@ -1,0 +1,132 @@
+"""What an update leaves for a person, in one queue (quantlab/data/review.py, ql data review), and a laptop update
+recording its checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
+import argparse
+import json
+import shutil
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from quantlab.cli import data as data_cli
+from quantlab.core.errors import DataCheckFailed
+from quantlab.core.settings import Settings
+from quantlab.data import quality as Q
+from quantlab.data import review
+from quantlab.data import update as update_mod
+from quantlab.data.blocked import blocked
+from quantlab.data.store import Store
+from quantlab.jobs import setup
+
+DAY = pd.Timestamp("2024-09-04")
+
+
+@pytest.fixture
+def broken(store, tmp_path):
+    """A copy of the fake data where a large company's close on 2024-09-04 is halved (back the next day), with one
+    open note; settings point at it."""
+    root = tmp_path / "data"
+    shutil.copytree(store.root, root)
+    s = Store(root)
+    caps = s.read("market_cap", where="date = '2024-09-03'")
+    big = int(caps.sort_values("market_cap").iloc[-1]["sid"])
+    px = s.read("prices_daily", where="date >= '2024-01-01'")
+    hit = (px["sid"] == big) & (px["date"] == DAY)
+    px.loc[hit, ["open", "high", "low", "close"]] *= 0.5
+    txn = s.begin("break it")
+    txn.write("prices_daily", px)
+    s = Store(root, txn.commit())
+    settings = Settings(data_root=root, code_version="test")
+    Q.record_issues(settings, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "NEWCO", "name": "New Co"}}])
+    return settings, s, big
+
+
+def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
+    settings, s, big = broken
+    items = review.queue(settings, s, since=date(2024, 8, 1))
+    price = [i for i in items if i.kind == "price" and i.sid == big]
+    assert len(price) == 1 and price[0].first == DAY.date() and "next day" in price[0].reason
+    [note] = [i for i in items if i.kind == "note"]
+    assert note.symbol == "NEWCO" and note.reason.startswith("New security") and note.note_id == 1
+    assert review.counts(items)["note"] == 1 and items[-1].kind == "note"          # notes come last
+
+    around = review.around(s, price[0])
+    assert around["flagged"].sum() == 1 and len(around) == 1 + 2 * review.AROUND   # the day, and 3 on each side
+    assert around[around["flagged"]]["date"].iloc[0] == DAY
+    assert around["market_cap"].notna().all()
+
+    assert review.judge(settings, price[0], "wrong", "tester") == 1
+    assert review.close_note(settings, 1, "tester") and not review.close_note(settings, 1, "tester")
+    left = review.queue(settings, s, since=date(2024, 8, 1))
+    assert not [i for i in left if i.kind == "price" and i.sid == big] and not [i for i in left if i.kind == "note"]
+    assert Q.FileReviews(settings).verdicts("price")[["sid", "verdict"]].values.tolist() == [[big, "wrong"]]
+    with pytest.raises(ValueError):
+        review.judge(settings, note, "real", "tester")
+
+
+def _args(**kw):
+    base = dict(list=False, since=date(2024, 8, 1), kind=None, symbol=None, first=None, last=None, verdict=None,
+                close=None, by="tester", note="")
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_the_command_asks_item_by_item(broken, capsys):
+    settings, s, big = broken
+    items = review.queue(settings, s, since=date(2024, 8, 1))
+    # wrong for the halved price; s is skip for the other suspects and seen for the note; "x" is not an answer: asked again
+    answers = iter(["x"] + ["w" if i.kind == "price" and i.sid == big else "s" for i in items])
+    asked = []
+
+    def read(prompt):
+        asked.append(prompt)
+        return next(answers)
+
+    assert data_cli._data_review(_args(), settings, read=read) == 0
+    out = capsys.readouterr().out
+    assert f"[1/{len(items)}]" in out and "Suspect price" in out and "> 2024-09-04" in out
+    assert "1 notes closed" in out and "1 wrong" in out
+    assert len(asked) == len(items) + 1
+    assert review.queue(settings, s, since=date(2024, 8, 1)) == [i for i in items
+                                                                 if i.kind != "note" and not (i.kind == "price" and i.sid == big)]
+
+
+def test_the_command_lists_records_and_closes_without_questions(broken, capsys):
+    settings, s, _ = broken
+    assert data_cli._data_review(_args(list=True), settings) == 0
+    assert "NEWCO" in capsys.readouterr().out
+    symbol = review.queue(settings, s, since=date(2024, 8, 1))[0].symbol
+    sid = Q.sids_of(s, [symbol])[symbol]
+    assert data_cli._data_review(_args(kind="price", symbol=symbol, first=DAY.date(), verdict="real"), settings) == 0
+    assert Q.FileReviews(settings).verdicts("price")["sid"].tolist() == [sid]
+    assert data_cli._data_review(_args(kind="price", symbol=symbol), settings) == 2       # half a verdict
+    assert data_cli._data_review(_args(close=1), settings) == 0
+    assert data_cli._data_review(_args(close=1), settings) == 1                           # already closed
+    assert not Q.open_issues(settings)
+
+
+def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
+    """catch_up writes jobs/checks/ as the daily pipeline does, so ql admin data blocked and ql data update can say
+    where it stopped (until 2026-12-14 only the pipeline wrote them, and the hint after a failure found nothing)."""
+    settings = broken[0]
+    monkeypatch.setattr(setup.loader, "last_settled_session", lambda: date(2025, 1, 2))      # the day after the fake data
+    monkeypatch.setattr(setup, "build_features", lambda *a, **k: None)
+    monkeypatch.setattr(setup, "_features_through", lambda root: date(2024, 12, 31))
+    bad = Q.CheckResult("prices.coverage", "block", False, "only 50% of the stocks have a price")
+
+    def fail(*a, **k):
+        raise DataCheckFailed([bad], [{"kind": "price_gap", "sid": 5, "detail": {"last_price": "2024-12-20"}}])
+
+    monkeypatch.setattr(update_mod, "update", fail)
+    assert data_cli._catch_up(settings, setup, lambda m: None) == 1
+    out = capsys.readouterr().out
+    assert "Data is blocked for 2025-01-02" in out and "How to release" in out
+    assert blocked(settings)["checks"][0]["name"] == "prices.coverage"
+
+    ok = Q.CheckResult("prices.coverage", "block", True, "all present")
+    monkeypatch.setattr(update_mod, "update", lambda store, day, *a, **k: update_mod.UpdateReport(day, "v2", checks=[ok]))
+    assert data_cli._catch_up(settings, setup, lambda m: None) == 0
+    assert blocked(settings) is None
+    tries = json.loads((settings.data_root / "jobs/checks/2025-01-02.json").read_text())
+    assert [t["data_version"] for t in tries] == [None, "v2"]
+    out = capsys.readouterr().out
+    assert "Needs a look:" in out and "2 notes" in out and "ql data review" in out

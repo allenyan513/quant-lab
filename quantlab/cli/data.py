@@ -9,6 +9,12 @@
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
+    ql data review [--list] [--since D]
+                                      what the updates found for a human to judge, one by one: splits that don't add
+                                      up, suspect caps and prices, notes (quantlab/data/review.py)
+    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
+    ql data review --close ID [--by NAME]
+                                      the same without questions: record a verdict, or mark a note as seen
 
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
@@ -31,9 +37,10 @@ from pathlib import Path
 
 from quantlab.cli import console
 from quantlab.core import NY
-from quantlab.core.errors import DataCheckFailed, DataNotReady
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import mirror, providers, sync
 from quantlab.data.store import Store
+from quantlab.engine import registry
 from quantlab.jobs.schedule import describe_release, release_plan
 
 
@@ -84,6 +91,21 @@ def register(user, admin) -> None:
     pl.set_defaults(func=_pull)
     user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
                                       "and your own tables in data/mine/").set_defaults(func=_info)
+    rq = user_data.add_parser("review", help="Judge what the updates found: splits that don't add up, suspect caps and "
+                                             "prices, notes (one by one; or record a verdict with the options)")
+    rq.add_argument("--list", action="store_true", help="Only list what is waiting, ask nothing")
+    rq.add_argument("--since", type=date.fromisoformat,
+                    help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
+    rq.add_argument("--kind", choices=["cap", "price", "split"], help="With --symbol, --from, --verdict: record this "
+                    "verdict without questions (split: --from is the split day)")
+    rq.add_argument("--symbol")
+    rq.add_argument("--from", dest="first", type=date.fromisoformat)
+    rq.add_argument("--to", dest="last", type=date.fromisoformat)
+    rq.add_argument("--verdict", choices=["real", "wrong"])
+    rq.add_argument("--close", type=int, metavar="ID", help="Mark the note with this id as seen")
+    rq.add_argument("--by", help="Who judges (default: your git user name)")
+    rq.add_argument("--note", default="", help="Why, in a few words (kept in reviews.csv)")
+    rq.set_defaults(func=_data_review)
     vs = user_data.add_parser("versions", help="The versions you can pull (newest first), and which one this laptop has")
     vs.add_argument("remote", nargs="?", help="as for ql data pull; default QUANTLAB_DATA_ORIGIN")
     vs.add_argument("--limit", type=int, default=20, help="how many of the newest versions to show (default 20)")
@@ -186,9 +208,12 @@ def _catch_up(settings, setup, say) -> int:
         console.steps([("Try again later:", "uv run ql data update")])
         return 2
     except DataCheckFailed as e:
+        from quantlab.data.blocked import blocked, describe_blocked
         console.status(False, "A data check failed: nothing was written")
-        _print_checks(e.checks)
-        console.steps([("See where it is stuck:", "uv run ql admin data blocked")])
+        b = blocked(settings)                  # the checks catch_up just recorded, with how to release each
+        print(describe_blocked(b) if b else "\n".join(_check_lines(e.checks)))
+        console.steps([("Splits to judge, if any:", "uv run ql data review"),
+                       ("Then try again:", "uv run ql data update")])
         return 1
     store = Store(settings.data_root)
     from quantlab.data.update import updated_through  # lazy: loads pandas
@@ -196,9 +221,19 @@ def _catch_up(settings, setup, say) -> int:
         console.status(True, f"Already up to date: data through {updated_through(store)}", f"version {store.version}")
     else:
         console.status(True, f"Updated to {report.day}", f"version {report.version}, {report.fmp_calls:,} calls to the data source")
-        if report.issues:
-            print(f"  {len(report.issues)} things need a look (new securities, inferred symbol changes): data/jobs/issues.json")
+    _waiting(settings, store)
     return 0
+
+
+def _waiting(settings, store) -> None:
+    """One line on what is waiting for a human after an update (quantlab/data/review.py), and the command to see it."""
+    from quantlab.data import review  # lazy: loads pandas
+    n = review.counts(review.queue(settings, store))
+    words = [f"{n['split']} split{'s' * (n['split'] != 1)} that don't add up" if n["split"] else "",
+             f"{n['cap'] + n['price']} suspect value{'s' * (n['cap'] + n['price'] != 1)}" if n["cap"] + n["price"] else "",
+             f"{n['note']} note{'s' * (n['note'] != 1)}" if n["note"] else ""]
+    if any(words):
+        console.steps([("Needs a look: " + ", ".join(w for w in words if w), "uv run ql data review")])
 
 
 def _loaded(version: str) -> int:
@@ -246,9 +281,12 @@ def _check(args, settings) -> int:
 
 
 def _print_checks(checks) -> None:
-    for c in checks:
-        mark = "pass" if c.ok else ("FAIL" if c.level == "block" else "warn")
-        print(f"  [{mark}] {c.name} ({'block' if c.level == 'block' else 'warn'}): {c.detail}")
+    print("\n".join(_check_lines(checks)))
+
+
+def _check_lines(checks) -> list[str]:
+    return [f"  [{'pass' if c.ok else ('FAIL' if c.level == 'block' else 'warn')}] {c.name} "
+            f"({'block' if c.level == 'block' else 'warn'}): {c.detail}" for c in checks]
 
 
 def _split(text: str | None) -> list[str] | None:
@@ -286,6 +324,107 @@ def _review(args, settings) -> int:
     n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
+
+
+# what each answer means, shown with every item (quantlab/data/review.py)
+MEANING = {
+    "split": "r = the split is right: the stock comes out of quarantine at the next update; "
+             "w = the split is wrong: it stays quarantined until the source fixes it",
+    "cap": "r = the market cap is right; w = it is wrong: every read leaves it out from the next update",
+    "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
+    "note": "s = seen, close it; k = keep it open",
+}
+
+
+def _data_review(args, settings, read=None) -> int:
+    """ql data review: everything an update left for a human, one item at a time; or one verdict from the options."""
+    from quantlab.data import review  # lazy: loads pandas
+    by = args.by or _git_name()
+    direct = [args.kind, args.symbol, args.first, args.verdict]
+    if args.close is not None or any(x is not None for x in direct):
+        if not by:
+            print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
+            return 2
+        if args.close is not None:
+            if not review.close_note(settings, args.close, by):
+                print(f"No open note with id {args.close}", file=sys.stderr)
+                return 1
+            print(f"Note {args.close} closed")
+            return 0
+        if any(x is None for x in direct):
+            print("To record a verdict give --kind, --symbol, --from and --verdict together", file=sys.stderr)
+            return 2
+        args.by = by
+        return _review(args, settings)
+    store = Store(settings.data_root)
+    items = review.queue(settings, store, args.since)
+    if not items:
+        console.status(True, "Nothing waiting for review")
+        return 0
+    if args.list or (read is None and not sys.stdin.isatty()):
+        rows = [[i.kind, i.symbol or "-", _span(i), i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"]
+                for i in items]
+        console.table([("KIND", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
+        console.steps([("Judge them one by one:", "uv run ql data review")])
+        return 0
+    if not by:
+        print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
+        return 2
+    read = read or input
+    done = {"real": 0, "wrong": 0, "seen": 0}
+    for n, item in enumerate(items, 1):
+        print(f"\n[{n}/{len(items)}] {review.TITLE[item.kind]}  {item.symbol or ''}  {_span(item)}".rstrip())
+        print(f"  {item.reason}")
+        _print_prices(review.around(store, item))
+        print(f"  {MEANING[item.kind]}")
+        keys = "s/k/q" if item.kind == "note" else "r/w/s/q"
+        while True:
+            try:
+                answer = read(f"  ({'seen, keep' if item.kind == 'note' else 'real, wrong, skip'}, quit) [{keys}] > ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = "q"
+            if answer in keys.split("/"):
+                break
+        if answer == "q":
+            break
+        if item.kind == "note":
+            if answer == "s":
+                review.close_note(settings, item.note_id, by)
+                done["seen"] += 1
+        elif answer in ("r", "w"):
+            verdict = "real" if answer == "r" else "wrong"
+            review.judge(settings, item, verdict, by)
+            done[verdict] += 1
+    print()
+    console.status(True, f"{done['real']} real, {done['wrong']} wrong, {done['seen']} notes closed",
+                   "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
+    if done["real"] or done["wrong"]:
+        console.steps([("They take effect at the next update:", "uv run ql data update")])
+    return 0
+
+
+def _span(item) -> str:
+    if item.first is None:
+        return "-"
+    return str(item.first) if item.last in (None, item.first) else f"{item.first} to {item.last}"
+
+
+def _print_prices(x) -> None:
+    """The prices around an item: the item's own days marked with >."""
+    if x.empty:
+        return
+    caps = x["market_cap"].notna().any()
+    for r in x.itertuples(index=False):
+        cap = f"  cap ${r.market_cap / 1e9:,.2f}B" if caps and r.market_cap == r.market_cap and r.market_cap else ""
+        split = f"  split {r.ratio:g}" if r.ratio == r.ratio and r.ratio is not None else ""
+        print(f"  {'>' if r.flagged else ' '} {r.date:%Y-%m-%d}  {r.close:>12,.4g}{cap}{split}")
+
+
+def _git_name() -> str | None:
+    try:
+        return registry.git_author()
+    except QuantLabError:
+        return None
 
 
 def _pull(args, settings) -> int:

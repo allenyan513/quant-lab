@@ -23,8 +23,8 @@ flowchart LR
 |---|---|---|
 | Data tables (prices, statements, features…) | The daily pipeline (`ql admin job daily`), one new version per run | `data/core/`, `data/features/`, `data/manifests/`, `data/CURRENT` |
 | Daily result files | The daily pipeline, once per strategy and day; a written file never changes | `data/results/<strategy>/<date>.json` |
-| Run records, check results, issues to review | The daily pipeline (`quantlab/jobs/runs.py`, `quantlab/data/quality.py`) | `data/jobs/runs/<day>.json`, `data/jobs/checks/`, `data/jobs/issues.json` |
-| Review verdicts on suspect data | You, with `ql admin data review` | `data/reviews.csv` |
+| Run records, check results, issues to review | Every data update, on a laptop or in the daily pipeline (`quantlab/jobs/runs.py`, `quantlab/data/quality.py`) | `data/jobs/runs/<day>.json`, `data/jobs/checks/`, `data/jobs/issues.json` |
+| Review verdicts on suspect data | You, with `ql data review` | `data/reviews.csv` |
 | Studies and backtests | Your laptop: one run directory each, with `run.json` | `data/runs/<run_id>/` |
 | Your own tables | You | `data/mine/`: nothing ever syncs or cleans it |
 

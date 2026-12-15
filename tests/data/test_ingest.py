@@ -376,7 +376,7 @@ def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
     [item] = check.items
     assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
-    assert item["symbol"] and item["symbol"] in check.detail and "ql admin data review" in check.detail
+    assert item["symbol"] and item["symbol"] in check.detail and "ql data review" in check.detail
     assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
     assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # a passing check gives none
 

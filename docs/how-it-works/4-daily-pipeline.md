@@ -155,12 +155,7 @@ flowchart TB
 - More than 20 new stocks in one update (`MAX_NEW` in `quantlab/data/quarantine.py`) looks like FMP or our code is broken, so `quarantine.size` blocks the update instead.
 - Going on and off the list is recorded in `data/jobs/issues.json`, so the history stays visible.
 
-```bash
-uv run ql admin data suspects --kind split                                  # splits keeping a stock quarantined
-uv run ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real --by <name>
-```
-
-Verdicts are rows in `data/reviews.csv`, beside the data.
+Verdicts are rows in `data/reviews.csv`, beside the data. How to give one: [Judging what an update found](#judging-what-an-update-found).
 
 ## When the data is blocked
 
@@ -169,11 +164,11 @@ flowchart LR
     B[A block check fails] --> A["Alert email<br/>(once per day)"]
     B --> K["ql admin data blocked"]
     K --> W["wait:<br/>FMP incomplete,<br/>next call retries"]
-    K --> R["review:<br/>judge items<br/>ql admin data review"]
+    K --> R["review:<br/>judge items<br/>ql data review"]
     K --> C["code:<br/>fix, merge to main,<br/>next call retries"]
 ```
 
-`ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
+On a laptop, `ql data update` prints this itself when a check stops it. `ql admin data blocked` (`quantlab/data/blocked.py`) prints whether the data is blocked: which day, which checks, how many attempts, and how to release each one. Every block check has a fix type: **wait** (most likely FMP hasn't caught up: coverage, SPY's price, fetch failures), **review** (judge items one by one), or **code** (duplicate keys, empty `known_date`, too many quarantines: something in our code or FMP is broken).
 
 Once released, the next scheduled call does the current grading day. Grading days missed while blocked are not backfilled by the schedule; `ql admin data blocked` lists them with the exact commands to run, **latest day first**: the latest run fetches the data once, and the earlier days then skip the data step.
 
@@ -186,12 +181,52 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
 
-`uv run ql admin data suspects --kind cap` (or `--kind price`) lists the ones nobody has judged yet, and you mark each one real or wrong with `ql admin data review` (written to `data/reviews.csv`).
+The ones nobody has judged yet wait for you in `ql data review`, below.
 
 A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
 > [!NOTE]
 > A verdict takes effect at the next daily update, not the moment it is saved. Features already written for past days keep the old value until they are rebuilt.
+
+## Judging what an update found
+
+Everything an update leaves for a person is in one queue. At the end of `ql data update` one line says how much is waiting:
+
+```
+✓ Updated to 2026-12-14
+  Needs a look: 1 split that doesn't add up, 2 suspect values, 3 notes
+    uv run ql data review
+```
+
+`ql data review` (`quantlab/data/review.py`) goes through it one item at a time, in this order:
+
+| Kind | What it is | Your answer |
+|---|---|---|
+| split | A quarantined stock whose split didn't move the price by the ratio | real (the stock comes back at the next update) or wrong (it stays out until the source fixes it) |
+| cap | A run of suspect market caps | real, or wrong (every read leaves them out from the next update) |
+| price | A run of suspect prices | the same |
+| note | Something an update recorded in `data/jobs/issues.json`: a new security, an inferred symbol change, a split announced before the price moved... | seen (closed) or keep |
+
+Each item shows the closes (and market caps) a few trading days before and after, with its own days marked `>`, so you can judge it without looking anything up:
+
+```
+[1/3] Suspect price  XYZ  2026-12-11
+  close 4.08, day before 40.85 (-90%), next day 40.90 (back to +0% of the day before)
+    2026-12-08         41.2  cap $3.10B
+    2026-12-09        40.85  cap $3.07B
+  > 2026-12-11         4.08  cap $3.08B
+    2026-12-12         40.9  cap $3.08B
+  r = the price is right; w = it is wrong: every read leaves it out from the next update
+  (real, wrong, skip, quit) [r/w/s/q] >
+```
+
+Skipped items stay in the queue. Your git user name is recorded as the judge (`--by` to give another). Suspect caps and prices are looked for in the last three months of the data (`--since` for further back).
+
+```bash
+uv run ql data review --list                         # only list what is waiting
+uv run ql data review --kind price --symbol XYZ --from 2026-12-11 --verdict wrong --note "bad print"
+uv run ql data review --close 12                     # mark note 12 as seen
+```
 
 ## Features and result files
 

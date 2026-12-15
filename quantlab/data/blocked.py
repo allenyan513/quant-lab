@@ -85,6 +85,5 @@ def describe_blocked(b: dict | None) -> str:
             for x in i.get("issues", []):
                 lines.append(f"      Open issue for the same security #{x['id']} {x['kind']} ({x['created_at'][:10]}): {x['detail']}")
     if b["pending"]:
-        lines.append(f"{b['pending']} not reviewed yet: "
-                     f"ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real|wrong --by <name>")
+        lines.append(f"{b['pending']} not reviewed yet: uv run ql data review")
     return "\n".join(lines)

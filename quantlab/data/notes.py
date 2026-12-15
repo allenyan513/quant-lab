@@ -6,7 +6,7 @@ They live in the data directory (not in a manifest: they are not table data, and
     <root>/jobs/runs/<day>.json         run records of the daily pipeline for one day (quantlab/core/runs.py)
     <root>/jobs/checks/<day>.json       each update's check results for one trading day; jobs/checks/last.json names the latest day
     <root>/jobs/issues.json             issues an update found for a human (a pending split...), quantlab/data/quality.py
-    <root>/reviews.csv                  human verdicts on suspect values and splits (ql admin data review)
+    <root>/reviews.csv                  human verdicts on suspect values and splits (ql data review)
 
 With a master copy (QUANTLAB_DATA_ORIGIN, quantlab/data/mirror.py) every read fetches the file again and every write is pushed
 to the master as well, so the cloud pipeline and the owner's laptop see the same notes. Writers hold the pipeline lock

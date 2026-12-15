@@ -133,7 +133,7 @@ SUSPECT_COLUMNS = ["sid", "symbol", "date", "value", "reason", "last_date", "day
 
 
 def unjudged_splits(store: Store, reviews=None) -> pd.DataFrame:
-    """The split review queue (`ql admin data suspects --kind split`, /api/data/suspects?kind=split): stocks quarantined by
+    """The split review queue (`ql data review`, `ql admin data suspects --kind split`): stocks quarantined by
     the split check whose split has no verdict yet, in the suspects' columns (date = last_date = the split day, value =
     the ratio, reason = why it went on the list, days = 1), newest first.
     Built from the quarantine list, so a stock stays in the queue as long as it is quarantined (#369: the old list read
