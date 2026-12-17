@@ -18,8 +18,13 @@ are the same: QUANTLAB_DATA is a directory on the local disk, used as a cache of
                                 master (the console viewing backtests, the online service reading model files).
     fresh_file                  a small file that changes in place (results/<id>/index.json): downloaded again on every call.
 
-Where no master is configured (tests, fake data) none of this is done, and the data directory is an ordinary local
-directory. The master can also be written as a directory path (for tests).
+Whether there is a master is decided by one setting, QUANTLAB_MODE (quantlab/core/settings.py): cloud has one, local
+(the default: laptops, tests, fake data) has none and the data directory is an ordinary local directory. The master can
+also be written as a directory path (for tests).
+
+    mark(settings)              make the MIRROR file in the data directory agree with the mode: Store and local_file read
+                                it, so it is written in cloud mode and removed in local mode. ensure_fresh calls it, and so
+                                does the cloud service when it starts (a fresh instance has an empty data directory)
 
 The master is a bucket (gs://, the owner's production) or a directory.
 """
@@ -45,21 +50,34 @@ def _err(text: str) -> None:
 
 
 def enabled(settings) -> bool:
-    """Whether this machine's data directory has a master."""
-    return bool(getattr(settings, "data_origin", None))
+    """Whether this machine's data directory has a master: cloud mode (QUANTLAB_MODE)."""
+    return bool(getattr(settings, "cloud", False))
+
+
+def mark(settings) -> None:
+    """Make the MIRROR file agree with the mode, without asking the master anything. Cloud: it holds the master's address.
+    Local: a MIRROR left from an older setup (a laptop that used to be a copy) is removed, or Store would go on treating
+    the directory as a read-only copy."""
+    root = Path(settings.data_root)
+    if enabled(settings):
+        root.mkdir(parents=True, exist_ok=True)
+        if not (root / MARK).is_file() or (root / MARK).read_text().strip() != settings.data_origin:
+            (root / MARK).write_text(settings.data_origin + "\n")
+    elif (root / MARK).is_file():
+        (root / MARK).unlink()
+        _err(f"Data: {root} is your own data now (QUANTLAB_MODE is local): removed its {MARK} file")
 
 
 def ensure_fresh(settings, force: bool = False, log=_err) -> str | None:
-    """Make the local CURRENT agree with the master, and return the local version now (returns None if no master is
-    configured, and does nothing).
+    """Make the local CURRENT agree with the master, and return the local version now (in local mode: returns None and
+    only removes a leftover MIRROR file, see mark).
     All manifests the master has and the local does not are fetched (data checks look at the last few manifests, and the
     console lists versions).
     If the master cannot be reached: print a one-line warning and carry on with the version already local."""
+    mark(settings)
     if not enabled(settings):
         return None
     root, origin = Path(settings.data_root), settings.data_origin
-    root.mkdir(parents=True, exist_ok=True)
-    (root / MARK).write_text(origin + "\n")
     current = root / "CURRENT"
     local = current.read_text().strip() if current.exists() else None
     stamp = root / STAMP

@@ -123,10 +123,14 @@ def test_ql_job_start(tmp_path, capsys):
     from quantlab.core.settings import Settings
     sent = []
     post = lambda url, **kw: sent.append((url, kw["params"], kw["headers"])) or httpx.Response(202, json={"started": True})  # noqa: E731
-    s = Settings(data_root=tmp_path, api_token="t0ken", api_url="https://svc")
+    cloud = dict(mode="cloud", data_origin=str(tmp_path / "master"))
+    s = Settings(data_root=tmp_path, api_token="t0ken", api_url="https://svc", **cloud)
     assert run_start(Namespace(task="daily", as_of=date(2026, 11, 30)), s, post) == 0
     assert sent == [("https://svc/tasks/daily/start", {"as_of": "2026-11-30"}, {"Authorization": "Bearer t0ken"})]
-    assert run_start(Namespace(task="daily", as_of=None), Settings(data_root=tmp_path), post) == 2      # no token
+    assert run_start(Namespace(task="daily", as_of=None), Settings(data_root=tmp_path, **cloud), post) == 2      # no token
     assert "~/.config/quantlab/prod.env" in capsys.readouterr().err
+    # local mode has no service to ask: refused before any request
+    assert run_start(Namespace(task="daily", as_of=None), Settings(data_root=tmp_path, api_token="t0ken"), post) == 2
+    assert "QUANTLAB_MODE=cloud" in capsys.readouterr().err and len(sent) == 1
 
 

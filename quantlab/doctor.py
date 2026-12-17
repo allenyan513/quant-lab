@@ -89,9 +89,10 @@ def _data(settings, today: date) -> list[Check]:
 
 
 def _origin(settings) -> Check:
-    origin = getattr(settings, "data_origin", None)
-    if not origin:
-        return Check("Data source", OK, "this laptop: the data directory is the only copy")
+    """QUANTLAB_MODE: local (the data directory is the only copy) or cloud (a copy of the master, which should answer)."""
+    if not mirror.enabled(settings):
+        return Check("Data source", OK, "local mode: the data directory is the only copy")
+    origin = settings.data_origin
     try:
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
     except QuantLabError as e:                  # a setting to change (the old https:// entry, the cloud extra missing)
@@ -99,7 +100,7 @@ def _origin(settings) -> Check:
     except Exception as e:  # noqa: BLE001 -- offline is allowed: everything runs on the local copy
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
                      "connect to the internet to pull updates")
-    return Check("Data source", OK, f"reachable, latest version {latest}")
+    return Check("Data source", OK, f"cloud mode: a copy of {origin}, reachable, latest version {latest}")
 
 
 def _strategies() -> Check:

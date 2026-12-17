@@ -41,7 +41,7 @@ def test_failures_attempts_and_abandoned(settings):
 def test_records_go_to_the_master_copy(tmp_path):
     master = tmp_path / "master"
     master.mkdir()
-    s = Settings(data_root=tmp_path / "data", data_origin=str(master), code_version="test")
+    s = Settings(data_root=tmp_path / "data", mode="cloud", data_origin=str(master), code_version="test")
     run_id, _ = RunBook(s).start("features", D, "-", code_version="c")
-    laptop = Settings(data_root=tmp_path / "laptop", data_origin=str(master), code_version="test")
+    laptop = Settings(data_root=tmp_path / "laptop", mode="cloud", data_origin=str(master), code_version="test")
     assert RunBook(laptop).last_run("features", D, "-")["run_id"] == run_id

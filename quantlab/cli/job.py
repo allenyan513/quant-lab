@@ -63,6 +63,10 @@ def run_start(args, settings, post=None) -> int:
     The same requests Cloud Scheduler sends (scripts/scheduler.sh). Follow a daily run in the service's logs."""
 
     import httpx  # lazy: loads httpx
+    if not settings.cloud:                      # the service is the owner's cloud deployment: a laptop in local mode has none
+        print("ql admin job start asks the cloud service, which only cloud mode has (QUANTLAB_MODE=cloud). "
+              "In local mode run the job here: ql admin job daily", file=sys.stderr)
+        return 2
     if not settings.api_token:
         print("No QUANTLAB_API_TOKEN: run with the owner's file, e.g. QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env uv run ql admin job start daily", file=sys.stderr)
         return 2

@@ -120,10 +120,10 @@ def open_source(settings: Settings, name: str | None = None) -> Provider:
 
 
 def check_own_data(settings: Settings) -> None:
-    """A laptop whose data/ is a copy of a master (QUANTLAB_DATA_ORIGIN) gets its data from that master, not from FMP."""
+    """In cloud mode data/ is a copy of the master (QUANTLAB_DATA_ORIGIN) and gets its data from it, not from FMP."""
     if mirror.enabled(settings):
-        raise QuantLabError("QUANTLAB_DATA_ORIGIN is set: data/ is a copy of that master, filled by the master's own pipeline",
-                            fix="delete QUANTLAB_DATA_ORIGIN from .env to keep your own data")
+        raise QuantLabError("QUANTLAB_MODE is cloud: data/ is a copy of the master copy, filled by the cloud's own pipeline",
+                            fix="leave QUANTLAB_MODE and QUANTLAB_DATA_ORIGIN out of .env to keep your own data")
 
 
 def check_years(years: float) -> None:

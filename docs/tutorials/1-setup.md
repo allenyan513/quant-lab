@@ -125,8 +125,8 @@ A `!` line only limits you: with no FMP key, for example, the data can't be upda
 - **`FMP refused the key in QUANTLAB_FMP_API_KEY`**: check the key in `.env`.
 - **`Load batch …: … securities could not be fetched, stopping`** or **`The delisted stage could not fetch …`**: FMP or the network is failing. Run the same command again later; it continues.
 - **`data/ holds the fake data`**: move it away (`mv data data-fake`), then run `ql data update` again.
-- **`Data source … the online data entry is gone`**: your `.env` is from before QuantLab was open source and still names the old shared data service. Delete the `QUANTLAB_DATA_ORIGIN` line.
-- **`… is a Google Cloud bucket, which needs the cloud extra`**: `QUANTLAB_DATA_ORIGIN` points at a bucket. That is only for the optional cloud deployment ([Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md)); on a laptop, delete the line.
+- **`QUANTLAB_DATA_ORIGIN=… is set, but QUANTLAB_MODE is local`**: your `.env` is from before QuantLab was open source (it named the old shared data service) or from the optional cloud deployment. On a laptop that keeps its own data, delete the `QUANTLAB_DATA_ORIGIN` line.
+- **`… is a Google Cloud bucket, which needs the cloud extra`**: you set `QUANTLAB_MODE=cloud` with a bucket. That is only for the optional cloud deployment ([Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md)); on a laptop, delete both lines.
 
 ## Next
 

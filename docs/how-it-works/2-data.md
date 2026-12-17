@@ -169,7 +169,7 @@ statements      3,053      9  2016-12-31  2024-09-30
 
 ## Optional: a master copy, and data/ as its cache
 
-On a laptop `data/` is the only copy and none of this applies. With `QUANTLAB_DATA_ORIGIN` set, another place holds the master copy and `data/` becomes its cache: the owner's cloud deployment uses a bucket this way ([Deploying to Google Cloud](9-cloud-deployment.md)).
+One setting decides which way QuantLab runs: `QUANTLAB_MODE`. In `local` mode, the default on every laptop, `data/` is the only copy and none of this applies. In `cloud` mode another place, named by `QUANTLAB_DATA_ORIGIN`, holds the master copy and `data/` becomes its cache. The two must agree: cloud mode without an origin, or an origin in local mode, stops with the fix instead of quietly running the other way. The marker file `data/MIRROR` only follows the mode; it is written or removed to match it every time QuantLab starts. Cloud mode is how the owner's cloud deployment uses a bucket ([Deploying to Google Cloud](9-cloud-deployment.md)).
 
 ```mermaid
 sequenceDiagram
@@ -208,7 +208,7 @@ With a master copy, download a whole version at once to work offline (about 4 GB
 uv run ql data pull
 ```
 
-Without an argument it pulls from your configured master (`QUANTLAB_DATA_ORIGIN`); with no master configured it says so. It downloads only the files you don't have yet, checks each one, and switches your local `CURRENT` last. On the fake data, pulling from a local folder into an empty directory:
+Without an argument it pulls from your configured master (`QUANTLAB_DATA_ORIGIN`, cloud mode); with no master configured it says so. It downloads only the files you don't have yet, checks each one, and switches your local `CURRENT` last. On the fake data, pulling from a local folder into an empty directory:
 
 ```bash
 QUANTLAB_ENV_FILE= QUANTLAB_DATA=/tmp/pulled uv run ql data pull /path/to/fake
