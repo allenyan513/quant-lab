@@ -42,7 +42,7 @@ def origin(store, tmp_path):
 @pytest.fixture
 def client(origin):
     """The assembled service (create_app), whose master copy is origin. Read-only token r, master token a."""
-    s = settings_mod.load({"QUANTLAB_DATA_ORIGIN": str(origin), "QUANTLAB_READ_TOKEN": "r", "QUANTLAB_API_TOKEN": "a",
+    s = settings_mod.load({"QUANTLAB_MODE": "cloud", "QUANTLAB_DATA_ORIGIN": str(origin), "QUANTLAB_READ_TOKEN": "r", "QUANTLAB_API_TOKEN": "a",
                            "QUANTLAB_DATA": str(origin.parent / "srv")})
     return TestClient(create_app(s))
 
@@ -96,7 +96,7 @@ def _args(**kw):
 
 
 def test_ql_data_pull_defaults_to_the_configured_origin(origin, tmp_path, capsys):
-    s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=str(origin), code_version="t")
+    s = settings_mod.Settings(data_root=tmp_path / "local", mode="cloud", data_origin=str(origin), code_version="t")
     assert cli._pull(_args(), s) == 0
     assert Store(s.data_root).version == Store(origin).version and "Pulled version" in capsys.readouterr().out
     assert (s.data_root / mirror.MARK).read_text().strip() == str(origin)
@@ -116,7 +116,7 @@ def test_ql_data_versions_lists_what_can_be_pulled(origin, tmp_path, capsys):
     assert [v["version"] for v in found] == names
     assert [v["current"] for v in found] == [v["current"] for v in Store.versions(origin)]
     assert [v["version"] for v in sync.versions(remote, limit=1)] == names[:1]
-    s = settings_mod.Settings(data_root=tmp_path / "local", data_origin=str(origin), code_version="t")
+    s = settings_mod.Settings(data_root=tmp_path / "local", mode="cloud", data_origin=str(origin), code_version="t")
     sync.pull(remote, s.data_root, version=names[-1])                              # this laptop has the oldest
     assert cli._versions(argparse.Namespace(remote=None, limit=20), s) == 0
     out = capsys.readouterr().out

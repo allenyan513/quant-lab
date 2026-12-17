@@ -65,8 +65,8 @@ def test_estimate_counts_calls_from_the_listing(store):
 
 
 def test_a_copy_of_a_master_is_not_loaded_from_fmp(store, tmp_path):
-    s = Settings(data_root=tmp_path / "data", data_origin=str(tmp_path / "master"))
-    with pytest.raises(QuantLabError, match="QUANTLAB_DATA_ORIGIN is set"):
+    s = Settings(data_root=tmp_path / "data", mode="cloud", data_origin=str(tmp_path / "master"))
+    with pytest.raises(QuantLabError, match="QUANTLAB_MODE is cloud"):
         setup.first_load(s, YEARS, LAST, source=FakeFmp(store, LAST).provider(), log=quiet)
 
 

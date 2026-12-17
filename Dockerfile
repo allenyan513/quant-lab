@@ -27,8 +27,10 @@ COPY --from=build /app /app
 # A git commit hash can be passed at build time (--build-arg CODE_VERSION=…) and is recorded on every run record. The console's continuous deployment doesn't pass one,
 # so it is the default dev, and run records record the Cloud Run revision name instead (quantlab/core/settings.py)
 ARG CODE_VERSION=dev
-# The data directory is on the instance's local disk (/tmp is writable by anyone), acting as the bucket's cache; the bucket address comes from the service's environment variable QUANTLAB_DATA_ORIGIN
-ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/tmp/quantlab-data
+# This image is only the cloud deployment: QUANTLAB_MODE=cloud (quantlab/core/settings.py), so the service never runs as a laptop would.
+# The data directory is on the instance's local disk (/tmp is writable by anyone), acting as the bucket's cache; the bucket address comes from the
+# service's environment variable QUANTLAB_DATA_ORIGIN, and cloud mode refuses to start without it
+ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/tmp/quantlab-data QUANTLAB_MODE=cloud
 
 # 65534 = nobody
 USER 65534:65534

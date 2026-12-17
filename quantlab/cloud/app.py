@@ -16,6 +16,7 @@ calls to /v1 get a 404. The platform's output is the daily result files (quantla
 from fastapi import Depends, FastAPI
 
 from quantlab.core import settings as settings_mod
+from quantlab.data import mirror
 
 from . import files, tasks
 from .auth import require_reader, require_token
@@ -24,6 +25,9 @@ from .auth import require_reader, require_token
 def create_app(settings=None):
     """settings: core.settings.Settings (by default read from environment variables)."""
     settings = settings or settings_mod.load()
+    # a fresh instance starts with an empty data directory: mark it as the bucket's copy now, before any request reads a file
+    # (without the mark a file only in the bucket looked missing: false deadline alerts on 2026-12-05 and 12-08)
+    mirror.mark(settings)
     token = require_token(settings)
 
     app = FastAPI(title="quantlab", version="1", docs_url=None, redoc_url=None, openapi_url=None)

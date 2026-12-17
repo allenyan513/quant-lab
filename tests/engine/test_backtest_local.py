@@ -28,6 +28,7 @@ def test_a_run_stays_on_the_laptop(fresh_store, tmp_path, monkeypatch, capsys):
     origin = tmp_path / "origin"
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_MODE", "cloud")
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     assert main(["backtest", _long_12m(tmp_path)]) == 0
     [run] = list((fresh_store.root / "runs").iterdir())

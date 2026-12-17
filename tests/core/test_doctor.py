@@ -40,7 +40,12 @@ def test_settings_name_the_env_file_when_there_is_no_data_source(settings):
     assert doctor._settings_files(replace(settings, fmp_api_key="k")).level == doctor.OK
 
 
-def test_the_old_data_entry_is_a_setting_to_fix(settings):
-    """A .env from before 2026-12-14 still names the https:// data entry: say to delete the line, don't call it offline."""
-    got = by_name(doctor.checks(replace(settings, data_origin="https://svc")))["Data source"]
-    assert got.level == doctor.FAIL and "gone" in got.detail and "QUANTLAB_DATA_ORIGIN" in got.fix
+def test_the_data_source_names_the_mode(settings, tmp_path):
+    """Local mode: the data directory is the only copy. Cloud mode: a copy of the master, which is asked for its version.
+    (A .env still naming the old https:// entry stops at settings.load, before the doctor runs: tests/core/test_core.py.)"""
+    assert "local mode" in by_name(doctor.checks(settings))["Data source"].detail
+    master = tmp_path / "master"
+    master.mkdir()
+    (master / "CURRENT").write_text("v9")
+    got = by_name(doctor.checks(replace(settings, mode="cloud", data_origin=str(master))))["Data source"]
+    assert got.level == doctor.OK and "cloud mode" in got.detail and "v9" in got.detail

@@ -71,7 +71,7 @@ def test_real_has_result_finds_a_file_only_in_the_master_on_a_fresh_instance(sto
     rel = outputs.path("long_12m", AS_OF)
     (origin / rel).parent.mkdir(parents=True)
     (origin / rel).write_text("{}")
-    s = Settings(data_root=tmp_path / "cache", data_origin=str(origin), code_version="t")
+    s = Settings(data_root=tmp_path / "cache", mode="cloud", data_origin=str(origin), code_version="t")
     strategy = next(x for x in outputs.output_strategies() if x.id == "long_12m")
 
     has_result = real_deps(s).has_result

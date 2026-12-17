@@ -28,11 +28,33 @@ def origin(store, tmp_path):
 
 
 def _settings(tmp_path, origin, **kw):
-    return Settings(data_root=tmp_path / "local", data_origin=str(origin), code_version="t", **kw)
+    return Settings(data_root=tmp_path / "local", mode="cloud", data_origin=str(origin), code_version="t", **kw)
 
 
 def _files(root: Path) -> set[str]:
     return {p.relative_to(root).as_posix() for layer in ("core", "features") for p in (root / layer).rglob("*.parquet")}
+
+
+def test_the_marker_follows_the_mode(tmp_path, origin, capsys):
+    """The MIRROR file only mirrors QUANTLAB_MODE (2026-12-17). A laptop switched back to local mode loses a leftover
+    marker, so Store writes again instead of calling the directory a read-only copy; the cloud service marks a fresh
+    instance as it starts, before a request reads a file only the bucket has."""
+    s = _settings(tmp_path, origin)
+    shutil.copytree(origin, s.data_root)
+    (s.data_root / mirror.MARK).write_text("https://api-quant-lab.example\n")      # an old setup's address
+    mirror.mark(s)
+    assert (s.data_root / mirror.MARK).read_text().strip() == str(origin)            # cloud: the master named by the settings
+    assert Store(s.data_root).origin == str(origin)
+
+    local = Settings(data_root=s.data_root, code_version="t")
+    assert mirror.ensure_fresh(local) is None and not (s.data_root / mirror.MARK).exists()
+    assert "QUANTLAB_MODE is local" in capsys.readouterr().err
+    Store(s.data_root).begin("own data").abort()                                     # writable: no StoreReadOnly
+
+    from quantlab.cloud.app import create_app
+    fresh = _settings(tmp_path / "instance", origin)
+    create_app(fresh)
+    assert (fresh.data_root / mirror.MARK).read_text().strip() == str(origin)
 
 
 def test_sync_brings_manifests_not_data_then_only_asks_when_stale(tmp_path, origin):
@@ -395,8 +417,8 @@ def test_pipeline_lock_on_a_bucket(tmp_path, monkeypatch):
     bucket = FakeBucket()
     remote = gcs.GcsRemote("gs://b/data", bucket=bucket)
     monkeypatch.setattr(sync, "remote_of", lambda spec: remote)
-    a = Settings(data_root=tmp_path / "a", data_origin="gs://b/data", code_version="t")
-    b = Settings(data_root=tmp_path / "b", data_origin="gs://b/data", code_version="t")
+    a = Settings(data_root=tmp_path / "a", mode="cloud", data_origin="gs://b/data", code_version="t")
+    b = Settings(data_root=tmp_path / "b", mode="cloud", data_origin="gs://b/data", code_version="t")
     with lock.held(a) as got_a:
         assert got_a and b"owner" in bucket.objects["data/locks/pipeline"]
         with lock.held(b) as got_b:

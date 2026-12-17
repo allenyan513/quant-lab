@@ -64,7 +64,8 @@ mistake, so it runs anyway); in CI an unmarked test over 6 s fails, and so does 
 dependencies (with the `cloud` extra), as production has none; a test that needs one (matplotlib, lightgbm) is marked `@pytest.mark.laptop`. The check's area map is in `scripts/check.sh`.
 
 Tests never use real data, FMP or cloud services (fixtures: `tests/conftest.py`, cases: `quantlab/testing/cases.py`).
-Settings: `.env` (made from `.env.example`, with your own FMP key) < `~/.config/quantlab/prod.env` (Allen's, with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env`) < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks). The repository is public: no settings file is in git, and no password or token in any tracked file (`tests/test_repo_files.py` checks).
+Settings: `.env` (made from `.env.example`, with your own FMP key) < `~/.config/quantlab/prod.env` (Allen's, with `QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env`) < environment, read only in `quantlab/core/settings.py` (see its docstring; `tests/test_settings_and_threads.py` checks). `QUANTLAB_MODE` (`local` by default, `cloud` for the owner's deployment, which the `Dockerfile` sets) is the one switch between
+the two ways QuantLab runs; nothing else (a file in `data/`, an address being set) decides it. The repository is public: no settings file is in git, and no password or token in any tracked file (`tests/test_repo_files.py` checks).
 
 ## Git
 

@@ -25,7 +25,7 @@ Data: bucket quantlab-data-703253475033 (the master, not mounted). No database (
   After a merge to `main`, the console's "Continuous deployment" builds a new revision from the `Dockerfile` (which paths trigger it is set in the console).
   The image installs the `cloud` extra and starts `uvicorn quantlab.cloud.app:app`.
 - **The website is gone (2026-12-07)**: git tag `web-last` has it. The Cloudflare Worker `quant-lab-console` (lab.sweetvaluelab.com) still serves the last build until the owner disables it.
-- **The bucket holds the master copy**: the service works like a laptop with `QUANTLAB_DATA_ORIGIN=gs://…`: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
+- **The bucket holds the master copy**: the service runs in cloud mode (`QUANTLAB_MODE=cloud`, set by the `Dockerfile`; with `QUANTLAB_DATA_ORIGIN=gs://…`), as does a laptop working on the bucket: `QUANTLAB_DATA` is a directory on local disk acting as a cache of the master (`quantlab/data/mirror.py`):
   a file is downloaded from the bucket only when it is read; writes hold the pipeline lock (the object `locks/pipeline` in the bucket, with a heartbeat, `quantlab/data/lock.py`),
   and a commit first pushes the new files to the bucket, then swaps the bucket's CURRENT.
 - **What the database used to keep is files beside the data, in the bucket** (`quantlab/data/notes.py`): run records `jobs/runs/<day>.json`, check results `jobs/checks/<day>.json`
@@ -40,7 +40,7 @@ Before merging the release that removed Postgres (2026-12-14), in this order:
 1. Copy the review verdicts out of Neon into the bucket (the open `data_issues` are not carried over: the checks find them again):
    `psql "$URL" -c "\copy (select kind, sid, day, verdict, set_by, note, set_at from data_reviews order by kind, sid, day) to 'reviews.csv' csv header"`,
    then `gcloud storage cp reviews.csv gs://quantlab-data-703253475033/reviews.csv`.
-2. Merge; the new revision starts with `uvicorn quantlab.cloud.app:app` (the `Dockerfile` CMD). Delete `QUANTLAB_DATABASE_URL` from the service: left there it is ignored.
+2. Merge; the new revision starts with `uvicorn quantlab.cloud.app:app` (the `Dockerfile` CMD; if the console overrides the container command, change it there too) in cloud mode (`QUANTLAB_MODE=cloud`, also from the `Dockerfile`). Delete `QUANTLAB_DATABASE_URL` from the service: left there it is ignored.
 3. After a few nights of good runs, stop the old Neon project (or delete it) in the Neon console.
 
 ## Cloud Run service config (if you change it in the console, come back and update this table)
@@ -62,6 +62,7 @@ Environment variables (names exactly as written; what each is: the docstring of 
 | `QUANTLAB_READ_TOKEN` | The token Allen's other projects use to read the daily result files from `/files`. Not set = `/files` accepts only `QUANTLAB_API_TOKEN` |
 | `QUANTLAB_FMP_API_KEY` | One key shared with the sweetvaluelab website |
 | `QUANTLAB_DATA` / `QUANTLAB_DATA_ORIGIN` | `/tmp/quantlab-data` / `gs://quantlab-data-703253475033` |
+| `QUANTLAB_MODE` | `cloud`, from the image (`Dockerfile`): nothing to set in the console. Cloud mode refuses to start without `QUANTLAB_DATA_ORIGIN` |
 | ~~`QUANTLAB_DATABASE_URL`~~ | Gone with the database (2026-12-14). Delete it from the service; left there it is ignored |
 | ~~`QUANTLAB_NEON_AUTH_URL`~~, ~~`QUANTLAB_ADMIN_EMAILS`~~ | Gone with the website (2026-12-07). Delete them; left there they are ignored |
 

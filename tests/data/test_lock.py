@@ -36,12 +36,12 @@ def test_local_lock_can_wait(settings):
 def _mastered(tmp_path):
     master = tmp_path / "master"
     master.mkdir()
-    return Settings(data_root=tmp_path / "data", data_origin=str(master), code_version="test"), master
+    return Settings(data_root=tmp_path / "data", mode="cloud", data_origin=str(master), code_version="test"), master
 
 
 def test_master_lock_is_an_object_in_the_master(tmp_path):
     s, master = _mastered(tmp_path)
-    other = Settings(data_root=tmp_path / "laptop", data_origin=str(master), code_version="test")
+    other = Settings(data_root=tmp_path / "laptop", mode="cloud", data_origin=str(master), code_version="test")
     with lock.held(s) as a:
         assert a and json.loads((master / lock.LOCK_REL).read_text())["owner"]
         with lock.held(other) as b:

@@ -9,10 +9,10 @@ flowchart LR
     S[Cloud Scheduler<br/>weekdays after the close] -->|/tasks/daily/start| R[Cloud Run service<br/>quantlab.cloud.app]
     R -->|update, check, features, result files| B[("Bucket<br/>the master copy")]
     O[Your other programs] -->|"/files/results/… (read token)"| R
-    L[Your laptop<br/>QUANTLAB_DATA_ORIGIN=gs://…] <-->|cache| B
+    L[Your laptop<br/>QUANTLAB_MODE=cloud] <-->|cache| B
 ```
 
-- **A bucket as the master copy.** With `QUANTLAB_DATA_ORIGIN=gs://<bucket>`, the local data directory becomes a cache of the bucket (`quantlab/data/mirror.py`): files are downloaded when read, and a commit pushes the new files first and then switches the bucket's `CURRENT`. The pipeline lock is an object in the bucket with a heartbeat (`quantlab/data/lock.py`), so a laptop and the service never write at once.
+- **A bucket as the master copy.** In cloud mode (`QUANTLAB_MODE=cloud` with `QUANTLAB_DATA_ORIGIN=gs://<bucket>`), the local data directory becomes a cache of the bucket (`quantlab/data/mirror.py`): files are downloaded when read, and a commit pushes the new files first and then switches the bucket's `CURRENT`. The pipeline lock is an object in the bucket with a heartbeat (`quantlab/data/lock.py`), so a laptop and the service never write at once.
 - **A service that runs the pipeline on a schedule.** `/tasks/daily` runs the same daily pipeline as `ql admin job daily` ([The daily pipeline](4-daily-pipeline.md)); Cloud Scheduler calls it every 30 minutes after the close, and finished steps are skipped.
 - **A read-only door for the result files.** `/files` serves only `results/<strategy>/<date>.json`, with a token. Nothing else in the data directory can be read through it: the tables are FMP's data, which QuantLab does not pass on.
 
@@ -30,7 +30,8 @@ That adds `google-cloud-storage`, `fastapi` and `uvicorn`. Nothing outside `quan
 
 | Name | What it is |
 |---|---|
-| `QUANTLAB_DATA_ORIGIN` | `gs://<bucket>[/<prefix>]`, the master copy. Unset on a laptop that keeps its own data |
+| `QUANTLAB_MODE` | `cloud`. The image sets it (`Dockerfile`); on a laptop that works on the bucket, put it in `.env`. Left out = `local`, a laptop with its own data |
+| `QUANTLAB_DATA_ORIGIN` | `gs://<bucket>[/<prefix>]`, the master copy. Required in cloud mode, refused in local mode |
 | `QUANTLAB_API_TOKEN` | The service's master token: `/tasks` and `/files`. Not set = no check (local use only) |
 | `QUANTLAB_READ_TOKEN` | A token that opens `/files` only, for the programs that read the result files |
 | `QUANTLAB_FMP_API_KEY` | Your FMP key, as on a laptop |
@@ -39,7 +40,7 @@ What each setting is and where it is read: the docstring of `quantlab/core/setti
 
 ## Run the service
 
-The repository's `Dockerfile` builds the image: it installs the `cloud` extra and starts `uvicorn quantlab.cloud.app:app`. On Cloud Run give it at least 2 CPUs and 8 GiB, a request timeout of 3600 seconds (`/tasks/daily` is synchronous), and the settings above as environment variables. `scripts/scheduler.sh` creates the two Cloud Scheduler jobs (the daily run and the 21:30 deadline check) and the alert emails; the crons are in `quantlab/jobs/schedule.py`.
+The repository's `Dockerfile` builds the image: it installs the `cloud` extra, sets `QUANTLAB_MODE=cloud` and starts `uvicorn quantlab.cloud.app:app`. On Cloud Run give it at least 2 CPUs and 8 GiB, a request timeout of 3600 seconds (`/tasks/daily` is synchronous), and the settings above as environment variables. `scripts/scheduler.sh` creates the two Cloud Scheduler jobs (the daily run and the 21:30 deadline check) and the alert emails; the crons are in `quantlab/jobs/schedule.py`.
 
 ```mermaid
 sequenceDiagram

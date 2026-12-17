@@ -8,6 +8,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -19,9 +20,12 @@ from quantlab.testing.fixtures import make_store
 # Tests never read .env: the local .env may hold a real FMP key or point at the bucket. This must be set before any settings.load(), so it is at the top of the module
 os.environ["QUANTLAB_ENV_FILE"] = ""
 # also clear what was exported in the terminal (sourced .env, used direnv): a no-argument settings.load() would read them and reach FMP or the bucket
-for _name in ("QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
+for _name in ("QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_MODE",
               "QUANTLAB_FMP_API_KEY"):
     os.environ.pop(_name, None)
+# and a test that leaves QUANTLAB_DATA out (`ql new` through main()) gets an empty directory of its own, never the repo's data/:
+# a no-argument settings.load() would otherwise hand it the real data (in local mode ensure_fresh removes a MIRROR file there)
+os.environ["QUANTLAB_DATA"] = tempfile.mkdtemp(prefix="quantlab-test-data-")
 
 
 # Keeps the fast tests fast. CI sets QUANTLAB_SLOW_LIMIT (seconds): a test that is marked neither `slow` nor `guard` and

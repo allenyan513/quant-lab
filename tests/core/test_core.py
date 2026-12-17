@@ -107,23 +107,23 @@ def test_cli_fake_data_info_and_versions(tmp_path, monkeypatch, capsys):
 def test_env_file(tmp_path, monkeypatch):
     """The .env file is the base and real environment variables win; QUANTLAB_ENV_FILE set to empty reads nothing; a missing file raises; passing a dict never reads a file."""
     f = tmp_path / "my.env"
-    f.write_text("# comment\n\nexport QUANTLAB_DATA_ORIGIN='gs://from-file'\nQUANTLAB_FMP_API_KEY=\"k#1\"\n"
+    f.write_text("# comment\n\nQUANTLAB_MODE=cloud\nexport QUANTLAB_DATA_ORIGIN='gs://from-file'\nQUANTLAB_FMP_API_KEY=\"k#1\"\n"
                  "QUANTLAB_API_TOKEN=file-token\nQUANTLAB_DATA = /from-file\nline without equals sign\n", encoding="utf-8")
-    assert settings.read_env_file(f) == {"QUANTLAB_DATA_ORIGIN": "gs://from-file", "QUANTLAB_FMP_API_KEY": "k#1",
+    assert settings.read_env_file(f) == {"QUANTLAB_MODE": "cloud", "QUANTLAB_DATA_ORIGIN": "gs://from-file", "QUANTLAB_FMP_API_KEY": "k#1",
                                          "QUANTLAB_API_TOKEN": "file-token", "QUANTLAB_DATA": "/from-file"}
-    for name in ("QUANTLAB_DATA_ORIGIN", "QUANTLAB_FMP_API_KEY", "QUANTLAB_DATA"):
+    for name in ("QUANTLAB_MODE", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_FMP_API_KEY", "QUANTLAB_DATA"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "BASE_FILE", tmp_path / "missing.env")         # this test only looks at the file QUANTLAB_ENV_FILE names
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(f))
     monkeypatch.setenv("QUANTLAB_API_TOKEN", "real-token")
     s = settings.load()
-    assert s.data_origin == "gs://from-file" and s.fmp_api_key == "k#1" and s.data_root == Path("/from-file")
+    assert s.cloud and s.data_origin == "gs://from-file" and s.fmp_api_key == "k#1" and s.data_root == Path("/from-file")
     assert s.api_token == "real-token" and s.env_file == f           # both have it: the environment variable wins
     monkeypatch.setenv("QUANTLAB_API_TOKEN", "")                         # an empty environment variable does not count, fall back to the file
     assert settings.load().api_token == "file-token"
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
     s = settings.load()
-    assert s.data_origin is None and s.env_file is None
+    assert not s.cloud and s.data_origin is None and s.env_file is None
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(tmp_path / "nope.env"))
     with pytest.raises(ConfigError, match="does not exist"):
         settings.load()
@@ -133,18 +133,18 @@ def test_env_file(tmp_path, monkeypatch):
 def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
     """.env is the base, the file QUANTLAB_ENV_FILE points to (~/.config/quantlab/prod.env) overrides it, and empty values in files do not override."""
     mine, prod = tmp_path / ".env", tmp_path / "prod.env"
-    mine.write_text("QUANTLAB_API_TOKEN=member\nQUANTLAB_DATA_ORIGIN=https://svc\nQUANTLAB_READ_TOKEN=r\n")
-    prod.write_text("QUANTLAB_API_TOKEN=prod\nQUANTLAB_DATA_ORIGIN=gs://b\nQUANTLAB_FMP_API_KEY=k\nQUANTLAB_READ_TOKEN=\n")
-    for name in ("QUANTLAB_API_TOKEN", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_READ_TOKEN", "QUANTLAB_FMP_API_KEY"):
+    mine.write_text("QUANTLAB_API_TOKEN=member\nQUANTLAB_READ_TOKEN=r\n")
+    prod.write_text("QUANTLAB_API_TOKEN=prod\nQUANTLAB_MODE=cloud\nQUANTLAB_DATA_ORIGIN=gs://b\nQUANTLAB_FMP_API_KEY=k\nQUANTLAB_READ_TOKEN=\n")
+    for name in ("QUANTLAB_API_TOKEN", "QUANTLAB_MODE", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_READ_TOKEN", "QUANTLAB_FMP_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "BASE_FILE", mine)
     monkeypatch.setattr(settings, "REPO", tmp_path)
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
     s = settings.load()
-    assert (s.api_token, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("member", "https://svc", "r", None, mine)
+    assert (s.api_token, s.mode, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("member", "local", None, "r", None, mine)
     monkeypatch.setenv("QUANTLAB_ENV_FILE", str(prod))                    # Allen: switch to the full-rights values explicitly
     s = settings.load()
-    assert (s.api_token, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("prod", "gs://b", "r", "k", prod)
+    assert (s.api_token, s.mode, s.data_origin, s.read_token, s.fmp_api_key, s.env_file) == ("prod", "cloud", "gs://b", "r", "k", prod)
     monkeypatch.setenv("QUANTLAB_ENV_FILE", "")
     assert settings.load().api_token is None                           # set to empty: no file is read
     monkeypatch.delenv("QUANTLAB_ENV_FILE")
@@ -152,6 +152,25 @@ def test_env_is_the_base_and_env_prod_goes_on_top(tmp_path, monkeypatch):
     assert settings.load().env_file is None                               # a fresh clone: no file yet
     monkeypatch.setenv("QUANTLAB_API_TOKEN", "other")
     assert settings.load().api_token == "other"             # the environment variable in the terminal wins
+
+
+def test_mode_and_origin_must_agree(tmp_path):
+    """QUANTLAB_MODE is the one switch (2026-12-17): local (the default) has no master copy, cloud needs one. A mismatch, an
+    unknown mode or the old https:// data entry stops at load, with the fix, instead of quietly running the other way."""
+    assert settings.load({}).mode == "local" and not settings.load({}).cloud
+    s = settings.load({"QUANTLAB_MODE": " Cloud ", "QUANTLAB_DATA_ORIGIN": "gs://b"})
+    assert s.cloud and s.data_origin == "gs://b"
+    refused = [({"QUANTLAB_DATA_ORIGIN": "gs://b"}, "delete QUANTLAB_DATA_ORIGIN"),          # a leftover line on a laptop
+               ({"QUANTLAB_DATA_ORIGIN": "https://svc"}, "online data entry is gone"),
+               ({"QUANTLAB_MODE": "cloud"}, "needs QUANTLAB_DATA_ORIGIN"),
+               ({"QUANTLAB_MODE": "cloud", "QUANTLAB_DATA_ORIGIN": "https://svc"}, "gs://"),
+               ({"QUANTLAB_MODE": "prod"}, "must be local or cloud")]
+    for env, words in refused:
+        with pytest.raises(ConfigError) as e:
+            settings.load(env)
+        assert words in str(e.value) + (e.value.fix or ""), env
+    with pytest.raises(ConfigError):                                    # built by hand too (tests, replace())
+        settings.Settings(data_root=tmp_path, data_origin="gs://b")
 
 
 def test_no_settings_file_is_in_git():

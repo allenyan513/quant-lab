@@ -20,7 +20,7 @@ def settings(request, fresh_store, tmp_path):
     """local: the data directory is the source of truth. origin: the online shape, the data directory is an empty local cache, and the source of truth is in another directory (standing in for the bucket)."""
     if request.param == "local":
         return Settings(data_root=fresh_store.root, code_version="test")
-    return Settings(data_root=tmp_path / "cache", data_origin=str(fresh_store.root), code_version="test")
+    return Settings(data_root=tmp_path / "cache", mode="cloud", data_origin=str(fresh_store.root), code_version="test")
 
 
 def test_real_deps_write_one_day(settings, monkeypatch):
