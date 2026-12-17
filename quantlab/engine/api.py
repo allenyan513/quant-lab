@@ -108,7 +108,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     settings = settings_mod.load()
     live_mode = live_mode or paper
     results = Results(run_dir, run_id, kind="paper" if paper else "live" if live_mode else "backtest", name=project_dir.name,
-                      params=params, start=start, end=end, data_version=store.version,
+                      params=params, start=start, end=end, data_version=store.version, data=store.provenance(),
                       code_version=settings.code_version, where=where or "local")
     if live_mode and not paper:
         objects = ObjectStore(objects_dir, [objects_dir])

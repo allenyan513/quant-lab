@@ -206,7 +206,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 
 | File | What it holds |
 |---|---|
-| `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error |
+| `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error, and `"data"`: which data the run read (`version`, `created_at` of that version, and `sources`, such as `["FMP", "Ken French Data Library", "exchange_calendars (XNYS)"]`, from each table's `TableSpec.source`) |
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
