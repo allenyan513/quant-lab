@@ -263,6 +263,8 @@ uv run ql data review --close 12                     # mark note 12 as seen
 
 Most of these a person can't settle from the numbers alone; it takes looking things up (a split announcement, the share count in a filing). An AI agent on your laptop, such as Claude Code, can do that. QuantLab only gives it the queue and takes its answers:
 
+In Claude Code the repository's skill does all of it: type `/review-data` (or ask it to review the data queue). It reads the queue, looks each item up, shows you its verdicts with their sources, and records them once you say yes (`.claude/skills/review-data/SKILL.md`). By hand, or with another agent:
+
 ```bash
 uv run ql data review --json                         # JSON on stdout: every item, the prices around it, what each verdict means
 # the agent reads it, looks each item up, and writes verdicts.json in the format under answer.format
