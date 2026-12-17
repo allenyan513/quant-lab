@@ -17,9 +17,9 @@ from quantlab.data.store import updated_through
 from quantlab.engine import context, registry
 from quantlab.live import node, paper
 
-CODE = """from AlgorithmImports import *
+CODE = """from quantlab.strategy import *
 
-class Daily(QCAlgorithm):
+class Daily(Algorithm):
     def initialize(self):
         self.set_cash(100_000)
         self.spy = self.add_equity("SPY").symbol
@@ -173,7 +173,7 @@ def test_ql_paper_start_then_list(settings, daily, monkeypatch, capsys):
 
 @pytest.mark.slow
 def test_a_real_node_starts_ticks_and_stops(settings, fresh_store, daily, monkeypatch):
-    """The node's life as a teammate sees it: a detached process that ticks (here the tick fails, logged: the test's strategy
+    """The node's life as a user sees it: a detached process that ticks (here the tick fails, logged: the test's strategy
     folder is not in the repo the process sees), a heartbeat, then ql paper stop."""
     pid = node.spawn(settings, "daily", every=60)
     try:

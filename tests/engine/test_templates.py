@@ -1,5 +1,5 @@
-"""ql new (quantlab/engine/templates.py, quantlab/cli/strategy.py): every answer is checked, with the reason and a new prompt
-(course rubric P3); the folder is written only from checked answers; a copy never takes the original's models or outputs."""
+"""ql new (quantlab/engine/templates.py, quantlab/cli/strategy.py): every answer is checked, with the reason and a new prompt;
+the folder is written only from checked answers; a copy never takes the original's models or outputs."""
 import json
 import shutil
 
@@ -19,7 +19,7 @@ def strategies_dir(tmp_path, monkeypatch):
     d.mkdir()
     shutil.copytree(REAL, d / tpl.DEFAULT, ignore=shutil.ignore_patterns("__pycache__"))      # what every new strategy starts from
     monkeypatch.setattr(registry, "STRATEGIES", d)
-    monkeypatch.setattr(registry, "git_author", lambda cwd=None: ("member_b", "b@example.com"))
+    monkeypatch.setattr(registry, "git_author", lambda cwd=None: "member_b")
     src = d / "long_x"                                       # a strategy that scores with a frozen model and publishes
     src.mkdir()
     (src / "main.py").write_text("class LongX: pass\n", encoding="utf-8")
@@ -64,10 +64,7 @@ def test_parameters_keep_their_kind(key, default, raw, ok):
         assert tpl.check_param(key, default, raw) == ok
 
 
-def test_email_and_description():
-    assert tpl.check_email("") is None and tpl.check_email(" a@b.co ") == "a@b.co"
-    with pytest.raises(ValueError, match="not an email"):
-        tpl.check_email("a@b")
+def test_description():
     assert tpl.check_description("  two   spaces ") == "two spaces" and tpl.check_description("") == ""   # optional
     with pytest.raises(ValueError, match="one sentence"):
         tpl.check_description("x" * (tpl.MAX_DESCRIPTION + 1))
@@ -83,18 +80,17 @@ def test_questions_ask_again_until_each_answer_is_right(strategies_dir, capsys):
     spec = cli._ask_spec(tpl.template(tpl.DEFAULT), {"bonds": "IEF"}, read=answers(
         "RSI Dip", "rsi_dip",                    # 1 name: a space, then right
         "",                                      # 2 author: git's
-        "nope", "",                              #   email: not one, then git's
         "x" * 201, "Buys the dip",               # 3 description: too long, then one sentence (empty is fine too)
         "maybe", ""))                            # create it: not y or n, then yes
-    assert spec == tpl.Spec("rsi_dip", tpl.DEFAULT, "member_b", "b@example.com", "Buys the dip", {"bonds": "IEF"})
+    assert spec == tpl.Spec("rsi_dip", tpl.DEFAULT, "member_b", "Buys the dip", {"bonds": "IEF"})
     err = capsys.readouterr().err
-    for why in ("e.g. rsi_dip", "not an email", "keep it to one sentence", "type y or n"):
+    for why in ("e.g. rsi_dip", "keep it to one sentence", "type y or n"):
         assert why in err
 
 
 def test_refusing_the_summary_writes_nothing(strategies_dir, monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", answers("idea", "", "", "", "n"))   # no description: fine
+    monkeypatch.setattr("builtins.input", answers("idea", "", "", "n"))   # no description: fine
     assert main(["new"]) == 1
     assert not (strategies_dir / "idea").exists()
 
@@ -126,7 +122,7 @@ def test_options_go_through_the_same_checks(strategies_dir, capsys):
 def test_a_new_strategy_is_the_default_template_without_asking(strategies_dir, monkeypatch, capsys):
     """Allen 2026-12-11: ql new asks name, author and description, never a template; the folder backtests as it is."""
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", answers("my_idea", "", "", "", ""))
+    monkeypatch.setattr("builtins.input", answers("my_idea", "", "", ""))
     assert main(["new"]) == 0
     out = capsys.readouterr().out
     d = strategies_dir / "my_idea"
@@ -149,7 +145,7 @@ def test_a_copy_takes_the_code_not_the_models_or_the_outputs(strategies_dir, mon
     assert "a copy of `long_x`" in "".join(nb["cells"][0]["source"])
     assert (d / "main.py").read_text(encoding="utf-8") == "class LongX: pass\n"
     assert json.loads((d / "config.json").read_text(encoding="utf-8")) == {
-        "author": "member_b", "author_email": "b@example.com", "description": "Mine", "parameters": {"version": "vx", "top": "10"},
+        "author": "member_b", "description": "Mine", "parameters": {"version": "vx", "top": "10"},
         "outputs": {"enabled": False}, "live_trade": {"enabled": False}}
     assert "Copied from `strategies/long_x/`" in (d / "README.md").read_text(encoding="utf-8")
 

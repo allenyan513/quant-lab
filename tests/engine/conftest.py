@@ -15,7 +15,7 @@ import pytest
 
 from quantlab.engine.api import run_algorithm
 
-HEADER = "from AlgorithmImports import *\n"
+HEADER = "from quantlab.strategy import *\n"
 
 
 def write_project(root: Path, name: str, code: str, files: dict[str, str] | None = None,

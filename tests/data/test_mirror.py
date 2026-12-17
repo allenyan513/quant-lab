@@ -1,5 +1,5 @@
 """The local data directory and the master copy (quantlab/data/mirror.py, and the master-copy part of store.py). The master copy is a directory standing in for the bucket;
-GcsRemote is tested with a fake storage client for conditional writes."""
+GcsRemote (quantlab/cloud/gcs.py) is tested with a fake storage client for conditional writes."""
 import io
 import os
 import shutil
@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from google.api_core.exceptions import PreconditionFailed
 
+from quantlab.cloud import gcs
 from quantlab.core.errors import QuantLabError, StoreConflict, StoreReadOnly
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, sync
@@ -27,11 +28,33 @@ def origin(store, tmp_path):
 
 
 def _settings(tmp_path, origin, **kw):
-    return Settings(data_root=tmp_path / "local", data_origin=str(origin), code_version="t", **kw)
+    return Settings(data_root=tmp_path / "local", mode="cloud", data_origin=str(origin), code_version="t", **kw)
 
 
 def _files(root: Path) -> set[str]:
     return {p.relative_to(root).as_posix() for layer in ("core", "features") for p in (root / layer).rglob("*.parquet")}
+
+
+def test_the_marker_follows_the_mode(tmp_path, origin, capsys):
+    """The MIRROR file only mirrors QUANTLAB_MODE (2026-12-17). A laptop switched back to local mode loses a leftover
+    marker, so Store writes again instead of calling the directory a read-only copy; the cloud service marks a fresh
+    instance as it starts, before a request reads a file only the bucket has."""
+    s = _settings(tmp_path, origin)
+    shutil.copytree(origin, s.data_root)
+    (s.data_root / mirror.MARK).write_text("https://api-quant-lab.example\n")      # an old setup's address
+    mirror.mark(s)
+    assert (s.data_root / mirror.MARK).read_text().strip() == str(origin)            # cloud: the master named by the settings
+    assert Store(s.data_root).origin == str(origin)
+
+    local = Settings(data_root=s.data_root, code_version="t")
+    assert mirror.ensure_fresh(local) is None and not (s.data_root / mirror.MARK).exists()
+    assert "QUANTLAB_MODE is local" in capsys.readouterr().err
+    Store(s.data_root).begin("own data").abort()                                     # writable: no StoreReadOnly
+
+    from quantlab.cloud.app import create_app
+    fresh = _settings(tmp_path / "instance", origin)
+    create_app(fresh)
+    assert (fresh.data_root / mirror.MARK).read_text().strip() == str(origin)
 
 
 def test_sync_brings_manifests_not_data_then_only_asks_when_stale(tmp_path, origin):
@@ -163,15 +186,14 @@ def test_commit_succeeds_when_a_sync_copied_it_down_first(tmp_path, origin, monk
     assert (origin / "CURRENT").read_text().strip() == version == (s.data_root / "CURRENT").read_text().strip()
 
 
-def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
+def test_writing_under_the_pipeline_lock(tmp_path, origin):
     """The local machine writes to the master copy (ql admin features push): takes the pipeline lock; if the lock is held it errors out and does not force a write."""
-    from quantlab.core.db import advisory_lock
+    from quantlab.data import lock
     from quantlab.features.api import build_features, merge_existing, write_features
-    from quantlab.jobs.daily import PIPELINE_LOCK
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     before = Store(origin).version
-    with mirror.writing(s, connect):
+    with mirror.writing(s):
         local = Store(s.data_root)
         df = build_features(DataPortal(local), [date(2024, 6, 3)], grid="D", names=["roic"])
         version = write_features(local, merge_existing(DataPortal(local), df), note="research: add one day")
@@ -181,24 +203,25 @@ def test_writing_under_the_pipeline_lock(tmp_path, origin, connect):
     assert len(a) == len(b) > 0
     with pytest.raises(StoreReadOnly):                                                     # outside writing: read only again
         Store(s.data_root).begin()
-    with connect() as other, advisory_lock(other, PIPELINE_LOCK) as got:
+    other = _settings(tmp_path / "other", origin)                                          # another machine on the same master
+    with lock.held(other) as got:
         assert got
-        with pytest.raises(QuantLabError, match="write lock is taken"), mirror.writing(s, connect):
+        with pytest.raises(QuantLabError, match="write lock is taken"), mirror.writing(s):
             pass
     assert Store(origin).version == version
 
 
-def test_rollback_moves_the_origin(tmp_path, origin, connect):
+def test_rollback_moves_the_origin(tmp_path, origin):
     s = _settings(tmp_path, origin)
     mirror.ensure_fresh(s, log=lambda *_: None)
     first = Store(origin).version
     txn = Store(s.data_root, writable=True).begin("new version")
     txn.write("calendar", Store(s.data_root).read("calendar").iloc[:-1], replace_table=True)
     txn.commit()
-    mirror.rollback(s, first, connect)
+    mirror.rollback(s, first)
     assert (origin / "CURRENT").read_text().strip() == first == Store(s.data_root).version
     with pytest.raises(QuantLabError, match="has no version"):
-        mirror.rollback(s, "no-such-version", connect)
+        mirror.rollback(s, "no-such-version")
 
 
 def test_runs_and_models_come_down_when_needed(tmp_path, origin):
@@ -329,7 +352,7 @@ class FakeBucket:
 
 def test_gcs_remote_writes_lists_and_swaps():
     bucket = FakeBucket()
-    r = sync.GcsRemote("gs://b/prod", bucket=bucket)
+    r = gcs.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("manifests/v1.json", b"{}", overwrite=False)
     r.write("manifests/v1.json", b"{}", overwrite=False)                                  # same content: left alone
     with pytest.raises(FileExistsError):
@@ -378,11 +401,28 @@ def test_parallel_downloads_of_the_same_file_do_not_collide(tmp_path, monkeypatc
 
 
 def test_gcs_remote_streams_in_chunks(monkeypatch):
-    """The online data entry (/files) reads from the bucket chunk by chunk, not loading everything into memory."""
+    """The results entry (/files) reads from the bucket chunk by chunk, not loading everything into memory."""
     monkeypatch.setattr(sync, "CHUNK", 4)
     bucket = FakeBucket()
-    r = sync.GcsRemote("gs://b/prod", bucket=bucket)
+    r = gcs.GcsRemote("gs://b/prod", bucket=bucket)
     r.write("core/a.parquet", b"0123456789")
     assert list(r.stream("core/a.parquet")) == [b"0123", b"4567", b"89"]
     with pytest.raises(FileNotFoundError):
         next(r.stream("core/missing.parquet"))
+
+
+def test_pipeline_lock_on_a_bucket(tmp_path, monkeypatch):
+    """The lock object in a bucket: created only if absent, so a second taker loses; released by swapping in "free"."""
+    from quantlab.data import lock
+    bucket = FakeBucket()
+    remote = gcs.GcsRemote("gs://b/data", bucket=bucket)
+    monkeypatch.setattr(sync, "remote_of", lambda spec: remote)
+    a = Settings(data_root=tmp_path / "a", mode="cloud", data_origin="gs://b/data", code_version="t")
+    b = Settings(data_root=tmp_path / "b", mode="cloud", data_origin="gs://b/data", code_version="t")
+    with lock.held(a) as got_a:
+        assert got_a and b"owner" in bucket.objects["data/locks/pipeline"]
+        with lock.held(b) as got_b:
+            assert not got_b
+    assert bucket.objects["data/locks/pipeline"] == b"free"
+    with lock.held(b) as got_b:
+        assert got_b

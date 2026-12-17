@@ -29,12 +29,12 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
 
 - **Datasets for short-term research use `short_signal.dataset(store, horizon, first, features)`**: it reads the features table's daily grid directly, the same numbers production scoring uses.
   Adding a feature = registering a feature in `quantlab/features/`, then backfilling its history. **One-off heavy jobs like backfills are done locally** (the service machine is small):
-  `ql admin features build --grid D --from … --to … --stage data/stage/features` computes everything first (one file per year, doesn't touch the bucket or take the lock; rerunning after an interruption resumes),
-  then `ql admin features push data/stage/features` uploads it in one go (takes the pipeline lock, one data version; avoid 17:00–22:30 ET). For one day use `--date`; for a few days, `--from … --to …` without `--stage`.
+  `ql admin features build --grid D --from … --to … --stage data/stage/features` computes everything first (one file per year, doesn't take the lock; rerunning after an interruption resumes),
+  then `ql admin features push data/stage/features` writes it in one go (takes the pipeline lock, one data version; on the owner's bucket avoid 17:00–22:30 ET). For one day use `--date`; for a few days, `--from … --to …` without `--stage`.
   `build_dataset` (the prototype) is kept only so notebooks 5–7 can be reproduced.
 - The monthly grid = the daily grid's rows on the first day of each month, included automatically when the daily grid is written; it isn't built separately.
-- `study()` is connected to the production database (by default the teammate account, which can write study registrations): it registers every time; the run directory goes up through `PUT /files/runs/…` when the master is the data entry point (write-once), or straight to the bucket when connected to it.
-  **For trial runs use `register=False`**; run it for real once settled.
+- `study()` registers every run in its run directory (`runs/<run_id>/run.json`; no database since 2026-12-14): `ql admin study list` reads those, and with a bucket
+  as the master copy the directory goes up to it too. **For trial runs use `register=False`** (marked `draft`, left out of the list and the trial count); run it for real once settled.
   Figures written after leaving the `with`: `run.upload()`.
 - **Name a study by its direction with a prefix** (`short_` for the 7-day signal, `single_feature` (`single_factor` before 2026-12-01), `long_model`, `baseline`, `ml_lgbm_`, `lab_` for the 12-month ranking):
   studies are listed grouped by name (`ql admin study list`), not by strategy.
@@ -42,7 +42,7 @@ How-tos for people: `docs/tutorials/2-explore-data.md`, `4-study-a-feature.md`, 
   on the short-horizon ruler (`daily.py`); `ql backtest` runs it by itself.
 - Ablation (`ql admin lab ablate`) is registered as a study named `lab_ablate`; it supports only monthly horizons; the short-term signal (7 trading days) has no ablation tool yet.
 - Backtests (`ql backtest`, laptops only) stay on the laptop: run directory and report.html only. Sharing them (database rows, upload,
-  `backtest_curves`) was removed on 2026-12-07; studies still register and upload.
+  `backtest_curves`) was removed on 2026-12-07.
 
 ## Mining factors from papers (`research/03_paper_factors/<author year_factor>/`)
 

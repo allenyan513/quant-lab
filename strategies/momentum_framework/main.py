@@ -1,7 +1,4 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
 class MomentumFrameworkAlpha(AlphaModel):
@@ -44,11 +41,11 @@ class MomentumFrameworkAlpha(AlphaModel):
         return insights
 
 
-class MomentumFramework(QCAlgorithm):
+class MomentumFramework(Algorithm):
     """Momentum top 20 (framework example): the same idea as momentum_top20,
     with each step as a component you can swap on its own.
 
-    Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
+    Written in the four-step framework (quantlab/engine/framework.py). Each step is one component,
     so you only swap the piece you want to study:
       1. Alpha                    MomentumFrameworkAlpha (above)
                                   emits insights: which stocks to be long, and for how long

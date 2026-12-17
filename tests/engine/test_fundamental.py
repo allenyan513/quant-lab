@@ -7,13 +7,13 @@ import pytest
 
 from quantlab.data import calendar as cal
 from quantlab.engine import fundamental as fund
-from quantlab.engine.exports import FieldNotMapped, QuantBook, Symbol
+from quantlab.engine.exports import FieldNotMapped, ResearchBook, Symbol
 from quantlab.testing import cases as K
 
 
 @pytest.fixture
 def qb(store):
-    return QuantBook(store, as_of=datetime(2024, 6, 3, 0, 0))
+    return ResearchBook(store, as_of=datetime(2024, 6, 3, 0, 0))
 
 
 def _get(f, path):
@@ -55,8 +55,8 @@ def test_twelve_months_by_hand(qb):
 
 def test_restated_before_and_after(store):
     before = cal.prev_session(cal.prev_session(K.RESTATED_KNOWN))
-    qb1 = QuantBook(store, as_of=datetime.combine(before, datetime.min.time().replace(hour=23)))
-    qb2 = QuantBook(store, as_of=datetime(2022, 3, 17, 9, 0))
+    qb1 = ResearchBook(store, as_of=datetime.combine(before, datetime.min.time().replace(hour=23)))
+    qb2 = ResearchBook(store, as_of=datetime(2022, 3, 17, 9, 0))
     s = Symbol(K.RESTATED, "r")
     v1 = qb1.fundamentals(s).financial_statements.income_statement.net_income.twelve_months
     v2 = qb2.fundamentals(s).financial_statements.income_statement.net_income.twelve_months
@@ -106,7 +106,7 @@ def test_matches_feature_table(store):
     """For the same rating day, the fundamental object's ROIC, earnings yield and the features table agree.
     The same for foreign-currency statements (FOREIGN, CURRENCY_SWITCH): statement amounts are all converted to USD at D-1's exchange rate."""
     d = date(2024, 6, 3)
-    qb = QuantBook(store, as_of=datetime.combine(d, datetime.min.time()))
+    qb = ResearchBook(store, as_of=datetime.combine(d, datetime.min.time()))
     x = qb.portal.features(names=["roic", "earnings_yield"], on=d, grid="M", only_universe=False)
     funds = dict(zip(x.index, qb.fundamentals([Symbol(int(s), "x") for s in x.index]), strict=True))
     checked = 0

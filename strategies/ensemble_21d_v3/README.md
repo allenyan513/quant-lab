@@ -37,7 +37,7 @@ uv run ql backtest ensemble_21d_v3 --param start=2012-01-03 --param end=2019-12-
 
 | File | What it is |
 |---|---|
-| `main.py` | wires the four steps of the QC framework, trains the yearly model |
+| `main.py` | wires the four steps of the framework, trains the yearly model |
 | `alpha.py` | 1. Alpha: buy / hold / sell |
 | `portfolio.py` | 2. Portfolio construction: 1 / volatility, never borrowing |
 | `risk.py` | 3. Risk: the drawdown cut |

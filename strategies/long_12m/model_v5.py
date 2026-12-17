@@ -1,7 +1,7 @@
 """Model v5: the definition of the old online shadow model v3, with the data switched to FMP (decision D1). On the new platform it is the main model (Allen 2026-11-19:
 on FMP data v5 passes the qualification line and v4 does not).
 
-The old definition is in legends/qc-lab/quantconnect/04_stock_grades/model_v3.py:
+The old definition (the old project's model_v3.py):
 - First compute v4's score and assign grades by schema 2: S + A = the top 30%.
 - Within that 30%, rank by profit stability (profit_stability) as a percentile; those without this feature go in the middle (0.5).
 - The top 30%'s score = 1 + this percentile (v4's score is at most 1, so they still rank above the rest as a group); B, C, D are identical to v4, one by one.

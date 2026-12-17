@@ -4,7 +4,6 @@ Tests pass a fake Deps and do not use this file.
 from datetime import date
 from functools import partial
 
-from quantlab.core import db
 from quantlab.core.settings import Settings
 from quantlab.data import mirror, quality
 from quantlab.data import update as data_update
@@ -14,18 +13,17 @@ from quantlab.features import api as features
 from quantlab.live import outputs
 
 from .daily import Deps
+from .runs import RunBook
 
 
 def real_deps(settings: Settings) -> Deps:
-    connect = partial(db.connect, settings.db_url())
-
     def open_store():
         # when there is a source of truth, first look at its CURRENT (data files are downloaded only when used). The pipeline holds the lock itself, so it may write: on commit it pushes to the source of truth
         mirror.ensure_fresh(settings, force=True)
         return Store(settings.data_root, writable=True)
 
     def update_data(store, day: date):
-        return data_update.update(store, day, settings, quality.DbReviews(connect))
+        return data_update.update(store, day, settings, quality.FileReviews(settings))
 
     def has_features(store, as_of: date) -> bool:
         return not DataPortal(store).features(on=as_of, grid="D", only_universe=False).empty
@@ -41,8 +39,9 @@ def real_deps(settings: Settings) -> Deps:
         df = features.with_month_rows(portal, features.build_features(portal, [as_of], grid="D"))   # also write a monthly grid for the first day of the month
         return features.write_features(store, df, note=f"features {as_of} (daily pipeline)")
 
-    return Deps(settings=settings, connect=connect, open_store=open_store, updated_through=data_update.updated_through,
-                update_data=update_data, record_checks=quality.record_checks, record_issues=quality.record_issues,
+    return Deps(settings=settings, runs=RunBook(settings), open_store=open_store, updated_through=data_update.updated_through,
+                update_data=update_data, record_checks=partial(quality.record_checks, settings),
+                record_issues=partial(quality.record_issues, settings),
                 has_features=has_features, build_features=build_features,
                 output_strategies=outputs.output_strategies,
                 has_result=has_result,

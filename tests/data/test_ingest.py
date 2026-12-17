@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from quantlab.data.ingest import current_symbols, prices, securities, statements
+from quantlab.data.providers.fmp import parse
 from quantlab.data.quality import blocking_failures, run_checks
 from quantlab.data.schemas import TABLES
 from quantlab.data.store import Store
@@ -145,12 +146,12 @@ def test_price_rows_read_the_misleading_field_names():
            {"symbol": "AAA", "date": "2024-01-02", "adjOpen": 1, "adjHigh": 1, "adjLow": 1, "adjClose": 1.0, "volume": 1},
            {"symbol": "AAA", "date": "2024-01-04", "adjOpen": 10, "adjHigh": 10, "adjLow": 10, "adjClose": 0, "volume": 10},
            {"symbol": "AAA", "date": "2024-01-05", "adjOpen": 10, "adjHigh": 10, "adjLow": 10, "adjClose": None, "volume": 10}]
-    got = prices.price_rows(7, raw)
+    got = parse.price_rows(7, raw)
     assert got["date"].tolist() == [ts("2024-01-02"), ts("2024-01-03")]            # ascending; for a repeated date keep the first; rows without a close are dropped
     assert got.iloc[0][["open", "high", "low", "close", "volume"]].tolist() == [10.0, 10.0, 9.5, 10.0, 0.0]   # missing ones are filled with the close
     assert got.iloc[1]["close"] == 10.8 and (got["sid"] == 7).all() and (got["known_date"] == got["date"]).all()
     TABLES["prices_daily"].arrow(got)
-    assert prices.price_rows(7, []).empty
+    assert parse.price_rows(7, []).empty
 
 
 def test_restated_counts_changed_closes():
@@ -165,7 +166,7 @@ def test_split_rows():
            {"symbol": "A", "date": "2022-01-03", "numerator": 1, "denominator": 1},        # 1:1 is not a split
            {"symbol": "A", "date": "2022-02-01", "numerator": 3, "denominator": 0},        # denominator is 0: dropped
            {"symbol": "A", "date": None, "numerator": 2, "denominator": 1}]
-    got = prices.split_rows(3, raw)
+    got = parse.split_rows(3, raw)
     assert got["ratio"].tolist() == [4.0, 0.1] and (got["known_date"] == got["date"]).all()
     TABLES["splits"].arrow(got)
 
@@ -174,7 +175,7 @@ def test_dividend_rows_use_the_raw_amount_and_add_same_day_payments():
     raw = [{"symbol": "A", "date": "2020-08-07", "dividend": 0.82, "adjDividend": 0.205},
            {"symbol": "A", "date": "2020-08-07", "dividend": 0.10, "adjDividend": 0.025},
            {"symbol": "A", "date": "2020-05-08", "dividend": 0, "adjDividend": 0}]
-    got = prices.dividend_rows(3, raw)
+    got = parse.dividend_rows(3, raw)
     assert got["ex_date"].tolist() == [ts("2020-08-07")] and got["amount"].iloc[0] == pytest.approx(0.92)
     TABLES["dividends"].arrow(got)
 
@@ -189,6 +190,31 @@ def test_cap_rows_use_fmp_when_given_and_carry_shares_otherwise():
     assert got["shares"].tolist() == [10.0, 10.0, 40.0, 40.0]                      # shares are multiplied by 4 from the split day
     assert got["market_cap"].tolist() == [1000.0, 1100.0, 1200.0, 1240.0]          # days without a given market cap: shares x close
     TABLES["market_cap"].arrow(got.reset_index())
+
+
+def _filings(shares, known):
+    return pd.DataFrame({"sid": 1, "freq": "Q", "period_end": pd.to_datetime(known) - pd.Timedelta(days=30), "version": 1,
+                         "known_date": pd.to_datetime(known), "shares_diluted": shares})
+
+
+def test_statement_shares_restated_for_a_later_split_are_not_split_again():
+    """FMP restates old filings to the shares after a later split; carrying them through the split again made the
+    caps before it 10x too large (NFLX $4.3T)."""
+    px = pd.DataFrame({"sid": 1, "date": pd.to_datetime(["2025-11-14", "2025-11-17", "2026-02-02"]),
+                       "close": [1000.0, 100.0, 100.0]})
+    splits = pd.DataFrame({"sid": [1], "date": pd.to_datetime(["2025-11-17"]), "ratio": [10.0]})
+    no_caps = pd.DataFrame(columns=["sid", "date", "market_cap"])
+    known = ["2025-04-20", "2025-10-20", "2026-01-25"]
+    restated = prices.statement_shares(_filings([4.4e9, 4.3e9, 4.3e9], known), splits)
+    as_reported = prices.statement_shares(_filings([4.4e8, 4.3e8, 4.3e9], known), splits)
+    for seed in (restated, as_reported):
+        assert seed["shares"].tolist() == pytest.approx([4.4e8, 4.3e8, 4.3e9])       # each on its own day's basis
+        caps = prices.cap_rows(no_caps, px, splits, seed)["market_cap"].tolist()
+        assert caps == pytest.approx([4.3e11, 4.3e11, 4.3e11])
+    # no filing after the split yet: can't be told, taken as reported (and without splits: as before)
+    early = _filings([4.4e9, 4.3e9], known[:2])
+    assert prices.statement_shares(early, splits)["shares"].tolist() == [4.4e9, 4.3e9]
+    assert prices.statement_shares(early)["shares"].tolist() == [4.4e9, 4.3e9]
 
 
 def test_cap_rows_start_from_the_last_known_shares():
@@ -224,7 +250,7 @@ def three(period, accepted, revenue=100.0, net=10.0):
     ("2024-07-03 16:30:00", "2024-07-05"),      # after the close the day before a holiday: after the holiday
 ])
 def test_known_date_follows_the_acceptance_time(accepted, known):
-    got = statements.transform(7, "Q", *three("2024-03-31", accepted))
+    got = parse.statement_rows(7, "Q", *three("2024-03-31", accepted))
     assert got["known_date"].iloc[0] == ts(known) and not got["known_imputed"].iloc[0]
     assert statements.known_session(datetime.fromisoformat(accepted)) == date.fromisoformat(known)
 
@@ -232,7 +258,7 @@ def test_known_date_follows_the_acceptance_time(accepted, known):
 def test_transform_maps_fields_and_takes_the_latest_acceptance():
     i, b, c = three("2024-03-31", "2024-05-02 08:00:00")
     b[0]["acceptedDate"] = "2024-05-08 17:00:00"                                   # the balance sheet arrived late: the latest one wins
-    got = statements.transform(7, "Q", i, b, c)
+    got = parse.statement_rows(7, "Q", i, b, c)
     row = got.iloc[0]
     assert (row["sid"], row["freq"], row["version"], row["fiscal_year"], row["fiscal_period"], row["currency"]) == \
            (7, "Q", 1, 2024, "Q1", "USD")
@@ -246,7 +272,7 @@ def test_transform_maps_fields_and_takes_the_latest_acceptance():
 @pytest.mark.parametrize("freq, accepted, days", [("Q", "2024-03-31 00:00:00", 45), ("A", "2024-04-05 06:00:00", 90),
                                                    ("Q", None, 45)])
 def test_placeholder_acceptance_is_imputed(freq, accepted, days):
-    got = statements.transform(7, freq, *three("2024-03-31", accepted))
+    got = parse.statement_rows(7, freq, *three("2024-03-31", accepted))
     assert got["known_imputed"].iloc[0]
     assert got["accepted_at"].iloc[0] == ts("2024-03-31") + pd.Timedelta(days=days)
     assert got["known_date"].iloc[0] >= got["accepted_at"].iloc[0].normalize()
@@ -254,24 +280,24 @@ def test_placeholder_acceptance_is_imputed(freq, accepted, days):
 
 def test_transform_needs_all_three_statements():
     i, b, c = three("2024-03-31", "2024-05-02 08:00:00")
-    assert statements.transform(7, "Q", i, b, []).empty
+    assert parse.statement_rows(7, "Q", i, b, []).empty
     c[0]["date"] = "2023-12-31"                                                    # the cash flow statement is for a different period: does not match
-    assert statements.transform(7, "Q", i, b, c).empty
-    two = statements.transform(7, "Q", i + three("2023-12-31", "2024-02-01 08:00:00")[0],
+    assert parse.statement_rows(7, "Q", i, b, c).empty
+    two = parse.statement_rows(7, "Q", i + three("2023-12-31", "2024-02-01 08:00:00")[0],
                                b + three("2023-12-31", "2024-02-01 08:00:00")[1],
                                c[:0] + three("2024-03-31", "2024-05-02 08:00:00")[2])
     assert two["period_end"].tolist() == [ts("2024-03-31")]
 
 
 def test_merge_versions():
-    old = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
-    same = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
+    old = parse.statement_rows(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
+    same = parse.statement_rows(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
     assert statements.merge_versions(old, same, date(2024, 6, 3)).empty            # unchanged: not written
 
-    tiny = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=10.0 + 1e-9))
+    tiny = parse.statement_rows(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=10.0 + 1e-9))
     assert statements.merge_versions(old, tiny, date(2024, 6, 3)).empty            # within tolerance: not a change
 
-    changed = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=8.0))
+    changed = parse.statement_rows(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00", net=8.0))
     add = statements.merge_versions(old, changed, date(2024, 6, 3))
     assert add["version"].tolist() == [2] and add["net_income"].iloc[0] == 8.0
     assert add["known_date"].iloc[0] == ts("2024-06-03")                           # the day the change was found
@@ -283,12 +309,12 @@ def test_merge_versions():
     third = statements.merge_versions(both, same, date(2024, 6, 5))
     assert third["version"].tolist() == [3]                                        # changed back again: also a change
 
-    new_period = statements.transform(7, "Q", *three("2024-03-31", "2024-05-02 08:00:00"))
+    new_period = parse.statement_rows(7, "Q", *three("2024-03-31", "2024-05-02 08:00:00"))
     add = statements.merge_versions(old, pd.concat([same, new_period]), date(2024, 6, 3))
     assert add["period_end"].tolist() == [ts("2024-03-31")] and add["version"].tolist() == [1]
     assert add["known_date"].iloc[0] == ts("2024-05-02")                           # a new period: the day computed from the received time
 
-    filled = statements.transform(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
+    filled = parse.statement_rows(7, "Q", *three("2023-12-31", "2024-02-01 08:00:00"))
     filled["gross_profit"] = 40.0                                                  # it was empty and now has a value: counts as a change
     assert statements.merge_versions(old, filled, date(2024, 6, 3))["version"].tolist() == [2]
     assert len(statements.merge_versions(old.iloc[:0], same, date(2024, 6, 3))) == 1
@@ -345,15 +371,15 @@ def test_checks_catch_each_kind_of_damage(store, tmp_path):
     wrong_split = broken(store, tmp_path / "e", "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     checks = run_checks(wrong_split, date(2022, 6, 3))
     split = {c.name: c for c in checks}["splits.consistent"]
-    assert not blocking_failures(checks)                                # a bad split isolates its stock (quarantine.py)
-    assert not split.ok and split.isolate and str(K.SPLIT_4_FOR_1) in split.detail
+    assert [c.name for c in blocking_failures(checks)] == ["splits.consistent"]   # stops the update until judged
+    assert not split.ok and str(K.SPLIT_4_FOR_1) in split.detail
     warn = [c for c in run_checks(store, day, restated=7) if not c.ok]
     assert [(c.name, c.level) for c in warn] == [("prices.restated", "warn")] and "7 closing prices" in warn[0].detail
 
 
 def test_a_split_judged_real_passes(store, tmp_path):
-    """FMP's split does not match the price, and a person judged it real (kind = split, day = split date): splits.consistent passes.
-    "wrong" (the data is wrong) and verdicts of other kinds do not count: the stock stays quarantined until a refetch fixes it."""
+    """FMP's split does not match the price: once a person judged it (kind = split, day = split date), real or wrong,
+    splits.consistent passes (the update leaves a split judged wrong out of the data). Verdicts of other kinds do not count."""
     from quantlab.data.quality import MemoryReviews
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     day = date(2022, 6, 3)
@@ -363,19 +389,19 @@ def test_a_split_judged_real_passes(store, tmp_path):
     reviews.set("cap", K.SPLIT_4_FOR_1, when.date(), "real")
     assert not split().ok
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "wrong")
-    assert not split().ok
+    assert split().ok
     reviews.set("split", K.SPLIT_4_FOR_1, when.date(), "real")
     assert split().ok
 
 
 def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
-    """Blocked splits are put into items one by one (ql admin data blocked lists them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
+    """Blocked splits are put into items one by one (ql data review walks them for a person to judge): sid, ticker, split date, ratio, the two days' closes, and the converted multiple."""
     wrong_split = broken(store, tmp_path, "splits", lambda d: d.assign(ratio=d["ratio"].replace(4.0, 1.5)))
     when = wrong_split.read("splits", where="sid = ? and ratio = 1.5", params=[K.SPLIT_4_FOR_1])["date"].iloc[0]
     check = {c.name: c for c in run_checks(wrong_split, date(2022, 6, 3))}["splits.consistent"]
     [item] = check.items
     assert (item["kind"], item["sid"], item["day"], item["ratio"]) == ("split", K.SPLIT_4_FOR_1, f"{when:%Y-%m-%d}", 1.5)
-    assert item["symbol"] and item["symbol"] in check.detail and "ql admin data review" in check.detail
+    assert item["symbol"] and item["symbol"] in check.detail and "ql data review" in check.detail
     assert item["move"] == pytest.approx(item["close"] * 1.5 / item["prev_close"]) and not 0.5 <= item["move"] <= 2
     assert not {c.name: c for c in run_checks(store, date(2022, 6, 3))}["splits.consistent"].items   # a passing check gives none
 
@@ -383,7 +409,6 @@ def test_a_stuck_split_lists_what_to_judge(store, tmp_path):
 def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
     """FMP sometimes gives the same period different period-ends in the three statements (MSTR 2026 Q3: income statement 10-25, the other two 09-30). Match by fiscal year and quarter,
     take the period-end that most agree on; if all three differ take the balance sheet's; ones too far apart are not the same period."""
-    from quantlab.data.ingest.statements import transform
 
     def row(d, fy, p, acc, **kw):
         return {"date": d, "fiscalYear": fy, "period": p, "acceptedDate": acc, "reportedCurrency": "USD", **kw}
@@ -399,7 +424,7 @@ def test_statements_align_by_fiscal_quarter_when_period_ends_disagree():
           row("2026-07-26", "2026", "Q2", "2026-07-30 08:00:00", freeCashFlow=2),
           row("2026-03-29", "2026", "Q1", "2026-05-06 08:00:00", freeCashFlow=3),
           row("2025-12-31", "2025", "Q4", "2026-02-19 08:00:00", freeCashFlow=4)]
-    t = transform(1, "Q", inc, bal, cf)
+    t = parse.statement_rows(1, "Q", inc, bal, cf)
     assert t["period_end"].tolist() == [ts("2026-04-02"), ts("2026-06-30"), ts("2026-09-30")]
     assert t["revenue"].tolist() == [8, 9, 10] and t["fcf"].tolist() == [3, 2, 1] and t["total_assets"].tolist() == [80, 90, 100]
     assert t["known_date"].iloc[-1] == ts("2026-11-02")          # the latest received time among the three statements
@@ -409,9 +434,9 @@ def test_prices_and_actions_stay_on_sessions():
     """Prices on non-trading days are dropped; splits and dividends on closed days move to the next trading day (known_date is always a trading day)."""
     rows = [{"date": "2024-11-29", "adjClose": 10.0, "volume": 5}, {"date": "2024-11-30", "adjClose": 0.1, "volume": 1},
             {"date": "2024-11-28", "adjClose": 0.2, "volume": 1}]
-    assert prices.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
-    sp = prices.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1},
+    assert parse.price_rows(3, rows)["date"].tolist() == [ts("2024-11-29")]
+    sp = parse.split_rows(3, [{"date": "2001-09-12", "numerator": 2, "denominator": 1},
                                {"date": "1954-05-05", "numerator": 3, "denominator": 1}])     # anything before the calendar starts is dropped
     assert sp["date"].tolist() == sp["known_date"].tolist() == [ts("2001-09-17")]
-    dv = prices.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
+    dv = parse.dividend_rows(3, [{"date": "2024-11-28", "dividend": 0.5}, {"date": "2024-11-29", "dividend": 0.1}])
     assert dv["ex_date"].tolist() == [ts("2024-11-29")] and dv["amount"].iloc[0] == pytest.approx(0.6)

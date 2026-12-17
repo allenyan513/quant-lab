@@ -117,7 +117,7 @@ def test_new_versions_first_time_then_unchanged_then_revised():
 
 def _ingest(store: Store, day: date, texts) -> tuple[str, Context]:
     txn = store.begin("test")
-    ctx = Context(store=store, txn=txn, fmp=None, day=day, log=lambda m: None)
+    ctx = Context(store=store, txn=txn, source=None, day=day, log=lambda m: None)
     french.ingest(ctx, zipped(texts))
     return txn.commit(), ctx
 

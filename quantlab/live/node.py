@@ -179,7 +179,7 @@ def tick(settings, name: str) -> dict:
         store = Store(settings.data_root)
         last = updated_through(store)
         if last is None:
-            return {"state": "waiting", "detail": "no data yet: uv run ql data pull", "latest": None}
+            return {"state": "waiting", "detail": "no data yet: uv run ql data update", "latest": None}
         config = strategy_config.load(d)
         strategy = paper.PaperStrategy(name, d, registry.code_fingerprint(d) or "", dict(config.parameters))
         due = cal.next_session(last)

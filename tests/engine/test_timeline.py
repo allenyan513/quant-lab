@@ -13,7 +13,7 @@ from quantlab.data.store import Store
 from quantlab.testing import cases as K
 
 RECORDER = """
-class Recorder(QCAlgorithm):
+class Recorder(Algorithm):
     def initialize(self):
         self.rec = []
         self.spy = self.add_equity("SPY").symbol
@@ -96,7 +96,7 @@ def test_prices_seen_at_open_are_previous_close(runner, portal):
 # -- Truncation test: data that ends at X versus longer data; every product of a run up to X is byte-identical --
 
 PROBE = """
-class Probe(QCAlgorithm):
+class Probe(Algorithm):
     def initialize(self):
         self.syms = [self.add_equity(t).symbol for t in ("SPY", "C030", "XYZ.B", "NEWN")]
         self.add_universe(self.select)
@@ -181,7 +181,7 @@ class DataPortalLike:
 # -- Single-day run: the data does not have D yet --
 
 LIVE = """
-class Live(QCAlgorithm):
+class Live(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.morning)
@@ -226,7 +226,7 @@ class Rising(AlphaModel):
         return [Insight.price(s, timedelta(days=5), InsightDirection.UP, magnitude=1.0) for s in data.bars]
 
 
-class Framework(QCAlgorithm):
+class Framework(Algorithm):
     def initialize(self):
         self.add_equity("SPY")
         self.set_alpha(Rising())
@@ -243,7 +243,7 @@ def test_a_set_alpha_strategy_emits_on_a_live_day(runner):
 
 
 START = """
-class Start(QCAlgorithm):
+class Start(Algorithm):
     def initialize(self):
         self.set_start_date(2023, 3, 1)
         self.set_end_date(2023, 3, 3)
@@ -264,7 +264,7 @@ def test_initialize_reads_data_as_of_the_start(runner):
 
 def test_reading_before_set_start_date_says_so(runner):
     code = """
-class Early(QCAlgorithm):
+class Early(Algorithm):
     def initialize(self):
         self.add_equity("SPY")
         self.set_start_date(2023, 3, 1)
@@ -281,7 +281,7 @@ def test_no_events_day_does_not_touch_data(runner, monkeypatch):
     real = portal_mod.DataPortal.at
     monkeypatch.setattr(portal_mod.DataPortal, "at", lambda self, t: calls.append(t) or real(self, t))
     code = """
-class Monthly(QCAlgorithm):
+class Monthly(Algorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.month_start(), self.time_rules.at(9, 0), self.go)
     def go(self):
@@ -297,7 +297,7 @@ def test_a_ticker_listed_after_the_start_is_still_found(runner):
     """The fake data starts in 2020: SPY has no security on 2015-01-01, so initialize takes it from the end of the data
     (identity only) and its prices come once they exist."""
     code = """
-class Early(QCAlgorithm):
+class Early(Algorithm):
     def initialize(self):
         self.set_start_date(2015, 1, 1)
         self.set_end_date(2020, 1, 10)
@@ -317,7 +317,7 @@ def test_an_order_during_market_hours_says_when_it_fills(runner):
     """Daily data: an order placed at 10:00 fills at the next open. The log says so once per event; orders before the open and at
     the close say nothing."""
     code = """
-class Intraday(QCAlgorithm):
+class Intraday(Algorithm):
     def initialize(self):
         self.set_start_date(2024, 1, 2)
         self.set_end_date(2024, 1, 5)

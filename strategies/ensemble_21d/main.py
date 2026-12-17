@@ -1,8 +1,5 @@
-# region imports
-from AlgorithmImports import *
 from ensemble import FEATURES, Ensemble
-
-# endregion
+from quantlab.strategy import *
 
 H = 21                          # horizon: the label is the rank of the return over the next 21 trading days
 FIRST = "2008-01-02"            # earliest rating day trained on (the daily features grid starts here)
@@ -87,7 +84,7 @@ class BandedEqualWeighting(PortfolioConstructionModel):
         return out
 
 
-class Ensemble21d(QCAlgorithm):
+class Ensemble21d(Algorithm):
     """Ensemble 21d: buy the top 10% of the universe by an ensemble of LightGBM and logistic regression rankings of the
     next 21 trading days, and hold each pick about four weeks.
 

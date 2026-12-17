@@ -6,8 +6,8 @@ simplest one that trades. `--template` takes another: "ml", or any strategy's na
     template(name, root=None) -> Template    the one called name; ValueError with the list when there is none
     templates(root=None) -> list[Template]   "ml" (built in), then every strategy in strategies/: any one can be copied
     check_name(raw, root=None) -> str         each check returns the clean value or raises ValueError saying why, so the
-    check_author(raw) -> str                  command line can print the reason and ask again (course rubric P3); the same
-    check_email(raw) -> str | None            checks run on the options of a non-interactive `ql new <name> --template ...`
+    check_author(raw) -> str                  command line can print the reason and ask again; the same checks run on the
+                                              options of a non-interactive `ql new <name> --template ...`
     check_description(raw) -> str
     check_param(key, default, raw) -> str
     create(spec, root=None) -> Path           write strategies/<name>/; nothing is written until every answer is checked
@@ -35,7 +35,6 @@ from . import registry
 
 DEFAULT = "stock_bonds_7030"          # the strategy folder a new strategy starts from
 BUILTIN = "ml"
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_DESCRIPTION = 200
 
 
@@ -56,7 +55,6 @@ class Spec:
     name: str
     template: str
     author: str
-    email: str | None
     description: str
     parameters: dict
 
@@ -108,18 +106,10 @@ def check_name(raw: str, root: Path | None = None) -> str:
 def check_author(raw: str) -> str:
     author = " ".join((raw or "").split())
     if not author:
-        raise ValueError("an author is needed: your name, as teammates know you")
+        raise ValueError("an author is needed: your name, as you want it shown")
     if len(author) > 80:
         raise ValueError("80 characters at most")
     return author
-
-
-def check_email(raw: str) -> str | None:
-    """Optional: empty is fine."""
-    email = (raw or "").strip()
-    if email and not EMAIL.match(email):
-        raise ValueError(f"{email!r} is not an email address (empty is fine)")
-    return email or None
 
 
 def check_description(raw: str) -> str:
@@ -167,7 +157,7 @@ def create(spec: Spec, root: Path | None = None) -> Path:
     strategy's code (see the module docstring), then config.json with the answers."""
     base = Path(root or registry.STRATEGIES)
     if spec.template == BUILTIN:
-        d = registry.scaffold(spec.name, spec.description, spec.author, root=base, owner_email=spec.email)
+        d = registry.scaffold(spec.name, spec.description, spec.author, root=base)
     else:
         src = base / spec.template
         if not (src / "main.py").is_file():
@@ -183,7 +173,7 @@ def create(spec: Spec, root: Path | None = None) -> Path:
         (d / "README.md").write_text(COPY_README.format(name=spec.name, owner=spec.author, template=spec.template,
                                                         description=spec.description or "(One sentence: how does this strategy make money?)"),
                                      encoding="utf-8")
-    config = {"author": spec.author, "author_email": spec.email, "description": spec.description,
+    config = {"author": spec.author, "description": spec.description,
               "parameters": dict(spec.parameters), "outputs": {"enabled": False},
               "live_trade": {"enabled": False}}
     if not config["parameters"]:

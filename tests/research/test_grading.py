@@ -1,20 +1,12 @@
 """The ruler: a hand-made small panel, hand-computed Newey-West examples, the random baseline, the format of
-evaluation.json,
-and number-by-number comparison with the old code (legends/)."""
+evaluation.json."""
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from quantlab.research import grading as G
-
-LEGENDS = Path(__file__).resolve().parents[2] / "legends" / "qc-lab" / "quantconnect" / "00_research" / "grading.py"
-for _up in Path(__file__).resolve().parents:                    # no legends/ in the worktree: look up for the main repo's
-    if (_up / "legends").is_dir():
-        LEGENDS = _up / "legends" / "qc-lab" / "quantconnect" / "00_research" / "grading.py"
-        break
 
 
 def _small():
@@ -119,48 +111,3 @@ def test_random_grading_is_reproducible():
     assert abs(a["main"].mean()) < 3                              # the main metric under random grading is near 0
     assert list(ga.columns) == G.GRADES and len(a) == 50
 
-
-# -- number-by-number comparison with the old code --
-
-
-def _old_grading():
-    """Load the old grading.py by path (only in this test). Remove the QC import on the first line; it sets the
-    matplotlib style on import."""
-    import matplotlib
-    matplotlib.use("Agg")
-    src = LEGENDS.read_text().replace("from AlgorithmImports import *", "")
-    ns: dict = {"__name__": "legends_grading"}
-    exec(compile(src, str(LEGENDS), "exec"), ns)                  # noqa: S102
-    return ns
-
-
-@pytest.mark.laptop                                                    # the old code draws with matplotlib
-@pytest.mark.skipif(not LEGENDS.exists(), reason="No legends/ (not in CI): skip the comparison with the old code")
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")            # the old code takes the mean of an empty slice when there is only one segment
-def test_same_numbers_as_old_code():
-    old = _old_grading()
-    d = _panel()
-    o = d.rename(columns={"m": "month", "symbol": "ticker", "adv_60d": "adv"})
-    ev_old = old["evaluate"](o, o["score"])
-    ev_new = G.evaluate(d, d["score"])
-    for k in ("base", "main", "s_d", "ex_s_all", "changed", "adv_s_all"):
-        np.testing.assert_allclose(ev_new[k].to_numpy(), ev_old[k].to_numpy(), rtol=1e-12, err_msg=k)
-    np.testing.assert_allclose(ev_new["hit"].to_numpy(), ev_old["hit"].to_numpy(), rtol=1e-12)
-    assert ev_new["coverage"] == ev_old["coverage"]
-    r_old, c_old = old["summarise"](ev_old)
-    r_new, c_new = G.summarise(ev_new)
-    for k in ("main", "main_t", "08-20", "21+", "base", *G.GRADES, "S-D", "ex_S-all", "ex_S-all_t", "changed",
-              "coverage", "adv_S/all"):
-        assert r_new[k] == pytest.approx(r_old[k], rel=1e-12), k
-    assert list(c_new.values()) == list(c_old.values())
-    assert (r_new["过线"] == "是") == (r_old["beats baseline"] == "YES")
-    assert (r_new["护栏"] == "正常") == (r_old["guardrails"] == "ok")
-    for k, kk in ((0, 0), (5, 5)):
-        assert old["newey_west_t"](ev_old["main"], k) == pytest.approx(G.newey_west_t(ev_new["main"], kk))
-    small = d[d["m"] < 2010 * 12 + 30]
-    so = small.rename(columns={"m": "month", "symbol": "ticker"})
-    ro, go = old["random_grading"](so, draws=40, seed=1)
-    rn, gn = G.random_grading(small, draws=40, seed=1)
-    np.testing.assert_allclose(rn["main"], ro["main"], rtol=1e-12)
-    np.testing.assert_allclose(rn["S-D"], ro["S-D"], rtol=1e-12)
-    np.testing.assert_allclose(gn.to_numpy(), go.to_numpy(), rtol=1e-12)

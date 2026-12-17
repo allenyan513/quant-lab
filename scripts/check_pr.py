@@ -6,7 +6,7 @@ back to Claude. Past: #135, #317, #320 (work that never reached dev: wrong base,
   - the branch is feature/..., fix/... or chore/...
   - the body starts with "Risk" (CLAUDE.md "Git")
   - the branch is pushed (nothing local only) and not already merged into dev
-  - when the branch touches the result file format, the budgets, the API samples or the migrations, the body says so"""
+  - when the branch touches the result file format, the budgets, or the golden results, the body says so"""
 from __future__ import annotations
 
 import json
@@ -22,7 +22,6 @@ MENTION = [
     ("quantlab/live/outputs.py", ("outputs.py", "result file"), "the daily result file format (what third parties read)"),
     ("tests/perf_budget.json", ("perf_budget", "budget"), "a raised budget needs its reason (#274)"),
     ("tests/engine/golden/", ("golden",), "the core strategies' results moved: say why (#332 item 66)"),
-    ("sql/", ("migration", "sql/"), "a migration, which Allen runs by hand before the release"),
 ]
 
 

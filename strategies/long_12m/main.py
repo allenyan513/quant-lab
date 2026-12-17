@@ -1,10 +1,7 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class Long12m(QCAlgorithm):
+class Long12m(Algorithm):
     """Long term: which stocks are most likely to beat SPY over the next 12 months. On each run day, before the
     open, the model scores the universe from the features table and emits insights.
 

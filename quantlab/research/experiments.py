@@ -1,9 +1,7 @@
 """Experiment registry and run directories.
 
-Every backtest or study has a run directory <data_root>/runs/<run_id>/ (run.json, evaluation.json...). With a database
-configured,
-one more row goes into the experiments table; the console list and "which attempt is this" both rely on it. Without a
-database only the local directory is kept, no error.
+Every backtest or study has a run directory <data_root>/runs/<run_id>/ (run.json, evaluation.json...). The run directories are the
+registry: there is no database (2026-12-14, before an experiments table). find, get and trials read the run.json files.
 
 Usage in research:
 
@@ -14,34 +12,26 @@ Usage in research:
         run.summary = {...}                           # you can also fill in the main numbers yourself
 
 On exit it fills in the status and end time; an exception raised in the block is recorded as a failure (and still
-propagates). On exit it uploads the run directory to the bucket (when this machine holds a copy of the bucket).
+propagates). On exit it uploads the run directory to the master copy (only when this machine's data directory is a copy of a
+writable bucket, quantlab/data/mirror.py).
 
-- Exploring, trial runs: study(..., register=False) only writes the local run directory; nothing goes into the database
-  or the bucket, and the console cannot see it. Run it once for real when settled.
-- Database unreachable (offline, Neon wake-up failed): one warning, the study finishes as usual, it is just not
-  registered this time.
+- Exploring, trial runs: study(..., register=False) marks run.json as a draft: trials() does not count it and it is not uploaded.
+  Run it once for real when settled.
 - If you write more into the run directory after exit (charts): run.upload() uploads again.
-- Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): the console groups studies by name.
-
-Table read/write functions: record_start, record_finish, find, get, trials.
+- Name a study by its direction with a prefix (e.g. short_ for the 7-day signal): studies are listed grouped by name.
 """
 import json
 import math
 import secrets
 import traceback
-from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from psycopg.types.json import Jsonb
-
-from quantlab.core.settings import Settings
-from quantlab.data.store import Store
+from quantlab.core.settings import Settings, load
 from quantlab.data import mirror
-from quantlab.core.settings import load
-from quantlab.core import db
+from quantlab.data.store import Store
 
 KINDS = ("backtest", "study", "live")
 STATUSES = ("queued", "running", "completed", "failed")
@@ -55,59 +45,29 @@ def new_run_id(now: datetime | None = None) -> str:
     return f"{now:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
 
 
-# -- table read/write --
+# -- the registry: the run directories --
 
 
-def record_start(conn, run: dict) -> None:
-    """Register a run. run is the content of run.json (at least run_id, kind, name, code_version, where, status).
-    Registering the same run_id again updates the status and parameters."""
-    if run["kind"] not in KINDS:
-        raise ValueError(f"kind={run['kind']!r}: must be one of {KINDS}")
-    status = run.get("status") or "running"
-    if status not in STATUSES:
-        raise ValueError(f"status={status!r}: must be one of {STATUSES}")
-    conn.execute(
-        "insert into experiments (run_id, kind, name, params, code_version, data_version, place, status, execution, "
-        "started_at, requested_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s::timestamptz, now()), %s) "
-        "on conflict (run_id) do update set status = excluded.status, params = excluded.params, "
-        "data_version = coalesce(excluded.data_version, experiments.data_version), "
-        "execution = coalesce(excluded.execution, experiments.execution)",
-        (run["run_id"], run["kind"], run["name"], Jsonb(run.get("params") or {}), run["code_version"],
-         run.get("data_version"), run.get("where") or "local", status, run.get("execution"), run.get("started_at"),
-         run.get("requested_by")))
+def find(root: Path, kind: str | None = None, name: str | None = None, status: str | None = None,
+         limit: int = 100) -> list[dict]:
+    """Registered runs (drafts left out), newest first, filterable."""
+    rows = [r for r in local_runs(root, name=name, kind=kind) if not r.get("draft")
+            and (status is None or r.get("status") == status)]
+    return rows[:limit]
 
 
-def record_finish(conn, run_id: str, status: str, summary: dict | None = None, error: str | None = None) -> None:
-    """A run is finished: completed or failed, with the main numbers or the error."""
-    if status not in ("completed", "failed"):
-        raise ValueError(f"status={status!r}: a finished run must be completed or failed")
-    conn.execute("update experiments set status = %s, summary = %s, error = %s, finished_at = now() where run_id = %s",
-                 (status, None if summary is None else Jsonb(summary), None if error is None else str(error)[:4000],
-                  run_id))
+def get(root: Path, run_id: str) -> dict | None:
+    path = Path(root) / "runs" / run_id / "run.json"
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
 
 
-def find(conn, kind: str | None = None, name: str | None = None, status: str | None = None, limit: int = 100,
-         before: datetime | None = None) -> list[dict]:
-    """Registered runs, newest first, filterable; before = the started_at used for paging."""
-    where, args = [], []
-    for cond, value in (("kind = %s", kind), ("name = %s", name), ("status = %s", status), ("started_at < %s", before)):
-        if value is not None:
-            where.append(cond)
-            args.append(value)
-    sql = f"select {COLUMNS} from experiments"
-    if where:
-        sql += " where " + " and ".join(where)
-    return conn.execute(sql + " order by started_at desc limit %s", (*args, limit)).fetchall()
-
-
-def get(conn, run_id: str) -> dict | None:
-    return conn.execute(f"select {COLUMNS} from experiments where run_id = %s", (run_id,)).fetchone()
-
-
-def trials(conn, name: str) -> int:
+def trials(root: Path, name: str) -> int:
     """How many different parameter combinations this name has tried (multiple testing: the more tried, the greater the
     chance of passing by luck)."""
-    return conn.execute("select count(distinct params) as n from experiments where name = %s", (name,)).fetchone()["n"]
+    return len({json.dumps(r.get("params") or {}, sort_keys=True) for r in find(root, name=name, limit=10**9)})
 
 
 # -- one study --
@@ -122,7 +82,7 @@ class Run:
     run_dir: Path
     summary: dict | None = None
     statistics: dict = field(default_factory=dict)
-    trial: int | None = None                     # which parameter set of the same-named study this is (known only with a database configured)
+    trial: int | None = None                     # how many parameter sets the same-named study has tried, this one included
     settings: Settings | None = None
 
     def upload(self) -> None:
@@ -141,39 +101,24 @@ class Run:
 
 @contextmanager
 def study(name: str, params: dict | None = None, *, store: Store | None = None, settings: Settings | None = None,
-          connect: Callable | None = None, kind: str = "study", register: bool = True):
-    """One study: create the run directory, write run.json, register; on exit fill in the status. See the module
-    docstring.
-    connect: () -> a context manager for the database connection; by default from settings.database_url, no registration
-    if not set.
-    register=False: draft, only writes the local run directory (not the database, not the bucket)."""
+          kind: str = "study", register: bool = True):
+    """One study: create the run directory, write run.json; on exit fill in the status. See the module docstring.
+    register=False: a draft (run.json says so; not counted by trials, not uploaded)."""
     if settings is None:
         settings = load()
     store = store or Store(settings.data_root)
-    if not register:
-        connect = None
-    elif connect is None and settings.database_url:
-        url = settings.database_url
-
-        def connect():
-            return db.connect(url)
     run_id = new_run_id()
     run_dir = store.root / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     meta = {"run_id": run_id, "kind": kind, "name": name, "params": params or {}, "start": None, "end": None,
             "code_version": settings.code_version, "data_version": store.version,
             "where": "local", "execution": None,                   # execution: kept in run.json, empty since Cloud Run Jobs are gone
-            "status": "running", "started_at": _now(), "finished_at": None, "statistics": {}, "error": None}
+            "status": "running", "started_at": _now(), "finished_at": None, "statistics": {}, "error": None,
+            "draft": not register}
     _write(run_dir, meta)
     run = Run(run_id, name, meta["params"], store, run_dir, settings=settings if register else None)
-    if connect is not None:
-        try:
-            with connect() as conn:
-                record_start(conn, meta)
-                run.trial = trials(conn, name)
-        except Exception as e:  # noqa: BLE001 -- an unreachable database does not block research: not registered this time, finishes as usual
-            print(f"Study not registered in the database ({type(e).__name__}: {str(e)[:120]}): it still runs, but the console will not show it")
-            connect = None
+    if register:
+        run.trial = trials(store.root, name)
     try:
         yield run
     except BaseException as e:
@@ -181,32 +126,17 @@ def study(name: str, params: dict | None = None, *, store: Store | None = None, 
                     summary=_jsonable(run.summary))
         _write(run_dir, meta)
         (run_dir / "log.txt").write_text("".join(traceback.format_exception(e)))
-        _finish(connect, run_id, "failed", _jsonable(run.summary), repr(e))
         if register:
             _upload(settings, run_dir)
         raise
     meta.update(status="completed", finished_at=_now(), statistics=run.statistics, summary=_jsonable(run.summary))
     _write(run_dir, meta)
-    _finish(connect, run_id, "completed", _jsonable(run.summary))
     if register:
         _upload(settings, run_dir)
 
 
-def _finish(connect, run_id, status, summary, error=None) -> None:
-    """Final registration. If the database is unreachable only warn, and never mask the real exception from the
-    study."""
-    if connect is None:
-        return
-    try:
-        with connect() as conn:
-            record_finish(conn, run_id, status, summary, error)
-    except Exception as e:  # noqa: BLE001
-        print(f"Study result not saved to the database ({type(e).__name__}: {str(e)[:120]}): the console will keep showing it as running")
-
-
 def local_runs(root: Path, name: str | None = None, kind: str | None = None) -> list[dict]:
-    """run.json files in the local run directory, newest first. ql admin study list uses this when no database is
-    configured."""
+    """run.json files in the local run directory, newest first (drafts included)."""
     out = []
     for path in sorted((Path(root) / "runs").glob("*/run.json"), reverse=True):
         try:

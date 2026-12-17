@@ -38,7 +38,7 @@ flowchart LR
     S --> N2
 ```
 
-There is exactly one running account per strategy, the way a QuantConnect paper node is one per project. Starting cash comes from `set_cash` in the code (the engine's default is $100,000).
+There is exactly one running account per strategy. Starting cash comes from `set_cash` in the code (the engine's default is $100,000).
 
 | You do | What happens |
 |---|---|

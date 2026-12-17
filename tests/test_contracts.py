@@ -4,7 +4,7 @@
   files and the website rely on them. tests/tables.json is the committed snapshot; a new table or column is recorded with
   `UPDATE_TABLES=1 uv run pytest tests/test_contracts.py` (a removal or change still fails: say it under Risk and ask Allen).
 - Every strategy's config.json is read cleanly, with paper and live trading off (not built yet).
-- Repo text is English (Allen 2026-11-26, #283). Chinese stays only in research/ history, the migrations already run, and
+- Repo text is English (Allen 2026-11-26, #283). Chinese stays only in research/ history and
   values that published files carry (CHINESE_VALUES below).
 - Every environment variable the docs name is a real setting (#147: docs named variables nothing read)."""
 import json
@@ -105,15 +105,10 @@ def _tracked() -> list[str]:
     return out.splitlines()
 
 
-def _migration_already_run(path: str) -> bool:
-    m = re.match(r"sql/(\d{3})_", path)
-    return bool(m) and int(m.group(1)) <= 48          # written before the English rule; migrations never change
-
-
 def test_repo_text_is_english():
     over = {}
     for f in _tracked():
-        if f.startswith(CHINESE_OK) or _migration_already_run(f) or Path(f).suffix not in TEXT or f.endswith(".ipynb"):
+        if f.startswith(CHINESE_OK) or Path(f).suffix not in TEXT or f.endswith(".ipynb"):
             continue
         try:
             lines = sum(1 for line in (ROOT / f).read_text(encoding="utf-8").splitlines() if CJK.search(line))
@@ -126,21 +121,16 @@ def test_repo_text_is_english():
                       f"tests/test_contracts.py). Lines with Chinese (found, allowed): {over}")
 
 
-ENV_NAME = re.compile(r"\b(?:QUANTLAB|QCLAB)_[A-Z0-9_]+\b")
+ENV_NAME = re.compile(r"\bQUANTLAB_[A-Z0-9_]+\b")
 # Named in the docs but not settings: each with what it is.
 NOT_SETTINGS = {
     "QUANTLAB_ALERT": "the marker on alert log lines (quantlab/jobs/alerts.py)",
-    "QUANTLAB_TEST_DATABASE_URL": "the tests' database (tests/conftest.py)",
     "QUANTLAB_SLOW_LIMIT": "the CI limit for unmarked tests (tests/conftest.py)",
     "QUANTLAB_NO_SKIPS": "CI: a skipped test fails the run (tests/conftest.py)",
     "QUANTLAB_CLEAN_TREE": "CI: the tests must leave git status as they found it (tests/conftest.py)",
-    "QCLAB_INVITE_CODE": "retired 2026-11-28; the deploy notes say to delete it",
-    "QCLAB_RUNNER_URL": "retired with the runner service (2026-11-29)",
-    "QCLAB_RUNNER_TOKEN": "retired with the runner service (2026-11-29)",
-    **{f"QCLAB_{n}": "the name before 2026-12-06 (now QUANTLAB_...); the deploy notes say to rename it on Cloud Run"
-       for n in ("DATABASE_URL", "API_TOKEN", "READ_TOKEN", "NEON_AUTH_URL", "ADMIN_EMAILS")},
     "QUANTLAB_NEON_AUTH_URL": "retired with the website (2026-12-07); the deploy notes say to delete it",
     "QUANTLAB_ADMIN_EMAILS": "retired with the website (2026-12-07); the deploy notes say to delete it",
+    "QUANTLAB_DATABASE_URL": "retired with the database (2026-12-14); the deploy notes say to delete it",
 }
 
 

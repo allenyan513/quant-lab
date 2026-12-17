@@ -1,11 +1,10 @@
-"""Securities master and code history: FMP only knows codes; this maps codes to the stable sid.
+"""Securities master and code history: a source only knows codes; this maps codes to the stable sid.
 
-Sources:
-- company-screener: securities trading on the three US exchanges (code, name, exchange, whether ETF / fund). **It misses
-  some**:
-  GOOGL was missing in a 2026-11-18 test. So there is a supplementary list, EXTRA.
-- profile: one call per security, giving CIK, whether it is an ADR, and listing date. Called for newly seen codes, and the daily update refreshes 1/20 of securities in rotation (sectors).
-- symbol-change: recent code changes.
+What it asks the source (quantlab/data/providers/base.py):
+- listing: the stocks trading today on the US exchanges (code, name, exchange).
+- profiles: CIK, whether it is an ADR, listing date, sector. Asked for newly seen codes, and the daily update refreshes
+  1/20 of securities in rotation (sectors).
+- symbol_changes: recent code changes (a source without them leaves renames to infer_renames).
 
 The rules are all in pure functions: classify (what kind of security this is), assign (how today's list maps to existing
 sids).
@@ -16,23 +15,11 @@ from datetime import date
 import pandas as pd
 
 from quantlab.data import calendar as cal
-from quantlab.data.fmp import FmpClient
 
 from . import BENCHMARKS, ETFS, Context, current_symbols
 
-EXCHANGES = ("NASDAQ", "NYSE", "AMEX")
-PROFILE_COLUMNS = ["symbol", "name", "exchange", "cik", "is_adr", "is_etf", "is_fund", "ipo_date", "sector", "industry"]
 # at most this many new securities accepted in one update. Normally only a few a day; the excess waits for the next one
 MAX_NEW = 100
-# Codes the screener misses. On 2026-11-18 we compared against the old system's stock universe that day (2,683 stocks):
-# apart from closed-end funds (never rated anyway),
-# the misses are mainly the other share class of dual-class companies (the screener keeps only one class per company),
-# plus two or three of unknown cause.
-# "Keep only the most traded class per company" works only when both classes are present, and website users often search
-# for exactly the missed class (GOOGL, FOXA).
-# Add newly found escapees here; later this could become automatic discovery (use stock-list to find a company's other
-# codes).
-EXTRA = ["GOOGL", "FOXA", "HEI-A", "LBTYA", "NWSA", "UAA", "ITGR", "INDV", "QNCX"]
 
 _PREFERRED = re.compile(r"-P[A-Z]?$")
 _UNIT = re.compile(r"(-UN|-U)$")
@@ -115,38 +102,6 @@ def tracked(securities: pd.DataFrame) -> pd.DataFrame:
 
 
 # -- Fetch --
-
-def fetch_listing(fmp: FmpClient) -> pd.DataFrame:
-    """Today's securities list: columns symbol, name, exchange, is_etf, is_fund. Stocks only (no ETFs or funds)."""
-    rows = []
-    for exchange in EXCHANGES:
-        got = fmp.get("company-screener", exchange=exchange, isEtf="false", isFund="false",
-                      isActivelyTrading="true", limit="10000")
-        rows += [{"symbol": x["symbol"], "name": x.get("companyName"), "exchange": x.get("exchangeShortName") or exchange,
-                  "is_etf": bool(x.get("isEtf")), "is_fund": bool(x.get("isFund"))} for x in got if x.get("symbol")]
-    return pd.DataFrame(rows, columns=["symbol", "name", "exchange", "is_etf", "is_fund"]).drop_duplicates("symbol")
-
-
-def fetch_profiles(fmp: FmpClient, symbols: list[str]) -> pd.DataFrame:
-    """One profile per code. Columns symbol, name, exchange, cik, is_adr, is_etf, is_fund, ipo_date, sector, industry.
-    Those that could not be fetched are not in the result."""
-    rows = []
-    for params, got in fmp.get_many("profile", [{"symbol": s} for s in symbols]):
-        if not got:
-            continue
-        p = got[0]
-        rows.append({"symbol": params["symbol"], "name": p.get("companyName"), "exchange": p.get("exchange"),
-                     "cik": clean_cik(p.get("cik")), "is_adr": bool(p.get("isAdr")), "is_etf": bool(p.get("isEtf")),
-                     "is_fund": bool(p.get("isFund")), "ipo_date": p.get("ipoDate") or None,
-                     "sector": p.get("sector") or None, "industry": p.get("industry") or None})
-    return pd.DataFrame(rows, columns=PROFILE_COLUMNS)
-
-
-def fetch_changes(fmp: FmpClient) -> pd.DataFrame:
-    """Recent code changes: columns date, old, new."""
-    got = fmp.get("symbol-change", limit="500")
-    return pd.DataFrame([{"date": x.get("date"), "old": x.get("oldSymbol"), "new": x.get("newSymbol")} for x in got],
-                        columns=["date", "old", "new"])
 
 
 # -- Transform --
@@ -263,27 +218,26 @@ def set_first_dates(securities: pd.DataFrame, symbols: pd.DataFrame, first_price
 def run(ctx: Context, prev_day: date) -> set[str]:
     """Match today's list: changed codes get updated, newly seen ones get sids. Existing securities not in today's list:
     left alone.
-    Returns the codes in today's list (including the supplementary list and the ETFs), needed for the delisting
-    decision."""
+    Returns the codes in today's list (including the benchmark ETFs and ETFS), needed for the delisting decision."""
     securities, symbols = ctx.read("securities"), ctx.read("symbols")
     current = current_symbols(symbols)
-    listing = fetch_listing(ctx.fmp)
-    wanted = list(dict.fromkeys([*BENCHMARKS, *ETFS, *EXTRA, *listing["symbol"]]))
+    listing = ctx.source.listing()
+    wanted = list(dict.fromkeys([*BENCHMARKS, *ETFS, *listing["symbol"]]))
     listed = set(wanted)
     unknown = [s for s in wanted if s not in current.index]
     if not unknown:
         return listed
-    renames = match_renames(unknown, current, listed, fetch_changes(ctx.fmp))
+    renames = match_renames(unknown, current, listed, ctx.source.symbol_changes())
     rest = sorted(s for s in unknown if s not in renames)
     if len(rest) > MAX_NEW:
         # Many never-seen codes appeared in the list at once: either the store holds only part of the securities, or
-        # FMP's list has a problem.
+        # the source's list has a problem.
         # Every new security needs several years of history, so taking all of them would turn this update into a load.
         # Take only some, the rest next time.
         ctx.issue("too_many_new", None, count=len(rest), taken=MAX_NEW)
         ctx.log(f"Securities: {len(rest):,} unseen symbols in the list, taking only {MAX_NEW} this time; the next updates take the rest")
         rest = rest[:MAX_NEW]
-    profiles = fetch_profiles(ctx.fmp, rest)
+    profiles = ctx.source.profiles(rest)
     inferred = infer_renames(profiles, securities, current, listed)
     for symbol, sid in inferred.items():
         ctx.issue("symbol_change_inferred", sid, new=symbol, old=str(current[current == sid].index[0]))

@@ -4,35 +4,28 @@
     fresh_store  a writable copy for each test
     portal       DataPortal(store), everything visible
     settings     Settings pointing to a temporary directory
-    pg           the address of an empty database migrated to the latest
-    connect      () -> context manager for a database connection (core.db.connect with the address bound)
-    db           an open database connection, committed when the test ends
-
-Where Postgres comes from: the environment variable QUANTLAB_TEST_DATABASE_URL (a server that can create databases; CI uses a service container);
-if absent, a temporary one is started with the local initdb (listening only on a Unix socket). With neither, tests that use the database are skipped.
 """
 import os
 import shutil
 import subprocess
 import tempfile
-import uuid
-from functools import partial
 
-import psycopg
 import pytest
 
-from quantlab.core import db as db_mod
 from quantlab.core.settings import Settings
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
 from quantlab.testing.fixtures import make_store
 
-# Tests never read .env: the local .env may point at the online database. This must be set before any settings.load(), so it is at the top of the module
+# Tests never read .env: the local .env may hold a real FMP key or point at the bucket. This must be set before any settings.load(), so it is at the top of the module
 os.environ["QUANTLAB_ENV_FILE"] = ""
-# also clear what was exported in the terminal (sourced .env, used direnv): a no-argument settings.load() would read them and connect to the online database and bucket
-for _name in ("QUANTLAB_DATABASE_URL", "QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN",
+# also clear what was exported in the terminal (sourced .env, used direnv): a no-argument settings.load() would read them and reach FMP or the bucket
+for _name in ("QUANTLAB_API_TOKEN", "QUANTLAB_DATA", "QUANTLAB_DATA_ORIGIN", "QUANTLAB_MODE",
               "QUANTLAB_FMP_API_KEY"):
     os.environ.pop(_name, None)
+# and a test that leaves QUANTLAB_DATA out (`ql new` through main()) gets an empty directory of its own, never the repo's data/:
+# a no-argument settings.load() would otherwise hand it the real data (in local mode ensure_fresh removes a MIRROR file there)
+os.environ["QUANTLAB_DATA"] = tempfile.mkdtemp(prefix="quantlab-test-data-")
 
 
 # Keeps the fast tests fast. CI sets QUANTLAB_SLOW_LIMIT (seconds): a test that is marked neither `slow` nor `guard` and
@@ -87,7 +80,7 @@ def pytest_sessionfinish(session, exitstatus):
     if _skipped:
         lines = "\n".join(f"  {n}: {r}" for n, r in _skipped)
         print(f"\n{len(_skipped)} test(s) were skipped, and QUANTLAB_NO_SKIPS says nothing may be (a skipped guard checks "
-              f"nothing). Fix what is missing (Postgres: QUANTLAB_TEST_DATABASE_URL), or add the reason to ALLOWED_SKIPS in "
+              f"nothing). Fix what is missing, or add the reason to ALLOWED_SKIPS in "
               f"tests/conftest.py with why:\n{lines}")
         session.exitstatus = 1
     if _too_slow:
@@ -117,61 +110,3 @@ def portal(store) -> DataPortal:
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(data_root=tmp_path / "data", code_version="test")
-
-
-@pytest.fixture(scope="session")
-def pg_server():
-    url = os.environ.get("QUANTLAB_TEST_DATABASE_URL")
-    if url:
-        yield url
-        return
-    if not shutil.which("initdb") or not shutil.which("pg_ctl"):
-        pytest.skip("No Postgres: set QUANTLAB_TEST_DATABASE_URL or install initdb")
-    tmp = tempfile.mkdtemp(prefix="ql-pg-")              # keep the path short: Unix socket paths have a length limit
-    data, sock = os.path.join(tmp, "data"), os.path.join(tmp, "s")
-    os.mkdir(sock)
-    env = {**os.environ, "LC_ALL": "C"}                  # macOS: postmaster refuses to start without a locale
-    subprocess.run(["initdb", "-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8"], check=True,
-                   stdout=subprocess.DEVNULL, env=env)
-    subprocess.run(["pg_ctl", "-D", data, "-o", f"-k {sock} -c listen_addresses=''", "-w", "-l",
-                    os.path.join(tmp, "log"), "start"], check=True, stdout=subprocess.DEVNULL, env=env)
-    try:
-        yield f"postgresql://postgres@/postgres?host={sock}"
-    finally:
-        subprocess.run(["pg_ctl", "-D", data, "-m", "immediate", "stop"], stdout=subprocess.DEVNULL, check=False)
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _with_db(url, name):
-    if "?" in url:
-        base, query = url.split("?", 1)
-        return f"{base.rsplit('/', 1)[0]}/{name}?{query}"
-    return f"{url.rsplit('/', 1)[0]}/{name}"
-
-
-@pytest.fixture
-def empty_pg(pg_server):
-    """The address of a brand-new database with no migrations run. For testing the migrations themselves."""
-    name = "t_" + uuid.uuid4().hex[:12]
-    with psycopg.connect(pg_server, autocommit=True) as c:
-        c.execute(f"create database {name}")
-    yield _with_db(pg_server, name)
-    with psycopg.connect(pg_server, autocommit=True) as c:
-        c.execute(f"drop database {name} with (force)")
-
-
-@pytest.fixture
-def pg(empty_pg):
-    db_mod.migrate(empty_pg)
-    return empty_pg
-
-
-@pytest.fixture
-def connect(pg):
-    return partial(db_mod.connect, pg)
-
-
-@pytest.fixture
-def db(connect):
-    with connect() as conn:
-        yield conn

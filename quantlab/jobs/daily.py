@@ -13,8 +13,9 @@ Why this is enough:
 - Idempotent: each step first checks whether it is already done (data updated, D in the features table, the result file written) and skips if so.
   So the pipeline can be triggered as often as you like.
 - Retry: there is no retry logic. The schedule fires every 30 minutes and each run only does the steps that have not succeeded yet.
-- Mutual exclusion: one database lock. If it cannot be taken (the previous run is still going) exit at once with state busy.
-  Once it is taken, any record still "running" belongs to a run that died, and is closed as failed (core.runs.close_abandoned).
+- Mutual exclusion: the pipeline lock (quantlab/data/lock.py). If it cannot be taken (the previous run is still going) exit at once
+  with state busy. Once it is taken, any record still "running" belongs to a run that died, and is closed as failed (runs.close_abandoned).
+- Records: run records, check results and issues are files beside the data (jobs/, quantlab/data/notes.py); there is no database.
 - One strategy failing does not affect the others.
 - A strategy failed: the state of this run is failed and the next trigger retries. If its file is still missing at the deadline, the watchdog
   (watchdog.py) alerts.
@@ -22,21 +23,20 @@ Why this is enough:
 import json
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
-from quantlab.core import NY, runs
-from quantlab.core.db import advisory_lock
+from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady
 from quantlab.core.log import log
 from quantlab.core.settings import Settings
+from quantlab.data import lock
 from quantlab.data.calendar import grading_day, is_session, prev_session
 
 from . import alerts
+from .runs import RunBook
 
-PIPELINE_LOCK = 7_310_002            # one database lock: only one pipeline at a time (also the lock for writing the data warehouse; maintenance jobs use the same one)
 NO_MODEL = "-"                       # model_version value in the run records of data update and feature build (and of a strategy with no version)
 
 
@@ -44,12 +44,12 @@ NO_MODEL = "-"                       # model_version value in the run records of
 class Deps:
     """Everything the pipeline uses. Real ones in steps.real_deps(settings); fakes in tests.
 
-    connect          () -> context manager for a database connection (one transaction)
+    runs             the run records (runs.RunBook)
     open_store       () -> current version of the data directory (re-reads CURRENT on every call)
     updated_through  (store) -> the trading day the data is updated through
     update_data      (store, day) -> UpdateReport (data.update; may raise DataNotReady, DataCheckFailed)
-    record_checks    (conn, day, checks, data_version) -> None (writes data_checks)
-    record_issues    (conn, issues) -> int (writes data_issues)
+    record_checks    (day, checks, data_version) -> None (quality.record_checks: jobs/checks/<day>.json)
+    record_issues    (issues) -> int (quality.record_issues: jobs/issues.json)
     has_features     (store, as_of) -> whether the features table has the day as_of (grid = D)
     build_features   (store, as_of) -> new data version (build_features + write_features of features.api)
     output_strategies  () -> strategies with outputs on (outputs.output_strategies)
@@ -57,7 +57,7 @@ class Deps:
     produce          (store, strategy, as_of) -> (state, detail) (outputs.produce: run one day, write the result file)
     """
     settings: Settings
-    connect: Callable[[], AbstractContextManager]
+    runs: RunBook
     open_store: Callable[[], Any]
     updated_through: Callable[[Any], date | None]
     update_data: Callable[[Any, date], Any]
@@ -105,12 +105,12 @@ def run(deps: Deps, as_of: date | None = None) -> Outcome:
         log("jobs.daily.done", severity="ERROR" if state == "failed" else "INFO", as_of=as_of, state=state)
         return out
 
-    with deps.connect() as lock_conn, advisory_lock(lock_conn, PIPELINE_LOCK) as got:
+    with lock.held(deps.settings) as got:
         if not got:
             log("jobs.daily.busy", as_of=as_of)
             return done("busy")
         log("jobs.daily.start", as_of=as_of, data_day=data_day)
-        _close_abandoned(deps)
+        _close_abandoned(deps, data_day, as_of)
 
         # (1) update data (including (2) checks: update runs the checks itself before committing)
         state = _data_step(deps, data_day, steps)
@@ -136,9 +136,8 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
         _step(steps, "data", "skipped", f"already updated through {through}", t0)
         return "done"
     s = deps.settings
-    with deps.connect() as conn:
-        run_id, attempt = runs.start(conn, "data", data_day, NO_MODEL, "primary", code_version=s.code_version,
-                                     data_version=store.version)
+    run_id, attempt = deps.runs.start("data", data_day, NO_MODEL, code_version=s.code_version,
+                                      data_version=store.version)
     log("jobs.daily.data.start", day=data_day, attempt=attempt, base=store.version)
     try:
         report = deps.update_data(store, data_day)
@@ -151,7 +150,7 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
         if getattr(e, "issues", None):                # record the issues found even though nothing was committed (the same unhandled issue is not recorded twice)
             _save(deps, deps.record_issues, e.issues)
         _finish(deps, run_id, "data_check_failed", e)
-        if not _failed_before(deps, data_day, "data_check_failed"):   # retries every 30 minutes: alert only once per day
+        if deps.runs.failures("data", data_day, "data_check_failed") <= 1:   # retries every 30 minutes: alert only once per day
             alerts.fire("data_check_failed", f"Data checks for {data_day} failed: {_failed_checks(e.checks)}. "
                                              f"Data was not committed and no results will be written. See .claude/rules/deploy.md")
         _step(steps, "data", "failed", str(e), t0)
@@ -163,9 +162,8 @@ def _data_step(deps: Deps, data_day: date, steps: list[dict]) -> Literal["done",
     _save(deps, deps.record_checks, data_day, report.checks, report.version)
     if getattr(report, "issues", None):
         _save(deps, deps.record_issues, report.issues)
-    with deps.connect() as conn:
-        runs.note(conn, run_id, data_version=report.version, data_through=report.day)
-        runs.succeed(conn, run_id)
+    deps.runs.note(run_id, data_version=report.version, data_through=report.day)
+    deps.runs.succeed(run_id)
     warn = sum(1 for c in report.checks if not c.ok)
     _step(steps, "data", "done", f"version {report.version}; FMP {report.fmp_calls} calls, "
                                  f"{report.fmp_bytes / 1e6:.1f} MB; {warn} check(s) with warnings; "
@@ -195,9 +193,8 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
                 continue
         except Exception as e:  # noqa: BLE001 -- cannot tell (bucket unreachable): try to produce; produce checks again
             log("jobs.daily.has_result_failed", severity="WARNING", strategy=strategy.id, error=f"{type(e).__name__}: {e}")
-        with deps.connect() as conn:
-            run_id, _ = runs.start(conn, strategy.id, as_of, getattr(strategy, "version", None) or NO_MODEL, "primary",
-                                   code_version=s.code_version, data_version=store.version)
+        run_id, _ = deps.runs.start(strategy.id, as_of, getattr(strategy, "version", None) or NO_MODEL,
+                                    code_version=s.code_version, data_version=store.version)
         try:
             state, detail = deps.produce(store, strategy, as_of)
         except Exception as e:  # noqa: BLE001 -- one strategy failing does not affect the others
@@ -205,8 +202,7 @@ def _results_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
             _step(steps, name, "failed", f"{type(e).__name__}: {e}", t0)
             failed = True
             continue
-        with deps.connect() as conn:
-            runs.succeed(conn, run_id)
+        deps.runs.succeed(run_id)
         _step(steps, name, state, detail, t0)
     return failed
 
@@ -218,9 +214,8 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
         _step(steps, "features", "skipped", f"features already have {as_of}", t0)
         return True
     s = deps.settings
-    with deps.connect() as conn:
-        run_id, attempt = runs.start(conn, "features", as_of, NO_MODEL, "primary", code_version=s.code_version,
-                                     data_version=store.version)
+    run_id, attempt = deps.runs.start("features", as_of, NO_MODEL, code_version=s.code_version,
+                                      data_version=store.version)
     log("jobs.daily.features.start", as_of=as_of, attempt=attempt, base=store.version)
     try:
         version = deps.build_features(store, as_of)
@@ -228,30 +223,20 @@ def _features_step(deps: Deps, as_of: date, steps: list[dict]) -> bool:
         _finish(deps, run_id, "internal", e)
         _step(steps, "features", "failed", f"{type(e).__name__}: {e}", t0)
         return False
-    with deps.connect() as conn:
-        runs.note(conn, run_id, data_version=version)
-        runs.succeed(conn, run_id)
+    deps.runs.note(run_id, data_version=version)
+    deps.runs.succeed(run_id)
     _step(steps, "features", "done", f"version {version}", t0)
     return True
 
 
 # -- small helpers --
 
-def _close_abandoned(deps) -> None:
+def _close_abandoned(deps, *days) -> None:
     """Records left running by a run that died (instance stopped, request cut off). We hold the lock, so none is really running."""
-    with deps.connect() as conn:
-        closed = runs.close_abandoned(conn)
-    for r in closed:
-        log("jobs.daily.abandoned", severity="WARNING", product=r["product"], as_of=r["as_of"], run_id=str(r["run_id"]),
+    for r in deps.runs.close_abandoned(*days):
+        log("jobs.daily.abandoned", severity="WARNING", product=r["product"], as_of=r["as_of"], run_id=r["run_id"],
             started_at=r["started_at"])
 
-
-def _failed_before(deps, day, kind) -> bool:
-    """Whether the data update for this day has failed with this kind before (not counting the one just recorded)."""
-    with deps.connect() as conn:
-        n = conn.execute("select count(*) as n from job_runs where product = 'data' and as_of = %s and error_kind = %s",
-                         (day, kind)).fetchone()["n"]
-    return n > 1
 
 def _step(steps, name, state, detail, t0, **extra):
     row = {"name": name, "state": state, "detail": detail, "seconds": round(time.monotonic() - t0, 1), **extra}
@@ -260,15 +245,13 @@ def _step(steps, name, state, detail, t0, **extra):
 
 
 def _finish(deps, run_id, kind, error):
-    with deps.connect() as conn:
-        runs.fail(conn, run_id, kind, f"{type(error).__name__}: {error}")
+    deps.runs.fail(run_id, kind, f"{type(error).__name__}: {error}")
 
 
 def _save(deps, fn, *args):
-    """Write the check results and issues to review. If it cannot be written (e.g. the table does not exist yet) only one log line is written; the pipeline is not affected."""
+    """Write the check results and issues to review. If they cannot be written only one log line is written; the pipeline is not affected."""
     try:
-        with deps.connect() as conn:
-            fn(conn, *args)
+        fn(*args)
     except Exception as e:  # noqa: BLE001
         log("jobs.daily.record_failed", severity="WARNING", what=getattr(fn, "__name__", str(fn)),
             error=f"{type(e).__name__}: {e}")
@@ -281,7 +264,7 @@ def _failed_checks(checks) -> str:
 
 def _results_error_kind(e: Exception) -> str:
     """model_error = the strategy ran but produced nothing for the day (outputs.OutputError: algorithm failed, or no insights);
-    internal = anything else. Both kinds are already allowed by job_runs_error_kind_check (sql/005)."""
+    internal = anything else."""
     return "model_error" if type(e).__name__ == "OutputError" else "internal"
 
 

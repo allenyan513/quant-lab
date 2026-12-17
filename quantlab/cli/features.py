@@ -1,4 +1,4 @@
-"""ql admin features ... (all admin since 2026-12-03: a teammate's research reads the features table in a notebook)
+"""ql admin features ... (admin commands: research reads the features table in a notebook)
 
         ql admin features build --grid D --from 2008-01-02 --to 2026-11-23     daily grid over a span (the monthly grid is copied from it)
         ql admin features build --grid D --date 2026-11-19               compute one day only (the daily pipeline calls the same function)

@@ -25,7 +25,7 @@ from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
 from . import clock
-from .algorithm import QCAlgorithm, StopAlgorithm
+from .algorithm import Algorithm, StopAlgorithm
 from .brokerage import OPEN_TIME, Broker, OrderEvent
 from .context import Context
 from .objectstore import ObjectStore
@@ -47,11 +47,11 @@ class AlgorithmError(QuantLabError):
 
 
 def _overrides(algo, name: str) -> bool:
-    return getattr(type(algo), name, None) is not getattr(QCAlgorithm, name)
+    return getattr(type(algo), name, None) is not getattr(Algorithm, name)
 
 
 class Engine(Context):
-    def __init__(self, algorithm: QCAlgorithm, store: Store, start: date | None, end: date | None, live_mode: bool,
+    def __init__(self, algorithm: Algorithm, store: Store, start: date | None, end: date | None, live_mode: bool,
                  results: Results, objects: ObjectStore, params: dict[str, str] | None = None, *, paper: bool = False,
                  initial: dict | None = None):
         super().__init__(store)
@@ -184,7 +184,7 @@ class Engine(Context):
                 self.log("LOG", f"Engine: paper segment starts from the previous segment's account: {len(self.initial.get('positions') or [])} "
                                 f"positions and {self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
             if self.end is None and self.start is not None and self.data_last_day is not None:
-                self.end = self.data_last_day                 # no end date given: run to the last day of data (QC defaults to running to today)
+                self.end = self.data_last_day                 # no end date given: run to the last day of data
                 self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
             if self.start is None or self.end is None:
                 raise ValueError("no start or end date: run_algorithm was not given them and the algorithm does not call set_start_date / set_end_date")

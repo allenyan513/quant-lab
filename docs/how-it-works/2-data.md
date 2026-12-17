@@ -1,37 +1,36 @@
 # Data: from FMP to your laptop
 
-All of QuantLab's data comes from one vendor, Financial Modeling Prep (FMP), is stored as versioned Parquet files in one bucket, and reaches your laptop as a read-only cache. This page follows a number from FMP's API to your notebook.
+QuantLab's data comes from Financial Modeling Prep (FMP), pulled with your own key and stored on your laptop as versioned Parquet files. This page follows a number from FMP's API to your notebook. FMP plugs in through an adapter, and another source can too: [Data sources](12-data-sources.md).
 
 ## The path of one number
 
 ```mermaid
 flowchart LR
-    F[FMP API] -->|"daily update<br/>(Cloud Run)"| I["Ingesters<br/>clean into tables"]
+    F[FMP API] -->|"daily update<br/>(your key)"| I["Ingesters<br/>clean into tables"]
     I --> C{Checks}
-    C -->|pass| V["New version<br/>in the bucket"]
+    C -->|pass| V["New version<br/>in your data/"]
     C -->|block| X["Nothing committed"]
-    V -->|"/files"| L["Your data/<br/>read-only cache"]
-    L --> P["DataPortal<br/>point in time"]
+    V --> P["DataPortal<br/>point in time"]
     P --> N[Your notebook,<br/>strategy, feature]
 ```
 
-Only the daily pipeline, running merged code in the cloud, writes data. Your laptop downloads what it reads, and every read goes through `DataPortal`, which hides what wasn't known yet ([Point in time](3-point-in-time.md)).
+Only the daily pipeline writes the tables, one checked version at a time. Every read goes through `DataPortal`, which hides what wasn't known yet ([Point in time](3-point-in-time.md)). The data is FMP's: it stays in your `data/`, and QuantLab never sends it anywhere.
 
-## Ingest from FMP
+## Ingest from a data source (FMP)
 
-Two layers keep "how to call FMP" apart from "what a response means":
+Three layers keep "where the data comes from" apart from "what QuantLab does with it":
 
 | Layer | File | Job |
 |---|---|---|
-| Client | `quantlab/data/fmp.py` | Rate limit (`FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute), retries with back-off on 429 and 5xx, a traffic limit per run (10 GB, against a runaway loop), and a copy of every response |
-| Ingesters | `quantlab/data/ingest/` | One module per dataset. `fetch_*` functions only call FMP; every other function turns the response into a table and is a pure function, tested on samples |
-| Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load), `quantlab/data/backfill.py` (older history) | What to fetch in which order, then check and commit |
+| Data source | `quantlab/data/providers/` | Answers QuantLab's questions (today's listing, prices, splits, statements, ...) with rows of QuantLab's own tables (`base.py` says which). FMP is `providers/fmp/`: `client.py` (rate limit, `FMP_RATE` in `quantlab/core/settings.py`: 600 calls a minute; retries with back-off on 429 and 5xx; a traffic limit per run, 10 GB, against a runaway loop; a copy of every response), `provider.py` (which endpoint answers what), `parse.py` (FMP's fields read into our columns, pure functions tested on samples) |
+| Ingesters | `quantlab/data/ingest/` | QuantLab's own rules, the same for any source: codes to sids, statement versions, market caps through splits, delistings, sectors |
+| Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load, every table in one pass), `quantlab/data/delisted.py` (companies delisted since the load start); `quantlab/jobs/setup.py` runs them in order for `ql data update` | What to fetch in which order, then check and commit |
 
 The daily update, in order: today's list of securities, prices for the last 5 trading days (FMP's later corrections come in this way), the trading calendar, splits and dividends, market caps, statements (just announced, overdue, or due for a periodic recheck), FX rates, earnings, ratings, estimates and sectors, delistings, and once a week the Fama-French factors. Then the checks, then one commit. What happens when a check fails: [The daily pipeline](4-daily-pipeline.md).
 
 ### Raw responses
 
-Every successful FMP response of an update is archived next to the tables, as `raw/fmp/<endpoint>/<time>.jsonl.gz`, and committed with them. They are there to answer "what did FMP actually say that day?". They are not part of a version, so a plain `ql data pull` leaves them out; `ql data pull --raw` fetches them (see [below](#ql-data-pull)).
+Every successful FMP response of an update is archived next to the tables, as `raw/fmp/<endpoint>/<time>.jsonl.gz`, and committed with them. They are there to answer "what did FMP actually say that day?". They are not part of a version, so pulling a version from a master copy leaves them out unless you ask with `--raw` (see [below](#ql-data-pull)).
 
 ## The tables
 
@@ -54,8 +53,7 @@ The table specs are in `quantlab/data/schemas.py`; every write is checked agains
 | `ratings` | An analyst firm's rating change | |
 | `delistings` | A security's last day and why | Hidden from strategies and features: for research and evaluation only |
 | `ff_factors` | Fama-French factor returns on a day (from Ken French's library, not FMP) | Hidden from strategies and features |
-| `quarantine` | A stock left out of every read | Hidden; see [The daily pipeline](4-daily-pipeline.md#quarantine) |
-| `wrong_values` | A price or market cap a reviewer judged wrong (`kind`, `sid`, `date`), copied from the database by the daily update | Hidden; every read leaves the value out. See [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review) |
+| `wrong_values` | A price or market cap a reviewer judged wrong (`kind`, `sid`, `date`), copied from `reviews.csv` by the daily update | Hidden; every read leaves the value out. See [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review) |
 | `features` | A stock's features on a day of the daily (`D`) or monthly (`M`) grid | Built by the pipeline, not fetched; see [Features](7-features.md) |
 
 Hidden tables (`visible=False` in the spec) can't be read by algorithms or features. Research reads `ff_factors` to score results.
@@ -77,6 +75,7 @@ timeline
 - A rename keeps the `sid`: when FMP's symbol-change list says `OLDT -> NEWT`, or when the CIK and share class match a security whose ticker just disappeared (that guess is recorded as an issue for a person to confirm).
 - `company_id` is the CIK padded to 10 digits, or `S<sid>` without one: two share classes of one company share it.
 - In code, turn tickers into sids with `portal.sids(["AAPL", ...])`, and back with `portal.symbols(sids)`. Both use the ticker in effect at the portal's `as_of`.
+- The `symbols` table keeps two spellings: `symbol_pub` (`BRK.B`, what people write) and `symbol_fmp` (`BRK-B`, the data source's spelling, whatever the source; the name is from when FMP was the only one).
 
 ## Raw and adjusted prices
 
@@ -130,13 +129,13 @@ The data directory (`quantlab/data/store.py`) works like a tiny version control 
 - **Data files never change.** A file's name is a hash of its content, so a new day's prices make a new file; an untouched table keeps pointing at the same file.
 - **A manifest is a version.** It lists the files of every table, with row counts, date ranges and each file's `sha256`, plus the parent version and a note.
 - **`CURRENT` names the version in effect.** A commit writes the new files, then the new manifest, and switches `CURRENT` last. If anything fails before that, the old version is untouched.
-- **One writer at a time.** The store doesn't enforce it; the writer holds a database lock (the pipeline's lock).
+- **One writer at a time.** The store doesn't enforce it; the writer holds the pipeline lock (`quantlab/data/lock.py`: a file lock on a laptop, an object with a heartbeat in a bucket).
 - A `Store` you open stays on its version, so a backtest sees the same data from start to end even if a new version lands meanwhile.
 
 On the fake data:
 
 ```bash
-export QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/fake   # fake data: nothing online
+export QUANTLAB_ENV_FILE= QUANTLAB_DATA=/path/to/fake   # fake data: no .env read
 uv run ql data versions /path/to/fake                   # the versions of a remote; a data directory works as one
 uv run ql data info
 ```
@@ -168,13 +167,15 @@ statements      3,053      9  2016-12-31  2024-09-30
 
 `*` marks the version `CURRENT` points to. A version's name is its UTC time plus a short hash. Six files for `prices_daily` means six years: one file per year.
 
-## The master in the bucket, the cache on your laptop
+## Optional: a master copy, and data/ as its cache
+
+One setting decides which way QuantLab runs: `QUANTLAB_MODE`. In `local` mode, the default on every laptop, `data/` is the only copy and none of this applies. In `cloud` mode another place, named by `QUANTLAB_DATA_ORIGIN`, holds the master copy and `data/` becomes its cache. The two must agree: cloud mode without an origin, or an origin in local mode, stops with the fix instead of quietly running the other way. The marker file `data/MIRROR` only follows the mode; it is written or removed to match it every time QuantLab starts. Cloud mode is how the owner's cloud deployment uses a bucket ([Deploying to Google Cloud](9-cloud-deployment.md)).
 
 ```mermaid
 sequenceDiagram
     participant Y as Your code
     participant S as Store (data/)
-    participant R as Bucket via /files
+    participant R as Master (bucket)
     Y->>S: open the data
     S->>R: CURRENT changed? (at most once a minute)
     R-->>S: new version name
@@ -185,30 +186,29 @@ sequenceDiagram
     S-->>Y: rows
 ```
 
-The bucket holds the master copy. Every machine, the cloud service included, keeps a local data directory that is a cache of it (`quantlab/data/mirror.py`):
+Every machine that uses the master, the cloud service included, keeps a local data directory that is a cache of it (`quantlab/data/mirror.py`):
 
 - Before data is opened, the machine asks the master for `CURRENT` (at most once a minute) and fetches any new manifests. No data file is downloaded yet.
 - A data file is downloaded the first time a read needs it: per table, per year. Its `sha256` is checked against the manifest.
 - If the master can't be reached, you get a one-line warning and keep working on the version you have.
-- A data directory with a master is **read-only**. On a laptop the master is the service's `/files` address, which refuses every write except your own run files; on Cloud Run it is the bucket itself, and only the pipeline, holding its lock, writes.
+- Writes hold the pipeline lock in the master, push the new files first, and switch the master's `CURRENT` last. The run records, checks and verdicts beside the data go up too (`quantlab/data/notes.py`).
 
 How files move (`quantlab/data/sync.py`) depends on how the master is spelled:
 
 | Master spelled as | Who uses it | Can write |
 |---|---|---|
-| `https://...` (the service's `/files`) | Laptops (`.env`) | Only `runs/<run_id>/` files, write-once |
-| `gs://quantlab-data-703253475033` | The Cloud Run service, the owner in an emergency | Yes, under the pipeline lock |
+| `gs://<bucket>[/<prefix>]` | The optional cloud service (`quantlab/cloud/gcs.py`, needs the `cloud` extra) | Yes, under the pipeline lock |
 | A local folder | Tests, a copy of a data directory | Yes |
 
 ## ql data pull
 
-To work offline, download a whole version at once (about 4 GB for the real data):
+With a master copy, download a whole version at once to work offline (about 4 GB for the real data):
 
 ```bash
 uv run ql data pull
 ```
 
-Without an argument it pulls from your configured master. It downloads only the files you don't have yet, checks each one, and switches your local `CURRENT` last. On the fake data, pulling from a local folder into an empty directory:
+Without an argument it pulls from your configured master (`QUANTLAB_DATA_ORIGIN`, cloud mode); with no master configured it says so. It downloads only the files you don't have yet, checks each one, and switches your local `CURRENT` last. On the fake data, pulling from a local folder into an empty directory:
 
 ```bash
 QUANTLAB_ENV_FILE= QUANTLAB_DATA=/tmp/pulled uv run ql data pull /path/to/fake
@@ -263,7 +263,7 @@ What the data can't tell you, so label backtest results with it:
 
 - **Survivorship bias, only partly fixed.** The securities are those trading on the first load's day, the new listings since, and 2,550 delisted companies added back from FMP's delisted list (2026-11-19). That list is fairly complete from 2021 (900 to 3,500 a year), has only 100 to 230 a year for 2016 to 2020, and almost nothing before 2016 (TIF, EMC, YHOO, LNKD, RHT and Lehman are all missing). So most companies delisted in 2006 to 2020 are still missing, more so the earlier you go. Check a main conclusion on 2021 onwards.
 - **Price gaps in delisted securities.** A dozen or so of the added delisted securities have price gaps of over a year. Some are real (MXIM went to the pink sheets in 2008 and came back); some may be FMP joining two companies that reused one ticker (VLI, MRVC, NILE…: prices differ tens of times across the gap). Not handled automatically.
-- **Restated statements before go-live.** The first load and the backfill have only version 1 of each period, with the numbers FMP gave on the day they were fetched (possibly already restated), and known dates from FMP's current acceptance time. Since go-live the daily update adds a version only when the numbers change.
+- **Restated statements before go-live.** The first load has only version 1 of each period, with the numbers FMP gave on the day they were fetched (possibly already restated), and known dates from FMP's current acceptance time. Since go-live the daily update adds a version only when the numbers change.
 - **Placeholder acceptance times.** Some FMP statements have an acceptance time less than 10 days after the period end, a placeholder. Their known date is the period end plus 45 days (quarterly) or 90 days (annual), with `known_imputed` true.
 - **Sectors.** FMP gives only the current sector. The first one seen counts as the sector all along (its row is dated at the security's first day); a row is added only when it changes.
 - **Consensus estimates.** FMP keeps no history of them; we store what we see each day (in rotation) since go-live, and have nothing before.
@@ -274,13 +274,15 @@ What the data can't tell you, so label backtest results with it:
 
 | File | What is there |
 |---|---|
-| `quantlab/data/fmp.py` | The FMP client: rate limit, retries, budget |
-| `quantlab/data/ingest/` | One ingester per dataset; `securities.py` issues sids and follows renames |
+| `quantlab/data/providers/` | The data sources: the interface (`base.py`), FMP (`fmp/`), a reference one (`memory.py`) |
+| `quantlab/data/ingest/` | QuantLab's rules per dataset; `securities.py` issues sids and follows renames |
 | `quantlab/data/update.py` | The daily update, step by step |
 | `quantlab/data/load.py` | The first load of history |
 | `quantlab/data/schemas.py` | Every table's columns, key and partitioning |
 | `quantlab/data/store.py` | Versions: manifests, `CURRENT`, content-hashed files, commit |
-| `quantlab/data/mirror.py` | The local cache of the master: freshness, read-only, uploads |
-| `quantlab/data/sync.py` | Moving files: bucket, `/files`, local folder; `ql data pull`, `ql admin data gc` |
+| `quantlab/data/mirror.py` | The local cache of a master copy: freshness, uploads |
+| `quantlab/data/sync.py` | Moving files between a master copy and `data/`; `ql data pull`, `ql admin data gc` |
+| `quantlab/data/lock.py` | The pipeline lock |
+| `quantlab/data/notes.py` | The small files beside the data: run records, checks, issues, verdicts |
 | `quantlab/data/portal.py` | `DataPortal`: sids, symbols, adjusted prices, point in time |
 | `tests/core/test_store.py` | The tests that pin the version rules down |

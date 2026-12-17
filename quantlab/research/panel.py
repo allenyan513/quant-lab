@@ -11,8 +11,8 @@ stock-pool columns), plus the "answers":
 This is one of the few places in the platform allowed to look at the future: the answers need prices after the rating
 date, so it uses DataPortal(store, as_of=None).
 
-How it maps to the old ruler (load_panel in legends/qc-lab/quantconnect/00_research/grading.py):
-- The old one was assembled from several monthly tables of the QC data warehouse; the new one reads the features table
+How it maps to the old ruler (load_panel in the old project's grading.py):
+- The old one was assembled from several monthly tables of the old data warehouse; the new one reads the features table
   and the daily bars directly.
 - The old month (integer month) is date (rating date) here; "next month" becomes "the next rating date".
 - "h months later": on the monthly grid it is the first trading day of the month h months later; on the daily grid it is

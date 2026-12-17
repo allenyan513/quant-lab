@@ -1,6 +1,6 @@
 # The engine: a day in a backtest
 
-The engine walks a strategy forward one trading day at a time, calls your code at fixed moments of each day, and fills your orders by one set of rules. This page gives you the timetable of a day, the fill rules in full, what the statistics mean, and what of QuantConnect works.
+The engine walks a strategy forward one trading day at a time, calls your code at fixed moments of each day, and fills your orders by one set of rules. This page gives you the timetable of a day, the fill rules in full, what the statistics mean, and which names of the strategy API work.
 
 ## The loop
 
@@ -13,7 +13,7 @@ flowchart LR
     D -->|after the last day| E["on_end_of_algorithm()<br/>statistics, run folder"]
 ```
 
-`ql backtest <name>` loads the folder's `main.py`, finds its one `QCAlgorithm` subclass, and calls `initialize()`. The window comes only from your code: `set_start_date(...)`, and `set_end_date(...)` if you want to stop early. With no end date the engine runs to the last day of data and says so in the log. The trading days come from the NYSE calendar, so holidays and half days are skipped and handled.
+`ql backtest <name>` loads the folder's `main.py`, finds its one `Algorithm` subclass, and calls `initialize()`. The window comes only from your code: `set_start_date(...)`, and `set_end_date(...)` if you want to stop early. With no end date the engine runs to the last day of data and says so in the log. The trading days come from the NYSE calendar, so holidays and half days are skipped and handled.
 
 Before every event the engine moves the clock to the event's time and hands your algorithm a fresh `DataPortal` at that time. Your algorithm never touches the store, so it can't see the future. Why that works: [Point in time](3-point-in-time.md).
 
@@ -75,9 +75,9 @@ flowchart TB
 If you call any of `set_alpha`, `set_portfolio_construction`, `add_risk_management`, `set_execution`, `set_universe_selection` or `emit_insights`, the engine runs the framework once a day, at the close, right after your own `on_data`:
 
 1. **Alpha.** Each alpha's `update(algorithm, data)` returns new `Insight`s. Each one gets a start time (now) and an end time (now plus its `period`). Expired insights drop out.
-2. **Portfolio** runs only when the active insights changed: a stock's latest direction, `weight` or `confidence` differs from last time, a new `FLAT` arrived, or an `UP` expired. Rebalancing to the same equal weights at every close would only pay fees. A model built with QC's `rebalance=` (`timedelta(days=7)`, `Resolution.DAILY`, or a function of the time that returns the next rebalance time) also runs on that timetable; with `self.settings.rebalance_portfolio_on_insight_changes = False` the timetable is its only trigger, so weights that change every day are traded only weekly. A model with `every_close = True` runs at every close and decides for itself (`TopRankPortfolioConstructionModel` does: a new batch of scores can keep the same directions). It returns targets in **shares**; anything held without an insight gets target 0. Before it runs, the engine looks up the last bar of every stock with an active insight in one query, so pricing them one by one costs nothing; a model that prices only a few of them sets `prefetch_insights = False` and those are looked up as needed (`TopRankPortfolioConstructionModel` does this for its top picks).
+2. **Portfolio** runs only when the active insights changed: a stock's latest direction, `weight` or `confidence` differs from last time, a new `FLAT` arrived, or an `UP` expired. Rebalancing to the same equal weights at every close would only pay fees. A model built with `rebalance=` (`timedelta(days=7)`, `Resolution.DAILY`, or a function of the time that returns the next rebalance time) also runs on that timetable; with `self.settings.rebalance_portfolio_on_insight_changes = False` the timetable is its only trigger, so weights that change every day are traded only weekly. A model with `every_close = True` runs at every close and decides for itself (`TopRankPortfolioConstructionModel` does: a new batch of scores can keep the same directions). It returns targets in **shares**; anything held without an insight gets target 0. Before it runs, the engine looks up the last bar of every stock with an active insight in one query, so pricing them one by one costs nothing; a model that prices only a few of them sets `prefetch_insights = False` and those are looked up as needed (`TopRankPortfolioConstructionModel` does this for its top picks).
 3. **Risk** runs every day, even when Portfolio didn't. It sees the new targets (empty on quiet days) and returns the ones to change: `MaximumDrawdownPercentPerSecurity` sells a stock that fell too far below its cost, `TrailingStopRiskManagementModel` one that fell too far below its peak since bought, `MaximumSecurityWeight` caps a target's weight, `MaximumSectorExposureRiskManagementModel` scales a sector down when the new targets would put more than its cap there (by the Morningstar sector known at the time), `MaximumDrawdownPercentPortfolio` sells everything after a drawdown of the whole account.
-4. **Execution** turns the remaining targets into orders. `ImmediateExecutionModel` places one market order for "target minus holding minus orders already pending", skipping orders worth less than `self.settings.minimum_order_margin_portfolio_percentage` of the equity (QC's setting; 0 here by default, QC's is 0.1%; a full sale always goes).
+4. **Execution** turns the remaining targets into orders. `ImmediateExecutionModel` places one market order for "target minus holding minus orders already pending", skipping orders worth less than `self.settings.minimum_order_margin_portfolio_percentage` of the equity (0 by default; a full sale always goes).
 
 Insights you emit with `self.emit_insights(...)` from a scheduled event join the same list and are handed to Portfolio at the next close. The ready-made models and how to pick them: [Write and backtest your first strategy](../tutorials/3-first-strategy.md#2-know-the-four-pieces).
 
@@ -120,7 +120,7 @@ def initialize(self):
 
 ## The account
 
-QuantLab's default is a **cash account**, which never borrows. This differs on purpose from QuantConnect, whose backtests default to a margin account at 2x: a strategy that sizes a little too much would quietly run on borrowed money, and the leverage would not show in its returns. Borrowing is something you choose.
+QuantLab's default is a **cash account**, which never borrows. Many backtesters default to a margin account at 2x instead: a strategy that sizes a little too much would quietly run on borrowed money, and the leverage would not show in its returns. Borrowing is something you choose.
 
 ```mermaid
 flowchart LR
@@ -132,7 +132,7 @@ flowchart LR
     B -->|no| T["cut to the shares<br/>the cash pays for"]
 ```
 
-- **Placing an order** checks it the way QuantConnect checks buying power. A buy whose estimated cost (shares × the last close you can see, plus slippage and the fee) is more than the cash left after the orders already waiting (their sales add, their buys take) is rejected: status `INVALID`, and "insufficient buying power" in `on_order_event` and the log. A sell that would leave you short is rejected the same way: a cash account can't sell short.
+- **Placing an order** checks it against buying power. A buy whose estimated cost (shares × the last close you can see, plus slippage and the fee) is more than the cash left after the orders already waiting (their sales add, their buys take) is rejected: status `INVALID`, and "insufficient buying power" in `on_order_event` and the log. A sell that would leave you short is rejected the same way: a cash account can't sell short.
 - **At the open** the price can be higher than the close the order was checked at. Sells fill first, then buys. A buy that no longer fits is cut to the whole shares the cash pays for, or cancelled if that is none; the event and the log say so.
 - `set_holdings` and `PortfolioTarget.percent` size against 99.75% of equity, so they stay inside the cash. `set_holdings` and `ImmediateExecutionModel` place the orders that shrink a position first, so a rebalance counts its sales before checking its buys.
 - **A margin account** is chosen in `initialize`:
@@ -206,7 +206,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 
 | File | What it holds |
 |---|---|
-| `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error |
+| `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error, and `"data"`: which data the run read (`version`, `created_at` of that version, and `sources`, such as `["FMP", "Ken French Data Library", "exchange_calendars (XNYS)"]`, from each table's `TableSpec.source`) |
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
 | `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
@@ -252,7 +252,7 @@ def rank(self):
 
 | Piece | What it does |
 |---|---|
-| `self.train(date_rule, time_rule, fn)` | QC's name; the same as `self.schedule.training(...)`. Runs `fn` at that time, before your other events at the same time, so a model trained at 09:00 already scores at 09:00. `self.train(fn)` inside `initialize` runs on the first trading day at 00:00 |
+| `self.train(date_rule, time_rule, fn)` | The same as `self.schedule.training(...)`. Runs `fn` at that time, before your other events at the same time, so a model trained at 09:00 already scores at 09:00. `self.train(fn)` inside `initialize` runs on the first trading day at 00:00 |
 | `self.training_data(names, label, grid, first, every)` | The rows a model may learn from now: `x` (features, indexed by date and stock), `y` (the answer), `fwd` (the raw return). `Label.forward_rank(h)`: the stock's rank (0 to 1) by its return over the next h trading days; `Label.forward_return(h)`: that return itself. `every=5` keeps one rating day in five, because neighbouring days' answers overlap almost entirely |
 | `self.models.save(name, model, data)` | Pickles the model to `objects/models/<name>/<day>.pkl`, writes `<day>.json` (features, label, rows, first and last rating day, the last visible close) and adds a row to `run.json`'s `"training"` |
 | `self.models.latest(name)`, `name in self.models` | The newest saved model, and whether there is one yet |
@@ -320,17 +320,17 @@ A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ml` 
 
 What it emits is what a backtest emits at D−1's close, filed under D, the day it is for. A strategy that scores in a scheduled event at 09:00 has no such shift: its backtest and its live day both file under D what it saw through D−1.
 
-## What of QuantConnect works
+## Which names work
 
 ```mermaid
 flowchart LR
     C["your call"] --> K{"in QuantLab?"}
-    K -->|yes| W["works like QC"]
+    K -->|yes| W["works"]
     K -->|"listed as not built"| N["NotSupported:<br/>names the call"]
     K -->|unknown name| A["AttributeError"]
 ```
 
-Names and arguments follow QuantConnect's Python API (snake_case), and strategies start with `from AlgorithmImports import *`, which also gives you `pd`, `np`, `datetime`, `timedelta` and `math`. A QC name that isn't built yet raises `NotSupported` with the name, so you know it is missing rather than misspelled.
+Names and arguments are snake_case, and strategies start with `from quantlab.strategy import *`, which also gives you `pd`, `np`, `datetime`, `timedelta` and `math`. A name that isn't built yet raises `NotSupported` with the name, so you know it is missing rather than misspelled.
 
 | Works | Raises `NotSupported` |
 |---|---|
@@ -343,9 +343,9 @@ Names and arguments follow QuantConnect's Python API (snake_case), and strategie
 | Per-security `set_fee_model` / `set_slippage_model`, `set_security_initializer` | Indicator helpers: `sma`, `ema`, `rsi`, `macd`, `bb`, `atr` and the rest; consolidators |
 | `log`, `debug`, `error`, `plot`, `record`, `set_runtime_statistic`, `object_store`, `notify` (writes to the log) | `set_time_zone` other than New York |
 
-QuantLab adds a few things QC doesn't have: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model file `model_<version>.py` from a strategy folder), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
+A few names are QuantLab's own: `self.features(...)` (the feature library: [The feature library](7-features.md)), `self.mine(...)` (your own tables), `self.model(version)` (a model file `model_<version>.py` from a strategy folder), `self.training_data(...)` and `self.models` (training inside a backtest), `self.portal_visible_through` (the last close you can see), `TopRankPortfolioConstructionModel` and `MaximumSecurityWeight`.
 
-In notebooks, `QuantBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
+In notebooks, `ResearchBook()` gives you the same `history` and `fundamentals` with the clock just after the last close; it can't place orders.
 
 ## Try it
 
@@ -387,7 +387,7 @@ Its `log.txt` shows two rules at work. The fake data starts in 2020, so SPY has 
 2023-07-03 23:59:00 [LOG] Order 1013 (C008 +106): delisted; order canceled
 ```
 
-A run stays on your laptop: nothing is recorded in the database or uploaded ([Strategies are folders](6-strategies.md#where-a-backtest-is-kept)).
+A run stays on your laptop: nothing is uploaded ([Strategies are folders](6-strategies.md#where-a-backtest-is-kept)).
 
 ## Where it lives in the code
 
@@ -405,6 +405,6 @@ A run stays on your laptop: nothing is recorded in the database or uploaded ([St
 | `quantlab/cli/backtest.py` | `ql backtest`, `ql admin backtest` |
 | `quantlab/cli/results.py` | `ql admin results try` (and the other `ql admin results` commands) |
 | `quantlab/engine/report.py` | `report.html` in each backtest's run folder |
-| `quantlab/engine/unsupported.py` | Every QC name that raises `NotSupported` |
-| `quantlab/engine/exports.py` | What `from AlgorithmImports import *` gives you |
+| `quantlab/engine/unsupported.py` | Every name that raises `NotSupported` |
+| `quantlab/engine/exports.py` | What `from quantlab.strategy import *` gives you |
 | `tests/engine/test_timeline.py`, `tests/engine/test_trading.py` | The tests that pin the timetable and the fill rules down |

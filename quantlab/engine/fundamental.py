@@ -1,8 +1,8 @@
 """Fundamental objects and the field mapping table.
 
-A Fundamental is a thin wrapper around "one row of data for one security at the current time"; attribute access is the same as in QC
+A Fundamental is a thin wrapper around "one row of data for one security at the current time"; attribute access goes by field path
 (f.market_cap, f.financial_statements.income_statement.net_income.twelve_months), backed by fields.csv:
-QC's field path -> a column of cross_section(), or a registered small function (kind = special).
+A field path -> a column of cross_section(), or a registered small function (kind = special).
 Accessing a field that is not in the mapping table raises FieldNotMapped, with the full path in the error. Missing values are always float("nan").
 
 cross_section(portal) is the "cross-section at the current time": row index sid, everything from the DataPortal, so it is point-in-time correct.
@@ -320,7 +320,7 @@ class _Branch:
             raise FieldNotMapped(".".join((*self._node.path, name)))
         return resolve(child, self._f) if child.is_leaf else _Branch(self._f, child)
 
-    def __float__(self) -> float:                       # QC's multi-period fields can be used directly as numbers: take value or twelve_months
+    def __float__(self) -> float:                       # multi-period fields can be used directly as numbers: take value or twelve_months
         for name in ("value", "twelve_months", "one_year", "three_months"):
             child = self._node.children.get(name)
             if child is not None and child.is_leaf:

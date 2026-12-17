@@ -1,5 +1,5 @@
 """Step 2 of ensemble_21d_v2, portfolio construction: three ways to turn the alpha's insights into target shares."""
-from AlgorithmImports import InsightDirection, PortfolioConstructionModel, PortfolioTarget, datetime, math, timedelta
+from quantlab.strategy import InsightDirection, PortfolioConstructionModel, PortfolioTarget, datetime, math, timedelta
 
 FREE_CASH = 0.0025          # same margin as PortfolioTarget.percent (FREE_PORTFOLIO_VALUE_PERCENTAGE in the engine)
 # No new target below $1, the universe's own price floor. A bad close in the data (KS at $0.0045 on 2018-11-06, VVC at

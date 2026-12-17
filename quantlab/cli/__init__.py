@@ -1,17 +1,16 @@
 """The command-line entry point: ql. It only dispatches.
 
 Two kinds of commands (Allen 2026-12-03):
-- user commands, `ql <command>`: built around a strategy, the steps a teammate (or the course's grader) takes on one laptop, and
-  `ql --help` lists only these (the course version, 2026-12-03; the rest waits under admin until after the course):
+- user commands, `ql <command>`: built around a strategy, the steps a user takes on one laptop, and `ql --help` lists only
+  these:
       ql doctor                  is this laptop set up: settings, data, strategies, the notebook runner
-      ql data pull               copy the data here
+      ql data update             fill data/ from FMP with your own key, then keep it up to date
       ql new <name>              a strategy folder that runs as it is: 70% SPY, 30% IEF
       ql list                    the strategies, with their last backtest
       ql research <name>         run strategies/<name>/research.ipynb (the strategy's own research)
       ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
-- admin commands, `ql admin <command>`: running production (load and update data, build features, the daily pipeline, migrations),
+- admin commands, `ql admin <command>`: operations (data checks and reviews, build features, the daily pipeline),
   past backtests, paper trading, fake data, and the research tools.
-  Most need write access (~/.config/quantlab/prod.env).
 
 Following https://clig.dev and how git and gh behave: `ql` alone prints the help, the help is grouped by step with examples, an unknown
 command gets the nearest ones ("did you mean"), and a strategy name that doesn't exist is asked for again on a terminal (cli/strategy.py).
@@ -36,14 +35,13 @@ from quantlab.data import mirror
 
 SUBCOMMANDS = [                       # one file per command or group, named after it; common.py and console.py are helpers
     "quantlab.cli.doctor",            # ql doctor
-    "quantlab.cli.data",              # ql data pull/info/versions, ql admin data
+    "quantlab.cli.data",              # ql data update/pull/info/versions, ql admin data
     "quantlab.cli.strategy",          # ql new, ql list
     "quantlab.cli.research",          # ql research
     "quantlab.cli.backtest",          # ql backtest, ql admin backtest
     "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper try
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
-    "quantlab.cli.db",                # ql admin db
     "quantlab.cli.features",          # ql admin features
     "quantlab.cli.study",             # ql admin study
     "quantlab.cli.lab",               # ql admin lab
@@ -54,8 +52,9 @@ ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "admi
 
 STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
-                   uv run ql data pull              copy the data to this laptop
+                   uv run ql data update            fill data/ from FMP with your key (the first time takes hours)
                    uv run ql data info              what it has: each table and the day it reaches
+                   uv run ql data review            judge what an update found (it says when something waits)
   2. Write         uv run ql new rsi_dip            a strategy folder that runs as it is
                    uv run ql list                   your strategies and their last backtests
   3. Research      uv run ql research rsi_dip       run its research.ipynb: your notebook for the idea
@@ -87,7 +86,7 @@ def build_parser(modules=SUBCOMMANDS) -> argparse.ArgumentParser:
                     epilog=STEPS, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"QuantLab {settings_mod.load().code_version}")
     user = parser.add_subparsers(dest="command", required=True, metavar="<command>")
-    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, the database, fake data, the local server, research tools"
+    admin = user.add_parser("admin", help="Operations: production data, the daily pipeline, fake data, the local server, research tools"
                             ).add_subparsers(dest="admin_command", required=True)
     for name in modules:
         importlib.import_module(name).register(user, admin)
@@ -106,7 +105,7 @@ def main(argv=None) -> int:
         settings = settings_mod.load()
         mirror.ensure_fresh(settings)      # when the local data directory is a copy of the bucket, first align with the source of truth (does nothing if there is none)
         return args.func(args, settings) or 0
-    except QuantLabError as e:             # an error the platform raises itself: what went wrong and the fix, not a traceback (P4)
+    except QuantLabError as e:             # an error the platform raises itself: what went wrong and the fix, not a traceback
         return report(e)
 
 

@@ -64,7 +64,7 @@ def test_produce_writes_once_and_keeps_an_index(fresh_store, fake_models, long_t
 def test_produce_uploads_to_the_origin_and_never_rewrites(fresh_store, fake_models, long_t1, tmp_path):
     origin = tmp_path / "origin"
     origin.mkdir()
-    settings = Settings(data_root=fresh_store.root, code_version="test", data_origin=str(origin))
+    settings = Settings(data_root=fresh_store.root, code_version="test", mode="cloud", data_origin=str(origin))
     assert outputs.produce(settings, fresh_store, long_t1, DAY, now=NOW)[0] == "done"
     assert (origin / "results" / "long_12m" / "2025-01-02.json").is_file()
     assert (origin / "results" / "long_12m" / "index.json").is_file()
@@ -122,12 +122,6 @@ def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, 
     assert on_disk == {d.isoformat() for d in rep.written}
 
 
-def test_history_refuses_a_read_only_origin(fresh_store, long_t1):
-    settings = Settings(data_root=fresh_store.root, data_origin="https://api.example.invalid")
-    with pytest.raises(outputs.OutputError, match="read-only"):
-        outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2024, 12, 31))
-
-
 def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, monkeypatch, capsys):
     import shutil
 
@@ -135,6 +129,7 @@ def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, mon
     origin = tmp_path / "origin"
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_MODE", "cloud")
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
     args = ["admin", "results", "history", "long_12m", "--version", "t1", "--from", "2024-12-30", "--to", "2024-12-31"]
     assert main(args) == 0

@@ -1,4 +1,4 @@
-"""Four-step framework (2026-11-26; QC's Algorithm Framework): split a trading strategy into pieces, each of which can be swapped on its own.
+"""Four-step framework (2026-11-26): split a trading strategy into pieces, each of which can be swapped on its own.
 
     Universe  UniverseSelectionModel        stock pool: which stocks to look at (optional; can use add_universe / add_equity directly)
                AlphaModel                    gives views on the stocks in the pool: Insight (up, down, for how long, how strongly)
@@ -6,7 +6,7 @@
     Risk      RiskManagementModel           adjusts target positions: sell when one loses too much, liquidate when the drawdown is too big, ...
     Execution ExecutionModel                turns target positions into orders
 
-Usage is the same as QC:
+Usage:
 
     self.set_universe_selection(FundamentalUniverseSelectionModel(select_function))
     self.set_alpha(MyAlpha())                                    # or add_alpha: several Alphas' views are combined
@@ -19,8 +19,7 @@ really changed: any one's latest up/down, weight or confidence differs; an expir
 rebalance timetable is due) -> Risk looks every day -> Execution places orders. Orders fill at the next trading day's open under the fill rules (brokerage.py).
 When the pool changes (selection runs every day at 00:00), Alpha and Portfolio get on_securities_changed.
 
-**PortfolioTarget quantity**: in the framework it is **shares** (`PortfolioTarget.percent(algorithm, symbol, 0.05)` converts from a fraction of total assets,
-same as QC); in `set_holdings([PortfolioTarget(...)])` it is a fraction, also same as QC.
+**PortfolioTarget quantity**: in the framework it is **shares** (`PortfolioTarget.percent(algorithm, symbol, 0.05)` converts from a fraction of total assets); in `set_holdings([PortfolioTarget(...)])` it is a fraction.
 
 Each ready-made model can be subclassed and changed; to write your own, just implement the matching method (update / create_targets / manage_risk / execute).
 """
@@ -72,7 +71,7 @@ class Insight:
     @staticmethod
     def price(symbol, period, direction, magnitude=None, confidence=None, source_model=None, weight=None,
               tag=None) -> Insight:
-        """QC style: Insight.price(symbol, timedelta(days=30), InsightDirection.UP). period can also be a number of days."""
+        """Insight.price(symbol, timedelta(days=30), InsightDirection.UP). period can also be a number of days."""
         if not isinstance(period, timedelta):
             period = timedelta(days=float(period))
         return Insight(symbol, period, InsightType.PRICE, InsightDirection(direction), magnitude, confidence,
@@ -142,11 +141,11 @@ class PortfolioConstructionModel:
     _rebalanced = False
 
     def __init__(self, rebalance=None):
-        """QC's `rebalance`: also rebalance on a timetable, not only when the views change. A timedelta
+        """`rebalance`: also rebalance on a timetable, not only when the views change. A timedelta
         (timedelta(days=7): weekly), Resolution.DAILY, or a function(now) -> the next rebalance time (None: no more
-        rebalancing by time). `now` is the exchange's time (QC passes UTC, which moves a weekly rebalance a day at
+        rebalancing by time). `now` is the exchange's time (UTC would move a weekly rebalance a day at
         daylight saving changes). With self.settings.rebalance_portfolio_on_insight_changes = False the timetable is the
-        only trigger: new views wait for the next rebalance (QC the same); without a timetable that setting does
+        only trigger: new views wait for the next rebalance; without a timetable that setting does
         nothing here. A subclass with its own __init__ passes it on: super().__init__(rebalance)."""
         self._timetable = rebalance
 
@@ -246,7 +245,7 @@ class ConfidenceWeightingPortfolioConstructionModel(PortfolioConstructionModel):
 
 
 class TopRankPortfolioConstructionModel(PortfolioConstructionModel):
-    """Platform extension (not in QC), for ranking strategies that score the whole pool and put the score in magnitude: of the latest batch of views
+    """Platform extension, for ranking strategies that score the whole pool and put the score in magnitude: of the latest batch of views
     (the ones issued at the most recent moment), the `top` UP views with the largest magnitude, equal weight; everything else held is sold.
     Rebalances on the first batch, then on every `every`-th new batch (daily views with every=7 = every 7 trading days); in between it returns
     no targets, so positions (and what risk management sold) are left alone. Older views and FLAT views are ignored."""
@@ -343,8 +342,8 @@ class MaximumDrawdownPercentPortfolio(RiskManagementModel):
 class TrailingStopRiskManagementModel(RiskManagementModel):
     """Sell a stock once it has fallen maximum_drawdown_percent (default 5%) from its highest price since it was bought
     (a short: risen that much from its lowest). The high starts at the cost and is followed at each close; a stock sold
-    and bought again starts over. QC follows the holding's value instead of its price, so there buying more shares
-    moves the high; here it does not."""
+    and bought again starts over. Following the holding's value instead of its price would let buying more shares
+    move the high; here it does not."""
 
     def __init__(self, maximum_drawdown_percent: float = 0.05):
         self.maximum_drawdown_percent = abs(maximum_drawdown_percent)
@@ -372,10 +371,10 @@ class TrailingStopRiskManagementModel(RiskManagementModel):
 
 class MaximumSectorExposureRiskManagementModel(RiskManagementModel):
     """No sector above maximum_sector_exposure (default 20%) of total assets. When the new targets of a sector, with what
-    is held there and not re-targeted, add up to more, every position of that sector is scaled down by the same ratio
-    (QC the same). The sector is the stock's Morningstar sector known at the time (fundamentals' asset_classification),
-    looked up once per stock; a stock with none is not counted. QC checks every sector at every step; here only the
-    sectors Portfolio just produced targets for, so prices drifting alone do not trade."""
+    is held there and not re-targeted, add up to more, every position of that sector is scaled down by the same ratio.
+    The sector is the stock's Morningstar sector known at the time (fundamentals' asset_classification),
+    looked up once per stock; a stock with none is not counted. Only the
+    sectors Portfolio just produced targets for are checked, so prices drifting alone do not trade."""
 
     def __init__(self, maximum_sector_exposure: float = 0.20):
         if maximum_sector_exposure <= 0:
@@ -411,7 +410,7 @@ class MaximumSectorExposureRiskManagementModel(RiskManagementModel):
 
 
 class MaximumSecurityWeight(RiskManagementModel):
-    """Platform extension (not in QC): a single stock's target does not exceed max_weight (default 10%) of total assets; anything over is capped."""
+    """Platform extension: a single stock's target does not exceed max_weight (default 10%) of total assets; anything over is capped."""
 
     def __init__(self, max_weight: float = 0.1):
         self.max_weight = abs(max_weight)
@@ -434,9 +433,9 @@ class MaximumSecurityWeight(RiskManagementModel):
 
 class ImmediateExecutionModel(ExecutionModel):
     """Target reached in one go: target shares - current holding - orders already pending, filled with a market order.
-    An order worth less than self.settings.minimum_order_margin_portfolio_percentage of total assets is skipped (QC's
-    setting; its default is 0.1%, here 0 so results stay as they were), except one that sells a position entirely.
-    Orders that shrink a position are placed first (QC orders targets by margin impact too), so a cash account counts their
+    An order worth less than self.settings.minimum_order_margin_portfolio_percentage of total assets is skipped (by
+    default 0, so results stay as they were), except one that sells a position entirely.
+    Orders that shrink a position are placed first, so a cash account counts their
     proceeds when it checks the buys."""
 
     def execute(self, algorithm, targets):
@@ -457,8 +456,8 @@ class ImmediateExecutionModel(ExecutionModel):
 
 
 class AlgorithmSettings:
-    """self.settings: the QC settings the framework reads. minimum_order_margin_portfolio_percentage: skip orders worth
-    less than this share of total assets (0.01 = 1%; QC's default 0.001, here 0). rebalance_portfolio_on_insight_changes:
+    """self.settings: the settings the framework reads. minimum_order_margin_portfolio_percentage: skip orders worth
+    less than this share of total assets (0.01 = 1%; default 0). rebalance_portfolio_on_insight_changes:
     with a Portfolio timetable (`rebalance`), False makes the timetable the only trigger."""
 
     def __init__(self):

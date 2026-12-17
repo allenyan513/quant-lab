@@ -1,4 +1,4 @@
-"""The ruler. Moved from legends/qc-lab/quantconnect/00_research/grading.py, logic unchanged.
+"""The ruler. Moved from the old project's grading.py, logic unchanged.
 
 Rules (fixed with Allen on 2026-10-31, before any result came out):
 - Grading: sort by (-score, code), S 10% / A 20% / B 40% / C 20% / D 10%.

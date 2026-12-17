@@ -1,12 +1,12 @@
 # QuantLab docs
 
-QuantLab is a research and backtesting platform for US stocks. You download 20 years of point-in-time data to your laptop, study ideas in notebooks, write strategies in QuantConnect's style, and backtest them. These pages show you how, and explain how each part works underneath.
+QuantLab is an open-source (Apache-2.0) research and backtesting platform for US stocks. You pull years of point-in-time data (5 by default, up to 20) from FMP to your laptop with your own key, study ideas in notebooks, write strategies as Python classes, and backtest them. These pages show you how, and explain how each part works underneath.
 
 ## Start here
 
 New to QuantLab? Read these three, in order:
 
-1. [Set up](tutorials/1-setup.md): install, pull the data, check that the laptop is ready.
+1. [Set up](tutorials/1-setup.md): install, add your FMP key, check that the laptop is ready.
 2. [Write and backtest your first strategy](tutorials/3-first-strategy.md): from `ql new` to a backtest report.
 3. [Point in time](how-it-works/3-point-in-time.md): the one rule behind every read. Read it before you trust a backtest.
 
@@ -22,17 +22,15 @@ New to QuantLab? Read these three, in order:
 
 ```mermaid
 flowchart LR
-    FMP[FMP API] -->|every weekday after the close| P[Daily pipeline<br/>Cloud Run]
-    P -->|one new data version| B[(Bucket<br/>the only copy of the data)]
-    B -->|ql data pull| L[Your laptop<br/>data/ is a read-only cache]
+    FMP[FMP API] -->|your key| P[Daily pipeline<br/>ql admin job daily]
+    P -->|one new data version| L[(Your laptop<br/>data/)]
     L --> N[Notebooks<br/>research/]
     L --> S[Backtests<br/>ql backtest]
-    S -->|run record| D[(Neon database)]
-    S -->|run files| B
-    P -->|one result file per strategy per day| B
+    P -->|one result file per strategy per day| L
+    L -.->|optional cloud part| B[(Bucket + service<br/>quantlab/cloud/)]
 ```
 
-The daily pipeline is the only thing that writes data. Your laptop reads a copy of it, and your backtests and studies add their own records next to everyone else's, so the whole team can list them. Details: [Architecture at a glance](how-it-works/1-architecture.md).
+Everything runs on your laptop: the data, its run records and checks, your backtests and studies are files in `data/`. No database, no account. The cloud part (a bucket as the master copy and a service that runs the pipeline on a schedule) is optional. Details: [Architecture at a glance](how-it-works/1-architecture.md).
 
 ## Two rules to know from day one
 
@@ -40,7 +38,7 @@ The daily pipeline is the only thing that writes data. Your laptop reads a copy 
 > **Read data only through `DataPortal`** (or `self.features`, `self.history`, `self.mine` inside a strategy). It returns only what was known at the time, so a backtest can't see the future. Why: [Point in time](how-it-works/3-point-in-time.md).
 
 > [!IMPORTANT]
-> **You can't change the shared data, and that is on purpose.** Your laptop's data is read-only and your database account can only add study and backtest records. Production data changes only through code merged to `main`. Why: [Accounts and permissions](how-it-works/9-accounts-and-permissions.md).
+> **The data is FMP's: it stays on your laptop.** QuantLab ships no data and never passes yours on; each user pulls with their own key. Don't commit `data/` or publish what is in it (only your own result files are yours to share). The optional cloud deployment serves only those: [Deploying to Google Cloud](how-it-works/9-cloud-deployment.md).
 
 ## Keeping these pages true
 

@@ -9,7 +9,7 @@ from quantlab.engine import strategy_config as sc
 
 
 def _tracked() -> list[str]:
-    """The strategy config files in git (a teammate's untracked folder is theirs to fix, and CI only sees git)."""
+    """The strategy config files in git (an untracked folder is its owner's to fix, and CI only sees git)."""
     out = subprocess.run(["git", "ls-files", "strategies/*/config.json"], cwd=REPO, capture_output=True, text=True, check=True)
     return [line for line in out.stdout.splitlines() if line]
 
@@ -82,7 +82,7 @@ def test_load_all_keeps_the_good_and_names_the_bad(tmp_path):
 
 
 def test_output_strategies_leave_out_a_refused_config(tmp_path, caplog):
-    """One teammate's broken config.json must not stop the others' results: it is left out, with a warning."""
+    """One broken config.json must not stop the others' results: it is left out, with a warning."""
     from quantlab.live import outputs
     for name, cfg in (("long_12m", {"parameters": {"version": "v5"}, "outputs": {"enabled": True, "horizon": "12m"}}),
                       ("typo", {"parameters": {"version": "v1"}, "output": {"enabled": True}})):

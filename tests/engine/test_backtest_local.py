@@ -23,16 +23,14 @@ def _long_12m(tmp_path):
     return str(d)
 
 
-def test_a_run_stays_on_the_laptop(fresh_store, pg, connect, tmp_path, monkeypatch, capsys):
-    """A database and a data origin are configured, yet nothing is recorded or uploaded, and the output ends with the local report."""
+def test_a_run_stays_on_the_laptop(fresh_store, tmp_path, monkeypatch, capsys):
+    """A data origin is configured, yet nothing is uploaded, and the output ends with the local report."""
     origin = tmp_path / "origin"
     shutil.copytree(fresh_store.root, origin)
     monkeypatch.setenv("QUANTLAB_DATA", str(fresh_store.root))
+    monkeypatch.setenv("QUANTLAB_MODE", "cloud")
     monkeypatch.setenv("QUANTLAB_DATA_ORIGIN", str(origin))
-    monkeypatch.setenv("QUANTLAB_DATABASE_URL", pg)
     assert main(["backtest", _long_12m(tmp_path)]) == 0
-    with connect() as conn:
-        assert E.find(conn, kind="backtest") == []
     [run] = list((fresh_store.root / "runs").iterdir())
     assert (run / "report.html").is_file() and not (origin / "runs").exists()
     out = capsys.readouterr().out
@@ -47,8 +45,8 @@ def test_start_and_end_are_gone(capsys):
 
 
 @pytest.mark.laptop                                                         # lightgbm is a dev dependency
-def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
-    """Ablation linked to the database registration: before, kind = ablation was not accepted by the database constraint and failed right at the start. Now it is registered as research and the console's research page shows it."""
+def test_ablation_registers_as_a_study(fresh_store, monkeypatch):
+    """Ablation is registered as a study (its run directory), listed with the other studies."""
     import dataclasses
 
     import pytest
@@ -65,10 +63,9 @@ def test_ablation_registers_as_a_study(fresh_store, pg, connect, monkeypatch):
     def cap(portal, on, sids):
         return portal.market_cap(sids)["market_cap"].reindex(sids)
 
-    s = Settings(data_root=fresh_store.root, database_url=pg, code_version="test")
+    s = Settings(data_root=fresh_store.root, code_version="test")
     r = lab.ablate(["_cap_twice"], horizon=3, preset="test_fast", store=fresh_store, settings=s, curve=False, cache=False)
-    with connect() as conn:
-        [row] = E.find(conn, kind="study", name="lab_ablate")
+    [row] = E.find(fresh_store.root, kind="study", name="lab_ablate")
     assert row["run_id"] == r.run_id and row["status"] == "completed" and row["summary"]
 
 

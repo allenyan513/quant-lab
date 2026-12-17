@@ -1,12 +1,10 @@
 name: CI
 
-# Runs only on PRs into main (the dev -> main release): one full test run per release.
-# PRs into dev are tested on the author's machine instead (CLAUDE.md, "Running"), to save Actions minutes
-# (Allen 2026-11-27: the free 2,000 minutes per month ran out, mostly from running this on every feature PR).
-# No real data and no secrets at all: tests use fake data (quantlab/testing) and the temporary Postgres below.
+# Runs on every PR into dev or main (2026-12-14): the repository is public, and standard runners are free for public
+# repositories. A PR from a fork runs it too: it needs no secrets and no real data, only fake data (quantlab/testing).
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
 # When a PR gets a new push, cancel the run still in progress: only the latest commit gets merged.
 concurrency:
@@ -19,33 +17,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust      # throwaway test database, reachable only on this runner, no password
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      QUANTLAB_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0                       # scripts/check_files.py compares with origin/main
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.12.17"
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run ruff check
-      # migrations only added, numbered on; design system unchanged (scripts/check_files.py), against what main has
-      - run: uv run python scripts/check_files.py origin/main
       # Everything, slow tests included, WITHOUT the dev dependencies (only pytest added): production installs none
       # (Dockerfile: uv sync --no-dev), so a package only the dev group brings fails here as it would online (#332 item 64,
       # #250: scipy). An unmarked test over 6 s fails (about 2-3 s on a Mac), and so does a skipped one or a changed checkout (tests/conftest.py).
-      - run: uv sync --frozen --no-dev
-      - run: uv run --frozen --no-dev --with "pytest>=8.3" pytest -q -m "not laptop"
+      - run: uv sync --frozen --no-dev --extra cloud
+      - run: uv run --frozen --no-dev --extra cloud --with "pytest>=8.3" pytest -q -m "not laptop"
         env:
           QUANTLAB_SLOW_LIMIT: "6"
           QUANTLAB_NO_SKIPS: "1"               # a skipped test fails the run (tests/conftest.py, ALLOWED_SKIPS)

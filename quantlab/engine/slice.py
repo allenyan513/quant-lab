@@ -1,7 +1,7 @@
 """The Slice and TradeBar that on_data receives.
 
 A daily bar is handed to the algorithm at the moment it ends (the close, 16:00; half-day 13:00). TradeBar.time is 00:00 of that day (the start),
-end_time is the close, same as QC. Prices are raw prices (the last bar's adjusted and raw prices are the same).
+end_time is the close. Prices are raw prices (the last bar's adjusted and raw prices are the same).
 """
 from __future__ import annotations
 

@@ -85,7 +85,7 @@ def history(ctx, *args, **kwargs) -> pd.DataFrame:
     if rest:
         resolution = rest.pop(0)
     if rest:
-        mode = rest.pop(0)                             # QC positional arguments: fill_forward etc.; here only the adjustment mode is recognized
+        mode = rest.pop(0)                             # positional arguments: fill_forward etc.; here only the adjustment mode is recognized
     check_resolution(resolution, "history")
     adjust = adjust_of(mode)
 

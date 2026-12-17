@@ -12,9 +12,9 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import load as load_mod
 from quantlab.data import update as update_mod
-from quantlab.data.fmp import FmpError
 from quantlab.data.load import last_settled_session, load
 from quantlab.data.portal import DataPortal
+from quantlab.data.providers.base import SourceError
 from quantlab.data.store import Store
 from quantlab.data.update import update, updated_through
 from quantlab.testing import cases as K
@@ -43,7 +43,7 @@ def loaded(world, tmp_path, settings, last, first=FIRST, **kw):
     if key not in _LOADS:
         src = Path(tempfile.mkdtemp(prefix="ql-load-")) / "data"
         fake = FakeFmp(world, last)
-        version = load(src, settings, first, last, fmp=fake.client(), log=lambda m: None, **kw)
+        version = load(src, settings, first, last, source=fake.provider(), log=lambda m: None, **kw)
         _LOADS[key] = (src, version, list(fake.calls))
     src, version, calls = _LOADS[key]
     shutil.copytree(src, tmp_path / "data")
@@ -131,7 +131,7 @@ def test_load_statements(after_load, store):
     sid = sid_of(got, world_symbol(store, K.SPLIT_4_FOR_1))
     cols = ["period_end", "version", "fiscal_year", "fiscal_period", "known_date", "known_imputed", "revenue",
             "net_income", "total_debt", "total_equity", "cfo"]
-    a = got.read("statements", cols, "sid = ? order by period_end", [sid])
+    a = got.read("statements", cols, "sid = ? and freq = 'Q' order by period_end", [sid])
     b = store.read("statements", cols, "sid = ? and freq = 'Q' and known_date <= ? order by period_end",
                    [K.SPLIT_4_FOR_1, date(2022, 12, 30)]).tail(len(a)).reset_index(drop=True)
     assert len(a) == 20                                      # load 2 years of history, take the latest 20 quarters
@@ -176,15 +176,15 @@ def test_load_resumes_after_an_interruption(store, tmp_path, settings):
     last = date(2021, 3, 31)
     fake = FakeFmp(store, last)
     fake.fail_after = 400
-    with pytest.raises(FmpError):
-        load(tmp_path / "data", settings, FIRST, last, fmp=fake.client(), batch=20, log=lambda m: None)
+    with pytest.raises(SourceError):
+        load(tmp_path / "data", settings, FIRST, last, source=fake.provider(), batch=20, log=lambda m: None)
     partly = Store(tmp_path / "data")
     import json
     assert 0 < partly.read("prices_daily")["sid"].nunique() < 82          # a few batches loaded, not finished; the committed ones are all there
     done = len(json.loads((tmp_path / "data" / "raw" / "_load.json").read_text())["done"])
     assert 0 < done < 82 and done % 20 == 0                  # only the fully fetched batches are recorded as "done" (20 securities per batch)
     again = FakeFmp(store, last)
-    version = load(tmp_path / "data", settings, FIRST, last, fmp=again.client(), batch=20, log=lambda m: None)
+    version = load(tmp_path / "data", settings, FIRST, last, source=again.provider(), batch=20, log=lambda m: None)
     full = Store(tmp_path / "data", version)
     assert full.read("prices_daily")["sid"].nunique() == 82  # of 83, only the ADR gets no prices
     price_calls = [q["symbol"] for e, q in again.calls if e == "historical-price-eod/non-split-adjusted"]
@@ -214,7 +214,7 @@ def test_update_one_day(store, tmp_path, settings):
     day = date(2023, 1, 3)
     fake.today = day
     fake.calls.clear()
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     assert report.day == day and report.version != got.version and report.fmp_calls == len(fake.calls)
     assert all(c.ok for c in report.checks), [c for c in report.checks if not c.ok]
     new = Store(got.root)
@@ -230,7 +230,7 @@ def test_update_one_day(store, tmp_path, settings):
     assert new.manifest["raw"] and all((new.root / f).exists() for f in new.manifest["raw"])      # raw responses were kept on file
     assert got.read("calendar")["date"].max() == ts("2022-12-30")                                 # the old object is still the old version
 
-    again = update(new, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)   # idempotent
+    again = update(new, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)   # idempotent
     assert again.version == new.version and again.rows == {} and Store(got.root).version == new.version
 
 
@@ -239,7 +239,7 @@ def test_update_fills_several_missed_days(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 9)                                   # 4 trading days missed in between
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     days = [d.date() for d in new.read("calendar", where="date > ? order by date", params=[date(2022, 12, 30)])["date"]]
     assert days == [date(2023, 1, 3), date(2023, 1, 4), date(2023, 1, 5), date(2023, 1, 6), date(2023, 1, 9)]
@@ -258,7 +258,7 @@ def test_update_refuses_before_the_close_has_settled(store, tmp_path, settings):
     fake.today = day
     fake.calls.clear()
     with pytest.raises(DataNotReady, match="16:30"):
-        update(got, day, settings, fmp=fake.client(), now=datetime(2023, 1, 3, 16, 10, tzinfo=NY), log=lambda m: None)
+        update(got, day, settings, source=fake.provider(), now=datetime(2023, 1, 3, 16, 10, tzinfo=NY), log=lambda m: None)
     assert fake.calls == [] and Store(got.root).version == got.version         # no API call at all
 
 
@@ -267,7 +267,7 @@ def test_update_waits_when_fmp_has_no_data_for_the_day(store, tmp_path, settings
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     day = date(2023, 1, 3)                                   # the fake FMP is still at 12-30: no data for 1-3
     with pytest.raises(DataNotReady, match="SPY missing"):
-        update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+        update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     assert Store(got.root).version == got.version
 
 
@@ -278,7 +278,7 @@ def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
     fake.today = day
     fake.fail_symbols = {"C030", "C031", "C032", "C033"}     # 4 of 82 cannot be fetched: more than 2%
     with pytest.raises(DataCheckFailed, match=r"4 of .* could not be fetched") as e:
-        update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+        update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     assert [c.name for c in e.value.checks if not c.ok] == ["prices.fetch_failures"]
     assert Store(got.root).version == got.version            # not committed
 
@@ -286,14 +286,14 @@ def test_update_blocks_when_too_many_symbols_fail(store, tmp_path, settings):
 def test_update_needs_a_loaded_store_and_a_session(tmp_path, settings):
     empty = Store.init(tmp_path / "data")
     with pytest.raises(QuantLabError, match="first load"):
-        update(empty, date(2023, 1, 3), settings, fmp=object())
+        update(empty, date(2023, 1, 3), settings, source=object())
 
 
 @pytest.mark.slow
 def test_update_rejects_a_holiday(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30))
     with pytest.raises(QuantLabError, match="not a trading day"):
-        update(got, date(2023, 1, 2), settings, fmp=fake.client(), now=evening(date(2023, 1, 2)))
+        update(got, date(2023, 1, 2), settings, source=fake.provider(), now=evening(date(2023, 1, 2)))
 
 
 @pytest.mark.slow
@@ -303,7 +303,7 @@ def test_update_follows_a_rename(store, tmp_path, settings):
     sid = sid_of(got, K.OLD_SYMBOL)
     day = date(2021, 6, 1)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     y = new.read("symbols", where="sid = ? order by start_date", params=[sid])
     assert y["symbol_fmp"].tolist() == [K.OLD_SYMBOL, "NEWN"]
@@ -321,7 +321,7 @@ def test_update_picks_up_a_new_listing(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2023, 8, 31), first=date(2022, 1, 3))
     day = date(2023, 9, 1)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     symbol = world_symbol(store, K.IPO)
     sid = sid_of(new, symbol)
@@ -351,7 +351,7 @@ def test_update_takes_the_whole_history_of_an_etf_added_to_the_list(store, tmp_p
                                ignore_index=True)
     day = date(2023, 1, 3)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     etf, stock = sid_of(new, "RSP"), sid_of(new, "C022")
     assert {i["sid"] for i in report.issues if i["kind"] == "new_security"} == {etf, stock}
@@ -371,7 +371,7 @@ def test_update_survives_a_delisting(store, tmp_path, settings):
     got, fake = loaded(store, tmp_path, settings, date(2023, 6, 30), first=date(2022, 1, 3))
     day = date(2023, 7, 3)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     sid = sid_of(new, world_symbol(store, K.DELISTED))
     assert new.read("prices_daily", where="sid = ? and date = ?", params=[sid, day]).empty
@@ -388,7 +388,7 @@ def test_update_records_a_restatement_as_a_new_version(store, tmp_path, settings
     assert before["version"].tolist() == [1]
     day = date(2022, 3, 15)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     v = new.read("statements", where="sid = ? and period_end = ? order by version", params=[sid, K.RESTATED_PERIOD])
     assert v["version"].tolist() == [1, 2]
@@ -411,7 +411,7 @@ def test_update_takes_only_a_few_new_securities_at_a_time(store, tmp_path, setti
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), only=["C021", "C022"])
     day = date(2023, 1, 3)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     assert len(new.read("securities")) == len(got.read("securities")) + 3
     assert [i["kind"] for i in report.issues].count("new_security") == 3
@@ -427,7 +427,7 @@ def test_update_without_discovery_touches_only_known_securities(store, tmp_path,
     day = date(2023, 1, 3)
     fake.today = day
     fake.calls.clear()
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, discover=False)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None, discover=False)
     assert len(Store(got.root, report.version).read("securities")) == 6 and report.issues == []
     assert not [1 for e, _ in fake.calls if e in ("company-screener", "profile", "symbol-change")]
     assert len([1 for e, _ in fake.calls if e == "historical-price-eod/non-split-adjusted"]) == 6
@@ -441,14 +441,14 @@ def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, set
     import json
     fake = FakeFmp(store, date(2021, 3, 31))
     fake.fail_after = 400
-    with pytest.raises(FmpError):
-        load(tmp_path / "data", settings, FIRST, date(2021, 3, 31), fmp=fake.client(), batch=20, log=lambda m: None)
+    with pytest.raises(SourceError):
+        load(tmp_path / "data", settings, FIRST, date(2021, 3, 31), source=fake.provider(), batch=20, log=lambda m: None)
     saved = json.loads((tmp_path / "data" / "raw" / "_load.json").read_text())
     assert saved["first"] == "2021-01-04" and saved["last"] == "2021-03-31" and saved["done"]
 
     later = FakeFmp(store, date(2021, 4, 9))                 # a bit more than a week later
     messages = []
-    version = load(tmp_path / "data", settings, date(2021, 1, 12), date(2021, 4, 9), fmp=later.client(), batch=20,
+    version = load(tmp_path / "data", settings, date(2021, 1, 12), date(2021, 4, 9), source=later.provider(), batch=20,
                    log=messages.append)
     assert any("Resuming the last load" in m and "2021-01-04 to 2021-03-31" in m for m in messages)
     got = Store(tmp_path / "data", version)
@@ -457,7 +457,7 @@ def test_load_resumes_even_when_the_default_range_has_moved(store, tmp_path, set
     assert len([1 for e, _ in later.calls if e == "historical-price-eod/non-split-adjusted"]) == 82 - len(saved["done"])
 
     wider = FakeFmp(store, date(2021, 4, 9))                 # the start is extended earlier: what was loaded last time does not cover it, so start over
-    load(tmp_path / "data", settings, date(2020, 6, 1), date(2021, 4, 9), fmp=wider.client(), batch=40, log=lambda m: None)
+    load(tmp_path / "data", settings, date(2020, 6, 1), date(2021, 4, 9), source=wider.provider(), batch=40, log=lambda m: None)
     assert len([1 for e, _ in wider.calls if e == "historical-price-eod/non-split-adjusted"]) == 82
 
 
@@ -509,20 +509,20 @@ def test_update_fetches_fama_french_weekly_and_never_blocks(store, tmp_path, set
 
     day = date(2023, 1, 3)                                    # Jan 2 is a market holiday: the first trading day of this week
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, french_get=get)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None, french_get=get)
     ff = Store(got.root).read("ff_factors")
     assert len(calls) == 4 and len(ff) == 5 and (ff["known_date"] == ts(day)).all()
     assert report.rows["ff_factors"] == 5
 
     day = date(2023, 1, 4)                                    # same week: not fetched
     fake.today = day
-    update(Store(got.root), day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None, french_get=broken)
+    update(Store(got.root), day, settings, source=fake.provider(), now=evening(day), log=lambda m: None, french_get=broken)
 
     day = date(2023, 1, 9)                                    # the first trading day of the next week, the site is broken
     fake.today = day
     for d in (date(2023, 1, 5), date(2023, 1, 6), day):
         fake.today = d
-        report = update(Store(got.root), d, settings, fmp=fake.client(), now=evening(d), log=lambda m: None,
+        report = update(Store(got.root), d, settings, source=fake.provider(), now=evening(d), log=lambda m: None,
                         french_get=broken)
     assert updated_through(Store(got.root)) == day
     assert [i["kind"] for i in report.issues if i["kind"].startswith("ff_")] == ["ff_fetch_failed"]

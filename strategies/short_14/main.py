@@ -1,7 +1,4 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
 class Short14Alpha(AlphaModel):
@@ -32,10 +29,10 @@ class Short14Alpha(AlphaModel):
         return insights
 
 
-class Short14(QCAlgorithm):
+class Short14(Algorithm):
     """Short 14 Days: (not written yet)
 
-    Written in QuantConnect's four-step framework (quantlab/engine/framework.py). Each step is one component,
+    Written in the four-step framework (quantlab/engine/framework.py). Each step is one component,
     so you only swap the piece you want to study:
       1. Alpha                    Short14Alpha (above)
                                   emits insights: which stocks to be long, and for how long

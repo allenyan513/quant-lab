@@ -3,7 +3,8 @@ missed result files while one security's data held everything up.
 
 The checks that can block the update are about the whole market (the calendar, SPY's price, how many stocks have a price or
 a market cap, how many could not be fetched) or about the store's integrity (unique keys, known_date set). One stock's bad
-data must never trip them: the bad row is dropped (or the stock quarantined, test_quarantine.py) and the update commits.
+data must never trip them: the bad row is dropped and the update commits (a split or a suspect value a person must judge
+does stop it: test_judge_first.py).
 Here each ordinary stock gets a different kind of bad answer from the fake FMP on the same day; one update must commit,
 store nothing bad, and still price every other stock."""
 import re
@@ -11,8 +12,8 @@ from datetime import date
 
 import pandas as pd
 import pytest
+from test_judge_first import _evening
 from test_pipeline import loaded as load_world
-from test_quarantine import _evening
 
 from quantlab.data.store import Store
 from quantlab.data.update import update
@@ -73,7 +74,7 @@ def test_one_bad_stock_never_stops_the_update(store, tmp_path, settings):
         fake.spoil[endpoint] = spoil
 
     fake.today = DAY
-    report = update(got, DAY, settings, fmp=fake.client(), now=_evening(DAY), log=lambda m: None)
+    report = update(got, DAY, settings, source=fake.provider(), now=_evening(DAY), log=lambda m: None)
     s = Store(got.root, report.version)
     assert report.version != got.version, "the update did not commit"
 

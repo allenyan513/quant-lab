@@ -1,70 +1,19 @@
-"""Daily price bars, corporate actions (splits, dividends), market cap.
+"""Daily price bars and market cap: QuantLab's rules on what the source returns.
 
-Prices have only one path: the history endpoint historical-price-eod/non-split-adjusted, one call per security, with a
-date range.
-Every day it refetches the last few trading days for all tracked securities, so FMP's later corrections come in
-automatically and missed days are filled automatically.
-(The same-day quote endpoint batch-quote is much cheaper, but after hours it may give the after-hours trade price rather
-than the official close, so it is not used for prices.)
-
-Pitfalls of this endpoint:
-- The fields are called adjOpen, adjHigh, adjLow, adjClose, with adj in the name, but the content is the **unadjusted**
-  raw price. Volume is raw too.
-- During the session there is already a row for "today", which is partial data. So the caller fetches the current day
-  only after the close (guarded in update.py).
-- At most 5,000 rows at a time; without from/to it gives only the last 5 years.
+Every day the update refetches the last few trading days for all tracked securities, so the source's later corrections
+come in automatically and missed days are filled (restated counts the closes that changed). The current day is fetched
+only after the close (guarded in update.py): during the session a source may already have a partial row for it.
+Market cap: cap_rows carries the share count through splits, so a day the source has no cap for still gets one.
 """
-from datetime import date
 
 import numpy as np
 import pandas as pd
-
-from quantlab.data import calendar as cal
-from quantlab.data.fmp import FmpClient, date_windows
 
 PRICE_COLUMNS = ["sid", "date", "open", "high", "low", "close", "volume", "known_date"]
 CAP_COLUMNS = ["sid", "date", "market_cap", "shares", "known_date"]
 
 
 # -- Prices --
-
-def fetch_prices(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, list[str]]:
-    """Raw daily bars of each security for first..last. symbols: FMP code -> sid. Returns (rows of prices_daily, codes
-    that could not be fetched)."""
-    frames, failed = [], []
-    for lo, hi in date_windows(first, last):
-        params = [{"symbol": s, "from": lo.isoformat(), "to": hi.isoformat()} for s in symbols]
-        for p, got in fmp.get_many("historical-price-eod/non-split-adjusted", params):
-            if got is None:
-                failed.append(p["symbol"])
-            elif got:
-                frames.append(price_rows(symbols[p["symbol"]], got))
-    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PRICE_COLUMNS)
-    out = out[pd.to_datetime(out["date"]) <= pd.Timestamp(last)]      # FMP has served a row dated years ahead (#332 item 61)
-    return out, sorted(set(failed))
-
-
-def price_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """The history endpoint's response for one security -> rows of prices_daily. Pure function.
-    Drop rows with no close or a non-positive close; drop rows that are not trading days (FMP mixed a run of weekend and
-    holiday quotes into USDE,
-    which looked like they belonged to a same-named cryptocurrency). Missing open/high/low are filled with the close
-    (FMP occasionally gives only the close)."""
-    if not rows:
-        return pd.DataFrame(columns=PRICE_COLUMNS)
-    d = pd.DataFrame(rows)
-    out = pd.DataFrame({
-        "sid": sid, "date": pd.to_datetime(d["date"]),
-        "open": pd.to_numeric(d.get("adjOpen"), errors="coerce"), "high": pd.to_numeric(d.get("adjHigh"), errors="coerce"),
-        "low": pd.to_numeric(d.get("adjLow"), errors="coerce"), "close": pd.to_numeric(d.get("adjClose"), errors="coerce"),
-        "volume": pd.to_numeric(d.get("volume"), errors="coerce")})
-    out = out[(out["close"] > 0) & out["date"].map(lambda d: pd.notna(d) and d >= CALENDAR_START and cal.is_session(d.date()))]
-    out = out.drop_duplicates("date")
-    for col in ("open", "high", "low"):
-        out[col] = out[col].where(out[col] > 0, out["close"])
-    out["volume"] = out["volume"].clip(lower=0)
-    out["known_date"] = out["date"]
-    return out[PRICE_COLUMNS].sort_values("date").reset_index(drop=True)
 
 
 def restated(old: pd.DataFrame, new: pd.DataFrame, tolerance: float = 1e-6) -> int:
@@ -77,96 +26,8 @@ def restated(old: pd.DataFrame, new: pd.DataFrame, tolerance: float = 1e-6) -> i
 
 # -- Splits and dividends --
 
-def fetch_actions(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """All splits and dividends of each security, keeping only first..last. Two calls per security. Used when loading
-    history."""
-    splits = [split_rows(symbols[p["symbol"]], got) for p, got in
-              fmp.get_many("splits", [{"symbol": s} for s in symbols]) if got]
-    dividends = [dividend_rows(symbols[p["symbol"]], got) for p, got in
-                 fmp.get_many("dividends", [{"symbol": s} for s in symbols]) if got]
-    return _between(splits, "date", first, last, ["sid", "date", "ratio", "known_date"]), \
-        _between(dividends, "ex_date", first, last, ["sid", "ex_date", "amount", "known_date"])
-
-
-def fetch_recent_actions(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Splits and dividends of the whole market between first..last (calendar endpoints, one call each). Used by the
-    daily update."""
-    span = {"from": first.isoformat(), "to": last.isoformat()}
-    s = [x for x in fmp.get("splits-calendar", **span) if x.get("symbol") in symbols]
-    d = [x for x in fmp.get("dividends-calendar", **span) if x.get("symbol") in symbols]
-    splits = [split_rows(symbols[sym], rows) for sym, rows in _by_symbol(s).items()]
-    dividends = [dividend_rows(symbols[sym], rows) for sym, rows in _by_symbol(d).items()]
-    return _between(splits, "date", first, last, ["sid", "date", "ratio", "known_date"]), \
-        _between(dividends, "ex_date", first, last, ["sid", "ex_date", "amount", "known_date"])
-
-
-def split_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """ratio = shares after the split / shares before = numerator / denominator (a 1-for-4 split is 4.0, a 10-for-1
-    reverse split is 0.1). Pure function."""
-    d = pd.DataFrame(rows)
-    num, den = pd.to_numeric(d.get("numerator"), errors="coerce"), pd.to_numeric(d.get("denominator"), errors="coerce")
-    out = pd.DataFrame({"sid": sid, "date": pd.to_datetime(d["date"], errors="coerce"), "ratio": num / den})
-    ok = out["date"].notna() & np.isfinite(out["ratio"]) & (out["ratio"] > 0) & (out["ratio"] != 1)
-    out = out[ok].assign(date=lambda d: _to_session(d["date"])).dropna(subset=["date"]).drop_duplicates("date", keep="last")
-    return out.assign(known_date=out["date"])
-
-
-def dividend_rows(sid: int, rows: list[dict]) -> pd.DataFrame:
-    """amount uses the dividend field: the per-share amount at the time of the ex-date (raw). adjDividend is adjusted
-    for later splits and is not used.
-    Several dividends on the same day are added together. Pure function."""
-    d = pd.DataFrame(rows)
-    out = pd.DataFrame({"sid": sid, "ex_date": pd.to_datetime(d["date"], errors="coerce"),
-                        "amount": pd.to_numeric(d.get("dividend"), errors="coerce")})
-    out = out[out["ex_date"].notna() & (out["amount"] > 0)]
-    out = out.assign(ex_date=_to_session(out["ex_date"])).dropna(subset=["ex_date"])
-    out = out.groupby(["sid", "ex_date"], as_index=False)["amount"].sum()
-    return out.assign(known_date=out["ex_date"])
-
-
-# first trading day of the NYSE calendar; earlier corporate actions are not needed
-CALENDAR_START = pd.Timestamp("1960-01-04")
-
-
-def _to_session(days: pd.Series) -> pd.Series:
-    """A non-trading day is rolled to the next trading day (FMP occasionally records a split on a closed day, e.g.
-    2001-09-12).
-    Days before the calendar starts (FMP has splits from 1954) become null, and the caller drops them."""
-    def one(d):
-        if pd.isna(d) or d < CALENDAR_START:
-            return pd.NaT
-        return d if cal.is_session(d.date()) else pd.Timestamp(cal.next_session(d.date()))
-    return days.map(one)
-
-
-def _by_symbol(rows: list[dict]) -> dict[str, list[dict]]:
-    out: dict[str, list[dict]] = {}
-    for x in rows:
-        out.setdefault(x["symbol"], []).append(x)
-    return out
-
-
-def _between(frames: list[pd.DataFrame], col: str, first: date, last: date, columns: list[str]) -> pd.DataFrame:
-    if not frames:
-        return pd.DataFrame(columns=columns)
-    out = pd.concat(frames, ignore_index=True)
-    return out[(out[col] >= pd.Timestamp(first)) & (out[col] <= pd.Timestamp(last))][columns].reset_index(drop=True)
-
 
 # -- Market cap --
-
-def fetch_cap_history(fmp: FmpClient, symbols: dict[str, int], first: date, last: date) -> pd.DataFrame:
-    """Market cap of each security on each day for first..last: columns sid, date, market_cap. One call per security
-    (one per date segment). Used when loading history and by the daily update."""
-    frames = []
-    for lo, hi in date_windows(first, last):
-        params = [{"symbol": s, "from": lo.isoformat(), "to": hi.isoformat()} for s in symbols]
-        for p, got in fmp.get_many("historical-market-capitalization", params):
-            if got:
-                d = pd.DataFrame(got)
-                frames.append(pd.DataFrame({"sid": symbols[p["symbol"]], "date": pd.to_datetime(d["date"]),
-                                            "market_cap": pd.to_numeric(d["marketCap"], errors="coerce")}))
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["sid", "date", "market_cap"])
 
 
 def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, last_known: pd.DataFrame) -> pd.DataFrame:
@@ -205,3 +66,49 @@ def cap_rows(caps: pd.DataFrame, prices: pd.DataFrame, splits: pd.DataFrame, las
     x["market_cap"] = x["market_cap"].where(x["market_cap"] > 0, x["shares"] * x["close"])
     x = x[(x["_k"] == 2) & (x["market_cap"] > 0)]
     return x.assign(known_date=x["date"])[CAP_COLUMNS].reset_index(drop=True)
+
+
+def statement_shares(statements: pd.DataFrame, splits: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Share counts from the statements, for a source with no market cap history: (sid, date, shares), one row per
+    filing, dated the day it became knowable (known_date), shares = diluted weighted shares of the latest version, on
+    the basis of that day (before any later split). Fed to cap_rows as the known share counts, a day's market cap is
+    then the latest filing's shares x that day's close, carried through splits. Pure function.
+    splits: a source may restate old filings to the shares after a later split (FMP does: NFLX's 2024 filings show the
+    count after its 2025 10-for-1), and cap_rows multiplying the split back in again made those caps 10x too large
+    (_own_basis). Without splits, the shares are taken as reported.
+    A known bias: the weighted average of the period, not the count on the day; it moves with buybacks and issuance only
+    at the next filing."""
+    cols = ["sid", "date", "shares"]
+    if statements.empty:
+        return pd.DataFrame(columns=cols)
+    s = statements.sort_values("version").drop_duplicates(["sid", "freq", "period_end"], keep="last")
+    s = s[s["shares_diluted"] > 0]
+    s = s.sort_values(["sid", "known_date", "period_end"]).drop_duplicates(["sid", "known_date"], keep="last")
+    out = pd.DataFrame({"sid": s["sid"].to_numpy(), "date": pd.to_datetime(s["known_date"]).to_numpy(),
+                        "shares": s["shares_diluted"].astype("float64").to_numpy()}, columns=cols)
+    return _own_basis(out, splits) if splits is not None and len(splits) else out
+
+
+def _own_basis(shares: pd.DataFrame, splits: pd.DataFrame) -> pd.DataFrame:
+    """Each filing's shares on the basis of its own day. after = the splits since the filing multiplied together. On
+    today's basis a filing is either shares x after (as reported) or shares (restated by the source); the one nearer
+    the company's latest filing is taken (splits are 1.5x apart or more, buybacks and issuance far less), then divided
+    by after again. A company whose latest filing itself has a split after it can't be told: as reported."""
+    sp = splits[splits["ratio"] > 0]
+    out = []
+    for sid, g in shares.groupby("sid", sort=False):
+        mine = sp[sp["sid"] == sid]
+        if mine.empty:
+            out.append(g)
+            continue
+        days, ratios = pd.to_datetime(mine["date"]).to_numpy(), mine["ratio"].to_numpy(dtype="float64")
+        after = np.array([ratios[days > d].prod() for d in g["date"].to_numpy()])
+        if after[-1] != 1.0 or (after == 1.0).all():             # g is sorted by date: the last row is the latest filing
+            out.append(g)
+            continue
+        latest = np.log(g["shares"].iloc[-1])
+        reported = g["shares"].to_numpy() * after
+        restated = g["shares"].to_numpy()
+        today = np.where(np.abs(np.log(restated) - latest) < np.abs(np.log(reported) - latest), restated, reported)
+        out.append(g.assign(shares=today / after))
+    return pd.concat(out, ignore_index=True)[shares.columns] if out else shares
