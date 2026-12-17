@@ -35,7 +35,7 @@ def test_up_insight_buys_next_open_and_expiry_sells(runner, store):
     """Bullish on SPY for 5 days: insight issued at the 3/4 close -> at the 3/5 open buys 99.75% of total assets; the insight expires 3/9 (Saturday) at 16:00,
     at the next close (3/11) the framework sees the expiry -> sells at the 3/12 open."""
     code = HEAD + """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.spy = self.add_equity("SPY").symbol
@@ -66,7 +66,7 @@ class Two(AlphaModel):
             return [Insight.price(b, 30, InsightDirection.FLAT)]
         return []
 
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.add_equity("SPY"); self.add_equity("QQQ")
@@ -87,7 +87,7 @@ class T(QCAlgorithm):
 def test_risk_models_cut_losers_and_cap_weights(runner):
     """A single stock losing a little (threshold set to 0.01%) is sold: MaximumDrawdownPercentPerSecurity; a single target is at most 30%: MaximumSecurityWeight."""
     code = HEAD + """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.spy = self.add_equity("SPY").symbol
@@ -112,7 +112,7 @@ class Watch(AlphaModel):
     def on_securities_changed(self, algorithm, changes):
         algorithm.log(f"pool gained {len(changes.added_securities)} stocks")
 
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.set_universe_selection(FundamentalUniverseSelectionModel(
@@ -132,7 +132,7 @@ class T(QCAlgorithm):
 
 def test_portfolio_target_percent_is_shares_and_insight_weighting(runner):
     code = HEAD + """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.spy = self.add_equity("SPY").symbol
@@ -156,7 +156,7 @@ class T(QCAlgorithm):
 def test_framework_is_quiet_when_unused(runner):
     """An algorithm without the framework behaves as before: with no on_data there is no extra close event, and it places no orders."""
     code = """
-class Q(QCAlgorithm):
+class Q(Algorithm):
     def initialize(self):
         self.add_equity("SPY")
 """
@@ -176,7 +176,7 @@ def test_example_strategies_run(runner, name):
 def test_expiring_flat_insight_does_not_rebalance(runner):
     """One stock bullish for 30 days, another "flat" for 3 days: the portfolio is not recomputed on the day the flat one expires (before, holdings were rebalanced at the close price, wasting fees)."""
     code = HEAD + """
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.spy = self.add_equity("SPY").symbol
         self.qqq = self.add_equity("QQQ").symbol
@@ -202,7 +202,7 @@ class Scores(AlphaModel):
         score = {"SPY": 3, "QQQ": 2, "IWM": 1, "RSP": 0} if self.n == 1 else {"SPY": 0, "QQQ": 1, "IWM": 3, "RSP": 2}
         return [Insight.price(algorithm.symbol(t), 30, InsightDirection.UP, magnitude=v) for t, v in score.items()]
 
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         for t in ("SPY", "QQQ", "IWM", "RSP"):
@@ -220,7 +220,7 @@ class T(QCAlgorithm):
 
 
 def test_rebalance_timetable_is_the_only_trigger_when_insight_changes_are_off(runner):
-    """QC's `rebalance` with settings.rebalance_portfolio_on_insight_changes = False: the weight changes every close, but
+    """`rebalance` with settings.rebalance_portfolio_on_insight_changes = False: the weight changes every close, but
     Portfolio runs only on the first close (3/4) and then weekly (3/11, 3/18), so trades happen only at the next opens."""
     code = HEAD + """
 class Drift(AlphaModel):
@@ -230,7 +230,7 @@ class Drift(AlphaModel):
         self.n += 1
         return [Insight.price(algorithm.symbol("SPY"), 30, InsightDirection.UP, weight=0.4 + 0.02 * self.n)]
 
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(no_cost)
         self.add_equity("SPY")
@@ -243,7 +243,7 @@ class T(QCAlgorithm):
     assert sorted({x["day"] for x in rows(out, "trades.csv")}) == ["2024-03-05", "2024-03-12", "2024-03-19"]
 
 
-# -- The QC models, on a stand-in algorithm (no backtest needed) --
+# -- The framework models, on a stand-in algorithm (no backtest needed) --
 
 class _Holding:
     def __init__(self, quantity, price, average_price=0.0):
@@ -349,7 +349,7 @@ def costly(s):
     s.set_fee_model(ConstantFeeModel(0))
     s.set_slippage_model(ConstantSlippageModel(0.01))
 
-class T(QCAlgorithm):
+class T(Algorithm):
     def initialize(self):
         self.set_security_initializer(costly)
         self.spy = self.add_equity("SPY").symbol

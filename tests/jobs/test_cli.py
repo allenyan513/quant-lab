@@ -55,19 +55,19 @@ def test_dockerignore_lets_in_what_the_dockerfile_copies():
                 assert src.rstrip("/") in allowed, f".dockerignore keeps {src} out"
 
 
-def test_rollback_takes_the_pipeline_lock(fresh_store, connect, capsys):
-    from quantlab.core.db import advisory_lock
+def test_rollback_takes_the_pipeline_lock(fresh_store, capsys):
     from quantlab.core.settings import Settings
+    from quantlab.data import lock
     from quantlab.data.store import Store
-    from quantlab.jobs.daily import PIPELINE_LOCK
 
     settings = Settings(data_root=fresh_store.root)
     old = fresh_store.version
     txn = fresh_store.begin("add one more version")
     txn.write("calendar", fresh_store.read("calendar").head(3), replace_table=True)
     new = txn.commit()
-    with connect() as conn, advisory_lock(conn, PIPELINE_LOCK):                  # the pipeline is running
-        assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 1
+    with lock.held(settings) as got:                                             # the pipeline is running
+        assert got
+        assert cli.run_rollback(_parse(["rollback", old]), settings) == 1
     assert Store(fresh_store.root).version == new
-    assert cli.run_rollback(_parse(["rollback", old]), settings, connect=connect) == 0
+    assert cli.run_rollback(_parse(["rollback", old]), settings) == 0
     assert Store(fresh_store.root).version == old

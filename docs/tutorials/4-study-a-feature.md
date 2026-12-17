@@ -53,7 +53,7 @@ Read it top down: S beat SPY 46.9% of the time against 45.6% for everyone, so th
 Use `--negate` for a feature where smaller is better (low volatility, low RSI).
 
 > [!WARNING]
-> `ql admin study feature` always registers the study in the shared database: it shows in `ql admin study list` for everyone and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
+> `ql admin study feature` always registers the study: it shows in `ql admin study list` and counts as one more attempt. Try ideas in a notebook with `register=False` (step 5) and run the command once your setup is final.
 
 ## 2. Compare with luck: the random baseline
 
@@ -119,15 +119,11 @@ momentum_6_1         needs 127 daily bars  source: Jegadeesh & Titman 1993 (6-mo
 flowchart TB
     B["ql admin features build ..."] --> DR["--dry-run<br/>compute, print coverage"]
     B --> ST["--stage folder<br/>compute, save one file per year"]
-    B --> W["no flag: write into the data"]
-    P["ql admin features push folder"]
-    DR --> OK1["works on your laptop"]
-    ST --> OK2["works on your laptop"]
-    W --> NO["refused: data/ is read only"]
-    P --> NO
+    B --> W["no flag: write into the data<br/>as a new version"]
+    ST --> P["ql admin features push folder<br/>write the staged years as one version"]
 ```
 
-Your laptop can compute any feature over any stretch of history, but it can't put the result into the shared features table. First a quick look at coverage:
+Your laptop can compute any feature over any stretch of history. First a quick look at coverage:
 
 ```bash
 uv run ql admin features build --grid M --from 2024-01-01 --to 2024-12-31 --only momentum_6_1 --dry-run
@@ -153,13 +149,13 @@ uv run ql admin features build --grid M --from 2020-01-01 --to 2024-12-31 --only
 All built. Upload with: ql admin features push data/stage/momentum_6_1
 ```
 
-On the real data start at 2008-01-01, where the studies start. One Parquet file per year lands in the folder; if it stops halfway, run it again and finished years are skipped. Ignore the last line: `ql admin features push` writes the shared data and is refused on your laptop, like a build without `--dry-run` or `--stage`. Use `--grid D` for the daily grid, which the 7-day signal needs; it is about 21 times as many days.
+On the real data start at 2008-01-01, where the studies start. One Parquet file per year lands in the folder; if it stops halfway, run it again and finished years are skipped. The last line names the command that writes the staged years into your features table ([step 7](#7-put-it-in-your-features-table-and-share-the-code-if-you-like)); score it first. Use `--grid D` for the daily grid, which the 7-day signal needs; it is about 21 times as many days.
 
 For a short stretch you can also skip the files and compute in the notebook with `build_features(portal, days, grid="M", names=["momentum_6_1"])` from `quantlab.features.api`.
 
 ## 5. Score it in a notebook, as a draft
 
-The panel (`load_panel`) is the features table plus the answers: each stock's return over the next `h` months and whether it beat SPY. Your new column isn't in the shared table yet, so join the staged files onto it:
+The panel (`load_panel`) is the features table plus the answers: each stock's return over the next `h` months and whether it beat SPY. Your new column isn't in the features table yet, so join the staged files onto it:
 
 ```python
 import pandas as pd
@@ -188,11 +184,11 @@ print(run.run_id, sorted(p.name for p in run.run_dir.iterdir()))
 20261202T155901-baeeff ['evaluation.json', 'run.json']
 ```
 
-On the fake data it doesn't pass. `register=False` keeps this a draft: the run folder `data/runs/<run_id>/` is written, nothing goes to the database. Change and rerun as much as you like, but fix the parameters (feature, horizon, grid) **before** the real run: trying many settings and keeping the best one is how luck gets mistaken for a signal.
+On the fake data it doesn't pass. `register=False` keeps this a draft: the run folder `data/runs/<run_id>/` is written, marked `draft`, and left out of the list and the trial count. Change and rerun as much as you like, but fix the parameters (feature, horizon, grid) **before** the real run: trying many settings and keeping the best one is how luck gets mistaken for a signal.
 
 ## 6. Register the study
 
-Once the setup is final, run the same cell with `register=True` (the default). The study goes into the shared register with your data version and code version, and its folder is uploaded. Studies are grouped by exact name, so pick it with care:
+Once the setup is final, run the same cell with `register=True` (the default). The study is registered in its run folder with your data version and code version. Studies are grouped by exact name, so pick it with care:
 
 - Name it `single_feature` with `"feature": "<name>"` in the parameters, like `ql admin study feature` does.
 - Other studies get a prefix by direction (`short_` for the 7-day signal, `baseline`, `ml_lgbm_`…).
@@ -203,23 +199,17 @@ Write the conclusion as the notebook's first cell, commit the notebook with its 
 uv run ql admin study list --name single_feature
 ```
 
-## 7. Open a pull request; the backfill comes after the merge
+## 7. Put it in your features table, and share the code if you like
 
-```mermaid
-sequenceDiagram
-    participant You
-    participant A as Allen
-    participant P as Daily pipeline
-    You->>A: PR into dev: price.py, your notebook
-    A->>A: review, merge, release to main
-    P->>P: every trading day from then on:<br/>computes momentum_6_1 for that day
-    A->>P: backfills the history<br/>(ql admin features build --stage, then push)
-    Note over You,P: now everyone's features table has the column,<br/>and ql admin study feature momentum_6_1 works
+When the feature is worth keeping, write the staged years into your own features table as one new data version:
+
+```bash
+uv run ql admin features push data/stage/momentum_6_1
 ```
 
-The pull request carries the feature and your notebook. Run `./scripts/check.sh` before you open it (Claude does this by itself).
+It takes the pipeline lock, so it can't run while `ql admin job daily` does. From then on `ql admin study feature momentum_6_1` works, `self.features(...)` reads it inside strategies, and the daily pipeline computes it for each new grading day.
 
-After the release the daily pipeline computes every registered feature for each new grading day, so the column fills in from that day on. The years before stay empty until someone backfills them, and only Allen can: it writes the shared data, which needs the owner's settings (`~/.config/quantlab/prod.env`). He runs the same `--stage` build you did, then `ql admin features push`, outside the pipeline's evening hours (17:00 to 22:30 New York time). After that the feature is in everyone's `data/` and in `self.features(...)` inside strategies. Ask for it in the PR.
+To give the feature to everyone who uses QuantLab, open a pull request with `price.py` and your notebook ([Shipping a change](../how-it-works/10-shipping-a-change.md)); run `./scripts/check.sh` before you open it (Claude does this by itself). Other users then build its history into their own data the same way.
 
 ## For the 7-day signal
 
@@ -240,8 +230,7 @@ No single feature passes the 7-day ruler; a machine-learning model that combines
 
 ## If something goes wrong
 
-- **`Feature momentum_6_1 is not in the features table. Run ql admin features build --grid D … first`** from `ql admin study feature`: the feature is only in your code, not in the shared table, until it is merged and backfilled. Score it from your staged files (step 5).
-- **`StoreReadOnly: Local data is a read-only copy of https://…`** (after a traceback): you ran `ql admin features build` without `--dry-run` or `--stage`, or `ql admin features push`. That is the read-only copy doing its job.
+- **`Feature momentum_6_1 is not in the features table. Run ql admin features build --grid D … first`** from `ql admin study feature`: the feature is only in your code, not in your features table yet. Score it from your staged files (step 5), or push them (step 7).
 - **`ValueError: Feature momentum_6_1 is registered twice`**: two features share a name, or a notebook cell that defines a feature with `@feature` ran twice. Restart the kernel.
 - **`top_bottom` returns nothing, or the summary is all NaN**: it skips days with fewer than `min_names` stocks (500 by default). A small pool, or a filter, leaves no days.
 

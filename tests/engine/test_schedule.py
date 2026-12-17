@@ -85,7 +85,7 @@ def test_schedule_on_signatures():
 
 def test_engine_fires_on_rule_days(runner):
     code = """
-class S(QCAlgorithm):
+class S(Algorithm):
     def initialize(self):
         self.days = []
         self.schedule.on(self.date_rules.month_start(), self.time_rules.before_market_close(None, 10), self.hit)

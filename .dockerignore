@@ -2,8 +2,6 @@
 *
 !pyproject.toml
 !uv.lock
-!sql/
-!AlgorithmImports.py
 !strategies/
 !quantlab/
 **/__pycache__

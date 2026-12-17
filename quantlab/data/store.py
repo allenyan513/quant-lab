@@ -14,8 +14,8 @@ Rules:
 - One version = one manifest. Once a Store object is open it always sees the same version.
 - Update = write new files -> write a new manifest -> finally point CURRENT at the new manifest. If any earlier step
   fails, CURRENT has not moved.
-- Only one writer at a time. Store does not guarantee this itself; the caller takes a lock in the database
-  (core.db.advisory_lock).
+- Only one writer at a time. Store does not guarantee this itself; the caller takes the pipeline lock
+  (quantlab/data/lock.py).
 - No point-in-time filtering here. Upper-layer code reads data through quantlab.data.portal.DataPortal, not Store.read
   directly.
 
@@ -304,6 +304,13 @@ class Txn:
             merged = new if old.empty else pd.concat([old, new], ignore_index=True)
             merged = merged.drop_duplicates(list(spec.key), keep="last")
             self._write_one(spec, merged, partition)
+
+    def drop(self, table: str) -> None:
+        """Remove a table from the new version (older versions keep it). For a table no longer registered, such as
+        quarantine (2026-12-14)."""
+        self._open()
+        for name in self._partitions(table):
+            self._changes[(table, name)] = None
 
     def raw(self, endpoint: str, lines: Iterable, source: str = "fmp") -> None:
         """Archive a batch of raw responses: raw/<source>/<endpoint>/<time>.jsonl.gz, one JSON per line. Belongs to no

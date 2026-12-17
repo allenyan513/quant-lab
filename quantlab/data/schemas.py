@@ -166,12 +166,8 @@ _SPECS = [
     TableSpec("ratings", "core", ("sid", "date", "firm"), {
         "sid": INT, "date": D, "firm": S, "action": S, "from_grade": S, "to_grade": S, "known_date": D},
         date_col="date"),
-    # Stocks left out of every DataPortal read because a per-stock check failed (quantlab/data/quarantine.py). Written
-    # only by the daily update, so it is part of the data version: a backtest on the same version sees the same stocks.
-    TableSpec("quarantine", "core", ("sid",), {
-        "sid": INT, "since": D, "day": D, "check_name": S, "detail": S}, visible=False, source=None),
     # Values a reviewer judged "wrong" on the console's Review page (data_reviews, verdict "wrong"): DataPortal blanks them
-    # in every read. Copied from the database by the daily update, so verdicts travel with the data version (2026-12-02).
+    # in every read. Copied from reviews.csv beside the data by the daily update, so verdicts travel with the data version (2026-12-02).
     TableSpec("wrong_values", "core", ("kind", "sid", "date"), {"kind": S, "sid": INT, "date": D}, visible=False,
               source=None),
     TableSpec("features", "features", ("sid", "date", "grid"), {

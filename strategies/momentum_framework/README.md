@@ -7,7 +7,7 @@ strategy: the idea is the same as `momentum_top20`, and the results are just as 
 
 ## How it makes money
 
-The same idea as momentum_top20, written in QC's four-step framework so each component can be swapped on its own.
+The same idea as momentum_top20, written in the four-step framework so each component can be swapped on its own.
 
 ## How it works
 

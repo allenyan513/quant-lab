@@ -1,10 +1,7 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class Short7d(QCAlgorithm):
+class Short7d(Algorithm):
     """Short term: how each stock's return over the next 7 trading days ranks within the universe. On each trading
     day, before the open, a trained model scores the universe from the features table and emits insights.
 

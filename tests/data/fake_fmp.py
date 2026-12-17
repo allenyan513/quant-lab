@@ -1,6 +1,6 @@
 """A fake FMP: takes the fake data (quantlab/testing/fixtures.py) as the "world" and serves it using FMP's endpoints and field names.
 
-Usage: fake = FakeFmp(world, today); fmp = fake.client(). world is the data directory made by make_store, today is "today":
+Usage: fake = FakeFmp(world, today); source = fake.provider() (the real FMP provider over the fake client). world is the data directory made by make_store, today is "today":
 the fake FMP can only give data up to and including today, like the real FMP. Moving today forward means a few days have passed.
 
 It imitates these quirks of the real FMP:
@@ -18,8 +18,9 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
-from quantlab.data.fmp import FmpClient
-from quantlab.data.ingest.statements import FIELD_MAP
+from quantlab.data.providers.fmp.client import FmpClient
+from quantlab.data.providers.fmp.parse import FIELD_MAP
+from quantlab.data.providers.fmp.provider import FmpProvider
 
 EXCHANGE_SHORT = {"NASDAQ": "NASDAQ", "NYSE": "NYSE", "NYSE Arca": "AMEX"}
 
@@ -47,6 +48,9 @@ class FakeFmp:
 
     def client(self, **kw) -> FmpClient:
         return FmpClient("fake-key", rate=10 ** 9, transport=httpx.MockTransport(self._handle), sleep=lambda s: None, **kw)
+
+    def provider(self, **kw) -> FmpProvider:
+        return FmpProvider(self.client(**kw))
 
     # -- The world as of today --
 
@@ -168,6 +172,13 @@ class FakeFmp:
             if len(c):
                 out.append({"symbol": symbol, "date": str(self.today), "marketCap": float(c["market_cap"].iloc[0])})
         return out
+
+    def _batch_quote(self, q):
+        """The live quote: each code's last market cap up to today."""
+        c = self.cap[self.cap["date"] <= self._ts()].sort_values("date").drop_duplicates("sid", keep="last")
+        cap = dict(zip(c["sid"], c["market_cap"], strict=True))
+        return [{"symbol": s, "price": None, "marketCap": float(cap[sid])}
+                for s in q["symbols"].split(",") if (sid := self._sid(s)) is not None and sid in cap]
 
     def _splits(self, q):
         s = self.splits[(self.splits["sid"] == self._sid(q["symbol"])) & (self.splits["date"] <= self._ts())]

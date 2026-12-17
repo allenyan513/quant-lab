@@ -1,0 +1,196 @@
+"""What a person may look at after an update, in one queue (quantlab/data/review.py, ql data review): what was left out
+because nobody could confirm it, suspects with no verdict, and notes with --notes; and a laptop update recording its
+checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
+import argparse
+import json
+import shutil
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from quantlab.cli import data as data_cli
+from quantlab.core.errors import DataCheckFailed
+from quantlab.core.settings import Settings
+from quantlab.data import quality as Q
+from quantlab.data import review
+from quantlab.data import update as update_mod
+from quantlab.data.blocked import blocked
+from quantlab.data.store import Store
+from quantlab.jobs import setup
+
+DAY = pd.Timestamp("2024-09-04")
+
+
+@pytest.fixture
+def broken(store, tmp_path):
+    """A copy of the fake data where a large company's close on 2024-09-04 is halved (back the next day), with one
+    open note; settings point at it."""
+    root = tmp_path / "data"
+    shutil.copytree(store.root, root)
+    s = Store(root)
+    caps = s.read("market_cap", where="date = '2024-09-03'")
+    big = int(caps.sort_values("market_cap").iloc[-1]["sid"])
+    px = s.read("prices_daily", where="date >= '2024-01-01'")
+    hit = (px["sid"] == big) & (px["date"] == DAY)
+    px.loc[hit, ["open", "high", "low", "close"]] *= 0.5
+    txn = s.begin("break it")
+    txn.write("prices_daily", px)
+    s = Store(root, txn.commit())
+    settings = Settings(data_root=root, code_version="test")
+    Q.record_issues(settings, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "NEWCO", "name": "New Co"}}])
+    return settings, s, big
+
+
+def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
+    settings, s, big = broken
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "note"]   # only with notes
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    price = [i for i in items if i.kind == "price" and i.sid == big]
+    assert len(price) == 1 and price[0].first == DAY.date() and "next day" in price[0].reason
+    [note] = [i for i in items if i.kind == "note"]
+    assert note.symbol == "NEWCO" and note.reason.startswith("New security") and note.note_id == 1
+    assert review.counts(items)["note"] == 1 and items[-1].kind == "note"          # notes come last
+
+    around = review.around(s, price[0])
+    assert around["flagged"].sum() == 1 and len(around) == 1 + 2 * review.AROUND   # the day, and 3 on each side
+    assert around[around["flagged"]]["date"].iloc[0] == DAY
+    assert around["market_cap"].notna().all()
+
+    assert review.judge(settings, price[0], "wrong", "tester") == 1
+    assert review.close_note(settings, 1, "tester") and not review.close_note(settings, 1, "tester")
+    left = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    assert not [i for i in left if i.kind == "price" and i.sid == big] and not [i for i in left if i.kind == "note"]
+    assert Q.FileReviews(settings).verdicts("price")[["sid", "verdict"]].values.tolist() == [[big, "wrong"]]
+    with pytest.raises(ValueError):
+        review.judge(settings, note, "real", "tester")
+
+
+def _args(**kw):
+    base = dict(list=False, since=date(2024, 8, 1), kind=None, symbol=None, first=None, last=None, verdict=None,
+                close=None, by="tester", note="", notes=True, everything=True)
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_the_command_asks_item_by_item(broken, capsys):
+    settings, s, big = broken
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    # wrong for the halved price; s is skip for the other suspects and seen for the note; "x" is not an answer: asked again
+    answers = iter(["x"] + ["w" if i.kind == "price" and i.sid == big else "s" for i in items])
+    asked = []
+
+    def read(prompt):
+        asked.append(prompt)
+        return next(answers)
+
+    assert data_cli._data_review(_args(), settings, read=read) == 0
+    out = capsys.readouterr().out
+    assert f"[1/{len(items)}]" in out and "Suspect price" in out and "> 2024-09-04" in out
+    assert "1 notes closed" in out and "1 wrong" in out
+    assert len(asked) == len(items) + 1
+    assert review.queue(settings, s, since=date(2024, 8, 1)) == [i for i in items
+                                                                 if i.kind != "note" and not (i.kind == "price" and i.sid == big)]
+
+
+def test_the_command_lists_records_and_closes_without_questions(broken, capsys):
+    settings, s, _ = broken
+    assert data_cli._data_review(_args(list=True), settings) == 0
+    assert "NEWCO" in capsys.readouterr().out
+    symbol = review.queue(settings, s, since=date(2024, 8, 1))[0].symbol
+    sid = Q.sids_of(s, [symbol])[symbol]
+    assert data_cli._data_review(_args(kind="price", symbol=symbol, first=DAY.date(), verdict="real"), settings) == 0
+    assert Q.FileReviews(settings).verdicts("price")["sid"].tolist() == [sid]
+    assert data_cli._data_review(_args(kind="price", symbol=symbol), settings) == 2       # half a verdict
+    assert data_cli._data_review(_args(close=1), settings) == 0
+    assert data_cli._data_review(_args(close=1), settings) == 1                           # already closed
+    assert not Q.open_issues(settings)
+
+
+def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
+    """catch_up writes jobs/checks/ as the daily pipeline does, so ql admin data blocked and ql data update can say
+    where it stopped (until 2026-12-14 only the pipeline wrote them, and the hint after a failure found nothing)."""
+    settings = broken[0]
+    monkeypatch.setattr(setup.loader, "last_settled_session", lambda: date(2025, 1, 2))      # the day after the fake data
+    monkeypatch.setattr(setup, "build_features", lambda *a, **k: None)
+    monkeypatch.setattr(setup, "_features_through", lambda root: date(2024, 12, 31))
+    bad = Q.CheckResult("prices.coverage", "block", False, "only 50% of the stocks have a price")
+
+    def fail(*a, **k):
+        raise DataCheckFailed([bad], [{"kind": "price_gap", "sid": 5, "detail": {"last_price": "2024-12-20"}}])
+
+    monkeypatch.setattr(update_mod, "update", fail)
+    assert data_cli._catch_up(settings, setup, lambda m: None) == 1
+    out = capsys.readouterr().out
+    assert "Data is blocked for 2025-01-02" in out and "How to release" in out
+    assert blocked(settings)["checks"][0]["name"] == "prices.coverage"
+
+    ok = Q.CheckResult("prices.coverage", "block", True, "all present")
+    monkeypatch.setattr(update_mod, "update", lambda store, day, *a, **k: update_mod.UpdateReport(day, "v2", checks=[ok]))
+    assert data_cli._catch_up(settings, setup, lambda m: None) == 0
+    assert blocked(settings) is None
+    tries = json.loads((settings.data_root / "jobs/checks/2025-01-02.json").read_text())
+    assert [t["data_version"] for t in tries] == [None, "v2"]
+    out = capsys.readouterr().out
+    assert "2 notes" in out and "ql data review --notes" in out
+
+
+def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
+    """The day that stopped is not in the data, so its items come from the check it recorded (jobs/checks/)."""
+    settings, s, _ = broken
+    split = {"kind": "split", "sid": 7, "symbol": "SPLT", "day": "2025-01-02", "ratio": 10.0, "close": 5.0,
+             "prev_close": 20.0, "move": 2.5}
+    price = {"kind": "price", "sid": 8, "symbol": "JUMP", "day": "2024-12-30", "last": "2024-12-31", "days": 2,
+             "value": 1.0, "reason": "close 1.00, day before 10.00 (-90%)"}
+    Q.record_checks(settings, date(2025, 1, 2), [
+        Q.CheckResult("prices.suspects", "block", False, "1 suspect price", (price,)),
+        Q.CheckResult("splits.consistent", "block", False, "1 split", (split,))])
+    items = review.queue(settings, s, since=date(2024, 8, 1))
+    assert [(i.kind, i.symbol) for i in items[:2]] == [("split", "SPLT"), ("price", "JUMP")]
+    assert "2.50x after the ratio" in items[0].reason and (items[1].first, items[1].last) == (date(2024, 12, 30), date(2024, 12, 31))
+    review.judge(settings, items[0], "wrong", "tester")
+    review.judge(settings, items[1], "real", "tester")
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol in ("SPLT", "JUMP")]
+    assert blocked(settings)["pending"] == 0                    # judged: the next update goes through
+
+
+def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
+    """n: the security is not a stock (a bond listed as common, like ELC on 2026-12-15): its other items are not asked
+    about, the queue leaves it out, and the update stops tracking it (tests/data/test_watch_small.py)."""
+    settings, s, big = broken
+    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    answers = iter(["n" if i.kind != "note" and i.sid == big else "s" for i in items])
+    assert data_cli._data_review(_args(), settings, read=lambda p: next(answers)) == 0
+    assert "1 not a stock" in capsys.readouterr().out
+    assert Q.not_stocks(Q.FileReviews(settings)) == {big}
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.sid == big]
+    symbol = items[0].symbol if items[0].sid == big else next(i.symbol for i in items if i.sid == big)
+    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="real", first=date(2024, 9, 5)), settings) == 0
+    assert Q.not_stocks(Q.FileReviews(settings)) == set()                       # a later "real" undoes it
+    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="wrong"), settings) == 0   # no --from needed
+    assert Q.not_stocks(Q.FileReviews(settings)) == {big}
+
+
+def test_what_was_left_out_is_listed_by_priority_and_a_person_can_put_it_back(broken, capsys, monkeypatch):
+    """Left out by default (reviews.csv, set_by unjudged), most traded stock first (median daily dollar volume); only
+    the high priority ones unless everything. r puts one back."""
+    settings, s, big = broken
+    small = int(s.read("market_cap", where="date = '2024-09-03'").sort_values("market_cap").iloc[0]["sid"])
+    d1, d2, d3 = date(2024, 8, 5), date(2024, 8, 6), date(2024, 8, 7)
+    Q.set_many(settings, [("cap", small, [d1, d2], "wrong", "unjudged", "cap 5x shares x close"),
+                          ("cap", big, [d3], "wrong", "unjudged", "cap jumped 3x"),
+                          ("split", big, [d1], "wrong", "unjudged", "split 10 on 2024-08-05: the price moved 2.50x")])
+    dv = review._dollar_volume(s, {small, big})
+    assert dv[big] > dv[small]
+    monkeypatch.setattr(review, "PRIORITY", ((dv[big], "high"),))                # the big one is high priority
+    left = review.left_out(settings, s)
+    assert [(i.kind, i.sid, i.first, i.last, i.priority) for i in left] == [
+        ("split", big, d1, d1, "high"), ("cap", big, d3, d3, "high"), ("cap", small, d1, d2, "low")]
+    assert left[0].title.startswith("Split left out") and all(i.left_out for i in left)
+    assert [i.sid for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.left_out] == [big, big]
+    assert len([i for i in review.queue(settings, s, since=date(2024, 8, 1), everything=True) if i.left_out]) == 3
+    review.judge(settings, left[0], "real", "tester")                    # the split is right: written back
+    review.judge(settings, left[2], "real", "tester")                    # the small company's caps were right
+    assert [(i.kind, i.sid) for i in review.left_out(settings, s)] == [("cap", big)]
+    assert Q.FileReviews(settings).verdicts("split")["verdict"].tolist() == ["real"]
+    data_cli._waiting(settings, s)
+    assert "1 run of values; 1 high priority" in capsys.readouterr().out

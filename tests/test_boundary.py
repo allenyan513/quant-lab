@@ -55,7 +55,7 @@ LAYERS = ("data", "features", "models", "research", "engine", "live", "api", "jo
 
 
 def test_core_is_the_bottom_layer():
-    """quantlab/core is the foundation every layer stands on (settings, database, run records, errors, logging): it imports none of
+    """quantlab/core is the foundation every layer stands on (settings, errors, logging): it imports none of
     them (2026-12-03). What checks every layer (ql doctor) lives above them in quantlab/doctor.py; what prints lives in quantlab/cli/."""
     found = []
     for p in sorted((ROOT / "quantlab" / "core").rglob("*.py")):

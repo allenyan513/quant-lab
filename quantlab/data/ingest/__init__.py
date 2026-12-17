@@ -1,10 +1,9 @@
-"""Ingesters: one module per dataset, responsible for "which endpoint to call" and "how the returned content becomes the
-table the schema (quantlab/data/schemas.py) specifies".
+"""Ingesters: QuantLab's own rules for each dataset, whatever source it came from.
 
-Each module has two halves:
-- fetch_*: calls FMP, has side effects, hard to test. Only fetches, does no cleaning at all.
-- the other functions: turn what was fetched into tables. **Pure functions**; all cleaning rules are here, tested with
-  samples (tests/data/).
+The data source (quantlab/data/providers/) answers rows of QuantLab's tables; what is done with them here does not
+depend on the source: how a listed code maps to a sid (securities.py), statement versions (statements.py), market caps
+carried through splits (prices.py), delistings (delistings.py), sector history (sectors.py). **Pure functions**, tested
+with samples (tests/data/).
 
 Orchestration (what to fetch first, what next, how to commit) is in quantlab/data/update.py and load.py.
 """
@@ -14,7 +13,7 @@ from datetime import date
 
 import pandas as pd
 
-from quantlab.data.fmp import FmpClient
+from quantlab.data.providers.base import Provider
 from quantlab.data.store import Store, Txn
 
 # benchmark ETFs: sid is fixed at 1-4 and they are created first in the first load
@@ -30,7 +29,7 @@ class Context:
     """What the ingesters share within one update."""
     store: Store                    # version of the store when opened
     txn: Txn                        # the transaction of this update: ingesters write into it, the orchestrator commits
-    fmp: FmpClient
+    source: Provider | None         # where the data comes from (None: a step that fetches nothing, like Fama-French)
     day: date                       # which trading day it is being updated to
     log: Callable[[str], None] = print
     issues: list[dict] = field(default_factory=list)      # issues for a human to look at (go to data_issues)

@@ -1,6 +1,5 @@
 {
   "author": "ligangyan",
-  "author_email": "wsyanligang@gmail.com",
   "description": "Short term: ranking by return over the next 7 trading days; backtests trade the top-ranked stocks",
   "parameters": {
     "version": "short_v1"

@@ -5,7 +5,7 @@ from datetime import date
 from quantlab.testing import cases as K
 
 ROTATE = """
-class Rotate(QCAlgorithm):
+class Rotate(Algorithm):
     def initialize(self):
         self.rec = {"changes": [], "slices": [], "securities": []}
         self.spy = self.add_equity("SPY").symbol
@@ -48,7 +48,7 @@ def test_selection_drives_securities_and_slice(runner):
 
 def test_unchanged_keeps_members(runner):
     code = """
-class Keep(QCAlgorithm):
+class Keep(Algorithm):
     def initialize(self):
         self.n = 0
         self.add_universe(self.select)
@@ -70,7 +70,7 @@ class Keep(QCAlgorithm):
 
 
 RENAME = """
-class Rename(QCAlgorithm):
+class Rename(Algorithm):
     def initialize(self):
         self.first = None
         self.rec = []
@@ -107,7 +107,7 @@ def test_renamed_is_same_symbol_and_delisted_disappears(runner):
 
 def test_symbol_create_and_fundamentals_lookup(runner):
     code = """
-class Lookup(QCAlgorithm):
+class Lookup(Algorithm):
     def initialize(self):
         self.schedule.on(self.date_rules.every_day(), self.time_rules.at(9, 0), self.go)
     def go(self):

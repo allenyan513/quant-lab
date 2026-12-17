@@ -1,6 +1,6 @@
 """Step 1 of ensemble_21d_v3, alpha: which stocks to hold, and when to buy and sell them."""
-from AlgorithmImports import AlphaModel, Insight, InsightDirection, math, pd, timedelta
 from ensemble import FEATURES
+from quantlab.strategy import AlphaModel, Insight, InsightDirection, math, pd, timedelta
 
 
 class Ensemble21dAlpha(AlphaModel):

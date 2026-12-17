@@ -14,8 +14,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from quantlab.core import NY
+from quantlab.core.errors import QuantLabError
 from quantlab.core.settings import BASE_FILE, REPO
-from quantlab.data import sync
+from quantlab.data import mirror, sync
 from quantlab.data.store import Store
 from quantlab.engine import registry, strategy_config
 from quantlab.live import node
@@ -50,40 +51,38 @@ def _python() -> Check:
 
 
 def _settings_files(settings) -> Check:
-    """.env is not in git: made from .env.example, with the read token from Allen. What matters is a data source: its address and, for the online
-    service's https:// endpoint, the read-only token."""
-    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_READ_TOKEN (from Allen; graders: in the submission)"
-    origin = settings.data_origin
-    if not origin:                              # allowed (data already here, offline), but a fresh laptop can't pull without it
-        missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_DATA_ORIGIN"
-        return Check("Settings", WARN, f"{missing}: no address to download the data from", fix)
-    if origin.startswith("http") and not settings.read_token:
-        return Check("Settings", FAIL, "QUANTLAB_READ_TOKEN is not set: the data endpoint will refuse the download", fix)
+    """.env is not in git: made from .env.example, with your own FMP key. Without the key the data can't be pulled or updated."""
+    fix = f"cp .env.example .env in {REPO}/, then fill in QUANTLAB_FMP_API_KEY (your own key from financialmodelingprep.com)"
+    if not settings.fmp_api_key:                # allowed (data already here, offline), but nothing can be pulled without it
+        missing = ".env is missing" if not BASE_FILE.is_file() else ".env has no QUANTLAB_FMP_API_KEY"
+        return Check("Settings", WARN, f"{missing}: no key to pull data from FMP", fix)
     used = settings.env_file.name if settings.env_file else "environment variables"
     return Check("Settings", OK, f"{used}; data in {settings.data_root}")
 
 
 def _data(settings, today: date) -> list[Check]:
     root = Path(settings.data_root)
+    fill = "uv run ql data pull" if mirror.enabled(settings) else "uv run ql data update"     # a copy of a master, or your own data
     if not (root / "CURRENT").is_file():
-        return [Check("Data", FAIL, f"no data in {root} yet", "uv run ql data pull")]
+        return [Check("Data", FAIL, f"no data in {root} yet", fill if mirror.enabled(settings) else
+                      f"{fill} (with your FMP key; to try QuantLab first: uv run ql admin data fake {root})")]
     try:
         from quantlab.data.update import updated_through  # lazy: loads pandas
         store = Store(root)
         through = updated_through(store)
         tables = set(store.tables())
     except Exception as e:  # noqa: BLE001 -- a broken copy is reported, not raised
-        return [Check("Data", FAIL, f"{root} can't be read ({type(e).__name__}: {e})", "uv run ql data pull")]
+        return [Check("Data", FAIL, f"{root} can't be read ({type(e).__name__}: {e})", fill)]
     out = []
     if through is None:
-        out.append(Check("Data", FAIL, f"version {store.version} has no prices", "uv run ql data pull"))
+        out.append(Check("Data", FAIL, f"version {store.version} has no prices", fill))
     elif (today - through).days > STALE_DAYS:
         out.append(Check("Data", WARN, f"version {store.version}, up to {through} ({(today - through).days} days old)",
-                         "uv run ql data pull"))
+                         fill))
     else:
         out.append(Check("Data", OK, f"version {store.version}, up to {through}"))
     if "features" not in tables:
-        out.append(Check("Features", FAIL, "the features table is missing: strategies and notebooks read it", "uv run ql data pull"))
+        out.append(Check("Features", FAIL, "the features table is missing: strategies and notebooks read it", fill))
     else:
         out.append(Check("Features", OK, "the features table is here"))
     return out
@@ -92,9 +91,11 @@ def _data(settings, today: date) -> list[Check]:
 def _origin(settings) -> Check:
     origin = getattr(settings, "data_origin", None)
     if not origin:
-        return Check("Data source", WARN, "none configured: the data stays as it is here", "cp .env.example .env in the repo root, then fill in QUANTLAB_READ_TOKEN")
+        return Check("Data source", OK, "this laptop: the data directory is the only copy")
     try:
         latest = sync.remote_of(origin).read("CURRENT").decode().strip()
+    except QuantLabError as e:                  # a setting to change (the old https:// entry, the cloud extra missing)
+        return Check("Data source", FAIL, str(e), e.fix or "fix QUANTLAB_DATA_ORIGIN in .env")
     except Exception as e:  # noqa: BLE001 -- offline is allowed: everything runs on the local copy
         return Check("Data source", WARN, f"can't reach it ({type(e).__name__}): working offline on the local copy",
                      "connect to the internet to pull updates")

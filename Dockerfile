@@ -1,4 +1,4 @@
-# The QuantLab image: service api-quant-lab (uvicorn: /files, /health, and the daily pipeline's /tasks/…).
+# The QuantLab image: service api-quant-lab (uvicorn: /files, /health, and the daily pipeline's /tasks/…), the optional cloud part (quantlab/cloud/).
 # No Cloud Run Job (Allen 2026-11-19); Cloud Scheduler calls the service on a schedule to run the pipeline (scripts/scheduler.sh, since 2026-11-27).
 # The image holds only what is COPYed below (.dockerignore is a whitelist). There is no frontend (the website was removed on 2026-12-07).
 # Two stages (2026-11-27): the build stage installs the dependencies and compiles every .py to .pyc; the final image gets only the result.
@@ -12,19 +12,17 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /usr/local/bin/uv
 
 # Install only the dependencies first (this layer is rebuilt only when pyproject.toml / uv.lock change); the project itself is not installed: the code is in /app and PYTHONPATH points at it
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --extra cloud --no-install-project
 
-COPY AlgorithmImports.py ./
 COPY strategies/ strategies/
 COPY quantlab/ quantlab/
-RUN .venv/bin/python -m compileall -q quantlab strategies AlgorithmImports.py
+RUN .venv/bin/python -m compileall -q quantlab strategies
 
 # The final image: the same Python as the build stage (the .pyc are tied to it), no uv, no cache. COPY keeps file times, so the .pyc stay valid
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH PYTHONPATH=/app
 WORKDIR /app
 COPY --from=build /app /app
-COPY sql/ sql/
 
 # A git commit hash can be passed at build time (--build-arg CODE_VERSION=…) and is recorded on every run record. The console's continuous deployment doesn't pass one,
 # so it is the default dev, and run records record the Cloud Run revision name instead (quantlab/core/settings.py)
@@ -34,4 +32,4 @@ ENV QUANTLAB_CODE_VERSION=$CODE_VERSION QUANTLAB_DATA=/tmp/quantlab-data
 
 # 65534 = nobody
 USER 65534:65534
-CMD ["sh", "-c", "exec uvicorn quantlab.api.app:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers"]
+CMD ["sh", "-c", "exec uvicorn quantlab.cloud.app:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers"]

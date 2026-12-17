@@ -1,14 +1,12 @@
 """Configuration. Every environment variable the platform reads is here; nothing else touches os.environ.
 
-All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTLAB_FMP_RATE).
+All names start with QUANTLAB_.
 
-    QUANTLAB_DATA_ORIGIN     the source of truth for the data. If set, the data directory is its cache (quantlab/data/mirror.py). In the cloud it is gs://bucket (writable);
-                             locally it is the address of the online service https://... (the read-only data entry point, no Google Cloud account needed)
-    QUANTLAB_READ_TOKEN      token of the read-only data entry point /files (quantlab/api/files.py). If set on the online service it is accepted (QUANTLAB_API_TOKEN is too);
-                             when the local source of truth is the https:// data entry point, it is used to download
-    QUANTLAB_DATABASE_URL    Postgres (the qclab database on Neon)
-    QUANTLAB_API_TOKEN       the master token of the service (/tasks, and /files too). Not set = no check locally
-    QUANTLAB_FMP_API_KEY     the FMP key
+    QUANTLAB_FMP_API_KEY     your FMP key: QuantLab's data comes from FMP, pulled with your own key
+    QUANTLAB_DATA_ORIGIN     optional, cloud only: a master copy of the data (gs://bucket). If set, the data directory is its cache (quantlab/data/mirror.py).
+                             Unset (everyone on a laptop): the data directory is an ordinary local directory
+    QUANTLAB_READ_TOKEN      cloud only: token of the results entry /files (quantlab/cloud/files.py), for readers of the daily result files
+    QUANTLAB_API_TOKEN       cloud only: the master token of the service (/tasks, and /files too). Not set = no check locally
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
@@ -17,12 +15,11 @@ All names start with QUANTLAB_ (2026-12-06; before: QCLAB_*, FMP_API_KEY, QUANTL
 The FMP rate is not a setting: FMP_RATE below (Allen 2026-12-06: fixed defaults are constants; change the code to change them).
 
 **`.env` files** (no settings file in git; the repository is public): with no argument load() reads, in order
-    1. `.env`: not in git. Copied from `.env.example`; a teammate or grader fills in the read token Allen gives them.
-       Missing = no data source: `ql doctor` says what to do
+    1. `.env`: not in git. Copied from `.env.example`, with your FMP key filled in. Missing: `ql doctor` says what to do
     2. the file QUANTLAB_ENV_FILE points to (Allen's full-rights values), overriding `.env`
     3. real environment variables: override the files (if not empty)
 Files exist only on the local machine: not in the image (.dockerignore is a whitelist), in the cloud everything comes from the service's environment variables;
-tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: no file is read), so tests cannot touch the online database.
+tests never read them (tests/conftest.py sets QUANTLAB_ENV_FILE to empty: no file is read), so tests cannot touch the online data.
 """
 import os
 import subprocess
@@ -41,26 +38,20 @@ SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the pr
 @dataclass(frozen=True, kw_only=True)
 class Settings:
     data_root: Path
-    database_url: str | None = None
     api_token: str | None = None
     fmp_api_key: str | None = None
     fmp_rate: int = FMP_RATE
-    fmp_budget_gb: float = 10.0          # the most FMP traffic one run may receive (FmpClient budget_bytes), not a 30-day quota
+    fmp_budget_gb: float = 10.0          # the most FMP traffic one run may receive (the FMP client's budget_bytes), not a 30-day quota
     code_version: str = "dev"
     data_origin: str | None = None       # QUANTLAB_DATA_ORIGIN; where the source of truth is (gs://bucket), the data directory is its cache
     env_file: Path | None = None             # the highest-priority file this config read (.env or ~/.config/quantlab/prod.env); empty if none was read
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
 
-    def db_url(self) -> str:
-        if not self.database_url:
-            raise ConfigError("QUANTLAB_DATABASE_URL is not set: this step needs the database")
-        return self.database_url
-
 
 ENV_FILE_VAR = "QUANTLAB_ENV_FILE"
 PROD_FILE = Path.home() / ".config" / "quantlab" / "prod.env"   # Allen's full-rights values, outside the repo (read only through QUANTLAB_ENV_FILE)
-BASE_FILE = REPO / ".env"                # not in git: the values Allen hands out (format: .env.example)
+BASE_FILE = REPO / ".env"                # not in git: your own values (format: .env.example)
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -117,7 +108,6 @@ def load(environ=None) -> Settings:
     return Settings(
         data_root=Path(env.get("QUANTLAB_DATA") or REPO / "data"),
         data_origin=get("QUANTLAB_DATA_ORIGIN"),
-        database_url=get("QUANTLAB_DATABASE_URL"),
         api_token=get("QUANTLAB_API_TOKEN"),
         fmp_api_key=get("QUANTLAB_FMP_API_KEY"),
         code_version=_code_version(env),

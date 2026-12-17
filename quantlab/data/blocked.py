@@ -1,13 +1,16 @@
-"""Is the data update stuck, and how to release it: the console's "Data is blocked" card (/api/data/blocked) and `ql admin data blocked`.
+"""Is the data update stuck, and how to release it: `ql admin data blocked`.
 
-Plain SQL over data_checks, data_reviews and data_issues. Moved out of quality.py (which re-exports it) so the console doesn't import
-pandas for it (2026-11-27, issue #268).
+Reads the files beside the data (quantlab/data/notes.py): jobs/checks/<day>.json, reviews.csv, jobs/issues.json (2026-12-14, before
+database tables). Kept apart from quality.py (which re-exports it) so it does not import pandas.
 """
-from datetime import date
+import csv
+import io
+from datetime import date, datetime
 
 from quantlab.core import NY
+from quantlab.data import notes
 
-# How to release each blocking check that failed. fix: review = judge item by item on the review page; wait = most
+# How to release each blocking check that failed. fix: review = judge item by item with ql data review; wait = most
 # likely FMP has not caught up yet, wait for the next scheduled retry;
 # code = the data or the code itself is wrong, find out, fix, merge to main and rerun.
 RELEASE: dict[str, tuple[str, str]] = {
@@ -21,50 +24,50 @@ RELEASE: dict[str, tuple[str, str]] = {
     "caps.coverage": ("wait", "Too many priced securities have no market cap, most likely FMP caps are not complete; wait for the next scheduled retry"),
     "keys.unique": ("code", "Duplicate primary keys: a bug in the code that writes data. Find the table, fix it, merge to main and rerun"),
     "known.not_null": ("code", "known_date is empty or not a trading day: a bug in the code that writes data. Fix it, merge to main and rerun"),
-    # Since 2026-12-01 splits.consistent only warns (the stock is quarantined), so this entry describes older block rows only.
-    "splits.consistent": ("review", "The raw price did not move by the split ratio. Check each price chart and mark it real or wrong; once all are reviewed, the next scheduled run goes through (the data itself is not changed)"),
-    "quarantine.size": ("code", "Too many stocks would be quarantined in one update, which looks systematic (FMP or the update code). Read the first ones in the detail, find the cause, fix it, merge to main and rerun"),
+    "splits.consistent": ("review", "The raw price did not move by the split ratio. Judge each one with ql data review (real lets it through, wrong leaves the split out of the data); then run the update again"),
+    "caps.suspects": ("review", "Suspect market caps nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
+    "prices.suspects": ("review", "Suspect prices nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
 }
 
 
-def blocked(conn) -> dict | None:
+def blocked(settings) -> dict | None:
     """Whether the data update is stuck right now, and where; None if not stuck.
-    Looks at the latest checks written to data_checks (one update's checks are written in one transaction, same
-    checked_at): a blocking check failed and nothing was committed means stuck.
+    Looks at the latest update's checks (the last try in jobs/checks/<day>.json for the day jobs/checks/last.json names):
+    a blocking check failed and nothing was committed means stuck.
     Returns day (the trading day the data should be updated to), attempts (times this day was not committed),
     first_failed_at, last_failed_at,
     checks (failed blocking ones: name, detail, fix, how, items; each item carries verdict (None if not judged) and
-    issues
-    (unhandled issues of the same security, such as a previously recorded pending split)), pending (number not yet
+    issues (open issues of the same security, such as a previously recorded pending split)), pending (number not yet
     judged)."""
-    last = conn.execute("select max(checked_at) as t from data_checks").fetchone()["t"]
-    if last is None:
+    last = notes.read_json(settings, "jobs/checks/last.json")
+    if not last:
         return None
-    rows = conn.execute("select day, name, level, ok, detail, items, data_version from data_checks "
-                        "where checked_at = %s order by id", (last,)).fetchall()
-    bad = [r for r in rows if r["level"] == "block" and not r["ok"]]
-    if not bad or any(r["data_version"] for r in rows):
+    tries = notes.read_json(settings, f"jobs/checks/{last['day']}.json", default=[])
+    if not tries:
         return None
-    day = rows[0]["day"]
-    tries = conn.execute("select count(distinct checked_at) as n, min(checked_at) as first from data_checks "
-                         "where day = %s and data_version is null and level = 'block' and not ok", (day,)).fetchone()
-    seen = {(r["kind"], r["sid"], r["day"]): r["verdict"] for r in conn.execute(
-        "select kind, sid, day, verdict from data_reviews where kind = 'split'").fetchall()}
-    sids = sorted({i["sid"] for r in bad for i in (r["items"] or [])})
+    latest = tries[-1]
+    bad = [c for c in latest["checks"] if c["level"] == "block" and not c["ok"]]
+    if not bad or latest["data_version"]:
+        return None
+    failed = [t for t in tries if not t["data_version"] and any(c["level"] == "block" and not c["ok"] for c in t["checks"])]
+    reviews = notes.read_bytes(settings, "reviews.csv")
+    seen = {(r["kind"], int(r["sid"]), r["day"]): r["verdict"]
+            for r in csv.DictReader(io.StringIO(reviews.decode()))} if reviews else {}
     related: dict[int, list[dict]] = {}
-    for x in conn.execute("select id, kind, sid, detail, created_at from data_issues where status = 'open' "
-                          "and sid = any(%s) order by created_at, id", (sids,)).fetchall() if sids else []:
-        related.setdefault(x["sid"], []).append(x)
+    for x in notes.read_json(settings, "jobs/issues.json", default=[]):
+        if x["status"] == "open" and x.get("sid") is not None:
+            related.setdefault(x["sid"], []).append(x)
     checks = []
-    for r in bad:
-        fix, how = RELEASE.get(r["name"], ("code", "No ready-made way to release: read the detail, find the cause, then fix it"))
-        items = [{**i, "verdict": seen.get((i.get("kind"), i.get("sid"), date.fromisoformat(i["day"]))),
-                  "issues": related.get(i["sid"], [])}
-                 for i in (r["items"] or [])]
-        checks.append({"name": r["name"], "detail": r["detail"], "fix": fix, "how": how, "items": items})
+    for c in bad:
+        fix, how = RELEASE.get(c["name"], ("code", "No ready-made way to release: read the detail, find the cause, then fix it"))
+        items = [{**i, "verdict": seen.get((i.get("kind"), i.get("sid"), str(i.get("day")))),
+                  "issues": related.get(i.get("sid"), [])}
+                 for i in (c["items"] or [])]
+        checks.append({"name": c["name"], "detail": c["detail"], "fix": fix, "how": how, "items": items})
     pending = sum(1 for c in checks for i in c["items"] if i["verdict"] is None)
-    return {"day": day, "attempts": int(tries["n"]), "first_failed_at": tries["first"], "last_failed_at": last,
-            "checks": checks, "pending": pending}
+    return {"day": date.fromisoformat(last["day"]), "attempts": len(failed),
+            "first_failed_at": datetime.fromisoformat(failed[0]["checked_at"]),
+            "last_failed_at": datetime.fromisoformat(latest["checked_at"]), "checks": checks, "pending": pending}
 
 
 def describe_blocked(b: dict | None) -> str:
@@ -78,10 +81,10 @@ def describe_blocked(b: dict | None) -> str:
         lines += [f"  ✗ {c['name']}: {c['detail']}", f"    How to release: {c['how']}"]
         for i in c["items"]:
             state = {"real": "reviewed: real", "wrong": "reviewed: wrong"}.get(i["verdict"], "not reviewed")
-            lines.append(f"    - {i.get('symbol') or '?'} (sid {i['sid']}) {i['day']} ratio {i['ratio']:g}: {state}")
+            what = f"ratio {i['ratio']:g}" if "ratio" in i else i.get("reason", "")
+            lines.append(f"    - {i.get('symbol') or '?'} (sid {i['sid']}) {i['day']} {what}: {state}")
             for x in i.get("issues", []):
-                lines.append(f"      Open issue for the same security #{x['id']} {x['kind']} ({x['created_at']:%Y-%m-%d}): {x['detail']}")
+                lines.append(f"      Open issue for the same security #{x['id']} {x['kind']} ({x['created_at'][:10]}): {x['detail']}")
     if b["pending"]:
-        lines.append(f"{b['pending']} not reviewed yet: "
-                     f"ql admin data review --kind split --symbol <symbol> --from <split day> --verdict real|wrong --by <name>")
+        lines.append(f"{b['pending']} not reviewed yet: uv run ql data review")
     return "\n".join(lines)

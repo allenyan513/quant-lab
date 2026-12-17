@@ -1,6 +1,5 @@
 {
   "author": "ligangyan",
-  "author_email": "wsyanligang@gmail.com",
   "description": "Momentum top 20 (framework example)",
   "parameters": {
     "top": "20",

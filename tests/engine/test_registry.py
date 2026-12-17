@@ -21,7 +21,7 @@ def strategies_dir(tmp_path, monkeypatch):
     from quantlab.engine import api, templates
     shutil.copytree(REAL / templates.DEFAULT, d / templates.DEFAULT, ignore=shutil.ignore_patterns("__pycache__"))   # what ql new copies
     monkeypatch.setattr(api, "STRATEGIES", d)               # ql backtest <name> also looks here
-    monkeypatch.setattr(registry, "git_author", lambda cwd=None: ("member_b", "b@example.com"))
+    monkeypatch.setattr(registry, "git_author", lambda cwd=None: "member_b")
     return d
 
 
@@ -40,9 +40,9 @@ def test_strategies_are_folders(strategies_dir):
     (strategies_dir / "Bad-Name").mkdir()
     (strategies_dir / "Bad-Name" / "main.py").write_text("x = 1\n")
     assert [s for s in registry.all_strategies() if s["name"] != "stock_bonds_7030"] == [
-        {"name": "bare", "description": "", "owner": None, "owner_email": None, "outputs": False, "config_error": None},
-        {"name": "news_one", "description": "uses news", "owner": "member_a", "owner_email": None, "outputs": False, "config_error": None},
-        {"name": "old_one", "description": "", "owner": "member_c", "owner_email": None, "outputs": False,
+        {"name": "bare", "description": "", "owner": None, "outputs": False, "config_error": None},
+        {"name": "news_one", "description": "uses news", "owner": "member_a", "outputs": False, "config_error": None},
+        {"name": "old_one", "description": "", "owner": "member_c", "outputs": False,
          "config_error": 'strategies/old_one/config.json: "title" was dropped on 2026-12-01: the folder name is the name'}]
     assert registry.info("no_code") is None and registry.info("../news_one") is None
     for bad in ("News", "1abc", "a-b", ""):
@@ -131,11 +131,11 @@ def test_the_ml_template_runs(fresh_store, strategies_dir, monkeypatch, capsys):
     assert {p.name for p in d.iterdir()} == {"main.py", "research.ipynb", "README.md", "config.json"}
     nb = json.loads((d / "research.ipynb").read_text(encoding="utf-8"))
     code = "".join("".join(c["source"]) + "\n" for c in nb["cells"] if c["cell_type"] == "code")
-    assert nb["nbformat"] == 4 and "qb = QuantBook()" in code
+    assert nb["nbformat"] == 4 and "qb = ResearchBook()" in code
     compile(code, "research.ipynb", "exec")                                   # the notebook's code is valid Python
-    assert "class RsiVolume(QCAlgorithm)" in (d / "main.py").read_text(encoding="utf-8")
+    assert "class RsiVolume(Algorithm)" in (d / "main.py").read_text(encoding="utf-8")
     assert registry.info("rsi_volume") == {"name": "rsi_volume", "description": "buy oversold on a volume spike",
-                                           "owner": "member_b", "owner_email": "b@example.com", "outputs": False, "config_error": None}
+                                           "owner": "member_b", "outputs": False, "config_error": None}
     assert main(["new", "rsi_volume"]) == 2                                   # the folder already exists
     assert main(["backtest", "rsi_volume", "--run-dir", str(fresh_store.root / "no_model")]) == 1   # no model.pkl yet: says so
     assert "ql research rsi_volume" in capsys.readouterr().out

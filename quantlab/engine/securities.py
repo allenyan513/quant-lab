@@ -147,7 +147,7 @@ class Security:
 
 
 class SecurityManager(dict):
-    """self.securities: Symbol -> Security. A ticker string also works as the key (QC allows securities["SPY"])."""
+    """self.securities: Symbol -> Security. A ticker string also works as the key (securities["SPY"])."""
 
     def _key(self, key):
         if isinstance(key, Symbol):

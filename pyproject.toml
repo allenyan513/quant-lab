@@ -1,8 +1,10 @@
 [project]
 name = "quantlab"
 version = "0.1.0"
-description = "Our own quant research platform: FMP data, QC-style algorithms, long-term grades and a short-term trading signal"
+description = "Open-source research and backtesting for US stocks: point-in-time data on your laptop, strategies in Python, machine learning in notebooks"
 requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "pandas==2.2.3",              # the daily result files were checked byte for byte on this version; don't upgrade lightly
     "numpy>=2.0",
@@ -10,11 +12,15 @@ dependencies = [
     "duckdb>=1.1",
     "httpx>=0.27",                # FMP client
     "exchange-calendars>=4.5",    # future trading days
+]
+
+[project.optional-dependencies]
+# The optional cloud part (quantlab/cloud/): a master copy of the data in a Google Cloud Storage bucket, and the HTTP service
+# that runs the daily pipeline on a schedule and serves the result files. `uv sync --extra cloud`; nothing else needs it.
+cloud = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
-    "psycopg[binary,pool]>=3.2",
-    "google-cloud-storage>=2.18", # writes the storage bucket
-    "pyjwt[crypto]>=2.9",         # verifies JWTs issued by Neon Auth (QuantLab's own accounts, quantlab/api/identity.py)
+    "google-cloud-storage>=2.18",
 ]
 
 [project.scripts]
@@ -22,6 +28,7 @@ ql = "quantlab.cli:main"
 
 [dependency-groups]
 dev = [
+    "quantlab[cloud]",            # the tests cover the cloud part too
     "pytest>=8.3",
     "ruff>=0.17",
     "ipykernel>=6.29",
@@ -36,11 +43,8 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]  # 77+: SPDX license field (PEP 639)
 build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-py-modules = ["AlgorithmImports"]          # entry point for the QC style; contents in quantlab/engine/exports.py
 
 [tool.setuptools.packages.find]
 include = ["quantlab*"]
@@ -50,9 +54,9 @@ testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
 markers = [
     "integration: integration tests that run the whole pipeline end to end with the real modules",
-    "slow: an end-to-end run of 2 s or more; skipped by scripts/check.sh, run at release (CI runs everything)",
+    "slow: an end-to-end run of 2 s or more; skipped by scripts/check.sh, run in CI on every PR",
     "guard: a guard against a past mistake that runs in scripts/check.sh even though it takes 2 s or more",
-    "laptop: needs a dev dependency (matplotlib, lightgbm): laptop-only code. Release CI runs the rest without dev dependencies, as production has none, then these with them",
+    "laptop: needs a dev dependency (matplotlib, lightgbm): laptop-only code. CI runs the rest without dev dependencies, as production has none, then these with them",
 ]
 filterwarnings = [
     # deprecation warning raised inside pd.Timedelta with pandas 2.2 on numpy 2.x; unrelated to our code

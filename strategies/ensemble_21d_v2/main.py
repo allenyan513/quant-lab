@@ -1,16 +1,13 @@
-# region imports
 import pickle
 
-from AlgorithmImports import *
 from alpha import Ensemble21dAlpha, Ensemble21dSignalAlpha
 from ensemble import EVERY, FEATURES, FIRST, H, saved_key, train
 from portfolio import BandedEqualWeighting, SignalWeighting, SlotPortfolio
+from quantlab.strategy import *
 from risk import DrawdownCut, MarketFilter, SectorCap, StopLoss, VolTarget
 
-# endregion
 
-
-class Ensemble21dV2(QCAlgorithm):
+class Ensemble21dV2(Algorithm):
     """Ensemble 21d v2 (copied from ensemble_21d): rank the universe by an ensemble of LightGBM and logistic regression
     forecasts of the next 21 trading days; buy a stock when it enters the top 1%, hold it at least 30 days, and sell it
     once it is out of the top 10%. Size every holding by 1 / its 60-day volatility; trade daily; never borrow. Once the

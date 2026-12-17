@@ -25,9 +25,9 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 
 ## Your own data (`data/mine/`, `quantlab/data/mine.py`)
 
-- A teammate's own tables go in `data/mine/<name>.parquet`; the program doesn't sync or clean them. They are also read only through DataPortal: `portal.mine(name)`, or `self.mine(name)` in an algorithm.
+- A user's own tables go in `data/mine/<name>.parquet`; the program doesn't sync or clean them. They are also read only through DataPortal: `portal.mine(name)`, or `self.mine(name)` in an algorithm.
 - Conventions: `date` is required; `known_date` is optional (if missing, it counts as known after the close on `date`); per-security data must have `sid`. Reads filter on `known_date` (or `date`) `<= visible_through`.
-- When helping a teammate write data, think `known_date` through (the moment news came out, the day results were announced); get it wrong and the backtest peeks at the future.
+- When helping someone write data, think `known_date` through (the moment news came out, the day results were announced); get it wrong and the backtest peeks at the future.
 
 ## Trading (`quantlab/engine/brokerage.py`)
 
@@ -43,7 +43,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
   `ql backtest --evaluate` puts the `magnitude` of the up insights on the ruler as the score.
 - The platform has only one output to the outside: for strategies with `"outputs": {"enabled": true, ...}` in `strategies/<ID>/config.json`, the daily pipeline runs live once a day
   and writes that day's insights, wrapped, to `results/<ID>/<date>.json` in the bucket (never changed once written) and `results/<ID>/index.json`.
-  Outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
+  On the owner's optional cloud deployment, outsiders read them from `/files/results/…` with the read-only token; tiering, publishing and the rest of the business are not the platform's job.
 - Ranking strategies: stocks that got a score are emitted as `UP` with the score in `magnitude` (higher = more favoured); stocks without a score are emitted as `FLAT` with the reason in `tag`.
 - **Switching an output strategy's version** (e.g. v5 → v6), in this order, never reversed:
   1. First backfill the features the new version uses into the daily grid (`ql admin features build --grid D …`);
@@ -55,7 +55,7 @@ How it works, for people: `docs/how-it-works/3-point-in-time.md`, `5-engine.md`,
 
 ## Training a model inside a strategy (`quantlab/engine/training.py`, 2026-12-02)
 
-- `self.train(date_rule, time_rule, fn)` (QC's name; also `self.schedule.training`) runs `fn` before the other events at that time; `self.train(fn)` in `initialize` runs on the first day at 00:00.
+- `self.train(date_rule, time_rule, fn)` (also `self.schedule.training`) runs `fn` before the other events at that time; `self.train(fn)` in `initialize` runs on the first day at 00:00.
 - `self.training_data(names, Label.forward_rank(h), grid, first, every)` gives only rows whose answer is already known (rating day + h trading days <= the last visible close):
   the point-in-time portal cuts it, the same cut as research's `short_signal.walk_forward`. Don't build labels any other way in a strategy.
 - `self.models.save(name, model, data)` keeps the model in the run's object store and adds a row to run.json `"training"`; `self.models.latest(name)` scores.

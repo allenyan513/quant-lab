@@ -3,7 +3,7 @@
     run(path, timeout=600, on_cell=None) -> Ran
 
 The notebook runs on this environment's Python kernel (ipykernel), in its own folder, so a strategy's research.ipynb opens
-the strategy's object store with a plain QuantBook() (quantlab/engine/quantbook.py), the one main.py reads in a backtest.
+the strategy's object store with a plain ResearchBook() (quantlab/engine/research_book.py), the one main.py reads in a backtest.
 Its outputs are written back into the file, as "Run All" then "Save" in Jupyter would, so they can be read and committed.
 A cell that raises stops the run: the cells before it keep their outputs, and Ran says which cell failed and why.
 nbclient and ipykernel are dev dependencies (laptops only): this module imports them only when it runs.

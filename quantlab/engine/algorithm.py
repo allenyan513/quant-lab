@@ -1,8 +1,8 @@
-"""QCAlgorithm: the base class for strategies. Attribute and method names and parameters match QC's Python API (snake_case).
+"""Algorithm: the base class for strategies. Attribute and method names and parameters are snake_case.
 
 Layer 1 (algorithms that do not trade) is fully implemented; layer 2 has the account and market orders (brokerage.py, 2026-11-26).
 The remaining layer 2/3 names are registered in unsupported.py and raise NotSupported when called.
-The engine (or QuantBook) attaches the clock, data, object_store etc. through _bind(ctx); the algorithm cannot reach the Store.
+The engine (or ResearchBook) attaches the clock, data, object_store etc. through _bind(ctx); the algorithm cannot reach the Store.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def to_date(args) -> date:
     raise TypeError(f"a date must be (year, month, day) or a date / datetime, got {args!r}")
 
 
-class QCAlgorithm:
+class Algorithm:
     """Base class for strategies."""
 
     _ctx = None
@@ -81,7 +81,7 @@ class QCAlgorithm:
         self.date_rules = DateRules()
         self.time_rules = TimeRules()
         self.universe_settings = UniverseSettings()
-        self.settings = _framework.AlgorithmSettings()                # QC's self.settings: what the framework reads
+        self.settings = _framework.AlgorithmSettings()                # what the framework reads
         self.securities = SecurityManager()
         self.object_store = ctx.objects
         self.models = _training.ModelStore(ctx.objects, ctx)        # models trained in this run (training.py)
@@ -91,7 +91,7 @@ class QCAlgorithm:
         self._start: date | None = None
         self._end: date | None = None
         self._cash = 100_000.0
-        self._broker = getattr(ctx, "broker", None)               # not available in the research environment (QuantBook): cannot place orders
+        self._broker = getattr(ctx, "broker", None)               # not available in the research environment (ResearchBook): cannot place orders
         self._security_initializer = None
         self._known: dict[Symbol, Security] = {}                     # every Security made this run, added or only traded
         self._framework = _framework.Framework(self)
@@ -160,7 +160,7 @@ class QCAlgorithm:
 
     def set_brokerage_model(self, brokerage, account_type=None) -> None:
         """The account (brokerage.py): set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to borrow
-        and short. Unlike QC, leaving account_type out gives a cash account: borrowing is always chosen explicitly (2026-12-08)."""
+        and short. Leaving account_type out gives a cash account: borrowing is always chosen explicitly (2026-12-08)."""
         name = getattr(brokerage, "name", None) or str(brokerage)
         try:
             brokerage = _brokerage.BrokerageName(brokerage)
@@ -180,7 +180,7 @@ class QCAlgorithm:
             raise NotSupported(f"set_time_zone({name}): only America/New_York is supported", 3)
 
     def get_parameter(self, name: str, default_value=None):
-        """Returns a string; None if missing and no default given. When the default is a number, convert to its type (QC style)."""
+        """Returns a string; None if missing and no default given. When the default is a number, convert to its type."""
         v = self._params.get(name)
         if v is None:
             return default_value
@@ -222,7 +222,7 @@ class QCAlgorithm:
         """The one Security of `sym` for the whole run, made (and passed through the security initializer) the first time
         it is needed: when it is added, or when the broker prices an order for a stock that never was (a framework
         strategy trading stocks it picked from features). A stock that leaves the universe keeps its Security, so its
-        fee and slippage models still apply when it is sold. QC does the same through its SecurityManager."""
+        fee and slippage models still apply when it is sold."""
         sec = self._known.get(sym)
         if sec is None:
             sec = Security(sym, self._ctx, Resolution.DAILY)
@@ -234,7 +234,7 @@ class QCAlgorithm:
         return sec
 
     def set_security_initializer(self, initializer) -> None:
-        """Every new security first goes through this function (QC style: set fees, slippage), including one the
+        """Every new security first goes through this function (set fees, slippage), including one the
         strategy trades without adding it. Already-made ones are updated too."""
         self._security_initializer = initializer
         for sec in self._known.values():
@@ -269,7 +269,7 @@ class QCAlgorithm:
 
     def _need_broker(self) -> _brokerage.Broker:
         if self._broker is None:
-            raise NotSupported("orders cannot be placed in research (QuantBook): place orders in a backtest", 2)
+            raise NotSupported("orders cannot be placed in research (ResearchBook): place orders in a backtest", 2)
         return self._broker
 
     @property
@@ -379,7 +379,7 @@ class QCAlgorithm:
         self._uses_framework().execution = model
 
     def emit_insights(self, *insights) -> None:
-        """No Alpha model: produce insights directly in the algorithm (QC style). Handed to the portfolio model at the next close."""
+        """No Alpha model: produce insights directly in the algorithm. Handed to the portfolio model at the next close."""
         items = list(insights[0]) if len(insights) == 1 and isinstance(insights[0], list | tuple) else list(insights)
         self._uses_framework().emit(items, "algorithm")
 
@@ -391,7 +391,7 @@ class QCAlgorithm:
     # -- Training a model (training.py; backtests only) --
 
     def train(self, *args):
-        """QC's train: train(callback) runs it now; train(date_rule, time_rule, callback) = schedule.training(...).
+        """train(callback) runs it now; train(date_rule, time_rule, callback) = schedule.training(...).
         Called in initialize, train(callback) runs on the first trading day at 00:00 instead: initialize runs before
         the clock is at the start date, so "now" would see data past the start."""
         if len(args) == 1:
@@ -450,7 +450,7 @@ class QCAlgorithm:
     def record(self, series, value) -> None:
         self.plot(series, value)
 
-    # -- Platform extensions (QC has none; names do not clash with QC's) --
+    # -- Platform extensions --
 
     def features(self, symbols=None, names=None, grid=None, only_universe: bool = True) -> pd.DataFrame:
         """Latest rating-day features table visible at the current time; row index is Symbol.
@@ -486,4 +486,4 @@ class QCAlgorithm:
         return self._ctx.visible_through
 
 
-__all__ = ["QCAlgorithm", "StopAlgorithm", "SecurityType"]
+__all__ = ["Algorithm", "StopAlgorithm", "SecurityType"]

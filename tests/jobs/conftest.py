@@ -9,5 +9,5 @@ def world():
 
 
 @pytest.fixture
-def deps(world, connect):
-    return make_deps(world, connect)
+def deps(world, settings):
+    return make_deps(world, settings)

@@ -8,8 +8,8 @@ from datetime import date, datetime
 from types import SimpleNamespace
 
 from quantlab.core import NY
-from quantlab.core.settings import Settings
 from quantlab.jobs.daily import Deps
+from quantlab.jobs.runs import RunBook
 
 AS_OF = date(2026, 11, 20)          # Friday; the data must reach the 11-19 close
 DATA_DAY = date(2026, 11, 19)
@@ -54,10 +54,10 @@ class World:
         return SimpleNamespace(day=day, version=self.version, checks=checks, fmp_calls=42, fmp_bytes=3_000_000,
                                issues=[{"kind": "new_security", "sid": 9, "detail": {}}], rows={})
 
-    def record_checks(self, conn, day, checks, version):
+    def record_checks(self, day, checks, version):
         self.checks_saved.append((day, version, [c.name for c in checks]))
 
-    def record_issues(self, conn, issues):
+    def record_issues(self, issues):
         self.issues_saved += issues
         return len(issues)
 
@@ -89,10 +89,10 @@ class World:
 
 
 
-def make_deps(world: World, connect, now=None, settings=None) -> Deps:
+def make_deps(world: World, settings, now=None) -> Deps:
+    """settings: its data directory holds the pipeline lock and the run records (jobs/runs/)."""
     now = now or datetime(2026, 11, 19, 18, 30, tzinfo=NY)   # Thursday after the close -> grading day Friday 11-20
-    return Deps(settings=settings or Settings(data_root="/nonexistent", code_version="test"),
-                connect=connect, open_store=world.open_store, updated_through=world.updated_through,
+    return Deps(settings=settings, runs=RunBook(settings), open_store=world.open_store, updated_through=world.updated_through,
                 update_data=world.update_data, record_checks=world.record_checks, record_issues=world.record_issues,
                 has_features=world.has_features, build_features=world.build_features,
                 output_strategies=world.output_strategies, has_result=world.has_result, produce=world.produce,

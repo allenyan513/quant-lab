@@ -14,10 +14,9 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 | **data version** | One complete, frozen state of all the tables, named by time and a hash (`2026-12-02T1544Z-9d8af2`). Every update makes a new one; old ones stay readable | [Data](../how-it-works/2-data.md#versions-the-store) |
 | **manifest** | The file `manifests/<version>.json` that lists which data files make up each table in one data version | [Data](../how-it-works/2-data.md#versions-the-store) |
 | **CURRENT** | A one-line file in the data directory naming the version in effect. An update moves it last, so a failed update changes nothing; a rollback just points it back | [Data](../how-it-works/2-data.md#versions-the-store) |
-| **master, mirror** | The master (the "source of truth") is the one copy of the data, in the cloud bucket. Your `data/` is a mirror: a read-only cache that downloads files from the master as you read them | [Data](../how-it-works/2-data.md#the-master-in-the-bucket-the-cache-on-your-laptop) |
-| **quarantine** | A stock whose data failed a per-stock check (today: a split its prices didn't follow). Every read leaves it out until a later update fixes it or a person judges the split real | [The daily pipeline](../how-it-works/4-daily-pipeline.md#quarantine) |
-| **pipeline** (daily pipeline) | The job that runs in the cloud every weekday evening: update the data, check it, build the features, write each strategy's result file. The only thing that writes data | [The daily pipeline](../how-it-works/4-daily-pipeline.md) |
-| **watchdog** | The 21:30 (US Eastern) check that every strategy with outputs on has its result file for the next trading day; it alerts the owner if not | [The daily pipeline](../how-it-works/4-daily-pipeline.md#the-watchdog-and-alerts) |
+| **master, mirror** | Optional. With `QUANTLAB_DATA_ORIGIN` set, the master (the "source of truth") is a copy of the data elsewhere, such as a cloud bucket, and `data/` is a mirror: a cache that downloads files from the master as you read them. Without it, `data/` is the only copy | [Data](../how-it-works/2-data.md#optional-a-master-copy-and-data-as-its-cache) |
+| **pipeline** (daily pipeline) | `ql admin job daily` (on the cloud deployment, every weekday evening): update the data, check it, build the features, write each strategy's result file. The only thing that writes the tables | [The daily pipeline](../how-it-works/4-daily-pipeline.md) |
+| **watchdog** | The check that every strategy with outputs on has its result file for the next trading day; on the cloud deployment it runs at 21:30 (US Eastern) and alerts if not | [The daily pipeline](../how-it-works/4-daily-pipeline.md#the-watchdog-and-alerts) |
 
 ## Features
 
@@ -33,7 +32,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 
 | Term | Means | More |
 |---|---|---|
-| **strategy** | A folder `strategies/<name>/` with a `main.py` (one `QCAlgorithm` subclass) and a `config.json`. The folder name is its name | [Strategies are folders](../how-it-works/6-strategies.md) |
+| **strategy** | A folder `strategies/<name>/` with a `main.py` (one `Algorithm` subclass) and a `config.json`. The folder name is its name | [Strategies are folders](../how-it-works/6-strategies.md) |
 | **insight** | A strategy's view on one stock: up, down or flat, for how long (`period`), optionally how strongly (`magnitude`), how sure (`confidence`), how much (`weight`) | [The engine](../how-it-works/5-engine.md) |
 | **magnitude** | The insight field ranking strategies use for their score: higher means more favoured. The ruler reads it with `--evaluate` | [Research tools](../how-it-works/8-research-tools.md#grading-a-backtest) |
 | **alpha** | Two meanings. (1) The **Alpha model**, the first framework step: your code that issues insights. (2) In a Fama-French regression, the return left after removing the known factors | [The engine](../how-it-works/5-engine.md), [Research tools](../how-it-works/8-research-tools.md#fama-french-factors) |
@@ -54,7 +53,7 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 |---|---|---|
 | **run** | One execution of a backtest, a study or a live day, with its own folder `runs/<run id>/` (`run.json`, `log.txt`, …) | [The engine](../how-it-works/5-engine.md#the-run-folder) |
 | **run id** | A run's name: its UTC start time and six random characters, `20261202T154959-30e305` | [The engine](../how-it-works/5-engine.md#the-run-folder) |
-| **experiment** | A study's row in the shared `experiments` table (`kind = study`), so the whole team can list it (`ql admin study list`). Backtests stay on the laptop that ran them | [Research tools](../how-it-works/8-research-tools.md#the-study-registry) |
+| **experiment** | A registered study: its run folder `runs/<run id>/` with `run.json` (`kind = study`), listed by `ql admin study list` | [Research tools](../how-it-works/8-research-tools.md#the-study-registry) |
 | **study** | A recorded research run (`kind = study`): `ql admin study …`, `ql admin lab ablate`, or `with study(name, params)` in a notebook | [Research tools](../how-it-works/8-research-tools.md#the-study-registry) |
 | **ruler** | The fixed test of a score: grade the pool S/A/B/C/D each month, and measure how much more often S beats SPY than the whole pool does (the main metric) | [Research tools](../how-it-works/8-research-tools.md#the-ruler) |
 | **baseline** | (1) The random baseline: what the ruler gives random grades, i.e. what luck looks like. (2) In an ablation, the model without your new column | [Research tools](../how-it-works/8-research-tools.md#the-random-baseline) |
@@ -65,7 +64,8 @@ The words QuantLab uses, each in one line, with the page that explains it. Group
 
 | Term | Means | More |
 |---|---|---|
-| **member account** | The database account `qclab_member` teammates get: it reads the tables and can only add study and backtest records | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-database-accounts) |
-| **owner** | Allen: holds `~/.config/quantlab/prod.env` (full database and bucket access), merges, releases, runs backfills | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md) |
-| **master token** | `QUANTLAB_API_TOKEN`: the machine credential for the scheduled jobs and the owner in an emergency. Never in the repo | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |
-| **read token** | `QUANTLAB_READ_TOKEN`: lets a machine read the data through `/files` and upload run folders, nothing else. It is in the `.env` Allen hands out, which is what lets a laptop pull the data | [Accounts and permissions](../how-it-works/9-accounts-and-permissions.md#two-tokens) |
+| **data source, adapter** | Where the data comes from (FMP so far), and the code that asks it QuantLab's questions and turns the answers into QuantLab's tables (`quantlab/data/providers/`). Chosen at the first load with `ql data update --source`, kept in `data/source.json` | [Data sources](../how-it-works/12-data-sources.md) |
+| **FMP key** | `QUANTLAB_FMP_API_KEY` in your `.env`: your own Financial Modeling Prep key. QuantLab ships no data; everyone pulls with their own key | [Set up](../tutorials/1-setup.md) |
+| **owner** | Allen: merges, releases, and runs the cloud deployment his other projects read result files from (its keys are in his `~/.config/quantlab/prod.env`) | [Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md) |
+| **master token** | `QUANTLAB_API_TOKEN`: the cloud service's credential for the scheduled jobs and `/files`. Never in the repo | [Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md#settings) |
+| **read token** | `QUANTLAB_READ_TOKEN`: lets another program read a cloud deployment's daily result files through `/files`, nothing else | [Deploying to Google Cloud](../how-it-works/9-cloud-deployment.md#settings) |

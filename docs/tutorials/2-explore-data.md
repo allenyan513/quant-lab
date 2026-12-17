@@ -34,7 +34,7 @@ store = open_store()
 print("Data version", store.version)
 ```
 
-`open_store()` first asks the online service whether there is a newer version (like every `ql` command), then opens the version you are on. The notebook can sit in any folder: the data's location comes from the settings, not from where the notebook is.
+`open_store()` opens the version `data/CURRENT` names (with a master copy configured, it first asks the master whether there is a newer one, like every `ql` command). The notebook can sit in any folder: the data's location comes from the settings, not from where the notebook is.
 
 ## 3. See what is there
 
@@ -73,14 +73,14 @@ The **features** table is the one you'll use most: one row per stock per grading
 flowchart LR
     S[("data/<br/>one version")] --> R["read(table)<br/>a whole table,<br/>everything visible"]
     S --> P["DataPortal<br/>prices, statements, features<br/>as known at a moment"]
-    S --> Q["QuantBook<br/>QuantConnect style:<br/>history, add_equity"]
+    S --> Q["ResearchBook<br/>a strategy's calls:<br/>history, add_equity"]
 ```
 
 | Door | Use it for | Sees the future? |
 |---|---|---|
 | `read("table", ...)` | A quick look at a whole table, filtered by date | Yes: everything in the version |
 | `DataPortal(store)` | Prices adjusted for splits and dividends, the latest statements, the features of one day | Only if you leave `as_of` empty; `.at(day)` moves the clock |
-| `QuantBook()` | The same calls a strategy makes, if you know QuantConnect | Not after you set a start date |
+| `ResearchBook()` | The same calls a strategy makes | Not after you set a start date |
 
 Seeing the future is fine in a notebook when you compute what *happened afterwards* (the returns you score a signal against). It is never fine for the inputs of a signal. The rule and why: [Point in time](../how-it-works/3-point-in-time.md).
 
@@ -170,12 +170,12 @@ print(q[["period_end", "known_date", "q", "revenue", "net_income"]])
 
 `q = 0` is the newest quarter that was published (`known_date`) before the portal's moment. Amounts are in the company's reporting currency here; the features convert them to USD.
 
-### QuantBook: the QuantConnect way
+### ResearchBook: a strategy's calls
 
 ```python
-from AlgorithmImports import *
+from quantlab.strategy import *
 
-qb = QuantBook()                                 # opens the current version, clock after the last close
+qb = ResearchBook()                                 # opens the current version, clock after the last close
 spy = qb.add_equity("SPY").symbol
 print(qb.history(spy, 2, Resolution.DAILY))
 qb.set_start_date(2021, 6, 30)                   # move "now" to just after this day's close

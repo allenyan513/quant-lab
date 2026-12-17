@@ -109,12 +109,12 @@ momentum_12_1 (3 months)
 ```mermaid
 flowchart LR
     S["with study(name, params)<br/>as run:"] --> F["run folder<br/>runs/&lt;run id&gt;/"]
-    S --> D[("experiments<br/>kind = study")]
-    F -->|on exit| U["uploaded through<br/>PUT /files/runs/…"]
-    D --> W["ql admin study list<br/>--name"]
+    F --> J["run.json<br/>kind = study"]
+    F -.->|on exit, with a master copy| U["uploaded to the bucket"]
+    J --> W["ql admin study list<br/>--name"]
 ```
 
-Every study, from the command line or a notebook, is recorded in the shared `experiments` table (`quantlab/research/experiments.py`), so the team sees what has been tried, including what failed:
+Every study, from the command line or a notebook, is recorded in its run folder (`runs/<run id>/run.json`, `quantlab/research/experiments.py`), so you can see what has been tried, including what failed:
 
 ```python
 from quantlab.research.experiments import study
@@ -126,11 +126,10 @@ with study("single_feature", params={"feature": "roic", "horizon": 12}) as run:
     run.save_evaluation(to_evaluation(evaluate(d, d["roic"], horizon=12)))
 ```
 
-- Entering the block makes a run folder and a row with status `running`; leaving it fills in `completed` (or `failed` with the error, and the exception still propagates) and uploads the folder.
+- Entering the block makes a run folder with status `running`; leaving it fills in `completed` (or `failed` with the error, and the exception still propagates), and with a master copy uploads the folder.
 - `run.save_evaluation(...)` writes `evaluation.json` and takes its summary; or set `run.summary = {...}` yourself. Charts written after the block: `run.upload()`.
-- **Drafts:** `study(..., register=False)` writes only the local folder. Use it while exploring; run once for real when you are settled.
+- **Drafts:** `study(..., register=False)` marks the run `draft`: it is left out of the list and the trial count. Use it while exploring; run once for real when you are settled.
 - **Names:** `ql admin study list --name <name>` lists studies by exact name, and the trial count is per name. Reuse a name for the same question with different parameters; start a family with a prefix, like `short_` for everything about the 7-day signal (`short_baseline_7d`, `short_ml_signal`).
-- Database unreachable: one warning, the study still runs, it just isn't recorded this time.
 
 ```bash
 uv run ql admin study list --name single_feature

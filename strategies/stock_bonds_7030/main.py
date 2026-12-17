@@ -1,10 +1,7 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class StockBonds(QCAlgorithm):
+class StockBonds(Algorithm):
     """70% US stocks (SPY), 30% US Treasury bonds (IEF), set back to 70/30 twice a year.
 
     Bought on the first day, then rebalanced on the first trading day of every January and July.

@@ -1,9 +1,9 @@
 # Turn on daily outputs
 
-You will make your strategy publish its views every trading day: one result file per day that anyone with the read-only token can download. You check a day on your laptop; after your pull request is merged, the platform writes the files.
+You will make your strategy publish its views every trading day: one result file per day, written by the daily pipeline. You check a day on your laptop first.
 
 > [!TIP]
-> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin results try`, and, once merged, a file `results/<name>/<date>.json` every trading day, readable with the read token.
+> **You get:** `outputs` turned on in your strategy's `config.json`, one day's result checked locally with `ql admin results try`, and a file `results/<name>/<date>.json` every trading day from the daily pipeline.
 >
 > **You need:** a strategy that backtests ([tutorial 3](3-first-strategy.md)), and a reason to follow it daily ([tutorial 4](4-study-a-feature.md) helps there).
 
@@ -14,7 +14,7 @@ flowchart LR
     P["Daily pipeline<br/>evening of day D−1"] --> E["runs your strategy<br/>for day D, one day only"]
     E --> I["the insights it emitted"]
     I --> F["results/name/D.json<br/>written once"]
-    F --> X["anyone with the read token"]
+    F --> X["your programs, or anyone<br/>with a cloud deployment's read token"]
 ```
 
 A result file is the platform's only output. It says which stocks your strategy likes for one day and how much: exactly the **insights** your code emitted, wrapped with what produced them. Nothing grades, trades or publishes them further; whoever reads the file decides what to do with it.
@@ -68,13 +68,10 @@ The pipeline runs day D the evening before, when D's prices don't exist yet. So 
 Here is tutorial 3's idea rewritten that way. The portfolio, risk and execution models are unchanged and still trade the insights in a backtest:
 
 ```python title="strategies/rsi_dip/main.py"
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class RsiDip(QCAlgorithm):
+class RsiDip(Algorithm):
     """Every trading day before the open: among the `pool` largest stocks in an uptrend, the lowest 14-day RSI scores highest."""
 
     def initialize(self):
@@ -167,61 +164,55 @@ Ignore the statistics it prints; one day has none worth reading. Look in the fol
 > [!WARNING]
 > `ql admin results try` says **completed** even when the strategy emitted nothing. If `insights/` is missing or has no file for the day, the pipeline would fail that day. On the fake data, a strategy that only emits from `on_data` shows exactly that for a day two sessions after the data ends (2025-01-03): D−1's bar isn't there, so `on_data` is skipped, and `log.txt` says `no daily bars on or after 2025-01-03, so on_data and on_end_of_day are skipped`.
 
-Don't use `ql admin results produce` on your laptop. It is the pipeline's command; on your laptop it can't upload, and it leaves a file in your local copy of `results/` that then hides the real one.
+`ql admin results try` writes nothing to `results/`. `ql admin results produce` does (once per day: a written file never changes), so use it only for a day you mean to publish.
 
-## 4. Open a pull request; after the merge
+## 4. Write the files every day
 
 ```mermaid
 flowchart LR
-    A["From 17:00, every 30 minutes<br/>until done (last try 22:30)"] --> B["New data, checks,<br/>features"]
+    A["ql admin job daily<br/>after the close"] --> B["New data, checks,<br/>features"]
     B --> C["One result file per strategy<br/>with outputs on,<br/>for the next trading day"]
-    D["21:30 watchdog"] -.->|"a file missing?"| E["Alert email<br/>to the owner"]
 ```
 
-Open the PR into `dev` as usual. Once Allen merges and releases it to `main`, the online pipeline picks up your `config.json`: from the next weekday evening it writes `results/rsi_dip/<next trading day>.json`, and `index.json` lists the latest day ([step 5](#5-how-others-read-the-files)).
+The daily pipeline writes the files: run it once a day after the close (by hand, or from your own scheduler such as `cron`), with your FMP key in `.env`:
 
-If a day fails (your code raised, or emitted nothing), the pipeline marks the run failed, tries again on its next call that evening, and the watchdog alerts Allen at 21:30. Each try is recorded with its error in the database (`job_runs`).
+```bash
+uv run ql admin job daily
+```
+
+It brings the data up to the latest close, builds the features, and writes `data/results/rsi_dip/<next trading day>.json` for every strategy with outputs on; `index.json` lists the latest day. Steps already done are skipped, so running it twice is harmless. If a day fails (your code raised, or emitted nothing), the run is marked failed and the next run tries again; each try is recorded with its error in `data/jobs/runs/<day>.json`.
+
+On the optional cloud deployment, Cloud Scheduler runs the same pipeline every weekday evening from 17:00, and a 21:30 watchdog alerts when a file is missing ([The daily pipeline](../how-it-works/4-daily-pipeline.md)).
 
 ## 5. How others read the files
 
-Anyone outside the team reads them from the online service with the read-only token (`QUANTLAB_READ_TOKEN`: teammates have it in their `.env`; outsiders get it from Allen):
+The files are yours: read them from `data/results/` with any program. A cloud deployment also serves them, read-only, to anyone with its read token (`QUANTLAB_READ_TOKEN`):
 
 ```bash
-curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/index.json
-curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" https://api-quant-lab-703253475033.us-east1.run.app/files/results/rsi_dip/2025-01-02.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" <service>/files/results/rsi_dip/index.json
+curl -H "Authorization: Bearer $QUANTLAB_READ_TOKEN" <service>/files/results/rsi_dip/2025-01-02.json
 ```
 
-`index.json` first, to learn the latest day and version; then the day's file. The same token reads the data, but can't change anything except adding a backtest's own run files. Details: `quantlab/api/files.py`.
+`index.json` first, to learn the latest day and version; then the day's file. The token opens nothing but `results/`. Details: `quantlab/cloud/files.py`.
 
 ## 6. Files never change; versions do
 
 ```mermaid
 flowchart LR
     A["v1 files<br/>…, Mar 3, Mar 4"] --> S{"switch on Mar 5"}
-    H["history/v2/<br/>a year of v2 results,<br/>backfilled by Allen"] --> S
+    H["history/v2/<br/>a year of v2 results,<br/>backfilled before the switch"] --> S
     S --> B["v2 files<br/>Mar 5, Mar 6, …"]
 ```
 
-A result file is written once and never rewritten: the pipeline skips a day whose file exists, and the bucket refuses a second file with different content. Whoever read Monday's views must be able to trust they are still Monday's views.
+A result file is written once and never rewritten: the pipeline skips a day whose file exists, and a second file with different content is refused. Whoever read Monday's views must be able to trust they are still Monday's views.
 
 So to change what a strategy says (new logic, a different filter, a bug fix), you don't fix old files: you bump the version.
 
 1. In your PR, change `parameters.version` (`v1` → `v2`) together with the code.
-2. Before it is merged, Allen backfills a stretch of past results for the new version, so readers have history to compare with: `ql admin results history rsi_dip --version v2 --from <a year before> --to <the day before the switch>`. It writes `results/rsi_dip/history/v2/`, with the same format plus `"history": true`.
+2. Before the switch, backfill a stretch of past results for the new version, so readers have history to compare with: `ql admin results history rsi_dip --version v2 --from <a year before> --to <the day before the switch>`. It writes `results/rsi_dip/history/v2/`, with the same format plus `"history": true`.
 3. From the switch day on, new files say `"version": "v2"` and so does `index.json`; a reader that sees the version change reads `history/v2/` once.
 
 Changing code without bumping the version is allowed by the tools, but then one version name covers two different logics. Don't.
-
-## What needs Allen
-
-Your laptop can't write the bucket, by design, so these steps are his:
-
-| Step | Why it needs him |
-|---|---|
-| Merge into `dev`, release to `main` | Only the code on `main` runs in the pipeline |
-| Backfill history before a version switch (`ql admin results history`) | It writes the bucket; it is refused with the read-only settings in `.env` |
-| Rerun a missed day (`ql admin job start daily --as-of <day>`) | It needs the service's master token |
-| Give an outsider the read token | It is shared by hand |
 
 ## If something goes wrong
 
@@ -229,8 +220,8 @@ Your laptop can't write the bucket, by design, so these steps are his:
 - **`"live" was dropped on 2026-12-01: use "outputs": {"enabled": true, ...}`**: an old `config.json`; the error says what replaces the key.
 - **`ql admin results try` completed but there is no `insights/` folder**: nothing was emitted that day. Read `log.txt`: either the views come from `set_alpha` (step 1), or your own `self.error(...)` says the features table has no row for the day (your local data is behind: any `ql` command updates it, then run again).
 - **`2024-12-01 is not a trading day`**: `--date` must be a trading day.
-- **Your strategy reads `self.mine(...)`**: `data/mine/` exists only on your laptop, so online the table is missing and every day fails. Daily outputs can use only the shared data.
-- **`short_7d` fails locally with `Model file not found: …/models/short_v1/model.json.gz`**: only on the fake data, which has no trained model. On the real data the file downloads by itself on first use.
+- **Your strategy reads `self.mine(...)`**: fine on your laptop, but a cloud deployment has no `data/mine/`, so there the table is missing and every day fails.
+- **`short_7d` fails locally with `Model file not found: …/models/short_v1/model.json.gz`**: only on the fake data, which has no trained model. On the real data, train it first.
 
 ## Next
 

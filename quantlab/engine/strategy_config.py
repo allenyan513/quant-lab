@@ -3,8 +3,7 @@
 The folder name is the strategy's name (registry.NAME); config.json says who wrote it and how the platform runs it:
 
     {
-      "author": "ligangyan",                 who wrote it (ql new takes it from git config user.name / user.email)
-      "author_email": "...",
+      "author": "Your Name",                 who wrote it (ql new takes it from git config user.name)
       "description": "one sentence",         shown on the site
       "parameters": {"version": "v5"},       defaults for get_parameter (strings)
       "outputs": {                           the daily result file (quantlab/live/outputs.py), the platform's only output
@@ -19,7 +18,8 @@ The folder name is the strategy's name (registry.NAME); config.json says who wro
 Every section is optional (a missing one is "off"). A key the reader doesn't know is an error, so a typo can't make a strategy
 silently drop out of the daily run; tests/engine/test_strategy_config.py checks every config.json in git.
 Dropped on 2026-12-01: title (the folder name is the name), live (now outputs.enabled), horizon (now outputs.horizon);
-on 2026-12-07: paper_trade (paper trading runs on a laptop, `ql paper start <name>`).
+on 2026-12-07: paper_trade (paper trading runs on a laptop, `ql paper start <name>`); on 2026-12-14: author_email (the
+repository is public: a strategy records no email).
 """
 from __future__ import annotations
 
@@ -30,12 +30,13 @@ from pathlib import Path
 
 from quantlab.core.errors import QuantLabError
 
-KNOWN = ("author", "author_email", "description", "parameters", "outputs", "live_trade")
+KNOWN = ("author", "description", "parameters", "outputs", "live_trade")
 DROPPED = {
     "title": "on 2026-12-01: the folder name is the name",
     "live": 'on 2026-12-01: use "outputs": {"enabled": true, ...}',
     "horizon": 'on 2026-12-01: it moved into "outputs" as "12m" (months) or "7d" (trading days)',
     "paper_trade": "on 2026-12-07: paper trading runs on a laptop, uv run ql paper start <name>; delete the key",
+    "author_email": "on 2026-12-14: a strategy records no email (the repository is public); delete the key",
 }
 SCHEDULES = ("daily",)
 FORMATS = (1,)
@@ -70,7 +71,6 @@ class Mode:
 class StrategyConfig:
     name: str
     author: str | None = None
-    author_email: str | None = None
     description: str = ""
     parameters: dict[str, str] = field(default_factory=dict)
     outputs: Outputs = field(default_factory=Outputs)
@@ -131,7 +131,7 @@ def parse(name: str, raw) -> StrategyConfig:
     live_trade = Mode(section("live_trade", ("enabled",)).get("enabled", False))
     if live_trade.enabled:
         fail('"live_trade" is not built yet: "enabled" must stay false')
-    return StrategyConfig(name, text("author"), text("author_email"), text("description") or "", params, outputs, live_trade)
+    return StrategyConfig(name, text("author"), text("description") or "", params, outputs, live_trade)
 
 
 def load(folder: Path) -> StrategyConfig:

@@ -5,7 +5,7 @@ volume,number,volume,volume on the last trading day
 dollar_volume,number,dollar_volume,close × volume on the last trading day
 market_cap,number,market_cap,market cap on the last trading day (looking back at most 10 days)
 has_fundamental_data,bool,has_statements,at least one visible quarterly report
-security_reference.security_type,special,security_type,common -> ST00000001 (QC's common stock code); preferred -> ST00000002; others get other codes
+security_reference.security_type,special,security_type,common -> ST00000001 (Morningstar's common stock code); preferred -> ST00000002; others get other codes
 security_reference.is_depositary_receipt,bool,is_adr,
 security_reference.is_primary_share,bool,is_primary_share,true for the share class with the largest dollar volume on the last day within the company
 security_reference.exchange_id,string,exchange,
@@ -18,7 +18,7 @@ company_reference.short_name,string,name,
 company_reference.standard_name,string,name,
 asset_classification.morningstar_sector_code,special,sector_code,FMP's sector name mapped to a Morningstar sector code (101–311)
 asset_classification.morningstar_industry_group_code,special,industry_code,no mapping: always nan
-financial_statements.file_date,date,accepted_date,acceptance date of the latest quarterly report (QC uses the 10-Q/10-K filing date); the known date when the acceptance time is a placeholder
+financial_statements.file_date,date,accepted_date,acceptance date of the latest quarterly report (the 10-Q/10-K filing date); the known date when the acceptance time is a placeholder
 financial_statements.period_ending_date,date,period_end_q0,period end of the latest quarterly report
 financial_statements.income_statement.total_revenue.twelve_months,number,revenue_ttm,sum of the last four consecutive quarters; same below
 financial_statements.income_statement.total_revenue.three_months,number,revenue_q0,

@@ -1,66 +1,68 @@
-"""ql data (pull, info, versions) and ql admin data (checks, reviews, cleanup, fake data).
+"""ql data (update, review, pull, info, versions) and ql admin data (checks, blocked, cleanup, fake data).
 
+    ql data update [--years N] [--symbols A,B] [--source fmp] [--yes]
+                                      the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
+                                      continue); afterwards: bring it up to the latest close and build the new features
+                                      (quantlab/jobs/setup.py)
     ql data pull [REMOTE] [--version V] [--tables ...] [--raw ...]
                                       pull a version of the remote to local; without REMOTE use the configured master
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
+    ql data review [--list] [--all] [--since D] [--notes]
+                                      what the updates found for a human to judge, one by one: splits that don't add
+                                      up, suspect caps and prices, notes (quantlab/data/review.py)
+    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
+    ql data review --close ID [--by NAME]
+                                      the same without questions: record a verdict, or mark a note as seen
 
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
-                                      (reads the latest check in the database)
-    ql admin data suspects --kind cap|price|split [--from D] [--to D]
-                                      list suspect caps, prices not yet judged, or splits keeping a stock quarantined
-    ql admin data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong --by NAME [--note T]
-                                      record a verdict
+                                      (reads the latest checks in jobs/checks/ beside the data)
     ql admin data gc [--keep-days 30] [--yes]
                                       clean up old versions (lists first, deletes only with --yes)
     ql admin data fake <dir> [--companies 80]
                                       make a fake data directory with a few fake backtests (was ql admin fixtures make)
 
-Loading, updating and backfilling are not commands: the daily pipeline updates the data (quantlab/data/update.py), and
-the first load, the backfill and adding delisted companies were one-off jobs (2026-11). To run one again, call
-quantlab.data.load.load, quantlab.data.backfill.backfill or add_delisted from Python with QUANTLAB_ENV_FILE=~/.config/quantlab/prod.env.
+ql data pull is for a laptop whose data is a copy of a master (QUANTLAB_DATA_ORIGIN); everyone else runs ql data update.
 """
 import sys
+import time
 from datetime import date, datetime
-from functools import partial
 from pathlib import Path
 
 from quantlab.cli import console
 from quantlab.core import NY
-from quantlab.data import mirror, sync
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
+from quantlab.data import mirror, providers, sync
 from quantlab.data.store import Store
+from quantlab.engine import registry
 from quantlab.jobs.schedule import describe_release, release_plan
 
 
 def register(user, admin) -> None:
-    user_data = user.add_parser("data", help="Data: pull it to this laptop, see what it has, the versions you can pull").add_subparsers(
+    user_data = user.add_parser("data", help="Data: fill it from your source, judge what updates found, see what it has, pull a version").add_subparsers(
         dest="data_command", required=True)
-    data = admin.add_parser("data", help="Data store: check, review, clean up, fake data").add_subparsers(dest="data_command", required=True)
+    data = admin.add_parser("data", help="Data store: check, blocked, clean up, fake data").add_subparsers(dest="data_command", required=True)
     check = data.add_parser("check", help="Run the checks on the current data")
     check.add_argument("--date", type=date.fromisoformat)
     check.set_defaults(func=_check)
 
     bl = data.add_parser("blocked", help="Whether the data update is blocked, where, and how to release it")
     bl.set_defaults(func=_blocked)
-    sus = data.add_parser("suspects", help="Unreviewed suspect market caps and prices, or splits keeping a stock quarantined")
-    sus.add_argument("--kind", choices=["cap", "price", "split"], required=True,
-                     help="split: quarantined stocks whose split has no verdict yet")
-    sus.add_argument("--from", dest="first", type=date.fromisoformat)
-    sus.add_argument("--to", dest="last", type=date.fromisoformat)
-    sus.set_defaults(func=_suspects)
-    rv = data.add_parser("review", help="Record a verdict (for one day or a range)")
-    rv.add_argument("--kind", choices=["cap", "price", "split"], required=True, help="split: a mismatched split, --from is the split day")
-    rv.add_argument("--symbol", required=True)
-    rv.add_argument("--from", dest="first", type=date.fromisoformat, required=True)
-    rv.add_argument("--to", dest="last", type=date.fromisoformat)
-    rv.add_argument("--verdict", choices=["real", "wrong"], required=True)
-    rv.add_argument("--by", required=True)
-    rv.add_argument("--note", default="")
-    rv.set_defaults(func=_review)
-    pl = user_data.add_parser("pull", help="Pull a remote version to local")
-    pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>], the online service URL https://…, or a data directory; "
+    up = user_data.add_parser("update", help="Fill data/ from a data source (FMP with your own key; the first time: hours, "
+                                             "resumable), then bring it up to the latest close")
+    up.add_argument("--years", type=float,
+                    help="First time only: how many years of history (default 5; 20 takes about as long, on more disk)")
+    up.add_argument("--symbols", help="First time only: these symbols alone, comma separated (a quick trial, e.g. AAPL,MSFT)")
+    up.add_argument("--source", choices=sorted(providers.SOURCES),
+                    help="First time only: where the data comes from (default fmp); later updates use the same one")
+    up.add_argument("--yes", action="store_true", help="First time only: start without asking")
+    up.add_argument("--fresh", action="store_true", help="Ask the source everything again, instead of reusing what an "
+                    "earlier try at the same day already fetched (when the source has fixed something since)")
+    up.set_defaults(func=_update)
+    pl = user_data.add_parser("pull", help="Pull a version of a master copy (QUANTLAB_DATA_ORIGIN) to local")
+    pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>] or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
     pl.add_argument("--version", help="a version from ql data versions (default: the newest)")
     pl.add_argument("--tables", help="Only pull these tables, comma separated")
@@ -72,6 +74,26 @@ def register(user, admin) -> None:
     pl.set_defaults(func=_pull)
     user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
                                       "and your own tables in data/mine/").set_defaults(func=_info)
+    rq = user_data.add_parser("review", help="Optional: look at the suspect values the updates left out (high priority "
+                                             "first: the most traded stocks) and put back what is right; or record a "
+                                             "verdict with the options")
+    rq.add_argument("--list", action="store_true", help="Only list them, ask nothing")
+    rq.add_argument("--all", dest="everything", action="store_true",
+                    help="Everything left out, not only the high priority ones (median daily dollar volume $100M+)")
+    rq.add_argument("--notes", action="store_true", help="Also the notes: new securities, symbol changes inferred, ...")
+    rq.add_argument("--since", type=date.fromisoformat,
+                    help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
+    rq.add_argument("--kind", choices=["cap", "price", "split", "stock"], help="With --symbol, --from, --verdict: "
+                    "record this verdict without questions (split: --from is the split day; stock with --verdict wrong: "
+                    "it is not a stock, stop tracking it; --from may be left out)")
+    rq.add_argument("--symbol")
+    rq.add_argument("--from", dest="first", type=date.fromisoformat)
+    rq.add_argument("--to", dest="last", type=date.fromisoformat)
+    rq.add_argument("--verdict", choices=["real", "wrong"])
+    rq.add_argument("--close", type=int, metavar="ID", help="Mark the note with this id as seen")
+    rq.add_argument("--by", help="Who judges (default: your git user name)")
+    rq.add_argument("--note", default="", help="Why, in a few words (kept in reviews.csv)")
+    rq.set_defaults(func=_data_review)
     vs = user_data.add_parser("versions", help="The versions you can pull (newest first), and which one this laptop has")
     vs.add_argument("remote", nargs="?", help="as for ql data pull; default QUANTLAB_DATA_ORIGIN")
     vs.add_argument("--limit", type=int, default=20, help="how many of the newest versions to show (default 20)")
@@ -92,7 +114,7 @@ def _info(args, settings) -> int:
     from quantlab.data.update import updated_through  # lazy: loads pandas
     if not (Path(settings.data_root) / "CURRENT").exists():
         console.status(False, "No data on this laptop yet", console.rel(settings.data_root, folder=True))
-        console.steps([("Pull it:", "uv run ql data pull")])
+        console.steps([("Fill it from FMP:", "uv run ql data update")])
         return 1
     store = Store(settings.data_root)
     console.status(True, f"Data up to {updated_through(store) or '(empty)'}", f"version {store.version}")
@@ -111,6 +133,115 @@ def _info(args, settings) -> int:
                     ("Your tables", console.rel(mine.folder(settings.data_root), folder=True),
                      "" if own else "(none yet: quantlab.data.mine.save, see quantlab/data/mine.py)")])
     return 0
+
+
+def _update(args, settings, read=None) -> int:
+    """ql data update: the first load (estimate, ask, run the stages) or catching up, as quantlab/jobs/setup.py decides."""
+    from quantlab.jobs import setup  # lazy: loads pandas
+    say = lambda m: print(m, flush=True)       # noqa: E731 -- hours of output: never sit in a buffer
+    st = setup.state(settings)
+    if st == "fake":
+        console.status(False, "data/ holds the fake data", console.rel(settings.data_root, folder=True))
+        console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
+        return 1
+    if st == "catch_up":
+        if args.years or args.symbols or getattr(args, "source", None):
+            print("--years, --symbols and --source are for the first load; this data is already loaded "
+                  "(for more years, load into a new data directory)", file=sys.stderr)
+            return 2
+        return _catch_up(settings, setup, say, getattr(args, "fresh", False))
+    if st == "resume":
+        version = setup.first_load(settings, log=say)
+        return _loaded(version)
+    from quantlab.data.load import last_settled_session  # lazy: loads pandas
+    only = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
+    years = args.years or setup.DEFAULT_YEARS
+    setup.check_own_data(settings)
+    setup.check_years(years)
+    last = last_settled_session()
+    first = setup.start_of(years, last)
+    src = setup.open_source(settings, getattr(args, "source", None))
+    say(f"Checking {src.title} (your key and plan)...")
+    setup.probe(src, first)
+    est = setup.estimate(src, first, last, only)
+    console.fields([("History", f"{first} to {last}"),
+                    ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
+                    (f"{src.title} calls", f"about {est.calls:,}"),
+                    ("Time", f"about {_hours(est.hours)} at {est.rate} calls a minute (slower if your plan allows fewer)"),
+                    ("Disk", f"about {est.disk_gb:g} GB in {console.rel(settings.data_root, folder=True)}")])
+    print("\nStop it any time with Ctrl-C: the same command continues where it stopped.")
+    sys.stdout.flush()
+    if not args.yes and (read or input)("Start? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing fetched.")
+        return 1
+    started = time.monotonic()
+
+    def progress(m: str) -> None:              # the loaders say "N calls so far": add how far along the estimate that is
+        if m.startswith("  ") and "calls" in m and src.calls and est.calls:
+            done = min(src.calls / est.calls, 0.99)
+            left = (time.monotonic() - started) / done * (1 - done) / 3600 if done > 0.02 else None
+            m += f"  [{done:.0%}" + (f", about {_hours(left)} left]" if left is not None else "]")
+        say(m)
+
+    from quantlab.data.ingest import french  # lazy: loads pandas
+    version = setup.first_load(settings, years, last, only, source=src, french_get=french.download, log=progress)
+    return _loaded(version)
+
+
+def _catch_up(settings, setup, say, fresh: bool = False) -> int:
+    try:
+        report = setup.catch_up(settings, log=say, fresh=fresh)
+    except DataNotReady as e:
+        console.status(False, "The data source doesn't have the latest close yet", str(e))
+        console.steps([("Try again later:", "uv run ql data update")])
+        return 2
+    except DataCheckFailed as e:
+        from quantlab.data.blocked import blocked, describe_blocked
+        console.status(False, "A data check failed: nothing was written")
+        b = blocked(settings)                  # the checks catch_up just recorded, with how to release each
+        print(describe_blocked(b) if b else "\n".join(_check_lines(e.checks)))
+        if b and b["pending"]:
+            console.steps([("Judge them:", "uv run ql data review"),
+                           ("Then run it again (it reuses what this try fetched):", "uv run ql data update")])
+        else:
+            console.steps([("Then run it again (it reuses what this try fetched; --fresh to ask the source again):",
+                            "uv run ql data update")])
+        return 1
+    store = Store(settings.data_root)
+    from quantlab.data.update import updated_through  # lazy: loads pandas
+    if report is None:
+        console.status(True, f"Already up to date: data through {updated_through(store)}", f"version {store.version}")
+    else:
+        console.status(True, f"Updated to {report.day}", f"version {report.version}, {report.fmp_calls:,} calls to the data source")
+    _waiting(settings, store)
+    return 0
+
+
+def _waiting(settings, store) -> None:
+    """One line on what was left out by default after an update (quantlab/data/review.py), and the command to look."""
+    from quantlab.data import review  # lazy: loads pandas
+    n = review.counts(review.queue(settings, store, with_notes=True, everything=True))
+    unjudged = n["split"] + n["cap"] + n["price"]
+    words = [f"{n['splits_out']} split{'s' * (n['splits_out'] != 1)}" if n["splits_out"] else "",
+             f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values" if n["left_out"] else "",
+             f"{unjudged} not looked at yet" if unjudged else ""]
+    if any(words):
+        console.steps([((f"Suspect, so left out: {', '.join(w for w in words if w)}; {n['high']} high priority "
+                        "(optional: look at them)"), "uv run ql data review")])
+    if n["note"]:
+        console.steps([(f"{n['note']} note{'s' * (n['note'] != 1)} (new securities, ...):", "uv run ql data review --notes")])
+
+
+def _loaded(version: str) -> int:
+    console.status(True, "Data loaded", f"version {version}")
+    console.steps([("See what you have:", "uv run ql data info"), ("Make a strategy:", "uv run ql new"),
+                   ("Every day after the close:", "uv run ql data update")])
+    return 0
+
+
+def _hours(h: float) -> str:
+    minutes = max(1, round(h * 60))
+    return f"{minutes} minute{'s' * (minutes > 1)}" if h < 1 else f"{h:.1f} hours"
 
 
 def _versions(args, settings) -> int:
@@ -139,77 +270,171 @@ def _check(args, settings) -> int:
     if day is None:
         print("The data store is empty", file=sys.stderr)
         return 1
-    reviews = None
-    if settings.database_url:                       # a split or value a human already judged is not a failure
-
-        from quantlab.core import db  # lazy: loads psycopg
-        from quantlab.data.quality import DbReviews  # lazy: loads pandas
-        reviews = DbReviews(partial(db.connect, settings.database_url))
-    else:
-        print("(No database configured: splits and values already judged are counted as failures too)", file=sys.stderr)
-    checks = run_checks(store, day, reviews=reviews)
+    from quantlab.data.quality import FileReviews  # lazy: loads pandas
+    checks = run_checks(store, day, reviews=FileReviews(settings))   # a split or value a human already judged is not a failure
     _print_checks(checks)
     return 1 if blocking_failures(checks) else 0
 
 
 def _print_checks(checks) -> None:
-    for c in checks:
-        mark = "pass" if c.ok else ("FAIL" if c.level == "block" else "warn")
-        print(f"  [{mark}] {c.name} ({'block' if c.level == 'block' else 'warn'}): {c.detail}")
+    print("\n".join(_check_lines(checks)))
+
+
+def _check_lines(checks) -> list[str]:
+    return [f"  [{'pass' if c.ok else ('FAIL' if c.level == 'block' else 'warn')}] {c.name} "
+            f"({'block' if c.level == 'block' else 'warn'}): {c.detail}" for c in checks]
 
 
 def _split(text: str | None) -> list[str] | None:
     return [x.strip() for x in text.split(",") if x.strip()] if text else None
 
 
-def _suspects(args, settings) -> int:
-    from quantlab.data.quality import DbReviews, MemoryReviews, describe_suspects, suspects  # lazy: loads pandas
-    reviews = MemoryReviews()
-    if settings.database_url:
-
-        from quantlab.core import db  # lazy: loads psycopg
-        reviews = DbReviews(partial(db.connect, settings.database_url))
-    else:
-        print("(No database configured, reviewed ones are listed too)", file=sys.stderr)
-    if args.kind == "split":
-        from quantlab.data.quarantine import unjudged_splits  # lazy: loads pandas
-        print(describe_suspects(unjudged_splits(Store(settings.data_root), reviews), "split"))
-        return 0
-    s = suspects(Store(settings.data_root), args.kind, reviews, first=args.first, last=args.last)
-    print(describe_suspects(s, args.kind))
-    return 0
-
-
 def _blocked(args, settings) -> int:
-    from quantlab.core import db  # lazy: loads psycopg
-    from quantlab.data.quality import blocked, describe_blocked  # lazy: loads pandas
-    if not settings.database_url:
-        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
-        return 1
-
-    with db.connect(settings.database_url) as conn:
-        b = blocked(conn)
-        plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
+    from quantlab.data.blocked import blocked, describe_blocked
+    b = blocked(settings)
+    plan = None if b is None else release_plan(settings.data_root, datetime.now(NY))
     print(describe_blocked(b))
     if plan is not None:
         print(describe_release(plan, b["pending"], any(c["fix"] == "code" for c in b["checks"])))
     return 0 if b is None else 2
 
 
-def _review(args, settings) -> int:
-    from quantlab.core import db  # lazy: loads psycopg
-    from quantlab.data.quality import set_verdict_range, sids_of  # lazy: loads pandas
-    if not settings.database_url:
-        print("No database configured (QUANTLAB_DATABASE_URL)", file=sys.stderr)
-        return 1
+def _verdict(args, settings) -> int:
+    """ql data review --kind --symbol --from --verdict: one verdict without questions."""
+    from quantlab.data.quality import set_verdict_range, set_verdicts, sids_of  # lazy: loads pandas
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
         print(f"Symbol not found: {args.symbol}", file=sys.stderr)
         return 1
-    with db.connect(settings.database_url) as conn:
-        n = set_verdict_range(conn, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
+    if args.kind == "stock":
+        set_verdicts(settings, "stock", sid, [args.first or datetime.now(NY).date()], args.verdict, args.by, args.note)
+        print(f"{args.symbol} (sid {sid}): " + ("not a stock, no longer tracked from the next update" if args.verdict == "wrong"
+                                               else "a stock again, tracked from the next update"))
+        return 0
+    n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
+
+
+# what each answer means, shown with every item (quantlab/data/review.py); LEFT_OUT for what was left out by default
+LEFT_OUT = {
+    "split": "r = the split is right: it is fetched again and written back at the next update; w or s = keep it out",
+    "cap": "r = the market cap is right: put it back from the next update; w or s = keep it out",
+    "price": "r = the price is right: put it back from the next update; w or s = keep it out",
+}
+MEANING = {
+    "split": "r = the split is right, let it through; w = the split is wrong: it is left out of the data and prices "
+             "adjust as if it never happened",
+    "cap": "r = the market cap is right; w = it is wrong: every read leaves it out from the next update",
+    "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
+    "note": "s = seen, close it; k = keep it open",
+}
+NOT_A_STOCK = "n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update"
+
+
+def _data_review(args, settings, read=None) -> int:
+    """ql data review: everything an update left for a human, one item at a time; or one verdict from the options."""
+    from quantlab.data import review  # lazy: loads pandas
+    by = args.by or _git_name()
+    direct = [args.kind, args.symbol, args.first, args.verdict]
+    if args.close is not None or any(x is not None for x in direct):
+        if not by:
+            print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
+            return 2
+        if args.close is not None:
+            if not review.close_note(settings, args.close, by):
+                print(f"No open note with id {args.close}", file=sys.stderr)
+                return 1
+            print(f"Note {args.close} closed")
+            return 0
+        if any(x is None for x in direct) and not (args.kind == "stock" and args.first is None
+                                                   and None not in (args.symbol, args.verdict)):
+            print("To record a verdict give --kind, --symbol, --from and --verdict together", file=sys.stderr)
+            return 2
+        args.by = by
+        return _verdict(args, settings)
+    store = Store(settings.data_root)
+    items = review.queue(settings, store, args.since, with_notes=args.notes, everything=args.everything)
+    if not items:
+        console.status(True, "Nothing high priority left out" if not args.everything else "Nothing left out",
+                       "" if args.everything else "uv run ql data review --all lists everything")
+        return 0
+    if args.list or (read is None and not sys.stdin.isatty()):
+        rows = [[i.title, i.priority or "-", i.symbol or "-", _span(i),
+                 i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"] for i in items]
+        console.table([("WHAT", "<"), ("PRIORITY", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
+        console.steps([("Look at them one by one:", "uv run ql data review")])
+        return 0
+    if not by:
+        print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
+        return 2
+    read = read or input
+    done = {"real": 0, "wrong": 0, "seen": 0, "not a stock": 0}
+    dropped: set[int] = set()
+    for n, item in enumerate(items, 1):
+        if item.kind != "note" and item.sid in dropped:
+            continue
+        print(f"\n[{n}/{len(items)}] {item.title}  {item.symbol or ''}  {_span(item)}"
+              f"{f'  ({item.priority} priority)' if item.priority else ''}".rstrip())
+        print(f"  {item.reason}")
+        _print_prices(review.around(store, item))
+        print(f"  {(LEFT_OUT if item.left_out else MEANING)[item.kind]}")
+        if item.kind != "note":
+            print(f"  {NOT_A_STOCK}")
+        keys = "s/k/q" if item.kind == "note" else "r/w/n/s/q"
+        while True:
+            try:
+                answer = read(f"  ({'seen, keep' if item.kind == 'note' else 'real, wrong, not a stock, skip'}, quit) "
+                              f"[{keys}] > ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = "q"
+            if answer in keys.split("/"):
+                break
+        if answer == "q":
+            break
+        if item.kind == "note":
+            if answer == "s":
+                review.close_note(settings, item.note_id, by)
+                done["seen"] += 1
+        elif answer == "n":
+            review.not_a_stock(settings, item, by)
+            dropped.add(item.sid)
+            done["not a stock"] += 1
+        elif answer in ("r", "w"):
+            verdict = "real" if answer == "r" else "wrong"
+            review.judge(settings, item, verdict, by)
+            done[verdict] += 1
+    print()
+    console.status(True, f"{done['real']} real, {done['wrong']} wrong, {done['not a stock']} not a stock, "
+                         f"{done['seen']} notes closed",
+                   "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
+    if done["real"] or done["wrong"] or done["not a stock"]:
+        console.steps([("They take effect at the next update; run it now if it was stopped:", "uv run ql data update")])
+    return 0
+
+
+def _span(item) -> str:
+    if item.first is None:
+        return "-"
+    return str(item.first) if item.last in (None, item.first) else f"{item.first} to {item.last}"
+
+
+def _print_prices(x) -> None:
+    """The prices around an item: the item's own days marked with >."""
+    if x.empty:
+        return
+    caps = x["market_cap"].notna().any()
+    for r in x.itertuples(index=False):
+        cap = f"  cap ${r.market_cap / 1e9:,.2f}B" if caps and r.market_cap == r.market_cap and r.market_cap else ""
+        split = f"  split {r.ratio:g}" if r.ratio == r.ratio and r.ratio is not None else ""
+        print(f"  {'>' if r.flagged else ' '} {r.date:%Y-%m-%d}  {r.close:>12,.4g}{cap}{split}")
+
+
+def _git_name() -> str | None:
+    try:
+        return registry.git_author()
+    except QuantLabError:
+        return None
 
 
 def _pull(args, settings) -> int:

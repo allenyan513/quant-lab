@@ -1,4 +1,4 @@
-"""Experiment registry: with a database and without; an exception is recorded as a failure."""
+"""Experiment registry: the run directories (no database since 2026-12-14); an exception is recorded as a failure."""
 import json
 import re
 
@@ -8,25 +8,27 @@ from quantlab.core.settings import Settings
 from quantlab.research import experiments as E
 
 
-def _settings(store, url=None):
-    return Settings(data_root=store.root, database_url=url, code_version="test")
+def _settings(store):
+    return Settings(data_root=store.root, code_version="test")
 
 
 def test_run_id_format():
     assert re.fullmatch(r"\d{8}T\d{6}-[0-9a-f]{6}", E.new_run_id())
 
 
-def test_study_without_database(fresh_store):
+def test_study_writes_its_run_directory(fresh_store):
     with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=_settings(fresh_store)) as run:
         run.save_evaluation({"horizon": 12, "grid": "M", "summary": {"main": 1.5, "main_t": float("nan")},
                              "monthly": [], "yearly": []})
     meta = json.loads((run.run_dir / "run.json").read_text())
     assert meta["status"] == "completed" and meta["kind"] == "study" and meta["data_version"] == fresh_store.version
-    assert meta["where"] == "local" and meta["finished_at"]
+    assert meta["where"] == "local" and meta["finished_at"] and meta["draft"] is False
     ev = json.loads((run.run_dir / "evaluation.json").read_text())
     assert ev["summary"]["main_t"] is None                       # NaN is written as null
-    assert run.summary["main"] == 1.5 and run.trial is None
+    assert run.summary["main"] == 1.5 and run.trial == 1
     assert [r["run_id"] for r in E.local_runs(fresh_store.root, name="single_feature")] == [run.run_id]
+    assert E.get(fresh_store.root, run.run_id)["summary"] == {"main": 1.5, "main_t": None}
+    assert E.get(fresh_store.root, "nope") is None
 
 
 def test_study_failure_is_recorded(fresh_store):
@@ -36,68 +38,21 @@ def test_study_failure_is_recorded(fresh_store):
     meta = json.loads((run.run_dir / "run.json").read_text())
     assert meta["status"] == "failed" and "ZeroDivisionError" in meta["error"]
     assert "ZeroDivisionError" in (run.run_dir / "log.txt").read_text()
+    assert [r["run_id"] for r in E.find(fresh_store.root, status="failed")] == [run.run_id]
 
 
-def test_table_functions(db):
-    run = {"run_id": "20261118T000000-aaaaaa", "kind": "backtest", "name": "grades_long", "params": {"model": "v4"},
-           "code_version": "abc", "data_version": "v1", "where": "cloud", "status": "queued"}
-    E.record_start(db, run)
-    assert E.get(db, run["run_id"])["status"] == "queued"
-    E.record_start(db, {**run, "status": "running", "execution": "exec-1"})          # queued becomes running
-    row = E.get(db, run["run_id"])
-    assert row["status"] == "running" and row["execution"] == "exec-1" and row["place"] == "cloud"
-    E.record_finish(db, run["run_id"], "completed", {"main": 3.1})
-    row = E.get(db, run["run_id"])
-    assert row["status"] == "completed" and row["summary"] == {"main": 3.1} and row["finished_at"]
-    E.record_start(db, {**run, "run_id": "20261118T000001-bbbbbb", "params": {"model": "v5"}, "status": "running"})
-    E.record_start(db, {**run, "run_id": "20261118T000002-cccccc", "params": {"model": "v4"}, "status": "running"})
-    E.record_finish(db, "20261118T000002-cccccc", "failed", error="RuntimeError('broken')")
-    assert E.trials(db, "grades_long") == 2                      # v4 tried twice, counts as one set of parameters
-    assert len(E.find(db, name="grades_long")) == 3 and len(E.find(db, name="grades_long", limit=2)) == 2
-    assert E.find(db, kind="study") == []
-    assert [r["run_id"] for r in E.find(db, status="failed")] == ["20261118T000002-cccccc"]
-    assert E.get(db, "nope") is None
-    with pytest.raises(ValueError):
-        E.record_finish(db, run["run_id"], "running")
-    with pytest.raises(ValueError):
-        E.record_start(db, {**run, "kind": "other"})
-
-
-def test_study_with_database(fresh_store, connect):
+def test_trials_count_parameter_sets_and_skip_drafts(fresh_store):
     s = _settings(fresh_store)
-    with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=s, connect=connect) as run:
-        assert run.trial == 1
-        run.summary = {"main": 2.0}
-    with pytest.raises(RuntimeError):
-        with E.study("single_feature", {"feature": "sue"}, store=fresh_store, settings=s, connect=connect) as run2:
-            assert run2.trial == 2
-            raise RuntimeError("on purpose")
-    with connect() as conn:
-        a, b = E.get(conn, run.run_id), E.get(conn, run2.run_id)
-        assert a["status"] == "completed" and a["summary"] == {"main": 2.0} and a["kind"] == "study"
-        assert b["status"] == "failed" and "on purpose" in b["error"]
-        assert E.trials(conn, "single_feature") == 2
-
-
-def test_draft_and_database_trouble_do_not_block_research(fresh_store, connect, capsys):
-    """A draft (register=False) does not go into the database; when the database is unreachable, one warning and the
-    study finishes as usual."""
-    s = _settings(fresh_store)
-    with E.study("short_draft", {"a": 1}, store=fresh_store, settings=s, connect=connect, register=False) as run:
-        run.summary = {"main": 1.0}
-    with connect() as conn:
-        assert E.find(conn, kind="study") == []
-    assert json.loads((run.run_dir / "run.json").read_text())["status"] == "completed"
-
-    def broken():
-        raise OSError("cannot connect")
-    with E.study("short_offline", {"a": 2}, store=fresh_store, settings=s, connect=broken) as run:
-        run.summary = {"main": 2.0}
-    assert "not registered in the database" in capsys.readouterr().out
-    assert json.loads((run.run_dir / "run.json").read_text())["summary"] == {"main": 2.0}
-
-
-
-def _queue(conn, run_id, who):
-    E.record_start(conn, {"run_id": run_id, "kind": "backtest", "name": "long_12m", "params": {}, "code_version": "test",
-                          "where": "cloud", "status": "queued", "requested_by": who})
+    with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=s) as a:
+        pass
+    with E.study("single_feature", {"feature": "roic"}, store=fresh_store, settings=s) as b:
+        pass
+    with E.study("single_feature", {"feature": "sue"}, store=fresh_store, settings=s) as c:
+        pass
+    with E.study("single_feature", {"feature": "draft"}, store=fresh_store, settings=s, register=False) as d:
+        assert d.trial is None
+    assert (a.trial, b.trial, c.trial) == (1, 1, 2)                 # roic tried twice counts as one set of parameters
+    assert E.trials(fresh_store.root, "single_feature") == 2
+    assert len(E.find(fresh_store.root, name="single_feature")) == 3 and len(E.find(fresh_store.root, limit=2)) == 2
+    assert E.find(fresh_store.root, kind="backtest") == []
+    assert json.loads((d.run_dir / "run.json").read_text())["draft"] is True

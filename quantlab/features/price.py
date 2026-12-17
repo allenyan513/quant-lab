@@ -1,7 +1,7 @@
 """Price features. Use fully adjusted close prices (adjusted for splits and dividends), so what is computed is total
 return.
 
-The old definition (legends/qc-lab/quantconnect/datasets/features.py) was computed at month end; here it is computed per
+The old definition (the old project's features.py) was computed at month end; here it is computed per
 trading day, so the daily grid can use it too.
 A month is 21 trading days and a year is 252. Where the window is not long enough (data just started, newly listed), the
 value is empty.

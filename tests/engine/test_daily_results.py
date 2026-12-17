@@ -122,12 +122,6 @@ def test_history_reports_days_the_feature_table_lacks(fresh_store, fake_models, 
     assert on_disk == {d.isoformat() for d in rep.written}
 
 
-def test_history_refuses_a_read_only_origin(fresh_store, long_t1):
-    settings = Settings(data_root=fresh_store.root, data_origin="https://api.example.invalid")
-    with pytest.raises(outputs.OutputError, match="read-only"):
-        outputs.produce_history(settings, fresh_store, long_t1, "t1", date(2024, 12, 23), date(2024, 12, 31))
-
-
 def test_cli_results_history_and_produce(fresh_store, fake_models, tmp_path, monkeypatch, capsys):
     import shutil
 

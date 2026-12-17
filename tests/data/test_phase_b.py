@@ -1,4 +1,4 @@
-"""The transform of five tables, the new daily-update steps, suspicious values and manual review, backfill, sync and cleanup, adding delisted companies."""
+"""The transform of five tables, the new daily-update steps, suspicious values and manual review, the one-pass load, sync and cleanup, adding delisted companies."""
 import json
 import shutil
 from datetime import UTC, date, datetime, timedelta
@@ -6,11 +6,11 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 import pytest
 from fake_fmp import FakeFmp
-from test_pipeline import FIRST, evening, loaded, sid_of, world_symbol
+from test_pipeline import evening, loaded, sid_of, world_symbol
 
 from quantlab.data import quality as Q
-from quantlab.data.backfill import backfill
-from quantlab.data.ingest import delistings, earnings, estimates, ratings, sectors
+from quantlab.data.ingest import delistings, estimates, sectors
+from quantlab.data.providers.fmp import parse
 from quantlab.data.store import Store
 from quantlab.data.sync import gc, pull, pull_raw, raw_names, remote_of
 from quantlab.data.update import update
@@ -27,7 +27,7 @@ def test_earnings_known_two_sessions_after_and_only_announced():
     rows = [{"date": "2024-05-02", "epsActual": 1.5, "epsEstimated": 1.4, "revenueActual": 100, "revenueEstimated": 99},
             {"date": "2024-08-01", "epsActual": None, "epsEstimated": 1.6},          # not announced yet
             {"date": "2024-05-03", "epsActual": 2.0}]                                 # announced on a Friday
-    e = earnings.earning_rows(7, rows)
+    e = parse.earning_rows(7, rows)
     assert e["announce_date"].tolist() == [ts("2024-05-02"), ts("2024-05-03")]
     assert e["known_date"].tolist() == [ts("2024-05-06"), ts("2024-05-07")]          # the 2nd trading day (skipping the weekend)
     assert e["when"].isna().all() and e["period_end"].isna().all()
@@ -39,7 +39,7 @@ def test_ratings_take_the_new_york_day_and_late_news_counts_next_session():
             {"publishedDate": "2024-05-06T21:30:00.000Z", "gradingCompany": "Firm B", "newGrade": "Sell", "action": "downgrade"},
             {"publishedDate": "2024-05-06T13:00:00.000Z", "gradingCompany": "Firm C", "newGrade": "Buy", "action": "initialise"},
             {"date": "2024-05-06", "gradingCompany": "", "newGrade": "Buy"}]           # no firm name
-    r = ratings.rating_rows(3, rows).set_index("firm")
+    r = parse.rating_rows(3, rows).set_index("firm")
     assert list(r.index) == ["Firm A", "Firm B", "Firm C"]
     assert r.at["Firm A", "known_date"] == ts("2024-05-06")                                 # a Saturday grade is known on Monday
     assert r.at["Firm B", "date"] == ts("2024-05-06") and r.at["Firm B", "known_date"] == ts("2024-05-07")   # US Eastern 17:30
@@ -50,7 +50,7 @@ def test_estimates_snapshot_is_dated_the_day_we_saw_it():
     rows = [{"date": "2027-06-30", "epsAvg": 2.0, "epsHigh": 2.5, "epsLow": 1.5, "revenueAvg": 10, "numAnalystsEps": 12},
             {"date": "2026-09-30", "epsAvg": 1.8, "revenueAvg": 9, "numAnalystsEps": 10},
             {"date": "2025-12-31", "epsAvg": 1.0, "revenueAvg": 8}]                     # too early: it is the "last value", not wanted
-    e = estimates.estimate_rows(5, "Q", rows, date(2026, 11, 18))
+    e = parse.estimate_rows(5, "Q", rows, date(2026, 11, 18))
     assert e["period_end"].tolist() == [ts("2026-09-30"), ts("2027-06-30")]
     assert (e["date"] == ts("2026-11-18")).all() and (e["known_date"] == ts("2026-11-18")).all()
     assert e["n_analysts"].tolist() == [10, 12] and set(estimates.due(list(range(20)), 3)) == {3, 13}
@@ -89,7 +89,7 @@ def test_a_price_stopped_60_days_ago_or_more_is_still_flagged(fresh_store):
               partition="2024")
     symbols = tracked_symbols(s.read("securities"), s.read("symbols"))
     symbol_of = {sid: sym for sym, sid in symbols.items()}
-    ctx = Context(store=s, txn=txn, fmp=None, day=day, log=lambda m: None)
+    ctx = Context(store=s, txn=txn, source=None, day=day, log=lambda m: None)
     _delistings(ctx, symbols, listed=set(symbols) - {symbol_of[gone]})
     try:
         assert [(i["kind"], i["sid"], i["detail"]["last_price"]) for i in ctx.issues if i["kind"] == "price_gap"] == \
@@ -126,7 +126,7 @@ def updated(store, tmp_path_factory):
         if not cal.is_session(day):
             continue
         fake.today = day
-        reports.append(update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None))
+        reports.append(update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None))
         got = Store(got.root, reports[-1].version)
     return got, reports
 
@@ -198,7 +198,8 @@ def test_suspects_find_the_damage_and_verdicts_silence_it(store, tmp_path):
     assert big not in set(Q.suspects(s, "cap", reviews, first=date(2024, 5, 1), last=date(2024, 12, 31))["sid"])
     assert big not in set(Q.suspects(s, "price", reviews, first=date(2024, 8, 1), last=date(2024, 12, 31))["sid"])
     checks = {c.name: c for c in Q.run_checks(s, date(2024, 9, 6))}
-    assert not checks["prices.suspects"].ok and checks["prices.suspects"].level == "warn"
+    assert not checks["prices.suspects"].ok and checks["prices.suspects"].level == "block"     # stops the update
+    assert [(i["sid"], i["day"]) for i in checks["prices.suspects"].items] == [(big, "2024-09-04")]
     checks = {c.name: c for c in Q.run_checks(s, date(2024, 9, 6), reviews=reviews)}
     assert checks["prices.suspects"].ok
 
@@ -230,70 +231,35 @@ def test_splits_are_not_jumps(store, monkeypatch):
     assert not set(flagged["sid"]) & {K.SPLIT_4_FOR_1, K.REVERSE_SPLIT}
 
 
+def test_reported_shares_follow_a_later_split(store, monkeypatch):
+    """After a 4-for-1, the last report's shares are pre-split until the next report: without adjusting them, every cap
+    looked 4x reported shares x close (a false suspect that, since 2026-12-14, stops the update)."""
+    monkeypatch.setattr(Q, "LARGE", 0)
+    flagged = Q.flags(store, "cap", first=date(2022, 5, 1), last=date(2022, 9, 30))
+    assert K.SPLIT_4_FOR_1 not in set(flagged["sid"])
+
+
 def test_suspects_on_clean_data_are_empty(store):
     assert Q.suspects(store, "cap", Q.MemoryReviews(), first=date(2024, 1, 1)).empty
     assert Q.suspects(store, "price", Q.MemoryReviews(), first=date(2024, 1, 1)).empty
 
 
-def test_verdicts_in_the_database(connect, store, tmp_path):
-    with connect() as conn:
-        Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "wrong", "allen", "bad quote")
-        Q.set_verdict(conn, "price", 7, date(2024, 7, 2), "real", "allen", "changed my mind")       # overwrite
-        assert Q.set_verdict_range(conn, "cap", 9, date(2024, 7, 1), date(2024, 7, 8), "wrong", "allen") == 5
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen", "FMP changed the split date")   # split: day is the split date
-        with pytest.raises(ValueError):
-            Q.set_verdict(conn, "cap", 9, date(2024, 7, 1), "maybe", "allen")
-    reviews = Q.DbReviews(connect)
-    p = reviews.verdicts("price")
-    assert p[["sid", "verdict"]].values.tolist() == [[7, "real"]] and p["date"].iloc[0] == ts("2024-07-02")
-    assert len(reviews.verdicts("cap")) == 5
-    assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[4625, "real"]]
-
-    from quantlab.data.portal import DataPortal
-    mcap = DataPortal(store, date(2024, 7, 9), reviews=reviews).market_cap([9])
-    assert mcap["date"].iloc[0] < ts("2024-07-01")         # the days judged wrong are dropped, falling back to an earlier day
-
-    with connect() as conn:
-        Q.record_checks(conn, date(2024, 7, 9), [Q.CheckResult("prices.coverage", "block", True, "ok")], "v1")
-        assert Q.record_issues(conn, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "ABC"}}]) == 1
-        assert Q.open_issues(conn) == 1
-        row = conn.execute("select * from data_checks").fetchone()
-    assert (row["name"], row["data_version"], row["ok"]) == ("prices.coverage", "v1", True)
-
-
 @pytest.mark.slow
-def test_backfill_adds_only_earlier_history_and_resumes(store, tmp_path, settings):
-    got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
-    spy = sid_of(got, "SPY")
-    with pytest.raises(Exception, match="is not before"):
-        backfill(got.root, settings, date(2022, 6, 1), fmp=fake.client(), log=lambda m: None)
-    before = got.read("prices_daily", where="date >= '2022-01-03'")
-    stmts = got.read("statements")
-    first = backfill(got.root, settings, FIRST, ("prices", "statements"), fmp=fake.client(), batch=20, budget_gb=1e-9,
-                     log=lambda m: None)
-    assert first.stopped and first.done["prices"] == 20 and first.left["prices"] > 0
-    rest = backfill(got.root, settings, FIRST, fmp=fake.client(), batch=20, log=lambda m: None)
-    assert not rest.stopped and all(n == 0 for n in rest.left.values())
-    new = Store(got.root, rest.version)
-    after = new.read("prices_daily", where="date >= '2022-01-03'")
-    pd.testing.assert_frame_equal(before.reset_index(drop=True), after.reset_index(drop=True))     # existing ones are untouched
-    for world_sid in (K.SPY, K.SPLIT_4_FOR_1, K.REVERSE_SPLIT):
-        sid = sid_of(new, world_symbol(store, world_sid))
-        a = new.read("prices_daily", ["date", "close"], "sid = ? and date < '2022-01-03' order by date", [sid])
-        b = store.read("prices_daily", ["date", "close"], "sid = ? and date >= ? and date < '2022-01-03' order by date",
-                       [world_sid, FIRST])
-        pd.testing.assert_frame_equal(a.reset_index(drop=True), b.reset_index(drop=True))
-    assert new.info("calendar")["min_date"] == str(FIRST)
-    splits = new.read("splits", where="sid = ?", params=[sid_of(new, world_symbol(store, K.REVERSE_SPLIT))])
-    assert splits["date"].tolist() == [ts(K.REVERSE_SPLIT_DATE)]
-    old = stmts.merge(new.read("statements"), on=["sid", "freq", "period_end", "version"], suffixes=("", "_new"))
-    assert len(old) == len(stmts) and (old["known_date"] == old["known_date_new"]).all()
-    assert len(new.read("statements", where="freq = 'A'")) > 0 and len(new.read("earnings")) > 0
-    sec = new.read("securities").set_index("sid")
-    assert sec.at[spy, "first_date"] <= ts(FIRST)                        # the listing date (profile) is even earlier than the backfill start
-    sect = new.read("sectors")
-    assert (sect.drop_duplicates("sid").set_index("sid")["date"] <= sec.loc[sect["sid"].unique(), "first_date"]).all()
-    assert not Q.blocking_failures(Q.run_checks(new, date(2022, 12, 30)))
+def test_one_load_brings_every_table(store, tmp_path, settings):
+    """The first load fetches every table in one pass: prices from its start, statements (quarterly and annual, from 12
+    quarters before its start), earnings, ratings and sectors; nothing known after its end; and the checks pass."""
+    last = date(2023, 12, 29)
+    got, _ = loaded(store, tmp_path, settings, last, first=date(2022, 1, 3))
+    assert got.info("calendar")["min_date"] == "2022-01-03"
+    st = got.read("statements")
+    assert set(st["freq"]) == {"Q", "A"} and st["period_end"].min() < ts("2021-01-01")         # SUE's 12 quarters
+    for table in ("statements", "earnings", "ratings"):
+        rows = got.read(table)
+        assert len(rows) and rows["known_date"].max() <= ts(last), table
+    sect = got.read("sectors")
+    assert len(sect) and (sect["date"] == ts("2022-01-03")).all()               # the sector seen today, from the start
+    assert sect["sid"].isin(set(got.read("securities", ["sid", "security_type"]).query("security_type != 'etf'")["sid"])).all()
+    assert not Q.blocking_failures(Q.run_checks(got, last))
 
 
 # -- Import the old cache --
@@ -425,7 +391,7 @@ def test_fx_rows_invert_and_keep_sessions():
     from quantlab.data.ingest import fx
     rows = [{"symbol": "USDCAD", "date": "2026-11-13", "price": 1.25}, {"symbol": "USDCAD", "date": "2026-11-14", "price": 9.9},
             {"symbol": "USDCAD", "date": "2026-11-16", "price": 0}, {"symbol": "USDCAD", "date": "2026-11-17", "price": 1.6}]
-    r = fx.fx_rows("CAD", rows)
+    r = parse.fx_rows("CAD", rows)
     assert r["date"].tolist() == [ts("2026-11-13"), ts("2026-11-17")]           # Saturday and zero-price rows are dropped
     assert r["usd_per_unit"].tolist() == pytest.approx([0.8, 0.625]) and (r["known_date"] == r["date"]).all()
     st = pd.DataFrame({"currency": ["USD", "cad", None, "EUR", "CAD", ""]})
@@ -433,8 +399,8 @@ def test_fx_rows_invert_and_keep_sessions():
 
 
 @pytest.mark.slow
-def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settings):
-    """Loading brings the FX rates of the foreign currencies used in the statements; the daily update refetches the last few days; backfill fills back to the start; two checks watch it."""
+def test_load_and_update_fill_fx_and_checks_watch_it(store, tmp_path, settings):
+    """Loading brings the FX rates of the foreign currencies used in the statements; the daily update refetches the last few days; two checks watch it."""
     got, fake = loaded(store, tmp_path, settings, date(2022, 12, 30), first=date(2022, 1, 3))
     world = store.read("fx_daily").set_index(["currency", "date"])["usd_per_unit"]
     mine = got.read("fx_daily")
@@ -443,17 +409,12 @@ def test_update_and_backfill_fill_fx_and_checks_watch_it(store, tmp_path, settin
     assert mine.set_index(["currency", "date"])["usd_per_unit"].values == pytest.approx(world.reindex(mine.set_index(["currency", "date"]).index).values)
     day = date(2023, 1, 3)
     fake.today = day
-    report = update(got, day, settings, fmp=fake.client(), now=evening(day), log=lambda m: None)
+    report = update(got, day, settings, source=fake.provider(), now=evening(day), log=lambda m: None)
     new = Store(got.root, report.version)
     assert len(new.read("fx_daily", where="date = ?", params=[day])) == 2
     checks = {c.name: c for c in report.checks}
     assert checks["fx.coverage"].ok and "All 2 foreign currencies" in checks["fx.coverage"].detail and checks["fx.jumps"].ok
-    rest = backfill(new.root, settings, FIRST, ("fx",), fmp=fake.client(), log=lambda m: None)
-    full = Store(new.root, rest.version).read("fx_daily")
-    assert full["date"].min() == ts(FIRST) and rest.left["fx"] == 0
-    assert len(full) == len(world[(world.index.get_level_values("date") >= ts(FIRST))
-                                  & (world.index.get_level_values("date") <= ts(day))])
-    assert fake.unarchived(got.root) == []                   # #369: the FX backfill's responses were not archived
+    assert fake.unarchived(got.root) == []                   # #369: every response is archived
 
 
 def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
@@ -472,24 +433,26 @@ def test_fx_checks_catch_stale_and_jumping_rates(store, tmp_path):
 
 def test_fx_windows_fit_in_one_call_even_with_weekend_rows():
     """FMP returns at most 5,000 rows per call; some currencies have weekend rows too, up to about 366 rows a year. Each date range, counted in calendar days, must not exceed 5,000 days."""
-    from quantlab.data.fmp import date_windows
-    from quantlab.data.ingest import fx
-    windows = date_windows(date(2006, 1, 1), date(2026, 11, 18), fx.WINDOW)
+    from quantlab.data.providers.fmp.client import date_windows
+    from quantlab.data.providers.fmp.provider import FX_WINDOW
+    windows = date_windows(date(2006, 1, 1), date(2026, 11, 18), FX_WINDOW)
     assert all((hi - lo).days + 1 <= 5000 for lo, hi in windows) and windows[0][0] == date(2006, 1, 1)
 
 
 # -- Add delisted companies --
 
 def test_delisted_candidates_and_identity():
-    from quantlab.data.backfill import candidates, match_prices
-    rows = [{"symbol": "AAA", "exchange": "NYSE", "delistedDate": "2022-03-01"},
-            {"symbol": "AAA", "exchange": "NYSE", "delistedDate": "2015-05-01"},        # an earlier delisting of the same ticker
-            {"symbol": "BBB", "exchange": "LSE", "delistedDate": "2022-03-01"},         # not a US exchange
-            {"symbol": "CCC", "exchange": "NASDAQ", "delistedDate": "2030-01-01"},      # in the future
-            {"symbol": "DDD", "exchange": "NASDAQ", "delistedDate": "2023-01-05"}]      # the ticker is in use now
-    got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18))
+    from quantlab.data.delisted import candidates, match_prices
+    rows = [{"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2022-03-01"},
+            {"symbol": "AAA", "exchange": "NYSE", "delisted_date": "2015-05-01"},        # an earlier delisting of the same ticker
+            {"symbol": "BBB", "exchange": "LSE", "delisted_date": "2022-03-01"},         # not a US exchange
+            {"symbol": "CCC", "exchange": "NASDAQ", "delisted_date": "2030-01-01"},      # in the future
+            {"symbol": "DDD", "exchange": "NASDAQ", "delisted_date": "2023-01-05"},      # the ticker is in use now
+            {"symbol": "EEE", "exchange": "NYSE", "delisted_date": "2020-12-31"}]        # gone before the data starts
+    got, skipped = candidates(rows, {"DDD"}, date(2026, 11, 18), since=date(2021, 1, 4))
     assert [(x["symbol"], x["_date"]) for x in got] == [("AAA", date(2022, 3, 1))]
     assert skipped == {"delisting date in the future": 1, "symbol now used by another security": 1}
+    assert "EEE" in [x["symbol"] for x in candidates(rows, {"DDD"}, date(2026, 11, 18))[0]]     # no start: any day
     px = pd.DataFrame({"sid": [1, 1, 1, 2, 2], "date": pd.to_datetime(["2022-02-25", "2022-03-01", "2022-05-01",
                                                                        "2019-01-02", "2019-06-03"]), "close": 1.0})
     kept, ok = match_prices(px, {1: date(2022, 3, 1), 2: date(2022, 3, 1)})
@@ -498,7 +461,7 @@ def test_delisted_candidates_and_identity():
 
 def test_not_really_gone():
     """Ticker changed, or another share class: if the same company has a common stock with prices overlapping more than 30 days, it does not count as delisted. Ones that follow on one after another, ones without a CIK, and other companies' are kept."""
-    from quantlab.data.backfill import not_really_gone
+    from quantlab.data.delisted import not_really_gone
     d = pd.to_datetime
     others = pd.DataFrame({"sid": [1, 2], "company_id": ["0000000001", "0000000002"],
                            "first": d(["2006-01-03", "2022-06-01"]), "last": d(["2026-11-18", "2026-11-18"])})
@@ -521,11 +484,11 @@ def test_not_really_gone():
 @pytest.mark.slow
 def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settings):
     """Loaded only at the end of 2023; the DELISTED company was delisted in June and is not on the list. After adding delisted companies it comes back, with prices equal to the world's, plus last_date and delistings."""
-    from quantlab.data.backfill import add_delisted
+    from quantlab.data.delisted import add_delisted
     got, fake = loaded(store, tmp_path, settings, date(2023, 12, 29), first=date(2023, 1, 3))
     gone = world_symbol(store, K.DELISTED)
     assert got.read("symbols", where="symbol_fmp = ?", params=[gone]).empty
-    report = add_delisted(got.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
+    report = add_delisted(got.root, settings, date(2021, 1, 4), source=fake.provider(), log=lambda m: None)
     assert report.added == 1 and report.left == 0
     new = Store(got.root, report.version)
     sid = sid_of(new, gone)
@@ -539,67 +502,88 @@ def test_add_delisted_brings_back_a_company_that_is_gone(store, tmp_path, settin
     assert d.at[sid, "last_date"] == ts(K.DELIST_DATE)
     assert len(new.read("statements", where="sid = ?", params=[sid])) > 0
     assert fake.unarchived(got.root) == []                   # #369: the delisted list, profiles and prices were not archived
-    again = add_delisted(new.root, settings, date(2021, 1, 4), fmp=fake.client(), log=lambda m: None)
+    again = add_delisted(new.root, settings, date(2021, 1, 4), source=fake.provider(), log=lambda m: None)
     assert again.added == 0 and again.version == new.version                  # done ones are not redone
     assert not Q.blocking_failures(Q.run_checks(new, date(2023, 12, 29)))
     from quantlab.data.update import tracked_symbols
     assert gone not in tracked_symbols(new.read("securities"), new.read("symbols"))    # the daily update no longer fetches it
 
 
-def test_blocked_says_where_the_update_is_stuck_and_how_to_release(connect):
+
+
+def test_verdicts_in_reviews_csv(settings, store):
+    """Verdicts go to <data>/reviews.csv; judging a day again overwrites; FileReviews reads them back for DataPortal."""
+    Q.set_verdicts(settings, "price", 7, [date(2024, 7, 2)], "wrong", "allen", "bad quote")
+    Q.set_verdicts(settings, "price", 7, [date(2024, 7, 2)], "real", "allen", "changed my mind")      # overwrite
+    assert Q.set_verdict_range(settings, "cap", 9, date(2024, 7, 1), date(2024, 7, 8), "wrong", "allen") == 5
+    Q.set_verdicts(settings, "split", 4625, [date(2026, 11, 19)], "real", "allen", "FMP changed the split date")
+    with pytest.raises(ValueError):
+        Q.set_verdicts(settings, "cap", 9, [date(2024, 7, 1)], "maybe", "allen")
+    assert (settings.data_root / "reviews.csv").read_text().startswith("kind,sid,day,verdict,set_by,note,set_at")
+    reviews = Q.FileReviews(settings)
+    p = reviews.verdicts("price")
+    assert p[["sid", "verdict"]].values.tolist() == [[7, "real"]] and p["date"].iloc[0] == ts("2024-07-02")
+    assert len(reviews.verdicts("cap")) == 5
+    assert reviews.verdicts("split")[["sid", "verdict"]].values.tolist() == [[4625, "real"]]
+
+    from quantlab.data.portal import DataPortal
+    mcap = DataPortal(store, date(2024, 7, 9), reviews=reviews).market_cap([9])
+    assert mcap["date"].iloc[0] < ts("2024-07-01")         # the days judged wrong are dropped, falling back to an earlier day
+
+    Q.record_checks(settings, date(2024, 7, 9), [Q.CheckResult("prices.coverage", "block", True, "ok")], "v1")
+    assert Q.record_issues(settings, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "ABC"}}]) == 1
+    assert len(Q.open_issues(settings)) == 1
+    [attempt] = json.loads((settings.data_root / "jobs/checks/2024-07-09.json").read_text())
+    assert (attempt["data_version"], attempt["checks"][0]["name"], attempt["checks"][0]["ok"]) == ("v1", "prices.coverage", True)
+
+
+def test_blocked_says_where_the_update_is_stuck_and_how_to_release(settings):
     """Blocked: the latest check has a blocking failure and was not committed. Says which day, how many times uncommitted, which items, how to let it through, which are not yet judged; once committed it is not blocked."""
     sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
            "prev_close": 0.16, "move": 0.047}
-    with connect() as conn:
-        assert Q.blocked(conn) is None
-        Q.record_checks(conn, date(2026, 11, 20), [Q.CheckResult("prices.coverage", "block", True, "all present")], "v1")
-    with connect() as conn:
-        assert Q.blocked(conn) is None                                   # committed
-    for _ in range(2):                                                    # retry every 30 minutes, one transaction each
-        with connect() as conn:
-            Q.record_checks(conn, date(2026, 11, 24), [
-                Q.CheckResult("splits.consistent", "block", False, "1 split whose price did not jump in proportion", (sos,)),
-                Q.CheckResult("prices.coverage", "block", False, "half missing"),
-                Q.CheckResult("caps.suspects", "warn", False, "suspicious market caps")])
-    with connect() as conn:
-        b = Q.blocked(conn)
+    assert Q.blocked(settings) is None
+    Q.record_checks(settings, date(2026, 11, 20), [Q.CheckResult("prices.coverage", "block", True, "all present")], "v1")
+    assert Q.blocked(settings) is None                                   # committed
+    for _ in range(2):                                                    # retry every 30 minutes
+        Q.record_checks(settings, date(2026, 11, 24), [
+            Q.CheckResult("splits.consistent", "block", False, "1 split whose price did not jump in proportion", (sos,)),
+            Q.CheckResult("prices.coverage", "block", False, "half missing"),
+            Q.CheckResult("caps.suspects", "warn", False, "suspicious market caps")])
+    b = Q.blocked(settings)
     assert (b["day"], b["attempts"], b["pending"]) == (date(2026, 11, 24), 2, 1)
     assert [(c["name"], c["fix"]) for c in b["checks"]] == [("splits.consistent", "review"), ("prices.coverage", "wait")]
     assert b["checks"][0]["items"][0]["verdict"] is None and "not reviewed" in Q.describe_blocked(b)
-    with connect() as conn:
-        Q.set_verdict(conn, "split", 4625, date(2026, 11, 19), "real", "allen")
-    with connect() as conn:
-        b = Q.blocked(conn)
-        assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
-        assert "reviewed: real" in Q.describe_blocked(b)
-        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "judged")], "v2")
-    with connect() as conn:
-        assert Q.blocked(conn) is None
+    Q.set_verdicts(settings, "split", 4625, [date(2026, 11, 19)], "real", "allen")
+    b = Q.blocked(settings)
+    assert b["pending"] == 0 and b["checks"][0]["items"][0]["verdict"] == "real"
+    assert "reviewed: real" in Q.describe_blocked(b)
+    Q.record_checks(settings, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", True, "judged")], "v2")
+    assert Q.blocked(settings) is None
     assert "not blocked" in Q.describe_blocked(None)
 
 
-def test_the_same_open_issue_is_recorded_once(connect):
-    """The pipeline retries every 30 minutes and pending splits are refetched daily, so the same thing is reported again: an identical unhandled issue is recorded once; if it reappears after being handled, it is recorded again."""
+def test_the_same_open_issue_is_recorded_once(settings):
+    """The pipeline retries every 30 minutes and pending splits are refetched daily, so the same thing is reported again: an identical open issue is recorded once; if it reappears after being handled, it is recorded again."""
     pending = {"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19", "ratio": 0.05}}
-    with connect() as conn:
-        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 2
-        assert Q.record_issues(conn, [pending, {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 0
-        assert Q.record_issues(conn, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # different detail
-        conn.execute("update data_issues set status = 'resolved' where kind = 'fx_missing'")
-        assert Q.record_issues(conn, [{"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}]) == 1
-        assert Q.open_issues(conn) == 3
+    ars = {"kind": "fx_missing", "sid": None, "detail": {"currency": "ARS"}}
+    assert Q.record_issues(settings, [pending, ars]) == 2
+    assert Q.record_issues(settings, [pending, ars]) == 0
+    assert Q.record_issues(settings, [{**pending, "detail": {"fmp_date": "2026-11-20", "ratio": 0.05}}]) == 1   # different detail
+    path = settings.data_root / Q.ISSUES
+    path.write_text(json.dumps([{**x, "status": "resolved"} if x["kind"] == "fx_missing" else x
+                                for x in json.loads(path.read_text())]))                           # a human handled it
+    assert Q.record_issues(settings, [ars]) == 1
+    assert len(Q.open_issues(settings)) == 3
 
 
-def test_blocked_shows_open_issues_of_the_same_security(connect):
+def test_blocked_shows_open_issues_of_the_same_security(settings):
     """Next to a blocked split, the open issues of the same security (such as a pending split recorded a few days ago) are shown; discover -> judge -> let through are chained together."""
     sos = {"kind": "split", "sid": 4625, "symbol": "SOS", "day": "2026-11-19", "ratio": 0.05, "close": 0.15,
            "prev_close": 0.16, "move": 0.047}
-    with connect() as conn:
-        Q.record_issues(conn, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
+    Q.record_issues(settings, [{"kind": "split_pending", "sid": 4625, "detail": {"fmp_date": "2026-11-19"}},
                                {"kind": "new_security", "sid": 9, "detail": {"symbol": "NEWCO"}}])
-        Q.record_checks(conn, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "blocked", (sos,))])
-    with connect() as conn:
-        b = Q.blocked(conn)
+    Q.record_checks(settings, date(2026, 11, 24), [Q.CheckResult("splits.consistent", "block", False, "blocked", (sos,))])
+    b = Q.blocked(settings)
     [item] = b["checks"][0]["items"]
     assert [x["kind"] for x in item["issues"]] == ["split_pending"]
     assert "split_pending" in Q.describe_blocked(b)

@@ -17,7 +17,7 @@ What the bucket looks like:
     results/<strategy ID>/index.json       {"strategy", "latest", "version", "days": [...]}: updated daily; readers look at it to know whether there is anything new
     results/<strategy ID>/history/<version>/<date>.json   past results of a version ("history": true), never changed once written
     results/<strategy ID>/history/<version>/index.json    {"strategy", "version", "days": [...], "first", "last"}
-How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/api/files.py).
+How to read from outside: GET <service>/files/results/<strategy ID>/<date>.json with the read-only token (quantlab/cloud/files.py).
 
 Switching version (for example v5 -> v6): first run ql admin results history <ID> --version v6 --from <one year before the switch day> --to <the day before the switch day> (needs write access to the bucket,
 ~/.config/quantlab/prod.env) to backfill the history, then change version in strategies/<ID>/config.json and merge into main. A reader that sees the version change on some day
@@ -74,7 +74,7 @@ class OutputStrategy:
 
 def output_strategies(root: Path = STRATEGIES) -> list[OutputStrategy]:
     """Strategies with outputs.enabled in strategies/<ID>/config.json, sorted by ID. A folder whose config.json is refused is
-    left out with a warning (one teammate's typo must not stop everyone's results); tests/engine/test_strategy_config.py keeps
+    left out with a warning (one strategy's typo must not stop the others' results); tests/engine/test_strategy_config.py keeps
     every config.json in git readable, so main never has one."""
     good, bad = strategy_config.load_all(Path(root))
     for why in bad.values():
@@ -144,11 +144,7 @@ def produce_history(settings, store, strategy: OutputStrategy, version: str, fir
                     now: datetime | None = None) -> HistoryReport:
     """Results of version for every trading day from first to last, written to results/<ID>/history/<version>/ (never changed once written).
     Run through the engine as a backtest (daily grid), the same algorithm as the daily results. Days that already exist are skipped; days with no views are listed in missing
-    (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first).
-    Refused outright when the local source of truth is the read-only entry point: the output could not be uploaded anyway."""
-
-    if mirror.read_only(settings):
-        raise OutputError(f"the source of truth {settings.data_origin} is a read-only endpoint, so history cannot be written to the bucket: run with ~/.config/quantlab/prod.env")
+    (the features table's daily grid lacks that day: backfill with ql admin features build --grid D first)."""
     if last < first:
         raise OutputError(f"end day {last} is before start day {first}")
     root = Path(store.root)

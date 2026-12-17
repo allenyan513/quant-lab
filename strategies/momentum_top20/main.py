@@ -1,10 +1,7 @@
-# region imports
-from AlgorithmImports import *
-
-# endregion
+from quantlab.strategy import *
 
 
-class MomentumTop20(QCAlgorithm):
+class MomentumTop20(Algorithm):
     """Example strategy: on the first trading day of each month, before the open, pick the 20 stocks in the universe
     that rose the most over the last 12 months (skipping the most recent month) and hold them at equal weight.
     Orders fill at that day's open (fill rules in quantlab/engine/brokerage.py); stocks that drop out of the top 20

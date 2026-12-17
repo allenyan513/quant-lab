@@ -1,16 +1,13 @@
-# region imports
 import pickle
 
-from AlgorithmImports import *
 from alpha import Ensemble21dAlpha
 from ensemble import EVERY, FEATURES, FIRST, H, saved_key, train
 from portfolio import InverseVolWeighting
+from quantlab.strategy import *
 from risk import DrawdownCut
 
-# endregion
 
-
-class Ensemble21dV3(QCAlgorithm):
+class Ensemble21dV3(Algorithm):
     """Ensemble 21d v3: the stock picking of ensemble_21d, held the way the research in ensemble_21d_v2 found best.
 
     Every day it ranks the universe by an ensemble of LightGBM and logistic regression forecasts of the next 21 trading
@@ -18,7 +15,7 @@ class Ensemble21dV3(QCAlgorithm):
     sells it once it is out of the top 10%. Every holding is sized by 1 / its 60-day volatility; it trades daily and
     never borrows. If the whole portfolio falls 15% below its high, it sells everything and waits 21 trading days.
 
-    The files of this folder (the four steps of the QC framework):
+    The files of this folder (the four steps of the framework):
       alpha.py          1. Alpha                    Ensemble21dAlpha: buy / hold / sell insights from its own list
       portfolio.py      2. Portfolio construction   InverseVolWeighting: how much of each, never borrowing
       risk.py           3. Risk management          DrawdownCut: out of the market after a 15% fall
