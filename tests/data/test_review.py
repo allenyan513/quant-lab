@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from quantlab.cli import data as data_cli
-from quantlab.core.errors import DataCheckFailed
+from quantlab.core.errors import DataCheckFailed, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import quality as Q
 from quantlab.data import review
@@ -194,3 +194,64 @@ def test_what_was_left_out_is_listed_by_priority_and_a_person_can_put_it_back(br
     assert Q.FileReviews(settings).verdicts("split")["verdict"].tolist() == ["real"]
     data_cli._waiting(settings, s)
     assert "1 run of values; 1 high priority" in capsys.readouterr().out
+
+
+def test_an_agent_reads_the_queue_as_json_and_answers_with_a_file(broken, capsys, tmp_path):
+    """ql data review --json gives a program every item with the prices around it and the answer's format; --apply
+    records a file of verdicts, all checked first: one bad entry and nothing is written; a real verdict needs a source."""
+    settings, s, big = broken
+    assert data_cli._data_review(_args(json=True), settings) == 0
+    doc = json.loads(capsys.readouterr().out)                       # stdout is the JSON alone
+    assert doc["data_version"] == s.version and doc["answer"]["command"].endswith("--apply <file.json>")
+    [price] = [i for i in doc["items"] if i["kind"] == "price" and i["sid"] == big]
+    assert price["from"] == "2024-09-04" and set(price["meaning"]) == {"real", "wrong"}
+    assert sum(p["flagged"] for p in price["prices"]) == 1 and len(price["prices"]) == 1 + 2 * review.AROUND
+    [note] = [i for i in doc["items"] if i["kind"] == "note"]
+
+    wrong = {"kind": "price", "symbol": price["symbol"], "from": price["from"], "verdict": "wrong",
+             "note": "the close was halved for one day, no split or news"}
+    real = {"kind": "cap", "sid": big, "from": "2024-09-05", "to": "2024-09-06", "verdict": "real"}      # by sid, a range
+    answers = tmp_path / "verdicts.json"
+    answers.write_text(json.dumps({"by": "agent:test", "verdicts": [wrong, real, {"kind": "cap", "symbol": "NOPE",
+                                                                                  "from": "2024-09-04", "verdict": "wrong"}],
+                                   "close_notes": [note["note_id"], 99]}))
+    with pytest.raises(QuantLabError) as e:
+        data_cli._data_review(_args(apply=answers), settings)
+    said = str(e.value)
+    assert "verdicts[2]: a real verdict puts values back: give its source" in said
+    assert "verdicts[3]: symbol 'NOPE' not found" in said and "no open note with id 99" in said
+    assert Q.read_reviews(settings).empty and Q.open_issues(settings)          # nothing written
+
+    real["source"] = "https://example.com/filing"
+    answers.write_text(json.dumps({"by": "agent:test", "verdicts": [wrong, real], "close_notes": [note["note_id"]]}))
+    assert data_cli._data_review(_args(apply=answers, by=None), settings) == 0
+    assert "2 verdicts recorded" in capsys.readouterr().out
+    t = Q.read_reviews(settings)
+    assert t[["kind", "sid", "day", "verdict", "set_by"]].values.tolist() == [
+        ["cap", big, "2024-09-05", "real", "agent:test"], ["cap", big, "2024-09-06", "real", "agent:test"],
+        ["price", big, "2024-09-04", "wrong", "agent:test"]]
+    assert (t[t["kind"] == "cap"]["note"] == "source: https://example.com/filing").all()
+    assert not Q.open_issues(settings)
+    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "price" and i.sid == big]
+
+
+def test_no_verdict_is_written_while_the_pipeline_holds_the_lock(broken, tmp_path):
+    """The daily pipeline rewrites reviews.csv and jobs/issues.json too: a person's or an agent's write waits for its lock
+    instead of racing it (refused, with what to do)."""
+    from quantlab.data import lock
+    settings, s, big = broken
+    [item] = [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "price" and i.sid == big]
+    answers = tmp_path / "verdicts.json"
+    answers.write_text(json.dumps({"by": "agent:test", "verdicts": [
+        {"kind": "price", "sid": big, "from": str(item.first), "verdict": "wrong"}]}))
+    with lock.held(settings) as got:
+        assert got
+        for write in (lambda: review.judge(settings, item, "wrong", "tester"),
+                      lambda: review.close_note(settings, 1, "tester"),
+                      lambda: data_cli._data_review(_args(kind="price", symbol=item.symbol, first=item.first,
+                                                          verdict="wrong"), settings),
+                      lambda: data_cli._data_review(_args(apply=answers), settings)):
+            with pytest.raises(QuantLabError, match=r"pipeline .* is running"):
+                write()
+    assert Q.read_reviews(settings).empty and Q.open_issues(settings)
+    assert review.judge(settings, item, "wrong", "tester") == 1                 # free again

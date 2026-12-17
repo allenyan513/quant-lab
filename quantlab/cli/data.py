@@ -15,6 +15,12 @@
     ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
     ql data review --close ID [--by NAME]
                                       the same without questions: record a verdict, or mark a note as seen
+    ql data review --json [--all] [--notes]
+                                      the queue as JSON for a program (an AI agent): each item with the prices around it,
+                                      what each verdict means, and the format of the answer
+    ql data review --apply FILE [--by NAME]
+                                      record a file of verdicts in that format: all checked first, nothing written if
+                                      one is wrong; a real verdict must name its source
 
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
@@ -26,6 +32,7 @@
 
 ql data pull is for a laptop whose data is a copy of a master (QUANTLAB_DATA_ORIGIN); everyone else runs ql data update.
 """
+import json
 import sys
 import time
 from datetime import date, datetime
@@ -93,6 +100,10 @@ def register(user, admin) -> None:
     rq.add_argument("--close", type=int, metavar="ID", help="Mark the note with this id as seen")
     rq.add_argument("--by", help="Who judges (default: your git user name)")
     rq.add_argument("--note", default="", help="Why, in a few words (kept in reviews.csv)")
+    rq.add_argument("--json", action="store_true", help="Print the queue as JSON (no questions), for a program such as an AI "
+                    "agent: each item with the prices around it, and how to answer with --apply")
+    rq.add_argument("--apply", type=Path, metavar="FILE", help="Record a JSON file of verdicts (the format is in --list "
+                    "--json): every entry is checked first, nothing is written if one is wrong")
     rq.set_defaults(func=_data_review)
     vs = user_data.add_parser("versions", help="The versions you can pull (newest first), and which one this laptop has")
     vs.add_argument("remote", nargs="?", help="as for ql data pull; default QUANTLAB_DATA_ORIGIN")
@@ -302,16 +313,19 @@ def _blocked(args, settings) -> int:
 def _verdict(args, settings) -> int:
     """ql data review --kind --symbol --from --verdict: one verdict without questions."""
     from quantlab.data.quality import set_verdict_range, set_verdicts, sids_of  # lazy: loads pandas
+    from quantlab.data.review import locked  # lazy: loads pandas
     sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
     if sid is None:
         print(f"Symbol not found: {args.symbol}", file=sys.stderr)
         return 1
     if args.kind == "stock":
-        set_verdicts(settings, "stock", sid, [args.first or datetime.now(NY).date()], args.verdict, args.by, args.note)
+        with locked(settings):
+            set_verdicts(settings, "stock", sid, [args.first or datetime.now(NY).date()], args.verdict, args.by, args.note)
         print(f"{args.symbol} (sid {sid}): " + ("not a stock, no longer tracked from the next update" if args.verdict == "wrong"
                                                else "a stock again, tracked from the next update"))
         return 0
-    n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
+    with locked(settings):
+        n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
     print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
     return 0
 
@@ -335,6 +349,8 @@ NOT_A_STOCK = "n = it is not a stock at all (a bond, a note): no longer tracked 
 def _data_review(args, settings, read=None) -> int:
     """ql data review: everything an update left for a human, one item at a time; or one verdict from the options."""
     from quantlab.data import review  # lazy: loads pandas
+    if getattr(args, "apply", None) is not None:
+        return _apply(args, settings)
     by = args.by or _git_name()
     direct = [args.kind, args.symbol, args.first, args.verdict]
     if args.close is not None or any(x is not None for x in direct):
@@ -355,6 +371,9 @@ def _data_review(args, settings, read=None) -> int:
         return _verdict(args, settings)
     store = Store(settings.data_root)
     items = review.queue(settings, store, args.since, with_notes=args.notes, everything=args.everything)
+    if getattr(args, "json", False):          # for a program: JSON on stdout, nothing else (an empty queue too)
+        print(json.dumps(review.to_json(store, items), ensure_ascii=False, indent=1))
+        return 0
     if not items:
         console.status(True, "Nothing high priority left out" if not args.everything else "Nothing left out",
                        "" if args.everything else "uv run ql data review --all lists everything")
@@ -410,6 +429,24 @@ def _data_review(args, settings, read=None) -> int:
                    "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
     if done["real"] or done["wrong"] or done["not a stock"]:
         console.steps([("They take effect at the next update; run it now if it was stopped:", "uv run ql data update")])
+    return 0
+
+
+def _apply(args, settings) -> int:
+    """ql data review --apply FILE: record a file of verdicts (quantlab/data/review.py apply)."""
+    from quantlab.data import review  # lazy: loads pandas
+    try:
+        doc = json.loads(args.apply.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"Can't read {args.apply}: {e}", file=sys.stderr)
+        return 2
+    done = review.apply(settings, Store(settings.data_root), doc, by=args.by)
+    console.status(True, f"{done.verdicts} verdicts recorded ({done.days} trading days), {done.notes_closed} notes closed",
+                   "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
+    if done.verdicts and mirror.enabled(settings):
+        print("They are in the bucket now and take effect at the next daily run in the cloud.")
+    elif done.verdicts:
+        console.steps([("They take effect at the next update:", "uv run ql data update")])
     return 0
 
 

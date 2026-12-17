@@ -259,6 +259,33 @@ uv run ql data review --kind stock --symbol ELC --verdict wrong --note "a bond" 
 uv run ql data review --close 12                     # mark note 12 as seen
 ```
 
+### Letting an AI agent judge them
+
+Most of these a person can't settle from the numbers alone; it takes looking things up (a split announcement, the share count in a filing). An AI agent on your laptop, such as Claude Code, can do that. QuantLab only gives it the queue and takes its answers:
+
+In Claude Code the repository's skill does all of it: type `/review-data` (or ask it to review the data queue). It reads the queue, looks each item up, shows you its verdicts with their sources, and records them once you say yes (`.claude/skills/review-data/SKILL.md`). By hand, or with another agent:
+
+```bash
+uv run ql data review --json                         # JSON on stdout: every item, the prices around it, what each verdict means
+# the agent reads it, looks each item up, and writes verdicts.json in the format under answer.format
+uv run ql data review --apply verdicts.json          # record them all at once
+```
+
+```json
+{"by": "agent:claude",
+ "verdicts": [{"kind": "cap", "symbol": "XYZ", "from": "2026-11-12", "to": "2026-11-12", "verdict": "wrong",
+               "note": "share count in the 10-Q is 75M, not 7.1B"},
+              {"kind": "split", "symbol": "ABC", "from": "2026-12-01", "verdict": "real",
+               "source": "https://…/8-K", "note": "1-for-10 reverse split effective 2026-12-01"}],
+ "close_notes": [12]}
+```
+
+`--apply` checks every entry before it writes anything: an unknown symbol, a bad date or a note that isn't open, and nothing is recorded. **A `real` verdict needs a `source`**: real puts values back into every backtest, while an item with no verdict simply stays left out, which is the safe default. So an agent that can't confirm something should leave it out of the file. The source is kept in the verdict's note in `reviews.csv`, and `by` names the agent, so its verdicts can be told apart from a person's.
+
+In cloud mode (`QUANTLAB_MODE=cloud`) the queue is read from the bucket and the verdicts are written to it; the next daily run in the cloud acts on them. Nothing needs uploading separately.
+
+Every write of a verdict or a note, from a person or a file, holds the pipeline lock: the daily pipeline rewrites `reviews.csv` and `jobs/issues.json` too, so while it runs (weekdays from 17:00 US Eastern in the cloud) a write is refused with "try again when it has finished" rather than racing it.
+
 ## Features and result files
 
 After the data commits, the features step builds the features table for `D` from data up to the previous close, and commits it as another data version. Then each live strategy runs once in live mode for `D`, the same algorithm a backtest runs, and its insights are wrapped into a result file:
