@@ -42,6 +42,7 @@ class TableSpec:
     by_year: bool = False                 # True = partition by the year of date_col; False = one partition for the whole table
     visible: bool = True                  # False = only for evaluation and simulation, algorithms and features cannot read it
     open_columns: bool = False            # True = float64 columns beyond columns are allowed (the feature columns of features)
+    source: str | None = "FMP"            # where the rows come from, recorded in each run's run.json; None = made by QuantLab from other tables
 
     def arrow(self, df: pd.DataFrame) -> pa.Table:
         """Validate and convert to a pyarrow table. On a mismatch raise SchemaError that names the table and column."""
@@ -134,7 +135,8 @@ _SPECS = [
         date_col="start_date"),
     TableSpec("sectors", "core", ("sid", "date"), {
         "sid": INT, "date": D, "sector": S, "industry": S, "known_date": D}, date_col="date"),
-    TableSpec("calendar", "core", ("date",), {"date": D, "is_half_day": B}, date_col="date"),
+    TableSpec("calendar", "core", ("date",), {"date": D, "is_half_day": B}, date_col="date",
+              source="exchange_calendars (XNYS)"),
     TableSpec("prices_daily", "core", ("sid", "date"), {
         "sid": INT, "date": D, "open": F, "high": F, "low": F, "close": F, "volume": F, "known_date": D},
         date_col="date", by_year=True),
@@ -150,7 +152,7 @@ _SPECS = [
     # Fama-French factors from the Ken French database: for research and evaluation only, features and models cannot read them (2026-11-20)
     TableSpec("ff_factors", "core", ("freq", "date", "version"), {
         "freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F,
-        "known_date": D}, date_col="date", visible=False),
+        "known_date": D}, date_col="date", visible=False, source="Ken French Data Library"),
     TableSpec("statements", "core", ("sid", "freq", "period_end", "version"), {
         "sid": INT, "freq": S, "period_end": D, "version": INT, "fiscal_year": INT, "fiscal_period": S, "currency": S,
         "accepted_at": TS, "known_date": D, "known_imputed": B, **{c: F for c in STATEMENT_ITEMS}},
@@ -167,14 +169,15 @@ _SPECS = [
     # Stocks left out of every DataPortal read because a per-stock check failed (quantlab/data/quarantine.py). Written
     # only by the daily update, so it is part of the data version: a backtest on the same version sees the same stocks.
     TableSpec("quarantine", "core", ("sid",), {
-        "sid": INT, "since": D, "day": D, "check_name": S, "detail": S}, visible=False),
+        "sid": INT, "since": D, "day": D, "check_name": S, "detail": S}, visible=False, source=None),
     # Values a reviewer judged "wrong" on the console's Review page (data_reviews, verdict "wrong"): DataPortal blanks them
     # in every read. Copied from the database by the daily update, so verdicts travel with the data version (2026-12-02).
-    TableSpec("wrong_values", "core", ("kind", "sid", "date"), {"kind": S, "sid": INT, "date": D}, visible=False),
+    TableSpec("wrong_values", "core", ("kind", "sid", "date"), {"kind": S, "sid": INT, "date": D}, visible=False,
+              source=None),
     TableSpec("features", "features", ("sid", "date", "grid"), {
         "sid": INT, "date": D, "grid": S, "symbol": S, "company_id": S, "price": F, "market_cap": F, "adv_60d": F,
         "universe_rank": INT, "in_universe": B, "stmt_age_days": INT, "known_date": D},
-        date_col="date", by_year=True, open_columns=True),
+        date_col="date", by_year=True, open_columns=True, source=None),
 ]
 
 TABLES: dict[str, TableSpec] = {t.name: t for t in _SPECS}
