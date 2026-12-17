@@ -117,6 +117,12 @@ class Store:
         return {"rows": t["rows"], "min_date": t.get("min_date"), "max_date": t.get("max_date"),
                 "files": len(t["partitions"])}
 
+    def provenance(self) -> dict:
+        """Which data a run read, for its run.json: this version, when it was made, and the sources of its tables
+        (TableSpec.source; tables QuantLab builds from other tables add none)."""
+        sources = {TABLES[t].source for t in self.manifest["tables"] if t in TABLES} - {None}
+        return {"version": self.version, "created_at": self.manifest.get("created_at"), "sources": sorted(sources)}
+
     def partitions(self, table: str) -> list[str]:
         """Partition names of this table, sorted (years for tables partitioned by year). Empty if the table does not
         exist."""
