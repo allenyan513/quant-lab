@@ -2,8 +2,10 @@
 
 Author: Ligang Yan. An example of a strategy that sells short; the walk-through is [tutorial 6](../../docs/tutorials/6-long-short.md).
 
-**Conclusion**: the short side adds a little return and smooths the down years. Long-short made 18.3% a year against 16.7% for
-the same picks held long only and 12.9% for SPY; about 1 point of that gap is the interest earned on the cash the shorts brought in.
+**Conclusion**: the short side lost money overall but halved how much the strategy follows the market. Long-short made 18.3%
+a year against 16.7% for the same picks held long only and 12.9% for SPY, with a beta of 0.68 against 1.32 long only. The shorts
+lost $0.52M over the twelve years; the lead comes from 2022, when they made 53% of the equity while the longs fell, and from the
+longs compounding on that bigger account afterwards (plus about 1 point a year of interest on the cash the shorts brought in).
 Its worst fall was −49%, against −47% long only and −34% for SPY (January 2015 to December 17, 2026, after fees, borrow fees,
 the dividends the shorts paid and interest on cash).
 
@@ -36,14 +38,18 @@ uv run ql backtest long_short_momentum --param short_weight=1   # market neutral
 | Fees / borrow fees / dividends | $47,703 / $71,472 / −$98,520 | $20,124 / 0 / +$159,849 | |
 | Interest earned / paid | $387,890 / 0 | $2,540 / $295 | |
 | Margin calls | 0 | 0 | |
+| Beta / alpha (annual) | 0.68 / 12.4% | 1.32 / 4.1% | |
+| Profit: long / short / interest | $6.54M / −$0.52M / $0.39M | $5.30M (long only) | |
 
-By year, the short side paid in the years the market fell or the weakest stocks kept falling, and cost money when they rebounded:
+By year, the short side paid in the years the market fell or the weakest stocks kept falling, and cost money when they rebounded
+(the "Short side" row is its profit as a share of the year's starting equity, from `short_pnl` in `equity.csv`):
 
 | Year | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Long-short | +13% | −19% | +13% | +6% | +14% | +44% | −16% | +49% | +8% | +72% | +26% | +41% |
 | Long only | −4% | −8% | +22% | −8% | +32% | +59% | −9% | −7% | +15% | +66% | +32% | +43% |
 | SPY | | +12% | +22% | −5% | +31% | +18% | +29% | −18% | +26% | +25% | +18% | +6% |
+| Short side | +17% | −12% | −9% | +15% | −18% | −19% | −9% | +53% | −11% | 0% | −9% | −4% |
 
 ## What to keep in mind
 

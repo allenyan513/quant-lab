@@ -40,7 +40,8 @@ def write(run_dir: Path) -> Path:
                  run.get("error"), stats, _series(run_dir / "charts" / "Equity.json"), _series(run_dir / "charts" / "Drawdown.json"),
                  (positions.get("positions", []) if isinstance(positions, dict) else positions) or [], _csv(run_dir / "trades.csv"), "ql backtest",
                  "The run folder next to this file holds every number.",
-                 extra=_evaluation(_json(run_dir / "evaluation.json")), exposure=_exposure(_csv(run_dir / "equity.csv")))
+                 extra=_evaluation(_json(run_dir / "evaluation.json")), exposure=_exposure(_csv(run_dir / "equity.csv")),
+                 pnl=_side_pnl(_csv(run_dir / "equity.csv")))
     out = run_dir / "report.html"
     out.write_text(page, encoding="utf-8")
     return out
@@ -75,7 +76,8 @@ def write_paper(data_root: Path, name: str, account: str) -> Path | None:
 
 
 def _page(title: str, ok: bool, meta: str, error, stats: dict, equity: dict, drawdown: dict, positions: list, fills: list,
-          by: str, footer: str, extra: str = "", total_fills: int | None = None, exposure: dict | None = None) -> str:
+          by: str, footer: str, extra: str = "", total_fills: int | None = None, exposure: dict | None = None,
+          pnl: dict | None = None) -> str:
     parts = [f'<header><div class="eyebrow">QuantLab / saved results</div><h1>{_e(title)}</h1>',
              f'<p class="meta">{_e(meta)}</p></header>']
     if error:
@@ -96,6 +98,8 @@ def _page(title: str, ok: bool, meta: str, error, stats: dict, equity: dict, dra
         charts.append({"id": "drawdown-chart", "title": "Drawdown from the previous peak", "kind": "drawdown", "series": drawdown})
     if exposure:
         charts.append({"id": "exposure-chart", "title": "How much money was invested?", "kind": "exposure", "series": exposure})
+    if pnl:
+        charts.append({"id": "pnl-chart", "title": "Which side made the money?", "kind": "pnl", "series": pnl})
     if charts:
         years = sorted({d[:4] for c in charts for pts in c["series"].values() for d, _ in pts})
         latest = years[-1]
@@ -111,6 +115,10 @@ def _page(title: str, ok: bool, meta: str, error, stats: dict, equity: dict, dra
                            'A higher line means more money, on a linear dollar scale.' if growth else
                            'The percentage below the highest balance reached since the run began. At −20%, a $10,000 peak '
                            'has fallen to $8,000. Closer to 0% means a smaller fall. Zooming does not reset the peak.')
+            if chart["kind"] == "pnl":
+                explanation = ('Each side\u2019s profit since the start, as a share of the starting cash: Long from the stocks held, '
+                               'Short from the stocks sold short (dividends and borrow fees included), Interest from the cash. '
+                               'The three add up to the net profit. A falling Short line means the shorts cost money.')
             if chart["kind"] == "exposure":
                 explanation = ('Exposure is holdings divided by equity after the close. 100% means fully invested; 80% '
                                'means about 20% remains in cash. Above 100% means net holdings exceed equity.')
@@ -286,6 +294,23 @@ def _annual_returns(equity: dict) -> str:
             'move from the preceding year-end where available. Hover a bar for its value.</p>' + _legend(equity)
             + '<div class="chart">' + ''.join(svg) + '</svg></div><details><summary>Yearly values</summary>'
             + _table(["Year", *names], rows) + '</details></section>')
+
+
+def _side_pnl(rows: list[dict]) -> dict:
+    """For a run that held a short (equity.csv has long_pnl): each side's profit since the start, a share of the starting cash."""
+    if not rows or "long_pnl" not in rows[0]:
+        return {}
+    first = rows[0]
+    start = float(first["equity"]) - sum(float(first[c]) for c in ("long_pnl", "short_pnl", "interest_pnl"))
+    if not start > 0:
+        return {}
+    out = {"Long": [], "Short": [], "Interest": []}
+    for row in rows:
+        for name, col in (("Long", "long_pnl"), ("Short", "short_pnl"), ("Interest", "interest_pnl")):
+            v = float(row[col]) / start
+            if math.isfinite(v):
+                out[name].append((row["day"], v))
+    return out
 
 
 def _exposure(rows: list[dict]) -> dict:

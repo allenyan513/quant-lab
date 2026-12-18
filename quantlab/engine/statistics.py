@@ -9,7 +9,10 @@ Input is the total assets after each trading day's close (brokerage.DayRecord) a
         and when each day's cash is given (2026-12-08, #401): max and average exposure (holdings / equity after the close; holdings
         are net, shorts count negative) and the number of days that ended with negative cash (borrowed money); for a run that held a
         short (2026-12-18), also gross exposure ((long + |short|) / equity: how much was at work on both sides), max and average,
-        and the average long and short exposure (long / equity, |short| / equity)
+        and the average long and short exposure (long / equity, |short| / equity);
+        beta and alpha against the benchmark (2026-12-18), over daily returns less the risk-free rate: beta = cov(r - rf, b - rf) /
+        var(b - rf), how closely the strategy moved with the benchmark; alpha = 252 x mean((r - rf) - beta x (b - rf)), the yearly
+        return left after what the benchmark explains
     charts (charts/)
         Equity: strategy and benchmark, both starting from 1
         Drawdown: strategy
@@ -28,11 +31,13 @@ YEAR = 252
 
 def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = None, *, traded: float = 0.0,
               fees: float = 0.0, dividends: float = 0.0, fills: int = 0,
-              cash: pd.Series | None = None, sides: pd.DataFrame | None = None) -> tuple[dict[str, str], dict[str, dict]]:
+              cash: pd.Series | None = None, sides: pd.DataFrame | None = None,
+              risk_free: pd.Series | None = None) -> tuple[dict[str, str], dict[str, dict]]:
     """equity: row index is the date, value is the total assets after the close. bench: the benchmark's total-return price, indexed by date,
     the first value is the close of the trading day before the start (if missing, count from the first day). cash: the cash after each
     close, on the same dates as equity (optional: without it there are no exposure statistics). sides: columns long and short (negative)
-    after each close, given only for a run that held a short: the gross, long and short exposure statistics. Returns (statistics, charts)."""
+    after each close, given only for a run that held a short: the gross, long and short exposure statistics. risk_free: the risk-free rate
+    a year for each day's return, on the same dates (optional: 0). Returns (statistics, charts)."""
     equity = equity.astype(float)
     n = len(equity)
     if n == 0 or start_cash <= 0:
@@ -72,8 +77,23 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
         stats["Benchmark Return"] = _pct(b_total)
         stats["Benchmark Annual Return"] = _pct(b_annual)
         stats["Excess Annual Return"] = _pct(annual - b_annual)
+        stats.update(_beta_alpha(rets, b, risk_free))
         charts["Equity"]["Benchmark"] = _points(b)
     return stats, charts
+
+
+def _beta_alpha(rets: pd.Series, b: pd.Series, risk_free: pd.Series | None) -> dict[str, str]:
+    """Beta and alpha (module docstring) from the strategy's daily returns and the benchmark rebased to 1 the day before the start."""
+    bench = b.pct_change()
+    bench.iloc[0] = b.iloc[0] - 1
+    rf = (risk_free.reindex(rets.index).fillna(0.0) if risk_free is not None else pd.Series(0.0, index=rets.index)) / YEAR
+    x, y = (bench - rf), (rets - rf)
+    ok = x.notna() & y.notna()
+    x, y = x[ok], y[ok]
+    if len(x) < 2 or x.var(ddof=1) <= 0:
+        return {}
+    beta = x.cov(y) / x.var(ddof=1)
+    return {"Beta": _num(beta), "Alpha (Annual)": _pct((y - beta * x).mean() * YEAR)}
 
 
 def _exposure(equity: pd.Series, cash: pd.Series) -> dict[str, str]:
