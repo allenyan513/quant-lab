@@ -145,6 +145,10 @@ class Engine(Context):
         """The DataPortal the "market" sees: at day's close (the open price, close price, and that day's splits and dividends are visible). Only for the broker simulation, not given to the algorithm."""
         return self.base.at(datetime.combine(day, cal.close_time(day)))
 
+    def benchmark_rate(self, day: date) -> float | None:
+        """The 1-month Treasury yield known at day's close (None without one): the broker's benchmark for interest on cash."""
+        return self.base.treasury_yield("month1", on=day)
+
     def security_of(self, symbol: Symbol):
         """The Security whose fee, slippage and leverage the broker uses: the added one, or else the one made for a stock
         the strategy trades without adding it (or that left the universe), through the security initializer."""
@@ -413,6 +417,8 @@ class Engine(Context):
                                   sides=eq.set_index("day")[["long", "short"]] if shorted else None)
         if b.interest:
             stats["Margin Interest"] = f"${b.interest:,.0f}"
+        if b.interest_earned:
+            stats["Interest Earned"] = f"${b.interest_earned:,.0f}"
         if b.borrow_fees:
             stats["Borrow Fees"] = f"${b.borrow_fees:,.0f}"
         if b.margin_calls:

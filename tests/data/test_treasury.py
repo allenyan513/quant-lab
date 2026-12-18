@@ -1,12 +1,13 @@
 """Treasury yields (treasury_daily, quantlab/data/ingest/treasury.py): parsing, FMP's 90-day windows, the first load, the
 daily update, and a store that had no rows before (2026-12-18). Fake FMP only (tests/data/fake_fmp.py)."""
-from datetime import date
+from datetime import date, datetime, time
 
 import pandas as pd
 import pytest
 from fake_fmp import FakeFmp
 from test_pipeline import evening, loaded
 
+from quantlab.data.portal import DataPortal
 from quantlab.data.providers.fmp import parse
 from quantlab.data.store import Store
 from quantlab.data.update import update
@@ -86,3 +87,18 @@ def test_a_store_with_no_yields_fetches_them_from_its_first_day(store, tmp_path,
     fake.today, fake.calls = day2, []
     update(Store(got.root, report.version), day2, settings, source=fake.provider(), now=evening(day2), log=lambda m: None)
     assert len([q for e, q in fake.calls if e == "treasury-rates"]) == 1
+
+
+def test_the_yield_reader_waits_for_known_date(fresh_store):
+    """DataPortal.treasury_yield (the broker's benchmark for interest on cash) cuts by known_date, not by date: a row dated
+    03-01 but known only on 03-05 is not seen on 03-04, by an .at() portal or by the base portal asked with on=."""
+    txn = fresh_store.begin("a late yield")
+    rows = pd.DataFrame({m: [float("nan")] * 2 for m in parse.MATURITIES})
+    rows = rows.assign(date=pd.to_datetime(["2024-02-01", "2024-03-01"]), month1=[0.04, 0.05],
+                       known_date=pd.to_datetime(["2024-02-01", "2024-03-05"]))
+    txn.write("treasury_daily", rows, replace_table=True)
+    base = DataPortal(Store(fresh_store.root, txn.commit()))
+    at = lambda d: base.at(datetime.combine(d, time(16))).treasury_yield()   # noqa: E731
+    assert at(date(2024, 3, 4)) == 0.04 and at(date(2024, 3, 5)) == 0.05
+    assert base.treasury_yield(on=date(2024, 3, 4)) == 0.04 and base.treasury_yield(on=date(2024, 3, 5)) == 0.05
+    assert base.treasury_yield(on=date(2024, 1, 31)) is None and base.treasury_yield("year30", on=date(2024, 3, 5)) is None

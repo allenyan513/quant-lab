@@ -6,6 +6,7 @@ import math
 from datetime import date
 
 import pytest
+from ledger import reconcile
 
 from quantlab.core.errors import NotSupported
 from quantlab.data.portal import DataPortal
@@ -125,7 +126,9 @@ class T(Algorithm):
                    [sid, date(2023, 1, 4), date(2023, 6, 30)])
     assert len(divs) >= 2, "the fake data pays a dividend every quarter"
     buy = bar(store, sid, date(2023, 1, 4))
-    cash = 100_000 - 100 * buy + 100 * float(divs["amount"].sum())
+    earned = reconcile(store, out, margin=False)["earned"]               # interest on the idle cash, checked day by day there
+    assert earned > 0 and out.run_json()["statistics"]["Interest Earned"] == f"${earned:,.0f}"
+    cash = 100_000 - 100 * buy + 100 * float(divs["amount"].sum()) + earned
     eq = rows(out, "equity.csv")
     last = bar(store, sid, date(2023, 6, 30), "close")
     assert float(eq[-1]["cash"]) == pytest.approx(cash)
@@ -398,7 +401,8 @@ class T(Algorithm):
 """])
     r, out = runner(code, date(2024, 3, 1), ex + pd.Timedelta(days=3), store=s)
     assert r.status == "completed", r.error
-    assert float(rows(out, "equity.csv")[-1]["cash"]) == pytest.approx(100_000 - 100 * bar(store, sid, date(2024, 3, 4)))
+    got = reconcile(s, out)                             # the ledger reads dividends through the portal, which leaves it out too
+    assert float(rows(out, "equity.csv")[-1]["cash"]) == pytest.approx(100_000 - 100 * bar(store, sid, date(2024, 3, 4)) + got["earned"])
     assert out.run_json()["statistics"]["Dividends"] == "$0"
 
 

@@ -32,11 +32,11 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from ledger import MARGIN, NO_COST, close, reconcile, rows, stat, strategy
+from ledger import MARGIN, NO_COST, benchmark, close, reconcile, rows, stat, strategy
 
 from quantlab.data.portal import DataPortal
 from quantlab.engine.api import run_algorithm
-from quantlab.engine.brokerage import INTEREST_DAYS, SHORT_BORROW_RATE
+from quantlab.engine.brokerage import CREDIT_SPREAD, INTEREST_DAYS, SHORT_BORROW_RATE
 from quantlab.testing import cases as K
 
 
@@ -159,7 +159,8 @@ def test_a_paper_account_short_pays_from_its_first_night(store, tmp_path, runner
     days = json.loads((r.run_dir / "paper.json").read_text())["days"]
     first = close(store, K.SPY, date.fromisoformat(days[0]["day"]))
     nights = (date.fromisoformat(days[1]["day"]) - date.fromisoformat(days[0]["day"])).days
-    assert days[1]["cash"] - days[0]["cash"] == pytest.approx(-50 * first * SHORT_BORROW_RATE * nights / INTEREST_DAYS)
+    earned = days[0]["cash"] * (benchmark(store)(date.fromisoformat(days[0]["day"])) - CREDIT_SPREAD) * nights / INTEREST_DAYS
+    assert days[1]["cash"] - days[0]["cash"] == pytest.approx(-50 * first * SHORT_BORROW_RATE * nights / INTEREST_DAYS + earned)
 
 
 def test_a_negative_rate_is_refused(runner, store):

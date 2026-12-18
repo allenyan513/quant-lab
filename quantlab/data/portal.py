@@ -59,6 +59,8 @@ class _Shared:
         # the broker's one-day reads (DataPortal.prices_on / rows_on): (table, year) -> (sids read so far, None = all;
         # every row of that year for them, no known_date cut). Each call still cuts by date and known_date.
         self.year_rows: dict[tuple[str, int], tuple[set[int] | None, pd.DataFrame]] = {}
+        # treasury_daily, read once (about 5,000 rows for 20 years); treasury_yield cuts it by known_date
+        self.treasury: pd.DataFrame | None = None
 
 
 class DataPortal:
@@ -214,6 +216,21 @@ class DataPortal:
         if name == "dividends":
             rows = self._without_wrong_dividends(rows)
         return rows[list(columns)].reset_index(drop=True)
+
+    def treasury_yield(self, maturity: str = "month1", on: date | None = None) -> float | None:
+        """The latest Treasury yield of this maturity known by visible_through (or by `on`, if earlier), as a fraction a year
+        (0.0373 = 3.73%); None when there is none (no treasury_daily table, or no row that early). For the broker's interest
+        on cash: the engine asks its base portal with on=day, so the nightly lookup makes no new portal."""
+        sh = self._shared
+        if sh.treasury is None:
+            sh.treasury = (self.store.read("treasury_daily", where="true order by known_date, date")
+                           if self.store.has("treasury_daily") else pd.DataFrame(columns=TABLES["treasury_daily"].columns))
+        t = sh.treasury
+        through = min(on, self.visible_through) if on else self.visible_through
+        if t.empty or maturity not in t or through == date.min:
+            return None
+        known = t.iloc[:t["known_date"].searchsorted(pd.Timestamp(through), "right")][maturity].dropna()
+        return float(known.iloc[-1]) if len(known) else None
 
     def _without_wrong_dividends(self, rows: pd.DataFrame) -> pd.DataFrame:
         """rows of the dividends table (with sid, ex_date) without those judged wrong."""

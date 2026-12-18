@@ -142,7 +142,7 @@ flowchart LR
   self.add_equity("SPY", leverage=3)     # optional, per stock; the default is 2x
   ```
 
-  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass, closing it included (buying back a whole short). Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
+  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass, closing it included (buying back a whole short). Negative cash pays interest (below). Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
 - **Shorts** (a worked example: [Sell short](../tutorials/6-long-short.md)) are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
 
   ```python
@@ -173,6 +173,7 @@ flowchart LR
   ```
 
   It shows as the `Margin Calls` statistic. A cash account never borrows, so it is never called. Not modelled: moves during the day (a real broker can sell before the close), and house margins that rise in a crash.
+- **Interest on cash**, in both accounts: at each close, on the previous close's balance, for each calendar day since (a weekend counts three), over a 360-day year as brokers count, at the rate known at that previous close. The benchmark is the 1-month Treasury yield (the `treasury_daily` table), as IBKR's is close to it. Negative cash (margin accounts only) pays the benchmark + 1.5%: the `Margin Interest` statistic. Positive cash, short-sale proceeds included, earns the benchmark − 0.5%, never below zero: the `Interest Earned` statistic. In 2024 (about 5.3%) $200,000 of idle cash earns about $9,600 a year; in 2021 (about 0.05%) it earns nothing and borrowing costs 1.55%. Data with no `treasury_daily` yet (pulled before 2026-12-18 and not updated since) falls back to the old rule: 6% paid on negative cash (`MARGIN_INTEREST_RATE`), nothing earned. The spreads are `DEBIT_SPREAD` and `CREDIT_SPREAD` in `quantlab/engine/brokerage.py`; IBKR's tiers (lower spreads on large balances, no interest on the first $10,000) are not modelled.
 - An account that already has negative cash (a paper account from before these rules) goes on: its buys are rejected until sales bring the cash back above zero.
 
 ## Corporate actions and delistings
@@ -220,6 +221,7 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Fills | Number of filled orders (delisting sales not counted) |
 | Fees, Dividends, End Equity | In dollars |
 | Margin Interest | Interest paid on borrowed cash, in dollars (margin accounts only, when there was any) |
+| Interest Earned | Interest earned on positive cash, in dollars (when there was any: none in years when the 1-month Treasury yield was below 0.5%) |
 | Borrow Fees | Borrow fees paid on shorts, in dollars (when there were any) |
 | Margin Calls | Closes that ended below the maintenance margin (margin accounts only, when there were any) |
 | Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
