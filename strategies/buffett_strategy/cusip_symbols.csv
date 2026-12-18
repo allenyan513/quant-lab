@@ -1,0 +1,60 @@
+cusip,symbol,note
+035229103,,"Anheuser-Busch Cos., bought by InBev in 2008: not in the local data (today's BUD is AB InBev, another company)"
+12189T104,BNI,Burlington Northern Santa Fe (Berkshire bought all of it in 2010)
+20030N200,CMCSA,"Comcast special class A, folded into CMCSA in 2015 (the local data keeps one class)"
+200334100,,Comdisco Holding: not in the local data
+364730101,TGNA,"Gannett, renamed TEGNA in 2015 (the same company)"
+369604103,GE,"General Electric, now GE Aerospace (new CUSIP after the 2021 reverse split)"
+37733W105,GSK,GlaxoSmithKline ADR (new CUSIP in 2022)
+462846106,IRM,Iron Mountain
+50075N104,MDLZ,"Kraft Foods Inc., renamed Mondelez in 2012 (the same company; the grocery business was spun off as Kraft Foods Group)"
+867914103,,"SunTrust Banks, merged into Truist in 2019: not in the local data (STI is now another company)"
+891027104,GL,"Torchmark, renamed Globe Life in 2019"
+892893108,,"Trane Inc., bought by Ingersoll-Rand in 2008: not in the local data"
+903293405,,USG Corporation (bought by Knauf in 2019): not in the local data
+92927K102,,WABCO Holdings (bought by ZF in 2020): not in the local data
+939640108,GHC,"Washington Post Co., renamed Graham Holdings in 2013"
+94973V107,ELV,"WellPoint, renamed Anthem, then Elevance Health"
+950817106,,"Wesco Financial, Berkshire bought the rest in 2011: not in the local data (WSC is now another company)"
+G4776G101,TT,"Ingersoll-Rand Co. Ltd., later Ingersoll-Rand plc, renamed Trane Technologies in 2020"
+G47791101,TT,"Ingersoll-Rand plc, renamed Trane Technologies in 2020"
+278058102,ETN,Eaton Corp. (before it moved to Ireland in 2012)
+210371100,,"Constellation Energy Group, merged into Exelon in 2012: not in the local data (today's CEG is another company)"
+62985Q101,,Nalco Holding (bought by Ecolab in 2011): not in the local data
+25490A101,,DirecTV (bought by AT&T in 2015): not in the local data
+25490A309,,DirecTV (bought by AT&T in 2015): not in the local data
+167250109,,Chicago Bridge & Iron (bought by McDermott in 2018): not in the local data
+50076Q106,,"Kraft Foods Group, merged with Heinz in 2015: not in the local data"
+523768109,LEE,Lee Enterprises
+584404107,,"Media General: not in the local data (MEG is now another company)"
+58441K100,,"Media General (after its 2013 merger): not in the local data"
+637071101,NOV,National Oilwell Varco (new CUSIP in 2019)
+85571Q102,,"Starz (bought by Lionsgate in 2016): not in the local data (today's STRZ is another company)"
+92553P201,,"Viacom (the old one, merged into CBS in 2019): not in the local data"
+92556H206,PARAA,"Paramount Global, before that ViacomCBS (the local data keeps class A)"
+G5480U104,LBTYA,Liberty Global class A
+G5480U120,LBTYA,"Liberty Global class C (the local data keeps class A and K)"
+16117M305,CHTR,Charter Communications (before the 2016 Time Warner Cable merger)
+30219G108,ESRX,Express Scripts (bought by Cigna in 2018)
+90130A101,,"Twenty-First Century Fox, bought by Disney in 2019: not in the local data (today's FOXA is Fox Corp, another company)"
+61166W101,,"Monsanto (bought by Bayer in 2018): not in the local data (MON is now another company)"
+82968B103,SIRI,Sirius XM (new CUSIP in 2024)
+881624209,TEVA,Teva Pharmaceutical ADR
+756577102,,Red Hat (bought by IBM in 2019): not in the local data
+G6693N103,NU,Nu Holdings
+T19377109,BSP,Bending Spoons
+30231G102,XOM,"Exxon Mobil (FMP's CUSIP search answers XONA, a foreign listing)"
+075887109,BDX,"Becton Dickinson (FMP's CUSIP search answers BDXA, a depositary share)"
+067901108,B,"Barrick Gold, now Barrick Mining (FMP's CUSIP search answers 0K58, a London code)"
+571748102,MRSH,Marsh & McLennan (ticker MRSH in the local data)
+740189105,,Precision Castparts (Berkshire bought all of it in 2016): not in the local data
+641069406,,Nestle ADR: not in the local data
+422806208,HEI.A,HEICO class A
+526057302,LEN,"Lennar class B (the local data keeps class A)"
+531229813,,Liberty SiriusXM tracking stock: not in the local data
+531229789,,Liberty SiriusXM tracking stock: not in the local data
+531229755,FWONA,"Formula One tracking stock class C (the local data keeps class A)"
+G9001E128,LILA,"Liberty Latin America class C (the local data keeps class A)"
+047726302,BATRA,"Atlanta Braves Holdings class C (the local data keeps class A)"
+530909100,LLYVK,"Liberty Live class A (the local data keeps class C)"
+922908363,,"Vanguard S&P 500 ETF: a fund, not a company"
