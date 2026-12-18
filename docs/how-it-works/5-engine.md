@@ -143,7 +143,7 @@ flowchart LR
   ```
 
   Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass, closing it included (buying back a whole short). Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
-- **Shorts** are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
+- **Shorts** (a worked example: [Sell short](../tutorials/6-long-short.md)) are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
 
   ```python
   self.add_equity("GME").set_borrow_rate(0.30)                         # 30% a year for this one

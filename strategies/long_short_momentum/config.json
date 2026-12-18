@@ -1,0 +1,16 @@
+{
+  "author": "Ligang Yan",
+  "description": "Example long-short: long the 20 strongest 12-1 month momentum stocks of the 500 largest, short the 20 weakest",
+  "parameters": {
+    "top": "20",
+    "pool": "500",
+    "long_weight": "1.0",
+    "short_weight": "0.5"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
