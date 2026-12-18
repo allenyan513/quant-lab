@@ -16,7 +16,9 @@ Conventions:
 - Dates in arguments accept datetime.date; date columns in returned tables are datetime64[ns].
 - sids=None means all securities.
 - Values a reviewer judged "wrong" (the `wrong_values` table, copied from reviews.csv by the daily update) are blank
-  in every price and market-cap read: prices become NaN, the market cap falls back to the day before.
+  in every price and market-cap read: prices become NaN, the market cap falls back to the day before. A dividend judged
+  wrong (or left out as suspect, quantlab/data/settle.py) is not there at all: not in table("dividends"), not in
+  rows_on (so the broker doesn't pay it), not in the total-return adjustment.
 """
 import bisect
 from collections.abc import Sequence
@@ -208,8 +210,17 @@ class DataPortal:
         spec = TABLES[name]
         if not spec.visible:
             raise NotVisible(f"{name} is only for evaluation and simulation, it cannot be read through DataPortal")
-        rows = self._year(name, day.year, None)
-        return self._on(rows, spec.date_col, day, sids)[list(columns)].reset_index(drop=True)
+        rows = self._on(self._year(name, day.year, None), spec.date_col, day, sids)
+        if name == "dividends":
+            rows = self._without_wrong_dividends(rows)
+        return rows[list(columns)].reset_index(drop=True)
+
+    def _without_wrong_dividends(self, rows: pd.DataFrame) -> pd.DataFrame:
+        """rows of the dividends table (with sid, ex_date) without those judged wrong."""
+        if self.reviews is None or rows.empty:
+            return rows
+        hit = _judged_wrong(rows[["sid", "ex_date"]].rename(columns={"ex_date": "date"}), self.reviews.verdicts("dividend"))
+        return rows[~hit] if hit.any() else rows
 
     def _year(self, table: str, year: int, sids: list[int] | None) -> pd.DataFrame:
         """Every row of `table` dated in `year`, of these securities (None = all), ordered by (date, sid), with no
@@ -287,7 +298,7 @@ class DataPortal:
         """All corporate actions, one row per (sid, date), carrying "the product of the multipliers of all events from
         this day (inclusive) on": columns total, split.
         Split multiplier = 1 / ratio. Dividend multiplier = 1 - amount / raw close of the trading day before the
-        ex-date.
+        ex-date; a dividend in the wrong_values table (judged wrong, or left out as suspect) has none.
         The multipliers are fixed when the event happens and do not depend on the clock, so the whole Store computes
         them only once."""
         if self._shared.events is None:
@@ -295,6 +306,8 @@ class DataPortal:
                 with d as (
                     select d.sid, d.ex_date as date, 1 - d.amount / p.close as mult, 1.0 as split_mult
                     from dividends d asof join prices_daily p on d.sid = p.sid and d.ex_date > p.date
+                    where not exists (select 1 from wrong_values w
+                                      where w.kind = 'dividend' and w.sid = d.sid and w.date = d.ex_date)
                 ), s as (
                     select sid, date, 1 / ratio as mult, 1 / ratio as split_mult from splits where ratio > 0
                 )
@@ -508,7 +521,13 @@ class DataPortal:
         cond = f"({where}) and {gate}" if where else gate
         if order:
             cond += f" order by {order}"
-        return self.store.read(name, columns, cond, [*(params or []), self.visible_through])
+        wrong = name == "dividends" and self.reviews is not None and len(self.reviews.verdicts("dividend"))
+        need = list(dict.fromkeys([*columns, "sid", "ex_date"])) if wrong and columns is not None else columns
+        out = self.store.read(name, need, cond, [*(params or []), self.visible_through])
+        if wrong:                                       # dividends judged wrong are not there at all
+            out = self._without_wrong_dividends(out)
+            out = (out if columns is None else out[list(columns)]).reset_index(drop=True)
+        return out
 
     def delistings(self, sids: Sequence[int]) -> dict[int, date]:
         """sid -> last trading day, for those of these securities with a delisting record known by now.

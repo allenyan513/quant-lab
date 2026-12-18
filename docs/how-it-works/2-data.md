@@ -54,7 +54,7 @@ The table specs are in `quantlab/data/schemas.py`; every write is checked agains
 | `ratings` | An analyst firm's rating change | |
 | `delistings` | A security's last day and why | Hidden from strategies and features: for research and evaluation only |
 | `ff_factors` | Fama-French factor returns on a day (from Ken French's library, not FMP) | Hidden from strategies and features |
-| `wrong_values` | A price or market cap a reviewer judged wrong (`kind`, `sid`, `date`), copied from `reviews.csv` by the daily update | Hidden; every read leaves the value out. See [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review) |
+| `wrong_values` | A price, market cap or dividend (by its ex-date) judged wrong or left out as suspect (`kind`, `sid`, `date`), copied from `reviews.csv` by the daily update | Hidden; every read leaves the value out. See [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review) |
 | `features` | A stock's features on a day of the daily (`D`) or monthly (`M`) grid | Built by the pipeline, not fetched; see [Features](7-features.md) |
 
 Hidden tables (`visible=False` in the spec) can't be read by algorithms or features. Research reads `ff_factors` to score results.
@@ -270,6 +270,7 @@ What the data can't tell you, so label backtest results with it:
 - **Consensus estimates.** FMP keeps no history of them; we store what we see each day (in rotation) since go-live, and have nothing before.
 - **Earnings announcements.** There is no before-or-after-the-open flag, so the known date is always the second trading day after the announcement.
 - **Market caps.** FMP's history sometimes uses later share counts or preferred-share prices. These are flagged for review, not removed by a rule; a value judged "wrong" is left out of every read ([Suspect values and human review](4-daily-pipeline.md#suspect-values-and-human-review)).
+- **Dividends.** We store FMP's raw `dividend` field, not its split-adjusted `adjDividend`, yet a few are still impossible: WHLR's three 2017 dividends of $340 a share on an $11 stock. A dividend at or above the close before its ex-date is left out of every read ([Suspect values and human review](4-daily-pipeline.md#suspect-values-and-human-review)).
 
 ## Where it lives in the code
 

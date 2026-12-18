@@ -16,7 +16,12 @@ on their own; Allen's decision, 10/26):
   and the old rule found only the 17 next-day-return days of the past year, now it finds 71; QNC (2015-2016) jumps
   between 0.08 dollars and several thousand dollars.
   Comparison uses split-adjusted prices; a split itself is not a jump.
-Both only look at cap above $1 billion. Values a human has judged (real or wrong) are no longer listed. Values judged
+Both only look at cap above $1 billion.
+- Suspect dividend (2026-12-18): the amount is at or above the raw close of the trading day before its ex-date (with a
+  split that day, at or above the close in post-split shares too): no real dividend can be, since the stock would be
+  worth nothing after it. FMP has WHLR paying $340 a share in 2017 on an $11 stock (the real one was about $0.34). Every
+  size of company counts: a short of a micro-cap pays it too. Real spin-offs and special dividends of 50-99% of the
+  price exist (MO 2008, Philip Morris; EXPE 2011, TripAdvisor), so the line is the price itself. Values a human has judged (real or wrong) are no longer listed. Values judged
 "wrong" are copied by the daily update into the wrong_values table (wrong_values below), and every DataPortal leaves
 them out (2026-12-02): features, models, the engine and research all read the same, per data version.
 Splits (kind = split, day is the split date): a split whose price did not jump in proportion stops the update. A person
@@ -51,6 +56,7 @@ MIN_COVERAGE = 0.90            # securities with a price today must be at least 
 MAX_FETCH_FAILURES = 0.02      # securities that could not be fetched are at most this share
 MIN_CAP_COVERAGE = 0.95        # among securities with a price, at least this share have a market cap
 SPLIT_RANGE = (0.5, 2.0)       # split day: raw close x ratio / previous raw close should fall in this range
+DIVIDEND_X = 1.0               # a dividend at or above this share of the raw close before its ex-date is suspect
 
 LARGE = 1e9                    # suspect values only look at cap above $1 billion
 SHARES_X = 3.0                 # cap is more than this many times "reported shares x close" ...
@@ -69,16 +75,18 @@ FRESH_MIN = 0.9
 FX_STALE_SESSIONS = 5          # every currency in use must have an FX rate within this many recent trading days
 FX_JUMP = 0.15                 # an FX rate moving more than 15% in a day needs a human look
 
-Kind = Literal["cap", "price"]                     # kind of suspect value
-ReviewKind = Literal["cap", "price", "split", "stock"]  # suspect values, splits that do not add up, and "stock": wrong =
-                                                        # not a stock at all (a bond, a note), no longer tracked
+Kind = Literal["cap", "price", "dividend"]         # kind of suspect value (a dividend's day is its ex-date)
+ReviewKind = Literal["cap", "price", "dividend", "split", "stock"]  # suspect values, splits that do not add up, and
+                                                        # "stock": wrong = not a stock at all (a bond, a note), no longer tracked
+VALUE_KINDS = ("cap", "price", "dividend")         # the kinds whose "wrong" verdicts every read leaves out (wrong_values)
+REVIEW_KINDS = (*VALUE_KINDS, "split", "stock")
 
 
 @dataclass(frozen=True)
 class CheckResult:
     """items: the specific things that are stuck (one JSON-serializable dict each, with kind, sid, symbol, day), for a
     person to judge in ql data review; kept in jobs/checks/<day>.json. Only checks that can be judged item by item
-    provide them: splits.consistent, caps.suspects, prices.suspects."""
+    provide them: splits.consistent, caps.suspects, prices.suspects, dividends.suspects."""
     name: str
     level: Literal["block", "warn"]
     ok: bool
@@ -118,6 +126,7 @@ def run_checks(store: Store, day: date, failed: int = 0, tracked: int = 0, resta
         _fx_jumps(store, day),
         _suspect_count(store, day, "cap", reviews),
         _suspect_count(store, day, "price", reviews),
+        _suspect_count(store, day, "dividend", reviews),
     ]
     if store.has("ff_factors"):
         checks.append(_ff_fresh(store, day))
@@ -429,12 +438,12 @@ def _fx_jumps(store: Store, day: date) -> CheckResult:
 
 
 def _suspect_count(store: Store, day: date, kind: Kind, reviews: "Reviews | None") -> CheckResult:
-    """Unjudged suspect caps or prices in the last SUSPECT_SESSIONS trading days. Block, but the update settles each
-    run first (quantlab/data/settle.py: left out by default); one judged wrong is left out of every
-    read."""
+    """Unjudged suspect caps, prices or dividends (by ex-date) in the last SUSPECT_SESSIONS trading days. Block, but
+    the update settles each run first (quantlab/data/settle.py: left out by default); one judged wrong is left out of
+    every read."""
     first = cal.sessions_between(day - timedelta(days=30), day)[-SUSPECT_SESSIONS:][0]
     s = suspects(store, kind, reviews or MemoryReviews(), first=first, last=day)
-    what = "market caps" if kind == "cap" else "prices"
+    what = {"cap": "market caps", "price": "prices", "dividend": "dividends"}[kind]
     if s.empty:
         return CheckResult(f"{kind}s.suspects", "block", True, f"No unreviewed suspect {what} in the last {SUSPECT_SESSIONS} trading days")
     items = tuple({"kind": kind, "sid": int(r.sid), "symbol": _plain_symbol(r.symbol), "day": f"{r.date:%Y-%m-%d}",
@@ -510,9 +519,10 @@ def stocks_again(reviews: Reviews) -> set[int]:
 
 
 def wrong_values(reviews: Reviews) -> pd.DataFrame:
-    """The "wrong" verdicts of both kinds, as the wrong_values table (kind, sid, date): what DataPortal blanks."""
+    """The "wrong" verdicts on values (caps, prices, dividends), as the wrong_values table (kind, sid, date): what
+    DataPortal leaves out."""
     parts = []
-    for kind in ("cap", "price"):
+    for kind in VALUE_KINDS:
         v = reviews.verdicts(kind)
         v = v[v["verdict"] == "wrong"]
         parts.append(pd.DataFrame({"kind": kind, "sid": v["sid"].astype("int64"), "date": pd.to_datetime(v["date"])}))
@@ -579,7 +589,9 @@ def flags(store: Store, kind: Kind, *, first: date | None = None, last: date | N
         return _cap_flags(store, first, last)
     if kind == "price":
         return _price_flags(store, first, last)
-    raise ValueError(f"kind must be cap or price, not {kind!r}")
+    if kind == "dividend":
+        return _dividend_flags(store, first, last)
+    raise ValueError(f"kind must be cap, price or dividend, not {kind!r}")
 
 
 def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None = None,
@@ -590,8 +602,8 @@ def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None =
     value is the first day's value. Judged days do not count in a run. first / last: only look at this range (default
     all). Sorted by cap, largest first.
     flagged: already computed flags(store, kind, first=, last=) (cached); if given it is not recomputed."""
-    if kind not in ("cap", "price"):
-        raise ValueError(f"kind must be cap or price, not {kind!r}")
+    if kind not in VALUE_KINDS:
+        raise ValueError(f"kind must be cap, price or dividend, not {kind!r}")
     flagged = flags(store, kind, first=first, last=last) if flagged is None else flagged
     flagged = flagged[~flagged["sid"].isin(not_stocks(reviews))] if len(flagged) else flagged
     seen = reviews.verdicts(kind)
@@ -603,7 +615,8 @@ def suspects(store: Store, kind: Kind, reviews: Reviews, *, first: date | None =
     if flagged.empty:
         return pd.DataFrame(columns=cols)
     f = flagged.sort_values(["sid", "rn"])
-    f["run"] = (f["rn"] != f.groupby("sid")["rn"].shift() + 1).cumsum()
+    # a dividend is one day on its own (the next one is a quarter later, not a run)
+    f["run"] = np.arange(len(f)) if kind == "dividend" else (f["rn"] != f.groupby("sid")["rn"].shift() + 1).cumsum()
     g = f.groupby("run")
     out = g.first()
     out["last_date"], out["days"] = g["date"].max(), g.size()
@@ -733,6 +746,36 @@ def _price_flags(store: Store, first: date | None, last: date | None) -> pd.Data
     return _within(out, first, last)
 
 
+def _dividend_flags(store: Store, first: date | None, last: date | None) -> pd.DataFrame:
+    """Dividends at or above DIVIDEND_X of the raw close of the trading day before the ex-date. With a split on the
+    ex-date the amount may be per new share, so it must also reach the close in new shares (close / ratio): a reverse
+    split's post-split price is higher. A dividend with no close before it (before the stock's first price) is not
+    compared. _size: the close times volume of that day, for the order of the list."""
+    cond, args = [], []
+    if first is not None:
+        cond.append("d.ex_date >= ?")
+        args.append(first)
+    if last is not None:
+        cond.append("d.ex_date <= ?")
+        args.append(last)
+    x = store.sql(f"""
+        select d.sid, d.ex_date as date, d.amount, p.date as prev_date, p.close as prev_close,
+               p.close * p.volume as dollar_volume, coalesce(s.ratio, 1.0) as ratio,
+               row_number() over (partition by d.sid order by d.ex_date) as rn
+        from (select * from dividends d where {" and ".join(cond) or "true"}) d
+        asof join (select sid, date, close, volume from prices_daily where close > 0) p
+             on p.sid = d.sid and p.date < d.ex_date
+        left join splits s on s.sid = d.sid and s.date = d.ex_date
+        order by d.sid, d.ex_date""", args)
+    ratio = x["ratio"].where(x["ratio"] > 0, 1.0)
+    ref = np.maximum(x["prev_close"], x["prev_close"] / ratio)
+    x = x[(x["amount"] >= DIVIDEND_X * ref).to_numpy()]
+    reasons = [f"dividend {r.amount:,.4g} a share is {r.amount / r.prev_close:,.1f}x the close of {r.prev_close:,.4g} "
+               f"on {r.prev_date:%Y-%m-%d}, the trading day before its ex-date"
+               + (f" (split {r.ratio:g} that day)" if r.ratio != 1 else "") for r in x.itertuples()]
+    return x.assign(value=x["amount"], reason=reasons, _size=x["dollar_volume"].fillna(0.0)).reset_index(drop=True)
+
+
 def _within(x: pd.DataFrame, first: date | None, last: date | None) -> pd.DataFrame:
     if first is not None:
         x = x[x["date"] >= pd.Timestamp(first)]
@@ -747,8 +790,8 @@ def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], ver
                  note: str = "") -> int:
     """Record one verdict for each day (judging the same day again overwrites) in <data>/reviews.csv. With kind = split, day is the
     split date. Returns how many days were recorded."""
-    if kind not in ("cap", "price", "split", "stock"):
-        raise ValueError(f"kind must be cap, price, split or stock, not {kind!r}")
+    if kind not in REVIEW_KINDS:
+        raise ValueError(f"kind must be one of {', '.join(REVIEW_KINDS)}, not {kind!r}")
     if verdict not in ("real", "wrong"):
         raise ValueError(f"verdict must be real or wrong, not {verdict!r}")
     if not by:
@@ -773,8 +816,8 @@ def set_many(settings, rows: Iterable[tuple]) -> int:
                         for k, sid, days, v, by, note in rows for d in days], columns=REVIEW_COLUMNS)
     if new.empty:
         return 0
-    if not set(new["kind"]) <= {"cap", "price", "split", "stock"} or not set(new["verdict"]) <= {"real", "wrong"}:
-        raise ValueError("kind must be cap, price, split or stock; verdict real or wrong")
+    if not set(new["kind"]) <= set(REVIEW_KINDS) or not set(new["verdict"]) <= {"real", "wrong"}:
+        raise ValueError(f"kind must be one of {', '.join(REVIEW_KINDS)}; verdict real or wrong")
     new = new.drop_duplicates(["kind", "sid", "day"], keep="last")
     keys = set(zip(new["kind"], new["sid"], new["day"], strict=True))
     keep = [(k, int(i), str(d)) not in keys for k, i, d in zip(t["kind"], t["sid"], t["day"], strict=True)]

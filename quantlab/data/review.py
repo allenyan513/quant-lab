@@ -7,6 +7,8 @@ queue lists what was left out, by priority, so a person can put back what matter
             it again), w keeps it out
     cap     a run of market caps left out (reviews.csv, set_by unjudged): r puts them back, w keeps them out
     price   a run of prices left out, the same way
+    dividend  a dividend at or above the close before its ex-date, left out (not paid, not in total returns): r puts
+            it back, w keeps it out
 
 Priority is the stock's median daily dollar volume (close x volume over its history): how much it matters to a backtest,
 and unlike its market cap not moved by the share count that is often the suspect part. By default only the high
@@ -43,10 +45,12 @@ from quantlab.data.store import Store
 REVIEW_SESSIONS = 63                  # suspect values are looked for in this many recent trading days (about 3 months)
 AROUND = 3                            # trading days of prices shown before and after an item
 
-KINDS = ("split", "cap", "price", "note")
-TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price", "note": "Note"}
+KINDS = ("split", "cap", "price", "dividend", "note")
+JUDGED = ("split", "cap", "price", "dividend")      # the kinds that take a verdict (a note is closed)
+TITLE = {"split": "Split that doesn't add up", "cap": "Suspect market cap", "price": "Suspect price",
+         "dividend": "Suspect dividend", "note": "Note"}
 LEFT_OUT = {"split": "Split left out: it doesn't add up", "cap": "Market cap left out",
-            "price": "Price left out"}
+            "price": "Price left out", "dividend": "Dividend left out"}
 PRIORITY = ((100e6, "high"), (20e6, "medium"))   # median daily dollar volume at least this; below: low
 MAX_DOLLAR_VOLUME = 1e11                          # no US stock trades $100B a day: a day above it is a broken volume
 NOTE_TITLE = {
@@ -65,7 +69,7 @@ NOTE_TITLE = {
 
 @dataclass(frozen=True)
 class Item:
-    kind: str                         # split | cap | price | note
+    kind: str                         # split | cap | price | dividend | note (a dividend: first = last = its ex-date)
     sid: int | None
     symbol: str | None
     first: date | None                # the day; a run of suspect days: its first day; a split: the split day
@@ -83,12 +87,12 @@ class Item:
 def queue(settings, store: Store, since: date | None = None, with_notes: bool = False,
           everything: bool = False) -> list[Item]:
     """What a person may look at: what stopped the last update (splits first), what was left out by default (high
-    priority only, unless everything), suspect caps and prices with no verdict, then notes if with_notes.
+    priority only, unless everything), suspect caps, prices and dividends with no verdict, then notes if with_notes.
     since: look for suspect values with no verdict from this day (default: the last REVIEW_SESSIONS trading days)."""
     reviews = quality.FileReviews(settings)
     gone = quality.not_stocks(reviews)
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
-                         if i["verdict"] is None and i.get("kind") in ("split", "cap", "price") and i.get("sid") not in gone]
+                         if i["verdict"] is None and i.get("kind") in JUDGED and i.get("sid") not in gone]
     items.sort(key=lambda i: i.kind != "split")
     items += [i for i in left_out(settings, store) if everything or i.priority == "high"]
     seen = {(i.kind, i.sid, i.first) for i in items}
@@ -96,7 +100,8 @@ def queue(settings, store: Store, since: date | None = None, with_notes: bool = 
     if last is not None:
         last = date.fromisoformat(str(last)[:10])
         first = since or cal.sessions_between(last - timedelta(days=REVIEW_SESSIONS * 2), last)[-REVIEW_SESSIONS:][0]
-        kinds = ("cap", "price") if store.has("market_cap") else ("price",)
+        kinds = [k for k, table in (("cap", "market_cap"), ("price", "prices_daily"), ("dividend", "dividends"))
+                 if store.has(table)]
         for kind in kinds:
             found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
             items += [i for i in found if (i.kind, i.sid, i.first) not in seen]
@@ -109,7 +114,7 @@ def left_out(settings, store: Store) -> list[Item]:
     """What was left out by default (reviews.csv, set_by unjudged), one item per run of days, by priority: the stock's
     median daily dollar volume, largest first; a split comes before values left out of the same stock."""
     t = settle.unjudged(settings)
-    t = t[t["kind"].isin(["split", "cap", "price"])]
+    t = t[t["kind"].isin(JUDGED)]
     if t.empty:
         return []
     gone = quality.not_stocks(quality.FileReviews(settings))
@@ -119,7 +124,7 @@ def left_out(settings, store: Store) -> list[Item]:
         if int(sid) in gone:
             continue
         days = sorted(date.fromisoformat(str(d)[:10]) for d in g["day"])
-        for a, b in [(d, d) for d in days] if kind == "split" else _runs(days):
+        for a, b in [(d, d) for d in days] if kind in settle.ONE_DAY else _runs(days):
             out.append(Item(kind, int(sid), names.get(int(sid)), a, b, str(note),
                             left_out=True, priority=priority(size.get(int(sid), 0.0))))
     out.sort(key=lambda i: (-size.get(i.sid, 0.0), i.kind != "split", i.first))
@@ -141,8 +146,10 @@ def note_items(settings, store: Store) -> list[Item]:
 
 def counts(items: list[Item]) -> dict[str, int]:
     """How many of each: what `ql data update` prints when it is done. splits_out: splits left out; left_out: runs of
-    values left out; high: how many of those are high priority; split, cap, price: items with no verdict yet; note."""
+    values left out; high: how many of those are high priority; split, cap, price, dividend: items with no verdict yet
+    (unjudged: their sum); note."""
     out = {k: sum(1 for i in items if i.kind == k and not i.left_out) for k in KINDS}
+    out["unjudged"] = sum(out[k] for k in JUDGED)
     out["splits_out"] = sum(1 for i in items if i.left_out and i.kind == "split")
     out["left_out"] = sum(1 for i in items if i.left_out and i.kind != "split")
     out["high"] = sum(1 for i in items if i.left_out and i.priority == "high")
@@ -151,8 +158,9 @@ def counts(items: list[Item]) -> dict[str, int]:
 
 def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
     """The prices around an item, for a human to judge it: date, close (raw), market_cap (None without the table), ratio
-    (a split that day, else None), flagged (the item's own days). Empty for a note without a security."""
-    cols = ["date", "close", "market_cap", "ratio", "flagged"]
+    (a split that day, else None), dividend (one going ex that day, else None), flagged (the item's own days). Empty for
+    a note without a security."""
+    cols = ["date", "close", "market_cap", "ratio", "dividend", "flagged"]
     if item.sid is None or item.first is None:
         return pd.DataFrame(columns=cols)
     lo, hi = item.first - timedelta(days=4 * n + 10), item.last + timedelta(days=4 * n + 10)
@@ -160,7 +168,8 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
            if store.has("market_cap") else "null")
     x = store.sql(f"""
         select p.date, p.close, {cap} as market_cap,
-               (select ratio from splits s where s.sid = p.sid and s.date = p.date) as ratio
+               (select ratio from splits s where s.sid = p.sid and s.date = p.date) as ratio,
+               (select amount from dividends d where d.sid = p.sid and d.ex_date = p.date) as dividend
         from prices_daily p
         where p.sid = ? and p.date between cast(? as date) and cast(? as date)
         order by p.date""", [int(item.sid), str(lo), str(hi)])
@@ -187,9 +196,11 @@ def locked(settings) -> Iterator[None]:
 def judge(settings, item: Item, verdict: str, by: str, note: str = "") -> int:
     """Record a verdict on a split, cap or price item for every day it covers; the next data update acts on it (a split
     left out and judged real is fetched again and written back). Returns the number of days recorded."""
-    if item.kind not in ("split", "cap", "price"):
+    if item.kind not in JUDGED:
         raise ValueError(f"a {item.kind} takes no verdict: close it with close_note")
     with locked(settings):
+        if item.kind in settle.ONE_DAY:
+            return quality.set_verdicts(settings, item.kind, item.sid, [item.first], verdict, by, note)
         return quality.set_verdict_range(settings, item.kind, item.sid, item.first, item.last, verdict, by, note)
 
 
@@ -231,10 +242,12 @@ MEANING = {   # what each verdict does, given with every item of to_json (the in
             "wrong": "the market cap is wrong: every read leaves it out"},
     "price": {"real": "the price is right: it is put back from the next update",
               "wrong": "the price is wrong: every read leaves it out"},
+    "dividend": {"real": "the dividend was paid, this amount on this ex-date: it is put back from the next update",
+                 "wrong": "the amount is wrong: it is not paid and not in total returns"},
 }
 APPLY_FORMAT = {
     "by": "who judged, e.g. agent:claude (ql data review --by overrides it)",
-    "verdicts": [{"kind": "cap | price | split | stock", "symbol": "the item's symbol (or sid: its number)",
+    "verdicts": [{"kind": "cap | price | dividend | split | stock", "symbol": "the item's symbol (or sid: its number)",
                   "from": "YYYY-MM-DD, the item's from", "to": "YYYY-MM-DD, the item's to (left out: = from)",
                   "verdict": "real | wrong (kind stock, wrong: it is not a stock at all, stop tracking it)",
                   "source": "where it was confirmed (a URL, a filing): required for real",
@@ -261,7 +274,7 @@ def to_json(store: Store, items: list[Item]) -> dict:
         else:
             row["meaning"] = MEANING[i.kind]
             row["prices"] = [{"date": str(r.date)[:10], "close": _num(r.close), "market_cap": _num(r.market_cap),
-                              "split_ratio": _num(r.ratio), "flagged": bool(r.flagged)}
+                              "split_ratio": _num(r.ratio), "dividend": _num(r.dividend), "flagged": bool(r.flagged)}
                              for r in around(store, i).itertuples(index=False)]
         out.append(row)
     return {"data_version": store.version, "items": out,
@@ -323,8 +336,8 @@ def _entry(e, sids: dict[str, int]) -> tuple[tuple | None, str]:
     if not isinstance(e, dict):
         return None, "each entry is an object"
     kind, verdict = e.get("kind"), e.get("verdict")
-    if kind not in ("cap", "price", "split", "stock"):
-        return None, f"kind must be cap, price, split or stock, not {kind!r}"
+    if kind not in (*JUDGED, "stock"):
+        return None, f"kind must be cap, price, dividend, split or stock, not {kind!r}"
     if verdict not in ("real", "wrong"):
         return None, f"verdict must be real or wrong, not {verdict!r}"
     source, note = str(e.get("source") or "").strip(), str(e.get("note") or "").strip()
@@ -345,10 +358,12 @@ def _entry(e, sids: dict[str, int]) -> tuple[tuple | None, str]:
         return None, "give from (the item's first day)"
     if first is not None and last < first:
         return None, "to is before from"
-    if kind == "split" and last != first:
-        return None, "a split has one day: from (to left out)"
+    if kind in settle.ONE_DAY and last != first:
+        return None, f"a {kind} has one day: from (to left out)"
     if kind == "stock":
         days = [first or datetime.now(UTC).date()]
+    elif kind == "dividend":                       # its ex-date, as the data has it
+        days = [first]
     else:
         days = cal.sessions_between(first, last)
         if not days:

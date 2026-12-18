@@ -18,6 +18,8 @@
 - At the open, corporate actions are handled first: splits (shares x ratio rounded toward 0, the fraction paid in cash at the split-adjusted last close; cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
 - Dividend guard (2026-12-18): a dividend at or above the holding's last accepted close (split-adjusted) is not paid, and the log says so. A real dividend
   is always below the price before its ex-date; FMP has WHLR paying $340 a share in 2017 on an $11 stock, which cost a short of 2,403 shares $817,020.
+  Since then the data flags such a dividend and leaves it out (quantlab/data/quality.py, settle.py): DataPortal.rows_on doesn't return it, so it
+  never reaches this guard; the guard stays for data that wasn't swept.
 - The close is marked at the closing price, with a guard (below). A day whose price a reviewer judged wrong (the wrong_values table) is marked at the last
   accepted close and doesn't count as a missing day.
 - Delisting (2026-12-03): a held security with no price after the last trading day of its `delistings` record is closed out on the first such day, at the

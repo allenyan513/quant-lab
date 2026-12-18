@@ -1,10 +1,11 @@
 """Suspect values are left out by default (Allen 2026-12-15): what the rules in quantlab/data/quality.py flag in FMP's
-data (a suspect market cap, a suspect price, a split the price didn't follow) is marked unconfirmed and left out of
+data (a suspect market cap, price or dividend, a split the price didn't follow) is marked unconfirmed and left out of
 every read. No other source is asked and nothing waits for a person; ql data review is optional and lists them by
 priority (quantlab/data/review.py), for a person who wants to put back what is right.
 
     sweep    once over the whole history (the first load, or the first update after this change), then each update
-             only from the last day swept (jobs/swept.json)
+             only from the last day swept (jobs/swept.json); a check added later (dividends, 2026-12-18) sweeps its own
+             whole history once, marked in the same file
     settle   a list of suspect items: each recorded in reviews.csv as wrong, set_by "unjudged". A split that doesn't add
              up is the split record left out, not the stock (Allen 2026-12-15): the price didn't move, so the record is
              most likely what's wrong (WY's 2010 special dividend recorded as a 2-for-1); setting the stock aside
@@ -25,14 +26,15 @@ from quantlab.data import notes, quality
 from quantlab.data.store import Store
 
 UNJUDGED = "unjudged"                # set_by of what was left out by default
-CHECKS = {"caps.suspects", "prices.suspects", "splits.consistent"}   # the block checks settled item by item
-SWEPT = "jobs/swept.json"            # {"through": day}: suspects up to this day have been settled
+CHECKS = {"caps.suspects", "prices.suspects", "dividends.suspects", "splits.consistent"}   # settled item by item
+SWEPT = "jobs/swept.json"            # {"through": day, "dividends": true}: suspects up to this day have been settled
+ONE_DAY = ("split", "dividend")      # kinds whose item is one day, never a run (a dividend's day is its ex-date)
 EPOCH = date(1900, 1, 1)
 
 
 @dataclass(frozen=True)
 class Decision:
-    kind: str                        # cap, price or split
+    kind: str                        # cap, price, dividend or split
     sid: int
     symbol: str | None
     first: date                      # the day; a run of days: its first day
@@ -42,7 +44,7 @@ class Decision:
 
 @dataclass(frozen=True)
 class Settled:
-    left_out: int = 0                # runs of caps and prices left out
+    left_out: int = 0                # runs of caps and prices, and dividends, left out
     splits: int = 0                  # splits left out: they don't add up
 
     @property
@@ -55,16 +57,20 @@ class Settled:
         return ", ".join(p for p in parts if p) + " (optional: ql data review)"
 
 
-def items_between(store: Store, reviews, first: date | None, last: date) -> list[dict]:
-    """The unjudged suspects from first to last: cap and price runs (quality.suspects) and splits that don't add up
-    (quality.split_mismatches), as the checks list them."""
+def items_between(store: Store, reviews, first: date | None, last: date,
+                  kinds: tuple[str, ...] = ("cap", "price", "dividend", "split")) -> list[dict]:
+    """The unjudged suspects from first to last: cap and price runs and dividends (quality.suspects) and splits that
+    don't add up (quality.split_mismatches), as the checks list them. kinds: only these."""
     items: list[dict] = []
-    kinds = ("cap", "price") if store.has("market_cap") else ("price",)
-    for kind in kinds:
+    values = [k for k in ("cap", "price", "dividend") if k in kinds
+              and store.has({"cap": "market_cap", "price": "prices_daily", "dividend": "dividends"}[k])]
+    for kind in values:
         for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples():
             items.append({"kind": kind, "sid": int(r.sid), "symbol": quality._plain_symbol(r.symbol),
                           "day": f"{r.date:%Y-%m-%d}", "last": f"{r.last_date:%Y-%m-%d}", "days": int(r.days),
                           "value": float(r.value), "reason": r.reason})
+    if "split" not in kinds:
+        return items
     names = quality._current_symbols(store)
     for r in quality.split_mismatches(store, (first or EPOCH) - timedelta(days=1), last, reviews).itertuples():
         items.append({"kind": "split", "sid": int(r.sid), "symbol": quality._plain_symbol(names.get(int(r.sid))),
@@ -96,7 +102,7 @@ def record(settings, reviews, decided: list[Decision]):
     with them. A split on its day, a cap or price run on each of its days."""
     rows = []
     for d in decided:
-        days = [d.first] if d.kind == "split" else cal.sessions_between(d.first, d.last) or [d.first]
+        days = [d.first] if d.kind in ONE_DAY else cal.sessions_between(d.first, d.last) or [d.first]
         rows.append((d.kind, d.sid, days, "wrong", UNJUDGED, d.why))
     if isinstance(reviews, quality.FileReviews):
         quality.set_many(settings, rows)
@@ -114,21 +120,25 @@ def count(decided: list[Decision]) -> Settled:
 
 def sweep(settings, store: Store, reviews, log=print) -> tuple[object, Settled]:
     """Settle the suspects the data holds that were never swept: the whole history the first time, then from the day
-    after the last sweep (jobs/swept.json) to the last day in the data. Returns (reviews, what was settled)."""
+    after the last sweep (jobs/swept.json) to the last day in the data. Data swept before the dividend check existed
+    has its dividends swept over the whole history once. Returns (reviews, what was settled)."""
     last = _last_day(store)
     if last is None:
         return reviews, Settled()
-    through = notes.read_json(settings, SWEPT, default={}).get("through")
+    state = notes.read_json(settings, SWEPT, default={})
+    through = state.get("through")
     first = date.fromisoformat(through) + timedelta(days=1) if through else None
-    if first is not None and first > last:
-        return reviews, Settled()
-    items = items_between(store, reviews, first, last)
+    items = items_between(store, reviews, first, last) if first is None or first <= last else []
+    if first is not None and not state.get("dividends"):        # swept before 2026-12-18: the dividends' history once
+        items += items_between(store, reviews, None, first - timedelta(days=1), kinds=("dividend",))
     done = Settled()
     if items:
         reviews, decided = settle(settings, reviews, items)
         done = count(decided)
         log(f"{'In the whole history' if first is None else f'Since {first}'}: {done.line()}")
-    notes.write_json(settings, SWEPT, {"through": str(last)})
+    if first is None or first <= last or not state.get("dividends"):
+        notes.write_json(settings, SWEPT, {"through": str(last) if first is None or first <= last else through,
+                                           "dividends": True})
     return reviews, done
 
 

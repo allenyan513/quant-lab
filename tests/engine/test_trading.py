@@ -374,6 +374,34 @@ def test_prices_judged_wrong_dont_look_like_a_delisting(runner, fresh_store, sto
     assert "Delisted" not in out.log()
 
 
+def test_a_dividend_judged_wrong_is_not_paid(runner, fresh_store, store):
+    """A dividend in wrong_values (a person judged the amount wrong, or the data left it out as suspect,
+    quantlab/data/settle.py) is not in DataPortal.rows_on, so the broker never sees it, even one below the price that the
+    broker's own guard would pay."""
+    import pandas as pd
+
+    from quantlab.data.store import Store
+    sid = K.DIVIDEND_PAYER
+    ex = DataPortal(store).table("dividends", ["ex_date"], "sid = ? and ex_date >= ? and ex_date <= ?",
+                                 [sid, date(2024, 3, 1), date(2024, 3, 31)])["ex_date"].iloc[0].date()
+    txn = fresh_store.begin("verdicts")
+    txn.write("wrong_values", pd.DataFrame({"kind": ["dividend"], "sid": [sid], "date": [pd.Timestamp(ex)]}))
+    s = Store(fresh_store.root, txn.commit())
+    code = NO_COST.join(["""
+class T(Algorithm):
+    def initialize(self):
+""", f"""
+        self.add_universe(lambda f: [x.symbol for x in f if x.symbol.id.sid == {sid}] or Universe.UNCHANGED)
+        self.schedule.on(self.date_rules.on(2024, 3, 4), self.time_rules.at(9, 0), self.buy)
+    def buy(self):
+        self.market_order([x for x in self.securities.keys() if x.id.sid == {sid}][0], 100)
+"""])
+    r, out = runner(code, date(2024, 3, 1), ex + pd.Timedelta(days=3), store=s)
+    assert r.status == "completed", r.error
+    assert float(rows(out, "equity.csv")[-1]["cash"]) == pytest.approx(100_000 - 100 * bar(store, sid, date(2024, 3, 4)))
+    assert out.run_json()["statistics"]["Dividends"] == "$0"
+
+
 def test_a_halt_with_no_delisting_record_is_held_then_closed_out_with_costs(runner, fresh_store, store, monkeypatch):
     from quantlab.engine import brokerage
     monkeypatch.setattr(brokerage, "HALT_LIMIT", 3)
