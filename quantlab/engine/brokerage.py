@@ -16,6 +16,8 @@
 - The price is the unadjusted raw open, plus slippage (default 5 bps: buy higher, sell lower). Fees default to IB: 0.005 USD per share,
   minimum 1 USD, at most 1% of the trade value. An order with no open price that day (halted, delisted) is cancelled, with the reason given in the callback.
 - At the open, corporate actions are handled first: splits (shares x ratio rounded toward 0, the fraction paid in cash at the split-adjusted last close; cost / ratio), dividends (on the ex-date, cash is credited by shares held; shorts pay).
+- Dividend guard (2026-12-18): a dividend at or above the holding's last accepted close (split-adjusted) is not paid, and the log says so. A real dividend
+  is always below the price before its ex-date; FMP has WHLR paying $340 a share in 2017 on an $11 stock, which cost a short of 2,403 shares $817,020.
 - The close is marked at the closing price, with a guard (below). A day whose price a reviewer judged wrong (the wrong_values table) is marked at the last
   accepted close and doesn't count as a missing day.
 - Delisting (2026-12-03): a held security with no price after the last trading day of its `delistings` record is closed out on the first such day, at the
@@ -661,8 +663,8 @@ class Broker:
         if cash_account and new < 0:
             return (f"a cash account cannot sell short (it would hold {new:g} shares of {o.symbol.value} after the orders waiting); "
                     "use set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to short")
-        if abs(new) <= abs(before) and (new >= 0) == (before >= 0):
-            return None                                   # it reduces a position: always allowed
+        if abs(new) <= abs(before) and new * before >= 0:
+            return None                                   # it reduces a position (to zero included): always allowed
         price = self.price_of(o.symbol)
         if not math.isfinite(price) or price <= 0:
             return None
@@ -806,7 +808,12 @@ class Broker:
             return
         divs = portal.rows_on("dividends", day, sorted(held), ["sid", "amount"])
         for r in divs.itertuples():
-            got = held[int(r.sid)].quantity * float(r.amount)
+            h, last = held[int(r.sid)], self._mark.get(int(r.sid))
+            if last and float(r.amount) >= last:
+                self.ctx.log("LOG", f"Dividend: {h.symbol.value} {float(r.amount):g} a share on {day} is at or above its last close "
+                                    f"{last:g}: the data must be wrong; not paid")
+                continue
+            got = h.quantity * float(r.amount)
             self.cash += got
             self.dividends += got
 

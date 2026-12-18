@@ -142,7 +142,7 @@ flowchart LR
   self.add_equity("SPY", leverage=3)     # optional, per stock; the default is 2x
   ```
 
-  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass. Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
+  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass, closing it included (buying back a whole short). Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
 - **Shorts** are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
 
   ```python
@@ -185,7 +185,7 @@ flowchart LR
 ```
 
 - **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. Holdings stay whole shares: a split that leaves a fraction (a 5% stock dividend turns 867 shares into 910.35) keeps 910 and pays the 0.35 share in cash at the last close, adjusted for the split, as brokers do. The log says `Split: …`.
-- **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
+- **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic. A dividend at or above the stock's last close is not paid, and the log says `Dividend: … the data must be wrong; not paid`: a real dividend is always below the price before its ex-date, and FMP has a few that are not (WHLR paid $340 a share in 2017 on an $11 stock, by FMP's data). A short would pay it, so one such row could wipe out an account.
 - **Delisting**: a stock you hold that has no price after the last trading day in its delisting record (the `delistings` table) is sold on the first such day, at its last close, with the usual fee and slippage, and the log says `Delisted: …`. Its pending orders are cancelled. With no record (a halt, a gap in the data) it is kept, valued at its last close, and sold the same way only after 60 trading days in a row with no price. A day whose price a reviewer judged wrong doesn't count: the holding is valued at its last close.
 
 The broker reads open prices and corporate actions from a portal at the close of the day. That is the broker's view of the market, never handed to your algorithm: your algorithm's data still ends at the previous close until 16:00.
