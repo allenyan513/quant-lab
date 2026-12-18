@@ -75,12 +75,19 @@ class Security:
         self.fee_model = InteractiveBrokersFeeModel()
         self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
         self.leverage: float | None = None            # None: the account's (1 in a cash account, MARGIN_LEVERAGE in a margin one)
+        self.borrow_rate: float | None = None         # None: SHORT_BORROW_RATE (brokerage.py)
 
     def set_leverage(self, leverage: float) -> None:
         """Leverage for this security; counts only in a margin account (brokerage.py)."""
         if not leverage or leverage < 1:
             raise ValueError(f"leverage must be at least 1, got {leverage}")
         self.leverage = float(leverage)
+
+    def set_borrow_rate(self, rate: float) -> None:
+        """Yearly borrow fee of shorting this security, e.g. 0.30 for a hard-to-borrow stock (default SHORT_BORROW_RATE, brokerage.py)."""
+        if rate is None or not rate >= 0:
+            raise ValueError(f"borrow rate must be 0 or more a year, got {rate}")
+        self.borrow_rate = float(rate)
 
     def set_fee_model(self, model) -> None:
         self.fee_model = model

@@ -392,6 +392,8 @@ class Engine(Context):
                                   fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"])
         if b.interest:
             stats["Margin Interest"] = f"${b.interest:,.0f}"
+        if b.borrow_fees:
+            stats["Borrow Fees"] = f"${b.borrow_fees:,.0f}"
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats
