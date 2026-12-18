@@ -1,6 +1,6 @@
-"""What a person may look at after an update, in one queue (quantlab/data/review.py, ql data review): what was left out
-because nobody could confirm it, suspects with no verdict, and notes with --notes; and a laptop update recording its
-checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
+"""What a person may look at after an update, in one queue (quantlab/data/review.py, ql data review): what stopped an
+update, what was left out because nobody could confirm it (high priority first), then the notes; and a laptop update
+recording its checks the way the daily pipeline does (quantlab/jobs/setup.py catch_up)."""
 import argparse
 import json
 import shutil
@@ -13,7 +13,7 @@ from quantlab.cli import data as data_cli
 from quantlab.core.errors import DataCheckFailed, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import quality as Q
-from quantlab.data import review
+from quantlab.data import review, settle
 from quantlab.data import update as update_mod
 from quantlab.data.blocked import blocked
 from quantlab.data.store import Store
@@ -24,8 +24,8 @@ DAY = pd.Timestamp("2024-09-04")
 
 @pytest.fixture
 def broken(store, tmp_path):
-    """A copy of the fake data where a large company's close on 2024-09-04 is halved (back the next day), with one
-    open note; settings point at it."""
+    """A copy of the fake data where a large company's close on 2024-09-04 is halved (back the next day), swept as an
+    update sweeps it (the halved close is left out, unjudged), with one open note; settings point at it."""
     root = tmp_path / "data"
     shutil.copytree(store.root, root)
     s = Store(root)
@@ -38,16 +38,22 @@ def broken(store, tmp_path):
     txn.write("prices_daily", px)
     s = Store(root, txn.commit())
     settings = Settings(data_root=root, code_version="test")
+    settle.sweep(settings, s, Q.FileReviews(settings), log=lambda m: None)
     Q.record_issues(settings, [{"kind": "new_security", "sid": 3, "detail": {"symbol": "NEWCO", "name": "New Co"}}])
     return settings, s, big
 
 
+def judged(settings) -> pd.DataFrame:
+    """The verdicts a person or an agent recorded (not what the sweep left out, unjudged)."""
+    t = Q.read_reviews(settings)
+    return t[t["set_by"] != settle.UNJUDGED].reset_index(drop=True)
+
+
 def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
     settings, s, big = broken
-    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "note"]   # only with notes
-    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    items = review.queue(settings, s)
     price = [i for i in items if i.kind == "price" and i.sid == big]
-    assert len(price) == 1 and price[0].first == DAY.date() and "next day" in price[0].reason
+    assert len(price) == 1 and price[0].first == DAY.date() and price[0].left_out
     [note] = [i for i in items if i.kind == "note"]
     assert note.symbol == "NEWCO" and note.reason.startswith("New security") and note.note_id == 1
     assert review.counts(items)["note"] == 1 and items[-1].kind == "note"          # notes come last
@@ -59,22 +65,25 @@ def test_the_queue_holds_suspects_and_notes_with_the_prices_around(broken):
 
     assert review.judge(settings, price[0], "wrong", "tester") == 1
     assert review.close_note(settings, 1, "tester") and not review.close_note(settings, 1, "tester")
-    left = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    left = review.queue(settings, s)
     assert not [i for i in left if i.kind == "price" and i.sid == big] and not [i for i in left if i.kind == "note"]
-    assert Q.FileReviews(settings).verdicts("price")[["sid", "verdict"]].values.tolist() == [[big, "wrong"]]
+    assert judged(settings)[["kind", "sid", "verdict"]].values.tolist() == [["price", big, "wrong"]]
     with pytest.raises(ValueError):
         review.judge(settings, note, "real", "tester")
 
 
 def _args(**kw):
-    base = dict(list=False, since=date(2024, 8, 1), kind=None, symbol=None, first=None, last=None, verdict=None,
-                close=None, by="tester", note="", notes=True, everything=True)
-    return argparse.Namespace(**{**base, **kw})
+    return argparse.Namespace(**{"list": False, "json": False, "apply": None, **kw})
+
+
+@pytest.fixture(autouse=True)
+def _judge(monkeypatch):
+    monkeypatch.setattr(data_cli, "_git_name", lambda: "tester")          # who judges: the git user name
 
 
 def test_the_command_asks_item_by_item(broken, capsys):
     settings, s, big = broken
-    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    items = review.queue(settings, s)
     # wrong for the halved price; s is skip for the other suspects and seen for the note; "x" is not an answer: asked again
     answers = iter(["x"] + ["w" if i.kind == "price" and i.sid == big else "s" for i in items])
     asked = []
@@ -85,25 +94,29 @@ def test_the_command_asks_item_by_item(broken, capsys):
 
     assert data_cli._data_review(_args(), settings, read=read) == 0
     out = capsys.readouterr().out
-    assert f"[1/{len(items)}]" in out and "Suspect price" in out and "> 2024-09-04" in out
+    assert f"[1/{len(items)}]" in out and "Price left out" in out and "> 2024-09-04" in out and "q stops" in out
     assert "1 notes closed" in out and "1 wrong" in out
     assert len(asked) == len(items) + 1
-    assert review.queue(settings, s, since=date(2024, 8, 1)) == [i for i in items
+    assert review.queue(settings, s) == [i for i in items
                                                                  if i.kind != "note" and not (i.kind == "price" and i.sid == big)]
 
 
-def test_the_command_lists_records_and_closes_without_questions(broken, capsys):
+def test_the_list_counts_by_priority_and_asks_nothing(broken, capsys):
     settings, s, _ = broken
     assert data_cli._data_review(_args(list=True), settings) == 0
-    assert "NEWCO" in capsys.readouterr().out
-    symbol = review.queue(settings, s, since=date(2024, 8, 1))[0].symbol
-    sid = Q.sids_of(s, [symbol])[symbol]
-    assert data_cli._data_review(_args(kind="price", symbol=symbol, first=DAY.date(), verdict="real"), settings) == 0
-    assert Q.FileReviews(settings).verdicts("price")["sid"].tolist() == [sid]
-    assert data_cli._data_review(_args(kind="price", symbol=symbol), settings) == 2       # half a verdict
-    assert data_cli._data_review(_args(close=1), settings) == 0
-    assert data_cli._data_review(_args(close=1), settings) == 1                           # already closed
-    assert not Q.open_issues(settings)
+    out = capsys.readouterr().out
+    c = review.counts(review.queue(settings, s))
+    assert "NEWCO" in out and f"{c['high']} high, {c['medium']} medium, {c['low']} low priority left out" in out
+    assert "1 notes" in out and judged(settings).empty and Q.open_issues(settings)       # nothing recorded
+
+
+def test_data_never_swept_says_so(broken, capsys):
+    """Data pulled before the sweep (2026-12-15) and not updated since has nothing recorded: the queue says to update."""
+    settings = broken[0]
+    (settings.data_root / settle.SWEPT).unlink()
+    assert not review.swept(settings)
+    assert data_cli._data_review(_args(list=True), settings) == 0
+    assert "never swept" in capsys.readouterr().out
 
 
 def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
@@ -131,7 +144,7 @@ def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
     tries = json.loads((settings.data_root / "jobs/checks/2025-01-02.json").read_text())
     assert [t["data_version"] for t in tries] == [None, "v2"]
     out = capsys.readouterr().out
-    assert "2 notes" in out and "ql data review --notes" in out
+    assert "2 notes" in out and "ql data review" in out and "--notes" not in out
 
 
 def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
@@ -144,35 +157,40 @@ def test_a_stopped_update_puts_what_stopped_it_first_in_the_queue(broken):
     Q.record_checks(settings, date(2025, 1, 2), [
         Q.CheckResult("prices.suspects", "block", False, "1 suspect price", (price,)),
         Q.CheckResult("splits.consistent", "block", False, "1 split", (split,))])
-    items = review.queue(settings, s, since=date(2024, 8, 1))
+    items = review.queue(settings, s)
     assert [(i.kind, i.symbol) for i in items[:2]] == [("split", "SPLT"), ("price", "JUMP")]
     assert "2.50x after the ratio" in items[0].reason and (items[1].first, items[1].last) == (date(2024, 12, 30), date(2024, 12, 31))
     review.judge(settings, items[0], "wrong", "tester")
     review.judge(settings, items[1], "real", "tester")
-    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.symbol in ("SPLT", "JUMP")]
+    assert not [i for i in review.queue(settings, s) if i.symbol in ("SPLT", "JUMP")]
     assert blocked(settings)["pending"] == 0                    # judged: the next update goes through
 
 
-def test_not_a_stock_drops_every_item_of_that_security(broken, capsys):
+def test_not_a_stock_drops_every_item_of_that_security(broken, capsys, tmp_path):
     """n: the security is not a stock (a bond listed as common, like ELC on 2026-12-15): its other items are not asked
     about, the queue leaves it out, and the update stops tracking it (tests/data/test_watch_small.py)."""
     settings, s, big = broken
-    items = review.queue(settings, s, since=date(2024, 8, 1), with_notes=True)
+    items = review.queue(settings, s)
     answers = iter(["n" if i.kind != "note" and i.sid == big else "s" for i in items])
     assert data_cli._data_review(_args(), settings, read=lambda p: next(answers)) == 0
     assert "1 not a stock" in capsys.readouterr().out
     assert Q.not_stocks(Q.FileReviews(settings)) == {big}
-    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.sid == big]
-    symbol = items[0].symbol if items[0].sid == big else next(i.symbol for i in items if i.sid == big)
-    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="real", first=date(2024, 9, 5)), settings) == 0
+    assert not [i for i in review.queue(settings, s) if i.sid == big]
+    symbol = next(i.symbol for i in items if i.sid == big)
+    undo = tmp_path / "undo.json"                                               # by hand: a small file for --apply
+    undo.write_text(json.dumps({"verdicts": [{"kind": "stock", "symbol": symbol, "from": "2024-09-05", "verdict": "real",
+                                              "source": "its 10-K: common stock"}]}))
+    assert data_cli._data_review(_args(apply=undo), settings) == 0
     assert Q.not_stocks(Q.FileReviews(settings)) == set()                       # a later "real" undoes it
-    assert data_cli._data_review(_args(kind="stock", symbol=symbol, verdict="wrong"), settings) == 0   # no --from needed
+    assert judged(settings)["set_by"].tolist()[-1] == "tester"                  # no "by" in the file: the git user name
+    undo.write_text(json.dumps({"verdicts": [{"kind": "stock", "symbol": symbol, "verdict": "wrong"}]}))   # no from needed
+    assert data_cli._data_review(_args(apply=undo), settings) == 0
     assert Q.not_stocks(Q.FileReviews(settings)) == {big}
 
 
 def test_what_was_left_out_is_listed_by_priority_and_a_person_can_put_it_back(broken, capsys, monkeypatch):
-    """Left out by default (reviews.csv, set_by unjudged), most traded stock first (median daily dollar volume); only
-    the high priority ones unless everything. r puts one back."""
+    """Left out by default (reviews.csv, set_by unjudged), most traded stock first (median daily dollar volume), every
+    priority listed. r puts one back."""
     settings, s, big = broken
     small = int(s.read("market_cap", where="date = '2024-09-03'").sort_values("market_cap").iloc[0]["sid"])
     d1, d2, d3 = date(2024, 8, 5), date(2024, 8, 6), date(2024, 8, 7)
@@ -182,18 +200,20 @@ def test_what_was_left_out_is_listed_by_priority_and_a_person_can_put_it_back(br
     dv = review._dollar_volume(s, {small, big})
     assert dv[big] > dv[small]
     monkeypatch.setattr(review, "PRIORITY", ((dv[big], "high"),))                # the big one is high priority
-    left = review.left_out(settings, s)
+    left = [i for i in review.left_out(settings, s) if i.first <= d3]                # not the swept halved close
     assert [(i.kind, i.sid, i.first, i.last, i.priority) for i in left] == [
         ("split", big, d1, d1, "high"), ("cap", big, d3, d3, "high"), ("cap", small, d1, d2, "low")]
     assert left[0].title.startswith("Split left out") and all(i.left_out for i in left)
-    assert [i.sid for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.left_out] == [big, big]
-    assert len([i for i in review.queue(settings, s, since=date(2024, 8, 1), everything=True) if i.left_out]) == 3
+    queued = [i for i in review.queue(settings, s) if i.left_out]
+    assert len(queued) == len(review.left_out(settings, s))                         # every priority, high first
+    assert [i.priority for i in queued] == sorted((i.priority for i in queued), key=["high", "medium", "low"].index)
     review.judge(settings, left[0], "real", "tester")                    # the split is right: written back
     review.judge(settings, left[2], "real", "tester")                    # the small company's caps were right
-    assert [(i.kind, i.sid) for i in review.left_out(settings, s)] == [("cap", big)]
+    assert [(i.kind, i.sid) for i in review.left_out(settings, s) if i.first <= d3] == [("cap", big)]
     assert Q.FileReviews(settings).verdicts("split")["verdict"].tolist() == ["real"]
     data_cli._waiting(settings, s)
-    assert "1 run of values; 1 high priority" in capsys.readouterr().out
+    n = len([i for i in review.left_out(settings, s) if i.kind != "split"])
+    assert f"{n} run{'s' * (n != 1)} of values" in capsys.readouterr().out
 
 
 def test_an_agent_reads_the_queue_as_json_and_answers_with_a_file(broken, capsys, tmp_path):
@@ -220,19 +240,19 @@ def test_an_agent_reads_the_queue_as_json_and_answers_with_a_file(broken, capsys
     said = str(e.value)
     assert "verdicts[2]: a real verdict puts values back: give its source" in said
     assert "verdicts[3]: symbol 'NOPE' not found" in said and "no open note with id 99" in said
-    assert Q.read_reviews(settings).empty and Q.open_issues(settings)          # nothing written
+    assert judged(settings).empty and Q.open_issues(settings)                   # nothing written
 
     real["source"] = "https://example.com/filing"
     answers.write_text(json.dumps({"by": "agent:test", "verdicts": [wrong, real], "close_notes": [note["note_id"]]}))
-    assert data_cli._data_review(_args(apply=answers, by=None), settings) == 0
+    assert data_cli._data_review(_args(apply=answers), settings) == 0
     assert "2 verdicts recorded" in capsys.readouterr().out
-    t = Q.read_reviews(settings)
+    t = judged(settings)
     assert t[["kind", "sid", "day", "verdict", "set_by"]].values.tolist() == [
         ["cap", big, "2024-09-05", "real", "agent:test"], ["cap", big, "2024-09-06", "real", "agent:test"],
         ["price", big, "2024-09-04", "wrong", "agent:test"]]
     assert (t[t["kind"] == "cap"]["note"] == "source: https://example.com/filing").all()
     assert not Q.open_issues(settings)
-    assert not [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "price" and i.sid == big]
+    assert not [i for i in review.queue(settings, s) if i.kind == "price" and i.sid == big]
 
 
 def test_no_verdict_is_written_while_the_pipeline_holds_the_lock(broken, tmp_path):
@@ -240,7 +260,7 @@ def test_no_verdict_is_written_while_the_pipeline_holds_the_lock(broken, tmp_pat
     instead of racing it (refused, with what to do)."""
     from quantlab.data import lock
     settings, s, big = broken
-    [item] = [i for i in review.queue(settings, s, since=date(2024, 8, 1)) if i.kind == "price" and i.sid == big]
+    [item] = [i for i in review.queue(settings, s) if i.kind == "price" and i.sid == big]
     answers = tmp_path / "verdicts.json"
     answers.write_text(json.dumps({"by": "agent:test", "verdicts": [
         {"kind": "price", "sid": big, "from": str(item.first), "verdict": "wrong"}]}))
@@ -248,12 +268,10 @@ def test_no_verdict_is_written_while_the_pipeline_holds_the_lock(broken, tmp_pat
         assert got
         for write in (lambda: review.judge(settings, item, "wrong", "tester"),
                       lambda: review.close_note(settings, 1, "tester"),
-                      lambda: data_cli._data_review(_args(kind="price", symbol=item.symbol, first=item.first,
-                                                          verdict="wrong"), settings),
                       lambda: data_cli._data_review(_args(apply=answers), settings)):
             with pytest.raises(QuantLabError, match=r"pipeline .* is running"):
                 write()
-    assert Q.read_reviews(settings).empty and Q.open_issues(settings)
+    assert judged(settings).empty and Q.open_issues(settings)
     assert review.judge(settings, item, "wrong", "tester") == 1                 # free again
 
 
@@ -282,7 +300,7 @@ def test_a_dividend_left_out_is_one_day_in_the_queue_and_an_agent_can_put_it_bac
         data_cli._data_review(_args(apply=answers), settings)
     assert "verdicts[1]: a dividend has one day" in str(e.value) and "verdicts[2]: a real verdict" in str(e.value)
     answers.write_text(json.dumps({"by": "agent:test", "verdicts": [{**entry, "to": str(day)}]}))
-    assert data_cli._data_review(_args(apply=answers, by=None), settings) == 0
-    t = Q.read_reviews(settings)
+    assert data_cli._data_review(_args(apply=answers), settings) == 0
+    t = judged(settings)
     assert t[["kind", "sid", "day", "verdict", "set_by"]].values.tolist() == [["dividend", sid, str(day), "real", "agent:test"]]
     assert not [i for i in review.left_out(settings, s) if i.kind == "dividend"]

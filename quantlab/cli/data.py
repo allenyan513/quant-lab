@@ -9,18 +9,15 @@
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
     ql data versions [REMOTE] [--limit 20]
                                       the remote's versions, newest first, and which one this laptop has
-    ql data review [--list] [--all] [--since D] [--notes]
-                                      what the updates found for a human to judge, one by one: splits that don't add
-                                      up, suspect caps and prices, notes (quantlab/data/review.py)
-    ql data review --kind cap|price|split --symbol S --from D [--to D] --verdict real|wrong [--by NAME] [--note T]
-    ql data review --close ID [--by NAME]
-                                      the same without questions: record a verdict, or mark a note as seen
-    ql data review --json [--all] [--notes]
-                                      the queue as JSON for a program (an AI agent): each item with the prices around it,
+    ql data review                    what the updates left out for a human to judge, one by one, high priority first
+                                      (q stops): splits that don't add up, suspect caps, prices and dividends, then the
+                                      notes (quantlab/data/review.py)
+    ql data review --list             the same list and how many at each priority, asking nothing
+    ql data review --json             the queue as JSON for a program (an AI agent): each item with the prices around it,
                                       what each verdict means, and the format of the answer
-    ql data review --apply FILE [--by NAME]
-                                      record a file of verdicts in that format: all checked first, nothing written if
-                                      one is wrong; a real verdict must name its source
+    ql data review --apply FILE       record a file of verdicts in that format: all checked first, nothing written if
+                                      one is wrong; a real verdict must name its source (also how to record a verdict by
+                                      hand, or undo "not a stock")
 
     ql admin data check [--date D]    run the checks on the current data
     ql admin data blocked             whether the data update is stuck, where, and how to release it
@@ -81,29 +78,14 @@ def register(user, admin) -> None:
     pl.set_defaults(func=_pull)
     user_data.add_parser("info", help="The data on this laptop: its version, the day it is updated to, each table's rows and dates, "
                                       "and your own tables in data/mine/").set_defaults(func=_info)
-    rq = user_data.add_parser("review", help="Optional: look at the suspect values the updates left out (high priority "
-                                             "first: the most traded stocks) and put back what is right; or record a "
-                                             "verdict with the options")
-    rq.add_argument("--list", action="store_true", help="Only list them, ask nothing")
-    rq.add_argument("--all", dest="everything", action="store_true",
-                    help="Everything left out, not only the high priority ones (median daily dollar volume $100M+)")
-    rq.add_argument("--notes", action="store_true", help="Also the notes: new securities, symbol changes inferred, ...")
-    rq.add_argument("--since", type=date.fromisoformat,
-                    help="Look for suspect caps, prices and dividends from this day (default: the last 3 months of the data)")
-    rq.add_argument("--kind", choices=["cap", "price", "dividend", "split", "stock"], help="With --symbol, --from, --verdict: "
-                    "record this verdict without questions (split: --from is the split day; dividend: its ex-date; stock with --verdict wrong: "
-                    "it is not a stock, stop tracking it; --from may be left out)")
-    rq.add_argument("--symbol")
-    rq.add_argument("--from", dest="first", type=date.fromisoformat)
-    rq.add_argument("--to", dest="last", type=date.fromisoformat)
-    rq.add_argument("--verdict", choices=["real", "wrong"])
-    rq.add_argument("--close", type=int, metavar="ID", help="Mark the note with this id as seen")
-    rq.add_argument("--by", help="Who judges (default: your git user name)")
-    rq.add_argument("--note", default="", help="Why, in a few words (kept in reviews.csv)")
+    rq = user_data.add_parser("review", help="Optional: go through the suspect values the updates left out, high priority "
+                                             "first (the most traded stocks), and put back what is right. q stops; "
+                                             "your git user name is recorded as the judge")
+    rq.add_argument("--list", action="store_true", help="Only list them and count them, ask nothing")
     rq.add_argument("--json", action="store_true", help="Print the queue as JSON (no questions), for a program such as an AI "
                     "agent: each item with the prices around it, and how to answer with --apply")
-    rq.add_argument("--apply", type=Path, metavar="FILE", help="Record a JSON file of verdicts (the format is in --list "
-                    "--json): every entry is checked first, nothing is written if one is wrong")
+    rq.add_argument("--apply", type=Path, metavar="FILE", help="Record a JSON file of verdicts (the format is in --json): every "
+                    "entry is checked first, nothing is written if one is wrong")
     rq.set_defaults(func=_data_review)
     vs = user_data.add_parser("versions", help="The versions you can pull (newest first), and which one this laptop has")
     vs.add_argument("remote", nargs="?", help="as for ql data pull; default QUANTLAB_DATA_ORIGIN")
@@ -231,7 +213,7 @@ def _catch_up(settings, setup, say, fresh: bool = False) -> int:
 def _waiting(settings, store) -> None:
     """One line on what was left out by default after an update (quantlab/data/review.py), and the command to look."""
     from quantlab.data import review  # lazy: loads pandas
-    n = review.counts(review.queue(settings, store, with_notes=True, everything=True))
+    n = review.counts(review.queue(settings, store))
     unjudged = n["unjudged"]
     words = [f"{n['splits_out']} split{'s' * (n['splits_out'] != 1)}" if n["splits_out"] else "",
              f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values" if n["left_out"] else "",
@@ -240,7 +222,7 @@ def _waiting(settings, store) -> None:
         console.steps([((f"Suspect, so left out: {', '.join(w for w in words if w)}; {n['high']} high priority "
                         "(optional: look at them)"), "uv run ql data review")])
     if n["note"]:
-        console.steps([(f"{n['note']} note{'s' * (n['note'] != 1)} (new securities, ...):", "uv run ql data review --notes")])
+        console.steps([(f"{n['note']} note{'s' * (n['note'] != 1)} (new securities, ...):", "uv run ql data review")])
 
 
 def _loaded(version: str) -> int:
@@ -310,26 +292,6 @@ def _blocked(args, settings) -> int:
     return 0 if b is None else 2
 
 
-def _verdict(args, settings) -> int:
-    """ql data review --kind --symbol --from --verdict: one verdict without questions."""
-    from quantlab.data.quality import set_verdict_range, set_verdicts, sids_of  # lazy: loads pandas
-    from quantlab.data.review import locked  # lazy: loads pandas
-    sid = sids_of(Store(settings.data_root), [args.symbol]).get(args.symbol)
-    if sid is None:
-        print(f"Symbol not found: {args.symbol}", file=sys.stderr)
-        return 1
-    if args.kind == "stock":
-        with locked(settings):
-            set_verdicts(settings, "stock", sid, [args.first or datetime.now(NY).date()], args.verdict, args.by, args.note)
-        print(f"{args.symbol} (sid {sid}): " + ("not a stock, no longer tracked from the next update" if args.verdict == "wrong"
-                                               else "a stock again, tracked from the next update"))
-        return 0
-    with locked(settings):
-        n = set_verdict_range(settings, args.kind, sid, args.first, args.last or args.first, args.verdict, args.by, args.note)
-    print(f"{args.symbol} (sid {sid}): recorded verdict {args.verdict} for {n} trading days")
-    return 0
-
-
 # what each answer means, shown with every item (quantlab/data/review.py); LEFT_OUT for what was left out by default
 LEFT_OUT = {
     "split": "r = the split is right: it is fetched again and written back at the next update; w or s = keep it out",
@@ -345,50 +307,45 @@ MEANING = {
     "dividend": "r = the dividend was paid; w = the amount is wrong: not paid, not in total returns from the next update",
     "note": "s = seen, close it; k = keep it open",
 }
+LIST_ROWS = 50                        # ql data review --list shows this many rows (the queue is in order, high priority first)
 NOT_A_STOCK = "n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update"
 
 
 def _data_review(args, settings, read=None) -> int:
-    """ql data review: everything an update left for a human, one item at a time; or one verdict from the options."""
+    """ql data review: everything an update left for a human, one item at a time, high priority first."""
     from quantlab.data import review  # lazy: loads pandas
     if getattr(args, "apply", None) is not None:
         return _apply(args, settings)
-    by = args.by or _git_name()
-    direct = [args.kind, args.symbol, args.first, args.verdict]
-    if args.close is not None or any(x is not None for x in direct):
-        if not by:
-            print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
-            return 2
-        if args.close is not None:
-            if not review.close_note(settings, args.close, by):
-                print(f"No open note with id {args.close}", file=sys.stderr)
-                return 1
-            print(f"Note {args.close} closed")
-            return 0
-        if any(x is None for x in direct) and not (args.kind == "stock" and args.first is None
-                                                   and None not in (args.symbol, args.verdict)):
-            print("To record a verdict give --kind, --symbol, --from and --verdict together", file=sys.stderr)
-            return 2
-        args.by = by
-        return _verdict(args, settings)
     store = Store(settings.data_root)
-    items = review.queue(settings, store, args.since, with_notes=args.notes, everything=args.everything)
+    items = review.queue(settings, store)
     if getattr(args, "json", False):          # for a program: JSON on stdout, nothing else (an empty queue too)
         print(json.dumps(review.to_json(store, items), ensure_ascii=False, indent=1))
         return 0
+    if not review.swept(settings):
+        console.status(False, "This data was never swept for suspect values, so none are listed yet",
+                       "the next update sweeps it once: uv run ql data update")
+        if not items:
+            return 0
     if not items:
-        console.status(True, "Nothing high priority left out" if not args.everything else "Nothing left out",
-                       "" if args.everything else "uv run ql data review --all lists everything")
+        console.status(True, "Nothing left out, no notes")
         return 0
+    c = review.counts(items)
+    summary = (f"{len(items)} to look at: {c['high']} high, {c['medium']} medium, {c['low']} low priority left out"
+               + (f", {c['unjudged']} that stopped an update" if c["unjudged"] else "") + f", {c['note']} notes")
     if args.list or (read is None and not sys.stdin.isatty()):
         rows = [[i.title, i.priority or "-", i.symbol or "-", _span(i),
-                 i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"] for i in items]
+                 i.reason if i.note_id is None else f"#{i.note_id} {i.reason}"] for i in items[:LIST_ROWS]]
         console.table([("WHAT", "<"), ("PRIORITY", "<"), ("SYMBOL", "<"), ("DAY", "<"), ("WHY", "<")], rows)
-        console.steps([("Look at them one by one:", "uv run ql data review")])
+        if len(items) > LIST_ROWS:
+            print(f"... and {len(items) - LIST_ROWS} more, lower priority (all of them: uv run ql data review --json)")
+        print(summary)
+        console.steps([("Look at them one by one (q stops):", "uv run ql data review")])
         return 0
+    by = _git_name()
     if not by:
-        print("Say who judges: --by NAME (or set git config --global user.name)", file=sys.stderr)
+        print("Set who judges: git config --global user.name \"Your Name\"", file=sys.stderr)
         return 2
+    print(f"{summary}. High priority first; q stops at any time, s skips.")
     read = read or input
     done = {"real": 0, "wrong": 0, "seen": 0, "not a stock": 0}
     dropped: set[int] = set()
@@ -442,7 +399,8 @@ def _apply(args, settings) -> int:
     except (OSError, ValueError) as e:
         print(f"Can't read {args.apply}: {e}", file=sys.stderr)
         return 2
-    done = review.apply(settings, Store(settings.data_root), doc, by=args.by)
+    by = (doc.get("by") if isinstance(doc, dict) else None) or _git_name()     # the file's "by" (an agent), else you
+    done = review.apply(settings, Store(settings.data_root), doc, by=by)
     console.status(True, f"{done.verdicts} verdicts recorded ({done.days} trading days), {done.notes_closed} notes closed",
                    "verdicts in " + console.rel(Path(settings.data_root) / "reviews.csv"))
     if done.verdicts and mirror.enabled(settings):

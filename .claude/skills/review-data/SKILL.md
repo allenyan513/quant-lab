@@ -15,14 +15,15 @@ verdicts; QuantLab records them. How the queue works: `docs/how-it-works/4-daily
 uv run ql data review --json > "${TMPDIR:-/tmp}/quantlab-queue.json"
 ```
 
-Add `--all` only if the user asks for every priority (by default you get the high priority items, the most traded stocks), and `--notes`
-only if they ask about notes. An empty `items` list: tell the user there is nothing to judge and stop. In cloud mode (`QUANTLAB_MODE=cloud`)
+The queue is everything left out, in order: what stopped an update, then the high priority items (the most traded stocks), medium and
+low, then the notes. It can hold a couple of thousand items: read the file with a script (count by `priority`, take the first ones), never
+print it whole. Work in queue order. An empty `items` list: tell the user there is nothing to judge and stop. In cloud mode (`QUANTLAB_MODE=cloud`)
 the queue comes from the bucket; you don't need to know which mode it is.
 
 Each item has `kind` (`split`, `cap`, `price`, `dividend`, or `note`), `symbol`, `from` / `to` (the days), `reason` (what the rule saw), `prices` (closes,
 market caps, split ratios and dividends a few trading days around it, its own days `flagged`), and `meaning` (what `real` and `wrong` would do).
-`answer.format` is the format of your answer and `answer.rules` the rules below. More than about 30 items: say how many there are and ask
-whether to do them all or the first 30.
+`answer.format` is the format of your answer and `answer.rules` the rules below. More than about 30 items: say how many there are at each priority and ask
+whether to do the high priority ones, or the first 30.
 
 ## 2. Look each item up
 
