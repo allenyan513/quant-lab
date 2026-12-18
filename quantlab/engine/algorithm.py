@@ -71,6 +71,14 @@ class Algorithm:
     def on_order_event(self, order_event):
         """Called once per fill, cancellation or invalid order (brokerage.OrderEvent)."""
 
+    def on_margin_call_warning(self):
+        """Called at a close when a margin account has less than 5% of its equity above the maintenance margin."""
+
+    def on_margin_call(self, requests):
+        """Called at a close when a margin account is below its maintenance margin, with the orders that will be placed
+        ([SubmitOrderRequest(symbol, quantity, tag)]): return the list to place (changed, or as it is)."""
+        return requests
+
     # -- Attached by the engine --
 
     def _bind(self, ctx, params: dict[str, str] | None = None) -> None:

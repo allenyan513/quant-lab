@@ -28,6 +28,7 @@ from .brokerage import (  # noqa: F401
     PortfolioTarget,
     SecurityHolding,
     SecurityPortfolioManager,
+    SubmitOrderRequest,
 )
 from .framework import (  # noqa: F401
     AlgorithmSettings,
@@ -81,7 +82,7 @@ __all__ = [
     "TimeRules", "Security", "SecurityManager", "Slice", "TradeBar", "DataNormalizationMode", "DayOfWeek", "Market",
     "Resolution", "SecurityIdentifier", "SecurityType", "Symbol", "TimeZones", "SecurityChanges", "Universe",
     "UniverseSettings", "AccountType", "BrokerageName", "ConstantFeeModel", "ConstantSlippageModel", "InteractiveBrokersFeeModel", "NullSlippageModel",
-    "OrderDirection", "OrderEvent", "OrderStatus", "OrderTicket", "OrderType", "PortfolioTarget", "SecurityHolding",
+    "OrderDirection", "OrderEvent", "OrderStatus", "OrderTicket", "OrderType", "PortfolioTarget", "SecurityHolding", "SubmitOrderRequest",
     "SecurityPortfolioManager", "AlphaModel", "ConfidenceWeightingPortfolioConstructionModel",
     "EqualWeightingPortfolioConstructionModel", "ExecutionModel", "FundamentalUniverseSelectionModel", "ImmediateExecutionModel",
     "Insight", "InsightDirection", "InsightType", "InsightWeightingPortfolioConstructionModel", "ManualUniverseSelectionModel",

@@ -159,6 +159,25 @@ class Engine(Context):
             finally:
                 self._kind = kind
 
+    def margin_call_warning(self) -> None:
+        if _overrides(self.algo, "on_margin_call_warning"):
+            kind = self._kind
+            try:
+                self._run_event("on_margin_call_warning", self.algo.on_margin_call_warning)
+            finally:
+                self._kind = kind
+
+    def margin_call(self, requests: list) -> list:
+        """The margin call's orders, as the strategy's on_margin_call returns them (unchanged if it has none)."""
+        if not _overrides(self.algo, "on_margin_call"):
+            return requests
+        out, kind = [], self._kind
+        try:
+            self._run_event("on_margin_call", lambda: out.append(self.algo.on_margin_call(list(requests))))
+        finally:
+            self._kind = kind
+        return list(out[0] or [])
+
     def on_set_date(self, which: str, d: date) -> None:
         fixed = self._fixed[which]
         label = "start date" if which == "start" else "end date"
@@ -394,6 +413,8 @@ class Engine(Context):
             stats["Margin Interest"] = f"${b.interest:,.0f}"
         if b.borrow_fees:
             stats["Borrow Fees"] = f"${b.borrow_fees:,.0f}"
+        if b.margin_calls:
+            stats["Margin Calls"] = str(b.margin_calls)
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats

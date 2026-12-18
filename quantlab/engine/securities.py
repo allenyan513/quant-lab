@@ -76,12 +76,19 @@ class Security:
         self.slippage_model = ConstantSlippageModel(DEFAULT_SLIPPAGE)
         self.leverage: float | None = None            # None: the account's (1 in a cash account, MARGIN_LEVERAGE in a margin one)
         self.borrow_rate: float | None = None         # None: SHORT_BORROW_RATE (brokerage.py)
+        self.maintenance_margin: float | None = None  # None: MAINTENANCE_MARGIN_LONG / _SHORT by direction (brokerage.py)
 
     def set_leverage(self, leverage: float) -> None:
         """Leverage for this security; counts only in a margin account (brokerage.py)."""
         if not leverage or leverage < 1:
             raise ValueError(f"leverage must be at least 1, got {leverage}")
         self.leverage = float(leverage)
+
+    def set_maintenance_margin(self, rate: float) -> None:
+        """Maintenance margin of this security, long or short, as a share of |value|, e.g. 0.5 for a volatile stock (a margin account only)."""
+        if rate is None or not 0 < rate <= 1:
+            raise ValueError(f"maintenance margin must be above 0 and at most 1, got {rate}")
+        self.maintenance_margin = float(rate)
 
     def set_borrow_rate(self, rate: float) -> None:
         """Yearly borrow fee of shorting this security, e.g. 0.30 for a hard-to-borrow stock (default SHORT_BORROW_RATE, brokerage.py)."""

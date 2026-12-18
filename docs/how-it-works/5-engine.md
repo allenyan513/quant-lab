@@ -151,6 +151,28 @@ flowchart LR
   ```
 
   The fee is charged at each close on the shorts held at the previous close: their value then (shares × close) × the rate, for each calendar day since (a weekend counts three), over a 360-day year, like the interest. A short opened and covered at the same open pays nothing, and the night after the last day is not charged. It shows as the `Borrow Fees` statistic. QuantLab has no borrow-rate data, so every stock pays the rate you give it: it does not know which stocks were hard to borrow, or that a broker could refuse or recall a borrow.
+- **Maintenance margin and margin calls.** Orders are checked against the leverage when they are placed; after that the market moves. A margin account must keep its equity at or above the **maintenance margin**: the sum over holdings of |value| × the rate, 25% for a long and 30% for a short by default (`MAINTENANCE_MARGIN_LONG`, `MAINTENANCE_MARGIN_SHORT`: the Reg T levels IBKR uses). A volatile stock can be given more:
+
+  ```python
+  self.add_equity("TSLA").set_maintenance_margin(0.5)    # 50% of its value, long or short
+  ```
+
+  The check runs at each close, after the interest and the borrow fee, as the last thing of the day:
+
+  | At the close | What happens |
+  |---|---|
+  | Equity − maintenance margin is at least 5% of equity | Nothing |
+  | Less than 5% of equity left (still at or above the maintenance margin) | `on_margin_call_warning()` is called. Nothing is sold |
+  | Equity below the maintenance margin | A **margin call**: orders waiting that would add to a position are cancelled, and market orders tagged `margin call` are made. They take the holding with the worst unrealized profit first, as few whole shares as bring the maintenance margin down to 90% of equity, then the next holding. Equity at or below zero sells everything |
+
+  The orders fill at the next open like any other order, so a gap overnight can make things worse; the next close checks again. Before they are placed, `on_margin_call(requests)` gets the list (`SubmitOrderRequest(symbol, quantity, tag)`) and returns the list to place, so a strategy can choose what to sell or sell more:
+
+  ```python
+  def on_margin_call(self, requests):
+      return [SubmitOrderRequest(r.symbol, 2 * r.quantity, "margin call x2") for r in requests]
+  ```
+
+  It shows as the `Margin Calls` statistic. A cash account never borrows, so it is never called. Not modelled: moves during the day (a real broker can sell before the close), and house margins that rise in a crash.
 - An account that already has negative cash (a paper account from before these rules) goes on: its buys are rejected until sales bring the cash back above zero.
 
 ## Corporate actions and delistings
@@ -199,6 +221,7 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Fees, Dividends, End Equity | In dollars |
 | Margin Interest | Interest paid on borrowed cash, in dollars (margin accounts only, when there was any) |
 | Borrow Fees | Borrow fees paid on shorts, in dollars (when there were any) |
+| Margin Calls | Closes that ended below the maintenance margin (margin accounts only, when there were any) |
 | Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
 | Days With Negative Cash | Trading days that ended with cash below zero |
 | Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
@@ -343,7 +366,7 @@ Names and arguments are snake_case, and strategies start with `from quantlab.str
 
 | Works | Raises `NotSupported` |
 |---|---|
-| `initialize`, `on_data`, `on_securities_changed`, `on_end_of_day`, `on_end_of_algorithm`, `on_order_event` | Callbacks `on_splits`, `on_dividends`, `on_delistings`, `on_margin_call`, brokerage events |
+| `initialize`, `on_data`, `on_securities_changed`, `on_end_of_day`, `on_end_of_algorithm`, `on_order_event`, `on_margin_call`, `on_margin_call_warning` | Callbacks `on_splits`, `on_dividends`, `on_delistings`, brokerage events |
 | `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `set_brokerage_model` (cash or margin account), `get_parameter`, `quit` | `set_warm_up`, `warm_up`, `set_fill_model`, `set_buying_power_model`, margin and settlement models |
 | `add_equity` (daily, with `leverage`), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
 | `schedule.on` with `date_rules` (`every_day`, `every`, `on`, `week_start`/`week_end`, `month_start`/`month_end`, `year_start`/`year_end`) and `time_rules` (`at`, `midnight`, `noon`, `before_market_open`, `after_market_open`, `before_market_close`, `after_market_close`, `every`) | `date_rules.today` and `time_rules.now` (live trading only) |
