@@ -3,13 +3,16 @@ of orders, and `reconcile`, which rebuilds the account day by day from what a ru
 splits, dividends), with the cash rules written out independently of the broker:
 
     at the open      splits (shares x ratio), dividends with ex-date that day (shares x amount: shorts pay), then the fills
-    at the close     margin interest on the previous close's negative cash, borrow fee on the previous close's shorts:
-                     sum of |shares| x close x rate, x calendar days since / 360
+    at the close     interest on the previous close's cash at the 1-month Treasury yield known then (BM, the latest
+                     treasury_daily row dated on or before it): negative cash in a margin account pays BM + 1.5%, positive
+                     cash earns max(BM - 0.5%, 0); then the borrow fee on the previous close's shorts: sum of
+                     |shares| x close x rate; both x calendar days since / 360
 
 It must agree with equity.csv to the cent on every day: cash, holdings (shares x close) and equity = cash + holdings; and the
 long and short columns (sum of positive / negative shares x close), which a run has exactly when it held a short. A rule the
 broker breaks in a case no test names still shows up as a day that does not add up. Works on the real store too.
 """
+import bisect
 import csv
 import math
 from collections import defaultdict
@@ -19,7 +22,13 @@ import pandas as pd
 import pytest
 
 from quantlab.data.portal import DataPortal
-from quantlab.engine.brokerage import INTEREST_DAYS, MARGIN_INTEREST_RATE, SHORT_BORROW_RATE
+from quantlab.engine.brokerage import (
+    CREDIT_SPREAD,
+    DEBIT_SPREAD,
+    INTEREST_DAYS,
+    MARGIN_INTEREST_RATE,
+    SHORT_BORROW_RATE,
+)
 
 CASH = 100_000.0
 NO_COST = "        self.set_security_initializer(lambda s: (s.set_fee_model(ConstantFeeModel(0)), s.set_slippage_model(NullSlippageModel())))\n"
@@ -66,10 +75,24 @@ def strategy(store, orders: list[tuple[date, int, float]], *, rates: dict[int, f
     return "".join(lines) + extra
 
 
-def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: float = CASH) -> dict:
+def benchmark(store):
+    """d -> the 1-month Treasury yield of the latest treasury_daily row dated on or before d (None before the first, or with
+    no table): what the account's interest follows. Read straight from the table, not through the broker's reader."""
+    t = DataPortal(store).table("treasury_daily", ["date", "month1"], order="date") if store.has("treasury_daily") else None
+    days = [] if t is None else [pd.Timestamp(x).date() for x in t["date"]]
+    values = [] if t is None else t["month1"].tolist()
+
+    def at(d: date) -> float | None:
+        i = bisect.bisect_right(days, d)
+        return float(values[i - 1]) if i else None
+    return at
+
+
+def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: float = CASH, margin: bool = True) -> dict:
     """Rebuild the account from trades.csv and the fake data, check every day of equity.csv against it, and return the totals:
-    {"borrow": fees, "interest": interest, "shares": {sid: shares at the end}, "nightly": [(day, borrow fee charged that close)],
-     "closes": [(day, equity, {sid: (shares, close)})] for every day}."""
+    {"borrow": fees, "interest": interest paid, "earned": interest earned, "shares": {sid: shares at the end},
+     "nightly": [(day, borrow fee charged that close)], "closes": [(day, equity, {sid: (shares, close)})] for every day}.
+    margin=False: a cash account, whose negative cash (none by trading) pays nothing."""
     rates = rates or {}
     eq, trades = rows(out, "equity.csv"), rows(out, "trades.csv")
     days = [date.fromisoformat(r["day"]) for r in eq]
@@ -87,8 +110,8 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
             splits[pd.Timestamp(r.date).date()].append((int(r.sid), float(r.ratio)))
         for r in p.table("dividends", ["sid", "ex_date", "amount"], f"sid in ({inn}) and ex_date between ? and ?", [days[0], days[-1]]).itertuples():
             divs[pd.Timestamp(r.ex_date).date()].append((int(r.sid), float(r.amount)))
-    shares, last = defaultdict(float), {}
-    cash, prev, per_year, borrow, interest, nightly, daily, shorted = start_cash, None, 0.0, 0.0, 0.0, [], [], False
+    shares, last, bm = defaultdict(float), {}, benchmark(store)
+    cash, prev, per_year, borrow, interest, earned, nightly, daily, shorted = start_cash, None, 0.0, 0.0, 0.0, 0.0, [], [], False
     for row, d in zip(eq, days, strict=True):
         for sid, ratio in splits[d]:                                   # the open: corporate actions first
             new = shares[sid] * ratio
@@ -100,9 +123,13 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
             cash -= q * price + fee
             shares[sid] += q
         nights = (d - prev[0]).days if prev else 0                     # the close
-        if prev and prev[1] < 0:
-            paid = -prev[1] * MARGIN_INTEREST_RATE * nights / INTEREST_DAYS
+        rate = bm(prev[0]) if prev else None
+        if prev and prev[1] < 0 and margin:
+            paid = -prev[1] * (MARGIN_INTEREST_RATE if rate is None else rate + DEBIT_SPREAD) * nights / INTEREST_DAYS
             cash, interest = cash - paid, interest + paid
+        elif prev and prev[1] > 0 and rate is not None:
+            got = prev[1] * max(rate - CREDIT_SPREAD, 0.0) * nights / INTEREST_DAYS
+            cash, earned = cash + got, earned + got
         paid = per_year * nights / INTEREST_DAYS
         cash, borrow = cash - paid, borrow + paid
         nightly.append((d, paid))
@@ -123,7 +150,7 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
         prev = (d, cash)
         daily.append((d, cash + holdings, {sid: (q, last[sid]) for sid, q in shares.items() if q}))
     assert not eq or ("short" in eq[0]) == shorted, "equity.csv has long and short columns exactly when the run held a short"
-    return {"borrow": borrow, "interest": interest, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly,
+    return {"borrow": borrow, "interest": interest, "earned": earned, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly,
             "closes": daily}
 
 

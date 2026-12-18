@@ -38,14 +38,19 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from ledger import CASH, close, reconcile, rows, stat, strategy
+from ledger import CASH, benchmark, close, reconcile, rows, stat, strategy
 
 from quantlab.data.portal import DataPortal
 from quantlab.engine.api import run_algorithm
-from quantlab.engine.brokerage import MARGIN_CALL_BUFFER, MARGIN_CALL_WARNING
+from quantlab.engine.brokerage import CREDIT_SPREAD, INTEREST_DAYS, MARGIN_CALL_BUFFER, MARGIN_CALL_WARNING
 from quantlab.testing import cases as K
 
 MON, TUE = date(2024, 3, 4), date(2024, 3, 5)
+
+
+def monday_cash(store) -> float:
+    """The cash on Monday's open: the $100k start plus Friday-to-Monday interest at the 1-month yield less 0.5%."""
+    return CASH * (1 + (benchmark(store)(date(2024, 3, 1)) - CREDIT_SPREAD) * 3 / INTEREST_DAYS)
 LOGS = """
     def on_margin_call_warning(self):
         self.log("handler: warning")
@@ -86,7 +91,7 @@ def test_a_long_below_its_maintenance_margin_is_called(runner, store):
     r, out = runner(strategy(store, [(MON, K.SPY, q)], maintenance={K.SPY: 0.55}), date(2024, 3, 1), date(2024, 3, 8))
     assert r.status == "completed", r.error
     c, o = close(store, K.SPY, MON), open_(store, K.SPY, MON)
-    equity = CASH - q * o + q * c
+    equity = monday_cash(store) - q * o + q * c
     n = math.ceil((0.55 * q * c - 0.9 * equity) / (0.55 * c))
     assert calls(out)[0] == str(MON) and call_fills(out)[0] == (str(TUE), K.SPY, -n)
     got = reconcile(store, out)
@@ -98,7 +103,7 @@ def test_a_long_below_its_maintenance_margin_is_called(runner, store):
 
 def _boundary_rate(store, q):
     c, o = close(store, K.SPY, MON), open_(store, K.SPY, MON)
-    return (CASH - q * o + q * c) / (q * c)          # the rate at which Monday's maintenance margin equals its equity
+    return (monday_cash(store) - q * o + q * c) / (q * c)          # the rate at which Monday's maintenance margin equals its equity
 
 
 def test_equal_is_fine_and_just_below_is_called(runner, store):
@@ -134,7 +139,7 @@ def test_a_short_is_called_and_bought_back(runner, store):
     assert eq > sum(abs(q_ * c_) * 0.30 for q_, c_ in pos.values())
     r, out = runner(strategy(store, [(MON, K.SPY, q)], maintenance={K.SPY: 0.70}), date(2024, 3, 1), date(2024, 3, 8))
     c, o = close(store, K.SPY, MON), open_(store, K.SPY, MON)
-    want = expected_call({K.SPY: (q, c, q * (c - o))}, {K.SPY: 0.70}, CASH - q * o + q * c)
+    want = expected_call({K.SPY: (q, c, q * (c - o))}, {K.SPY: 0.70}, monday_cash(store) - q * o + q * c)
     assert calls(out)[0] == str(MON) and call_fills(out)[0] == (str(TUE), K.SPY, want[0][1]) and want[0][1] > 0
     reconcile(store, out)
 
@@ -161,7 +166,7 @@ def test_the_worst_loser_is_sold_first(runner, store):
     r, out = runner(strategy(store, [(MON, a, qa), (MON, b, qb)], maintenance=rates), date(2024, 3, 1), date(2024, 3, 6))
     assert r.status == "completed", r.error
     pos = {s: (q, close(store, s, MON), q * (close(store, s, MON) - open_(store, s, MON))) for s, q in ((a, qa), (b, qb))}
-    equity = CASH + sum(q * (c - open_(store, s, MON)) for s, (q, c, _) in pos.items())
+    equity = monday_cash(store) + sum(q * (c - open_(store, s, MON)) for s, (q, c, _) in pos.items())
     want = expected_call(pos, rates, equity)
     assert len(want) == 2, "the case must need both holdings"
     assert [(s, q) for _, s, q in call_fills(out)] == want

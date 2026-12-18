@@ -23,7 +23,7 @@ targets += [PortfolioTarget(s, -self.short_weight / self.top) for s in losers.in
 self.set_holdings(targets, liquidate_existing_holdings=True)
 ```
 
-From January 2015 to December 2026 it made 17.2% a year, against 12.9% for SPY. The numbers by year and what to keep in mind are in the strategy's `strategies/long_short_momentum/README.md`.
+From January 2015 to December 2026 it made 18.3% a year, against 12.9% for SPY. The numbers by year and what to keep in mind are in the strategy's `strategies/long_short_momentum/README.md`.
 
 ## 2. Shorting needs a margin account
 
@@ -47,10 +47,10 @@ Selling short means borrowing shares and selling them; you buy them back later. 
 
 | Cost | How QuantLab charges it | In the example, 2015–2026 |
 |---|---|---|
-| **Borrow fee** | At each close, on the shorts held at the previous close: their value × the rate (0.5% a year by default) for each calendar day since, over a 360-day year | $67,806 (`Borrow Fees`) |
-| **Dividends** | A short pays every dividend of its stock on the ex-date: the `Dividends` statistic goes down | −$92,433 (`Dividends`), against +$159,784 for the same picks held long only |
+| **Borrow fee** | At each close, on the shorts held at the previous close: their value × the rate (0.5% a year by default) for each calendar day since, over a 360-day year | $71,472 (`Borrow Fees`) |
+| **Dividends** | A short pays every dividend of its stock on the ex-date: the `Dividends` statistic goes down | −$98,520 (`Dividends`), against +$159,849 for the same picks held long only |
 
-Together that is about 1.3% of the equity a year. QuantLab has no borrow-rate data, so every stock pays the rate you give it. The weakest stocks are often hard to borrow and cost far more; try 5% a year for every stock:
+Together that is about 1.4% of the equity a year. Something comes back too: selling short brings in cash, and positive cash earns the 1-month Treasury yield less 0.5% (`Interest Earned`, $387,890 here; nothing in the years of near-zero rates). QuantLab has no borrow-rate data, so every stock pays the rate you give it. The weakest stocks are often hard to borrow and cost far more; try 5% a year for every stock:
 
 ```python
 self.set_security_initializer(lambda s: s.set_borrow_rate(0.05))      # add to initialize
@@ -61,11 +61,11 @@ self.set_security_initializer(lambda s: s.set_borrow_rate(0.05))      # add to i
 A run that held a short gets four more statistics, and its report draws Gross, Long and Short instead of one line:
 
 ```
-  Average Exposure              50.00%      net: long − short, ÷ equity
-  Max Gross Exposure           206.91%
-  Average Gross Exposure       149.42%      long + |short|, ÷ equity: how much is at work
-  Average Long Exposure         99.71%
-  Average Short Exposure        49.71%
+  Average Exposure              49.98%      net: long − short, ÷ equity
+  Max Gross Exposure           206.47%
+  Average Gross Exposure       149.36%      long + |short|, ÷ equity: how much is at work
+  Average Long Exposure         99.67%
+  Average Short Exposure        49.69%
 ```
 
 The net exposure alone would hide the book: 100% long and 50% short shows as 50%, the same as a strategy half in cash. The gross exposure is what can lose money. When the longs fall and the shorts rise on the same day, you lose on 150% of your equity, not on 50%. `equity.csv` has the two sides per day in its `long` and `short` columns.
@@ -92,7 +92,7 @@ uv run ql backtest long_short_momentum --param short_weight=1
 Now there are 7 margin calls. The first comes at the close of 2020-06-05, when the beaten-down stocks it was short (cruise lines, oil) rebounded hard:
 
 ```
-Margin call on 2020-06-05: equity $855,939.81 is below the maintenance margin $916,076.51; +3711 CCL, +5384 ANGI, +1592 OKE, … at the next open
+Margin call on 2020-06-05: equity $886,791.78 is below the maintenance margin $948,825.23; +3845 CCL, +5578 ANGI, +1649 OKE, … at the next open
 ```
 
 The `Margin Calls` statistic counts them. Take the line out again when you are done. To choose what is sold yourself, change the requests in `on_margin_call`: return a list of `SubmitOrderRequest(symbol, quantity, tag)`.

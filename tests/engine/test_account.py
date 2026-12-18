@@ -9,7 +9,7 @@ import pytest
 
 from quantlab.data.portal import DataPortal
 from quantlab.engine.api import run_algorithm
-from quantlab.engine.brokerage import INTEREST_DAYS, MARGIN_INTEREST_RATE
+from quantlab.engine.brokerage import CREDIT_SPREAD, DEBIT_SPREAD, INTEREST_DAYS
 from quantlab.testing import cases as K
 
 NO_COST = "        self.set_security_initializer(lambda s: (s.set_fee_model(ConstantFeeModel(0)), s.set_slippage_model(NullSlippageModel())))\n"
@@ -118,9 +118,11 @@ def test_margin_allows_up_to_its_leverage_and_charges_interest(runner, store):
     assert [float(x["quantity"]) for x in rows(out, "trades.csv")] == [ok]
     assert "INVALID 0 insufficient buying power" in out.log() and "leverage 2" in out.log()
     eq = rows(out, "equity.csv")
-    borrowed = 100_000 - ok * bar(store, K.SPY, date(2024, 3, 4))
+    bm = K.TREASURY_MONTH1[date(2023, 7, 27)]                                                 # the 1-month yield in March 2024
+    earned = 100_000 * (bm - CREDIT_SPREAD) * 3 / INTEREST_DAYS                               # Friday's cash over the weekend
+    borrowed = 100_000 + earned - ok * bar(store, K.SPY, date(2024, 3, 4))
     assert borrowed < 0 and float(eq[1]["cash"]) == pytest.approx(borrowed)                   # bought at the 03-04 open
-    assert float(eq[2]["cash"]) == pytest.approx(borrowed * (1 + MARGIN_INTEREST_RATE / INTEREST_DAYS))   # one night borrowed
+    assert float(eq[2]["cash"]) == pytest.approx(borrowed * (1 + (bm + DEBIT_SPREAD) / INTEREST_DAYS))   # one night borrowed
     st = out.run_json()["statistics"]
     assert st["Margin Interest"] != "$0" and int(st["Days With Negative Cash"]) == len(eq) - 1
 

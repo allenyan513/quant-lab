@@ -2,9 +2,10 @@
 
 Author: Ligang Yan. An example of a strategy that sells short; the walk-through is [tutorial 6](../../docs/tutorials/6-long-short.md).
 
-**Conclusion**: the short side adds little return but smooths the down years. Long-short made 17.2% a year against 16.7% for
-the same picks held long only and 12.9% for SPY. Its worst fall was −50%, against −47% long only and −34% for SPY
-(January 2015 to December 17, 2026, after fees, borrow fees and the dividends the shorts paid).
+**Conclusion**: the short side adds a little return and smooths the down years. Long-short made 18.3% a year against 16.7% for
+the same picks held long only and 12.9% for SPY; about 1 point of that gap is the interest earned on the cash the shorts brought in.
+Its worst fall was −49%, against −47% long only and −34% for SPY (January 2015 to December 17, 2026, after fees, borrow fees,
+the dividends the shorts paid and interest on cash).
 
 ## How it makes money
 
@@ -27,19 +28,20 @@ uv run ql backtest long_short_momentum --param short_weight=1   # market neutral
 
 | | Long-short | Long only | SPY |
 |---|---|---|---|
-| Annual return | 17.2% | 16.7% | 12.9% |
+| Annual return | 18.3% | 16.7% | 12.9% |
 | Annual volatility | 33.5% | 34.6% | |
-| Sharpe | 0.64 | 0.62 | |
-| Worst fall | −49.6% (Jun–Nov 2026) | −46.7% (Jun–Nov 2026) | −33.7% (Feb–Mar 2020) |
+| Sharpe | 0.67 | 0.62 | |
+| Worst fall | −49.2% (Jun–Nov 2026) | −46.7% (Jun–Nov 2026) | −33.7% (Feb–Mar 2020) |
 | Average long / short / gross exposure | 100% / 50% / 149% | 100% / 0 / 100% | |
-| Fees / borrow fees / dividends | $46,002 / $67,806 / −$92,433 | $20,115 / 0 / +$159,784 | |
+| Fees / borrow fees / dividends | $47,703 / $71,472 / −$98,520 | $20,124 / 0 / +$159,849 | |
+| Interest earned / paid | $387,890 / 0 | $2,540 / $295 | |
 | Margin calls | 0 | 0 | |
 
 By year, the short side paid in the years the market fell or the weakest stocks kept falling, and cost money when they rebounded:
 
 | Year | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Long-short | +13% | −19% | +13% | +5% | +13% | +44% | −16% | +48% | +6% | +68% | +24% | +39% |
+| Long-short | +13% | −19% | +13% | +6% | +14% | +44% | −16% | +49% | +8% | +72% | +26% | +41% |
 | Long only | −4% | −8% | +22% | −8% | +32% | +59% | −9% | −7% | +15% | +66% | +32% | +43% |
 | SPY | | +12% | +22% | −5% | +31% | +18% | +29% | −18% | +26% | +25% | +18% | +6% |
 
@@ -47,7 +49,8 @@ By year, the short side paid in the years the market fell or the weakest stocks 
 
 - **Twenty stocks a side is a concentrated bet.** Volatility is about 34% a year, two and a half times SPY's, and both
   versions lost about half their value from June to November 2026.
-- **The shorts cost about 1.3% of equity a year** in borrow fees and dividends paid. QuantLab has no borrow-rate data, so every
+- **The shorts cost about 1.4% of equity a year** in borrow fees and dividends paid, and the cash they bring in earns the
+  1-month Treasury yield less 0.5% (nothing in 2015, 2016 and 2021, about 4.7% in 2023–2024). QuantLab has no borrow-rate data, so every
   stock pays 0.5% a year: the weakest stocks are often hard to borrow and cost far more, and a broker can refuse or recall
   a borrow. Try `self.set_security_initializer(lambda s: s.set_borrow_rate(0.05))` to see how much that matters.
 - **Turnover is about 12x a year.** The fees here are IBKR's per-share fees with 5 bps of slippage; a larger account would

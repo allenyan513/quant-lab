@@ -44,9 +44,14 @@
   say so. Cash never goes below zero by trading in a cash account.
 - **Margin account** (opt-in: set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)): holdings up to `leverage`
   times equity (sum of |value| / leverage of each holding <= equity; MARGIN_LEVERAGE = 2, per stock add_equity(..., leverage=) or
-  security.set_leverage). An order that would go past it is rejected the same way; orders that reduce a position always pass. Negative
-  cash pays MARGIN_INTEREST_RATE a year: at each close, on the previous close's balance, for the calendar days since (/360, as brokers count).
-  Shorts are allowed.
+  security.set_leverage). An order that would go past it is rejected the same way; orders that reduce a position always pass. Shorts are
+  allowed.
+- **Interest on cash** (2026-12-18): at each close, on the previous close's balance, for the calendar days since (/360, as brokers count),
+  at the rate known at that previous close. The benchmark (BM) is the 1-month Treasury yield (treasury_daily, DataPortal.treasury_yield).
+  Negative cash in a margin account pays BM + DEBIT_SPREAD (1.5%): the Margin Interest statistic. Positive cash, in either account and
+  short-sale proceeds included, earns max(BM - CREDIT_SPREAD (0.5%), 0): the Interest Earned statistic. With no benchmark known (no
+  table, or a day before its first row), negative cash pays MARGIN_INTEREST_RATE (6%) and positive cash earns nothing, as before.
+  Not modelled: IBKR's tiers (lower spreads on large balances, nothing on the first $10,000 of cash).
 - **Borrow fee** (2026-12-17): a short pays for the shares it borrows, SHORT_BORROW_RATE a year by default, per stock
   security.set_borrow_rate (a hard-to-borrow stock costs far more). Charged at each close on the shorts held at the previous close, at that
   close's value (|shares| x price) and rate, for each calendar day since (a weekend counts 3), over a 360-day year, like the interest above.
@@ -82,7 +87,9 @@ HALT_LIMIT = 60                       # a held security with no price this many 
 PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
 BAND_DAYS = 3                         # a close outside the band from the last accepted close is held back until it has stayed there this many closes
 MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (Reg T for US equities)
-MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account: roughly what IBKR charged retail accounts in 2025 (benchmark + 1.5%)
+MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account when no benchmark rate is known (no treasury_daily)
+DEBIT_SPREAD = 0.015                  # negative cash in a margin account pays the benchmark (1-month Treasury yield) plus this (IBKR Pro: BM + 1.5%)
+CREDIT_SPREAD = 0.005                 # positive cash earns the benchmark less this, never below 0 (IBKR Pro: BM - 0.5%)
 INTEREST_DAYS = 360                   # interest is counted per calendar day over a 360-day year, as brokers do
 MAINTENANCE_MARGIN_LONG = 0.25       # a margin account's maintenance margin on a long: |value| x this (Reg T / FINRA, IBKR)
 MAINTENANCE_MARGIN_SHORT = 0.30      # ... and on a short (IBKR)
@@ -519,7 +526,9 @@ class Broker:
         self.account_type = AccountType.CASH
         self.brokerage_name = BrokerageName.DEFAULT
         self.interest = 0.0                       # margin interest paid so far
-        self._last_close: tuple[date, float] | None = None     # (day, cash) at the previous close: interest is charged on it
+        self.interest_earned = 0.0                # interest earned on positive cash so far
+        # (day, cash, benchmark rate known then or None) at the previous close: the next close's interest is counted on it
+        self._last_close: tuple[date, float, float | None] | None = None
         self.borrow_fees = 0.0                    # borrow fees paid on shorts so far
         self._borrow_per_year = 0.0               # what the shorts held at the previous close cost a year (value x rate, summed)
         self._said_borrow = False
@@ -854,11 +863,18 @@ class Broker:
                 self._mark.pop(sid, None)
                 self._kept.pop(sid, None)
                 self._outside.pop(sid, None)
-        if self.account_type == AccountType.MARGIN and self._last_close is not None and self._last_close[1] < 0:
-            # the cash borrowed overnight: the previous close's balance, for each calendar day since (a weekend counts 3)
-            paid = -self._last_close[1] * MARGIN_INTEREST_RATE * (day - self._last_close[0]).days / INTEREST_DAYS
-            self.cash -= paid
-            self.interest += paid
+        if self._last_close is not None:
+            # interest on the previous close's balance, at the rate known then, for each calendar day since (a weekend counts 3)
+            prev_day, prev_cash, bm = self._last_close
+            years = (day - prev_day).days / INTEREST_DAYS
+            if prev_cash < 0 and self.account_type == AccountType.MARGIN:
+                paid = -prev_cash * (MARGIN_INTEREST_RATE if bm is None else bm + DEBIT_SPREAD) * years
+                self.cash -= paid
+                self.interest += paid
+            elif prev_cash > 0 and bm is not None:
+                got = prev_cash * max(bm - CREDIT_SPREAD, 0.0) * years
+                self.cash += got
+                self.interest_earned += got
         if self._last_close is not None and self._borrow_per_year:
             # the shares borrowed overnight: the previous close's shorts, at that close's value and rate, for each calendar day since
             paid = self._borrow_per_year * (day - self._last_close[0]).days / INTEREST_DAYS
@@ -869,11 +885,13 @@ class Broker:
             self._said_borrow = True
             self.ctx.log("LOG", f"Shorts held at the close of {day} pay a borrow fee, ${self._borrow_per_year:,.2f} a year at today's value "
                                 f"(default {SHORT_BORROW_RATE:.2%} a year; per stock: security.set_borrow_rate)")
-        self._last_close = (day, self.cash)
+        self._last_close = (day, self.cash, self.ctx.benchmark_rate(day) if self.cash else None)     # the rate for the night ahead
         if self.cash < 0 and not self._said_negative:
             self._said_negative = True
             self.ctx.log("LOG", f"Cash went below zero on {day} ({self.cash:,.2f}): "
-                         + (f"borrowed on margin at {MARGIN_INTEREST_RATE:.2%} a year" if self.account_type == AccountType.MARGIN
+                         + ("borrowed on margin at " + (f"{MARGIN_INTEREST_RATE:.2%} a year (no Treasury yield known)" if self._last_close[2] is None
+                                                       else f"{self._last_close[2] + DEBIT_SPREAD:.2%} a year (1-month Treasury + {DEBIT_SPREAD:.1%})")
+                            if self.account_type == AccountType.MARGIN
                             else "a cash account does not borrow, so buys are rejected until sales bring it back above zero"))
         values = [h.holdings_value for h in self.portfolio.values() if h.quantity]
         long, short = sum(v for v in values if v > 0), sum(v for v in values if v < 0)
