@@ -223,10 +223,10 @@ This is optional. At the end of an update a line says what was left out and how 
   Suspect, so left out: 1 split, 41 runs of values; 3 high priority (optional: look at them)
     uv run ql data review
   3 notes (new securities, ...):
-    uv run ql data review --notes
+    uv run ql data review
 ```
 
-`ql data review` (`quantlab/data/review.py`) goes through them one at a time, by priority: the stock's median daily dollar volume (close × volume over its history), the most traded first. That is how much the stock matters to a backtest, and unlike its market cap it isn't moved by the share count that is so often the suspect part. By default only the **high** priority ones are listed ($100 million a day or more, `PRIORITY`); `--all` lists every one, medium ($20 million or more) and low after them. On five years of data that is a few dozen high priority items, against a couple of thousand in all.
+`ql data review` (`quantlab/data/review.py`) goes through them one at a time, by priority: the stock's median daily dollar volume (close × volume over its history), the most traded first. That is how much the stock matters to a backtest, and unlike its market cap it isn't moved by the share count that is so often the suspect part. Everything is listed, the **high** priority ones first ($100 million a day or more, `PRIORITY`), then medium ($20 million or more) and low; what stopped an update comes before them and the notes after. On five years of data that is a few dozen high priority items, against a couple of thousand in all, so stop when the rest matters too little: `q` quits at any time, and what you didn't answer stays left out.
 
 | What | Your answer |
 |---|---|
@@ -234,7 +234,7 @@ This is optional. At the end of an update a line says what was left out and how 
 | Market cap left out (a run of days) | real puts it back from the next update; wrong or skip keeps it out |
 | Price left out | the same |
 | any of these, on a security that is not a stock at all | not a stock: no longer tracked |
-| Note (with `--notes`): something an update recorded in `data/jobs/issues.json`, like a new security, an inferred symbol change, a split announced before the price moved | seen (closed) or keep |
+| Note (last in the queue): something an update recorded in `data/jobs/issues.json`, like a new security, an inferred symbol change, a split announced before the price moved | seen (closed) or keep |
 
 Each item shows the closes (and market caps) a few trading days before and after, with its own days marked `>`, so you can judge it without looking anything up:
 
@@ -250,18 +250,20 @@ Each item shows the closes (and market caps) a few trading days before and after
   (real, wrong, not a stock, skip, quit) [r/w/n/s/q] >
 ```
 
-**Not a stock** is for a security FMP lists as common stock that isn't one: ELC, a mortgage bond of Entergy Louisiana trading around $18, came with a share count that jumped six-fold overnight. Answering `n` records it in `reviews.csv` (kind `stock`, verdict `wrong`); the next update makes it `security_type` `other`, like a preferred or a warrant: registered, no longer fetched, never in a stock pool, and none of its values asked about again. `--kind stock --verdict real` undoes it. Names alone can't find these (most companies with "Mortgage" or "Senior" in the name are real stocks), so a person decides.
+**Not a stock** is for a security FMP lists as common stock that isn't one: ELC, a mortgage bond of Entergy Louisiana trading around $18, came with a share count that jumped six-fold overnight. Answering `n` records it in `reviews.csv` (kind `stock`, verdict `wrong`); the next update makes it `security_type` `other`, like a preferred or a warrant: registered, no longer fetched, never in a stock pool, and none of its values asked about again. A file with `{"kind": "stock", "symbol": "ELC", "from": "…", "verdict": "real", "source": "…"}` given to `--apply` (below) undoes it. Names alone can't find these (most companies with "Mortgage" or "Senior" in the name are real stocks), so a person decides.
 
-Your git user name is recorded as the judge (`--by` to give another). Suspect values with no verdict at all (data never swept yet) are listed too, from the last three months (`--since` for further back).
+Your git user name is recorded as the judge. The queue lists what the updates recorded: data pulled before 2026-12-15 and not updated since was never swept for suspect values, and `ql data review` says so until the next update sweeps it once.
+
+The command has three options, and nothing else (2026-12-18):
 
 ```bash
-uv run ql data review --list                         # only list them
-uv run ql data review --all                          # every priority, not only high
-uv run ql data review --notes                        # the notes as well
-uv run ql data review --kind price --symbol XYZ --from 2026-12-11 --verdict wrong --note "bad print"
-uv run ql data review --kind stock --symbol ELC --verdict wrong --note "a bond"   # not a stock
-uv run ql data review --close 12                     # mark note 12 as seen
+uv run ql data review                                # one by one, high priority first; q stops
+uv run ql data review --list                         # the first 50 and how many at each priority, asking nothing
+uv run ql data review --json                         # all of it as JSON, for an AI agent (below)
+uv run ql data review --apply verdicts.json          # record a file of verdicts: an agent's, or one you wrote by hand
 ```
+
+To record a verdict without going through the queue (you already know the answer), write it in the `--apply` format below and apply it.
 
 ### Letting an AI agent judge them
 

@@ -11,11 +11,12 @@ queue lists what was left out, by priority, so a person can put back what matter
             it back, w keeps it out
 
 Priority is the stock's median daily dollar volume (close x volume over its history): how much it matters to a backtest,
-and unlike its market cap not moved by the share count that is often the suspect part. By default only the high
-priority ones are listed (PRIORITY); all=True lists every one. Suspect values with no verdict at all (data never swept:
-an update since 2026-12-15 sweeps it) and what stopped an update without verdicts to keep are listed too. Notes (a new
-security, a symbol change inferred, ...) only with notes=True. A verdict goes to reviews.csv and the next update acts on
-it. Nothing here changes the data.
+and unlike its market cap not moved by the share count that is often the suspect part. Everything is listed, high
+priority first (PRIORITY), so a person can stop when the rest matters too little. What stopped an update without
+verdicts to keep comes first; the open notes (a new security, a symbol change inferred, ...) last. The queue reads only
+what the updates recorded: data never swept for suspects (swept is False: pulled before 2026-12-15 and not updated
+since) has none recorded until its next update. A verdict goes to reviews.csv and the next update acts on it. Nothing
+here changes the data (2026-12-18: one queue, no options to pick part of it).
 
 For a program (an AI agent that looks things up for you, 2026-12-17):
 
@@ -42,7 +43,6 @@ from quantlab.data import lock, notes, quality, settle
 from quantlab.data.blocked import blocked
 from quantlab.data.store import Store
 
-REVIEW_SESSIONS = 63                  # suspect values are looked for in this many recent trading days (about 3 months)
 AROUND = 3                            # trading days of prices shown before and after an item
 
 KINDS = ("split", "cap", "price", "dividend", "note")
@@ -84,30 +84,20 @@ class Item:
         return LEFT_OUT[self.kind] if self.left_out else TITLE[self.kind]
 
 
-def queue(settings, store: Store, since: date | None = None, with_notes: bool = False,
-          everything: bool = False) -> list[Item]:
-    """What a person may look at: what stopped the last update (splits first), what was left out by default (high
-    priority only, unless everything), suspect caps, prices and dividends with no verdict, then notes if with_notes.
-    since: look for suspect values with no verdict from this day (default: the last REVIEW_SESSIONS trading days)."""
-    reviews = quality.FileReviews(settings)
-    gone = quality.not_stocks(reviews)
+def queue(settings, store: Store) -> list[Item]:
+    """What a person may look at, in order: what stopped the last update (splits first), what was left out by default
+    (left_out: high priority first), then the open notes."""
+    gone = quality.not_stocks(quality.FileReviews(settings))
     items: list[Item] = [_stuck(i) for c in (blocked(settings) or {"checks": []})["checks"] for i in c["items"]
                          if i["verdict"] is None and i.get("kind") in JUDGED and i.get("sid") not in gone]
     items.sort(key=lambda i: i.kind != "split")
-    items += [i for i in left_out(settings, store) if everything or i.priority == "high"]
-    seen = {(i.kind, i.sid, i.first) for i in items}
-    last = store.info("prices_daily").get("max_date") if store.has("prices_daily") else None
-    if last is not None:
-        last = date.fromisoformat(str(last)[:10])
-        first = since or cal.sessions_between(last - timedelta(days=REVIEW_SESSIONS * 2), last)[-REVIEW_SESSIONS:][0]
-        kinds = [k for k, table in (("cap", "market_cap"), ("price", "prices_daily"), ("dividend", "dividends"))
-                 if store.has(table)]
-        for kind in kinds:
-            found = [_item(kind, r) for r in quality.suspects(store, kind, reviews, first=first, last=last).itertuples()]
-            items += [i for i in found if (i.kind, i.sid, i.first) not in seen]
-    if with_notes:
-        items += note_items(settings, store)
-    return items
+    return items + left_out(settings, store) + note_items(settings, store)
+
+
+def swept(settings) -> bool:
+    """Whether the data was swept for suspect values (settle.sweep: the first load, or any update since 2026-12-15).
+    Data never swept has none recorded, so the queue holds none of them yet."""
+    return bool(notes.read_json(settings, settle.SWEPT, default={}).get("through"))
 
 
 def left_out(settings, store: Store) -> list[Item]:
@@ -145,14 +135,15 @@ def note_items(settings, store: Store) -> list[Item]:
 
 
 def counts(items: list[Item]) -> dict[str, int]:
-    """How many of each: what `ql data update` prints when it is done. splits_out: splits left out; left_out: runs of
-    values left out; high: how many of those are high priority; split, cap, price, dividend: items with no verdict yet
-    (unjudged: their sum); note."""
+    """How many of each: what `ql data update` and `ql data review --list` print. splits_out: splits left out;
+    left_out: runs of values left out; high, medium, low: what was left out at each priority; split, cap, price,
+    dividend: what stopped an update, with no verdict yet (unjudged: their sum); note."""
     out = {k: sum(1 for i in items if i.kind == k and not i.left_out) for k in KINDS}
     out["unjudged"] = sum(out[k] for k in JUDGED)
     out["splits_out"] = sum(1 for i in items if i.left_out and i.kind == "split")
     out["left_out"] = sum(1 for i in items if i.left_out and i.kind != "split")
-    out["high"] = sum(1 for i in items if i.left_out and i.priority == "high")
+    for p in ("high", "medium", "low"):
+        out[p] = sum(1 for i in items if i.left_out and i.priority == p)
     return out
 
 
@@ -246,7 +237,7 @@ MEANING = {   # what each verdict does, given with every item of to_json (the in
                  "wrong": "the amount is wrong: it is not paid and not in total returns"},
 }
 APPLY_FORMAT = {
-    "by": "who judged, e.g. agent:claude (ql data review --by overrides it)",
+    "by": "who judged, e.g. agent:claude (left out: your git user name)",
     "verdicts": [{"kind": "cap | price | dividend | split | stock", "symbol": "the item's symbol (or sid: its number)",
                   "from": "YYYY-MM-DD, the item's from", "to": "YYYY-MM-DD, the item's to (left out: = from)",
                   "verdict": "real | wrong (kind stock, wrong: it is not a stock at all, stop tracking it)",
@@ -305,7 +296,7 @@ def apply(settings, store: Store, doc: dict, by: str | None = None) -> Applied:
                             fix="ql data review --json shows the format under answer.format")
     by = by or doc.get("by")
     entries, ids = doc.get("verdicts") or [], doc.get("close_notes") or []
-    problems = [] if by else ["say who judged: \"by\" in the file, or --by"]
+    problems = [] if by else ["say who judged: \"by\" in the file (or set git config --global user.name)"]
     if not isinstance(entries, list) or not isinstance(ids, list):
         problems.append("\"verdicts\" and \"close_notes\" must be lists")
         entries, ids = [], []
@@ -389,11 +380,6 @@ def _stuck(i: dict) -> Item:
     else:
         reason = i.get("reason", "")
     return Item(i["kind"], int(i["sid"]), i.get("symbol"), day, last, reason)
-
-
-def _item(kind: str, r) -> Item:
-    return Item(kind, int(r.sid), r.symbol if isinstance(r.symbol, str) else None, r.date.date(), r.last_date.date(),
-                r.reason)
 
 
 def _runs(days: list[date]) -> list[tuple[date, date]]:
