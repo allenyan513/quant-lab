@@ -1,8 +1,15 @@
 {
   "author": "Ligang Yan",
-  "description": "Hold great businesses bought at fair prices for years, the way Buffett's long book does",
+  "description": "Buffett's long book as the 13F research found it: cheap big companies drawn at random, laggards sold after a year, a third in cash, trades spread over quarters",
   "parameters": {
-    "bonds": "IEF"
+    "slots": 20,
+    "largest": 500,
+    "pool": 0.1,
+    "cash_target": 0.3333,
+    "band": 0.05,
+    "hold_days": 365,
+    "seed": 0,
+    "cash_etf": "SHY"
   },
   "outputs": {
     "enabled": false
