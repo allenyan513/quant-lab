@@ -47,6 +47,16 @@
   security.set_borrow_rate (a hard-to-borrow stock costs far more). Charged at each close on the shorts held at the previous close, at that
   close's value (|shares| x price) and rate, for each calendar day since (a weekend counts 3), over a 360-day year, like the interest above.
   A short opened and covered at the same open pays nothing; the night after the last day is not charged. It shows as the Borrow Fees statistic.
+- **Maintenance margin and margin calls** (2026-12-18): a margin account must keep equity >= the maintenance margin, the sum over
+  holdings of |value| x rate: MAINTENANCE_MARGIN_LONG (25%) for a long, MAINTENANCE_MARGIN_SHORT (30%) for a short (IBKR's Reg T
+  levels), per stock security.set_maintenance_margin. Checked at each close, after the borrow fee, as the last thing of the day:
+  - margin left (equity - maintenance) below MARGIN_CALL_WARNING (5%) of equity: on_margin_call_warning() is called, nothing is sold;
+  - equity below the maintenance margin (equal is fine): a margin call. Orders waiting that would add to a position are canceled, and
+    market orders (tag "margin call") are made to bring the maintenance margin down to (1 - MARGIN_CALL_BUFFER) = 90% of equity:
+    the holding with the worst unrealized profit first, as few whole shares as that needs, then the next. on_margin_call(requests)
+    may change the list ([SubmitOrderRequest(symbol, quantity, tag)]); what it returns is placed. The orders fill at the next open
+    like any other, so a gap overnight can make things worse, and the next close checks again. Equity at or below zero sells everything.
+  A cash account never borrows, so it is never called. It shows as the Margin Calls statistic.
 - An account that already has negative cash (a paper account from before these rules) is not stopped: its buys are rejected until sales bring
   the cash back above zero, and a cash account charges no interest on it.
 
@@ -70,6 +80,10 @@ BAND_DAYS = 3                         # a close outside the band from the last a
 MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (Reg T for US equities)
 MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account: roughly what IBKR charged retail accounts in 2025 (benchmark + 1.5%)
 INTEREST_DAYS = 360                   # interest is counted per calendar day over a 360-day year, as brokers do
+MAINTENANCE_MARGIN_LONG = 0.25       # a margin account's maintenance margin on a long: |value| x this (Reg T / FINRA, IBKR)
+MAINTENANCE_MARGIN_SHORT = 0.30      # ... and on a short (IBKR)
+MARGIN_CALL_WARNING = 0.05           # on_margin_call_warning when equity - maintenance margin is less than this share of equity
+MARGIN_CALL_BUFFER = 0.10            # a margin call sells until the maintenance margin is at most (1 - this) x equity
 SHORT_BORROW_RATE = 0.005             # a year, on the value of the shares a short borrows: roughly what an easy-to-borrow US stock costs
                                       # at IBKR (general collateral); a hard-to-borrow one can cost tens of percent: security.set_borrow_rate
 
@@ -450,6 +464,15 @@ class DayRecord:
 
 
 @dataclass
+class SubmitOrderRequest:
+    """An order a margin call will place: a market order of `quantity` shares (negative sells) of `symbol`. on_margin_call(requests)
+    gets a list of them and returns the list to place."""
+    symbol: Symbol
+    quantity: float
+    tag: str = "margin call"
+
+
+@dataclass
 class Fill:
     """Fill records (written to trades.csv in the run directory)."""
     day: date
@@ -494,6 +517,8 @@ class Broker:
         self.borrow_fees = 0.0                    # borrow fees paid on shorts so far
         self._borrow_per_year = 0.0               # what the shorts held at the previous close cost a year (value x rate, summed)
         self._said_borrow = False
+        self.margin_calls = 0                     # margin calls so far
+        self._said_warning = False
         self._margin_cache: tuple | None = None   # (algorithm time, fills so far, margin the holdings use): holdings change only at fills
         self._said_leverage = False
 
@@ -530,6 +555,17 @@ class Broker:
         sec = self.ctx.security_of(symbol)
         lev = getattr(sec, "leverage", None) if sec else None
         return float(lev) if lev and lev > 0 else MARGIN_LEVERAGE
+
+    def maintenance_of(self, h: SecurityHolding) -> float:
+        """The maintenance margin rate of a holding: security.set_maintenance_margin, or the long / short default."""
+        rate = getattr(self.ctx.security_of(h.symbol), "maintenance_margin", None)
+        if rate is not None:
+            return float(rate)
+        return MAINTENANCE_MARGIN_LONG if h.quantity > 0 else MAINTENANCE_MARGIN_SHORT
+
+    def maintenance_margin(self) -> float:
+        """What a margin account must keep as equity: the sum over holdings of |value| x maintenance rate."""
+        return sum(abs(h.holdings_value) * self.maintenance_of(h) for h in self.portfolio.values() if h.quantity)
 
     def borrow_rate_of(self, symbol: Symbol) -> float:
         """The yearly borrow fee of shorting this security: security.set_borrow_rate, or SHORT_BORROW_RATE."""
@@ -830,6 +866,42 @@ class Broker:
                             else "a cash account does not borrow, so buys are rejected until sales bring it back above zero"))
         holdings = self.portfolio.total_holdings_value
         self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings))
+        if self.account_type == AccountType.MARGIN:
+            self._check_margin(day, self.cash + holdings)
+
+    def _check_margin(self, day: date, equity: float) -> None:
+        """The close's margin check (module docstring): a warning, or a margin call whose orders fill at the next open."""
+        held = [h for h in self.portfolio.values() if h.quantity]
+        required = sum(abs(h.holdings_value) * self.maintenance_of(h) for h in held)
+        if equity >= required:
+            if held and equity - required < MARGIN_CALL_WARNING * equity:
+                if not self._said_warning:
+                    self._said_warning = True
+                    self.ctx.log("LOG", f"Margin call warning on {day}: equity ${equity:,.2f}, maintenance margin ${required:,.2f} "
+                                        f"(less than {MARGIN_CALL_WARNING:.0%} of equity left; said once)")
+                self.ctx.margin_call_warning()
+            return
+        target, left = (1 - MARGIN_CALL_BUFFER) * equity, required
+        requests = []
+        for h in sorted(held, key=lambda h: (h.unrealized_profit, h.symbol.value)):     # the worst loser first
+            if left <= target:
+                break
+            per_share = abs(h.holdings_value) / abs(h.quantity) * self.maintenance_of(h)
+            if per_share <= 0:
+                continue                              # no price: nothing to sell it at
+            n = min(abs(h.quantity), math.ceil((left - target) / per_share - 1e-9))
+            left -= n * per_share
+            requests.append(SubmitOrderRequest(h.symbol, -math.copysign(n, h.quantity)))
+        self.margin_calls += 1
+        self.ctx.log("LOG", f"Margin call on {day}: equity ${equity:,.2f} is below the maintenance margin ${required:,.2f}; "
+                            + ", ".join(f"{r.quantity:+g} {r.symbol.value}" for r in requests) + " at the next open")
+        requests = self.ctx.margin_call(requests)
+        for o in list(self.pending):
+            now = self.portfolio[o.symbol].quantity
+            if abs(now + o.quantity) > abs(now):
+                self.cancel(o.id, "margin call: an order that adds to a position is canceled")
+        for r in requests:
+            self.submit(r.symbol, r.quantity, tag=r.tag)
 
     def _guard(self, h: SecurityHolding, day: date, close: float, ref: float | None) -> float:
         """The price a holding is marked at: its close, unless the close is PRICE_BAND times away from the last accepted

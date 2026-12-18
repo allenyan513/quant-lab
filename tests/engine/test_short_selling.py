@@ -1,14 +1,6 @@
 """Short selling in a margin account (quantlab/engine/brokerage.py): the borrow fee. Fake data only.
 
-How these tests check the broker: `reconcile` rebuilds the account day by day from what the run wrote (trades.csv) and from the
-fake data (raw closes, splits, dividends), with the fee rules written out here independently of the broker:
-
-    at the open      splits (shares x ratio), dividends with ex-date that day (shares x amount: shorts pay), then the fills
-    at the close     margin interest on the previous close's negative cash, borrow fee on the previous close's shorts:
-                     sum of |shares| x close x rate, x calendar days since / 360
-
-and it must agree with equity.csv to the cent on every day: cash, holdings (shares x close) and equity = cash + holdings.
-A rule the broker breaks in a case no test names still shows up as a day that does not add up.
+Every test checks the run day by day with tests/engine/ledger.py `reconcile` (cash, holdings and equity to the cent).
 
 The cases (rows: what happens; each named test covers the cells marked):
 
@@ -32,114 +24,20 @@ The cases (rows: what happens; each named test covers the cells marked):
 
 Not modelled (docs/how-it-works/5-engine.md): intraday moves, recalls of borrowed shares, a rate that changes over time by itself.
 """
-import csv
+
 import json
 import math
 import random
-from collections import defaultdict
 from datetime import date
 
 import pandas as pd
 import pytest
+from ledger import MARGIN, NO_COST, close, reconcile, rows, stat, strategy
 
 from quantlab.data.portal import DataPortal
 from quantlab.engine.api import run_algorithm
-from quantlab.engine.brokerage import INTEREST_DAYS, MARGIN_INTEREST_RATE, SHORT_BORROW_RATE
+from quantlab.engine.brokerage import INTEREST_DAYS, SHORT_BORROW_RATE
 from quantlab.testing import cases as K
-
-CASH = 100_000.0
-NO_COST = "        self.set_security_initializer(lambda s: (s.set_fee_model(ConstantFeeModel(0)), s.set_slippage_model(NullSlippageModel())))\n"
-MARGIN = "        self.set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN)\n"
-
-
-def rows(out, name):
-    with open(out.run_dir / name, encoding="utf-8") as f:
-        return list(csv.DictReader(f))
-
-
-def close(store, sid, day) -> float:
-    px = DataPortal(store).prices([sid], ("close",), first=day, last=day, adjust="raw")
-    return float(px["close"].iloc[0])
-
-
-def ticker(store, sid) -> str:
-    return str(DataPortal(store).securities().loc[sid, "symbol_pub"])
-
-
-def strategy(store, orders: list[tuple[date, int, float]], *, rates: dict[int, float] | None = None, costs=False,
-             margin=True, kind="market_order") -> str:
-    """A strategy that places `orders` (day, sid, shares; or weight with kind="set_holdings") at 09:00 on those days."""
-    sids = sorted({sid for _, sid, _ in orders} | set(rates or {}))
-    lines = ["\nclass T(Algorithm):\n    def initialize(self):\n        self.set_cash(100_000)\n",
-             "" if costs else NO_COST, MARGIN if margin else "", "        self.s = {}\n"]
-    for sid in sids:
-        lines.append(f'        sec = self.add_equity("{ticker(store, sid)}")\n        self.s[{sid}] = sec.symbol\n')
-        if rates and sid in rates:
-            lines.append(f"        sec.set_borrow_rate({rates[sid]!r})\n")
-    by_day = defaultdict(list)
-    for day, sid, q in orders:
-        by_day[day].append((sid, q))
-    for i, day in enumerate(sorted(by_day)):
-        lines.append(f"        self.schedule.on(self.date_rules.on({day.year}, {day.month}, {day.day}), self.time_rules.at(9, 0), self.go{i})\n")
-    for i, (_, todo) in enumerate(sorted(by_day.items())):
-        lines.append(f"    def go{i}(self):\n")
-        lines += [f"        self.{kind}(self.s[{sid}], {q!r})\n" for sid, q in todo]
-    return "".join(lines)
-
-
-def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: float = CASH) -> dict:
-    """Rebuild the account from trades.csv and the fake data, check every day of equity.csv against it, and return the totals:
-    {"borrow": fees, "interest": interest, "shares": {sid: shares at the end}, "nightly": [(day, borrow fee charged that close)]}."""
-    rates = rates or {}
-    eq, trades = rows(out, "equity.csv"), rows(out, "trades.csv")
-    days = [date.fromisoformat(r["day"]) for r in eq]
-    sids = sorted({int(t["sid"]) for t in trades})
-    fills = defaultdict(list)
-    for t in trades:
-        fills[date.fromisoformat(t["day"])].append((int(t["sid"]), float(t["quantity"]), float(t["price"]), float(t["fee"])))
-    p = DataPortal(store)
-    closes, splits, divs = {}, defaultdict(list), defaultdict(list)
-    if sids:
-        px = p.prices(sids, ("close",), first=days[0], last=days[-1], adjust="raw")["close"]
-        closes = {(int(s), pd.Timestamp(d).date()): float(v) for (s, d), v in px.items() if math.isfinite(v)}
-        inn = ",".join(map(str, sids))
-        for r in p.table("splits", ["sid", "date", "ratio"], f"sid in ({inn}) and date between ? and ?", [days[0], days[-1]]).itertuples():
-            splits[pd.Timestamp(r.date).date()].append((int(r.sid), float(r.ratio)))
-        for r in p.table("dividends", ["sid", "ex_date", "amount"], f"sid in ({inn}) and ex_date between ? and ?", [days[0], days[-1]]).itertuples():
-            divs[pd.Timestamp(r.ex_date).date()].append((int(r.sid), float(r.amount)))
-    shares, last = defaultdict(float), {}
-    cash, prev, per_year, borrow, interest, nightly = start_cash, None, 0.0, 0.0, 0.0, []
-    for row, d in zip(eq, days, strict=True):
-        for sid, ratio in splits[d]:                                   # the open: corporate actions first
-            new = shares[sid] * ratio
-            assert new == math.trunc(new), "these cases never leave a fraction of a share"
-            shares[sid] = new
-        for sid, amount in divs[d]:
-            cash += shares[sid] * amount
-        for sid, q, price, fee in fills[d]:                            # then the fills
-            cash -= q * price + fee
-            shares[sid] += q
-        nights = (d - prev[0]).days if prev else 0                     # the close
-        if prev and prev[1] < 0:
-            paid = -prev[1] * MARGIN_INTEREST_RATE * nights / INTEREST_DAYS
-            cash, interest = cash - paid, interest + paid
-        paid = per_year * nights / INTEREST_DAYS
-        cash, borrow = cash - paid, borrow + paid
-        nightly.append((d, paid))
-        for sid in shares:
-            if (sid, d) in closes:
-                last[sid] = closes[(sid, d)]
-        holdings = sum(q * last[sid] for sid, q in shares.items() if q)
-        per_year = sum(-q * last[sid] * rates.get(sid, SHORT_BORROW_RATE) for sid, q in shares.items() if q < 0)
-        assert float(row["cash"]) == pytest.approx(cash, abs=1e-6), f"cash on {d}"
-        assert float(row["holdings"]) == pytest.approx(holdings, abs=1e-6), f"holdings on {d}"
-        assert float(row["equity"]) == pytest.approx(cash + holdings, abs=1e-6), f"equity on {d}"
-        prev = (d, cash)
-    return {"borrow": borrow, "interest": interest, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly}
-
-
-def stat(out, name):
-    return out.run_json()["statistics"].get(name)
 
 
 def test_a_short_pays_the_fee_each_night_worked_by_hand(runner, store):
