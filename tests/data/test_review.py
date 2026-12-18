@@ -110,13 +110,20 @@ def test_the_list_counts_by_priority_and_asks_nothing(broken, capsys):
     assert "1 notes" in out and judged(settings).empty and Q.open_issues(settings)       # nothing recorded
 
 
-def test_data_never_swept_says_so(broken, capsys):
+def test_data_never_swept_says_so(broken, capsys, monkeypatch):
     """Data pulled before the sweep (2026-12-15) and not updated since has nothing recorded: the queue says to update."""
     settings = broken[0]
     (settings.data_root / settle.SWEPT).unlink()
     assert not review.swept(settings)
     assert data_cli._data_review(_args(list=True), settings) == 0
-    assert "never swept" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "never swept" in out and "uv run ql data update" in out
+    monkeypatch.setattr(data_cli.mirror, "enabled", lambda settings: True)   # cloud mode: only the cloud's daily run updates
+    monkeypatch.setattr(review, "swept", lambda settings: False)              # the bucket (read without one here)
+    monkeypatch.setattr(review, "queue", lambda settings, store: [])
+    assert data_cli._data_review(_args(list=True), settings) == 0
+    out = capsys.readouterr().out
+    assert "the next daily run in the cloud sweeps it" in out and "ql data update" not in out
 
 
 def test_a_laptop_update_records_its_checks(broken, monkeypatch, capsys):
