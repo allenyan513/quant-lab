@@ -114,6 +114,10 @@ def test_a_quarter_is_the_original_plus_secret_positions_disclosed_later():
     restated = base.assign(known_date=pd.Timestamp("2020-12-01"), shares=[11, 21], amendment="RESTATEMENT", accession="3")
     q = sec13f.quarters(pd.concat([base, restated])).set_index("cusip")
     assert q["shares"].to_dict() == {"A": 11, "B": 21}
+    # an original and its restatement filed the same day count once (Berkshire, 2009 Q4), not twice
+    same_day = base.assign(shares=[11, 21], amendment="RESTATEMENT", accession="4")
+    q = sec13f.quarters(pd.concat([base, same_day])).set_index("cusip")
+    assert q["shares"].to_dict() == {"A": 11, "B": 21}
 
 
 def test_pick_symbol_prefers_the_us_listing():

@@ -197,7 +197,9 @@ def quarters(filings: pd.DataFrame) -> pd.DataFrame:
         base = q[q["amendment"] != "NEW HOLDINGS"]
         if base.empty:
             continue
-        last = base[base["known_date"] == base["known_date"].max()]
+        # one filing only: the latest; two on the same day (an original and its restatement, 2009 Q4) → the later accession
+        newest = base.sort_values(["known_date", "accession"])["accession"].iloc[-1]
+        last = base[base["accession"] == newest]
         parts.append(pd.concat([last, q[(q["amendment"] == "NEW HOLDINGS") & (q["known_date"] >= last["known_date"].max())]]))
     if not parts:
         return pd.DataFrame(columns=keys + ["issuer", "title_of_class", "shares", "value_usd", "known_date", "first_known"])
