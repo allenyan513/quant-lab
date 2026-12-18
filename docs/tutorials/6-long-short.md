@@ -70,7 +70,25 @@ A run that held a short gets four more statistics, and its report draws Gross, L
 
 The net exposure alone would hide the book: 100% long and 50% short shows as 50%, the same as a strategy half in cash. The gross exposure is what can lose money. When the longs fall and the shorts rise on the same day, you lose on 150% of your equity, not on 50%. `equity.csv` has the two sides per day in its `long` and `short` columns.
 
-## 5. Margin calls
+## 5. Which side made the money?
+
+Three more statistics split the profit, and the report draws them as lines ("Which side made the money?"):
+
+```
+  Long P&L                 $6,538,038
+  Short P&L                 $-523,850      the shorts lost money overall
+  Interest P&L               $387,890      interest on the cash the shorts brought in
+  Beta                           0.68      every run gets these two
+  Alpha (Annual)               12.41%
+```
+
+The three add up to the profit ($6,402,077 on $1,000,000). Each side counts its own fills and fees, the dividends it got or paid, and for the short side the borrow fees; `equity.csv` has them per day in `long_pnl`, `short_pnl` and `interest_pnl`.
+
+The short side lost $523,850 over twelve years, yet the strategy beat its long-only twin (18.3% a year against 16.7%). Look at the years: the shorts made 53% of the equity in 2022, when the market fell, and lost a little most other years. That one year left the account far ahead of the long-only one going into the 2023–2026 rally, and the longs compounded on a bigger base. In dollars the losses came late, on a bigger account, which is why the total is negative.
+
+**Beta** says how much the strategy moved with SPY: 1.32 long only, 0.68 here, 0.07 for the market-neutral version. **Alpha** is the yearly return that beta × SPY does not explain: 4.1% long only, 12.4% here. It is worked out from daily averages, so for a strategy this volatile it reads higher than the annual return less the market's share; compare it between versions of one strategy rather than read it as money.
+
+## 6. Margin calls
 
 The leverage is checked when an order is placed. After that the market moves, and a margin account must keep its equity above its **maintenance margin**: 25% of the value of the longs plus 30% of the shorts. At each close:
 

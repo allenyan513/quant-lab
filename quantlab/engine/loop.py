@@ -399,7 +399,8 @@ class Engine(Context):
 
         run_dir = self.results.run_dir
         shorted = any(d.short for d in b.days)       # long and short columns only for a run that held a short: a long-only run's files stay as they were
-        eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity", *(("long", "short") if shorted else ())])
+        sides = ("long", "short", "long_pnl", "short_pnl", "interest_pnl") if shorted else ()
+        eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity", *sides])
         bench = self._benchmark_prices([d.day for d in b.days])
         if bench is not None:
             eq["benchmark"] = eq["day"].map(lambda d: bench.get(pd.Timestamp(d)))
@@ -414,7 +415,12 @@ class Engine(Context):
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
                                   fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"],
-                                  sides=eq.set_index("day")[["long", "short"]] if shorted else None)
+                                  sides=eq.set_index("day")[["long", "short"]] if shorted else None,
+                                  risk_free=self._risk_free([d.day for d in b.days]))
+        if shorted:                                   # each side's profit; with the interest they add up to the net profit
+            stats["Long P&L"] = f"${b.side_pnl['long']:,.0f}"
+            stats["Short P&L"] = f"${b.side_pnl['short']:,.0f}"
+            stats["Interest P&L"] = f"${b.interest_earned - b.interest:,.0f}"
         if b.interest:
             stats["Margin Interest"] = f"${b.interest:,.0f}"
         if b.interest_earned:
@@ -426,6 +432,14 @@ class Engine(Context):
         for chart, series in charts.items():
             self.results.charts.setdefault(chart, {}).update(series)
         return stats
+
+    def _risk_free(self, days: list[date]):
+        """The risk-free rate for each day's return, a year: the 1-month Treasury yield known at the close before it (0 when none is
+        known): the rate beta and alpha are counted over (statistics.py)."""
+        if not days:
+            return None
+        before = [self.base.session_offset(days[0], -1), *days[:-1]]
+        return pd.Series([self.benchmark_rate(d) or 0.0 for d in before], index=days)
 
     def _benchmark_prices(self, days: list[date]):
         """The benchmark's (set by set_benchmark, default SPY) total-return prices: from the trading day before the first day to the last day."""

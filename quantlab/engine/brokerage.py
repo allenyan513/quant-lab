@@ -56,6 +56,12 @@
   security.set_borrow_rate (a hard-to-borrow stock costs far more). Charged at each close on the shorts held at the previous close, at that
   close's value (|shares| x price) and rate, for each calendar day since (a weekend counts 3), over a 360-day year, like the interest above.
   A short opened and covered at the same open pays nothing; the night after the last day is not charged. It shows as the Borrow Fees statistic.
+- **Profit by side** (2026-12-18): each close splits the day's profit into the long side, the short side and interest on cash, and the
+  three add up to the change in equity to the cent. A side's profit is the change in its value (the longs' value, or the shorts' negative
+  value) plus the cash it brought in or paid that day: fills (price x shares and the fee), dividends (a short pays them), cash in lieu of a
+  fraction of a share at a split, a delisting sale, and for the short side the borrow fee. A fill that takes a position across zero (long
+  to short, or back) is split: the shares that close the old position count on its side, the rest on the new one, the fee shared by
+  shares. Interest earned on cash less margin interest is the third part, on no side. DayRecord.long_pnl, short_pnl and interest_pnl add them up.
 - **Maintenance margin and margin calls** (2026-12-18): a margin account must keep equity >= the maintenance margin, the sum over
   holdings of |value| x rate: MAINTENANCE_MARGIN_LONG (25%) for a long, MAINTENANCE_MARGIN_SHORT (30%) for a short (IBKR's Reg T
   levels), per stock security.set_maintenance_margin. Checked at each close, after the borrow fee, as the last thing of the day:
@@ -474,6 +480,9 @@ class DayRecord:
     equity: float
     long: float = 0.0
     short: float = 0.0
+    long_pnl: float = 0.0             # the long side's profit since the start, after this close (see "Profit by side")
+    short_pnl: float = 0.0            # the short side's
+    interest_pnl: float = 0.0         # interest earned on cash less margin interest, since the start
 
 
 @dataclass
@@ -530,6 +539,9 @@ class Broker:
         # (day, cash, benchmark rate known then or None) at the previous close: the next close's interest is counted on it
         self._last_close: tuple[date, float, float | None] | None = None
         self.borrow_fees = 0.0                    # borrow fees paid on shorts so far
+        self.side_pnl = {"long": 0.0, "short": 0.0}    # each side's profit since the start (module docstring, "Profit by side")
+        self._side_flow = {"long": 0.0, "short": 0.0}  # the cash each side brought in (+) or paid (-) since the previous close
+        self._side_value = (0.0, 0.0)                  # (longs' value, shorts' value, negative) at the previous close
         self._borrow_per_year = 0.0               # what the shorts held at the previous close cost a year (value x rate, summed)
         self._said_borrow = False
         self.margin_calls = 0                     # margin calls so far
@@ -777,6 +789,7 @@ class Broker:
                     "for all of them")
             self.ctx.log("LOG", f"Order {o.id} ({o.symbol.value}): {note}")
         self.cash -= o.quantity * price + fee
+        self._trade_flow(self.portfolio[o.symbol].quantity, o.quantity, price, fee)
         self._mark.setdefault(o.symbol.id.sid, open_price)    # a new holding's first reference: its open (already guarded)
         self.portfolio[o.symbol]._apply_fill(o.quantity, price, fee)
         self.traded += abs(o.quantity * price)
@@ -809,6 +822,7 @@ class Broker:
                     sid = int(r.sid)
                     price = self._mark.get(sid) or self._kept.get(sid) or h.average_price
                     self.cash += part * price
+                    self._side_flow["long" if exact > 0 else "short"] += part * price
                     self.ctx.log("LOG", f"Split: {h.symbol.value} {part:+.4g} share paid in cash at {price:.4f}")
             for o in self.pending:                    # pending orders are also adjusted for the split
                 if o.symbol.id.sid == int(r.sid):
@@ -827,6 +841,7 @@ class Broker:
             got = h.quantity * float(r.amount)
             self.cash += got
             self.dividends += got
+            self._side_flow["long" if h.quantity > 0 else "short"] += got
 
     # -- Close: mark to market, delistings --
 
@@ -880,6 +895,7 @@ class Broker:
             paid = self._borrow_per_year * (day - self._last_close[0]).days / INTEREST_DAYS
             self.cash -= paid
             self.borrow_fees += paid
+            self._side_flow["short"] -= paid
         self._borrow_per_year = sum(-h.holdings_value * self.borrow_rate_of(h.symbol) for h in self.portfolio.values() if h.quantity < 0)
         if self._borrow_per_year and not self._said_borrow:
             self._said_borrow = True
@@ -896,7 +912,12 @@ class Broker:
         values = [h.holdings_value for h in self.portfolio.values() if h.quantity]
         long, short = sum(v for v in values if v > 0), sum(v for v in values if v < 0)
         holdings = self.portfolio.total_holdings_value
-        self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings, long, short))
+        for side, now, before in (("long", long, self._side_value[0]), ("short", short, self._side_value[1])):
+            self.side_pnl[side] += now - before + self._side_flow[side]
+            self._side_flow[side] = 0.0
+        self._side_value = (long, short)
+        self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings, long, short,
+                                   self.side_pnl["long"], self.side_pnl["short"], self.interest_earned - self.interest))
         if self.account_type == AccountType.MARGIN:
             self._check_margin(day, self.cash + holdings)
 
@@ -952,6 +973,21 @@ class Broker:
         self._mark[sid] = close
         return close
 
+    def _trade_flow(self, before: float, q: float, price: float, fee: float) -> None:
+        """Book a fill of q shares (at price, with fee) of a holding of `before` shares to its side; across zero, the shares
+        that close the old position to its side and the rest to the new one, the fee shared by shares."""
+        after = before + q
+        if before >= 0 and after >= 0:
+            self._side_flow["long"] -= q * price + fee
+        elif before <= 0 and after <= 0:
+            self._side_flow["short"] -= q * price + fee
+        else:
+            closing = -before
+            old, new = ("long", "short") if before > 0 else ("short", "long")
+            share = closing / q
+            self._side_flow[old] -= closing * price + fee * share
+            self._side_flow[new] -= (q - closing) * price + fee * (1 - share)
+
     @staticmethod
     def _judged_wrong(portal, sids: list[int], day: date) -> set[int]:
         """Holdings whose price on `day` a reviewer judged wrong (blank in every read)."""
@@ -976,6 +1012,7 @@ class Broker:
         fee = (sec.fee_model if sec else InteractiveBrokersFeeModel()).get_order_fee(-q, price) if price else 0.0
         self.ctx.log("LOG", f"Delisted: {h.symbol.value}: {why}; selling {q:g} shares at the last close {last:g}")
         self.cash += q * price - fee
+        self._trade_flow(q, -q, price, fee)
         h._apply_fill(-q, price, fee)
         self.traded += abs(q * price)
         self.fills.append(Fill(day, 0, h.symbol.value, sid, -q, price, fee, "delisting liquidation"))

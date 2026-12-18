@@ -8,8 +8,13 @@ splits, dividends), with the cash rules written out independently of the broker:
                      cash earns max(BM - 0.5%, 0); then the borrow fee on the previous close's shorts: sum of
                      |shares| x close x rate; both x calendar days since / 360
 
+    profit by side   each side's value change plus the cash it brought in that day: a fill that takes a holding across zero
+                     counts its closing shares on the old side and the rest on the new one (fee by shares), dividends go to the
+                     side that held, the borrow fee to the short side; interest on cash is the third part
+
 It must agree with equity.csv to the cent on every day: cash, holdings (shares x close) and equity = cash + holdings; and the
-long and short columns (sum of positive / negative shares x close), which a run has exactly when it held a short. A rule the
+long and short columns (sum of positive / negative shares x close) and long_pnl, short_pnl, interest_pnl (which add up to
+equity - starting cash), which a run has exactly when it held a short. A rule the
 broker breaks in a case no test names still shows up as a day that does not add up. Works on the real store too.
 """
 import bisect
@@ -90,7 +95,8 @@ def benchmark(store):
 
 def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: float = CASH, margin: bool = True) -> dict:
     """Rebuild the account from trades.csv and the fake data, check every day of equity.csv against it, and return the totals:
-    {"borrow": fees, "interest": interest paid, "earned": interest earned, "shares": {sid: shares at the end},
+    {"borrow": fees, "interest": interest paid, "earned": interest earned, "pnl": {"long", "short": each side's profit},
+     "shares": {sid: shares at the end},
      "nightly": [(day, borrow fee charged that close)], "closes": [(day, equity, {sid: (shares, close)})] for every day}.
     margin=False: a cash account, whose negative cash (none by trading) pays nothing."""
     rates = rates or {}
@@ -111,6 +117,8 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
         for r in p.table("dividends", ["sid", "ex_date", "amount"], f"sid in ({inn}) and ex_date between ? and ?", [days[0], days[-1]]).itertuples():
             divs[pd.Timestamp(r.ex_date).date()].append((int(r.sid), float(r.amount)))
     shares, last, bm = defaultdict(float), {}, benchmark(store)
+    side = lambda x: "long" if x > 0 else "short"                       # noqa: E731
+    pnl, flow, value = {"long": 0.0, "short": 0.0}, {"long": 0.0, "short": 0.0}, {"long": 0.0, "short": 0.0}
     cash, prev, per_year, borrow, interest, earned, nightly, daily, shorted = start_cash, None, 0.0, 0.0, 0.0, 0.0, [], [], False
     for row, d in zip(eq, days, strict=True):
         for sid, ratio in splits[d]:                                   # the open: corporate actions first
@@ -119,8 +127,15 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
             shares[sid] = new
         for sid, amount in divs[d]:
             cash += shares[sid] * amount
+            if shares[sid]:
+                flow[side(shares[sid])] += shares[sid] * amount
         for sid, q, price, fee in fills[d]:                            # then the fills
             cash -= q * price + fee
+            before = shares[sid]
+            closing = math.copysign(min(abs(q), abs(before)), q) if before * q < 0 else 0.0
+            for part, who in ((closing, side(before)), (q - closing, side(q))):
+                if part:
+                    flow[who] -= part * price + fee * abs(part) / abs(q)
             shares[sid] += q
         nights = (d - prev[0]).days if prev else 0                     # the close
         rate = bm(prev[0]) if prev else None
@@ -132,6 +147,7 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
             cash, earned = cash + got, earned + got
         paid = per_year * nights / INTEREST_DAYS
         cash, borrow = cash - paid, borrow + paid
+        flow["short"] -= paid
         nightly.append((d, paid))
         for sid in shares:
             if (sid, d) in closes:
@@ -144,13 +160,20 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
         long = sum(q * last[sid] for sid, q in shares.items() if q > 0)
         short = sum(q * last[sid] for sid, q in shares.items() if q < 0)
         shorted = shorted or short < 0
+        for who, now in (("long", long), ("short", short)):
+            pnl[who] += now - value[who] + flow[who]
+            flow[who], value[who] = 0.0, now
         if "short" in row:
             assert float(row["long"]) == pytest.approx(long, abs=1e-6), f"long on {d}"
             assert float(row["short"]) == pytest.approx(short, abs=1e-6), f"short on {d}"
+            assert float(row["long_pnl"]) == pytest.approx(pnl["long"], abs=1e-6), f"long_pnl on {d}"
+            assert float(row["short_pnl"]) == pytest.approx(pnl["short"], abs=1e-6), f"short_pnl on {d}"
+            assert float(row["interest_pnl"]) == pytest.approx(earned - interest, abs=1e-6), f"interest_pnl on {d}"
+            assert pnl["long"] + pnl["short"] + earned - interest == pytest.approx(cash + holdings - start_cash, abs=1e-6), d
         prev = (d, cash)
         daily.append((d, cash + holdings, {sid: (q, last[sid]) for sid, q in shares.items() if q}))
     assert not eq or ("short" in eq[0]) == shorted, "equity.csv has long and short columns exactly when the run held a short"
-    return {"borrow": borrow, "interest": interest, "earned": earned, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly,
+    return {"borrow": borrow, "interest": interest, "earned": earned, "pnl": pnl, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly,
             "closes": daily}
 
 
