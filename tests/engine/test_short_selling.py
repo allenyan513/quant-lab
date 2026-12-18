@@ -217,3 +217,33 @@ def test_random_orders_always_reconcile(runner, store):
                          ((int(t["sid"]), t["day"], float(t["quantity"])) for t in trades)))] if hit}
     assert seen == {"borrow fee", "interest", "rejected", "short across a split", "short across a delisting",
                     "short across an ex-date", "flip"}, f"the random runs no longer reach: {seen}"
+
+
+def _bad_dividend(store, sid, ex: date, amount: float):
+    """A copy of the fake store where `sid`'s dividend on `ex` is `amount` a share."""
+    from quantlab.data.store import Store
+    store = Store(store.root)                         # the latest version: each call edits the copy again
+    d = store.read("dividends")
+    d.loc[(d["sid"] == sid) & (d["ex_date"].dt.date == ex), "amount"] = amount
+    txn = store.begin("test edit")
+    txn.write("dividends", d)
+    return Store(store.root, txn.commit())
+
+
+@pytest.mark.parametrize("shares", [100, -100])
+def test_a_dividend_above_the_last_close_is_not_paid(runner, fresh_store, store, shares):
+    """DIVIDEND_PAYER's 2024-03-15 dividend set to its last close (the guard's edge) and to 1000: neither is paid by a long
+    or charged to a short, and the log says so (cash moves as with no dividend; a short still pays its borrow fee). Just below
+    the last close it is paid."""
+    sid, ex = K.DIVIDEND_PAYER, date(2024, 3, 15)
+    last = close(store, sid, date(2024, 3, 14))
+    code = strategy(store, [(date(2024, 3, 13), sid, shares)])
+    cash = {}
+    for amount in (0.0, last, 1000.0, last * 0.999):
+        r, out = runner(code, date(2024, 3, 12), date(2024, 3, 18), store=_bad_dividend(fresh_store, sid, ex, amount))
+        assert r.status == "completed", r.error
+        eq = {x["day"]: float(x["cash"]) for x in rows(out, "equity.csv")}
+        cash[amount] = eq["2024-03-15"] - eq["2024-03-14"]
+        assert ("not paid" in out.log()) == (amount >= last)
+    assert cash[last] == pytest.approx(cash[0.0], abs=1e-6) and cash[1000.0] == pytest.approx(cash[0.0], abs=1e-6)
+    assert cash[last * 0.999] - cash[0.0] == pytest.approx(shares * last * 0.999)

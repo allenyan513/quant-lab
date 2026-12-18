@@ -142,8 +142,8 @@ flowchart LR
   self.add_equity("SPY", leverage=3)     # optional, per stock; the default is 2x
   ```
 
-  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass. Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
-- **Shorts** are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
+  Holdings may then reach their leverage: the sum over holdings of |value| ÷ leverage stays within the equity, or the order is rejected. Orders that shrink a position always pass, closing it included (buying back a whole short). Negative cash pays 6% a year (`MARGIN_INTEREST_RATE` in `quantlab/engine/brokerage.py`), charged at each close on the previous close's balance for each calendar day since (a weekend counts three), over a 360-day year as brokers count. It shows as the `Margin Interest` statistic. Leaving out the account type gives a cash account; `leverage` counts only in a margin account.
+- **Shorts** (a worked example: [Sell short](../tutorials/6-long-short.md)) are allowed in a margin account and pay a **borrow fee** for the shares they borrow: 0.5% a year by default (`SHORT_BORROW_RATE`, roughly an easy-to-borrow US stock at IBKR). A hard-to-borrow stock can cost tens of percent a year; set it per stock:
 
   ```python
   self.add_equity("GME").set_borrow_rate(0.30)                         # 30% a year for this one
@@ -185,7 +185,7 @@ flowchart LR
 ```
 
 - **Splits** apply at the open of the split day, before any fill: a holding of 100 shares in a 2-for-1 split becomes 200 at half the cost, and a pending order for 10 shares becomes 20. Holdings stay whole shares: a split that leaves a fraction (a 5% stock dividend turns 867 shares into 910.35) keeps 910 and pays the 0.35 share in cash at the last close, adjusted for the split, as brokers do. The log says `Split: …`.
-- **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic.
+- **Dividends** are paid in cash on the ex-date, per share held. They count in the "Dividends" statistic. A dividend at or above the stock's last close is not paid, and the log says `Dividend: … the data must be wrong; not paid`: a real dividend is always below the price before its ex-date, and FMP has a few that are not (WHLR paid $340 a share in 2017 on an $11 stock, by FMP's data). A short would pay it, so one such row could wipe out an account.
 - **Delisting**: a stock you hold that has no price after the last trading day in its delisting record (the `delistings` table) is sold on the first such day, at its last close, with the usual fee and slippage, and the log says `Delisted: …`. Its pending orders are cancelled. With no record (a halt, a gap in the data) it is kept, valued at its last close, and sold the same way only after 60 trading days in a row with no price. A day whose price a reviewer judged wrong doesn't count: the holding is valued at its last close.
 
 The broker reads open prices and corporate actions from a portal at the close of the day. That is the broker's view of the market, never handed to your algorithm: your algorithm's data still ends at the previous close until 16:00.
@@ -223,6 +223,8 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Borrow Fees | Borrow fees paid on shorts, in dollars (when there were any) |
 | Margin Calls | Closes that ended below the maintenance margin (margin accounts only, when there were any) |
 | Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
+| Max Gross Exposure, Average Gross Exposure | (Long + \|short\|) ÷ equity after each close: how much was at work on both sides. 100% long and 50% short is 50% net but 150% gross. Only for a run that held a short |
+| Average Long Exposure, Average Short Exposure | Long ÷ equity and \|short\| ÷ equity, averaged over the closes. Only for a run that held a short |
 | Days With Negative Cash | Trading days that ended with cash below zero |
 | Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
 | Excess Annual Return | Annual Return − Benchmark Annual Return |
@@ -240,7 +242,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 |---|---|
 | `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error, and `"data"`: which data the run read (`version`, `created_at` of that version, and `sources`, such as `["FMP", "Ken French Data Library", "exchange_calendars (XNYS)"]`, from each table's `TableSpec.source`) |
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
-| `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
+| `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day. A run that held a short also has `long` and `short` (negative), and `holdings` = `long` + `short` |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
 | `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The positions table in `report.html` |
 | `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |

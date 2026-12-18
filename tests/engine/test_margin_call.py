@@ -302,3 +302,17 @@ def test_random_orders_never_end_a_day_below_margin(runner, store):
             held[s] = held.get(s, 0) + q
         seen |= {"warning"} if "handler: warning" in out.log() else set()
     assert seen == {"call", "full sale", "partial sale", "short bought back", "warning"}, f"the random runs no longer reach: {seen}"
+
+
+def test_a_short_under_water_is_bought_back_in_full(runner, store):
+    """Short 39x equity of DIVIDEND_PAYER at the open of 2024-10-08 (leverage 40); it rises 6.0% by the close, so the account
+    is under water and over its leverage. The call buys back every share at the next open: covering a whole short reduces the
+    position, so it is allowed even then (it was refused as "insufficient buying power" until 2026-12-18)."""
+    sid, day = K.DIVIDEND_PAYER, date(2024, 10, 8)
+    q = -math.trunc(39 * CASH / close(store, sid, date(2024, 10, 7)))
+    r, out = runner(strategy(store, [(day, sid, q)], leverage={sid: 40}), date(2024, 10, 7), date(2024, 10, 11))
+    assert r.status == "completed", r.error
+    got = reconcile(store, out)
+    assert dict((d, eq) for d, eq, _ in got["closes"])[day] < 0
+    assert call_fills(out)[0] == ("2024-10-09", sid, -float(q)) and got["shares"] == {}
+    assert "insufficient buying power" not in out.log()

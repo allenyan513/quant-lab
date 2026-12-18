@@ -6,7 +6,8 @@ splits, dividends), with the cash rules written out independently of the broker:
     at the close     margin interest on the previous close's negative cash, borrow fee on the previous close's shorts:
                      sum of |shares| x close x rate, x calendar days since / 360
 
-It must agree with equity.csv to the cent on every day: cash, holdings (shares x close) and equity = cash + holdings. A rule the
+It must agree with equity.csv to the cent on every day: cash, holdings (shares x close) and equity = cash + holdings; and the
+long and short columns (sum of positive / negative shares x close), which a run has exactly when it held a short. A rule the
 broker breaks in a case no test names still shows up as a day that does not add up. Works on the real store too.
 """
 import csv
@@ -87,7 +88,7 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
         for r in p.table("dividends", ["sid", "ex_date", "amount"], f"sid in ({inn}) and ex_date between ? and ?", [days[0], days[-1]]).itertuples():
             divs[pd.Timestamp(r.ex_date).date()].append((int(r.sid), float(r.amount)))
     shares, last = defaultdict(float), {}
-    cash, prev, per_year, borrow, interest, nightly, daily = start_cash, None, 0.0, 0.0, 0.0, [], []
+    cash, prev, per_year, borrow, interest, nightly, daily, shorted = start_cash, None, 0.0, 0.0, 0.0, [], [], False
     for row, d in zip(eq, days, strict=True):
         for sid, ratio in splits[d]:                                   # the open: corporate actions first
             new = shares[sid] * ratio
@@ -113,8 +114,15 @@ def reconcile(store, out, rates: dict[int, float] | None = None, start_cash: flo
         assert float(row["cash"]) == pytest.approx(cash, abs=1e-6), f"cash on {d}"
         assert float(row["holdings"]) == pytest.approx(holdings, abs=1e-6), f"holdings on {d}"
         assert float(row["equity"]) == pytest.approx(cash + holdings, abs=1e-6), f"equity on {d}"
+        long = sum(q * last[sid] for sid, q in shares.items() if q > 0)
+        short = sum(q * last[sid] for sid, q in shares.items() if q < 0)
+        shorted = shorted or short < 0
+        if "short" in row:
+            assert float(row["long"]) == pytest.approx(long, abs=1e-6), f"long on {d}"
+            assert float(row["short"]) == pytest.approx(short, abs=1e-6), f"short on {d}"
         prev = (d, cash)
         daily.append((d, cash + holdings, {sid: (q, last[sid]) for sid, q in shares.items() if q}))
+    assert not eq or ("short" in eq[0]) == shorted, "equity.csv has long and short columns exactly when the run held a short"
     return {"borrow": borrow, "interest": interest, "shares": {s: q for s, q in shares.items() if q}, "nightly": nightly,
             "closes": daily}
 
