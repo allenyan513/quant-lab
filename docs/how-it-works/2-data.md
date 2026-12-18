@@ -26,7 +26,7 @@ Three layers keep "where the data comes from" apart from "what QuantLab does wit
 | Ingesters | `quantlab/data/ingest/` | QuantLab's own rules, the same for any source: codes to sids, statement versions, market caps through splits, delistings, sectors |
 | Orchestration | `quantlab/data/update.py` (daily), `quantlab/data/load.py` (first load, every table in one pass), `quantlab/data/delisted.py` (companies delisted since the load start); `quantlab/jobs/setup.py` runs them in order for `ql data update` | What to fetch in which order, then check and commit |
 
-The daily update, in order: today's list of securities, prices for the last 5 trading days (FMP's later corrections come in this way), the trading calendar, splits and dividends, market caps, statements (just announced, overdue, or due for a periodic recheck), FX rates, earnings, ratings, estimates and sectors, delistings, and once a week the Fama-French factors. Then the checks, then one commit. What happens when a check fails: [The daily pipeline](4-daily-pipeline.md).
+The daily update, in order: today's list of securities, prices for the last 5 trading days (FMP's later corrections come in this way), the trading calendar, splits and dividends, market caps, statements (just announced, overdue, or due for a periodic recheck), FX rates, Treasury yields, earnings, ratings, estimates and sectors, delistings, and once a week the Fama-French factors. Then the checks, then one commit. What happens when a check fails: [The daily pipeline](4-daily-pipeline.md).
 
 ### Raw responses
 
@@ -47,6 +47,7 @@ The table specs are in `quantlab/data/schemas.py`; every write is checked agains
 | `dividends` | A cash dividend per share, at its ex-date | Used to adjust prices |
 | `market_cap` | A security's market cap and share count on a day | One file per year |
 | `fx_daily` | What one unit of a currency is worth in USD on a day | For statements reported in other currencies |
+| `treasury_daily` | US Treasury yields on a day, 1 month to 30 years, as fractions a year (`0.0373` = 3.73%) | The 1-month yield is the benchmark for interest on cash. Data pulled before 2026-12-18 gets its whole history on the next update. Days the bond market was shut but the NYSE was open have no row |
 | `statements` | One version of a quarterly or annual statement: 34 line items | A restatement adds a version; each version has its own `known_date` |
 | `earnings` | An earnings announcement: EPS and revenue, actual and estimated | |
 | `estimates` | Analysts' consensus for a future period, as of a day | |

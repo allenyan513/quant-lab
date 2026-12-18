@@ -49,6 +49,7 @@ from quantlab.data.ingest import (
     sectors,
     securities,
     statements,
+    treasury,
 )
 from quantlab.data.portal import DataPortal
 from quantlab.data.providers import answers
@@ -285,6 +286,7 @@ def _update(store: Store, day: date, settings: Settings, reviews=None, *, source
         # FX: currencies seen in the statements; like prices, refetch the last few trading days; newly seen currencies
         # fetch the full history
         _fx(ctx, first)
+        _treasury(ctx, first)
 
         # earnings announcements, rating changes, consensus estimates, sectors
         _events(ctx, companies, new_companies, announcements, done)
@@ -585,6 +587,19 @@ def _fx(ctx: Context, first: date) -> None:
         ctx.issue("fx_missing", None, currency=c)
     ctx.log(f"FX: {len(used)} currencies, wrote {len(rows):,} rows" + (f"; new currencies {', '.join(new)}" if new else "")
             + (f"; could not fetch {', '.join(failed)}" if failed else ""))
+
+
+def _treasury(ctx: Context, first: date) -> None:
+    """Treasury yields: refetch first..today, or everything from the store's first trading day when the table is empty."""
+    if "treasury" not in ctx.source.datasets:
+        return
+    have = len(ctx.read("treasury_daily", ["date"]))
+    lo = first if have else treasury.start(ctx.read("calendar", ["date"]), first)
+    rows, failed = ctx.source.treasury(lo, ctx.day)
+    ctx.write("treasury_daily", rows)
+    for w in failed:
+        ctx.issue("treasury_missing", None, window=w)
+    ctx.log(f"Treasury yields: wrote {len(rows):,} rows from {lo}" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
 
 
 def _french(ctx: Context, get, done: date) -> None:

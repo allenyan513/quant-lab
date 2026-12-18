@@ -115,6 +115,7 @@ def test_optional_datasets_have_the_shape_or_are_empty(source, asked):
         "ratings": source.ratings(asked)[0],
         "estimates": source.estimates(asked, TODAY)[0],
         "fx": source.fx(["CAD", "EUR"], first, last)[0],
+        "treasury": source.treasury(first, last)[0],
     }
     assert set(answers) == OPTIONAL
     for dataset, rows in answers.items():

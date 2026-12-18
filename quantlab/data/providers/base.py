@@ -50,6 +50,7 @@ COLUMNS: dict[str, list[str]] = {
     "ratings": list(TABLES["ratings"].columns),
     "estimates": list(TABLES["estimates"].columns),
     "fx": list(TABLES["fx_daily"].columns),
+    "treasury": list(TABLES["treasury_daily"].columns),     # Treasury yields by maturity, trading days only
 }
 REQUIRED = frozenset({"listing", "profiles", "prices", "splits", "dividends", "statements"})
 OPTIONAL = frozenset(COLUMNS) - REQUIRED
@@ -188,6 +189,11 @@ class Provider:
     def fx(self, currencies: list[str], first: date, last: date) -> Fetched:
         """USD per unit of each currency, trading days only."""
         return empty("fx"), []
+
+    def treasury(self, first: date, last: date) -> Fetched:
+        """Treasury yields by maturity (fractions a year) for first..last, trading days only; failed: the windows that
+        could not be fetched ("first..last")."""
+        return empty("treasury"), []
 
     def __enter__(self):
         return self

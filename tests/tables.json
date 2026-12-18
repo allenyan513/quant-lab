@@ -277,6 +277,27 @@
    "known_date": "date32"
   }
  },
+ "treasury_daily": {
+  "key": [
+   "date"
+  ],
+  "columns": {
+   "date": "date32",
+   "month1": "float64",
+   "month2": "float64",
+   "month3": "float64",
+   "month6": "float64",
+   "year1": "float64",
+   "year2": "float64",
+   "year3": "float64",
+   "year5": "float64",
+   "year7": "float64",
+   "year10": "float64",
+   "year20": "float64",
+   "year30": "float64",
+   "known_date": "date32"
+  }
+ },
  "wrong_values": {
   "key": [
    "kind",

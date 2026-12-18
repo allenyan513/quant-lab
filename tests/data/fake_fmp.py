@@ -45,6 +45,7 @@ class FakeFmp:
         self.ratings, self.estimates = r("ratings"), r("estimates")
         self.sectors, self.delisted = r("sectors"), r("delistings")
         self.fx = r("fx_daily")
+        self.treasury = r("treasury_daily")
 
     def client(self, **kw) -> FmpClient:
         return FmpClient("fake-key", rate=10 ** 9, transport=httpx.MockTransport(self._handle), sleep=lambda s: None, **kw)
@@ -156,6 +157,16 @@ class FakeFmp:
                 out.append({"symbol": sym, "date": str((d + pd.Timedelta(days=1)).date()), "price": 1 / v * 1.5, "volume": 1})
             out.append({"symbol": sym, "date": str(d.date()), "price": 1 / v, "volume": 1000})
         return out
+
+    def _treasury_rates(self, q):
+        """Treasury yields in percent, newest first, like FMP; more than 90 days asked for is refused (FMP's limit)."""
+        lo, hi = pd.Timestamp(q["from"]), min(pd.Timestamp(q["to"]), self._ts())
+        if (pd.Timestamp(q["to"]) - lo).days > 90:
+            return httpx.Response(400, text="date range is limited to 90 days")
+        t = self.treasury[(self.treasury["date"] >= lo) & (self.treasury["date"] <= hi)].sort_values("date", ascending=False)
+        cols = [c for c in t.columns if c not in ("date", "known_date")]
+        return [{"date": str(d.date()), **{c: round(float(v) * 100, 4) for c, v in zip(cols, row, strict=True)}}
+                for d, row in zip(t["date"], t[cols].to_numpy(), strict=True)]
 
     def _historical_market_capitalization(self, q):
         sid = self._sid(q["symbol"])

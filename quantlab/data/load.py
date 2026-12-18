@@ -92,6 +92,7 @@ def load(root, settings: Settings, first: date, last: date | None = None, only: 
                 + (f"; {len(failed)} could not be fetched: {', '.join(sorted(failed)[:8])}" if failed else ""))
         store = _load_calendar(store, first, last)
         store = _load_fx(store, source, recorder, first, last, log)
+        store = _load_treasury(store, source, recorder, first, last, log)
         store = recorder.archive(store, "Load: source responses with no data to write", since=start)
     finally:
         if own:
@@ -217,6 +218,19 @@ def _load_fx(store: Store, source: Provider, recorder: Recorder, first: date, la
         txn.append("fx_daily", rows)
     recorder.flush(txn)
     log(f"FX: {len(todo)} foreign currencies, {len(rows):,} rows" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
+    return Store(store.root, txn.commit())
+
+
+def _load_treasury(store: Store, source: Provider, recorder: Recorder, first: date, last: date, log) -> Store:
+    """Treasury yields for first..last; skipped when the table already has rows (when resuming)."""
+    if "treasury" not in source.datasets or len(store.read("treasury_daily", ["date"])):
+        return store
+    rows, failed = source.treasury(first, last)
+    txn = store.begin("Load: Treasury yields")
+    if len(rows):
+        txn.append("treasury_daily", rows)
+    recorder.flush(txn)
+    log(f"Treasury yields: {len(rows):,} rows" + (f"; could not fetch {', '.join(failed)}" if failed else ""))
     return Store(store.root, txn.commit())
 
 

@@ -12,6 +12,7 @@ a different profit margin per company. Do not use it to verify any research conc
 Two companies report in a currency other than USD (cases.FOREIGN always uses CAD, cases.CURRENCY_SWITCH used EUR until
 the end of 2021), so there is also an
 FX table fx_daily (CAD and EUR, one value per trading day).
+Treasury yields treasury_daily: one row per trading day, month1 following the real path in steps (K.TREASURY_MONTH1).
 
 With with_features=True it also builds the features table on this fake data with the real feature code (build_features in
 quantlab/features/):
@@ -389,7 +390,17 @@ class _World:
                                       "usd_per_unit": np.concatenate(list(self.fx.values())),
                                       "known_date": np.tile(days, len(self.fx))}),
             "ff_factors": self._ff(days),
+            "treasury_daily": self._treasury(days),
         }
+
+    def _treasury(self, days: pd.DatetimeIndex) -> pd.DataFrame:
+        """Treasury yields: month1 holds each K.TREASURY_MONTH1 level from its date on; the longer maturities add a term premium
+        up to 1.5% at 30 years. No random numbers, so the other tables are untouched."""
+        steps = sorted(K.TREASURY_MONTH1.items())
+        month1 = np.array([next(r for d, r in reversed(steps) if pd.Timestamp(d) <= x) for x in days])
+        premium = dict(zip(["month1", "month2", "month3", "month6", "year1", "year2", "year3", "year5", "year7", "year10",
+                            "year20", "year30"], np.linspace(0, 0.015, 12), strict=True))
+        return pd.DataFrame({"date": days, **{m: np.round(month1 + p, 6) for m, p in premium.items()}, "known_date": days})
 
     def _ff(self, days: pd.DatetimeIndex) -> pd.DataFrame:
         """Fama-French factors: monthly (month end of each full month) and daily (each trading day), random small
