@@ -27,6 +27,7 @@ RELEASE: dict[str, tuple[str, str]] = {
     "splits.consistent": ("review", "The raw price did not move by the split ratio. Judge each one with ql data review (real lets it through, wrong leaves the split out of the data); then run the update again"),
     "caps.suspects": ("review", "Suspect market caps nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
     "prices.suspects": ("review", "Suspect prices nobody has judged. Judge each one with ql data review (wrong leaves it out of every read); then run the update again"),
+    "dividends.suspects": ("review", "Dividends at or above the close before their ex-date nobody has judged. Judge each one with ql data review (wrong: not paid, not in total returns); then run the update again"),
 }
 
 

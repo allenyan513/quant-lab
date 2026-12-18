@@ -97,6 +97,26 @@ def test_the_source_fixing_the_split_lets_the_update_through(loaded, settings):
     assert s.read("splits", where="sid = ?", params=[_sid(s, symbol)])["ratio"].tolist() == [4.0]
 
 
+@pytest.mark.slow
+def test_a_dividend_above_the_price_is_left_out_by_the_update(loaded, settings):
+    """FMP sends a dividend 30x the close (WHLR, 2017): without verdicts to keep the update stops on it; with them it is
+    left out (unjudged) and the update goes on, and no read returns it, so no backtest pays it."""
+    got, fake, _ = loaded
+    symbol = fake.sym[fake.sym["sid"] == K.DIVIDEND_PAYER]["symbol_fmp"].iloc[-1]
+    sid, ex = _sid(got, symbol), pd.Timestamp("2022-05-27")
+    close = got.read("prices_daily", ["close"], "sid = ? and date = '2022-05-26'", [sid])["close"].iloc[0]
+    fake.dividends = pd.concat([fake.dividends, pd.DataFrame(
+        {"sid": [K.DIVIDEND_PAYER], "ex_date": [ex], "amount": [30 * float(close)], "known_date": [ex]})], ignore_index=True)
+    [bad] = _stopped(got, fake, date(2022, 5, 27), settings)
+    assert bad.name == "dividends.suspects" and [(i["sid"], i["day"]) for i in bad.items] == [(sid, "2022-05-27")]
+    reviews = MemoryReviews()
+    _, s = _run(got, fake, date(2022, 5, 27), settings, reviews=reviews)
+    assert reviews.verdicts("dividend")[["sid", "verdict"]].values.tolist() == [[sid, "wrong"]]
+    assert s.read("wrong_values")[["kind", "sid"]].values.tolist() == [["dividend", sid]]
+    assert s.read("dividends", where="sid = ? and ex_date = ?", params=[sid, ex.date()])["amount"].iloc[0] > close
+    assert DataPortal(s).rows_on("dividends", ex.date(), [sid], ["amount"]).empty      # in the data, never read
+
+
 def test_data_check_passes_the_database_verdicts(store, monkeypatch, capsys):
     """#369: ql admin data check ignored verdicts, so a split judged real still showed as a failure."""
     from quantlab import cli

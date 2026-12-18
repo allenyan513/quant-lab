@@ -255,3 +255,34 @@ def test_no_verdict_is_written_while_the_pipeline_holds_the_lock(broken, tmp_pat
                 write()
     assert Q.read_reviews(settings).empty and Q.open_issues(settings)
     assert review.judge(settings, item, "wrong", "tester") == 1                 # free again
+
+
+def test_a_dividend_left_out_is_one_day_in_the_queue_and_an_agent_can_put_it_back(broken, capsys, tmp_path):
+    """A suspect dividend (its day is the ex-date) is listed on its own day with the dividend in the prices around it;
+    a verdict on it covers that one day, and a real one needs a source."""
+    from quantlab.testing import cases as K
+    settings, s, _ = broken
+    sid = K.DIVIDEND_PAYER
+    ex = s.read("dividends", where="sid = ? and ex_date >= '2024-08-01' order by ex_date", params=[sid]).iloc[0]
+    day = ex["ex_date"].date()
+    Q.set_many(settings, [("dividend", sid, [day], "wrong", "unjudged", "dividend 340 a share is 30.0x the close")])
+    [item] = [i for i in review.left_out(settings, s) if i.kind == "dividend"]
+    assert (item.sid, item.first, item.last, item.title) == (sid, day, day, "Dividend left out")
+    assert data_cli._data_review(_args(json=True), settings) == 0
+    [row] = [i for i in json.loads(capsys.readouterr().out)["items"] if i["kind"] == "dividend"]
+    assert set(row["meaning"]) == {"real", "wrong"} and row["from"] == row["to"] == str(day)
+    [mark] = [p for p in row["prices"] if p["flagged"]]
+    assert mark["date"] == str(day) and mark["dividend"] == pytest.approx(float(ex["amount"]))
+
+    answers = tmp_path / "verdicts.json"
+    entry = {"kind": "dividend", "sid": sid, "from": str(day), "to": "2024-12-31", "verdict": "real",
+             "source": "https://example.com/8-k"}
+    answers.write_text(json.dumps({"by": "agent:test", "verdicts": [entry, {**entry, "to": str(day), "source": ""}]}))
+    with pytest.raises(QuantLabError) as e:
+        data_cli._data_review(_args(apply=answers), settings)
+    assert "verdicts[1]: a dividend has one day" in str(e.value) and "verdicts[2]: a real verdict" in str(e.value)
+    answers.write_text(json.dumps({"by": "agent:test", "verdicts": [{**entry, "to": str(day)}]}))
+    assert data_cli._data_review(_args(apply=answers, by=None), settings) == 0
+    t = Q.read_reviews(settings)
+    assert t[["kind", "sid", "day", "verdict", "set_by"]].values.tolist() == [["dividend", sid, str(day), "real", "agent:test"]]
+    assert not [i for i in review.left_out(settings, s) if i.kind == "dividend"]

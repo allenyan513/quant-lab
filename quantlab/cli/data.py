@@ -89,9 +89,9 @@ def register(user, admin) -> None:
                     help="Everything left out, not only the high priority ones (median daily dollar volume $100M+)")
     rq.add_argument("--notes", action="store_true", help="Also the notes: new securities, symbol changes inferred, ...")
     rq.add_argument("--since", type=date.fromisoformat,
-                    help="Look for suspect caps and prices from this day (default: the last 3 months of the data)")
-    rq.add_argument("--kind", choices=["cap", "price", "split", "stock"], help="With --symbol, --from, --verdict: "
-                    "record this verdict without questions (split: --from is the split day; stock with --verdict wrong: "
+                    help="Look for suspect caps, prices and dividends from this day (default: the last 3 months of the data)")
+    rq.add_argument("--kind", choices=["cap", "price", "dividend", "split", "stock"], help="With --symbol, --from, --verdict: "
+                    "record this verdict without questions (split: --from is the split day; dividend: its ex-date; stock with --verdict wrong: "
                     "it is not a stock, stop tracking it; --from may be left out)")
     rq.add_argument("--symbol")
     rq.add_argument("--from", dest="first", type=date.fromisoformat)
@@ -232,7 +232,7 @@ def _waiting(settings, store) -> None:
     """One line on what was left out by default after an update (quantlab/data/review.py), and the command to look."""
     from quantlab.data import review  # lazy: loads pandas
     n = review.counts(review.queue(settings, store, with_notes=True, everything=True))
-    unjudged = n["split"] + n["cap"] + n["price"]
+    unjudged = n["unjudged"]
     words = [f"{n['splits_out']} split{'s' * (n['splits_out'] != 1)}" if n["splits_out"] else "",
              f"{n['left_out']} run{'s' * (n['left_out'] != 1)} of values" if n["left_out"] else "",
              f"{unjudged} not looked at yet" if unjudged else ""]
@@ -335,12 +335,14 @@ LEFT_OUT = {
     "split": "r = the split is right: it is fetched again and written back at the next update; w or s = keep it out",
     "cap": "r = the market cap is right: put it back from the next update; w or s = keep it out",
     "price": "r = the price is right: put it back from the next update; w or s = keep it out",
+    "dividend": "r = the dividend was paid: put it back from the next update; w or s = keep it out",
 }
 MEANING = {
     "split": "r = the split is right, let it through; w = the split is wrong: it is left out of the data and prices "
              "adjust as if it never happened",
     "cap": "r = the market cap is right; w = it is wrong: every read leaves it out from the next update",
     "price": "r = the price is right; w = it is wrong: every read leaves it out from the next update",
+    "dividend": "r = the dividend was paid; w = the amount is wrong: not paid, not in total returns from the next update",
     "note": "s = seen, close it; k = keep it open",
 }
 NOT_A_STOCK = "n = it is not a stock at all (a bond, a note): no longer tracked or asked about from the next update"
@@ -464,7 +466,8 @@ def _print_prices(x) -> None:
     for r in x.itertuples(index=False):
         cap = f"  cap ${r.market_cap / 1e9:,.2f}B" if caps and r.market_cap == r.market_cap and r.market_cap else ""
         split = f"  split {r.ratio:g}" if r.ratio == r.ratio and r.ratio is not None else ""
-        print(f"  {'>' if r.flagged else ' '} {r.date:%Y-%m-%d}  {r.close:>12,.4g}{cap}{split}")
+        div = f"  dividend {r.dividend:,.4g}" if r.dividend == r.dividend and r.dividend is not None else ""
+        print(f"  {'>' if r.flagged else ' '} {r.date:%Y-%m-%d}  {r.close:>12,.4g}{cap}{split}{div}")
 
 
 def _git_name() -> str | None:

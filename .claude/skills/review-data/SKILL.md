@@ -1,6 +1,6 @@
 ---
 name: review-data
-description: Judge the suspect data values QuantLab's updates left out (splits that don't add up, suspect market caps and prices) by looking each one up, then record the verdicts with `ql data review --apply`. Use when the user asks to review, judge or clear the data review queue, mentions `ql data review`, or `ql data update` / a daily run reported values left out.
+description: Judge the suspect data values QuantLab's updates left out (splits that don't add up, suspect market caps, prices and dividends) by looking each one up, then record the verdicts with `ql data review --apply`. Use when the user asks to review, judge or clear the data review queue, mentions `ql data review`, or `ql data update` / a daily run reported values left out.
 ---
 
 # Review the data queue
@@ -19,8 +19,8 @@ Add `--all` only if the user asks for every priority (by default you get the hig
 only if they ask about notes. An empty `items` list: tell the user there is nothing to judge and stop. In cloud mode (`QUANTLAB_MODE=cloud`)
 the queue comes from the bucket; you don't need to know which mode it is.
 
-Each item has `kind` (`split`, `cap`, `price`, or `note`), `symbol`, `from` / `to` (the days), `reason` (what the rule saw), `prices` (closes,
-market caps and split ratios a few trading days around it, its own days `flagged`), and `meaning` (what `real` and `wrong` would do).
+Each item has `kind` (`split`, `cap`, `price`, `dividend`, or `note`), `symbol`, `from` / `to` (the days), `reason` (what the rule saw), `prices` (closes,
+market caps, split ratios and dividends a few trading days around it, its own days `flagged`), and `meaning` (what `real` and `wrong` would do).
 `answer.format` is the format of your answer and `answer.rules` the rules below. More than about 30 items: say how many there are and ask
 whether to do them all or the first 30.
 
@@ -33,6 +33,7 @@ The question each kind asks, and where the answer usually is:
 | `split` | Did this split happen on this day, with this ratio? (It was left out because the price didn't move by the ratio.) | The company's press release or SEC 8-K, the exchange's corporate actions notice, news of a reverse split |
 | `cap` | Is the market cap right? Usually the share count is the broken part | Shares outstanding on the cover of the latest 10-Q / 10-K; does shares × close give this cap? |
 | `price` | Did the stock really close there that day? | Another source's daily history for that day; news (earnings, halt, delisting, a merger) that explains the jump |
+| `dividend` | Was this amount paid per share, going ex on this day? (It was left out because it is at or above the close before it.) `from` is the ex-date | The company's dividend declaration (press release, 8-K); a spin-off or liquidating distribution can be that large. Off by 1,000x (WHLR's $340 for $0.34) is wrong |
 | `note` | Informational (a new security, a symbol change) | Close it only once you understand it |
 
 Also ask whether the security is a common stock at all. A bond, a note, a preferred or a fund listed as a stock answers as kind `stock`, verdict
@@ -53,7 +54,7 @@ they are FMP's data and QuantLab doesn't pass them on.
 ## 4. Write the answer and show it
 
 Write `${TMPDIR:-/tmp}/quantlab-verdicts.json` in the format of `answer.format`, with `"by": "agent:claude"`. Copy `kind`, `symbol`, `from` and `to`
-from the item as they are (a split takes `from` only).
+from the item as they are (a split takes `from` only; a dividend is one day, its ex-date).
 
 ```json
 {"by": "agent:claude",

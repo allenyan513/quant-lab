@@ -128,7 +128,7 @@ The update runs every check on what the data **would** look like if committed (`
 
 | Level | When it fails | Checks |
 |---|---|---|
-| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones left out item by item before they can stop anything ([Suspect values are left out](#suspect-values-are-left-out)): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects` (unjudged suspect values in the last 10 trading days) |
+| block | Nothing is committed, the run stops at the data step, no result files that night | `calendar.matches_exchange`, `prices.has_day` (SPY has a price), `prices.coverage` (at least 90% of the securities fetched have a price for the day), `prices.fetch_failures` (at most 2%), `caps.coverage` (95% of priced stocks have a cap), `keys.unique`, `known.not_null`; and the ones left out item by item before they can stop anything ([Suspect values are left out](#suspect-values-are-left-out)): `splits.consistent` (a split the raw price didn't follow), `caps.suspects`, `prices.suspects`, `dividends.suspects` (unjudged suspect values in the last 10 trading days; a dividend by its ex-date) |
 | warn | Commits; the failure is recorded in `data/jobs/checks/<day>.json` | `rows.jump`, `prices.restated`, `statements.fresh`, `fx.coverage`, `fx.jumps`, `ff.fresh`, `adjust.matches_fmp` (our adjusted returns vs FMP's, on 200 sampled stocks) |
 
 Every check's result is written to `data/jobs/checks/<day>.json` (and the last run's to `data/jobs/checks/last.json`). You can run the checks yourself on any data directory:
@@ -152,7 +152,7 @@ On the fake data:
 
 ## Suspect values are left out
 
-A suspect value never stops the update and never waits for a person. The rules below ([Suspect values and human review](#suspect-values-and-human-review)) flag a suspect cap or price, and a split the price didn't follow; whatever they flag is marked unconfirmed and **left out by default** (`quantlab/data/settle.py`). No other source is asked. `ql data review` lists what was left out, the most traded stocks first, for anyone who wants to put back what is right; nobody has to.
+A suspect value never stops the update and never waits for a person. The rules below ([Suspect values and human review](#suspect-values-and-human-review)) flag a suspect cap, price or dividend, and a split the price didn't follow; whatever they flag is marked unconfirmed and **left out by default** (`quantlab/data/settle.py`). No other source is asked. `ql data review` lists what was left out, the most traded stocks first, for anyone who wants to put back what is right; nobody has to.
 
 ```mermaid
 flowchart LR
@@ -167,6 +167,7 @@ flowchart LR
 |---|---|
 | Suspect market cap (a run of days) | those days' caps: every read falls back to the day before |
 | Suspect price (a run of days) | those days' prices: every read sees them blank |
+| Suspect dividend (one ex-date) | the dividend: no read returns it, so no backtest pays it and total returns ignore it |
 | Split that doesn't add up | the split record: prices are adjusted as if it never happened; the stock stays |
 
 - A split takes only its own record: the price didn't move by the ratio, so the record is most likely what's wrong (WY's 2010 special dividend recorded as a 2-for-1, AKR's "156-for-1"). Setting the whole stock aside instead would have dropped 71 listed stocks from Allen's data, Globe Life among them. If FMP only dated a real split a day early, its jump shows up as a return until a person judges the split real.
@@ -174,7 +175,7 @@ flowchart LR
 - A split left out makes the update start over, so that nothing is built on it.
 - The rules flag well under 0.1% of the values, mostly in small companies, and some of what they flag is in fact right. Leaving it all out costs little; asking anyone about it costs a person's time on every update.
 
-**The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). It reads only our own data, in seconds.
+**The whole history once.** The update looks at the last 10 trading days. The rest of the history is swept once: at the end of the first load (before features are built), or by the first `ql data update` after this change on data loaded before it. From then on each update sweeps only from the last day swept (`data/jobs/swept.json`). The dividend check came later (2026-12-18): data swept before it has its dividends' whole history swept once, by the next update. It reads only our own data, in seconds.
 
 When a block check that is not about a suspect value stops the update (coverage, a missing SPY price), nothing is written, but what the stopped try fetched is kept in `data/stage/answers/<day>/` (`quantlab/data/providers/answers.py`): the rerun asks FMP nothing it already asked, so it takes a minute instead of the whole fetch again (15 minutes on the whole market). If the source has fixed its data since, `ql data update --fresh` asks again. The kept answers are deleted when the update commits, when the source didn't have the day yet, or when another day is updated.
 
@@ -202,10 +203,13 @@ Some values look wrong without being provably wrong. The pipeline only **finds**
 |---|---|
 | Suspect market cap | More than 3× reported shares × close with turnover under 1%, or a 1.5× jump the price didn't make |
 | Suspect price | A one-day move over 50% that comes back within 20% of where it started within 10 trading days |
+| Suspect dividend (any size of company) | At or above the raw close of the trading day before its ex-date; with a split that day, at or above the close in new shares too |
 
 Each is left out by default ([Suspect values are left out](#suspect-values-are-left-out)); `ql data review`, below, lists what was left out.
 
-A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, and the market cap falls back to the day before. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
+No real dividend can reach the price before it: the stock would be worth nothing afterwards. FMP has WHLR paying $340 a share in 2017 on an $11 stock (the real dividend was about $0.34); held short, it cost a backtest $817,020. In Allen's data (2026-12-18) the rule flags 127 of 140,736 dividends, on 26 stocks, all but 5 of them low priority. Dividends of half the price or more are often real (spin-offs and liquidations: Philip Morris out of MO in 2008, TripAdvisor out of EXPE in 2011), so the line is the price itself, not lower. The engine keeps its own guard too ([The engine](5-engine.md)), for data not swept yet.
+
+A "wrong" verdict also changes what is read. The next daily update copies every "wrong" verdict into the `wrong_values` table, part of the data version, and every `DataPortal` leaves those values out: the price that day is blank, the market cap falls back to the day before, and a dividend is not there at all. Features, strategies, backtests and research on a laptop all see the same thing, and an old backtest on its own data version still reproduces.
 
 > [!NOTE]
 > A verdict takes effect at the next daily update, not the moment it is saved. Features already written for past days keep the old value until they are rebuilt.

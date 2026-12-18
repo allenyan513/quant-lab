@@ -80,7 +80,7 @@ A company sometimes restates a quarter. The store keeps every version of a state
 
 ## What else a read leaves out
 
-Values judged **wrong**, or left out by default as suspect (a person can put them back with `ql data review`): a price that day reads as blank, and a market cap falls back to the day before. Details: [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review).
+Values judged **wrong**, or left out by default as suspect (a person can put them back with `ql data review`): a price that day reads as blank, a market cap falls back to the day before, and a dividend is not there at all (not in `table("dividends")`, not paid by the engine, not in total-return adjustment). Details: [The daily pipeline](4-daily-pipeline.md#suspect-values-and-human-review).
 
 ## Your own data follows the same rule
 
