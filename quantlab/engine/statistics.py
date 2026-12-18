@@ -7,7 +7,9 @@ Input is the total assets after each trading day's close (brokerage.DayRecord) a
         benchmark return, benchmark annual return, excess annual return (annual return - benchmark annual),
         turnover (annualized: traded value / average total assets / years), number of fills, fees, dividend income, end equity,
         and when each day's cash is given (2026-12-08, #401): max and average exposure (holdings / equity after the close; holdings
-        are net, shorts count negative) and the number of days that ended with negative cash (borrowed money)
+        are net, shorts count negative) and the number of days that ended with negative cash (borrowed money); for a run that held a
+        short (2026-12-18), also gross exposure ((long + |short|) / equity: how much was at work on both sides), max and average,
+        and the average long and short exposure (long / equity, |short| / equity)
     charts (charts/)
         Equity: strategy and benchmark, both starting from 1
         Drawdown: strategy
@@ -26,10 +28,11 @@ YEAR = 252
 
 def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = None, *, traded: float = 0.0,
               fees: float = 0.0, dividends: float = 0.0, fills: int = 0,
-              cash: pd.Series | None = None) -> tuple[dict[str, str], dict[str, dict]]:
+              cash: pd.Series | None = None, sides: pd.DataFrame | None = None) -> tuple[dict[str, str], dict[str, dict]]:
     """equity: row index is the date, value is the total assets after the close. bench: the benchmark's total-return price, indexed by date,
     the first value is the close of the trading day before the start (if missing, count from the first day). cash: the cash after each
-    close, on the same dates as equity (optional: without it there are no exposure statistics). Returns (statistics, charts)."""
+    close, on the same dates as equity (optional: without it there are no exposure statistics). sides: columns long and short (negative)
+    after each close, given only for a run that held a short: the gross, long and short exposure statistics. Returns (statistics, charts)."""
     equity = equity.astype(float)
     n = len(equity)
     if n == 0 or start_cash <= 0:
@@ -57,6 +60,8 @@ def summarize(equity: pd.Series, start_cash: float, bench: pd.Series | None = No
     }
     if cash is not None:
         stats.update(_exposure(equity, cash.astype(float).reindex(equity.index)))
+    if sides is not None:
+        stats.update(_sides(equity, sides.astype(float).reindex(equity.index)))
     charts = {"Equity": {"Strategy": _points(nav)}, "Drawdown": {"Strategy": _points(drawdown)}}
     if bench is not None and len(bench.dropna()) >= 2:
         b = bench.astype(float).dropna()
@@ -78,6 +83,18 @@ def _exposure(equity: pd.Series, cash: pd.Series) -> dict[str, str]:
     return {"Max Exposure": _pct(exposure.max() if len(exposure) else float("nan")),
             "Average Exposure": _pct(exposure.mean() if len(exposure) else float("nan")),
             "Days With Negative Cash": str(int((cash < 0).sum()))}
+
+
+def _sides(equity: pd.Series, sides: pd.DataFrame) -> dict[str, str]:
+    """Gross exposure ((long + |short|) / equity) and each side's share of equity, over the closes with positive equity."""
+    ok = (equity > 0) & sides["long"].notna() & sides["short"].notna()
+    long, short = (sides["long"] / equity)[ok], (-sides["short"] / equity)[ok]
+    gross = long + short
+    nan = float("nan")
+    return {"Max Gross Exposure": _pct(gross.max() if len(gross) else nan),
+            "Average Gross Exposure": _pct(gross.mean() if len(gross) else nan),
+            "Average Long Exposure": _pct(long.mean() if len(long) else nan),
+            "Average Short Exposure": _pct(short.mean() if len(short) else nan)}
 
 
 def _annual(growth: float, years: float) -> float:

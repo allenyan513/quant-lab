@@ -114,6 +114,10 @@ def _page(title: str, ok: bool, meta: str, error, stats: dict, equity: dict, dra
             if chart["kind"] == "exposure":
                 explanation = ('Exposure is holdings divided by equity after the close. 100% means fully invested; 80% '
                                'means about 20% remains in cash. Above 100% means net holdings exceed equity.')
+                if "Gross" in chart["series"]:
+                    explanation = ('Each side divided by equity after the close. Long is the value of the stocks held, Short the '
+                                   'value of the stocks sold short, Gross the two added: 150% means $1.50 at work for each dollar '
+                                   'of equity, even if the net (long − short) is only 50%.')
             parts.append(f'<section class="card"><h2>{_e(chart["title"])}</h2><p>{explanation}</p>'
                          + _legend(chart["series"]) + f'<div class="chart" id="{chart["id"]}">'
                          + _chart(chart["series"], tuple(chart["series"]), floor_zero=not growth, money=growth, title=chart["title"])
@@ -159,6 +163,7 @@ METRIC_HELP = {
     "Benchmark Annual Return": "Benchmark growth rate scaled to a full year.",
     "Excess Annual Return": "Strategy minus benchmark, in percentage points.",
     "Max Exposure": "Largest share of equity invested in holdings.",
+    "Max Gross Exposure": "Largest long plus short value, as a share of equity.",
 }
 GLOSSARY = {
     "Total vs annual return": "Total return is the change over the actual dates. Annual return scales that growth to a year; "
@@ -284,14 +289,23 @@ def _annual_returns(equity: dict) -> str:
 
 
 def _exposure(rows: list[dict]) -> dict:
-    points = []
+    """Net exposure; for a run that held a short (equity.csv has long and short), gross, long and short instead."""
+    sides = bool(rows) and "short" in rows[0]
+    out = {"Gross": [], "Long": [], "Short": []} if sides else {"Strategy": []}
     for row in rows:
         equity = float(row["equity"])
-        if equity > 0:
+        if equity <= 0:
+            continue
+        if sides:
+            long, short = float(row["long"]) / equity, -float(row["short"]) / equity
+            if math.isfinite(long) and math.isfinite(short):
+                for name, v in (("Gross", long + short), ("Long", long), ("Short", short)):
+                    out[name].append((row["day"], v))
+        else:
             value = float(row["holdings"]) / equity
             if math.isfinite(value):
-                points.append((row["day"], value))
-    return {"Strategy": points} if points else {}
+                out["Strategy"].append((row["day"], value))
+    return out if any(out.values()) else {}
 
 
 def _evaluation(evaluation) -> str:

@@ -394,7 +394,8 @@ class Engine(Context):
             return {}
 
         run_dir = self.results.run_dir
-        eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity"])
+        shorted = any(d.short for d in b.days)       # long and short columns only for a run that held a short: a long-only run's files stay as they were
+        eq = pd.DataFrame([vars(d) for d in b.days], columns=["day", "cash", "holdings", "equity", *(("long", "short") if shorted else ())])
         bench = self._benchmark_prices([d.day for d in b.days])
         if bench is not None:
             eq["benchmark"] = eq["day"].map(lambda d: bench.get(pd.Timestamp(d)))
@@ -408,7 +409,8 @@ class Engine(Context):
         stats, charts = summarize(eq.set_index("day")["equity"], b.start_cash,
                                   None if bench is None else bench.set_axis([t.date() for t in bench.index]),
                                   traded=b.traded, fees=sum(f.fee for f in b.fills), dividends=b.dividends,
-                                  fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"])
+                                  fills=sum(1 for f in b.fills if f.order_id), cash=eq.set_index("day")["cash"],
+                                  sides=eq.set_index("day")[["long", "short"]] if shorted else None)
         if b.interest:
             stats["Margin Interest"] = f"${b.interest:,.0f}"
         if b.borrow_fees:

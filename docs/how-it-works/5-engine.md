@@ -223,6 +223,8 @@ A run that placed at least one order gets these (`quantlab/engine/statistics.py`
 | Borrow Fees | Borrow fees paid on shorts, in dollars (when there were any) |
 | Margin Calls | Closes that ended below the maintenance margin (margin accounts only, when there were any) |
 | Max Exposure, Average Exposure | Holdings ÷ equity after each close (shorts count negative). Above 100% means the strategy held more than its equity, on borrowed cash |
+| Max Gross Exposure, Average Gross Exposure | (Long + \|short\|) ÷ equity after each close: how much was at work on both sides. 100% long and 50% short is 50% net but 150% gross. Only for a run that held a short |
+| Average Long Exposure, Average Short Exposure | Long ÷ equity and \|short\| ÷ equity, averaged over the closes. Only for a run that held a short |
 | Days With Negative Cash | Trading days that ended with cash below zero |
 | Benchmark Return, Benchmark Annual Return | The same for the benchmark (`set_benchmark`, default SPY), with dividends reinvested, from the close before the first day |
 | Excess Annual Return | Annual Return − Benchmark Annual Return |
@@ -240,7 +242,7 @@ Each run writes `<data dir>/runs/<run id>/`. The run id is the UTC start time pl
 |---|---|
 | `run.json` | Name, parameters, window, code and data version, status (`running`, then `completed` or `failed`), statistics, error, and `"data"`: which data the run read (`version`, `created_at` of that version, and `sources`, such as `["FMP", "Ken French Data Library", "exchange_calendars (XNYS)"]`, from each table's `TableSpec.source`) |
 | `log.txt` | One line per message: `2023-07-05 09:30:00 [LOG] …`, the time being the algorithm's clock. Your `self.log`, `self.debug`, `self.error`, and the engine's own notes |
-| `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day |
+| `equity.csv` | `day, cash, holdings, equity, benchmark`: one row per trading day. A run that held a short also has `long` and `short` (negative), and `holdings` = `long` + `short` |
 | `trades.csv` | `day, order_id, symbol, sid, quantity, price, fee, tag`: every fill |
 | `positions.json` | The holdings at the last day's close, as a paper day has them: `day, cash, equity` and per holding `symbol, quantity, avg_price, price, value, weight, since`. The positions table in `report.html` |
 | `insights/<date>.json` | The insights issued that day: `as_of`, `data_through` (the last close they could see) and one row per insight |

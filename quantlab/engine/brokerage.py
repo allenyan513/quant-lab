@@ -456,11 +456,13 @@ class SecurityTransactionManager:
 
 @dataclass
 class DayRecord:
-    """The account after each trading day's close."""
+    """The account after each trading day's close. holdings = long + short (short is negative)."""
     day: date
     cash: float
     holdings: float
     equity: float
+    long: float = 0.0
+    short: float = 0.0
 
 
 @dataclass
@@ -864,8 +866,10 @@ class Broker:
             self.ctx.log("LOG", f"Cash went below zero on {day} ({self.cash:,.2f}): "
                          + (f"borrowed on margin at {MARGIN_INTEREST_RATE:.2%} a year" if self.account_type == AccountType.MARGIN
                             else "a cash account does not borrow, so buys are rejected until sales bring it back above zero"))
+        values = [h.holdings_value for h in self.portfolio.values() if h.quantity]
+        long, short = sum(v for v in values if v > 0), sum(v for v in values if v < 0)
         holdings = self.portfolio.total_holdings_value
-        self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings))
+        self.days.append(DayRecord(day, self.cash, holdings, self.cash + holdings, long, short))
         if self.account_type == AccountType.MARGIN:
             self._check_margin(day, self.cash + holdings)
 
