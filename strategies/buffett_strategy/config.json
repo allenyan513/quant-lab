@@ -1,0 +1,13 @@
+{
+  "author": "Ligang Yan",
+  "description": "Hold great businesses bought at fair prices for years, the way Buffett's long book does",
+  "parameters": {
+    "bonds": "IEF"
+  },
+  "outputs": {
+    "enabled": false
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}
