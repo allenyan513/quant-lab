@@ -32,6 +32,8 @@ FX_ENDPOINT = "historical-price-eod/light"
 # to about 365 a year), so each window is counted in calendar days: date_windows converts at 252 rows a year, so here
 # we give 5,000 x 252 / 366
 FX_WINDOW = 3400
+TREASURY_ENDPOINT = "treasury-rates"
+TREASURY_WINDOW = 80                 # trading days per call: date_windows makes that 85 calendar days; FMP allows at most 90
 DELISTED_PAGES = 500
 PROBE = "AAPL"                      # a security every plan covers
 # the requests a first load makes, counted in the loaders on 2026-12-14
@@ -315,6 +317,20 @@ class FmpProvider(Provider):
                     frames.append(parse.fx_rows(p["symbol"][3:], got))
         out = parse.concat(frames, parse.FX_COLUMNS)
         return (out.drop_duplicates(["currency", "date"]) if len(out) else out), sorted(failed)
+
+
+    def treasury(self, first, last) -> Fetched:
+        """treasury-rates, one call per window of at most 90 days."""
+        windows = date_windows(first, last, TREASURY_WINDOW)
+        params = [{"from": lo.isoformat(), "to": hi.isoformat()} for lo, hi in windows]
+        frames, failed = [], []
+        for p, got in self.fmp.get_many(TREASURY_ENDPOINT, params):
+            if got is None:
+                failed.append(f"{p['from']}..{p['to']}")
+            elif got:
+                frames.append(parse.treasury_rows(got))
+        out = parse.concat(frames, parse.TREASURY_COLUMNS)
+        return (out.drop_duplicates("date").sort_values("date").reset_index(drop=True) if len(out) else out), failed
 
 
 def _ratings(frames: list[pd.DataFrame]) -> pd.DataFrame:

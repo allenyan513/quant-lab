@@ -25,6 +25,8 @@ EARNING_COLUMNS = list(TABLES["earnings"].columns)
 RATING_COLUMNS = list(TABLES["ratings"].columns)
 ESTIMATE_COLUMNS = list(TABLES["estimates"].columns)
 FX_COLUMNS = list(TABLES["fx_daily"].columns)
+TREASURY_COLUMNS = list(TABLES["treasury_daily"].columns)
+MATURITIES = TREASURY_COLUMNS[1:-1]
 
 
 def concat(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataFrame:
@@ -344,3 +346,19 @@ def fx_rows(currency: str, rows: list[dict]) -> pd.DataFrame:
     return out.assign(known_date=out["date"])[FX_COLUMNS].reset_index(drop=True)
 
 
+# -- Treasury yields --
+
+def treasury_rows(rows: list[dict]) -> pd.DataFrame:
+    """treasury-rates rows (percent a year) -> rows of treasury_daily (fractions a year). Pure function.
+    Rows on days the NYSE is closed, with no date, or with every maturity missing are dropped; a maturity FMP left out is
+    empty."""
+    d = pd.DataFrame(rows)
+    if d.empty or "date" not in d:
+        return pd.DataFrame(columns=TREASURY_COLUMNS)
+    out = pd.DataFrame({"date": pd.to_datetime(d["date"], errors="coerce")})
+    for m in MATURITIES:
+        out[m] = pd.to_numeric(d[m], errors="coerce") / 100 if m in d else float("nan")
+    out = out[out["date"].notna() & out[MATURITIES].notna().any(axis=1)]
+    out = out[[x.year >= 1960 and cal.is_session(x.date()) for x in out["date"]]]
+    out = out.drop_duplicates("date").sort_values("date")
+    return out.assign(known_date=out["date"])[TREASURY_COLUMNS].reset_index(drop=True)

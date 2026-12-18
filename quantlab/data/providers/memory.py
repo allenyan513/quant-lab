@@ -167,6 +167,16 @@ class MemoryProvider(Provider):
         latest = rows[rows["date"] == rows.groupby("sid")["date"].transform("max")]
         return latest.assign(date=pd.Timestamp(day), known_date=pd.Timestamp(day))[COLUMNS["estimates"]], failed
 
+    def treasury(self, first, last) -> Fetched:
+        if "treasury" not in self.datasets:
+            return empty("treasury"), []
+        self.calls += 1
+        t = self._t("treasury_daily")
+        if t.empty:
+            return empty("treasury"), [f"{first}..{last}"]
+        t = t[(t["date"] >= pd.Timestamp(first)) & (t["date"] <= pd.Timestamp(last)) & (t["date"] <= self.today)]
+        return t[COLUMNS["treasury"]].reset_index(drop=True), []
+
     def fx(self, currencies, first, last) -> Fetched:
         if "fx" not in self.datasets:
             return empty("fx"), []

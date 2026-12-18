@@ -149,6 +149,10 @@ _SPECS = [
         "sid": INT, "date": D, "market_cap": F, "shares": F, "known_date": D}, date_col="date", by_year=True),
     TableSpec("fx_daily", "core", ("currency", "date"), {                 # what 1 unit of this currency is worth in USD; USD is not stored
         "currency": S, "date": D, "usd_per_unit": F, "known_date": D}, date_col="date"),
+    # US Treasury yields by maturity, as a fraction a year (0.0373 = 3.73%), one row per trading day the bond market quoted (2026-12-18);
+    # month1 is the engine's benchmark rate for interest on cash
+    TableSpec("treasury_daily", "core", ("date",), {
+        "date": D, "month1": F, "month2": F, "month3": F, "month6": F, "year1": F, "year2": F, "year3": F, "year5": F, "year7": F, "year10": F, "year20": F, "year30": F, "known_date": D}, date_col="date"),
     # Fama-French factors from the Ken French database: for research and evaluation only, features and models cannot read them (2026-11-20)
     TableSpec("ff_factors", "core", ("freq", "date", "version"), {
         "freq": S, "date": D, "version": INT, "mkt_rf": F, "smb": F, "hml": F, "rmw": F, "cma": F, "mom": F, "rf": F,

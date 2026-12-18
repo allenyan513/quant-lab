@@ -41,6 +41,7 @@ Codes go in as `{code: sid}`: QuantLab issues the sids, and an adapter puts the 
 | Ratings | `ratings(...)`, `ratings_since(...)` | no | Analyst upgrades and downgrades |
 | Estimates | `estimates(symbols, day)` | no | Today's consensus |
 | FX | `fx(currencies, first, last)` | no | Dollars per unit of each currency |
+| Treasury yields | `treasury(first, last)` | no | Yields by maturity, fractions a year (FMP: `treasury-rates`, at most 90 days a call) |
 | Delisted companies | `delisted()` | no | Companies that left the US exchanges, with the day |
 | Code changes | `symbol_changes()` | no | Recent renames, old code to new |
 | Adjusted closes | `adjusted(...)` | no | The source's own adjusted closes, only to cross-check ours |
@@ -53,7 +54,7 @@ Each answer that goes by security also returns the codes it couldn't fetch. A fe
 A source lists what it offers in `datasets`. For an optional dataset it doesn't offer:
 
 - **Market caps** are made from the statements: each day's cap is the latest filing's diluted shares times that day's close, carried through splits. It moves with buybacks and new shares only at the next filing.
-- **FX, earnings, ratings, estimates**: the loaders skip them with a log line, and the tables stay empty. Features that need them have nothing to read; statements in another currency stay unconverted.
+- **FX, Treasury yields, earnings, ratings, estimates**: the loaders skip them with a log line, and the tables stay empty. Features that need them have nothing to read; statements in another currency stay unconverted.
 - **Delisted companies**: skipped too, so backtests see only the companies listed today (survivorship bias). The log says so.
 - **The checks** that watch a missing dataset (`caps.coverage`, `fx.coverage`, `fx.jumps`, `statements.fresh`) pass with "Skipped: the data source doesn't provide …".
 

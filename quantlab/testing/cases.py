@@ -47,6 +47,10 @@ RESTATED_KNOWN = date(2022, 3, 15)          # the day version 2 became knowable
 PLACEHOLDER_PERIOD = date(2020, 9, 30)
 SWITCH_PERIOD = date(2022, 3, 31)           # the first period CURRENCY_SWITCH reported statements in USD
 FX_CURRENCIES = ("CAD", "EUR")              # currencies in fx_daily
+# treasury_daily: the 1-month yield from each date on, roughly the real path (cuts in March 2020, hikes from March 2022)
+TREASURY_MONTH1 = {date(2019, 1, 2): 0.024, date(2019, 8, 1): 0.020, date(2020, 3, 16): 0.0005, date(2022, 3, 17): 0.004,
+                   date(2022, 6, 16): 0.015, date(2022, 9, 22): 0.030, date(2022, 11, 3): 0.040, date(2023, 3, 23): 0.047,
+                   date(2023, 7, 27): 0.054, date(2024, 9, 19): 0.049, date(2024, 11, 8): 0.046}
 
 SYMBOLS = {             # fixed codes (public spelling)
     SPY: "SPY", RSP: "RSP", IWM: "IWM", QQQ: "QQQ",
