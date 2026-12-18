@@ -32,6 +32,18 @@ average (92% in 2007, 99% or more since 2019). What it can't price is mostly Lib
 since bought out (Wesco, USG, DirecTV, Precision Castparts): the local data has few stocks that stopped trading before
 2015, which also tilts any comparison with "all stocks at the time" towards survivors.
 
+## Research: what he bought and sold, and why
+
+`research.ipynb` (run it with `uv run ql research buffett_strategy`) looks for rules in the first 80% of his trades
+(2008 Q1 to 2023 Q1) and checks them on the rest (2023 Q2 to 2026 Q3). Two rules hold, and neither picks his stocks:
+
+- **buy**: cheap big companies. His buys sat at the 64th percentile of earnings yield among the 500 largest (69th in
+  the test years), and were average on ROE, ROIC, steady profit and debt.
+- **sell**: after a year, what has lagged SPY since his buy, sold about twice as often. Short-term lags (1 to 6
+  months) make no difference. On the test years it holds under Buffett but not in 2026 under Greg Abel.
+
+The main strategy (`main.py`) is still the 70/30 template it was made from.
+
 ## Results
 
 ```bash
