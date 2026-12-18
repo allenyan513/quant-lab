@@ -1,13 +1,31 @@
 # `buffett_strategy`
 
-Author: Ligang Yan. Copied from `strategies/stock_bonds_7030/`: its `main.py` still describes `stock_bonds_7030`; make it yours.
+Author: Ligang Yan.
 
-**Conclusion**: (Put this at the top: did it work? Give two or three key numbers: annual return, Sharpe ratio,
-max drawdown, excess return over SPY. Write it even if it did not work.)
+**Conclusion**: copying Buffett's style as far as his record explains it does not beat a plain mix with the same cash.
+2008-01 to 2026-12, seed 0: 6.8% a year (Sharpe 0.57, max drawdown −38%) against 8.1% for two-thirds SPY + one-third
+SHY rebalanced each quarter (Sharpe 0.68, −36%), and 10.9% for SPY. Over ten seeds: 5.1% to 8.3% a year (median 6.7%),
+Sharpe 0.43 to 0.64, max drawdown −33% to −38%; one seed of ten beat the mix. It kept up until about 2015 and fell
+behind as cheap stocks lagged the market. The third in cash is what cuts the drawdown against SPY (−52%), not the
+stock picking.
 
 ## How it makes money
 
-Hold great businesses bought at fair prices for years, the way Buffett's long book does
+It copies what `research.ipynb` found in Berkshire's 13F filings, with chance standing in for what the accounts can't
+explain (`main.py`):
+
+- **when**: once a quarter, on a trading day drawn at random within it (the first quarter: the first day).
+- **buy**: empty places (of 20) are filled with companies drawn at random from the cheapest 10% by earnings yield
+  among the 500 largest. His buys were cheap big companies, but no rule found picks which of them.
+- **sell**: a holding kept a year or more that has lagged SPY since its first buy. No stop loss: he did not sell
+  short-term losers (part 3c).
+- **pace**: each buy or sell is spread over 1–3 quarters, drawn from how long his took (part 5d).
+- **cash**: a third, in SHY (1–3 year Treasuries; the local data has no T-bill ETF and no `treasury_daily` yet). When
+  rising prices push it below 28%, every holding is trimmed back: that stands in for the money Berkshire's businesses
+  kept sending him, which a fixed account doesn't have.
+
+Parameters (`config.json`): `slots`, `largest`, `pool`, `cash_target`, `band`, `hold_days`, `seed`, `cash_etf`
+(`""` keeps the third as cash, which earns interest once the data has `treasury_daily`).
 
 ## Data: what Berkshire held, 2007 Q4 to now
 
@@ -46,7 +64,6 @@ since bought out (Wesco, USG, DirecTV, Precision Castparts): the local data has 
   Berkshire's businesses and he put about half of it into stocks; the jump to 55–60% after 2023 came from his own
   selling. He trades a little every quarter (about 4% of the stocks' value), often spread over two quarters.
 
-The main strategy (`main.py`) is still the 70/30 template it was made from.
 
 ## Results
 
