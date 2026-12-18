@@ -323,7 +323,8 @@ def _data_review(args, settings, read=None) -> int:
         return 0
     if not review.swept(settings):
         console.status(False, "This data was never swept for suspect values, so none are listed yet",
-                       "the next update sweeps it once: uv run ql data update")
+                       "the next daily run in the cloud sweeps it once" if mirror.enabled(settings)   # a laptop doesn't update it
+                       else "the next update sweeps it once: uv run ql data update")
         if not items:
             return 0
     if not items:
