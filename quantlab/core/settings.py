@@ -13,6 +13,7 @@ All names start with QUANTLAB_.
                              Set in local mode it is refused, so a leftover line can't quietly make a laptop a copy of something
     QUANTLAB_READ_TOKEN      cloud only: token of the results entry /files (quantlab/cloud/files.py), for readers of the daily result files
     QUANTLAB_API_TOKEN       cloud only: the master token of the service (/tasks, and /files too). Not set = no check locally
+    QUANTLAB_IB_ACCOUNT      your IBKR paper account (DU...), for `ql live` (quantlab/live/trade.py). Not set: ql live refuses
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
@@ -56,6 +57,7 @@ class Settings:
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
     mode: str = LOCAL                     # QUANTLAB_MODE: LOCAL or CLOUD (module docstring)
+    ib_account: str | None = None         # QUANTLAB_IB_ACCOUNT: the IBKR paper account ql live trades (DU...)
 
     def __post_init__(self):
         check_mode(self.mode, self.data_origin)
@@ -147,6 +149,7 @@ def load(environ=None) -> Settings:
         env_file=env_file,
         read_token=get("QUANTLAB_READ_TOKEN"),
         mode=(get("QUANTLAB_MODE") or LOCAL).strip().lower(),
+        ib_account=(get("QUANTLAB_IB_ACCOUNT") or "").strip() or None,
     )
 
 
