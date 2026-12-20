@@ -124,3 +124,24 @@ def test_nights_in_a_row_reconcile_with_a_backtest(store, tmp_path, runner):
     days = cal.sessions_between(first, cal.prev_session(last))
     for a, b in zip(days, days[1:], strict=False):
         assert equity[str(b)] - equity[str(a)] == pytest.approx(equity_bt[str(b)] - equity_bt[str(a)], abs=0.01), b
+
+
+def test_days_the_strategy_missed(store, tmp_path, runner):
+    """The account is at an older close (a laptop that slept): from the day after, the broker trades (the orders left fill,
+    each close marks the account); the strategy warms up through those days, placing nothing, and goes live at T's open."""
+    project = runner.project(LIVE, name="live")
+    account = {**ACCOUNT, "as_of": "2024-12-26",
+               "orders": [{"order_id": 7, "sid": K.SPY, "quantity": 2, "tag": "left", "placed": "2024-12-26T16:30"}]}
+    _, state, got = _live(tmp_path, project, store, "gap", account=account)
+    assert [d["day"] for d in state["days"]] == ["2024-12-27", "2024-12-30", "2024-12-31"]
+    assert [d["positions"][0]["quantity"] for d in state["days"]] == [7, 7, 7]
+    assert [f["day"] for f in state["fills"]] == ["2024-12-27"]
+    assert [x[1] for x in got["rec"] if x[0] == "09:00" and x[2]][-3:] == ["2024-12-27", "2024-12-30", "2024-12-31"]
+    assert ["finished", f"{T} 09:30:00", 7.0] in got["rec"]
+    assert [o["placed"][:10] for o in state["open_orders"]] == [str(D)]
+
+
+def test_an_account_already_at_t_is_refused(store, tmp_path, runner):
+    project = runner.project(LIVE, name="live")
+    with pytest.raises(ValueError, match="needs one from before it"):
+        live_run(project, store=store, last=T, account={**ACCOUNT, "as_of": str(T)}, objects_dir=tmp_path / "o")

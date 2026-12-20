@@ -1,19 +1,20 @@
-"""The engine side of paper trading (2026-12-02): a Broker that can start from an account a previous segment left, and that
-keeps each day's positions, so one replay can rebuild every stored day. The fill rules stay in brokerage.py, unchanged.
+"""The engine side of paper trading (2026-12-02): a Broker that can start from an account a previous run left, and that
+keeps each day's positions. The fill rules stay in brokerage.py, unchanged.
 
-    PaperBroker(ctx)                   the simulated broker of a paper run (run_algorithm(..., paper=True))
-    broker.seed(cash, positions)       start from a previous segment's account instead of set_cash; called right after initialize
+    PaperBroker(ctx)                   the simulated broker of a paper run (run_algorithm(..., paper=True), api.live_run)
+    broker.seed(cash, positions, orders, next_id, as_of)
+                                       start from an account (with its open orders) instead of set_cash; called right after initialize
     broker.positions()                 what it holds now: [{"symbol", "sid", "quantity", "avg_price", "price"}, ...]
     broker.positions_by_day            {day: positions at that day's close}
     holdings_of(broker)                the same for any Broker (a backtest writes its holdings at the end with it)
-    state(engine)                      everything quantlab/live/paper.py needs from one replay; written to paper.json in the run directory
+    state(engine)                      everything quantlab/live/paper.py needs from one run; written to paper.json in the run directory
 
 How a paper run differs from a backtest (loop.Engine with paper=True):
-- The algorithm sees live_mode = True (it behaves as in daily production), but training inside the strategy is allowed: the
-  replay retrains as a backtest would.
+- The algorithm sees live_mode = True (it behaves as in daily production), but training inside the strategy is allowed.
 - On the last day, the one the data does not reach yet (D, the next trading day), only the events before the open run:
   what they order is what fills at D's open. Nothing after the open has happened yet.
-- Objects the algorithm saves stay in the run's own directory, as in a backtest: each night replays from scratch.
+- A live run (api.live_run, how paper accounts trade since 2026-12-20) keeps its objects in the strategy's own folder; a
+  plain paper run (ql admin paper try) keeps them in its run directory, as a backtest does.
 """
 from __future__ import annotations
 

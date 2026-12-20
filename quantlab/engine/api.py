@@ -100,7 +100,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     If an unimplemented interface (NotSupported) is called: run.json is recorded as failed, then it is raised anyway -- this is for the strategy writer to fix, not swallowed.
     on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: written to run.json
     (default "local").
-    paper=True: a paper-trading replay (engine/paper.py, called by quantlab/live/paper.py): live_mode for the algorithm, training allowed,
+    paper=True: a paper-rules run (engine/paper.py; ql admin paper try, and live_run below): live_mode for the algorithm, training allowed,
     objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"}).
     live_open, opened, kind: a live run; call live_run below rather than passing them."""
     project_dir = resolve_project(project)
@@ -133,27 +133,34 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
         return _finish(results, engine, objects, live_mode, "failed", error=repr(e))
 
 
-def live_run(project: str | Path, *, store: Store, last: date, account: dict, objects_dir: Path, kind: str = "paper",
+def live_run(project: str | Path, *, store: Store, last: date, account: dict | None, objects_dir: Path, kind: str = "paper",
              opened: bool = False, params: dict[str, str] | None = None, run_dir: Path | None = None,
              run_id: str | None = None) -> RunResult:
     """One live run, as QuantConnect restarts a live algorithm (2026-12-20): ql paper and ql live run a strategy this way once a
     trading day, once the data reaches `last` (T). Nothing is replayed from the account's first day: the strategy starts fresh, and
     rebuilds its state from set_warm_up and its object store, which lives on between runs (objects_dir).
 
-        initialize -> the account is seeded -> warm-up: set_warm_up's days before T, then T's events before its open
-        -> on_warmup_finished at T's open -> T from the open: the orders left fill, on_order_event, T's close marks the account
-        -> D's events before its open (D = the trading day after T) -> stop. What they order fills at D's open.
+        initialize -> the account is seeded -> warm-up: set_warm_up's days, then the account's days up to T's open
+        -> on_warmup_finished at T's open -> T from the open -> D's events before its open (D = the trading day after T) -> stop.
 
     account: {"cash", "positions": [{"sid", "quantity", "avg_price", "price"?}], "orders": [{"order_id", "sid", "quantity", "tag",
-             "placed"}] (left for T's open), "next_order_id"}. For a paper account, the one at T-1's close (T's close then charges
-             that night's interest and borrow fees, as an unbroken run would). opened=True: the account is already after T's
-             open, so T's open is not simulated (no fills, no corporate actions) and T's close charges no interest: a real
-             broker's account as it is now, or a new paper account opened at T's close.
+             "placed"}] (left for the next open), "next_order_id", "as_of"}: a paper account at the close of as_of (default T-1).
+             From the day after as_of the broker trades: the orders left fill at the next open, and each close marks the account
+             and charges that night's interest and borrow fees, as an unbroken run would. Days before T are days the strategy
+             missed (a laptop that slept): it warms up through them, so it places no orders on them, as a live algorithm that
+             was down places none.
+    opened=True: the account is as it is now, already after T's open, so T's open is not simulated (no fills, no corporate
+             actions) and T's close charges no interest: a real broker's account, or a new paper account opened at T's close
+             (account None: set_cash's cash).
     kind: "paper" or "live", written to run.json. paper.json in the run directory holds the result (engine/paper.py state):
-    the account at T's close, T's fills, and in open_orders the orders for D's open."""
+    the account at each close from the start through T, the fills, and in open_orders the orders for D's open."""
+    start = last
     if not opened:
-        account = {**account, "as_of": cal.prev_session(last)}     # T-1's close: T's close charges that night's interest
-    return run_algorithm(project, store=store, start=last, end=cal.next_session(last), params=params, run_dir=run_dir,
+        as_of = date.fromisoformat(str(account["as_of"])) if account.get("as_of") else cal.prev_session(last)
+        if as_of >= last:
+            raise ValueError(f"the account is at the close of {as_of}; a live run through {last} needs one from before it")
+        account, start = {**account, "as_of": as_of}, cal.next_session(as_of)
+    return run_algorithm(project, store=store, start=start, end=cal.next_session(last), params=params, run_dir=run_dir,
                          objects_dir=objects_dir, run_id=run_id, where="local", paper=True, initial=account,
                          live_open=last, opened=opened, kind=kind)
 

@@ -2,13 +2,16 @@
 (quantlab/live/node.py, which calls step() after each close).
 
 One strategy has at most one running **account** (a1, a2, ...): a continuous equity curve. When the strategy's code (or
-config parameters) changes, the account keeps its cash and positions and a new **segment** starts the next night.
+config parameters) changes, the account goes on with its cash and positions; a new **segment** records the change.
 
-Each night the current segment is **replayed** from its first day to D, the next trading day: a backtest of the segment
-with the fill rules of quantlab/engine/brokerage.py, which stops at D's open (quantlab/engine/paper.py). Each trading day
-that is not stored yet is written once, and never changed. A replay works for any strategy, whatever it keeps in memory
-(a restart every night would not). If the replay of a day already stored no longer gives the same equity (corrected data,
-a changed engine), the new day is marked with "drift".
+Each night is one **live run** (engine/api.live_run, 2026-12-20), the way QuantConnect restarts a live algorithm: the
+strategy starts fresh from the account in the last stored day (cash, positions, the orders it left for the next open),
+rebuilds its state from set_warm_up and its object store (the account's objects/ folder, kept between nights), goes live
+at T's open (the orders left fill), and stops at D's open with D's orders waiting. Nothing is replayed from the account's
+first day, so a strategy that keeps state in memory must warm up or save it (before 2026-12-20 every night replayed the
+account's segment from its first day). Days a laptop slept through are written the next night: the orders left fill at
+the next open and each close marks the account, but the strategy places nothing on them (it warms up through them), as a
+live algorithm that was down places nothing. Each trading day is written once, and never changed.
 
     step(settings, store, strategy, D)    one night for one strategy -> (state, detail)
     read_accounts / read_days / read_day  what is stored (the node and the next night read these)
@@ -18,14 +21,18 @@ The files, in <data>/paper/ on the laptop only (never uploaded):
                                                  "segments": [{"n", "start", "end", "from", "code", "params", "commit"}]}]}
     paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
                                                  "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "fees",
-                                                           "dividends", "drift"}]}
-    paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 1):
+                                                           "dividends", "traded", "log"}]}
+    paper/<strategy>/<account>/objects/        the strategy's object store, kept from one night to the next
+    paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 2; format 1 days, from
+                                               replays, also had "drift"):
         {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark", "dividends",
          "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}],   since: held without a break from
          "fills": [{"order_id", "symbol", "sid", "quantity", "price", "fee", "tag"}],      filled at that day's open
          "orders_next": [{"order_id", "symbol", "sid", "quantity", "tag", "placed", "status"}], placed after that open, for the next one
-         "log": [...], "code", "engine", "commit", "data_version", "generated_at", "backfilled", "drift"}
-An account's first file is the night before its first trading day: the starting cash and the first orders.
+         "log": [...], "code", "engine", "commit", "data_version", "generated_at", "backfilled", "next_order_id"}
+        backfilled: written on a later night (the laptop slept: the strategy placed nothing that day)
+An account's first file is the night before its first trading day (the account opens at that close): the starting
+cash and the first orders.
 """
 from __future__ import annotations
 
@@ -39,10 +46,9 @@ from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.engine import registry
 
-FORMAT = 1
+FORMAT = 2                          # 2 (2026-12-20): each night is a live run, not a replay; no drift; next_order_id
 PREFIX = "paper"
 OPEN = time(9, 30)
-DRIFT = 0.01                        # dollars: a stored day whose replayed equity differs by more than this has drifted
 
 
 class PaperError(QuantLabError):
@@ -131,38 +137,29 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
                "from": last.isoformat() if last else None, "code": strategy.code, "params": strategy.params,
                "commit": settings.code_version}
         acct["segments"].append(seg)
-    initial = None
-    if seg["from"]:
-        prev = read_day(root, strategy.id, acct["id"], date.fromisoformat(seg["from"]))
-        initial = {"cash": prev["cash"], "positions": [{k: p[k] for k in ("sid", "quantity", "avg_price", "price")}
-                                                       for p in prev["positions"]]}
 
-    st, log_lines = _replay(store, strategy, date.fromisoformat(seg["start"]), as_of, initial)
+    account = None                                        # a new account: opened at T's close with set_cash's cash
+    prev = read_day(root, strategy.id, acct["id"], last) if last else None
+    if prev is not None:
+        account = {"cash": prev["cash"], "as_of": last.isoformat(),
+                   "positions": [{k: p[k] for k in ("sid", "quantity", "avg_price", "price")} for p in prev["positions"]],
+                   "orders": [o for o in prev["orders_next"] if o.get("status", "open") == "open"],
+                   "next_order_id": prev.get("next_order_id")}
+        if last < cal.prev_session(last_close):
+            missed = cal.sessions_between(cal.next_session(last), cal.prev_session(last_close))
+            notes.append(f"{len(missed)} trading days missed ({missed[0]} to {missed[-1]}): the orders left filled, "
+                         "nothing new was placed on them")
+    st, log_lines = _live(store, strategy, last_close, account, root / PREFIX / strategy.id / acct["id"] / "objects")
     stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     common = {"code": strategy.code, "engine": registry.engine_fingerprint(), "commit": settings.code_version,
-              "data_version": store.version, "generated_at": stamp}
-
-    drift = None
-    for row in st["days"]:
-        d = date.fromisoformat(row["day"])
-        if d in stored and abs(stored[d]["equity"] - row["equity"]) > DRIFT:
-            drift = {"first_day": row["day"], "stored_equity": stored[d]["equity"], "replay_equity": row["equity"]}
-            notes.append(f"drift: the replay of {row['day']} gives equity {row['equity']:,.2f}, stored {stored[d]['equity']:,.2f}")
-            break
+              "data_version": store.version, "generated_at": stamp, "next_order_id": st["next_order_id"]}
+    if account is None:
+        acct["cash"] = st["start_cash"]
 
     files: list[tuple[date, dict]] = []
-    if last is None:                                      # a new account: the night before its first day
-        first_day = date.fromisoformat(seg["start"])
-        cash = st["start_cash"]
-        acct["cash"] = cash
-        files.append((cal.prev_session(first_day), {
-            "cash": cash, "holdings": 0.0, "equity": cash, "benchmark": st["benchmark_last"], "dividends": 0.0, "positions": [],
-            "fills": [],
-            "orders_next": _orders_between(st["orders"], None, _at_open(first_day)),
-            "log": _lines_between(log_lines, None, _at_open(first_day))}))
-    held = {p["sid"]: p.get("since") for p in read_day(root, strategy.id, acct["id"], last)["positions"]} if last else {}
-    replayed = [r for r in st["days"] if last is None or date.fromisoformat(r["day"]) > last]
-    for row in replayed:
+    held = {p["sid"]: p.get("since") for p in prev["positions"]} if prev else {}
+    rows = [r for r in st["days"] if last is None or date.fromisoformat(r["day"]) > last]
+    for n, row in enumerate(rows):
         d = date.fromisoformat(row["day"])
         nxt = cal.next_session(d)
         positions = [{**p, "since": held.get(p["sid"]) or d.isoformat()} for p in _weighted(row["positions"], row["equity"])]
@@ -173,18 +170,18 @@ def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | 
             "positions": positions,
             "fills": [_fill(f) for f in st["fills"] if f["day"] == row["day"]],
             "orders_next": _orders_between(st["orders"], _at_open(d), _at_open(nxt)),
-            "log": _lines_between(log_lines, _at_open(d), _at_open(nxt))}))
+            "log": _lines_between(log_lines, None if n == 0 else _at_open(d), _at_open(nxt))}))   # the first: the run's start too
 
     for d, body in files:
         is_last = d == last_close
         doc = {"format": FORMAT, "strategy": strategy.id, "account": acct["id"], "segment": seg["n"], "day": d.isoformat(),
-               **body, **common, "backfilled": not is_last, "drift": drift if is_last else None}
+               **body, **common, "backfilled": not is_last}
         _write(root, day_path(strategy.id, acct["id"], d), doc)
         index["days"].append({"day": d.isoformat(), "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
                               "traded": round(sum((abs(f["quantity"] * f["price"]) for f in doc["fills"]), 0.0), 2),
-                              "log": len(doc["log"]), "drift": doc["drift"] is not None})
+                              "log": len(doc["log"])})
     index["days"].sort(key=lambda r: r["day"])
     index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
     index["latest"], index["next_open"] = index["days"][-1]["day"] if index["days"] else None, as_of.isoformat()
@@ -255,11 +252,26 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
     return {"total": total, "orders": out[:limit]}
 
 
-def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
+def _live(store, strategy: PaperStrategy, last: date, account: dict | None, objects: Path) -> tuple[dict, list[str]]:
+    """The night's live run (engine/api.live_run), in a scratch run directory; the object store is the account's own folder."""
+    from quantlab.engine.api import live_run  # lazy: loads pandas
+    with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:
+        run_dir = Path(tmp) / "run"
+        r = live_run(strategy.dir, store=store, last=last, account=account, objects_dir=objects, kind="paper",
+                     opened=account is None, run_dir=run_dir)
+        lines = (run_dir / "log.txt").read_text(encoding="utf-8").splitlines() if (run_dir / "log.txt").is_file() else []
+        if r.status != "completed":
+            raise PaperError(f"{strategy.id} night of {last} failed: {r.error}; last lines of the log: {' | '.join(lines[-5:])}")
+        return json.loads((run_dir / "paper.json").read_text(encoding="utf-8")), lines
+
+
+def replay(store, strategy: PaperStrategy, first: date, as_of: date) -> tuple[dict, list[str]]:
+    """A paper-rules backtest from `first` up to as_of's open, nothing stored: ql admin paper try (and, later, the backtest a
+    paper account is reconciled against). Not how accounts trade since 2026-12-20 (see step)."""
     from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:
         run_dir = Path(tmp) / "run"
-        r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, initial=initial, run_dir=run_dir,
+        r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, run_dir=run_dir,
                           objects_dir=Path(tmp) / "objects", where="paper")
         lines = (run_dir / "log.txt").read_text(encoding="utf-8").splitlines() if (run_dir / "log.txt").is_file() else []
         if r.status != "completed":

@@ -19,7 +19,7 @@ from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 from quantlab.engine import registry
 from quantlab.live import node, paper
-from quantlab.live.paper import PaperStrategy, _replay
+from quantlab.live.paper import PaperStrategy
 
 
 def register(user, admin) -> None:
@@ -137,7 +137,7 @@ def _try(args, settings) -> int:
     s = PaperStrategy(d.name, d, registry.code_fingerprint(d) or "")
     day = cal.grading_day()
     print(f"Replaying {s.id} from {args.first} to the open of {day} (paper rules, nothing stored)...")
-    st, _ = _replay(Store(settings.data_root), s, args.first, day, None)
+    st, _ = paper.replay(Store(settings.data_root), s, args.first, day)
     days = st["days"]
     if days:
         first, last = days[0], days[-1]

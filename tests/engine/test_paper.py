@@ -1,5 +1,6 @@
-"""Paper trading nights (quantlab/live/paper.py): a new account starts the night before its first day, each trading day is written
-once, missed nights are filled from the same replay, a code change starts a new segment that keeps the account.
+"""Paper trading nights (quantlab/live/paper.py): a new account starts the night before its first day, each night is a live run
+from the last stored day (engine/api.live_run), each trading day is written once, missed days are written the next night with
+the orders left filled and nothing new placed, a code change starts a new segment that keeps the account.
 
 The fake data ends 2024-12-31; to play earlier nights, `night` cuts what the engine sees as the last day of data to the day
 before D, as it is in production."""
@@ -76,25 +77,29 @@ def test_a_new_account_then_one_day_per_night(night, strategies, fresh_store):
     index = paper.read_days(fresh_store.root, "daily", "a1")
     assert [r["day"] for r in index["days"]] == ["2024-11-29", "2024-12-02"] and index["next_open"] == "2024-12-03"
 
-    night(date(2024, 12, 6), root)                                   # two nights missed: both days written, marked backfilled
+    _state, detail = night(date(2024, 12, 6), root)                  # two nights missed: all three days written
     got = {d: _day(fresh_store, "a1", date.fromisoformat(d)) for d in ("2024-12-03", "2024-12-04", "2024-12-05")}
     assert [got[d]["backfilled"] for d in got] == [True, True, False]
-    assert [got[d]["positions"][0]["quantity"] for d in got] == [4, 6, 8]
+    # the order left for 12-03 filled; the strategy was down on 12-03 and 12-04 (it warmed up through them): no new orders
+    assert [got[d]["positions"][0]["quantity"] for d in got] == [4, 4, 4]
+    assert [len(got[d]["orders_next"]) for d in got] == [0, 0, 1]
     assert {got[d]["positions"][0]["since"] for d in got} == {"2024-12-02"}           # held since the first fill, across nights
-    assert got["2024-12-05"]["drift"] is None
+    assert "2 trading days missed (2024-12-03 to 2024-12-04)" in detail
+    assert got["2024-12-05"]["format"] == 2 and got["2024-12-05"]["next_order_id"] == 4
 
 
 def test_a_code_change_starts_a_segment_that_keeps_the_account(night, strategies, fresh_store):
-    night(date(2024, 12, 2), strategies(qty=2))
-    night(date(2024, 12, 4), strategies(qty=2))                       # holds 4 after 12-03
-    _state, detail = night(date(2024, 12, 6), strategies(qty=10))      # the code changed on main
+    for d in (2, 3, 4):
+        night(date(2024, 12, d), strategies(qty=2))                   # holds 4 after 12-03, 2 more ordered for 12-04
+    _state, detail = night(date(2024, 12, 5), strategies(qty=10))      # the code changed on main
     assert "segment 1 ended, segment 2 starts" in detail
+    night(date(2024, 12, 6), strategies(qty=10))
     accounts = paper.read_accounts(fresh_store.root, "daily")
     [a1] = accounts["accounts"]
     assert [(s["n"], s["start"], s["end"], s["from"]) for s in a1["segments"]] == [
         (1, "2024-12-02", "2024-12-03", None), (2, "2024-12-04", None, "2024-12-03")]
     d4, d5 = _day(fresh_store, "a1", date(2024, 12, 4)), _day(fresh_store, "a1", date(2024, 12, 5))
-    assert d4["segment"] == 2 and d4["positions"][0]["quantity"] == 4 + 10 and d5["positions"][0]["quantity"] == 24
+    assert d4["segment"] == 2 and d4["positions"][0]["quantity"] == 6 and d5["positions"][0]["quantity"] == 16
     before = _day(fresh_store, "a1", date(2024, 12, 3))
     assert before["segment"] == 1 and before["positions"][0]["quantity"] == 4          # stored days never change
 
@@ -116,17 +121,43 @@ def test_a_segment_with_an_old_fingerprint_goes_on(night, strategies, fresh_stor
     assert "segment 1 ended, segment 2 starts" in detail
 
 
-def test_drift_is_marked_on_the_new_day(night, strategies, fresh_store):
+STATEFUL = """from quantlab.strategy import *
+
+class Counter(Algorithm):
+    def initialize(self):
+        self.set_cash(100_000)
+        self.spy = self.add_equity("SPY").symbol
+        self.nights = int(self.object_store.read("nights")) if self.object_store.contains_key("nights") else 0
+        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), self.morning)
+    def on_warmup_finished(self):
+        self.nights += 1
+        self.object_store.save("nights", str(self.nights))
+    def morning(self):
+        if not self.is_warming_up:
+            self.market_order(self.spy, self.nights, tag=f"night {self.nights}")
+"""
+
+
+def test_the_object_store_carries_state_from_night_to_night(night, strategies, fresh_store):
+    root = strategies()
+    (root / "daily" / "main.py").write_text(STATEFUL)
+    for d in (2, 3, 4):
+        night(date(2024, 12, d), root)
+    assert [o["quantity"] for o in _day(fresh_store, "a1", date(2024, 12, 3))["orders_next"]] == [3]
+    assert (fresh_store.root / "paper" / "daily" / "a1" / "objects" / "nights").read_text() == "3"
+
+
+def test_a_format_1_day_carries_on(night, strategies, fresh_store):
+    """An account written by replays (format 1, before 2026-12-20) goes on from its last day."""
     root = strategies()
     night(date(2024, 12, 2), root)
-    night(date(2024, 12, 4), root)
-    f = fresh_store.root / paper.days_path("daily", "a1")
-    index = json.loads(f.read_text())
-    index["days"][-1]["equity"] += 50                                 # as if the data under 12-03 was corrected since
-    f.write_text(json.dumps(index))
-    night(date(2024, 12, 5), root)
-    drift = _day(fresh_store, "a1", date(2024, 12, 4))["drift"]
-    assert drift["first_day"] == "2024-12-03" and drift["stored_equity"] - drift["replay_equity"] == pytest.approx(50)
+    f = fresh_store.root / paper.day_path("daily", "a1", date(2024, 11, 29))
+    doc = json.loads(f.read_text())
+    doc.pop("next_order_id")
+    f.write_text(json.dumps({**doc, "format": 1, "drift": None}))
+    night(date(2024, 12, 3), root)
+    d1 = _day(fresh_store, "a1", date(2024, 12, 2))
+    assert d1["positions"][0]["quantity"] == 2 and [o["order_id"] for o in d1["orders_next"]] == [2]
 
 
 def test_a_failing_strategy_raises_and_stores_nothing(night, strategies, fresh_store, tmp_path):

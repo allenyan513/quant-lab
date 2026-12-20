@@ -203,9 +203,12 @@ rsi_dip  running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done
 
 The account and the node's files are in `data/paper/rsi_dip/`, with a `report.html` updated after every new day.
 
-- **The laptop slept or was off:** the next tick trades every day it missed, in order.
-- **You changed `main.py`:** from the next day the node trades the new code, as a new segment of the same account (cash and
+- **The laptop slept or was off:** the next tick writes every day it missed. Orders already placed fill; nothing new is traded
+  on those days, as with a real broker when your program is off.
+- **You changed `main.py`:** from the next night the node trades the new code, as a new segment of the same account (cash and
   positions carry on).
+- **Your strategy remembers something between days** (a counter, the last rebalance): each night starts it fresh, so warm it
+  up (`self.set_warm_up(...)`) or keep it in `self.object_store`. See [Warm-up](../how-it-works/5-engine.md#warm-up).
 - **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
   account on. `ql doctor` warns about it too.
 

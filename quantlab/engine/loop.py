@@ -121,8 +121,9 @@ class Engine(Context):
         self.warm_up = period
 
     def warm_up_order_refused(self) -> None:
-        self._once("warm-up-order", f"{self._kind} placed an order while warming up: orders are refused until the start, "
-                                    f"{self.start}; check self.is_warming_up before trading, or trade in on_warmup_finished")
+        until = f"{self.live_open}'s open" if self.live_open else f"the start, {self.start}"
+        self._once("warm-up-order", f"{self._kind} placed an order while warming up: orders are refused until {until}; "
+                                    "check self.is_warming_up before trading, or trade in on_warmup_finished")
 
     def _warm_sessions(self) -> list[date]:
         """The trading days set_warm_up asked for, before the start. A live day the data does not reach yet gets the last bar
@@ -283,7 +284,8 @@ class Engine(Context):
         self.warm_days = self._warm_sessions()
         if self.warm_days:
             self.log("LOG", f"Engine: warming up on {len(self.warm_days)} trading days, {self.warm_days[0]} to "
-                            f"{self.warm_days[-1]}; orders are refused until {self.start}")
+                            f"{self.warm_days[-1]}; orders are refused until "
+                            + (f"{self.live_open}'s open" if self.live_open else str(self.start)))
             self.warming_up = True
             for day in self.warm_days:
                 self._day_events(day)
@@ -300,7 +302,9 @@ class Engine(Context):
 
     def _day_events(self, day: date) -> None:
         has_data = self.data_last_day is not None and day <= self.data_last_day
-        trading = has_data and (not self.warming_up or day == self.live_open)   # warming up: the broker neither opens nor closes
+        # warming up, the broker neither opens nor closes; but in a live run it does from the start on (the account's days the
+        # strategy missed, then T): the strategy warms up through them, its orders refused, and goes live at T's open
+        trading = has_data and (not self.warming_up or (self.live_open is not None and day >= self.start))
         opened = False
         while self._train_first:
             self.set_time(datetime.combine(day, time(0, 0)))

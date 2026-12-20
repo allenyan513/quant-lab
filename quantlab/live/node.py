@@ -8,12 +8,12 @@ process (`python -m quantlab.live.node tick <name>`):
 
     the data copy follows the master's newest version (mirror.ensure_fresh)
     T = the last day with data;  D = the trading day after it
-    paper.step(settings, store, strategy, D): replay, write every day not stored yet (a laptop that slept catches up here),
-                                              or "skipped" when T is stored already
+    paper.step(settings, store, strategy, D): one live run from the last stored day, write every day not stored yet (days a
+                                              laptop slept through too), or "skipped" when T is stored already
     report.html for the account
 
-A tick in a child process returns its memory when it ends (a replay can take gigabytes), and it loads main.py fresh, so
-an edited strategy trades as a new segment from the next day on, its cash and positions kept (paper.step's rule).
+A tick in a child process returns its memory when it ends (a run can take gigabytes), and it loads main.py fresh, so
+an edited strategy trades as a new segment from the next night on, its cash and positions kept (paper.step's rule).
 
 Files, in <data>/paper/<name>/ next to the account (paper.py):
     node.json    {"name", "pid", "every", "started_at", "heartbeat", "last_tick", "last_result", "stopped_at"}
