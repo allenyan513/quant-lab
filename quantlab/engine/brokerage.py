@@ -30,6 +30,8 @@
 - Price guard at the close (2026-12-03): a close 5x or more away from the holding's last accepted close (split-adjusted) is held back: the holding is
   marked at the last accepted close instead, and the log says so. A close that stays outside the band for BAND_DAYS (3) closes in a row is taken as a
   real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
+- Warm-up (set_warm_up, 2026-12-20, as in QC): while the engine warms up on the days before the start, the broker neither opens nor closes,
+  and every order is refused: status INVALID, WARM_UP_REFUSED in the order event, one line in the log, not kept among the orders.
 - set_holdings sizes against 99.75% of total assets (free_portfolio_value_percentage), leaving a margin for the gap between the open
   and the close price.
 
@@ -91,6 +93,7 @@ OPEN_TIME = time(9, 30)
 FREE_PORTFOLIO_VALUE_PERCENTAGE = 0.0025
 HALT_LIMIT = 60                       # a held security with no price this many trading days in a row and no delisting record: closed out
 PRICE_BAND = 5.0                      # open differs from the previous close by this many times with no split that day: bad data, order cancelled
+WARM_UP_REFUSED = "This operation is not allowed during warm up: the order was not placed"   # QC's words
 BAND_DAYS = 3                         # a close outside the band from the last accepted close is held back until it has stayed there this many closes
 MARGIN_LEVERAGE = 2.0                 # a margin account's default leverage (Reg T for US equities)
 MARGIN_INTEREST_RATE = 0.06           # a year, on negative cash in a margin account when no benchmark rate is known (no treasury_daily)
@@ -616,6 +619,12 @@ class Broker:
         quantity = float(quantity)
         order = Order(self._next_id, symbol, quantity, order_type, self.ctx.algo_time, tag)
         self._next_id += 1
+        if getattr(self.ctx, "warming_up", False):
+            # as in QC: no orders while warm-up replays the days before the start. Not kept among the orders, and said once in the log
+            order.status = OrderStatus.INVALID
+            self.ctx.warm_up_order_refused()
+            self._event(order, WARM_UP_REFUSED, quiet=True)
+            return OrderTicket(order, self)
         self.orders[order.id] = order
         if quantity == 0 or not math.isfinite(quantity):
             order.status = OrderStatus.INVALID
@@ -1025,9 +1034,9 @@ class Broker:
 
     # -- Callbacks --
 
-    def _event(self, o: Order, message: str) -> None:
+    def _event(self, o: Order, message: str, quiet: bool = False) -> None:
         ev = OrderEvent(o.id, o.symbol, self.ctx.utc_time, o.status, o.direction,
                         o.price, o.quantity if o.status == OrderStatus.FILLED else 0.0, o.fee, message)
-        if message and o.status in (OrderStatus.CANCELED, OrderStatus.INVALID):
+        if message and not quiet and o.status in (OrderStatus.CANCELED, OrderStatus.INVALID):
             self.ctx.log("LOG", f"Order {o.id} ({o.symbol.value} {o.quantity:+g}): {message}")
         self.ctx.order_event(ev)

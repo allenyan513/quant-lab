@@ -21,6 +21,7 @@ from .symbol import Resolver, Symbol
 
 class Context(Resolver):
     live_mode: bool = False
+    warming_up: bool = False                          # loop.Engine during set_warm_up's days: orders are refused (brokerage.py)
 
     def __init__(self, store: Store, now: datetime | None = None):
         self.store = store

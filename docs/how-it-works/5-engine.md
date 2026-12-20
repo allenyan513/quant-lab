@@ -20,6 +20,30 @@ Before every event the engine moves the clock to the event's time and hands your
 > [!NOTE]
 > Call `set_start_date(...)` first in `initialize()`. From then on the clock is at 00:00 on the start date, so a `self.history(...)`, `self.features(...)` or `self.add_equity(...)` inside `initialize()` sees only data known before the start. Reading data before `set_start_date` stops the run with an error that says so, because the start isn't known yet.
 
+## Warm-up
+
+A strategy that needs some history before its first trade (an indicator, a counter, "did I rebalance this month") asks for a warm-up in `initialize()`, as in QuantConnect:
+
+```python
+def initialize(self):
+    self.set_start_date(2024, 3, 4)
+    self.spy = self.add_equity("SPY").symbol
+    self.set_warm_up(30)                  # the 30 trading days before the start; or timedelta(days=45) for a span of calendar days
+
+def on_data(self, data):
+    self.closes.append(data.bars[self.spy].close)   # runs on the warm-up days too
+    if self.is_warming_up:
+        return                            # no trading yet
+    ...
+
+def on_warmup_finished(self):
+    self.log("ready")                     # once, at 00:00 on the start date (also with no warm-up)
+```
+
+On the warm-up days everything runs as on any other day (universe selection, scheduled events, `on_data`, `on_end_of_day`) except trading: the account neither opens nor closes, and every order is refused (status `INVALID`, "not allowed during warm up" in the order event, one line in the log). Insights from those days are dropped. The account, the equity curve and the statistics start on the start date, as without a warm-up. The log says which days it warmed up on.
+
+On a live day D that the data doesn't reach yet, `on_data` gets D−1's bar at D's close (see [Single-day live mode](#single-day-live-mode)), so the warm-up stops a day earlier and each bar reaches `on_data` once.
+
 ## The timetable of a day
 
 ```mermaid
@@ -374,7 +398,7 @@ Names and arguments are snake_case, and strategies start with `from quantlab.str
 | Works | Raises `NotSupported` |
 |---|---|
 | `initialize`, `on_data`, `on_securities_changed`, `on_end_of_day`, `on_end_of_algorithm`, `on_order_event`, `on_margin_call`, `on_margin_call_warning` | Callbacks `on_splits`, `on_dividends`, `on_delistings`, brokerage events |
-| `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `set_brokerage_model` (cash or margin account), `get_parameter`, `quit` | `set_warm_up`, `warm_up`, `set_fill_model`, `set_buying_power_model`, margin and settlement models |
+| `set_start_date`, `set_end_date`, `set_cash`, `set_benchmark`, `set_brokerage_model` (cash or margin account), `set_warm_up` (daily bars), `is_warming_up`, `on_warmup_finished`, `get_parameter`, `quit` | `warm_up`, `set_fill_model`, `set_buying_power_model`, margin and settlement models |
 | `add_equity` (daily, with `leverage`), `add_universe(function)`, `fundamentals`, `history`, `self.symbol(...)` | Minute or hour bars; options, futures, forex, crypto, CFDs, indexes, custom data (`add_data`) |
 | `schedule.on` with `date_rules` (`every_day`, `every`, `on`, `week_start`/`week_end`, `month_start`/`month_end`, `year_start`/`year_end`) and `time_rules` (`at`, `midnight`, `noon`, `before_market_open`, `after_market_open`, `before_market_close`, `after_market_close`, `every`) | `date_rules.today` and `time_rules.now` (live trading only) |
 | `market_order`, `market_on_open_order`, `order`, `set_holdings`, `liquidate`, `calculate_order_quantity`, `portfolio`, `transactions` | `limit_order`, `stop_market_order`, `stop_limit_order`, `trailing_stop_order`, `market_on_close_order`, combo orders |
