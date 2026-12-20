@@ -31,7 +31,7 @@
   marked at the last accepted close instead, and the log says so. A close that stays outside the band for BAND_DAYS (3) closes in a row is taken as a
   real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
 - Warm-up (set_warm_up, 2026-12-20, as in QC): while the engine warms up on the days before the start, the broker neither opens nor closes,
-  and every order is refused: status INVALID, WARM_UP_REFUSED in the order event, one line in the log, not kept among the orders.
+  and every order is refused: status INVALID, order id 0, WARM_UP_REFUSED in the order event, one line in the log, not kept among the orders.
 - set_holdings sizes against 99.75% of total assets (free_portfolio_value_percentage), leaving a margin for the gap between the open
   and the close price.
 
@@ -617,14 +617,15 @@ class Broker:
 
     def submit(self, symbol: Symbol, quantity: float, order_type: OrderType = OrderType.MARKET, tag: str = "") -> OrderTicket:
         quantity = float(quantity)
-        order = Order(self._next_id, symbol, quantity, order_type, self.ctx.algo_time, tag)
-        self._next_id += 1
         if getattr(self.ctx, "warming_up", False):
-            # as in QC: no orders while warm-up replays the days before the start. Not kept among the orders, and said once in the log
-            order.status = OrderStatus.INVALID
+            # as in QC: no orders while warm-up replays the days before the start. Id 0 and not kept among the orders (ids go
+            # on unbroken from one live run to the next), and said once in the log
+            order = Order(0, symbol, quantity, order_type, self.ctx.algo_time, tag, status=OrderStatus.INVALID)
             self.ctx.warm_up_order_refused()
             self._event(order, WARM_UP_REFUSED, quiet=True)
             return OrderTicket(order, self)
+        order = Order(self._next_id, symbol, quantity, order_type, self.ctx.algo_time, tag)
+        self._next_id += 1
         self.orders[order.id] = order
         if quantity == 0 or not math.isfinite(quantity):
             order.status = OrderStatus.INVALID

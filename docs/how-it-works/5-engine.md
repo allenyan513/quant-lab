@@ -383,6 +383,20 @@ A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ml` 
 
 What it emits is what a backtest emits at D−1's close, filed under D, the day it is for. A strategy that scores in a scheduled event at 09:00 has no such shift: its backtest and its live day both file under D what it saw through D−1.
 
+## A live run
+
+Paper and live trading are moving to the way QuantConnect runs a live algorithm (2026-12-20): once a trading day, the strategy starts fresh from the account as it stands, rebuilds its state with the warm-up and its object store, and hands back the orders for the next open. Nothing is replayed from the account's first day. The engine side is `live_run` in `quantlab/engine/api.py`; `ql paper` and `ql live` move onto it in the next steps.
+
+```mermaid
+flowchart LR
+    I["initialize()<br/>account seeded"] --> W["warm-up: set_warm_up's days,<br/>then T's events before the open<br/>(orders refused)"]
+    W --> F["on_warmup_finished()<br/>at T's open"]
+    F --> T["T from the open: the orders left<br/>fill, on_order_event, T's close"]
+    T --> D["D's events before its open:<br/>their orders wait for D's open"]
+```
+
+T is the last day of data and D the trading day after it. The account comes in at T−1's close with the orders it left for T's open, so T's close charges that night's interest as an unbroken run would. A real broker's account (or a new account opened at T's close) comes in as it is now: T's open is then not simulated. The object store is the strategy's own folder and lives on from one run to the next. Order ids go on from the last run. For a strategy with no state, runs night after night move the account exactly as a backtest of the same days does (`tests/engine/test_live_run.py`).
+
 ## Which names work
 
 ```mermaid

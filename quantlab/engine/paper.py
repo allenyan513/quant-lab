@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from datetime import date, datetime
 
-from .brokerage import OPEN_TIME, Broker, OrderStatus
+from .brokerage import OPEN_TIME, Broker, Order, OrderStatus, OrderType
 
 
 class PaperBroker(Broker):
@@ -30,8 +30,13 @@ class PaperBroker(Broker):
         self.dividends_by_day: dict[date, float] = {}         # dividends credited at that day's open (shorts paying: negative)
         self.seeded = False
 
-    def seed(self, cash: float, positions: list[dict]) -> None:
-        """Start from the account a previous segment left: cash and [{"sid", "quantity", "avg_price", "price"?}, ...]."""
+    def seed(self, cash: float, positions: list[dict], orders: list[dict] | None = None, next_id: int | None = None,
+             as_of: date | None = None) -> None:
+        """Start from the account a previous segment (or a previous live run) left: cash and [{"sid", "quantity", "avg_price",
+        "price"?}, ...]. orders: the orders it left waiting for the next open ([{"order_id", "sid", "quantity", "tag", "placed"}],
+        placed before that open), which fill by the usual rules; next_id: where new order ids go on, so ids stay unique.
+        as_of: the close the account is at; the next close then charges that night's interest and borrow fees, as an unbroken
+        run would (a live run, api.live_run). Without it the first close charges none (a new paper segment, as before)."""
         if self.fills:
             raise RuntimeError("there are fills already; the account can no longer be seeded")
         self.cash = float(cash)
@@ -43,6 +48,16 @@ class PaperBroker(Broker):
         values = [float(p["quantity"]) * float(p.get("price") or p["avg_price"]) for p in positions]
         self.start_cash = self.cash + sum(values)
         self._side_value = (sum(v for v in values if v > 0), sum(v for v in values if v < 0))   # profit by side counts from here
+        for row in orders or []:
+            o = Order(int(row["order_id"]), self.ctx.symbol_of(int(row["sid"])), float(row["quantity"]), OrderType.MARKET,
+                      datetime.fromisoformat(row["placed"]), row.get("tag") or "")
+            self.orders[o.id] = o
+            o.reserved = self._estimate(o.symbol, o.quantity)
+            self._wait(o)
+        self._next_id = max([self._next_id, int(next_id or 0), *(o.id + 1 for o in self.orders.values())])
+        if as_of is not None:
+            self._last_close = (as_of, self.cash, self.ctx.benchmark_rate(as_of) if self.cash else None)
+            self._borrow_per_year = sum(-h.holdings_value * self.borrow_rate_of(h.symbol) for h in self.portfolio.values() if h.quantity < 0)
         self.seeded = True
 
     def positions(self) -> list[dict]:
@@ -83,7 +98,8 @@ def state(engine) -> dict:
     open_orders  the orders waiting for the next open (placed on the last day, before its open, or earlier and not filled yet)
     benchmark_start  the benchmark's total-return price at the close before the first day (None if unknown)
     benchmark_last   its price at the last close in the data (a new account's first night has no trading day yet)
-    positions, cash  the account now; start_cash what it started with (set_cash, or the seeded account's value)"""
+    positions, cash  the account now; start_cash what it started with (set_cash, or the seeded account's value)
+    next_order_id    where the next run's order ids go on (PaperBroker.seed)"""
     b: PaperBroker = engine.broker
     days = [d.day for d in b.days]
     last = engine.data_last_day
@@ -99,7 +115,7 @@ def state(engine) -> dict:
         first_bench = before[-1] if before else None
     fills = [{"day": f.day.isoformat(), "order_id": f.order_id, "symbol": f.symbol, "sid": f.sid, "quantity": f.quantity,
               "price": f.price, "fee": f.fee, "tag": f.tag} for f in b.fills]
-    return {"days": rows, "fills": fills, "orders": [_order_row(o) for o in b.orders.values()],
+    return {"days": rows, "fills": fills, "orders": [_order_row(o) for o in b.orders.values()], "next_order_id": b._next_id,
             "open_orders": [_order_row(o) for o in b.pending], "benchmark_start": first_bench,
             "positions": b.positions(), "cash": b.cash, "start_cash": b.start_cash, "seeded": b.seeded,
             "benchmark_last": bench_at.get(last) if last is not None else None}
