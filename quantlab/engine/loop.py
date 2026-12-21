@@ -56,7 +56,7 @@ def _overrides(algo, name: str) -> bool:
 class Engine(Context):
     def __init__(self, algorithm: Algorithm, store: Store, start: date | None, end: date | None, live_mode: bool,
                  results: Results, objects: ObjectStore, params: dict[str, str] | None = None, *, paper: bool = False,
-                 initial: dict | None = None):
+                 initial: dict | None = None, live_open: date | None = None, opened: bool = False):
         super().__init__(store)
         self.algo = algorithm
         self.start, self.end = start, end
@@ -69,7 +69,9 @@ class Engine(Context):
         self._said: set[str] = set()                  # logs that are said only once
         self.sessions: list[date] = []
         self.paper = paper                            # paper trading (engine/paper.py): live_mode for the algorithm, a replay for the engine
-        self.initial = initial                        # paper, a new segment: the account the previous one left ({"cash", "positions"})
+        self.initial = initial                        # the account to start from ({"cash", "positions", "orders"?, "next_order_id"?})
+        self.live_open = live_open                    # a live run (api.live_run): T, the day it goes live from at the open
+        self.opened = opened                          # live run: the account is already after T's open (a real broker's), so T's open is not simulated
         self.broker = PaperBroker(self) if paper else Broker(self)
         self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
         self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
@@ -235,9 +237,12 @@ class Engine(Context):
             self.set_time(datetime.combine(first, time(0, 0)))
             self._run_event("initialize", algo.initialize)
             if self.initial is not None:
-                self.broker.seed(self.initial["cash"], self.initial.get("positions") or [])
-                self.log("LOG", f"Engine: paper segment starts from the previous segment's account: {len(self.initial.get('positions') or [])} "
-                                f"positions and {self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
+                held, waiting = self.initial.get("positions") or [], self.initial.get("orders") or []
+                self.broker.seed(self.initial["cash"], held, waiting, self.initial.get("next_order_id"), self.initial.get("as_of"))
+                where = (f"live from {self.live_open}'s open, starting from the account left" if self.live_open
+                         else "paper segment starts from the previous segment's account")
+                self.log("LOG", f"Engine: {where}: {len(held)} positions, {len(waiting)} open orders and "
+                                f"{self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
             if self.end is None and self.start is not None and self.data_last_day is not None:
                 self.end = self.data_last_day                 # no end date given: run to the last day of data
                 self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
@@ -248,6 +253,9 @@ class Engine(Context):
             if self.end < self.start:
                 raise ValueError(f"end date {self.end} is before start date {self.start}")
             self.sessions = cal.sessions_between(self.start, self.end)
+            if self.live_open is not None and (self.data_last_day is None or self.data_last_day < self.live_open):
+                raise ValueError(f"a live run from {self.live_open}'s open needs data through {self.live_open}; "
+                                 f"the data ends on {self.data_last_day}")
             self._warn_in_sample()
             if not self.sessions:
                 self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
@@ -277,18 +285,22 @@ class Engine(Context):
             self.log("LOG", f"Engine: warming up on {len(self.warm_days)} trading days, {self.warm_days[0]} to "
                             f"{self.warm_days[-1]}; orders are refused until {self.start}")
             self.warming_up = True
-            try:
-                for day in self.warm_days:
-                    self._day_events(day)
-            finally:
-                self.warming_up = False
-            self.algo._framework.emitted = []          # insights from the warm-up are not the run's
-        self.set_time(datetime.combine(self.start, time(0, 0)))
+            for day in self.warm_days:
+                self._day_events(day)
+        if self.live_open is not None:
+            self.warming_up = True                     # and T's events before its open: they ran in the previous run (its orders wait now)
+            return
+        self._go_live(datetime.combine(self.start, time(0, 0)))
+
+    def _go_live(self, at: datetime) -> None:
+        self.warming_up = False
+        self.algo._framework.emitted = []              # insights from the warm-up are not the run's
+        self.set_time(at)
         self._run_event("on_warmup_finished", self.algo.on_warmup_finished)
 
     def _day_events(self, day: date) -> None:
         has_data = self.data_last_day is not None and day <= self.data_last_day
-        trading = has_data and not self.warming_up      # warming up: the broker neither opens nor closes
+        trading = has_data and (not self.warming_up or day == self.live_open)   # warming up: the broker neither opens nor closes
         opened = False
         while self._train_first:
             self.set_time(datetime.combine(day, time(0, 0)))
@@ -325,8 +337,12 @@ class Engine(Context):
             fw.emitted = []
 
     def _market_open(self, day: date) -> None:
+        if self.warming_up and day == self.live_open:
+            self._go_live(datetime.combine(day, OPEN_TIME))   # a live run goes live at T's open, before the orders left fill
         self.set_time(datetime.combine(day, OPEN_TIME))
         self._kind = "fills at the open"
+        if self.opened and day == self.live_open:
+            return                                     # a real broker's account: this open (fills, splits, dividends) is in it already
         self.broker.market_open(day)
 
     def _run_event(self, kind: str, call) -> None:

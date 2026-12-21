@@ -14,6 +14,7 @@ from pathlib import Path
 
 from quantlab.core import settings as settings_mod
 from quantlab.core.errors import NotSupported
+from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 
 from .algorithm import Algorithm
@@ -24,7 +25,7 @@ from .results import Results, RunResult, new_run_id
 
 STRATEGIES = settings_mod.REPO / "strategies"
 
-__all__ = ["RunResult", "run_algorithm", "resolve_project"]
+__all__ = ["RunResult", "live_run", "resolve_project", "run_algorithm"]
 
 
 def resolve_project(project: str | Path) -> Path:
@@ -89,7 +90,8 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
                   params: dict[str, str] | None = None, live_mode: bool = False,
                   run_dir: Path | None = None, objects_dir: Path | None = None,
                   run_id: str | None = None, on_day=None, where: str | None = None,
-                  paper: bool = False, initial: dict | None = None) -> RunResult:
+                  paper: bool = False, initial: dict | None = None, live_open: date | None = None, opened: bool = False,
+                  kind: str | None = None) -> RunResult:
     """Run a strategy. project: the strategy folder (with main.py in it) or its name (looked up under strategies/).
     start, end: the first and last trading day the algorithm clock passes. Daily production is start == end == rating day, live_mode=True.
     (Extension: start / end can be None, in which case the ones set by set_start_date / set_end_date in the algorithm are used.)
@@ -99,7 +101,8 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     on_day(done, total, day): called after each trading day (ql backtest writes the progress to the run's row with it). where: written to run.json
     (default "local").
     paper=True: a paper-trading replay (engine/paper.py, called by quantlab/live/paper.py): live_mode for the algorithm, training allowed,
-    objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"})."""
+    objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"}).
+    live_open, opened, kind: a live run; call live_run below rather than passing them."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
@@ -107,17 +110,19 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     params = {**_config_params(project_dir), **{str(k): str(v) for k, v in (params or {}).items()}}
     settings = settings_mod.load()
     live_mode = live_mode or paper
-    results = Results(run_dir, run_id, kind="paper" if paper else "live" if live_mode else "backtest", name=project_dir.name,
+    kind = kind or ("paper" if paper else "live" if live_mode else "backtest")
+    results = Results(run_dir, run_id, kind=kind, name=project_dir.name,
                       params=params, start=start, end=end, data_version=store.version, data=store.provenance(),
                       code_version=settings.code_version, where=where or "local")
-    if live_mode and not paper:
+    if (live_mode and not paper) or live_open is not None:
         objects = ObjectStore(objects_dir, [objects_dir])
     else:
         objects = ObjectStore(run_dir / "objects", [objects_dir])
     engine = None
     try:
         with _Loaded(project_dir) as cls:
-            engine = Engine(cls(), store, start, end, live_mode, results, objects, params, paper=paper, initial=initial)
+            engine = Engine(cls(), store, start, end, live_mode, results, objects, params, paper=paper, initial=initial,
+                            live_open=live_open, opened=opened)
             engine.on_day = on_day
             engine.run()
         return _finish(results, engine, objects, live_mode, "completed")
@@ -126,6 +131,31 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
         raise
     except Exception as e:  # noqa: BLE001 -- the strategy's own error: the run is recorded as failed with it
         return _finish(results, engine, objects, live_mode, "failed", error=repr(e))
+
+
+def live_run(project: str | Path, *, store: Store, last: date, account: dict, objects_dir: Path, kind: str = "paper",
+             opened: bool = False, params: dict[str, str] | None = None, run_dir: Path | None = None,
+             run_id: str | None = None) -> RunResult:
+    """One live run, as QuantConnect restarts a live algorithm (2026-12-20): ql paper and ql live run a strategy this way once a
+    trading day, once the data reaches `last` (T). Nothing is replayed from the account's first day: the strategy starts fresh, and
+    rebuilds its state from set_warm_up and its object store, which lives on between runs (objects_dir).
+
+        initialize -> the account is seeded -> warm-up: set_warm_up's days before T, then T's events before its open
+        -> on_warmup_finished at T's open -> T from the open: the orders left fill, on_order_event, T's close marks the account
+        -> D's events before its open (D = the trading day after T) -> stop. What they order fills at D's open.
+
+    account: {"cash", "positions": [{"sid", "quantity", "avg_price", "price"?}], "orders": [{"order_id", "sid", "quantity", "tag",
+             "placed"}] (left for T's open), "next_order_id"}. For a paper account, the one at T-1's close (T's close then charges
+             that night's interest and borrow fees, as an unbroken run would). opened=True: the account is already after T's
+             open, so T's open is not simulated (no fills, no corporate actions) and T's close charges no interest: a real
+             broker's account as it is now, or a new paper account opened at T's close.
+    kind: "paper" or "live", written to run.json. paper.json in the run directory holds the result (engine/paper.py state):
+    the account at T's close, T's fills, and in open_orders the orders for D's open."""
+    if not opened:
+        account = {**account, "as_of": cal.prev_session(last)}     # T-1's close: T's close charges that night's interest
+    return run_algorithm(project, store=store, start=last, end=cal.next_session(last), params=params, run_dir=run_dir,
+                         objects_dir=objects_dir, run_id=run_id, where="local", paper=True, initial=account,
+                         live_open=last, opened=opened, kind=kind)
 
 
 def _finish(results: Results, engine: Engine | None, objects: ObjectStore, live_mode: bool, status: str,
