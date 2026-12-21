@@ -385,7 +385,7 @@ What it emits is what a backtest emits at D−1's close, filed under D, the day 
 
 ## A live session
 
-Paper and live trading run a strategy the way QuantConnect runs a live algorithm (2026-12-20): **one process keeps the strategy in memory** and moves it one day forward each time the data gains a day. The days are the engine's own, the same code a backtest runs, so a strategy needs nothing special to keep what it remembers (a counter, the month it last rebalanced, the four-step framework's state, a trained model). The engine side is `LiveSession` in `quantlab/engine/api.py`; a `ql paper` node holds one ([Paper trading](11-paper-trading.md)), and so does a `ql live` node, whose opens are a real broker's ([Live trading](13-live-trading.md)).
+Live trading (on either broker) runs a strategy the way QuantConnect runs a live algorithm (2026-12-20): **one process keeps the strategy in memory** and moves it one day forward each time the data gains a day. The days are the engine's own, the same code a backtest runs, so a strategy needs nothing special to keep what it remembers (a counter, the month it last rebalanced, the four-step framework's state, a trained model). The engine side is `LiveSession` in `quantlab/engine/api.py`; a `ql paper` node holds one ([Paper trading](11-live-trading.md)), and so does a `ql live` node, whose opens are a real broker's ([Live trading](13-ibkr.md)).
 
 ```mermaid
 flowchart LR

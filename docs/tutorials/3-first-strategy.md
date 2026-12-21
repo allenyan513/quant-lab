@@ -177,12 +177,12 @@ uv run ql admin backtest show <run_id>       # one of them: window, parameters, 
 
 Nothing is uploaded: to show a run to someone, send its `report.html`.
 
-## 6. Paper trade it
+## 6. Trade it live, on simulated money
 
 When a backtest looks right, let it trade forward on simulated money, one day at a time, from today on:
 
 ```bash
-uv run ql paper start rsi_dip
+uv run ql live start rsi_dip
 ```
 
 It starts a **node** in the background: a Python process that keeps your strategy in memory. The node trades what is due
@@ -191,28 +191,28 @@ now (the first time: it opens an account with the strategy's `set_cash` and plac
 traded are never changed, so unlike a backtest this result can't be tuned after the fact.
 
 ```bash
-uv run ql paper list             # every node: running, stopped, failed or crashed, and its account
-uv run ql paper logs rsi_dip     # what the node did, tick by tick
-uv run ql paper stop rsi_dip     # stop it; the account stays, and start carries it on
+uv run ql live list             # every node: running, stopped, failed or crashed, and its account
+uv run ql live logs rsi_dip     # what the node did, tick by tick
+uv run ql live stop rsi_dip     # stop it; the account stays, and start carries it on
 ```
 
 ```text
-NAME     NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK
-rsi_dip  running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done
+NAME     BROKER  NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK  NEXT OPEN
+rsi_dip  sim     running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done       -
 ```
 
-The account and the node's files are in `data/paper/rsi_dip/`, with a `report.html` updated after every new day.
+The account and the node's files are in `data/live/rsi_dip/sim/`, with a `report.html` updated after every new day.
 
 - **The laptop slept or was off:** the next tick trades every day it missed, in order.
 - **You changed `main.py`:** from the next day the node trades the new code, as a new segment of the same account (cash and
   positions carry on; what the old code kept in memory does not).
-- **The node shows `failed`:** the strategy raised an error, so the node stopped. `uv run ql paper logs rsi_dip` shows it;
-  fix it, then `uv run ql paper start rsi_dip`.
-- **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
+- **The node shows `failed`:** the strategy raised an error, so the node stopped. `uv run ql live logs rsi_dip` shows it;
+  fix it, then `uv run ql live start rsi_dip`.
+- **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql live start rsi_dip` carries the same
   account on. `ql doctor` warns about it too. `uv run ql autostart on` makes the nodes come back by themselves.
 
-How an account works: [Paper trading](../how-it-works/11-paper-trading.md). The same node can trade an IBKR paper account
-through IB Gateway, with `ql live start rsi_dip`: [Live trading](../how-it-works/13-live-trading.md).
+How an account works: [Live trading](../how-it-works/11-live-trading.md). The same node can trade an IBKR paper account
+through IB Gateway, with `ql live start rsi_dip --broker ibkr`: [The IBKR broker](../how-it-works/13-ibkr.md).
 
 ## If something goes wrong
 
