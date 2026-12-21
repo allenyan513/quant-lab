@@ -14,6 +14,8 @@ All names start with QUANTLAB_.
     QUANTLAB_READ_TOKEN      cloud only: token of the results entry /files (quantlab/cloud/files.py), for readers of the daily result files
     QUANTLAB_API_TOKEN       cloud only: the master token of the service (/tasks, and /files too). Not set = no check locally
     QUANTLAB_IB_ACCOUNT      your IBKR paper account (DU...), for `ql live` (quantlab/live/trade.py). Not set: ql live refuses
+    QUANTLAB_IB_HOST         where IB Gateway is. Default 127.0.0.1 (this laptop). A node's container gets host.docker.internal, which is the
+                             laptop seen from inside it (quantlab/live/docker.py). Not in .env.example: nobody sets it by hand
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
@@ -56,6 +58,7 @@ class Settings:
     env_file: Path | None = None             # the highest-priority file this config read (.env or ~/.config/quantlab/prod.env); empty if none was read
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     ib_account: str | None = None            # QUANTLAB_IB_ACCOUNT: the IBKR paper account ql live trades (DU...)
+    ib_host: str = "127.0.0.1"               # QUANTLAB_IB_HOST: IB Gateway's machine; the laptop itself, also from a node's container
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
     mode: str = LOCAL                     # QUANTLAB_MODE: LOCAL or CLOUD (module docstring)
 
@@ -149,6 +152,7 @@ def load(environ=None) -> Settings:
         env_file=env_file,
         read_token=get("QUANTLAB_READ_TOKEN"),
         ib_account=(get("QUANTLAB_IB_ACCOUNT") or "").strip() or None,
+        ib_host=(get("QUANTLAB_IB_HOST") or "127.0.0.1").strip(),
         mode=(get("QUANTLAB_MODE") or LOCAL).strip().lower(),
     )
 

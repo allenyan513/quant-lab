@@ -127,8 +127,8 @@ def _paper_nodes(settings) -> Check:
                      f"uv run ql live logs {me}, fix it, then uv run ql live start {me}")
     if crashed:
         me = crashed[0][0] + node.flag(crashed[0][1])
-        return Check("Trading nodes", WARN, f"{len(crashed)} stopped without being asked ({said(crashed)}): not trading",
-                     f"uv run ql live start {me}  (uv run ql autostart on: they come back by themselves)")
+        return Check("Trading nodes", WARN, f"{len(crashed)} went quiet ({said(crashed)}): not trading",
+                     f"open Docker Desktop (its containers come back with it); or start it anew: uv run ql live start {me}")
     return Check("Trading nodes", OK, f"{running} running" if states else "none started (uv run ql live start <name>)")
 
 

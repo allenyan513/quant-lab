@@ -57,7 +57,7 @@ BAD = (None, "Cancelled", "ApiCancelled", "Inactive")     # an order IBKR did no
 
 def connect(settings, send: bool = False):
     """The broker: IB Gateway on this laptop (tests replace this). Read-only unless orders are to be sent (a node's is)."""
-    return ibkr.Ibkr.connect(settings.ib_account or "", send=send)
+    return ibkr.Ibkr.connect(settings.ib_account or "", send=send, host=settings.ib_host)
 
 
 def ref(strategy: str, open_day: date) -> str:

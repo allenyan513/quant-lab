@@ -3,6 +3,7 @@ to tick; a tick trades every day that is due and catches up after a gap; a node'
 failed; the loop stops on its stop file, or when the strategy fails; an account is never fetched from or sent to the bucket."""
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -303,26 +304,52 @@ def test_ql_live_start_does_not_wait_for_ever_on_a_long_first_tick(settings, dai
 
 @pytest.mark.slow
 def test_a_real_node_starts_trades_and_stops(settings, fresh_store):
-    """The node's life as a user sees it, on a strategy of the repository: a detached process opens the account and places
-    the first orders, keeps a heartbeat, answers on its API, then stops on ql live stop."""
-    name = "momentum_top20"
-    pid = node.spawn(settings, name, every=60)
+    """The node's life as its container lives it, on a strategy of the repository: the command the container runs (here a
+    process of its own) opens the account and places the first orders, keeps a heartbeat, answers on its API, stops trading
+    when asked (the stop file) but stays there, as it must in a container, and ends when it is told to (docker stop)."""
+    name, port = "momentum_top20", node.free_port(settings, "momentum_top20")
+    d = node.folder(settings, name)
+    d.mkdir(parents=True)
+    command = [sys.executable, "-m", "quantlab.live.node", "run", name, "--every", "60", "--port", str(port), "--hold"]
+
+    def ask(path: str) -> dict:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as r:
+            return json.loads(r.read())
+    with (d / "node.log").open("a") as out:
+        proc = subprocess.Popen(command, stdout=out, stderr=out)
     try:
+        node._write_state(settings, name, pid=proc.pid, every=60, heartbeat=time.time())      # as spawn() leaves it
         first = node.first_result(settings, name, wait=120)
-        assert first and first["state"] == "done", (node.folder(settings, name) / "node.log").read_text()
-        assert node.status(settings, name) == node.RUNNING and node.read_state(settings, name)["pid"] == pid
+        assert first and first["state"] == "done", (d / "node.log").read_text()
+        assert node.status(settings, name) == node.RUNNING and node.read_state(settings, name)["pid"] == proc.pid
         index = paper.read_days(settings.data_root, name, "a1")
         assert index["latest"] == updated_through(fresh_store).isoformat()
-        port = node.read_state(settings, name)["port"]                           # the node answers over HTTP while it runs
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=10) as r:
-            got = json.loads(r.read())
-        assert got["status"] == "running" and got["pid"] == pid and got["account"]["latest"] == index["latest"]
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/account", timeout=10) as r:
-            assert json.loads(r.read())["equity"] == index["days"][-1]["equity"]
+        got = ask("/status")
+        assert got["status"] == "running" and got["account"]["latest"] == index["latest"]
+        assert ask("/account")["equity"] == index["days"][-1]["equity"]
+
+        (d / "stop").touch()                                                     # ql live stop
+        for _ in range(900):
+            if not node.read_state(settings, name).get("pid"):
+                break
+            time.sleep(0.1)
+        assert node.status(settings, name) == node.STOPPED
+        assert proc.poll() is None and ask("/health")["status"] == "stopped"     # still there, and says it has stopped
+        proc.send_signal(signal.SIGTERM)                                         # its container is removed
+        assert proc.wait(30) == 0
     finally:
-        assert node.stop(settings, name, wait=90) is True
-    assert node.status(settings, name) == node.STOPPED
-    log = (node.folder(settings, name) / "node.log").read_text(encoding="utf-8")
+        proc.kill()
+    log = (d / "node.log").read_text(encoding="utf-8")
     assert "node started" in log and "API at http://127.0.0.1:" in log and log.rstrip().endswith("node stopped")
-    with pytest.raises(OSError):                                                 # and no longer once it has stopped
+    with pytest.raises(OSError):
         urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)
+
+    proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)   # Docker starts the container again
+    try:
+        time.sleep(3)
+        assert proc.poll() is None and node.status(settings, name) == node.STOPPED          # a stopped node stays stopped
+        assert (d / "node.log").read_text(encoding="utf-8") == log
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()

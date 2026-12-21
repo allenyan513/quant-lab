@@ -185,7 +185,8 @@ When a backtest looks right, let it trade forward on simulated money, one day at
 uv run ql live start rsi_dip
 ```
 
-It starts a **node** in the background: a Python process that keeps your strategy in memory. The node trades what is due
+It needs [Docker Desktop](https://docs.docker.com/get-docker/) open: a node runs in a Docker container (the first start builds
+its image, which takes a few minutes). The **node** is a process that keeps your strategy in memory. It trades what is due
 now (the first time: it opens an account with the strategy's `set_cash` and places the first orders), then wakes every
 10 minutes and, once a new day's data is there, trades that day. Orders placed after a close fill at the next open, as in a backtest. Days already
 traded are never changed, so unlike a backtest this result can't be tuned after the fact.
@@ -208,8 +209,8 @@ The account and the node's files are in `data/live/rsi_dip/sim/`, with a `report
   positions carry on; what the old code kept in memory does not).
 - **The node shows `failed`:** the strategy raised an error, so the node stopped. `uv run ql live logs rsi_dip` shows it;
   fix it, then `uv run ql live start rsi_dip`.
-- **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql live start rsi_dip` carries the same
-  account on. `ql doctor` warns about it too. `uv run ql autostart on` makes the nodes come back by themselves.
+- **The laptop restarted:** the node comes back by itself when Docker Desktop is open again (set Docker Desktop to start
+  when you log in), and carries the same account on. Until then it shows `stopped` or `crashed`; `ql doctor` says so too.
 
 How an account works: [Live trading](../how-it-works/11-live-trading.md). The same node can trade an IBKR paper account
 through IB Gateway, with `ql live start rsi_dip --broker ibkr`: [The IBKR broker](../how-it-works/13-ibkr.md).

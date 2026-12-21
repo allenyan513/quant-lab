@@ -33,7 +33,7 @@ from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 from quantlab.engine import registry
-from quantlab.live import ibkr, node, paper, trade
+from quantlab.live import docker, ibkr, node, paper, trade
 from quantlab.live.paper import SIM
 from quantlab.live.trade import IBKR
 
@@ -89,7 +89,7 @@ def _start(args, settings) -> int:
     name, broker = strategy_name(args.name), args.broker
     me = f"{name}{node.flag(broker)}"                 # what the next commands need to mean this node
     if node.status(settings, name, broker=broker) == node.RUNNING:
-        console.status(True, f"{name} has a node running on {broker} already", f"process {node.read_state(settings, name, broker).get('pid')}")
+        console.status(True, f"{name} has a node running on {broker} already", f"container {docker.container(name, broker)}")
         console.steps([("See it:", "uv run ql live list"), ("Its log:", f"uv run ql live logs {me}")])
         return 0
     on = "simulated money"
@@ -101,13 +101,16 @@ def _start(args, settings) -> int:
         finally:
             gateway.close()
         on = f"{real.account} (net liq ${real.net_liq:,.0f}); it sends each open's orders to IBKR itself"
+    if not docker.has_image():
+        print("Building the node's Docker image (only the first time takes minutes: it downloads QuantLab's dependencies) ...")
     print(f"Starting the {name} node on {on}, and trading up to today's data (the first time: opening the account and "
           "placing the first orders) ...")
     d = node.folder(settings, name, broker)
     d.mkdir(parents=True, exist_ok=True)
-    pid = node.spawn(settings, name, every, broker)
+    container = node.spawn(settings, name, every, broker)
     first = node.first_result(settings, name, broker=broker)
     if first is not None and first["state"] == "failed" and node.read_state(settings, name, broker).get("failed"):
+        node.stop(settings, name, broker=broker)       # its container is still there, doing nothing: remove it
         console.status(False, f"{name} could not trade: the node stopped", first["detail"])
         console.steps([("The whole error:", f"uv run ql live logs {me}"), ("Check it runs:", f"uv run ql backtest {name}")])
         return 1
@@ -116,7 +119,7 @@ def _start(args, settings) -> int:
         console.steps([("Its log:", f"uv run ql live logs {me}")])
         return 1
     first = first or {"detail": "still on its first tick (a long warm-up or training): it goes on in the background"}
-    console.status(True, f"Node started for {name} on {broker}", f"process {pid}, every {args.every}")
+    console.status(True, f"Node started for {name} on {broker}", f"container {container}, every {args.every}")
     port = node.read_state(settings, name, broker).get("port")
     console.fields([("Now", first["detail"]), ("Last day", first.get("latest") or "-"),
                     ("API", f"http://127.0.0.1:{port}" if port else None, "(read-only: /status, /account, /orders; /docs lists them)")])
@@ -206,11 +209,12 @@ def _stop(args, settings) -> int:
     broker = _broker(settings, args.name, args.broker)
     before = node.status(settings, args.name, broker=broker)
     if before in (node.NEVER, node.STOPPED, node.FAILED):
+        node.stop(settings, args.name, broker=broker)                 # a failed node's container is still there: remove it
         console.status(True, f"{args.name} has no node running", f"({before})")
         return 0
     print(f"Stopping the {args.name} node (a tick that is running finishes first) ...")
     if node.stop(settings, args.name, broker=broker):
-        console.status(True, f"{args.name} node stopped", "the account stays: ql live start carries it on")
+        console.status(True, f"{args.name} node stopped", "its container is removed; the account stays: ql live start carries it on")
         return 0
     console.status(False, f"{args.name} is still finishing a tick", "it stops right after; check with ql live list")
     return 1

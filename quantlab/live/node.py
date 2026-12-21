@@ -22,7 +22,9 @@ heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
 What ends the strategy's time in memory, and what follows:
     the code or its parameters changed   the tick sees the new fingerprint and starts the strategy again in this process:
                                          the account goes on, a new segment is recorded (paper.py)
-    ql live stop, a restart, a kill      `ql live start` starts it again from the stored account
+    ql live stop                         `ql live start` starts it again from the stored account
+    the container dies, Docker or the    Docker starts the container again (docker.py), and the node goes on from the stored
+    laptop restarts                      account, as after a stop and a start
     the strategy fails                   it raised, can't be loaded, its folder is gone, or it called quit(): the node stops,
                                          "failed" with the reason (as QuantConnect stops an algorithm on a runtime error);
                                          fix it and `ql live start`
@@ -30,17 +32,23 @@ What ends the strategy's time in memory, and what follows:
 The engine's own code is loaded once: after updating QuantLab, stop and start the node (its log says so when it sees it).
 
 Files, in <data>/live/<name>/<broker>/ next to the account (paper.py):
-    node.json    {"name", "broker", "pid", "port", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
+    node.json    {"name", "broker", "pid", "container", "port", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
     node.log     one line per tick and every start/stop; the tick's errors
-    stop         asks the node to stop (a file rather than a signal: the same on Windows); removed when it has
+    stop         asks the node to stop (a file rather than a signal: the same on Windows, and across the container's wall);
+                 removed once its container is
     report.html  the account on one page (quantlab/engine/report.py write_paper)
 
 While it runs, a node answers questions about itself over HTTP, read-only, on 127.0.0.1:<port> (api.py: /health, /status,
 /account, /orders, /fills, /days, /logs; 2026-12-21). The port is its own, kept in node.json, from 8701 up.
 
-A node is "running" while its heartbeat is fresh: a node that was killed, or a laptop that restarted, shows "crashed"
-(`ql live start` resumes the same account). resume() starts every crashed node again as it was started; with
-`ql autostart on` the operating system runs it at login and every few minutes (autostart.py), else nothing restarts a node.
+A node runs in a Docker container, one per node (docker.py; Allen 2026-12-21, as QuantConnect's LEAN does): spawn() starts
+it, stop() removes it, and until 2026-12-21 it was a background process of the laptop. The loop below (run) is what the
+container runs, and tests run it in their own process. In a container the process never ends by itself (`--hold`): a node
+that was asked to stop, or whose strategy failed, waits there until its container is removed, because Docker starts a
+container that ended again, and the strategy would fail again, or a stopped node trade again.
+
+A node is "running" while its heartbeat is fresh. One whose heartbeat went quiet shows "crashed": its container died, or
+Docker is not running (the laptop restarted and Docker has not started yet). Docker brings it back by itself.
 """
 from __future__ import annotations
 
@@ -48,9 +56,10 @@ import argparse
 import functools
 import json
 import os
+import signal
 import socket
-import subprocess
 import sys
+import threading
 import time
 import traceback
 from datetime import UTC, datetime
@@ -63,7 +72,7 @@ from quantlab.data import mirror
 from quantlab.data.store import Store, updated_through
 from quantlab.engine import registry, report, strategy_config
 
-from . import paper, trade
+from . import docker, paper, trade
 from .ibkr import LiveError
 from .paper import SIM
 from .trade import IBKR
@@ -79,6 +88,8 @@ FIRST_WAIT = 1800           # ql live start waits this long for the node's first
 FIRST_PORT, PORTS = 8701, 200   # a node's API port: the first free one from 8701 (api.py)
 DATA_RETRY = 1800           # after a data update that did not get the close: seconds before the node asks the source again
 RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
+INSIDE = 1                  # the pid a node has in its container; means nothing on the laptop
+_TERM = threading.Event()   # the process was asked to end (docker stop, Docker shutting down): the loop ends after its tick
 
 
 class NodeError(QuantLabError):
@@ -130,8 +141,9 @@ def _write_state(settings, name: str, broker: str = SIM, /, **changes) -> dict:
 
 
 def status(settings, name: str, now: float | None = None, broker: str = SIM) -> str:
-    """RUNNING while the node's heartbeat is fresh; CRASHED when it has a pid but went quiet (killed, laptop restarted);
-    STOPPED after `ql live stop`; FAILED when it stopped because its strategy failed; NEVER when no node was ever started."""
+    """RUNNING while the node's heartbeat is fresh; CRASHED when it should be running but went quiet (its container died, or
+    Docker is not running); STOPPED after `ql live stop`; FAILED when it stopped because its strategy failed; NEVER when no
+    node was ever started."""
     state = read_state(settings, name, broker=broker)
     if not state:
         return NEVER
@@ -140,7 +152,8 @@ def status(settings, name: str, now: float | None = None, broker: str = SIM) -> 
     every = max(int(state.get("every") or EVERY), BEAT)
     age = (now or time.time()) - float(state.get("heartbeat") or 0)
     busy = TICK_TIMEOUT if state.get("ticking") else 0
-    return RUNNING if age <= every * STALE_BEATS + busy and _alive(int(state["pid"])) is not False else CRASHED
+    there = True if state.get("container") else _alive(int(state["pid"])) is not False    # a container's pid is its own
+    return RUNNING if age <= every * STALE_BEATS + busy and there else CRASHED
 
 
 def _alive(pid: int) -> bool | None:
@@ -252,33 +265,38 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
 # -- The node --
 
 def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, broker: str = SIM,
-        port: int | None = None) -> None:
+        port: int | None = None, host: str = "127.0.0.1", hold: bool = False) -> None:
     """The node's loop, until a stop file appears or the strategy fails: bring the data up to date (follow), tick, then sleep
     `every` seconds, looking for the stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
     the loop. Any other failed tick is logged and tried again at the next wake-up.
     broker="ibkr": the trader is trade.Trader (the account is IBKR's, and each day's orders are sent to it).
-    port: the node also answers over HTTP on 127.0.0.1:port for as long as the loop runs (api.py); None: no API."""
+    port: the node also answers over HTTP on host:port for as long as the loop runs (api.py); None: no API.
+    hold: in a container. The API goes on after the loop ends (it says why the node stopped), until the process does."""
     say = functools.partial(log, settings, name, broker=broker)
     d = folder(settings, name, broker=broker)
     other = read_state(settings, name, broker=broker).get("pid")
-    if other and other != os.getpid() and _alive(int(other)) and status(settings, name, broker=broker) == RUNNING:
+    if other and other != os.getpid() and status(settings, name, broker=broker) == RUNNING:
         say(f"not started: process {other} is this strategy's node already")
         return
-    (d / "stop").unlink(missing_ok=True)
+    if not hold:
+        (d / "stop").unlink(missing_ok=True)
+
+    def asked() -> bool:                          # to stop: `ql live stop` (the file), or the process was told to end
+        return (d / "stop").exists() or _TERM.is_set()
     _write_state(settings, name, broker, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
                  failed=None, ticking=None)
     say(f"node started (process {os.getpid()}, every {every} s)")
     served = None
     if port:
         from . import api  # lazy: loads fastapi and uvicorn
-        served = api.serve(settings, name, broker, port)
+        served = api.serve(settings, name, broker, port, host=host)
         say(f"API at {served.url} (read-only; {served.url}/docs lists what it answers)" if served else
             f"the API could not start on port {port} (another program has it): the node trades on without it")
         _write_state(settings, name, broker, port=port if served else None)
     engine, said, data_at = registry.engine_fingerprint(), False, 0.0
     trader, failed = (trade.Trader(settings) if broker == IBKR else paper.Trader(settings)), None
     try:
-        while not (d / "stop").exists():
+        while not asked():
             _write_state(settings, name, broker, ticking=_now(), heartbeat=clock())
             if clock() >= data_at:                # the data first: the tick then trades the day it brought
                 data_at = clock() + DATA_RETRY if follow(settings, say) else 0.0
@@ -301,42 +319,43 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
                 say(f"QuantLab's engine changed on disk: this node still runs the one it started with. "
                                     f"To use the new one: uv run ql live stop {name}{flag(broker)}, then start it again")
             wake, beat = clock() + every, clock()
-            while clock() < wake and not (d / "stop").exists():
+            while clock() < wake and not asked():
                 sleep(min(1.0, max(0.0, wake - clock())))       # looks for the stop file every second
                 if clock() - beat >= BEAT:
                     beat = clock()
                     _write_state(settings, name, broker, heartbeat=beat)
     finally:
-        if served is not None:
+        if served is not None and not hold:
             served.stop()
         try:
             trader.close()
         except Exception:  # noqa: BLE001 -- the strategy's on_end_of_algorithm raised: the node still stops, and says so
             say(traceback.format_exc().rstrip())
-        (d / "stop").unlink(missing_ok=True)
+        if not hold:
+            (d / "stop").unlink(missing_ok=True)
         _write_state(settings, name, broker, pid=None, stopped_at=_now(), failed=failed, ticking=None)
         say(f"node stopped: the strategy failed; fix it, then uv run ql live start {name}{flag(broker)}" if failed else "node stopped")
 
 
-def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> int:
-    """Start the node as a detached background process (it outlives the terminal); returns its pid. Refuses a second node."""
+def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> str:
+    """Start the node in its container (docker.py): build the image, then run ql-<name>-<broker>, which outlives the
+    terminal and comes back with Docker. Returns the container's name. Refuses a second node."""
     if status(settings, name, broker=broker) == RUNNING:
-        raise NodeError(f"{name} has a node running already (process {read_state(settings, name, broker=broker).get('pid')})")
+        raise NodeError(f"{name} has a node running on {broker} already ({docker.container(name, broker)})")
+    if mirror.enabled(settings):
+        raise NodeError("a node's container trades on a local data directory, and this laptop works on a bucket (QUANTLAB_MODE=cloud)",
+                        fix="start the node in local mode: without QUANTLAB_ENV_FILE, and with no QUANTLAB_MODE in .env")
     d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
+    docker.build()
+    docker.remove(name, broker)                     # before looking for a port: the one it left still holds this node's
     port = free_port(settings, name, broker)
-    kw: dict = {"stdin": subprocess.DEVNULL, "close_fds": True}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        kw["start_new_session"] = True              # its own session: closing the terminal doesn't end it
+    (d / "stop").unlink(missing_ok=True)
     _write_state(settings, name, broker, failed=None, last_tick=None, last_result=None)     # before it starts: it writes these itself
-    with (d / "node.log").open("a", encoding="utf-8") as out:
-        proc = subprocess.Popen([sys.executable, "-m", "quantlab.live.node", "run", name, "--every", str(every),
-                                 "--broker", broker, "--port", str(port)], stdout=out, stderr=out, **kw)
-    _write_state(settings, name, broker, pid=proc.pid, every=every, started_at=_now(), heartbeat=time.time(), stopped_at=None,
-                 port=port)
-    return proc.pid
+    c = docker.run(settings, name, every, broker, port)
+    _write_state(settings, name, broker, pid=INSIDE, container=c, every=every, started_at=_now(), heartbeat=time.time(),
+                 stopped_at=None, port=port)
+    return c
 
 
 def first_result(settings, name: str, wait: float = FIRST_WAIT, sleep=time.sleep, broker: str = SIM) -> dict | None:
@@ -355,62 +374,63 @@ def first_result(settings, name: str, wait: float = FIRST_WAIT, sleep=time.sleep
 
 
 def stop(settings, name: str, wait: float = 120, sleep=time.sleep, broker: str = SIM) -> bool:
-    """Ask the node to stop and wait for it (a tick that is running finishes first). True when it has stopped within `wait`
-    seconds; False when it is still finishing a tick (it stops right after). A crashed node is just marked stopped."""
+    """Ask the node to stop, wait for it (a tick that is running finishes first), then remove its container. True when it
+    has stopped within `wait` seconds; False when it is still finishing a tick: it stops right after and its container
+    waits, doing nothing, for the next `ql live stop` or `ql live start` to remove it."""
     state = status(settings, name, broker=broker)
-    if state in (STOPPED, FAILED, NEVER):
+    d = folder(settings, name, broker=broker)
+    if state == NEVER:
         return True
-    if state == CRASHED:
-        _write_state(settings, name, broker, pid=None, stopped_at=_now())
-        log(settings, name, "marked stopped (the node had gone: killed, or the laptop restarted)", broker)
+    if state in (STOPPED, FAILED, CRASHED):         # nothing is trading; the container may still be there (a failed node's is)
+        docker.remove(name, broker)
+        if state == CRASHED:
+            _write_state(settings, name, broker, pid=None, stopped_at=_now())
+            log(settings, name, "marked stopped (the node had gone: its container died, or Docker was not running)", broker)
+        (d / "stop").unlink(missing_ok=True)
         return True
-    (folder(settings, name, broker=broker) / "stop").touch()
+    docker.state(name, broker)                      # Docker is not running: said now, not after the wait
+    (d / "stop").touch()
     waited = 0.0
     while waited < wait:
         if not read_state(settings, name, broker=broker).get("pid"):
+            docker.remove(name, broker)
+            (d / "stop").unlink(missing_ok=True)
             return True
         sleep(1)
         waited += 1
     return False
 
 
-def resume(settings) -> list[tuple[str, str, int]]:
-    """Start again every node that went away without being asked (crashed: the laptop restarted, or it was killed), as it
-    was started (its interval). A node that was stopped, or whose strategy failed, stays stopped.
-    -> [(broker, name, pid)] of the ones started. What `ql autostart on` has the system run (autostart.py)."""
-    back = []
-    for name, broker in nodes(settings):
-        if status(settings, name, broker=broker) != CRASHED:
-            continue
-        state = read_state(settings, name, broker=broker)
-        log(settings, name, "the node had gone (killed, or the laptop restarted): started again by autostart", broker)
-        back.append((broker, name, spawn(settings, name, int(state.get("every") or EVERY), broker)))
-    return back
-
-
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def main(argv: list[str] | None = None) -> int:
-    """python -m quantlab.live.node run <name> [--every 600] [--broker ibkr] [--port 8701]: what ql live start starts.
-    python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
-    Not for people."""
+def _park() -> None:
+    """In a container, after the node stopped by itself (asked to, or its strategy failed): wait until the container is
+    removed or told to end. Leaving would have Docker start it again."""
+    _TERM.wait()
 
+
+def main(argv: list[str] | None = None) -> int:
+    """python -m quantlab.live.node run <name> [--every 600] [--broker ibkr] [--port 8701] [--host 0.0.0.0] [--hold]: what a
+    node's container runs (docker.py). Not for people."""
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
-    p.add_argument("what", choices=["run", "resume"])
-    p.add_argument("name", nargs="?")
+    p.add_argument("what", choices=["run"])
+    p.add_argument("name")
     p.add_argument("--every", type=int, default=EVERY)
     p.add_argument("--broker", choices=BROKERS, default=SIM)
     p.add_argument("--port", type=int, default=None)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--hold", action="store_true")
     args = p.parse_args(argv)
-    if args.what == "resume":
-        for broker, name, pid in resume(settings_mod.load()):
-            print(f"{_now()}  started again: {name} on {broker} (process {pid})", flush=True)
+    settings = settings_mod.load()
+    signal.signal(signal.SIGTERM, lambda *_: _TERM.set())     # docker stop, Docker shutting down: end after the tick in progress
+    if args.hold and (folder(settings, args.name, args.broker) / "stop").exists():
+        _park()                                   # stopped, and Docker started the container again: a stopped node stays stopped
         return 0
-    if not args.name:
-        p.error("run needs the strategy's name")
-    run(settings_mod.load(), args.name, args.every, broker=args.broker, port=args.port)
+    run(settings, args.name, args.every, broker=args.broker, port=args.port, host=args.host, hold=args.hold)
+    if args.hold and not _TERM.is_set():
+        _park()
     return 0
 
 

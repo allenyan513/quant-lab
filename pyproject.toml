@@ -28,7 +28,14 @@ cloud = [
 ql = "quantlab.cli:main"
 
 [dependency-groups]
+# What a strategy may need while it trades (a model it trains or loads). The node image installs this group and not the rest of
+# dev (Dockerfile.node): notebooks and plots are not for a node, and one of their packages needs a compiler to install there.
+ml = [
+    "lightgbm>=4.7.0",
+    "scikit-learn>=1.5",
+]
 dev = [
+    {include-group = "ml"},
     "quantlab[cloud]",            # the tests cover the cloud part too
     "pytest>=8.3",
     "ruff>=0.17",
@@ -37,10 +44,8 @@ dev = [
     "seaborn>=0.13",
     "fg-data-profiling>=4.20.0",
     "ipywidgets>=8.1.9",
-    "lightgbm>=4.7.0",
     "nbclient>=0.10",
     "nbformat>=5.10",
-    "scikit-learn>=1.5",
 ]
 
 [build-system]
