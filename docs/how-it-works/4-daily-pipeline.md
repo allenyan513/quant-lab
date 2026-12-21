@@ -100,7 +100,7 @@ flowchart LR
 There is no retry logic in the pipeline. Three properties make it unnecessary:
 
 - **Idempotent steps.** Each step first checks whether its result already exists (the data's last day, the features table's days, the result file) and skips if so. Call it ten times and the work is done once.
-- **One run at a time.** The pipeline lock means a second call stops at once with `busy`. On a laptop it is a file lock on `data/.lock`, released by the system if the process dies. With a bucket as the master it is an object in the bucket that its holder rewrites every 60 seconds; a holder silent for 5 minutes is taken to be dead, and the next run takes over.
+- **One run at a time.** The pipeline lock means a second call stops at once with `busy`. On a laptop it is the file `data/.lock`, there while a run holds it and touched by its holder every 60 seconds (a file every process sees the same, a node's container included). With a bucket as the master it is an object in the bucket that its holder rewrites every 60 seconds. Either way a holder silent for 5 minutes is taken to be dead, and the next run takes over.
 - **The schedule is the retry.** On the cloud deployment, twelve calls an evening, each doing only what is left. One strategy failing doesn't stop the others; the run counts as `failed` and the next call tries that strategy again.
 
 Every attempt leaves a run record, one per product and try, in `data/jobs/runs/<day>.json` (`quantlab/jobs/runs.py`):

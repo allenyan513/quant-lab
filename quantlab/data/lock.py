@@ -4,8 +4,11 @@ the Postgres advisory lock (QuantLab keeps no database).
     with lock.held(settings) as got:
         if not got: ...            # someone else is writing
 
-- No master copy (an ordinary local data directory): an OS file lock on <data>/.lock. The OS releases it when the process ends,
-  however it ends.
+- No master copy (an ordinary local data directory): the file <data>/.lock, created only if it is not there and deleted on
+  release. Its holder touches it every HEARTBEAT seconds; one not touched for STALE seconds belongs to a process that died
+  and is taken over. Until 2026-12-21 it was an OS file lock (flock), which the system releases at once when the process
+  ends; but a live node is a container, and Docker Desktop's shared folders keep such a lock to the one container that took
+  it (measured: two containers, and a container and the laptop, all got it together). A file that exists is seen by all.
 - A master copy (QUANTLAB_DATA_ORIGIN, quantlab/data/mirror.py): a lock object locks/pipeline in the master, so the cloud service
   and a laptop that writes the bucket exclude each other. It is created only if absent and changed only by a conditional swap
   (sync.Remote.write(overwrite=False) and swap), so two takers can't both win. The holder rewrites it every HEARTBEAT seconds;
@@ -29,9 +32,10 @@ from quantlab.core.log import log
 from . import mirror, sync
 
 LOCK_REL = "locks/pipeline"
+LOCAL = ".lock"              # the local lock file, in the data directory
 FREE = "free"
 HEARTBEAT = 60.0             # the holder rewrites the lock object this often
-STALE = 300.0                # not rewritten for this long: its holder is dead
+STALE = 300.0                # not rewritten (or, locally, touched) for this long: its holder is dead
 WAIT_STEP = 5.0              # wait=True: try again this often
 
 
@@ -49,42 +53,78 @@ def held(settings, wait: bool = False) -> Iterator[bool]:
 @contextmanager
 def _local(root: Path, wait: bool) -> Iterator[bool]:
     root.mkdir(parents=True, exist_ok=True)
-    with open(root / ".lock", "a+") as f:
-        got = _flock(f, wait)
+    path, me = root / LOCAL, secrets.token_hex(8)
+    got = _take(path, me)
+    while not got and wait:
+        time.sleep(WAIT_STEP)
+        got = _take(path, me)
+    stop = threading.Event()
+    beat = None
+    if got:
+        def run():
+            while not stop.wait(HEARTBEAT):
+                if _owner(path) != me:
+                    log("lock.lost", severity="WARNING", owner=me)
+                    return
+                os.utime(path)
+        beat = threading.Thread(target=run, name="data-lock-heartbeat", daemon=True)
+        beat.start()
+    try:
+        yield got
+    finally:
+        stop.set()
+        if beat is not None:
+            beat.join(timeout=30)
+        if got:
+            if _owner(path) == me:
+                path.unlink(missing_ok=True)
+            else:
+                log("lock.lost_before_release", severity="WARNING", owner=me)
+
+
+def _take(path: Path, me: str) -> bool:
+    """Create the lock file if it is not there. One whose holder died (not touched for STALE seconds) is moved away first:
+    a rename happens once, so of two takers that both saw it dead only one goes on."""
+    for _ in range(2):
         try:
-            yield got
-        finally:
-            if got:
-                _funlock(f)
-
-
-if os.name == "nt":                                   # Windows has no fcntl
-    import msvcrt
-
-    def _flock(f, wait: bool) -> bool:
-        while True:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            if not _dead(path):
+                return False
+            away = path.with_name(f"{path.name}.dead.{me}")
             try:
-                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-                return True
-            except OSError:
-                if not wait:
-                    return False
-                time.sleep(WAIT_STEP)
+                os.rename(path, away)
+            except FileNotFoundError:                 # another taker moved it first
+                return False
+            if not _dead(away):                       # it was taken over between our look and our rename: give it back
+                try:
+                    os.link(away, path)
+                except OSError:
+                    log("lock.conflict", severity="WARNING", owner=me)
+                away.unlink(missing_ok=True)
+                return False
+            log("lock.taken_over", severity="WARNING", previous=_owner(away) or "?")
+            away.unlink(missing_ok=True)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"owner": me, "host": socket.gethostname(), "pid": os.getpid(), "at": datetime.now(UTC).isoformat()}))
+        return True
+    return False
 
-    def _funlock(f) -> None:
-        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-else:
-    import fcntl
 
-    def _flock(f, wait: bool) -> bool:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
-            return True
-        except BlockingIOError:
-            return False
+def _dead(path: Path) -> bool:
+    """Not touched for STALE seconds: its holder is gone (a live one touches it every HEARTBEAT seconds)."""
+    try:
+        return time.time() - path.stat().st_mtime > STALE
+    except FileNotFoundError:
+        return False
 
-    def _funlock(f) -> None:
-        fcntl.flock(f, fcntl.LOCK_UN)
+
+def _owner(path: Path) -> str | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))["owner"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 class _Holder:

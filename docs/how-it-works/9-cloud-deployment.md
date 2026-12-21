@@ -73,4 +73,4 @@ The first returns one day's file (its format: [Daily outputs](../tutorials/5-dai
 | `quantlab/cloud/files.py` | `/files`: the result files, read-only |
 | `quantlab/cloud/auth.py` | The two tokens |
 | `quantlab/data/mirror.py` | The local data directory as a cache of the master copy |
-| `quantlab/data/lock.py` | The pipeline lock: a file lock locally, an object with a heartbeat in a bucket |
+| `quantlab/data/lock.py` | The pipeline lock: a lock file locally, an object with a heartbeat in a bucket |

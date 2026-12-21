@@ -130,7 +130,7 @@ The data directory (`quantlab/data/store.py`) works like a tiny version control 
 - **Data files never change.** A file's name is a hash of its content, so a new day's prices make a new file; an untouched table keeps pointing at the same file.
 - **A manifest is a version.** It lists the files of every table, with row counts, date ranges and each file's `sha256`, plus the parent version and a note.
 - **`CURRENT` names the version in effect.** A commit writes the new files, then the new manifest, and switches `CURRENT` last. If anything fails before that, the old version is untouched.
-- **One writer at a time.** The store doesn't enforce it; the writer holds the pipeline lock (`quantlab/data/lock.py`: a file lock on a laptop, an object with a heartbeat in a bucket).
+- **One writer at a time.** The store doesn't enforce it; the writer holds the pipeline lock (`quantlab/data/lock.py`: a lock file on a laptop, an object with a heartbeat in a bucket).
 - A `Store` you open stays on its version, so a backtest sees the same data from start to end even if a new version lands meanwhile.
 
 On the fake data:
