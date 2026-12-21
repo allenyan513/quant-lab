@@ -313,16 +313,18 @@ class Engine(Context):
         finally:
             set_resolver(old)
 
-    def live_step(self, store: Store) -> date:
+    def live_step(self, store: Store, real: dict | None = None) -> date:
         """The data reaches one more day, D: D from its open to its close, then the events of the day after before its open.
-        The strategy is the one live_begin started, with everything it kept in memory. -> the day that just closed."""
+        The strategy is the one live_begin started, with everything it kept in memory. -> the day that just closed.
+        real: D's open happened at a real broker (ql live): its account and executions (PaperBroker.real_open) are taken
+        instead of a simulated open."""
         day = self.sessions[-1]
         self.use(store)
         if self.data_last_day is None or self.data_last_day < day:
             raise ValueError(f"a live run from {day}'s open needs data through {day}; the data ends on {self.data_last_day}")
         old = set_resolver(self)
         try:
-            self._from_open(day, self._events(day))
+            self._from_open(day, self._events(day), real)
             self._save_insights(day)
             ahead = cal.next_session(day)
             self.sessions.append(ahead)
@@ -379,14 +381,15 @@ class Engine(Context):
             self.set_time(ev.at)
             self._run_event(ev.kind, ev.call)
 
-    def _from_open(self, day: date, events: list[clock.Event]) -> None:
-        """A day from 09:30 on: the open (corporate actions, the waiting orders fill), its other events, the close."""
+    def _from_open(self, day: date, events: list[clock.Event], real: dict | None = None) -> None:
+        """A day from 09:30 on: the open (corporate actions, the waiting orders fill), its other events, the close.
+        real: the open was a real broker's (live_step)."""
         has_data = self.data_last_day is not None and day <= self.data_last_day
         if self.paper and not has_data:
             return                                     # paper, the day the data does not reach yet: only what happens before its open
         trading = has_data and (not self.warming_up or day == self.live_open)   # warming up: the broker neither opens nor closes
         if trading:
-            self._market_open(day)
+            self._market_open(day, real)
         for ev in events:
             if before_open(ev.at):
                 continue
@@ -412,14 +415,17 @@ class Engine(Context):
             self.results.save_insights(day, fw.emitted)
             fw.emitted = []
 
-    def _market_open(self, day: date) -> None:
+    def _market_open(self, day: date, real: dict | None = None) -> None:
         if self.warming_up and day == self.live_open:
             self._go_live(datetime.combine(day, OPEN_TIME))   # a live run goes live at T's open, before the orders left fill
         self.set_time(datetime.combine(day, OPEN_TIME))
         self._kind = "fills at the open"
-        if self.opened and day == self.live_open:
+        if real is not None:
+            self.broker.real_open(day, real)           # ql live: the broker's fills and account, nothing simulated
+        elif self.opened and day == self.live_open:
             return                                     # a real broker's account: this open (fills, splits, dividends) is in it already
-        self.broker.market_open(day)
+        else:
+            self.broker.market_open(day)
 
     def _run_event(self, kind: str, call) -> None:
         self._kind = kind

@@ -39,6 +39,7 @@ uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to 
 uv run ql data update        # once a day after the close: the latest prices and features
 uv run ql list               # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
+uv run ql live start my_idea   # the same on your IBKR paper account, through IB Gateway; orders go only when you say: ql live send
 ```
 
 A strategy with a machine-learning model takes one more step, the notebook that trains it:
@@ -73,7 +74,7 @@ The tutorials and the technical docs are Markdown pages in [docs/](docs/index.md
 ## Layout
 
 ```
-quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading), jobs/ (the daily pipeline),
+quantlab/    the core: data/ (point-in-time reads), features/, models/, engine/ (backtest and trading), live/ (paper trading, live trading on IBKR), jobs/ (the daily pipeline),
              cloud/ (optional: a bucket and the scheduled service, `uv sync --extra cloud`)
              cli/ (the ql command: it only parses arguments, calls the core and prints)
 strategies/  one folder per strategy: main.py, config.json, research.ipynb

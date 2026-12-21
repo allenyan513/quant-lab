@@ -11,7 +11,8 @@ keeps the rules, the docs explain. A change that makes a page untrue fixes the p
 
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
 writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Paper trading runs only on laptops: `ql paper start <name>`
-leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/` (the cloud paper step was removed 2026-12-07). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
+leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/` (the cloud paper step was removed 2026-12-07);
+`ql live start <name>` is the same node on an IBKR paper account (`DU...`) through IB Gateway, in `data/live/<name>/`, and sends orders only on request (`quantlab/live/trade.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
 
 ## Who can do what
 
@@ -39,7 +40,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 
 ```
 quantlab/  core/ (settings, logging, errors)  data/ (table schemas, store, portal, FMP ingest, checks, lock, notes)  testing/ (fake data)
-           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (backtest and trading)  live/ (daily result files, paper trading)  jobs/ (pipeline, run records)
+           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (backtest and trading)  live/ (daily result files, paper trading, live trading on IBKR)  jobs/ (pipeline, run records)
            cloud/ (optional, the `cloud` extra: bucket, HTTP service /tasks /files; nothing else imports it)
            cli/ (the whole `ql` command line: one file per command or group, named after it; it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  tests/  scripts/  docs/ (the docs, read on GitHub)
