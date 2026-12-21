@@ -54,7 +54,7 @@ def test_warm_up_runs_the_days_before_the_start_without_trading(runner):
     assert [e[0] for e in refused] == warm
     assert all("not allowed during warm up" in e[2] for e in refused)
     assert got["orders"] == days
-    assert out.log().count("placed an order while warming up") == 1
+    assert out.log().count("placed or canceled an order while warming up") == 1
     assert f"warming up on 5 trading days, {warm[0]} to {warm[-1]}" in out.log()
     # the account starts at the start: no equity, fills or statistics from the warm-up
     assert _equity_days(out)[0] == str(START)
