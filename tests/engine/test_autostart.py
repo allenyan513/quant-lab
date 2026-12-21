@@ -56,18 +56,18 @@ def spawned(settings, monkeypatch):
     """Five nodes in every state a node can be left in; node.spawn records what it was asked for instead of starting it."""
     now = time.time()
     node._write_state(settings, "gone", pid=dead_pid(), every=300, heartbeat=now)                        # the laptop restarted
-    node._write_state(settings, "sender", trade.KIND, pid=dead_pid(), every=600, heartbeat=now, send=True)
+    node._write_state(settings, "sender", trade.IBKR, pid=dead_pid(), every=600, heartbeat=now)
     node._write_state(settings, "stopped", pid=None, every=600, heartbeat=now, stopped_at="2026-12-21T01:00:00Z")
     node._write_state(settings, "failed", pid=None, every=600, heartbeat=now, failed="the strategy raised")
     node._write_state(settings, "running", pid=os.getpid(), every=600, heartbeat=now)
     got = []
-    monkeypatch.setattr(node, "spawn", lambda s, name, every, kind="paper", send=False: got.append((name, every, kind, send)) or 4242)
+    monkeypatch.setattr(node, "spawn", lambda s, name, every, broker="sim": got.append((name, every, broker)) or 4242)
     return got
 
 
 def test_resume_starts_again_what_went_away_as_it_was_started(settings, spawned):
-    assert node.resume(settings) == [("paper", "gone", 4242), ("live", "sender", 4242)]
-    assert spawned == [("gone", 300, "paper", False), ("sender", 600, "live", True)]       # stopped, failed, running: left alone
+    assert node.resume(settings) == [("sim", "gone", 4242), ("ibkr", "sender", 4242)]
+    assert spawned == [("gone", 300, "sim"), ("sender", 600, "ibkr")]       # stopped, failed, running: left alone
     assert "started again by autostart" in (node.folder(settings, "gone") / "node.log").read_text(encoding="utf-8")
     assert not (node.folder(settings, "stopped") / "node.log").exists()
 
@@ -76,8 +76,8 @@ def test_what_the_system_runs_says_what_it_started(settings, spawned, monkeypatc
     monkeypatch.setattr(settings_mod, "load", lambda: settings)
     assert node.main(["resume"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert len(out) == 2 and out[0].endswith("started again: paper gone (process 4242)")
-    assert out[1].endswith("started again: live sender (process 4242)")
+    assert len(out) == 2 and out[0].endswith("started again: gone on sim (process 4242)")
+    assert out[1].endswith("started again: sender on ibkr (process 4242)")
 
 
 def test_the_agent_runs_resume_at_login_and_every_ten_minutes(settings, tmp_path):
@@ -120,8 +120,8 @@ def test_ql_autostart(settings, spawned, launchd, capsys):
     out = capsys.readouterr().out
     rows = {line.split()[0]: line.split()[1:] for line in out.splitlines() if line.split()[:1] and line.split()[0] in
             ("gone", "sender", "running", "stopped", "failed")}
-    assert "Autostart on" in out and rows == {"gone": ["paper", "crashed", "-"], "sender": ["live", "crashed", "yes"],
-                                              "running": ["paper", "running", "-"]}
+    assert "Autostart on" in out and rows == {"gone": ["sim", "crashed"], "sender": ["ibkr", "crashed"],
+                                              "running": ["sim", "running"]}
     assert main(["autostart"]) == 0 and "Autostart is on" in capsys.readouterr().out
     assert main(["autostart", "off"]) == 0 and "Autostart off" in capsys.readouterr().out
     assert main(["autostart", "off"]) == 0 and "Autostart was not on" in capsys.readouterr().out

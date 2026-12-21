@@ -1,4 +1,4 @@
-"""ql paper nodes (quantlab/live/node.py, quantlab/cli/paper.py): a node keeps one trader, and the strategy in it, from tick
+"""ql live nodes on the simulated broker (quantlab/live/node.py, quantlab/cli/live.py): a node keeps one trader, and the strategy in it, from tick
 to tick; a tick trades every day that is due and catches up after a gap; a node's state reads running, crashed, stopped or
 failed; the loop stops on its stop file, or when the strategy fails; an account is never fetched from or sent to the bucket."""
 import json
@@ -247,63 +247,63 @@ def test_a_tick_catches_up_every_day_it_missed(settings, fresh_store, daily, cut
 def test_the_bucket_copy_is_never_read(settings, tmp_path):
     """An origin that has an account for the same strategy: the laptop reads only its own files."""
     origin = tmp_path / "origin"
-    (origin / "paper" / "daily").mkdir(parents=True)
-    (origin / "paper" / "daily" / "index.json").write_text(json.dumps({"strategy": "daily", "accounts": [{"id": "cloud"}]}))
+    (origin / "live" / "daily" / "sim").mkdir(parents=True)
+    (origin / "live" / "daily" / "sim" / "index.json").write_text(json.dumps({"strategy": "daily", "accounts": [{"id": "cloud"}]}))
     (settings.data_root / mirror.MARK).write_text(str(origin) + "\n")
     assert paper.read_accounts(settings.data_root, "daily") is None
     (settings.data_root / mirror.MARK).unlink()
 
 
-def test_ql_paper_list_and_logs_with_no_node(settings, capsys):
-    assert main(["paper", "list"]) == 0
-    assert "No paper nodes yet" in capsys.readouterr().out
-    assert main(["paper", "logs", "daily"]) == 1
-    assert main(["paper", "stop", "daily"]) == 0
+def test_ql_live_list_and_logs_with_no_node(settings, capsys):
+    assert main(["live", "list"]) == 0
+    assert "No nodes yet" in capsys.readouterr().out
+    assert main(["live", "logs", "daily"]) == 1
+    assert main(["live", "stop", "daily"]) == 0
 
 
-def test_ql_paper_start_says_so_when_the_strategy_fails_at_once(settings, daily, monkeypatch, capsys):
-    def fake_spawn(s, name, every):
+def test_ql_live_start_says_so_when_the_strategy_fails_at_once(settings, daily, monkeypatch, capsys):
+    def fake_spawn(s, name, every, broker="sim"):
         node._write_state(s, name, pid=None, failed="NameError: x", last_result={"state": "failed", "detail": "NameError: x"})
         return 1
     monkeypatch.setattr(node, "spawn", fake_spawn)
-    assert main(["paper", "start", "daily"]) == 1
+    assert main(["live", "start", "daily"]) == 1
     out = capsys.readouterr().out
     assert "could not trade: the node stopped" in out and "NameError: x" in out
-    assert main(["paper", "list"]) == 0
+    assert main(["live", "list"]) == 0
     assert "failed" in capsys.readouterr().out.splitlines()[1]
-    assert main(["paper", "stop", "daily"]) == 0
+    assert main(["live", "stop", "daily"]) == 0
 
 
-def test_ql_paper_start_then_list(settings, daily, monkeypatch, capsys):
-    def fake_spawn(s, name, every):
+def test_ql_live_start_then_list(settings, daily, monkeypatch, capsys):
+    def fake_spawn(s, name, every, broker="sim"):
         node._write_state(s, name, pid=os.getpid(), every=every, heartbeat=time.time(),
                           last_result={"state": "done", "detail": "1 day written", "latest": "2024-11-29"})
         return os.getpid()
     monkeypatch.setattr(node, "spawn", fake_spawn)
-    assert main(["paper", "start", "daily", "--every", "5m"]) == 0
+    assert main(["live", "start", "daily", "--every", "5m"]) == 0
     out = capsys.readouterr().out
-    assert "Paper node started for daily" in out and "every 5m" in out and "1 day written" in out
-    assert main(["paper", "start", "daily"]) == 0                              # already running: says so, starts nothing
-    assert "has a node running already" in capsys.readouterr().out
-    assert main(["paper", "list"]) == 0
+    assert "Node started for daily on sim" in out and "every 5m" in out and "1 day written" in out
+    assert main(["live", "start", "daily"]) == 0                              # already running: says so, starts nothing
+    assert "has a node running on sim already" in capsys.readouterr().out
+    assert main(["live", "list"]) == 0
     row = capsys.readouterr().out.splitlines()[1]
     assert row.startswith("daily") and "running" in row
 
 
-def test_ql_paper_start_does_not_wait_for_ever_on_a_long_first_tick(settings, daily, monkeypatch, capsys):
-    monkeypatch.setattr(node, "spawn", lambda s, name, every: node._write_state(
+def test_ql_live_start_does_not_wait_for_ever_on_a_long_first_tick(settings, daily, monkeypatch, capsys):
+    monkeypatch.setattr(node, "spawn", lambda s, name, every, broker="sim": node._write_state(
         s, name, pid=os.getpid(), every=every, heartbeat=time.time(), last_result=None, ticking="now") and os.getpid())
     monkeypatch.setattr(node, "FIRST_WAIT", 1)
     assert node.first_result(settings, "daily", wait=1, sleep=lambda s: None) is None
-    monkeypatch.setattr(node, "first_result", lambda s, name: None)
-    assert main(["paper", "start", "daily"]) == 0
+    monkeypatch.setattr(node, "first_result", lambda s, name, **k: None)
+    assert main(["live", "start", "daily"]) == 0
     assert "still on its first tick" in capsys.readouterr().out
 
 
 @pytest.mark.slow
 def test_a_real_node_starts_trades_and_stops(settings, fresh_store):
     """The node's life as a user sees it, on a strategy of the repository: a detached process opens the account and places
-    the first orders, keeps a heartbeat, then stops on ql paper stop."""
+    the first orders, keeps a heartbeat, then stops on ql live stop."""
     name = "momentum_top20"
     pid = node.spawn(settings, name, every=60)
     try:

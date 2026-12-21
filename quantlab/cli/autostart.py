@@ -4,16 +4,16 @@
     ql autostart on          at login, and every 10 minutes after, start again every node that went away without being asked
     ql autostart off         stop doing that; running nodes go on
 
-One switch for the laptop, for paper and live nodes alike. A node you stopped, or whose strategy failed, stays stopped. A live
-node started with --send sends again after it comes back: it was told to when it was started.
+One switch for the laptop, for every node (ql live start), whatever its broker. A node you stopped, or whose strategy failed,
+stays stopped. An IBKR node sends orders again after it comes back, as it did before.
 """
 from quantlab.cli import console
-from quantlab.live import autostart, node, paper, trade
+from quantlab.live import autostart, node
 
 
 def register(user, admin) -> None:
-    p = user.add_parser("autostart", help="bring the paper and live nodes back by themselves after this laptop restarts",
-                        description="Bring the nodes back by themselves: at login, and every 10 minutes after, every paper or live "
+    p = user.add_parser("autostart", help="bring the live nodes back by themselves after this laptop restarts",
+                        description="Bring the nodes back by themselves: at login, and every 10 minutes after, every "
                                     "node that went away without being asked (the laptop restarted, it was killed) is started again "
                                     "as it was started. A node you stopped, or whose strategy failed, stays stopped.")
     p.add_argument("switch", nargs="?", choices=["on", "off"], metavar="on|off", help="with neither: is it on, and which nodes it covers")
@@ -28,7 +28,7 @@ def _autostart(args, settings) -> int:
         _covered(settings)
         console.lines("It needs", ["this user logged in (on a machine left alone: turn on automatic login)",
                                    "a laptop that is awake: a sleeping one runs nothing, and the nodes catch up when it wakes",
-                                   "for a live node, IB Gateway running: until it is, the node waits and tries again"])
+                                   "for an IBKR node, IB Gateway running: until it is, the node waits and tries again"])
         return 0
     if args.switch == "off":
         was = autostart.off()
@@ -49,13 +49,12 @@ def _autostart(args, settings) -> int:
 def _covered(settings) -> None:
     """The nodes autostart brings back: the ones not stopped (running now, or gone without being asked)."""
     rows = []
-    for kind in (paper.PREFIX, trade.KIND):
-        for name in node.nodes(settings, kind):
-            state = node.status(settings, name, kind=kind)
-            if state in (node.RUNNING, node.CRASHED):
-                rows.append((name, kind, state, "yes" if node.read_state(settings, name, kind).get("send") else "-"))
+    for name, broker in node.nodes(settings):
+        state = node.status(settings, name, broker=broker)
+        if state in (node.RUNNING, node.CRASHED):
+            rows.append((name, broker, state))
     if not rows:
-        console.lines("Nodes it covers", ["none: no node is started (uv run ql paper start <name>)"])
+        console.lines("Nodes it covers", ["none: no node is started (uv run ql live start <name>)"])
         return
     print()
-    console.table([("NAME", "<"), ("KIND", "<"), ("NODE", "<"), ("SENDS ORDERS", "<")], rows)
+    console.table([("NAME", "<"), ("BROKER", "<"), ("NODE", "<")], rows)

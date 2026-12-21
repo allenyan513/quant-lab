@@ -47,18 +47,18 @@ def write(run_dir: Path) -> Path:
     return out
 
 
-def write_paper(data_root: Path, name: str, account: str, kind: str = paper.PREFIX) -> Path | None:
-    """report.html of a paper account, in <data>/paper/<name>/ (quantlab/live/paper.py's files; ql paper nodes write it after
+def write_paper(data_root: Path, name: str, account: str, broker: str = paper.SIM) -> Path | None:
+    """report.html of a live account, in <data>/live/<name>/<broker>/ (quantlab/live/paper.py's files; a node writes it after
     every tick): the same page as a backtest's, from the account's index, its last day and its fills, plus its segments
     (one for each start of the strategy: a new account, a restart, changed code). None when the account has no days yet.
-    kind="live": the same for a `ql live` account, in <data>/live/<name>/."""
-    index = paper.read_days(data_root, name, account, kind)
-    accounts = paper.read_accounts(data_root, name, kind) or {}
+    broker: "sim" (simulated money) or "ibkr"."""
+    index = paper.read_days(data_root, name, account, broker)
+    accounts = paper.read_accounts(data_root, name, broker) or {}
     acct = next((a for a in accounts.get("accounts", []) if a["id"] == account), {})
     if not index or not index.get("days"):
         return None
-    last = paper.read_day(data_root, name, account, date.fromisoformat(index["days"][-1]["day"]), kind)
-    got = paper.fills(data_root, name, account, index["days"], limit=LAST_FILLS, kind=kind)
+    last = paper.read_day(data_root, name, account, date.fromisoformat(index["days"][-1]["day"]), broker)
+    got = paper.fills(data_root, name, account, index["days"], limit=LAST_FILLS, broker=broker)
     fills = list(reversed(got["orders"]))                                 # oldest first, as trades.csv
     charts = index.get("charts") or {}
     segments = [[s["n"], s["start"], s.get("end") or "now", s.get("reason") or "", s["code"],
@@ -67,9 +67,9 @@ def write_paper(data_root: Path, name: str, account: str, kind: str = paper.PREF
             f" · starting cash ${float(acct.get('cash') or 0):,.0f}")
     extra = ("<h2>Segments (one for each start of the strategy: the account carries on, what the strategy kept in memory starts fresh)</h2>"
              + _table(["#", "from", "to", "why", "code", "parameters"], segments)) if segments else ""
-    out = Path(data_root) / kind / name / "report.html"
-    page = _page(f"{name}: {kind} trading", acct.get("status", "running") == "running", meta, None, index.get("statistics") or {},
-                 charts.get("Equity") or {}, charts.get("Drawdown") or {}, last.get("positions") or [], fills, f"ql {kind}",
+    out = Path(data_root) / paper.home(name, broker) / "report.html"
+    page = _page(f"{name}: live trading ({broker})", acct.get("status", "running") == "running", meta, None, index.get("statistics") or {},
+                 charts.get("Equity") or {}, charts.get("Drawdown") or {}, last.get("positions") or [], fills, "ql live",
                  f"Orders waiting for the next open: {len(last.get('orders_next') or [])}. Every day is in the a*/ folders next to this file.",
                  extra, total_fills=got["total"])
     out.write_text(page, encoding="utf-8")

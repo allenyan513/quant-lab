@@ -1,5 +1,6 @@
-"""Paper trading (2026-12-02): a strategy trades forward on simulated money, on a laptop, in a `ql paper` node
-(quantlab/live/node.py, which holds a Trader and calls its tick() each time it wakes).
+"""The simulated broker (2026-12-02; `ql live start <name>`, broker "sim"): a strategy trades forward on simulated money, on a
+laptop, in a node (quantlab/live/node.py, which holds a Trader and calls its tick() each time it wakes). An account at a real
+broker is the same Trader with the broker's account and fills in place of the simulated ones (quantlab/live/trade.py).
 
 One strategy has at most one running **account** (a1, a2, ...): a continuous equity curve.
 
@@ -16,17 +17,17 @@ what it can from set_warm_up and its object store (before 2026-12-20 every night
     Trader(settings).tick(store, strategy, last)   trade every day the data has, for one strategy -> (state, detail)
     read_accounts / read_days / read_day           what is stored (the node and the report read these)
 
-The files, in <data>/paper/ on the laptop only (never uploaded):
-    paper/<strategy>/index.json                {"strategy", "accounts": [{"id", "start", "end", "status", "cash", "reason",
-                                                 "segments": [{"n", "start", "end", "from", "code", "params", "commit",
-                                                               "reason"}]}]}
-    paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
-                                                 "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "fees",
-                                                           "dividends", "traded", "log"}]}
-    paper/<strategy>/<account>/objects/        the strategy's object store, kept from one segment to the next
-    paper/<strategy>/<account>/runs/s<n>/      segment n's run directory (log.txt, insights/, run.json), as a backtest's
-    paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 2; format 1 days, from
-                                               replays, also had "drift" and "backfilled", and no "open_orders"):
+The files, in <data>/live/<strategy>/<broker>/ on the laptop only (never uploaded; before 2026-12-21 <data>/paper/<strategy>/
+and <data>/live/<strategy>/, which nothing reads any more):
+    index.json                {"strategy", "accounts": [{"id", "start", "end", "status", "cash", "reason",
+                                "segments": [{"n", "start", "end", "from", "code", "params", "commit", "reason"}]}]}
+    <account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
+                                "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "fees",
+                                          "dividends", "traded", "log"}]}
+    <account>/objects/        the strategy's object store, kept from one segment to the next
+    <account>/runs/s<n>/      segment n's run directory (log.txt, insights/, run.json), as a backtest's
+    <account>/<day>.json      one per trading day, never changed once written (format 2; format 1 days, from
+                              replays, also had "drift" and "backfilled", and no "open_orders"):
         {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark", "dividends",
          "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}],   since: held without a break from
          "fills": [{"order_id", "symbol", "sid", "quantity", "price", "fee", "tag"}],      filled at that day's open
@@ -50,7 +51,8 @@ from quantlab.data import calendar as cal
 from quantlab.engine import registry
 
 FORMAT = 2                          # 2 (2026-12-20): the strategy stays in memory, no replay; no drift; open_orders, next_order_id
-PREFIX = "paper"
+HOME = "live"                       # every account is under <data>/live/<strategy>/<broker>/
+SIM = "sim"                         # the simulated broker (this file); "ibkr" is quantlab/live/trade.py
 OPEN = time(9, 30)
 
 
@@ -68,36 +70,42 @@ class PaperStrategy:
 
 # -- Paths and reads --
 
-# kind: "paper", or "live" for an account at a real broker (quantlab/live/trade.py): the same files, under <data>/live/.
+# broker: "sim" (the default), or "ibkr" for an account at IBKR (quantlab/live/trade.py): the same files, side by side, so
+# one strategy can trade on both at once.
 
-def accounts_path(strategy_id: str, kind: str = PREFIX) -> str:
-    return f"{kind}/{strategy_id}/index.json"
-
-
-def days_path(strategy_id: str, account: str, kind: str = PREFIX) -> str:
-    return f"{kind}/{strategy_id}/{account}/index.json"
+def home(strategy_id: str, broker: str = SIM) -> str:
+    """Where one strategy's account at one broker is kept, under <data>/."""
+    return f"{HOME}/{strategy_id}/{broker}"
 
 
-def day_path(strategy_id: str, account: str, day: date, kind: str = PREFIX) -> str:
-    return f"{kind}/{strategy_id}/{account}/{day.isoformat()}.json"
+def accounts_path(strategy_id: str, broker: str = SIM) -> str:
+    return f"{home(strategy_id, broker)}/index.json"
+
+
+def days_path(strategy_id: str, account: str, broker: str = SIM) -> str:
+    return f"{home(strategy_id, broker)}/{account}/index.json"
+
+
+def day_path(strategy_id: str, account: str, day: date, broker: str = SIM) -> str:
+    return f"{home(strategy_id, broker)}/{account}/{day.isoformat()}.json"
 
 
 def _file(root: str | Path, rel: str) -> Path:
     return Path(root) / rel
 
 
-def read_accounts(root: str | Path, strategy_id: str, kind: str = PREFIX) -> dict | None:
-    f = _file(root, accounts_path(strategy_id, kind))
+def read_accounts(root: str | Path, strategy_id: str, broker: str = SIM) -> dict | None:
+    f = _file(root, accounts_path(strategy_id, broker))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
-def read_days(root: str | Path, strategy_id: str, account: str, kind: str = PREFIX) -> dict | None:
-    f = _file(root, days_path(strategy_id, account, kind))
+def read_days(root: str | Path, strategy_id: str, account: str, broker: str = SIM) -> dict | None:
+    f = _file(root, days_path(strategy_id, account, broker))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
-def read_day(root: str | Path, strategy_id: str, account: str, day: date, kind: str = PREFIX) -> dict:
-    f = _file(root, day_path(strategy_id, account, day, kind))
+def read_day(root: str | Path, strategy_id: str, account: str, day: date, broker: str = SIM) -> dict:
+    f = _file(root, day_path(strategy_id, account, day, broker))
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} account {account} has no stored day {day}")
     return json.loads(f.read_text(encoding="utf-8"))
@@ -110,11 +118,11 @@ def running(accounts: dict | None) -> dict | None:
 # -- The account, traded forward --
 
 class Trader:
-    """One strategy's paper account, traded forward in this process: what a `ql paper` node holds for as long as it runs.
+    """One strategy's simulated account, traded forward in this process: what a "sim" node holds for as long as it runs.
     The strategy stays in memory between ticks (a LiveSession); the files are written through, one trading day at a time,
     and are all a restart needs."""
 
-    kind = PREFIX                                     # the folder under <data>/, and what the session's run.json says it is
+    broker = SIM                                      # the folder under <data>/live/<strategy>/
     keep = ()                                         # errors that are not the session's: it stays in memory (trade.Trader)
 
     def __init__(self, settings):
@@ -168,9 +176,9 @@ class Trader:
         while self.session.next_open <= last:
             written.append(self._advance(store, now))
         if opened is None and not written:
-            return "skipped", "; ".join([f"{day_path(strategy.id, self._acct['id'], last, self.kind)} already exists", *notes])
+            return "skipped", "; ".join([f"{day_path(strategy.id, self._acct['id'], last, self.broker)} already exists", *notes])
         day, doc = written[-1] if written else opened
-        detail = (f"{day_path(strategy.id, self._acct['id'], day, self.kind)}: equity {doc['equity']:,.2f}, "
+        detail = (f"{day_path(strategy.id, self._acct['id'], day, self.broker)}: equity {doc['equity']:,.2f}, "
                   f"{len(doc['positions'])} positions, {len(doc['open_orders'])} orders for {self.session.next_open}")
         if len(written) > 1:
             detail += f" ({len(written)} days written)"
@@ -179,9 +187,9 @@ class Trader:
     def _begin(self, store, strategy: PaperStrategy, last: date, now, notes: list[str]) -> tuple[date, dict] | None:
         """Start the strategy: on a new account (its opening file is written: -> (day, file)), or on the one stored."""
         from quantlab.engine.api import LiveSession  # lazy: loads pandas
-        accounts = read_accounts(self.root, strategy.id, self.kind) or {"strategy": strategy.id, "accounts": []}
+        accounts = read_accounts(self.root, strategy.id, self.broker) or {"strategy": strategy.id, "accounts": []}
         acct = running(accounts)
-        index = read_days(self.root, strategy.id, acct["id"], self.kind) if acct else None
+        index = read_days(self.root, strategy.id, acct["id"], self.broker) if acct else None
         new = acct is None
         if new:
             acct = {"id": f"a{len(accounts['accounts']) + 1}", "start": None, "end": None,
@@ -189,7 +197,7 @@ class Trader:
             accounts["accounts"].append(acct)
         index = index or {"strategy": strategy.id, "account": acct["id"], "latest": None, "next_open": None, "days": []}
         latest = max((date.fromisoformat(d["day"]) for d in index["days"]), default=None)
-        prev = read_day(self.root, strategy.id, acct["id"], latest, self.kind) if latest else None
+        prev = read_day(self.root, strategy.id, acct["id"], latest, self.broker) if latest else None
         # the day the account waits for, and the account it has: a stored one goes on from its last day
         day, account = (cal.next_session(latest), _account_of(prev)) if prev else self._first(strategy, last)
         if new:
@@ -209,18 +217,18 @@ class Trader:
         if prev is not None:
             notes.append(f"{reason}: segment {seg['n']} starts fresh on the account as it was after {latest}")
 
-        folder = self.root / self.kind / strategy.id / acct["id"]
+        folder = self.root / home(strategy.id, self.broker) / acct["id"]
         run_dir = folder / "runs" / f"s{seg['n']}"
         shutil.rmtree(run_dir, ignore_errors=True)        # a segment that is started again: only this session's files
         self.session = LiveSession(strategy.dir, store=store, day=day, account=account, resume=account is not None,
-                                   objects_dir=folder / "objects", kind=self.kind, run_dir=run_dir,
+                                   objects_dir=folder / "objects", kind=HOME, run_dir=run_dir,
                                    run_id=f"{strategy.id}-{acct['id']}-s{seg['n']}")
         self.strategy, self._accounts, self._acct, self._seg, self._index = strategy, accounts, acct, seg, index
         self._held = {p["sid"]: p.get("since") for p in prev["positions"]} if prev else {}
         self._log_at, self._read = 0, True
         self._run(self.session.begin, f"could not start for {day}")
         if prev is not None:
-            _write(self.root, accounts_path(strategy.id, self.kind), accounts)       # the segment, recorded
+            _write(self.root, accounts_path(strategy.id, self.broker), accounts)       # the segment, recorded
             return None
         if account is not None:
             return None                                   # an account that exists elsewhere (a broker's): its first file is its first day
@@ -293,7 +301,7 @@ class Trader:
                "open_orders": st["open_orders"], "next_order_id": st["next_order_id"], "log": self._lines(),
                "code": s.code, "engine": registry.engine_fingerprint(), "commit": self.settings.code_version,
                "data_version": self.session.engine.store.version, "generated_at": stamp}
-        _write(self.root, day_path(s.id, acct["id"], day, self.kind), doc)
+        _write(self.root, day_path(s.id, acct["id"], day, self.broker), doc)
         index["days"].append({"day": doc["day"], "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
@@ -302,8 +310,8 @@ class Trader:
         index["days"].sort(key=lambda r: r["day"])
         index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
         index["latest"], index["next_open"] = index["days"][-1]["day"], self.session.next_open.isoformat()
-        _write(self.root, days_path(s.id, acct["id"], self.kind), index)
-        _write(self.root, accounts_path(s.id, self.kind), self._accounts)
+        _write(self.root, days_path(s.id, acct["id"], self.broker), index)
+        _write(self.root, accounts_path(s.id, self.broker), self._accounts)
         return day, doc
 
 
@@ -340,7 +348,7 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
 # -- Reading an account the way a backtest's run directory is read (quantlab/engine/report.py) --
 
 def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], limit: int, offset: int = 0,
-          symbol: str | None = None, kind: str = PREFIX) -> dict:
+          symbol: str | None = None, broker: str = SIM) -> dict:
     """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows.
     Reads only the day files the page needs (the days index counts each day's fills); a symbol filter reads every day with fills."""
     want = symbol.strip().upper() if symbol else None
@@ -348,7 +356,7 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
     out: list[dict] = []
 
     def of(r: dict) -> list[dict]:
-        doc = read_day(root, strategy_id, account, date.fromisoformat(r["day"]), kind)
+        doc = read_day(root, strategy_id, account, date.fromisoformat(r["day"]), broker)
         return [{"day": r["day"], "symbol": f["symbol"], "quantity": f["quantity"], "price": f["price"], "fee": f["fee"],
                  "tag": f.get("tag") or ""} for f in reversed(doc["fills"])]
 
@@ -367,7 +375,7 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
 
 
 def replay(store, strategy: PaperStrategy, first: date, as_of: date) -> tuple[dict, list[str]]:
-    """A backtest with paper rules from `first` up to as_of's open, nothing stored: ql admin paper try. -> (engine/paper.py
+    """A backtest with paper rules from `first` up to as_of's open, nothing stored: ql admin live try. -> (engine/paper.py
     state, the log's lines). Not how an account trades (see Trader)."""
     from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:

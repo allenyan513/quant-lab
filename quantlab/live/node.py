@@ -1,9 +1,12 @@
-"""Paper trading nodes: one background Python process per strategy that trades it forward on simulated money (2026-12-03).
+"""Live nodes: one background Python process per strategy and broker, that trades the strategy forward (2026-12-03).
 
-    ql paper start <name>      start the node; it opens the account (or carries it on) and places the first orders
-    ql paper list / logs / stop
+    ql live start <name> [--broker sim|ibkr]    start the node; it opens the account (or carries it on) and places the first orders
+    ql live list / logs / stop
 
-A node is a long-lived process that **keeps the strategy in memory** (2026-12-20; a paper.Trader, which holds an
+The broker is "sim" (simulated money: paper.Trader) or "ibkr" (an IBKR paper account through IB Gateway: trade.Trader, which
+also sends the orders). One strategy can have a node on each. Before 2026-12-21 these were two commands, `ql paper` and `ql live`.
+
+A node is a long-lived process that **keeps the strategy in memory** (2026-12-20; a Trader, which holds an
 engine/api.LiveSession), as QuantConnect keeps a live algorithm. It sleeps, and every `every` seconds it wakes, writes a
 heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
 
@@ -19,21 +22,21 @@ heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
 What ends the strategy's time in memory, and what follows:
     the code or its parameters changed   the tick sees the new fingerprint and starts the strategy again in this process:
                                          the account goes on, a new segment is recorded (paper.py)
-    ql paper stop, a restart, a kill     `ql paper start` starts it again from the stored account
+    ql live stop, a restart, a kill      `ql live start` starts it again from the stored account
     the strategy fails                   it raised, can't be loaded, its folder is gone, or it called quit(): the node stops,
                                          "failed" with the reason (as QuantConnect stops an algorithm on a runtime error);
-                                         fix it and `ql paper start`
-    anything else fails                  (the data copy, a full disk) logged, and tried again at the next wake-up
+                                         fix it and `ql live start`
+    anything else fails                  (the data copy, a full disk, IB Gateway closed) logged, and tried again at the next wake-up
 The engine's own code is loaded once: after updating QuantLab, stop and start the node (its log says so when it sees it).
 
-Files, in <data>/paper/<name>/ next to the account (paper.py):
-    node.json    {"name", "pid", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
+Files, in <data>/live/<name>/<broker>/ next to the account (paper.py):
+    node.json    {"name", "broker", "pid", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
     node.log     one line per tick and every start/stop; the tick's errors
     stop         asks the node to stop (a file rather than a signal: the same on Windows); removed when it has
     report.html  the account on one page (quantlab/engine/report.py write_paper)
 
 A node is "running" while its heartbeat is fresh: a node that was killed, or a laptop that restarted, shows "crashed"
-(`ql paper start` resumes the same account). resume() starts every crashed node again as it was started; with
+(`ql live start` resumes the same account). resume() starts every crashed node again as it was started; with
 `ql autostart on` the operating system runs it at login and every few minutes (autostart.py), else nothing restarts a node.
 """
 from __future__ import annotations
@@ -58,14 +61,17 @@ from quantlab.engine import registry, report, strategy_config
 
 from . import paper, trade
 from .ibkr import LiveError
-from .paper import PREFIX
+from .paper import SIM
+from .trade import IBKR
 
-EVERY = 600                 # seconds between two ticks (ql paper start --every)
+BROKERS = (SIM, IBKR)
+
+EVERY = 600                 # seconds between two ticks (ql live start --every)
 MIN_EVERY = 30
 BEAT = 30                   # seconds between two heartbeats while the node sleeps
 STALE_BEATS = 3             # a heartbeat older than max(every, BEAT) * 3 (+ a tick's run time) means the node is gone
 TICK_TIMEOUT = 3600         # a tick may run this long with no heartbeat (the first one warms up, and may train) before the node counts as gone
-FIRST_WAIT = 1800           # ql paper start waits this long for the node's first tick before it returns anyway
+FIRST_WAIT = 1800           # ql live start waits this long for the node's first tick before it returns anyway
 DATA_RETRY = 1800           # after a data update that did not get the close: seconds before the node asks the source again
 RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
 
@@ -74,11 +80,15 @@ class NodeError(QuantLabError):
     """A node can't start (already running) or go on (its strategy's folder is gone)."""
 
 
-# kind, everywhere below: "paper" (the default), or "live" for a `ql live` node, whose trader is trade.Trader and whose
-# files are in <data>/live/<name>/.
+# broker, everywhere below: "sim" (the default), or "ibkr", whose trader is trade.Trader. A node is one (name, broker).
 
-def folder(settings, name: str, kind: str = PREFIX) -> Path:
-    return Path(settings.data_root) / kind / name
+def folder(settings, name: str, broker: str = SIM) -> Path:
+    return Path(settings.data_root) / paper.home(name, broker)
+
+
+def flag(broker: str) -> str:
+    """What a command needs after the name to mean this node: nothing for sim, the default."""
+    return "" if broker == SIM else f" --broker {broker}"
 
 
 def parse_every(text: str) -> int:
@@ -96,28 +106,28 @@ def parse_every(text: str) -> int:
 
 # -- State --
 
-def read_state(settings, name: str, kind: str = PREFIX) -> dict:
-    f = folder(settings, name, kind=kind) / "node.json"
+def read_state(settings, name: str, broker: str = SIM) -> dict:
+    f = folder(settings, name, broker=broker) / "node.json"
     try:
         return json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
-def _write_state(settings, name: str, kind: str = PREFIX, /, **changes) -> dict:
-    d = folder(settings, name, kind=kind)
+def _write_state(settings, name: str, broker: str = SIM, /, **changes) -> dict:
+    d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
-    state = {**read_state(settings, name, kind=kind), "name": name, **changes}
+    state = {**read_state(settings, name, broker=broker), "name": name, "broker": broker, **changes}
     tmp = d / "node.json.tmp"
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(d / "node.json")                      # whole file or nothing: `ql paper list` may read it at any moment
+    tmp.replace(d / "node.json")                      # whole file or nothing: `ql live list` may read it at any moment
     return state
 
 
-def status(settings, name: str, now: float | None = None, kind: str = PREFIX) -> str:
+def status(settings, name: str, now: float | None = None, broker: str = SIM) -> str:
     """RUNNING while the node's heartbeat is fresh; CRASHED when it has a pid but went quiet (killed, laptop restarted);
-    STOPPED after `ql paper stop`; FAILED when it stopped because its strategy failed; NEVER when no node was ever started."""
-    state = read_state(settings, name, kind=kind)
+    STOPPED after `ql live stop`; FAILED when it stopped because its strategy failed; NEVER when no node was ever started."""
+    state = read_state(settings, name, broker=broker)
     if not state:
         return NEVER
     if not state.get("pid"):
@@ -141,14 +151,14 @@ def _alive(pid: int) -> bool | None:
     return True
 
 
-def nodes(settings, kind: str = PREFIX) -> list[str]:
-    """Every strategy with a node folder under <data>/paper/ (or live/), by name."""
-    base = Path(settings.data_root) / kind
-    return sorted(d.name for d in base.iterdir() if (d / "node.json").is_file()) if base.is_dir() else []
+def nodes(settings) -> list[tuple[str, str]]:
+    """Every node there is a folder for under <data>/live/: [(name, broker)], by name then broker."""
+    base = Path(settings.data_root) / paper.HOME
+    return sorted((f.parent.parent.name, f.parent.name) for f in base.glob("*/*/node.json") if f.parent.name in BROKERS)
 
 
-def log(settings, name: str, message: str, kind: str = PREFIX) -> None:
-    d = folder(settings, name, kind=kind)
+def log(settings, name: str, message: str, broker: str = SIM) -> None:
+    d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
     with (d / "node.log").open("a", encoding="utf-8") as f:
@@ -194,8 +204,8 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
     d = registry.STRATEGIES / name
     if not (d / "main.py").is_file():
         raise NodeError(f"no strategy {name!r} (strategies/{name}/main.py)")
-    kind = trader.kind
-    mirror.ensure_fresh(settings, log=lambda message: log(settings, name, message, kind))
+    broker = trader.broker
+    mirror.ensure_fresh(settings, log=lambda message: log(settings, name, message, broker))
     store = Store(settings.data_root)
     last = updated_through(store)
     if last is None:
@@ -207,36 +217,35 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
         note = detail.partition("; ")[2]
         detail = (f"nothing new: {last} is traded; waiting for its next day's data (orders fill at the "
                   f"{cal.next_session(last)} open)" + (f"; {note}" if note else ""))
-    account = paper.running(paper.read_accounts(settings.data_root, name, kind))
+    account = paper.running(paper.read_accounts(settings.data_root, name, broker))
     if account is not None:
-        report.write_paper(settings.data_root, name, account["id"], kind)
-    index = paper.read_days(settings.data_root, name, account["id"], kind) if account else None
+        report.write_paper(settings.data_root, name, account["id"], broker)
+    index = paper.read_days(settings.data_root, name, account["id"], broker) if account else None
     return {"state": state, "detail": detail, "latest": (index or {}).get("latest")}
 
 
 # -- The node --
 
-def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, kind: str = PREFIX,
-        send: bool = False) -> None:
+def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, broker: str = SIM) -> None:
     """The node's loop, until a stop file appears or the strategy fails: bring the data up to date (follow), tick, then sleep
     `every` seconds, looking for the stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
     the loop. Any other failed tick is logged and tried again at the next wake-up.
-    kind="live": the trader is trade.Trader (the account is the broker's); send: it also sends each day's orders itself."""
-    say = functools.partial(log, settings, name, kind=kind)
-    d = folder(settings, name, kind=kind)
-    other = read_state(settings, name, kind=kind).get("pid")
-    if other and other != os.getpid() and _alive(int(other)) and status(settings, name, kind=kind) == RUNNING:
+    broker="ibkr": the trader is trade.Trader (the account is IBKR's, and each day's orders are sent to it)."""
+    say = functools.partial(log, settings, name, broker=broker)
+    d = folder(settings, name, broker=broker)
+    other = read_state(settings, name, broker=broker).get("pid")
+    if other and other != os.getpid() and _alive(int(other)) and status(settings, name, broker=broker) == RUNNING:
         say(f"not started: process {other} is this strategy's node already")
         return
     (d / "stop").unlink(missing_ok=True)
-    _write_state(settings, name, kind, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
+    _write_state(settings, name, broker, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
                  failed=None, ticking=None)
     say(f"node started (process {os.getpid()}, every {every} s)")
     engine, said, data_at = registry.engine_fingerprint(), False, 0.0
-    trader, failed = (trade.Trader(settings, send=send) if kind == trade.KIND else paper.Trader(settings)), None
+    trader, failed = (trade.Trader(settings) if broker == IBKR else paper.Trader(settings)), None
     try:
         while not (d / "stop").exists():
-            _write_state(settings, name, kind, ticking=_now(), heartbeat=clock())
+            _write_state(settings, name, broker, ticking=_now(), heartbeat=clock())
             if clock() >= data_at:                # the data first: the tick then trades the day it brought
                 data_at = clock() + DATA_RETRY if follow(settings, say) else 0.0
             try:
@@ -249,79 +258,78 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
             except Exception as e:  # noqa: BLE001 -- not the strategy's doing (the data copy, a disk): said, and tried again
                 result = {"state": "failed", "detail": f"{type(e).__name__}: {e} (tried again at the next wake-up)"}
                 say(traceback.format_exc().rstrip())
-            _write_state(settings, name, kind, last_tick=_now(), last_result=result, heartbeat=clock(), ticking=None, failed=failed)
+            _write_state(settings, name, broker, last_tick=_now(), last_result=result, heartbeat=clock(), ticking=None, failed=failed)
             say(f"{result['state']}: {result['detail']}")
             if failed:
                 break
             if not said and registry.engine_fingerprint() != engine:
                 said = True
                 say(f"QuantLab's engine changed on disk: this node still runs the one it started with. "
-                                    f"To use the new one: uv run ql {kind} stop {name}, then start it again")
+                                    f"To use the new one: uv run ql live stop {name}{flag(broker)}, then start it again")
             wake, beat = clock() + every, clock()
             while clock() < wake and not (d / "stop").exists():
                 sleep(min(1.0, max(0.0, wake - clock())))       # looks for the stop file every second
                 if clock() - beat >= BEAT:
                     beat = clock()
-                    _write_state(settings, name, kind, heartbeat=beat)
+                    _write_state(settings, name, broker, heartbeat=beat)
     finally:
         try:
             trader.close()
         except Exception:  # noqa: BLE001 -- the strategy's on_end_of_algorithm raised: the node still stops, and says so
             say(traceback.format_exc().rstrip())
         (d / "stop").unlink(missing_ok=True)
-        _write_state(settings, name, kind, pid=None, stopped_at=_now(), failed=failed, ticking=None)
-        say(f"node stopped: the strategy failed; fix it, then uv run ql {kind} start {name}" if failed else "node stopped")
+        _write_state(settings, name, broker, pid=None, stopped_at=_now(), failed=failed, ticking=None)
+        say(f"node stopped: the strategy failed; fix it, then uv run ql live start {name}{flag(broker)}" if failed else "node stopped")
 
 
-def spawn(settings, name: str, every: int = EVERY, kind: str = PREFIX, send: bool = False) -> int:
+def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> int:
     """Start the node as a detached background process (it outlives the terminal); returns its pid. Refuses a second node."""
-    if status(settings, name, kind=kind) == RUNNING:
-        raise NodeError(f"{name} has a node running already (process {read_state(settings, name, kind=kind).get('pid')})")
-    d = folder(settings, name, kind=kind)
+    if status(settings, name, broker=broker) == RUNNING:
+        raise NodeError(f"{name} has a node running already (process {read_state(settings, name, broker=broker).get('pid')})")
+    d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
     kw: dict = {"stdin": subprocess.DEVNULL, "close_fds": True}
     if os.name == "nt":
         kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True              # its own session: closing the terminal doesn't end it
-    _write_state(settings, name, kind, failed=None, last_tick=None, last_result=None)     # before it starts: it writes these itself
+    _write_state(settings, name, broker, failed=None, last_tick=None, last_result=None)     # before it starts: it writes these itself
     with (d / "node.log").open("a", encoding="utf-8") as out:
         proc = subprocess.Popen([sys.executable, "-m", "quantlab.live.node", "run", name, "--every", str(every),
-                                 "--kind", kind, *(["--send"] if send else [])], stdout=out, stderr=out, **kw)
-    _write_state(settings, name, kind, pid=proc.pid, every=every, started_at=_now(), heartbeat=time.time(), stopped_at=None,
-                 send=send)
+                                 "--broker", broker], stdout=out, stderr=out, **kw)
+    _write_state(settings, name, broker, pid=proc.pid, every=every, started_at=_now(), heartbeat=time.time(), stopped_at=None)
     return proc.pid
 
 
-def first_result(settings, name: str, wait: float = FIRST_WAIT, sleep=time.sleep, kind: str = PREFIX) -> dict | None:
-    """What the node spawned just now did in its first tick (`ql paper start` shows it): its last_result, once it has one.
+def first_result(settings, name: str, wait: float = FIRST_WAIT, sleep=time.sleep, broker: str = SIM) -> dict | None:
+    """What the node spawned just now did in its first tick (`ql live start` shows it): its last_result, once it has one.
     None when it has none after `wait` seconds (a long warm-up or training: it goes on in the background), or it is gone."""
     waited = 0.0
     while waited < wait:
-        state = read_state(settings, name, kind=kind)
+        state = read_state(settings, name, broker=broker)
         if state.get("last_result"):
             return state["last_result"]
-        if status(settings, name, kind=kind) != RUNNING:
+        if status(settings, name, broker=broker) != RUNNING:
             return None
         sleep(0.5)
         waited += 0.5
     return None
 
 
-def stop(settings, name: str, wait: float = 120, sleep=time.sleep, kind: str = PREFIX) -> bool:
+def stop(settings, name: str, wait: float = 120, sleep=time.sleep, broker: str = SIM) -> bool:
     """Ask the node to stop and wait for it (a tick that is running finishes first). True when it has stopped within `wait`
     seconds; False when it is still finishing a tick (it stops right after). A crashed node is just marked stopped."""
-    state = status(settings, name, kind=kind)
+    state = status(settings, name, broker=broker)
     if state in (STOPPED, FAILED, NEVER):
         return True
     if state == CRASHED:
-        _write_state(settings, name, kind, pid=None, stopped_at=_now())
-        log(settings, name, "marked stopped (the node had gone: killed, or the laptop restarted)", kind)
+        _write_state(settings, name, broker, pid=None, stopped_at=_now())
+        log(settings, name, "marked stopped (the node had gone: killed, or the laptop restarted)", broker)
         return True
-    (folder(settings, name, kind=kind) / "stop").touch()
+    (folder(settings, name, broker=broker) / "stop").touch()
     waited = 0.0
     while waited < wait:
-        if not read_state(settings, name, kind=kind).get("pid"):
+        if not read_state(settings, name, broker=broker).get("pid"):
             return True
         sleep(1)
         waited += 1
@@ -330,16 +338,15 @@ def stop(settings, name: str, wait: float = 120, sleep=time.sleep, kind: str = P
 
 def resume(settings) -> list[tuple[str, str, int]]:
     """Start again every node that went away without being asked (crashed: the laptop restarted, or it was killed), as it
-    was started: its interval, and --send for a live node that had it. A node that was stopped, or whose strategy failed,
-    stays stopped. -> [(kind, name, pid)] of the ones started. What `ql autostart on` has the system run (autostart.py)."""
+    was started (its interval). A node that was stopped, or whose strategy failed, stays stopped.
+    -> [(broker, name, pid)] of the ones started. What `ql autostart on` has the system run (autostart.py)."""
     back = []
-    for kind in (PREFIX, trade.KIND):
-        for name in nodes(settings, kind):
-            if status(settings, name, kind=kind) != CRASHED:
-                continue
-            state = read_state(settings, name, kind=kind)
-            log(settings, name, "the node had gone (killed, or the laptop restarted): started again by autostart", kind)
-            back.append((kind, name, spawn(settings, name, int(state.get("every") or EVERY), kind, send=bool(state.get("send")))))
+    for name, broker in nodes(settings):
+        if status(settings, name, broker=broker) != CRASHED:
+            continue
+        state = read_state(settings, name, broker=broker)
+        log(settings, name, "the node had gone (killed, or the laptop restarted): started again by autostart", broker)
+        back.append((broker, name, spawn(settings, name, int(state.get("every") or EVERY), broker)))
     return back
 
 
@@ -348,24 +355,23 @@ def _now() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """python -m quantlab.live.node run <name> [--every 600] [--kind live] [--send]: what ql paper start and ql live start
-    start. python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
+    """python -m quantlab.live.node run <name> [--every 600] [--broker ibkr]: what ql live start starts.
+    python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
     Not for people."""
 
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
     p.add_argument("what", choices=["run", "resume"])
     p.add_argument("name", nargs="?")
     p.add_argument("--every", type=int, default=EVERY)
-    p.add_argument("--kind", choices=[PREFIX, trade.KIND], default=PREFIX)
-    p.add_argument("--send", action="store_true")
+    p.add_argument("--broker", choices=BROKERS, default=SIM)
     args = p.parse_args(argv)
     if args.what == "resume":
-        for kind, name, pid in resume(settings_mod.load()):
-            print(f"{_now()}  started again: {kind} {name} (process {pid})", flush=True)
+        for broker, name, pid in resume(settings_mod.load()):
+            print(f"{_now()}  started again: {name} on {broker} (process {pid})", flush=True)
         return 0
     if not args.name:
         p.error("run needs the strategy's name")
-    run(settings_mod.load(), args.name, args.every, kind=args.kind, send=args.send)
+    run(settings_mod.load(), args.name, args.every, broker=args.broker)
     return 0
 
 

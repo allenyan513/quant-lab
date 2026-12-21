@@ -1,4 +1,4 @@
-"""Command line around a strategy's folder (2026-12-03): ql new, ql list. Running one is in research.py, backtest.py and paper.py.
+"""Command line around a strategy's folder (2026-12-03): ql new, ql list. Running one is in research.py, backtest.py and live.py.
 
 A strategy is a folder strategies/<name>/, and each command finds its file there by name, never by an option:
 
@@ -167,21 +167,25 @@ def _list_strategies(args, settings) -> int:
         notebook = "yes" if (registry.STRATEGIES / s["name"] / "research.ipynb").is_file() else "-"
         about = (s["config_error"] and f"(config.json: {s['config_error']})") or s["description"] or "-"
         table.append([s["name"], notebook, when, stats.get("Annual Return", "-"), stats.get("Sharpe Ratio", "-"),
-                      _paper_cell(settings, s["name"]), about])
+                      _live_cell(settings, s["name"]), about])
     console.table([("NAME", "<"), ("NOTEBOOK", "<"), ("LAST BACKTEST", "<"), ("ANNUAL", ">"), ("SHARPE", ">"),
-                   ("PAPER", "<"), ("DESCRIPTION", "<")], table)
+                   ("LIVE", "<"), ("DESCRIPTION", "<")], table)
     console.steps([("Research one:", "uv run ql research <name>"), ("Backtest one:", "uv run ql backtest <name>")])
     return 0
 
 
-def _paper_cell(settings, name: str) -> str:
-    """ql list's PAPER column: the paper account's return since it opened and its node's state, e.g. "+1.23% running"."""
-    state = node.status(settings, name)
-    if state == node.NEVER:
-        return "-"
-    acct = paper.running(paper.read_accounts(settings.data_root, name))
-    index = paper.read_days(settings.data_root, name, acct["id"]) if acct else None
-    total = ((index or {}).get("statistics") or {}).get("Total Return")
-    return f"{total} {state}" if total else state
+def _live_cell(settings, name: str) -> str:
+    """ql list's LIVE column: for each node the strategy has, its account's return since it opened and the node's state,
+    e.g. "+1.23% running"; an IBKR node says so ("ibkr +0.40% running")."""
+    cells = []
+    for broker in node.BROKERS:
+        state = node.status(settings, name, broker=broker)
+        if state == node.NEVER:
+            continue
+        acct = paper.running(paper.read_accounts(settings.data_root, name, broker))
+        index = paper.read_days(settings.data_root, name, acct["id"], broker) if acct else None
+        total = ((index or {}).get("statistics") or {}).get("Total Return")
+        cells.append(" ".join(x for x in ("" if broker == paper.SIM else broker, total, state) if x))
+    return ", ".join(cells) or "-"
 
 

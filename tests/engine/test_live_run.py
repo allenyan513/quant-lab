@@ -1,4 +1,4 @@
-"""api.live_run (2026-12-20): one QC-style live run for ql paper and ql live. The strategy starts fresh from an account, warms up,
+"""api.live_run (2026-12-20): one QC-style live run. The strategy starts fresh from an account, warms up,
 goes live at T's open (the orders left fill), and stops at D's open with D's orders waiting."""
 import csv
 import json

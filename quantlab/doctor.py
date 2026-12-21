@@ -19,7 +19,7 @@ from quantlab.core.settings import BASE_FILE, REPO
 from quantlab.data import mirror, sync
 from quantlab.data.store import Store
 from quantlab.engine import registry, strategy_config
-from quantlab.live import node, paper, trade
+from quantlab.live import node
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 STALE_DAYS = 7          # data older than this many calendar days gets a warn
@@ -114,23 +114,22 @@ def _strategies() -> Check:
 
 
 def _paper_nodes(settings) -> Check:
-    """ql paper and ql live nodes: a crashed one (killed, or the laptop restarted) or a failed one (its strategy raised)
-    has stopped trading its account."""
-    states = {(kind, name): node.status(settings, name, kind=kind) for kind in (paper.PREFIX, trade.KIND)
-              for name in node.nodes(settings, kind)}
+    """ql live nodes: a crashed one (killed, or the laptop restarted) or a failed one (its strategy raised) has stopped
+    trading its account."""
+    states = {(name, broker): node.status(settings, name, broker=broker) for name, broker in node.nodes(settings)}
     crashed = sorted(k for k, s in states.items() if s == node.CRASHED)
     failed = sorted(k for k, s in states.items() if s == node.FAILED)
     running = sum(s == node.RUNNING for s in states.values())
-    said = lambda keys: ", ".join(name if kind == paper.PREFIX else f"{name} (live)" for kind, name in keys)     # noqa: E731
+    said = lambda keys: ", ".join(f"{name} ({broker})" for name, broker in keys)     # noqa: E731
     if failed:
-        kind, name = failed[0]
+        me = failed[0][0] + node.flag(failed[0][1])
         return Check("Trading nodes", WARN, f"{len(failed)} stopped because the strategy failed ({said(failed)}): not trading",
-                     f"uv run ql {kind} logs {name}, fix it, then uv run ql {kind} start {name}")
+                     f"uv run ql live logs {me}, fix it, then uv run ql live start {me}")
     if crashed:
-        kind, name = crashed[0]
+        me = crashed[0][0] + node.flag(crashed[0][1])
         return Check("Trading nodes", WARN, f"{len(crashed)} stopped without being asked ({said(crashed)}): not trading",
-                     f"uv run ql {kind} start {name}  (uv run ql autostart on: they come back by themselves)")
-    return Check("Trading nodes", OK, f"{running} running" if states else "none started (uv run ql paper start <name>)")
+                     f"uv run ql live start {me}  (uv run ql autostart on: they come back by themselves)")
+    return Check("Trading nodes", OK, f"{running} running" if states else "none started (uv run ql live start <name>)")
 
 
 def _notebook_runner() -> Check:
