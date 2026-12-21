@@ -244,8 +244,19 @@ def test_what_the_strategy_cannot_trade_is_left_alone(desk, broker):
     desk.evening(D0)
     d0 = desk.day(D0)
     assert [(p["symbol"], p["quantity"], p["avg_price"]) for p in d0["positions"]] == [("SPY", 10.0, 90.0)]
+    [a1] = paper.read_accounts(desk.root, "daily", trade.KIND)["accounts"]
+    assert a1["cash"] == d0["equity"] != 250_000.0 + 10 * 90.0      # the return counts from the first close, not from the cost
+    assert paper.read_days(desk.root, "daily", "a1", trade.KIND)["statistics"]["Total Return"] == "0.00%"
     assert d0["warnings"] == ["ESH5 (FUT, USD) 1: not a US stock, left alone", "SAP (STK, EUR) 3: not a US stock, left alone",
                               "ZZZZ 5 shares: not in QuantLab's data, left alone"]
+
+
+def test_a_short_the_account_came_with_can_be_bought_back(desk, broker):
+    broker.real = ibkr.RealAccount("DU1234567", 249_000.0, 250_000.0, [stock("SPY", -10, avg_cost=100.0)])
+    desk.evening(D0)                                                # a cash account never shorts, but this buy shrinks one
+    d0 = desk.day(D0)
+    assert [(p["symbol"], p["quantity"]) for p in d0["positions"]] == [("SPY", -10.0)]
+    assert [(o["symbol"], o["quantity"]) for o in d0["open_orders"]] == [("SPY", 2.0)]
 
 
 def test_a_closed_gateway_keeps_the_strategy_in_memory(desk, broker, monkeypatch):

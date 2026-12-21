@@ -237,8 +237,8 @@ class Trader:
         real = self._real(day)                            # before the strategy moves: if this fails, the session is as it was
         st = self._run(lambda: self.session.advance(store, real), f"failed on {day}")
         row = st["days"][-1]
-        if self._acct["cash"] is None:
-            self._acct["cash"] = st["start_cash"]
+        if self._acct["cash"] is None:                    # an account that came with positions (a broker's): what it was worth at
+            self._acct["cash"] = row["equity"]            # its first close is where its return counts from, not what they cost
         positions = [{**p, "since": self._held.get(p["sid"]) or row["day"]} for p in _weighted(row["positions"], row["equity"])]
         self._held = {p["sid"]: p["since"] for p in positions}
         return self._store(day, st, now, {

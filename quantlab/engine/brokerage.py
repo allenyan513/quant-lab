@@ -695,7 +695,7 @@ class Broker:
         before = self.portfolio[o.symbol].quantity + self._waiting.get(o.symbol, 0.0)
         new = before + o.quantity
         cash_account = self.account_type == AccountType.CASH
-        if cash_account and new < 0:
+        if cash_account and new < 0 and o.quantity < 0:   # a buy that shrinks a short the account came with (a broker's) passes
             return (f"a cash account cannot sell short (it would hold {new:g} shares of {o.symbol.value} after the orders waiting); "
                     "use set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to short")
         if abs(new) <= abs(before) and new * before >= 0:
