@@ -12,7 +12,7 @@ keeps the rules, the docs explain. A change that makes a page untrue fixes the p
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
 writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Paper trading runs only on laptops: `ql paper start <name>`
 leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/` (the cloud paper step was removed 2026-12-07);
-`ql live start <name>` is the same node on an IBKR paper account (`DU...`) through IB Gateway, in `data/live/<name>/`, and sends orders only on request (`quantlab/live/trade.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
+`ql live start <name>` is the same node on an IBKR paper account (`DU...`) through IB Gateway, in `data/live/<name>/`, and sends orders only on request (`quantlab/live/trade.py`). A node updates the data itself after each close, and `ql autostart on` brings the nodes back after a restart (`quantlab/live/autostart.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
 
 ## Who can do what
 

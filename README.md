@@ -36,10 +36,11 @@ uv run ql doctor             # checks settings, data, strategies; every problem 
 ```bash
 uv run ql new                # make a strategy (70% SPY, 30% IEF to start from): asks name, author, description, and checks each answer
 uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to open
-uv run ql data update        # once a day after the close: the latest prices and features
+uv run ql data update        # once a day after the close: the latest prices and features (a paper or live node does it itself)
 uv run ql list               # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
 uv run ql live start my_idea   # the same on your IBKR paper account, through IB Gateway; orders go only when you say: ql live send
+uv run ql autostart on         # the nodes come back by themselves after this laptop restarts
 ```
 
 A strategy with a machine-learning model takes one more step, the notebook that trains it:

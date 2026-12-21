@@ -5,8 +5,11 @@
 
 A node is a long-lived process that **keeps the strategy in memory** (2026-12-20; a paper.Trader, which holds an
 engine/api.LiveSession), as QuantConnect keeps a live algorithm. It sleeps, and every `every` seconds it wakes, writes a
-heartbeat, and runs one **tick**:
+heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
 
+    follow(): when the data is behind the last close, what `ql data update` does (nobody has to run it every evening);
+              a source that doesn't have the close yet, a failed check or another job writing the data is said in the log
+              and tried again DATA_RETRY seconds later, and the tick goes on with the data there is
     the data copy follows the master's newest version (mirror.ensure_fresh)
     T = the last day with data
     trader.tick(store, strategy, T): the strategy moves forward one day for every day the data has and the account has not
@@ -30,7 +33,8 @@ Files, in <data>/paper/<name>/ next to the account (paper.py):
     report.html  the account on one page (quantlab/engine/report.py write_paper)
 
 A node is "running" while its heartbeat is fresh: a node that was killed, or a laptop that restarted, shows "crashed"
-(`ql paper start` resumes the same account). Nothing restarts a node by itself.
+(`ql paper start` resumes the same account). resume() starts every crashed node again as it was started; with
+`ql autostart on` the operating system runs it at login and every few minutes (autostart.py), else nothing restarts a node.
 """
 from __future__ import annotations
 
@@ -46,7 +50,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from quantlab.core import settings as settings_mod
-from quantlab.core.errors import QuantLabError
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data import mirror
 from quantlab.data.store import Store, updated_through
@@ -62,6 +66,7 @@ BEAT = 30                   # seconds between two heartbeats while the node slee
 STALE_BEATS = 3             # a heartbeat older than max(every, BEAT) * 3 (+ a tick's run time) means the node is gone
 TICK_TIMEOUT = 3600         # a tick may run this long with no heartbeat (the first one warms up, and may train) before the node counts as gone
 FIRST_WAIT = 1800           # ql paper start waits this long for the node's first tick before it returns anyway
+DATA_RETRY = 1800           # after a data update that did not get the close: seconds before the node asks the source again
 RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
 
 
@@ -152,6 +157,36 @@ def log(settings, name: str, message: str, kind: str = PREFIX) -> None:
 
 # -- One tick --
 
+def follow(settings, say) -> str:
+    """Bring the data up to the last close when it is behind: what `ql data update` does once the data is loaded
+    (jobs/setup.py catch_up, under the same lock, so of several nodes one updates and the others find it done).
+    -> "" when the data is there, else why it is not yet (also said in the log). Never raises: a node goes on with the data
+    it has. Data that a person must start (nothing loaded, a first load stopped midway, the fake data) is left alone."""
+    from quantlab.data.load import last_settled_session  # lazy: loads pandas
+    from quantlab.jobs import setup  # lazy: loads pandas
+    due = last_settled_session()
+    try:
+        if setup.state(settings) != "catch_up":
+            return ""
+        mirror.ensure_fresh(settings, log=say)    # a copy of a master: what the master has already is not fetched again
+        have = updated_through(Store(settings.data_root))
+        if have is None or have >= due:
+            return ""
+        say(f"the data ends {have}: updating it to {due}")
+        setup.catch_up(settings, due, log=lambda message: say(f"  {message}"))
+        return ""
+    except DataNotReady as e:
+        why = f"the data source doesn't have {due}'s close yet ({e})"
+    except DataCheckFailed as e:
+        why = f"a data check failed, so {due} was not written ({e}): uv run ql data review, then uv run ql data update"
+    except QuantLabError as e:                    # another job holds the lock, no key, the source refused
+        why = f"the data was not updated to {due}: {e}" + (f" ({e.fix})" if e.fix else "")
+    except Exception as e:  # noqa: BLE001 -- the network, the disk: said, and tried again
+        why = f"the data was not updated to {due}: {type(e).__name__}: {e}"
+    say(f"{why}; asked again in {DATA_RETRY // 60} minutes")
+    return why
+
+
 def tick(settings, name: str, trader: paper.Trader) -> dict:
     """Trade every day that is due for one strategy, with the trader the node holds: {"state", "detail", "latest"}. state: done
     (days written), skipped (nothing new: the next day's data isn't there yet), waiting (no data at all). Raises on a failure:
@@ -183,8 +218,8 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
 
 def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, kind: str = PREFIX,
         send: bool = False) -> None:
-    """The node's loop, until a stop file appears or the strategy fails: tick, then sleep `every` seconds, looking for the
-    stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
+    """The node's loop, until a stop file appears or the strategy fails: bring the data up to date (follow), tick, then sleep
+    `every` seconds, looking for the stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
     the loop. Any other failed tick is logged and tried again at the next wake-up.
     kind="live": the trader is trade.Trader (the account is the broker's); send: it also sends each day's orders itself."""
     say = functools.partial(log, settings, name, kind=kind)
@@ -197,11 +232,13 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
     _write_state(settings, name, kind, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
                  failed=None, ticking=None)
     say(f"node started (process {os.getpid()}, every {every} s)")
-    engine, said = registry.engine_fingerprint(), False
+    engine, said, data_at = registry.engine_fingerprint(), False, 0.0
     trader, failed = (trade.Trader(settings, send=send) if kind == trade.KIND else paper.Trader(settings)), None
     try:
         while not (d / "stop").exists():
             _write_state(settings, name, kind, ticking=_now(), heartbeat=clock())
+            if clock() >= data_at:                # the data first: the tick then trades the day it brought
+                data_at = clock() + DATA_RETRY if follow(settings, say) else 0.0
             try:
                 result = tick(settings, name, trader)
             except (paper.PaperError, NodeError) as e:
@@ -291,21 +328,43 @@ def stop(settings, name: str, wait: float = 120, sleep=time.sleep, kind: str = P
     return False
 
 
+def resume(settings) -> list[tuple[str, str, int]]:
+    """Start again every node that went away without being asked (crashed: the laptop restarted, or it was killed), as it
+    was started: its interval, and --send for a live node that had it. A node that was stopped, or whose strategy failed,
+    stays stopped. -> [(kind, name, pid)] of the ones started. What `ql autostart on` has the system run (autostart.py)."""
+    back = []
+    for kind in (PREFIX, trade.KIND):
+        for name in nodes(settings, kind):
+            if status(settings, name, kind=kind) != CRASHED:
+                continue
+            state = read_state(settings, name, kind=kind)
+            log(settings, name, "the node had gone (killed, or the laptop restarted): started again by autostart", kind)
+            back.append((kind, name, spawn(settings, name, int(state.get("every") or EVERY), kind, send=bool(state.get("send")))))
+    return back
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def main(argv: list[str] | None = None) -> int:
     """python -m quantlab.live.node run <name> [--every 600] [--kind live] [--send]: what ql paper start and ql live start
-    start; not for people."""
+    start. python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
+    Not for people."""
 
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
-    p.add_argument("what", choices=["run"])
-    p.add_argument("name")
+    p.add_argument("what", choices=["run", "resume"])
+    p.add_argument("name", nargs="?")
     p.add_argument("--every", type=int, default=EVERY)
     p.add_argument("--kind", choices=[PREFIX, trade.KIND], default=PREFIX)
     p.add_argument("--send", action="store_true")
     args = p.parse_args(argv)
+    if args.what == "resume":
+        for kind, name, pid in resume(settings_mod.load()):
+            print(f"{_now()}  started again: {kind} {name} (process {pid})", flush=True)
+        return 0
+    if not args.name:
+        p.error("run needs the strategy's name")
     run(settings_mod.load(), args.name, args.every, kind=args.kind, send=args.send)
     return 0
 

@@ -209,7 +209,7 @@ The account and the node's files are in `data/paper/rsi_dip/`, with a `report.ht
 - **The node shows `failed`:** the strategy raised an error, so the node stopped. `uv run ql paper logs rsi_dip` shows it;
   fix it, then `uv run ql paper start rsi_dip`.
 - **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
-  account on. `ql doctor` warns about it too.
+  account on. `ql doctor` warns about it too. `uv run ql autostart on` makes the nodes come back by themselves.
 
 How an account works: [Paper trading](../how-it-works/11-paper-trading.md). The same node can trade an IBKR paper account
 through IB Gateway, with `ql live start rsi_dip`: [Live trading](../how-it-works/13-live-trading.md).

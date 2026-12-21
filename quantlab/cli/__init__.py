@@ -10,6 +10,7 @@ Two kinds of commands (Allen 2026-12-03):
       ql research <name>         run strategies/<name>/research.ipynb (the strategy's own research)
       ql backtest <name>         run strategies/<name>/main.py over its dates; statistics here, the full report in report.html
       ql paper / ql live         trade it forward: on simulated money, or on an IBKR paper account through IB Gateway
+      ql autostart on            the paper and live nodes come back by themselves after this laptop restarts
 - admin commands, `ql admin <command>`: operations (data checks and reviews, build features, the daily pipeline),
   past backtests, paper trading, fake data, and the research tools.
 
@@ -42,6 +43,7 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
     "quantlab.cli.backtest",          # ql backtest, ql admin backtest
     "quantlab.cli.paper",             # ql paper start/list/logs/stop (nodes); ql admin paper try
     "quantlab.cli.live",              # ql live check/start/send/list/logs/stop: a node per strategy on an IBKR paper account
+    "quantlab.cli.autostart",         # ql autostart on/off: the nodes come back after this laptop restarts
     "quantlab.cli.results",           # ql admin results (try: one day as the pipeline runs it, unpublished)
     "quantlab.cli.job",               # ql admin job
     "quantlab.cli.features",          # ql admin features
@@ -50,7 +52,7 @@ SUBCOMMANDS = [                       # one file per command or group, named aft
 ]
 
 
-ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "live", "admin")      # ql --help lists the user commands in the order they are used
+ORDER = ("doctor", "data", "new", "list", "research", "backtest", "paper", "live", "autostart", "admin")      # ql --help lists the user commands in the order they are used
 
 STEPS = """The steps, in order:
   1. Set up        uv run ql doctor                 is everything in place? (it says how to fix what isn't)
@@ -64,6 +66,7 @@ STEPS = """The steps, in order:
   5. Paper trade   uv run ql paper start rsi_dip    a background node trades it forward on simulated money, day by day
                    uv run ql paper list             every node and its account (also: ql paper logs, ql paper stop)
   6. Trade live    uv run ql live start rsi_dip     the same node on your IBKR paper account; ql live send sends the orders
+  7. Leave it on   uv run ql autostart on           the nodes come back by themselves after this laptop restarts
 
 Each command finds its file in strategies/<name>/ by name: main.py, research.ipynb, config.json.
 More: ql <command> --help.  Operations commands: ql admin --help."""
