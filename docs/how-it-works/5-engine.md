@@ -383,19 +383,38 @@ A strategy whose insights come from `on_data` or an `AlphaModel` (like the `ml` 
 
 What it emits is what a backtest emits at D−1's close, filed under D, the day it is for. A strategy that scores in a scheduled event at 09:00 has no such shift: its backtest and its live day both file under D what it saw through D−1.
 
-## A live run
+## A live session
 
-Paper and live trading are moving to the way QuantConnect runs a live algorithm (2026-12-20): once a trading day, the strategy starts fresh from the account as it stands, rebuilds its state with the warm-up and its object store, and hands back the orders for the next open. Nothing is replayed from the account's first day. The engine side is `live_run` in `quantlab/engine/api.py`; `ql paper` and `ql live` move onto it in the next steps.
+Paper and live trading run a strategy the way QuantConnect runs a live algorithm (2026-12-20): **one process keeps the strategy in memory** and moves it one day forward each time the data gains a day. The days are the engine's own, the same code a backtest runs, so a strategy needs nothing special to keep what it remembers (a counter, the month it last rebalanced, the four-step framework's state, a trained model). The engine side is `LiveSession` in `quantlab/engine/api.py`; `ql paper` and `ql live` move onto it in the next steps.
 
 ```mermaid
 flowchart LR
-    I["initialize()<br/>account seeded"] --> W["warm-up: set_warm_up's days,<br/>then T's events before the open<br/>(orders refused)"]
-    W --> F["on_warmup_finished()<br/>at T's open"]
-    F --> T["T from the open: the orders left<br/>fill, on_order_event, T's close"]
-    T --> D["D's events before its open:<br/>their orders wait for D's open"]
+    B["begin():<br/>initialize, warm-up,<br/>day 1's events before the open"] --> W(["wait for<br/>the data"])
+    W -->|"the data reaches the day"| A["advance(store):<br/>the open (orders fill), the day's events,<br/>the close, then the next day's<br/>events before its open"]
+    A --> W
+    A -.->|"stop"| C["close():<br/>on_end_of_algorithm"]
 ```
 
-T is the last day of data and D the trading day after it. The account comes in at T−1's close with the orders it left for T's open, so T's close charges that night's interest as an unbroken run would. A real broker's account (or a new account opened at T's close) comes in as it is now: T's open is then not simulated. The object store is the strategy's own folder and lives on from one run to the next. Order ids go on from the last run. For a strategy with no state, runs night after night move the account exactly as a backtest of the same days does (`tests/engine/test_live_run.py`).
+```python
+session = open_live("strategies/rsi_dip", store=store, day=D, account=None, objects_dir=objects)   # a new account
+state = session.advance(newer_store)      # once for each day the data has; state: the account, the fills, the orders waiting
+session.close()
+```
+
+A backtest splits each day at the open in the same two halves, so a session advanced day by day gives the fills and the equity of a backtest of the same days, for every strategy in `strategies/` (`tests/engine/test_live_session.py`). If the data has several new days (a laptop that slept), one `advance` per day catches up with the same result.
+
+### A restart
+
+A session that ends (the process stopped, the code changed) is not picked up again. A new one starts fresh on the account the old one left (`resume=True`), as QuantConnect redeploys:
+
+```mermaid
+flowchart LR
+    I["initialize()<br/>account seeded"] --> W["warm-up: set_warm_up's days,<br/>then the day's events before the open<br/>(orders and cancels refused)"]
+    W --> F["on_warmup_finished()<br/>at the day's open"]
+    F --> T["from the open: the orders left<br/>fill, on_order_event, the close"]
+```
+
+The account comes in at the close before the day, with the orders it left for the day's open: the morning that placed them is replayed as warm-up and places nothing again. What the strategy kept in memory is gone: it rebuilds what it can from `set_warm_up` and from its object store (the strategy's own folder, which lives on). Order ids go on from the last session. A real broker's account comes in as it is now (`opened=True`): that open is then not simulated. `live_run` is one such day, begun and closed at once (`tests/engine/test_live_run.py`).
 
 ## Which names work
 

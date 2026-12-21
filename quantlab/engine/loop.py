@@ -13,6 +13,11 @@ and "close" runs after all events (mark to market at the close). On days with no
 
 Warm-up (set_warm_up, 2026-12-20, as in QC): before the first day, the trading days it asks for run the same timetable with no
 open or close and every order refused (Context.warming_up); then on_warmup_finished runs at 00:00 on the start date, with or without one.
+
+One day is two halves, split at the open: _before_open (the events before 09:30) and _from_open (the open, the other events, the
+close). A run does both for each day (step). A live session (api.LiveSession, 2026-12-20) keeps the engine and the strategy in
+memory and does the same halves as the data arrives: live_begin stops after the first day's _before_open, and each live_step does
+one day's _from_open and the next day's _before_open. Same code, same order, so it trades as a run of those days does.
 """
 from __future__ import annotations
 
@@ -121,7 +126,7 @@ class Engine(Context):
         self.warm_up = period
 
     def warm_up_order_refused(self) -> None:
-        self._once("warm-up-order", f"{self._kind} placed an order while warming up: orders are refused until the start, "
+        self._once("warm-up-order", f"{self._kind} placed or canceled an order while warming up: that is refused until the start, "
                                     f"{self.start}; check self.is_warming_up before trading, or trade in on_warmup_finished")
 
     def _warm_sessions(self) -> list[date]:
@@ -229,52 +234,110 @@ class Engine(Context):
     # -- Main loop --
 
     def run(self) -> None:
-        algo = self.algo
-        algo._bind(self, self.params)
+        """One run from the first day to the last: a backtest, a daily production day, a paper replay."""
         old = set_resolver(self)
         try:
-            first = self.start or self.end or self.data_last_day or date.today()  # noqa: DTZ011 -- no data and no dates: any day
-            self.set_time(datetime.combine(first, time(0, 0)))
-            self._run_event("initialize", algo.initialize)
-            if self.initial is not None:
-                held, waiting = self.initial.get("positions") or [], self.initial.get("orders") or []
-                self.broker.seed(self.initial["cash"], held, waiting, self.initial.get("next_order_id"), self.initial.get("as_of"))
-                where = (f"live from {self.live_open}'s open, starting from the account left" if self.live_open
-                         else "paper segment starts from the previous segment's account")
-                self.log("LOG", f"Engine: {where}: {len(held)} positions, {len(waiting)} open orders and "
-                                f"{self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
-            if self.end is None and self.start is not None and self.data_last_day is not None:
-                self.end = self.data_last_day                 # no end date given: run to the last day of data
-                self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
-            if self.start is None or self.end is None:
-                raise ValueError("no start or end date: run_algorithm was not given them and the algorithm does not call set_start_date / set_end_date")
-            if self._fixed["start"] is None or self._fixed["end"] is None:
-                self.results.update_dates(self.start, self.end)
-            if self.end < self.start:
-                raise ValueError(f"end date {self.end} is before start date {self.start}")
-            self.sessions = cal.sessions_between(self.start, self.end)
-            if self.live_open is not None and (self.data_last_day is None or self.data_last_day < self.live_open):
-                raise ValueError(f"a live run from {self.live_open}'s open needs data through {self.live_open}; "
-                                 f"the data ends on {self.data_last_day}")
-            self._warn_in_sample()
-            if not self.sessions:
-                self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
+            self.begin()
             day = None
             try:
                 self._warm()
                 for done, day in enumerate(self.sessions, 1):
-                    self._day_events(day)
-                    self._save_insights(day)
+                    self.step(day)
                     if self.on_day is not None:
                         self.on_day(done, len(self.sessions), day)
             except StopAlgorithm:
                 self.log("LOG", "Engine: the algorithm called quit(); stopping early")
-            if day is not None:
-                self._save_insights(day)                       # the one issued before quit()
-            last = self.sessions[-1] if self.sessions else self.end
-            self.set_time(datetime.combine(last, clock.END_OF_DAY))
-            self._run_event("on_end_of_algorithm", algo.on_end_of_algorithm)
-            self._save_insights(last)
+            self.finish(day)
+        finally:
+            set_resolver(old)
+
+    def begin(self) -> None:
+        """initialize, the account to start from, the dates and the trading days: everything before the first day."""
+        algo = self.algo
+        algo._bind(self, self.params)
+        first = self.start or self.end or self.data_last_day or date.today()  # noqa: DTZ011 -- no data and no dates: any day
+        self.set_time(datetime.combine(first, time(0, 0)))
+        self._run_event("initialize", algo.initialize)
+        if self.initial is not None:
+            held, waiting = self.initial.get("positions") or [], self.initial.get("orders") or []
+            self.broker.seed(self.initial["cash"], held, waiting, self.initial.get("next_order_id"), self.initial.get("as_of"))
+            where = (f"live from {self.live_open}'s open, starting from the account left" if self.live_open
+                     else "paper segment starts from the previous segment's account")
+            self.log("LOG", f"Engine: {where}: {len(held)} positions, {len(waiting)} open orders and "
+                            f"{self.initial['cash']:,.2f} cash (the cash set_cash gave is not used)")
+        if self.end is None and self.start is not None and self.data_last_day is not None:
+            self.end = self.data_last_day                 # no end date given: run to the last day of data
+            self.log("LOG", f"Engine: no end date; running to the last day of data, {self.end}")
+        if self.start is None or self.end is None:
+            raise ValueError("no start or end date: run_algorithm was not given them and the algorithm does not call set_start_date / set_end_date")
+        if self._fixed["start"] is None or self._fixed["end"] is None:
+            self.results.update_dates(self.start, self.end)
+        if self.end < self.start:
+            raise ValueError(f"end date {self.end} is before start date {self.start}")
+        self.sessions = cal.sessions_between(self.start, self.end)
+        self._warn_in_sample()
+        if not self.sessions:
+            self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
+
+    def step(self, day: date) -> None:
+        """One trading day, whole: its events before the open, the open, the rest of its events, the close."""
+        events = self._events(day)
+        self._before_open(day, events)
+        self._from_open(day, events)
+        self._save_insights(day)
+
+    def finish(self, day: date | None) -> None:
+        """on_end_of_algorithm, at the end of the last day. day: the last day stepped (None: not one)."""
+        if day is not None:
+            self._save_insights(day)                       # the one issued before quit()
+        last = self.sessions[-1] if self.sessions else self.end
+        self.set_time(datetime.combine(last, clock.END_OF_DAY))
+        self._run_event("on_end_of_algorithm", self.algo.on_end_of_algorithm)
+        self._save_insights(last)
+
+    # -- A live session (api.LiveSession): the same days, one at a time as the data arrives --
+
+    def live_begin(self) -> None:
+        """Start a strategy that stays in memory: begin, warm up, then the first day's events before its open (start == end ==
+        that day). live_open None, a new account: as a backtest's first morning, what they order waits for the open.
+        live_open that day, an account that goes on: they are part of the warm-up (their orders are in the account already),
+        and the strategy goes live at the open. live_step goes on from there, a day at a time."""
+        old = set_resolver(self)
+        try:
+            self.begin()
+            self._warm()
+            day = self.sessions[0]
+            self._before_open(day, self._events(day))
+            if not self.warming_up:
+                self._save_insights(day)
+        finally:
+            set_resolver(old)
+
+    def live_step(self, store: Store) -> date:
+        """The data reaches one more day, D: D from its open to its close, then the events of the day after before its open.
+        The strategy is the one live_begin started, with everything it kept in memory. -> the day that just closed."""
+        day = self.sessions[-1]
+        self.use(store)
+        if self.data_last_day is None or self.data_last_day < day:
+            raise ValueError(f"a live run from {day}'s open needs data through {day}; the data ends on {self.data_last_day}")
+        old = set_resolver(self)
+        try:
+            self._from_open(day, self._events(day))
+            self._save_insights(day)
+            ahead = cal.next_session(day)
+            self.sessions.append(ahead)
+            self.end = ahead
+            self._before_open(ahead, self._events(ahead))
+            self._save_insights(ahead)
+        finally:
+            set_resolver(old)
+        return day
+
+    def live_end(self) -> None:
+        """on_end_of_algorithm, when a live session is closed."""
+        old = set_resolver(self)
+        try:
+            self.finish(None)
         finally:
             set_resolver(old)
 
@@ -286,7 +349,9 @@ class Engine(Context):
                             f"{self.warm_days[-1]}; orders are refused until {self.start}")
             self.warming_up = True
             for day in self.warm_days:
-                self._day_events(day)
+                events = self._events(day)
+                self._before_open(day, events)
+                self._from_open(day, events)
         if self.live_open is not None:
             self.warming_up = True                     # and T's events before its open: they ran in the previous run (its orders wait now)
             return
@@ -298,27 +363,38 @@ class Engine(Context):
         self.set_time(at)
         self._run_event("on_warmup_finished", self.algo.on_warmup_finished)
 
-    def _day_events(self, day: date) -> None:
-        has_data = self.data_last_day is not None and day <= self.data_last_day
-        trading = has_data and (not self.warming_up or day == self.live_open)   # warming up: the broker neither opens nor closes
-        opened = False
+    def _events(self, day: date) -> list[clock.Event]:
+        """The day's timetable. train(callback) asked for in initialize runs first, at 00:00 of the first day."""
         while self._train_first:
             self.set_time(datetime.combine(day, time(0, 0)))
             call = self._train_first.pop(0)
             self._run_event(f"train: {getattr(call, '__name__', 'model')}", call)
-        for ev in self._timeline(day):
-            if self.paper and not has_data and not before_open(ev.at):
-                break                                  # paper, the day the data does not reach yet: only what happens before its open
-            if trading and not opened and ev.at.time() >= OPEN_TIME:
-                self._market_open(day)
-                opened = True
+        return self._timeline(day)
+
+    def _before_open(self, day: date, events: list[clock.Event]) -> None:
+        """A day's events before 09:30: what they order fills at this day's open."""
+        for ev in events:
+            if not before_open(ev.at):
+                break
             self.set_time(ev.at)
             self._run_event(ev.kind, ev.call)
-            if trading and OPEN_TIME <= ev.at.time() < cal.close_time(day):
+
+    def _from_open(self, day: date, events: list[clock.Event]) -> None:
+        """A day from 09:30 on: the open (corporate actions, the waiting orders fill), its other events, the close."""
+        has_data = self.data_last_day is not None and day <= self.data_last_day
+        if self.paper and not has_data:
+            return                                     # paper, the day the data does not reach yet: only what happens before its open
+        trading = has_data and (not self.warming_up or day == self.live_open)   # warming up: the broker neither opens nor closes
+        if trading:
+            self._market_open(day)
+        for ev in events:
+            if before_open(ev.at):
+                continue
+            self.set_time(ev.at)
+            self._run_event(ev.kind, ev.call)
+            if trading and ev.at.time() < cal.close_time(day):
                 self._intraday_orders(ev)
         if trading:
-            if not opened:
-                self._market_open(day)
             self.set_time(datetime.combine(day, clock.END_OF_DAY))
             self.broker.market_close(day)
 

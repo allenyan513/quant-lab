@@ -24,12 +24,17 @@ class Context(Resolver):
     warming_up: bool = False                          # loop.Engine during set_warm_up's days: orders are refused (brokerage.py)
 
     def __init__(self, store: Store, now: datetime | None = None):
+        self.use(store)
+        self._now = self.base.as_of if now is None else _aware(now)
+        self._symbols: dict[int, Symbol] = {}
+
+    def use(self, store: Store) -> None:
+        """The data everything is read from. Called again with newer data by a live session, whose strategy stays in memory
+        while the data gains a day (loop.Engine.live_step): what was read from the old data is dropped, the clock stays."""
         self.store = store
         self.base = DataPortal(store)                 # as_of=None: everything visible. Used only to derive at(), not handed to the algorithm directly
-        self._now = self.base.as_of if now is None else _aware(now)
         self._portal: DataPortal | None = None
         self._day_cache: dict[date, dict] = {}
-        self._symbols: dict[int, Symbol] = {}
 
     # -- Clock --
 

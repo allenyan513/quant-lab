@@ -124,3 +124,26 @@ def test_nights_in_a_row_reconcile_with_a_backtest(store, tmp_path, runner):
     days = cal.sessions_between(first, cal.prev_session(last))
     for a, b in zip(days, days[1:], strict=False):
         assert equity[str(b)] - equity[str(a)] == pytest.approx(equity_bt[str(b)] - equity_bt[str(a)], abs=0.01), b
+
+
+LIQUIDATES = """
+class Liquidates(Algorithm):
+    def initialize(self):
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), self.morning)
+
+    def morning(self):
+        self.set_holdings([PortfolioTarget(self.spy, 0.5)], liquidate_existing_holdings=True)
+        self.transactions.cancel_open_orders()
+"""
+
+
+def test_warm_up_cancels_nothing(store, tmp_path, runner):
+    """T's morning ran before the restart and its orders wait in the account: replayed in warm-up, a liquidate or a cancel
+    must not touch them (a month-start rebalance's sells were canceled, and a buy was then cut for lack of cash)."""
+    project = runner.project(LIQUIDATES, name="liquidates")
+    r = live_run(project, store=store, last=T, account=ACCOUNT, objects_dir=tmp_path / "objects", run_dir=tmp_path / "run")
+    assert r.status == "completed", r.error
+    state = json.loads((r.run_dir / "paper.json").read_text())
+    assert [(f["order_id"], f["day"]) for f in state["fills"] if f["order_id"] == 7] == [(7, str(T))]
+    assert "placed or canceled an order while warming up" in (r.run_dir / "log.txt").read_text()

@@ -32,6 +32,8 @@
   real move and accepted. Without it a bad tick moves equity, the statistics and the risk rules (drawdown, take profit).
 - Warm-up (set_warm_up, 2026-12-20, as in QC): while the engine warms up on the days before the start, the broker neither opens nor closes,
   and every order is refused: status INVALID, order id 0, WARM_UP_REFUSED in the order event, one line in the log, not kept among the orders.
+  So is every cancel the algorithm asks for (liquidate, a ticket, cancel_open_orders): a live session that resumes an account
+  replays, as warm-up, a morning whose orders are already in the account, and must not touch them.
 - set_holdings sizes against 99.75% of total assets (free_portfolio_value_percentage), leaving a margin for the gap between the open
   and the close price.
 
@@ -263,7 +265,7 @@ class OrderTicket:
         return self._order.tag
 
     def cancel(self, tag: str = "") -> bool:
-        return self._broker.cancel(self._order.id, tag or "canceled by the algorithm")
+        return self._broker.cancel_by_algorithm(self._order.id, tag or "canceled by the algorithm")
 
     def __repr__(self) -> str:
         return f"OrderTicket({self.order_id} {self.symbol.value} {self.quantity:+g} {self.status.name})"
@@ -456,8 +458,8 @@ class SecurityTransactionManager:
     def cancel_open_orders(self, symbol=None, tag: str = "") -> list[OrderTicket]:
         out = []
         for o in self.get_open_orders(symbol):
-            self._broker.cancel(o.id, tag or "canceled by the algorithm")
-            out.append(OrderTicket(o, self._broker))
+            if self._broker.cancel_by_algorithm(o.id, tag or "canceled by the algorithm"):
+                out.append(OrderTicket(o, self._broker))
         return out
 
     def get_orders(self, filter=None) -> list[Order]:
@@ -721,6 +723,15 @@ class Broker:
             return None
         return (f"insufficient buying power: with this order the holdings would use ${used:,.2f} of margin and the equity is "
                 f"${equity:,.2f} (leverage {self.leverage_of(o.symbol):g})")
+
+    def cancel_by_algorithm(self, order_id: int, message: str) -> bool:
+        """A cancel the algorithm asks for (a ticket, cancel_open_orders, liquidate). Refused while warming up, as orders are:
+        warm-up replays a morning whose orders are already in the account (a live session that resumes), and must not touch them."""
+        if getattr(self.ctx, "warming_up", False):
+            if order_id in self.orders and self.orders[order_id] in self.pending:
+                self.ctx.warm_up_order_refused()
+            return False
+        return self.cancel(order_id, message)
 
     def cancel(self, order_id: int, message: str) -> bool:
         o = self.orders.get(order_id)
