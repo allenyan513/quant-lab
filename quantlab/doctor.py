@@ -129,7 +129,7 @@ def _paper_nodes(settings) -> Check:
     if crashed:
         kind, name = crashed[0]
         return Check("Trading nodes", WARN, f"{len(crashed)} stopped without being asked ({said(crashed)}): not trading",
-                     f"uv run ql {kind} start {name}")
+                     f"uv run ql {kind} start {name}  (uv run ql autostart on: they come back by themselves)")
     return Check("Trading nodes", OK, f"{running} running" if states else "none started (uv run ql paper start <name>)")
 
 

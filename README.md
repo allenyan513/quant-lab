@@ -40,6 +40,7 @@ uv run ql data update        # once a day after the close: the latest prices and
 uv run ql list               # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
 uv run ql live start my_idea   # the same on your IBKR paper account, through IB Gateway; orders go only when you say: ql live send
+uv run ql autostart on         # the nodes come back by themselves after this laptop restarts
 ```
 
 A strategy with a machine-learning model takes one more step, the notebook that trains it:

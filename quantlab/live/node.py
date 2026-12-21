@@ -33,7 +33,8 @@ Files, in <data>/paper/<name>/ next to the account (paper.py):
     report.html  the account on one page (quantlab/engine/report.py write_paper)
 
 A node is "running" while its heartbeat is fresh: a node that was killed, or a laptop that restarted, shows "crashed"
-(`ql paper start` resumes the same account). Nothing restarts a node by itself.
+(`ql paper start` resumes the same account). resume() starts every crashed node again as it was started; with
+`ql autostart on` the operating system runs it at login and every few minutes (autostart.py), else nothing restarts a node.
 """
 from __future__ import annotations
 
@@ -327,21 +328,43 @@ def stop(settings, name: str, wait: float = 120, sleep=time.sleep, kind: str = P
     return False
 
 
+def resume(settings) -> list[tuple[str, str, int]]:
+    """Start again every node that went away without being asked (crashed: the laptop restarted, or it was killed), as it
+    was started: its interval, and --send for a live node that had it. A node that was stopped, or whose strategy failed,
+    stays stopped. -> [(kind, name, pid)] of the ones started. What `ql autostart on` has the system run (autostart.py)."""
+    back = []
+    for kind in (PREFIX, trade.KIND):
+        for name in nodes(settings, kind):
+            if status(settings, name, kind=kind) != CRASHED:
+                continue
+            state = read_state(settings, name, kind=kind)
+            log(settings, name, "the node had gone (killed, or the laptop restarted): started again by autostart", kind)
+            back.append((kind, name, spawn(settings, name, int(state.get("every") or EVERY), kind, send=bool(state.get("send")))))
+    return back
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def main(argv: list[str] | None = None) -> int:
     """python -m quantlab.live.node run <name> [--every 600] [--kind live] [--send]: what ql paper start and ql live start
-    start; not for people."""
+    start. python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
+    Not for people."""
 
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
-    p.add_argument("what", choices=["run"])
-    p.add_argument("name")
+    p.add_argument("what", choices=["run", "resume"])
+    p.add_argument("name", nargs="?")
     p.add_argument("--every", type=int, default=EVERY)
     p.add_argument("--kind", choices=[PREFIX, trade.KIND], default=PREFIX)
     p.add_argument("--send", action="store_true")
     args = p.parse_args(argv)
+    if args.what == "resume":
+        for kind, name, pid in resume(settings_mod.load()):
+            print(f"{_now()}  started again: {kind} {name} (process {pid})", flush=True)
+        return 0
+    if not args.name:
+        p.error("run needs the strategy's name")
     run(settings_mod.load(), args.name, args.every, kind=args.kind, send=args.send)
     return 0
 
