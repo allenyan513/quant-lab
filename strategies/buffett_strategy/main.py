@@ -21,6 +21,14 @@ class BuffettStyle(Algorithm):
             prices push the cash share below `cash_target` - `band`, every holding is trimmed back to it at once: that
             stands in for the money Berkshire's businesses kept sending him, which a fixed account doesn't have.
     Random draws (stock, day, pace) come from `seed`. Cash account, no shorts.
+
+    Switches, for taking it apart (ablation.ipynb); the defaults are the strategy above:
+      pool_rule   "cheap" (default) or "any": draw from all the `largest` companies, not only the cheapest
+      sell        false: never sell by the rule (only delistings end a holding)
+      paced       false: every buy and sell done in one quarter
+      random_day  false: trade on the first trading day of every quarter
+      mode        "follow13f": ignore all of the above and hold what Berkshire's latest public 13F holds, by value,
+                  from the day it is filed (`cash_target` of the money in `cash_etf`, 0 = all in stocks)
     """
 
     def initialize(self):
@@ -33,6 +41,13 @@ class BuffettStyle(Algorithm):
         self.cash_target = self.get_parameter("cash_target", 1 / 3)
         self.band = self.get_parameter("band", 0.05)
         self.hold_days = self.get_parameter("hold_days", 365)
+        self.pool_rule = self.get_parameter("pool_rule", "cheap")
+        self.sell = self.get_parameter("sell", True)
+        self.paced = self.get_parameter("paced", True)
+        self.random_day = self.get_parameter("random_day", True)
+        mode = self.get_parameter("mode", "style")
+        if self.pool_rule not in ("cheap", "any") or mode not in ("style", "follow13f"):
+            raise ValueError(f"pool_rule must be cheap or any, mode style or follow13f; got {self.pool_rule}, {mode}")
         self.rng = np.random.default_rng(self.get_parameter("seed", 0))
         self.spy = self.add_equity("SPY").symbol
         etf = self.get_parameter("cash_etf", "SHY")    # "" keeps it as cash (it earns interest once the data has treasury_daily)
@@ -40,13 +55,16 @@ class BuffettStyle(Algorithm):
         self.first_buy = {}                            # symbol -> day of its first buy
         self.campaign = {}                             # symbol -> {"side", "steps": steps left}
         self.quarter, self.day_in_quarter, self.trade_day = None, 0, 0
-        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), self.daily)
+        self.filing = None                             # follow13f: (quarter end, rows) of the 13F held now
+        daily = self.follow if mode == "follow13f" else self.daily
+        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), daily)
 
     def daily(self):
         """Count the trading days of the quarter; trade on the one drawn for it. Orders fill at that day's open."""
         quarter = (self.time.year, (self.time.month - 1) // 3)
         if quarter != self.quarter:
-            self.trade_day = 0 if self.quarter is None else int(self.rng.integers(0, 60))   # a quarter has 62-64 trading days
+            first = self.quarter is None or not self.random_day
+            self.trade_day = 0 if first else int(self.rng.integers(0, 60))   # a quarter has 62-64 trading days
             self.quarter, self.day_in_quarter = quarter, 0
         if self.day_in_quarter == self.trade_day:
             self.trade()
@@ -61,7 +79,8 @@ class BuffettStyle(Algorithm):
         if f.empty:
             self.log("the features table has no row for this month; not trading this quarter")
             return
-        self.start_sales()
+        if self.sell:
+            self.start_sales()
         self.start_buys(f)
         targets = self.step_campaigns()
         stocks = {s: self.weight(s) for s in self.first_buy if s not in targets}
@@ -95,7 +114,7 @@ class BuffettStyle(Algorithm):
             mine, spy = px[s].dropna(), px[self.spy].dropna()
             gain, spy_gain = mine.iloc[-1] / mine.iloc[0], spy.iloc[-1] / spy.iloc[0]
             if gain < spy_gain:
-                steps = int(self.rng.choice(SELL_STEPS[0], p=SELL_STEPS[1]))
+                steps = int(self.rng.choice(SELL_STEPS[0], p=SELL_STEPS[1])) if self.paced else 1
                 self.campaign[s] = {"side": "sell", "steps": steps, "done": 0}
                 self.log(f"sell {s.value} over {steps} quarter(s): {gain - 1:+.0%} since {self.first_buy[s]:%Y-%m}, SPY {spy_gain - 1:+.0%}")
 
@@ -105,11 +124,11 @@ class BuffettStyle(Algorithm):
         if empty <= 0:
             return
         big = f.dropna(subset=["market_cap", "earnings_yield"]).nlargest(self.largest, "market_cap")
-        cheap = big.nlargest(max(1, round(self.pool * len(big))), "earnings_yield")
+        cheap = big if self.pool_rule == "any" else big.nlargest(max(1, round(self.pool * len(big))), "earnings_yield")
         cheap = [s for s in cheap.index if s not in self.first_buy]
         for s in self.rng.permutation(len(cheap))[:empty]:
             s = cheap[int(s)]
-            steps = int(self.rng.choice(BUY_STEPS[0], p=BUY_STEPS[1]))
+            steps = int(self.rng.choice(BUY_STEPS[0], p=BUY_STEPS[1])) if self.paced else 1
             self.first_buy[s] = self.time
             self.campaign[s] = {"side": "buy", "steps": steps, "done": 0}
             self.log(f"buy {s.value} over {steps} quarter(s)")
@@ -130,3 +149,26 @@ class BuffettStyle(Algorithm):
             if c["steps"] == 0 and c["side"] == "buy":
                 self.campaign.pop(s)                   # bought; a sale stays until forget_gone sees it sold out
         return targets
+
+    def follow(self):
+        """follow13f: when a new 13F (or an amendment to the latest one) becomes public, hold its stocks by value."""
+        h = self.mine("berkshire_13f", columns=["date", "sh_prn", "put_call", "symbol", "value_usd"])
+        if h.empty:
+            return
+        h = h[(h["date"] == h["date"].max()) & (h["sh_prn"] == "SH") & (h["put_call"] == "")]
+        key = (h["date"].max(), len(h))
+        if key == self.filing:
+            return
+        value = h.groupby("symbol")["value_usd"].sum()
+        held = {self.symbol(t): v for t, v in value.items()}
+        held = {s: v for s, v in held.items() if s.id.sid is not None}   # companies the local data doesn't have are left out
+        total = sum(held.values())
+        if total <= 0:
+            return
+        stocks = {s: (1 - self.cash_target) * v / total for s, v in held.items()}
+        orders = [PortfolioTarget(s, w) for s, w in stocks.items()]
+        if self.cash_etf is not None:
+            orders.append(PortfolioTarget(self.cash_etf, max(0.0, 0.995 - sum(stocks.values()))))
+        self.set_holdings(orders, liquidate_existing_holdings=True)
+        self.filing = key
+        self.log(f"13F for {key[0]:%Y-%m-%d}: {len(stocks)} stocks, {total / h['value_usd'].sum():.0%} of its value in the local data")

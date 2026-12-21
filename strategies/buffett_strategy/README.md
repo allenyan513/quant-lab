@@ -65,6 +65,22 @@ since bought out (Wesco, USG, DirecTV, Precision Castparts): the local data has 
   selling. He trades a little every quarter (about 4% of the stocks' value), often spread over two quarters.
 
 
+## Taking it apart: `ablation.ipynb`
+
+Each rule switched off in turn (ten seeds each), and Berkshire's real portfolio held from each 13F's filing day
+(`mode=follow13f`), 2008 to now:
+
+- **The ceiling is about SPY.** Following the 13F all in stocks made 10.3% a year (SPY 10.9%); with a third in SHY,
+  7.6%, less than a point above `main.py` (6.8%). It beat SPY until about 2016 and fell behind after.
+- **What costs what**: the third in cash about 2 points a year; 20 equal-weighted stocks instead of the index about
+  2 more. "Cheap" makes no difference against any big company; the sell rule helps a little (0.7 points); trading
+  slowly and on a random day are within the luck of the draws.
+
+Run it with `uv run python -c "from quantlab.research.notebook import run; run('strategies/buffett_strategy/ablation.ipynb', timeout=3600)"`
+(`ql research` runs only `research.ipynb`); the backtests are kept in `data/runs/` and read back when nothing changed.
+The switches it uses are parameters of `main.py`: `pool_rule` (`cheap`/`any`), `sell`, `paced`, `random_day`,
+`mode` (`style`/`follow13f`); their defaults are the strategy above.
+
 ## Results
 
 ```bash
