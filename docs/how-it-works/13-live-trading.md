@@ -59,7 +59,7 @@ Because the account is the broker's, **one IBKR account trades one strategy**: a
 Orders go as **market-on-open** orders (time in force OPG), by IBKR contract id, each carrying the reference `ql:<name>:<D>`: IBKR shows which strategy and open sent it, and the node finds its executions again by it.
 
 - **Once per open.** A second send for the same open is refused; the record is `data/live/<name>/sent/<D>.json`, written once.
-- **Before the open.** After 09:30 ET on `D` a send is refused. Exchanges stop taking market-on-open orders a couple of minutes earlier; an order IBKR does not take comes back with its error in the record and on the screen.
+- **Before the open.** After 09:30 ET on `D` a send is refused. Exchanges stop taking market-on-open orders a couple of minutes earlier; an order IBKR does not take comes back with its error in the record and on the screen. An order it takes shows `PreSubmitted` until the open, and IBKR's remark on it ("your order will not be placed at the exchange until 09:30") is a note, listed under "IBKR says".
 - **Whole shares.** An order of less than one share is left out, and so is a stock IBKR doesn't know; both are listed under "Left out".
 - **Not sent means not traded.** If nobody sends an open's orders, the next evening the node finds no executions and cancels them. The strategy sees its positions unchanged and orders again by its own logic.
 
@@ -80,7 +80,7 @@ All on your laptop, in `data/live/<name>/`; never uploaded. The files are a pape
 | File | Holds | Changes |
 |---|---|---|
 | `<account>/<day>.json` | Also `broker` (the IBKR account, its net liquidation and cash that evening) and `warnings` | Never: written once |
-| `sent/<D>.json` | The orders sent for D's open: who sent them (`hand` or `node`), when, each order's IBKR id and status or error, and what was left out | Never: written once |
+| `sent/<D>.json` | The orders sent for D's open: who sent them (`hand` or `node`), when, each order's IBKR id, status, error (not taken) or note (IBKR's remark on an order it took), and what was left out | Never: written once |
 
 ## Where it lives in the code
 

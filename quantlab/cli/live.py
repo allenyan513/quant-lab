@@ -15,6 +15,7 @@ The account is QUANTLAB_IB_ACCOUNT in .env; IB Gateway runs on this laptop, logg
 import argparse
 import json
 import sys
+from collections import Counter
 
 from quantlab.cli import console
 from quantlab.cli import paper as paper_cli
@@ -160,13 +161,16 @@ def _send(args, settings) -> int:
     finally:
         broker.close()
     record = json.loads(path.read_text(encoding="utf-8"))
-    bad = [o for o in record["orders"] if o["error"] or o["status"] in trade.BAD]
+    bad = trade.not_taken(record)
     console.status(not bad, f"Sent {len(record['orders'])} orders to {record['broker']} for the {record['open']} open",
                    f"{len(bad)} not accepted" if bad else "")
     print()
-    console.table([("SYMBOL", "<"), ("SHARES", ">"), ("ORDER", ">"), ("STATUS", "<"), ("ERROR", "<")],
-                  [(o["symbol"], f"{o['quantity']:+,g}", o["ib_order_id"] or "-", o["status"] or "-", o["error"] or "-")
-                   for o in record["orders"]])
+    console.table([("SYMBOL", "<"), ("SHARES", ">"), ("ORDER", ">"), ("STATUS", "<")] + ([("ERROR", "<")] if bad else []),
+                  [(o["symbol"], f"{o['quantity']:+,g}", o["ib_order_id"] or "-", o["status"] or "-")
+                   + ((" ".join((o["error"] or "-").split()),) if bad else ()) for o in record["orders"]])
+    notes = Counter(o["note"].strip().splitlines()[-1].strip() for o in record["orders"] if o.get("note"))
+    if notes:                                         # IBKR's remarks on orders it took, each kind once (their last line)
+        console.lines("IBKR says", [f"{n} orders: {text}" for text, n in notes.items()])
     if record["skipped"]:
         console.lines("Left out", [f"{s['symbol']} {s['quantity']:+,g}: {s['why']}" for s in record["skipped"]])
     console.fields([("Record", console.rel(path))])

@@ -26,8 +26,9 @@ Files, in <data>/live/<name>/ on this laptop only (never uploaded): an account a
 and
     sent/<D>.json   one per open that orders were sent for, never changed (format 1):
         {"format", "strategy", "account", "broker", "open", "day", "sent_at", "by" (hand | node), "commit",
-         "orders": [{"order_id", "symbol", "sid", "quantity", "tag", "conid", "ib_order_id", "status", "error"}],
+         "orders": [{"order_id", "symbol", "sid", "quantity", "tag", "conid", "ib_order_id", "status", "error", "note"}],
          "skipped": [{"symbol", "quantity", "why"}]}
+    An order IBKR took has a status (PreSubmitted before the open) and no error; "note" is what IBKR remarked on it.
 """
 from __future__ import annotations
 
@@ -152,7 +153,7 @@ class Trader(paper.Trader):
             record = json.loads(send(self.settings, name, self._connect(), now=now, by="node").read_text(encoding="utf-8"))
         except LiveError as e:
             return f"orders for the {w['open']} open not sent: {e}"
-        bad = [o for o in record["orders"] if o["error"] or o["status"] in BAD]
+        bad = not_taken(record)
         return (f"sent {len(record['orders'])} orders to {record['broker']} for the {record['open']} open"
                 + (f" ({len(bad)} not accepted)" if bad else ""))
 
@@ -229,10 +230,15 @@ def send(settings, name: str, broker, now: datetime | None = None, by: str = "ha
     body = {"format": FORMAT, "strategy": name, "account": w["account"], "broker": logged_in, "open": w["open"].isoformat(),
             "day": w["day"].isoformat(), "sent_at": _now().isoformat(timespec="seconds").replace("+00:00", "Z"), "by": by,
             "commit": settings.code_version,
-            "orders": [{**o, "ib_order_id": r.get("order_id"), "status": r.get("status"), "error": r.get("error")}
-                       for o, r in zip(orders, results, strict=True)],
+            "orders": [{**o, "ib_order_id": r.get("order_id"), "status": r.get("status"), "error": r.get("error"),
+                        "note": r.get("note")} for o, r in zip(orders, results, strict=True)],
             "skipped": skipped}
     return _write_once(sent_path(root, name, w["open"]), body)
+
+
+def not_taken(record: dict) -> list[dict]:
+    """The orders of a send's record that IBKR did not take: an error, or a status that ends an order."""
+    return [o for o in record["orders"] if o["error"] or o["status"] in BAD]
 
 
 def _now() -> datetime:

@@ -105,6 +105,21 @@ def test_holdings_money_and_executions_from_ib_async_objects():
                    {"symbol": "BRK-B", "quantity": -1.0, "price": 401.0, "fee": 0.0}]
 
 
+NOT_YET = ("Warning 399, reqId 28: Order Message:\nBUY 10 SPY ARCA\n"
+           "Warning: Your order will not be placed at the exchange until 2026-12-21 09:30:00 US/Eastern.")
+
+
+def test_a_warning_from_ibkr_is_a_note_not_an_error():
+    """Found on the first real send (2026-12-20): before the open IBKR answers every order with warning 399, and the screen
+    called all 26 orders "not accepted" though IBKR had taken them."""
+    def entry(message, code):
+        return SimpleNamespace(message=message, errorCode=code)
+    assert ibkr.said([entry("", 0), entry(NOT_YET, 399)]) == {"error": None, "note": NOT_YET}
+    refused = "Error 201, reqId 29: Order rejected - reason: no trading permission"
+    assert ibkr.said([entry("", 0), entry(NOT_YET, 399), entry(refused, 201)]) == {"error": refused, "note": NOT_YET}
+    assert ibkr.said([entry("", 0)]) == {"error": None, "note": None}
+
+
 @pytest.mark.parametrize(("account", "logged_in", "message"), [
     ("", ["DU1"], "no IBKR account set"),
     ("U1234567", ["U1234567"], "not an IBKR paper account"),
@@ -376,10 +391,15 @@ def test_ql_live_send_asks_first(cli, desk, broker, settings, monkeypatch, capsy
     out = capsys.readouterr().out
     assert "daily: 1 orders for the 2024-12-03 open" in out and "not sent" in out and "BUY" in out
     asked = []
+    broker.note = NOT_YET                                                       # what IBKR says of an order before the open
     monkeypatch.setattr(live_cli, "confirm", lambda question: asked.append(question) or True)
     assert main(["live", "send", "daily"]) == 0 and len(broker.sent) == 1 and broker.connects[-1] is True
     assert "Send 1 market-on-open orders to DU1234567 for the 2024-12-03 open?" in asked[0]
-    assert "Sent 1 orders to DU1234567" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Sent 1 orders to DU1234567" in out and "not accepted" not in out and "ERROR" not in out
+    assert "IBKR says" in out and "1 orders: Warning: Your order will not be placed at the exchange until" in out
+    sent = json.loads(trade.sent_path(settings.data_root, "daily", date(2024, 12, 3)).read_text(encoding="utf-8"))["orders"]
+    assert [(o["status"], o["error"], o["note"]) for o in sent] == [("PreSubmitted", None, NOT_YET)]
     assert main(["live", "send", "daily"]) == 1                                 # a second time: refused before asking
     assert "were sent already" in capsys.readouterr().err and len(asked) == 1
     assert main(["live", "list"]) == 0

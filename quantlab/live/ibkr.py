@@ -97,6 +97,15 @@ def money(summary, account: str) -> tuple[float, float]:
     return rows["NetLiquidation"], rows["TotalCashValue"]
 
 
+def said(log) -> dict:
+    """What IBKR said of an order it was sent (ib_async's trade log) -> {"error", "note"}, each a text or None. ib_async marks
+    every message "Error ..." or "Warning ...": an error means IBKR did not take the order, a warning comes with an order it
+    took (399 before the open: "your order will not be placed at the exchange until 09:30")."""
+    messages = [e.message for e in log if e.errorCode]
+    notes = [m for m in messages if m.startswith("Warning")]
+    return {"error": "; ".join(m for m in messages if m not in notes) or None, "note": "; ".join(notes) or None}
+
+
 def check_account(account: str, logged_in: list[str]) -> None:
     """The guard after every connection: a paper account (DU...), logged in to this Gateway."""
     if not account:
@@ -156,7 +165,7 @@ class Ibkr:
 
     def place(self, orders: list[dict], ref: str) -> list[dict]:
         """Send each order ({"symbol", "conid", "quantity"}: signed, > 0 buys) as market-on-open, by conId. Returns
-        {"symbol", "order_id", "status"} per order, as IBKR reports it a moment after sending."""
+        {"symbol", "order_id", "status", "error", "note"} per order, as IBKR reports it a moment after sending."""
         from ib_async import Contract, MarketOnOpenOrder  # lazy: as connect()
         trades = []
         for o in orders:
@@ -165,8 +174,7 @@ class Ibkr:
                                       orderRef=ref)
             trades.append((o["symbol"], self.ib.placeOrder(contract, order)))
         self.ib.sleep(2)                          # let IBKR answer: Submitted / PreSubmitted, or an error
-        return [{"symbol": s, "order_id": t.order.orderId, "status": t.orderStatus.status,
-                 "error": "; ".join(e.message for e in t.log if e.errorCode) or None} for s, t in trades]
+        return [{"symbol": s, "order_id": t.order.orderId, "status": t.orderStatus.status, **said(t.log)} for s, t in trades]
 
     def close(self) -> None:
         self.ib.disconnect()

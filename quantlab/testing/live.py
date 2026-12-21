@@ -12,6 +12,7 @@ class FakeBroker:
         self.unknown = set(unknown)             # symbols IBKR "doesn't know": resolve() gives None
         self.sent: list[tuple[dict, str]] = []
         self.executed: dict[tuple, list[dict]] = {}   # (day, ref) -> what fills() gives: [{"symbol", "quantity", "price", "fee"}]
+        self.note: str | None = None            # what IBKR remarks on each order it takes (place() gives it as "note")
         self.closed = False
 
     def accounts(self) -> list[str]:
@@ -28,7 +29,8 @@ class FakeBroker:
 
     def place(self, orders: list[dict], ref: str) -> list[dict]:
         self.sent += [(o, ref) for o in orders]
-        return [{"symbol": o["symbol"], "order_id": i + 1, "status": "PreSubmitted", "error": None} for i, o in enumerate(orders)]
+        return [{"symbol": o["symbol"], "order_id": i + 1, "status": "PreSubmitted", "error": None, "note": self.note}
+                for i, o in enumerate(orders)]
 
     def close(self) -> None:
         self.closed = True
