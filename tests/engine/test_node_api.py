@@ -1,0 +1,163 @@
+"""A node's HTTP API (quantlab/live/api.py, 2026-12-21): read-only, one per node, on 127.0.0.1 and the node's own port. It
+answers from the files the node writes, so these tests let a trader write them and ask. On IBKR: test_live.py."""
+import json
+import os
+import socket
+import time
+import urllib.request
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from quantlab.cli import main
+from quantlab.core.settings import Settings
+from quantlab.engine import registry
+from quantlab.live import api, node, paper
+
+D0, D1 = date(2024, 12, 2), date(2024, 12, 3)
+EVENING = {d: datetime(d.year, d.month, d.day, 23, 0, tzinfo=UTC) for d in (D0, D1)}
+
+CODE = """from quantlab.strategy import *
+
+class Daily(Algorithm):
+    def initialize(self):
+        self.set_cash(100_000)
+        self.spy = self.add_equity("SPY").symbol
+        self.schedule.on(self.date_rules.every_day(self.spy), self.time_rules.at(9, 0), self.morning)
+    def morning(self):
+        self.market_order(self.spy, 2, tag="morning")
+"""
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(data_root=tmp_path / "data", code_version="test")
+
+
+@pytest.fixture
+def traded(settings, tmp_path, monkeypatch, cut):
+    """The strategy "daily" after two evenings on the simulated broker: 2 SPY bought at D1's open, 2 more waiting."""
+    root = tmp_path / "strategies"
+    (root / "daily").mkdir(parents=True)
+    (root / "daily" / "main.py").write_text(CODE)
+    (root / "daily" / "config.json").write_text("{}")
+    monkeypatch.setattr(registry, "STRATEGIES", root)
+    trader = paper.Trader(settings)
+    s = paper.PaperStrategy("daily", root / "daily", registry.code_fingerprint(root / "daily") or "")
+    try:
+        for day in (D0, D1):
+            trader.tick(cut(day), s, day, now=EVENING[day])
+    finally:
+        trader.close()
+    node._write_state(settings, "daily", pid=os.getpid(), every=600, heartbeat=time.time(), port=8701,
+                      last_result={"state": "done", "detail": "1 day written", "latest": "2024-12-03"})
+    return TestClient(api.create_app(settings, "daily"))
+
+
+def test_status_says_what_the_node_is_doing(traded):
+    assert traded.get("/health").json()["status"] == "running"
+    got = traded.get("/status").json()
+    assert (got["name"], got["broker"], got["status"], got["every"], got["port"]) == ("daily", "sim", "running", 600, 8701)
+    assert got["last_result"]["detail"] == "1 day written"
+    assert got["account"]["id"] == "a1" and got["account"]["latest"] == "2024-12-03"
+    assert got["account"]["next_open"] == "2024-12-04" and got["account"]["segment"]["n"] == 1
+    assert got["code"] and got["data_version"]
+
+
+def test_the_account_its_orders_fills_and_days(traded, settings):
+    acct = traded.get("/account").json()
+    last = paper.read_day(settings.data_root, "daily", "a1", D1)
+    assert acct["day"] == "2024-12-03" and acct["equity"] == last["equity"] and acct["cash"] == last["cash"]
+    assert [(p["symbol"], p["quantity"]) for p in acct["positions"]] == [("SPY", 2)]
+    assert acct["starting_cash"] == 100_000.0 and acct["broker"] is None and "Total Return" in acct["statistics"]
+
+    orders = traded.get("/orders").json()
+    assert (orders["day"], orders["open"], orders["sent"]) == ("2024-12-03", "2024-12-04", None)
+    assert [(o["symbol"], o["quantity"]) for o in orders["orders"]] == [("SPY", 2)]
+    assert traded.get("/orders", params={"day": "2024-12-02"}).json()["open"] == "2024-12-03"
+
+    fills = traded.get("/fills").json()
+    assert fills["total"] == 1 and (fills["orders"][0]["day"], fills["orders"][0]["quantity"]) == ("2024-12-03", 2)
+    assert traded.get("/fills", params={"symbol": "QQQ"}).json()["total"] == 0
+
+    days = traded.get("/days").json()
+    assert [d["day"] for d in days["days"]] == ["2024-12-02", "2024-12-03"] and days["latest"] == "2024-12-03"
+
+
+def test_the_log_and_what_is_not_there(traded, settings):
+    (node.folder(settings, "daily") / "node.log").write_text("one\ntwo\nthree\n")
+    assert traded.get("/logs", params={"n": 2}).json()["lines"] == ["two", "three"]
+    assert traded.get("/orders", params={"day": "2024-11-29"}).status_code == 404        # a day the account does not have
+    assert traded.get("/fills", params={"limit": 0}).status_code == 422
+    assert "/account" in traded.get("/openapi.json").json()["paths"]                    # /docs has something to show
+
+
+def test_a_node_with_no_account_yet_says_so(settings):
+    client = TestClient(api.create_app(settings, "daily"))
+    assert client.get("/health").json()["status"] == "never started"
+    assert client.get("/status").json()["account"] is None
+    got = client.get("/account")
+    assert got.status_code == 404 and "no account on sim yet" in got.json()["detail"]
+
+
+def test_the_api_only_reads(traded, settings):
+    before = {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()}
+    for path in ("/health", "/status", "/account", "/orders", "/fills", "/days", "/logs"):
+        assert traded.get(path).status_code == 200
+        assert traded.post(path).status_code == 405 and traded.delete(path).status_code == 405
+    assert {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()} == before
+
+
+def test_each_node_gets_its_own_port(settings):
+    first = node.free_port(settings, "one")
+    assert first >= node.FIRST_PORT
+    node._write_state(settings, "one", port=first)
+    second = node.free_port(settings, "two")
+    assert second != first                                                   # another node has recorded the first
+    assert node.free_port(settings, "one") == first                          # a node keeps its port from one start to the next
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:             # another program took it meanwhile
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("127.0.0.1", first))
+        s.listen()
+        assert node.free_port(settings, "one") != first
+
+
+def test_the_node_serves_its_api_while_it_runs(settings, monkeypatch):
+    """The real thing: node.run starts the server in a thread, a request over HTTP is answered, and it ends with the loop."""
+    port, seen = node.free_port(settings, "daily"), {}
+
+    def tick(s, name, trader):
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
+            seen.update(json.loads(r.read()))
+        (node.folder(settings, name) / "stop").touch()
+        return {"state": "skipped", "detail": "nothing new", "latest": None}
+    monkeypatch.setattr(node, "tick", tick)
+    monkeypatch.setattr(node, "follow", lambda *a, **k: None)
+    node.run(settings, "daily", every=60, sleep=lambda s: None, port=port)
+    assert seen["name"] == "daily" and seen["status"] == "running"
+    log = (node.folder(settings, "daily") / "node.log").read_text(encoding="utf-8")
+    assert f"API at http://127.0.0.1:{port}" in log and node.read_state(settings, "daily")["port"] == port
+    assert node.free_port(settings, "daily") == port                         # let go of: the next start gets it again
+
+
+def test_a_port_another_program_has_does_not_stop_the_node(settings, monkeypatch):
+    monkeypatch.setattr(node, "follow", lambda *a, **k: None)
+
+    def tick(s, name, trader):
+        (node.folder(settings, name) / "stop").touch()
+        return {"state": "skipped", "detail": "nothing new", "latest": None}
+    monkeypatch.setattr(node, "tick", tick)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        node.run(settings, "daily", every=60, sleep=lambda s: None, port=s.getsockname()[1])
+    log = (node.folder(settings, "daily") / "node.log").read_text(encoding="utf-8")
+    assert "the node trades on without it" in log and node.read_state(settings, "daily")["port"] is None
+
+
+def test_ql_live_list_shows_the_port(traded, settings, monkeypatch, capsys):
+    monkeypatch.setattr("quantlab.core.settings.load", lambda: settings)
+    assert main(["live", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "API" in out.splitlines()[0] and ":8701" in out.splitlines()[1]

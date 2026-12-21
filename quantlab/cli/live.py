@@ -7,13 +7,14 @@
                                              sim   (the default) simulated money: the orders fill at the next open's price
                                              ibkr  your IBKR paper account (DU...) through IB Gateway: the node sends each
                                                    open's orders itself, as market-on-open orders. Nobody is asked
-    ql live list                         every node: its broker, running or not, its account, the next open's orders
+    ql live list                         every node: its broker, running or not, its account, its API's port, the next open's orders
     ql live logs <name> [-n 30]          the node's log
     ql live stop <name>                  stop the node (a tick that is running finishes first); the account stays, and orders
                                          already sent to IBKR stay there
     ql live check                        connect to IB Gateway (read-only): the account, its money and positions
 
-logs and stop take --broker when the strategy has a node on both. The IBKR account is QUANTLAB_IB_ACCOUNT in .env; IB Gateway
+A running node answers over HTTP, read-only, on 127.0.0.1 and its own port (quantlab/live/api.py): /status, /account,
+/orders, /fills, /days, /logs, and /docs for the list. logs and stop take --broker when the strategy has a node on both. The IBKR account is QUANTLAB_IB_ACCOUNT in .env; IB Gateway
 runs on this laptop, logged in to that paper account.
 
 Before 2026-12-21 the simulated broker was its own command, `ql paper`, and an IBKR node's orders waited for `ql live send`.
@@ -116,7 +117,9 @@ def _start(args, settings) -> int:
         return 1
     first = first or {"detail": "still on its first tick (a long warm-up or training): it goes on in the background"}
     console.status(True, f"Node started for {name} on {broker}", f"process {pid}, every {args.every}")
-    console.fields([("Now", first["detail"]), ("Last day", first.get("latest") or "-")])
+    port = node.read_state(settings, name, broker).get("port")
+    console.fields([("Now", first["detail"]), ("Last day", first.get("latest") or "-"),
+                    ("API", f"http://127.0.0.1:{port}" if port else None, "(read-only: /status, /account, /orders; /docs lists them)")])
     if broker == IBKR:
         w = trade.waiting(settings.data_root, name)
         if w is not None:
@@ -157,11 +160,19 @@ def _list(args, settings) -> int:
                      (index or {}).get("latest") or "-",
                      f"${float(((index or {}).get('days') or [{}])[-1].get('equity') or 0):,.0f}" if index and index.get("days") else "-",
                      stats.get("Total Return", "-"), stats.get("Benchmark Return", "-"),
-                     ((state.get("last_result") or {}).get("state") or "-"), _next_open(settings, name, broker)])
+                     ((state.get("last_result") or {}).get("state") or "-"),
+                     f":{state['port']}" if state.get("port") and _running(settings, name, broker) else "-",
+                     _next_open(settings, name, broker)])
     console.table([("NAME", "<"), ("BROKER", "<"), ("NODE", "<"), ("SINCE", "<"), ("LAST DAY", "<"), ("EQUITY", ">"), ("RETURN", ">"),
-                   ("SPY", ">"), ("LAST TICK", "<"), ("NEXT OPEN", "<")], rows)
-    console.steps([("A node's log:", "uv run ql live logs <name>"), ("Its report:", "data/live/<name>/<broker>/report.html")])
+                   ("SPY", ">"), ("LAST TICK", "<"), ("API", "<"), ("NEXT OPEN", "<")], rows)
+    console.steps([("A node's log:", "uv run ql live logs <name>"), ("Its report:", "data/live/<name>/<broker>/report.html"),
+                   ("Ask a running node:", "curl http://127.0.0.1<API>/status  (also /account, /orders, /docs)")])
     return 0
+
+
+def _running(settings, name: str, broker: str) -> bool:
+    """A node answers on its port only while it runs."""
+    return node.status(settings, name, broker=broker) == node.RUNNING
 
 
 def _next_open(settings, name: str, broker: str) -> str:

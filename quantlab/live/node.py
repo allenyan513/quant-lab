@@ -30,10 +30,13 @@ What ends the strategy's time in memory, and what follows:
 The engine's own code is loaded once: after updating QuantLab, stop and start the node (its log says so when it sees it).
 
 Files, in <data>/live/<name>/<broker>/ next to the account (paper.py):
-    node.json    {"name", "broker", "pid", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
+    node.json    {"name", "broker", "pid", "port", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
     node.log     one line per tick and every start/stop; the tick's errors
     stop         asks the node to stop (a file rather than a signal: the same on Windows); removed when it has
     report.html  the account on one page (quantlab/engine/report.py write_paper)
+
+While it runs, a node answers questions about itself over HTTP, read-only, on 127.0.0.1:<port> (api.py: /health, /status,
+/account, /orders, /fills, /days, /logs; 2026-12-21). The port is its own, kept in node.json, from 8701 up.
 
 A node is "running" while its heartbeat is fresh: a node that was killed, or a laptop that restarted, shows "crashed"
 (`ql live start` resumes the same account). resume() starts every crashed node again as it was started; with
@@ -45,6 +48,7 @@ import argparse
 import functools
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -72,6 +76,7 @@ BEAT = 30                   # seconds between two heartbeats while the node slee
 STALE_BEATS = 3             # a heartbeat older than max(every, BEAT) * 3 (+ a tick's run time) means the node is gone
 TICK_TIMEOUT = 3600         # a tick may run this long with no heartbeat (the first one warms up, and may train) before the node counts as gone
 FIRST_WAIT = 1800           # ql live start waits this long for the node's first tick before it returns anyway
+FIRST_PORT, PORTS = 8701, 200   # a node's API port: the first free one from 8701 (api.py)
 DATA_RETRY = 1800           # after a data update that did not get the close: seconds before the node asks the source again
 RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
 
@@ -165,6 +170,26 @@ def log(settings, name: str, message: str, broker: str = SIM) -> None:
         f.write(f"{stamp}  {message}\n")
 
 
+def free_port(settings, name: str, broker: str = SIM) -> int:
+    """The port for this node's API: the one it had (node.json), else the first from FIRST_PORT that no other node has
+    recorded; in both cases only if nothing is listening on it now."""
+    def free(port: int) -> bool:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            # as the server binds it: a port this node just let go of is free at once, one somebody listens on is not
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                return False
+        return True
+    mine = read_state(settings, name, broker=broker).get("port")
+    taken = {read_state(settings, n, broker=b).get("port") for n, b in nodes(settings) if (n, b) != (name, broker)}
+    for port in [*([int(mine)] if mine else []), *range(FIRST_PORT, FIRST_PORT + PORTS)]:
+        if port not in taken and free(port):
+            return port
+    raise NodeError(f"no free port for {name}'s API between {FIRST_PORT} and {FIRST_PORT + PORTS - 1}")
+
+
 # -- One tick --
 
 def follow(settings, say) -> str:
@@ -226,11 +251,13 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
 
 # -- The node --
 
-def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, broker: str = SIM) -> None:
+def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, broker: str = SIM,
+        port: int | None = None) -> None:
     """The node's loop, until a stop file appears or the strategy fails: bring the data up to date (follow), tick, then sleep
     `every` seconds, looking for the stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
     the loop. Any other failed tick is logged and tried again at the next wake-up.
-    broker="ibkr": the trader is trade.Trader (the account is IBKR's, and each day's orders are sent to it)."""
+    broker="ibkr": the trader is trade.Trader (the account is IBKR's, and each day's orders are sent to it).
+    port: the node also answers over HTTP on 127.0.0.1:port for as long as the loop runs (api.py); None: no API."""
     say = functools.partial(log, settings, name, broker=broker)
     d = folder(settings, name, broker=broker)
     other = read_state(settings, name, broker=broker).get("pid")
@@ -241,6 +268,13 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
     _write_state(settings, name, broker, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
                  failed=None, ticking=None)
     say(f"node started (process {os.getpid()}, every {every} s)")
+    served = None
+    if port:
+        from . import api  # lazy: loads fastapi and uvicorn
+        served = api.serve(settings, name, broker, port)
+        say(f"API at {served.url} (read-only; {served.url}/docs lists what it answers)" if served else
+            f"the API could not start on port {port} (another program has it): the node trades on without it")
+        _write_state(settings, name, broker, port=port if served else None)
     engine, said, data_at = registry.engine_fingerprint(), False, 0.0
     trader, failed = (trade.Trader(settings) if broker == IBKR else paper.Trader(settings)), None
     try:
@@ -273,6 +307,8 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
                     beat = clock()
                     _write_state(settings, name, broker, heartbeat=beat)
     finally:
+        if served is not None:
+            served.stop()
         try:
             trader.close()
         except Exception:  # noqa: BLE001 -- the strategy's on_end_of_algorithm raised: the node still stops, and says so
@@ -288,6 +324,7 @@ def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> int:
         raise NodeError(f"{name} has a node running already (process {read_state(settings, name, broker=broker).get('pid')})")
     d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
+    port = free_port(settings, name, broker)
     kw: dict = {"stdin": subprocess.DEVNULL, "close_fds": True}
     if os.name == "nt":
         kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -296,8 +333,9 @@ def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> int:
     _write_state(settings, name, broker, failed=None, last_tick=None, last_result=None)     # before it starts: it writes these itself
     with (d / "node.log").open("a", encoding="utf-8") as out:
         proc = subprocess.Popen([sys.executable, "-m", "quantlab.live.node", "run", name, "--every", str(every),
-                                 "--broker", broker], stdout=out, stderr=out, **kw)
-    _write_state(settings, name, broker, pid=proc.pid, every=every, started_at=_now(), heartbeat=time.time(), stopped_at=None)
+                                 "--broker", broker, "--port", str(port)], stdout=out, stderr=out, **kw)
+    _write_state(settings, name, broker, pid=proc.pid, every=every, started_at=_now(), heartbeat=time.time(), stopped_at=None,
+                 port=port)
     return proc.pid
 
 
@@ -355,7 +393,7 @@ def _now() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """python -m quantlab.live.node run <name> [--every 600] [--broker ibkr]: what ql live start starts.
+    """python -m quantlab.live.node run <name> [--every 600] [--broker ibkr] [--port 8701]: what ql live start starts.
     python -m quantlab.live.node resume: what `ql autostart on` has the system run; a line per node it started.
     Not for people."""
 
@@ -364,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("name", nargs="?")
     p.add_argument("--every", type=int, default=EVERY)
     p.add_argument("--broker", choices=BROKERS, default=SIM)
+    p.add_argument("--port", type=int, default=None)
     args = p.parse_args(argv)
     if args.what == "resume":
         for broker, name, pid in resume(settings_mod.load()):
@@ -371,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.name:
         p.error("run needs the strategy's name")
-    run(settings_mod.load(), args.name, args.every, broker=args.broker)
+    run(settings_mod.load(), args.name, args.every, broker=args.broker, port=args.port)
     return 0
 
 

@@ -7,13 +7,14 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 from test_live_session import COUNTS, _session
 
 from quantlab.cli import main
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.engine import registry
-from quantlab.live import ibkr, node, paper, trade
+from quantlab.live import api, ibkr, node, paper, trade
 from quantlab.live.ibkr import LiveError
 from quantlab.live.paper import SIM
 from quantlab.live.trade import IBKR
@@ -217,6 +218,19 @@ def test_the_account_is_the_brokers_and_the_orders_are_sent(desk, broker, settin
     assert desk.evening(D0)[0] == "skipped" and broker.connects == [True]              # nothing new: the Gateway is not called,
     assert len(broker.sent) == 1                                                       # and nothing is sent twice
     assert not (desk.root / "live" / "daily" / SIM).exists() and paper.read_accounts(desk.root, "daily") is None
+
+
+def test_an_ibkr_nodes_api_says_what_ibkr_has_and_what_was_sent(desk, broker, settings):
+    desk.evening(D0)
+    client = TestClient(api.create_app(settings, "daily", IBKR))
+    acct = client.get("/account").json()
+    assert acct["equity"] == 250_000.0 and acct["broker"] == {"account": "DU1234567", "net_liq": 250_000.0, "cash": 250_000.0}
+    assert client.get("/status").json()["account"]["broker_account"] == "DU1234567"
+    orders = client.get("/orders").json()
+    assert orders["open"] == "2024-12-03" and [(o["symbol"], o["quantity"]) for o in orders["orders"]] == [("SPY", 2.0)]
+    assert orders["sent"]["by"] == "node" and [o["status"] for o in orders["sent"]["orders"]] == ["PreSubmitted"]
+    assert broker.connects == [True]                                                   # the API never calls the Gateway
+    assert TestClient(api.create_app(settings, "daily")).get("/account").status_code == 404      # the sim node is another node
 
 
 def test_sent_orders_fill_at_the_brokers_price(desk, broker, settings):

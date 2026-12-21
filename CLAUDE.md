@@ -12,7 +12,7 @@ keeps the rules, the docs explain. A change that makes a page untrue fixes the p
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
 writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Live trading runs only on laptops: `ql live start <name>`
 leaves a background node (`quantlab/live/node.py`) trading it forward, one node per strategy and broker, in `data/live/<name>/<broker>/`: `sim` (the default) is simulated money
-(`quantlab/live/paper.py`; until 2026-12-21 its own command, `ql paper`), `--broker ibkr` an IBKR paper account (`DU...`) through IB Gateway, where the node sends the orders itself (`quantlab/live/trade.py`). A node updates the data itself after each close, and `ql autostart on` brings the nodes back after a restart (`quantlab/live/autostart.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
+(`quantlab/live/paper.py`; until 2026-12-21 its own command, `ql paper`), `--broker ibkr` an IBKR paper account (`DU...`) through IB Gateway, where the node sends the orders itself (`quantlab/live/trade.py`). A running node answers read-only over HTTP on `127.0.0.1` and its own port (`quantlab/live/api.py`). A node updates the data itself after each close, and `ql autostart on` brings the nodes back after a restart (`quantlab/live/autostart.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
 
 ## Who can do what
 

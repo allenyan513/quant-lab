@@ -197,8 +197,8 @@ uv run ql live stop rsi_dip     # stop it; the account stays, and start carries 
 ```
 
 ```text
-NAME     BROKER  NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK  NEXT OPEN
-rsi_dip  sim     running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done       -
+NAME     BROKER  NODE     SINCE       LAST DAY    EQUITY      RETURN  SPY     LAST TICK  API    NEXT OPEN
+rsi_dip  sim     running  2026-12-03  2026-12-05  $1,004,120  0.41%   0.12%   done       :8701  -
 ```
 
 The account and the node's files are in `data/live/rsi_dip/sim/`, with a `report.html` updated after every new day.
