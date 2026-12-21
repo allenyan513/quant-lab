@@ -7,7 +7,7 @@ The engine (or ResearchBook) attaches the clock, data, object_store etc. through
 from __future__ import annotations
 
 import importlib
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
@@ -148,7 +148,8 @@ class Algorithm:
 
     @property
     def is_warming_up(self) -> bool:
-        return False
+        """True while the engine replays the days before the start that set_warm_up asked for (orders are refused then)."""
+        return bool(getattr(self._ctx, "warming_up", False))
 
     # -- Settings --
 
@@ -165,6 +166,24 @@ class Algorithm:
         self._cash = float(args[-1])
         if self._broker is not None:
             self._broker.set_cash(self._cash)
+
+    def set_warm_up(self, period, resolution=None) -> None:
+        """In initialize, as in QC: before the start, replay `period` so indicators and other state are ready on the first day.
+        set_warm_up(100) or set_warm_up(100, Resolution.DAILY): the 100 trading days before the start; set_warm_up(timedelta(days=30)):
+        the trading days in the 30 calendar days before it. While warming up, everything runs as usual (universe selection,
+        scheduled events, on_data, on_end_of_day) except trading: orders are refused, and is_warming_up is True.
+        on_warmup_finished runs once it is over (also with no warm-up)."""
+        check_resolution(resolution, "set_warm_up")
+        if isinstance(period, bool) or not isinstance(period, int | timedelta):
+            raise TypeError(f"set_warm_up takes a number of trading days or a timedelta, got {period!r}")
+        if (period if isinstance(period, int) else period.days) <= 0:
+            raise ValueError(f"set_warm_up needs a period of at least one day, got {period!r}")
+        setter = getattr(self._ctx, "set_warm_up", None)
+        if setter is None:
+            raise NotSupported("set_warm_up in the research environment", 2)
+        setter(period)
+
+    set_warmup = set_warm_up                                         # QC accepts both spellings
 
     def set_brokerage_model(self, brokerage, account_type=None) -> None:
         """The account (brokerage.py): set_brokerage_model(BrokerageName.INTERACTIVE_BROKERS_BROKERAGE, AccountType.MARGIN) to borrow

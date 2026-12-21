@@ -10,13 +10,16 @@ the day it is for (2026-12-02; before, it was skipped and set_alpha strategies e
 
 Trading (brokerage.py, 2026-11-26): on every trading day that has a daily bar, "open" runs before the first event at 09:30 or later (corporate actions, fill pending orders),
 and "close" runs after all events (mark to market at the close). On days with no daily bar (the daily production day) there is no open or close, and orders stay until the next time.
+
+Warm-up (set_warm_up, 2026-12-20, as in QC): before the first day, the trading days it asks for run the same timetable with no
+open or close and every order refused (Context.warming_up); then on_warmup_finished runs at 00:00 on the start date, with or without one.
 """
 from __future__ import annotations
 
 import inspect
 import json
 import traceback
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pandas as pd
 
@@ -71,6 +74,8 @@ class Engine(Context):
         self.on_day = None                            # (done, total, day) after each trading day: progress (ql backtest writes it to the run's row)
         self._train_first: list = []                  # train(callback) called in initialize: run on the first day at 00:00
         self._frozen: dict[str, date] = {}            # model version -> TRAINED_THROUGH, for models the algorithm loaded
+        self.warm_up: int | timedelta | None = None   # set_warm_up in initialize: trading days, or a span of calendar days
+        self.warm_days: list[date] = []               # the days warmed up on, before the start
 
     # -- What the Context needs --
 
@@ -107,6 +112,33 @@ class Engine(Context):
             return False
         self._train_first.append(callback)
         return True
+
+    def set_warm_up(self, period: int | timedelta) -> None:
+        if self._kind != "initialize":
+            raise ValueError("set_warm_up is allowed only in initialize")
+        self.warm_up = period
+
+    def warm_up_order_refused(self) -> None:
+        self._once("warm-up-order", f"{self._kind} placed an order while warming up: orders are refused until the start, "
+                                    f"{self.start}; check self.is_warming_up before trading, or trade in on_warmup_finished")
+
+    def _warm_sessions(self) -> list[date]:
+        """The trading days set_warm_up asked for, before the start. A live day the data does not reach yet gets the last bar
+        (D-1's) at its own close, so that day is left out here: each bar reaches on_data once."""
+        if self.warm_up is None or self.start is None:
+            return []
+        before = cal.prev_session(self.start)
+        if isinstance(self.warm_up, timedelta):
+            days = cal.sessions_between(self.start - self.warm_up, before)
+        else:
+            days = cal.sessions_between(self.start - timedelta(days=2 * self.warm_up + 10), before)[-self.warm_up:]
+        last = self.data_last_day
+        if (self.live_mode and not self.paper and last is not None and last == before
+                and days and days[-1] == last):
+            days = days[:-1]
+            self.log("LOG", f"Engine: warm-up stops at {days[-1] if days else 'nothing'}: {last}'s bar reaches on_data at "
+                            f"{self.start}'s close, the day it is for")
+        return days
 
     def record_training(self, meta: dict) -> None:
         """self.models.save(...) saved a model: one row in run.json's "training" list and a line in the log."""
@@ -221,6 +253,7 @@ class Engine(Context):
                 self.log("LOG", f"Engine: no trading days between {self.start} and {self.end}")
             day = None
             try:
+                self._warm()
                 for done, day in enumerate(self.sessions, 1):
                     self._day_events(day)
                     self._save_insights(day)
@@ -237,15 +270,32 @@ class Engine(Context):
         finally:
             set_resolver(old)
 
+    def _warm(self) -> None:
+        """set_warm_up's days, then on_warmup_finished (which runs with no warm-up too, as in QC)."""
+        self.warm_days = self._warm_sessions()
+        if self.warm_days:
+            self.log("LOG", f"Engine: warming up on {len(self.warm_days)} trading days, {self.warm_days[0]} to "
+                            f"{self.warm_days[-1]}; orders are refused until {self.start}")
+            self.warming_up = True
+            try:
+                for day in self.warm_days:
+                    self._day_events(day)
+            finally:
+                self.warming_up = False
+            self.algo._framework.emitted = []          # insights from the warm-up are not the run's
+        self.set_time(datetime.combine(self.start, time(0, 0)))
+        self._run_event("on_warmup_finished", self.algo.on_warmup_finished)
+
     def _day_events(self, day: date) -> None:
-        trading = self.data_last_day is not None and day <= self.data_last_day
+        has_data = self.data_last_day is not None and day <= self.data_last_day
+        trading = has_data and not self.warming_up      # warming up: the broker neither opens nor closes
         opened = False
         while self._train_first:
             self.set_time(datetime.combine(day, time(0, 0)))
             call = self._train_first.pop(0)
             self._run_event(f"train: {getattr(call, '__name__', 'model')}", call)
         for ev in self._timeline(day):
-            if self.paper and not trading and not before_open(ev.at):
+            if self.paper and not has_data and not before_open(ev.at):
                 break                                  # paper, the day the data does not reach yet: only what happens before its open
             if trading and not opened and ev.at.time() >= OPEN_TIME:
                 self._market_open(day)
