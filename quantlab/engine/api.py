@@ -200,11 +200,13 @@ class LiveSession:
                              initial=account, live_open=day if resume else None, opened=opened)
         self.engine.live_begin()
 
-    def advance(self, store: Store) -> dict:
-        """One more day, the one `next_open` names: `store` holds its data now. -> state()."""
+    def advance(self, store: Store, real: dict | None = None) -> dict:
+        """One more day, the one `next_open` names: `store` holds its data now. -> state().
+        real (ql live): that day's open happened at a real broker; its account now and its executions at that open
+        ({"cash", "positions", "fills"}: engine/paper.py PaperBroker.real_open) are taken instead of a simulated open."""
         if self.result is not None:
             raise RuntimeError(f"the session is closed ({self.result.status})")
-        self._run(lambda: self.engine.live_step(store))
+        self._run(lambda: self.engine.live_step(store, real))
         return self.state()
 
     def rest(self) -> None:

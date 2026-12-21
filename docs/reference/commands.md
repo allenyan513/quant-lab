@@ -29,6 +29,7 @@ uv run ql backtest my_idea                           # run its main.py: statisti
 uv run ql list                                       # every strategy, its last backtest and its paper account
 uv run ql paper start my_idea                        # a background node trades it forward on simulated money
 uv run ql paper list                                 # every node and its account (also: ql paper logs, ql paper stop)
+uv run ql live start my_idea                         # the same node on your IBKR paper account; ql live send sends its orders
 ```
 
 ## User commands: ql --help
@@ -61,6 +62,10 @@ an option. `ql --help` lists only these; the rest wait under `ql admin`.
 | `ql paper list` | Every node (`running`, `stopped`, `failed`, `crashed`) with its account: since, last day, equity, return against SPY, the last tick | anyone |
 | `ql paper logs <name> [-n 30]` | The node's log | anyone |
 | `ql paper stop <name>` | Stop the node after the tick in progress; the account stays and `ql paper start` carries it on | anyone |
+| `ql live check` | Connect to IB Gateway on this laptop, read-only: the IBKR paper account (`QUANTLAB_IB_ACCOUNT`), its money and positions | anyone |
+| `ql live start <name> [--every 10m] [--send]` | Start a background node that trades the strategy on the IBKR paper account: each evening it writes the orders for the next open. It sends nothing unless started with `--send` | anyone |
+| `ql live send <name>` | Show the orders waiting for the next open, ask, then send them as market-on-open orders (once per open, before 09:30 ET) | anyone |
+| `ql live list`, `ql live logs <name>`, `ql live stop <name>` | As `ql paper`; the list also says whether the next open's orders are sent | anyone |
 | `ql backtest <name> --run-dir <dir>` | Write the run folder there instead (with sharing on, such a run is still neither recorded nor uploaded) | anyone |
 
 A name that doesn't exist gets the nearest names (`did you mean momentum_top20?`) and, on a terminal, a prompt to type it

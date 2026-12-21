@@ -101,6 +101,7 @@ def test_a_new_account_then_one_day_for_each_day_of_data(desk, strategies):
     assert [s["reason"] for s in desk.accounts()["accounts"][0]["segments"]] == ["new account"]
 
 
+@pytest.mark.guard
 def test_the_account_trades_as_its_backtest(desk, strategies, store, tmp_path):
     """The point of keeping the strategy in memory: what the account stores, day by day, is what a backtest of those days gives."""
     root = strategies(qty=3)

@@ -78,36 +78,39 @@ def _start(args, settings) -> int:
     return 0
 
 
-def _nodes(args, settings) -> int:
-    names = node.nodes(settings)
+def _nodes(args, settings, extra=None) -> int:
+    """ql paper list, and ql live list (args.kind; extra: one more column, (title, name -> text))."""
+    kind = getattr(args, "kind", paper.PREFIX)
+    names = node.nodes(settings, kind)
     if not names:
-        console.status(True, "No paper nodes yet")
-        console.steps([("Start one:", "uv run ql paper start <name>")])
+        console.status(True, f"No {kind} nodes yet")
+        console.steps([("Start one:", f"uv run ql {kind} start <name>")])
         return 0
     rows = []
     for name in names:
-        acct, index = _account(settings, name)
+        acct, index = _account(settings, name, kind)
         stats = (index or {}).get("statistics") or {}
-        state = node.read_state(settings, name)
-        rows.append([name, node.status(settings, name), (acct or {}).get("start") or "-", (index or {}).get("latest") or "-",
+        state = node.read_state(settings, name, kind)
+        rows.append([name, node.status(settings, name, kind=kind), (acct or {}).get("start") or "-", (index or {}).get("latest") or "-",
                      f"${float(((index or {}).get('days') or [{}])[-1].get('equity') or 0):,.0f}" if index and index.get("days") else "-",
                      stats.get("Total Return", "-"), stats.get("Benchmark Return", "-"),
-                     ((state.get("last_result") or {}).get("state") or "-")])
+                     ((state.get("last_result") or {}).get("state") or "-"), *([extra[1](name)] if extra else [])])
     console.table([("NAME", "<"), ("NODE", "<"), ("SINCE", "<"), ("LAST DAY", "<"), ("EQUITY", ">"), ("RETURN", ">"),
-                   ("SPY", ">"), ("LAST TICK", "<")], rows)
-    console.steps([("A node's log:", "uv run ql paper logs <name>"), ("Its report:", "data/paper/<name>/report.html")])
+                   ("SPY", ">"), ("LAST TICK", "<"), *([(extra[0], "<")] if extra else [])], rows)
+    console.steps([("A node's log:", f"uv run ql {kind} logs <name>"), ("Its report:", f"data/{kind}/<name>/report.html")])
     return 0
 
 
-def _account(settings, name: str):
-    acct = paper.running(paper.read_accounts(settings.data_root, name))
-    return acct, (paper.read_days(settings.data_root, name, acct["id"]) if acct else None)
+def _account(settings, name: str, kind: str = paper.PREFIX):
+    acct = paper.running(paper.read_accounts(settings.data_root, name, kind))
+    return acct, (paper.read_days(settings.data_root, name, acct["id"], kind) if acct else None)
 
 
 def _logs(args, settings) -> int:
-    f = node.folder(settings, args.name) / "node.log"
+    kind = getattr(args, "kind", paper.PREFIX)
+    f = node.folder(settings, args.name, kind) / "node.log"
     if not f.is_file():
-        print(f"✗ {args.name} has no node log: start one with uv run ql paper start {args.name}", file=__import__("sys").stderr)
+        print(f"✗ {args.name} has no node log: start one with uv run ql {kind} start {args.name}", file=__import__("sys").stderr)
         return 1
     for line in f.read_text(encoding="utf-8").splitlines()[-max(1, args.n):]:
         print(line)
@@ -115,15 +118,16 @@ def _logs(args, settings) -> int:
 
 
 def _stop(args, settings) -> int:
-    before = node.status(settings, args.name)
+    kind = getattr(args, "kind", paper.PREFIX)
+    before = node.status(settings, args.name, kind=kind)
     if before in (node.NEVER, node.STOPPED, node.FAILED):
         console.status(True, f"{args.name} has no node running", f"({before})")
         return 0
     print(f"Stopping the {args.name} node (a tick that is running finishes first) ...")
-    if node.stop(settings, args.name):
-        console.status(True, f"{args.name} node stopped", "the account stays: ql paper start carries it on")
+    if node.stop(settings, args.name, kind=kind):
+        console.status(True, f"{args.name} node stopped", f"the account stays: ql {kind} start carries it on")
         return 0
-    console.status(False, f"{args.name} is still finishing a tick", "it stops right after; check with ql paper list")
+    console.status(False, f"{args.name} is still finishing a tick", f"it stops right after; check with ql {kind} list")
     return 1
 
 

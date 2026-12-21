@@ -52,7 +52,7 @@ No settings file is in git: the repository is public. `QUANTLAB_ENV_FILE=` (empt
 | `quantlab/models/` | How the platform finds a scoring model and scores a trained one (`trained.py`). The models themselves live with their strategy: `strategies/<name>/model_<version>.py` |
 | `quantlab/research/` | Research tools for any strategy: panels, evaluation, the experiment registry; the only package allowed to see the future. A product's own research code lives with its notebooks in `research/` |
 | `quantlab/engine/` | The engine: algorithms, backtests, the framework models |
-| `quantlab/live/` | Running strategies forward every day: the daily result files (`outputs.py`, the platform's only output) and paper trading (`paper.py`). The engine computes; this package decides what runs and stores it |
+| `quantlab/live/` | Running strategies forward every day: the daily result files (`outputs.py`, the platform's only output) paper trading (`paper.py`) and live trading on an IBKR paper account (`trade.py`, `ibkr.py`). The engine computes; this package decides what runs and stores it |
 | `quantlab/jobs/` | The daily pipeline, its run records, the deadline check, alerts |
 | `quantlab/cloud/` | Optional, the `cloud` extra: the bucket, the HTTP service (`/tasks`, `/files`). Nothing else imports it |
 | `quantlab/cli/` | The `ql` command line, one file per command or group, named after it (`ql backtest` is `backtest.py`). It only reads arguments, calls the packages above and prints; none of them imports it |

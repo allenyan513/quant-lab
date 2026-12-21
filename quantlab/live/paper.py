@@ -68,34 +68,36 @@ class PaperStrategy:
 
 # -- Paths and reads --
 
-def accounts_path(strategy_id: str) -> str:
-    return f"{PREFIX}/{strategy_id}/index.json"
+# kind: "paper", or "live" for an account at a real broker (quantlab/live/trade.py): the same files, under <data>/live/.
+
+def accounts_path(strategy_id: str, kind: str = PREFIX) -> str:
+    return f"{kind}/{strategy_id}/index.json"
 
 
-def days_path(strategy_id: str, account: str) -> str:
-    return f"{PREFIX}/{strategy_id}/{account}/index.json"
+def days_path(strategy_id: str, account: str, kind: str = PREFIX) -> str:
+    return f"{kind}/{strategy_id}/{account}/index.json"
 
 
-def day_path(strategy_id: str, account: str, day: date) -> str:
-    return f"{PREFIX}/{strategy_id}/{account}/{day.isoformat()}.json"
+def day_path(strategy_id: str, account: str, day: date, kind: str = PREFIX) -> str:
+    return f"{kind}/{strategy_id}/{account}/{day.isoformat()}.json"
 
 
 def _file(root: str | Path, rel: str) -> Path:
     return Path(root) / rel
 
 
-def read_accounts(root: str | Path, strategy_id: str) -> dict | None:
-    f = _file(root, accounts_path(strategy_id))
+def read_accounts(root: str | Path, strategy_id: str, kind: str = PREFIX) -> dict | None:
+    f = _file(root, accounts_path(strategy_id, kind))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
-def read_days(root: str | Path, strategy_id: str, account: str) -> dict | None:
-    f = _file(root, days_path(strategy_id, account))
+def read_days(root: str | Path, strategy_id: str, account: str, kind: str = PREFIX) -> dict | None:
+    f = _file(root, days_path(strategy_id, account, kind))
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
-def read_day(root: str | Path, strategy_id: str, account: str, day: date) -> dict:
-    f = _file(root, day_path(strategy_id, account, day))
+def read_day(root: str | Path, strategy_id: str, account: str, day: date, kind: str = PREFIX) -> dict:
+    f = _file(root, day_path(strategy_id, account, day, kind))
     if not f.is_file():
         raise FileNotFoundError(f"{strategy_id} account {account} has no stored day {day}")
     return json.loads(f.read_text(encoding="utf-8"))
@@ -111,6 +113,9 @@ class Trader:
     """One strategy's paper account, traded forward in this process: what a `ql paper` node holds for as long as it runs.
     The strategy stays in memory between ticks (a LiveSession); the files are written through, one trading day at a time,
     and are all a restart needs."""
+
+    kind = PREFIX                                     # the folder under <data>/, and what the session's run.json says it is
+    keep = ()                                         # errors that are not the session's: it stays in memory (trade.Trader)
 
     def __init__(self, settings):
         self.settings = settings
@@ -135,8 +140,9 @@ class Trader:
                 self._read = False
                 self.session.rest()                       # the node sleeps now: the data read in this tick is let go
             return got
-        except BaseException:
-            self._drop()
+        except BaseException as e:
+            if not isinstance(e, self.keep):
+                self._drop()
             raise
 
     def close(self) -> None:
@@ -162,9 +168,9 @@ class Trader:
         while self.session.next_open <= last:
             written.append(self._advance(store, now))
         if opened is None and not written:
-            return "skipped", "; ".join([f"{day_path(strategy.id, self._acct['id'], last)} already exists", *notes])
+            return "skipped", "; ".join([f"{day_path(strategy.id, self._acct['id'], last, self.kind)} already exists", *notes])
         day, doc = written[-1] if written else opened
-        detail = (f"{day_path(strategy.id, self._acct['id'], day)}: equity {doc['equity']:,.2f}, "
+        detail = (f"{day_path(strategy.id, self._acct['id'], day, self.kind)}: equity {doc['equity']:,.2f}, "
                   f"{len(doc['positions'])} positions, {len(doc['open_orders'])} orders for {self.session.next_open}")
         if len(written) > 1:
             detail += f" ({len(written)} days written)"
@@ -173,17 +179,21 @@ class Trader:
     def _begin(self, store, strategy: PaperStrategy, last: date, now, notes: list[str]) -> tuple[date, dict] | None:
         """Start the strategy: on a new account (its opening file is written: -> (day, file)), or on the one stored."""
         from quantlab.engine.api import LiveSession  # lazy: loads pandas
-        accounts = read_accounts(self.root, strategy.id) or {"strategy": strategy.id, "accounts": []}
+        accounts = read_accounts(self.root, strategy.id, self.kind) or {"strategy": strategy.id, "accounts": []}
         acct = running(accounts)
-        index = read_days(self.root, strategy.id, acct["id"]) if acct else None
-        if acct is None:
-            acct = {"id": f"a{len(accounts['accounts']) + 1}", "start": cal.next_session(last).isoformat(), "end": None,
+        index = read_days(self.root, strategy.id, acct["id"], self.kind) if acct else None
+        new = acct is None
+        if new:
+            acct = {"id": f"a{len(accounts['accounts']) + 1}", "start": None, "end": None,
                     "status": "running", "cash": None, "reason": None, "segments": []}
             accounts["accounts"].append(acct)
         index = index or {"strategy": strategy.id, "account": acct["id"], "latest": None, "next_open": None, "days": []}
         latest = max((date.fromisoformat(d["day"]) for d in index["days"]), default=None)
-        prev = read_day(self.root, strategy.id, acct["id"], latest) if latest else None
-        day = cal.next_session(latest or last)            # the day the account waits for
+        prev = read_day(self.root, strategy.id, acct["id"], latest, self.kind) if latest else None
+        # the day the account waits for, and the account it has: a stored one goes on from its last day
+        day, account = (cal.next_session(latest), _account_of(prev)) if prev else self._first(strategy, last)
+        if new:
+            acct["start"] = day.isoformat()
         seg = acct["segments"][-1] if acct["segments"] else None
         changed = seg is not None and registry.same(seg["code"], strategy.code) is False
         reason = "new account" if prev is None else "code changed" if changed else "restarted"
@@ -199,19 +209,21 @@ class Trader:
         if prev is not None:
             notes.append(f"{reason}: segment {seg['n']} starts fresh on the account as it was after {latest}")
 
-        folder = self.root / PREFIX / strategy.id / acct["id"]
+        folder = self.root / self.kind / strategy.id / acct["id"]
         run_dir = folder / "runs" / f"s{seg['n']}"
         shutil.rmtree(run_dir, ignore_errors=True)        # a segment that is started again: only this session's files
-        self.session = LiveSession(strategy.dir, store=store, day=day, account=_account_of(prev) if prev else None,
-                                   resume=prev is not None, objects_dir=folder / "objects", kind="paper", run_dir=run_dir,
+        self.session = LiveSession(strategy.dir, store=store, day=day, account=account, resume=account is not None,
+                                   objects_dir=folder / "objects", kind=self.kind, run_dir=run_dir,
                                    run_id=f"{strategy.id}-{acct['id']}-s{seg['n']}")
         self.strategy, self._accounts, self._acct, self._seg, self._index = strategy, accounts, acct, seg, index
         self._held = {p["sid"]: p.get("since") for p in prev["positions"]} if prev else {}
         self._log_at, self._read = 0, True
         self._run(self.session.begin, f"could not start for {day}")
         if prev is not None:
-            _write(self.root, accounts_path(strategy.id), accounts)       # the segment, recorded
+            _write(self.root, accounts_path(strategy.id, self.kind), accounts)       # the segment, recorded
             return None
+        if account is not None:
+            return None                                   # an account that exists elsewhere (a broker's): its first file is its first day
         st = self.session.state()                         # a new account: the night before its first day
         acct["cash"] = st["start_cash"]
         return self._store(cal.prev_session(day), st, now, {
@@ -222,8 +234,11 @@ class Trader:
     def _advance(self, store, now) -> tuple[date, dict]:
         """One more day: the one the session waits for. -> (day, its file)."""
         day, self._read = self.session.next_open, True
-        st = self._run(lambda: self.session.advance(store), f"failed on {day}")
+        real = self._real(day)                            # before the strategy moves: if this fails, the session is as it was
+        st = self._run(lambda: self.session.advance(store, real), f"failed on {day}")
         row = st["days"][-1]
+        if self._acct["cash"] is None:
+            self._acct["cash"] = st["start_cash"]
         positions = [{**p, "since": self._held.get(p["sid"]) or row["day"]} for p in _weighted(row["positions"], row["equity"])]
         self._held = {p["sid"]: p["since"] for p in positions}
         return self._store(day, st, now, {
@@ -231,6 +246,19 @@ class Trader:
             "dividends": row["dividends"], "positions": positions,
             "fills": [_fill(f) for f in st["fills"] if f["day"] == row["day"]],
             "orders_next": _orders_between(st["orders"], _at_open(day), _at_open(cal.next_session(day)))})
+
+    def _first(self, strategy: PaperStrategy, last: date) -> tuple[date, dict | None]:
+        """A new account: (the day it waits for, the account it starts with). Paper: the day after the data's last, with
+        the cash set_cash gives (None)."""
+        return cal.next_session(last), None
+
+    def _real(self, day: date) -> dict | None:
+        """What a real broker did at `day`'s open (LiveSession.advance's `real`). Paper: None, the open is simulated."""
+        return None
+
+    def _more(self, day: date) -> dict:
+        """More fields for `day`'s file."""
+        return {}
 
     def _run(self, call, what: str):
         """A call into the strategy's session. If it fails, or the strategy calls quit(), the session is over: PaperError."""
@@ -261,10 +289,11 @@ class Trader:
         s, acct, seg, index = self.strategy, self._acct, self._seg, self._index
         stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         doc = {"format": FORMAT, "strategy": s.id, "account": acct["id"], "segment": seg["n"], "day": day.isoformat(), **body,
+               **self._more(day),
                "open_orders": st["open_orders"], "next_order_id": st["next_order_id"], "log": self._lines(),
                "code": s.code, "engine": registry.engine_fingerprint(), "commit": self.settings.code_version,
                "data_version": self.session.engine.store.version, "generated_at": stamp}
-        _write(self.root, day_path(s.id, acct["id"], day), doc)
+        _write(self.root, day_path(s.id, acct["id"], day, self.kind), doc)
         index["days"].append({"day": doc["day"], "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
@@ -273,8 +302,8 @@ class Trader:
         index["days"].sort(key=lambda r: r["day"])
         index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
         index["latest"], index["next_open"] = index["days"][-1]["day"], self.session.next_open.isoformat()
-        _write(self.root, days_path(s.id, acct["id"]), index)
-        _write(self.root, accounts_path(s.id), self._accounts)
+        _write(self.root, days_path(s.id, acct["id"], self.kind), index)
+        _write(self.root, accounts_path(s.id, self.kind), self._accounts)
         return day, doc
 
 
@@ -311,7 +340,7 @@ def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
 # -- Reading an account the way a backtest's run directory is read (quantlab/engine/report.py) --
 
 def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], limit: int, offset: int = 0,
-          symbol: str | None = None) -> dict:
+          symbol: str | None = None, kind: str = PREFIX) -> dict:
     """{total, orders}: the account's fills, newest first, in the shape of a backtest's trades.csv rows.
     Reads only the day files the page needs (the days index counts each day's fills); a symbol filter reads every day with fills."""
     want = symbol.strip().upper() if symbol else None
@@ -319,7 +348,7 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
     out: list[dict] = []
 
     def of(r: dict) -> list[dict]:
-        doc = read_day(root, strategy_id, account, date.fromisoformat(r["day"]))
+        doc = read_day(root, strategy_id, account, date.fromisoformat(r["day"]), kind)
         return [{"day": r["day"], "symbol": f["symbol"], "quantity": f["quantity"], "price": f["price"], "fee": f["fee"],
                  "tag": f.get("tag") or ""} for f in reversed(doc["fills"])]
 

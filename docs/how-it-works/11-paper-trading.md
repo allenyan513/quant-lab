@@ -1,6 +1,6 @@
 # Paper trading
 
-Paper trading runs a strategy forward, one trading day at a time, on simulated money, on your laptop. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a node works, what happens when the code changes or the node restarts, and where every day is kept.
+Paper trading runs a strategy forward, one trading day at a time, on simulated money, on your laptop. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a node works, what happens when the code changes or the node restarts, and where every day is kept. The same node on an IBKR paper account: [Live trading](13-live-trading.md).
 
 > [!NOTE]
 > Until 2026-12-07 the daily pipeline could also paper trade in the cloud (`paper_trade` in `config.json`, `ql admin paper enable/list/run`). That path was removed; a `config.json` that still has `paper_trade` is refused with a note to delete the key.

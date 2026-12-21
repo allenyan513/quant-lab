@@ -3,6 +3,8 @@ keeps each day's positions, so one replay can rebuild every stored day. The fill
 
     PaperBroker(ctx)                   the simulated broker of a paper run (run_algorithm(..., paper=True))
     broker.seed(cash, positions)       start from a previous segment's account instead of set_cash; called right after initialize
+    broker.real_open(day, real)        `day`'s open happened at a real broker (ql live): its fills and its account are taken
+                                       as they are, nothing is simulated
     broker.positions()                 what it holds now: [{"symbol", "sid", "quantity", "avg_price", "price"}, ...]
     broker.positions_by_day            {day: positions at that day's close}
     holdings_of(broker)                the same for any Broker (a backtest writes its holdings at the end with it)
@@ -20,7 +22,7 @@ from __future__ import annotations
 import math
 from datetime import date, datetime
 
-from .brokerage import OPEN_TIME, Broker, Order, OrderStatus, OrderType
+from .brokerage import OPEN_TIME, Broker, Fill, Order, OrderStatus, OrderType
 
 
 class PaperBroker(Broker):
@@ -59,6 +61,63 @@ class PaperBroker(Broker):
             self._last_close = (as_of, self.cash, self.ctx.benchmark_rate(as_of) if self.cash else None)
             self._borrow_per_year = sum(-h.holdings_value * self.borrow_rate_of(h.symbol) for h in self.portfolio.values() if h.quantity < 0)
         self.seeded = True
+
+    def real_open(self, day: date, real: dict) -> None:
+        """`day`'s open happened at a real broker (ql live): nothing is simulated. real: the account as the broker has it
+        now and its executions at that open: {"cash", "positions": [{"sid", "quantity", "avg_price"}],
+        "fills": [{"sid", "quantity" (signed), "price", "fee"}]}.
+        An order waiting for this open is filled by the executions of its stock (in part, if they are fewer), at their
+        average price and fee; one with none is canceled (it was not sent, or the broker did not fill it). Then the account
+        is the broker's: its cash and its positions, whatever the reason they differ (dividends and interest it paid, a
+        split, a trade made elsewhere), and the close ahead charges no interest of its own."""
+        self._close = {}
+        held = sorted(h.symbol.id.sid for h in self.portfolio.values() if h.invested and h.symbol.id.sid is not None)
+        if held:                                      # the last accepted closes follow a split, as at a simulated open
+            for r in self.ctx.market_portal(day).rows_on("splits", day, held, ["sid", "ratio"]).itertuples():
+                for ref in (self._mark, self._kept):
+                    if r.ratio and r.ratio > 0 and int(r.sid) in ref:
+                        ref[int(r.sid)] /= float(r.ratio)
+        got: dict[int, list[float]] = {}              # sid -> [shares left to hand out, all shares, their value, their fees]
+        for f in real.get("fills") or []:
+            g = got.setdefault(int(f["sid"]), [0.0, 0.0, 0.0, 0.0])
+            q = float(f["quantity"])
+            g[0], g[1], g[2], g[3] = g[0] + q, g[1] + q, g[2] + q * float(f["price"]), g[3] + float(f.get("fee") or 0.0)
+        for o in sorted((o for o in self.pending if o.time < datetime.combine(day, OPEN_TIME)), key=lambda o: o.id):
+            self._unwait(o)
+            g = got.get(o.symbol.id.sid)
+            if g is None or not g[1] or g[0] * o.quantity <= 0:
+                o.status = OrderStatus.CANCELED
+                self._event(o, f"the broker has no execution for it at the {day} open (not sent, or not filled); order canceled")
+                continue
+            wanted, q = o.quantity, math.copysign(min(abs(o.quantity), abs(g[0])), o.quantity)
+            price, fee = g[2] / g[1], g[3] * abs(q / g[1])
+            g[0] -= q
+            self.cash -= q * price + fee
+            self._trade_flow(self.portfolio[o.symbol].quantity, q, price, fee)
+            self._mark.setdefault(o.symbol.id.sid, price)
+            self.portfolio[o.symbol]._apply_fill(q, price, fee)
+            self.traded += abs(q * price)
+            o.quantity, o.status, o.price, o.fee, o.filled_on = q, OrderStatus.FILLED, price, fee, day
+            self.fills.append(Fill(day, o.id, o.symbol.value, o.symbol.id.sid, q, price, fee, o.tag))
+            self._event(o, f"the broker filled {q:g} of {wanted:g} shares" if q != wanted else "")
+        # the broker's account is the truth
+        theirs = {int(p["sid"]): p for p in real["positions"]}
+        differ = []
+        for sid in sorted(set(theirs) | set(held)):
+            h = self.portfolio[self.ctx.symbol_of(sid)]
+            q = float(theirs[sid]["quantity"]) if sid in theirs else 0.0
+            if abs(h.quantity - q) > 1e-9:
+                differ.append(f"{h.symbol.value} {h.quantity:g} -> {q:g}")
+            h.quantity = q
+            if sid in theirs and theirs[sid].get("avg_price"):
+                h.average_price = float(theirs[sid]["avg_price"])
+        cash = float(real["cash"])
+        if abs(cash - self.cash) > 0.005:
+            differ.append(f"cash {self.cash:,.2f} -> {cash:,.2f}")
+        if differ:
+            self.ctx.log("LOG", f"Account taken from the broker at the {day} open: " + ", ".join(differ))
+        self.cash = cash
+        self._last_close, self._borrow_per_year = None, 0.0      # its cash has the interest and the borrow fees in it already
 
     def positions(self) -> list[dict]:
         return holdings_of(self)
