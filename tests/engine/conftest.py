@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from test_timeline import truncate
 
 from quantlab.engine.api import run_algorithm
 
@@ -68,6 +69,18 @@ class Output:
 
     def run_json(self) -> dict:
         return json.loads((self.run_dir / "run.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def cut(store, tmp_path_factory):
+    """cut(day): the fake data as it was at day's close, made once per day for the whole test run."""
+    root, made = tmp_path_factory.mktemp("cut"), {}
+
+    def at(day: date):
+        if day not in made:
+            made[day] = truncate(store, root / str(day), day)
+        return made[day]
+    return at
 
 
 @pytest.fixture

@@ -1,24 +1,31 @@
 """Paper trading nodes: one background Python process per strategy that trades it forward on simulated money (2026-12-03).
 
-    ql paper start <name>      tick once now (opens the account, places the first orders), then spawn the node
+    ql paper start <name>      start the node; it opens the account (or carries it on) and places the first orders
     ql paper list / logs / stop
 
-A node is a small loop that sleeps. Every `every` seconds it wakes, writes a heartbeat, and runs one **tick** in a child
-process (`python -m quantlab.live.node tick <name>`):
+A node is a long-lived process that **keeps the strategy in memory** (2026-12-20; a paper.Trader, which holds an
+engine/api.LiveSession), as QuantConnect keeps a live algorithm. It sleeps, and every `every` seconds it wakes, writes a
+heartbeat, and runs one **tick**:
 
     the data copy follows the master's newest version (mirror.ensure_fresh)
-    T = the last day with data;  D = the trading day after it
-    paper.step(settings, store, strategy, D): replay, write every day not stored yet (a laptop that slept catches up here),
-                                              or "skipped" when T is stored already
+    T = the last day with data
+    trader.tick(store, strategy, T): the strategy moves forward one day for every day the data has and the account has not
+                                     (a laptop that slept catches up here, day by day), or "skipped" when T is traded already
     report.html for the account
 
-A tick in a child process returns its memory when it ends (a replay can take gigabytes), and it loads main.py fresh, so
-an edited strategy trades as a new segment from the next day on, its cash and positions kept (paper.step's rule).
+What ends the strategy's time in memory, and what follows:
+    the code or its parameters changed   the tick sees the new fingerprint and starts the strategy again in this process:
+                                         the account goes on, a new segment is recorded (paper.py)
+    ql paper stop, a restart, a kill     `ql paper start` starts it again from the stored account
+    the strategy fails                   it raised, can't be loaded, its folder is gone, or it called quit(): the node stops,
+                                         "failed" with the reason (as QuantConnect stops an algorithm on a runtime error);
+                                         fix it and `ql paper start`
+    anything else fails                  (the data copy, a full disk) logged, and tried again at the next wake-up
+The engine's own code is loaded once: after updating QuantLab, stop and start the node (its log says so when it sees it).
 
 Files, in <data>/paper/<name>/ next to the account (paper.py):
-    node.json    {"name", "pid", "every", "started_at", "heartbeat", "last_tick", "last_result", "stopped_at"}
+    node.json    {"name", "pid", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
     node.log     one line per tick and every start/stop; the tick's errors
-    lock         held while a tick runs: one tick per strategy at a time
     stop         asks the node to stop (a file rather than a signal: the same on Windows); removed when it has
     report.html  the account on one page (quantlab/engine/report.py write_paper)
 
@@ -33,7 +40,7 @@ import os
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -51,12 +58,13 @@ EVERY = 600                 # seconds between two ticks (ql paper start --every)
 MIN_EVERY = 30
 BEAT = 30                   # seconds between two heartbeats while the node sleeps
 STALE_BEATS = 3             # a heartbeat older than max(every, BEAT) * 3 (+ a tick's run time) means the node is gone
-TICK_TIMEOUT = 3600         # one tick may run this long before the node gives up on it
-RUNNING, CRASHED, STOPPED, NEVER = "running", "crashed", "stopped", "never started"
+TICK_TIMEOUT = 3600         # a tick may run this long with no heartbeat (the first one warms up, and may train) before the node counts as gone
+FIRST_WAIT = 1800           # ql paper start waits this long for the node's first tick before it returns anyway
+RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
 
 
 class NodeError(QuantLabError):
-    """A node can't start (already running, the first tick failed) or stop."""
+    """A node can't start (already running) or go on (its strategy's folder is gone)."""
 
 
 def folder(settings, name: str) -> Path:
@@ -98,15 +106,15 @@ def _write_state(settings, name: str, **changes) -> dict:
 
 def status(settings, name: str, now: float | None = None) -> str:
     """RUNNING while the node's heartbeat is fresh; CRASHED when it has a pid but went quiet (killed, laptop restarted);
-    STOPPED after `ql paper stop`; NEVER when no node was ever started for it."""
+    STOPPED after `ql paper stop`; FAILED when it stopped because its strategy failed; NEVER when no node was ever started."""
     state = read_state(settings, name)
     if not state:
         return NEVER
     if not state.get("pid"):
-        return STOPPED
+        return FAILED if state.get("failed") else STOPPED
     every = max(int(state.get("every") or EVERY), BEAT)
     age = (now or time.time()) - float(state.get("heartbeat") or 0)
-    busy = TICK_TIMEOUT if (folder(settings, name) / "lock").exists() else 0
+    busy = TICK_TIMEOUT if state.get("ticking") else 0
     return RUNNING if age <= every * STALE_BEATS + busy and _alive(int(state["pid"])) is not False else CRASHED
 
 
@@ -139,91 +147,68 @@ def log(settings, name: str, message: str) -> None:
 
 # -- One tick --
 
-@contextmanager
-def _lock(settings, name: str):
-    """One tick per strategy at a time: the lock file holds the pid of the process ticking; a lock left by a dead process is
-    taken over."""
-    path = folder(settings, name) / "lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    for _ in range(2):
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            try:
-                holder = int(path.read_text().strip() or 0)
-            except (OSError, ValueError):
-                holder = 0
-            if holder and _alive(holder) is not False and holder != os.getpid():
-                raise NodeError(f"{name} is trading already (process {holder}): try again when it is done") from None
-            path.unlink(missing_ok=True)
-    else:
-        raise NodeError(f"could not take {path}")
-    try:
-        os.write(fd, str(os.getpid()).encode())
-        os.close(fd)
-        yield
-    finally:
-        path.unlink(missing_ok=True)
-
-
-def tick(settings, name: str) -> dict:
-    """Trade every day that is due for one strategy, in this process: {"state", "detail", "latest"}. state: done (days
-    written), skipped (nothing new: the next day's data isn't there yet), waiting (no data at all). Raises on a failure."""
-
+def tick(settings, name: str, trader: paper.Trader) -> dict:
+    """Trade every day that is due for one strategy, with the trader the node holds: {"state", "detail", "latest"}. state: done
+    (days written), skipped (nothing new: the next day's data isn't there yet), waiting (no data at all). Raises on a failure:
+    NodeError or paper.PaperError when the strategy can't go on."""
     d = registry.STRATEGIES / name
     if not (d / "main.py").is_file():
         raise NodeError(f"no strategy {name!r} (strategies/{name}/main.py)")
-    with _lock(settings, name):
-        mirror.ensure_fresh(settings, log=lambda message: log(settings, name, message))
-        store = Store(settings.data_root)
-        last = updated_through(store)
-        if last is None:
-            return {"state": "waiting", "detail": "no data yet: uv run ql data update", "latest": None}
-        config = strategy_config.load(d)
-        strategy = paper.PaperStrategy(name, d, registry.code_fingerprint(d) or "", dict(config.parameters))
-        due = cal.next_session(last)
-        state, detail = paper.step(settings, store, strategy, due)
-        if state == "skipped":
-            detail = f"nothing new: {last} is traded; waiting for its next day's data (orders fill at the {due} open)"
-        account = paper.running(paper.read_accounts(settings.data_root, name))
-        if account is not None:
-            report.write_paper(settings.data_root, name, account["id"])
-        index = paper.read_days(settings.data_root, name, account["id"]) if account else None
-        return {"state": state, "detail": detail, "latest": (index or {}).get("latest")}
-
-
-def tick_in_child(settings, name: str, timeout: int = TICK_TIMEOUT) -> dict:
-    """tick() in a fresh Python process (its memory goes when it ends; main.py is loaded fresh). Its errors go to node.log;
-    the result is its last line of output. {"state": "failed", "detail": ...} when it raised or timed out."""
-    with (folder(settings, name) / "node.log").open("a", encoding="utf-8") as err:
-        try:
-            done = subprocess.run([sys.executable, "-m", "quantlab.live.node", "tick", name], stdout=subprocess.PIPE,
-                                  stderr=err, stdin=subprocess.DEVNULL, text=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired:
-            return {"state": "failed", "detail": f"the tick took longer than {timeout} s and was stopped"}
-    lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
-    if done.returncode == 0 and lines:
-        return json.loads(lines[-1])
-    detail = json.loads(lines[-1]).get("detail") if lines else f"exit {done.returncode}: see node.log"
-    return {"state": "failed", "detail": detail}
+    mirror.ensure_fresh(settings, log=lambda message: log(settings, name, message))
+    store = Store(settings.data_root)
+    last = updated_through(store)
+    if last is None:
+        return {"state": "waiting", "detail": "no data yet: uv run ql data update", "latest": None}
+    config = strategy_config.load(d)
+    strategy = paper.PaperStrategy(name, d, registry.code_fingerprint(d) or "", dict(config.parameters))
+    state, detail = trader.tick(store, strategy, last)
+    if state == "skipped":
+        note = detail.partition("; ")[2]
+        detail = (f"nothing new: {last} is traded; waiting for its next day's data (orders fill at the "
+                  f"{cal.next_session(last)} open)" + (f"; {note}" if note else ""))
+    account = paper.running(paper.read_accounts(settings.data_root, name))
+    if account is not None:
+        report.write_paper(settings.data_root, name, account["id"])
+    index = paper.read_days(settings.data_root, name, account["id"]) if account else None
+    return {"state": state, "detail": detail, "latest": (index or {}).get("latest")}
 
 
 # -- The node --
 
 def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time) -> None:
-    """The node's loop, until a stop file appears: tick, then sleep `every` seconds, looking for the stop file every second
-    and writing a heartbeat every BEAT seconds.
-    A failed tick is logged and tried again at the next wake-up."""
+    """The node's loop, until a stop file appears or the strategy fails: tick, then sleep `every` seconds, looking for the
+    stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
+    the loop. Any other failed tick is logged and tried again at the next wake-up."""
     d = folder(settings, name)
+    other = read_state(settings, name).get("pid")
+    if other and other != os.getpid() and _alive(int(other)) and status(settings, name) == RUNNING:
+        log(settings, name, f"not started: process {other} is this strategy's node already")
+        return
     (d / "stop").unlink(missing_ok=True)
-    _write_state(settings, name, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None)
+    _write_state(settings, name, pid=os.getpid(), every=every, started_at=_now(), heartbeat=clock(), stopped_at=None,
+                 failed=None, ticking=None)
     log(settings, name, f"node started (process {os.getpid()}, every {every} s)")
+    engine, said = registry.engine_fingerprint(), False
+    trader, failed = paper.Trader(settings), None
     try:
         while not (d / "stop").exists():
-            result = tick_in_child(settings, name)
-            _write_state(settings, name, last_tick=_now(), last_result=result, heartbeat=clock())
+            _write_state(settings, name, ticking=_now(), heartbeat=clock())
+            try:
+                result = tick(settings, name, trader)
+            except (paper.PaperError, NodeError) as e:
+                failed = str(e)
+                result = {"state": "failed", "detail": failed}
+            except Exception as e:  # noqa: BLE001 -- not the strategy's doing (the data copy, a disk): said, and tried again
+                result = {"state": "failed", "detail": f"{type(e).__name__}: {e} (tried again at the next wake-up)"}
+                log(settings, name, traceback.format_exc().rstrip())
+            _write_state(settings, name, last_tick=_now(), last_result=result, heartbeat=clock(), ticking=None, failed=failed)
             log(settings, name, f"{result['state']}: {result['detail']}")
+            if failed:
+                break
+            if not said and registry.engine_fingerprint() != engine:
+                said = True
+                log(settings, name, f"QuantLab's engine changed on disk: this node still runs the one it started with. "
+                                    f"To use the new one: uv run ql paper stop {name}, then start it again")
             wake, beat = clock() + every, clock()
             while clock() < wake and not (d / "stop").exists():
                 sleep(min(1.0, max(0.0, wake - clock())))       # looks for the stop file every second
@@ -231,9 +216,13 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
                     beat = clock()
                     _write_state(settings, name, heartbeat=beat)
     finally:
+        try:
+            trader.close()
+        except Exception:  # noqa: BLE001 -- the strategy's on_end_of_algorithm raised: the node still stops, and says so
+            log(settings, name, traceback.format_exc().rstrip())
         (d / "stop").unlink(missing_ok=True)
-        _write_state(settings, name, pid=None, stopped_at=_now())
-        log(settings, name, "node stopped")
+        _write_state(settings, name, pid=None, stopped_at=_now(), failed=failed, ticking=None)
+        log(settings, name, "node stopped: the strategy failed; fix it, then uv run ql paper start " + name if failed else "node stopped")
 
 
 def spawn(settings, name: str, every: int = EVERY) -> int:
@@ -247,6 +236,7 @@ def spawn(settings, name: str, every: int = EVERY) -> int:
         kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True              # its own session: closing the terminal doesn't end it
+    _write_state(settings, name, failed=None, last_tick=None, last_result=None)     # before it starts: it writes these itself
     with (d / "node.log").open("a", encoding="utf-8") as out:
         proc = subprocess.Popen([sys.executable, "-m", "quantlab.live.node", "run", name, "--every", str(every)],
                                 stdout=out, stderr=out, **kw)
@@ -254,11 +244,26 @@ def spawn(settings, name: str, every: int = EVERY) -> int:
     return proc.pid
 
 
+def first_result(settings, name: str, wait: float = FIRST_WAIT, sleep=time.sleep) -> dict | None:
+    """What the node spawned just now did in its first tick (`ql paper start` shows it): its last_result, once it has one.
+    None when it has none after `wait` seconds (a long warm-up or training: it goes on in the background), or it is gone."""
+    waited = 0.0
+    while waited < wait:
+        state = read_state(settings, name)
+        if state.get("last_result"):
+            return state["last_result"]
+        if status(settings, name) != RUNNING:
+            return None
+        sleep(0.5)
+        waited += 0.5
+    return None
+
+
 def stop(settings, name: str, wait: float = 120, sleep=time.sleep) -> bool:
     """Ask the node to stop and wait for it (a tick that is running finishes first). True when it has stopped within `wait`
     seconds; False when it is still finishing a tick (it stops right after). A crashed node is just marked stopped."""
     state = status(settings, name)
-    if state in (STOPPED, NEVER):
+    if state in (STOPPED, FAILED, NEVER):
         return True
     if state == CRASHED:
         _write_state(settings, name, pid=None, stopped_at=_now())
@@ -279,23 +284,14 @@ def _now() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """python -m quantlab.live.node run <name> [--every 600] | tick <name>: what ql paper starts; not for people."""
+    """python -m quantlab.live.node run <name> [--every 600]: what ql paper start starts; not for people."""
 
     p = argparse.ArgumentParser(prog="python -m quantlab.live.node")
-    p.add_argument("what", choices=["run", "tick"])
+    p.add_argument("what", choices=["run"])
     p.add_argument("name")
     p.add_argument("--every", type=int, default=EVERY)
     args = p.parse_args(argv)
-    settings = settings_mod.load()
-    if args.what == "run":
-        run(settings, args.name, args.every)
-        return 0
-    try:
-        result = tick(settings, args.name)
-    except Exception as e:  # noqa: BLE001 -- the parent reads one line: what went wrong, in a sentence
-        print(json.dumps({"state": "failed", "detail": f"{type(e).__name__}: {e}"}), flush=True)
-        raise
-    print(json.dumps(result), flush=True)
+    run(settings_mod.load(), args.name, args.every)
     return 0
 
 

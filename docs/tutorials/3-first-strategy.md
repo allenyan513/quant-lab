@@ -185,13 +185,13 @@ When a backtest looks right, let it trade forward on simulated money, one day at
 uv run ql paper start rsi_dip
 ```
 
-It trades what is due now (the first time: it opens an account with the strategy's `set_cash` and places the first orders),
-then leaves a **node** running in the background: a small Python process that wakes every 10 minutes and, once a new
-day's data is there, trades that day. Orders placed after a close fill at the next open, as in a backtest. Days already
+It starts a **node** in the background: a Python process that keeps your strategy in memory. The node trades what is due
+now (the first time: it opens an account with the strategy's `set_cash` and places the first orders), then wakes every
+10 minutes and, once a new day's data is there, trades that day. Orders placed after a close fill at the next open, as in a backtest. Days already
 traded are never changed, so unlike a backtest this result can't be tuned after the fact.
 
 ```bash
-uv run ql paper list             # every node: running, stopped or crashed, and its account
+uv run ql paper list             # every node: running, stopped, failed or crashed, and its account
 uv run ql paper logs rsi_dip     # what the node did, tick by tick
 uv run ql paper stop rsi_dip     # stop it; the account stays, and start carries it on
 ```
@@ -205,7 +205,9 @@ The account and the node's files are in `data/paper/rsi_dip/`, with a `report.ht
 
 - **The laptop slept or was off:** the next tick trades every day it missed, in order.
 - **You changed `main.py`:** from the next day the node trades the new code, as a new segment of the same account (cash and
-  positions carry on).
+  positions carry on; what the old code kept in memory does not).
+- **The node shows `failed`:** the strategy raised an error, so the node stopped. `uv run ql paper logs rsi_dip` shows it;
+  fix it, then `uv run ql paper start rsi_dip`.
 - **The node shows `crashed`** (it was killed, or the laptop restarted): `uv run ql paper start rsi_dip` carries the same
   account on. `ql doctor` warns about it too.
 

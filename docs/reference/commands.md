@@ -57,8 +57,8 @@ an option. `ql --help` lists only these; the rest wait under `ql admin`.
 | `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: nothing is recorded or uploaded | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
 | `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
-| `ql paper start <name> [--every 10m]` | Trade the days due now (the first time: open the account, place the first orders), then leave a background node that trades each new day once its data is there. No node starts if that first tick fails | anyone |
-| `ql paper list` | Every node (`running`, `stopped`, `crashed`) with its account: since, last day, equity, return against SPY, the last tick | anyone |
+| `ql paper start <name> [--every 10m]` | Start a background node that keeps the strategy in memory: it trades the days due now (the first time: opens the account, places the first orders), then each new day once its data is there. If the strategy fails in that first tick, the node stops and the command says why | anyone |
+| `ql paper list` | Every node (`running`, `stopped`, `failed`, `crashed`) with its account: since, last day, equity, return against SPY, the last tick | anyone |
 | `ql paper logs <name> [-n 30]` | The node's log | anyone |
 | `ql paper stop <name>` | Stop the node after the tick in progress; the account stays and `ql paper start` carries it on | anyone |
 | `ql backtest <name> --run-dir <dir>` | Write the run folder there instead (with sharing on, such a run is still neither recorded nor uploaded) | anyone |

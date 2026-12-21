@@ -176,6 +176,15 @@ class Store:
                 self._duck = duck
         return self._duck
 
+    def close(self) -> None:
+        """Let go of the DuckDB connection and the memory it holds (it keeps what queries read: a gigabyte after a day's
+        work). The store stays usable: the next query opens a new connection. For a process that reads now and then
+        (a paper node between two days)."""
+        with self._lock:
+            duck, self._duck, self._views = self._duck, None, set()
+        if duck is not None:
+            duck.close()
+
     def _view(self, name: str) -> None:
         """Build a view for a table that has data. The view records only file names; files are read at query time, and
         only the columns used."""

@@ -1,35 +1,45 @@
 """Paper trading (2026-12-02): a strategy trades forward on simulated money, on a laptop, in a `ql paper` node
-(quantlab/live/node.py, which calls step() after each close).
+(quantlab/live/node.py, which holds a Trader and calls its tick() each time it wakes).
 
-One strategy has at most one running **account** (a1, a2, ...): a continuous equity curve. When the strategy's code (or
-config parameters) changes, the account keeps its cash and positions and a new **segment** starts the next night.
+One strategy has at most one running **account** (a1, a2, ...): a continuous equity curve.
 
-Each night the current segment is **replayed** from its first day to D, the next trading day: a backtest of the segment
-with the fill rules of quantlab/engine/brokerage.py, which stops at D's open (quantlab/engine/paper.py). Each trading day
-that is not stored yet is written once, and never changed. A replay works for any strategy, whatever it keeps in memory
-(a restart every night would not). If the replay of a day already stored no longer gives the same equity (corrected data,
-a changed engine), the new day is marked with "drift".
+The node keeps the strategy **in memory** (engine/api.LiveSession, 2026-12-20), as QuantConnect keeps a live algorithm: each
+time the data gains a day, the strategy moves one day forward with the fill rules of quantlab/engine/brokerage.py: that day
+from its open (the waiting orders fill) to its close, then the next day's events before its open, whose orders wait. The days
+are the engine's own, so an account trades as a backtest of the same days does, whatever the strategy keeps in memory. Days
+the node slept through are traded one by one when it wakes, the same way. Each trading day is written once, never changed.
 
-    step(settings, store, strategy, D)    one night for one strategy -> (state, detail)
-    read_accounts / read_days / read_day  what is stored (the node and the next night read these)
+A **segment** is one start of the strategy: a new account, a node that was restarted, or code (or config parameters) that
+changed. The account goes on with its cash, its positions and its waiting orders; the strategy starts fresh, and rebuilds
+what it can from set_warm_up and its object store (before 2026-12-20 every night replayed the segment from its first day).
+
+    Trader(settings).tick(store, strategy, last)   trade every day the data has, for one strategy -> (state, detail)
+    read_accounts / read_days / read_day           what is stored (the node and the report read these)
 
 The files, in <data>/paper/ on the laptop only (never uploaded):
     paper/<strategy>/index.json                {"strategy", "accounts": [{"id", "start", "end", "status", "cash", "reason",
-                                                 "segments": [{"n", "start", "end", "from", "code", "params", "commit"}]}]}
+                                                 "segments": [{"n", "start", "end", "from", "code", "params", "commit",
+                                                               "reason"}]}]}
     paper/<strategy>/<account>/index.json      {"strategy", "account", "latest", "next_open", "totals", "statistics",
                                                  "days": [{"day", "segment", "cash", "equity", "benchmark", "fills", "fees",
-                                                           "dividends", "drift"}]}
-    paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 1):
+                                                           "dividends", "traded", "log"}]}
+    paper/<strategy>/<account>/objects/        the strategy's object store, kept from one segment to the next
+    paper/<strategy>/<account>/runs/s<n>/      segment n's run directory (log.txt, insights/, run.json), as a backtest's
+    paper/<strategy>/<account>/<day>.json      one per trading day, never changed once written (format 2; format 1 days, from
+                                               replays, also had "drift" and "backfilled", and no "open_orders"):
         {"format", "strategy", "account", "segment", "day", "cash", "holdings", "equity", "benchmark", "dividends",
          "positions": [{"symbol", "sid", "quantity", "avg_price", "price", "value", "weight", "since"}],   since: held without a break from
          "fills": [{"order_id", "symbol", "sid", "quantity", "price", "fee", "tag"}],      filled at that day's open
          "orders_next": [{"order_id", "symbol", "sid", "quantity", "tag", "placed", "status"}], placed after that open, for the next one
-         "log": [...], "code", "engine", "commit", "data_version", "generated_at", "backfilled", "drift"}
+         "open_orders": [...], "next_order_id",     every order waiting for the next open, and where order ids go on: what a
+                                                    restart resumes from
+         "log": [...], "code", "engine", "commit", "data_version", "generated_at"}
 An account's first file is the night before its first trading day: the starting cash and the first orders.
 """
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
@@ -39,21 +49,20 @@ from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.engine import registry
 
-FORMAT = 1
+FORMAT = 2                          # 2 (2026-12-20): the strategy stays in memory, no replay; no drift; open_orders, next_order_id
 PREFIX = "paper"
 OPEN = time(9, 30)
-DRIFT = 0.01                        # dollars: a stored day whose replayed equity differs by more than this has drifted
 
 
 class PaperError(QuantLabError):
-    """A paper night that could not be run (the algorithm failed)."""
+    """The strategy failed (it raised, could not be loaded, or called quit()): its session is over, and its node stops."""
 
 
 @dataclass(frozen=True)
 class PaperStrategy:
     id: str                         # = folder name under strategies/
     dir: Path
-    code: str                       # engine/registry.code_fingerprint: the folder's code + config parameters; a change starts a new segment
+    code: str                       # engine/registry.code_fingerprint: the folder's code + config parameters; a change restarts the strategy (a new segment)
     params: dict[str, str] = field(default_factory=dict)
 
 
@@ -96,112 +105,185 @@ def running(accounts: dict | None) -> dict | None:
     return next((a for a in (accounts or {}).get("accounts", []) if a["status"] == "running"), None)
 
 
-# -- One night --
+# -- The account, traded forward --
 
-def step(settings, store, strategy: PaperStrategy, as_of: date, now: datetime | None = None) -> tuple[str, str]:
-    """One night for one strategy: as_of = D, the next trading day (the pipeline's grading day); T = the day just closed.
-    Returns (state, detail): done = days written; skipped = T is stored already. Raises PaperError when the algorithm fails."""
-    root = Path(store.root)
-    last_close = cal.prev_session(as_of)
-    accounts = read_accounts(root, strategy.id) or {"strategy": strategy.id, "accounts": []}
-    acct = running(accounts)
-    if acct is None:
-        acct = {"id": f"a{len(accounts['accounts']) + 1}", "start": as_of.isoformat(), "end": None, "status": "running",
-                "cash": None, "reason": None, "segments": []}
-        accounts["accounts"].append(acct)
-        index = {"strategy": strategy.id, "account": acct["id"], "latest": None, "next_open": None, "days": []}
-    else:
-        index = read_days(root, strategy.id, acct["id"]) or {"strategy": strategy.id, "account": acct["id"], "latest": None,
-                                                              "next_open": None, "days": []}
-    stored = {date.fromisoformat(d["day"]): d for d in index["days"]}
-    last = max(stored) if stored else None
-    if last is not None and last >= last_close:
-        return "skipped", f"{day_path(strategy.id, acct['id'], last_close)} already exists"
+class Trader:
+    """One strategy's paper account, traded forward in this process: what a `ql paper` node holds for as long as it runs.
+    The strategy stays in memory between ticks (a LiveSession); the files are written through, one trading day at a time,
+    and are all a restart needs."""
 
-    notes = []
-    seg = acct["segments"][-1] if acct["segments"] else None
-    if seg is not None and seg["code"] != strategy.code and registry.same(seg["code"], strategy.code) is None:
-        seg["code"] = strategy.code                 # recorded before fingerprints changed format (2026-12-03): the same segment goes on
-        notes.append("code fingerprint recorded in the new format; segment goes on")
-    if seg is None or seg["code"] != strategy.code:
-        if seg is not None:
-            seg["end"] = last.isoformat() if last else None
-            notes.append(f"code changed: segment {seg['n']} ended, segment {seg['n'] + 1} starts")
-        seg = {"n": len(acct["segments"]) + 1, "start": (cal.next_session(last) if last else as_of).isoformat(), "end": None,
-               "from": last.isoformat() if last else None, "code": strategy.code, "params": strategy.params,
-               "commit": settings.code_version}
-        acct["segments"].append(seg)
-    initial = None
-    if seg["from"]:
-        prev = read_day(root, strategy.id, acct["id"], date.fromisoformat(seg["from"]))
-        initial = {"cash": prev["cash"], "positions": [{k: p[k] for k in ("sid", "quantity", "avg_price", "price")}
-                                                       for p in prev["positions"]]}
+    def __init__(self, settings):
+        self.settings = settings
+        self.root = Path(settings.data_root)          # where the account's files are (the data read may be a newer copy: tick's store)
+        self.session = None                           # engine/api.LiveSession, once begun
+        self.strategy: PaperStrategy | None = None    # the one the session runs
+        self._accounts: dict = {}
+        self._acct: dict = {}
+        self._seg: dict = {}
+        self._index: dict = {}
+        self._held: dict = {}                         # sid -> the day it has been held since
+        self._log_at = 0                              # how far into the session's log.txt the day files have copied
+        self._read = False                            # the session read data since it last rested
 
-    st, log_lines = _replay(store, strategy, date.fromisoformat(seg["start"]), as_of, initial)
-    stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    common = {"code": strategy.code, "engine": registry.engine_fingerprint(), "commit": settings.code_version,
-              "data_version": store.version, "generated_at": stamp}
+    def tick(self, store, strategy: PaperStrategy, last: date, now: datetime | None = None) -> tuple[str, str]:
+        """Trade every day the data has (it ends on `last`) and the account has not. -> (state, detail): done = days written
+        (or the account opened); skipped = nothing new. Raises PaperError when the strategy fails: its session is over.
+        Any other error also ends the session; the next tick resumes from the files."""
+        try:
+            got = self._tick(store, strategy, last, now)
+            if self._read:
+                self._read = False
+                self.session.rest()                       # the node sleeps now: the data read in this tick is let go
+            return got
+        except BaseException:
+            self._drop()
+            raise
 
-    drift = None
-    for row in st["days"]:
-        d = date.fromisoformat(row["day"])
-        if d in stored and abs(stored[d]["equity"] - row["equity"]) > DRIFT:
-            drift = {"first_day": row["day"], "stored_equity": stored[d]["equity"], "replay_equity": row["equity"]}
-            notes.append(f"drift: the replay of {row['day']} gives equity {row['equity']:,.2f}, stored {stored[d]['equity']:,.2f}")
-            break
+    def close(self) -> None:
+        """The node stops: on_end_of_algorithm, and the segment's run directory gets its last files."""
+        session, self.session = self.session, None
+        if session is not None and session.result is None:
+            session.close()
 
-    files: list[tuple[date, dict]] = []
-    if last is None:                                      # a new account: the night before its first day
-        first_day = date.fromisoformat(seg["start"])
-        cash = st["start_cash"]
-        acct["cash"] = cash
-        files.append((cal.prev_session(first_day), {
-            "cash": cash, "holdings": 0.0, "equity": cash, "benchmark": st["benchmark_last"], "dividends": 0.0, "positions": [],
-            "fills": [],
-            "orders_next": _orders_between(st["orders"], None, _at_open(first_day)),
-            "log": _lines_between(log_lines, None, _at_open(first_day))}))
-    held = {p["sid"]: p.get("since") for p in read_day(root, strategy.id, acct["id"], last)["positions"]} if last else {}
-    replayed = [r for r in st["days"] if last is None or date.fromisoformat(r["day"]) > last]
-    for row in replayed:
-        d = date.fromisoformat(row["day"])
-        nxt = cal.next_session(d)
-        positions = [{**p, "since": held.get(p["sid"]) or d.isoformat()} for p in _weighted(row["positions"], row["equity"])]
-        held = {p["sid"]: p["since"] for p in positions}
-        files.append((d, {
+    def _drop(self) -> None:
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001, S110 -- already failing: the first error is the one to report
+            pass
+
+    def _tick(self, store, strategy: PaperStrategy, last: date, now: datetime | None) -> tuple[str, str]:
+        notes: list[str] = []
+        if self.session is not None and strategy.code != self.strategy.code:
+            self.close()                                  # as a redeploy: the strategy starts again below, from the account
+        opened = None
+        if self.session is None:
+            opened = self._begin(store, strategy, last, now, notes)
+        written = []
+        while self.session.next_open <= last:
+            written.append(self._advance(store, now))
+        if opened is None and not written:
+            return "skipped", "; ".join([f"{day_path(strategy.id, self._acct['id'], last)} already exists", *notes])
+        day, doc = written[-1] if written else opened
+        detail = (f"{day_path(strategy.id, self._acct['id'], day)}: equity {doc['equity']:,.2f}, "
+                  f"{len(doc['positions'])} positions, {len(doc['open_orders'])} orders for {self.session.next_open}")
+        if len(written) > 1:
+            detail += f" ({len(written)} days written)"
+        return "done", "; ".join([detail, *notes])
+
+    def _begin(self, store, strategy: PaperStrategy, last: date, now, notes: list[str]) -> tuple[date, dict] | None:
+        """Start the strategy: on a new account (its opening file is written: -> (day, file)), or on the one stored."""
+        from quantlab.engine.api import LiveSession  # lazy: loads pandas
+        accounts = read_accounts(self.root, strategy.id) or {"strategy": strategy.id, "accounts": []}
+        acct = running(accounts)
+        index = read_days(self.root, strategy.id, acct["id"]) if acct else None
+        if acct is None:
+            acct = {"id": f"a{len(accounts['accounts']) + 1}", "start": cal.next_session(last).isoformat(), "end": None,
+                    "status": "running", "cash": None, "reason": None, "segments": []}
+            accounts["accounts"].append(acct)
+        index = index or {"strategy": strategy.id, "account": acct["id"], "latest": None, "next_open": None, "days": []}
+        latest = max((date.fromisoformat(d["day"]) for d in index["days"]), default=None)
+        prev = read_day(self.root, strategy.id, acct["id"], latest) if latest else None
+        day = cal.next_session(latest or last)            # the day the account waits for
+        seg = acct["segments"][-1] if acct["segments"] else None
+        changed = seg is not None and registry.same(seg["code"], strategy.code) is False
+        reason = "new account" if prev is None else "code changed" if changed else "restarted"
+        if seg is not None and seg["start"] == day.isoformat():
+            seg.update(code=strategy.code, params=strategy.params, commit=self.settings.code_version)   # it never traded a day: started again
+        else:
+            if seg is not None:
+                seg["end"] = latest.isoformat() if latest else None
+            seg = {"n": len(acct["segments"]) + 1, "start": day.isoformat(), "end": None,
+                   "from": latest.isoformat() if latest else None, "code": strategy.code, "params": strategy.params,
+                   "commit": self.settings.code_version, "reason": reason}
+            acct["segments"].append(seg)
+        if prev is not None:
+            notes.append(f"{reason}: segment {seg['n']} starts fresh on the account as it was after {latest}")
+
+        folder = self.root / PREFIX / strategy.id / acct["id"]
+        run_dir = folder / "runs" / f"s{seg['n']}"
+        shutil.rmtree(run_dir, ignore_errors=True)        # a segment that is started again: only this session's files
+        self.session = LiveSession(strategy.dir, store=store, day=day, account=_account_of(prev) if prev else None,
+                                   resume=prev is not None, objects_dir=folder / "objects", kind="paper", run_dir=run_dir,
+                                   run_id=f"{strategy.id}-{acct['id']}-s{seg['n']}")
+        self.strategy, self._accounts, self._acct, self._seg, self._index = strategy, accounts, acct, seg, index
+        self._held = {p["sid"]: p.get("since") for p in prev["positions"]} if prev else {}
+        self._log_at, self._read = 0, True
+        self._run(self.session.begin, f"could not start for {day}")
+        if prev is not None:
+            _write(self.root, accounts_path(strategy.id), accounts)       # the segment, recorded
+            return None
+        st = self.session.state()                         # a new account: the night before its first day
+        acct["cash"] = st["start_cash"]
+        return self._store(cal.prev_session(day), st, now, {
+            "cash": st["start_cash"], "holdings": 0.0, "equity": st["start_cash"], "benchmark": st["benchmark_last"],
+            "dividends": 0.0, "positions": [], "fills": [],
+            "orders_next": _orders_between(st["orders"], None, _at_open(day))})
+
+    def _advance(self, store, now) -> tuple[date, dict]:
+        """One more day: the one the session waits for. -> (day, its file)."""
+        day, self._read = self.session.next_open, True
+        st = self._run(lambda: self.session.advance(store), f"failed on {day}")
+        row = st["days"][-1]
+        positions = [{**p, "since": self._held.get(p["sid"]) or row["day"]} for p in _weighted(row["positions"], row["equity"])]
+        self._held = {p["sid"]: p["since"] for p in positions}
+        return self._store(day, st, now, {
             "cash": row["cash"], "holdings": row["holdings"], "equity": row["equity"], "benchmark": row["benchmark"],
-            "dividends": row["dividends"],
-            "positions": positions,
+            "dividends": row["dividends"], "positions": positions,
             "fills": [_fill(f) for f in st["fills"] if f["day"] == row["day"]],
-            "orders_next": _orders_between(st["orders"], _at_open(d), _at_open(nxt)),
-            "log": _lines_between(log_lines, _at_open(d), _at_open(nxt))}))
+            "orders_next": _orders_between(st["orders"], _at_open(day), _at_open(cal.next_session(day)))})
 
-    for d, body in files:
-        is_last = d == last_close
-        doc = {"format": FORMAT, "strategy": strategy.id, "account": acct["id"], "segment": seg["n"], "day": d.isoformat(),
-               **body, **common, "backfilled": not is_last, "drift": drift if is_last else None}
-        _write(root, day_path(strategy.id, acct["id"], d), doc)
-        index["days"].append({"day": d.isoformat(), "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
+    def _run(self, call, what: str):
+        """A call into the strategy's session. If it fails, or the strategy calls quit(), the session is over: PaperError."""
+        s, session = self.strategy, self.session
+        try:
+            got = call()
+        except Exception as e:
+            tail = " | ".join(self._lines()[-5:])
+            raise PaperError(f"{s.id} {what}: {getattr(session.result, 'error', None) or repr(e)}; "
+                             f"last lines of the log: {tail}") from e
+        if session.stopped:
+            raise PaperError(f"{s.id} {what}: the strategy called quit()")
+        return got
+
+    def _lines(self) -> list[str]:
+        """The lines the session's log gained since the last day file."""
+        f = self.session.results.run_dir / "log.txt"
+        if not f.is_file():
+            return []
+        with f.open(encoding="utf-8") as h:
+            h.seek(self._log_at)
+            text = h.read()
+            self._log_at = h.tell()
+        return text.splitlines()
+
+    def _store(self, day: date, st: dict, now, body: dict) -> tuple[date, dict]:
+        """Write one day's file, once, and the two indexes with it."""
+        s, acct, seg, index = self.strategy, self._acct, self._seg, self._index
+        stamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        doc = {"format": FORMAT, "strategy": s.id, "account": acct["id"], "segment": seg["n"], "day": day.isoformat(), **body,
+               "open_orders": st["open_orders"], "next_order_id": st["next_order_id"], "log": self._lines(),
+               "code": s.code, "engine": registry.engine_fingerprint(), "commit": self.settings.code_version,
+               "data_version": self.session.engine.store.version, "generated_at": stamp}
+        _write(self.root, day_path(s.id, acct["id"], day), doc)
+        index["days"].append({"day": doc["day"], "segment": seg["n"], "cash": doc["cash"], "equity": doc["equity"],
                               "benchmark": doc["benchmark"], "fills": len(doc["fills"]),
                               "fees": round(sum((f["fee"] or 0.0 for f in doc["fills"]), 0.0), 6), "dividends": doc["dividends"],
                               "traded": round(sum((abs(f["quantity"] * f["price"]) for f in doc["fills"]), 0.0), 2),
-                              "log": len(doc["log"]), "drift": doc["drift"] is not None})
-    index["days"].sort(key=lambda r: r["day"])
-    index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
-    index["latest"], index["next_open"] = index["days"][-1]["day"] if index["days"] else None, as_of.isoformat()
-    _write(root, days_path(strategy.id, acct["id"]), index)
-    _write(root, accounts_path(strategy.id), accounts)
-
-    last_doc = files[-1][1] if files else None
-    if last_doc is None:
-        return "done", f"{strategy.id} {acct['id']}: nothing new to store"
-    detail = (f"{day_path(strategy.id, acct['id'], files[-1][0])}: equity {last_doc['equity']:,.2f}, "
-              f"{len(last_doc['positions'])} positions, {len(last_doc['orders_next'])} orders for {as_of}")
-    if len(files) > 1:
-        detail += f" ({len(files)} days written)"
-    return "done", "; ".join([detail, *notes])
+                              "log": len(doc["log"])})
+        index["days"].sort(key=lambda r: r["day"])
+        index["totals"], index["statistics"], index["charts"] = summary(acct, index["days"])
+        index["latest"], index["next_open"] = index["days"][-1]["day"], self.session.next_open.isoformat()
+        _write(self.root, days_path(s.id, acct["id"]), index)
+        _write(self.root, accounts_path(s.id), self._accounts)
+        return day, doc
 
 
-# -- Pieces --
+def _account_of(doc: dict) -> dict:
+    """The account a stored day left, as LiveSession resumes from it. A format 1 day has no open_orders: its orders_next."""
+    waiting = doc["open_orders"] if "open_orders" in doc else [o for o in doc["orders_next"] if o.get("status", "open") == "open"]
+    return {"cash": doc["cash"], "positions": [{k: p[k] for k in ("sid", "quantity", "avg_price", "price")} for p in doc["positions"]],
+            "orders": waiting, "next_order_id": doc.get("next_order_id")}
+
 
 def summary(account: dict, days: list[dict]) -> tuple[dict, dict, dict]:
     """(totals, statistics, charts) of an account from its days index rows, computed each night and kept in the index (the console
@@ -255,11 +337,13 @@ def fills(root: str | Path, strategy_id: str, account: str, days: list[dict], li
     return {"total": total, "orders": out[:limit]}
 
 
-def _replay(store, strategy: PaperStrategy, first: date, as_of: date, initial: dict | None) -> tuple[dict, list[str]]:
+def replay(store, strategy: PaperStrategy, first: date, as_of: date) -> tuple[dict, list[str]]:
+    """A backtest with paper rules from `first` up to as_of's open, nothing stored: ql admin paper try. -> (engine/paper.py
+    state, the log's lines). Not how an account trades (see Trader)."""
     from quantlab.engine.api import run_algorithm  # lazy: loads pandas
     with tempfile.TemporaryDirectory(prefix="ql-paper-") as tmp:
         run_dir = Path(tmp) / "run"
-        r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, initial=initial, run_dir=run_dir,
+        r = run_algorithm(strategy.dir, store=store, start=first, end=as_of, paper=True, run_dir=run_dir,
                           objects_dir=Path(tmp) / "objects", where="paper")
         lines = (run_dir / "log.txt").read_text(encoding="utf-8").splitlines() if (run_dir / "log.txt").is_file() else []
         if r.status != "completed":
@@ -278,18 +362,6 @@ def _orders_between(orders: list[dict], start: datetime | None, end: datetime) -
         at = datetime.fromisoformat(o["placed"])
         if (start is None or at >= start) and at < end:
             out.append({k: o[k] for k in ("order_id", "symbol", "sid", "quantity", "tag", "placed", "status")})
-    return out
-
-
-def _lines_between(lines: list[str], start: datetime | None, end: datetime) -> list[str]:
-    out = []
-    for line in lines:
-        try:
-            at = datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            continue
-        if (start is None or at >= start) and at < end:
-            out.append(line)
     return out
 
 

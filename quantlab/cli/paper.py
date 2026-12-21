@@ -1,9 +1,9 @@
 """ql paper: paper trading on this laptop, one background node per strategy (quantlab/live/node.py, 2026-12-03).
 
-    ql paper start <name> [--every 10m]   trade the days due now (the first time: open the account, place the first orders),
-                                          then start the node in the background; it wakes every 10 minutes and trades each
-                                          new day once its data is there
-    ql paper list                         every node: running, stopped or crashed, and its account
+    ql paper start <name> [--every 10m]   start the node in the background: it keeps the strategy in memory, trades the days
+                                          due now (the first time: opens the account, places the first orders), then wakes
+                                          every 10 minutes and trades each new day once its data is there
+    ql paper list                         every node: running, stopped, failed or crashed, and its account
     ql paper logs <name> [-n 30]          the node's log
     ql paper stop <name>                  stop the node (a tick that is running finishes first); the account stays
 
@@ -19,19 +19,19 @@ from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 from quantlab.engine import registry
 from quantlab.live import node, paper
-from quantlab.live.paper import PaperStrategy, _replay
+from quantlab.live.paper import PaperStrategy, replay
 
 
 def register(user, admin) -> None:
     u = user.add_parser("paper", help="paper trading: a background node per strategy trades it forward on simulated money"
                         ).add_subparsers(dest="paper_command", required=True, metavar="<start|list|logs|stop>")
-    st = u.add_parser("start", help="trade the days due now, then keep a background node trading each new day",
+    st = u.add_parser("start", help="start a background node that trades the days due now, then each new day",
                       epilog="examples:\n  uv run ql paper start rsi_dip\n  uv run ql paper start rsi_dip --every 5m",
                       formatter_class=__import__("argparse").RawDescriptionHelpFormatter)
     st.add_argument("name", metavar="<name>", help="a strategy under strategies/")
     st.add_argument("--every", default="10m", help="how often the node wakes up to look for a new day (default 10m; e.g. 90s, 1h)")
     st.set_defaults(func=_start)
-    u.add_parser("list", help="every node: running, stopped or crashed, and how its account is doing").set_defaults(func=_nodes)
+    u.add_parser("list", help="every node: running, stopped, failed or crashed, and how its account is doing").set_defaults(func=_nodes)
     lg = u.add_parser("logs", help="the last lines of a node's log")
     lg.add_argument("name", metavar="<name>")
     lg.add_argument("-n", type=int, default=30, help="how many lines (default 30)")
@@ -53,15 +53,20 @@ def _start(args, settings) -> int:
         console.status(True, f"{name} has a node running already", f"process {node.read_state(settings, name).get('pid')}")
         console.steps([("See it:", "uv run ql paper list"), ("Its log:", f"uv run ql paper logs {name}")])
         return 0
-    print(f"Trading {name} up to today's data (the first time: opening the account and placing the first orders) ...")
+    print(f"Starting the {name} node and trading up to today's data (the first time: opening the account and placing the "
+          "first orders) ...")
     node.folder(settings, name).mkdir(parents=True, exist_ok=True)
-    first = node.tick_in_child(settings, name)
-    node.log(settings, name, f"{first['state']}: {first['detail']} (ql paper start)")
-    if first["state"] == "failed":
-        console.status(False, f"{name} could not trade: no node started", first["detail"])
+    pid = node.spawn(settings, name, every)
+    first = node.first_result(settings, name)
+    if first is not None and first["state"] == "failed" and node.read_state(settings, name).get("failed"):
+        console.status(False, f"{name} could not trade: the node stopped", first["detail"])
         console.steps([("The whole error:", f"uv run ql paper logs {name}"), ("Check it runs:", f"uv run ql backtest {name}")])
         return 1
-    pid = node.spawn(settings, name, every)
+    if first is None and node.status(settings, name) != node.RUNNING:
+        console.status(False, f"The {name} node stopped before its first tick", "its log says why")
+        console.steps([("Its log:", f"uv run ql paper logs {name}")])
+        return 1
+    first = first or {"detail": "still on its first tick (a long warm-up or training): it goes on in the background"}
     d = node.folder(settings, name)
     console.status(True, f"Paper node started for {name}", f"process {pid}, every {args.every}")
     console.fields([("Now", first["detail"]), ("Last day", first.get("latest") or "-")])
@@ -111,7 +116,7 @@ def _logs(args, settings) -> int:
 
 def _stop(args, settings) -> int:
     before = node.status(settings, args.name)
-    if before in (node.NEVER, node.STOPPED):
+    if before in (node.NEVER, node.STOPPED, node.FAILED):
         console.status(True, f"{args.name} has no node running", f"({before})")
         return 0
     print(f"Stopping the {args.name} node (a tick that is running finishes first) ...")
@@ -137,7 +142,7 @@ def _try(args, settings) -> int:
     s = PaperStrategy(d.name, d, registry.code_fingerprint(d) or "")
     day = cal.grading_day()
     print(f"Replaying {s.id} from {args.first} to the open of {day} (paper rules, nothing stored)...")
-    st, _ = _replay(Store(settings.data_root), s, args.first, day, None)
+    st, _ = replay(Store(settings.data_root), s, args.first, day)
     days = st["days"]
     if days:
         first, last = days[0], days[-1]

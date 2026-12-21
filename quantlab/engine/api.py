@@ -207,6 +207,14 @@ class LiveSession:
         self._run(lambda: self.engine.live_step(store))
         return self.state()
 
+    def rest(self) -> None:
+        """Let go of the data read so far (the store's DuckDB connection and the portal's caches: a day's work holds a
+        gigabyte); the strategy and the account stay. For the hours a node sleeps between two days: the next advance reads
+        what it needs again."""
+        if self.engine is not None:
+            self.engine.use(self.engine.store)        # new, empty caches (this reads the calendar) ...
+            self.engine.store.close()                 # ... then the connection that read it all
+
     def state(self) -> dict:
         """The account now, as engine/paper.py state() gives it: every day so far, the fills, the orders waiting for next_open."""
         return state(self.engine)

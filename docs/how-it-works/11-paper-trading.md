@@ -1,6 +1,6 @@
 # Paper trading
 
-Paper trading runs a strategy forward, one trading day at a time, on simulated money, on your laptop. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a node works, what happens when the code changes, and where every day is kept.
+Paper trading runs a strategy forward, one trading day at a time, on simulated money, on your laptop. It keeps one account: cash, positions and the orders waiting for the next open. Nothing real is bought or sold. This page shows how a node works, what happens when the code changes or the node restarts, and where every day is kept.
 
 > [!NOTE]
 > Until 2026-12-07 the daily pipeline could also paper trade in the cloud (`paper_trade` in `config.json`, `ql admin paper enable/list/run`). That path was removed; a `config.json` that still has `paper_trade` is refused with a note to delete the key.
@@ -9,24 +9,21 @@ Paper trading runs a strategy forward, one trading day at a time, on simulated m
 
 ```mermaid
 flowchart LR
-    S["ql paper start rsi_dip"] -->|first tick now| A["account a1 opens<br/>first orders placed"]
-    S --> N["node: a background<br/>Python process"]
-    N -->|every 10 min| T["tick, in a child process:<br/>newest data? trade every<br/>day not stored yet"]
+    S["ql paper start rsi_dip"] --> N["node: a background Python process<br/>that keeps the strategy in memory"]
+    N -->|"first tick, at once"| A["account a1 opens<br/>first orders placed"]
+    N -->|every 10 min| T["tick: newest data?<br/>move the strategy one day forward<br/>for every day not stored yet"]
     T --> F["data/paper/rsi_dip/<br/>a1/&lt;day&gt;.json, report.html"]
     T --> N
 ```
 
 | Command | What it does |
 |---|---|
-| `ql paper start <name> [--every 10m]` | One tick now (so a strategy that fails says so at once, and no node starts), then the node in the background. A second `start` while it runs does nothing |
-| `ql paper list` | Every node: `running` (heartbeat fresh), `crashed` (killed or the laptop restarted), `stopped`; and its account |
+| `ql paper start <name> [--every 10m]` | Starts the node in the background and waits for its first tick, so a strategy that fails says so at once. A second `start` while it runs does nothing |
+| `ql paper list` | Every node: `running` (heartbeat fresh), `stopped`, `failed` (its strategy failed), `crashed` (killed or the laptop restarted); and its account |
 | `ql paper logs <name> [-n 30]` | The node's log: one line per tick, and any error |
 | `ql paper stop <name>` | Stop it after the tick in progress; the account stays |
 
-A tick runs in a child process, so the memory a replay takes is returned when it ends, and `main.py` is read fresh each
-time. A tick takes a lock: one per strategy at a time. The node's files sit next to the account in `data/paper/<name>/`:
-`node.json` (its process, heartbeat, last tick), `node.log`, `lock` while a tick runs, `report.html`. The code:
-`quantlab/live/node.py`.
+A node is one long-lived process that **keeps the strategy in memory**, the way QuantConnect keeps a live algorithm (since 2026-12-20; before that every tick replayed the strategy from its segment's first day in a child process). Between two days it holds the strategy and the account and lets go of the data it read, about 350 MB in all. The node's files sit next to the account in `data/paper/<name>/`: `node.json` (its process, heartbeat, last tick, why it failed), `node.log`, `report.html`. The code: `quantlab/live/node.py`.
 
 ## One account per strategy
 
@@ -34,7 +31,7 @@ time. A tick takes a lock: one per strategy at a time. The node's files sit next
 flowchart LR
     C["ql paper start &lt;name&gt;"] --> N1["first tick:<br/>account a1 opens<br/>with set_cash"]
     N1 --> N2["each new trading day:<br/>one more day stored"]
-    N2 -->|code changes| S["a new segment:<br/>same account,<br/>same cash and positions"]
+    N2 -->|"code changes,<br/>or the node restarts"| S["a new segment:<br/>same account,<br/>same cash and positions"]
     S --> N2
 ```
 
@@ -43,56 +40,72 @@ There is exactly one running account per strategy. Starting cash comes from `set
 | You do | What happens |
 |---|---|
 | `ql paper start <name>` the first time | Account `a1` opens and stores its first orders |
-| Change the strategy's code or its `parameters` | The account goes on; a new **segment** starts the next day |
-| `ql paper stop <name>`, later `ql paper start <name>` | The same account carries on, filling the days it missed |
+| Change the strategy's code or its `parameters` | The account goes on; the node starts the new code at its next tick, as a new **segment** |
+| `ql paper stop <name>`, later `ql paper start <name>` | The same account carries on in a new segment, trading the days it missed one by one |
 
-## A tick: replay the segment
+## A tick: one day forward for each new day
 
 ```mermaid
 sequenceDiagram
     participant N as Node tick
+    participant S as Strategy in memory<br/>(a LiveSession)
     participant L as data/paper/
-    participant E as Engine (paper mode)
-    N->>L: read the account and its stored days
-    N->>E: replay the segment, from its first day to D
-    Note over E: same fill rules as a backtest,<br/>on D only the events before the open
-    E-->>N: every day's cash, positions, fills, orders
-    N->>N: compare stored days with the replay (drift)
-    N->>L: write the new day(s), once each
+    N->>N: T = the last day with data
+    loop every day up to T that is not stored yet
+        N->>S: advance: the day's open, its events, its close,<br/>then the next day's events before its open
+        S-->>N: cash, positions, the fills at that open,<br/>the orders waiting for the next open
+        N->>L: write that day, once
+    end
 ```
 
-A tick works on `D`, the trading day after the newest data, and `T`, the day that just closed. The engine **replays the current segment** from its first day up to `D`, in paper mode (`quantlab/engine/paper.py`):
+The strategy trades the same days a backtest would, with the same code (`LiveSession` in `quantlab/engine/api.py`, see [The engine](5-engine.md#a-live-session)):
 
 - **The same fills as a backtest.** An order placed before an open fills at that open, with the same slippage and fees (`quantlab/engine/brokerage.py`, unchanged). See [The engine](5-engine.md#how-an-order-fills).
-- **D stops at its open.** On `D`, which the data doesn't reach yet, only the events before 09:30 run. What they order is what fills at `D`'s open: those are the account's "next open" orders.
-- **The algorithm sees `live_mode` true**, as in daily production. Training a model inside the strategy is allowed (unlike single-day live mode): the replay retrains as a backtest would, so such a strategy's ticks take longer.
+- **Each day is split at its open.** When the data reaches day `T`, the strategy runs `T` from its open (the waiting orders fill) to its close, then the events of the next day before 09:30. What those order waits for the next open: they are the account's "next open" orders.
+- **Nothing is lost between days.** A counter, the month it last rebalanced, a trained model: whatever the strategy keeps in memory is still there the next day, with no code for it. So an account stores, day by day, what a backtest of the same days gives (`tests/engine/test_paper.py`).
+- **The algorithm sees `live_mode` true.** Training a model inside the strategy is allowed; it trains when its schedule says, as a backtest would.
 
-Why replay instead of restarting from yesterday's account? Many strategies keep things in memory between days (a rebalance counter, the last selection, a trained model). A replay rebuilds all of it the same way every time; a restart would lose it. A segment is at most as long as the time since the code last changed, so a replay stays short.
+Each day is written **once** and never changed. If days were missed (the laptop slept), the tick trades them one by one, in order, the same way.
 
-Each day not stored yet is then written **once** and never changed. If days were missed (the laptop was off), the same replay fills them in (marked "backfilled").
+## A new segment: the strategy starts again
 
-> [!NOTE]
-> A day that is already stored is never rewritten. If a replay gives a different equity for a stored day (a corrected price, a changed engine), the new day is marked with **drift**, and the account continues from the replay.
+A segment is one start of the strategy. Three things start one, and `index.json` and the report say which:
 
-## A code change: a new segment
+| Reason | When |
+|---|---|
+| `new account` | The first `ql paper start` |
+| `code changed` | A tick finds another **code fingerprint** (the folder's code and data files and its `parameters`, not comments: [Strategies are folders](6-strategies.md#the-code-fingerprint)) than the one it runs. The node starts the new code itself; no restart needed |
+| `restarted` | The node was stopped, crashed or the laptop restarted, and `ql paper start` ran again |
 
 ```mermaid
 timeline
     title Account a1
-    Segment 1 (code A) : 2026-11-02 opens with set_cash : … one day stored per trading day
-    Segment 2 (code B) : the day after B is saved : starts from the account of the last stored day : … one day per trading day
+    Segment 1 (new account) : 2026-11-02 opens with set_cash : … one day stored per trading day
+    Segment 2 (code changed) : starts from the account of the last stored day : warm-up, then it trades from the next open
 ```
 
-Each tick compares the strategy's **code fingerprint** (its folder's code and data files and its `parameters`, not comments: [Strategies are folders](6-strategies.md#the-code-fingerprint)) with the one the running segment started with. When it differs:
+A new segment on an existing account works as a QuantConnect redeploy does:
 
 1. the old segment ends at the last stored day;
-2. a new segment starts the next trading day, from that day's cash and positions (the cash `set_cash` gives is not used);
-3. the new code's `initialize` runs, then it trades from that open.
+2. the account comes in as that day left it: cash, positions, and the orders waiting for the next open (the cash `set_cash` gives is not used);
+3. `initialize` runs, then the warm-up: `set_warm_up`'s days and the next day's events before the open, where orders are refused, so the orders already waiting are not placed twice;
+4. from that open on it trades.
 
-A segment started before 2026-12-03 recorded its fingerprint the old way. The first tick after that records the new one and the segment goes on: there is nothing to compare it with, so it isn't treated as a change.
+> [!IMPORTANT]
+> What the strategy kept **in memory** is gone after a restart or a code change: the account is kept, the strategy starts fresh. It rebuilds what it can from `set_warm_up` and from its object store (`data/paper/<name>/<account>/objects/`, which lives on). This is the one place an account can differ from a backtest of the same days.
+
+A segment recorded before 2026-12-03 has its fingerprint in the old format, which can't be compared: a start on one counts as `restarted`, not as a code change nobody made.
 
 > [!WARNING]
 > The new segment keeps every position it inherits. Code that only ever changes the stocks it picks (for example with `EqualWeightingPortfolioConstructionModel`, which emits targets only for its own insights) never sells a holding it doesn't know about. To clear them, liquidate on the first day: `self.liquidate()` in a scheduled event.
+
+## When something fails
+
+| What | The node |
+|---|---|
+| The strategy raises, can't be loaded, its folder is gone, or it calls `quit()` | Stops, and shows `failed` with the reason in `ql paper list`, `ql paper logs` and `ql doctor`, as QuantConnect stops an algorithm on a runtime error. No stored day changes. Fix the strategy, then `ql paper start` |
+| Anything else (the data copy can't be read, a full disk) | Logs it and tries again at the next tick, from the stored account |
+| QuantLab itself was updated | Keeps running the engine it started with; its log says so. Stop and start the node to use the new one |
 
 ## Where it is kept
 
@@ -107,11 +120,13 @@ All on your laptop, in the data directory; never uploaded (`quantlab/live/paper.
 
 | File | Holds | Changes |
 |---|---|---|
-| `paper/<strategy>/index.json` | Every account: id, start, end, status, starting cash, its segments (start, end, the day it took over from, code fingerprint, parameters, commit) | Each tick that stores a day |
-| `paper/<strategy>/<account>/index.json` | One row per day (cash, equity, SPY, fills, fees, dividends, value traded, log lines, drift), totals, and the statistics and charts so far (computed with the same code as a backtest's) | Each tick that stores a day |
-| `paper/<strategy>/<account>/<day>.json` | One trading day: cash, holdings, equity, positions (with weight and the day each was first held), the fills at that open, the orders placed for the next open, that day's log, and the code, engine and data versions | Never: written once |
+| `paper/<strategy>/index.json` | Every account: id, start, end, status, starting cash, its segments (start, end, the day it took over from, why it started, code fingerprint, parameters, commit) | Each tick that stores a day or starts a segment |
+| `paper/<strategy>/<account>/index.json` | One row per day (cash, equity, SPY, fills, fees, dividends, value traded, log lines), totals, and the statistics and charts so far (computed with the same code as a backtest's) | Each tick that stores a day |
+| `paper/<strategy>/<account>/<day>.json` | One trading day: cash, holdings, equity, positions (with weight and the day each was first held), the fills at that open, the orders placed for the next open, every order waiting for it (what a restart resumes from), that day's log, and the code, engine and data versions | Never: written once |
+| `paper/<strategy>/<account>/objects/` | The strategy's object store | When the strategy saves to it |
+| `paper/<strategy>/<account>/runs/s<n>/` | Segment n's run directory, as a backtest's: `log.txt`, `insights/`, and `run.json` once it ends | While the segment runs |
 
-An account's first file is the day before its first trading day: the starting cash and the first orders. A tick that fails (the strategy raises) changes no stored day: the error goes to `node.log`, and the next tick tries again.
+An account's first file is the day before its first trading day: the starting cash and the first orders. Day files written before 2026-12-20 (format 1, from the replays) also carry `drift` and `backfilled`; such an account carries on as it is.
 
 ## The report
 
@@ -123,14 +138,14 @@ A paper account and a backtest are the same engine and the same statistics, so a
 uv run ql admin paper try my_idea --from 2026-10-01
 ```
 
-It replays the strategy from that day up to the next open, under the paper rules, and stores nothing: you see the equity, the number of fills and the orders it would place next.
+It runs the strategy from that day up to the next open, under the paper rules, and stores nothing: you see the equity, the number of fills and the orders it would place next.
 
 ## Where it lives in the code
 
 | File | What |
 |---|---|
-| `quantlab/live/node.py` | The node: ticks, the lock, the state file, the log |
-| `quantlab/live/paper.py` | Accounts, segments, one tick's step, the files (the commands: `quantlab/cli/paper.py`) |
-| `quantlab/engine/paper.py` | The engine side: `PaperBroker` (starts from an inherited account, keeps each day's positions) and the state one replay returns |
+| `quantlab/live/node.py` | The node: the loop that holds the trader, its ticks, the state file, the log |
+| `quantlab/live/paper.py` | `Trader`: the strategy's session, accounts, segments, the files (the commands: `quantlab/cli/paper.py`) |
+| `quantlab/engine/api.py`, `quantlab/engine/paper.py` | The engine side: `LiveSession` (a strategy moved a day at a time), `PaperBroker` (starts from an inherited account, keeps each day's positions) and the account's state |
 | `quantlab/engine/report.py` | The account's `report.html` (`write_paper`) |
-| `tests/engine/test_paper.py`, `tests/engine/test_paper_nodes.py` | Days, backfill, a code change, drift, a failing strategy; nodes |
+| `tests/engine/test_paper.py`, `tests/engine/test_paper_nodes.py` | Days, catching up, the account against its backtest, a restart, a code change, a failing strategy; nodes |
