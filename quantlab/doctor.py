@@ -114,10 +114,15 @@ def _strategies() -> Check:
 
 
 def _paper_nodes(settings) -> Check:
-    """ql paper nodes: a crashed one (killed, or the laptop restarted) has stopped trading its account."""
+    """ql paper nodes: a crashed one (killed, or the laptop restarted) or a failed one (its strategy raised) has stopped
+    trading its account."""
     states = {name: node.status(settings, name) for name in node.nodes(settings)}
     crashed = sorted(n for n, s in states.items() if s == node.CRASHED)
+    failed = sorted(n for n, s in states.items() if s == node.FAILED)
     running = sum(s == node.RUNNING for s in states.values())
+    if failed:
+        return Check("Paper nodes", WARN, f"{len(failed)} stopped because the strategy failed ({', '.join(failed)}): not trading",
+                     f"uv run ql paper logs {failed[0]}, fix it, then uv run ql paper start {failed[0]}")
     if crashed:
         return Check("Paper nodes", WARN, f"{len(crashed)} stopped without being asked ({', '.join(crashed)}): not trading",
                      f"uv run ql paper start {crashed[0]}")

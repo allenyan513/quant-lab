@@ -7,7 +7,6 @@ from datetime import date
 
 import pytest
 from test_every_strategy import CASES, DEFAULT, RUNS
-from test_timeline import truncate
 
 from quantlab.data import calendar as cal
 from quantlab.engine.api import STRATEGIES, LiveSession, open_live, run_algorithm
@@ -48,18 +47,6 @@ class Counts(Algorithm):
 """
 
 
-@pytest.fixture(scope="session")
-def cut(store, tmp_path_factory):
-    """cut(day): the fake data as it was at day's close, made once per day for the whole test run."""
-    root, made = tmp_path_factory.mktemp("cut"), {}
-
-    def at(day: date):
-        if day not in made:
-            made[day] = truncate(store, root / str(day), day)
-        return made[day]
-    return at
-
-
 def _csv(path) -> list[dict]:
     if not path.is_file():
         return []
@@ -96,6 +83,8 @@ def test_a_session_keeps_the_strategy_in_memory_and_trades_as_a_backtest(cut, tm
         assert session.next_open == cal.next_session(day)
         assert [d["day"] for d in state["days"]] == [str(d) for d in days[:i]]
         assert _waiting(state) == [(K.SPY, float(i + 1), f"morning {i + 1}")]      # the next morning's order, counted on
+        session.rest()                                       # as a node does before it sleeps: the data read is let go
+        assert cut(day)._duck is None and session.state() == state      # the strategy and the account are not
     result = session.close()
     assert result.status == "completed" and session.result is result
     with pytest.raises(RuntimeError, match="the session is closed"):
