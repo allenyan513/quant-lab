@@ -69,6 +69,10 @@ A node started with `--send` tries at every wake-up until the open, so a Gateway
 
 Positions that are not US stocks (futures, options, other currencies), and stocks that QuantLab's data doesn't have, are left alone: never sold, never counted in the strategy's equity. Each day file lists them under `warnings`.
 
+## Unattended
+
+A live node updates the data itself after each close, as a paper node does ([The node keeps the data up to date](11-paper-trading.md#the-node-keeps-the-data-up-to-date)). Started with `--send`, it then needs nobody from one day to the next: the close, the data, the day's fills from IBKR, the next open's orders, sent that evening.
+
 ## A restart, a code change, a failure
 
 As a paper node ([Paper trading](11-paper-trading.md#a-new-segment-the-strategy-starts-again)): the strategy starts fresh in a new segment, with what it kept in memory gone, on the account's waiting orders from the last day file and, at the next day, the account as IBKR has it. A strategy that raises stops the node (`failed`). Orders already at IBKR stay there when a node stops: cancel them in IBKR if you don't want them.

@@ -25,6 +25,20 @@ flowchart LR
 
 A node is one long-lived process that **keeps the strategy in memory**, the way QuantConnect keeps a live algorithm (since 2026-12-20; before that every tick replayed the strategy from its segment's first day in a child process). Between two days it holds the strategy and the account and lets go of the data it read, about 350 MB in all. The node's files sit next to the account in `data/paper/<name>/`: `node.json` (its process, heartbeat, last tick, why it failed), `node.log`, `report.html`. The code: `quantlab/live/node.py`.
 
+## The node keeps the data up to date
+
+A node needs each day's closing data to trade that day. Since 2026-12-21 it gets it itself: at every wake-up it looks whether the data ends before the last close, and if so does what `ql data update` does (`follow()` in `quantlab/live/node.py`, over `catch_up()` in `quantlab/jobs/setup.py`), then trades the day it brought. Half an hour after the close is the earliest the data source is asked.
+
+| What happens | What the node does |
+|---|---|
+| The data is at the last close | Nothing: the source is not asked |
+| The source doesn't have the close yet | Says so in `node.log`, asks again 30 minutes later |
+| A data check failed, the network is down, the key is missing | The same: said, asked again in 30 minutes; the node goes on with the data it has |
+| Another node, or your own `ql data update`, is updating | Waits: one writer at a time (the data lock), the others find it done |
+| No data loaded, a first load stopped midway, the fake data | Left alone: `ql data update` asks you before those |
+
+Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them with `ql data review` stays optional. With a master copy in a bucket the node writes the master, as `ql data update` on that laptop does.
+
 ## One account per strategy
 
 ```mermaid

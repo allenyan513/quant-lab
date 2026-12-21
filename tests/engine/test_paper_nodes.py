@@ -11,10 +11,11 @@ from datetime import UTC, date, datetime
 import pytest
 
 from quantlab.cli import main
+from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data import mirror
-from quantlab.data.store import updated_through
+from quantlab.data.store import Store, updated_through
 from quantlab.engine import registry
 from quantlab.live import node, paper
 
@@ -150,6 +151,63 @@ def test_a_failure_that_is_not_the_strategys_is_tried_again(settings, daily, mon
     log = _loop(settings, monkeypatch, 2)
     assert len(calls) == 2 and "OSError: the data copy could not be read (tried again at the next wake-up)" in log
     assert node.read_state(settings, "daily")["last_result"]["state"] == "done" and node.status(settings, "daily") == node.STOPPED
+
+
+def _behind(monkeypatch, settings, catch_up, state="catch_up"):
+    """The data is loaded and a trading day behind the last close; setup.catch_up is `catch_up`. -> the day that is due."""
+    from quantlab.data import load
+    from quantlab.jobs import setup
+    due = cal.next_session(updated_through(Store(settings.data_root)))
+    monkeypatch.setattr(load, "last_settled_session", lambda now=None: due)
+    monkeypatch.setattr(setup, "state", lambda s: state)
+    monkeypatch.setattr(setup, "catch_up", catch_up)
+    return due
+
+
+def test_the_node_updates_the_data_when_it_is_behind(settings, monkeypatch):
+    """Nobody runs `ql data update` every evening for a node (2026-12-21): it does what that command does, and only when
+    the data is behind the last close."""
+    calls, said = [], []
+    due = _behind(monkeypatch, settings, lambda s, day, log: calls.append(day) or log("12 calls to the data source"))
+    assert node.follow(settings, said.append) == "" and calls == [due]
+    assert said == [f"the data ends {cal.prev_session(due)}: updating it to {due}", "  12 calls to the data source"]
+    monkeypatch.setattr("quantlab.data.load.last_settled_session", lambda now=None: cal.prev_session(due))
+    assert node.follow(settings, said.append) == "" and calls == [due]          # up to date: the source is not asked
+
+
+@pytest.mark.parametrize(("error", "words"), [
+    (DataNotReady("SPY missing"), "the data source doesn't have {due}'s close yet (SPY missing)"),
+    (DataCheckFailed([]), "a data check failed, so {due} was not written"),
+    (QuantLabError("Another QuantLab job is writing data/", fix="wait for it"), "Another QuantLab job is writing data/ (wait for it)"),
+    (OSError("no route to host"), "the data was not updated to {due}: OSError: no route to host"),
+])
+def test_a_data_update_that_fails_is_said_and_the_node_goes_on(settings, monkeypatch, error, words):
+    def fails(s, day, log):
+        raise error
+    said = []
+    due = _behind(monkeypatch, settings, fails)
+    why = node.follow(settings, said.append)
+    assert words.format(due=due) in why and said[-1] == f"{why}; asked again in 30 minutes"
+
+
+def test_data_a_person_must_start_is_left_alone(settings, monkeypatch):
+    """The fake data (every test's), a first load stopped midway, no data: `ql data update` asks before those; a node doesn't."""
+    for state in ("fake", "resume", "first"):
+        _behind(monkeypatch, settings, lambda *a, **k: pytest.fail("the node updated data nobody loaded"), state=state)
+        assert node.follow(settings, lambda message: None) == ""
+
+
+def test_the_loop_asks_the_source_again_only_after_a_while(settings, monkeypatch):
+    asked = []
+    monkeypatch.setattr(node, "follow", lambda s, say: asked.append(1) or "the data source doesn't have the close yet")
+    monkeypatch.setattr(node, "tick", lambda s, name, trader: {"state": "skipped", "detail": "nothing new", "latest": None})
+    _loop(settings, monkeypatch, 20, every=600)                                 # 20 wake-ups, 10 minutes apart
+    assert len(asked) == 7                                                      # one in three: DATA_RETRY is 30 minutes
+    asked.clear()
+    monkeypatch.setattr(node, "follow", lambda s, say: asked.append(1) and "")
+    monkeypatch.setattr(node, "tick", lambda s, name, trader: {"state": "skipped", "detail": "nothing new", "latest": None})
+    _loop(settings, monkeypatch, 5, every=600)
+    assert len(asked) == 5                                                      # nothing wrong: looked at on every wake-up
 
 
 def test_a_second_node_for_the_same_strategy_does_not_start(settings, monkeypatch):
