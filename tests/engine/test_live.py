@@ -1,7 +1,7 @@
-"""ql live (quantlab/live/trade.py, ibkr.py, cli/live.py; engine/paper.py real_open): a strategy trades an IBKR paper account.
-The account is the broker's, a day's open is the broker's (its executions fill the waiting orders, the rest are canceled,
-its cash and positions are taken), orders are written and sent only on request, once per open and before it. Only paper
-accounts (DU...) logged in to the Gateway. Always a FakeBroker: no Gateway in tests."""
+"""ql live --broker ibkr (quantlab/live/trade.py, ibkr.py, cli/live.py; engine/paper.py real_open): a strategy trades an IBKR
+paper account. The account is the broker's, a day's open is the broker's (its executions fill the waiting orders, the rest are
+canceled, its cash and positions are taken), and the node sends each open's orders itself, once and before the open (nobody
+is asked: 2026-12-21). Only paper accounts (DU...) logged in to the Gateway. Always a FakeBroker: no Gateway in tests."""
 import json
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -9,17 +9,19 @@ from types import SimpleNamespace
 import pytest
 from test_live_session import COUNTS, _session
 
-from quantlab.cli import live as live_cli
 from quantlab.cli import main
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.engine import registry
 from quantlab.live import ibkr, node, paper, trade
 from quantlab.live.ibkr import LiveError
+from quantlab.live.paper import SIM
+from quantlab.live.trade import IBKR
 from quantlab.testing import cases as K
 from quantlab.testing.live import FakeBroker, stock
 
 D0, D1, D2, D3 = date(2024, 12, 2), date(2024, 12, 3), date(2024, 12, 4), date(2024, 12, 5)
+AFTER_D1_OPEN = datetime(2024, 12, 3, 15, 0, tzinfo=UTC)                                     # 10:00 ET on D1
 EVENING = {d: datetime(d.year, d.month, d.day, 23, 0, tzinfo=UTC) for d in (D0, D1, D2, D3)}     # 18:00 ET: after the close
 
 CODE = """from quantlab.strategy import *
@@ -174,9 +176,9 @@ def desk(settings, daily, cut, broker):
             s = paper.PaperStrategy("daily", daily / "daily", registry.code_fingerprint(daily / "daily") or "")
             return traders[-1].tick(cut(day), s, day, now=kw.pop("now", EVENING[day]), **kw)
 
-        def trader(self, **kw):
+        def trader(self):
             traders[-1].close()
-            traders.append(trade.Trader(settings, **kw))
+            traders.append(trade.Trader(settings))
             return traders[-1]
 
         def fill(self, day: date, quantity: float, price: float, fee: float = 1.0):
@@ -186,62 +188,84 @@ def desk(settings, daily, cut, broker):
             broker.real = ibkr.RealAccount(broker.real.account, cash + held * price, cash, [stock("SPY", held, avg_cost=price)])
 
         def day(self, d: date):
-            return paper.read_day(settings.data_root, "daily", "a1", d, trade.KIND)
+            return paper.read_day(settings.data_root, "daily", "a1", d, IBKR)
+
+        def record(self, d: date) -> dict:
+            return json.loads(trade.sent_path(settings.data_root, "daily", d).read_text(encoding="utf-8"))
     yield Desk()
     traders[-1].close()
 
 
-def test_the_account_is_the_brokers_and_nothing_is_sent(desk, broker, settings):
+def test_the_account_is_the_brokers_and_the_orders_are_sent(desk, broker, settings):
     state, detail = desk.evening(D0)
-    assert state == "done" and "live/daily/a1/2024-12-02.json" in detail and "1 orders for 2024-12-03" in detail
+    assert state == "done" and "live/daily/ibkr/a1/2024-12-02.json" in detail and "1 orders for 2024-12-03" in detail
+    assert "sent 1 orders to DU1234567 for the 2024-12-03 open" in detail
     d0 = desk.day(D0)
     assert d0["cash"] == d0["equity"] == 250_000.0 and d0["positions"] == []          # the broker's money, not set_cash's
     assert d0["broker"] == {"account": "DU1234567", "net_liq": 250_000.0, "cash": 250_000.0} and d0["warnings"] == []
     assert [(o["symbol"], o["quantity"], o["tag"]) for o in d0["open_orders"]] == [("SPY", 2.0, "morning 2")]
-    [a1] = paper.read_accounts(desk.root, "daily", trade.KIND)["accounts"]
+    [a1] = paper.read_accounts(desk.root, "daily", IBKR)["accounts"]
     assert (a1["start"], a1["cash"], a1["broker"]) == ("2024-12-02", 250_000.0, "DU1234567")
     assert [s["reason"] for s in a1["segments"]] == ["new account"]
-    assert broker.sent == [] and broker.connects == [False] and broker.closed          # read-only, one connection, closed
-    w = trade.waiting(desk.root, "daily")
-    assert (w["open"], w["broker"], w["sent"]) == (D1, "DU1234567", None) and [o["quantity"] for o in w["orders"]] == [2]
-    assert desk.evening(D0)[0] == "skipped" and broker.connects == [False]             # nothing new: the Gateway is not called
-    assert not (desk.root / "paper").exists()
-
-
-def test_orders_sent_by_hand_fill_at_the_brokers_price(desk, broker, settings):
-    desk.evening(D0)
-    path = trade.send(settings, "daily", broker, now=EVENING[D0])
-    record = json.loads(path.read_text())
-    assert path == desk.root / "live" / "daily" / "sent" / "2024-12-03.json" and record["by"] == "hand"
-    assert [(o["symbol"], o["quantity"], o["status"]) for o in record["orders"]] == [("SPY", 2, "PreSubmitted")]
+    assert broker.connects == [True] and broker.closed                                 # one connection, to send, closed
     assert [(o["symbol"], o["quantity"], ref) for o, ref in broker.sent] == [("SPY", 2, "ql:daily:2024-12-03")]
+    record = desk.record(D1)
+    assert trade.sent_path(desk.root, "daily", D1) == desk.root / "live" / "daily" / "ibkr" / "sent" / "2024-12-03.json"
+    assert record["by"] == "node" and [(o["symbol"], o["quantity"], o["status"]) for o in record["orders"]] == [("SPY", 2, "PreSubmitted")]
+    w = trade.waiting(desk.root, "daily")
+    assert (w["open"], w["broker"]) == (D1, "DU1234567") and w["sent"] is not None and [o["quantity"] for o in w["orders"]] == [2]
+    assert desk.evening(D0)[0] == "skipped" and broker.connects == [True]              # nothing new: the Gateway is not called,
+    assert len(broker.sent) == 1                                                       # and nothing is sent twice
+    assert not (desk.root / "live" / "daily" / SIM).exists() and paper.read_accounts(desk.root, "daily") is None
+
+
+def test_sent_orders_fill_at_the_brokers_price(desk, broker, settings):
+    desk.evening(D0)
     with pytest.raises(LiveError, match="were sent already"):
         trade.send(settings, "daily", broker, now=EVENING[D0])
     assert len(broker.sent) == 1
 
     desk.fill(D1, 2, 99.5)
-    desk.evening(D1)
+    _state, detail = desk.evening(D1)
     d1 = desk.day(D1)
     [f] = d1["fills"]
     assert (f["symbol"], f["quantity"], f["price"], f["fee"]) == ("SPY", 2.0, 99.5, 1.0)       # IBKR's price, not the data's open
     assert d1["cash"] == 250_000.0 - 2 * 99.5 - 1.0 and [(p["symbol"], p["quantity"]) for p in d1["positions"]] == [("SPY", 2.0)]
     assert [o["tag"] for o in d1["open_orders"]] == ["morning 3"]                              # the strategy's own count goes on
-    assert trade.waiting(desk.root, "daily")["sent"] is None                                   # the next open's are not sent yet
+    assert "for the 2024-12-04 open" in detail and [ref for _o, ref in broker.sent][-1] == "ql:daily:2024-12-04"   # and the next open's are sent
 
 
-def test_orders_that_were_not_sent_are_canceled(desk, broker):
-    desk.evening(D0)
-    desk.evening(D1)                                                # nobody sent the orders for D1's open
+def test_a_node_that_wakes_after_the_open_sends_nothing_and_the_orders_are_canceled(desk, broker):
+    _state, detail = desk.evening(D0, now=AFTER_D1_OPEN)            # the laptop slept through D1's open
+    assert "orders for the 2024-12-03 open not sent" in detail and "has passed" in detail and broker.sent == []
+    desk.evening(D1)
     d1 = desk.day(D1)
     assert d1["fills"] == [] and d1["positions"] == [] and d1["cash"] == 250_000.0
-    assert [o["tag"] for o in d1["open_orders"]] == ["morning 3"]   # only the new one waits
+    assert [o["tag"] for o in d1["open_orders"]] == ["morning 3"]   # only the new one waits, and it is sent
     assert any("the broker has no execution for it" in line for line in d1["log"])
+    assert [ref for _o, ref in broker.sent] == ["ql:daily:2024-12-04"]
+
+
+def test_orders_ibkr_did_not_take_at_first_are_sent_at_the_next_wake_up(desk, broker):
+    """The Gateway can be closed just when the orders are written: until the open, every wake-up tries again."""
+    place = broker.place
+
+    def refused(orders, ref):
+        raise LiveError("can't reach IB Gateway at 127.0.0.1:4002 (ConnectionRefusedError)")
+    broker.place = refused
+    state, detail = desk.evening(D0)
+    assert state == "done" and "orders for the 2024-12-03 open not sent: can't reach IB Gateway" in detail
+    assert trade.waiting(desk.root, "daily")["sent"] is None
+    broker.place = place
+    state, detail = desk.evening(D0)                                # ten minutes later: no new day, the orders go
+    assert state == "skipped" and "sent 1 orders to DU1234567 for the 2024-12-03 open" in detail and len(broker.sent) == 1
+    assert desk.evening(D0) == ("skipped", "live/daily/ibkr/a1/2024-12-02.json already exists") and len(broker.sent) == 1
 
 
 def test_a_send_is_refused_after_the_open_and_on_another_account(desk, broker, settings):
-    with pytest.raises(LiveError, match="has no live account yet"):
+    with pytest.raises(LiveError, match="has no IBKR account yet"):
         trade.send(settings, "daily", broker, now=EVENING[D0])
-    desk.evening(D0)
+    desk.evening(D0, now=AFTER_D1_OPEN)                             # written, not sent: the open had passed
     with pytest.raises(LiveError, match=r"the 2024-12-03 open \(09:30 ET\) has passed"):
         trade.send(settings, "daily", broker, now=datetime(2024, 12, 3, 14, 30, tzinfo=UTC))       # 09:30 ET
     other = FakeBroker(account="DU7654321")
@@ -259,9 +283,9 @@ def test_what_the_strategy_cannot_trade_is_left_alone(desk, broker):
     desk.evening(D0)
     d0 = desk.day(D0)
     assert [(p["symbol"], p["quantity"], p["avg_price"]) for p in d0["positions"]] == [("SPY", 10.0, 90.0)]
-    [a1] = paper.read_accounts(desk.root, "daily", trade.KIND)["accounts"]
+    [a1] = paper.read_accounts(desk.root, "daily", IBKR)["accounts"]
     assert a1["cash"] == d0["equity"] != 250_000.0 + 10 * 90.0      # the return counts from the first close, not from the cost
-    assert paper.read_days(desk.root, "daily", "a1", trade.KIND)["statistics"]["Total Return"] == "0.00%"
+    assert paper.read_days(desk.root, "daily", "a1", IBKR)["statistics"]["Total Return"] == "0.00%"
     assert d0["warnings"] == ["ESH5 (FUT, USD) 1: not a US stock, left alone", "SAP (STK, EUR) 3: not a US stock, left alone",
                               "ZZZZ 5 shares: not in QuantLab's data, left alone"]
 
@@ -286,19 +310,34 @@ def test_a_closed_gateway_keeps_the_strategy_in_memory(desk, broker, monkeypatch
     monkeypatch.setattr(trade, "connect", ok)
     desk.evening(D1)                                                # the Gateway is back: the same strategy carries on
     assert [o["tag"] for o in desk.day(D1)["open_orders"]] == ["morning 3"]      # its own count went on: it never left memory
-    [a1] = paper.read_accounts(desk.root, "daily", trade.KIND)["accounts"]
+    [a1] = paper.read_accounts(desk.root, "daily", IBKR)["accounts"]
     assert len(a1["segments"]) == 1                                 # no restart
 
 
 def test_a_restart_goes_on_from_the_files_and_the_broker(desk, broker, settings):
     desk.evening(D0)
-    trade.send(settings, "daily", broker, now=EVENING[D0])
     desk.trader()                                                   # the node was stopped and started
     desk.fill(D1, 2, 99.5)
     _state, detail = desk.evening(D1)
     assert "restarted: segment 2" in detail
     d1 = desk.day(D1)
     assert [f["quantity"] for f in d1["fills"]] == [2.0] and d1["positions"][0]["quantity"] == 2.0 and d1["segment"] == 2
+
+
+def test_the_same_strategy_trades_on_both_brokers_side_by_side(desk, broker, settings, daily, cut):
+    desk.evening(D0)
+    before = desk.day(D0)
+    sim = paper.Trader(settings)
+    s = paper.PaperStrategy("daily", daily / "daily", registry.code_fingerprint(daily / "daily") or "")
+    try:
+        state, detail = sim.tick(cut(D0), s, D0, now=EVENING[D0])
+    finally:
+        sim.close()
+    assert state == "done" and "live/daily/sim/a1/2024-12-02.json" in detail
+    [a1] = paper.read_accounts(desk.root, "daily")["accounts"]                 # its own account, on set_cash's money
+    assert a1["cash"] == 100_000.0 and "broker" not in a1
+    assert desk.day(D0) == before and len(broker.sent) == 1                    # the IBKR account is as it was; nothing more sent
+    assert sorted(d.name for d in (desk.root / "live" / "daily").iterdir()) == ["ibkr", "sim"]
 
 
 def test_one_ibkr_account_trades_one_strategy(desk, broker, settings):
@@ -309,42 +348,36 @@ def test_one_ibkr_account_trades_one_strategy(desk, broker, settings):
     trade.check_free(settings.data_root, "other", "DU7654321")
 
 
-def test_a_node_that_sends_does_it_once_before_the_open(desk, broker):
-    desk.trader(send=True)
-    _state, detail = desk.evening(D0)
-    assert "sent 1 orders to DU1234567 for the 2024-12-03 open" in detail and broker.connects == [True]
-    assert json.loads((desk.root / "live" / "daily" / "sent" / "2024-12-03.json").read_text())["by"] == "node"
-    desk.evening(D0)
-    assert len(broker.sent) == 1                                    # the same evening again: not twice
-    desk.fill(D1, 2, 99.5)
-    _state, detail = desk.evening(D1, now=datetime(2024, 12, 4, 15, 0, tzinfo=UTC))      # it woke after D2's open
-    assert "orders for the 2024-12-04 open not sent" in detail and "has passed" in detail and len(broker.sent) == 1
-    assert desk.day(D1)["positions"][0]["quantity"] == 2.0          # the day itself is traded
-
-
 # -- The node and the command --
 
-def test_a_live_node_ticks_in_its_own_folder(settings, daily, cut, broker, monkeypatch):
-    monkeypatch.setenv("QUANTLAB_DATA", str(settings.data_root))
-    days = iter([D0, D1])
-    monkeypatch.setattr(node, "Store", lambda root: cut(next(days)))
-    monkeypatch.setattr(node.mirror, "ensure_fresh", lambda settings, log=None: None)
+def _stop_at_the_second_tick(settings, monkeypatch, broker_name):
     clock, n, real = [0.0], [0], node.tick
 
     def counted(s, name, trader):
         n[0] += 1
         if n[0] >= 2:
-            (node.folder(settings, name, trade.KIND) / "stop").touch()
+            (node.folder(settings, name, broker_name) / "stop").touch()
         return real(s, name, trader)
     monkeypatch.setattr(node, "tick", counted)
-    node.run(settings, "daily", every=120, sleep=lambda s: clock.__setitem__(0, clock[0] + s), clock=lambda: clock[0], kind=trade.KIND)
-    folder = settings.data_root / "live" / "daily"
-    assert (folder / "report.html").is_file() and "daily: live trading" in (folder / "report.html").read_text()
-    assert node.status(settings, "daily", kind=trade.KIND) == node.STOPPED and node.status(settings, "daily") == node.NEVER
-    assert [r["day"] for r in paper.read_days(settings.data_root, "daily", "a1", trade.KIND)["days"]] == ["2024-12-02", "2024-12-03"]
-    assert node.nodes(settings, trade.KIND) == ["daily"] and node.nodes(settings) == []
+    return {"sleep": lambda s: clock.__setitem__(0, clock[0] + s), "clock": lambda: clock[0]}
+
+
+def test_an_ibkr_node_ticks_in_its_own_folder(settings, daily, cut, broker, monkeypatch):
+    monkeypatch.setenv("QUANTLAB_DATA", str(settings.data_root))
+    days = iter([D0, D1])
+    monkeypatch.setattr(node, "Store", lambda root: cut(next(days)))
+    monkeypatch.setattr(node.mirror, "ensure_fresh", lambda settings, log=None: None)
+    monkeypatch.setattr(node, "follow", lambda settings, say: "")
+    monkeypatch.setattr(trade, "_now", lambda: EVENING[D0])
+    node.run(settings, "daily", every=120, broker=IBKR, **_stop_at_the_second_tick(settings, monkeypatch, IBKR))
+    folder = settings.data_root / "live" / "daily" / "ibkr"
+    assert (folder / "report.html").is_file() and "daily: live trading (ibkr)" in (folder / "report.html").read_text()
+    assert node.status(settings, "daily", broker=IBKR) == node.STOPPED and node.status(settings, "daily") == node.NEVER
+    assert [r["day"] for r in paper.read_days(settings.data_root, "daily", "a1", IBKR)["days"]] == ["2024-12-02", "2024-12-03"]
+    assert node.nodes(settings) == [("daily", IBKR)] and node.read_state(settings, "daily", IBKR)["broker"] == IBKR
     log = (folder / "node.log").read_text()
-    assert log.count("  done: live/daily/a1/") == 2 and log.rstrip().endswith("node stopped")
+    assert log.count("  done: live/daily/ibkr/a1/") == 2 and log.rstrip().endswith("node stopped")
+    assert "sent 1 orders to DU1234567 for the 2024-12-03 open" in log and broker.sent      # the node sent them itself
 
 
 def test_a_node_waits_when_the_gateway_is_closed(settings, daily, cut, monkeypatch):
@@ -353,18 +386,11 @@ def test_a_node_waits_when_the_gateway_is_closed(settings, daily, cut, monkeypat
     monkeypatch.setattr(trade, "connect", closed)
     monkeypatch.setattr(node, "Store", lambda root: cut(D0))
     monkeypatch.setattr(node.mirror, "ensure_fresh", lambda settings, log=None: None)
-    clock, n, real = [0.0], [0], node.tick
-
-    def counted(s, name, trader):
-        n[0] += 1
-        if n[0] >= 2:
-            (node.folder(settings, name, trade.KIND) / "stop").touch()
-        return real(s, name, trader)
-    monkeypatch.setattr(node, "tick", counted)
-    node.run(settings, "daily", every=120, sleep=lambda s: clock.__setitem__(0, clock[0] + s), clock=lambda: clock[0], kind=trade.KIND)
-    log = (settings.data_root / "live" / "daily" / "node.log").read_text()
+    monkeypatch.setattr(node, "follow", lambda settings, say: "")
+    node.run(settings, "daily", every=120, broker=IBKR, **_stop_at_the_second_tick(settings, monkeypatch, IBKR))
+    log = (settings.data_root / "live" / "daily" / "ibkr" / "node.log").read_text()
     assert log.count("can't reach IB Gateway") == 2 and "tried again at the next wake-up" in log and "Traceback" not in log
-    assert node.status(settings, "daily", kind=trade.KIND) == node.STOPPED          # not failed: it was asked to stop
+    assert node.status(settings, "daily", broker=IBKR) == node.STOPPED          # not failed: it was asked to stop
 
 
 @pytest.fixture
@@ -380,55 +406,55 @@ def test_ql_live_check(cli, broker, capsys):
     assert "IB Gateway is reachable: DU1234567" in out and "$260,000" in out and "SPY" in out and broker.connects == [False]
 
 
-def test_ql_live_send_asks_first(cli, desk, broker, settings, monkeypatch, capsys):
+def test_ql_live_list_says_what_was_sent(cli, desk, broker, settings, capsys):
     desk.evening(D0)
-    node._write_state(settings, "daily", trade.KIND, pid=None)                  # its node, stopped
-    monkeypatch.setattr(trade, "_now", lambda: EVENING[D0])
-    monkeypatch.setattr(live_cli, "confirm", lambda question: None)             # no terminal
-    assert main(["live", "send", "daily"]) == 2 and broker.sent == []
-    monkeypatch.setattr(live_cli, "confirm", lambda question: False)
-    assert main(["live", "send", "daily"]) == 1 and broker.sent == []
-    out = capsys.readouterr().out
-    assert "daily: 1 orders for the 2024-12-03 open" in out and "not sent" in out and "BUY" in out
-    asked = []
-    broker.note = NOT_YET                                                       # what IBKR says of an order before the open
-    monkeypatch.setattr(live_cli, "confirm", lambda question: asked.append(question) or True)
-    assert main(["live", "send", "daily"]) == 0 and len(broker.sent) == 1 and broker.connects[-1] is True
-    assert "Send 1 market-on-open orders to DU1234567 for the 2024-12-03 open?" in asked[0]
-    out = capsys.readouterr().out
-    assert "Sent 1 orders to DU1234567" in out and "not accepted" not in out and "ERROR" not in out
-    assert "IBKR says" in out and "1 orders: Warning: Your order will not be placed at the exchange until" in out
-    sent = json.loads(trade.sent_path(settings.data_root, "daily", date(2024, 12, 3)).read_text(encoding="utf-8"))["orders"]
-    assert [(o["status"], o["error"], o["note"]) for o in sent] == [("PreSubmitted", None, NOT_YET)]
-    assert main(["live", "send", "daily"]) == 1                                 # a second time: refused before asking
-    assert "were sent already" in capsys.readouterr().err and len(asked) == 1
+    node._write_state(settings, "daily", IBKR, pid=None)                        # its node, stopped
     assert main(["live", "list"]) == 0
-    assert "1 for 2024-12-03: sent" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    row = next(line.split() for line in out.splitlines() if line.startswith("daily"))
+    assert row[:3] == ["daily", "ibkr", "stopped"] and row[-2:] == ["1", "sent"]
 
 
 def test_ql_live_start(cli, daily, broker, settings, monkeypatch, capsys):
     spawned = []
 
-    def fake_spawn(s, name, every, kind="paper", send=False):
-        spawned.append((name, every, kind, send))
-        node._write_state(s, name, kind, pid=None, last_result={"state": "done", "detail": "1 day written", "latest": "2024-12-02"})
+    def fake_spawn(s, name, every, broker=SIM):
+        spawned.append((name, every, broker))
+        node._write_state(s, name, broker, pid=None, last_result={"state": "done", "detail": "1 day written", "latest": "2024-12-02"})
         return 4242
     monkeypatch.setattr(node, "spawn", fake_spawn)
     monkeypatch.setattr(node, "status", lambda *a, **k: node.RUNNING if spawned else node.NEVER)
-    assert main(["live", "start", "daily", "--every", "5m"]) == 0
+    assert main(["live", "start", "daily", "--broker", "ibkr", "--every", "5m"]) == 0
     out = capsys.readouterr().out
-    assert spawned == [("daily", 300, "live", False)] and "Live node started for daily" in out
-    assert "orders wait for ql live send" in out and "uv run ql live send daily" in out
+    assert spawned == [("daily", 300, "ibkr")] and "Node started for daily on ibkr" in out and broker.connects == [False]
+    assert "on DU1234567 (net liq $250,000); it sends each open's orders to IBKR itself" in out
+    assert "uv run ql live stop daily --broker ibkr" in out and "ql live send" not in out
     spawned.clear()
-    monkeypatch.setattr(live_cli, "confirm", lambda question: None)             # --send asks, and there is no terminal
-    assert main(["live", "start", "daily", "--send"]) == 2 and spawned == []
-    monkeypatch.setattr(live_cli, "confirm", lambda question: True)
-    assert main(["live", "start", "daily", "--send"]) == 0 and spawned == [("daily", 600, "live", True)]
-    assert "sends the orders itself" in capsys.readouterr().out
+    assert main(["live", "start", "daily"]) == 0                                # the default broker: simulated money
+    out = capsys.readouterr().out
+    assert spawned == [("daily", 600, "sim")] and "Node started for daily on sim" in out and "uv run ql live stop daily\n" in out
+    assert broker.connects == [False]                                           # the Gateway is not asked for a sim node
 
 
 def test_ql_live_start_needs_a_paper_account_at_the_gateway(cli, daily, monkeypatch, capsys):
     monkeypatch.setenv("QUANTLAB_IB_ACCOUNT", "U1234567")
     monkeypatch.setattr(node, "spawn", lambda *a, **k: pytest.fail("a node was started"))
-    assert main(["live", "start", "daily"]) == 1
+    assert main(["live", "start", "daily", "--broker", "ibkr"]) == 1
     assert "not an IBKR paper account" in capsys.readouterr().err
+
+
+def test_a_strategy_on_both_brokers_says_which_node_is_meant(cli, settings, capsys):
+    node._write_state(settings, "daily", SIM, pid=None)
+    node._write_state(settings, "daily", IBKR, pid=None)
+    node.log(settings, "daily", "the ibkr node's line", IBKR)
+    assert node.nodes(settings) == [("daily", IBKR), ("daily", SIM)]
+    assert main(["live", "logs", "daily"]) == 1
+    assert "daily has a node on ibkr and on sim" in capsys.readouterr().err
+    assert main(["live", "logs", "daily", "--broker", "ibkr"]) == 0 and "the ibkr node's line" in capsys.readouterr().out
+    assert main(["live", "stop", "daily", "--broker", "sim"]) == 0
+
+
+def test_ql_paper_and_ql_live_send_are_gone(cli, capsys):
+    for old in (["paper", "list"], ["live", "send", "daily"]):
+        with pytest.raises(SystemExit):
+            main(old)

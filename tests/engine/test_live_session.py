@@ -1,4 +1,4 @@
-"""api.LiveSession (2026-12-20): a strategy kept running, one day at a time as the data arrives, as a `ql paper` or `ql live`
+"""api.LiveSession (2026-12-20): a strategy kept running, one day at a time as the data arrives, as a `ql live`
 node holds it. It trades as one unbroken run of the same days does, because the days are the same code and nothing the
 strategy keeps in memory is lost between them. A restart (a new session on the account the old one left): test_live_run.py."""
 import csv

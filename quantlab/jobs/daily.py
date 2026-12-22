@@ -4,7 +4,7 @@
     -> (3) build the features table for grading day D
     -> (4) daily results: each strategy with outputs on (outputs.enabled in strategies/*/config.json) runs for that day; the result goes to
     results/<strategy id>/<date>.json in the bucket (quantlab/live/outputs.py). That file is the platform's only output.
-Paper trading is not a step: it runs on laptops (`ql paper start`, quantlab/live/node.py).
+Paper trading is not a step: it runs on laptops (`ql live start`, quantlab/live/node.py).
 
 This module only decides "what order to call things in, what to do on failure, and what to record". What each step actually does is a function in
 another module, injected through Deps: the real ones in steps.real_deps(settings), fakes in tests.

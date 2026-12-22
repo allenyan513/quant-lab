@@ -1,10 +1,10 @@
 """Autostart: the nodes come back by themselves after the laptop restarts, or after one was killed (2026-12-21).
 
-    ql autostart on | off          one switch for this laptop, for paper and live nodes alike (quantlab/cli/autostart.py)
+    ql autostart on | off          one switch for this laptop, for every node (quantlab/cli/autostart.py)
 
 What comes back is decided in node.resume(): every node that went away without being asked (`crashed`: it has a process
-recorded and no heartbeat), started again as it was started (its interval, and `--send` for a live node that had it). A node
-stopped with `ql paper stop` / `ql live stop`, or stopped because its strategy failed, stays stopped.
+recorded and no heartbeat), started again as it was started (its broker, its interval). A node stopped with `ql live stop`,
+or stopped because its strategy failed, stays stopped.
 
 What runs it is the operating system. On macOS a launchd agent of the logged-in user,
 ~/Library/LaunchAgents/com.quantlab.nodes.plist, runs

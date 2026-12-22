@@ -18,7 +18,7 @@ The folder name is the strategy's name (registry.NAME); config.json says who wro
 Every section is optional (a missing one is "off"). A key the reader doesn't know is an error, so a typo can't make a strategy
 silently drop out of the daily run; tests/engine/test_strategy_config.py checks every config.json in git.
 Dropped on 2026-12-01: title (the folder name is the name), live (now outputs.enabled), horizon (now outputs.horizon);
-on 2026-12-07: paper_trade (paper trading runs on a laptop, `ql paper start <name>`); on 2026-12-14: author_email (the
+on 2026-12-07: paper_trade (it runs on a laptop, `ql live start <name>`); on 2026-12-14: author_email (the
 repository is public: a strategy records no email).
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ DROPPED = {
     "title": "on 2026-12-01: the folder name is the name",
     "live": 'on 2026-12-01: use "outputs": {"enabled": true, ...}',
     "horizon": 'on 2026-12-01: it moved into "outputs" as "12m" (months) or "7d" (trading days)',
-    "paper_trade": "on 2026-12-07: paper trading runs on a laptop, uv run ql paper start <name>; delete the key",
+    "paper_trade": "on 2026-12-07: paper trading runs on a laptop, uv run ql live start <name>; delete the key",
     "author_email": "on 2026-12-14: a strategy records no email (the repository is public); delete the key",
 }
 SCHEDULES = ("daily",)

@@ -36,10 +36,10 @@ uv run ql doctor             # checks settings, data, strategies; every problem 
 ```bash
 uv run ql new                # make a strategy (70% SPY, 30% IEF to start from): asks name, author, description, and checks each answer
 uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to open
-uv run ql data update        # once a day after the close: the latest prices and features (a paper or live node does it itself)
-uv run ql list               # every strategy, its last backtest and its paper account
-uv run ql paper start my_idea  # trades it forward on simulated money in a background process; ql paper list | logs | stop
-uv run ql live start my_idea   # the same on your IBKR paper account, through IB Gateway; orders go only when you say: ql live send
+uv run ql data update        # once a day after the close: the latest prices and features (a live node does it itself)
+uv run ql list               # every strategy, its last backtest and its live account
+uv run ql live start my_idea   # trades it forward on simulated money in a background process; ql live list | logs | stop
+uv run ql live start my_idea --broker ibkr   # the same on your IBKR paper account, through IB Gateway: it sends the orders itself
 uv run ql autostart on         # the nodes come back by themselves after this laptop restarts
 ```
 
@@ -51,7 +51,7 @@ uv run ql research ml_idea  # runs its research.ipynb: loads, cleans, splits by 
 uv run ql backtest ml_idea  # runs main.py with the saved model (never retrains)
 ```
 
-Bad input is caught with a message saying what to do. Try `uv run ql backtest nope` or `uv run ql paper start my_idea --every 10x`.
+Bad input is caught with a message saying what to do. Try `uv run ql backtest nope` or `uv run ql live start my_idea --every 10x`.
 
 ### Where the machine learning is
 

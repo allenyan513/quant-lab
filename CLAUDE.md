@@ -10,9 +10,9 @@ The docs for people (tutorials and how each part works) are `docs/*.md`, read on
 keeps the rules, the docs explain. A change that makes a page untrue fixes the page in the same PR (`tests/test_docs.py` catches names that vanish).
 
 Each strategy with outputs on (`"outputs": {"enabled": true, ...}` in `strategies/*/config.json`, read by `quantlab/engine/strategy_config.py`)
-writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Paper trading runs only on laptops: `ql paper start <name>`
-leaves a background node (`quantlab/live/node.py`) trading it forward on simulated money in `data/paper/<name>/` (the cloud paper step was removed 2026-12-07);
-`ql live start <name>` is the same node on an IBKR paper account (`DU...`) through IB Gateway, in `data/live/<name>/`, and sends orders only on request (`quantlab/live/trade.py`). A node updates the data itself after each close, and `ql autostart on` brings the nodes back after a restart (`quantlab/live/autostart.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
+writes one result file per day (`quantlab/live/outputs.py`); that is the platform's only output. Live trading runs only on laptops: `ql live start <name>`
+leaves a background node (`quantlab/live/node.py`) trading it forward, one node per strategy and broker, in `data/live/<name>/<broker>/`: `sim` (the default) is simulated money
+(`quantlab/live/paper.py`; until 2026-12-21 its own command, `ql paper`), `--broker ibkr` an IBKR paper account (`DU...`) through IB Gateway, where the node sends the orders itself (`quantlab/live/trade.py`). A node updates the data itself after each close, and `ql autostart on` brings the nodes back after a restart (`quantlab/live/autostart.py`). Backtests stay on the laptop that ran them. A strategy's name is its folder name.
 
 ## Who can do what
 
@@ -40,7 +40,7 @@ leaves a background node (`quantlab/live/node.py`) trading it forward on simulat
 
 ```
 quantlab/  core/ (settings, logging, errors)  data/ (table schemas, store, portal, FMP ingest, checks, lock, notes)  testing/ (fake data)
-           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (backtest and trading)  live/ (daily result files, paper trading, live trading on IBKR)  jobs/ (pipeline, run records)
+           features/ models/ (how a model is found; each model is strategies/<name>/model_<version>.py) research/  engine/ (backtest and trading)  live/ (daily result files, live nodes on a simulated broker or IBKR)  jobs/ (pipeline, run records)
            cloud/ (optional, the `cloud` extra: bucket, HTTP service /tasks /files; nothing else imports it)
            cli/ (the whole `ql` command line: one file per command or group, named after it; it only parses, calls the core and prints; core code never imports it)
 strategies/  research/  tests/  scripts/  docs/ (the docs, read on GitHub)

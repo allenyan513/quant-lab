@@ -1,4 +1,4 @@
-"""Helpers shared by the commands that run a strategy (ql backtest, ql research, ql paper, ql admin results try). Not a command group.
+"""Helpers shared by the commands that run a strategy (ql backtest, ql research, ql live, ql admin results try). Not a command group.
 
     strategy_name(value, need)   the strategy the user meant; the nearest names, and on a terminal a prompt to type it again
     run_options(parser)          --param, --run-dir, --objects-dir, --data: the options of a run of the engine

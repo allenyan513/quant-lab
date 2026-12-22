@@ -54,7 +54,7 @@ Every place that needs a strategy's settings reads `config.json` through `quantl
 | `outputs.horizon` | `"12m"` or `"7d"` | What the views are about: `<n>m` months or `<n>d` trading days. Required when outputs are on |
 | `live_trade.enabled` | must be false | Live trading is not built yet |
 
-Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Five old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`), `horizon` (now `outputs.horizon`), `paper_trade` (paper trading runs on your laptop: [Paper trading](11-paper-trading.md)) and `author_email` (the repository is public, so a strategy records no email).
+Every section is optional; a missing one means "off". Outputs on also needs `parameters.version`: it is written into every result file. Five old keys are refused with a hint: `title` (the folder name is the name), `live` (now `outputs.enabled`), `horizon` (now `outputs.horizon`), `paper_trade` (paper trading runs on your laptop: [Paper trading](11-live-trading.md)) and `author_email` (the repository is public, so a strategy records no email).
 
 ## Create one: ql new
 
@@ -130,7 +130,7 @@ Compare two runs' fingerprints: when either differs, the two ran different code 
 - **A changed strategy.** A change to a strategy's `.py` files, data files or parameters changes its code fingerprint. A `--param` run doesn't: the fingerprint covers the defaults in `config.json`, not the values you pass on the command line.
 - **A changed engine.** A pull request that changes how the engine trades or counts changes the engine fingerprint of every strategy. A comment or a docstring does not.
 
-Paper trading uses the same code fingerprint to start a new segment when the code changes ([Paper trading](11-paper-trading.md)).
+Live trading uses the same code fingerprint to start a new segment when the code changes ([Live trading](11-live-trading.md)).
 
 > [!NOTE]
 > Fingerprints recorded before 2026-12-03 were made another way (the `.py` files byte for byte, two engine files). They can't be compared with today's.

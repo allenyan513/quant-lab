@@ -75,7 +75,7 @@ def desk(tmp_path, cut):
 def test_a_new_account_then_one_day_for_each_day_of_data(desk, strategies):
     root = strategies()
     state, detail = desk.evening(date(2024, 11, 29), root)           # the first evening: nothing has traded yet
-    assert state == "done" and "paper/daily/a1/2024-11-29.json" in detail and "1 orders for 2024-12-02" in detail
+    assert state == "done" and "live/daily/sim/a1/2024-11-29.json" in detail and "1 orders for 2024-12-02" in detail
     d0 = desk.day("2024-11-29")
     assert d0["equity"] == d0["cash"] == 100_000 and d0["positions"] == [] and d0["fills"] == []
     assert [(o["symbol"], o["quantity"]) for o in d0["orders_next"]] == [("SPY", 2)]   # placed 12-02 09:00, fills at its open
@@ -138,7 +138,7 @@ def test_a_restart_goes_on_from_the_stored_account(desk, strategies):
     [a1] = desk.accounts()["accounts"]
     assert [(s["n"], s["start"], s["end"], s["from"], s["reason"]) for s in a1["segments"]] == [
         (1, "2024-12-02", "2024-12-03", None, "new account"), (2, "2024-12-04", None, "2024-12-03", "restarted")]
-    assert (desk.root / "paper" / "daily" / "a1" / "runs" / "s1" / "run.json").is_file()
+    assert (desk.root / "live" / "daily" / "sim" / "a1" / "runs" / "s1" / "run.json").is_file()
 
 
 def test_a_code_change_restarts_the_strategy_in_the_same_trader(desk, strategies):

@@ -102,7 +102,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
     paper=True: a paper-trading replay (engine/paper.py, called by quantlab/live/paper.py): live_mode for the algorithm, training allowed,
     objects in the run directory, and paper.json written at the end. initial: the account a previous segment left ({"cash", "positions"}).
     kind: what run.json says the run is (default: paper, live or backtest, from the above). A strategy kept running day after
-    day (ql paper, ql live) is a LiveSession, below."""
+    day (a ql live node) is a LiveSession, below."""
     project_dir = resolve_project(project)
     run_id = run_id or new_run_id()
     run_dir = Path(run_dir or store.root / "runs" / run_id)
@@ -133,7 +133,7 @@ def run_algorithm(project: str | Path, *, store: Store, start: date, end: date,
 
 
 class LiveSession:
-    """A strategy kept running (2026-12-20), as QuantConnect keeps a live algorithm in memory: what a `ql paper` or `ql live`
+    """A strategy kept running (2026-12-20), as QuantConnect keeps a live algorithm in memory: what a `ql live`
     node holds. The days are the engine's own (loop.Engine), run one at a time as the data arrives, so the strategy keeps
     everything it has in memory from one day to the next, and trades as one unbroken run of the same days does.
 

@@ -1,31 +1,33 @@
-"""ql live (Allen 2026-12-20): a strategy trades an IBKR paper account (DU...) from this laptop, the way QuantConnect runs a
-live algorithm on a brokerage.
+"""The IBKR broker (Allen 2026-12-20; `ql live start <name> --broker ibkr`): a strategy trades an IBKR paper account (DU...)
+from this laptop, the way QuantConnect runs a live algorithm on a brokerage.
 
-A `ql live` node (quantlab/live/node.py, kind "live") holds a Trader: the paper Trader (quantlab/live/paper.py: the strategy
-stays in memory and moves one day forward each time the data gains a day), with two differences:
+An "ibkr" node (quantlab/live/node.py) holds a Trader: the simulated one (quantlab/live/paper.py: the strategy stays in memory
+and moves one day forward each time the data gains a day), with three differences:
 
     the account is the broker's   the cash and the positions IBKR has, read each day; set_cash is not used. One IBKR
                                   account trades one strategy
     the open is the broker's      a day's open is not simulated: the orders waiting for it are filled by IBKR's executions
                                   of them (or canceled, when it has none: they were not sent, or not filled), and the account
                                   is then taken as IBKR has it (engine/paper.py PaperBroker.real_open)
+    the orders are sent           as soon as a day's orders are written the node sends them to IBKR, as market-on-open orders
+                                  for the next open. Nobody is asked (2026-12-21; before, `ql live send` asked first)
 
     T = the last day of local data;  D = the next trading day
     evening of T: the node reads the account and T's executions, the strategy runs T from its open to its close, then D's
-                  events before its open. What they order waits for D's open: written in T's day file, not sent
-    send(...)     sends those orders to IBKR as market-on-open orders for D: `ql live send <name>` by hand (the default),
-                  or the node itself right after it wrote them (`ql live start <name> --send`). Once per open; before 09:30 ET
+                  events before its open. What they order waits for D's open: written in T's day file, then sent, once.
+                  A Gateway that is closed then is tried again at every wake-up until D's open (09:30 ET); after it the
+                  orders are not sent any more, and the next evening finds no executions for them
     evening of D: the same, with D's executions
 
 Positions that are not US stocks, and stocks QuantLab's data doesn't have, are left alone (a warning in the day file); the
 strategy does not see them.
 
-Files, in <data>/live/<name>/ on this laptop only (never uploaded): an account as data/paper/ keeps one (paper.py: index.json,
-<account>/<day>.json, node.json, node.log, report.html), each day file with
+Files, in <data>/live/<name>/ibkr/ on this laptop only (never uploaded): an account as the simulated broker keeps one
+(paper.py: index.json, <account>/<day>.json, node.json, node.log, report.html), each day file with
         "broker": {"account", "net_liq", "cash"}, "warnings": [...]
 and
     sent/<D>.json   one per open that orders were sent for, never changed (format 1):
-        {"format", "strategy", "account", "broker", "open", "day", "sent_at", "by" (hand | node), "commit",
+        {"format", "strategy", "account", "broker", "open", "day", "sent_at", "by" ("node"; "hand" before 2026-12-21), "commit",
          "orders": [{"order_id", "symbol", "sid", "quantity", "tag", "conid", "ib_order_id", "status", "error", "note"}],
          "skipped": [{"symbol", "quantity", "why"}]}
     An order IBKR took has a status (PreSubmitted before the open) and no error; "note" is what IBKR remarked on it.
@@ -47,14 +49,14 @@ from . import ibkr, paper
 from .ibkr import LiveError
 
 FORMAT = 1
-KIND = "live"
+IBKR = "ibkr"
 NY = ZoneInfo("America/New_York")
 OPEN = time(9, 30)
 BAD = (None, "Cancelled", "ApiCancelled", "Inactive")     # an order IBKR did not take
 
 
 def connect(settings, send: bool = False):
-    """The broker: IB Gateway on this laptop (tests replace this). Read-only unless orders are to be sent."""
+    """The broker: IB Gateway on this laptop (tests replace this). Read-only unless orders are to be sent (a node's is)."""
     return ibkr.Ibkr.connect(settings.ib_account or "", send=send)
 
 
@@ -67,13 +69,12 @@ def ref(strategy: str, open_day: date) -> str:
 # -- The account, traded forward --
 
 class Trader(paper.Trader):
-    """One strategy's account at IBKR, traded forward in this process: what a `ql live` node holds."""
-    kind = KIND
+    """One strategy's account at IBKR, traded forward in this process: what an "ibkr" node holds."""
+    broker = IBKR
     keep = (LiveError,)                               # the Gateway is closed or restarting: the strategy stays in memory
 
-    def __init__(self, settings, send: bool = False):
+    def __init__(self, settings):
         super().__init__(settings)
-        self.send = send                              # send each open's orders as soon as they are written
         self._broker = None                           # connected when a tick first needs it, closed when the tick ends
         self._now: tuple[dict, dict] | None = None    # the account as the engine takes it, and what the day file says of it
         self._portal = None                           # this tick's view of the data, for symbols
@@ -83,10 +84,8 @@ class Trader(paper.Trader):
         self._portal = DataPortal(store, cal.next_session(last))      # 00:00 of D: sees through T, nothing after
         try:
             state, detail = super().tick(store, strategy, last, now)
-            if self.send:
-                said = self._send(strategy.id, now)
-                detail += f"; {said}" if said else ""
-            return state, detail
+            said = self._send(strategy.id, now)           # what waits for the next open: sent now, or again if it could not be
+            return state, detail + (f"; {said}" if said else "")
         finally:
             broker, self._broker, self._portal = self._broker, None, None
             if broker is not None:
@@ -97,7 +96,7 @@ class Trader(paper.Trader):
 
     def _connect(self):
         if self._broker is None:
-            self._broker = connect(self.settings, send=self.send)
+            self._broker = connect(self.settings, send=True)
         return self._broker
 
     def _account(self, strategy_id: str) -> tuple[dict, dict]:
@@ -150,7 +149,7 @@ class Trader(paper.Trader):
         if w is None or not w["orders"] or w["sent"] is not None:
             return ""
         try:
-            record = json.loads(send(self.settings, name, self._connect(), now=now, by="node").read_text(encoding="utf-8"))
+            record = json.loads(send(self.settings, name, self._connect(), now=now).read_text(encoding="utf-8"))
         except LiveError as e:
             return f"orders for the {w['open']} open not sent: {e}"
         bad = not_taken(record)
@@ -160,31 +159,31 @@ class Trader(paper.Trader):
 
 def check_free(root: Path, name: str, broker_account: str) -> None:
     """One IBKR account trades one strategy: its cash and positions are that strategy's."""
-    for f in sorted((Path(root) / KIND).glob("*/index.json")):
-        if f.parent.name == name:
+    for f in sorted((Path(root) / paper.HOME).glob(f"*/{IBKR}/index.json")):
+        if f.parent.parent.name == name:
             continue
         for a in json.loads(f.read_text(encoding="utf-8")).get("accounts", []):
             if a.get("status") == "running" and a.get("broker") == broker_account:
-                raise LiveError(f"{broker_account} trades {f.parent.name} already: one IBKR account trades one strategy",
+                raise LiveError(f"{broker_account} trades {f.parent.parent.name} already: one IBKR account trades one strategy",
                                 fix="use another paper account for this strategy")
 
 
 # -- Sending --
 
 def sent_path(root: Path, name: str, open_day: date) -> Path:
-    return Path(root) / KIND / name / "sent" / f"{open_day.isoformat()}.json"
+    return Path(root) / paper.home(name, IBKR) / "sent" / f"{open_day.isoformat()}.json"
 
 
 def waiting(root: Path, name: str) -> dict | None:
     """What the account's last day left for its next open: {"account", "broker", "day", "open", "orders": [...],
-    "skipped": [...], "sent": the record's path if they were sent}. None when the strategy has no live account yet.
+    "skipped": [...], "sent": the record's path if they were sent}. None when the strategy has no IBKR account yet.
     orders: whole shares; an order of less than one share is in skipped."""
-    acct = paper.running(paper.read_accounts(root, name, KIND))
-    index = paper.read_days(root, name, acct["id"], KIND) if acct else None
+    acct = paper.running(paper.read_accounts(root, name, IBKR))
+    index = paper.read_days(root, name, acct["id"], IBKR) if acct else None
     if not index or not index.get("latest"):
         return None
     day, open_day = date.fromisoformat(index["latest"]), date.fromisoformat(index["next_open"])
-    doc = paper.read_day(root, name, acct["id"], day, KIND)
+    doc = paper.read_day(root, name, acct["id"], day, IBKR)
     orders, skipped = [], []
     for o in doc["open_orders"]:
         q = math.trunc(o["quantity"])
@@ -200,7 +199,7 @@ def waiting(root: Path, name: str) -> dict | None:
 def check_send(name: str, w: dict | None, now: datetime) -> None:
     """Refuse a send with nothing to send, after the open, or a second one for the same open."""
     if w is None:
-        raise LiveError(f"{name} has no live account yet", fix=f"uv run ql live start {name}")
+        raise LiveError(f"{name} has no IBKR account yet", fix=f"uv run ql live start {name} --broker ibkr")
     if now.astimezone(NY) >= datetime.combine(w["open"], OPEN, NY):
         raise LiveError(f"the {w['open']} open (09:30 ET) has passed: market-on-open orders can't go any more",
                         fix=f"the node writes the next orders once the data has {w['open']}: uv run ql live list")
@@ -209,9 +208,9 @@ def check_send(name: str, w: dict | None, now: datetime) -> None:
                         fix=f"see {w['sent']}; IBKR shows them under Orders")
 
 
-def send(settings, name: str, broker, now: datetime | None = None, by: str = "hand") -> Path:
+def send(settings, name: str, broker, now: datetime | None = None) -> Path:
     """Send the orders waiting for the next open as market-on-open orders, then write the record (once). -> its path.
-    broker: connected to send (connect(settings, send=True))."""
+    broker: connected to send (connect(settings, send=True)). What the node does after every day it writes (Trader._send)."""
     root = Path(settings.data_root)
     w = waiting(root, name)
     check_send(name, w, now or _now())
@@ -228,7 +227,7 @@ def send(settings, name: str, broker, now: datetime | None = None, by: str = "ha
             orders.append({**o, "conid": conids[o["symbol"]]})
     results = broker.place(orders, ref(name, w["open"])) if orders else []
     body = {"format": FORMAT, "strategy": name, "account": w["account"], "broker": logged_in, "open": w["open"].isoformat(),
-            "day": w["day"].isoformat(), "sent_at": _now().isoformat(timespec="seconds").replace("+00:00", "Z"), "by": by,
+            "day": w["day"].isoformat(), "sent_at": _now().isoformat(timespec="seconds").replace("+00:00", "Z"), "by": "node",
             "commit": settings.code_version,
             "orders": [{**o, "ib_order_id": r.get("order_id"), "status": r.get("status"), "error": r.get("error"),
                         "note": r.get("note")} for o, r in zip(orders, results, strict=True)],
