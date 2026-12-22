@@ -23,6 +23,7 @@ RUNS = {
     "stock_bonds_7030": (*DEFAULT[:2], {"bonds": "RSP"}),   # the fake data has no bond ETFs
     "buffett_strategy": (*DEFAULT[:2], {"cash_etf": "RSP"}),   # the fake data has no Treasury ETFs
     "short_7d": (date(2023, 2, 27), date(2023, 4, 10), {"grid": "M", "version": "t1"}),   # fake data: monthly features, model t1
+    "live_test": (date(2024, 12, 2), date(2024, 12, 20), None),      # daily features: the fake data has them in Dec 2024
     "short_7d_wf": (date(2024, 12, 2), date(2024, 12, 20), None),    # trains on daily features: the fake data has them in Dec 2024
     "ensemble_21d": (date(2024, 12, 2), date(2024, 12, 30), None),   # trains on daily features with a 21-day label: the first answers come in mid-December
     "ensemble_21d_v2": (date(2024, 12, 2), date(2024, 12, 30), None),   # the same as ensemble_21d (a copy of it)
