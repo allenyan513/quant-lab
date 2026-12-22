@@ -1,4 +1,4 @@
-/* The pages a live node serves (quantlab/live/page.py), in SweetValueLab's "Terminal" design system: light only, one blue
+/* The page a live node serves (quantlab/live/page.py), in SweetValueLab's "Terminal" design system: light only, one blue
    for what you can click, green and orange-red for gain and loss, amber for "behind", grey for the rest; every number in mono.
    Tokens only in :root. The approved mockup: the Design canvas "QuantLab live node page" (2026-12-22). */
 @font-face { font-family: "Bricolage Grotesque"; src: url("./fonts/BricolageGrotesque-Variable.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
@@ -29,14 +29,7 @@ h2 { font-size: 16px; font-weight: 600; }
 .app-sub { color: var(--muted); } .grow { flex: 1; }
 .nav-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); font-weight: 500; }
 main { max-width: var(--w-page); margin: 0 auto; padding: var(--gap) var(--page-gutter); display: flex; flex-direction: column; gap: var(--gap); }
-.strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .eyebrow { font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: .3px; color: var(--muted); }
-.chip { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); }
-.chip:hover { text-decoration: none; border-color: var(--muted-2); color: var(--text); }
-.chip[aria-current="page"] { background: var(--panel-3); border-color: var(--accent-soft-2); }
-.chip b { font-weight: 600; } .chip .num { font-size: 12.5px; } .chip .eyebrow { font-size: 11px; }
-.dot { width: 8px; height: 8px; border-radius: 999px; background: var(--muted-2); flex: none; }
-.dot-up { background: var(--up); } .dot-down { background: var(--down); } .dot-warn { background: var(--warn); }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .head-meta { font-size: 12.5px; color: var(--muted); }
 .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 4px; font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: .3px; color: var(--text-2); background: var(--panel-3); white-space: nowrap; }
@@ -81,5 +74,4 @@ main { max-width: var(--w-page); margin: 0 auto; padding: var(--gap) var(--page-
 .next { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; font-size: 13.5px; color: var(--text-2); }
 .next div { display: flex; gap: 10px; } .next b { font: 400 13.5px var(--font-mono); color: var(--text); width: 92px; flex: none; }
 .foot { padding: 10px 16px 14px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border-2); }
-.lede { margin: 0; max-width: 760px; font-size: 13.5px; color: var(--text-2); } .lede-in { color: var(--muted); font-size: 14px; }
 .code { font: 12.5px var(--font-mono); }

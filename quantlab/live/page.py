@@ -1,12 +1,12 @@
 """The pages a live node serves beside its API (Allen 2026-12-22): HTML drawn here from view.py's data, with no script to
 build and nothing fetched from the internet (the fonts and the stylesheet are in assets/).
 
-    node(view, nodes, here, host)    one node: the strip of all nodes, its state, six figures, equity against the benchmark,
-                                     positions / the next open's orders / fills / days / log, and a rail (what happens next,
-                                     the node, on IBKR what IBKR has, the segments)
-    nodes(rows, here, host)          every node on this laptop in one table
+    node(view, cloud)    the node itself: its state, six figures, equity against the benchmark, positions / the next
+                         open's orders / fills / days / log, and a rail (what happens next, the node, on IBKR what IBKR
+                         has, the segments)
 
-Read-only, like the API: nothing here starts, stops or trades. The look is SweetValueLab's "Terminal" design system
+A node shows only itself (Allen 2026-12-22): which nodes there are is `docker ps` or `ql live list`, and a page of all
+of them is for a manager of nodes, later. Read-only, like the API: nothing here starts, stops or trades. The look is SweetValueLab's "Terminal" design system
 (assets/node.css); the layout is the approved mockup, the Design canvas "QuantLab live node page". Every value that comes
 from a file is escaped.
 """
@@ -20,8 +20,8 @@ from . import trade, view
 
 MINUS = "−"
 REFRESH = 60                # seconds between two reloads of a page
-STATUS = {node_mod.RUNNING: ("pill-up", "dot-up"), view.WAITING: ("pill-warn", "dot-warn"), node_mod.FAILED: ("pill-down", "dot-down"),
-          node_mod.CRASHED: ("pill-warn", "dot-warn"), node_mod.STOPPED: ("", ""), node_mod.NEVER: ("", "")}
+STATUS = {node_mod.RUNNING: "pill-up", view.WAITING: "pill-warn", node_mod.FAILED: "pill-down", node_mod.CRASHED: "pill-warn",
+          node_mod.STOPPED: "", node_mod.NEVER: ""}          # the pill of each state
 TABS = (("positions", "Positions"), ("orders", "Next open"), ("fills", "Fills"), ("days", "Days"), ("log", "Log"))
 SCRIPT = """<script>
 (function () {
@@ -130,23 +130,6 @@ def table(head: list[tuple[str, bool]], rows: list[list], empty: str) -> str:
     return f'<div class="x-scroll"><table class="t"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def url(row: dict, here: tuple[str, str], host: str) -> str:
-    """Where a node's page is: here, on the node's own port while it runs, else shown by this node from its files."""
-    if (row["name"], row["broker"]) == here:
-        return "/"
-    return f"http://{host}:{row['port']}/" if row.get("port") else f"/nodes/{row['name']}/{row['broker']}"
-
-
-def strip(rows: list[dict], here: tuple[str, str], shown: tuple[str, str], host: str) -> str:
-    chips = ""
-    for r in rows:
-        current = ' aria-current="page"' if (r["name"], r["broker"]) == shown else ""
-        chips += (f'<a class="chip" href="{e(url(r, here, host))}"{current}><span class="dot {STATUS[r["status"]][1]}" aria-hidden="true"></span>'
-                  f'<b>{e(r["name"])}</b><span class="eyebrow">{e(r["broker"])}</span><span class="num">{e(money(r["equity"]))}</span>'
-                  f'<span class="num {tone(r["return"])}">{e(pct(r["return"]))}</span></a>')
-    return f'<nav class="strip" aria-label="Nodes on this laptop"><span class="eyebrow">Nodes</span>{chips}</nav>'
-
-
 def shell(title: str, sub: str, body: str, script: str = "") -> str:
     return f"""<!doctype html>
 <html lang="en">
@@ -158,8 +141,8 @@ def shell(title: str, sub: str, body: str, script: str = "") -> str:
 <link rel="stylesheet" href="/assets/node.css">
 </head>
 <body>
-<header class="app-bar"><div class="app-bar-in"><a class="app-word" href="/nodes">QuantLab</a><span class="app-sub">{e(sub)}</span>
-<span class="grow"></span><a class="nav-link" href="/nodes">All nodes</a><a class="nav-link" href="/docs">API ↗</a></div></header>
+<header class="app-bar"><div class="app-bar-in"><a class="app-word" href="/">QuantLab</a><span class="app-sub">{e(sub)}</span>
+<span class="grow"></span><a class="nav-link" href="/docs">API ↗</a></div></header>
 <main>
 {body}
 </main>
@@ -224,7 +207,7 @@ def banner(v: dict) -> str:
                 f'<span>Open Docker Desktop: Docker starts the container again and the node goes on from its account. If it does not: <span class="code">{e(start)}</span></span></div>')
     if v["status"] in (node_mod.STOPPED, node_mod.NEVER):
         return (f'<div class="banner" role="status"><b>This node is stopped</b>'
-                f'<span>This page is read from its files by another node. To start it again: <span class="code">{e(start)}</span></span></div>')
+                f'<span>The account is kept. To start it again: <span class="code">{e(start)}</span></span></div>')
     last = state.get("last_result") or {}
     if last.get("state") == "failed":
         return f'<div class="banner banner-warn" role="status"><b>The last tick did not finish</b><span>{e(last.get("detail"))}</span></div>'
@@ -361,15 +344,15 @@ def segments(v: dict) -> str:
                  + '<div class="foot">A new segment starts when the node restarts or the code or its parameters change. The account goes on.</div>')
 
 
-def node(v: dict, rows: list[dict], here: tuple[str, str], host: str, cloud: bool, now: datetime | None = None) -> str:
-    """The page of one node. v: view.one; rows: view.all_nodes (the strip); here: the node that serves the page."""
+def node(v: dict, cloud: bool, now: datetime | None = None) -> str:
+    """The node's page. v: view.one; cloud: the data comes from a data node (settings.cloud)."""
     now = now or datetime.now(UTC)
-    kind = STATUS[v["status"]][0]
+    kind = STATUS[v["status"]]
     meta = " · ".join(x for x in (f"data through {v['latest']}" if v["latest"] else "", f"next open {v['next_open']}" if v["next_open"] else "",
                                   f"last tick {ago(v['state'].get('last_tick'), now)}") if x)
     head = (f'<div class="head"><h1>{e(v["name"])}</h1>{pill(v["broker"], "pill-accent")}{pill(v["status"], kind)}'
             f'<span class="grow"></span><span class="head-meta num">{e(meta)}</span></div>')
-    body = strip(rows, here, (v["name"], v["broker"]), host) + head + banner(v) + kpis(v)
+    body = head + banner(v) + kpis(v)
     if v["day"] is not None:
         since = f"since {v['since']} · {max(0, len(v['curve']) - 1)} trading days"
         rail = what_next(v, cloud) + (ibkr_facts(v) if v["broker"] == trade.IBKR else "") + node_facts(v) + segments(v)
@@ -379,32 +362,3 @@ def node(v: dict, rows: list[dict], here: tuple[str, str], host: str, cloud: boo
         body += f'<div class="work"><aside class="work-rail">{node_facts(v)}</aside></div>'
     return shell(f"{v['name']} on {v['broker']} · QuantLab", "Live node", body, SCRIPT)
 
-
-# -- All nodes --
-
-def nodes(rows: list[dict], here: tuple[str, str], host: str, now: datetime | None = None) -> str:
-    now = now or datetime.now(UTC)
-    running = [r for r in rows if r["status"] in (node_mod.RUNNING, view.WAITING)]
-    equity = [r["equity"] for r in rows if r["equity"] is not None]
-    waiting = [r["orders"] for r in running if r["orders"] is not None]
-    through = max((r["latest"] for r in rows if r["latest"]), default=None)
-    opens = min((r["next_open"] for r in running if r["next_open"]), default=None)
-    cells = (kpi("Running", str(len(running)), f"of {len(rows)} nodes") + kpi("Equity, all accounts", money(sum(equity)) if equity else "—")
-             + kpi("Orders for the next open", str(sum(waiting)) if waiting else "—", opens or "") + kpi("Data through", through or "—"))
-    body = []
-    for r in rows:
-        link = f'<a href="{e(url(r, here, host))}">{e(r["name"])}</a>'
-        orders_text = "—" if r["orders"] is None or r["status"] not in (node_mod.RUNNING, view.WAITING) else str(r["orders"])
-        body.append([(link, None), (r["broker"], "l"), (pill(r["status"], STATUS[r["status"]][0]), None), money(r["equity"]),
-                     (pct(r["return"]), tone(r["return"])), pct(r["benchmark_return"]), r["latest"] or "—", r["next_open"] or "—",
-                     orders_text, ago(r["last_tick"], now), f":{r['port']}" if r["port"] else "—"])
-    grid = table([("Strategy", True), ("Broker", True), ("Node", True), ("Equity", False), ("Return", False), ("SPY", False),
-                  ("Data through", False), ("Next open", False), ("Orders", False), ("Last tick", False), ("API", False)], body,
-                 "No node has been started on this laptop: uv run ql live start <name>")
-    grid = grid.replace('<th scope="row">', '<th scope="row" class="l">').replace("<td>" + '<span class="pill', '<td class="l"><span class="pill')
-    stopped = len(rows) - len(running)
-    page = (f'<div class="head"><h1>Live nodes</h1><span class="lede-in">on this laptop · {len(running)} running, {stopped} not</span></div>'
-            + panel(f'<div class="kstrip">{cells}</div>') + panel(ph("Nodes", "read from data/live/ by the node that serves this page") + grid)
-            + '<p class="lede">Every running node serves this same page at <span class="code">/nodes</span>, read from the files all nodes write. '
-              "A strategy's name opens that node's own page on its own port; a stopped node's page is shown by whichever node you are on.</p>")
-    return shell("Live nodes · QuantLab", "All nodes", page)

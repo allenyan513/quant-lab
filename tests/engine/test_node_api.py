@@ -164,7 +164,7 @@ def test_ql_live_list_shows_the_port(traded, settings, monkeypatch, capsys):
     assert "API" in out.splitlines()[0] and ":8701" in out.splitlines()[1]
 
 
-# -- The pages a node serves beside its API (page.py, view.py; 2026-12-22) --
+# -- The page a node serves beside its API (page.py, view.py; 2026-12-22) --
 
 def test_a_node_serves_its_own_page(traded, settings):
     node.log(settings, "daily", "a line with <b>markup</b> & more")
@@ -181,13 +181,13 @@ def test_a_node_serves_its_own_page(traded, settings):
     assert traded.get("/assets/node.css").status_code == 200
     for font in ("Geist", "BricolageGrotesque", "JetBrainsMono"):
         assert traded.get(f"/assets/fonts/{font}-Variable.woff2").status_code == 200
-    assert not [p for p in traded.get("/openapi.json").json()["paths"] if p in ("/", "/nodes") or p.startswith("/nodes/")]
+    assert "/" not in traded.get("/openapi.json").json()["paths"]             # a page, not part of the API
 
 
 def test_the_figures_of_a_page_are_the_accounts(traded, settings):
     account, days = traded.get("/account").json(), traded.get("/days").json()["days"]
     row = view.summary(settings, "daily", "sim")
-    assert row["status"] == "running" and row["port"] == 8701 and row["orders"] == 1
+    assert row["status"] == "running" and row["port"] == 8701
     assert row["equity"] == account["equity"] and row["return"] == pytest.approx(account["equity"] / 100_000 - 1)
     assert row["benchmark_return"] == pytest.approx(days[-1]["benchmark"] / days[0]["benchmark"] - 1)
     one = view.one(settings, "daily", "sim")
@@ -197,18 +197,11 @@ def test_the_figures_of_a_page_are_the_accounts(traded, settings):
     assert page.money(account["equity"]) in traded.get("/").text
 
 
-def test_every_node_is_on_the_page_of_all_nodes(traded, settings):
-    node._write_state(settings, "other", "ibkr", pid=None, every=600, stopped_at="2024-12-03T23:00:00Z")
-    html = traded.get("/nodes").text
-    assert "<h1>Live nodes</h1>" in html and "1 running, 1 not" in html
-    assert '<a href="/">daily</a>' in html                          # this node: here
-    assert '<a href="/nodes/other/ibkr">other</a>' in html          # a stopped node has no port: this node shows it
-    stopped = traded.get("/nodes/other/ibkr")
-    assert stopped.status_code == 200 and "This node is stopped" in stopped.text
-    assert "uv run ql live start other --broker ibkr" in stopped.text
-    assert traded.get("/nodes/nope/sim").status_code == 404
-    node._write_state(settings, "other", "ibkr", pid=os.getpid(), heartbeat=time.time(), port=8702, container="ql-other-ibkr")
-    assert '<a href="http://testserver:8702/">other</a>' in traded.get("/nodes").text      # a running one: its own port
+def test_a_node_shows_only_itself(traded, settings):
+    """Allen 2026-12-22: which nodes there are is Docker's list; a page of all of them is for a manager of nodes, later."""
+    node._write_state(settings, "other", "ibkr", pid=os.getpid(), every=600, heartbeat=time.time(), port=8702)
+    assert "other" not in traded.get("/").text
+    assert traded.get("/nodes").status_code == 404 and traded.get("/nodes/other/ibkr").status_code == 404
 
 
 def test_a_page_says_why_a_node_is_not_simply_running(traded, settings):
@@ -224,13 +217,12 @@ def test_a_page_says_why_a_node_is_not_simply_running(traded, settings):
 def test_a_node_with_no_account_yet_still_has_a_page(settings):
     node._write_state(settings, "daily", pid=os.getpid(), every=600, heartbeat=time.time(), port=8701)
     client = TestClient(api.create_app(settings, "daily"))
-    assert "No account yet" in client.get("/").text and client.get("/nodes").status_code == 200
+    assert "No account yet" in client.get("/").text
 
 
-def test_the_pages_only_read(traded, settings):
+def test_the_page_only_reads(traded, settings):
     before = {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()}
-    for path in ("/", "/nodes", "/nodes/daily/sim"):
-        assert traded.get(path).status_code == 200 and traded.post(path).status_code == 405
+    assert traded.get("/").status_code == 200 and traded.post("/").status_code == 405
     assert {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()} == before
 
 

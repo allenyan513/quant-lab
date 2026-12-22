@@ -1,9 +1,8 @@
-"""What a node's pages show (page.py draws it), read from the files every node writes: node.json, the accounts, the day
-files, node.log, an IBKR send's record. Read-only, and about any node on this laptop: a node's container has the whole
-<data>/live/ folder, so each node can show the others (the strip of nodes, /nodes, a stopped node's page).
+"""What a node's page shows (page.py draws it), read from the files the node writes: node.json, its account, the day
+files, node.log, an IBKR send's record. Read-only.
 
-    all_nodes(settings)          one row per node: its state and its account's last day
-    one(settings, name, broker)  everything about one node
+    summary(settings, name, broker)  the node in a line: its state and its account's last day
+    one(settings, name, broker)      everything the page shows
 """
 from __future__ import annotations
 
@@ -17,14 +16,10 @@ LINES = 50          # lines of node.log
 WAITING = "waiting for data"
 
 
-def all_nodes(settings, now: float | None = None) -> list[dict]:
-    return [summary(settings, name, broker, now) for name, broker in node.nodes(settings)]
-
-
 def summary(settings, name: str, broker: str, now: float | None = None) -> dict:
     """One node in a line: {"name", "broker", "status" (node.status, or WAITING while it runs and its data is behind),
     "port" (while it runs), "last_tick", "since", "equity", "starting_cash", "return", "benchmark_return", "latest",
-    "next_open", "orders"}. The account's figures are None before its first tick."""
+    "next_open"}. The account's figures are None before its first tick."""
     root = settings.data_root
     state = node.read_state(settings, name, broker=broker)
     status = node.status(settings, name, now=now, broker=broker)
@@ -35,21 +30,14 @@ def summary(settings, name: str, broker: str, now: float | None = None) -> dict:
     out = {"name": name, "broker": broker, "status": WAITING if running and state.get("waiting") else status,
            "port": state.get("port") if running else None, "last_tick": state.get("last_tick"),
            "since": (acct or {}).get("start"), "starting_cash": (acct or {}).get("cash"), "latest": index.get("latest"),
-           "next_open": index.get("next_open"), "equity": None, "return": None, "benchmark_return": None, "orders": None}
+           "next_open": index.get("next_open"), "equity": None, "return": None, "benchmark_return": None}
     if days:
         start, last = float(acct["cash"]), days[-1]
         marks = [r["benchmark"] for r in days if r.get("benchmark")]
-        out.update(equity=last["equity"], orders=_waiting_orders(root, name, acct["id"], index, broker))
+        out["equity"] = last["equity"]
         out["return"] = last["equity"] / start - 1 if start else None
         out["benchmark_return"] = marks[-1] / marks[0] - 1 if len(marks) > 1 else (0.0 if marks else None)
     return out
-
-
-def _waiting_orders(root, name: str, account: str, index: dict, broker: str) -> int | None:
-    try:
-        return len(paper.read_day(root, name, account, date.fromisoformat(index["latest"]), broker).get("open_orders") or [])
-    except (FileNotFoundError, KeyError, TypeError):
-        return None
 
 
 def one(settings, name: str, broker: str, now: float | None = None) -> dict:
