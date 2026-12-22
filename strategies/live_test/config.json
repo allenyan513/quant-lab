@@ -1,0 +1,11 @@
+{
+  "author": "ligangyan",
+  "description": "For testing live trading: every day hold the 5 most sold-off of the 100 largest stocks",
+  "parameters": {
+    "top": "5",
+    "pool": "100"
+  },
+  "live_trade": {
+    "enabled": false
+  }
+}

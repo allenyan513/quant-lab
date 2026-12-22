@@ -25,6 +25,8 @@ flowchart LR
 | `ql live logs <name> [-n 30] [--broker ...]` | The node's log: one line per tick, and any error |
 | `ql live stop <name> [--broker ...]` | Stop it after the tick in progress and remove its container; the account stays. `--broker` is needed only when the strategy has a node on both |
 
+To see a node work without waiting weeks for a trade, start `strategies/live_test`: every day it holds the 5 most sold-off of the 100 largest stocks, so it sends a few orders every day (10 at most) and never holds more than 5 names. It is for testing, not for making money: from 2026-01-01 to 2026-12-21 it lost 11% while SPY made 8%.
+
 A node is one long-lived process that **keeps the strategy in memory**, the way QuantConnect keeps a live algorithm (since 2026-12-20; before that every tick replayed the strategy from its segment's first day in a child process). Between two days it holds the strategy and the account and lets go of the data it read, about 350 MB in all. The node's files sit next to the account in `data/live/<name>/<broker>/`: `node.json` (its process, heartbeat, last tick, why it failed), `node.log`, `report.html`. The code: `quantlab/live/node.py`.
 
 ## The node keeps the data up to date
