@@ -1,8 +1,10 @@
 """A node runs in a Docker container (quantlab/live/docker.py, node.spawn and node.stop; 2026-12-21). No test runs Docker:
 conftest's `no_docker` records the commands. What a real container does was checked by hand (the PR says how); the command
 it runs is tested as a process in test_paper_nodes.py."""
+import re
 import subprocess
 import time
+from datetime import UTC, datetime
 
 import pytest
 
@@ -47,6 +49,17 @@ def test_start_builds_the_image_and_runs_one_container_per_node(settings, no_doc
     node.spawn(settings, "daily", 300, "ibkr")                                             # the same strategy's other node
     assert said(no_docker, "run")[-1][3] == "ql-daily-ibkr"
     assert node.read_state(settings, "daily", "ibkr")["port"] != port
+
+
+def test_the_logs_time_is_utc_like_every_other_time_of_a_node(settings, no_docker):
+    """Allen 2026-12-22: node.log had the laptop's local time while node.json and the API had UTC, hours apart."""
+    node.log(settings, "daily", "hello")
+    [line] = (node.folder(settings, "daily") / "node.log").read_text().splitlines()
+    stamp, _, message = line.partition("  ")
+    assert message == "hello" and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", stamp)
+    assert abs((datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) - datetime.now(UTC)).total_seconds()) < 60
+    node.spawn(settings, "daily", 300)
+    assert not [a for a in said(no_docker, "run")[0] if a.startswith("TZ=")]         # the container is on UTC and stays so
 
 
 def test_a_container_keeps_its_own_pid(settings):

@@ -22,7 +22,7 @@ flowchart LR
 |---|---|
 | `ql live start <name> [--broker sim\|ibkr] [--every 10m]` | Starts the node in [its container](#a-node-is-a-docker-container) and waits for its first tick, so a strategy that fails says so at once. A second `start` while it runs does nothing |
 | `ql live list` | Every node: `running` (heartbeat fresh), `stopped`, `failed` (its strategy failed), `crashed` (its container died, or Docker is not running); its account, and the port of [its API](#ask-a-node-its-api) |
-| `ql live logs <name> [-n 30] [--broker ...]` | The node's log: one line per tick, and any error |
+| `ql live logs <name> [-n 30] [--broker ...]` | The node's log: one line per tick, and any error. Its times are UTC (`2026-12-22T03:46:30Z`), like every time the node's files and API give |
 | `ql live stop <name> [--broker ...]` | Stop it after the tick in progress and remove its container; the account stays. `--broker` is needed only when the strategy has a node on both |
 
 To see a node work without waiting weeks for a trade, start `strategies/live_test`: every day it holds the 5 most sold-off of the 100 largest stocks, so it sends a few orders every day (10 at most) and never holds more than 5 names. It is for testing, not for making money: from 2026-01-01 to 2026-12-21 it lost 11% while SPY made 8%.
