@@ -1487,18 +1487,18 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "exchange-calendars" },
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "ib-async" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pyarrow" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
 cloud = [
-    { name = "fastapi" },
     { name = "google-cloud-storage" },
-    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -1521,14 +1521,14 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
     { name = "exchange-calendars", specifier = ">=4.5" },
-    { name = "fastapi", marker = "extra == 'cloud'", specifier = ">=0.115" },
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "google-cloud-storage", marker = "extra == 'cloud'", specifier = ">=2.18" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "ib-async", specifier = ">=3.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = "==2.2.3" },
     { name = "pyarrow", specifier = ">=18" },
-    { name = "uvicorn", marker = "extra == 'cloud'", specifier = ">=0.32" },
+    { name = "uvicorn", specifier = ">=0.32" },
 ]
 provides-extras = ["cloud"]
 

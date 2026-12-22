@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import UTC, date, datetime
 
 import pytest
@@ -303,7 +304,7 @@ def test_ql_live_start_does_not_wait_for_ever_on_a_long_first_tick(settings, dai
 @pytest.mark.slow
 def test_a_real_node_starts_trades_and_stops(settings, fresh_store):
     """The node's life as a user sees it, on a strategy of the repository: a detached process opens the account and places
-    the first orders, keeps a heartbeat, then stops on ql live stop."""
+    the first orders, keeps a heartbeat, answers on its API, then stops on ql live stop."""
     name = "momentum_top20"
     pid = node.spawn(settings, name, every=60)
     try:
@@ -312,8 +313,16 @@ def test_a_real_node_starts_trades_and_stops(settings, fresh_store):
         assert node.status(settings, name) == node.RUNNING and node.read_state(settings, name)["pid"] == pid
         index = paper.read_days(settings.data_root, name, "a1")
         assert index["latest"] == updated_through(fresh_store).isoformat()
+        port = node.read_state(settings, name)["port"]                           # the node answers over HTTP while it runs
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=10) as r:
+            got = json.loads(r.read())
+        assert got["status"] == "running" and got["pid"] == pid and got["account"]["latest"] == index["latest"]
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/account", timeout=10) as r:
+            assert json.loads(r.read())["equity"] == index["days"][-1]["equity"]
     finally:
         assert node.stop(settings, name, wait=90) is True
     assert node.status(settings, name) == node.STOPPED
     log = (node.folder(settings, name) / "node.log").read_text(encoding="utf-8")
-    assert "node started" in log and log.rstrip().endswith("node stopped")
+    assert "node started" in log and "API at http://127.0.0.1:" in log and log.rstrip().endswith("node stopped")
+    with pytest.raises(OSError):                                                 # and no longer once it has stopped
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)

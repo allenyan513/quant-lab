@@ -24,7 +24,7 @@ There is no database. Run records, check results, issues to review and review ve
 uv sync --extra cloud
 ```
 
-That adds `google-cloud-storage`, `fastapi` and `uvicorn`. Nothing outside `quantlab/cloud/` imports them (`tests/test_cloud_optional.py` checks), so without the extra every other command works; only a `gs://` address asks you to install it.
+That adds `google-cloud-storage`. Nothing outside `quantlab/cloud/` imports it (`tests/test_cloud_optional.py` checks; `fastapi` and `uvicorn`, which the service also uses, are base dependencies since a node has its own API), so without the extra every other command works; only a `gs://` address asks you to install it.
 
 ## Settings
 

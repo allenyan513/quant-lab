@@ -48,6 +48,7 @@ Because the account is the broker's, **one IBKR account trades one strategy**: a
 | `ql live check` | Connect read-only: the account, its money, its positions |
 | `ql live start <name> --broker ibkr [--every 10m]` | Check the Gateway and the account, then start the node. The first evening it takes the account as it is, runs the last day, writes the first orders and sends them |
 | `ql live list` | Every node, its broker and account, and whether the next open's orders are sent |
+| `curl http://127.0.0.1:<port>/orders` | The same from the node's [API](11-live-trading.md#ask-a-node-its-api): the orders for the next open and what IBKR said to each |
 | `ql live logs <name>`, `ql live stop <name>` | As for any node; add `--broker ibkr` when the strategy also has a `sim` node |
 
 ## Sending orders

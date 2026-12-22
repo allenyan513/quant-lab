@@ -21,7 +21,7 @@ flowchart LR
 | Command | What it does |
 |---|---|
 | `ql live start <name> [--broker sim\|ibkr] [--every 10m]` | Starts the node in the background and waits for its first tick, so a strategy that fails says so at once. A second `start` while it runs does nothing |
-| `ql live list` | Every node: `running` (heartbeat fresh), `stopped`, `failed` (its strategy failed), `crashed` (killed or the laptop restarted); and its account |
+| `ql live list` | Every node: `running` (heartbeat fresh), `stopped`, `failed` (its strategy failed), `crashed` (killed or the laptop restarted); its account, and the port of [its API](#ask-a-node-its-api) |
 | `ql live logs <name> [-n 30] [--broker ...]` | The node's log: one line per tick, and any error |
 | `ql live stop <name> [--broker ...]` | Stop it after the tick in progress; the account stays. `--broker` is needed only when the strategy has a node on both |
 | `ql autostart on` | The nodes come back by themselves after the laptop restarts: [below](#the-nodes-come-back-after-a-restart) |
@@ -167,6 +167,32 @@ All on your laptop, in the data directory; never uploaded (`quantlab/live/paper.
 
 An account's first file is the day before its first trading day: the starting cash and the first orders. Day files written before 2026-12-20 (format 1, from the replays) also carry `drift` and `backfilled`; such an account carries on as it is.
 
+## Ask a node: its API
+
+While it runs, every node answers questions about itself over HTTP (since 2026-12-21; `quantlab/live/api.py`), so a script, a dashboard or `curl` can see what it is doing without reading its files:
+
+```bash
+uv run ql live list                      # the API column is each node's port, e.g. :8701
+curl http://127.0.0.1:8701/status        # what the node is doing
+curl http://127.0.0.1:8701/account       # cash, equity, positions
+```
+
+| Address | Answers |
+|---|---|
+| `GET /health` | Is it alive: `running`, `stopped`, `failed` or `crashed`, and its last heartbeat |
+| `GET /status` | The node (interval, last tick and its result, the error if it failed) and what it trades: the account, its last day, the next open, the running segment, the code and data versions |
+| `GET /account` | The account after its last day: cash, equity, positions, totals and statistics. On IBKR also what IBKR reported that evening, and the positions left alone |
+| `GET /orders` | The orders waiting for the next open (`?day=` for an earlier day). On IBKR also the record of the send: each order's IBKR id and status |
+| `GET /fills` | The fills, newest first (`?limit=50&offset=0&symbol=SPY`) |
+| `GET /days` | One row per trading day: cash, equity, the benchmark, fills, fees |
+| `GET /logs` | The last lines of the node's log (`?n=50`) |
+| `GET /docs` | Every address and every field, as a page you can try them on |
+
+- **Read-only.** It answers from the files the node writes and changes nothing; there is nothing to send an order or stop a node with (`ql live stop` does that).
+- **This machine only.** It listens on `127.0.0.1` and has no password: nothing outside the laptop reaches it.
+- **One port per node.** The first free one from 8701, kept in `node.json` and used again at the next start. If another program has it, the node takes the next; if none can be had it trades on without an API and says so in its log.
+- **Only while the node runs.** A stopped node answers nothing; its files are still there.
+
 ## The report
 
 A live account and a backtest are the same engine and the same statistics, so an account's `report.html` is the same page as a backtest's (`quantlab/engine/report.py`): the headline numbers, equity against SPY, drawdown, the statistics table, the positions now and the last fills. On top comes the list of segments. A node rewrites it after every tick, in `data/live/<name>/<broker>/report.html`; it opens in any browser with nothing running.
@@ -184,6 +210,7 @@ It runs the strategy from that day up to the next open, on simulated money, and 
 | File | What |
 |---|---|
 | `quantlab/live/node.py` | The node: the loop that holds the trader, its ticks, the state file, the log |
+| `quantlab/live/api.py`, `tests/engine/test_node_api.py` | The node's read-only HTTP API |
 | `quantlab/live/paper.py` | `Trader`: the strategy's session, accounts, segments, the files (the commands: `quantlab/cli/live.py`) |
 | `quantlab/engine/api.py`, `quantlab/engine/paper.py` | The engine side: `LiveSession` (a strategy moved a day at a time), `PaperBroker` (starts from an inherited account, keeps each day's positions) and the account's state |
 | `quantlab/engine/report.py` | The account's `report.html` (`write_paper`) |

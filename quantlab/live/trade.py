@@ -149,7 +149,7 @@ class Trader(paper.Trader):
         if w is None or not w["orders"] or w["sent"] is not None:
             return ""
         try:
-            record = json.loads(send(self.settings, name, self._connect(), now=now).read_text(encoding="utf-8"))
+            record = read_sent(send(self.settings, name, self._connect(), now=now))
         except LiveError as e:
             return f"orders for the {w['open']} open not sent: {e}"
         bad = not_taken(record)
@@ -233,6 +233,11 @@ def send(settings, name: str, broker, now: datetime | None = None) -> Path:
                         "note": r.get("note")} for o, r in zip(orders, results, strict=True)],
             "skipped": skipped}
     return _write_once(sent_path(root, name, w["open"]), body)
+
+
+def read_sent(path: Path) -> dict:
+    """A send's record (sent/<D>.json)."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def not_taken(record: dict) -> list[dict]:
