@@ -12,6 +12,10 @@ stop a node: `ql live stop`.
     GET /logs[?n=50]       the last lines of the node's log
     GET /docs              this list, with every field, as a page (FastAPI's)
 
+and, for people, the page page.py draws from the same files (Allen 2026-12-22):
+
+    GET /                  this node: its state, the account, the next open's orders, fills, days, the log
+
 One node, one API: the node serves it from a thread of its own process, reachable on the laptop's 127.0.0.1 only and with no password (it is read-only,
 and reaches no further than this machine). The port is the node's own (node.json "port", from 8701 up: node.free_port); `ql live
 list` shows it. A request never waits for a tick: the files are whole at every moment (each is written once, or replaced whole).
@@ -21,16 +25,20 @@ from __future__ import annotations
 import threading
 import time
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Annotated
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from quantlab.data import calendar as cal
 
-from . import node, paper, trade
+from . import node, page, paper, trade, view
 
 HOST = "127.0.0.1"
+ASSETS = Path(__file__).parent / "assets"      # the page's stylesheet and fonts
 STARTED_WITHIN = 5.0        # seconds serve() waits to know whether the port could be taken
 
 
@@ -67,7 +75,7 @@ def create_app(settings, name: str, broker: str = paper.SIM) -> FastAPI:
         state = node.read_state(settings, name, broker)
         out = {"name": name, "broker": broker, "status": node.status(settings, name, broker=broker),
                **{k: state.get(k) for k in ("pid", "port", "every", "started_at", "stopped_at", "ticking", "last_tick",
-                                            "last_result", "failed")},
+                                            "last_result", "failed", "waiting")},
                "account": None}
         acct = paper.running(paper.read_accounts(root, name, broker))
         index = paper.read_days(root, name, acct["id"], broker) if acct else None
@@ -122,6 +130,11 @@ def create_app(settings, name: str, broker: str = paper.SIM) -> FastAPI:
         lines = f.read_text(encoding="utf-8").splitlines()[-n:] if f.is_file() else []
         return {"name": name, "broker": broker, "lines": lines}
 
+    @app.get("/", include_in_schema=False)       # the same files, drawn for people; not in /docs: not part of the API
+    def this_node() -> HTMLResponse:
+        return HTMLResponse(page.node(view.one(settings, name, broker), cloud=settings.cloud))
+
+    app.mount("/assets", StaticFiles(directory=ASSETS), name="assets")
     return app
 
 

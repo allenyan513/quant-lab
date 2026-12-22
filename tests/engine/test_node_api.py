@@ -2,6 +2,7 @@
 answers from the files the node writes, so these tests let a trader write them and ask. On IBKR: test_live.py."""
 import json
 import os
+import shutil
 import socket
 import time
 import urllib.request
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from quantlab.cli import main
 from quantlab.core.settings import Settings
 from quantlab.engine import registry
-from quantlab.live import api, node, paper
+from quantlab.live import api, node, page, paper, trade, view
 
 D0, D1 = date(2024, 12, 2), date(2024, 12, 3)
 EVENING = {d: datetime(d.year, d.month, d.day, 23, 0, tzinfo=UTC) for d in (D0, D1)}
@@ -161,3 +162,86 @@ def test_ql_live_list_shows_the_port(traded, settings, monkeypatch, capsys):
     assert main(["live", "list"]) == 0
     out = capsys.readouterr().out
     assert "API" in out.splitlines()[0] and ":8701" in out.splitlines()[1]
+
+
+# -- The page a node serves beside its API (page.py, view.py; 2026-12-22) --
+
+def test_a_node_serves_its_own_page(traded, settings):
+    node.log(settings, "daily", "a line with <b>markup</b> & more")
+    got = traded.get("/")
+    html = got.text
+    assert got.status_code == 200 and got.headers["content-type"].startswith("text/html")
+    assert "<h1>daily</h1>" in html and ">sim</span>" in html and ">running</span>" in html
+    for title in ("Equity against SPY", "What happens next", "Positions", "Next open", "Fills", "Days", "Log", "Segments"):
+        assert title in html
+    assert "Market on open" in html and "morning" in html             # the order waiting for the next open, and its tag
+    assert "data through 2024-12-03 · next open 2024-12-04" in html
+    assert "&lt;b&gt;markup&lt;/b&gt; &amp; more" in html and "<b>markup" not in html     # what a file says is escaped
+    assert "https://" not in html                                   # nothing is fetched from the internet
+    assert traded.get("/assets/node.css").status_code == 200
+    for font in ("Geist", "BricolageGrotesque", "JetBrainsMono"):
+        assert traded.get(f"/assets/fonts/{font}-Variable.woff2").status_code == 200
+    assert "/" not in traded.get("/openapi.json").json()["paths"]             # a page, not part of the API
+
+
+def test_the_figures_of_a_page_are_the_accounts(traded, settings):
+    account, days = traded.get("/account").json(), traded.get("/days").json()["days"]
+    row = view.summary(settings, "daily", "sim")
+    assert row["status"] == "running" and row["port"] == 8701
+    assert row["equity"] == account["equity"] and row["return"] == pytest.approx(account["equity"] / 100_000 - 1)
+    assert row["benchmark_return"] == pytest.approx(days[-1]["benchmark"] / days[0]["benchmark"] - 1)
+    one = view.one(settings, "daily", "sim")
+    assert [d["day"] for d in one["days"]] == [d["day"] for d in reversed(days)]       # newest first
+    assert one["curve"][0]["benchmark"] == pytest.approx(100_000) and one["curve"][0]["equity"] == 100_000
+    assert one["fills_total"] == 1 and one["fills"][0]["symbol"] == "SPY" and one["days"][0]["positions"] == 1
+    assert page.money(account["equity"]) in traded.get("/").text
+
+
+def test_a_node_shows_only_itself(traded, settings):
+    """Allen 2026-12-22: which nodes there are is Docker's list; a page of all of them is for a manager of nodes, later."""
+    node._write_state(settings, "other", "ibkr", pid=os.getpid(), every=600, heartbeat=time.time(), port=8702)
+    assert "other" not in traded.get("/").text
+    assert traded.get("/nodes").status_code == 404 and traded.get("/nodes/other/ibkr").status_code == 404
+
+
+def test_a_page_says_why_a_node_is_not_simply_running(traded, settings):
+    node._write_state(settings, "daily", waiting="the data ends 2024-12-03: waiting for the data node to write 2024-12-04")
+    html = traded.get("/").text
+    assert ">waiting for data</span>" in html and "waiting for the data node to write 2024-12-04" in html
+    assert traded.get("/status").json()["waiting"].startswith("the data ends 2024-12-03")
+    node._write_state(settings, "daily", pid=None, waiting=None, failed="KeyError: 'rsi_5'")
+    html = traded.get("/").text
+    assert ">failed</span>" in html and "KeyError: &#x27;rsi_5&#x27;" in html and "uv run ql live start daily" in html
+
+
+def test_a_node_with_no_account_yet_still_has_a_page(settings):
+    node._write_state(settings, "daily", pid=os.getpid(), every=600, heartbeat=time.time(), port=8701)
+    client = TestClient(api.create_app(settings, "daily"))
+    assert "No account yet" in client.get("/").text
+
+
+def test_the_page_only_reads(traded, settings):
+    before = {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()}
+    assert traded.get("/").status_code == 200 and traded.post("/").status_code == 405
+    assert {f: f.read_bytes() for f in sorted(settings.data_root.rglob("*")) if f.is_file()} == before
+
+
+def test_on_ibkr_the_page_says_what_was_sent_and_what_ibkr_said(traded, settings):
+    sim, there = settings.data_root / paper.home("daily"), settings.data_root / paper.home("daily", trade.IBKR)
+    shutil.copytree(sim, there)                                     # the same account, as the IBKR node would keep it
+    last = there / "a1" / f"{D1}.json"
+    doc = json.loads(last.read_text())
+    last.write_text(json.dumps({**doc, "broker": {"account": "DU1234567", "net_liq": 100_010.0, "cash": 99_000.0},
+                                "warnings": ["AAPL 240119C (OPT, USD) 1: not a US stock, left alone"]}))
+    order = doc["open_orders"][0]
+    record = trade.sent_path(settings.data_root, "daily", date(2024, 12, 4))
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"format": 1, "sent_at": "2024-12-04T02:12:40Z", "skipped": [], "orders": [
+        {**order, "conid": 756733, "ib_order_id": 418, "status": "PreSubmitted", "error": None, "note": ""}]}))
+    node._write_state(settings, "daily", trade.IBKR, pid=os.getpid(), every=600, heartbeat=time.time(), port=8702)
+    html = TestClient(api.create_app(settings, "daily", trade.IBKR)).get("/").text
+    assert "Sent to IBKR" in html and "02:12:40Z · id 418" in html and "PreSubmitted" in html
+    assert "DU•••••67 (paper)" in html and "DU1234567" not in html          # the account number is not shown whole
+    assert "1 of 1" in html and "not a US stock, left alone" in html
+    record.unlink()
+    assert "Not sent to IBKR yet" in TestClient(api.create_app(settings, "daily", trade.IBKR)).get("/").text

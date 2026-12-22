@@ -34,7 +34,8 @@ What ends the strategy's time in memory, and what follows:
 The engine's own code is loaded once: after updating QuantLab, stop and start the node (its log says so when it sees it).
 
 Files, in <data>/live/<name>/<broker>/ next to the account (paper.py):
-    node.json    {"name", "broker", "pid", "container", "port", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed"}
+    node.json    {"name", "broker", "pid", "container", "port", "every", "started_at", "heartbeat", "ticking", "last_tick", "last_result", "stopped_at", "failed",
+                  "waiting" (why the data is behind, while it is: follow)}
     node.log     one line per tick and every start/stop; the tick's errors
     stop         asks the node to stop (a file rather than a signal: the same on Windows, and across the container's wall);
                  removed once its container is
@@ -306,13 +307,14 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
         say(f"API at {served.url} (read-only; {served.url}/docs lists what it answers)" if served else
             f"the API could not start on port {port} (another program has it): the node trades on without it")
         _write_state(settings, name, broker, port=port if served else None)
-    engine, said, data_at = registry.engine_fingerprint(), False, 0.0
+    engine, said, data_at, behind = registry.engine_fingerprint(), False, 0.0, ""
     trader, failed = (trade.Trader(settings) if broker == IBKR else paper.Trader(settings)), None
     try:
         while not asked():
             _write_state(settings, name, broker, ticking=_now(), heartbeat=clock())
             if clock() >= data_at:                # the data first: the tick then trades the day it brought
-                data_at = clock() + DATA_RETRY if follow(settings, say) else 0.0
+                behind = follow(settings, say)
+                data_at = clock() + DATA_RETRY if behind else 0.0
             try:
                 result = tick(settings, name, trader)
             except (paper.PaperError, NodeError) as e:
@@ -323,7 +325,8 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
             except Exception as e:  # noqa: BLE001 -- not the strategy's doing (the data copy, a disk): said, and tried again
                 result = {"state": "failed", "detail": f"{type(e).__name__}: {e} (tried again at the next wake-up)"}
                 say(traceback.format_exc().rstrip())
-            _write_state(settings, name, broker, last_tick=_now(), last_result=result, heartbeat=clock(), ticking=None, failed=failed)
+            _write_state(settings, name, broker, last_tick=_now(), last_result=result, heartbeat=clock(), ticking=None, failed=failed,
+                         waiting=behind or None)
             say(f"{result['state']}: {result['detail']}")
             if failed:
                 break
@@ -346,7 +349,7 @@ def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.ti
             say(traceback.format_exc().rstrip())
         if not hold:
             (d / "stop").unlink(missing_ok=True)
-        _write_state(settings, name, broker, pid=None, stopped_at=_now(), failed=failed, ticking=None)
+        _write_state(settings, name, broker, pid=None, stopped_at=_now(), failed=failed, ticking=None, waiting=None)
         say(f"node stopped: the strategy failed; fix it, then uv run ql live start {name}{flag(broker)}" if failed else "node stopped")
 
 
