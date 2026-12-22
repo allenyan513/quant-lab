@@ -178,11 +178,12 @@ def nodes(settings) -> list[tuple[str, str]]:
 
 
 def log(settings, name: str, message: str, broker: str = SIM) -> None:
+    """One line of node.log. Its time is UTC, written as every other time of a node is (node.json, the API, the day files):
+    2026-12-22T03:46:30Z. Until 2026-12-22 it was the laptop's local time, which read hours apart from the rest."""
     d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
     with (d / "node.log").open("a", encoding="utf-8") as f:
-        f.write(f"{stamp}  {message}\n")
+        f.write(f"{_now()}  {message}\n")
 
 
 def free_port(settings, name: str, broker: str = SIM) -> int:

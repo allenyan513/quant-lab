@@ -97,7 +97,6 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
             "--add-host", f"{GATEWAY}:host-gateway",
             "-e", f"QUANTLAB_IB_HOST={GATEWAY}", "-e", f"QUANTLAB_CODE_VERSION={settings.code_version}",
             *_mode(settings),
-            *(["-e", f"TZ={zone}"] if (zone := _zone()) else []),
             *_as_me(),
             "--entrypoint", "sh", IMAGE,
             "-c", f'exec python -m quantlab.live.node run "$@" >> {log} 2>&1', "node",
@@ -115,12 +114,6 @@ def _mode(settings) -> list[str]:
     if settings.google_credentials is not None:
         args += ["-v", f"{settings.google_credentials.resolve()}:{GOOGLE}:ro", "-e", f"GOOGLE_APPLICATION_CREDENTIALS={GOOGLE}"]
     return args
-
-
-def _zone() -> str | None:
-    """The laptop's time zone by name (America/New_York), so node.log has the laptop's time; a container is on UTC otherwise."""
-    parts = Path("/etc/localtime").resolve().parts
-    return "/".join(parts[parts.index("zoneinfo") + 1:]) if "zoneinfo" in parts else None
 
 
 def _as_me() -> list[str]:
