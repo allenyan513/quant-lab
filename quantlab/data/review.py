@@ -151,25 +151,43 @@ def around(store: Store, item: Item, n: int = AROUND) -> pd.DataFrame:
     """The prices around an item, for a human to judge it: date, close (raw), market_cap (None without the table), ratio
     (a split that day, else None), dividend (one going ex that day, else None), flagged (the item's own days). Empty for
     a note without a security."""
-    cols = ["date", "close", "market_cap", "ratio", "dividend", "flagged"]
-    if item.sid is None or item.first is None:
-        return pd.DataFrame(columns=cols)
-    lo, hi = item.first - timedelta(days=4 * n + 10), item.last + timedelta(days=4 * n + 10)
-    cap = ("(select market_cap from market_cap c where c.sid = p.sid and c.date = p.date)"
-           if store.has("market_cap") else "null")
-    x = store.sql(f"""
-        select p.date, p.close, {cap} as market_cap,
-               (select ratio from splits s where s.sid = p.sid and s.date = p.date) as ratio,
-               (select amount from dividends d where d.sid = p.sid and d.ex_date = p.date) as dividend
-        from prices_daily p
-        where p.sid = ? and p.date between cast(? as date) and cast(? as date)
-        order by p.date""", [int(item.sid), str(lo), str(hi)])
-    if x.empty:
-        return pd.DataFrame(columns=cols)
-    first, last = pd.Timestamp(item.first), pd.Timestamp(item.last)
-    inside = (x["date"] >= first) & (x["date"] <= last)
-    keep = pd.concat([x[x["date"] < first].tail(n), x[inside], x[x["date"] > last].head(n)])
-    return keep.assign(flagged=inside.loc[keep.index]).reset_index(drop=True)[cols]
+    return around_many(store, [item], n)[0]
+
+
+AROUND_COLUMNS = ["date", "close", "market_cap", "ratio", "dividend", "flagged"]
+BATCH = 2000                          # items per query in around_many
+
+
+def around_many(store: Store, items: list[Item], n: int = AROUND) -> list[pd.DataFrame]:
+    """around() for many items, in the items' order, with one query per BATCH items in place of one per item (the whole
+    queue for a program: minutes became seconds, 2026-12-22)."""
+    out: list[pd.DataFrame] = [pd.DataFrame(columns=AROUND_COLUMNS) for _ in items]
+    asked = [(k, i) for k, i in enumerate(items) if i.sid is not None and i.first is not None]
+    cap = "c.market_cap" if store.has("market_cap") else "null"
+    join = "left join market_cap c on c.sid = p.sid and c.date = p.date" if store.has("market_cap") else ""
+    for at in range(0, len(asked), BATCH):
+        part = asked[at:at + BATCH]
+        pad = timedelta(days=4 * n + 10)
+        windows = ", ".join(f"({k}, {int(i.sid)}, date '{i.first - pad}', date '{i.last + pad}')" for k, i in part)
+        x = store.sql(f"""
+            with w(k, sid, lo, hi) as (values {windows})
+            select w.k, p.date, p.close, {cap} as market_cap, s.ratio, d.amount as dividend
+            from w join prices_daily p on p.sid = w.sid and p.date between w.lo and w.hi
+            {join}
+            left join splits s on s.sid = p.sid and s.date = p.date
+            left join dividends d on d.sid = p.sid and d.ex_date = p.date
+            order by w.k, p.date""")
+        x = x.drop_duplicates(["k", "date"])
+        rows = {int(k): g for k, g in x.groupby("k", sort=False)}
+        for k, i in part:
+            g = rows.get(k)
+            if g is None:
+                continue
+            first, last = pd.Timestamp(i.first), pd.Timestamp(i.last)
+            inside = (g["date"] >= first) & (g["date"] <= last)
+            keep = pd.concat([g[g["date"] < first].tail(n), g[inside], g[g["date"] > last].head(n)])
+            out[k] = keep.assign(flagged=inside.loc[keep.index]).reset_index(drop=True)[AROUND_COLUMNS]
+    return out
 
 
 @contextmanager
@@ -224,6 +242,34 @@ def _close(settings, ids: list[int], by: str) -> int:
     return n
 
 
+def undo(settings, item: Item, verdict: str) -> int:
+    """Take back a verdict a person just gave (the data node's page): the item is left out by default again, with the
+    reason it had (item.reason), so it is back in the queue. verdict: what was given, "real", "wrong" or "not a stock"
+    (that one only made the security not a stock: its values were never judged). Returns the number of days put back.
+    Refused when the days are not judged by a person: there is nothing to take back."""
+    with locked(settings):
+        if verdict == "not a stock":
+            return quality.remove_verdicts(settings, "stock", item.sid, [item.first])
+        if item.kind not in JUDGED:
+            raise ValueError(f"a {item.kind} takes no verdict")
+        days = [item.first] if item.kind in settle.ONE_DAY else cal.sessions_between(item.first, item.last) or [item.first]
+        t = quality.read_reviews(settings)
+        mine = t[(t["kind"] == item.kind) & (t["sid"] == int(item.sid)) & t["day"].isin([str(d) for d in days])]
+        if len(mine) != len(days) or (mine["set_by"] == settle.UNJUDGED).any():
+            raise QuantLabError(f"{item.symbol or item.sid} has no verdict of yours on these days to take back")
+        return quality.set_many(settings, [(item.kind, item.sid, days, "wrong", settle.UNJUDGED, item.reason)])
+
+
+def judged_since(settings, since: str | None) -> int:
+    """How many verdicts people have given that no update has acted on yet: runs of days judged after `since` (the time
+    the data's version was made, ISO), one per kind, security and time of judging."""
+    t = quality.read_reviews(settings)
+    t = t[t["set_by"] != settle.UNJUDGED]
+    if since:
+        t = t[pd.to_datetime(t["set_at"], utc=True) >= pd.Timestamp(since).tz_convert("UTC").floor("s")]     # set_at is to the second
+    return len(t.drop_duplicates(["kind", "sid", "set_at"]))
+
+
 # -- For a program: the queue as JSON, and a file of verdicts --
 
 MEANING = {   # what each verdict does, given with every item of to_json (the interactive command has its own wording)
@@ -255,7 +301,7 @@ RULES = (
 def to_json(store: Store, items: list[Item]) -> dict:
     """The queue for a program: every item with its id, the prices around it (around) and what each verdict means, and
     how to answer (APPLY_FORMAT, the command). Plain JSON types only; a missing number is null."""
-    out = []
+    out, prices = [], around_many(store, items)
     for n, i in enumerate(items, 1):
         row = {"id": n, "kind": i.kind, "title": i.title, "symbol": i.symbol, "sid": i.sid,
                "from": i.first and str(i.first), "to": i.last and str(i.last), "reason": i.reason,
@@ -266,7 +312,7 @@ def to_json(store: Store, items: list[Item]) -> dict:
             row["meaning"] = MEANING[i.kind]
             row["prices"] = [{"date": str(r.date)[:10], "close": _num(r.close), "market_cap": _num(r.market_cap),
                               "split_ratio": _num(r.ratio), "dividend": _num(r.dividend), "flagged": bool(r.flagged)}
-                             for r in around(store, i).itertuples(index=False)]
+                             for r in prices[n - 1].itertuples(index=False)]
         out.append(row)
     return {"data_version": store.version, "items": out,
             "answer": {"command": "uv run ql data review --apply <file.json>", "format": APPLY_FORMAT,

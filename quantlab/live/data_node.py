@@ -2,6 +2,7 @@
 
     ql data node start [--years N]     start it. With no data yet it runs the first load (hours; asked first), then keeps it up to date
     ql data node status / logs / stop
+    http://127.0.0.1:8700              its page (data_api.py, data_page.py): what it is doing, and the review of what it left out
     ql live start <name>               starts it too, when the data is loaded and it is not running
 
 What it does is what `ql data update` does (quantlab/jobs/setup.py), without anybody running it: a first load that was
@@ -12,7 +13,8 @@ It writes under the same lock as `ql data update` (quantlab/data/lock.py), so ru
 only: in cloud mode the data node is the owner's Cloud Run service, and this machine only holds a copy.
 
 Files, in <data>/node/:
-    node.json    {"pid", "years", "started_at", "heartbeat", "doing", "through", "waiting", "stopped_at"}
+    node.json    {"pid", "years", "started_at", "heartbeat", "doing", "through", "waiting", "stopped_at", "port" (its page's),
+                 "by" (who judges on that page: the git user name of whoever started it)}
     node.log     one line per step, UTC, as a live node's log
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import argparse
 import json
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -33,6 +36,7 @@ from quantlab.core import settings as settings_mod
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store, updated_through
+from quantlab.engine import registry
 
 from . import docker
 
@@ -45,6 +49,8 @@ BEAT = 30                            # seconds between two heartbeats, also in t
 STALE = 180                          # no heartbeat for this long: it is gone
 RUNNING, CRASHED, STOPPED, NEVER = "running", "crashed", "stopped", "never started"
 INSIDE = 1                           # the pid a node has in its container
+HOST = "127.0.0.1"                   # where the page is reached; inside a container it listens on 0.0.0.0 and Docker publishes it here
+PORT, PORTS = 8700, 10               # its page: 8700, just under the live nodes' (node.FIRST_PORT); taken: the next ones down
 
 
 def folder(settings) -> Path:
@@ -137,14 +143,21 @@ class _State:
             tmp.replace(self.path)
 
 
-def run(settings, years: float | None = None, sleep=time.sleep) -> None:
+def run(settings, years: float | None = None, sleep=time.sleep, port: int | None = None, host: str = HOST) -> None:
     """The node's loop, until the process is told to end (SystemExit: main). The heartbeat has a thread of its own, because a first load
-    takes hours."""
+    takes hours; so has its page, when it is given a port."""
     def say(message: str) -> None:
         log(settings, message)
 
-    state, over = _State(settings, pid=os.getpid(), years=years, started_at=_now(), stopped_at=None, doing=None, waiting=None), threading.Event()
+    state, over = _State(settings, pid=os.getpid(), years=years, started_at=_now(), stopped_at=None, doing=None, waiting=None,
+                         port=port, by=read_state(settings).get("by")), threading.Event()
     state.write()
+    served = None
+    if port:
+        from . import data_api  # lazy: loads fastapi and uvicorn
+        served = data_api.serve(settings, port, host=host)
+        say(f"page at http://{HOST}:{port} (this machine only)" if served
+            else f"port {port} is taken: no page; the data is kept up to date all the same")
 
     def beat() -> None:
         while not over.wait(BEAT):
@@ -160,6 +173,8 @@ def run(settings, years: float | None = None, sleep=time.sleep) -> None:
     finally:
         over.set()
         thread.join(5)
+        if served:
+            served.stop()
         state.write(pid=None, doing=None, stopped_at=_now())
         say("data node stopped")
 
@@ -180,13 +195,38 @@ def start(settings, years: float | None = None) -> str:
     folder(settings).mkdir(parents=True, exist_ok=True)
     docker.build()
     docker.stop_data_node()                       # before node.json is written: the one there writes it as it ends
-    state = _State(settings, pid=INSIDE, years=years, started_at=_now(), stopped_at=None, doing=None, waiting=None)
+    port = free_port(settings)
+    state = _State(settings, pid=INSIDE, years=years, started_at=_now(), stopped_at=None, doing=None, waiting=None, port=port,
+                   by=_judge())
     state.write()                                 # from here on the file is the container's
     try:
-        return docker.run_data_node(settings, years)
+        return docker.run_data_node(settings, years, port)
     except BaseException:
         state.write(pid=None, stopped_at=_now())
         raise
+
+
+def free_port(settings) -> int:
+    """The port for the page: the one it had, else PORT, else the first below it that nothing on this machine listens on."""
+    mine = read_state(settings).get("port")
+    for port in [*([int(mine)] if mine else []), *range(PORT, PORT - PORTS, -1)]:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)     # as the server binds it (node.free_port)
+            try:
+                s.bind((HOST, port))
+                return port
+            except OSError:
+                continue
+    raise QuantLabError(f"no free port for the data node's page between {PORT - PORTS + 1} and {PORT}")
+
+
+def _judge() -> str | None:
+    """Who judges on the page: the git user name of whoever starts the node (as `ql data review` records it). None:
+    the page shows the queue and takes no verdict."""
+    try:
+        return registry.git_author()
+    except QuantLabError:
+        return None
 
 
 def ensure(settings) -> bool:
@@ -217,13 +257,15 @@ def _end(*_) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """python -m quantlab.live.data_node run [--years N]: what the container runs (docker.py). Not for people."""
+    """python -m quantlab.live.data_node run [--years N] [--port P --host H]: what the container runs (docker.py). Not for people."""
     p = argparse.ArgumentParser(prog="python -m quantlab.live.data_node")
     p.add_argument("what", choices=["run"])
     p.add_argument("--years", type=float, default=None)
+    p.add_argument("--port", type=int, default=None)
+    p.add_argument("--host", default=HOST)
     args = p.parse_args(argv)
     signal.signal(signal.SIGTERM, _end)
-    run(settings_mod.load(), args.years)
+    run(settings_mod.load(), args.years, port=args.port, host=args.host)
     return 0
 
 

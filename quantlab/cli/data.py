@@ -240,7 +240,10 @@ def _node_start(args, settings, read=None) -> int:
     print("Starting the data node (the first time its Docker image is built, which takes minutes) ...", flush=True)
     container = data_node.start(settings, years)
     console.status(True, "Data node started", f"container {container}")
-    console.steps([("How far it is:", "uv run ql data node logs"), ("Stop it:", "uv run ql data node stop")])
+    port = data_node.read_state(settings).get("port")
+    console.steps([("How far it is:", "uv run ql data node logs"),
+                   ("Its page (the review of what it left out):", f"http://{data_node.HOST}:{port}"),
+                   ("Stop it:", "uv run ql data node stop")])
     return 0
 
 
@@ -249,7 +252,8 @@ def _node_status(args, settings) -> int:
     running = now == data_node.RUNNING
     console.status(running, f"Data node: {now}")
     console.fields([("Data up to", state.get("through")), ("Doing", (state.get("doing") or "nothing due") if running else None),
-                    ("Waiting", state.get("waiting") if running else None), ("Since", state.get("started_at") if running else None)])
+                    ("Waiting", state.get("waiting") if running else None), ("Since", state.get("started_at") if running else None),
+                    ("Page", f"http://{data_node.HOST}:{state['port']}" if running and state.get("port") else None)])
     console.steps([("Its log:", "uv run ql data node logs") if running else ("Start it:", "uv run ql data node start")])
     return 0 if running else 1
 

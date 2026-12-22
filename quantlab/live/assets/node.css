@@ -75,3 +75,40 @@ main { max-width: var(--w-page); margin: 0 auto; padding: var(--gap) var(--page-
 .next div { display: flex; gap: 10px; } .next b { font: 400 13.5px var(--font-mono); color: var(--text); width: 92px; flex: none; }
 .foot { padding: 10px 16px 14px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border-2); }
 .code { font: 12.5px var(--font-mono); }
+
+/* The data node's page (quantlab/live/data_page.py, data_node.js): the review of what the updates left out. The approved
+   mockup: the Design canvas "QuantLab data node page" (2026-12-22). */
+.part { display: flex; flex-direction: column; gap: var(--gap); }
+.review-item { flex: 2 1 460px; }
+#queue { flex: 3 1 640px; min-width: 0; }
+.q-head, .q-row { display: grid; grid-template-columns: 64px 80px 150px 64px minmax(0, 1fr) 96px; gap: 0 12px; align-items: center; padding: 0 16px; }
+.q-head { height: 36px; background: var(--panel-2); border-bottom: 1px solid var(--border); font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: .3px; color: var(--muted); }
+.q-row { width: 100%; min-height: 44px; padding-block: 8px; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--border-2); background: var(--panel); font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.q-row:hover { background: var(--panel-2); }
+.q-row[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.q-row b { font: 600 13.5px var(--font-mono); } .q-row .num { font-size: 12.5px; }
+.q-row .why { font-size: 13px; line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
+.q-row .pill { width: fit-content; }
+.c-warn { color: var(--warn); }
+.q-foot { display: flex; align-items: center; gap: 12px; padding: 4px 16px; font-size: 12.5px; color: var(--muted); }
+.link { background: none; border: 0; min-height: 44px; padding: 0 4px; font: inherit; color: var(--accent-ink); cursor: pointer; }
+.link:hover { color: var(--accent); text-decoration: underline; } .link:disabled { color: var(--muted-2); cursor: default; text-decoration: none; }
+.ask { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border-2); }
+.ask small { font-size: 12px; color: var(--muted); } .ask strong { font-size: 15px; font-weight: 500; } .ask span { font-size: 13px; color: var(--text-2); }
+.px-head, .px { display: grid; grid-template-columns: 110px 1fr 1fr 1fr; gap: 0 12px; align-items: center; padding: 0 16px; }
+.px-head { height: 36px; background: var(--panel-2); border-bottom: 1px solid var(--border); font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: .3px; color: var(--muted); }
+.px { min-height: 36px; border-bottom: 1px solid var(--border-2); font: 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.px span + span, .px-head span + span { text-align: right; }
+.px-flag { background: var(--warn-soft); font-weight: 600; } .px-flag span:last-child { color: var(--warn); }
+.means { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--border-2); font-size: 13px; color: var(--text-2); }
+.means div { display: flex; gap: 10px; } .means b { font: 600 13px var(--font-mono); width: 56px; flex: none; }
+.judge { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.judge label, .judge small { font-size: 12.5px; color: var(--muted); }
+.judge input { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: 14px var(--font-sans); color: var(--text); width: 100%; box-sizing: border-box; }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { min-height: 44px; padding: 0 18px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); font: 600 14px var(--font-sans); color: var(--text); cursor: pointer; }
+.btn:hover { border-color: var(--muted-2); } .btn:disabled { opacity: .45; cursor: default; }
+.btn-real { color: #fff; background: var(--up); border-color: var(--up); } .btn-wrong { color: #fff; background: var(--down); border-color: var(--down); }
+.btn-quiet { font-weight: 500; color: var(--text-2); }
+.recorded { margin: 14px 16px 16px; padding: 14px 16px; border: 1px solid var(--border); background: var(--panel-2); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); }
+.alert { margin: 0 16px 16px; padding: 12px 16px; border: 1px solid var(--down-line); background: var(--down-soft); border-radius: var(--radius); font-size: 13.5px; color: var(--down-ink); overflow-wrap: anywhere; }

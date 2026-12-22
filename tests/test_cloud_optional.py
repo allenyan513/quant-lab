@@ -2,8 +2,8 @@
 and the rest of QuantLab works without it. Checked from the code (no other module imports it or quantlab.cloud, except the one
 lazy import that turns a gs:// address into a bucket) and by running the command line with it hidden.
 
-fastapi and uvicorn are base dependencies since 2026-12-21 (a node's read-only API, quantlab/live/api.py). They stay in two
-places, the cloud service and that file, and the command line does not load them to start."""
+fastapi and uvicorn are base dependencies since 2026-12-21 (a node's read-only API, quantlab/live/api.py; the data node's,
+quantlab/live/data_api.py). They stay in the cloud service and those two files, and the command line does not load them to start."""
 import ast
 import subprocess
 import sys
@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CLOUD_PACKAGES = {"google"}
 WEB_PACKAGES = {"fastapi", "uvicorn", "starlette"}
-MAY_SERVE_HTTP = {"quantlab/live/api.py"}          # besides quantlab/cloud/
+MAY_SERVE_HTTP = {"quantlab/live/api.py", "quantlab/live/data_api.py"}          # besides quantlab/cloud/: a live node's API, the data node's
 # the only place outside quantlab/cloud/ that may import it: sync.remote_of, lazily, for a gs:// master copy
 MAY_IMPORT_CLOUD = {"quantlab/data/sync.py"}
 
@@ -41,7 +41,7 @@ def test_only_quantlab_cloud_uses_the_cloud_packages():
             if (name == "quantlab.cloud" or name.startswith("quantlab.cloud.")) and rel not in MAY_IMPORT_CLOUD:
                 bad.append(f"{rel}:{line} imports {name}")
     assert not bad, ("the cloud extra is optional: only quantlab/cloud/ may use google-cloud-storage, only it and "
-                     f"quantlab/live/api.py serve HTTP, and the rest of QuantLab does not import quantlab.cloud: {bad}")
+                     f"quantlab/live/api.py and data_api.py serve HTTP, and the rest of QuantLab does not import quantlab.cloud: {bad}")
 
 
 HIDE = """

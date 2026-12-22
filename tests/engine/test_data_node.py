@@ -13,7 +13,7 @@ from quantlab.core import NY
 from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.jobs import setup
-from quantlab.live import data_node, docker
+from quantlab.live import data_api, data_node, docker
 
 
 @pytest.fixture
@@ -100,13 +100,32 @@ def test_the_data_node_is_the_only_container_that_can_write_the_data(settings, n
     assert data_node.start(settings, 20) == "ql-data"
     [run] = said(no_docker, "run")
     assert f"{settings.data_root.resolve()}:/data" in run and run[run.index("--restart") + 1] == "unless-stopped"
-    assert run[-3:] == ("node", "--years", "20") and "quantlab.live.data_node run" in run[-4]
-    assert "-p" not in run                             # it answers nothing yet
+    port = data_node.read_state(settings)["port"]
+    assert run[-7:] == ("node", "--years", "20", "--port", str(port), "--host", "0.0.0.0") and "quantlab.live.data_node run" in run[-8]
+    assert run[run.index("-p") + 1] == f"127.0.0.1:{port}:{port}"      # its page: this machine only
+    assert data_node.PORT - data_node.PORTS < port <= data_node.PORT
     assert data_node.status(settings) == data_node.RUNNING
 
 
+def test_whoever_starts_it_is_the_judge_on_its_page_and_the_running_node_keeps_that(settings, no_docker, monkeypatch):
+    monkeypatch.setattr(data_node.registry, "git_author", lambda: "Ada")
+    data_node.start(settings)
+    assert data_node.read_state(settings)["by"] == "Ada"
+    served = []
+    monkeypatch.setattr(data_api, "serve", lambda s, port, host: served.append((port, host)) or None)
+    monkeypatch.setattr(data_node, "step", lambda *a: (_ for _ in ()).throw(SystemExit(0)))
+    with pytest.raises(SystemExit):
+        data_node.run(settings, port=8700, host="0.0.0.0")
+    assert served == [(8700, "0.0.0.0")] and data_node.read_state(settings)["by"] == "Ada"
+    assert "port 8700 is taken: no page" in (data_node.folder(settings) / "node.log").read_text()    # serve said no: it goes on
+
+    monkeypatch.setattr(data_node.registry, "git_author", lambda: (_ for _ in ()).throw(QuantLabError("no name")))
+    data_node.start(settings)
+    assert data_node.read_state(settings)["by"] is None            # the page then takes no verdict (test_data_page.py)
+
+
 def test_a_container_that_does_not_start_is_not_recorded_as_running(settings, monkeypatch):
-    monkeypatch.setattr(docker, "run_data_node", lambda s, years: (_ for _ in ()).throw(docker.DockerError("no")))
+    monkeypatch.setattr(docker, "run_data_node", lambda s, years, port: (_ for _ in ()).throw(docker.DockerError("no")))
     with pytest.raises(docker.DockerError):
         data_node.start(settings)
     assert data_node.status(settings) == data_node.STOPPED

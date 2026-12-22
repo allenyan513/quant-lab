@@ -807,6 +807,17 @@ def set_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date], ver
     return len(days)
 
 
+def remove_verdicts(settings, kind: ReviewKind, sid: int, days: Sequence[date]) -> int:
+    """Take verdicts out of <data>/reviews.csv, as if nobody had given them. Returns how many days were removed."""
+    t = read_reviews(settings)
+    keys = {(kind, int(sid), str(d)) for d in days}
+    keep = [(k, int(i), str(d)) not in keys for k, i, d in zip(t["kind"], t["sid"], t["day"], strict=True)]
+    if all(keep):
+        return 0
+    notes.write_bytes(settings, REVIEWS, t[keep].to_csv(index=False).encode())
+    return len(keep) - sum(keep)
+
+
 def set_many(settings, rows: Iterable[tuple]) -> int:
     """Record many verdicts in one write of reviews.csv: rows of (kind, sid, days, verdict, by, note). A day judged
     again is overwritten. Returns how many days were recorded."""

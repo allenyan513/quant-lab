@@ -252,6 +252,8 @@ Each item shows the closes (and market caps) a few trading days before and after
 
 **Not a stock** is for a security FMP lists as common stock that isn't one: ELC, a mortgage bond of Entergy Louisiana trading around $18, came with a share count that jumped six-fold overnight. Answering `n` records it in `reviews.csv` (kind `stock`, verdict `wrong`); the next update makes it `security_type` `other`, like a preferred or a warrant: registered, no longer fetched, never in a stock pool, and none of its values asked about again. A file with `{"kind": "stock", "symbol": "ELC", "from": "…", "verdict": "real", "source": "…"}` given to `--apply` (below) undoes it. Names alone can't find these (most companies with "Mortgage" or "Senior" in the name are real stocks), so a person decides.
 
+The same queue is on the data node's page, with the same four answers and an Undo ([The data node's page](11-live-trading.md#the-data-nodes-page-what-it-is-doing-and-the-review)).
+
 Your git user name is recorded as the judge. The queue lists what the updates recorded: data pulled before 2026-12-15 and not updated since was never swept for suspect values, and `ql data review` says so until the next update sweeps it once.
 
 The command has three options, and nothing else (2026-12-18):
