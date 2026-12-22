@@ -12,7 +12,7 @@ stop a node: `ql live stop`.
     GET /logs[?n=50]       the last lines of the node's log
     GET /docs              this list, with every field, as a page (FastAPI's)
 
-One node, one API: the node serves it from a thread of its own process, on 127.0.0.1 only and with no password (it is read-only,
+One node, one API: the node serves it from a thread of its own process, reachable on the laptop's 127.0.0.1 only and with no password (it is read-only,
 and reaches no further than this machine). The port is the node's own (node.json "port", from 8701 up: node.free_port); `ql live
 list` shows it. A request never waits for a tick: the files are whole at every moment (each is written once, or replaced whole).
 """
@@ -140,10 +140,11 @@ class Served:
         self.thread.join(wait)
 
 
-def serve(settings, name: str, broker: str, port: int, sleep=time.sleep) -> Served | None:
-    """Start the node's API on 127.0.0.1:`port`, in a thread that ends with the process. None when the port could not be
-    taken (another program has it): the node trades on without an API, and says so."""
-    config = uvicorn.Config(create_app(settings, name, broker), host=HOST, port=port, log_level="warning", access_log=False)
+def serve(settings, name: str, broker: str, port: int, sleep=time.sleep, host: str = HOST) -> Served | None:
+    """Start the node's API on `host`:`port`, in a thread that ends with the process. None when the port could not be
+    taken (another program has it): the node trades on without an API, and says so. host: 127.0.0.1, or 0.0.0.0 inside a
+    container, whose port Docker publishes on the laptop's 127.0.0.1 only (docker.py)."""
+    config = uvicorn.Config(create_app(settings, name, broker), host=host, port=port, log_level="warning", access_log=False)
     server = uvicorn.Server(config)
 
     def run() -> None:

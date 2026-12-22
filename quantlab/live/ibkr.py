@@ -25,7 +25,8 @@ from datetime import date
 
 from quantlab.core.errors import QuantLabError
 
-HOST = "127.0.0.1"            # the Gateway runs on this laptop: ql live never talks to another machine
+HOST = "127.0.0.1"            # the Gateway runs on this laptop: ql live never talks to another machine (a node's container
+                              # reaches the same laptop under another name: settings.ib_host)
 PORT = 4002                   # IB Gateway's paper-trading port (4001 is real money: never used)
 CLIENT_ID = 17                # any number no other program connected to the Gateway uses
 TIMEOUT = 10                  # seconds: a request with no answer raises instead of hanging
@@ -123,7 +124,7 @@ class Ibkr:
         self.name = account
 
     @classmethod
-    def connect(cls, account: str, send: bool = False) -> Ibkr:
+    def connect(cls, account: str, send: bool = False, host: str = HOST) -> Ibkr:
         """Connect to the Gateway on this laptop. send=False connects read-only: ib_async then sends no order request."""
         from ib_async import IB, StartupFetch  # lazy: brings asyncio and eventkit (module docstring)
         if not account or not is_paper(account):   # before connecting at all
@@ -132,10 +133,10 @@ class Ibkr:
         ib = IB()
         ib.RequestTimeout = TIMEOUT
         try:
-            ib.connect(HOST, PORT, clientId=CLIENT_ID, timeout=TIMEOUT, readonly=not send, account=account,
+            ib.connect(host, PORT, clientId=CLIENT_ID, timeout=TIMEOUT, readonly=not send, account=account,
                        raiseSyncErrors=True, fetchFields=StartupFetch.POSITIONS)
         except (OSError, TimeoutError, ConnectionError) as e:
-            raise LiveError(f"can't reach IB Gateway at {HOST}:{PORT} ({e.__class__.__name__})",
+            raise LiveError(f"can't reach IB Gateway at {host}:{PORT} ({e.__class__.__name__})",
                             fix="open IB Gateway, log in to the paper account, and tick Configure > API > Enable ActiveX and "
                                 "Socket Clients (port 4002)") from e
         try:

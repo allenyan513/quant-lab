@@ -4,6 +4,7 @@
     fresh_store  a writable copy for each test
     portal       DataPortal(store), everything visible
     settings     Settings pointing to a temporary directory
+    no_docker    (always on) no test runs a real `docker` command: the calls are recorded, and there is no container
 """
 import os
 import shutil
@@ -15,6 +16,7 @@ import pytest
 from quantlab.core.settings import Settings
 from quantlab.data.portal import DataPortal
 from quantlab.data.store import Store
+from quantlab.live import docker
 from quantlab.testing.fixtures import make_store
 
 # Tests never read .env: the local .env may hold a real FMP key or point at the bucket. This must be set before any settings.load(), so it is at the top of the module
@@ -88,6 +90,20 @@ def pytest_sessionfinish(session, exitstatus):
         print(f"\n{len(_too_slow)} unmarked test(s) took over {_SLOW_LIMIT:g} s. Mark each @pytest.mark.slow "
               f"(skipped by scripts/check.sh), or make it faster:\n{lines}")
         session.exitstatus = 1
+
+
+@pytest.fixture(autouse=True)
+def no_docker(monkeypatch) -> list[tuple]:
+    """Every `docker` command QuantLab would run (quantlab/live/docker.py) is recorded here instead: a test on a laptop where
+    Docker runs must not start a container. As recorded: no image, no container, and everything else works."""
+    calls: list[tuple] = []
+
+    def fake(*args, timeout=None):
+        calls.append(args)
+        missing = args[0] == "inspect" or args[:2] == ("image", "inspect")
+        return subprocess.CompletedProcess(args, 1 if missing else 0, "", "Error: No such object" if missing else "")
+    monkeypatch.setattr(docker, "_docker", fake)
+    return calls
 
 
 @pytest.fixture(scope="session")

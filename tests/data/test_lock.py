@@ -1,6 +1,11 @@
-"""The pipeline lock (quantlab/data/lock.py): an OS file lock on a plain data directory, a lock object in the master copy otherwise."""
+"""The pipeline lock (quantlab/data/lock.py): a lock file in a plain data directory (one every process sees: a container too),
+a lock object in the master copy otherwise."""
 import json
+import os
+import subprocess
+import sys
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from quantlab.core.settings import Settings
@@ -31,6 +36,54 @@ def test_local_lock_can_wait(settings):
     outer.__exit__(None, None, None)
     t.join(10)
     assert got == [True]
+
+
+def test_the_local_lock_is_a_file_that_is_gone_after(settings):
+    path = settings.data_root / lock.LOCAL
+    with lock.held(settings) as got:
+        assert got and json.loads(path.read_text())["pid"] == os.getpid()
+    assert not path.exists()
+
+
+def test_another_process_is_refused_while_it_is_held(settings):
+    code = ("import sys; from pathlib import Path; from quantlab.core.settings import Settings; from quantlab.data import lock\n"
+            "with lock.held(Settings(data_root=Path(sys.argv[1]), code_version='t')) as got: print('got' if got else 'refused')")
+    with lock.held(settings):
+        out = subprocess.run([sys.executable, "-c", code, str(settings.data_root)], capture_output=True, text=True, check=True)
+        assert out.stdout.strip() == "refused"
+    out = subprocess.run([sys.executable, "-c", code, str(settings.data_root)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "got"
+
+
+def test_a_local_lock_whose_holder_died_is_taken_over(settings, capsys):
+    path = settings.data_root / lock.LOCAL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"owner": "dead", "pid": 1}))
+    with lock.held(settings) as got:
+        assert not got                                     # touched just now: its holder is alive
+    long_ago = time.time() - lock.STALE - 5
+    os.utime(path, (long_ago, long_ago))
+    with lock.held(settings) as got:
+        assert got and json.loads(path.read_text())["owner"] != "dead"
+    assert "lock.taken_over" in capsys.readouterr().out and not path.exists()
+    assert not list(path.parent.glob(".lock.dead.*"))
+    path.write_text("")                                    # what the old OS file lock left behind: empty, old
+    os.utime(path, (long_ago, long_ago))
+    with lock.held(settings) as got:
+        assert got
+
+
+def test_the_holder_keeps_its_local_lock_fresh(settings, monkeypatch):
+    monkeypatch.setattr(lock, "HEARTBEAT", 0.05)
+    path = settings.data_root / lock.LOCAL
+    with lock.held(settings):
+        long_ago = time.time() - lock.STALE - 5
+        os.utime(path, (long_ago, long_ago))
+        for _ in range(100):
+            threading.Event().wait(0.02)
+            if not lock._dead(path):
+                break
+        assert not lock._dead(path)
 
 
 def _mastered(tmp_path):

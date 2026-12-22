@@ -27,7 +27,7 @@ uv run ql new                                        # a new strategy folder tha
 uv run ql research my_idea                           # run its research.ipynb
 uv run ql backtest my_idea                           # run its main.py: statistics here, the full report in report.html
 uv run ql list                                       # every strategy, its last backtest and its live account
-uv run ql live start my_idea                         # a background node trades it forward on simulated money
+uv run ql live start my_idea                         # a node, in a Docker container, trades it forward on simulated money
 uv run ql live start my_idea --broker ibkr           # the same node on your IBKR paper account: it sends the orders itself
 uv run ql live list                                  # every node and its account (also: ql live logs, ql live stop)
 ```
@@ -58,12 +58,11 @@ an option. `ql --help` lists only these; the rest wait under `ql admin`.
 | `ql backtest <name>` | Backtest over the window in `main.py`. Prints the statistics and writes `report.html` in the run folder (opens in any browser, offline). The run stays on this laptop: nothing is recorded or uploaded | anyone |
 | `ql backtest <name> --param k=v` | Override a parameter for this run (repeatable) | anyone |
 | `ql backtest <name> --evaluate 12` | Afterwards, put the strategy's insights on the ruler with a 12-month horizon | anyone |
-| `ql live start <name> [--broker sim\|ibkr] [--every 10m]` | Start a background node that keeps the strategy in memory, on simulated money (`sim`, the default) or on the IBKR paper account (`ibkr`: the Gateway and the account are checked first, and the node sends each open's orders itself, as market-on-open orders, before 09:30 ET): it trades the days due now (the first time: opens the account, places the first orders), then each new day once its data is there. If the strategy fails in that first tick, the node stops and the command says why | anyone |
+| `ql live start <name> [--broker sim\|ibkr] [--every 10m]` | Start a node that keeps the strategy in memory, in a Docker container of its own (Docker Desktop must be open; the first start builds the image, which takes minutes), on simulated money (`sim`, the default) or on the IBKR paper account (`ibkr`: the Gateway and the account are checked first, and the node sends each open's orders itself, as market-on-open orders, before 09:30 ET): it trades the days due now (the first time: opens the account, places the first orders), then each new day once its data is there. If the strategy fails in that first tick, the node stops and the command says why | anyone |
 | `ql live list` | Every node (`running`, `stopped`, `failed`, `crashed`) with its broker and account: since, last day, equity, return against SPY, the last tick, the port of its read-only API (`curl http://127.0.0.1:<port>/status`; [what it answers](../how-it-works/11-live-trading.md#ask-a-node-its-api)), and for an IBKR node whether the next open's orders are sent | anyone |
 | `ql live logs <name> [-n 30] [--broker ...]` | The node's log (`--broker` only when the strategy has a node on both) | anyone |
-| `ql live stop <name> [--broker ...]` | Stop the node after the tick in progress; the account stays and `ql live start` carries it on. Orders already at IBKR stay there | anyone |
+| `ql live stop <name> [--broker ...]` | Stop the node after the tick in progress and remove its container; the account stays and `ql live start` carries it on. Orders already at IBKR stay there | anyone |
 | `ql live check` | Connect to IB Gateway on this laptop, read-only: the IBKR paper account (`QUANTLAB_IB_ACCOUNT`), its money and positions | anyone |
-| `ql autostart [on\|off]` | `on`: at login, and every 10 minutes after, every node that went away without being asked (the laptop restarted, it was killed) is started again as it was started; `off`: stop doing that. With neither: is it on, and which nodes it covers. macOS (a launchd agent); on another system it prints the line to schedule | anyone |
 | `ql backtest <name> --run-dir <dir>` | Write the run folder there instead (with sharing on, such a run is still neither recorded nor uploaded) | anyone |
 
 A name that doesn't exist gets the nearest names (`did you mean momentum_top20?`) and, on a terminal, a prompt to type it

@@ -29,7 +29,7 @@ PAGES = sorted(DOCS.rglob("*.md"))
 EXAMPLES = ("strategies/rsi_dip", "strategies/my_idea", "strategies/my_feature_study", "research/my_topic")
 AGENT_PAGES = [REPO / "CLAUDE.md", REPO / "README.md", *sorted((REPO / ".claude" / "rules").glob("*.md"))]
 ROOTS = ("quantlab/", "strategies/", "tests/", "scripts/", "research/", "docs/", ".claude/", ".github/")
-TOP = {"README.md", "CLAUDE.md", "pyproject.toml", ".env.example", "Dockerfile", "uv.lock"}
+TOP = {"README.md", "CLAUDE.md", "pyproject.toml", ".env.example", "Dockerfile", "Dockerfile.node", "uv.lock"}
 MERMAID = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "timeline", "gantt", "classDiagram", "erDiagram")
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.M | re.S)
 

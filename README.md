@@ -38,9 +38,8 @@ uv run ql new                # make a strategy (70% SPY, 30% IEF to start from):
 uv run ql backtest my_idea   # runs its main.py: statistics, and report.html to open
 uv run ql data update        # once a day after the close: the latest prices and features (a live node does it itself)
 uv run ql list               # every strategy, its last backtest and its live account
-uv run ql live start my_idea   # trades it forward on simulated money in a background process; ql live list | logs | stop
+uv run ql live start my_idea   # trades it forward on simulated money, in a Docker container; ql live list | logs | stop
 uv run ql live start my_idea --broker ibkr   # the same on your IBKR paper account, through IB Gateway: it sends the orders itself
-uv run ql autostart on         # the nodes come back by themselves after this laptop restarts
 ```
 
 A strategy with a machine-learning model takes one more step, the notebook that trains it:

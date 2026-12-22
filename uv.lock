@@ -1516,6 +1516,10 @@ dev = [
     { name = "scikit-learn" },
     { name = "seaborn" },
 ]
+ml = [
+    { name = "lightgbm" },
+    { name = "scikit-learn" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1546,6 +1550,10 @@ dev = [
     { name = "ruff", specifier = ">=0.17" },
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "seaborn", specifier = ">=0.13" },
+]
+ml = [
+    { name = "lightgbm", specifier = ">=4.7.0" },
+    { name = "scikit-learn", specifier = ">=1.5" },
 ]
 
 [[package]]

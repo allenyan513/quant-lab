@@ -69,7 +69,9 @@ Positions that are not US stocks (futures, options, other currencies), and stock
 
 A node updates the data itself after each close ([The node keeps the data up to date](11-live-trading.md#the-node-keeps-the-data-up-to-date)), so it needs nobody from one day to the next: the close, the data, the day's fills from IBKR, the next open's orders, sent that evening.
 
-`ql autostart on` brings a node back after the laptop restarts ([The nodes come back after a restart](11-live-trading.md#the-nodes-come-back-after-a-restart)), and it sends orders again once it is back. IB Gateway is not QuantLab's to start: set it to start and log in by itself, and until it is there the node waits and tries again.
+Docker brings a node back after the laptop restarts ([The nodes come back after a restart](11-live-trading.md#the-nodes-come-back-after-a-restart)), and it sends orders again once it is back. IB Gateway is not QuantLab's to start: set it to start and log in by itself, and until it is there the node waits and tries again.
+
+The node is in a container and the Gateway on the laptop: the node reaches it as `host.docker.internal` (port 4002), which Docker Desktop makes the laptop itself. Checked on macOS (2026-12-21): a container connected to the Gateway on the same laptop with nothing changed in the Gateway's settings. On Linux, where Docker has no Desktop, the Gateway may have to trust the Docker network's address; that is not tried.
 
 ## A restart, a code change, a failure
 
